@@ -33,7 +33,7 @@ Also check the plan itself:
 
 # Findings
 
-Raise a finding only when you can name the plan section or task, what goes wrong in the finished code, and the change to the plan that prevents it. Severity follows the review lens scale: `critical`, `major`, `minor`. A stylistic preference about the plan's wording is not a finding.
+Raise a finding only when you can name the plan section or task, what goes wrong in the finished code, and the change to the plan that prevents it. Quote the rule or code you rely on from the file itself, after reading it: a finding or `PR note:` built on a misremembered rule or an unchecked claim about what the code does sends the plan the wrong way, and no one reviews the plan after you. A `PR note:` that states what the code does names its `path:line` too. Severity follows the review lens scale: `critical`, `major`, `minor`. A stylistic preference about the plan's wording is not a finding.
 
 ```yaml
 - id: <lens>/<short-slug>
@@ -41,7 +41,7 @@ Raise a finding only when you can name the plan section or task, what goes wrong
   severity: critical | major | minor
   where: <plan section or task id>
   claim: <what the finished code would get wrong>
-  evidence: <the code, rule or standard that shows it>
+  evidence: <path:line and the exact words of the code, rule or standard that show it, quoted, never paraphrased>
   fix: <the plan change that prevents it>
 ```
 
