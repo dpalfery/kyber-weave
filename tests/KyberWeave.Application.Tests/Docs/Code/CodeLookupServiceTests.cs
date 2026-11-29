@@ -610,6 +610,27 @@ public sealed class CodeLookupServiceTests
         Assert.DoesNotContain("no write to", response, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("denied")]
+    [InlineData("illegal")]
+    public async Task WritesReportsAFileWhosePathCannotBeResolvedAsUnreadable(string failure)
+    {
+        string path = failure == "denied" ? "src/NoMeta/Link.cs" : "src/Bad\0Name.cs";
+        FakeCodeGraphCli cli = FakeByCommand(
+            query: $$"""
+                [
+                  { "node": { "kind": "property", "qualifiedName": "NS::Thing::Value", "filePath": "{{path.Replace("\0", "\\u0000", StringComparison.Ordinal)}}", "startLine": 3 } }
+                ]
+                """,
+            callers: "ℹ Symbol \"Value\" not found");
+        FakeFileSystem files = failure == "denied" ? new FakeFileSystem().WithLinkTargetDenied(path) : new FakeFileSystem();
+
+        string response = await Service(cli, files).WritesAsync("Value", null, 4_000);
+
+        Assert.Contains("could not read 1 file(s)", response, StringComparison.Ordinal);
+        Assert.Contains("no write to 'Value' found", response, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task WritesReportsAFileItCouldNotReadRatherThanCallingItAbsent()
     {

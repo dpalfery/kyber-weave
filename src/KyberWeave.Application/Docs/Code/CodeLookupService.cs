@@ -432,9 +432,21 @@ public sealed class CodeLookupService
         List<string> tooLarge = [];
         foreach (string file in files.OrderBy(file => IsTestPath(file)))
         {
-            if (!TryResolveContainedFile(file, out string fullPath))
+            string fullPath;
+            try
             {
-                uncontained.Add(file);
+                if (!TryResolveContainedFile(file, out fullPath))
+                {
+                    uncontained.Add(file);
+                    continue;
+                }
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException
+                                                  or ArgumentException or NotSupportedException)
+            {
+                // A path the index or git grep names but this process cannot canonicalise or resolve
+                // (an illegal character, a parent that denies metadata) is unreadable, not absent.
+                unreadable.Add(file);
                 continue;
             }
 

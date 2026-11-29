@@ -9,6 +9,7 @@ internal sealed class FakeFileSystem : IFileSystem
     private readonly Dictionary<string, string> files = new(StringComparer.Ordinal);
     private readonly HashSet<string> directories = new(StringComparer.Ordinal);
     private readonly HashSet<string> unreadable = new(StringComparer.Ordinal);
+    private readonly HashSet<string> linkDenied = new(StringComparer.Ordinal);
 
     public static string Root { get; } = Path.GetFullPath("/repo");
 
@@ -23,6 +24,14 @@ internal sealed class FakeFileSystem : IFileSystem
     public FakeFileSystem WithDirectory(string relative)
     {
         _ = directories.Add(Abs(relative));
+        return this;
+    }
+
+    /// <summary>A file whose link target cannot be read: resolving it throws, as a parent that denies metadata does.</summary>
+    public FakeFileSystem WithLinkTargetDenied(string relative)
+    {
+        _ = WithFile(relative);
+        _ = linkDenied.Add(Abs(relative));
         return this;
     }
 
@@ -71,7 +80,8 @@ internal sealed class FakeFileSystem : IFileSystem
 
     public string? GetLinkTarget(string path) => null;
 
-    public string? GetFinalLinkTarget(string path) => null;
+    public string? GetFinalLinkTarget(string path) =>
+        linkDenied.Contains(path) ? throw new UnauthorizedAccessException($"Access to the path '{path}' is denied.") : null;
 
     public IEnumerable<string> EnumerateFiles(string directory, string searchPattern, bool recursive, bool followLinks) =>
         EnumerateFiles(directory, searchPattern, recursive);
