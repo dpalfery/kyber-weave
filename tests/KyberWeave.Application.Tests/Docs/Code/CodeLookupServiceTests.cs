@@ -484,6 +484,32 @@ public sealed class CodeLookupServiceTests
     }
 
     [Fact]
+    public async Task WritesSkipsFilesWhosePathLeavesTheRepositoryRoot()
+    {
+        FakeCodeGraphCli cli = FakeByCommand(
+            query: """
+                [
+                  { "node": { "kind": "property", "qualifiedName": "NS::Thing::Value", "filePath": "/etc/passwd", "startLine": 1 } },
+                  { "node": { "kind": "property", "qualifiedName": "NS::Thing::Value", "filePath": "../x", "startLine": 1 } },
+                  { "node": { "kind": "property", "qualifiedName": "NS::Thing::Value", "filePath": "/repo/src/Inside.cs", "startLine": 1 } }
+                ]
+                """,
+            callers: "ℹ Symbol \"Value\" not found");
+        FakeFileSystem files = new FakeFileSystem()
+            .WithFile("/etc/passwd", "Value = 666;\n")
+            .WithFile("../x", "Value = 777;\n")
+            .WithFile("src/Inside.cs", "    Value = 1;\n");
+
+        string response = await Service(cli, files).WritesAsync("Value", null, 8_000);
+
+        Assert.Contains("Value = 1;", response, StringComparison.Ordinal);
+        Assert.DoesNotContain("Value = 666;", response, StringComparison.Ordinal);
+        Assert.DoesNotContain("Value = 777;", response, StringComparison.Ordinal);
+        Assert.Contains("outside the repository", response, StringComparison.Ordinal);
+        Assert.Contains("2 file(s)", response, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task WritesTypeNarrowingReadsOnlyTheMatchingDefinitionFiles()
     {
         FakeCodeGraphCli cli = FakeByCommand(

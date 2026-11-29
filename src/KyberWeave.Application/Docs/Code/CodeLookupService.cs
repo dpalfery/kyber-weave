@@ -398,12 +398,19 @@ public sealed class CodeLookupService
         string[] files = [.. candidateFiles.Where(path => path.Length > 0).Distinct(StringComparer.Ordinal)];
 
         List<string> hits = [];
+        List<string> uncontained = [];
         foreach (string file in files.OrderBy(file => IsTestPath(file)))
         {
+            if (!TryResolveContainedFile(file, out string fullPath))
+            {
+                uncontained.Add(file);
+                continue;
+            }
+
             string text;
             try
             {
-                text = _files.ReadAllText(Path.Combine(_repositoryRoot, file));
+                text = _files.ReadAllText(fullPath);
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
@@ -421,8 +428,54 @@ public sealed class CodeLookupService
         List<string> body = hits.Count > 0
             ? hits
             : [$"no write to '{member}' found in the files that reference it."];
+        if (uncontained.Count > 0)
+        {
+            body.Add(
+                $"skipped {uncontained.Count.ToString(CultureInfo.InvariantCulture)} file(s) outside the repository: "
+                + FirstFew(uncontained));
+        }
+
         return FitWithTail(provenance, body, LimitLine(member, type), budget);
     }
+
+    /// <summary>
+    /// Resolves <paramref name="file"/> against the repository root and reports whether it stays
+    /// inside it, both lexically and after following a symbolic link.
+    /// </summary>
+    /// <remarks>
+    /// CodeGraph and <c>git grep</c> both hand back file paths taken from an index or a worktree
+    /// that could have been tampered with. A rooted path outside the checkout, a <c>..</c> that
+    /// leaves it, or a link that points out of it is skipped rather than read, so a query cannot
+    /// disclose another checkout's files.
+    /// </remarks>
+    private bool TryResolveContainedFile(string file, out string fullPath)
+    {
+        fullPath = string.Empty;
+        string root = Path.GetFullPath(_repositoryRoot);
+        string candidate = Path.IsPathRooted(file) ? file : Path.Combine(root, file);
+        string resolved = Path.GetFullPath(candidate);
+        if (!IsWithin(root, resolved)) return false;
+
+        string? linkTarget = _files.GetFinalLinkTarget(resolved);
+        if (linkTarget is not null && !IsWithin(root, Path.GetFullPath(linkTarget))) return false;
+
+        fullPath = resolved;
+        return true;
+    }
+
+    private static bool IsWithin(string root, string path)
+    {
+        StringComparison comparison = OperatingSystem.IsWindows()
+            ? StringComparison.OrdinalIgnoreCase
+            : StringComparison.Ordinal;
+        if (string.Equals(root, path, comparison)) return true;
+
+        string prefix = Path.EndsInDirectorySeparator(root) ? root : root + Path.DirectorySeparatorChar;
+        return path.StartsWith(prefix, comparison);
+    }
+
+    private static string FirstFew(IReadOnlyCollection<string> paths) =>
+        string.Join(", ", paths.Take(3)) + (paths.Count > 3 ? ", …" : string.Empty);
 
     private async Task<string[]> GitGrepFilesAsync(string member, CancellationToken cancellationToken)
     {
