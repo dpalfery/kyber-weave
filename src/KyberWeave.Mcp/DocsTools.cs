@@ -289,8 +289,9 @@ public sealed partial class DocsTools
         you. Returns one bundle for the technology: the rule ids it states, the shared rules, the
         parent technology's rules and skills when the standard names a parent, the technology's
         rules and skills, then the standard's sections that match the topic you name. The ids
-        come first, so a budget can never cut them away; rules are never cut, skills are cut
-        before standard sections, and anything cut is named in a closing note.
+        and skill names come first, so a budget never cuts them away; the rule bodies and section
+        prose are fitted to the budget and shortened or dropped first, and one closing line names
+        what was left out and says a larger charBudget returns it.
 
         Pass the technology ('csharp', 'test') or the property name the repository instructions
         use for it ('csharp-coding-standard'). A technology this repository declares no standard
@@ -310,9 +311,9 @@ public sealed partial class DocsTools
             to bring back the sections that answer it. Omit it for the standard itself.
             """)] string? topic = null,
         [Description("""
-            Total characters of prose across the standards returned (1000-120000). Defaults to
-            12000. A value outside the range is clamped to the nearer bound, so a budget below
-            the floor behaves as the floor rather than as an empty answer.
+            Total characters of the whole response, provenance header included (1000-120000).
+            Defaults to 12000. A value outside the range is clamped to the nearer bound, so a
+            budget below the floor behaves as the floor rather than as an empty answer.
             """)] int charBudget = DocumentIndex.DefaultCharBudget,
         [Description("Absolute path of your worktree; omit for the server's checkout.")] string? projectPath = null,
         CancellationToken cancellationToken = default)

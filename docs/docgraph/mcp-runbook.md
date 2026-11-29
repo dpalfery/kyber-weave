@@ -1289,9 +1289,9 @@ context it becomes a prohibition on reading tests. Only
 the thirteen; the narrower twelve state their territory positively so no request falls between them.
 
 Where a constraint can live on a parameter it goes there instead — for example how
-`charBudget` caps **`docs_get_coding_standard_for_technology`** prose sits on that parameter,
-because a property description binds at the point of use. The explore tool has no budget
-parameters.
+`charBudget` bounds the **`docs_get_coding_standard_for_technology`** response sits on that
+parameter, because a property description binds at the point of use. The explore tool has no
+budget parameters.
 
 ### Name limits, and why the names are long
 
@@ -1414,13 +1414,15 @@ caller of the index itself sees a genuine miss. The tool turns that miss into th
 caller came for, because withholding it made the miss expensive exactly for the callers with
 no shell to go and read the file with.
 
-`charBudget` is total characters of prose across the standards returned, clamped to
+`charBudget` is total characters of the whole response, provenance header included, clamped to
 1000–120000 and defaulting to 12000. One technology can be answered by more than one
 standard — a README and an appendix beside it — and they share that one budget, ordered by
-path so the same request answers the same way twice.
+path so the same request answers the same way twice. The rule-id list and the KW skill names
+come first, because they are what a worker acts on; the rule bodies and section prose are
+shortened or dropped before them.
 
-The provenance line is emitted whole and the budget applies to the body, so what did not fit
-is named instead of silently dropped, and the reply says which of the two kinds of omission it
+The provenance line is emitted whole and counted against the budget, so what did not fit is
+named instead of silently dropped, and the reply says which of the two kinds of omission it
 was — only one of them is recoverable:
 
 - `[omitted for space, ask again with a larger charBudget: …]` when the budget was what bit,
@@ -1429,6 +1431,11 @@ was — only one of them is recoverable:
   a size cut as a gap in the answer and opens the file to find out what is missing.
 - `[also in this document, not matching this topic: …]` when the section was dropped for
   irrelevance and no larger budget will bring it back. This marker never suggests one.
+
+The response closes with one line naming everything the budget left out — rule bodies,
+sections, skill names — and saying a larger `charBudget` returns it:
+`[left out for the charBudget: …; ask again with a larger charBudget to get it]`. Nothing
+below that line read as content the response says it did not return.
 
 A budget cut is normal rather than a defect — this repository's standards are longer than the
 12,000-character default — so the expected-cut line is stated beside the marker, not deduced

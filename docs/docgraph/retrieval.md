@@ -257,8 +257,11 @@ decision it records is unchanged and the tool is now
 ## Excerpt budgeting (`docs_get_coding_standard_for_technology`)
 
 `charBudget` (default 12000, floor 1000, ceiling 120000) still governs
-**`docs_get_coding_standard_for_technology`**, not the explore tool. It is a **total across every
-standard returned** for the technology, split with a 1500-character floor each.
+**`docs_get_coding_standard_for_technology`**, not the explore tool. It bounds the **whole
+response**, provenance header included, and is a total across every standard returned for the
+technology, split with a 1500-character floor each. The rule-id list and the KW skill names
+are kept before any prose; the rule bodies and sections are shortened or dropped first, and
+one closing line names what was left out so a larger budget is worth asking for.
 
 Within a standard, the scoring unit is the `##` section, except that a `##` section holding
 `###` headings is scored as its lead (when the lead has prose) plus one unit per `###` heading.

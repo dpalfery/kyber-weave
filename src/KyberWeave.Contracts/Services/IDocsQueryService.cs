@@ -59,7 +59,7 @@ public interface IDocsQueryService
     /// <summary>Answers for one technology with the repository's own written standard.</summary>
     /// <param name="technology">The technology or the configuration property name that names it.</param>
     /// <param name="topic">What the caller is doing in that stack, or null for the standard itself.</param>
-    /// <param name="charBudget">Total characters of prose, clamped by the service.</param>
+    /// <param name="charBudget">Total characters of the whole response, provenance header included, clamped by the service.</param>
     /// <param name="cancellationToken">Cancels the gate's refresh.</param>
     Task<string> AgentCodingStandardsAsync(
         string technology,

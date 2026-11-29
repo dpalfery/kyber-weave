@@ -35,6 +35,7 @@ public sealed class McpAgentCodingStandardsTests : IDisposable
 {
     private const string ToolName = "docs_get_coding_standard_for_technology";
     private const string CsharpStandardPath = "6-Docs/standards/csharp/README.md";
+    private const string CsharpRulesPath = "6-Docs/standards/csharp/csharp.rules.md";
     private const string TestStandardPath = "6-Docs/standards/test/README.md";
     private const string RustStandardPath = "6-Docs/standards/rust/README.md";
     private const string PythonStandardPath = "6-Docs/standards/python/README.md";
@@ -183,9 +184,10 @@ public sealed class McpAgentCodingStandardsTests : IDisposable
 
         Assert.Contains("rule ids: KW-DOC-SPEC-007", response, StringComparison.Ordinal);
         Assert.Contains(
-            "[omitted for space, ask again with a larger charBudget: Third]",
+            "[omitted for space, ask again with a larger charBudget:",
             response,
             StringComparison.Ordinal);
+        Assert.Contains("Third", response, StringComparison.Ordinal);
 
         int indexLine = response.IndexOf("rule ids:", StringComparison.Ordinal);
         int firstSection = response.IndexOf("\n## ", StringComparison.Ordinal);
@@ -364,7 +366,7 @@ public sealed class McpAgentCodingStandardsTests : IDisposable
         (DocsTools tools, _) = Corpus(
             (CsharpStandardPath, StandardWithTheOverflowWhereTheResponseEchoesTheDocument()));
 
-        string response = await Ask(tools, "csharp", "quantumzebra", charBudget: 1000);
+        string response = await Ask(tools, "csharp", "quantumzebra");
 
         List<string> cited = new();
         for (int index = 1; index <= 60; index++) cited.Add(RuleId(index));
@@ -579,9 +581,10 @@ public sealed class McpAgentCodingStandardsTests : IDisposable
         string response = await Ask(tools, "csharp", charBudget: 1000);
 
         Assert.Contains(
-            "[omitted for space, ask again with a larger charBudget: Third]",
+            "[omitted for space, ask again with a larger charBudget:",
             response,
             StringComparison.Ordinal);
+        Assert.Contains("Third", response, StringComparison.Ordinal);
         Assert.DoesNotContain("not matching this topic", response, StringComparison.Ordinal);
     }
 
@@ -703,6 +706,60 @@ public sealed class McpAgentCodingStandardsTests : IDisposable
         Assert.NotEqual(atFloor, atCeiling);
         Assert.Contains("[omitted for space", atFloor, StringComparison.Ordinal);
         Assert.Contains("[complete document]", atCeiling, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The budget is the whole response's, not only its prose: a bundle whose rule bodies and
+    /// sections are far longer than the budget still comes back at most ten percent over, which
+    /// is the allowance the header and provenance line get. Before this pin the rule bodies,
+    /// shared and parent rules, and skills list were unbounded, so a 1000-character request
+    /// answered with tens of thousands of characters.
+    /// </summary>
+    [Theory]
+    [InlineData(1000)]
+    [InlineData(2000)]
+    [InlineData(12000)]
+    public async Task TheWholeResponseStaysWithinTheCharBudgetWhenTheBundleIsLarger(int charBudget)
+    {
+        (DocsTools tools, _) = Corpus(
+            (CsharpStandardPath, StandardWithAnOversizedBundle()),
+            (CsharpRulesPath, OversizedRules()));
+
+        string response = await Ask(tools, "csharp", charBudget: charBudget);
+        int allowance = (int)Math.Ceiling(charBudget * 1.1);
+
+        Assert.True(
+            response.Length <= allowance,
+            $"The response must stay within {charBudget} characters plus the 10% header allowance "
+            + $"(at most {allowance}); it was {response.Length}.");
+    }
+
+    /// <summary>
+    /// What the budget cuts first: the rule ids and the skill names are what a worker needs, so
+    /// they survive a budget that cannot hold the prose. The closing line names what was left
+    /// out and says a larger budget brings it back, so the caller can decide to ask again.
+    /// </summary>
+    [Fact]
+    public async Task ABudgetCutKeepsTheRuleIdsAndNamesWhatWasLeftOutInOneClosingLine()
+    {
+        (DocsTools tools, _) = Corpus(
+            (CsharpStandardPath, StandardWithAnOversizedBundle()),
+            (CsharpRulesPath, OversizedRules()));
+
+        string response = await Ask(tools, "csharp", charBudget: 1000);
+
+        Assert.Contains("rule ids: KW-DOC-SPEC-007", response, StringComparison.Ordinal);
+
+        string leftOut = response.Split('\n')
+            .Single(line => line.StartsWith("[left out for the charBudget:", StringComparison.Ordinal))
+            .TrimEnd('\r');
+
+        Assert.Contains("csharp rules", leftOut, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("larger charBudget", leftOut, StringComparison.Ordinal);
+
+        // The closing line really is the last thing the caller reads, so nothing below it can
+        // read as content the response says it did not return.
+        Assert.EndsWith(leftOut, response.TrimEnd('\r', '\n'), StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -1032,6 +1089,47 @@ public sealed class McpAgentCodingStandardsTests : IDisposable
             Sections(
                 ("Overview", Prose("test", 40)),
                 ("Naming", "A test name states the guarantee it pins. " + Prose("test", 40))));
+    }
+
+    /// <summary>
+    /// A standard whose own sections run well past every budget the tool accepts, so the cut is
+    /// decided by the tool rather than by the document, and the rule id it states has to survive.
+    /// </summary>
+    private static string StandardWithAnOversizedBundle()
+    {
+        return Standard(
+            "csharp",
+            "standards/csharp",
+            "C# house rules",
+            "current",
+            Sections(
+                ("Overview", Prose("overview", 500)),
+                ("Naming", Prose("naming", 500)),
+                ("Rules", "Every finding this standard raises cites KW-DOC-SPEC-007. "
+                          + Prose("rules", 800)),
+                ("Appendix", Prose("appendix", 600))));
+    }
+
+    /// <summary>
+    /// The technology's rules file, longer than the ceiling budget so the bundle overruns even a
+    /// 12000-character request until the rule bodies are bounded too.
+    /// </summary>
+    private static string OversizedRules()
+    {
+        return """
+            ---
+            id: standards/csharp/rules
+            title: C# rules
+            doc-type: rule
+            status: current
+            technology: csharp
+            owner: Maintainers
+            last-reviewed: 2026-07-21
+            ---
+
+            # C# rules
+
+            """ + Prose("rule", 3000);
     }
 
     /// <summary>A standard whose body is its title alone, so it has no <c>##</c> sections.</summary>

@@ -70,6 +70,19 @@ public sealed partial class DocsQueryService : IDocsQueryService
     /// <summary>Skills listed in one answer's KW skills section before the remainder is counted.</summary>
     private const int SkillEntryCap = 20;
 
+    /// <summary>
+    /// Characters held back from a coding-standard answer's body for the closing left-out line
+    /// and the excerpt markers, so naming what did not fit cannot itself push the answer past
+    /// the caller's budget. The budget covers the whole response, header included.
+    /// </summary>
+    private const int LeftOutReserve = 450;
+
+    /// <summary>Names the closing left-out line lists before it counts the rest.</summary>
+    private const int LeftOutNameCap = 5;
+
+    /// <summary>Longest one named omitted part, so a heading cannot blow the closing line.</summary>
+    private const int LeftOutNameCharCap = 28;
+
     /// <summary>Hard caps for the conversational analysis surface.</summary>
     private const int AnalysisCandidateCap = 20;
     private const int AnalysisCharCap = 12000;
@@ -488,7 +501,9 @@ public sealed partial class DocsQueryService : IDocsQueryService
     /// <para>
     /// The rule-id index is emitted ahead of the prose on purpose. Follow-up work hangs off
     /// the ids a standard states, and an index that depends on how much prose fitted into the
-    /// caller's budget is an index nobody can rely on.
+    /// caller's budget is an index nobody can rely on. The same goes for the skill names: the
+    /// budget bounds the whole response, header included, so everything else is cut before them
+    /// and one closing line names what did not fit.
     /// </para>
     /// </remarks>
     public async Task<string> AgentCodingStandardsAsync(
@@ -515,26 +530,66 @@ public sealed partial class DocsQueryService : IDocsQueryService
         if (bundle?.Standard is null)
             return Lead(gate, provenance, StandardMiss(index, requested));
 
+        // The budget covers the whole response, header included. The provenance line and the
+        // gate note are emitted whole, so the body gets what they leave; the left-out reserve
+        // is what the closing line and the excerpt markers may spend without overrunning it.
+        int headerLength = provenance.Length
+            + (gate.Note is { } headerNote ? headerNote.Length + 1 : 0)
+            + 1;
+        int bodyCap = Math.Max(0, budget - headerLength);
+        int contentCap = Math.Max(0, bodyCap - LeftOutReserve);
+
         StringBuilder sb = new();
+        List<string> leftOut = [];
         IReadOnlyList<string> ruleIds = RuleIds(bundle.Standard);
         WithheldRuleIds withheld = WithheldRuleIds.For(ruleIds);
         sb.Append("bundle: ").AppendLine(requested);
         AppendRuleIdIndex(sb, ruleIds);
 
-        int remaining = Math.Max(0, budget - sb.Length);
+        int remaining = Math.Max(0, contentCap - sb.Length);
 
-        remaining = AppendWholePart(sb, "Shared rules", bundle.SharedRules, remaining);
+        // The ids above and the skills here are what a worker acts on, so they are kept before
+        // any prose. The rules files and the standard's sections then spend what is left.
+        remaining = AppendKwSkills(sb, bundle.Standard, requested, remaining, leftOut);
+
+        remaining = AppendWholePart(sb, "Shared rules", bundle.SharedRules, remaining, leftOut);
 
         string? parent = bundle.Standard.Frontmatter.BuildsOn?.Trim();
         if (!string.IsNullOrWhiteSpace(parent))
         {
-            remaining = AppendWholePart(sb, $"Parent rules ({parent})", bundle.ParentRules, remaining);
+            remaining = AppendWholePart(sb, $"Parent rules ({parent})", bundle.ParentRules, remaining, leftOut);
         }
 
-        remaining = AppendWholePart(sb, $"{requested} rules", bundle.Rules, remaining);
-        remaining = AppendKwSkills(sb, bundle.Standard, requested, remaining);
+        remaining = AppendWholePart(sb, $"{requested} rules", bundle.Rules, remaining, leftOut);
+        remaining = AppendStandardsProse(
+            sb, index, requested, topic, withheld, remaining, leftOut);
 
-        int standardBudget = Math.Max(MinCharBudget, remaining);
+        AppendLeftOutLine(sb, leftOut);
+        return Lead(gate, provenance, sb.ToString());
+    }
+
+    /// <summary>
+    /// Appends every standard that answers the technology, each identity block whole and its
+    /// prose fitted to what the response has left. A standard whose prose no longer fits is named
+    /// in <paramref name="leftOut"/> rather than silently dropped.
+    /// </summary>
+    /// <param name="sb">The response being built.</param>
+    /// <param name="index">The corpus index the excerpts come from.</param>
+    /// <param name="requested">The technology the caller named.</param>
+    /// <param name="topic">The caller's topic, when it named one.</param>
+    /// <param name="withheld">The rule ids this response may not print.</param>
+    /// <param name="remaining">The characters the body has left.</param>
+    /// <param name="leftOut">The parts the closing line names.</param>
+    private static int AppendStandardsProse(
+        StringBuilder sb,
+        DocumentIndex index,
+        string requested,
+        string? topic,
+        WithheldRuleIds withheld,
+        int remaining,
+        List<string> leftOut)
+    {
+        int standardBudget = Math.Max(0, remaining);
         IReadOnlyList<DocumentHit> hits = index.CodingStandards(requested, topic, standardBudget);
 
         // A topic that matched nothing still returns the standard, which means the same call
@@ -543,14 +598,17 @@ public sealed partial class DocsQueryService : IDocsQueryService
 
         foreach (DocumentHit hit in hits)
         {
+            int start = sb.Length;
             sb.Append("## ").Append(requested).AppendLine(" standard");
             AppendStandardIdentity(sb, hit, withheld);
+            remaining = Math.Max(0, remaining - (sb.Length - start));
 
             if (hit.Excerpt.Sections.Count == 0)
             {
                 if (hit.Document.Sections.Count == 0)
                 {
                     AppendBodyWithNoSections(sb);
+                    remaining = Math.Max(0, remaining - (sb.Length - start));
                     continue;
                 }
 
@@ -563,38 +621,173 @@ public sealed partial class DocsQueryService : IDocsQueryService
 
                 // A blank topic cannot reach here — it selects the whole standard rather than
                 // ranking sections — but the note names a topic, so it is only written for one.
+                int beforeNote = sb.Length;
                 if (!string.IsNullOrWhiteSpace(topic)) AppendTopicMiss(sb, topic);
+                remaining = Math.Max(0, remaining - (sb.Length - beforeNote));
 
                 DocumentExcerpt standard = withoutTopic.TryGetValue(
                     hit.Document.RelativePath, out DocumentExcerpt? wholeExcerpt)
                     ? wholeExcerpt
                     : DocumentExcerpt.Empty;
-                AppendExcerpt(sb, withheld.Elide(standard), "topic");
+
+                remaining = AppendExcerptWithinBudget(sb, withheld.Elide(standard), remaining, "topic", leftOut);
                 continue;
             }
 
-            AppendExcerpt(sb, withheld.Elide(hit.Excerpt), "topic");
+            remaining = AppendExcerptWithinBudget(sb, withheld.Elide(hit.Excerpt), remaining, "topic", leftOut);
         }
 
-        return Lead(gate, provenance, sb.ToString());
+        return remaining;
     }
 
     /// <summary>
-    /// Appends one bundle part whole. Rules are never cut: an id or a hard rule a caller
-    /// cannot see is worse than a standard section it can ask for again.
+    /// Appends one bundle part whole when it fits, or as much of it as fits with the rest named
+    /// in the closing line. A rule body is document text like any other, so the budget has to
+    /// bound it: left unbounded it is what made a 1000-character request answer with tens of
+    /// thousands of characters.
     /// </summary>
+    /// <param name="sb">The response being built.</param>
+    /// <param name="heading">The part's heading.</param>
+    /// <param name="document">The document holding the part, or null when this corpus has none.</param>
+    /// <param name="remaining">The characters the body has left.</param>
+    /// <param name="leftOut">The parts the closing line names.</param>
     private static int AppendWholePart(
         StringBuilder sb,
         string heading,
         DocumentModel? document,
-        int remaining)
+        int remaining,
+        List<string> leftOut)
     {
         if (document is null) return remaining;
 
         string body = document.Body.Trim();
+        int headingCost = heading.Length + 4;
+        int cost = headingCost + body.Length + 1;
+
+        if (cost <= remaining)
+        {
+            sb.Append("## ").AppendLine(heading);
+            sb.AppendLine(body);
+            return remaining - cost;
+        }
+
+        if (remaining <= headingCost + 20)
+        {
+            leftOut.Add(heading);
+            return remaining;
+        }
+
+        int room = Math.Max(0, remaining - headingCost - 3);
         sb.Append("## ").AppendLine(heading);
-        sb.AppendLine(body);
-        return Math.Max(0, remaining - body.Length - heading.Length - 4);
+        sb.AppendLine(body[..Math.Min(body.Length, room)] + " …");
+        leftOut.Add("part of " + heading);
+        return 0;
+    }
+
+    /// <summary>
+    /// Appends an excerpt's sections in document order, spending no more than
+    /// <paramref name="remaining"/> on them and leaving room for the markers that name what the
+    /// cut dropped. The first section survives in part even when it alone is over the budget, so
+    /// the answer never degrades to a path and a heading.
+    /// </summary>
+    /// <param name="sb">The response being built.</param>
+    /// <param name="excerpt">The sections this document's share of the budget selected.</param>
+    /// <param name="remaining">The characters the body has left.</param>
+    /// <param name="requestLabel">What the caller asked with, so the marker names it.</param>
+    /// <param name="leftOut">The parts the closing line names.</param>
+    private static int AppendExcerptWithinBudget(
+        StringBuilder sb,
+        DocumentExcerpt excerpt,
+        int remaining,
+        string requestLabel,
+        List<string> leftOut)
+    {
+        if (excerpt.Sections.Count == 0) return remaining;
+
+        // The cut marker and its expected-cut note are emitted after the sections, so they have
+        // to be paid for out of the same budget rather than on top of it.
+        const int markerReserve = 60;
+        int available = Math.Max(0, remaining - markerReserve);
+
+        List<DocumentSection> chosen = [];
+        List<string> dropped = [];
+        bool budgetCut = false;
+        bool partial = false;
+        int spent = 0;
+
+        foreach (DocumentSection section in excerpt.Sections)
+        {
+            int cost = SectionCost(section);
+            if (chosen.Count > 0 && spent + cost > available)
+            {
+                if (section.Heading.Length > 0) dropped.Add(section.Heading);
+                budgetCut = true;
+                continue;
+            }
+
+            int headingCost = section.Heading.Length == 0 ? 0 : section.Heading.Length + 4;
+            int room = Math.Max(0, available - spent - headingCost - 1);
+            if (section.Body.Length <= room)
+            {
+                chosen.Add(section);
+                spent += cost;
+                continue;
+            }
+
+            string body = section.Body[..Math.Min(section.Body.Length, room)];
+            chosen.Add(section with { Body = body });
+            spent += headingCost + body.Length + 1;
+            partial = true;
+        }
+
+        List<string> omitted = [.. dropped, .. excerpt.OmittedHeadings.Where(h => !dropped.Contains(h))];
+        if (partial && chosen[0].Heading.Length > 0)
+        {
+            leftOut.Add("the rest of section '" + chosen[0].Heading + "'");
+        }
+
+        leftOut.AddRange(dropped);
+
+        DocumentExcerpt reduced = new(
+            chosen,
+            [.. omitted.Where(heading => heading.Length > 0)],
+            excerpt.IsComplete && !partial && !budgetCut && dropped.Count == 0,
+            excerpt.BudgetExhausted || budgetCut);
+
+        int before = sb.Length;
+        AppendExcerpt(sb, reduced, requestLabel);
+        return Math.Max(0, remaining - (sb.Length - before));
+    }
+
+    private static int SectionCost(DocumentSection section) =>
+        (section.Heading.Length == 0 ? 0 : section.Heading.Length + 4) + section.Body.Length + 1;
+
+    /// <summary>
+    /// The one line that closes an answer something did not fit into: what was left out, and that
+    /// a larger <c>charBudget</c> returns it. Nothing is emitted when everything fitted.
+    /// </summary>
+    /// <param name="sb">The response being built.</param>
+    /// <param name="leftOut">The parts that did not fit.</param>
+    private static void AppendLeftOutLine(StringBuilder sb, IReadOnlyList<string> leftOut)
+    {
+        if (leftOut.Count == 0) return;
+
+        List<string> distinct = [.. leftOut.Distinct(StringComparer.Ordinal)];
+        List<string> listed = [];
+        foreach (string name in distinct.Take(LeftOutNameCap))
+        {
+            listed.Add(name.Length <= LeftOutNameCharCap ? name : name[..LeftOutNameCharCap] + "…");
+        }
+
+        if (distinct.Count > LeftOutNameCap)
+        {
+            listed.Add("(+"
+                + (distinct.Count - LeftOutNameCap).ToString(CultureInfo.InvariantCulture)
+                + " more)");
+        }
+
+        sb.Append("[left out for the charBudget: ").Append(string.Join(", ", listed))
+          .Append("; ask again with a larger charBudget to get it]").Append('\n');
     }
 
     /// <summary>
@@ -608,7 +801,13 @@ public sealed partial class DocsQueryService : IDocsQueryService
     /// <param name="standard">The technology's standard; the technology it declares scopes the skills.</param>
     /// <param name="requested">The technology the caller named, used when the standard declares none.</param>
     /// <param name="remaining">The characters the answer has left.</param>
-    private int AppendKwSkills(StringBuilder sb, DocumentModel standard, string requested, int remaining)
+    /// <param name="leftOut">The parts the closing line names.</param>
+    private int AppendKwSkills(
+        StringBuilder sb,
+        DocumentModel standard,
+        string requested,
+        int remaining,
+        List<string> leftOut)
     {
         string scope = standard.Frontmatter.Technology?.Trim() ?? requested;
         KwSkillList skills = _skills.SkillsFor(scope, null);
@@ -641,8 +840,40 @@ public sealed partial class DocsQueryService : IDocsQueryService
         }
 
         section.Append('\n');
-        sb.Append(section);
-        return Math.Max(0, remaining - section.Length);
+
+        if (section.Length <= remaining)
+        {
+            sb.Append(section);
+            return remaining - section.Length;
+        }
+
+        // The names come first and the problems after them, so cutting whole lines from the end
+        // keeps the skill names a worker needs and drops the diagnostics and the tail of the
+        // pool rather than the list itself.
+        string kept = TakeWholeLines(section.ToString(), remaining);
+        if (kept.Length == 0)
+        {
+            leftOut.Add("the KW skills list");
+            return remaining;
+        }
+
+        sb.Append(kept);
+        if (!kept.EndsWith('\n')) sb.Append('\n');
+        leftOut.Add("some KW skill names");
+        return 0;
+    }
+
+    /// <summary>
+    /// The longest prefix of whole lines in <paramref name="text"/> that fits
+    /// <paramref name="cap"/> characters. A partial line is dropped rather than cut, so a name or
+    /// a path in the kept text is never truncated into something else.
+    /// </summary>
+    private static string TakeWholeLines(string text, int cap)
+    {
+        if (cap <= 0) return string.Empty;
+
+        int end = text.LastIndexOf('\n', Math.Min(cap - 1, text.Length - 1));
+        return end < 0 ? string.Empty : text[..(end + 1)];
     }
 
     /// <inheritdoc />
