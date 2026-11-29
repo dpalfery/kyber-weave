@@ -791,17 +791,35 @@ public sealed class CodeLookupServiceTests
                 ["git", "grep", "-l", "-w", "-e", "Value", "--", "*.cs", "*.ts", "*.tsx", "*.js", "*.py", "*.go", "*.java"]));
     }
 
-    [Theory]
-    [InlineData("JobRepository.cs", "/JobRepository.cs")]
-    [InlineData("src/KyberWeave.Data/JobRepository.cs", "src/KyberWeave.Data/JobRepository.cs")]
-    public async Task AFileWithoutASlashIsNarrowedToAnExactFileName(string file, string expected)
+    [Fact]
+    public async Task ReadNarrowsABareFileNameToTheIndexedPathWithThatExactName()
+    {
+        // `codegraph node -f` reads a leading '/' as an absolute path, so the '/name' narrowing the other
+        // commands use returns no source here: the bare name is resolved to the indexed path first.
+        FakeCodeGraphCli cli = FakeByCommand(
+            query: """
+                [
+                  { "node": { "kind": "method", "qualifiedName": "NS::IJobRepository::GetJobsAsync", "filePath": "src/Contracts/IJobRepository.cs", "startLine": 15 } },
+                  { "node": { "kind": "method", "qualifiedName": "NS::JobRepository::GetJobsAsync", "filePath": "src/Data/JobRepository.cs", "startLine": 31 } }
+                ]
+                """,
+            node: Fixture("node.txt"));
+        CodeLookupService service = Service(cli);
+
+        _ = await service.ReadSymbolAsync("GetJobsAsync", "JobRepository.cs", 4_000);
+
+        Assert.Equal(["node", "-f", "src/Data/JobRepository.cs", "--", "GetJobsAsync"], cli.Arguments);
+    }
+
+    [Fact]
+    public async Task ReadPassesAFilePathWithASlashUnchanged()
     {
         FakeCodeGraphCli cli = Fake(node: Fixture("node.txt"));
         CodeLookupService service = Service(cli);
 
-        _ = await service.ReadSymbolAsync("ComputeTopicConfidence", file, 4_000);
+        _ = await service.ReadSymbolAsync("ComputeTopicConfidence", "src/KyberWeave.Data/JobRepository.cs", 4_000);
 
-        Assert.Equal(["node", "-f", expected, "--", "ComputeTopicConfidence"], cli.Arguments);
+        Assert.Equal(["node", "-f", "src/KyberWeave.Data/JobRepository.cs", "--", "ComputeTopicConfidence"], cli.Arguments);
     }
 
     [Fact]

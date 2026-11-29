@@ -207,7 +207,7 @@ public sealed class CodeLookupService
         if (!string.IsNullOrWhiteSpace(file))
         {
             arguments.Add("-f");
-            arguments.Add(NarrowFile(file));
+            arguments.Add(await NodeFileAsync(symbol, file, cancellationToken).ConfigureAwait(false));
         }
 
         arguments.Add("--");
@@ -650,6 +650,33 @@ public sealed class CodeLookupService
         string.IsNullOrWhiteSpace(type)
             ? $"Text match over the files that reference '{member}'; same-named members of other types can appear: pass type to narrow."
             : $"Text match over the files that reference '{member}', narrowed by receiver name and initialiser type: a write through a receiver named differently is missed.";
+
+    /// <summary>
+    ///     The file filter for <c>codegraph node</c>. It reads a leading <c>/</c> as an absolute path, so the
+    ///     <c>/name</c> narrowing the other commands use returns no source: a bare file name is resolved to the
+    ///     indexed path of the definition whose file has exactly that name, and is passed unchanged when the index
+    ///     names no such file. A path with a <c>/</c> already narrows exactly and is passed as given.
+    /// </summary>
+    private async Task<string> NodeFileAsync(string symbol, string file, CancellationToken cancellationToken)
+    {
+        if (file.Contains('/', StringComparison.Ordinal)) return file;
+
+        CliRun lookup = await RunAsync(["query", "-j", "-l", DefinitionQueryLimit, "--", symbol], cancellationToken)
+            .ConfigureAwait(false);
+        if (lookup.Result is not { ExitCode: 0 } result) return file;
+
+        try
+        {
+            string? exact = ParseLocatedSymbols(result.StandardOutput)
+                .Select(located => located.FilePath)
+                .FirstOrDefault(path => string.Equals(Path.GetFileName(path), file, StringComparison.OrdinalIgnoreCase));
+            return exact ?? file;
+        }
+        catch (Exception exception) when (exception is JsonException or KeyNotFoundException or InvalidOperationException)
+        {
+            return file;
+        }
+    }
 
     private static string NarrowFile(string file) => file.Contains('/', StringComparison.Ordinal) ? file : "/" + file;
 
