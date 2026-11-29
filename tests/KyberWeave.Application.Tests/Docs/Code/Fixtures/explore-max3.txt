@@ -1,0 +1,560 @@
+**Exploration: SelectWindow BuildFirstAnswer**
+
+Found 60 symbols across 3 files.
+
+**Blast radius — what depends on these (update/verify before editing)**
+
+- `BuildToolCallSelect` (dash/server/KyberDash.Data/Repositories/SqliteRelationalStore.Reader.cs:2498) — 1 caller in `dash/server/KyberDash.Data/Repositories/SqliteRelationalStore.Reader.cs`; tested via callers: `dash/server.tests/KyberDash.Application.Tests/Fakes/DelegatingRelationalStoreReader.cs`, `dash/server.tests/KyberDash.Data.Tests/Repositories/SqliteRelationalStoreReadTests.cs`
+- `BuildContentPartSelect` (dash/server/KyberDash.Data/Repositories/SqliteRelationalStore.Reader.cs:2404) — 1 caller in `dash/server/KyberDash.Data/Repositories/SqliteRelationalStore.Reader.cs`; tested via callers: `dash/server.tests/KyberDash.Data.Tests/Repositories/SqliteRelationalStoreReadTests.cs`, `dash/server.tests/KyberDash.Data.Tests/Repositories/TokenizerLabelStoreTests.cs`
+- `BuildAgentInvocationSelect` (dash/server/KyberDash.Data/Repositories/SqliteRelationalStore.Reader.cs:2597) — 1 caller in `dash/server/KyberDash.Data/Repositories/SqliteRelationalStore.Reader.cs`; tested via callers: `dash/server.tests/KyberDash.Data.Tests/Repositories/SqliteRelationalStoreReadTests.cs`, `dash/server.tests/KyberDash.Application.Tests/Fakes/DelegatingRelationalStoreReader.cs`
+- `BuildBudgetedContentPartSelect` (dash/server/KyberDash.Data/Repositories/SqliteRelationalStore.Reader.cs:2419) — 1 caller in `dash/server/KyberDash.Data/Repositories/SqliteRelationalStore.Reader.cs`; tested via callers: `dash/server.tests/KyberDash.Data.Tests/Repositories/SqliteRelationalStoreReadTests.cs`, `dash/server.tests/KyberDash.Data.Tests/Repositories/TokenizerLabelStoreTests.cs`
+- `BuildFirstAnswer` (src/KyberWeave.Application/Docs/Search/DocumentIndex.Explore.cs:79) — 1 caller in `src/KyberWeave.Application/Docs/Search/DocumentIndex.Explore.cs`; tested via callers: `tests/KyberWeave.Application.Tests/Docs/Validation/SectionFrontmatterValidationTests.cs`, `tests/KyberWeave.Content.Tests/RetrievalSourceDocumentTests.cs` +3
+
+**Relationships**
+
+**calls:**
+- BuildToolCallSelect → BuildToolCallColumns
+- ToolCalls → BuildToolCallSelect
+- BuildContentPartSelect → BuildContentPartFrom
+- BuildContentPartSelect → BuildContentPartColumns
+- TurnContentParts → BuildContentPartSelect
+- BuildAgentInvocationSelect → BuildAgentInvocationColumns
+- AgentInvocations → BuildAgentInvocationSelect
+- BuildBudgetedContentPartSelect → BuildContentPartFrom
+- BuildBudgetedContentPartSelect → BuildContentPartColumns
+- TurnContentParts → BuildBudgetedContentPartSelect
+- ... and 59 more
+
+**instantiates:**
+- BuildFirstAnswer → ExploreAnswer
+- Build → ClaimCandidateSourceResult
+- Build → CandidateScore
+- Build → ClaimPairCandidate
+- Build → ScoredPair
+- Create → IndexPair
+- AllPairs → IndexPair
+
+**references:**
+- BuildFirstAnswer → ScoredLeaf
+- BuildFirstAnswer → ExploreAnswer
+- SelectWindow → ScoredLeaf
+- SelectWindow → ExploreAnswer
+- Build → ClaimCandidateSourceResult
+- Build → ClaimPairCandidate
+- Build → DocsAnalysisSearchConfig
+- Build → StoredEmbedding
+- Build → Claim
+- Build → DocsAnalysisSearchMode
+- ... and 48 more
+
+**Source Code**
+
+> The code below is the **verbatim, current on-disk source** of these files — re-read from disk on this call and line-numbered, byte-for-byte identical to what the Read tool returns. It is NOT a summary, outline, or stale cache. Treat each block as a Read you have already performed: do not Read a file shown here.
+
+**`src/KyberWeave.Application/Docs/Search/DocumentIndex.Explore.cs`** — RankBestLeafInDocument(method), IsExactDocumentIdQuery(calls), ScoreLeafDocumentIdentity(calls), IncompleteContinuationSlack(constant), PlainHeadingText(method), SlugifySectionHeading(method), AppendSectionVocabularyLabels(method), RankExploreResult(class), LeafTopicAssignment(class), LeafTopicContext(class), +36 more
+
+```csharp
+20	/// </remarks>
+21	public sealed partial class DocumentIndex
+22	{
+23	    private const double Bm25K1 = 1.2;
+24	    private const double Bm25B = 0.75;
+25	
+26	    private static readonly MarkdownPipeline ExploreHeadingPipeline = new MarkdownPipelineBuilder()
+27	        .UseAutoIdentifiers(AutoIdentifierOptions.GitHub)
+28	        .Build();
+29	
+30	    /// <summary>
+31	    /// Free-text retrieval returning one answer blob: the whole winning leaf up to
+32	    /// <see cref="ExploreAnswer.AnswerCharCap"/>, with optional continuation via
+33	    /// <paramref name="cursor"/>.
+34	    /// </summary>
+35	    public ExploreAnswer Explore(string query, string? cursor = null)
+36	    {
+37	        if (string.IsNullOrWhiteSpace(query))
+38	        {
+39	            return ExploreAnswer.Miss(DocumentCount);
+40	        }
+41	
+42	        Dictionary<string, double> queryVector = TextVectorizer.VectorizeFused(query);
+43	        string trimmed = query.Trim();
+44	        List<string> coverageTerms = TextVectorizer.Vectorize(query).Keys.ToList();
+45	        Dictionary<string, double> titleQuery = TitleQuery(coverageTerms);
+46	
+47	        RankExploreResult rank = RankLeaves(trimmed, queryVector, coverageTerms, titleQuery);
+48	        if (rank.Winner is null)
+49	        {
+50	            return ExploreAnswer.Miss(DocumentCount);
+51	        }
+52	
+53	        ScoredLeaf winner = rank.Winner;
+54	        ScoredLeaf? redirected = TryAnswerFromIndexRow(trimmed, queryVector, coverageTerms, titleQuery, winner);
+55	        if (redirected is not null)
+56	        {
+57	            winner = redirected;
+58	        }
+59	
+60	        if (cursor is not null)
+61	        {
+62	            if (!ExploreCursor.TryParse(cursor, out ExploreCursor? parsed))
+63	            {
+64	                return ExploreAnswer.InvalidCursor(
+65	                    "The cursor does not continue this question. Ask again without a cursor.");
+66	            }
+67	
+68	            return ContinueFromCursor(trimmed, rank.RunnerTopicScore, winner, parsed);
+69	        }
+70	
+71	        return BuildFirstAnswer(rank.RunnerTopicScore, winner, coverageTerms);
+72	    }
+73	
+74	    /// <summary>
+75	    /// The first answer is a window of the winning leaf, not the leaf. A window that stands alone is
+76	    /// complete: the rest of the section is offered through the cursor and costs no confidence, so a
+77	    /// caller pages only when the window did not answer.
+78	    /// </summary>
+79	    private ExploreAnswer BuildFirstAnswer(double runnerTopicScore, ScoredLeaf winner, IReadOnlyList<string> coverageTerms)
+80	    {
+81	        (string prose, string? cursorToken) = SelectWindow(winner, coverageTerms);
+82	        double confidence = ComputeTopicConfidence(winner.TopicScore, runnerTopicScore, false);
+83	
+84	        return new ExploreAnswer(
+85	            false,
+86	            false,
+87	            null,
+88	            winner.Document,
+89	            FormatSourceHeading(winner),
+90	            prose,
+91	            confidence,
+92	            false,
+93	            cursorToken,
+94	            DocumentCount,
+95	            cursorToken is not null);
+96	    }
+97	
+98	    /// <summary>A run of lines up to a blank line outside a code fence, with its place in the leaf body.</summary>
+99	    private sealed record BodyBlock(int Start, int End, string Text);
+100	
+101	    private (string Prose, string? CursorToken) SelectWindow(ScoredLeaf winner, IReadOnlyList<string> coverageTerms)
+102	    {
+103	        string body = winner.Leaf.Body;
+104	        if (body.Length <= ExploreAnswer.WindowCharBudget)
+105	        {
+106	            return (body, null);
+107	        }
+108	
+109	        List<BodyBlock> blocks = SplitBlocks(body);
+110	        if (blocks.Count == 0)
+111	        {
+112	            return SliceFirstSpan(winner);
+113	        }
+114	
+115	        double[] scores = new double[blocks.Count];
+116	        for (int i = 0; i < blocks.Count; i++)
+117	        {
+118	            HashSet<string> terms = [.. TextVectorizer.Vectorize(blocks[i].Text).Keys];
+119	            foreach (string term in coverageTerms)
+120	            {
+121	                if (_corpus.IsInformative(term) && terms.Contains(term))
+122	                {
+123	                    scores[i] += _corpus.InverseDocumentFrequency(term);
+124	                }
+125	            }
+126	        }
+127	
+128	        int best = 0;
+129	        for (int i = 1; i < blocks.Count; i++)
+130	        {
+131	            if (scores[i] > scores[best]) best = i;
+132	        }
+133	
+134	        int first = best;
+135	        int last = best;
+136	        while (true)
+137	        {
+138	            bool canPrevious = first > 0 && Span(blocks, first - 1, last) <= ExploreAnswer.WindowCharBudget;
+139	            bool canNext = last < blocks.Count - 1 && Span(blocks, first, last + 1) <= ExploreAnswer.WindowCharBudget;
+140	            if (!canPrevious && !canNext) break;
+141	
+142	            // Context that matches the question earns its place before context that does not;
+143	            // on a tie the text after the match, which usually completes it, goes first.
+144	            if (canNext && (!canPrevious || scores[last + 1] >= scores[first - 1])) last++;
+145	            else first--;
+146	        }
+147	
+148	        if (Span(blocks, first, last) > ExploreAnswer.AnswerCharCap)
+149	        {
+150	            return SliceFirstSpan(winner);
+151	        }
+152	
+153	        string prose = body[blocks[first].Start..blocks[last].End];
+154	        string? cursor = last < blocks.Count - 1
+155	            ? ExploreCursor.Format(winner.Document.RelativePath, winner.Leaf.Id, blocks[last + 1].Start)
+156	            : null;
+157	        return (prose, cursor);
+158	    }
+159	
+160	    private static (string Prose, string? CursorToken) SliceFirstSpan(ScoredLeaf winner)
+161	    {
+162	        (string prose, bool _, string? cursor) = SliceLeaf(winner, 0, ExploreAnswer.AnswerCharCap);
+163	        return (prose, cursor);
+164	    }
+165	
+166	    private static int Span(List<BodyBlock> blocks, int first, int last) => blocks[last].End - blocks[first].Start;
+167	
+168	    /// <summary>
+169	    /// Splits a leaf body at blank lines, never inside a code fence, and joins consecutive list
+170	    /// items so a list is one block however loosely it is spaced. A table has no blank lines, so it
+171	    /// is one block already.
+172	    /// </summary>
+173	    private static List<BodyBlock> SplitBlocks(string body)
+174	    {
+175	        List<BodyBlock> blocks = [];
+176	        int position = 0;
+177	        int blockStart = -1;
+178	        int blockEnd = 0;
+179	        bool fenced = false;
+180	        bool previousWasTableRow = false;
+181	
+182	        while (position <= body.Length)
+183	        {
+184	            int lineEnd = body.IndexOf('\n', position);
+185	            int next = lineEnd < 0 ? body.Length : lineEnd;
+186	            string line = body[position..next];
+187	            string trimmed = line.Trim();
+188	
+189	            if (trimmed.StartsWith("```", StringComparison.Ordinal) || trimmed.StartsWith("~~~", StringComparison.Ordinal))
+190	            {
+191	                fenced = !fenced;
+192	            }
+193	
+194	            if (!fenced && trimmed.Length == 0)
+195	            {
+196	                if (blockStart >= 0)
+197	                {
+198	                    AddBlock(body, blocks, blockStart, blockEnd);
+199	                    blockStart = -1;
+200	                }
+201	            }
+202	            else
+203	            {
+204	                bool tableRow = !fenced && trimmed.StartsWith('|');
+205	                if (blockStart >= 0 && tableRow && previousWasTableRow)
+206	                {
+207	                    AddBlock(body, blocks, blockStart, blockEnd);
+208	                    blockStart = -1;
+209	                }
+210	
+211	                if (blockStart < 0) blockStart = position;
+212	                blockEnd = next;
+213	                previousWasTableRow = tableRow;
+214	            }
+215	
+216	            if (trimmed.Length == 0) previousWasTableRow = false;
+217	
+218	            if (lineEnd < 0) break;
+219	            position = lineEnd + 1;
+220	        }
+221	
+222	        if (blockStart >= 0) AddBlock(body, blocks, blockStart, blockEnd);
+223	        return blocks;
+224	    }
+225	
+226	    private static void AddBlock(string body, List<BodyBlock> blocks, int start, int end)
+227	    {
+228	        string text = body[start..end].TrimEnd('\r');
+229	        if (blocks.Count > 0 && StartsListItem(text) && StartsListItem(blocks[^1].Text))
+230	        {
+231	            BodyBlock previous = blocks[^1];
+232	            blocks[^1] = new BodyBlock(previous.Start, end, body[previous.Start..end]);
+233	            return;
+234	        }
+235	
+236	        blocks.Add(new BodyBlock(start, end, text));
+237	    }
+238	
+239	    private static bool StartsListItem(string text)
+240	    {
+
+... (gap) ...
+
+250	        return digits > 0 && digits + 1 < t.Length && (t[digits] == '.' || t[digits] == ')') && t[digits + 1] == ' ';
+251	    }
+252	
+253	    private ExploreAnswer ContinueFromCursor(
+254	        string trimmed,
+255	        double runnerTopicScore,
+256	        ScoredLeaf winner,
+257	        ExploreCursor parsed)
+258	    {
+259	        if (!string.Equals(parsed.RelativePath, winner.Document.RelativePath, StringComparison.Ordinal)
+260	            || !string.Equals(parsed.LeafId, winner.Leaf.Id, StringComparison.Ordinal))
+261	        {
+262	            return ExploreAnswer.InvalidCursor(
+263	                "The cursor does not continue this question. Ask again without a cursor.");
+264	        }
+265	
+266	        (string prose, bool incomplete, string? cursorToken) = SliceLeaf(
+267	            winner,
+268	            parsed.CharacterOffset,
+269	            ExploreAnswer.AnswerCharCap);
+270	
+271	        if (prose.Length == 0)
+272	        {
+273	            return ExploreAnswer.InvalidCursor(
+274	                "The cursor does not continue this question. Ask again without a cursor.");
+275	        }
+276	
+277	        double confidence = ComputeTopicConfidence(winner.TopicScore, runnerTopicScore, incomplete);
+278	
+279	        return new ExploreAnswer(
+280	            false,
+281	            false,
+282	            null,
+283	            winner.Document,
+284	            FormatSourceHeading(winner),
+285	            prose,
+286	            confidence,
+287	            incomplete,
+288	            cursorToken,
+289	            DocumentCount);
+290	    }
+291	
+292	    private static (string Prose, bool Incomplete, string? CursorToken) SliceLeaf(
+293	        ScoredLeaf winner,
+294	        int characterOffset,
+295	        int cap)
+296	    {
+
+... (gap) ...
+
+320	
+321	        string slice = remainder[..cursorEnd];
+322	        string? cursor = cursorEnd < remainder.Length
+323	            ? ExploreCursor.Format(
+324	                winner.Document.RelativePath,
+325	                winner.Leaf.Id,
+326	                characterOffset + cursorEnd)
+327	            : null;
+328	        bool incomplete = cursor is not null;
+329	        return (slice, incomplete, cursor);
+330	    }
+331	
+332	    private static string? FormatSourceHeading(ScoredLeaf winner)
+333	    {
+334	        if (winner.IsPreamble)
+335	        {
+336	            return null;
+337	        }
+338	
+339	        if (string.IsNullOrEmpty(winner.SubHeading))
+340	        {
+341	            return winner.TopicHeading;
+342	        }
+343	
+344	        return string.Create(
+345	            CultureInfo.InvariantCulture,
+346	            $"{winner.TopicHeading} › {winner.SubHeading}");
+347	    }
+348	
+349	    private RankExploreResult RankLeaves(
+350	        string trimmed,
+
+... (gap) ...
+
+1120	        return true;
+1121	    }
+1122	
+1123	    public static string Format(string relativePath, string leafId, int characterOffset)
+1124	    {
+1125	        return string.Create(
+1126	            CultureInfo.InvariantCulture,
+1127	            $"{relativePath}|{leafId}|{characterOffset}");
+1128	    }
+1129	}
+1130	
+```
+
+**`src/KyberWeave.Domain/Docs/Search/ExploreAnswer.cs`** — ExploreAnswer(class)
+
+```csharp
+1	using KyberWeave.Core.Docs.Model;
+2	
+3	namespace KyberWeave.Core.Docs.Search;
+4	
+5	/// <summary>One <c>docs_answer_question_from_repo_documentation</c> answer: a whole leaf, confidence, and optional continuation.</summary>
+6	public sealed record ExploreAnswer(
+7	    bool IsMiss,
+8	    bool IsInvalidCursor,
+9	    string? InvalidCursorMessage,
+10	    DocumentModel? SourceDocument,
+11	    string? SourceHeading,
+12	    string Prose,
+13	    double Confidence,
+14	    bool Incomplete,
+15	    string? CursorToken,
+16	    int DocumentsConsidered,
+17	    bool MoreAvailable = false)
+18	{
+19	    /// <summary>Hard ceiling on characters of leaf prose returned in one call: the limit of an explicit continuation.</summary>
+20	    public const int AnswerCharCap = 24000;
+21	
+22	    /// <summary>
+23	    /// Characters a first answer aims for: the best-matching paragraphs with enough neighbouring
+24	    /// context to stand alone. A window that answers is a complete answer, however long its section.
+25	    /// </summary>
+26	    public const int WindowCharBudget = 3000;
+27	
+28	    public static ExploreAnswer Miss(int documentsConsidered)
+29	    {
+30	        return new ExploreAnswer(
+31	            true,
+32	            false,
+33	            null,
+34	            null,
+35	            null,
+36	            string.Empty,
+37	            0,
+38	            false,
+39	            null,
+40	            documentsConsidered);
+41	    }
+42	
+43	    public static ExploreAnswer InvalidCursor(string message)
+44	    {
+45	        return new ExploreAnswer(
+46	            false,
+47	            true,
+48	            message,
+49	            null,
+50	            null,
+51	            string.Empty,
+52	            0,
+53	            false,
+54	            null,
+55	            0);
+56	    }
+57	}
+```
+
+**`dash/server/KyberDash.Data/Repositories/SqliteRelationalStore.Reader.cs`** — instantiates(instantiates), BuildContentPartColumns(calls), BuildToolCallColumns(calls), BuildAgentInvocationColumns(calls), SqliteRelationalStoreReadQueryBase(class), extends(extends), RecordSourceJoin(constant), RecordJoinIdJoin(constant), SessionProjectionHeaderColumns(constant), SessionProjectionHeaderJoins(constant), +31 more
+
+```csharp
+1213	        return sessions;
+1214	    }
+1215	
+1216	    private IReadOnlyList<CollectedSession> QuerySessionChunk(IReadOnlyCollection<string> keys)
+1217	    {
+1218	        Dictionary<string, object?> parameters = new(StringComparer.Ordinal);
+1219	        string filter = SessionKeyListFilter(keys, parameters);
+
+... (gap) ...
+
+2401	        return predicates.Count > 0 ? " WHERE " + string.Join(" AND ", predicates) : string.Empty;
+2402	    }
+2403	
+2404	    private protected static string BuildContentPartSelect(string alias, string whereClause, string orderBy) =>
+2405	        $"SELECT {alias}.span_id, {BuildContentPartColumns(alias)} " +
+2406	        BuildContentPartFrom(alias) +
+2407	        $"{whereClause} {orderBy}";
+2408	
+2409	    /// <summary>
+2410	    /// Builds the budgeted content-part read: the scoped rows are wrapped in a subquery whose
+2411	    /// window totals the UTF-8 bytes of every part before each row, so SQLite returns only the
+2412	    /// rows whose preceding parts stay under <paramref name="budget"/> plus the one row that
+2413	    /// crosses it — the same prefix an in-memory cut kept — and the text past the budget never
+2414	    /// leaves the database.
+2415	    /// </summary>
+2416	    /// <param name="alias">Content-part table alias.</param>
+2417	    /// <param name="whereClause">Scoped predicate clause, starting with WHERE.</param>
+2418	    /// <param name="budget">Maximum UTF-8 bytes of part text to keep.</param>
+2419	    private protected static string BuildBudgetedContentPartSelect(string alias, string whereClause, int budget) =>
+2420	        "SELECT * FROM (" +
+2421	        $"SELECT {alias}.span_id AS span_id, {BuildContentPartColumns(alias)}, " +
+2422	        "COALESCE(SUM(COALESCE(length(CAST(cpt.part_text AS BLOB)), 0)) OVER (" +
+2423	        $"ORDER BY {alias}.span_id ASC, {alias}.position ASC " +
+2424	        "ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING), 0) AS bytes_before " +
+2425	        BuildContentPartFrom(alias) +
+2426	        $"{whereClause}) WHERE bytes_before < {budget.ToString(CultureInfo.InvariantCulture)} " +
+2427	        "ORDER BY span_id ASC, position ASC";
+2428	
+2429	    private protected static string BuildContentPartFrom(string alias) =>
+2430	        $"FROM content_part {alias} " +
+
+... (gap) ...
+
+2437	        $"LEFT JOIN content_part_residency cpres ON cpres.span_id = {alias}.span_id AND cpres.position = {alias}.position " +
+2438	        $"LEFT JOIN content_part_truncation cptr ON cptr.span_id = {alias}.span_id AND cptr.position = {alias}.position";
+2439	
+2440	    private protected static string BuildContentPartColumns(string alias) =>
+2441	        $"{alias}.position, {alias}.bucket, " +
+2442	        "cpt.part_text, " +
+2443	        "cpw.utf8_bytes, " +
+2444	        "cpw.characters, " +
+2445	        "cpw.measured_tokens, " +
+2446	        "cprt.token_count, " +
+2447	        "cps.server_name, " +
+2448	        "cpr.role_name, " +
+2449	        "cpres.is_resident, " +
+2450	        "cptr.original_utf8_bytes, " +
+2451	        "cpwt.tokenizer, " +
+2452	        "cpwt.is_model_own";
+2453	
+2454	    private protected static CollectedContentPart ReadContentPartColumns(SqliteDataReader reader)
+2455	    {
+
+... (gap) ...
+
+2495	        return new CollectedContentPart(position, bucket, plainText, withheld, reportedTokens, server, role, resident, originalBytes);
+2496	    }
+2497	
+2498	    private protected static string BuildToolCallSelect(string alias, string whereClause, string orderBy) =>
+2499	        $"SELECT {alias}.span_id, {BuildToolCallColumns(alias)} " +
+2500	        $"FROM tool_call {alias} " +
+2501	        $"LEFT JOIN tool_call_mcp tcm ON tcm.span_id = {alias}.span_id " +
+2502	        $"LEFT JOIN tool_call_input_size tcis ON tcis.span_id = {alias}.span_id " +
+2503	        $"LEFT JOIN tool_call_input_text tcit ON tcit.span_id = {alias}.span_id " +
+2504	        $"LEFT JOIN tool_call_input_fingerprint tcif ON tcif.span_id = {alias}.span_id " +
+2505	        $"LEFT JOIN tool_call_input_truncation tcitrc ON tcitrc.span_id = {alias}.span_id " +
+2506	        $"LEFT JOIN tool_call_result_size tcrs ON tcrs.span_id = {alias}.span_id " +
+2507	        $"LEFT JOIN tool_call_result_text tcrt ON tcrt.span_id = {alias}.span_id " +
+2508	        $"LEFT JOIN tool_call_result_truncation tcrtrc ON tcrtrc.span_id = {alias}.span_id " +
+2509	        $"LEFT JOIN tool_call_outcome tco ON tco.span_id = {alias}.span_id " +
+2510	        $"LEFT JOIN tool_call_error tce ON tce.span_id = {alias}.span_id " +
+2511	        $"LEFT JOIN tool_call_error_code tcec ON tcec.span_id = {alias}.span_id " +
+2512	        $"LEFT JOIN tool_call_exit_code tcex ON tcex.span_id = {alias}.span_id" +
+2513	        $"{whereClause} {orderBy}";
+2514	
+2515	    private protected static string BuildToolCallColumns(string alias) =>
+2516	        $"{alias}.call_id, {alias}.tool_name, " +
+
+... (gap: BuildToolCallMetadataColumns (dash/server/KyberDash.Data/Repositories/SqliteRelationalStore.Reader.cs:2537), ReadToolCallColumns (dash/server/KyberDash.Data/Repositories/SqliteRelationalStore.Reader.cs:2555)) ...
+
+2594	        return new CollectedToolCall(callId, toolName, mcpServer, mcpTool, input, result, succeeded, error, exitCode);
+2595	    }
+2596	
+2597	    private protected static string BuildAgentInvocationSelect(string alias, string whereClause, string orderBy) =>
+2598	        $"SELECT {alias}.span_id, {BuildAgentInvocationColumns(alias)} " +
+2599	        $"FROM agent_invocation {alias} " +
+2600	        $"LEFT JOIN agent_invocation_spawn ais ON ais.span_id = {alias}.span_id " +
+2601	        $"LEFT JOIN agent_invocation_outcome aio ON aio.span_id = {alias}.span_id " +
+2602	        $"LEFT JOIN agent_invocation_error aie ON aie.span_id = {alias}.span_id" +
+2603	        $"{whereClause} {orderBy}";
+2604	
+2605	    private protected static string BuildAgentInvocationColumns(string alias) =>
+2606	        $"{alias}.agent_name, " +
+2607	        "ais.spawning_record_id, " +
+2608	        "aio.succeeded, " +
+2609	        "aie.message AS error_message";
+2610	
+2611	    private protected static CollectedAgentInvocation ReadAgentInvocationColumns(SqliteDataReader reader)
+2612	    {
+```
+
+**Not shown above — explore these names for their source**
+
+- src/KyberWeave.Application/Docs/Analysis/Embeddings/EmbeddingCandidateBuilder.cs: Build:11, EmbeddingCandidateBuilder:9, Create:146, SeedPairs:113, AllPairs:102, Cosine:122, +4 more
+- ... and 18 more files
+
+---
+> **Verbatim source for 3 files is included above — treat it as already Read.** Trimmed for size: `DocumentIndex.Explore.cs`, `SqliteRelationalStore.Reader.cs`; gap markers and file headers name what was elided. For those, or anything under "Not shown above", make ANOTHER codegraph_explore with those exact names instead of reading the files — it returns their source with line numbers.

@@ -29,14 +29,20 @@ required-mcp-tools:
     - docs_archive_plan_after_closeout_is_complete
     - docs_build_task_prompt_for_agent_dispatch
     - docs_detect_drift_between_documents_and_code
+    - code_find_symbol_definition
     - docs_find_documents_citing_code_symbol
     - docs_finalize_approved_plan_and_write_task_file
     - docs_find_duplicates_conflicts_ambiguous_terms
+    - code_find_writes_to_member
     - docs_get_coding_standard_for_technology
     - docs_get_source_repository_and_revision
+    - code_list_callers_of_symbol
     - docs_look_up_glossary_term_definition
     - docs_push_run_branch_and_open_draft_pull_request
+    - code_read_symbol_source
     - docs_run_tooling_check_and_repair_code_index
+    - code_show_impact_of_changing_symbol
+    - code_trace_call_path_between_symbols
     - docs_validate_governed_document_schema
     - load_skill
   kw-arbiter:

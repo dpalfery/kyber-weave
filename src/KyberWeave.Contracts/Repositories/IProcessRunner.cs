@@ -102,6 +102,35 @@ public static class ProcessRunnerAsyncViews
         return await ToProcessResultAsync(runner, request, cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>Runs a configured process to completion without blocking a thread, under an explicit output cap.</summary>
+    /// <param name="runner">The process seam to run through.</param>
+    /// <param name="startInfo">The configured program; its argument list is copied, never its argument string.</param>
+    /// <param name="standardInput">The text written to standard input.</param>
+    /// <param name="timeout">The longest the process may run; null for no limit.</param>
+    /// <param name="maxOutputBytes">
+    ///     The most bytes each stream may produce before its process tree is killed; null for no limit.
+    ///     A caller that reads something large by design names its own cap instead of inheriting the default.
+    /// </param>
+    /// <param name="cancellationToken">Cancels the run and kills the process tree.</param>
+    /// <returns>The exit code and both output streams.</returns>
+    /// <exception cref="Win32Exception">The program could not be started.</exception>
+    /// <exception cref="TimeoutException">The program outlived <paramref name="timeout"/>.</exception>
+    /// <exception cref="OutputLimitExceededException">The program wrote more than <paramref name="maxOutputBytes"/>.</exception>
+    public static async Task<ProcessResult> RunAsync(
+        this IProcessRunner runner,
+        ProcessStartInfo startInfo,
+        string standardInput,
+        TimeSpan? timeout,
+        long? maxOutputBytes,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(runner);
+
+        ProcessRunRequest request =
+            ProcessRunRequest.FromStartInfo(startInfo, standardInput, timeout) with { MaxOutputBytes = maxOutputBytes };
+        return await ToProcessResultAsync(runner, request, cancellationToken).ConfigureAwait(false);
+    }
+
     /// <summary>Runs a program with argv to completion without blocking a thread.</summary>
     /// <param name="runner">The process seam to run through.</param>
     /// <param name="program">The program to start.</param>

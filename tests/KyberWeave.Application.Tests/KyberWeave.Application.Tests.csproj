@@ -28,6 +28,8 @@
     <EmbeddedResource Include="Fixtures\arbiter-hooks\**\*.json" LogicalName="fixtures/arbiter-hooks/%(RecursiveDir)%(Filename)%(Extension)" />
     <EmbeddedResource Include="Fixtures\review-seats\*.md" LogicalName="fixtures/review-seats/%(Filename)%(Extension)" />
     <EmbeddedResource Include="Fixtures\arbiter-plans\*.md" LogicalName="fixtures/arbiter-plans/%(Filename)%(Extension)" />
+    <!-- Recorded CodeGraph CLI output, so the code-lookup tests parse the real shapes without a process. -->
+    <EmbeddedResource Include="Docs\Code\Fixtures\*" LogicalName="fixtures/code/%(Filename)%(Extension)" />
   </ItemGroup>
 
   <ItemGroup>

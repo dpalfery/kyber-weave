@@ -46,6 +46,16 @@ public sealed class CodeGraphIndexProvisioner(
     /// <summary>The check id the explore proof reports under.</summary>
     private const string ExploreCheckId = "codegraph.explore";
 
+    /// <summary>The check id the minimum-version check reports under.</summary>
+    private const string VersionCheckId = "codegraph.version";
+
+    /// <summary>The oldest <c>codegraph</c> the narrow code tools are written against.</summary>
+    private static readonly Version MinimumCodeGraphVersion = new(1, 6, 0);
+
+    /// <summary>The fix shared by the binary and version checks: install the CLI on PATH.</summary>
+    private const string InstallFix =
+        "install the codegraph CLI so that 'codegraph' is on PATH, then run: kyber-weave doctor --check";
+
     /// <summary>Creates the index. The right verb only when there is none.</summary>
     private const string InitVerb = "init";
 
@@ -95,19 +105,16 @@ public sealed class CodeGraphIndexProvisioner(
 
         List<DoctorCheck> checks = [];
 
-        (bool found, bool missing, string? binaryReason) =
+        (bool found, bool missing, string? binaryReason, string? version) =
             await DetectBinaryAsync(options, executor, cancellationToken).ConfigureAwait(false);
         if (!found)
         {
-            checks.Add(new DoctorCheck(
-                "codegraph.binary",
-                false,
-                binaryReason,
-                "install the codegraph CLI so that 'codegraph' is on PATH, then run: kyber-weave doctor --check"));
+            checks.Add(new DoctorCheck("codegraph.binary", false, binaryReason, InstallFix));
             return new CodeGraphOutcome(checks, BinaryMissing: missing);
         }
 
         checks.Add(new DoctorCheck("codegraph.binary", true, "found on PATH", null));
+        checks.Add(VersionCheck(version));
 
         string indexDirectory = Path.Combine(root, IndexDirectoryName);
 
@@ -340,7 +347,9 @@ public sealed class CodeGraphIndexProvisioner(
     ///     Detects the binary by running its version probe. A start failure means the file is not on PATH, which is
     ///     the case that needs the user's approval; any other failure is a broken binary, not a missing one.
     /// </summary>
-    private static async Task<(bool Found, bool Missing, string? Reason)> DetectBinaryAsync(
+    /// <returns>Whether the binary was found, whether it is the missing-on-PATH case, the failure reason, and the
+    /// version text the probe printed.</returns>
+    private static async Task<(bool Found, bool Missing, string? Reason, string? Version)> DetectBinaryAsync(
         DoctorOptions options,
         IProcessRunner executor,
         CancellationToken cancellationToken)
@@ -353,27 +362,70 @@ public sealed class CodeGraphIndexProvisioner(
                 options.IndexTimeout,
                 cancellationToken).ConfigureAwait(false);
             if (result.ExitCode == 0)
-                return (true, false, null);
+                return (true, false, null, FirstLine(result.StandardOutput));
 
             // The file exists and runs, but cannot report its version. That is a broken binary, not an absent one:
             // installing it is not the remedy, so this is an ordinary failure and not the exit-3 approval path.
             string detail = FirstLine(result.StandardError) ?? FirstLine(result.StandardOutput) ?? "no output";
-            return (false, false, $"'{options.CodeGraphExecutable} --version' exited {result.ExitCode}: {detail}");
+            return (false, false, $"'{options.CodeGraphExecutable} --version' exited {result.ExitCode}: {detail}", null);
         }
         catch (Win32Exception)
         {
-            return (false, true, $"'{options.CodeGraphExecutable}' is not on PATH");
+            return (false, true, $"'{options.CodeGraphExecutable}' is not on PATH", null);
         }
         catch (TimeoutException)
         {
-            return (false, false, $"'{options.CodeGraphExecutable} --version' did not finish");
+            return (false, false, $"'{options.CodeGraphExecutable} --version' did not finish", null);
         }
         catch (Exception ex) when (ex is IOException or InvalidOperationException or UnauthorizedAccessException)
         {
             // Starting a process can fail for reasons other than "not found", and the doctor reports rather than
             // throws. Only the Win32Exception above means the user has to decide whether to install it.
-            return (false, false, $"'{options.CodeGraphExecutable}' could not be run to report its version");
+            return (false, false, $"'{options.CodeGraphExecutable}' could not be run to report its version", null);
         }
+    }
+
+    /// <summary>
+    ///     The <c>codegraph.version</c> check. A version at or above <see cref="MinimumCodeGraphVersion"/> passes.
+    ///     An older one, or output with no version in it, passes with a warning that names the upgrade: only the
+    ///     kw-docs code tools need that version, so it never blocks the index, a run start or the docs gates.
+    /// </summary>
+    private static DoctorCheck VersionCheck(string? reported)
+    {
+        if (TryParseVersion(reported, out Version? version) && version >= MinimumCodeGraphVersion)
+            return new DoctorCheck(VersionCheckId, true, $"codegraph {version}", null);
+
+        string reason = version is null
+            ? $"could not read a version from 'codegraph --version': {reported ?? "no output"}"
+            : $"codegraph {version} is older than the required {MinimumCodeGraphVersion}";
+        return new DoctorCheck(
+            VersionCheckId,
+            true,
+            $"warning: {reason}; the kw-docs code tools need {MinimumCodeGraphVersion} or newer: {InstallFix}",
+            null);
+    }
+
+    /// <summary>Reads the first three-component version in the probe's output; <c>1.6.2</c> and <c>codegraph 1.6.2</c> both parse.</summary>
+    private static bool TryParseVersion(string? text, out Version? version)
+    {
+        version = null;
+        if (string.IsNullOrWhiteSpace(text))
+            return false;
+
+        foreach (string token in text.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        {
+            string candidate = token.TrimStart('v', 'V');
+            if (candidate.Count(character => character == '.') < 2)
+                continue;
+
+            if (Version.TryParse(candidate, out Version? parsed))
+            {
+                version = parsed;
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private DoctorCheck CheckIndex(string indexDirectory, bool present)

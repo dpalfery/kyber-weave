@@ -1,0 +1,1133 @@
+using System.Globalization;
+using System.Text;
+using KyberWeave.Application.Tests.Hooks;
+using KyberWeave.Contracts.Docs;
+using KyberWeave.Contracts.Repositories;
+using KyberWeave.Contracts.Services;
+using KyberWeave.Core.Docs.Code;
+using Xunit;
+
+namespace KyberWeave.Application.Tests.Docs.Code;
+
+/// <summary>
+/// Pins the three narrow code lookups over the CodeGraph command line: one line per answer, a
+/// production-before-tests caller list, and a response that never exceeds the caller's budget.
+/// </summary>
+/// <remarks>
+/// Every case runs over recorded CodeGraph 1.6.2 output through a fake <see cref="ICodeGraphCli"/>,
+/// so no test starts a process or reads a real index.
+/// </remarks>
+public sealed class CodeLookupServiceTests
+{
+    private const string Provenance = "provenance: root=/repo branch=main rev=abc1234 dirty=no documents=12";
+
+    private const string CitingAnswer = """
+        provenance: root=/repo branch=main rev=abc1234 dirty=no documents=12
+        2 documents declare 'ComputeTopicConfidence' in code-refs.
+
+        ### DocumentIndex
+        path: docs/search/index.md
+        id: search-index
+        doc-type: REFERENCE  status: current  component: KyberWeave
+
+        code joins:
+          ComputeTopicConfidence -> src/KyberWeave.Application/Docs/Search/DocumentIndex.Explore.cs:957 [method]
+
+        ### Search architecture
+        path: docs/search/architecture.md
+        id: search-architecture
+        doc-type: REFERENCE  status: current  component: KyberWeave
+        """;
+
+    [Fact]
+    public async Task FindReturnsOneLinePerMatchWithFileAndLine()
+    {
+        CodeLookupService service = Service(Fake(query: Fixture("query.json")));
+
+        string response = await service.FindSymbolAsync("DocumentIndexHost", null, 5, 4_000);
+
+        Assert.StartsWith(Provenance, response, StringComparison.Ordinal);
+        Assert.Contains(
+            "method KyberWeave.Core.Docs.Search::DocumentIndexHost::DocumentIndexHost — src/KyberWeave.Application/Docs/Search/DocumentIndexHost.cs:50",
+            response,
+            StringComparison.Ordinal);
+        Assert.Contains(
+            "class KyberWeave.Core.Docs.Search::DocumentIndexHost — src/KyberWeave.Application/Docs/Search/DocumentIndexHost.cs:35",
+            response,
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task FindRemovesDuplicateQualifiedNameFileAndLine()
+    {
+        const string json = """
+            [
+              { "node": { "kind": "class", "qualifiedName": "A::B", "filePath": "src/B.cs", "startLine": 4 } },
+              { "node": { "kind": "class", "qualifiedName": "A::B", "filePath": "src/B.cs", "startLine": 4 } },
+              { "node": { "kind": "class", "qualifiedName": "A::C", "filePath": "src/C.cs", "startLine": 8 } }
+            ]
+            """;
+        CodeLookupService service = Service(Fake(query: json));
+
+        string response = await service.FindSymbolAsync("B", null, 10, 4_000);
+
+        Assert.Equal(1, Occurrences(response, "class A::B — src/B.cs:4"));
+        Assert.Contains("class A::C — src/C.cs:8", response, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("-v")]
+    [InlineData("--help")]
+    public async Task FindRejectsASymbolThatStartsWithADashWithoutCallingCodeGraph(string symbol)
+    {
+        FakeCodeGraphCli cli = Fake(query: Fixture("query.json"));
+
+        string response = await Service(cli).FindSymbolAsync(symbol, null, 5, 4_000);
+
+        Assert.Contains("must not start with '-'", response, StringComparison.Ordinal);
+        Assert.StartsWith(Provenance, response, StringComparison.Ordinal);
+        Assert.Empty(cli.Calls);
+    }
+
+    [Fact]
+    public async Task FindPassesTheKindAndLimitAsArguments()
+    {
+        FakeCodeGraphCli cli = Fake(query: Fixture("query.json"));
+        CodeLookupService service = Service(cli);
+
+        _ = await service.FindSymbolAsync("DocumentIndexHost", "class", 5, 4_000);
+
+        Assert.Equal(["query", "-j", "-l", "5", "-k", "class", "--", "DocumentIndexHost"], cli.Arguments);
+    }
+
+    [Fact]
+    public async Task CallersListsProductionBeforeTests()
+    {
+        CodeLookupService service = Service(Fake(callers: Fixture("callers-many.json")));
+
+        string response = await service.CallersAsync("ExploreAnswer", null, 20, 4_000);
+
+        int definition = response.IndexOf("definition: KyberWeave.Core.Docs.Search::ExploreAnswer", StringComparison.Ordinal);
+        int production = response.IndexOf("method BuildFirstAnswer", StringComparison.Ordinal);
+        int testsHeading = response.IndexOf("tests:", StringComparison.Ordinal);
+        int test = response.IndexOf("method ALongSectionReturnsItsBestWindowAsACompleteAnswerWithACursorForTheRest", StringComparison.Ordinal);
+
+        Assert.True(definition >= 0, response);
+        Assert.True(production > definition, response);
+        Assert.True(testsHeading > production, response);
+        Assert.True(test > testsHeading, response);
+        Assert.Contains("— src/KyberWeave.Application/Docs/Search/DocumentIndex.Explore.cs:79", response, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task CallersAmbiguousResultTellsTheCallerToPassFile()
+    {
+        string ambiguous = Fixture("callers.json").Replace("\"ambiguous\": false", "\"ambiguous\": true", StringComparison.Ordinal);
+        CodeLookupService service = Service(Fake(callers: ambiguous));
+
+        string response = await service.CallersAsync("ComputeTopicConfidence", null, 20, 4_000);
+
+        Assert.Contains("ambiguous", response, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("pass file to choose one.", response, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task CallersUnknownSymbolGivesTheNotFoundLine()
+    {
+        CodeLookupService service = Service(Fake(callers: Fixture("callers-missing.json")));
+
+        string response = await service.CallersAsync("NoSuchSymbolXyz", null, 20, 4_000);
+
+        Assert.Contains("No symbol named 'NoSuchSymbolXyz' in the code index.", response, StringComparison.Ordinal);
+        Assert.Contains("code_find_symbol_definition", response, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ReadStripsTheTrailAndKeepsTheLineNumberedSource()
+    {
+        CodeLookupService service = Service(Fake(node: Fixture("node.txt")));
+
+        string response = await service.ReadSymbolAsync("ComputeTopicConfidence", null, 4_000);
+
+        Assert.Contains("**Location:** src/KyberWeave.Application/Docs/Search/DocumentIndex.Explore.cs:957", response, StringComparison.Ordinal);
+        Assert.Contains("957\t    private static double ComputeTopicConfidence", response, StringComparison.Ordinal);
+        Assert.DoesNotContain("Trail", response, StringComparison.Ordinal);
+        Assert.DoesNotContain("Called by", response, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ReadCutsAtAWholeLineAndCountsWhatWasLeftOut()
+    {
+        CodeLookupService service = Service(Fake(node: LongNode(300)));
+
+        string response = await service.ReadSymbolAsync("Big", null, 1_000);
+
+        Assert.True(response.Length <= 1_000, $"response was {response.Length} characters");
+        Assert.Contains("more lines left out", response, StringComparison.Ordinal);
+        Assert.Contains("1\tline 1 ", response, StringComparison.Ordinal);
+        Assert.EndsWith("raise charBudget.", response, StringComparison.Ordinal);
+        // Every source line that survived is whole: the cut fell between lines, never inside one.
+        Assert.All(
+            response.Split('\n').Where(line => line.Length > 0 && char.IsDigit(line[0])),
+            line => Assert.EndsWith(" end", line, StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(1_000)]
+    [InlineData(4_000)]
+    public async Task EveryFindResponseFitsTheBudgetAndSaysWhatItLeftOut(int charBudget)
+    {
+        CodeLookupService service = Service(Fake(query: ManyNodes(200)));
+
+        string response = await service.FindSymbolAsync("Widget", null, 200, charBudget);
+
+        Assert.True(response.Length <= charBudget, $"response was {response.Length} characters for a budget of {charBudget}");
+        Assert.Contains("more; raise charBudget or narrow with file/limit.", response, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task EveryResponseIncludesTheProvenanceLineInsideTheBudget()
+    {
+        CodeLookupService service = Service(Fake(callers: Fixture("callers-many.json")));
+
+        string response = await service.CallersAsync("ExploreAnswer", null, 20, 1_000);
+
+        Assert.StartsWith(Provenance, response, StringComparison.Ordinal);
+        Assert.True(response.Length <= 1_000, $"response was {response.Length} characters");
+    }
+
+    [Fact]
+    public async Task ABudgetBelowTheFloorIsClampedRatherThanReturningNothing()
+    {
+        CodeLookupService service = Service(Fake(query: Fixture("query.json")));
+
+        string response = await service.FindSymbolAsync("DocumentIndexHost", null, 5, 10);
+
+        Assert.True(response.Length <= CodeLookupService.MinCharBudget, $"response was {response.Length} characters");
+        Assert.Contains("DocumentIndexHost", response, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task FindAnEmptyResultSaysTheSymbolIsNotInTheIndex()
+    {
+        CodeLookupService service = Service(Fake(query: "[]"));
+
+        string response = await service.FindSymbolAsync("NoSuchSymbolXyz", null, 5, 4_000);
+
+        Assert.Contains("No symbol named 'NoSuchSymbolXyz' in the code index.", response, StringComparison.Ordinal);
+        Assert.Contains("code_find_symbol_definition", response, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ReadASymbolThatIsNotInTheIndexSaysSo()
+    {
+        CodeLookupService service = Service(Fake(node: "Symbol \"NoSuchSymbolXyz\" not found in the codebase"));
+
+        string response = await service.ReadSymbolAsync("NoSuchSymbolXyz", null, 4_000);
+
+        Assert.Contains("No symbol named 'NoSuchSymbolXyz' in the code index.", response, StringComparison.Ordinal);
+        Assert.Contains("code_find_symbol_definition", response, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ANonZeroExitIsReportedAsAToolFailure()
+    {
+        CodeLookupService service = Service(Fake(query: "", exitCode: 2, error: "index is locked"));
+
+        string response = await service.FindSymbolAsync("DocumentIndexHost", null, 5, 4_000);
+
+        AssertToolFailure(response);
+        Assert.Contains("index is locked", response, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ATimeoutIsReportedAsAToolFailure()
+    {
+        CodeLookupService service = Service(Fake(query: "", timedOut: true));
+
+        string response = await service.FindSymbolAsync("DocumentIndexHost", null, 5, 4_000);
+
+        AssertToolFailure(response);
+        Assert.Contains("did not finish", response, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task UnparsableJsonIsReportedAsAToolFailure()
+    {
+        CodeLookupService service = Service(Fake(query: "this is not json"));
+
+        string response = await service.FindSymbolAsync("DocumentIndexHost", null, 5, 4_000);
+
+        AssertToolFailure(response);
+        Assert.Contains("could not be read as JSON", response, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AMissingCodeGraphCliIsReportedAsAToolFailure()
+    {
+        CodeLookupService service = Service(Fake(query: "", exitCode: 127, error: "command not found: codegraph"));
+
+        string response = await service.FindSymbolAsync("DocumentIndexHost", null, 5, 4_000);
+
+        AssertToolFailure(response);
+        Assert.Contains("command not found: codegraph", response, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ImpactSeparatesDependentsFromTestsAndLeavesOutTheSymbolItself()
+    {
+        const string impact = """
+            {
+              "ambiguous": false,
+              "definitions": [
+                {
+                  "definition": { "id": "a", "name": "Compute", "kind": "method", "qualifiedName": "NS::Index::Compute", "filePath": "src/Index.cs", "startLine": 10 },
+                  "affected": [
+                    { "id": "a", "name": "Compute", "kind": "method", "filePath": "src/Index.cs", "startLine": 10 },
+                    { "id": "b", "name": "Build", "kind": "method", "filePath": "src/Index.cs", "startLine": 20 },
+                    { "id": "c", "name": "ExploreUsesCompute", "kind": "method", "filePath": "tests/IndexTests.cs", "startLine": 5 }
+                  ]
+                }
+              ]
+            }
+            """;
+        CodeLookupService service = Service(FakeByCommand(impact: impact));
+
+        string response = await service.ImpactAsync("Compute", null, 2, 4_000);
+
+        int dependents = response.IndexOf("dependents:", StringComparison.Ordinal);
+        int build = response.IndexOf("method Build — src/Index.cs:20", StringComparison.Ordinal);
+        int testsHeading = response.IndexOf("tests:", StringComparison.Ordinal);
+        int test = response.IndexOf("method ExploreUsesCompute — tests/IndexTests.cs:5", StringComparison.Ordinal);
+
+        Assert.True(dependents >= 0, response);
+        Assert.True(build > dependents, response);
+        Assert.True(testsHeading > build, response);
+        Assert.True(test > testsHeading, response);
+        Assert.DoesNotContain("method Compute — src/Index.cs:10", response, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ImpactOfASymbolNothingDependsOnSaysNoneRatherThanNotFound()
+    {
+        const string impact = """
+            {
+              "ambiguous": false,
+              "definitions": [
+                {
+                  "definition": { "id": "a", "name": "Leaf", "kind": "method", "qualifiedName": "NS::Index::Leaf", "filePath": "src/Index.cs", "startLine": 10 },
+                  "affected": [
+                    { "id": "a", "name": "Leaf", "kind": "method", "filePath": "src/Index.cs", "startLine": 10 }
+                  ]
+                }
+              ]
+            }
+            """;
+        CodeLookupService service = Service(FakeByCommand(impact: impact), query: new StubQuery(CitingAnswer));
+
+        string response = await service.ImpactAsync("Leaf", null, 2, 4_000);
+
+        Assert.Contains("dependents: none", response, StringComparison.Ordinal);
+        Assert.DoesNotContain("No symbol named", response, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ImpactDocumentsSectionComesFromTheDocumentsCitingLookup()
+    {
+        CodeLookupService service = Service(
+            FakeByCommand(impact: Fixture("impact.json")),
+            query: new StubQuery(CitingAnswer));
+
+        string response = await service.ImpactAsync("ComputeTopicConfidence", null, 2, 4_000);
+
+        Assert.Contains("documents:", response, StringComparison.Ordinal);
+        Assert.Contains("DocumentIndex — docs/search/index.md", response, StringComparison.Ordinal);
+        Assert.Contains("Search architecture — docs/search/architecture.md", response, StringComparison.Ordinal);
+        Assert.DoesNotContain("code-refs", response, StringComparison.Ordinal);
+        Assert.Equal(1, Occurrences(response, Provenance));
+    }
+
+    [Fact]
+    public async Task ImpactListsTheDependentsOfTheRealIndexOutput()
+    {
+        CodeLookupService service = Service(FakeByCommand(impact: Fixture("impact.json")), query: new StubQuery(CitingAnswer));
+
+        string response = await service.ImpactAsync("ComputeTopicConfidence", null, 2, 4_000);
+
+        Assert.Contains(
+            "dependents:\nmethod BuildFirstAnswer — src/KyberWeave.Application/Docs/Search/DocumentIndex.Explore.cs:79",
+            response.ReplaceLineEndings("\n"),
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ImpactPassesTheNarrowedFileAndDepthToCodeGraph()
+    {
+        FakeCodeGraphCli cli = FakeByCommand(impact: Fixture("impact.json"));
+        CodeLookupService service = Service(cli, query: new StubQuery(CitingAnswer));
+
+        _ = await service.ImpactAsync("ComputeTopicConfidence", "DocumentIndex.Explore.cs", 9, 4_000);
+
+        Assert.Equal(["impact", "-j", "-f", "/DocumentIndex.Explore.cs", "-d", "3", "--", "ComputeTopicConfidence"], cli.Arguments);
+    }
+
+    [Fact]
+    public async Task ImpactFitsTheBudgetAndSaysWhatItLeftOut()
+    {
+        StringBuilder affected = new();
+        for (int index = 0; index < 60; index++)
+        {
+            if (index > 0) affected.Append(',');
+            affected.Append(CultureInfo.InvariantCulture, $$"""
+                { "id": "{{index}}", "name": "DependentNumber{{index}}", "kind": "method", "filePath": "src/Dependents.cs", "startLine": {{index + 1}} }
+                """);
+        }
+
+        string impact = $$"""
+            { "ambiguous": false, "definitions": [ { "definition": { "id": "target", "name": "Compute", "kind": "method", "qualifiedName": "NS::Index::Compute", "filePath": "src/Index.cs", "startLine": 10 }, "affected": [ {{affected}} ] } ] }
+            """;
+        CodeLookupService service = Service(FakeByCommand(impact: impact), query: new StubQuery(CitingAnswer));
+
+        string response = await service.ImpactAsync("Compute", null, 2, 1_000);
+
+        Assert.True(response.Length <= 1_000, $"response was {response.Length} characters");
+        Assert.Contains("more; raise charBudget or narrow with file/limit.", response, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task TraceKeepsOnlyTheFlowSection()
+    {
+        FakeCodeGraphCli cli = FakeByCommand(explore: Fixture("explore-flow.txt"));
+        CodeLookupService service = Service(cli);
+
+        string response = await service.TraceCallPathAsync(["Explore", "BuildFirstAnswer", "ComputeTopicConfidence"], 4_000);
+
+        Assert.Contains("**Flow (call path among the symbols you queried)**", response, StringComparison.Ordinal);
+        Assert.Contains("1. Explore (src/KyberWeave.Application/Docs/Search/DocumentIndex.Explore.cs:35)", response, StringComparison.Ordinal);
+        Assert.Contains("   ↓ calls", response, StringComparison.Ordinal);
+        Assert.Contains("3. ComputeTopicConfidence (src/KyberWeave.Application/Docs/Search/DocumentIndex.Explore.cs:957)", response, StringComparison.Ordinal);
+        Assert.DoesNotContain("Blast radius", response, StringComparison.Ordinal);
+        Assert.DoesNotContain("Relationships", response, StringComparison.Ordinal);
+        Assert.DoesNotContain("Source Code", response, StringComparison.Ordinal);
+        Assert.DoesNotContain("```", response, StringComparison.Ordinal);
+        Assert.Equal(["explore", "--max-files", "3", "--", "Explore", "BuildFirstAnswer", "ComputeTopicConfidence"], cli.Arguments);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(5)]
+    public async Task TraceRejectsASymbolCountOutsideTwoToFourInsteadOfTruncating(int count)
+    {
+        FakeCodeGraphCli cli = FakeByCommand(explore: Fixture("explore-flow.txt"));
+        string[] symbols = [.. Enumerable.Range(0, count).Select(index => $"Symbol{index}")];
+
+        string response = await Service(cli).TraceCallPathAsync(symbols, 4_000);
+
+        Assert.Contains("two to four symbol names", response, StringComparison.Ordinal);
+        Assert.Contains($"got {count}", response, StringComparison.Ordinal);
+        Assert.Empty(cli.Calls);
+    }
+
+    [Fact]
+    public async Task TraceWithNoFlowSaysSoAndListsEachLocationFromTheQuery()
+    {
+        CodeLookupService service = Service(
+            FakeByCommand(explore: Fixture("explore-max3.txt"), query: Fixture("query.json")));
+
+        string response = await service.TraceCallPathAsync(["SelectWindow", "BuildFirstAnswer"], 4_000);
+
+        Assert.Contains("No call path found between these symbols in the code index.", response, StringComparison.Ordinal);
+        Assert.Contains(
+            "DocumentIndexHost — src/KyberWeave.Application/Docs/Search/DocumentIndexHost.cs:50",
+            response,
+            StringComparison.Ordinal);
+        Assert.DoesNotContain("```", response, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task TraceFitsTheBudget()
+    {
+        CodeLookupService service = Service(FakeByCommand(explore: Fixture("explore-flow.txt")));
+
+        string response = await service.TraceCallPathAsync(["Explore", "BuildFirstAnswer"], 1_000);
+
+        Assert.True(response.Length <= 1_000, $"response was {response.Length} characters");
+    }
+
+    [Fact]
+    public async Task WritesAreListedProductionFirstWithTheLimitLineLast()
+    {
+        FakeCodeGraphCli cli = FakeByCommand(
+            query: """
+                [
+                  { "node": { "kind": "property", "qualifiedName": "NS::Thing::Value", "filePath": "src/Thing.cs", "startLine": 3 } }
+                ]
+                """,
+            callers: """
+                {
+                  "ambiguous": false,
+                  "definitions": [
+                    {
+                      "definition": { "id": "v", "name": "Value", "kind": "property", "qualifiedName": "NS::Thing::Value", "filePath": "src/Thing.cs", "startLine": 3 },
+                      "callers": [
+                        { "name": "Set", "kind": "method", "filePath": "src/Thing.cs", "startLine": 5 },
+                        { "name": "SetsIt", "kind": "method", "filePath": "tests/ThingTests.cs", "startLine": 7 }
+                      ]
+                    }
+                  ]
+                }
+                """);
+        FakeFileSystem files = new FakeFileSystem()
+            .WithFile("src/Thing.cs", "    Value = 1;\n    // Value = 2;\n    if (Value == 3) { }\n")
+            .WithFile("tests/ThingTests.cs", "var thing = new Thing { Value = 9 };\nValue => 1;\n");
+
+        string response = await Service(cli, files).WritesAsync("Value", null, 4_000);
+
+        int production = response.IndexOf("src/Thing.cs:1  Value = 1;", StringComparison.Ordinal);
+        int test = response.IndexOf("tests/ThingTests.cs:1  var thing = new Thing { Value = 9 };", StringComparison.Ordinal);
+        Assert.True(production >= 0, response);
+        Assert.True(test > production, response);
+        Assert.DoesNotContain("// Value", response, StringComparison.Ordinal);
+        Assert.DoesNotContain("Value == 3", response, StringComparison.Ordinal);
+        Assert.DoesNotContain("Value => 1", response, StringComparison.Ordinal);
+        Assert.EndsWith(LimitLine("Value"), response, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task WritesFallsBackToGitGrepWhenCodeGraphYieldsNoFile()
+    {
+        FakeCodeGraphCli cli = FakeByCommand(
+            query: "[]",
+            callers: "ℹ Symbol \"_value\" not found");
+        FakeFileSystem files = new FakeFileSystem().WithFile("src/Thing.cs", "    _value = 1;\n");
+        FakeProcessRunner runner = ProcessRunner(gitGrep: "src/Thing.cs\n");
+        CodeLookupService service = Service(cli, files, runner);
+
+        string response = await service.WritesAsync("_value", null, 4_000);
+
+        Assert.Contains("src/Thing.cs:1  _value = 1;", response, StringComparison.Ordinal);
+        Assert.Contains(
+            runner.Calls,
+            call => call.Argv.SequenceEqual(
+                ["git", "grep", "-l", "-w", "-e", "_value", "--", "*.cs", "*.ts", "*.tsx", "*.js", "*.py", "*.go", "*.java"]));
+    }
+
+    [Fact]
+    public async Task WritesCapsTheCandidateFilesAndSaysHowManyItSkipped()
+    {
+        FakeFileSystem files = new FakeFileSystem();
+        StringBuilder grep = new();
+        for (int index = 0; index < 402; index++)
+        {
+            string path = FormattableString.Invariant($"src/File{index}.cs");
+            files.WithFile(path, index == 0 ? "    Value = 1;\n" : "    return Value;\n");
+            grep.Append(path).Append('\n');
+        }
+
+        FakeCodeGraphCli cli = FakeByCommand(query: "[]", callers: "ℹ Symbol \"Value\" not found");
+
+        string response = await Service(cli, files, ProcessRunner(grep.ToString())).WritesAsync("Value", null, 20_000);
+
+        Assert.Contains("skipped 2 file(s) over the 400-file cap", response, StringComparison.Ordinal);
+        Assert.Contains("Value = 1;", response, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task WritesSkipsAFileLargerThanOneMegabyteAndSaysSo()
+    {
+        string huge = "// " + new string('x', 1_100_000) + "\n    Value = 1;\n";
+        FakeCodeGraphCli cli = FakeByCommand(
+            query: """
+                [
+                  { "node": { "kind": "property", "qualifiedName": "NS::Thing::Value", "filePath": "src/Huge.cs", "startLine": 3 } }
+                ]
+                """,
+            callers: "ℹ Symbol \"Value\" not found");
+        FakeFileSystem files = new FakeFileSystem().WithFile("src/Huge.cs", huge);
+
+        string response = await Service(cli, files).WritesAsync("Value", null, 4_000);
+
+        Assert.Contains("skipped 1 file(s) larger than 1 MB", response, StringComparison.Ordinal);
+        Assert.DoesNotContain("Value = 1;", response, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task WritesReportsAFailedGitGrepInsteadOfAnEmptyCandidateList()
+    {
+        FakeCodeGraphCli cli = FakeByCommand(query: "[]", callers: "ℹ Symbol \"Value\" not found");
+        FakeProcessRunner runner = new(new FakeClock())
+        {
+            Respond = argv => argv.Count > 1 && argv[0] == "git" && argv[1] == "grep"
+                ? new ProcessRunResult(128, string.Empty, false) { StandardError = "fatal: not a git repository" }
+                : new ProcessRunResult(1, string.Empty, false),
+        };
+
+        string response = await Service(cli, new FakeFileSystem(), runner).WritesAsync("Value", null, 4_000);
+
+        Assert.Contains("git grep", response, StringComparison.Ordinal);
+        Assert.Contains("fatal: not a git repository", response, StringComparison.Ordinal);
+        Assert.Contains("no write to 'Value' found", response, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task WritesReportsATimedOutGitGrep()
+    {
+        FakeCodeGraphCli cli = FakeByCommand(query: "[]", callers: "ℹ Symbol \"Value\" not found");
+        FakeProcessRunner runner = new(new FakeClock())
+        {
+            Respond = argv => argv.Count > 1 && argv[0] == "git" && argv[1] == "grep"
+                ? new ProcessRunResult(0, string.Empty, true)
+                : new ProcessRunResult(1, string.Empty, false),
+        };
+
+        string response = await Service(cli, new FakeFileSystem(), runner).WritesAsync("Value", null, 4_000);
+
+        Assert.Contains("git grep did not finish", response, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task WritesTreatsAGitGrepExitOfOneAsNoMatchWithoutAFailureLine()
+    {
+        FakeCodeGraphCli cli = FakeByCommand(query: "[]", callers: "ℹ Symbol \"Value\" not found");
+        FakeProcessRunner runner = ProcessRunner(gitGrep: string.Empty);
+
+        string response = await Service(cli, new FakeFileSystem(), runner).WritesAsync("Value", null, 4_000);
+
+        Assert.DoesNotContain("git grep", response, StringComparison.Ordinal);
+        Assert.Contains("no write to 'Value' found", response, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task WritesRejectsAMemberThatStartsWithADashWithoutRunningGitGrep()
+    {
+        FakeProcessRunner runner = ProcessRunner(gitGrep: "src/Thing.cs\n");
+
+        string response = await Service(FakeByCommand(), new FakeFileSystem(), runner).WritesAsync("-v", null, 4_000);
+
+        Assert.Contains("must not start with '-'", response, StringComparison.Ordinal);
+        Assert.Contains(Provenance, response, StringComparison.Ordinal);
+        Assert.Empty(runner.Calls);
+        Assert.DoesNotContain("no write to", response, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("denied")]
+    [InlineData("illegal")]
+    public async Task WritesReportsAFileWhosePathCannotBeResolvedAsUnreadable(string failure)
+    {
+        string path = failure == "denied" ? "src/NoMeta/Link.cs" : "src/Bad\0Name.cs";
+        FakeCodeGraphCli cli = FakeByCommand(
+            query: $$"""
+                [
+                  { "node": { "kind": "property", "qualifiedName": "NS::Thing::Value", "filePath": "{{path.Replace("\0", "\\u0000", StringComparison.Ordinal)}}", "startLine": 3 } }
+                ]
+                """,
+            callers: "ℹ Symbol \"Value\" not found");
+        FakeFileSystem files = failure == "denied" ? new FakeFileSystem().WithLinkTargetDenied(path) : new FakeFileSystem();
+
+        string response = await Service(cli, files).WritesAsync("Value", null, 4_000);
+
+        Assert.Contains("could not read 1 file(s)", response, StringComparison.Ordinal);
+        Assert.Contains("no write to 'Value' found", response, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task WritesReportsAFileItCouldNotReadRatherThanCallingItAbsent()
+    {
+        FakeCodeGraphCli cli = FakeByCommand(
+            query: """
+                [
+                  { "node": { "kind": "property", "qualifiedName": "NS::Thing::Value", "filePath": "src/Locked.cs", "startLine": 3 } }
+                ]
+                """,
+            callers: "ℹ Symbol \"Value\" not found");
+        FakeFileSystem files = new FakeFileSystem().WithUnreadableFile("src/Locked.cs");
+
+        string response = await Service(cli, files).WritesAsync("Value", null, 4_000);
+
+        Assert.Contains("could not read 1 file(s)", response, StringComparison.Ordinal);
+        Assert.Contains("src/Locked.cs", response, StringComparison.Ordinal);
+        Assert.Contains("no write to 'Value' found", response, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task WritesSkipsFilesWhosePathLeavesTheRepositoryRoot()
+    {
+        FakeCodeGraphCli cli = FakeByCommand(
+            query: """
+                [
+                  { "node": { "kind": "property", "qualifiedName": "NS::Thing::Value", "filePath": "/etc/passwd", "startLine": 1 } },
+                  { "node": { "kind": "property", "qualifiedName": "NS::Thing::Value", "filePath": "../x", "startLine": 1 } },
+                  { "node": { "kind": "property", "qualifiedName": "NS::Thing::Value", "filePath": "/repo/src/Inside.cs", "startLine": 1 } }
+                ]
+                """,
+            callers: "ℹ Symbol \"Value\" not found");
+        FakeFileSystem files = new FakeFileSystem()
+            .WithFile("/etc/passwd", "Value = 666;\n")
+            .WithFile("../x", "Value = 777;\n")
+            .WithFile("src/Inside.cs", "    Value = 1;\n");
+
+        string response = await Service(cli, files).WritesAsync("Value", null, 8_000);
+
+        Assert.Contains("Value = 1;", response, StringComparison.Ordinal);
+        Assert.DoesNotContain("Value = 666;", response, StringComparison.Ordinal);
+        Assert.DoesNotContain("Value = 777;", response, StringComparison.Ordinal);
+        Assert.Contains("outside the repository", response, StringComparison.Ordinal);
+        Assert.Contains("2 file(s)", response, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task WritesTypeNarrowingReadsOnlyTheMatchingDefinitionFiles()
+    {
+        FakeCodeGraphCli cli = FakeByCommand(
+            query: """
+                [
+                  { "node": { "kind": "property", "qualifiedName": "NS::First::Value", "filePath": "src/First.cs", "startLine": 3 } },
+                  { "node": { "kind": "property", "qualifiedName": "NS::Second::Value", "filePath": "src/Second.cs", "startLine": 3 } }
+                ]
+                """,
+            callers: "ℹ Symbol \"Value\" not found");
+        FakeFileSystem files = new FakeFileSystem()
+            .WithFile("src/First.cs", "    first.Value = 1;\n")
+            .WithFile("src/Second.cs", "    second.Value = 2;\n");
+
+        string response = await Service(cli, files).WritesAsync("Value", "Second", 4_000);
+
+        Assert.Contains("src/Second.cs:1  second.Value = 2;", response, StringComparison.Ordinal);
+        Assert.DoesNotContain("src/First.cs", response, StringComparison.Ordinal);
+        Assert.EndsWith(NarrowedLimitLine("Value"), response, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task WritesWithNoHitSaysSoAndStillEndsWithTheLimitLine()
+    {
+        FakeCodeGraphCli cli = FakeByCommand(
+            query: """
+                [
+                  { "node": { "kind": "property", "qualifiedName": "NS::Thing::Value", "filePath": "src/Thing.cs", "startLine": 3 } }
+                ]
+                """,
+            callers: "ℹ Symbol \"Value\" not found");
+        FakeFileSystem files = new FakeFileSystem().WithFile("src/Thing.cs", "    return Value;\n");
+
+        string response = await Service(cli, files).WritesAsync("Value", null, 4_000);
+
+        Assert.Contains("no write to 'Value' found", response, StringComparison.Ordinal);
+        Assert.EndsWith(LimitLine("Value"), response, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task WritesFindsTheJobWritesAndDropsOtherTypesAtTheWriteSite()
+    {
+        (FakeCodeGraphCli cli, FakeFileSystem files, FakeProcessRunner runner) = JobWrites();
+
+        string response = await Service(cli, files, runner).WritesAsync("Status", "Job", 8_000);
+
+        Assert.Contains("job.Status = JobStatus.Pending;", response, StringComparison.Ordinal);
+        Assert.Contains("job.Status = status;", response, StringComparison.Ordinal);
+        Assert.Contains("job.Status = JobStatus.Completed;", response, StringComparison.Ordinal);
+        Assert.DoesNotContain("assignment.Status", response, StringComparison.Ordinal);
+        Assert.DoesNotContain("StatusCodes.Status400BadRequest", response, StringComparison.Ordinal);
+        Assert.DoesNotContain("StatusCodes.Status500InternalServerError", response, StringComparison.Ordinal);
+        Assert.DoesNotContain("job.Status ==", response, StringComparison.Ordinal);
+        Assert.EndsWith(NarrowedLimitLine("Status"), response, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task WithoutATypeAWriteThroughAnotherReceiverIsStillReported()
+    {
+        (FakeCodeGraphCli cli, FakeFileSystem files, FakeProcessRunner runner) = JobWrites();
+
+        string response = await Service(cli, files, runner).WritesAsync("Status", null, 8_000);
+
+        Assert.Contains("job.Status = JobStatus.Pending;", response, StringComparison.Ordinal);
+        Assert.Contains("assignment.Status = status;", response, StringComparison.Ordinal);
+        Assert.DoesNotContain("job.Status ==", response, StringComparison.Ordinal);
+        Assert.EndsWith(LimitLine("Status"), response, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task WritesQueriesPropertiesWithAHighLimitThenFieldsWhenNothingIsFound()
+    {
+        FakeCodeGraphCli cli = FakeByCommand(query: "[]", callers: "ℹ Symbol \"Status\" not found");
+
+        _ = await Service(cli, new FakeFileSystem(), ProcessRunner(gitGrep: string.Empty))
+            .WritesAsync("Status", "Job", 4_000);
+
+        Assert.Contains(cli.Calls, call => call.SequenceEqual(["query", "-j", "-l", "200", "-k", "property", "--", "Status"]));
+        Assert.Contains(cli.Calls, call => call.SequenceEqual(["query", "-j", "-l", "200", "-k", "field", "--", "Status"]));
+    }
+
+    [Fact]
+    public async Task WritesScansGitGrepCandidatesEvenWhenCallersNameFiles()
+    {
+        FakeCodeGraphCli cli = FakeByCommand(
+            query: "[]",
+            callers: """
+                {
+                  "ambiguous": false,
+                  "definitions": [
+                    {
+                      "definition": { "id": "v", "name": "Value", "kind": "property", "qualifiedName": "NS::Thing::Value", "filePath": "src/CallerOnly.cs", "startLine": 3 },
+                      "callers": [
+                        { "name": "Set", "kind": "method", "filePath": "src/CallerOnly.cs", "startLine": 5 }
+                      ]
+                    }
+                  ]
+                }
+                """);
+        FakeFileSystem files = new FakeFileSystem()
+            .WithFile("src/CallerOnly.cs", "    Value = 1;\n")
+            .WithFile("src/GitOnly.cs", "    Value = 2;\n");
+        FakeProcessRunner runner = ProcessRunner(gitGrep: "src/GitOnly.cs\n");
+
+        string response = await Service(cli, files, runner).WritesAsync("Value", null, 4_000);
+
+        Assert.Contains("src/CallerOnly.cs:1  Value = 1;", response, StringComparison.Ordinal);
+        Assert.Contains("src/GitOnly.cs:1  Value = 2;", response, StringComparison.Ordinal);
+        Assert.Contains(
+            runner.Calls,
+            call => call.Argv.SequenceEqual(
+                ["git", "grep", "-l", "-w", "-e", "Value", "--", "*.cs", "*.ts", "*.tsx", "*.js", "*.py", "*.go", "*.java"]));
+    }
+
+    [Fact]
+    public async Task ReadNarrowsABareFileNameToTheIndexedPathWithThatExactName()
+    {
+        // `codegraph node -f` reads a leading '/' as an absolute path, so the '/name' narrowing the other
+        // commands use returns no source here: the bare name is resolved to the indexed path first.
+        FakeCodeGraphCli cli = FakeByCommand(
+            query: """
+                [
+                  { "node": { "kind": "method", "qualifiedName": "NS::IJobRepository::GetJobsAsync", "filePath": "src/Contracts/IJobRepository.cs", "startLine": 15 } },
+                  { "node": { "kind": "method", "qualifiedName": "NS::JobRepository::GetJobsAsync", "filePath": "src/Data/JobRepository.cs", "startLine": 31 } }
+                ]
+                """,
+            node: Fixture("node.txt"));
+        CodeLookupService service = Service(cli);
+
+        _ = await service.ReadSymbolAsync("GetJobsAsync", "JobRepository.cs", 4_000);
+
+        Assert.Equal(["node", "-f", "src/Data/JobRepository.cs", "--", "GetJobsAsync"], cli.Arguments);
+    }
+
+    [Fact]
+    public async Task ReadReportsABareFileNameThatMatchesTwoIndexedFilesAsAmbiguous()
+    {
+        FakeCodeGraphCli cli = FakeByCommand(
+            query: """
+                [
+                  { "node": { "kind": "method", "qualifiedName": "A::Foo::Run", "filePath": "src/A/Foo.cs", "startLine": 3 } },
+                  { "node": { "kind": "method", "qualifiedName": "B::Foo::Run", "filePath": "src/B/Foo.cs", "startLine": 9 } }
+                ]
+                """,
+            node: Fixture("node.txt"));
+        CodeLookupService service = Service(cli);
+
+        string response = await service.ReadSymbolAsync("Run", "Foo.cs", 4_000);
+
+        Assert.Contains("ambiguous: more than one file named 'Foo.cs' defines 'Run'", response, StringComparison.Ordinal);
+        Assert.Contains("src/A/Foo.cs, src/B/Foo.cs", response, StringComparison.Ordinal);
+        Assert.DoesNotContain(cli.Calls, call => call.Count > 0 && call[0] == "node");
+    }
+
+    [Fact]
+    public async Task ReadFallsBackToTheGivenFileWhenTheResolutionQueryCannotBeParsed()
+    {
+        FakeCodeGraphCli cli = FakeByCommand(
+            query: """
+                [ { "node": { "kind": "method", "qualifiedName": "A::Foo::Run", "filePath": "src/A/Foo.cs", "startLine": 9999999999 } } ]
+                """,
+            node: Fixture("node.txt"));
+        CodeLookupService service = Service(cli);
+
+        _ = await service.ReadSymbolAsync("Run", "Foo.cs", 4_000);
+
+        Assert.Equal(["node", "-f", "Foo.cs", "--", "Run"], cli.Arguments);
+    }
+
+    private const string StaleNode = """
+        **GetJobsAsync** (method)
+
+        **Location:** src/Data/JobRepository.cs:31
+
+        > ⚠ `src/Data/JobRepository.cs` changed on disk after it was last indexed — the indexed line range for this symbol no longer reliably matches, so its body is omitted rather than risk showing a different symbol's code.
+        **Trail — codegraph_node any of these to follow it (no Read needed)**
+        """;
+
+    [Fact]
+    public async Task ReadSyncsAStaleIndexOnceAndRetries()
+    {
+        int nodeCalls = 0;
+        FakeCodeGraphCli cli = new(arguments => arguments[0] == "node"
+            ? new CodeGraphCliResult(0, ++nodeCalls == 1 ? StaleNode : Fixture("node.txt"), string.Empty, TimedOut: false)
+            : new CodeGraphCliResult(0, "[]", string.Empty, TimedOut: false));
+        FakeProcessRunner runner = new(new FakeClock());
+
+        string response = await Service(cli, runner: runner).ReadSymbolAsync("ComputeTopicConfidence", null, 4_000);
+
+        Assert.Single(runner.Calls, call => call.Argv.SequenceEqual(["codegraph", "sync", "-q", "/repo"]));
+        Assert.Equal(2, nodeCalls);
+        Assert.Contains("```", response, StringComparison.Ordinal);
+        Assert.DoesNotContain("STATUS: TOOL_FAILURE", response, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ReadReportsARetryThatFailsAfterTheSyncInsteadOfTheStaleMessage()
+    {
+        int nodeCalls = 0;
+        FakeCodeGraphCli cli = new(arguments => ++nodeCalls == 1
+            ? new CodeGraphCliResult(0, StaleNode, string.Empty, TimedOut: false)
+            : new CodeGraphCliResult(2, string.Empty, "database is locked", TimedOut: false));
+        FakeProcessRunner runner = new(new FakeClock());
+
+        string response = await Service(cli, runner: runner).ReadSymbolAsync("GetJobsAsync", null, 4_000);
+
+        AssertToolFailure(response);
+        Assert.Contains("database is locked", response, StringComparison.Ordinal);
+        Assert.DoesNotContain("changed after it was indexed", response, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ReadSaysTheFileChangedSinceIndexingWhenASyncDoesNotHelp()
+    {
+        FakeCodeGraphCli cli = new(arguments => new CodeGraphCliResult(0, StaleNode, string.Empty, TimedOut: false));
+        FakeProcessRunner runner = new(new FakeClock());
+
+        string response = await Service(cli, runner: runner).ReadSymbolAsync("GetJobsAsync", null, 4_000);
+
+        Assert.Contains("src/Data/JobRepository.cs changed after it was indexed", response, StringComparison.Ordinal);
+        Assert.Contains("kyber-weave doctor --ensure", response, StringComparison.Ordinal);
+        Assert.DoesNotContain("could not be read as JSON", response, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ReadPassesAFilePathWithASlashUnchanged()
+    {
+        FakeCodeGraphCli cli = Fake(node: Fixture("node.txt"));
+        CodeLookupService service = Service(cli);
+
+        _ = await service.ReadSymbolAsync("ComputeTopicConfidence", "src/KyberWeave.Data/JobRepository.cs", 4_000);
+
+        Assert.Equal(["node", "-f", "src/KyberWeave.Data/JobRepository.cs", "--", "ComputeTopicConfidence"], cli.Arguments);
+    }
+
+    [Fact]
+    public async Task CallersUsesTheSameFileNarrowing()
+    {
+        FakeCodeGraphCli cli = Fake(callers: Fixture("callers.json"));
+        CodeLookupService service = Service(cli);
+
+        _ = await service.CallersAsync("ComputeTopicConfidence", "JobRepository.cs", 20, 4_000);
+
+        Assert.Equal(["callers", "-j", "-l", "20", "-f", "/JobRepository.cs", "--", "ComputeTopicConfidence"], cli.Arguments);
+    }
+
+    private static string LimitLine(string member) =>
+        $"Text match over the files that reference '{member}'; same-named members of other types can appear: pass type to narrow.";
+
+    private static string NarrowedLimitLine(string member) =>
+        $"Text match over the files that reference '{member}', narrowed by receiver name and initialiser type: a write through a receiver named differently is missed.";
+
+    private static (FakeCodeGraphCli Cli, FakeFileSystem Files, FakeProcessRunner Runner) JobWrites()
+    {
+        const string jobService =
+            "using N;\n"
+            + "public class JobService\n"
+            + "{\n"
+            + "    public void Start(Job job) => job.Status = JobStatus.Pending;\n"
+            + "    public void Assign(Job job, JobStatus status) => job.Status = status;\n"
+            + "    public void Complete(Job job) => job.Status = JobStatus.Completed;\n"
+            + "    public bool IsPending(Job job) => job.Status == JobStatus.Pending;\n"
+            + "}\n";
+        const string assignmentService =
+            "public class JobAssignmentService\n"
+            + "{\n"
+            + "    public void Assign(JobAssignment assignment, JobStatus status) => assignment.Status = status;\n"
+            + "}\n";
+        const string apiControllerBase =
+            "return new ProblemDetails\n"
+            + "{\n"
+            + "    Status = StatusCodes.Status400BadRequest,\n"
+            + "};\n";
+        const string domainExceptionHandler =
+            "return new ProblemDetails { Status = StatusCodes.Status500InternalServerError };\n";
+
+        const string query = """
+            [
+              { "node": { "kind": "property", "qualifiedName": "HotshotLogistics.Domain.Entities::Job::Status", "filePath": "2-Application/HotshotLogistics.Application/Services/JobService.cs", "startLine": 20 } },
+              { "node": { "kind": "property", "qualifiedName": "HotshotLogistics.Domain.Entities::JobAssignment::Status", "filePath": "2-Application/HotshotLogistics.Application/Services/JobAssignmentService.cs", "startLine": 20 } },
+              { "node": { "kind": "property", "qualifiedName": "Microsoft.AspNetCore.Mvc::ProblemDetails::Status", "filePath": "2-Application/HotshotLogistics.Api/ApiControllerBase.cs", "startLine": 20 } }
+            ]
+            """;
+
+        FakeCodeGraphCli cli = FakeByCommand(query: query, callers: "ℹ Symbol \"Status\" not found");
+        FakeFileSystem files = new FakeFileSystem()
+            .WithFile("2-Application/HotshotLogistics.Application/Services/JobService.cs", jobService)
+            .WithFile("2-Application/HotshotLogistics.Application/Services/JobAssignmentService.cs", assignmentService)
+            .WithFile("2-Application/HotshotLogistics.Api/ApiControllerBase.cs", apiControllerBase)
+            .WithFile("2-Application/HotshotLogistics.Api/DomainExceptionHandler.cs", domainExceptionHandler);
+        FakeProcessRunner runner = ProcessRunner(
+            gitGrep:
+            "2-Application/HotshotLogistics.Application/Services/JobService.cs\n"
+            + "2-Application/HotshotLogistics.Application/Services/JobAssignmentService.cs\n"
+            + "2-Application/HotshotLogistics.Api/ApiControllerBase.cs\n"
+            + "2-Application/HotshotLogistics.Api/DomainExceptionHandler.cs\n");
+        return (cli, files, runner);
+    }
+
+    private static void AssertToolFailure(string response)
+    {
+        Assert.StartsWith(Provenance, response, StringComparison.Ordinal);
+        Assert.Contains("STATUS: TOOL_FAILURE", response, StringComparison.Ordinal);
+        Assert.Contains("tool: codegraph", response, StringComparison.Ordinal);
+        Assert.Contains("reason:", response, StringComparison.Ordinal);
+        Assert.Contains("fix:", response, StringComparison.Ordinal);
+    }
+
+    private static CodeLookupService Service(
+        ICodeGraphCli cli,
+        IFileSystem? files = null,
+        IProcessRunner? runner = null,
+        IDocsQueryService? query = null) =>
+        new(
+            "/repo",
+            query ?? new StubQuery(),
+            cli,
+            files ?? new FakeFileSystem(),
+            runner ?? new FakeProcessRunner(new FakeClock()));
+
+    private static FakeProcessRunner ProcessRunner(string gitGrep) =>
+        new(new FakeClock())
+        {
+            Respond = argv => argv.Count > 1 && argv[0] == "git" && argv[1] == "grep"
+                ? new ProcessRunResult(0, gitGrep, false)
+                : new ProcessRunResult(1, string.Empty, false),
+        };
+
+    private static FakeCodeGraphCli Fake(
+        string query = "",
+        string callers = "",
+        string node = "",
+        int exitCode = 0,
+        bool timedOut = false,
+        string error = "") =>
+        new(_ => new CodeGraphCliResult(exitCode, query + callers + node, error, timedOut));
+
+    private static FakeCodeGraphCli FakeByCommand(
+        string query = "",
+        string callers = "",
+        string impact = "",
+        string explore = "",
+        string node = "") =>
+        new(arguments => arguments.Count == 0
+            ? new CodeGraphCliResult(1, string.Empty, "no arguments", TimedOut: false)
+            : arguments[0] switch
+            {
+                "query" => new CodeGraphCliResult(0, query, string.Empty, TimedOut: false),
+                "callers" => new CodeGraphCliResult(0, callers, string.Empty, TimedOut: false),
+                "impact" => new CodeGraphCliResult(0, impact, string.Empty, TimedOut: false),
+                "explore" => new CodeGraphCliResult(0, explore, string.Empty, TimedOut: false),
+                "node" => new CodeGraphCliResult(0, node, string.Empty, TimedOut: false),
+                _ => new CodeGraphCliResult(127, string.Empty, "command not found", TimedOut: false),
+            });
+
+    private static string Fixture(string name)
+    {
+        using Stream stream = typeof(CodeLookupServiceTests).Assembly.GetManifestResourceStream("fixtures/code/" + name)
+            ?? throw new InvalidOperationException($"No embedded fixture named '{name}'.");
+        using StreamReader reader = new(stream);
+        return reader.ReadToEnd();
+    }
+
+    private static string ManyNodes(int count)
+    {
+        StringBuilder json = new();
+        json.Append('[');
+        for (int index = 0; index < count; index++)
+        {
+            if (index > 0) json.Append(',');
+            json.Append(CultureInfo.InvariantCulture, $$"""
+                { "node": { "kind": "method", "qualifiedName": "KyberWeave.Core.Widgets::WidgetFactory::CreateWidgetNumber{{index}}", "filePath": "src/KyberWeave.Core/Widgets/WidgetFactory.cs", "startLine": {{index + 1}} } }
+                """);
+        }
+
+        json.Append(']');
+        return json.ToString();
+    }
+
+    private static string LongNode(int lineCount)
+    {
+        StringBuilder text = new();
+        text.AppendLine("**Big** (method)").AppendLine();
+        text.AppendLine("**Location:** src/Big.cs:1").AppendLine();
+        text.AppendLine("```csharp");
+        for (int line = 1; line <= lineCount; line++)
+            text.Append(CultureInfo.InvariantCulture, $"{line}\tline {line} of a deliberately long source file end").Append('\n');
+        text.AppendLine("```");
+        text.AppendLine("**Trail — codegraph_node any of these to follow it (no Read needed)**");
+        text.AppendLine("**Called by ←** SomeCaller (src/Big.cs:2)");
+        return text.ToString();
+    }
+
+    private static int Occurrences(string text, string value)
+    {
+        int count = 0;
+        for (int index = text.IndexOf(value, StringComparison.Ordinal); index >= 0;
+             index = text.IndexOf(value, index + value.Length, StringComparison.Ordinal))
+        {
+            count++;
+        }
+
+        return count;
+    }
+
+    private sealed class StubQuery(string? citing = null) : IDocsQueryService
+    {
+        public Task<string> ProvenanceAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult(Provenance);
+
+        public Task<string> ExploreAsync(string query, string? cursor, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<string> ForSymbolAsync(string symbol, CancellationToken cancellationToken = default) =>
+            Task.FromResult(citing ?? $"No document declares '{symbol}' in its code-refs frontmatter. It may be undocumented, or documented only in prose.");
+
+        public Task<string> AnalysisCandidatesAsync(string? kind, string? cursor, int limit, int charBudget, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<string> GlossaryAsync(string term, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<string> DocsValidateAsync(bool mergeReady, string baseRef, int charBudget, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<string> DocsDriftAsync(int charBudget, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<string> DocsStatusAsync(CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<string> AgentCodingStandardsAsync(string technology, string? topic, int charBudget, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<string> LoadSkillAsync(string name, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+    }
+
+    private sealed class FakeCodeGraphCli(Func<IReadOnlyList<string>, CodeGraphCliResult> respond) : ICodeGraphCli
+    {
+        public List<IReadOnlyList<string>> Calls { get; } = [];
+
+        public IReadOnlyList<string> Arguments => Calls.Count == 0 ? [] : Calls[^1];
+
+        public Task<CodeGraphCliResult> RunAsync(
+            string projectRoot,
+            IReadOnlyList<string> arguments,
+            CancellationToken cancellationToken = default)
+        {
+            Calls.Add(arguments);
+            return Task.FromResult(respond(arguments));
+        }
+    }
+}

@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Globalization;
 using System.Reflection;
 using System.Text.RegularExpressions;
@@ -5,6 +6,7 @@ using System.Text;
 
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.Configuration;
+using KyberWeave.Core.Docs.Model;
 using KyberWeave.Core.Docs.Parsing;
 using KyberWeave.Core.Docs.Search;
 using KyberWeave.Core.Text;
@@ -113,8 +115,8 @@ public sealed class ExploreAnswerTests
 
         Assert.False(answer.Incomplete);
         Assert.True(answer.MoreAvailable);
-        (double winnerTopic, double runnerTopic) = RankTopicScores(index, "windowconf");
-        Assert.Equal(ContractConfidence(winnerTopic, runnerTopic, false), answer.Confidence, 2);
+        (double own, double other) = ConfidenceBasis(index, "windowconf", answer);
+        Assert.Equal(ContractConfidence(own, other, false), answer.Confidence, 2);
         Assert.NotNull(tools);
     }
 
@@ -568,53 +570,99 @@ public sealed class ExploreAnswerTests
         return await call;
     }
 
-    private static double ContractConfidence(double winningTopic, double bestOtherTopic, bool incomplete)
+    /// <summary>
+    /// The confidence contract, duplicated here on purpose: the test recomputes the number
+    /// from the ranking's own inputs instead of trusting the answer. It compares the answer
+    /// document's best topic with the best topic of another document, anchors a document the
+    /// query names, never goes negative, and halves an incomplete answer.
+    /// </summary>
+    private static double ContractConfidence(double own, double other, bool incomplete)
     {
-        double value = Math.Tanh((winningTopic - bestOtherTopic) / 2.0);
+        double value = Math.Tanh(Math.Max(0, own - other) / 2.0);
         if (incomplete)
         {
             value *= 0.5;
         }
 
-        return Math.Round(value, 2, MidpointRounding.AwayFromZero);
+        return Math.Round(Math.Clamp(value, 0, 1), 2, MidpointRounding.AwayFromZero);
     }
 
     private static void AssertTopicConfidence(
         DocumentIndexHost host,
         string query,
         string formattedResponse,
-        bool expectRunnerTopicAboveZero = false,
+        bool expectOtherDocumentTopicAboveZero = false,
         bool expectBelow060 = false,
         bool expectAtLeast060 = false)
     {
         DocumentIndex index = host.Current();
         ExploreAnswer answer = index.Explore(query);
-        (double winnerTopic, double runnerTopic) = RankTopicScores(index, query);
+        (double own, double other) = ConfidenceBasis(index, query, answer);
 
-        if (expectRunnerTopicAboveZero)
+        if (expectOtherDocumentTopicAboveZero)
         {
-            Assert.True(runnerTopic > 0,
-                $"expected a rival topic score above zero, got runner {runnerTopic:0.000} for query '{query}'.");
+            Assert.True(other > 0,
+                $"expected a rival document's topic score above zero, got {other:0.000} for query '{query}'.");
         }
 
-        double expected = ContractConfidence(winnerTopic, runnerTopic, answer.Incomplete);
+        double expected = ContractConfidence(own, other, answer.Incomplete);
         Assert.Equal(expected, answer.Confidence, 2);
         Assert.Equal(expected, ParseConfidence(formattedResponse), 2);
 
         if (expectBelow060)
         {
             Assert.True(answer.Confidence < 0.60,
-                $"expected confidence below 0.60, got {answer.Confidence:0.00} (winner topic {winnerTopic:0.000}, runner topic {runnerTopic:0.000}).");
+                $"expected confidence below 0.60, got {answer.Confidence:0.00} (own topic {own:0.000}, other document {other:0.000}).");
         }
 
         if (expectAtLeast060)
         {
             Assert.True(answer.Confidence >= 0.60,
-                $"expected confidence at least 0.60, got {answer.Confidence:0.00} (winner topic {winnerTopic:0.000}, runner topic {runnerTopic:0.000}).");
+                $"expected confidence at least 0.60, got {answer.Confidence:0.00} (own topic {own:0.000}, other document {other:0.000}).");
         }
     }
 
-    private static (double WinnerTopic, double RunnerTopic) RankTopicScores(DocumentIndex index, string query)
+    /// <summary>
+    /// The answer document's best topic and the best topic of any other document, derived
+    /// from the ranking's topic scores. A query naming the answer document adds the identity
+    /// weight, as the implementation does. These fixtures have no index sections, so the
+    /// ranking's winner is the answer's document.
+    /// </summary>
+    private static (double Own, double Other) ConfidenceBasis(
+        DocumentIndex index,
+        string query,
+        ExploreAnswer answer)
+    {
+        DocumentModel source = answer.SourceDocument!;
+        string answerPath = source.RelativePath;
+        (double winnerTopic, IReadOnlyList<(string RelativePath, double Score)> topics) =
+            RankTopicScores(index, query);
+
+        double own = winnerTopic;
+        double other = 0;
+        foreach ((string relativePath, double score) in topics)
+        {
+            if (string.Equals(relativePath, answerPath, StringComparison.Ordinal))
+            {
+                own = Math.Max(own, score);
+            }
+            else
+            {
+                other = Math.Max(other, score);
+            }
+        }
+
+        if (DocumentIndex.NamesDocument(source, query))
+        {
+            own += 6.0;
+        }
+
+        return (own, other);
+    }
+
+    private static (double WinnerTopic, IReadOnlyList<(string RelativePath, double Score)> Topics) RankTopicScores(
+        DocumentIndex index,
+        string query)
     {
         string trimmed = query.Trim();
         Dictionary<string, double> queryVector = TextVectorizer.VectorizeFused(query);
@@ -631,9 +679,19 @@ public sealed class ExploreAnswerTests
         object? winner = resultType.GetProperty("Winner")!.GetValue(rankResult);
         Assert.NotNull(winner);
 
-        double runnerTopic = (double)resultType.GetProperty("RunnerTopicScore")!.GetValue(rankResult)!;
         double winnerTopic = (double)winner.GetType().GetProperty("TopicScore")!.GetValue(winner)!;
-        return (winnerTopic, runnerTopic);
+
+        IEnumerable topics = (IEnumerable)resultType.GetProperty("TopicScores")!.GetValue(rankResult)!;
+        List<(string RelativePath, double Score)> scores = new();
+        foreach (object topic in topics)
+        {
+            Type topicType = topic.GetType();
+            scores.Add((
+                (string)topicType.GetProperty("RelativePath")!.GetValue(topic)!,
+                (double)topicType.GetProperty("Score")!.GetValue(topic)!));
+        }
+
+        return (winnerTopic, scores);
     }
 
     private static string LeafBodyWithContinuationMarkers(string unit, string earlyMarker, string lateMarker)

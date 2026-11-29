@@ -1,0 +1,1139 @@
+using System.Globalization;
+using System.Text;
+using System.Text.Json;
+using KyberWeave.Contracts.Docs;
+using KyberWeave.Contracts.Repositories;
+using KyberWeave.Contracts.Services;
+using KyberWeave.Core.Arbiter;
+
+namespace KyberWeave.Core.Docs.Code;
+
+/// <summary>
+/// Answers the three narrow code-location questions over the <c>codegraph</c> command line, in a
+/// form and size a model can act on: which symbol is where, who calls it, and its source.
+/// </summary>
+/// <remarks>
+/// <para>
+/// The CodeGraph MCP explore tool returns tens of thousands of characters per call, so a narrow
+/// question was cheaper to answer with repeated text searches than with the index. These three
+/// tools ask the command line instead, parse its JSON in memory and print one line per answer.
+/// </para>
+/// <para>
+/// A response leads with the shared provenance line, never exceeds the caller's character budget,
+/// and names what it left out. A list stops between lines; the read tool stops between source lines
+/// and says how many it dropped, so nothing cut is mistaken for the end of the symbol.
+/// </para>
+/// </remarks>
+public sealed class CodeLookupService
+{
+    /// <summary>The character budget a caller gets when it names none.</summary>
+    public const int DefaultCharBudget = 4_000;
+
+    /// <summary>The smallest budget a caller can ask for; a smaller value is clamped up to this.</summary>
+    public const int MinCharBudget = 1_000;
+
+    /// <summary>The largest budget a caller can ask for; a larger value is clamped down to this.</summary>
+    public const int MaxCharBudget = 20_000;
+
+    /// <summary>How many matches a caller gets when it names no limit.</summary>
+    public const int DefaultLimit = 20;
+
+    private const int MaxLimit = 100;
+
+    private const string NotInIndexHint = " Try code_find_symbol_definition to check the name.";
+
+    private const string Repair =
+        "fix: run: kyber-weave doctor --ensure . to repair the code index, then retry.";
+
+    private static readonly TimeSpan GitGrepTimeout = TimeSpan.FromSeconds(30);
+
+    private const string DefinitionQueryLimit = "200";
+
+    // A member name shared by many types matches thousands of files in a large repository. The
+    // caps bound the reads a single query can trigger; what they skip is reported, never dropped.
+    private const int MaxCandidateFiles = 400;
+
+    private const long MaxCandidateFileBytes = 1_048_576;
+
+    // CodeGraph indexes properties and fields separately; a repository may name the member either
+    // way, and more than fifty properties can share a name, so the query asks for one kind at a time.
+    private static readonly string[] MemberQueryKinds = ["property", "field"];
+
+    private static readonly string[] SourceGlobs =
+        ["*.cs", "*.ts", "*.tsx", "*.js", "*.py", "*.go", "*.java"];
+
+    private readonly string _repositoryRoot;
+    private readonly IDocsQueryService _query;
+    private readonly ICodeGraphCli _cli;
+    private readonly IFileSystem _files;
+    private readonly IProcessRunner _processRunner;
+
+    /// <summary>Answers for one checkout.</summary>
+    /// <param name="repositoryRoot">The checkout whose index answers; the working directory of every query.</param>
+    /// <param name="query">Supplies the provenance line every response leads with, and the documents that cite a symbol.</param>
+    /// <param name="cli">Runs the narrow <c>codegraph</c> queries.</param>
+    /// <param name="files">Reads a candidate file when a write is derived from text.</param>
+    /// <param name="processRunner">Runs the <c>git grep</c> fallback that finds candidate files when CodeGraph names none.</param>
+    public CodeLookupService(
+        string repositoryRoot,
+        IDocsQueryService query,
+        ICodeGraphCli cli,
+        IFileSystem files,
+        IProcessRunner processRunner)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(repositoryRoot);
+        _repositoryRoot = repositoryRoot;
+        _query = query ?? throw new ArgumentNullException(nameof(query));
+        _cli = cli ?? throw new ArgumentNullException(nameof(cli));
+        _files = files ?? throw new ArgumentNullException(nameof(files));
+        _processRunner = processRunner ?? throw new ArgumentNullException(nameof(processRunner));
+    }
+
+    /// <summary>Where a symbol is defined: one line per match with kind, qualified name and file:line.</summary>
+    /// <param name="name">The symbol name to search for.</param>
+    /// <param name="kind">Narrows the matches to one node kind, or null for every kind.</param>
+    /// <param name="limit">The most matches to ask the index for; clamped to 1-100.</param>
+    /// <param name="charBudget">The most characters the whole response may contain; clamped to 1000-20000.</param>
+    /// <param name="cancellationToken">Cancels the query.</param>
+    /// <returns>The provenance line, then the matching definitions.</returns>
+    public async Task<string> FindSymbolAsync(
+        string name,
+        string? kind,
+        int limit,
+        int charBudget,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        int budget = ClampBudget(charBudget);
+        string provenance = await _query.ProvenanceAsync(cancellationToken).ConfigureAwait(false);
+        if (name.StartsWith('-')) return provenance + "\n" + RejectedName("symbol");
+
+        List<string> arguments = ["query", "-j", "-l", ClampLimit(limit).ToString(CultureInfo.InvariantCulture)];
+        if (!string.IsNullOrWhiteSpace(kind))
+        {
+            arguments.Add("-k");
+            arguments.Add(kind);
+        }
+
+        arguments.Add("--");
+        arguments.Add(name);
+
+        CliRun run = await RunAsync(arguments, cancellationToken).ConfigureAwait(false);
+        if (run.Result is null) return StartFailureResponse(provenance, run.StartFailure);
+        CodeGraphCliResult result = run.Result;
+        if (Failure(result) is { } failure) return provenance + "\n" + failure;
+
+        List<string> lines;
+        try
+        {
+            lines = ParseQuery(result.StandardOutput);
+        }
+        catch (Exception exception) when (IsUnparsable(exception))
+        {
+            return Unparsable(provenance);
+        }
+
+        if (lines.Count == 0) return NotInIndex(provenance, name);
+        return Fit(provenance, lines, budget, MoreLine);
+    }
+
+    /// <summary>Who calls a symbol: its definitions, then production callers before test callers.</summary>
+    /// <param name="symbol">The symbol to find callers of.</param>
+    /// <param name="file">Narrows the definitions to one file path or suffix, or null for all of them.</param>
+    /// <param name="limit">The most callers per definition; clamped to 1-100.</param>
+    /// <param name="charBudget">The most characters the whole response may contain; clamped to 1000-20000.</param>
+    /// <param name="cancellationToken">Cancels the query.</param>
+    /// <returns>The provenance line, then the definition blocks and their callers.</returns>
+    public async Task<string> CallersAsync(
+        string symbol,
+        string? file,
+        int limit,
+        int charBudget,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(symbol);
+        int budget = ClampBudget(charBudget);
+        string provenance = await _query.ProvenanceAsync(cancellationToken).ConfigureAwait(false);
+        if (symbol.StartsWith('-')) return provenance + "\n" + RejectedName("symbol");
+
+        List<string> arguments = ["callers", "-j", "-l", ClampLimit(limit).ToString(CultureInfo.InvariantCulture)];
+        if (!string.IsNullOrWhiteSpace(file))
+        {
+            arguments.Add("-f");
+            arguments.Add(NarrowFile(file));
+        }
+
+        arguments.Add("--");
+        arguments.Add(symbol);
+
+        CliRun run = await RunAsync(arguments, cancellationToken).ConfigureAwait(false);
+        if (run.Result is null) return StartFailureResponse(provenance, run.StartFailure);
+        CodeGraphCliResult result = run.Result;
+        if (Failure(result) is { } failure) return provenance + "\n" + failure;
+        if (LooksNotFound(result.StandardOutput)) return NotInIndex(provenance, symbol);
+
+        CallersAnswer answer;
+        try
+        {
+            answer = ParseCallers(result.StandardOutput);
+        }
+        catch (Exception exception) when (IsUnparsable(exception))
+        {
+            return Unparsable(provenance);
+        }
+
+        if (answer.Definitions.Count == 0) return NotInIndex(provenance, symbol);
+        return Fit(provenance, answer.Lines(symbol), budget, MoreLine);
+    }
+
+    /// <summary>One symbol's location and line-numbered source, with the follow-on trail removed.</summary>
+    /// <param name="symbol">The symbol to read.</param>
+    /// <param name="file">Disambiguates the symbol to one file, or null.</param>
+    /// <param name="charBudget">The most characters the whole response may contain; clamped to 1000-20000.</param>
+    /// <param name="cancellationToken">Cancels the query.</param>
+    /// <returns>The provenance line, the location line and a fenced, line-numbered source block.</returns>
+    public async Task<string> ReadSymbolAsync(
+        string symbol,
+        string? file,
+        int charBudget,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(symbol);
+        int budget = ClampBudget(charBudget);
+        string provenance = await _query.ProvenanceAsync(cancellationToken).ConfigureAwait(false);
+        if (symbol.StartsWith('-')) return provenance + "\n" + RejectedName("symbol");
+
+        List<string> arguments = ["node"];
+        if (!string.IsNullOrWhiteSpace(file))
+        {
+            NodeFile narrowed = await NodeFileAsync(symbol, file, cancellationToken).ConfigureAwait(false);
+            if (narrowed.Ambiguous.Count > 1)
+            {
+                return provenance + "\n"
+                    + $"ambiguous: more than one file named '{file}' defines '{symbol}'; pass the path to choose one: "
+                    + string.Join(", ", narrowed.Ambiguous);
+            }
+
+            arguments.Add("-f");
+            arguments.Add(narrowed.Path);
+        }
+
+        arguments.Add("--");
+        arguments.Add(symbol);
+
+        CliRun run = await RunAsync(arguments, cancellationToken).ConfigureAwait(false);
+        if (run.Result is null) return StartFailureResponse(provenance, run.StartFailure);
+        CodeGraphCliResult result = run.Result;
+        if (Failure(result) is { } failure) return provenance + "\n" + failure;
+        if (LooksNotFound(result.StandardOutput)) return NotInIndex(provenance, symbol);
+
+        NodeAnswer? answer = ParseNode(result.StandardOutput);
+        if (answer is null && StaleFile(result.StandardOutput) is not null
+            && await SyncIndexAsync(cancellationToken).ConfigureAwait(false))
+        {
+            // CodeGraph omits the body of a symbol whose file changed after indexing. One sync picks the change up.
+            CliRun retry = await RunAsync(arguments, cancellationToken).ConfigureAwait(false);
+            if (retry.Result is null) return StartFailureResponse(provenance, retry.StartFailure);
+            if (Failure(retry.Result) is { } retryFailure) return provenance + "\n" + retryFailure;
+
+            result = retry.Result;
+            answer = ParseNode(result.StandardOutput);
+        }
+
+        if (answer is null && StaleFile(result.StandardOutput) is { } stale)
+        {
+            return provenance + "\n"
+                + $"{stale} changed after it was indexed, so CodeGraph withholds the source of '{symbol}' rather than risk showing other code, "
+                + "and a sync did not refresh it. Run: kyber-weave doctor --ensure . to repair the code index, then retry.";
+        }
+
+        if (answer is null) return Unparsable(provenance);
+        return FitSource(provenance, answer, budget);
+    }
+
+    /// <summary>The file a <c>codegraph node</c> answer says changed on disk after indexing, or null when it says none did.</summary>
+    private static string? StaleFile(string output)
+    {
+        foreach (string line in output.ReplaceLineEndings("\n").Split('\n'))
+        {
+            int marker = line.IndexOf("changed on disk after it was last indexed", StringComparison.Ordinal);
+            if (marker < 0) continue;
+
+            int open = line.IndexOf('`', StringComparison.Ordinal);
+            int close = open < 0 ? -1 : line.IndexOf('`', open + 1);
+            return open >= 0 && close > open && close < marker ? line[(open + 1)..close] : "a file";
+        }
+
+        return null;
+    }
+
+    /// <summary>Brings the index up to date with the checkout once: <c>codegraph sync -q &lt;root&gt;</c>.</summary>
+    private async Task<bool> SyncIndexAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            ProcessRunResult result = await _processRunner.RunAsync(
+                new ProcessRunRequest
+                {
+                    Program = "codegraph",
+                    Arguments = ["sync", "-q", _repositoryRoot],
+                    WorkingDirectory = _repositoryRoot,
+                    Timeout = GitGrepTimeout,
+                },
+                cancellationToken).ConfigureAwait(false);
+            return !result.TimedOut && result.ExitCode == 0;
+        }
+        catch (Exception exception) when (exception is IOException or System.ComponentModel.Win32Exception
+                                              or InvalidOperationException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>What breaks if a symbol changes: its dependents, the tests among them, and the documents that cite it.</summary>
+    /// <param name="symbol">The symbol to change.</param>
+    /// <param name="file">Narrows the definitions to one file path or suffix, or null for all of them.</param>
+    /// <param name="depth">How many caller hops to follow; clamped to 1-3.</param>
+    /// <param name="charBudget">The most characters the whole response may contain; clamped to 1000-20000.</param>
+    /// <param name="cancellationToken">Cancels the query.</param>
+    /// <returns>The provenance line, then the dependent and document sections.</returns>
+    public async Task<string> ImpactAsync(
+        string symbol,
+        string? file,
+        int depth,
+        int charBudget,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(symbol);
+        int budget = ClampBudget(charBudget);
+        string provenance = await _query.ProvenanceAsync(cancellationToken).ConfigureAwait(false);
+        if (symbol.StartsWith('-')) return provenance + "\n" + RejectedName("symbol");
+
+        List<string> arguments = ["impact", "-j"];
+        if (!string.IsNullOrWhiteSpace(file))
+        {
+            arguments.Add("-f");
+            arguments.Add(NarrowFile(file));
+        }
+
+        arguments.Add("-d");
+        arguments.Add(Math.Clamp(depth, 1, 3).ToString(CultureInfo.InvariantCulture));
+        arguments.Add("--");
+        arguments.Add(symbol);
+
+        CliRun run = await RunAsync(arguments, cancellationToken).ConfigureAwait(false);
+        if (run.Result is null) return StartFailureResponse(provenance, run.StartFailure);
+        CodeGraphCliResult result = run.Result;
+        if (Failure(result) is { } failure) return provenance + "\n" + failure;
+        if (LooksNotFound(result.StandardOutput)) return NotInIndex(provenance, symbol);
+
+        ImpactAnswer answer;
+        try
+        {
+            answer = ParseImpact(result.StandardOutput);
+        }
+        catch (Exception exception) when (IsUnparsable(exception))
+        {
+            return Unparsable(provenance);
+        }
+
+        if (!answer.Found) return NotInIndex(provenance, symbol);
+
+        List<string> lines = [];
+        Dependent[] production = [.. answer.Dependents.Where(dependent => !IsTestPath(dependent.FilePath))];
+        Dependent[] tests = [.. answer.Dependents.Where(dependent => IsTestPath(dependent.FilePath))];
+
+        if (production.Length == 0)
+        {
+            lines.Add("dependents: none");
+        }
+        else
+        {
+            lines.Add("dependents:");
+            lines.AddRange(production.Select(Format));
+        }
+
+        if (tests.Length > 0)
+        {
+            lines.Add("tests:");
+            lines.AddRange(tests.Select(Format));
+        }
+
+        lines.Add("documents:");
+        IReadOnlyList<string> documents = await CitingDocumentsAsync(symbol, cancellationToken).ConfigureAwait(false);
+        lines.AddRange(documents.Count == 0 ? ["none"] : documents);
+
+        return Fit(provenance, lines, budget, MoreLine);
+    }
+
+    /// <summary>The call path among two to four named symbols, without their source.</summary>
+    /// <param name="symbols">The two to four symbols to connect; any other count is refused.</param>
+    /// <param name="charBudget">The most characters the whole response may contain; clamped to 1000-20000.</param>
+    /// <param name="cancellationToken">Cancels the queries.</param>
+    /// <returns>The provenance line, then the flow, or each symbol's location when no path exists.</returns>
+    public async Task<string> TraceCallPathAsync(
+        IReadOnlyList<string> symbols,
+        int charBudget,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(symbols);
+        int budget = ClampBudget(charBudget);
+        string provenance = await _query.ProvenanceAsync(cancellationToken).ConfigureAwait(false);
+
+        if (symbols.Count is < 2 or > 4 || symbols.Any(string.IsNullOrWhiteSpace))
+        {
+            return provenance
+                + $"\nGive two to four symbol names to trace a call path between; got {symbols.Count.ToString(CultureInfo.InvariantCulture)}.";
+        }
+
+        if (symbols.Any(symbol => symbol.StartsWith('-')))
+            return provenance + "\n" + RejectedName("symbol");
+
+        string[] named = [.. symbols];
+        CliRun run = await RunAsync(["explore", "--max-files", "3", "--", .. named], cancellationToken).ConfigureAwait(false);
+        if (run.Result is null) return StartFailureResponse(provenance, run.StartFailure);
+        CodeGraphCliResult result = run.Result;
+        if (Failure(result) is { } failure) return provenance + "\n" + failure;
+
+        if (FlowLines(result.StandardOutput) is { } flow) return Fit(provenance, flow, budget, MoreLine);
+
+        List<string> locations = ["No call path found between these symbols in the code index."];
+        foreach (string symbol in named)
+        {
+            CliRun lookup = await RunAsync(["query", "-j", "-l", "1", "--", symbol], cancellationToken).ConfigureAwait(false);
+            if (lookup.Result is null) return StartFailureResponse(provenance, lookup.StartFailure);
+            if (Failure(lookup.Result) is { } lookupFailure) return provenance + "\n" + lookupFailure;
+
+            List<string> found;
+            try
+            {
+                found = ParseQuery(lookup.Result.StandardOutput);
+            }
+            catch (Exception exception) when (IsUnparsable(exception))
+            {
+                return Unparsable(provenance);
+            }
+
+            locations.Add(found.Count == 0 ? $"{symbol}: not in the code index." : $"{symbol}: {found[0]}");
+        }
+
+        return Fit(provenance, locations, budget, MoreLine);
+    }
+
+    /// <summary>Where a field or property is assigned, derived by text because CodeGraph has no write index.</summary>
+    /// <param name="member">The member name to look for.</param>
+    /// <param name="type">Narrows the writes to those whose receiver or initialiser names this type, or null.</param>
+    /// <param name="charBudget">The most characters the whole response may contain; clamped to 1000-20000.</param>
+    /// <param name="cancellationToken">Cancels the queries.</param>
+    /// <returns>The provenance line, then one line per write and the limit line.</returns>
+    public async Task<string> WritesAsync(
+        string member,
+        string? type,
+        int charBudget,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(member);
+        int budget = ClampBudget(charBudget);
+        string provenance = await _query.ProvenanceAsync(cancellationToken).ConfigureAwait(false);
+        if (member.StartsWith('-')) return provenance + "\n" + RejectedName("member");
+
+        List<LocatedSymbol> definitions = [];
+        foreach (string kind in MemberQueryKinds)
+        {
+            CliRun run = await RunAsync(["query", "-j", "-l", DefinitionQueryLimit, "-k", kind, "--", member], cancellationToken)
+                .ConfigureAwait(false);
+            if (run.Result is null) return StartFailureResponse(provenance, run.StartFailure);
+            if (Failure(run.Result) is { } failure) return provenance + "\n" + failure;
+
+            List<LocatedSymbol> found;
+            try
+            {
+                found = ParseLocatedSymbols(run.Result.StandardOutput);
+            }
+            catch (Exception exception) when (IsUnparsable(exception))
+            {
+                return Unparsable(provenance);
+            }
+
+            definitions = [.. found.Where(definition => definition.Kind is "property" or "field" or "variable")];
+            if (definitions.Count > 0) break;
+        }
+
+        if (!string.IsNullOrWhiteSpace(type))
+        {
+            definitions = [.. definitions.Where(definition => TypeSegmentMatches(definition.QualifiedName, member, type))];
+        }
+
+        List<string> candidateFiles = [.. definitions.Select(definition => definition.FilePath)];
+
+        CliRun callersRun = await RunAsync(["callers", "-j", "--", member], cancellationToken).ConfigureAwait(false);
+        if (callersRun.Result is { } callersResult && Failure(callersResult) is null)
+        {
+            try
+            {
+                candidateFiles.AddRange(ParseCallers(callersResult.StandardOutput)
+                    .Definitions
+                    .SelectMany(definition => definition.Callers)
+                    .Select(caller => caller.FilePath));
+            }
+            catch (Exception exception) when (IsUnparsable(exception))
+            {
+                // The definition files still answer; a caller list that cannot be read adds none.
+            }
+        }
+
+        // CodeGraph indexes property definitions but not property reads or writes, so a file that
+        // writes the member need not appear in its callers. Every tracked file that mentions the
+        // name is therefore a candidate, not only a fallback.
+        GitGrepResult gitGrep = await GitGrepFilesAsync(member, cancellationToken).ConfigureAwait(false);
+        candidateFiles.AddRange(gitGrep.Files);
+
+        string[] allFiles = [.. candidateFiles.Where(path => path.Length > 0).Distinct(StringComparer.Ordinal)];
+        int overFileCap = Math.Max(0, allFiles.Length - MaxCandidateFiles);
+        string[] files = allFiles.Length > MaxCandidateFiles ? allFiles[..MaxCandidateFiles] : allFiles;
+
+        List<string> hits = [];
+        List<string> uncontained = [];
+        List<string> unreadable = [];
+        List<string> tooLarge = [];
+        foreach (string file in files.OrderBy(file => IsTestPath(file)))
+        {
+            string fullPath;
+            try
+            {
+                if (!TryResolveContainedFile(file, out fullPath))
+                {
+                    uncontained.Add(file);
+                    continue;
+                }
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException
+                                                  or ArgumentException or NotSupportedException)
+            {
+                // A path the index or git grep names but this process cannot canonicalise or resolve
+                // (an illegal character, a parent that denies metadata) is unreadable, not absent.
+                unreadable.Add(file);
+                continue;
+            }
+
+            string text;
+            try
+            {
+                if (_files.GetLength(fullPath) > MaxCandidateFileBytes)
+                {
+                    tooLarge.Add(file);
+                    continue;
+                }
+
+                text = _files.ReadAllText(fullPath);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                unreadable.Add(file);
+                continue;
+            }
+
+            foreach (MemberWrite write in MemberWriteScanner.Scan(member, text, type))
+            {
+                hits.Add(string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"{file}:{write.Line}  {write.Source}"));
+            }
+        }
+
+        List<string> body = hits.Count > 0
+            ? hits
+            : [$"no write to '{member}' found in the files that reference it."];
+        if (unreadable.Count > 0)
+        {
+            body.Add(
+                $"could not read {unreadable.Count.ToString(CultureInfo.InvariantCulture)} file(s): "
+                + FirstFew(unreadable)
+                + "; a write in one of them would be missed.");
+        }
+
+        if (gitGrep.Failure is { } gitGrepFailure)
+        {
+            body.Add($"git grep failed: {gitGrepFailure}; only files the index names were scanned.");
+        }
+
+        if (overFileCap > 0)
+        {
+            body.Add(
+                $"skipped {overFileCap.ToString(CultureInfo.InvariantCulture)} file(s) over the "
+                + $"{MaxCandidateFiles.ToString(CultureInfo.InvariantCulture)}-file cap.");
+        }
+
+        if (tooLarge.Count > 0)
+        {
+            body.Add(
+                $"skipped {tooLarge.Count.ToString(CultureInfo.InvariantCulture)} file(s) larger than 1 MB: "
+                + FirstFew(tooLarge));
+        }
+
+        if (uncontained.Count > 0)
+        {
+            body.Add(
+                $"skipped {uncontained.Count.ToString(CultureInfo.InvariantCulture)} file(s) outside the repository: "
+                + FirstFew(uncontained));
+        }
+
+        return FitWithTail(provenance, body, LimitLine(member, type), budget);
+    }
+
+    /// <summary>
+    /// Resolves <paramref name="file"/> against the repository root and reports whether it stays
+    /// inside it, both lexically and after following a symbolic link.
+    /// </summary>
+    /// <remarks>
+    /// CodeGraph and <c>git grep</c> both hand back file paths taken from an index or a worktree
+    /// that could have been tampered with. A rooted path outside the checkout, a <c>..</c> that
+    /// leaves it, or a link that points out of it is skipped rather than read, so a query cannot
+    /// disclose another checkout's files.
+    /// </remarks>
+    private bool TryResolveContainedFile(string file, out string fullPath)
+    {
+        fullPath = string.Empty;
+        string root = Path.GetFullPath(_repositoryRoot);
+        string candidate = Path.IsPathRooted(file) ? file : Path.Combine(root, file);
+        string resolved = Path.GetFullPath(candidate);
+        if (!IsWithin(root, resolved)) return false;
+
+        string? linkTarget = _files.GetFinalLinkTarget(resolved);
+        if (linkTarget is not null && !IsWithin(root, Path.GetFullPath(linkTarget))) return false;
+
+        fullPath = resolved;
+        return true;
+    }
+
+    private static bool IsWithin(string root, string path)
+    {
+        StringComparison comparison = OperatingSystem.IsWindows()
+            ? StringComparison.OrdinalIgnoreCase
+            : StringComparison.Ordinal;
+        if (string.Equals(root, path, comparison)) return true;
+
+        string prefix = Path.EndsInDirectorySeparator(root) ? root : root + Path.DirectorySeparatorChar;
+        return path.StartsWith(prefix, comparison);
+    }
+
+    private static string FirstFew(IReadOnlyCollection<string> paths) =>
+        string.Join(", ", paths.Take(3)) + (paths.Count > 3 ? ", …" : string.Empty);
+
+    private async Task<GitGrepResult> GitGrepFilesAsync(string member, CancellationToken cancellationToken)
+    {
+        try
+        {
+            ProcessRunResult result = await _processRunner.RunAsync(
+                new ProcessRunRequest
+                {
+                    Program = "git",
+                    Arguments = ["grep", "-l", "-w", "-e", member, "--", .. SourceGlobs],
+                    WorkingDirectory = _repositoryRoot,
+                    Timeout = GitGrepTimeout,
+                },
+                cancellationToken).ConfigureAwait(false);
+
+            if (result.TimedOut)
+                return new GitGrepResult([], "git grep did not finish in its time limit");
+
+            // git grep exits 1 when nothing matched, which is a measured zero rather than a failure.
+            if (result.ExitCode is not (0 or 1))
+            {
+                string detail = OneLine(string.IsNullOrWhiteSpace(result.StandardError)
+                    ? result.StandardOutput
+                    : result.StandardError);
+                return new GitGrepResult(
+                    [],
+                    detail.Length == 0
+                        ? $"git grep exited with code {result.ExitCode.ToString(CultureInfo.InvariantCulture)}"
+                        : $"git grep exited with code {result.ExitCode.ToString(CultureInfo.InvariantCulture)}: {detail}");
+            }
+
+            return new GitGrepResult(
+                [.. result.StandardOutput
+                    .ReplaceLineEndings("\n")
+                    .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)],
+                null);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            return new GitGrepResult([], "git grep could not be started: " + OneLine(exception.Message));
+        }
+    }
+
+    /// <summary>Whether the type segment that contains a member is the requested type.</summary>
+    private static bool TypeSegmentMatches(string qualifiedName, string member, string type)
+    {
+        string qualified = qualifiedName;
+        if (qualified.EndsWith("::" + member, StringComparison.OrdinalIgnoreCase))
+            qualified = qualified[..^(member.Length + 2)];
+        else if (qualified.EndsWith("." + member, StringComparison.OrdinalIgnoreCase))
+            qualified = qualified[..^(member.Length + 1)];
+        else
+            return false;
+
+        int separator = Math.Max(qualified.LastIndexOf("::", StringComparison.Ordinal), qualified.LastIndexOf('.'));
+        string segment = separator < 0
+            ? qualified
+            : qualified[(separator + (qualified[separator] == '.' ? 1 : 2))..];
+        return string.Equals(segment, SimpleTypeName(type), StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static string SimpleTypeName(string type)
+    {
+        string trimmed = type.Trim();
+        int separator = Math.Max(trimmed.LastIndexOf("::", StringComparison.Ordinal), trimmed.LastIndexOf('.'));
+        return separator < 0
+            ? trimmed
+            : trimmed[(separator + (trimmed[separator] == '.' ? 1 : 2))..].Trim();
+    }
+
+    private async Task<IReadOnlyList<string>> CitingDocumentsAsync(string symbol, CancellationToken cancellationToken)
+    {
+        string answer = await _query.ForSymbolAsync(symbol, cancellationToken).ConfigureAwait(false);
+        if (answer.Contains(ReturnStatus.ToolFailureLine, StringComparison.Ordinal)) return [];
+
+        List<string> documents = [];
+        string? title = null;
+        foreach (string line in answer.ReplaceLineEndings("\n").Split('\n'))
+        {
+            if (line.StartsWith("### ", StringComparison.Ordinal))
+            {
+                title = line[4..].Trim();
+            }
+            else if (title is not null && line.StartsWith("path: ", StringComparison.Ordinal))
+            {
+                documents.Add($"{title} — {line["path: ".Length..].Trim()}");
+                title = null;
+            }
+        }
+
+        return documents;
+    }
+
+    private static string LimitLine(string member, string? type) =>
+        string.IsNullOrWhiteSpace(type)
+            ? $"Text match over the files that reference '{member}'; same-named members of other types can appear: pass type to narrow."
+            : $"Text match over the files that reference '{member}', narrowed by receiver name and initialiser type: a write through a receiver named differently is missed.";
+
+    /// <summary>
+    ///     The file filter for <c>codegraph node</c>. It reads a leading <c>/</c> as an absolute path, so the
+    ///     <c>/name</c> narrowing the other commands use returns no source: a bare file name is resolved to the
+    ///     indexed path of the definition whose file has exactly that name, and is passed unchanged when the index
+    ///     names no such file. A path with a <c>/</c> already narrows exactly and is passed as given.
+    /// </summary>
+    private async Task<NodeFile> NodeFileAsync(string symbol, string file, CancellationToken cancellationToken)
+    {
+        if (file.Contains('/', StringComparison.Ordinal)) return new NodeFile(file, []);
+
+        CliRun lookup = await RunAsync(["query", "-j", "-l", DefinitionQueryLimit, "--", symbol], cancellationToken)
+            .ConfigureAwait(false);
+        if (lookup.Result is not { ExitCode: 0 } result) return new NodeFile(file, []);
+
+        try
+        {
+            string[] matches = [.. ParseLocatedSymbols(result.StandardOutput)
+                .Select(located => located.FilePath)
+                .Where(path => string.Equals(Path.GetFileName(path), file, StringComparison.OrdinalIgnoreCase))
+                .Distinct(StringComparer.Ordinal)];
+            return matches.Length == 0 ? new NodeFile(file, []) : new NodeFile(matches[0], matches);
+        }
+        catch (Exception exception) when (IsUnparsable(exception))
+        {
+            return new NodeFile(file, []);
+        }
+    }
+
+    /// <summary>The file filter a read passes to <c>codegraph node</c>, and every indexed path that matched a bare name.</summary>
+    private sealed record NodeFile(string Path, IReadOnlyList<string> Ambiguous);
+
+    private static string NarrowFile(string file) => file.Contains('/', StringComparison.Ordinal) ? file : "/" + file;
+
+    private static string RejectedName(string kind) =>
+        $"The {kind} name must not start with '-'; pass it without the dash.";
+
+    private async Task<CliRun> RunAsync(
+        IReadOnlyList<string> arguments,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            return new CliRun(
+                await _cli.RunAsync(_repositoryRoot, arguments, cancellationToken).ConfigureAwait(false),
+                null);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            // The port reports a failed start as a result; a host that throws instead is still
+            // answered with the same tool-failure shape rather than a broken tool call.
+            return new CliRun(null, OneLine(exception.Message));
+        }
+    }
+
+    private static string? Failure(CodeGraphCliResult result)
+    {
+        if (result.TimedOut)
+            return Block("codegraph did not finish in its time limit");
+
+        if (result.ExitCode != 0)
+        {
+            string detail = OneLine(string.IsNullOrWhiteSpace(result.StandardError) ? result.StandardOutput : result.StandardError);
+            return Block(detail.Length == 0
+                ? $"codegraph exited with code {result.ExitCode.ToString(CultureInfo.InvariantCulture)}"
+                : $"codegraph exited with code {result.ExitCode.ToString(CultureInfo.InvariantCulture)}: {detail}");
+        }
+
+        return null;
+    }
+
+    private static string StartFailureResponse(string provenance, string? startFailure) =>
+        provenance + "\n" + Block("codegraph could not be started: " + (string.IsNullOrWhiteSpace(startFailure) ? "unknown error" : startFailure));
+
+    private static string Block(string reason) =>
+        string.Join(
+            '\n',
+            ReturnStatus.ToolFailureLine,
+            "tool: codegraph",
+            "reason: " + OneLine(reason),
+            Repair);
+
+    private string NotInIndex(string provenance, string name) =>
+        provenance
+        + "\nNo symbol named '"
+        + name
+        + "' in the code index."
+        + NotInIndexHint;
+
+    private static string Unparsable(string provenance) =>
+        provenance
+        + "\n"
+        + Block("codegraph returned output that could not be read as JSON.");
+
+    private static bool IsUnparsable(Exception exception) =>
+        exception is JsonException or KeyNotFoundException or InvalidOperationException or FormatException;
+
+    private static bool LooksNotFound(string output)
+    {
+        // Both the callers and the node command answer an unknown name with a plain first line
+        // beginning `Symbol "…"` (callers prefixes a marker) and ending "not found". Reading only
+        // that first line keeps a source file that happens to contain the phrase from being
+        // mistaken for a missing symbol.
+        string firstLine = output.TrimStart().Split('\n', 2)[0].TrimEnd('\r');
+        bool namesMissingSymbol = firstLine.StartsWith("Symbol \"", StringComparison.Ordinal)
+            || firstLine.StartsWith("ℹ Symbol \"", StringComparison.Ordinal);
+        return namesMissingSymbol && firstLine.Contains("not found", StringComparison.Ordinal);
+    }
+
+    private static int ClampBudget(int charBudget) => Math.Clamp(charBudget, MinCharBudget, MaxCharBudget);
+
+    private static int ClampLimit(int limit) => Math.Clamp(limit, 1, MaxLimit);
+
+    private static string OneLine(string text) =>
+        string.Join(' ', text.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+
+    private static string MoreLine(int remaining) =>
+        string.Create(
+            CultureInfo.InvariantCulture,
+            $"… {remaining} more; raise charBudget or narrow with file/limit.");
+
+    /// <summary>Fits as many whole lines as the budget allows, then names how many were dropped.</summary>
+    private static string Fit(string provenance, IReadOnlyList<string> lines, int budget, Func<int, string> more)
+    {
+        string full = provenance + "\n" + string.Join('\n', lines);
+        if (full.Length <= budget) return full;
+
+        for (int shown = lines.Count - 1; shown > 0; shown--)
+        {
+            string candidate = provenance
+                + "\n"
+                + string.Join('\n', lines.Take(shown))
+                + "\n"
+                + more(lines.Count - shown);
+            if (candidate.Length <= budget) return candidate;
+        }
+
+        // Not even one line plus the note fits: answer with the note alone rather than a cut line.
+        string onlyNote = provenance + "\n" + more(lines.Count);
+        return onlyNote.Length <= budget ? onlyNote : provenance;
+    }
+
+    /// <summary>Fits whole body lines into the budget while always keeping <paramref name="tail"/> last.</summary>
+    private static string FitWithTail(string provenance, IReadOnlyList<string> lines, string tail, int budget)
+    {
+        static string Compose(string provenance, IReadOnlyList<string> lines, string tail, int shown)
+        {
+            StringBuilder text = new(provenance);
+            text.Append('\n').AppendJoin('\n', lines.Take(shown));
+            if (shown < lines.Count)
+                text.Append(CultureInfo.InvariantCulture, $"\n… {lines.Count - shown} more; raise charBudget.");
+            text.Append('\n').Append(tail);
+            return text.ToString();
+        }
+
+        string full = Compose(provenance, lines, tail, lines.Count);
+        if (full.Length <= budget) return full;
+
+        for (int shown = lines.Count - 1; shown >= 0; shown--)
+        {
+            string candidate = Compose(provenance, lines, tail, shown);
+            if (candidate.Length <= budget) return candidate;
+        }
+
+        return provenance + "\n" + tail;
+    }
+
+    /// <summary>Fits whole source lines into the budget and says how many were left out.</summary>
+    private static string FitSource(string provenance, NodeAnswer answer, int budget)
+    {
+        static string Compose(string provenance, NodeAnswer answer, int shown)
+        {
+            StringBuilder text = new(provenance);
+            text.Append('\n').Append(answer.Location).Append('\n').Append('\n').Append(answer.OpeningFence);
+            for (int index = 0; index < shown; index++)
+                text.Append('\n').Append(answer.Source[index]);
+            text.Append('\n').Append("```");
+            if (shown < answer.Source.Count)
+            {
+                text.Append(CultureInfo.InvariantCulture, $"\n… {answer.Source.Count - shown} more lines left out; raise charBudget.");
+            }
+
+            return text.ToString();
+        }
+
+        string full = Compose(provenance, answer, answer.Source.Count);
+        if (full.Length <= budget) return full;
+
+        for (int shown = answer.Source.Count - 1; shown >= 0; shown--)
+        {
+            string candidate = Compose(provenance, answer, shown);
+            if (candidate.Length <= budget) return candidate;
+        }
+
+        return provenance;
+    }
+
+    private static List<string> ParseQuery(string json) =>
+        [.. ParseLocatedSymbols(json).Select(Format)];
+
+    private static string Format(LocatedSymbol symbol) =>
+        $"{symbol.Kind} {symbol.QualifiedName} — {symbol.FilePath}:{symbol.StartLine.ToString(CultureInfo.InvariantCulture)}";
+
+    private static List<LocatedSymbol> ParseLocatedSymbols(string json)
+    {
+        using JsonDocument document = JsonDocument.Parse(json);
+        if (document.RootElement.ValueKind != JsonValueKind.Array) throw new JsonException("a symbol query returns an array");
+
+        List<LocatedSymbol> symbols = [];
+        HashSet<(string, string, int)> seen = [];
+        foreach (JsonElement entry in document.RootElement.EnumerateArray())
+        {
+            JsonElement node = entry.GetProperty("node");
+            string kind = node.GetProperty("kind").GetString() ?? string.Empty;
+            string qualifiedName = node.GetProperty("qualifiedName").GetString() ?? string.Empty;
+            string filePath = node.GetProperty("filePath").GetString() ?? string.Empty;
+            int startLine = node.GetProperty("startLine").GetInt32();
+            if (!seen.Add((qualifiedName, filePath, startLine))) continue;
+            symbols.Add(new LocatedSymbol(kind, qualifiedName, filePath, startLine));
+        }
+
+        return symbols;
+    }
+
+    private static ImpactAnswer ParseImpact(string json)
+    {
+        using JsonDocument document = JsonDocument.Parse(json);
+        JsonElement root = document.RootElement;
+        if (root.ValueKind != JsonValueKind.Object) throw new JsonException("an impact query returns an object");
+
+        HashSet<string> targets = [];
+        List<Dependent> dependents = [];
+        HashSet<(string, string, int)> seen = [];
+        foreach (JsonElement definition in root.GetProperty("definitions").EnumerateArray())
+        {
+            JsonElement target = definition.GetProperty("definition");
+            targets.Add(target.GetProperty("id").GetString() ?? string.Empty);
+        }
+
+        foreach (JsonElement definition in root.GetProperty("definitions").EnumerateArray())
+        {
+            foreach (JsonElement affected in definition.GetProperty("affected").EnumerateArray())
+            {
+                if (targets.Contains(affected.GetProperty("id").GetString() ?? string.Empty)) continue;
+
+                string kind = affected.GetProperty("kind").GetString() ?? string.Empty;
+                string name = affected.TryGetProperty("qualifiedName", out JsonElement qualified)
+                    ? qualified.GetString() ?? string.Empty
+                    : affected.GetProperty("name").GetString() ?? string.Empty;
+                string filePath = affected.GetProperty("filePath").GetString() ?? string.Empty;
+                int startLine = affected.GetProperty("startLine").GetInt32();
+                if (!seen.Add((name, filePath, startLine))) continue;
+                dependents.Add(new Dependent(kind, name, filePath, startLine));
+            }
+        }
+
+        return new ImpactAnswer(targets.Count > 0, dependents);
+    }
+
+    private static List<string>? FlowLines(string text)
+    {
+        string[] lines = text.ReplaceLineEndings("\n").Split('\n');
+        int start = Array.FindIndex(lines, line => line.StartsWith("**Flow", StringComparison.Ordinal));
+        if (start < 0) return null;
+
+        List<string> flow = [lines[start].TrimEnd()];
+        bool sawStep = false;
+        for (int index = start + 1; index < lines.Length; index++)
+        {
+            string line = lines[index].TrimEnd();
+            if (line.Length == 0)
+            {
+                if (sawStep) break;
+                continue;
+            }
+
+            if (char.IsAsciiDigit(line[0]) && line.Contains(". ", StringComparison.Ordinal))
+            {
+                flow.Add(line);
+                sawStep = true;
+            }
+            else if (line.TrimStart().StartsWith('↓'))
+            {
+                flow.Add(line);
+            }
+            else if (sawStep)
+            {
+                // The flow block ends at the blank line after its last step; anything else is not flow.
+                break;
+            }
+        }
+
+        return flow;
+    }
+
+    private static string Format(Dependent dependent) =>
+        $"{dependent.Kind} {dependent.Name} — {dependent.FilePath}:{dependent.StartLine.ToString(CultureInfo.InvariantCulture)}";
+
+    private static CallersAnswer ParseCallers(string json)
+    {
+        using JsonDocument document = JsonDocument.Parse(json);
+        JsonElement root = document.RootElement;
+        bool ambiguous = root.TryGetProperty("ambiguous", out JsonElement ambiguousValue)
+            && ambiguousValue.ValueKind == JsonValueKind.True;
+
+        List<CallersDefinition> definitions = [];
+        if (root.TryGetProperty("definitions", out JsonElement definitionsValue)
+            && definitionsValue.ValueKind == JsonValueKind.Array)
+        {
+            foreach (JsonElement entry in definitionsValue.EnumerateArray())
+            {
+                JsonElement definition = entry.GetProperty("definition");
+                string qualifiedName = definition.GetProperty("qualifiedName").GetString() ?? string.Empty;
+                string filePath = definition.GetProperty("filePath").GetString() ?? string.Empty;
+                int startLine = definition.GetProperty("startLine").GetInt32();
+
+                List<Caller> callers = [];
+                if (entry.TryGetProperty("callers", out JsonElement callersValue)
+                    && callersValue.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (JsonElement caller in callersValue.EnumerateArray())
+                    {
+                        callers.Add(new Caller(
+                            caller.GetProperty("kind").GetString() ?? string.Empty,
+                            caller.GetProperty("name").GetString() ?? string.Empty,
+                            caller.GetProperty("filePath").GetString() ?? string.Empty,
+                            caller.GetProperty("startLine").GetInt32()));
+                    }
+                }
+
+                definitions.Add(new CallersDefinition(qualifiedName, filePath, startLine, callers));
+            }
+        }
+
+        return new CallersAnswer(ambiguous, definitions);
+    }
+
+    private static NodeAnswer? ParseNode(string text)
+    {
+        string[] lines = text.ReplaceLineEndings("\n").Split('\n');
+        int location = Array.FindIndex(lines, line => line.StartsWith("**Location:**", StringComparison.Ordinal));
+        int opening = Array.FindIndex(lines, line => line.StartsWith("```", StringComparison.Ordinal));
+        if (location < 0 || opening < 0) return null;
+
+        int closing = Array.FindIndex(lines, opening + 1, line => line.StartsWith("```", StringComparison.Ordinal));
+        if (closing < 0) return null;
+
+        return new NodeAnswer(
+            lines[location],
+            lines[opening],
+            [.. lines[(opening + 1)..closing]]);
+    }
+
+    private static bool IsTestPath(string path)
+    {
+        string[] segments = path.Split(['/', '\\'], StringSplitOptions.RemoveEmptyEntries);
+        if (segments.Any(segment => segment.Equals("tests", StringComparison.OrdinalIgnoreCase)
+            || segment.Equals("test", StringComparison.OrdinalIgnoreCase)))
+        {
+            return true;
+        }
+
+        return path.EndsWith("Tests.cs", StringComparison.Ordinal)
+            || path.EndsWith(".test.ts", StringComparison.Ordinal)
+            || path.EndsWith(".spec.ts", StringComparison.Ordinal);
+    }
+
+    private sealed record Caller(string Kind, string Name, string FilePath, int StartLine);
+
+    private sealed record Dependent(string Kind, string Name, string FilePath, int StartLine);
+
+    private sealed record ImpactAnswer(bool Found, IReadOnlyList<Dependent> Dependents);
+
+    private sealed record LocatedSymbol(string Kind, string QualifiedName, string FilePath, int StartLine);
+
+    private sealed record CliRun(CodeGraphCliResult? Result, string? StartFailure);
+
+    private sealed record GitGrepResult(IReadOnlyList<string> Files, string? Failure);
+
+    private sealed record CallersDefinition(
+        string QualifiedName,
+        string FilePath,
+        int StartLine,
+        IReadOnlyList<Caller> Callers);
+
+    private sealed record CallersAnswer(bool Ambiguous, IReadOnlyList<CallersDefinition> Definitions)
+    {
+        public List<string> Lines(string symbol)
+        {
+            List<string> lines = [];
+            if (Ambiguous)
+            {
+                lines.Add(
+                    $"ambiguous: more than one definition matches '{symbol}'; pass file to choose one.");
+            }
+
+            foreach (CallersDefinition definition in Definitions)
+            {
+                lines.Add(
+                    $"definition: {definition.QualifiedName} — {definition.FilePath}:{definition.StartLine.ToString(CultureInfo.InvariantCulture)}");
+
+                foreach (Caller caller in definition.Callers.Where(caller => !IsTestPath(caller.FilePath)))
+                    lines.Add(Format(caller));
+
+                Caller[] tests = [.. definition.Callers.Where(caller => IsTestPath(caller.FilePath))];
+                if (tests.Length > 0)
+                {
+                    lines.Add("tests:");
+                    foreach (Caller caller in tests) lines.Add(Format(caller));
+                }
+            }
+
+            return lines;
+        }
+
+        private static string Format(Caller caller) =>
+            $"{caller.Kind} {caller.Name} — {caller.FilePath}:{caller.StartLine.ToString(CultureInfo.InvariantCulture)}";
+    }
+
+    private sealed record NodeAnswer(string Location, string OpeningFence, IReadOnlyList<string> Source);
+}

@@ -119,9 +119,10 @@ public sealed class SquadRequestAndCheckRulesTests
     }
 
     /// <summary>
-    ///     One check rule in every prompt: no agent says warnings pass or that the standards warning period may
-    ///     stay, and the conductor never undoes the migration that clears it. Run 12's architect and conductor
-    ///     still said "warnings never block", undid <c>docs-dev</c>'s migration, and the closeout stalled.
+    ///     One check rule in every prompt: no agent says warnings pass, the migration runs only when the request
+    ///     is the migration, and a migration run never undoes it. Run 12's architect and conductor still said
+    ///     "warnings never block", undid <c>docs-dev</c>'s migration, and the closeout stalled; the 2026-11-28
+    ///     comparison run migrated standards in a feature PR.
     /// </summary>
     [Fact]
     public void NoAgentLetsAWarningStayOrUndoesTheStandardsMigration()
@@ -133,6 +134,8 @@ public sealed class SquadRequestAndCheckRulesTests
             "has passed: the standards warning period",
             "record those warnings in the plan's risks",
             "the host has not run `kyber-weave docs standards migrate` yet",
+            "That migration is in scope for every run",
+            "clears it at closeout with `kyber-weave docs standards migrate`",
         ];
         string[] repeating = [.. Corpus.EnumerateFiles(AgentsRoot, "*.md")
             .SelectMany(path => retired
@@ -140,7 +143,9 @@ public sealed class SquadRequestAndCheckRulesTests
                 .Select(phrase => $"{path}: {phrase}"))];
 
         Assert.True(repeating.Length == 0, "Retired warning rule still present: " + string.Join("; ", repeating));
-        Assert.Contains("Never undo it", Corpus.ReadText(PlanPathPath), StringComparison.Ordinal);
+        string planPath = Corpus.ReadText(PlanPathPath);
+        Assert.Contains("In a migration run, never undo the migration", planPath, StringComparison.Ordinal);
+        Assert.Contains("Every other run leaves the standards files untouched", planPath, StringComparison.Ordinal);
 
         // The commit rule is bounded to the migration's own output: the standards files and the
         // registry block, never every path the tool printed.

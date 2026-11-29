@@ -196,11 +196,12 @@ public sealed class TieredRosterConductorContractTests
 
     /// <summary>
     /// The standards warning period never stops planning: a planner that read it as a failed check
-    /// stopped a run the configuration made valid. It is not left in place either: the planner fixes
-    /// its own findings, and docs-dev clears the warning period at closeout with the migration.
+    /// stopped a run the configuration made valid. Only a run whose request is the standards
+    /// migration runs it; any other run leaves the standards files untouched and notes the warnings
+    /// (comparison run 2026-11-28 moved 14 standards files in a feature PR).
     /// </summary>
     [Fact]
-    public void TheArchitectLeavesTheWarningPeriodToTheCloseoutMigration()
+    public void TheArchitectPlansTheMigrationOnlyWhenTheRequestIsTheMigration()
     {
         string architect = Read(ArchitectPath);
         string planAuthoring = Read("products/kyber-squad/agents/architect/references/plan-authoring.md");
@@ -211,9 +212,10 @@ public sealed class TieredRosterConductorContractTests
             Assert.Contains("does not stop the plan", prompt, StringComparison.Ordinal);
             Assert.Contains("errors and warnings alike", prompt, StringComparison.Ordinal);
             Assert.Contains(
-                "`docs-dev` clears it at closeout with `kyber-weave docs standards migrate`",
+                "Only a run whose request is the standards migration runs `kyber-weave docs standards migrate`",
                 prompt,
                 StringComparison.Ordinal);
+            Assert.DoesNotContain("clears it at closeout with", prompt, StringComparison.Ordinal);
             Assert.Contains("the only findings left are the standards warning period", prompt, StringComparison.Ordinal);
         }
     }

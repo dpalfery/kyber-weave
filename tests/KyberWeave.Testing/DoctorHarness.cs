@@ -49,7 +49,11 @@ internal static class DoctorHarness
             throw new InvalidOperationException($"Unexpected child process in a doctor test: '{startInfo.FileName}'.");
         });
 
-    public static ProcessResult Ok(string stdout = "") => new(0, stdout, string.Empty);
+    /// <summary>
+    /// A successful child. Output defaults to a CodeGraph version line, because the first probe is
+    /// <c>codegraph --version</c> and a test that answers it with no version would fail the version check.
+    /// </summary>
+    public static ProcessResult Ok(string stdout = "1.6.2") => new(0, stdout, string.Empty);
 
     /// <summary>Options with the given MCP executable and budget; the index timeout is the contract default.</summary>
     public static DoctorOptions Options(string mcpExecutable, TimeSpan? mcpTimeout = null) =>

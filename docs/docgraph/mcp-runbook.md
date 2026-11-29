@@ -6,7 +6,7 @@ status: current
 component: DocGraph
 source-root: src/KyberWeave.Mcp
 owner: dpalfery
-last-reviewed: 2026-11-26
+last-reviewed: 2026-11-28
 decided-by:
   - adr/0051-dotnet-cli-spawns-stdio-children-through-one-bounded-session
   - adr/0052-docs-branch-writes-repository-scope-mcp-configuration
@@ -16,6 +16,7 @@ decided-by:
 code-refs:
   - CodeGraphFreshness
   - CodeGraphIndexProvisioner
+  - CodeLookupService
   - CorpusProvenance
   - DocsTools
   - DrainingStreamServerTransport
@@ -31,6 +32,7 @@ code-refs:
   - McpWiringInspector
   - McpWiringReceipt
   - McpWiringRepairer
+  - MemberWriteScanner
   - RepositoryDoctorService
 ---
 
@@ -1263,7 +1265,7 @@ call is answered from the server's root, as before.
 - **The index is the worktree's own.** The CodeGraph joins and the freshness refresh use the
   `.codegraph/` of the named worktree, never the server root's.
 
-All thirteen but the deliver tool are declared `OpenWorld = false`, and all but the two plan lifecycle tools,
+All nineteen but the deliver tool are declared `OpenWorld = false`, and all but the two plan lifecycle tools,
 the deliver tool and the tooling-check tool are declared `ReadOnly`; the SDK maps those to the protocol's `openWorldHint` and `readOnlyHint`. A client can act on an annotation; it cannot
 act on a sentence claiming the same thing, which is why that claim is no longer prose.
 
@@ -1286,12 +1288,12 @@ logs` puts those nouns in permanently resident text held back only by a negation
 negation is the first thing to degrade when a model scans many tools at once. Read out of
 context it becomes a prohibition on reading tests. Only
 `docs_answer_question_from_repo_documentation` carries an exclusion, because it is the broadest of
-the thirteen; the narrower twelve state their territory positively so no request falls between them.
+the nineteen; the narrower eighteen state their territory positively so no request falls between them.
 
 Where a constraint can live on a parameter it goes there instead — for example how
-`charBudget` caps **`docs_get_coding_standard_for_technology`** prose sits on that parameter,
-because a property description binds at the point of use. The explore tool has no budget
-parameters.
+`charBudget` bounds the **`docs_get_coding_standard_for_technology`** response sits on that
+parameter, because a property description binds at the point of use. The explore tool has no
+budget parameters.
 
 ### Name limits, and why the names are long
 
@@ -1333,9 +1335,11 @@ never cut inside, so one larger than the window comes back whole.
 The response reads, in order:
 
 1. the provenance line (always whole)
-2. `confidence: 0.00`–`1.00` — `tanh((winning topic − best other topic) / 2)`, halved when
-   incomplete; stop at **0.60 or higher** when the answer is not incomplete
-3. a short reading rule (stop, continue with `cursor`, or ask a narrower question)
+2. `confidence: 0.00`–`1.00` — the answer document's best topic against the best topic of
+   any other document, `tanh(max(0, own − other) / 2)` and clamped; a query that names the
+   document's path or multi-segment id adds its identity weight to `own`; halved when
+   incomplete. Stop at **0.60 or higher** when the answer is not incomplete
+3. a short reading rule: use an answer at 0.60 or higher; below that, read the passage and use it when it answers, continue with `cursor` when it stops mid-section, and ask one narrower question only when it does not answer
 4. when the window is not the whole leaf, one line naming the cursor token to pass on the next
    call if the window did not answer (or, past the ceiling, the incomplete notice)
 5. `source: {path} — {## heading} › {### heading}`, or `source: {path}` for the preamble
@@ -1412,13 +1416,15 @@ caller of the index itself sees a genuine miss. The tool turns that miss into th
 caller came for, because withholding it made the miss expensive exactly for the callers with
 no shell to go and read the file with.
 
-`charBudget` is total characters of prose across the standards returned, clamped to
+`charBudget` is total characters of the whole response, provenance header included, clamped to
 1000–120000 and defaulting to 12000. One technology can be answered by more than one
 standard — a README and an appendix beside it — and they share that one budget, ordered by
-path so the same request answers the same way twice.
+path so the same request answers the same way twice. The rule-id list and the KW skill names
+come first, because they are what a worker acts on; the rule bodies and section prose are
+shortened or dropped before them.
 
-The provenance line is emitted whole and the budget applies to the body, so what did not fit
-is named instead of silently dropped, and the reply says which of the two kinds of omission it
+The provenance line is emitted whole and counted against the budget, so what did not fit is
+named instead of silently dropped, and the reply says which of the two kinds of omission it
 was — only one of them is recoverable:
 
 - `[omitted for space, ask again with a larger charBudget: …]` when the budget was what bit,
@@ -1427,6 +1433,11 @@ was — only one of them is recoverable:
   a size cut as a gap in the answer and opens the file to find out what is missing.
 - `[also in this document, not matching this topic: …]` when the section was dropped for
   irrelevance and no larger budget will bring it back. This marker never suggests one.
+
+The response closes with one line naming everything the budget left out — rule bodies,
+sections, skill names — and saying a larger `charBudget` returns it:
+`[left out for the charBudget: …; ask again with a larger charBudget to get it]`. Nothing
+below that line read as content the response says it did not return.
 
 A budget cut is normal rather than a defect — this repository's standards are longer than the
 12,000-character default — so the expected-cut line is stated beside the marker, not deduced
@@ -1573,6 +1584,45 @@ or deleting anything to find the documentation that must change with it.
 
 An empty result distinguishes the two cases the caller cares about: the symbol is
 undocumented, or it is discussed in prose that never claimed ownership of it.
+
+### The narrow code tools
+
+Six tools answer one narrow question each over the same CodeGraph index. They exist because
+`codegraph_explore` returns a whole area's source — often tens of thousands of characters —
+so a caller with only "where is X" or "who calls X" paid for far more than it asked. Each
+starts with the shared provenance line and spends the rest of its `charBudget`, which
+defaults to **4,000 characters including that line** and is clamped to 1,000–20,000. A
+response that runs out of room says what it left out; it never silently truncates a match or
+a source line.
+
+| Tool | Question | CodeGraph command it wraps |
+|---|---|---|
+| `code_find_symbol_definition(name, kind = null, limit = 20, charBudget = 4000, projectPath = null)` | Where is this class, method or property defined? | `codegraph query <name> -j -l <limit> [-k <kind>]` |
+| `code_list_callers_of_symbol(symbol, file = null, limit = 20, charBudget = 4000, projectPath = null)` | Who calls this method, or uses this type? | `codegraph callers <symbol> -j -l <limit> [-f <file>]` |
+| `code_read_symbol_source(symbol, file = null, charBudget = 4000, projectPath = null)` | Read this symbol's line-numbered source. | `codegraph node <symbol> [-f <file>]` |
+| `code_show_impact_of_changing_symbol(symbol, file = null, depth = 2, charBudget = 4000, projectPath = null)` | What breaks if this symbol changes? | `codegraph impact <symbol> -j -d <depth> [-f <file>]`, then `docs_find_documents_citing_code_symbol` |
+| `code_trace_call_path_between_symbols(symbols, charBudget = 4000, projectPath = null)` | How does A reach B? | `codegraph explore --max-files 3 <symbols>`, falling back to `codegraph query` per symbol when no path exists |
+| `code_find_writes_to_member(member, type = null, charBudget = 4000, projectPath = null)` | Where is this field or property assigned? | `codegraph query` and `codegraph callers` for the definition and caller files, plus `git grep -l -w -e <member> -- <globs>` on every call, then a text scan of the union |
+
+The limits are part of the contract:
+
+- **`find` and `callers` return 20 matches by default, 100 at most.** `callers` lists
+  production callers before test callers, and `file` narrows an ambiguous name to one path
+  or suffix.
+- **`impact` follows at most three caller hops; the default is two.** It reports dependents,
+  the tests among them, and the documents whose `code-refs` formally claim the symbol, so a
+  rename is planned from one answer.
+- **`trace` needs two to four symbols.** It returns the path with `file:line` per step and
+  no source; when the index finds no path, it returns each symbol's location instead.
+- **`writes` is a text match, not an index.** CodeGraph records no write edge, so the tool
+  scans only the files that reference the member. A same-named member of another type can
+  therefore appear in the hits; pass `type` to narrow the definitions, and read each hit
+  before changing it. The response ends with that limit stated, so the caller does not take
+  the list as exhaustive.
+
+These six read the index directly and do not run the server's CodeGraph refresh gate. A
+failed or timed-out `codegraph` call is reported in the answer as a `STATUS: TOOL_FAILURE`
+line followed by `tool:`, `reason:` and `fix:` lines, with the index repair named.
 
 ### `docs_find_duplicates_conflicts_ambiguous_terms(kind?, cursor?, limit = 20, charBudget = 12000, projectPath = null)`
 
@@ -1853,7 +1903,8 @@ with no shell is not served a stale index. The rules ([ADR 0061](../adr/0062-the
   `docs_detect_drift_between_documents_and_code` still answers **with** the failure, because
   its verdict is the CodeGraph-failure report the caller asked for. The two plan lifecycle tools read
   no code join and never consult the index, and `docs_run_tooling_check_and_repair_code_index` skips the
-  gate because it is the repair. The other six tools return the failure block.
+  gate because it is the repair. The other six documentation tools return the failure block; the six narrow
+  code tools read the index directly and report a failed query in their answer instead.
 - **Nothing reaches stdout.** The refresh runs through the process runner, which captures both
   streams: stdout stays JSON-RPC.
 - **Only where the repository declares the server.** The refresh and the failure apply only

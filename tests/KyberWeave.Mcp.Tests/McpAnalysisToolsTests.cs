@@ -11,6 +11,7 @@ using KyberWeave.Core.Docs.Search;
 using KyberWeave.Mcp;
 using KyberWeave.Tests;
 using KyberWeave.Tests.Fakes;
+using ModelContextProtocol.Server;
 using Xunit;
 
 namespace KyberWeave.Mcp.Tests;
@@ -208,12 +209,15 @@ public sealed class McpAnalysisToolsTests
         Assert.Equal(typeof(Task<string>), glossary.ReturnType);
         Assert.Equal(["term", "projectPath", "cancellationToken"], glossary.GetParameters().Select(parameter => parameter.Name));
         Assert.Equal("docs_look_up_glossary_term_definition", McpToolName(glossary));
+        // code_find_writes_to_member reads the tree to report assignments; its name is the only
+        // reason it contains "Write", and it is a read-only lookup rather than an analysis write path.
         Assert.DoesNotContain(
             typeof(DocsTools).GetMethods(
                 BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public),
-            method => method.Name.Contains("Write", StringComparison.OrdinalIgnoreCase)
-                || method.GetParameters().Any(parameter =>
-                    parameter.Name?.Contains("write", StringComparison.OrdinalIgnoreCase) == true));
+            method => ToolName(method) != "code_find_writes_to_member"
+                && (method.Name.Contains("Write", StringComparison.OrdinalIgnoreCase)
+                    || method.GetParameters().Any(parameter =>
+                        parameter.Name?.Contains("write", StringComparison.OrdinalIgnoreCase) == true)));
     }
 
     [Fact]
@@ -318,6 +322,9 @@ public sealed class McpAnalysisToolsTests
         line,
         line,
         IgnoreRule.None);
+
+    private static string ToolName(MethodInfo? method) =>
+        method?.GetCustomAttribute<McpServerToolAttribute>()?.Name ?? string.Empty;
 
     private static string McpToolName(MethodInfo method) =>
         method.CustomAttributes

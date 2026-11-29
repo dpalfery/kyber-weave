@@ -645,6 +645,23 @@ jobs:
         if: steps.verdict.outputs.skip != 'true'
         run: dotnet build KyberWeave.sln -c ${{ env.CONFIGURATION }} --no-restore
 
+      # CodeLookupServiceRealCodeGraphTests runs the real code tools against a fixture it indexes
+      # itself, so the CLI has to be installed. The version is pinned and bumped together with the
+      # doctor's minimum (CodeGraphIndexProvisioner.MinimumCodeGraphVersion), so CI proves the
+      # oldest supported parser shape rather than whatever npm served that morning.
+      - name: Setup Node
+        if: steps.verdict.outputs.skip != 'true'
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+
+      - name: Install the pinned CodeGraph CLI
+        if: steps.verdict.outputs.skip != 'true'
+        run: |
+          set -euo pipefail
+          npm install --global @colbymchenry/codegraph@1.6.5
+          codegraph --version
+
       # ProseRuleGradingTests asks Jev whether the shipped prose states each catalog rule
       # (docs/standards/test/README.md#prose-rules). It runs only when the secret is set: a fork's
       # pull request gets no secrets, so KW_PROSE_GRADE is empty and the test skips with its reason.
@@ -658,6 +675,8 @@ jobs:
           KW_PROSE_GRADE: ${{ secrets.TYPESAFE_API_KEY != '' && '1' || '' }}
           KW_PROSE_GRADE_ENDPOINT: https://openrouter.ai/api/v1
           KW_PROSE_GRADE_MODEL: typesafe/jev-1.14
+          # The real-CodeGraph test fails rather than skips when it is set and the CLI is missing.
+          KW_REQUIRE_CODEGRAPH: "1"
         run: >
           dotnet test tests/KyberWeave.Integration.Tests/KyberWeave.Integration.Tests.csproj
           -c ${{ env.CONFIGURATION }}

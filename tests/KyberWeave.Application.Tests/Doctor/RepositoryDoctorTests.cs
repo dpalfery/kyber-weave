@@ -240,6 +240,68 @@ public sealed class RepositoryDoctorTests
     }
 
     /// <summary>
+    /// A <c>codegraph --version</c> at or above the minimum passes <c>codegraph.version</c>, so the narrow code tools
+    /// are known to run against a command line that supports the queries they issue.
+    /// </summary>
+    [Fact]
+    public async Task Doctor_CodegraphVersionAtOrAboveMinimum_PassesVersionCheck()
+    {
+        _world.Files.CreateDirectory(IndexDirectory);
+        ScriptedProcessExecutor executor = DoctorHarness.Executor(
+            Root,
+            arguments => arguments.Contains("--version", StringComparer.Ordinal)
+                ? new ProcessResult(0, "1.6.0\n", string.Empty)
+                : DoctorHarness.Ok());
+
+        DoctorReport report = await _world.Doctor.RunAsync(Root, DoctorMode.Provision, HealthyOptions(), executor, _ => null, _world.Locks);
+
+        DoctorCheck version = DoctorHarness.CheckNamed(report, "codegraph.version");
+        Assert.True(version.Passed);
+        Assert.Contains("1.6.0", version.Reason, StringComparison.Ordinal);
+    }
+
+    /// <summary>An older CodeGraph passes <c>codegraph.version</c> with a warning naming the upgrade, so it never blocks a run start.</summary>
+    [Fact]
+    public async Task Doctor_CodegraphVersionOlderThanMinimum_WarnsWithTheUpgrade()
+    {
+        _world.Files.CreateDirectory(IndexDirectory);
+        ScriptedProcessExecutor executor = DoctorHarness.Executor(
+            Root,
+            arguments => arguments.Contains("--version", StringComparer.Ordinal)
+                ? new ProcessResult(0, "1.5.9\n", string.Empty)
+                : DoctorHarness.Ok());
+
+        DoctorReport report = await _world.Doctor.RunAsync(Root, DoctorMode.Provision, HealthyOptions(), executor, _ => null, _world.Locks);
+
+        DoctorCheck version = DoctorHarness.CheckNamed(report, "codegraph.version");
+        Assert.True(version.Passed);
+        Assert.StartsWith("warning: ", version.Reason, StringComparison.Ordinal);
+        Assert.Contains("older than the required 1.6.0", version.Reason, StringComparison.Ordinal);
+        Assert.Contains("install the codegraph CLI", version.Reason, StringComparison.Ordinal);
+        Assert.Equal(0, report.ExitCode);
+    }
+
+    /// <summary>A probe whose output holds no version passes <c>codegraph.version</c> with a warning, never silently and never blocking.</summary>
+    [Fact]
+    public async Task Doctor_CodegraphVersionUnparsable_WarnsAndDoesNotBlock()
+    {
+        _world.Files.CreateDirectory(IndexDirectory);
+        ScriptedProcessExecutor executor = DoctorHarness.Executor(
+            Root,
+            arguments => arguments.Contains("--version", StringComparer.Ordinal)
+                ? new ProcessResult(0, "codegraph (version unknown)\n", string.Empty)
+                : DoctorHarness.Ok());
+
+        DoctorReport report = await _world.Doctor.RunAsync(Root, DoctorMode.Provision, HealthyOptions(), executor, _ => null, _world.Locks);
+
+        DoctorCheck version = DoctorHarness.CheckNamed(report, "codegraph.version");
+        Assert.True(version.Passed);
+        Assert.StartsWith("warning: ", version.Reason, StringComparison.Ordinal);
+        Assert.Contains("could not read a version", version.Reason, StringComparison.Ordinal);
+        Assert.Equal(0, report.ExitCode);
+    }
+
+    /// <summary>
     /// A process start that fails with an I/O error while probing the binary fails the binary check rather than
     /// escaping. The start can fail for reasons other than "not found", which is the only case that needs approval.
     /// </summary>

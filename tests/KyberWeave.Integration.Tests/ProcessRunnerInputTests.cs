@@ -173,4 +173,46 @@ public sealed class ProcessRunnerInputTests
 
         Assert.Contains("exceeded the limit", ex.Message, StringComparison.OrdinalIgnoreCase);
     }
+
+    [Fact]
+    public async Task RunAsyncWhenOutputExceedsLimitFailsFastInsteadOfWaitingForTheTimeout()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            throw SkipException.ForSkip("POSIX shell process execution tests are not run on Windows.");
+        }
+
+        // The child writes 2 MB into a pipe that stops being drained at the 1 MB cap. A runner that
+        // waits for every stream to close before surfacing the failure hangs until its timeout.
+        ProcessStartInfo startInfo = CreateShellStartInfo("yes x | head -c 2000000");
+        Stopwatch elapsed = Stopwatch.StartNew();
+
+        _ = await Assert.ThrowsAsync<OutputLimitExceededException>(() =>
+            ProcessRunner.RunAsync(startInfo, string.Empty, TimeSpan.FromSeconds(30), maxOutputBytes: 1024 * 1024));
+
+        elapsed.Stop();
+        Assert.True(
+            elapsed.Elapsed < TimeSpan.FromSeconds(10),
+            $"The output cap was exceeded, but the failure took {elapsed.Elapsed.TotalSeconds:0.0} s to surface.");
+    }
+
+    [Fact]
+    public void RunWhenOutputExceedsLimitFailsFastInsteadOfWaitingForTheTimeout()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            throw SkipException.ForSkip("POSIX shell process execution tests are not run on Windows.");
+        }
+
+        ProcessStartInfo startInfo = CreateShellStartInfo("yes x | head -c 2000000");
+        Stopwatch elapsed = Stopwatch.StartNew();
+
+        _ = Assert.Throws<OutputLimitExceededException>(() =>
+            ProcessRunner.Run(startInfo, string.Empty, TimeSpan.FromSeconds(30), maxOutputBytes: 1024 * 1024));
+
+        elapsed.Stop();
+        Assert.True(
+            elapsed.Elapsed < TimeSpan.FromSeconds(10),
+            $"The output cap was exceeded, but the failure took {elapsed.Elapsed.TotalSeconds:0.0} s to surface.");
+    }
 }

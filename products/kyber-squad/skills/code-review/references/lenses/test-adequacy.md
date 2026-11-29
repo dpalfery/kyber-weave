@@ -80,3 +80,4 @@ finding, named by path.
 - Requests for tests on code the change did not touch.
 - Correctness defects in the production code — the correctness lens owns those, and you hand
   them over rather than drop them. Say what the code does today for each malformed input you name; when you cannot show it is refused, add one test-adequacy/out-of-scope finding naming correctness as the owner. Report the missing test as well.
+- An assertion that can hold only when no other test or writer touches shared data (an exact count or delta over a shared database or fixture). When the missing check is about shared data, ask for the form the `change-scope` skill allows (rows the test creates, found by a unique marker, or a count that rose by at least what the test added); when no such form can prove it, it is a `PR note:`, never a fix.
