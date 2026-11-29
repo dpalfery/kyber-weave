@@ -75,7 +75,7 @@ public sealed class CodeLookupServiceRealCodeGraphTests
         string impact = await service.ImpactAsync(
             "Job", file: null, depth: 2, charBudget: CodeLookupService.DefaultCharBudget);
         AssertAnswer("impact", impact, SetStatusDefinition);
-        Assert.Contains("documents:", impact, StringComparison.Ordinal);
+        Assert.Contains("documents:\nnone", impact, StringComparison.Ordinal);
 
         string trace = await service.TraceCallPathAsync(
             ["SetStatus", "Broadcast"], charBudget: CodeLookupService.DefaultCharBudget);
@@ -89,7 +89,7 @@ public sealed class CodeLookupServiceRealCodeGraphTests
     private static void AssertAnswer(string tool, string answer, string expected)
     {
         Assert.True(
-            answer.Length < 4000,
+            answer.Length <= CodeLookupService.DefaultCharBudget,
             $"the {tool} answer was {answer.Length} characters");
         Assert.DoesNotContain(ReturnStatus.ToolFailureLine, answer, StringComparison.Ordinal);
         Assert.Contains(expected, answer, StringComparison.Ordinal);
