@@ -344,6 +344,7 @@ public sealed class CodeLookupService
         ArgumentException.ThrowIfNullOrWhiteSpace(member);
         int budget = ClampBudget(charBudget);
         string provenance = await _query.ProvenanceAsync(cancellationToken).ConfigureAwait(false);
+        if (member.StartsWith('-')) return provenance + "\n" + RejectedName("member");
 
         List<LocatedSymbol> definitions = [];
         foreach (string kind in MemberQueryKinds)
@@ -485,7 +486,7 @@ public sealed class CodeLookupService
                 new ProcessRunRequest
                 {
                     Program = "git",
-                    Arguments = ["grep", "-l", "-w", member, "--", .. SourceGlobs],
+                    Arguments = ["grep", "-l", "-w", "-e", member, "--", .. SourceGlobs],
                     WorkingDirectory = _repositoryRoot,
                     Timeout = GitGrepTimeout,
                 },
@@ -558,6 +559,9 @@ public sealed class CodeLookupService
             : $"Text match over the files that reference '{member}', narrowed by receiver name and initialiser type: a write through a receiver named differently is missed.";
 
     private static string NarrowFile(string file) => file.Contains('/', StringComparison.Ordinal) ? file : "/" + file;
+
+    private static string RejectedName(string kind) =>
+        $"The {kind} name must not start with '-'; pass it without the dash.";
 
     private async Task<CliRun> RunAsync(
         IReadOnlyList<string> arguments,

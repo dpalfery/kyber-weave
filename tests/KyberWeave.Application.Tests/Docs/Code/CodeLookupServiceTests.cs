@@ -480,7 +480,20 @@ public sealed class CodeLookupServiceTests
         Assert.Contains(
             runner.Calls,
             call => call.Argv.SequenceEqual(
-                ["git", "grep", "-l", "-w", "_value", "--", "*.cs", "*.ts", "*.tsx", "*.js", "*.py", "*.go", "*.java"]));
+                ["git", "grep", "-l", "-w", "-e", "_value", "--", "*.cs", "*.ts", "*.tsx", "*.js", "*.py", "*.go", "*.java"]));
+    }
+
+    [Fact]
+    public async Task WritesRejectsAMemberThatStartsWithADashWithoutRunningGitGrep()
+    {
+        FakeProcessRunner runner = ProcessRunner(gitGrep: "src/Thing.cs\n");
+
+        string response = await Service(FakeByCommand(), new FakeFileSystem(), runner).WritesAsync("-v", null, 4_000);
+
+        Assert.Contains("must not start with '-'", response, StringComparison.Ordinal);
+        Assert.Contains(Provenance, response, StringComparison.Ordinal);
+        Assert.Empty(runner.Calls);
+        Assert.DoesNotContain("no write to", response, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -621,7 +634,7 @@ public sealed class CodeLookupServiceTests
         Assert.Contains(
             runner.Calls,
             call => call.Argv.SequenceEqual(
-                ["git", "grep", "-l", "-w", "Value", "--", "*.cs", "*.ts", "*.tsx", "*.js", "*.py", "*.go", "*.java"]));
+                ["git", "grep", "-l", "-w", "-e", "Value", "--", "*.cs", "*.ts", "*.tsx", "*.js", "*.py", "*.go", "*.java"]));
     }
 
     [Theory]
