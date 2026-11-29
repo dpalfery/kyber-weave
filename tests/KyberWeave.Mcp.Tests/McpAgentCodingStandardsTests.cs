@@ -735,6 +735,40 @@ public sealed class McpAgentCodingStandardsTests : IDisposable
     }
 
     /// <summary>
+    /// The budget covers the whole response, including the provenance line and the fixed text a
+    /// long root makes expensive. The header names an absolute root, so a deeply nested checkout
+    /// or worktree spends hundreds of the caller's characters before the answer begins; fitting
+    /// only the prose against the budget left the identity block and the omission markers to be
+    /// added on top, and those are what pushed the response past its allowance.
+    /// </summary>
+    [Theory]
+    [InlineData(1000)]
+    [InlineData(2000)]
+    public async Task TheWholeResponseStaysWithinTheCharBudgetWhenTheProvenanceRootIsLong(int charBudget)
+    {
+        string deepRoot = string.Join(
+            '/',
+            Enumerable.Repeat("a-deeply-nested-checkout-directory", 7));
+        using DocFixture corpus = DocFixture.CreateInMemoryBeside(_corpus, deepRoot);
+        (DocsTools tools, _) = Corpus(
+            corpus,
+            (CsharpStandardPath, StandardWithManySections()),
+            (CsharpRulesPath, OversizedRules()));
+
+        string response = await Ask(tools, "csharp", charBudget: charBudget);
+        string provenance = response.Split('\n')[0].TrimEnd('\r');
+        int allowance = (int)Math.Ceiling(charBudget * 1.1);
+
+        Assert.True(
+            provenance.Length > 200,
+            $"The provenance line must carry a long root for this pin; it was {provenance.Length}: {provenance}");
+        Assert.True(
+            response.Length <= allowance,
+            $"The response must stay within {charBudget} characters plus the 10% allowance "
+            + $"(at most {allowance}) including the provenance line; it was {response.Length}.");
+    }
+
+    /// <summary>
     /// What the budget cuts first: the rule ids and the skill names are what a worker needs, so
     /// they survive a budget that cannot hold the prose. The closing line names what was left
     /// out and says a larger budget brings it back, so the caller can decide to ask again.
@@ -985,25 +1019,30 @@ public sealed class McpAgentCodingStandardsTests : IDisposable
     /// and builds the tool surface over it, returning the host so a test can ask the corpus how
     /// many documents were considered.
     /// </summary>
-    private (DocsTools Tools, DocumentIndexHost Host) Corpus(params (string RelativePath, string Text)[] documents)
+    private (DocsTools Tools, DocumentIndexHost Host) Corpus(params (string RelativePath, string Text)[] documents) =>
+        Corpus(_corpus, documents);
+
+    private (DocsTools Tools, DocumentIndexHost Host) Corpus(
+        DocFixture corpus,
+        params (string RelativePath, string Text)[] documents)
     {
-        _corpus.WithCatalog();
+        corpus.WithCatalog();
         foreach ((string relativePath, string text) in documents)
         {
-            _corpus.Write(relativePath, text);
+            corpus.Write(relativePath, text);
         }
 
-        KyberWeaveConfig config = _corpus.Config().Load(_corpus.Root);
+        KyberWeaveConfig config = corpus.Config().Load(corpus.Root);
         DocumentIndexHost host = new(
-            _corpus.Root,
+            corpus.Root,
             () => FakeCodeGraphResolver.WithSymbols(),
-            () => _corpus.Loader(config.Ontology).Load(),
-            _corpus.Store,
-            _corpus.Paths,
-            _corpus.Environment,
+            () => corpus.Loader(config.Ontology).Load(),
+            corpus.Store,
+            corpus.Paths,
+            corpus.Environment,
             config.Ontology.DocsRoots,
             config.Ontology.ResolvedCatalogPath);
-        return (DocsToolsComposition.Create(host, services: _corpus.McpServices()), host);
+        return (DocsToolsComposition.Create(host, services: corpus.McpServices()), host);
     }
 
     /// <summary>
@@ -1108,6 +1147,24 @@ public sealed class McpAgentCodingStandardsTests : IDisposable
                 ("Rules", "Every finding this standard raises cites KW-DOC-SPEC-007. "
                           + Prose("rules", 800)),
                 ("Appendix", Prose("appendix", 600))));
+    }
+
+    /// <summary>
+    /// A standard shaped like a real one at the size that matters here: enough sections that a
+    /// budget cut has many headings to name, which is the fixed text a response adds after the
+    /// prose it fitted. Each body is long enough that the sections cannot all fit.
+    /// </summary>
+    private static string StandardWithManySections()
+    {
+        (string Heading, string Body)[] sections = Enumerable.Range(1, 12)
+            .Select(index => ($"Section {index} on naming and layout", Prose("section", 60)))
+            .ToArray();
+        return Standard(
+            "csharp",
+            "standards/csharp",
+            "C# house rules",
+            "current",
+            Sections(sections));
     }
 
     /// <summary>

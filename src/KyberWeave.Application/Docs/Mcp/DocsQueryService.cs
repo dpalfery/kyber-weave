@@ -71,11 +71,13 @@ public sealed partial class DocsQueryService : IDocsQueryService
     private const int SkillEntryCap = 20;
 
     /// <summary>
-    /// Characters held back from a coding-standard answer's body for the closing left-out line
-    /// and the excerpt markers, so naming what did not fit cannot itself push the answer past
-    /// the caller's budget. The budget covers the whole response, header included.
+    /// Characters held back from a coding-standard answer's body for the closing left-out line,
+    /// so naming what did not fit cannot itself push the answer past the caller's budget. The
+    /// budget covers the whole response, header included. The excerpt markers are not paid from
+    /// this reserve: they are part of the fitted body, so this is the closing line's own upper
+    /// bound (five names of up to twenty-eight characters, a remainder count, and the sentence).
     /// </summary>
-    private const int LeftOutReserve = 450;
+    private const int LeftOutReserve = 300;
 
     /// <summary>Names the closing left-out line lists before it counts the rest.</summary>
     private const int LeftOutNameCap = 5;
@@ -530,19 +532,28 @@ public sealed partial class DocsQueryService : IDocsQueryService
         if (bundle?.Standard is null)
             return Lead(gate, provenance, StandardMiss(index, requested));
 
-        // The budget covers the whole response, header included. The provenance line and the
-        // gate note are emitted whole, so the body gets what they leave; the left-out reserve
-        // is what the closing line and the excerpt markers may spend without overrunning it.
+        // The budget covers the whole response, header included. The provenance line, the gate
+        // note and each standard's identity block are emitted whole, so they are subtracted
+        // before any prose is fitted; the left-out reserve is what the closing line may spend
+        // without overrunning it, and the excerpt markers are fitted inside the content budget.
         int headerLength = provenance.Length
             + (gate.Note is { } headerNote ? headerNote.Length + 1 : 0)
             + 1;
         int bodyCap = Math.Max(0, budget - headerLength);
-        int contentCap = Math.Max(0, bodyCap - LeftOutReserve);
 
         StringBuilder sb = new();
         List<string> leftOut = [];
         IReadOnlyList<string> ruleIds = RuleIds(bundle.Standard);
         WithheldRuleIds withheld = WithheldRuleIds.For(ruleIds);
+
+        // The identity block of every standard that will answer is fixed text, so it is paid for
+        // before the skills, rule bodies and prose get their share. Counting it afterwards let a
+        // long root path and a large bundle each spend the budget and then add the identity on
+        // top, which is how a 1000-character request answered past its allowance.
+        IReadOnlyList<DocumentHit> indexed = index.CodingStandards(requested, topic, 0);
+        int identityLength = ReservedIdentityLength(requested, indexed, withheld);
+        int contentCap = Math.Max(0, bodyCap - LeftOutReserve - identityLength);
+
         sb.Append("bundle: ").AppendLine(requested);
         AppendRuleIdIndex(sb, ruleIds);
 
@@ -598,10 +609,11 @@ public sealed partial class DocsQueryService : IDocsQueryService
 
         foreach (DocumentHit hit in hits)
         {
-            int start = sb.Length;
+            // The identity block is fixed text already paid for out of the budget, so it is
+            // emitted whole without spending what the prose has left.
             sb.Append("## ").Append(requested).AppendLine(" standard");
             AppendStandardIdentity(sb, hit, withheld);
-            remaining = Math.Max(0, remaining - (sb.Length - start));
+            int start = sb.Length;
 
             if (hit.Excerpt.Sections.Count == 0)
             {
@@ -686,10 +698,17 @@ public sealed partial class DocsQueryService : IDocsQueryService
 
     /// <summary>
     /// Appends an excerpt's sections in document order, spending no more than
-    /// <paramref name="remaining"/> on them and leaving room for the markers that name what the
-    /// cut dropped. The first section survives in part even when it alone is over the budget, so
-    /// the answer never degrades to a path and a heading.
+    /// <paramref name="remaining"/> on them and on the markers that name what the cut dropped.
+    /// The first section survives in part even when it alone is over the budget, so the answer
+    /// never degrades to a path and a heading; a marker too long for what is left is named in the
+    /// closing line instead.
     /// </summary>
+    /// <remarks>
+    /// The markers are rendered before the section text is committed, because their length is
+    /// what the old fixed reserve could not see: naming twenty omitted headings can cost more
+    /// than the whole remaining budget, and adding that on top of the fitted prose was how a
+    /// response overran by hundreds of characters.
+    /// </remarks>
     /// <param name="sb">The response being built.</param>
     /// <param name="excerpt">The sections this document's share of the budget selected.</param>
     /// <param name="remaining">The characters the body has left.</param>
@@ -704,43 +723,59 @@ public sealed partial class DocsQueryService : IDocsQueryService
     {
         if (excerpt.Sections.Count == 0) return remaining;
 
-        // The cut marker and its expected-cut note are emitted after the sections, so they have
-        // to be paid for out of the same budget rather than on top of it.
-        const int markerReserve = 60;
-        int available = Math.Max(0, remaining - markerReserve);
-
+        List<string> alreadyOmitted = [.. excerpt.OmittedHeadings.Where(heading => heading.Length > 0)];
         List<DocumentSection> chosen = [];
-        List<string> dropped = [];
-        bool budgetCut = false;
         bool partial = false;
-        int spent = 0;
+        int consumed = 0;
 
-        foreach (DocumentSection section in excerpt.Sections)
+        for (int index = 0; index < excerpt.Sections.Count; index++)
         {
-            int cost = SectionCost(section);
-            if (chosen.Count > 0 && spent + cost > available)
+            DocumentSection section = excerpt.Sections[index];
+            List<string> omittedIfStopping = [
+                .. HeadingsFrom(excerpt.Sections, index + 1),
+                .. alreadyOmitted];
+
+            List<DocumentSection> whole = [.. chosen, section];
+            if (RenderedExcerpt(whole, omittedIfStopping, partial: false).Length <= remaining)
             {
-                if (section.Heading.Length > 0) dropped.Add(section.Heading);
-                budgetCut = true;
+                chosen = whole;
+                consumed = index + 1;
                 continue;
             }
 
-            int headingCost = section.Heading.Length == 0 ? 0 : section.Heading.Length + 4;
-            int room = Math.Max(0, available - spent - headingCost - 1);
-            if (section.Body.Length <= room)
+            // Keep the heading and as much of the body as fits. The body length is searched
+            // rather than estimated, because the marker names every heading the cut drops and
+            // that list changes what "fits" means.
+            int low = 0;
+            int high = section.Body.Length;
+            int best = -1;
+            while (low <= high)
             {
-                chosen.Add(section);
-                spent += cost;
-                continue;
+                int middle = low + ((high - low) / 2);
+                List<DocumentSection> attempt = [.. chosen, section with { Body = section.Body[..middle] }];
+                if (RenderedExcerpt(attempt, omittedIfStopping, partial: true).Length <= remaining)
+                {
+                    best = middle;
+                    low = middle + 1;
+                }
+                else
+                {
+                    high = middle - 1;
+                }
             }
 
-            string body = section.Body[..Math.Min(section.Body.Length, room)];
-            chosen.Add(section with { Body = body });
-            spent += headingCost + body.Length + 1;
-            partial = true;
+            if (best >= 0)
+            {
+                chosen.Add(section with { Body = section.Body[..best] });
+                partial = true;
+                consumed = index + 1;
+            }
+
+            break;
         }
 
-        List<string> omitted = [.. dropped, .. excerpt.OmittedHeadings.Where(h => !dropped.Contains(h))];
+        List<string> dropped = [.. HeadingsFrom(excerpt.Sections, consumed)];
+        List<string> omitted = [.. dropped, .. alreadyOmitted.Where(heading => !dropped.Contains(heading))];
         if (partial && chosen[0].Heading.Length > 0)
         {
             leftOut.Add("the rest of section '" + chosen[0].Heading + "'");
@@ -748,19 +783,58 @@ public sealed partial class DocsQueryService : IDocsQueryService
 
         leftOut.AddRange(dropped);
 
+        bool budgetCut = dropped.Count > 0 || partial || excerpt.BudgetExhausted;
         DocumentExcerpt reduced = new(
             chosen,
-            [.. omitted.Where(heading => heading.Length > 0)],
-            excerpt.IsComplete && !partial && !budgetCut && dropped.Count == 0,
-            excerpt.BudgetExhausted || budgetCut);
+            omitted,
+            excerpt.IsComplete && !partial && dropped.Count == 0 && !budgetCut,
+            budgetCut);
 
-        int before = sb.Length;
-        AppendExcerpt(sb, reduced, requestLabel);
-        return Math.Max(0, remaining - (sb.Length - before));
+        StringBuilder rendered = new();
+        AppendExcerpt(rendered, reduced, requestLabel);
+        if (rendered.Length > remaining)
+        {
+            // Even the marker alone no longer fits. The closing line names the parts instead, so
+            // the response says what it left out without spending characters it does not have.
+            leftOut.AddRange(chosen.Select(section => section.Heading).Where(heading => heading.Length > 0));
+            leftOut.AddRange(omitted);
+            return remaining;
+        }
+
+        sb.Append(rendered);
+        return Math.Max(0, remaining - rendered.Length);
     }
 
-    private static int SectionCost(DocumentSection section) =>
-        (section.Heading.Length == 0 ? 0 : section.Heading.Length + 4) + section.Body.Length + 1;
+    /// <summary>The non-empty headings of <paramref name="sections"/> from <paramref name="from"/> on.</summary>
+    private static IEnumerable<string> HeadingsFrom(IReadOnlyList<DocumentSection> sections, int from)
+    {
+        for (int index = from; index < sections.Count; index++)
+        {
+            if (sections[index].Heading.Length > 0) yield return sections[index].Heading;
+        }
+    }
+
+    /// <summary>
+    /// Renders a candidate excerpt for a length check. Any omission is measured with the
+    /// budget-cut marker, the longest of the markers, so a candidate that fits here also fits
+    /// when the final render names an off-topic heading more briefly.
+    /// </summary>
+    private static string RenderedExcerpt(
+        IReadOnlyList<DocumentSection> chosen,
+        IReadOnlyList<string> omitted,
+        bool partial)
+    {
+        StringBuilder rendered = new();
+        AppendExcerpt(
+            rendered,
+            new DocumentExcerpt(
+                chosen,
+                omitted,
+                IsComplete: omitted.Count == 0 && !partial,
+                BudgetExhausted: omitted.Count > 0),
+            "topic");
+        return rendered.ToString();
+    }
 
     /// <summary>
     /// The one line that closes an answer something did not fit into: what was left out, and that
@@ -1370,6 +1444,33 @@ public sealed partial class DocsQueryService : IDocsQueryService
         sb.Append("doc-type: ").Append(DocTypeLabel(doc.DocType))
           .Append("  status: ").Append(StatusName(doc.Status))
           .Append("  component: ").AppendLine(doc.Frontmatter.Component ?? "(none)");
+    }
+
+    /// <summary>
+    /// The characters every standard that will answer spends on its heading and identity block,
+    /// so the fixed text is taken out of the caller's budget before any prose is fitted.
+    /// </summary>
+    /// <param name="requested">The technology the caller named, used in the heading.</param>
+    /// <param name="hits">The standards the corpus will return for the request.</param>
+    /// <param name="withheld">
+    /// The ids this response may not print; the identity block echoes the title through it, so
+    /// the reservation has to measure the elided title the response will actually print.
+    /// </param>
+    private static int ReservedIdentityLength(
+        string requested,
+        IReadOnlyList<DocumentHit> hits,
+        WithheldRuleIds withheld)
+    {
+        int total = 0;
+        foreach (DocumentHit hit in hits)
+        {
+            StringBuilder scratch = new();
+            scratch.Append("## ").Append(requested).AppendLine(" standard");
+            AppendStandardIdentity(scratch, hit, withheld);
+            total += scratch.Length;
+        }
+
+        return total;
     }
 
     /// <summary>
