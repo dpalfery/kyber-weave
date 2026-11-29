@@ -49,6 +49,12 @@ public sealed class CodeLookupService
 
     private const string DefinitionQueryLimit = "200";
 
+    // A member name shared by many types matches thousands of files in a large repository. The
+    // caps bound the reads a single query can trigger; what they skip is reported, never dropped.
+    private const int MaxCandidateFiles = 400;
+
+    private const long MaxCandidateFileBytes = 1_048_576;
+
     // CodeGraph indexes properties and fields separately; a repository may name the member either
     // way, and more than fifty properties can share a name, so the query asks for one kind at a time.
     private static readonly string[] MemberQueryKinds = ["property", "field"];
@@ -415,11 +421,14 @@ public sealed class CodeLookupService
         GitGrepResult gitGrep = await GitGrepFilesAsync(member, cancellationToken).ConfigureAwait(false);
         candidateFiles.AddRange(gitGrep.Files);
 
-        string[] files = [.. candidateFiles.Where(path => path.Length > 0).Distinct(StringComparer.Ordinal)];
+        string[] allFiles = [.. candidateFiles.Where(path => path.Length > 0).Distinct(StringComparer.Ordinal)];
+        int overFileCap = Math.Max(0, allFiles.Length - MaxCandidateFiles);
+        string[] files = allFiles.Length > MaxCandidateFiles ? allFiles[..MaxCandidateFiles] : allFiles;
 
         List<string> hits = [];
         List<string> uncontained = [];
         List<string> unreadable = [];
+        List<string> tooLarge = [];
         foreach (string file in files.OrderBy(file => IsTestPath(file)))
         {
             if (!TryResolveContainedFile(file, out string fullPath))
@@ -431,6 +440,12 @@ public sealed class CodeLookupService
             string text;
             try
             {
+                if (_files.GetLength(fullPath) > MaxCandidateFileBytes)
+                {
+                    tooLarge.Add(file);
+                    continue;
+                }
+
                 text = _files.ReadAllText(fullPath);
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
@@ -461,6 +476,20 @@ public sealed class CodeLookupService
         if (gitGrep.Failure is { } gitGrepFailure)
         {
             body.Add($"git grep failed: {gitGrepFailure}; only files the index names were scanned.");
+        }
+
+        if (overFileCap > 0)
+        {
+            body.Add(
+                $"skipped {overFileCap.ToString(CultureInfo.InvariantCulture)} file(s) over the "
+                + $"{MaxCandidateFiles.ToString(CultureInfo.InvariantCulture)}-file cap.");
+        }
+
+        if (tooLarge.Count > 0)
+        {
+            body.Add(
+                $"skipped {tooLarge.Count.ToString(CultureInfo.InvariantCulture)} file(s) larger than 1 MB: "
+                + FirstFew(tooLarge));
         }
 
         if (uncontained.Count > 0)

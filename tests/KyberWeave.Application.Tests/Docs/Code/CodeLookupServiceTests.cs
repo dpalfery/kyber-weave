@@ -498,6 +498,45 @@ public sealed class CodeLookupServiceTests
     }
 
     [Fact]
+    public async Task WritesCapsTheCandidateFilesAndSaysHowManyItSkipped()
+    {
+        FakeFileSystem files = new FakeFileSystem();
+        StringBuilder grep = new();
+        for (int index = 0; index < 402; index++)
+        {
+            string path = FormattableString.Invariant($"src/File{index}.cs");
+            files.WithFile(path, index == 0 ? "    Value = 1;\n" : "    return Value;\n");
+            grep.Append(path).Append('\n');
+        }
+
+        FakeCodeGraphCli cli = FakeByCommand(query: "[]", callers: "ℹ Symbol \"Value\" not found");
+
+        string response = await Service(cli, files, ProcessRunner(grep.ToString())).WritesAsync("Value", null, 20_000);
+
+        Assert.Contains("skipped 2 file(s) over the 400-file cap", response, StringComparison.Ordinal);
+        Assert.Contains("Value = 1;", response, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task WritesSkipsAFileLargerThanOneMegabyteAndSaysSo()
+    {
+        string huge = "// " + new string('x', 1_100_000) + "\n    Value = 1;\n";
+        FakeCodeGraphCli cli = FakeByCommand(
+            query: """
+                [
+                  { "node": { "kind": "property", "qualifiedName": "NS::Thing::Value", "filePath": "src/Huge.cs", "startLine": 3 } }
+                ]
+                """,
+            callers: "ℹ Symbol \"Value\" not found");
+        FakeFileSystem files = new FakeFileSystem().WithFile("src/Huge.cs", huge);
+
+        string response = await Service(cli, files).WritesAsync("Value", null, 4_000);
+
+        Assert.Contains("skipped 1 file(s) larger than 1 MB", response, StringComparison.Ordinal);
+        Assert.DoesNotContain("Value = 1;", response, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task WritesReportsAFailedGitGrepInsteadOfAnEmptyCandidateList()
     {
         FakeCodeGraphCli cli = FakeByCommand(query: "[]", callers: "ℹ Symbol \"Value\" not found");
