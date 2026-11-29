@@ -15,11 +15,10 @@ public sealed class RunDeliveryEvidenceCouncilTests
 {
     private const string NoReviewRecorded = "No code review result was recorded for this branch.";
 
-    private const string CouncilOff =
-        "The review council is off (`review.council.enabled: false`), so the pull request's own reviewers are the code review.";
+    private const string CouncilOff = RunDeliveryEvidence.CouncilOffNote;
 
     [Fact]
-    public async Task WithTheCouncilOffAndNoReviewEvidence_TheDescriptionSaysThePullRequestReviewersAreTheReview()
+    public async Task WithTheCouncilOffAndNoReviewEvidence_TheDescriptionSaysThePullRequestNeedsItsOwnReview()
     {
         List<string> notVerified = await DeliverAsync(councilEnabled: false);
 
