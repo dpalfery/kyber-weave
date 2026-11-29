@@ -498,6 +498,52 @@ public sealed class CodeLookupServiceTests
     }
 
     [Fact]
+    public async Task WritesReportsAFailedGitGrepInsteadOfAnEmptyCandidateList()
+    {
+        FakeCodeGraphCli cli = FakeByCommand(query: "[]", callers: "ℹ Symbol \"Value\" not found");
+        FakeProcessRunner runner = new(new FakeClock())
+        {
+            Respond = argv => argv.Count > 1 && argv[0] == "git" && argv[1] == "grep"
+                ? new ProcessRunResult(128, string.Empty, false) { StandardError = "fatal: not a git repository" }
+                : new ProcessRunResult(1, string.Empty, false),
+        };
+
+        string response = await Service(cli, new FakeFileSystem(), runner).WritesAsync("Value", null, 4_000);
+
+        Assert.Contains("git grep", response, StringComparison.Ordinal);
+        Assert.Contains("fatal: not a git repository", response, StringComparison.Ordinal);
+        Assert.Contains("no write to 'Value' found", response, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task WritesReportsATimedOutGitGrep()
+    {
+        FakeCodeGraphCli cli = FakeByCommand(query: "[]", callers: "ℹ Symbol \"Value\" not found");
+        FakeProcessRunner runner = new(new FakeClock())
+        {
+            Respond = argv => argv.Count > 1 && argv[0] == "git" && argv[1] == "grep"
+                ? new ProcessRunResult(0, string.Empty, true)
+                : new ProcessRunResult(1, string.Empty, false),
+        };
+
+        string response = await Service(cli, new FakeFileSystem(), runner).WritesAsync("Value", null, 4_000);
+
+        Assert.Contains("git grep did not finish", response, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task WritesTreatsAGitGrepExitOfOneAsNoMatchWithoutAFailureLine()
+    {
+        FakeCodeGraphCli cli = FakeByCommand(query: "[]", callers: "ℹ Symbol \"Value\" not found");
+        FakeProcessRunner runner = ProcessRunner(gitGrep: string.Empty);
+
+        string response = await Service(cli, new FakeFileSystem(), runner).WritesAsync("Value", null, 4_000);
+
+        Assert.DoesNotContain("git grep", response, StringComparison.Ordinal);
+        Assert.Contains("no write to 'Value' found", response, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task WritesRejectsAMemberThatStartsWithADashWithoutRunningGitGrep()
     {
         FakeProcessRunner runner = ProcessRunner(gitGrep: "src/Thing.cs\n");

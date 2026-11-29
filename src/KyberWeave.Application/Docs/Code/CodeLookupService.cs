@@ -412,7 +412,8 @@ public sealed class CodeLookupService
         // CodeGraph indexes property definitions but not property reads or writes, so a file that
         // writes the member need not appear in its callers. Every tracked file that mentions the
         // name is therefore a candidate, not only a fallback.
-        candidateFiles.AddRange(await GitGrepFilesAsync(member, cancellationToken).ConfigureAwait(false));
+        GitGrepResult gitGrep = await GitGrepFilesAsync(member, cancellationToken).ConfigureAwait(false);
+        candidateFiles.AddRange(gitGrep.Files);
 
         string[] files = [.. candidateFiles.Where(path => path.Length > 0).Distinct(StringComparer.Ordinal)];
 
@@ -455,6 +456,11 @@ public sealed class CodeLookupService
                 $"could not read {unreadable.Count.ToString(CultureInfo.InvariantCulture)} file(s): "
                 + FirstFew(unreadable)
                 + "; a write in one of them would be missed.");
+        }
+
+        if (gitGrep.Failure is { } gitGrepFailure)
+        {
+            body.Add($"git grep failed: {gitGrepFailure}; only files the index names were scanned.");
         }
 
         if (uncontained.Count > 0)
@@ -506,7 +512,7 @@ public sealed class CodeLookupService
     private static string FirstFew(IReadOnlyCollection<string> paths) =>
         string.Join(", ", paths.Take(3)) + (paths.Count > 3 ? ", …" : string.Empty);
 
-    private async Task<string[]> GitGrepFilesAsync(string member, CancellationToken cancellationToken)
+    private async Task<GitGrepResult> GitGrepFilesAsync(string member, CancellationToken cancellationToken)
     {
         try
         {
@@ -519,15 +525,32 @@ public sealed class CodeLookupService
                     Timeout = GitGrepTimeout,
                 },
                 cancellationToken).ConfigureAwait(false);
-            if (result.TimedOut || result.ExitCode != 0) return [];
 
-            return [.. result.StandardOutput
-                .ReplaceLineEndings("\n")
-                .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)];
+            if (result.TimedOut)
+                return new GitGrepResult([], "git grep did not finish in its time limit");
+
+            // git grep exits 1 when nothing matched, which is a measured zero rather than a failure.
+            if (result.ExitCode is not (0 or 1))
+            {
+                string detail = OneLine(string.IsNullOrWhiteSpace(result.StandardError)
+                    ? result.StandardOutput
+                    : result.StandardError);
+                return new GitGrepResult(
+                    [],
+                    detail.Length == 0
+                        ? $"git grep exited with code {result.ExitCode.ToString(CultureInfo.InvariantCulture)}"
+                        : $"git grep exited with code {result.ExitCode.ToString(CultureInfo.InvariantCulture)}: {detail}");
+            }
+
+            return new GitGrepResult(
+                [.. result.StandardOutput
+                    .ReplaceLineEndings("\n")
+                    .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)],
+                null);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
-            return [];
+            return new GitGrepResult([], "git grep could not be started: " + OneLine(exception.Message));
         }
     }
 
@@ -930,6 +953,8 @@ public sealed class CodeLookupService
     private sealed record LocatedSymbol(string Kind, string QualifiedName, string FilePath, int StartLine);
 
     private sealed record CliRun(CodeGraphCliResult? Result, string? StartFailure);
+
+    private sealed record GitGrepResult(IReadOnlyList<string> Files, string? Failure);
 
     private sealed record CallersDefinition(
         string QualifiedName,
