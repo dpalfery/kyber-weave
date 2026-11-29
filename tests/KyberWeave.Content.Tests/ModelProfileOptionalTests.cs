@@ -86,7 +86,10 @@ public sealed class ModelProfileOptionalTests
 
         foreach (SquadAgent agent in unpinned)
         {
-            foreach (string harness in new[] { "claude", "codex", "copilot", "cursor", "devin", "factory", "kilo", "opencode", "pi", "zcode", "antigravity" })
+            // Every harness the shipped profiles name, so a harness added there is checked here too.
+            foreach (string harness in source.ModelProfiles.Profiles.Values
+                         .SelectMany(profile => profile.HarnessModels.Keys)
+                         .Distinct(StringComparer.Ordinal))
             {
                 Assert.Null(SquadHarnessLowering.ResolveModel(
                     agent, source.ModelProfiles.Profiles, harness, SquadModelPolicy.InheritOmitted));
