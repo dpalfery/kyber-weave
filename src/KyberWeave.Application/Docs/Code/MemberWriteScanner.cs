@@ -36,9 +36,10 @@ public static class MemberWriteScanner
     /// <param name="type">The owning type to narrow to, or null to keep every write.</param>
     /// <returns>The writes, in source order.</returns>
     /// <remarks>
-    /// A write is kept when the identifier before <c>.<paramref name="member"/></c> contains
-    /// <paramref name="type"/>, when <c>this.<paramref name="member"/></c> sits in a file that
-    /// declares a class of that name, or when it is an initialiser entry inside
+    /// A write is kept when the identifier before <c>.<paramref name="member"/></c> names
+    /// <paramref name="type"/> (equal ignoring case, or ending with it at a camel-case word
+    /// boundary), when <c>this.<paramref name="member"/></c> sits in a file that declares a class
+    /// of that name, or when it is an initialiser entry inside
     /// <c>new &lt;Type&gt;(…) { … }</c> or a <c>with { … }</c> whose receiver names the type. A
     /// receiver named differently is missed.
     /// </remarks>
@@ -100,10 +101,25 @@ public static class MemberWriteScanner
                 continue;
             }
 
-            if (name.Contains(type, StringComparison.OrdinalIgnoreCase)) return true;
+            if (ReceiverNamesType(name, type)) return true;
         }
 
         return inEligibleInitializer;
+    }
+
+    /// <summary>
+    /// Whether a receiver identifier names <paramref name="type"/>: equal to it ignoring case, or
+    /// ending with it at a camel-case word boundary, so <c>job</c> and <c>existingJob</c> name
+    /// <c>Job</c> while <c>superUserCache</c> does not name <c>User</c>.
+    /// </summary>
+    private static bool ReceiverNamesType(string name, string type)
+    {
+        if (name.Equals(type, StringComparison.OrdinalIgnoreCase)) return true;
+        if (name.Length <= type.Length || !name.EndsWith(type, StringComparison.OrdinalIgnoreCase)) return false;
+
+        char before = name[name.Length - type.Length - 1];
+        char first = name[name.Length - type.Length];
+        return !char.IsLetterOrDigit(before) || (char.IsLower(before) && char.IsUpper(first));
     }
 
     /// <summary>Whether the member occurrence at <paramref name="match"/> is the one an operator writes.</summary>
@@ -144,7 +160,7 @@ public static class MemberWriteScanner
         foreach (Match start in starts.Matches(normalized))
         {
             bool eligible = start.Groups["withReceiver"].Success
-                ? start.Groups["withReceiver"].Value.Contains(type, StringComparison.OrdinalIgnoreCase)
+                ? ReceiverNamesType(start.Groups["withReceiver"].Value, type)
                 : string.Equals(start.Groups["created"].Value, type, StringComparison.OrdinalIgnoreCase);
             if (!eligible) continue;
 

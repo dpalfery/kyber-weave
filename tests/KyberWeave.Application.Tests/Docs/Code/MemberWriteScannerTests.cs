@@ -81,6 +81,21 @@ public sealed class MemberWriteScannerTests
     }
 
     [Theory]
+    [InlineData("job.Status = JobStatus.Pending;")]
+    [InlineData("currentJob.Status = status;")]
+    [InlineData("existingJob.Status = status;")]
+    public void AReceiverEndingInTheTypeNameAtACamelCaseBoundaryNamesTheType(string source)
+    {
+        Assert.Single(MemberWriteScanner.Scan("Status", source, "Job"));
+    }
+
+    [Fact]
+    public void AReceiverThatOnlyContainsTheTypeNameAsASubstringIsNotThatType()
+    {
+        Assert.Empty(MemberWriteScanner.Scan("Count", "superUserCache.Count = 1;", "User"));
+    }
+
+    [Theory]
     [InlineData("assignment.Status = status;")]
     [InlineData("var problem = new ProblemDetails { Status = StatusCodes.Status400BadRequest };")]
     [InlineData("var copy = other with { Status = status };")]
