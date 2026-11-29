@@ -386,8 +386,9 @@ public sealed class CodeGraphIndexProvisioner(
     }
 
     /// <summary>
-    ///     The <c>codegraph.version</c> check. A version at or above <see cref="MinimumCodeGraphVersion"/> passes;
-    ///     an older one or output with no version in it fails and names the install command.
+    ///     The <c>codegraph.version</c> check. A version at or above <see cref="MinimumCodeGraphVersion"/> passes.
+    ///     An older one, or output with no version in it, passes with a warning that names the upgrade: only the
+    ///     kw-docs code tools need that version, so it never blocks the index, a run start or the docs gates.
     /// </summary>
     private static DoctorCheck VersionCheck(string? reported)
     {
@@ -397,7 +398,11 @@ public sealed class CodeGraphIndexProvisioner(
         string reason = version is null
             ? $"could not read a version from 'codegraph --version': {reported ?? "no output"}"
             : $"codegraph {version} is older than the required {MinimumCodeGraphVersion}";
-        return new DoctorCheck(VersionCheckId, false, reason, InstallFix);
+        return new DoctorCheck(
+            VersionCheckId,
+            true,
+            $"warning: {reason}; the kw-docs code tools need {MinimumCodeGraphVersion} or newer: {InstallFix}",
+            null);
     }
 
     /// <summary>Reads the first three-component version in the probe's output; <c>1.6.2</c> and <c>codegraph 1.6.2</c> both parse.</summary>

@@ -260,9 +260,9 @@ public sealed class RepositoryDoctorTests
         Assert.Contains("1.6.0", version.Reason, StringComparison.Ordinal);
     }
 
-    /// <summary>An older CodeGraph fails <c>codegraph.version</c> with the install command as its fix.</summary>
+    /// <summary>An older CodeGraph passes <c>codegraph.version</c> with a warning naming the upgrade, so it never blocks a run start.</summary>
     [Fact]
-    public async Task Doctor_CodegraphVersionOlderThanMinimum_FailsVersionCheckWithFix()
+    public async Task Doctor_CodegraphVersionOlderThanMinimum_WarnsWithTheUpgrade()
     {
         _world.Files.CreateDirectory(IndexDirectory);
         ScriptedProcessExecutor executor = DoctorHarness.Executor(
@@ -274,14 +274,16 @@ public sealed class RepositoryDoctorTests
         DoctorReport report = await _world.Doctor.RunAsync(Root, DoctorMode.Provision, HealthyOptions(), executor, _ => null, _world.Locks);
 
         DoctorCheck version = DoctorHarness.CheckNamed(report, "codegraph.version");
-        Assert.False(version.Passed);
+        Assert.True(version.Passed);
+        Assert.StartsWith("warning: ", version.Reason, StringComparison.Ordinal);
         Assert.Contains("older than the required 1.6.0", version.Reason, StringComparison.Ordinal);
-        Assert.False(string.IsNullOrWhiteSpace(version.Fix));
+        Assert.Contains("install the codegraph CLI", version.Reason, StringComparison.Ordinal);
+        Assert.Equal(0, report.ExitCode);
     }
 
-    /// <summary>A probe whose output holds no version fails <c>codegraph.version</c> rather than passing silently.</summary>
+    /// <summary>A probe whose output holds no version passes <c>codegraph.version</c> with a warning, never silently and never blocking.</summary>
     [Fact]
-    public async Task Doctor_CodegraphVersionUnparsable_FailsVersionCheck()
+    public async Task Doctor_CodegraphVersionUnparsable_WarnsAndDoesNotBlock()
     {
         _world.Files.CreateDirectory(IndexDirectory);
         ScriptedProcessExecutor executor = DoctorHarness.Executor(
@@ -293,8 +295,10 @@ public sealed class RepositoryDoctorTests
         DoctorReport report = await _world.Doctor.RunAsync(Root, DoctorMode.Provision, HealthyOptions(), executor, _ => null, _world.Locks);
 
         DoctorCheck version = DoctorHarness.CheckNamed(report, "codegraph.version");
-        Assert.False(version.Passed);
+        Assert.True(version.Passed);
+        Assert.StartsWith("warning: ", version.Reason, StringComparison.Ordinal);
         Assert.Contains("could not read a version", version.Reason, StringComparison.Ordinal);
+        Assert.Equal(0, report.ExitCode);
     }
 
     /// <summary>
