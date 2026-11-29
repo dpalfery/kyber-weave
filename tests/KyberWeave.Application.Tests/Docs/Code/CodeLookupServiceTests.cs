@@ -413,6 +413,21 @@ public sealed class CodeLookupServiceTests
         Assert.Equal(["explore", "--max-files", "3", "--", "Explore", "BuildFirstAnswer", "ComputeTopicConfidence"], cli.Arguments);
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(5)]
+    public async Task TraceRejectsASymbolCountOutsideTwoToFourInsteadOfTruncating(int count)
+    {
+        FakeCodeGraphCli cli = FakeByCommand(explore: Fixture("explore-flow.txt"));
+        string[] symbols = [.. Enumerable.Range(0, count).Select(index => $"Symbol{index}")];
+
+        string response = await Service(cli).TraceCallPathAsync(symbols, 4_000);
+
+        Assert.Contains("two to four symbol names", response, StringComparison.Ordinal);
+        Assert.Contains($"got {count}", response, StringComparison.Ordinal);
+        Assert.Empty(cli.Calls);
+    }
+
     [Fact]
     public async Task TraceWithNoFlowSaysSoAndListsEachLocationFromTheQuery()
     {

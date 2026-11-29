@@ -301,7 +301,7 @@ public sealed class CodeLookupService
     }
 
     /// <summary>The call path among two to four named symbols, without their source.</summary>
-    /// <param name="symbols">The symbols to connect; the first four are used.</param>
+    /// <param name="symbols">The two to four symbols to connect; any other count is refused.</param>
     /// <param name="charBudget">The most characters the whole response may contain; clamped to 1000-20000.</param>
     /// <param name="cancellationToken">Cancels the queries.</param>
     /// <returns>The provenance line, then the flow, or each symbol's location when no path exists.</returns>
@@ -314,15 +314,16 @@ public sealed class CodeLookupService
         int budget = ClampBudget(charBudget);
         string provenance = await _query.ProvenanceAsync(cancellationToken).ConfigureAwait(false);
 
-        if (symbols.Count < 2 || symbols.Any(string.IsNullOrWhiteSpace))
+        if (symbols.Count is < 2 or > 4 || symbols.Any(string.IsNullOrWhiteSpace))
         {
-            return provenance + "\nGive two to four symbol names to trace a call path between.";
+            return provenance
+                + $"\nGive two to four symbol names to trace a call path between; got {symbols.Count.ToString(CultureInfo.InvariantCulture)}.";
         }
 
         if (symbols.Any(symbol => symbol.StartsWith('-')))
             return provenance + "\n" + RejectedName("symbol");
 
-        string[] named = [.. symbols.Take(4)];
+        string[] named = [.. symbols];
         CliRun run = await RunAsync(["explore", "--max-files", "3", "--", .. named], cancellationToken).ConfigureAwait(false);
         if (run.Result is null) return StartFailureResponse(provenance, run.StartFailure);
         CodeGraphCliResult result = run.Result;
