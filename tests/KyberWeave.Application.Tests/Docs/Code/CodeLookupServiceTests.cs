@@ -128,7 +128,7 @@ public sealed class CodeLookupServiceTests
         string response = await service.CallersAsync("ComputeTopicConfidence", null, 20, 4_000);
 
         Assert.Contains("ambiguous", response, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("file", response, StringComparison.Ordinal);
+        Assert.Contains("pass file to choose one.", response, StringComparison.Ordinal);
     }
 
     [Fact]
