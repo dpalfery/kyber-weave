@@ -33,6 +33,27 @@ public sealed class CodeGraphCliAdapter : ICodeGraphCli
         _processes = processes ?? throw new ArgumentNullException(nameof(processes));
     }
 
+    /// <summary>
+    ///     Adds <c>--path</c> before an end-of-options <c>--</c>, or at the end when there is none: after <c>--</c>,
+    ///     CodeGraph reads it and the root as more symbol names and refuses the call.
+    /// </summary>
+    private static string[] WithProjectPath(IReadOnlyList<string> arguments, string projectRoot)
+    {
+        int end = -1;
+        for (int i = 0; i < arguments.Count; i++)
+        {
+            if (string.Equals(arguments[i], "--", StringComparison.Ordinal))
+            {
+                end = i;
+                break;
+            }
+        }
+
+        return end < 0
+            ? [.. arguments, "--path", projectRoot]
+            : [.. arguments.Take(end), "--path", projectRoot, .. arguments.Skip(end)];
+    }
+
     /// <inheritdoc />
     public async Task<CodeGraphCliResult> RunAsync(
         string projectRoot,
@@ -45,7 +66,7 @@ public sealed class CodeGraphCliAdapter : ICodeGraphCli
         ProcessRunRequest request = new()
         {
             Program = Program,
-            Arguments = [.. arguments, "--path", projectRoot],
+            Arguments = WithProjectPath(arguments, projectRoot),
             WorkingDirectory = projectRoot,
             Timeout = Timeout,
             MaxOutputBytes = MaxOutputBytes

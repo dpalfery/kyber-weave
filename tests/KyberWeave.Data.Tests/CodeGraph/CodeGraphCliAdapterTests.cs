@@ -12,6 +12,27 @@ namespace KyberWeave.Data.Tests.CodeGraph;
 /// </summary>
 public sealed class CodeGraphCliAdapterTests
 {
+    /// <summary>
+    /// <c>--path</c> goes before an end-of-options <c>--</c>: after it, CodeGraph reads <c>--path</c> and the root as
+    /// extra symbol names and refuses the call ("too many arguments for 'query'").
+    /// </summary>
+    [Fact]
+    public async Task ThePathOptionGoesBeforeTheEndOfOptionsMarker()
+    {
+        ScriptedProcessRunner runner = new();
+        ProcessRunRequest? captured = null;
+        runner.Script(CodeGraphCliAdapter.Program, request =>
+        {
+            captured = request;
+            return new ProcessRunResult(0, "[]", TimedOut: false);
+        });
+        CodeGraphCliAdapter adapter = new(runner);
+
+        _ = await adapter.RunAsync("/repo", ["query", "-j", "-l", "5", "--", "X"]);
+
+        Assert.Equal(["query", "-j", "-l", "5", "--path", "/repo", "--", "X"], captured!.Arguments);
+    }
+
     [Fact]
     public async Task OneQueryRunsCodegraphWithArgvTheProjectRootAndBothBounds()
     {
