@@ -82,11 +82,10 @@ case "$MODE" in
 esac
 
 cd "$WORKDIR" || exit 1
-cat >"$RUN/meta.json" <<EOF
-{"mode": "$MODE", "started": "$(date -u +%FT%TZ)", "workdir": "$WORKDIR", "base": "$BASE",
- "baseCommit": "$(git rev-parse --short HEAD)", "model": "$MODEL", "timeoutMin": $TIMEOUT_MIN,
- "kyberWeaveVersion": "$(kyber-weave --version | awk '{print $2}')"}
-EOF
+# Written by python so a quote or backslash in a path or branch name cannot break the JSON.
+python3 -c 'import json, sys; k = ["mode", "started", "workdir", "base", "baseCommit", "model", "timeoutMin", "kyberWeaveVersion"]; d = dict(zip(k, sys.argv[1:])); d["timeoutMin"] = int(d["timeoutMin"]); print(json.dumps(d))' \
+  "$MODE" "$(date -u +%FT%TZ)" "$WORKDIR" "$BASE" "$(git rev-parse --short HEAD)" "$MODEL" "$TIMEOUT_MIN" \
+  "$(kyber-weave --version | awk '{print $2}')" >"$RUN/meta.json"
 
 # caffeinate keeps a macOS machine awake; elsewhere the run goes ahead without it.
 KEEP_AWAKE=(); command -v caffeinate >/dev/null && KEEP_AWAKE=(caffeinate -ims)
@@ -100,5 +99,10 @@ CODE=${PIPESTATUS[0]}
 END=$(date +%s)
 OUTCOME=finished; [ "$CODE" -ne 0 ] && OUTCOME=crashed; { [ "$CODE" -eq 124 ] || [ "$CODE" -eq 137 ]; } && OUTCOME=timeout
 printf '{"exitCode": %d, "outcome": "%s", "seconds": %d, "ended": "%s"}\n' "$CODE" "$OUTCOME" $((END-START)) "$(date -u +%FT%TZ)" >"$RUN/exit.json"
-python3 "$HC_SCRIPTS/score-run.py" "$RUN" >"$RUN/metrics.json" || true
+# Score into a temporary file so a scorer failure leaves no truncated metrics.json, and say that it failed.
+if python3 "$HC_SCRIPTS/score-run.py" "$RUN" >"$RUN/metrics.json.tmp"; then
+  mv "$RUN/metrics.json.tmp" "$RUN/metrics.json"
+else
+  rm -f "$RUN/metrics.json.tmp"; hc_log "score-run.py failed; $RUN has no metrics.json"
+fi
 echo "$MODE $OUTCOME (exit $CODE) after $(( (END-START)/60 )) min" >&2

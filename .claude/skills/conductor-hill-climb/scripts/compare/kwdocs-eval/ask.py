@@ -19,10 +19,16 @@ def rpc(method, params=None, notify=False):
 rpc('initialize', {'protocolVersion': '2025-06-18', 'capabilities': {}, 'clientInfo': {'name': 'eval', 'version': '1'}})
 rpc('notifications/initialized', notify=True)
 verbose = '-v' in sys.argv
+failed = False
 for q in [l.strip() for l in open(qfile) if l.strip() and not l.startswith('#')]:
     r = rpc('tools/call', {'name': 'docs_answer_question_from_repo_documentation', 'arguments': {'query': q}})
+    if 'error' in r or r.get('result', {}).get('isError'):
+        failed = True
+        print(f"{'ERROR':>6}  {json.dumps(r.get('error') or r.get('result'))[:80]}  | {q[:70]}")
+        continue
     text = ''.join(c.get('text', '') for c in r.get('result', {}).get('content', []))
     conf = re.search(r'confidence: (-?[\d.]+)', text); src = re.search(r'source: (.*)', text)
     print(f"{conf.group(1) if conf else 'MISS':>6}  {len(text):6}  {src.group(1)[:80] if src else '-'}  | {q[:70]}")
     if verbose: print(text[:1500], '\n---')
 p.terminate()
+sys.exit(1 if failed else 0)

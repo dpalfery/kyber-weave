@@ -25,6 +25,11 @@ for line in open(tsv):
     q, exp = line.rstrip('\n').split('\t')
     sys.stderr.flush()
     r = rpc('tools/call', {'name': 'docs_answer_question_from_repo_documentation', 'arguments': {'query': q}})
+    if 'error' in r or r.get('result', {}).get('isError'):
+        # A server error is not a miss: count it as a failure, whatever the row expects.
+        total += 1
+        print(f"FAIL ERROR {'-':>5}  {json.dumps(r.get('error') or r.get('result'))[:60]:60} | {q[:55]}", flush=True)
+        continue
     text = ''.join(c.get('text', '') for c in r.get('result', {}).get('content', []))
     m = re.search(r'confidence: (-?[\d.]+)', text); s = re.search(r'source: (.*)', text)
     conf = float(m.group(1)) if m else None; src = s.group(1) if s else 'MISS'
@@ -35,3 +40,4 @@ for line in open(tsv):
     print(f"{'PASS' if ok else 'FAIL'} {'right' if right else 'WRONG'} {conf if conf is not None else 'miss':>5}  {src[:60]:60} | {q[:55]}", flush=True)
 print(f"{passed}/{total} pass")
 p.terminate()
+sys.exit(0 if passed == total else 1)
