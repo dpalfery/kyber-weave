@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using KyberWeave.Contracts.Docs;
+using KyberWeave.Contracts.Repositories;
 using KyberWeave.Contracts.Services;
 using KyberWeave.Core.Arbiter;
 
@@ -44,20 +45,33 @@ public sealed class CodeLookupService
     private const string Repair =
         "fix: run: kyber-weave doctor --ensure . to repair the code index, then retry.";
 
+    private static readonly TimeSpan GitGrepTimeout = TimeSpan.FromSeconds(30);
+
     private readonly string _repositoryRoot;
     private readonly IDocsQueryService _query;
     private readonly ICodeGraphCli _cli;
+    private readonly IFileSystem _files;
+    private readonly IProcessRunner _processRunner;
 
     /// <summary>Answers for one checkout.</summary>
     /// <param name="repositoryRoot">The checkout whose index answers; the working directory of every query.</param>
-    /// <param name="query">Supplies the provenance line every response leads with.</param>
+    /// <param name="query">Supplies the provenance line every response leads with, and the documents that cite a symbol.</param>
     /// <param name="cli">Runs the narrow <c>codegraph</c> queries.</param>
-    public CodeLookupService(string repositoryRoot, IDocsQueryService query, ICodeGraphCli cli)
+    /// <param name="files">Reads a candidate file when a write is derived from text.</param>
+    /// <param name="processRunner">Runs the <c>git grep</c> fallback that finds candidate files when CodeGraph names none.</param>
+    public CodeLookupService(
+        string repositoryRoot,
+        IDocsQueryService query,
+        ICodeGraphCli cli,
+        IFileSystem files,
+        IProcessRunner processRunner)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(repositoryRoot);
         _repositoryRoot = repositoryRoot;
         _query = query ?? throw new ArgumentNullException(nameof(query));
         _cli = cli ?? throw new ArgumentNullException(nameof(cli));
+        _files = files ?? throw new ArgumentNullException(nameof(files));
+        _processRunner = processRunner ?? throw new ArgumentNullException(nameof(processRunner));
     }
 
     /// <summary>Where a symbol is defined: one line per match with kind, qualified name and file:line.</summary>
@@ -126,7 +140,7 @@ public sealed class CodeLookupService
         if (!string.IsNullOrWhiteSpace(file))
         {
             arguments.Add("-f");
-            arguments.Add(file);
+            arguments.Add(NarrowFile(file));
         }
 
         CliRun run = await RunAsync(arguments, cancellationToken).ConfigureAwait(false);
@@ -169,7 +183,7 @@ public sealed class CodeLookupService
         if (!string.IsNullOrWhiteSpace(file))
         {
             arguments.Add("-f");
-            arguments.Add(file);
+            arguments.Add(NarrowFile(file));
         }
 
         CliRun run = await RunAsync(arguments, cancellationToken).ConfigureAwait(false);
@@ -182,6 +196,265 @@ public sealed class CodeLookupService
         if (answer is null) return Unparsable(provenance);
         return FitSource(provenance, answer, budget);
     }
+
+    /// <summary>What breaks if a symbol changes: its dependents, the tests among them, and the documents that cite it.</summary>
+    /// <param name="symbol">The symbol to change.</param>
+    /// <param name="file">Narrows the definitions to one file path or suffix, or null for all of them.</param>
+    /// <param name="depth">How many caller hops to follow; clamped to 1-3.</param>
+    /// <param name="charBudget">The most characters the whole response may contain; clamped to 1000-20000.</param>
+    /// <param name="cancellationToken">Cancels the query.</param>
+    /// <returns>The provenance line, then the dependent and document sections.</returns>
+    public async Task<string> ImpactAsync(
+        string symbol,
+        string? file,
+        int depth,
+        int charBudget,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(symbol);
+        int budget = ClampBudget(charBudget);
+        string provenance = await _query.ProvenanceAsync(cancellationToken).ConfigureAwait(false);
+
+        List<string> arguments = ["impact", symbol, "-j"];
+        if (!string.IsNullOrWhiteSpace(file))
+        {
+            arguments.Add("-f");
+            arguments.Add(NarrowFile(file));
+        }
+
+        arguments.Add("-d");
+        arguments.Add(Math.Clamp(depth, 1, 3).ToString(CultureInfo.InvariantCulture));
+
+        CliRun run = await RunAsync(arguments, cancellationToken).ConfigureAwait(false);
+        if (run.Result is null) return StartFailureResponse(provenance, run.StartFailure);
+        CodeGraphCliResult result = run.Result;
+        if (Failure(result) is { } failure) return provenance + "\n" + failure;
+        if (LooksNotFound(result.StandardOutput)) return NotInIndex(provenance, symbol);
+
+        ImpactAnswer answer;
+        try
+        {
+            answer = ParseImpact(result.StandardOutput);
+        }
+        catch (Exception exception) when (IsUnparsable(exception))
+        {
+            return Unparsable(provenance);
+        }
+
+        if (!answer.Found) return NotInIndex(provenance, symbol);
+
+        List<string> lines = [];
+        Dependent[] production = [.. answer.Dependents.Where(dependent => !IsTestPath(dependent.FilePath))];
+        Dependent[] tests = [.. answer.Dependents.Where(dependent => IsTestPath(dependent.FilePath))];
+
+        if (production.Length == 0)
+        {
+            lines.Add("dependents: none");
+        }
+        else
+        {
+            lines.Add("dependents:");
+            lines.AddRange(production.Select(Format));
+        }
+
+        if (tests.Length > 0)
+        {
+            lines.Add("tests:");
+            lines.AddRange(tests.Select(Format));
+        }
+
+        lines.Add("documents:");
+        IReadOnlyList<string> documents = await CitingDocumentsAsync(symbol, cancellationToken).ConfigureAwait(false);
+        lines.AddRange(documents.Count == 0 ? ["none"] : documents);
+
+        return Fit(provenance, lines, budget, MoreLine);
+    }
+
+    /// <summary>The call path among two to four named symbols, without their source.</summary>
+    /// <param name="symbols">The symbols to connect; the first four are used.</param>
+    /// <param name="charBudget">The most characters the whole response may contain; clamped to 1000-20000.</param>
+    /// <param name="cancellationToken">Cancels the queries.</param>
+    /// <returns>The provenance line, then the flow, or each symbol's location when no path exists.</returns>
+    public async Task<string> TraceCallPathAsync(
+        IReadOnlyList<string> symbols,
+        int charBudget,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(symbols);
+        int budget = ClampBudget(charBudget);
+        string provenance = await _query.ProvenanceAsync(cancellationToken).ConfigureAwait(false);
+
+        if (symbols.Count < 2 || symbols.Any(string.IsNullOrWhiteSpace))
+        {
+            return provenance + "\nGive two to four symbol names to trace a call path between.";
+        }
+
+        string[] named = [.. symbols.Take(4)];
+        CliRun run = await RunAsync(["explore", "--max-files", "3", .. named], cancellationToken).ConfigureAwait(false);
+        if (run.Result is null) return StartFailureResponse(provenance, run.StartFailure);
+        CodeGraphCliResult result = run.Result;
+        if (Failure(result) is { } failure) return provenance + "\n" + failure;
+
+        if (FlowLines(result.StandardOutput) is { } flow) return Fit(provenance, flow, budget, MoreLine);
+
+        List<string> locations = ["No call path found between these symbols in the code index."];
+        foreach (string symbol in named)
+        {
+            CliRun lookup = await RunAsync(["query", symbol, "-j", "-l", "1"], cancellationToken).ConfigureAwait(false);
+            if (lookup.Result is null) return StartFailureResponse(provenance, lookup.StartFailure);
+            if (Failure(lookup.Result) is { } lookupFailure) return provenance + "\n" + lookupFailure;
+
+            List<string> found;
+            try
+            {
+                found = ParseQuery(lookup.Result.StandardOutput);
+            }
+            catch (Exception exception) when (IsUnparsable(exception))
+            {
+                return Unparsable(provenance);
+            }
+
+            locations.Add(found.Count == 0 ? $"{symbol}: not in the code index." : $"{symbol}: {found[0]}");
+        }
+
+        return Fit(provenance, locations, budget, MoreLine);
+    }
+
+    /// <summary>Where a field or property is assigned, derived by text because CodeGraph has no write index.</summary>
+    /// <param name="member">The member name to look for.</param>
+    /// <param name="type">Narrows the definitions to those whose qualified name contains this type, or null.</param>
+    /// <param name="charBudget">The most characters the whole response may contain; clamped to 1000-20000.</param>
+    /// <param name="cancellationToken">Cancels the queries.</param>
+    /// <returns>The provenance line, then one line per write and the limit line.</returns>
+    public async Task<string> WritesAsync(
+        string member,
+        string? type,
+        int charBudget,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(member);
+        int budget = ClampBudget(charBudget);
+        string provenance = await _query.ProvenanceAsync(cancellationToken).ConfigureAwait(false);
+
+        List<string> candidateFiles = [];
+        CliRun definitionsRun = await RunAsync(["query", member, "-j"], cancellationToken).ConfigureAwait(false);
+        if (definitionsRun.Result is null) return StartFailureResponse(provenance, definitionsRun.StartFailure);
+        if (Failure(definitionsRun.Result) is { } definitionsFailure) return provenance + "\n" + definitionsFailure;
+
+        List<LocatedSymbol> definitions;
+        try
+        {
+            definitions = ParseLocatedSymbols(definitionsRun.Result.StandardOutput);
+        }
+        catch (Exception exception) when (IsUnparsable(exception))
+        {
+            return Unparsable(provenance);
+        }
+
+        definitions = [.. definitions
+            .Where(definition => definition.Kind is "property" or "field" or "variable")
+            .Where(definition => string.IsNullOrWhiteSpace(type)
+                || definition.QualifiedName.Contains(type, StringComparison.OrdinalIgnoreCase))];
+        candidateFiles.AddRange(definitions.Select(definition => definition.FilePath));
+
+        CliRun callersRun = await RunAsync(["callers", member, "-j"], cancellationToken).ConfigureAwait(false);
+        if (callersRun.Result is { } callersResult && Failure(callersResult) is null)
+        {
+            try
+            {
+                candidateFiles.AddRange(ParseCallers(callersResult.StandardOutput)
+                    .Definitions
+                    .SelectMany(definition => definition.Callers)
+                    .Select(caller => caller.FilePath));
+            }
+            catch (Exception exception) when (IsUnparsable(exception))
+            {
+                // The definition files still answer; a caller list that cannot be read adds none.
+            }
+        }
+
+        string[] files = [.. candidateFiles.Where(path => path.Length > 0).Distinct(StringComparer.Ordinal)];
+        if (files.Length == 0) files = await GitGrepFilesAsync(member, cancellationToken).ConfigureAwait(false);
+
+        List<string> hits = [];
+        foreach (string file in files.OrderBy(file => IsTestPath(file)))
+        {
+            string text;
+            try
+            {
+                text = _files.ReadAllText(Path.Combine(_repositoryRoot, file));
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                continue;
+            }
+
+            foreach (MemberWrite write in MemberWriteScanner.Scan(member, text))
+            {
+                hits.Add(string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"{file}:{write.Line}  {write.Source}"));
+            }
+        }
+
+        List<string> body = hits.Count > 0
+            ? hits
+            : [$"no write to '{member}' found in the files that reference it."];
+        return FitWithTail(provenance, body, LimitLine(member), budget);
+    }
+
+    private async Task<string[]> GitGrepFilesAsync(string member, CancellationToken cancellationToken)
+    {
+        try
+        {
+            ProcessRunResult result = await _processRunner.RunAsync(
+                new ProcessRunRequest
+                {
+                    Program = "git",
+                    Arguments = ["grep", "-l", "-w", member],
+                    WorkingDirectory = _repositoryRoot,
+                    Timeout = GitGrepTimeout,
+                },
+                cancellationToken).ConfigureAwait(false);
+            if (result.TimedOut || result.ExitCode != 0) return [];
+
+            return [.. result.StandardOutput
+                .ReplaceLineEndings("\n")
+                .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)];
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            return [];
+        }
+    }
+
+    private async Task<IReadOnlyList<string>> CitingDocumentsAsync(string symbol, CancellationToken cancellationToken)
+    {
+        string answer = await _query.ForSymbolAsync(symbol, cancellationToken).ConfigureAwait(false);
+        if (answer.Contains(ReturnStatus.ToolFailureLine, StringComparison.Ordinal)) return [];
+
+        List<string> documents = [];
+        string? title = null;
+        foreach (string line in answer.ReplaceLineEndings("\n").Split('\n'))
+        {
+            if (line.StartsWith("### ", StringComparison.Ordinal))
+            {
+                title = line[4..].Trim();
+            }
+            else if (title is not null && line.StartsWith("path: ", StringComparison.Ordinal))
+            {
+                documents.Add($"{title} — {line["path: ".Length..].Trim()}");
+                title = null;
+            }
+        }
+
+        return documents;
+    }
+
+    private static string LimitLine(string member) =>
+        $"Text match over the files that reference '{member}'; same-named members of other types can appear: pass type to narrow.";
+
+    private static string NarrowFile(string file) => file.Contains('/', StringComparison.Ordinal) ? file : "/" + file;
 
     private async Task<CliRun> RunAsync(
         IReadOnlyList<string> arguments,
@@ -288,6 +561,31 @@ public sealed class CodeLookupService
         return onlyNote.Length <= budget ? onlyNote : provenance;
     }
 
+    /// <summary>Fits whole body lines into the budget while always keeping <paramref name="tail"/> last.</summary>
+    private static string FitWithTail(string provenance, IReadOnlyList<string> lines, string tail, int budget)
+    {
+        static string Compose(string provenance, IReadOnlyList<string> lines, string tail, int shown)
+        {
+            StringBuilder text = new(provenance);
+            text.Append('\n').AppendJoin('\n', lines.Take(shown));
+            if (shown < lines.Count)
+                text.Append(CultureInfo.InvariantCulture, $"\n… {lines.Count - shown} more; raise charBudget.");
+            text.Append('\n').Append(tail);
+            return text.ToString();
+        }
+
+        string full = Compose(provenance, lines, tail, lines.Count);
+        if (full.Length <= budget) return full;
+
+        for (int shown = lines.Count - 1; shown >= 0; shown--)
+        {
+            string candidate = Compose(provenance, lines, tail, shown);
+            if (candidate.Length <= budget) return candidate;
+        }
+
+        return provenance + "\n" + tail;
+    }
+
     /// <summary>Fits whole source lines into the budget and says how many were left out.</summary>
     private static string FitSource(string provenance, NodeAnswer answer, int budget)
     {
@@ -318,12 +616,18 @@ public sealed class CodeLookupService
         return provenance;
     }
 
-    private static List<string> ParseQuery(string json)
+    private static List<string> ParseQuery(string json) =>
+        [.. ParseLocatedSymbols(json).Select(Format)];
+
+    private static string Format(LocatedSymbol symbol) =>
+        $"{symbol.Kind} {symbol.QualifiedName} — {symbol.FilePath}:{symbol.StartLine.ToString(CultureInfo.InvariantCulture)}";
+
+    private static List<LocatedSymbol> ParseLocatedSymbols(string json)
     {
         using JsonDocument document = JsonDocument.Parse(json);
         if (document.RootElement.ValueKind != JsonValueKind.Array) throw new JsonException("a symbol query returns an array");
 
-        List<string> lines = [];
+        List<LocatedSymbol> symbols = [];
         HashSet<(string, string, int)> seen = [];
         foreach (JsonElement entry in document.RootElement.EnumerateArray())
         {
@@ -333,11 +637,85 @@ public sealed class CodeLookupService
             string filePath = node.GetProperty("filePath").GetString() ?? string.Empty;
             int startLine = node.GetProperty("startLine").GetInt32();
             if (!seen.Add((qualifiedName, filePath, startLine))) continue;
-            lines.Add($"{kind} {qualifiedName} — {filePath}:{startLine.ToString(CultureInfo.InvariantCulture)}");
+            symbols.Add(new LocatedSymbol(kind, qualifiedName, filePath, startLine));
         }
 
-        return lines;
+        return symbols;
     }
+
+    private static ImpactAnswer ParseImpact(string json)
+    {
+        using JsonDocument document = JsonDocument.Parse(json);
+        JsonElement root = document.RootElement;
+        if (root.ValueKind != JsonValueKind.Object) throw new JsonException("an impact query returns an object");
+
+        HashSet<string> targets = [];
+        List<Dependent> dependents = [];
+        HashSet<(string, string, int)> seen = [];
+        foreach (JsonElement definition in root.GetProperty("definitions").EnumerateArray())
+        {
+            JsonElement target = definition.GetProperty("definition");
+            targets.Add(target.GetProperty("id").GetString() ?? string.Empty);
+        }
+
+        foreach (JsonElement definition in root.GetProperty("definitions").EnumerateArray())
+        {
+            foreach (JsonElement affected in definition.GetProperty("affected").EnumerateArray())
+            {
+                if (targets.Contains(affected.GetProperty("id").GetString() ?? string.Empty)) continue;
+
+                string kind = affected.GetProperty("kind").GetString() ?? string.Empty;
+                string name = affected.TryGetProperty("qualifiedName", out JsonElement qualified)
+                    ? qualified.GetString() ?? string.Empty
+                    : affected.GetProperty("name").GetString() ?? string.Empty;
+                string filePath = affected.GetProperty("filePath").GetString() ?? string.Empty;
+                int startLine = affected.GetProperty("startLine").GetInt32();
+                if (!seen.Add((name, filePath, startLine))) continue;
+                dependents.Add(new Dependent(kind, name, filePath, startLine));
+            }
+        }
+
+        return new ImpactAnswer(targets.Count > 0, dependents);
+    }
+
+    private static List<string>? FlowLines(string text)
+    {
+        string[] lines = text.ReplaceLineEndings("\n").Split('\n');
+        int start = Array.FindIndex(lines, line => line.StartsWith("**Flow", StringComparison.Ordinal));
+        if (start < 0) return null;
+
+        List<string> flow = [lines[start].TrimEnd()];
+        bool sawStep = false;
+        for (int index = start + 1; index < lines.Length; index++)
+        {
+            string line = lines[index].TrimEnd();
+            if (line.Length == 0)
+            {
+                if (sawStep) break;
+                continue;
+            }
+
+            if (char.IsAsciiDigit(line[0]) && line.Contains(". ", StringComparison.Ordinal))
+            {
+                flow.Add(line);
+                sawStep = true;
+            }
+            else if (line.TrimStart().StartsWith('↓'))
+            {
+                flow.Add(line);
+            }
+            else if (sawStep)
+            {
+                // The flow block ends at the blank line after its last step; anything else is not flow.
+                break;
+            }
+        }
+
+        return flow;
+    }
+
+    private static string Format(Dependent dependent) =>
+        $"{dependent.Kind} {dependent.Name} — {dependent.FilePath}:{dependent.StartLine.ToString(CultureInfo.InvariantCulture)}";
 
     private static CallersAnswer ParseCallers(string json)
     {
@@ -409,6 +787,12 @@ public sealed class CodeLookupService
     }
 
     private sealed record Caller(string Kind, string Name, string FilePath, int StartLine);
+
+    private sealed record Dependent(string Kind, string Name, string FilePath, int StartLine);
+
+    private sealed record ImpactAnswer(bool Found, IReadOnlyList<Dependent> Dependents);
+
+    private sealed record LocatedSymbol(string Kind, string QualifiedName, string FilePath, int StartLine);
 
     private sealed record CliRun(CodeGraphCliResult? Result, string? StartFailure);
 

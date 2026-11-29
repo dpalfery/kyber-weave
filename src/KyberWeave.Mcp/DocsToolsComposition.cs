@@ -74,7 +74,9 @@ internal static class DocsToolsComposition
         services.AddSingleton(provider => new CodeLookupService(
             repositoryRoot,
             provider.GetRequiredService<IDocsQueryService>(),
-            provider.GetRequiredService<ICodeGraphCli>()));
+            provider.GetRequiredService<ICodeGraphCli>(),
+            provider.GetRequiredService<IFileSystem>(),
+            provider.GetRequiredService<IProcessRunner>()));
         AddHostBoundServices(services, repositoryRoot);
 
         // The dispatch tool asks for this one directly, and the SDK constructs the tool from the container on each
@@ -273,7 +275,9 @@ internal static class DocsToolsComposition
             new CodeLookupService(
                 host.RepositoryRoot,
                 query,
-                codeGraphCli ?? provider.GetRequiredService<ICodeGraphCli>()),
+                codeGraphCli ?? provider.GetRequiredService<ICodeGraphCli>(),
+                provider.GetRequiredService<IFileSystem>(),
+                provider.GetRequiredService<IProcessRunner>()),
             HostRoot(provider, host.RepositoryRoot),
             roots);
     }

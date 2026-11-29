@@ -1,0 +1,564 @@
+**Flow (call path among the symbols you queried)**
+
+1. Explore (src/KyberWeave.Application/Docs/Search/DocumentIndex.Explore.cs:35)
+   ↓ calls (when !string.IsNullOrWhiteSpace(query) && rank.Winner is not null && cursor is null)
+2. BuildFirstAnswer (src/KyberWeave.Application/Docs/Search/DocumentIndex.Explore.cs:79)
+   ↓ calls
+3. ComputeTopicConfidence (src/KyberWeave.Application/Docs/Search/DocumentIndex.Explore.cs:957)
+
+> Full source for these symbols is below — the call flow among them, followed by their bodies.
+**Exploration: Explore BuildFirstAnswer ComputeTopicConfidence**
+
+Found 40 symbols across 2 files.
+
+**Blast radius — what depends on these (update/verify before editing)**
+
+- `BuildFirstAnswer` (src/KyberWeave.Application/Docs/Search/DocumentIndex.Explore.cs:79) — 1 caller in `src/KyberWeave.Application/Docs/Search/DocumentIndex.Explore.cs`; tested via callers: `tests/KyberWeave.Application.Tests/Docs/Validation/SectionFrontmatterValidationTests.cs`, `tests/KyberWeave.Content.Tests/RetrievalSourceDocumentTests.cs` +3
+- `ComputeTopicConfidence` (src/KyberWeave.Application/Docs/Search/DocumentIndex.Explore.cs:957) — 2 callers in `src/KyberWeave.Application/Docs/Search/DocumentIndex.Explore.cs`; tested via callers: `tests/KyberWeave.Application.Tests/Docs/Validation/SectionFrontmatterValidationTests.cs`, `tests/KyberWeave.Content.Tests/RetrievalSourceDocumentTests.cs` +3
+- `Build` (src/KyberWeave.Application/Arbiter/Facts/TriggerFactBuilder.cs:100) — 45 callers in `src/KyberWeave.Application/Arbiter/ArbiterEvaluator.cs`; tests: `tests/KyberWeave.Application.Tests/Arbiter/ArbiterPlannerDiffRuleTests.cs`, `tests/KyberWeave.Application.Tests/Arbiter/ArbiterHeaderlessCopilotCliTests.cs`, `tests/KyberWeave.Application.Tests/Arbiter/ArbiterRosterRuleTests.cs`, `tests/KyberWeave.Integration.Tests/Arbiter/HookGitFactsSnapshotTests.cs` +19
+- `Build` (src/KyberWeave.Application/Docs/Analysis/Embeddings/EmbeddingCandidateBuilder.cs:11) — 1 caller in `src/KyberWeave.Application/Docs/Analysis/DocumentationAnalyzer.cs`; no tests found within 3 caller hops
+
+**Relationships**
+
+**calls:**
+- BuildFirstAnswer → ComputeTopicConfidence
+- BuildFirstAnswer → SelectWindow
+- BuildFirstAnswer → FormatSourceHeading
+- Explore → BuildFirstAnswer
+- ContinueFromCursor → ComputeTopicConfidence
+- Build → Build
+- BuildRealPlannerReturnedFacts → Build
+- ReadOnlyRule_HoldsOnlyDispatchesThatPromiseAnUnchangedTree → Build
+- AnswersFromTheCatalogRoster → Build
+- PostFacts → Build
+- ... and 99 more
+
+**instantiates:**
+- BuildFirstAnswer → ExploreAnswer
+- Build → ClaimCandidateSourceResult
+- Build → CandidateScore
+- Build → ClaimPairCandidate
+- Build → ScoredPair
+- Create → IndexPair
+- AllPairs → IndexPair
+- Build → DocGraphNode
+- Build → DocGraphProjection
+- Build → DocGraphEdge
+
+**references:**
+- BuildFirstAnswer → ScoredLeaf
+- BuildFirstAnswer → ExploreAnswer
+- Build → DispatchHeaders
+- Build → ArbiterTriggerFamilies
+- Build → ArbiterTriggers
+- Build → ClaimCandidateSourceResult
+- Build → ClaimPairCandidate
+- Build → DocsAnalysisSearchConfig
+- Build → StoredEmbedding
+- Build → Claim
+- ... and 72 more
+
+**Source Code**
+
+> The code below is the **verbatim, current on-disk source** of these files — re-read from disk on this call and line-numbered, byte-for-byte identical to what the Read tool returns. It is NOT a summary, outline, or stale cache. Treat each block as a Read you have already performed: do not Read a file shown here.
+
+**`src/KyberWeave.Application/Docs/Search/DocumentIndex.Explore.cs`** — CarriesOwnSignal(method), RankBestLeafInDocument(method), IsExactDocumentIdQuery(calls), ScoreLeafDocumentIdentity(calls), IncompleteContinuationSlack(constant), PlainHeadingText(method), SlugifySectionHeading(method), AppendSectionVocabularyLabels(method), calls(calls), ExploreAnswer(references), +29 more
+
+```csharp
+20	/// </remarks>
+21	public sealed partial class DocumentIndex
+22	{
+23	    private const double Bm25K1 = 1.2;
+24	    private const double Bm25B = 0.75;
+25	
+26	    private static readonly MarkdownPipeline ExploreHeadingPipeline = new MarkdownPipelineBuilder()
+27	        .UseAutoIdentifiers(AutoIdentifierOptions.GitHub)
+28	        .Build();
+29	
+30	    /// <summary>
+31	    /// Free-text retrieval returning one answer blob: the whole winning leaf up to
+32	    /// <see cref="ExploreAnswer.AnswerCharCap"/>, with optional continuation via
+33	    /// <paramref name="cursor"/>.
+34	    /// </summary>
+35	    public ExploreAnswer Explore(string query, string? cursor = null)
+36	    {
+37	        if (string.IsNullOrWhiteSpace(query))
+38	        {
+39	            return ExploreAnswer.Miss(DocumentCount);
+40	        }
+41	
+42	        Dictionary<string, double> queryVector = TextVectorizer.VectorizeFused(query);
+43	        string trimmed = query.Trim();
+44	        List<string> coverageTerms = TextVectorizer.Vectorize(query).Keys.ToList();
+45	        Dictionary<string, double> titleQuery = TitleQuery(coverageTerms);
+46	
+47	        RankExploreResult rank = RankLeaves(trimmed, queryVector, coverageTerms, titleQuery);
+48	        if (rank.Winner is null)
+49	        {
+50	            return ExploreAnswer.Miss(DocumentCount);
+51	        }
+52	
+53	        ScoredLeaf winner = rank.Winner;
+54	        ScoredLeaf? redirected = TryAnswerFromIndexRow(trimmed, queryVector, coverageTerms, titleQuery, winner);
+55	        if (redirected is not null)
+56	        {
+57	            winner = redirected;
+58	        }
+59	
+60	        if (cursor is not null)
+61	        {
+62	            if (!ExploreCursor.TryParse(cursor, out ExploreCursor? parsed))
+63	            {
+64	                return ExploreAnswer.InvalidCursor(
+65	                    "The cursor does not continue this question. Ask again without a cursor.");
+66	            }
+67	
+68	            return ContinueFromCursor(trimmed, rank.RunnerTopicScore, winner, parsed);
+69	        }
+70	
+71	        return BuildFirstAnswer(rank.RunnerTopicScore, winner, coverageTerms);
+72	    }
+73	
+74	    /// <summary>
+75	    /// The first answer is a window of the winning leaf, not the leaf. A window that stands alone is
+76	    /// complete: the rest of the section is offered through the cursor and costs no confidence, so a
+77	    /// caller pages only when the window did not answer.
+78	    /// </summary>
+79	    private ExploreAnswer BuildFirstAnswer(double runnerTopicScore, ScoredLeaf winner, IReadOnlyList<string> coverageTerms)
+80	    {
+81	        (string prose, string? cursorToken) = SelectWindow(winner, coverageTerms);
+82	        double confidence = ComputeTopicConfidence(winner.TopicScore, runnerTopicScore, false);
+83	
+84	        return new ExploreAnswer(
+85	            false,
+86	            false,
+87	            null,
+88	            winner.Document,
+89	            FormatSourceHeading(winner),
+90	            prose,
+91	            confidence,
+92	            false,
+93	            cursorToken,
+94	            DocumentCount,
+95	            cursorToken is not null);
+96	    }
+97	
+98	    /// <summary>A run of lines up to a blank line outside a code fence, with its place in the leaf body.</summary>
+99	    private sealed record BodyBlock(int Start, int End, string Text);
+100	
+101	    private (string Prose, string? CursorToken) SelectWindow(ScoredLeaf winner, IReadOnlyList<string> coverageTerms)
+102	    {
+103	        string body = winner.Leaf.Body;
+104	        if (body.Length <= ExploreAnswer.WindowCharBudget)
+105	        {
+106	            return (body, null);
+107	        }
+108	
+109	        List<BodyBlock> blocks = SplitBlocks(body);
+110	        if (blocks.Count == 0)
+111	        {
+112	            return SliceFirstSpan(winner);
+113	        }
+114	
+115	        double[] scores = new double[blocks.Count];
+116	        for (int i = 0; i < blocks.Count; i++)
+117	        {
+118	            HashSet<string> terms = [.. TextVectorizer.Vectorize(blocks[i].Text).Keys];
+119	            foreach (string term in coverageTerms)
+120	            {
+121	                if (_corpus.IsInformative(term) && terms.Contains(term))
+122	                {
+123	                    scores[i] += _corpus.InverseDocumentFrequency(term);
+124	                }
+125	            }
+126	        }
+127	
+128	        int best = 0;
+129	        for (int i = 1; i < blocks.Count; i++)
+130	        {
+131	            if (scores[i] > scores[best]) best = i;
+132	        }
+133	
+134	        int first = best;
+135	        int last = best;
+136	        while (true)
+137	        {
+138	            bool canPrevious = first > 0 && Span(blocks, first - 1, last) <= ExploreAnswer.WindowCharBudget;
+139	            bool canNext = last < blocks.Count - 1 && Span(blocks, first, last + 1) <= ExploreAnswer.WindowCharBudget;
+140	            if (!canPrevious && !canNext) break;
+141	
+142	            // Context that matches the question earns its place before context that does not;
+143	            // on a tie the text after the match, which usually completes it, goes first.
+144	            if (canNext && (!canPrevious || scores[last + 1] >= scores[first - 1])) last++;
+145	            else first--;
+146	        }
+147	
+148	        if (Span(blocks, first, last) > ExploreAnswer.AnswerCharCap)
+149	        {
+150	            return SliceFirstSpan(winner);
+151	        }
+152	
+153	        string prose = body[blocks[first].Start..blocks[last].End];
+154	        string? cursor = last < blocks.Count - 1
+155	            ? ExploreCursor.Format(winner.Document.RelativePath, winner.Leaf.Id, blocks[last + 1].Start)
+156	            : null;
+157	        return (prose, cursor);
+158	    }
+159	
+160	    private static (string Prose, string? CursorToken) SliceFirstSpan(ScoredLeaf winner)
+161	    {
+162	        (string prose, bool _, string? cursor) = SliceLeaf(winner, 0, ExploreAnswer.AnswerCharCap);
+163	        return (prose, cursor);
+164	    }
+165	
+166	    private static int Span(List<BodyBlock> blocks, int first, int last) => blocks[last].End - blocks[first].Start;
+167	
+168	    /// <summary>
+169	    /// Splits a leaf body at blank lines, never inside a code fence, and joins consecutive list
+
+... (gap: SplitBlocks (src/KyberWeave.Application/Docs/Search/DocumentIndex.Explore.cs:173)) ...
+
+223	        return blocks;
+224	    }
+225	
+226	    private static void AddBlock(string body, List<BodyBlock> blocks, int start, int end)
+227	    {
+228	        string text = body[start..end].TrimEnd('\r');
+229	        if (blocks.Count > 0 && StartsListItem(text) && StartsListItem(blocks[^1].Text))
+230	        {
+231	            BodyBlock previous = blocks[^1];
+232	            blocks[^1] = new BodyBlock(previous.Start, end, body[previous.Start..end]);
+233	            return;
+234	        }
+235	
+236	        blocks.Add(new BodyBlock(start, end, text));
+237	    }
+238	
+239	    private static bool StartsListItem(string text)
+240	    {
+
+... (gap) ...
+
+250	        return digits > 0 && digits + 1 < t.Length && (t[digits] == '.' || t[digits] == ')') && t[digits + 1] == ' ';
+251	    }
+252	
+253	    private ExploreAnswer ContinueFromCursor(
+254	        string trimmed,
+255	        double runnerTopicScore,
+256	        ScoredLeaf winner,
+257	        ExploreCursor parsed)
+258	    {
+259	        if (!string.Equals(parsed.RelativePath, winner.Document.RelativePath, StringComparison.Ordinal)
+260	            || !string.Equals(parsed.LeafId, winner.Leaf.Id, StringComparison.Ordinal))
+261	        {
+262	            return ExploreAnswer.InvalidCursor(
+263	                "The cursor does not continue this question. Ask again without a cursor.");
+264	        }
+265	
+266	        (string prose, bool incomplete, string? cursorToken) = SliceLeaf(
+267	            winner,
+268	            parsed.CharacterOffset,
+269	            ExploreAnswer.AnswerCharCap);
+270	
+271	        if (prose.Length == 0)
+272	        {
+273	            return ExploreAnswer.InvalidCursor(
+274	                "The cursor does not continue this question. Ask again without a cursor.");
+275	        }
+276	
+277	        double confidence = ComputeTopicConfidence(winner.TopicScore, runnerTopicScore, incomplete);
+278	
+279	        return new ExploreAnswer(
+280	            false,
+281	            false,
+282	            null,
+283	            winner.Document,
+284	            FormatSourceHeading(winner),
+285	            prose,
+286	            confidence,
+287	            incomplete,
+288	            cursorToken,
+289	            DocumentCount);
+290	    }
+291	
+292	    private static (string Prose, bool Incomplete, string? CursorToken) SliceLeaf(
+293	        ScoredLeaf winner,
+294	        int characterOffset,
+295	        int cap)
+296	    {
+297	        string body = winner.Leaf.Body;
+298	        if (characterOffset >= body.Length)
+299	        {
+300	            return (string.Empty, true, null);
+301	        }
+302	
+303	        string remainder = body[characterOffset..];
+304	        if (remainder.Length <= cap)
+305	        {
+306	            return (remainder, false, null);
+307	        }
+308	
+309	        int cursorEnd = Math.Min(cap, remainder.Length);
+310	        if (remainder.Length > cap)
+311	        {
+312	            int slackEnd = Math.Min(remainder.Length, cap + IncompleteContinuationSlack);
+313	            int paragraphBreak = remainder.IndexOf("\n\n", cap, StringComparison.Ordinal);
+314	            if (paragraphBreak >= 0 && paragraphBreak <= slackEnd)
+315	            {
+316	                int nextBreak = remainder.IndexOf("\n\n", paragraphBreak + 2, StringComparison.Ordinal);
+317	                cursorEnd = nextBreak >= 0 ? nextBreak : Math.Min(remainder.Length, slackEnd);
+318	            }
+319	        }
+320	
+321	        string slice = remainder[..cursorEnd];
+322	        string? cursor = cursorEnd < remainder.Length
+323	            ? ExploreCursor.Format(
+324	                winner.Document.RelativePath,
+325	                winner.Leaf.Id,
+326	                characterOffset + cursorEnd)
+327	            : null;
+328	        bool incomplete = cursor is not null;
+329	        return (slice, incomplete, cursor);
+330	    }
+331	
+332	    private static string? FormatSourceHeading(ScoredLeaf winner)
+333	    {
+334	        if (winner.IsPreamble)
+335	        {
+336	            return null;
+337	        }
+338	
+339	        if (string.IsNullOrEmpty(winner.SubHeading))
+340	        {
+341	            return winner.TopicHeading;
+342	        }
+343	
+344	        return string.Create(
+345	            CultureInfo.InvariantCulture,
+346	            $"{winner.TopicHeading} › {winner.SubHeading}");
+347	    }
+348	
+349	    private RankExploreResult RankLeaves(
+350	        string trimmed,
+
+... (gap: CarriesOwnSignal (src/KyberWeave.Application/Docs/Search/DocumentIndex.Explore.cs:481), ScoreDocumentStage (src/KyberWeave.Application/Docs/Search/DocumentIndex.Explore.cs:499), TryAnswerFromIndexRow (src/KyberWeave.Application/Docs/Search/DocumentIndex.Explore.cs:518), RankBestLeafInDocument (src/KyberWeave.Application/Docs/Search/DocumentIndex.Explore.cs:559), IncompleteContinuationSlack (src/KyberWeave.Application/Docs/Search/DocumentIndex.Explore.cs:617), ExpandScoringLeaves (src/KyberWeave.Application/Docs/Search/DocumentIndex.Explore.cs:619), +9 more) ...
+
+954	        return answered / askedFor * score / (score + SectionSaturation);
+955	    }
+956	
+957	    private static double ComputeTopicConfidence(double winningTopic, double runnerTopic, bool incomplete)
+958	    {
+959	        double value = Math.Tanh((winningTopic - runnerTopic) / 2.0);
+960	        if (incomplete)
+961	        {
+962	            value *= 0.5;
+963	        }
+964	
+965	        return Math.Round(value, 2, MidpointRounding.AwayFromZero);
+966	    }
+967	
+968	    private sealed record RankExploreResult(ScoredLeaf? Winner, double RunnerTopicScore);
+969	
+970	    private sealed record LeafTopicAssignment(
+971	        string TopicKey,
+972	        bool IsPreamble,
+973	        string? TopicHeading,
+974	        string? SubHeading,
+975	        int SectionLineNumber);
+976	
+977	    private sealed record ScoredLeaf(
+978	        DocumentModel Document,
+979	        DocumentLeaf Leaf,
+980	        double LeafScore,
+981	        double SignalScore,
+982	        double TopicScore,
+983	        bool IsPreamble,
+984	        string? TopicHeading,
+985	        string? SubHeading,
+986	        string TopicKey,
+987	        int SectionLineNumber);
+988	
+989	    private sealed class LeafTopicContext
+990	    {
+991	        private readonly DocumentModel _document;
+992	        private readonly Dictionary<string, DocumentSection> _sectionByLeafId;
+993	        private string? _currentTopicHeading;
+994	        private string? _currentTopicKey;
+995	
+996	        internal LeafTopicContext(DocumentModel document)
+997	        {
+998	            _document = document;
+999	            string docId = document.Frontmatter.Id ?? document.RelativePath;
+1000	            _sectionByLeafId = new Dictionary<string, DocumentSection>(StringComparer.Ordinal);
+1001	
+1002	            MarkdownDocument markdown = Markdown.Parse(document.Body, ExploreHeadingPipeline);
+1003	            Dictionary<string, DocumentSection> sectionByHeading = SectionByHeading(document.Sections);
+1004	
+1005	            foreach (HeadingBlock heading in markdown.Descendants<HeadingBlock>())
+1006	            {
+1007	                if (heading.Level != 2)
+1008	                {
+1009	                    continue;
+1010	                }
+1011	
+1012	                string headingText = PlainHeadingText(heading);
+1013	                if (!sectionByHeading.TryGetValue(headingText, out DocumentSection? section))
+1014	                {
+1015	                    continue;
+1016	                }
+1017	
+1018	                string? attributeId = heading.GetAttributes().Id;
+1019	                string slug = attributeId ?? SlugifySectionHeading(headingText);
+1020	                string leafId = string.Create(CultureInfo.InvariantCulture, $"{docId}#{slug}");
+1021	                _sectionByLeafId[leafId] = section;
+1022	            }
+1023	        }
+1024	
+1025	        internal LeafTopicAssignment Assign(DocumentLeaf leaf)
+1026	        {
+1027	            string docId = _document.Frontmatter.Id ?? _document.RelativePath;
+1028	            string preambleId = string.Create(CultureInfo.InvariantCulture, $"{docId}#");
+1029	            if (string.Equals(leaf.Id, preambleId, StringComparison.Ordinal))
+1030	            {
+1031	                _currentTopicHeading = null;
+1032	                _currentTopicKey = string.Create(CultureInfo.InvariantCulture, $"{_document.RelativePath}\0preamble");
+1033	                return new LeafTopicAssignment(_currentTopicKey, true, null, null, 0);
+1034	            }
+1035	
+1036	            if (_sectionByLeafId.TryGetValue(leaf.Id, out DocumentSection? section))
+1037	            {
+1038	                _currentTopicHeading = section.Heading;
+1039	                _currentTopicKey = string.Create(
+1040	                    CultureInfo.InvariantCulture,
+1041	                    $"{_document.RelativePath}\0{section.LineNumber}");
+1042	                return new LeafTopicAssignment(
+1043	                    _currentTopicKey,
+1044	                    false,
+1045	                    section.Heading,
+1046	                    null,
+1047	                    section.LineNumber);
+1048	            }
+1049	
+1050	            string topicKey = _currentTopicKey
+1051	                              ?? string.Create(CultureInfo.InvariantCulture, $"{_document.RelativePath}\0unknown");
+1052	            string slug = leaf.Id[(docId.Length + 1)..];
+1053	            return new LeafTopicAssignment(
+1054	                topicKey,
+1055	                false,
+1056	                _currentTopicHeading,
+1057	                TitleFromSlug(slug),
+1058	                int.MaxValue);
+1059	        }
+1060	
+1061	        private static string TitleFromSlug(string slug)
+1062	        {
+1063	            if (slug.Length == 0)
+1064	            {
+1065	                return slug;
+1066	            }
+1067	
+1068	            string[] parts = slug.Split('-', StringSplitOptions.RemoveEmptyEntries);
+1069	            StringBuilder builder = new();
+1070	            foreach (string part in parts)
+1071	            {
+1072	                if (builder.Length > 0)
+1073	                {
+1074	                    builder.Append(' ');
+1075	                }
+1076	
+1077	                builder.Append(char.ToUpperInvariant(part[0]));
+1078	                if (part.Length > 1)
+1079	                {
+1080	                    builder.Append(part.AsSpan(1));
+1081	                }
+1082	            }
+1083	
+1084	            return builder.ToString();
+1085	        }
+1086	    }
+1087	}
+1088	
+1089	internal sealed record ExploreCursor(string RelativePath, string LeafId, int CharacterOffset)
+```
+
+**`src/KyberWeave.Application/Docs/Graph/DocGraphProjectionBuilder.cs`** — calls(calls), DocGraphEdge(instantiates), DocId(calls), AddNode(calls), CodeGraphNode(references), CodeGraphEdge(references), AddConcept(calls), AddEdge(calls), ConceptId(calls), Copy(calls), +21 more
+
+```csharp
+12	public static class DocGraphProjectionBuilder
+13	{
+14	    /// <summary>Builds the shared projection and optional one-hop CodeGraph neighborhood.</summary>
+15	    public static DocGraphProjection Build(
+16	        DocumentSet documents,
+17	        ICodeGraphResolver codeGraph,
+18	        int maxCodeNeighbors = 50,
+19	        IReadOnlyList<IDocGraphContributor>? contributors = null)
+20	    {
+21	        ArgumentNullException.ThrowIfNull(documents);
+22	        ArgumentNullException.ThrowIfNull(codeGraph);
+23	        ArgumentOutOfRangeException.ThrowIfNegative(maxCodeNeighbors);
+24	
+25	        List<DocGraphContribution>? contributions = null;
+26	        if (contributors is not null)
+27	        {
+28	            contributions = new List<DocGraphContribution>(contributors.Count);
+29	            foreach (IDocGraphContributor contributor in contributors)
+30	            {
+31	                ArgumentNullException.ThrowIfNull(contributor);
+32	                contributions.Add(contributor.Contribute(documents, codeGraph)
+33	                                  ?? throw new InvalidOperationException(
+34	                                      "A DocGraph contributor returned null."));
+35	            }
+36	        }
+37	
+38	        return Build(
+39	            documents,
+40	            codeGraph.ResolveSymbol,
+41	            codeGraph.ResolveRoute,
+42	            codeGraph is ICodeGraphNeighborhoodProvider neighborhoods ? neighborhoods.GetEdges : null,
+43	            maxCodeNeighbors,
+44	            contributions);
+45	    }
+46	
+47	    private static readonly HashSet<string> SharedTargetLabels =
+48	        ["DOCUMENTS", "DESCRIBES", "REFERENCES", "EXPOSES"];
+
+... (gap) ...
+
+174	            BuildRelationshipIndex(documentIds, related));
+175	    }
+176	
+177	    private static IReadOnlyDictionary<string, IReadOnlySet<string>> BuildRelationshipIndex(
+178	        IReadOnlySet<string> documentIds,
+179	        IReadOnlySet<DocumentPair> relationships)
+180	    {
+181	        Dictionary<string, HashSet<string>> index = documentIds.ToDictionary(
+182	            documentId => documentId,
+183	            _ => new HashSet<string>(StringComparer.Ordinal),
+184	            StringComparer.Ordinal);
+185	        foreach (DocumentPair relationship in relationships)
+186	        {
+187	            index[relationship.Left].Add(relationship.Right);
+188	            index[relationship.Right].Add(relationship.Left);
+189	        }
+190	
+191	        return new ReadOnlyDictionary<string, IReadOnlySet<string>>(
+192	            index.ToDictionary(
+193	                pair => pair.Key,
+194	                pair => (IReadOnlySet<string>)new ReadOnlySet<string>(pair.Value),
+195	                StringComparer.Ordinal));
+196	    }
+197	
+198	    private static IReadOnlySet<DocumentPair> BuildDocumentRelationships(
+199	        IReadOnlySet<string> documentIds,
+```
+
+**Not shown above — explore these names for their source**
+
+- src/KyberWeave.Application/Arbiter/Facts/TriggerFactBuilder.cs: Build:100, Build:150, TriggerFactBuilder:23, LabelFor:45, ParentTechnology:278, RejectedFlag:291, +4 more
+- src/KyberWeave.Application/Docs/Analysis/Embeddings/EmbeddingCandidateBuilder.cs: Build:11, EmbeddingCandidateBuilder:9, Create:146, SeedPairs:113, AllPairs:102, Cosine:122, +4 more
+- src/KyberWeave.Application/Squad/Presets/SquadModelDiff.cs: Compute:58, SquadModelDiff:8, Compute:19, KyberWeave.Core.Squad.Model:3
+- src/KyberWeave.Domain/Docs/Analysis/Candidates/CandidateModels.cs: ClaimCandidateSourceResult:29, CandidateScore:16, ClaimPairCandidate:19, CandidateSourceKind:8
+- ... and 64 more files
+
+---
+> **Verbatim source for 2 files is included above — treat it as already Read.** Trimmed for size: `DocumentIndex.Explore.cs`, `DocGraphProjectionBuilder.cs`; gap markers and file headers name what was elided (e.g. `DocGraphProjectionBuilder.Build`). For those, or anything under "Not shown above", make ANOTHER codegraph_explore with those exact names instead of reading the files — it returns their source with line numbers.

@@ -16,6 +16,9 @@ public sealed class McpCodeLookupToolNameTests
     [InlineData("docs_find_code_symbol")]
     [InlineData("docs_list_callers_of_code_symbol")]
     [InlineData("docs_read_code_symbol")]
+    [InlineData("docs_show_impact_of_changing_code_symbol")]
+    [InlineData("docs_trace_call_path_between_code_symbols")]
+    [InlineData("docs_find_writes_to_code_member")]
     public void TheCodeLookupToolIsRegisteredUnderItsName(string toolName)
     {
         MethodInfo? method = typeof(DocsTools)

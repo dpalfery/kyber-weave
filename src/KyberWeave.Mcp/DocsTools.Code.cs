@@ -5,9 +5,10 @@ using ModelContextProtocol.Server;
 namespace KyberWeave.Mcp;
 
 /// <summary>
-/// The three narrow code-location tools over the CodeGraph command line: find a symbol, list its
-/// callers, and read its source. Each answers in a few hundred to a few thousand characters, so it
-/// replaces a whole-explore call or a run of text searches rather than adding to them.
+/// The narrow code tools over the CodeGraph command line: find a symbol, list its callers, read its
+/// source, show what a change breaks, trace a call path, and find where a member is written. Each
+/// answers in a few hundred to a few thousand characters, so it replaces a whole-explore call or a
+/// run of text searches rather than adding to them.
 /// </summary>
 public sealed partial class DocsTools
 {
@@ -73,5 +74,60 @@ public sealed partial class DocsTools
         if (await RedirectAsync(projectPath, tools => tools.ReadCodeSymbolAsync(symbol, file, charBudget, cancellationToken: cancellationToken), cancellationToken).ConfigureAwait(false) is { } redirected)
             return redirected;
         return await CodeLookup.ReadSymbolAsync(symbol, file, charBudget, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>What a change to a symbol breaks: its dependents, the tests among them, and the documents that cite it.</summary>
+    [McpServerTool(Name = "docs_show_impact_of_changing_code_symbol", ReadOnly = true, OpenWorld = false)]
+    [Description("""
+        What breaks if I change this symbol? Dependents, the tests that cover it, and the documents
+        that cite it, in one short answer. Use before changing a method, type or endpoint.
+        """)]
+    public async Task<string> ShowImpactOfChangingCodeSymbolAsync(
+        [Description("The symbol about to change, e.g. 'ComputeTopicConfidence'.")] string symbol,
+        [Description("Narrows the definition to one file path or suffix when the name is ambiguous. Omit to use every definition.")] string? file = null,
+        [Description("How many caller hops to follow (1-3). Defaults to 2.")] int depth = 2,
+        [Description("Maximum response characters including the provenance line (1000-20000). Defaults to 4000.")] int charBudget = CodeLookupService.DefaultCharBudget,
+        [Description("Absolute path of your worktree; omit for the server's checkout.")] string? projectPath = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (await RedirectAsync(projectPath, tools => tools.ShowImpactOfChangingCodeSymbolAsync(symbol, file, depth, charBudget, cancellationToken: cancellationToken), cancellationToken).ConfigureAwait(false) is { } redirected)
+            return redirected;
+        return await CodeLookup.ImpactAsync(symbol, file, depth, charBudget, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>The call path among two to four named symbols, with no source.</summary>
+    [McpServerTool(Name = "docs_trace_call_path_between_code_symbols", ReadOnly = true, OpenWorld = false)]
+    [Description("""
+        How does A reach B? The call path among 2-4 named symbols with file:line for each step, no
+        source. Use instead of codegraph_explore when you need the flow, not the code.
+        """)]
+    public async Task<string> TraceCallPathBetweenCodeSymbolsAsync(
+        [Description("The 2-4 symbol names to connect, e.g. ['Explore', 'BuildFirstAnswer'].")] string[] symbols,
+        [Description("Maximum response characters including the provenance line (1000-20000). Defaults to 4000.")] int charBudget = CodeLookupService.DefaultCharBudget,
+        [Description("Absolute path of your worktree; omit for the server's checkout.")] string? projectPath = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (await RedirectAsync(projectPath, tools => tools.TraceCallPathBetweenCodeSymbolsAsync(symbols, charBudget, cancellationToken: cancellationToken), cancellationToken).ConfigureAwait(false) is { } redirected)
+            return redirected;
+        return await CodeLookup.TraceCallPathAsync(symbols, charBudget, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Where a field or property is assigned, derived by text because the index has no write record.</summary>
+    [McpServerTool(Name = "docs_find_writes_to_code_member", ReadOnly = true, OpenWorld = false)]
+    [Description("""
+        Where is this field or property assigned? One line per write with file:line. Use instead of a
+        text search for 'where is X set'. This is a text match, not an index: a same-named member of
+        another type can appear, so pass type to narrow it.
+        """)]
+    public async Task<string> FindWritesToCodeMemberAsync(
+        [Description("The field or property name to look for, e.g. 'NetworkTimeout'.")] string member,
+        [Description("Narrows the definitions to members whose qualified name contains this type. Omit when the name is unique.")] string? type = null,
+        [Description("Maximum response characters including the provenance line (1000-20000). Defaults to 4000.")] int charBudget = CodeLookupService.DefaultCharBudget,
+        [Description("Absolute path of your worktree; omit for the server's checkout.")] string? projectPath = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (await RedirectAsync(projectPath, tools => tools.FindWritesToCodeMemberAsync(member, type, charBudget, cancellationToken: cancellationToken), cancellationToken).ConfigureAwait(false) is { } redirected)
+            return redirected;
+        return await CodeLookup.WritesAsync(member, type, charBudget, cancellationToken).ConfigureAwait(false);
     }
 }

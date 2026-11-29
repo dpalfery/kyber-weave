@@ -1,0 +1,148 @@
+{
+  "symbol": "ComputeTopicConfidence",
+  "depth": 2,
+  "targets": [
+    {
+      "name": "ComputeTopicConfidence",
+      "kind": "method",
+      "filePath": "src/KyberWeave.Application/Docs/Search/DocumentIndex.Explore.cs",
+      "startLine": 957,
+      "id": "method:5d82958ee2610ad50d59c287d0fd8703",
+      "qualifiedName": "KyberWeave.Core.Docs.Search::DocumentIndex::ComputeTopicConfidence",
+      "language": "csharp"
+    }
+  ],
+  "ambiguous": false,
+  "aggregation": "definition",
+  "filteredOut": false,
+  "definitions": [
+    {
+      "definition": {
+        "name": "ComputeTopicConfidence",
+        "kind": "method",
+        "filePath": "src/KyberWeave.Application/Docs/Search/DocumentIndex.Explore.cs",
+        "startLine": 957,
+        "id": "method:5d82958ee2610ad50d59c287d0fd8703",
+        "qualifiedName": "KyberWeave.Core.Docs.Search::DocumentIndex::ComputeTopicConfidence",
+        "language": "csharp"
+      },
+      "roots": [
+        "method:5d82958ee2610ad50d59c287d0fd8703"
+      ],
+      "nodeCount": 4,
+      "edgeCount": 4,
+      "affected": [
+        {
+          "id": "method:5d82958ee2610ad50d59c287d0fd8703",
+          "name": "ComputeTopicConfidence",
+          "kind": "method",
+          "filePath": "src/KyberWeave.Application/Docs/Search/DocumentIndex.Explore.cs",
+          "startLine": 957
+        },
+        {
+          "id": "method:0ce4ad60daf7420c053f46d9c882bb08",
+          "name": "BuildFirstAnswer",
+          "kind": "method",
+          "filePath": "src/KyberWeave.Application/Docs/Search/DocumentIndex.Explore.cs",
+          "startLine": 79
+        },
+        {
+          "id": "method:0971552b553ac8a9abafc457621d50f5",
+          "name": "Explore",
+          "kind": "method",
+          "filePath": "src/KyberWeave.Application/Docs/Search/DocumentIndex.Explore.cs",
+          "startLine": 35
+        },
+        {
+          "id": "method:717f20c47149150d98840f57f1e8b11c",
+          "name": "ContinueFromCursor",
+          "kind": "method",
+          "filePath": "src/KyberWeave.Application/Docs/Search/DocumentIndex.Explore.cs",
+          "startLine": 253
+        }
+      ],
+      "edges": [
+        {
+          "source": "method:0ce4ad60daf7420c053f46d9c882bb08",
+          "target": "method:5d82958ee2610ad50d59c287d0fd8703",
+          "kind": "calls",
+          "metadata": {
+            "confidence": 0.9,
+            "resolvedBy": "exact-match",
+            "refName": "ComputeTopicConfidence"
+          },
+          "line": 82,
+          "column": 28,
+          "provenance": null
+        },
+        {
+          "source": "method:0971552b553ac8a9abafc457621d50f5",
+          "target": "method:0ce4ad60daf7420c053f46d9c882bb08",
+          "kind": "calls",
+          "metadata": {
+            "confidence": 0.9,
+            "resolvedBy": "exact-match",
+            "refName": "BuildFirstAnswer"
+          },
+          "line": 71,
+          "column": 15,
+          "provenance": null
+        },
+        {
+          "source": "method:717f20c47149150d98840f57f1e8b11c",
+          "target": "method:5d82958ee2610ad50d59c287d0fd8703",
+          "kind": "calls",
+          "metadata": {
+            "confidence": 0.9,
+            "resolvedBy": "exact-match",
+            "refName": "ComputeTopicConfidence"
+          },
+          "line": 277,
+          "column": 28,
+          "provenance": null
+        },
+        {
+          "source": "method:0971552b553ac8a9abafc457621d50f5",
+          "target": "method:717f20c47149150d98840f57f1e8b11c",
+          "kind": "calls",
+          "metadata": {
+            "confidence": 0.9,
+            "resolvedBy": "exact-match",
+            "refName": "ContinueFromCursor"
+          },
+          "line": 68,
+          "column": 19,
+          "provenance": null
+        }
+      ]
+    }
+  ],
+  "nodeCount": 4,
+  "edgeCount": 4,
+  "affected": [
+    {
+      "name": "ComputeTopicConfidence",
+      "kind": "method",
+      "filePath": "src/KyberWeave.Application/Docs/Search/DocumentIndex.Explore.cs",
+      "startLine": 957
+    },
+    {
+      "name": "BuildFirstAnswer",
+      "kind": "method",
+      "filePath": "src/KyberWeave.Application/Docs/Search/DocumentIndex.Explore.cs",
+      "startLine": 79
+    },
+    {
+      "name": "Explore",
+      "kind": "method",
+      "filePath": "src/KyberWeave.Application/Docs/Search/DocumentIndex.Explore.cs",
+      "startLine": 35
+    },
+    {
+      "name": "ContinueFromCursor",
+      "kind": "method",
+      "filePath": "src/KyberWeave.Application/Docs/Search/DocumentIndex.Explore.cs",
+      "startLine": 253
+    }
+  ]
+}
