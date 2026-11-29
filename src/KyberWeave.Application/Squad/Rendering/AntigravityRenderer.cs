@@ -35,9 +35,9 @@ namespace KyberWeave.Core.Squad.Rendering;
 ///         via redirection; this residual reachability is recorded as a <c>capability-not-isolable</c>
 ///         degradation via <see cref="CapabilityDegradations.BuildCapabilityNotIsolable" />. Non-empty
 ///         <c>delegates-to</c> rosters produce <c>invoke_subagent</c> + <c>enable_subagent_tools: true</c>,
-///         plus <c>manage_subagents</c> for orchestrator/conductor; the unenforceable roster is
-///         recorded as <c>permission-not-expressible</c>. Declared skills carry no frontmatter capability
-///         keys, only identity and license.
+///         plus <c>manage_subagents</c> for a primary agent whose roster is non-empty; the
+///         unenforceable roster is recorded as <c>permission-not-expressible</c>. Declared skills carry no
+///         frontmatter capability keys, only identity and license.
 ///     </para>
 ///     <para>
 ///         <b>Arbiter block (Req 6.3, 8.1, 8.2, 22.2).</b> When the render request carries an
@@ -512,11 +512,13 @@ public sealed class AntigravityRenderer : SquadHarnessRenderer
 
         // network.read: D12 withholds search_web and read_url_content pending live verification
 
-        // Delegation: D12 - emit invoke_subagent + manage_subagents for orchestrator
+        // Delegation: D12 - any agent with a non-empty delegates-to roster gets invoke_subagent.
+        // manage_subagents manages that roster, which only a primary agent a human starts does, so
+        // the gate is the same delegates-to roster every other renderer uses, plus invocation.
         if (agent.DelegatesTo.Count > 0)
         {
             tools.Add("invoke_subagent");
-            if (agent.Name == "orchestrator" || agent.Name == "conductor") tools.Add("manage_subagents");
+            if (agent.Invocation == SquadInvocation.Primary) tools.Add("manage_subagents");
         }
 
         return tools.OrderBy(t => t, StringComparer.Ordinal).ToArray();

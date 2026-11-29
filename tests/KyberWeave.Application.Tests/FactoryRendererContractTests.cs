@@ -1128,15 +1128,20 @@ public sealed class FactoryRendererContractTests : IDisposable
             foreach (SquadDeploymentFile omitFile in omitResult.Files)
                 Assert.Contains(skillResult.Files, sf => sf.RelativePath == omitFile.RelativePath);
 
-            // Skill-mode paths minus omit-mode paths are exactly the skill and its resources.
+            // Skill-mode paths minus omit-mode paths are exactly each lowered primary's skill and
+            // resources. Both unpinned-entry primaries lower, so both contribute.
             HashSet<string> skillPaths = new(skillResult.Files.Select(f => f.RelativePath));
             HashSet<string> omitPaths = new(omitResult.Files.Select(f => f.RelativePath));
             skillPaths.ExceptWith(omitPaths);
-            string[] expectedSkillPaths = new string[1 + primaryAgent.Resources.Count];
-            expectedSkillPaths[0] = $".factory/skills/{primaryAgent.Name}/SKILL.md";
-            for (int i = 0; i < primaryAgent.Resources.Count; i++)
-                expectedSkillPaths[i + 1] =
-                    $".factory/skills/{primaryAgent.Name}/{primaryAgent.Resources[i].RelativePath}";
+            string[] expectedSkillPaths =
+            [
+                .. CanonicalSquadTree.UnpinnedAgentNames.SelectMany(name =>
+                {
+                    SquadAgent agent = source.Agents.Single(a => a.Name == name);
+                    return new[] { $".factory/skills/{name}/SKILL.md" }.Concat(
+                        agent.Resources.Select(resource => $".factory/skills/{name}/{resource.RelativePath}"));
+                })
+            ];
             Assert.Equal(
                 expectedSkillPaths.OrderBy(p => p, StringComparer.Ordinal),
                 skillPaths.OrderBy(p => p, StringComparer.Ordinal));

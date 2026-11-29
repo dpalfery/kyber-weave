@@ -6,7 +6,7 @@ namespace KyberWeave.Tests;
 
 /// <summary>
 ///     Pins the shipped roster's primary agents: the receipt assertions elsewhere select one primary by
-///     name, which only says that primary exists, so this class says the whole primary set is the three
+///     name, which only says that primary exists, so this class says the whole primary set is the four
 ///     declared agents and that exactly one of them is not a shared identity.
 /// </summary>
 public sealed class SquadPrimaryAgentSetTests
@@ -14,7 +14,7 @@ public sealed class SquadPrimaryAgentSetTests
     private static SquadSource Source => CanonicalSquadTree.SharedSource;
 
     [Fact]
-    public void ThePrimarySetIsExactlyTheThreeDeclaredPrimaryAgents()
+    public void ThePrimarySetIsExactlyTheFourDeclaredPrimaryAgents()
     {
         SquadSource source = Source;
 
@@ -26,12 +26,12 @@ public sealed class SquadPrimaryAgentSetTests
                 .Order(StringComparer.Ordinal)
         ];
 
-        Assert.Equal(["bug-crusher", "conductor", "product-owner"], primaries);
+        Assert.Equal(["bug-crusher", "conductor", "kw-conductor", "product-owner"], primaries);
 
         // The two root wrappers are declared shared identities, so they reuse their canonical
-        // skill and emit no agent principal of their own; the conductor is the only primary that
-        // is not. The receipt assertions select on the conductor's name, so this is what keeps
-        // that selection meaning "the only non-shared primary".
+        // skill and emit no agent principal of their own; the conductor and kw-conductor are the
+        // primaries that are not. The receipt assertions select on the conductor's name, so this
+        // is what keeps that selection meaning "the only non-shared primary".
         HashSet<string> sharedIdentities = source.FallbackProfiles.Profiles.Values
             .SelectMany(profile => profile.SharedIdentities)
             .ToHashSet(StringComparer.Ordinal);
@@ -44,6 +44,6 @@ public sealed class SquadPrimaryAgentSetTests
                 .Order(StringComparer.Ordinal)
         ];
 
-        Assert.Equal(["conductor"], nonSharedPrimaries);
+        Assert.Equal(["conductor", "kw-conductor"], nonSharedPrimaries);
     }
 }
