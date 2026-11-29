@@ -85,7 +85,9 @@ cd "$WORKDIR" || exit 1
 # Written by python so a quote or backslash in a path or branch name cannot break the JSON.
 python3 -c 'import json, sys; k = ["mode", "started", "workdir", "base", "baseCommit", "model", "timeoutMin", "kyberWeaveVersion"]; d = dict(zip(k, sys.argv[1:])); d["timeoutMin"] = int(d["timeoutMin"]); print(json.dumps(d))' \
   "$MODE" "$(date -u +%FT%TZ)" "$WORKDIR" "$BASE" "$(git rev-parse --short HEAD)" "$MODEL" "$TIMEOUT_MIN" \
-  "$(kyber-weave --version | awk '{print $2}')" >"$RUN/meta.json"
+  "$(kyber-weave --version | awk '{print $2}')" >"$RUN/meta.json.tmp" \
+  && mv "$RUN/meta.json.tmp" "$RUN/meta.json" \
+  || { rm -f "$RUN/meta.json.tmp"; hc_die "could not write $RUN/meta.json"; }
 
 # caffeinate keeps a macOS machine awake; elsewhere the run goes ahead without it.
 KEEP_AWAKE=(); command -v caffeinate >/dev/null && KEEP_AWAKE=(caffeinate -ims)
