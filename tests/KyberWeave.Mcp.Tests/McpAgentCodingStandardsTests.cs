@@ -183,11 +183,11 @@ public sealed class McpAgentCodingStandardsTests : IDisposable
         string response = await Ask(tools, "csharp", charBudget: 1000);
 
         Assert.Contains("rule ids: KW-DOC-SPEC-007", response, StringComparison.Ordinal);
-        Assert.Contains(
-            "[omitted for space, ask again with a larger charBudget:",
-            response,
-            StringComparison.Ordinal);
-        Assert.Contains("Third", response, StringComparison.Ordinal);
+        Assert.True(
+            response.Contains(
+                "[omitted for space, ask again with a larger charBudget: Second · Third]",
+                StringComparison.Ordinal),
+            $"The omission marker must name Second and Third contiguously; response was: {response}");
 
         int indexLine = response.IndexOf("rule ids:", StringComparison.Ordinal);
         int firstSection = response.IndexOf("\n## ", StringComparison.Ordinal);
@@ -580,11 +580,11 @@ public sealed class McpAgentCodingStandardsTests : IDisposable
 
         string response = await Ask(tools, "csharp", charBudget: 1000);
 
-        Assert.Contains(
-            "[omitted for space, ask again with a larger charBudget:",
-            response,
-            StringComparison.Ordinal);
-        Assert.Contains("Third", response, StringComparison.Ordinal);
+        Assert.True(
+            response.Contains(
+                "[omitted for space, ask again with a larger charBudget: Second · Third]",
+                StringComparison.Ordinal),
+            $"The omission marker must name Second and Third contiguously; response was: {response}");
         Assert.DoesNotContain("not matching this topic", response, StringComparison.Ordinal);
     }
 
