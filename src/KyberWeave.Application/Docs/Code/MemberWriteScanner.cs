@@ -245,7 +245,10 @@ public static class MemberWriteScanner
 
     private static HashSet<string> DeclaredClassNames(string text)
     {
-        Regex declarations = new(@"\bclass\s+(?<name>[A-Za-z_]\w*)", RegexOptions.CultureInvariant, MatchTimeout);
+        Regex declarations = new(
+            @"\b(?:class|struct|interface|record(?:\s+(?:class|struct))?)\s+(?<name>[A-Za-z_]\w*)",
+            RegexOptions.CultureInvariant,
+            MatchTimeout);
         HashSet<string> names = new(StringComparer.OrdinalIgnoreCase);
         foreach (Match match in declarations.Matches(text))
             _ = names.Add(match.Groups["name"].Value);

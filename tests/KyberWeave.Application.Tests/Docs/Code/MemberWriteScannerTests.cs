@@ -137,6 +137,18 @@ public sealed class MemberWriteScannerTests
         Assert.Single(MemberWriteScanner.Scan("Status", text, "Job"));
     }
 
+    [Theory]
+    [InlineData("public record Job")]
+    [InlineData("public record struct Job")]
+    [InlineData("public struct Job")]
+    [InlineData("public interface Job")]
+    public void ThisIsKeptInsideAFileThatDeclaresTheTypeInAnyDeclarationForm(string declaration)
+    {
+        string text = declaration + "\n{\n    void Set()\n    {\n        this.Status = status;\n    }\n}\n";
+
+        Assert.Single(MemberWriteScanner.Scan("Status", text, "Job"));
+    }
+
     [Fact]
     public void AnotherTypesThisIsDroppedWhenNarrowing()
     {
