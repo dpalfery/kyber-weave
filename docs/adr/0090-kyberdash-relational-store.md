@@ -17,7 +17,8 @@ code-refs:
   - IOperationalStore
   - HarnessSourceRegistry
   - SqliteRelationalStore
-  - ExecuteSqliteCore
+  - ExecuteStatements
+  - QueryRows
   - LegacyTableReplacementMap
 ---
 
@@ -185,8 +186,10 @@ re-ingested from harness files. The owner's store held 17 harness ids
 11. **Tests are unit tests over in-memory fakes plus a fake-process SQLite seam — the recorded ADR 0089 exception (OD-9, RQ-1, RQ-8, RQ-11, RQ-12, DD-11).**
     No test opens a SQLite file. Store-interface suites run against
     `InMemoryRelationalStore`; adapter SQL is verified by overriding
-    `ExecuteSqliteCore` in a test subclass that records statements and
-    returns canned output, with DDL checked as text; real-file behaviour is
+    the repository's SQL seam in a test subclass that records statements and
+    returns canned output, with DDL checked as text (the seam was
+    `ExecuteSqliteCore`; since #743 it is `ExecuteStatements`,
+    `ExecuteStatementsWithoutTransaction` and `QueryRows`); real-file behaviour is
     confirmed by the owner through re-ingest and the Copilot detail page
     (OD-8). This conflicts with [ADR 0089](0089-every-behaviour-is-testable-through-a-seam.md)
     decision 4 (one contract suite run against the fake and the real adapter
