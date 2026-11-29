@@ -6,6 +6,7 @@ using KyberWeave.Core.Arbiter;
 using KyberWeave.Contracts.Services;
 using KyberWeave.Core.Configuration;
 using KyberWeave.Core.Diagnostics;
+using KyberWeave.Core.Docs.Code;
 using KyberWeave.Core.Docs.Search;
 using ModelContextProtocol.Server;
 
@@ -37,6 +38,7 @@ public sealed partial class DocsTools
     /// <param name="toolingCheck">The tooling check service for that root.</param>
     /// <param name="prompts">Builds one task's prompt, so the conductor learns which agent to dispatch.</param>
     /// <param name="hostConfiguration">Loads that root's configuration, which holds the prompt budget.</param>
+    /// <param name="codeLookup">The narrow code-location queries over this root's CodeGraph index.</param>
     /// <param name="hostRoot">The root these tools answer for, as a full path. A service type, because the SDK constructs the tools from
     /// the container and cannot resolve a bare string.</param>
     /// <param name="roots">Resolves a per-call <c>projectPath</c>, or null when this host serves one root only.</param>
@@ -47,6 +49,7 @@ public sealed partial class DocsTools
         IToolingCheckService toolingCheck,
         ITaskPromptService prompts,
         IDocsHostConfiguration hostConfiguration,
+        CodeLookupService codeLookup,
         DocsHostRoot hostRoot,
         DocsRootRegistry? roots = null)
     {
@@ -56,8 +59,10 @@ public sealed partial class DocsTools
         ArgumentNullException.ThrowIfNull(toolingCheck);
         ArgumentNullException.ThrowIfNull(prompts);
         ArgumentNullException.ThrowIfNull(hostConfiguration);
+        ArgumentNullException.ThrowIfNull(codeLookup);
         ArgumentNullException.ThrowIfNull(hostRoot);
         ArgumentException.ThrowIfNullOrWhiteSpace(hostRoot.Path);
+        _codeLookup = codeLookup;
         _bound = new BoundRoot(query, planLifecycle, delivery, toolingCheck, prompts, hostConfiguration, hostRoot.Path);
         _roots = roots;
     }

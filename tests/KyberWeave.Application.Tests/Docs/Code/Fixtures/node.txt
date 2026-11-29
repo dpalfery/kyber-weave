@@ -1,0 +1,18 @@
+**ComputeTopicConfidence** (method)
+
+**Location:** src/KyberWeave.Application/Docs/Search/DocumentIndex.Explore.cs:957
+
+```csharp
+957	    private static double ComputeTopicConfidence(double winningTopic, double runnerTopic, bool incomplete)
+958	    {
+959	        double value = Math.Tanh((winningTopic - runnerTopic) / 2.0);
+960	        if (incomplete)
+961	        {
+962	            value *= 0.5;
+963	        }
+964	
+965	        return Math.Round(value, 2, MidpointRounding.AwayFromZero);
+966	    }
+```
+**Trail — codegraph_node any of these to follow it (no Read needed)**
+**Called by ←** BuildFirstAnswer (src/KyberWeave.Application/Docs/Search/DocumentIndex.Explore.cs:79), ContinueFromCursor (src/KyberWeave.Application/Docs/Search/DocumentIndex.Explore.cs:253)

@@ -1,0 +1,109 @@
+{
+  "symbol": "ComputeTopicConfidence",
+  "targets": [
+    {
+      "name": "ComputeTopicConfidence",
+      "kind": "method",
+      "filePath": "src/KyberWeave.Application/Docs/Search/DocumentIndex.Explore.cs",
+      "startLine": 957,
+      "id": "method:5d82958ee2610ad50d59c287d0fd8703",
+      "qualifiedName": "KyberWeave.Core.Docs.Search::DocumentIndex::ComputeTopicConfidence",
+      "language": "csharp"
+    }
+  ],
+  "ambiguous": false,
+  "aggregation": "definition",
+  "filteredOut": false,
+  "definitions": [
+    {
+      "definition": {
+        "name": "ComputeTopicConfidence",
+        "kind": "method",
+        "filePath": "src/KyberWeave.Application/Docs/Search/DocumentIndex.Explore.cs",
+        "startLine": 957,
+        "id": "method:5d82958ee2610ad50d59c287d0fd8703",
+        "qualifiedName": "KyberWeave.Core.Docs.Search::DocumentIndex::ComputeTopicConfidence",
+        "language": "csharp"
+      },
+      "roots": [
+        "method:5d82958ee2610ad50d59c287d0fd8703"
+      ],
+      "callers": [
+        {
+          "id": "method:0ce4ad60daf7420c053f46d9c882bb08",
+          "name": "BuildFirstAnswer",
+          "kind": "method",
+          "filePath": "src/KyberWeave.Application/Docs/Search/DocumentIndex.Explore.cs",
+          "startLine": 79,
+          "relationships": [
+            "calls"
+          ]
+        },
+        {
+          "id": "method:717f20c47149150d98840f57f1e8b11c",
+          "name": "ContinueFromCursor",
+          "kind": "method",
+          "filePath": "src/KyberWeave.Application/Docs/Search/DocumentIndex.Explore.cs",
+          "startLine": 253,
+          "relationships": [
+            "calls"
+          ]
+        }
+      ],
+      "edges": [
+        {
+          "source": "method:0ce4ad60daf7420c053f46d9c882bb08",
+          "target": "method:5d82958ee2610ad50d59c287d0fd8703",
+          "kind": "calls",
+          "metadata": {
+            "confidence": 0.9,
+            "resolvedBy": "exact-match",
+            "refName": "ComputeTopicConfidence"
+          },
+          "line": 82,
+          "column": 28,
+          "provenance": null
+        },
+        {
+          "source": "method:717f20c47149150d98840f57f1e8b11c",
+          "target": "method:5d82958ee2610ad50d59c287d0fd8703",
+          "kind": "calls",
+          "metadata": {
+            "confidence": 0.9,
+            "resolvedBy": "exact-match",
+            "refName": "ComputeTopicConfidence"
+          },
+          "line": 277,
+          "column": 28,
+          "provenance": null
+        }
+      ],
+      "total": 2,
+      "limit": 20,
+      "truncated": false
+    }
+  ],
+  "callers": [
+    {
+      "name": "BuildFirstAnswer",
+      "kind": "method",
+      "filePath": "src/KyberWeave.Application/Docs/Search/DocumentIndex.Explore.cs",
+      "startLine": 79,
+      "relationships": [
+        "calls"
+      ]
+    },
+    {
+      "name": "ContinueFromCursor",
+      "kind": "method",
+      "filePath": "src/KyberWeave.Application/Docs/Search/DocumentIndex.Explore.cs",
+      "startLine": 253,
+      "relationships": [
+        "calls"
+      ]
+    }
+  ],
+  "total": 2,
+  "limit": 20,
+  "truncated": false
+}

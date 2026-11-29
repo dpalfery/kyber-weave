@@ -1,0 +1,109 @@
+[
+  {
+    "node": {
+      "id": "method:37e208427a0b7d543457aeddb729dac3",
+      "kind": "method",
+      "name": "DocumentIndexHost",
+      "qualifiedName": "KyberWeave.Core.Docs.Search::DocumentIndexHost::DocumentIndexHost",
+      "filePath": "src/KyberWeave.Application/Docs/Search/DocumentIndexHost.cs",
+      "language": "csharp",
+      "startLine": 50,
+      "endLine": 60,
+      "startColumn": 4,
+      "endColumn": 5,
+      "visibility": "public",
+      "isExported": false,
+      "isAsync": false,
+      "isStatic": false,
+      "isAbstract": false,
+      "updatedAt": 1795882244651
+    },
+    "score": 117.92091497970486
+  },
+  {
+    "node": {
+      "id": "method:891a837f7b0b77065612313337381141",
+      "kind": "method",
+      "name": "DocumentIndexHost",
+      "qualifiedName": "KyberWeave.Core.Docs.Search::DocumentIndexHost::DocumentIndexHost",
+      "filePath": "src/KyberWeave.Application/Docs/Search/DocumentIndexHost.cs",
+      "language": "csharp",
+      "startLine": 67,
+      "endLine": 90,
+      "startColumn": 4,
+      "endColumn": 5,
+      "docstring": "<summary>\nWatches every documentation root, plus the catalog — which is tracked in its own\nright so that one living outside all of the roots still invalidates the corpus when\nedited.\n</summary>",
+      "visibility": "public",
+      "isExported": false,
+      "isAsync": false,
+      "isStatic": false,
+      "isAbstract": false,
+      "updatedAt": 1795882244651
+    },
+    "score": 117.31162849924942
+  },
+  {
+    "node": {
+      "id": "class:a3e8e7a128f38f0f11ce77571cf79c7f",
+      "kind": "class",
+      "name": "DocumentIndexHost",
+      "qualifiedName": "KyberWeave.Core.Docs.Search::DocumentIndexHost",
+      "filePath": "src/KyberWeave.Application/Docs/Search/DocumentIndexHost.cs",
+      "language": "csharp",
+      "startLine": 35,
+      "endLine": 241,
+      "startColumn": 0,
+      "endColumn": 1,
+      "docstring": "<summary>\nHolds the current <c>DocumentIndex</c> for a long-lived process and rebuilds it\nwhen the corpus or the code graph changes underneath it.\n</summary>\n<remarks>\n<para>\nReloading is required rather than optional: the CodeGraph daemon rewrites\n<c>.codegraph/codegraph.db</c> continuously, so an index built once at startup would\nstart answering with stale joins within minutes of a rename.\n</para>\n<para>\nThe two inputs are tracked separately, because they change at wildly different rates.\nThe database is rewritten constantly while a session is active; the documentation is\nedited by hand. Folding both into one fingerprint meant a background daemon write\nforced a full re-read and re-vectorisation of every document — the expensive half —\nto refresh joins that are the cheap half. Documentation changes rebuild the corpus;\ncode-graph changes rebuild only the joins.\n</para>\n<para>\nComposition roots supply the loader and resolver factories. This type never constructs\n<see cref=\"DocumentLoader\"/> or <see cref=\"ICodeGraphResolver\"/> implementations itself.\nIt fingerprints the tree through the repository file store, so a symbolic link is never\nfollowed and the walk stays inside the configured roots.\n</para>\n</remarks>",
+      "visibility": "public",
+      "isExported": false,
+      "isAsync": false,
+      "isStatic": false,
+      "isAbstract": false,
+      "updatedAt": 1795882244651
+    },
+    "score": 112.39606556617663
+  },
+  {
+    "node": {
+      "id": "file:src/KyberWeave.Application/Docs/Search/DocumentIndexHost.cs",
+      "kind": "file",
+      "name": "DocumentIndexHost.cs",
+      "qualifiedName": "src/KyberWeave.Application/Docs/Search/DocumentIndexHost.cs",
+      "filePath": "src/KyberWeave.Application/Docs/Search/DocumentIndexHost.cs",
+      "language": "csharp",
+      "startLine": 1,
+      "endLine": 242,
+      "startColumn": 0,
+      "endColumn": 0,
+      "visibility": null,
+      "isExported": false,
+      "isAsync": false,
+      "isStatic": false,
+      "isAbstract": false,
+      "updatedAt": 1795882244651
+    },
+    "score": 63.662682605879226
+  },
+  {
+    "node": {
+      "id": "method:080601b306ad7ecbf226d455a54f4a08",
+      "kind": "method",
+      "name": "DocumentIndexHostTests",
+      "qualifiedName": "KyberWeave.Application.Tests.Docs.Search::DocumentIndexHostTests::DocumentIndexHostTests",
+      "filePath": "tests/KyberWeave.Application.Tests/Docs/Search/DocumentIndexHostTests.cs",
+      "language": "csharp",
+      "startLine": 20,
+      "endLine": 20,
+      "startColumn": 4,
+      "endColumn": 84,
+      "visibility": "public",
+      "isExported": false,
+      "isAsync": false,
+      "isStatic": false,
+      "isAbstract": false,
+      "updatedAt": 1795064210077
+    },
+    "score": 55.900451935878955
+  }
+]

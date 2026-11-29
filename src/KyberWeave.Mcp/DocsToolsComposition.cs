@@ -4,6 +4,7 @@ using KyberWeave.Contracts.Paths;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.CodeGraph;
 using KyberWeave.Core.Configuration;
+using KyberWeave.Core.Docs.Code;
 using KyberWeave.Core.Docs.Delivery;
 using KyberWeave.Contracts.Services;
 using KyberWeave.Core.Docs.Search;
@@ -70,6 +71,10 @@ internal static class DocsToolsComposition
         services.AddSingleton<IDocsGateRunner, DocsGateRunner>();
         services.AddSingleton<IKwSkillCatalog>(provider => Skills(provider, repositoryRoot));
         services.AddSingleton<IDocsQueryService, DocsQueryService>();
+        services.AddSingleton(provider => new CodeLookupService(
+            repositoryRoot,
+            provider.GetRequiredService<IDocsQueryService>(),
+            provider.GetRequiredService<ICodeGraphCli>()));
         AddHostBoundServices(services, repositoryRoot);
 
         // The dispatch tool asks for this one directly, and the SDK constructs the tool from the container on each
@@ -210,6 +215,7 @@ internal static class DocsToolsComposition
     /// <param name="deliveryHome">The home directory holding the run records, or null for the user profile.</param>
     /// <param name="toolingExecutor">Runs git and CodeGraph for the tooling-check tool, or null for the bounded default.</param>
     /// <param name="toolingMcpExecutable">The docs server executable the tooling check proves, or null for the one on <c>PATH</c>.</param>
+    /// <param name="codeGraphCli">Runs the narrow code-location queries, or null for the container's adapter.</param>
     public static DocsTools Create(
         DocumentIndexHost host,
         IDocsAnalysisReader? analysisReader = null,
@@ -219,7 +225,8 @@ internal static class DocsToolsComposition
         IProcessRunner? deliveryExecutor = null,
         string? deliveryHome = null,
         IProcessRunner? toolingExecutor = null,
-        string? toolingMcpExecutable = null)
+        string? toolingMcpExecutable = null,
+        ICodeGraphCli? codeGraphCli = null)
     {
         ArgumentNullException.ThrowIfNull(host);
         IServiceProvider provider = ServicesOrDefault(services);
@@ -263,6 +270,10 @@ internal static class DocsToolsComposition
             },
             Prompts(provider, host),
             hostConfiguration,
+            new CodeLookupService(
+                host.RepositoryRoot,
+                query,
+                codeGraphCli ?? provider.GetRequiredService<ICodeGraphCli>()),
             HostRoot(provider, host.RepositoryRoot),
             roots);
     }

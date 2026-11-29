@@ -69,9 +69,12 @@ public sealed class McpToolNameContractTests
         (DocsServer, "docs_run_tooling_check_and_repair_code_index"),
         (DocsServer, "docs_build_task_prompt_for_agent_dispatch"),
         (DocsServer, "load_skill"),
+        (DocsServer, "docs_find_code_symbol"),
+        (DocsServer, "docs_list_callers_of_code_symbol"),
+        (DocsServer, "docs_read_code_symbol"),
     ];
 
-    /// <summary>The docs server exposes exactly its eight renamed and six added tools, and the arbiter server its three renamed and two added.</summary>
+    /// <summary>The docs server exposes exactly its eight renamed and nine added tools, and the arbiter server its three renamed and two added.</summary>
     [Fact]
     public void TheDocsAndArbiterToolsDeclareExactlyTheRenamedNames()
     {

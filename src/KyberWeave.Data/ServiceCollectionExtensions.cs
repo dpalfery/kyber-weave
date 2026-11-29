@@ -1,4 +1,5 @@
 using KyberWeave.Contracts.Host;
+using KyberWeave.Contracts.Docs;
 using KyberWeave.Contracts.Paths;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Contracts.Services;
@@ -70,6 +71,7 @@ public static class ServiceCollectionExtensions
             sp.GetRequiredService<IFileSystem>(),
             sp.GetRequiredService<IProcessRunner>()));
         services.TryAddSingleton<ICodeGraphPortsFactory, CodeGraphPortsFactory>();
+        services.TryAddSingleton<ICodeGraphCli, CodeGraphCliAdapter>();
         services.TryAddSingleton<ICodeGraphIndexWorkspace, FileCodeGraphIndexWorkspace>();
         services.TryAddSingleton(sp => new AnalysisCacheSafety(
             sp.GetRequiredService<IFileSystem>(),

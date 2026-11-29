@@ -1,0 +1,429 @@
+{
+  "symbol": "ExploreAnswer",
+  "targets": [
+    {
+      "name": "ExploreAnswer",
+      "kind": "class",
+      "filePath": "src/KyberWeave.Domain/Docs/Search/ExploreAnswer.cs",
+      "startLine": 6,
+      "id": "class:76a1048c1df5c7c41f776b12ec1ae65d",
+      "qualifiedName": "KyberWeave.Core.Docs.Search::ExploreAnswer",
+      "language": "csharp"
+    }
+  ],
+  "ambiguous": false,
+  "aggregation": "definition",
+  "filteredOut": false,
+  "definitions": [
+    {
+      "definition": {
+        "name": "ExploreAnswer",
+        "kind": "class",
+        "filePath": "src/KyberWeave.Domain/Docs/Search/ExploreAnswer.cs",
+        "startLine": 6,
+        "id": "class:76a1048c1df5c7c41f776b12ec1ae65d",
+        "qualifiedName": "KyberWeave.Core.Docs.Search::ExploreAnswer",
+        "language": "csharp"
+      },
+      "roots": [
+        "class:76a1048c1df5c7c41f776b12ec1ae65d"
+      ],
+      "callers": [
+        {
+          "id": "method:0ce4ad60daf7420c053f46d9c882bb08",
+          "name": "BuildFirstAnswer",
+          "kind": "method",
+          "filePath": "src/KyberWeave.Application/Docs/Search/DocumentIndex.Explore.cs",
+          "startLine": 79,
+          "relationships": [
+            "instantiates"
+          ]
+        },
+        {
+          "id": "method:717f20c47149150d98840f57f1e8b11c",
+          "name": "ContinueFromCursor",
+          "kind": "method",
+          "filePath": "src/KyberWeave.Application/Docs/Search/DocumentIndex.Explore.cs",
+          "startLine": 253,
+          "relationships": [
+            "instantiates"
+          ]
+        },
+        {
+          "id": "method:d0356855180ff47b5076ffc645714c86",
+          "name": "Miss",
+          "kind": "method",
+          "filePath": "src/KyberWeave.Domain/Docs/Search/ExploreAnswer.cs",
+          "startLine": 28,
+          "relationships": [
+            "instantiates"
+          ]
+        },
+        {
+          "id": "method:de455f2f7bb9f73dd5d6aeb6b25a3a50",
+          "name": "InvalidCursor",
+          "kind": "method",
+          "filePath": "src/KyberWeave.Domain/Docs/Search/ExploreAnswer.cs",
+          "startLine": 43,
+          "relationships": [
+            "instantiates"
+          ]
+        },
+        {
+          "id": "method:0971552b553ac8a9abafc457621d50f5",
+          "name": "Explore",
+          "kind": "method",
+          "filePath": "src/KyberWeave.Application/Docs/Search/DocumentIndex.Explore.cs",
+          "startLine": 35,
+          "relationships": [
+            "references"
+          ]
+        },
+        {
+          "id": "method:0aa9610a95a77998677ad8c3ed8e177d",
+          "name": "FormatExploreAnswer",
+          "kind": "method",
+          "filePath": "src/KyberWeave.Application/Docs/Mcp/DocsQueryService.cs",
+          "startLine": 159,
+          "relationships": [
+            "references"
+          ]
+        },
+        {
+          "id": "method:326dfa43e6f64cd123c20eba09ff80fc",
+          "name": "ValidateSectionFrontmatter",
+          "kind": "method",
+          "filePath": "src/KyberWeave.Application/Docs/Validation/DocSpecValidator.cs",
+          "startLine": 996,
+          "relationships": [
+            "references"
+          ]
+        },
+        {
+          "id": "method:7e7c15b767e34ed718247378a7e9c5dc",
+          "name": "SelectWindow",
+          "kind": "method",
+          "filePath": "src/KyberWeave.Application/Docs/Search/DocumentIndex.Explore.cs",
+          "startLine": 101,
+          "relationships": [
+            "references"
+          ]
+        },
+        {
+          "id": "method:aa2188516118af16e838949bb019128e",
+          "name": "ALongSectionReturnsItsBestWindowAsACompleteAnswerWithACursorForTheRest",
+          "kind": "method",
+          "filePath": "tests/KyberWeave.Mcp.Tests/ExploreAnswerTests.cs",
+          "startLine": 70,
+          "relationships": [
+            "references"
+          ]
+        },
+        {
+          "id": "method:d3c98d18a5c9bd9e1fa6e9e445522ab7",
+          "name": "ContinuationCursorsCoverEveryCharacterWhenParagraphBreakFallsInSlack",
+          "kind": "method",
+          "filePath": "tests/KyberWeave.Mcp.Tests/ExploreAnswerTests.cs",
+          "startLine": 376,
+          "relationships": [
+            "references"
+          ]
+        },
+        {
+          "id": "method:d84bab1d23ea3a56d9bb5aff656cfe65",
+          "name": "SliceFirstSpan",
+          "kind": "method",
+          "filePath": "src/KyberWeave.Application/Docs/Search/DocumentIndex.Explore.cs",
+          "startLine": 160,
+          "relationships": [
+            "references"
+          ]
+        },
+        {
+          "id": "method:ec9516c00c59b779bba819bcb0168f28",
+          "name": "LeadLeafLongerThan24000CharactersIsSPEC009",
+          "kind": "method",
+          "filePath": "tests/KyberWeave.Application.Tests/Docs/Validation/SectionFrontmatterValidationTests.cs",
+          "startLine": 136,
+          "relationships": [
+            "references"
+          ]
+        }
+      ],
+      "edges": [
+        {
+          "source": "method:0ce4ad60daf7420c053f46d9c882bb08",
+          "target": "class:76a1048c1df5c7c41f776b12ec1ae65d",
+          "kind": "instantiates",
+          "metadata": {
+            "confidence": 0.9,
+            "resolvedBy": "exact-match",
+            "refName": "ExploreAnswer"
+          },
+          "line": 84,
+          "column": 15,
+          "provenance": null
+        },
+        {
+          "source": "method:717f20c47149150d98840f57f1e8b11c",
+          "target": "class:76a1048c1df5c7c41f776b12ec1ae65d",
+          "kind": "instantiates",
+          "metadata": {
+            "confidence": 0.9,
+            "resolvedBy": "exact-match",
+            "refName": "ExploreAnswer"
+          },
+          "line": 279,
+          "column": 15,
+          "provenance": null
+        },
+        {
+          "source": "method:d0356855180ff47b5076ffc645714c86",
+          "target": "class:76a1048c1df5c7c41f776b12ec1ae65d",
+          "kind": "instantiates",
+          "metadata": {
+            "confidence": 0.9,
+            "resolvedBy": "exact-match",
+            "refName": "ExploreAnswer"
+          },
+          "line": 30,
+          "column": 15,
+          "provenance": null
+        },
+        {
+          "source": "method:de455f2f7bb9f73dd5d6aeb6b25a3a50",
+          "target": "class:76a1048c1df5c7c41f776b12ec1ae65d",
+          "kind": "instantiates",
+          "metadata": {
+            "confidence": 0.9,
+            "resolvedBy": "exact-match",
+            "refName": "ExploreAnswer"
+          },
+          "line": 45,
+          "column": 15,
+          "provenance": null
+        },
+        {
+          "source": "method:0971552b553ac8a9abafc457621d50f5",
+          "target": "class:76a1048c1df5c7c41f776b12ec1ae65d",
+          "kind": "references",
+          "metadata": {
+            "confidence": 0.9,
+            "resolvedBy": "exact-match",
+            "refName": "ExploreAnswer"
+          },
+          "line": 35,
+          "column": 11,
+          "provenance": null
+        },
+        {
+          "source": "method:0aa9610a95a77998677ad8c3ed8e177d",
+          "target": "class:76a1048c1df5c7c41f776b12ec1ae65d",
+          "kind": "references",
+          "metadata": {
+            "confidence": 0.9,
+            "resolvedBy": "exact-match",
+            "refName": "ExploreAnswer"
+          },
+          "line": 159,
+          "column": 46,
+          "provenance": null
+        },
+        {
+          "source": "method:326dfa43e6f64cd123c20eba09ff80fc",
+          "target": "class:76a1048c1df5c7c41f776b12ec1ae65d",
+          "kind": "references",
+          "metadata": {
+            "confidence": 0.9,
+            "resolvedBy": "exact-match",
+            "refName": "ExploreAnswer"
+          },
+          "line": 1017,
+          "column": 29,
+          "provenance": null
+        },
+        {
+          "source": "method:7e7c15b767e34ed718247378a7e9c5dc",
+          "target": "class:76a1048c1df5c7c41f776b12ec1ae65d",
+          "kind": "references",
+          "metadata": {
+            "confidence": 0.9,
+            "resolvedBy": "exact-match",
+            "refName": "ExploreAnswer"
+          },
+          "line": 104,
+          "column": 27,
+          "provenance": null
+        },
+        {
+          "source": "method:aa2188516118af16e838949bb019128e",
+          "target": "class:76a1048c1df5c7c41f776b12ec1ae65d",
+          "kind": "references",
+          "metadata": {
+            "confidence": 0.9,
+            "resolvedBy": "exact-match",
+            "refName": "ExploreAnswer"
+          },
+          "line": 89,
+          "column": 36,
+          "provenance": null
+        },
+        {
+          "source": "method:d3c98d18a5c9bd9e1fa6e9e445522ab7",
+          "target": "class:76a1048c1df5c7c41f776b12ec1ae65d",
+          "kind": "references",
+          "metadata": {
+            "confidence": 0.9,
+            "resolvedBy": "exact-match",
+            "refName": "ExploreAnswer"
+          },
+          "line": 380,
+          "column": 18,
+          "provenance": null
+        },
+        {
+          "source": "method:d84bab1d23ea3a56d9bb5aff656cfe65",
+          "target": "class:76a1048c1df5c7c41f776b12ec1ae65d",
+          "kind": "references",
+          "metadata": {
+            "confidence": 0.9,
+            "resolvedBy": "exact-match",
+            "refName": "ExploreAnswer"
+          },
+          "line": 162,
+          "column": 70,
+          "provenance": null
+        },
+        {
+          "source": "method:ec9516c00c59b779bba819bcb0168f28",
+          "target": "class:76a1048c1df5c7c41f776b12ec1ae65d",
+          "kind": "references",
+          "metadata": {
+            "confidence": 0.9,
+            "resolvedBy": "exact-match",
+            "refName": "ExploreAnswer"
+          },
+          "line": 139,
+          "column": 34,
+          "provenance": null
+        }
+      ],
+      "total": 12,
+      "limit": 20,
+      "truncated": false
+    }
+  ],
+  "callers": [
+    {
+      "name": "BuildFirstAnswer",
+      "kind": "method",
+      "filePath": "src/KyberWeave.Application/Docs/Search/DocumentIndex.Explore.cs",
+      "startLine": 79,
+      "relationships": [
+        "instantiates"
+      ]
+    },
+    {
+      "name": "ContinueFromCursor",
+      "kind": "method",
+      "filePath": "src/KyberWeave.Application/Docs/Search/DocumentIndex.Explore.cs",
+      "startLine": 253,
+      "relationships": [
+        "instantiates"
+      ]
+    },
+    {
+      "name": "Miss",
+      "kind": "method",
+      "filePath": "src/KyberWeave.Domain/Docs/Search/ExploreAnswer.cs",
+      "startLine": 28,
+      "relationships": [
+        "instantiates"
+      ]
+    },
+    {
+      "name": "InvalidCursor",
+      "kind": "method",
+      "filePath": "src/KyberWeave.Domain/Docs/Search/ExploreAnswer.cs",
+      "startLine": 43,
+      "relationships": [
+        "instantiates"
+      ]
+    },
+    {
+      "name": "Explore",
+      "kind": "method",
+      "filePath": "src/KyberWeave.Application/Docs/Search/DocumentIndex.Explore.cs",
+      "startLine": 35,
+      "relationships": [
+        "references"
+      ]
+    },
+    {
+      "name": "FormatExploreAnswer",
+      "kind": "method",
+      "filePath": "src/KyberWeave.Application/Docs/Mcp/DocsQueryService.cs",
+      "startLine": 159,
+      "relationships": [
+        "references"
+      ]
+    },
+    {
+      "name": "ValidateSectionFrontmatter",
+      "kind": "method",
+      "filePath": "src/KyberWeave.Application/Docs/Validation/DocSpecValidator.cs",
+      "startLine": 996,
+      "relationships": [
+        "references"
+      ]
+    },
+    {
+      "name": "SelectWindow",
+      "kind": "method",
+      "filePath": "src/KyberWeave.Application/Docs/Search/DocumentIndex.Explore.cs",
+      "startLine": 101,
+      "relationships": [
+        "references"
+      ]
+    },
+    {
+      "name": "ALongSectionReturnsItsBestWindowAsACompleteAnswerWithACursorForTheRest",
+      "kind": "method",
+      "filePath": "tests/KyberWeave.Mcp.Tests/ExploreAnswerTests.cs",
+      "startLine": 70,
+      "relationships": [
+        "references"
+      ]
+    },
+    {
+      "name": "ContinuationCursorsCoverEveryCharacterWhenParagraphBreakFallsInSlack",
+      "kind": "method",
+      "filePath": "tests/KyberWeave.Mcp.Tests/ExploreAnswerTests.cs",
+      "startLine": 376,
+      "relationships": [
+        "references"
+      ]
+    },
+    {
+      "name": "SliceFirstSpan",
+      "kind": "method",
+      "filePath": "src/KyberWeave.Application/Docs/Search/DocumentIndex.Explore.cs",
+      "startLine": 160,
+      "relationships": [
+        "references"
+      ]
+    },
+    {
+      "name": "LeadLeafLongerThan24000CharactersIsSPEC009",
+      "kind": "method",
+      "filePath": "tests/KyberWeave.Application.Tests/Docs/Validation/SectionFrontmatterValidationTests.cs",
+      "startLine": 136,
+      "relationships": [
+        "references"
+      ]
+    }
+  ],
+  "total": 12,
+  "limit": 20,
+  "truncated": false
+}
