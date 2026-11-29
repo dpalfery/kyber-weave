@@ -40,7 +40,7 @@ prefix ranks the documents a question touches; it never introduces one.
 
 | Contribution | Weight | Fires when |
 |---|---|---|
-| Exact `id` or path match | 6.0 | the query names the document outright |
+| Exact `id` or path match | 6.0 | the query names the document outright, or contains its repo-relative path, its path under the docs root, or a multi-segment or hyphenated id as a whole token |
 | Exact `code-refs` match | 5.0 | the query is a symbol the document claims |
 | Exact `api-endpoints` match | 5.0 | the query is a route the document claims |
 | Exact `keywords` match | 4.0 | the query equals a declared keyword or alias |
@@ -200,8 +200,9 @@ After documents clear the relevance floor,
 [`docs_answer_question_from_repo_documentation`](mcp-runbook.md) scores **leaves** inside them and
 returns one answer blob. A leaf is the preamble, the prose before a `##`
 section's first `###`, or a `###` subsection. Deeper headings stay inside their parent
-`###`. Sibling leaves under one `##` compete for that topic's score; confidence compares
-topics, not every leaf.
+`###`. Sibling leaves under one `##` compete for that topic's score. Confidence compares
+**documents**, not the answer's siblings: the answer document is measured by its best topic,
+so a section beside the answer can neither raise nor lower its confidence.
 
 The qualification rule above applies at **document** level only. Inside a document that has
 already cleared the floor, leaf selection adds partial document identity unguarded, which is
@@ -223,9 +224,19 @@ past it is marked incomplete. The same question without a cursor starts again at
 The tool accepts **`query`** and an optional **`cursor`** only. `maxDocs` and `charBudget`
 are not parameters on it.
 
-**Confidence** is `tanh((winning topic score − best other topic score) / 2)`, formatted
-`0.00`–`1.00`, and halved only when a continuation runs past the ceiling. The raw relevance score is not
-returned. A caller should stop at **0.60 or higher** when the answer is not incomplete.
+**Confidence** compares the answer document, D, with every other document. Its own score is the
+higher of the winning leaf's topic score and D's best topic score; its rival is the best topic
+score among documents other than D, or zero when D is the only candidate. A query that names D —
+by its repo-relative path, its path under the docs root, or a multi-segment or hyphenated
+frontmatter id, as a whole token — adds the 6.0 identity weight to D's own score. Confidence is
+`tanh(max(0, own − other) / 2)`, clamped to `0.00`–`1.00` so it is never negative, and halved
+only when a continuation runs past the ceiling. The raw relevance score is not returned. A
+caller should stop at **0.60 or higher** when the answer is not incomplete.
+
+Comparing documents rather than topic keys is what keeps an answer from cancelling itself out:
+every leaf carries its document's identity score, so a sibling section scored almost exactly like
+the answer and, treated as the runner-up, drove the margin to zero. A winner leaf that trailed
+that sibling could drive it below zero.
 
 The source line is `source: {path} — {## heading} › {### heading}`, or the path alone for
 the preamble.

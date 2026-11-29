@@ -533,8 +533,10 @@ public sealed partial class DocumentIndex
     {
         double score = 0;
 
-        if (string.Equals(doc.Frontmatter.Id, query, StringComparison.OrdinalIgnoreCase) ||
-            string.Equals(doc.RelativePath, query, StringComparison.OrdinalIgnoreCase))
+        bool wholeQueryIdentity =
+            string.Equals(doc.Frontmatter.Id, query, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(doc.RelativePath, query, StringComparison.OrdinalIgnoreCase);
+        if (wholeQueryIdentity || NamesDocument(doc, query))
         {
             score += IdWeight;
         }
@@ -573,6 +575,81 @@ public sealed partial class DocumentIndex
 
         return score;
     }
+
+    /// <summary>
+    /// True when the query names <paramref name="doc"/>: its repo-relative path, that path
+    /// under the docs root, or its multi-segment or hyphenated frontmatter id, each as a
+    /// whole token inside the query.
+    /// </summary>
+    /// <remarks>
+    /// A caller writes "6-Docs/plans/README.md plan index frontmatter", not a bare path.
+    /// Matching only a whole-query equality ignored the name, so an unrelated document that
+    /// matched the remaining words answered instead. An id with no <c>/</c> or <c>-</c> is a
+    /// single ordinary word — "security" is prose, not a name — so it never anchors.
+    /// </remarks>
+    internal static bool NamesDocument(DocumentModel doc, string query)
+    {
+        if (string.IsNullOrEmpty(query))
+        {
+            return false;
+        }
+
+        string path = doc.RelativePath.Replace('\\', '/');
+        if (ContainsWholeToken(query, path))
+        {
+            return true;
+        }
+
+        int firstSlash = path.IndexOf('/', StringComparison.Ordinal);
+        if (firstSlash >= 0 && firstSlash < path.Length - 1)
+        {
+            string underDocsRoot = path[(firstSlash + 1)..];
+            if (underDocsRoot.Contains('/', StringComparison.Ordinal)
+                && ContainsWholeToken(query, underDocsRoot))
+            {
+                return true;
+            }
+        }
+
+        string? id = doc.Frontmatter.Id;
+        return !string.IsNullOrWhiteSpace(id)
+               && (id.Contains('/', StringComparison.Ordinal) || id.Contains('-', StringComparison.Ordinal))
+               && ContainsWholeToken(query, id);
+    }
+
+    private static bool ContainsWholeToken(string query, string token)
+    {
+        int index = query.IndexOf(token, StringComparison.OrdinalIgnoreCase);
+        while (index >= 0)
+        {
+            int before = index - 1;
+            int after = index + token.Length;
+            bool startsAtToken = before < 0 || !IsBeforeMatchCharacter(query[before]);
+            bool endsAtToken = after >= query.Length || !IsAfterMatchCharacter(query[after]);
+            if (startsAtToken && endsAtToken)
+            {
+                return true;
+            }
+
+            index = query.IndexOf(token, index + 1, StringComparison.OrdinalIgnoreCase);
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// A character that would make the match part of a longer word before it. A leading
+    /// <c>.</c> counts: <c>README.md</c> inside <c>xREADME.md</c> is not named.
+    /// </summary>
+    private static bool IsBeforeMatchCharacter(char ch) =>
+        char.IsLetterOrDigit(ch) || ch is '/' or '.' or '-' or '_';
+
+    /// <summary>
+    /// A character that would make the match part of a longer word after it. A trailing
+    /// <c>.</c> is punctuation, so a path that ends a sentence still counts.
+    /// </summary>
+    private static bool IsAfterMatchCharacter(char ch) =>
+        char.IsLetterOrDigit(ch) || ch is '/' or '-' or '_';
 
     /// <summary>
     /// The query terms a title may be matched on: what was asked about, with the phrasing

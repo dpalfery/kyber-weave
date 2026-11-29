@@ -16,7 +16,8 @@ namespace KyberWeave.Core.Docs.Search;
 /// <remarks>
 /// Documents clear a relevance floor; leaves inside them score with claim, BM25 body, and
 /// optional lead bonus. Topics are <c>##</c> sections (or the preamble); confidence compares
-/// the winning topic to the best other topic via <c>tanh</c> of their score difference.
+/// the answer document's best topic to the best topic of another document via <c>tanh</c>
+/// of their score difference, with a document the query names anchored on its identity.
 /// </remarks>
 public sealed partial class DocumentIndex
 {
@@ -65,10 +66,10 @@ public sealed partial class DocumentIndex
                     "The cursor does not continue this question. Ask again without a cursor.");
             }
 
-            return ContinueFromCursor(trimmed, rank.RunnerTopicScore, winner, parsed);
+            return ContinueFromCursor(trimmed, rank.TopicScores, winner, parsed);
         }
 
-        return BuildFirstAnswer(rank.RunnerTopicScore, winner, coverageTerms);
+        return BuildFirstAnswer(trimmed, rank.TopicScores, winner, coverageTerms);
     }
 
     /// <summary>
@@ -76,10 +77,14 @@ public sealed partial class DocumentIndex
     /// complete: the rest of the section is offered through the cursor and costs no confidence, so a
     /// caller pages only when the window did not answer.
     /// </summary>
-    private ExploreAnswer BuildFirstAnswer(double runnerTopicScore, ScoredLeaf winner, IReadOnlyList<string> coverageTerms)
+    private ExploreAnswer BuildFirstAnswer(
+        string trimmed,
+        IReadOnlyList<TopicScore> topicScores,
+        ScoredLeaf winner,
+        IReadOnlyList<string> coverageTerms)
     {
         (string prose, string? cursorToken) = SelectWindow(winner, coverageTerms);
-        double confidence = ComputeTopicConfidence(winner.TopicScore, runnerTopicScore, false);
+        double confidence = ComputeTopicConfidence(trimmed, topicScores, winner, false);
 
         return new ExploreAnswer(
             false,
@@ -252,7 +257,7 @@ public sealed partial class DocumentIndex
 
     private ExploreAnswer ContinueFromCursor(
         string trimmed,
-        double runnerTopicScore,
+        IReadOnlyList<TopicScore> topicScores,
         ScoredLeaf winner,
         ExploreCursor parsed)
     {
@@ -274,7 +279,7 @@ public sealed partial class DocumentIndex
                 "The cursor does not continue this question. Ask again without a cursor.");
         }
 
-        double confidence = ComputeTopicConfidence(winner.TopicScore, runnerTopicScore, incomplete);
+        double confidence = ComputeTopicConfidence(trimmed, topicScores, winner, incomplete);
 
         return new ExploreAnswer(
             false,
@@ -365,11 +370,11 @@ public sealed partial class DocumentIndex
 
         if (qualifying.Count == 0)
         {
-            return new RankExploreResult(null, 0);
+            return new RankExploreResult(null, []);
         }
 
         double corpusAverageLength = CorpusAverageBodyLength();
-        Dictionary<string, double> topicScores = new(StringComparer.Ordinal);
+        Dictionary<string, TopicScore> topicScores = new(StringComparer.Ordinal);
 
         foreach ((DocumentModel doc, double identity, double _) in qualifying)
         {
@@ -390,9 +395,10 @@ public sealed partial class DocumentIndex
                 double leafScore = authority * (documentIdentity + claim + body + lead);
 
                 string topicKey = assignment.TopicKey;
-                if (!topicScores.TryGetValue(topicKey, out double existingTopic) || topicLeafScore > existingTopic)
+                if (!topicScores.TryGetValue(topicKey, out TopicScore? existingTopic)
+                    || topicLeafScore > existingTopic.Score)
                 {
-                    topicScores[topicKey] = topicLeafScore;
+                    topicScores[topicKey] = new TopicScore(topicKey, doc.RelativePath, topicLeafScore);
                 }
             }
         }
@@ -434,7 +440,7 @@ public sealed partial class DocumentIndex
                         leaf,
                         leafScore,
                         claim + body + lead,
-                        topicScores[topicKey],
+                        topicScores[topicKey].Score,
                         assignment.IsPreamble,
                         assignment.TopicHeading,
                         assignment.SubHeading,
@@ -446,23 +452,12 @@ public sealed partial class DocumentIndex
 
         if (globalWinner is null || !CarriesOwnSignal(globalWinner))
         {
-            return new RankExploreResult(null, 0);
+            return new RankExploreResult(null, []);
         }
 
-        globalWinner = globalWinner with { TopicScore = topicScores[globalWinner.TopicKey] };
+        globalWinner = globalWinner with { TopicScore = topicScores[globalWinner.TopicKey].Score };
 
-        double runnerTopic = 0;
-        foreach ((string key, double score) in topicScores)
-        {
-            if (string.Equals(key, globalWinner.TopicKey, StringComparison.Ordinal))
-            {
-                continue;
-            }
-
-            runnerTopic = Math.Max(runnerTopic, score);
-        }
-
-        return new RankExploreResult(globalWinner, runnerTopic);
+        return new RankExploreResult(globalWinner, [.. topicScores.Values]);
     }
 
     /// <summary>
@@ -954,18 +949,56 @@ public sealed partial class DocumentIndex
         return answered / askedFor * score / (score + SectionSaturation);
     }
 
-    private static double ComputeTopicConfidence(double winningTopic, double runnerTopic, bool incomplete)
+    /// <summary>
+    /// How far the answer document outranks the best other document, as a confidence.
+    /// </summary>
+    /// <remarks>
+    /// The comparison is between documents, never between a document and its own sibling
+    /// sections. Every leaf carries its document's identity score, so taking the best topic
+    /// of any other key made a sibling section the rival and collapsed the margin to zero —
+    /// or, when the winning leaf trailed that sibling, below zero. A document therefore
+    /// answers with its own best topic, and a query that names the document's path or id is
+    /// anchored to it.
+    /// </remarks>
+    private static double ComputeTopicConfidence(
+        string query,
+        IReadOnlyList<TopicScore> topicScores,
+        ScoredLeaf winner,
+        bool incomplete)
     {
-        double value = Math.Tanh((winningTopic - runnerTopic) / 2.0);
+        string answerPath = winner.Document.RelativePath;
+        double own = winner.TopicScore;
+        double other = 0;
+        foreach (TopicScore topic in topicScores)
+        {
+            if (string.Equals(topic.RelativePath, answerPath, StringComparison.Ordinal))
+            {
+                own = Math.Max(own, topic.Score);
+            }
+            else
+            {
+                other = Math.Max(other, topic.Score);
+            }
+        }
+
+        if (NamesDocument(winner.Document, query))
+        {
+            own += IdWeight;
+        }
+
+        double value = Math.Tanh(Math.Max(0, own - other) / 2.0);
         if (incomplete)
         {
             value *= 0.5;
         }
 
-        return Math.Round(value, 2, MidpointRounding.AwayFromZero);
+        return Math.Round(Math.Clamp(value, 0, 1), 2, MidpointRounding.AwayFromZero);
     }
 
-    private sealed record RankExploreResult(ScoredLeaf? Winner, double RunnerTopicScore);
+    /// <summary>A topic key's best leaf score and the document that owns the topic.</summary>
+    private sealed record TopicScore(string TopicKey, string RelativePath, double Score);
+
+    private sealed record RankExploreResult(ScoredLeaf? Winner, IReadOnlyList<TopicScore> TopicScores);
 
     private sealed record LeafTopicAssignment(
         string TopicKey,

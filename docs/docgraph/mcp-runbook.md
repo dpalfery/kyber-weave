@@ -1333,8 +1333,10 @@ never cut inside, so one larger than the window comes back whole.
 The response reads, in order:
 
 1. the provenance line (always whole)
-2. `confidence: 0.00`–`1.00` — `tanh((winning topic − best other topic) / 2)`, halved when
-   incomplete; stop at **0.60 or higher** when the answer is not incomplete
+2. `confidence: 0.00`–`1.00` — the answer document's best topic against the best topic of
+   any other document, `tanh(max(0, own − other) / 2)` and clamped; a query that names the
+   document's path or multi-segment id adds its identity weight to `own`; halved when
+   incomplete. Stop at **0.60 or higher** when the answer is not incomplete
 3. a short reading rule: use an answer at 0.60 or higher; below that, read the passage and use it when it answers, continue with `cursor` when it stops mid-section, and ask one narrower question only when it does not answer
 4. when the window is not the whole leaf, one line naming the cursor token to pass on the next
    call if the window did not answer (or, past the ceiling, the incomplete notice)
