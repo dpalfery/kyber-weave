@@ -233,11 +233,11 @@ public sealed class CodeLookupService
         {
             // CodeGraph omits the body of a symbol whose file changed after indexing. One sync picks the change up.
             CliRun retry = await RunAsync(arguments, cancellationToken).ConfigureAwait(false);
-            if (retry.Result is { } retried && Failure(retried) is null)
-            {
-                result = retried;
-                answer = ParseNode(result.StandardOutput);
-            }
+            if (retry.Result is null) return StartFailureResponse(provenance, retry.StartFailure);
+            if (Failure(retry.Result) is { } retryFailure) return provenance + "\n" + retryFailure;
+
+            result = retry.Result;
+            answer = ParseNode(result.StandardOutput);
         }
 
         if (answer is null && StaleFile(result.StandardOutput) is { } stale)

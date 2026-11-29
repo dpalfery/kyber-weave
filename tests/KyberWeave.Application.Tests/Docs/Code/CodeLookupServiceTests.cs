@@ -873,6 +873,22 @@ public sealed class CodeLookupServiceTests
     }
 
     [Fact]
+    public async Task ReadReportsARetryThatFailsAfterTheSyncInsteadOfTheStaleMessage()
+    {
+        int nodeCalls = 0;
+        FakeCodeGraphCli cli = new(arguments => ++nodeCalls == 1
+            ? new CodeGraphCliResult(0, StaleNode, string.Empty, TimedOut: false)
+            : new CodeGraphCliResult(2, string.Empty, "database is locked", TimedOut: false));
+        FakeProcessRunner runner = new(new FakeClock());
+
+        string response = await Service(cli, runner: runner).ReadSymbolAsync("GetJobsAsync", null, 4_000);
+
+        AssertToolFailure(response);
+        Assert.Contains("database is locked", response, StringComparison.Ordinal);
+        Assert.DoesNotContain("changed after it was indexed", response, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task ReadSaysTheFileChangedSinceIndexingWhenASyncDoesNotHelp()
     {
         FakeCodeGraphCli cli = new(arguments => new CodeGraphCliResult(0, StaleNode, string.Empty, TimedOut: false));
