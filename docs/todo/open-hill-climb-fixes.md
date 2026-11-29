@@ -29,6 +29,22 @@ dpalfery/hotshot-logistics-demo#200.
 | D9 | speed | An escalation sat 6.5 minutes while a parallel task finished, because parallel task calls issued in one conductor turn all return before the conductor acts. | Check whether Copilot CLI can run sub-agents in the background; if so, dispatch parallel tasks that way. | None yet: needs the harness check. |
 | D11 | quality | A lens re-seated to verify its own earlier finding skipped on its applicability rule, so the earlier finding was never re-checked. | A re-check seat never skips: verifying its own prior finding is always applicable. | Approve (prompt edit). |
 
+## kw-docs code tools (owner approved 2026-11-28; conductor run after D16 and D19 land)
+
+CodeGraph's `codegraph_explore` answers came back at 46-62K characters, so agents fell back to text
+searches (33 in comparison run r8). Wrap the CodeGraph command line in kw-docs tools, each with a
+character budget:
+
+1. Find a symbol (`codegraph query`): name, kind, file and line, signature.
+2. Callers (`codegraph callers`): one line each, production before tests.
+3. Impact (`codegraph impact` plus `docs_find_documents_citing_code_symbol`): dependents, covering tests, citing docs.
+4. Read one symbol (`codegraph node`): its line-numbered source only.
+5. Flow between symbols (`codegraph explore --max-files 3`): the call path, bounded.
+6. Writes: where a field or property is assigned. CodeGraph has no such command; design how to derive it.
+
+Then run the kw-docs comparison twice, with the CodeGraph MCP server on and off. Remove it from
+Kyber's deploy only if the kw-docs tools match or beat it on calls and cost.
+
 ## Review cost (owner's next focus after D16)
 
 In the comparison run the review council used about 19M of the run's 31M tokens. The coordinating
