@@ -595,6 +595,9 @@ safely merges the ignore entry for new and existing hosts.
 
 ## Arbiter configuration
 
+> **Experimental.** The Arbiter is off by default and stays off until a repository or user turns it on
+> with `kyber-weave arbiter install`. Its rules and hooks may change between releases.
+
 The `arbiter:` section governs the [Kyber Arbiter](kyber-arbiter/architecture.md). With no
 section, the Arbiter is disabled, the provider is `none`, and all 33 shipped rules are
 enabled. Hooks render only when `enabled` is true.
@@ -748,6 +751,7 @@ concurrency cap (see `ReviewConfig`):
 
 | Key | Default | Effect |
 |---|---|---|
+| `council.enabled` | `false` | **Experimental.** Whether the end-of-run review council runs: `code-reviewer` and its lens seats, and the review loop after it. Off, the conductor and bug-crusher go from the documentation closeout straight to the archive and delivery, and the pull request says the council was off. Task gates (`task-gates`, `technology-gates`) run either way. `kyber-weave run start` prints `review-council: on` or `review-council: off` |
 | `max-concurrent-workers` | `4` | Maximum concurrent workers the ready-queue dispatcher may run. A positive integer; `0` or a negative value is a configuration error (`KW-CONFIG-001`) |
 | `council-deadline-seconds` | `600` | Wall-clock budget for a `review gates --deadline` run, which the council passes. Each gate runs for the shorter of its own `timeout-seconds` and the time left; every gate still running at the deadline (a `concurrent` gate declared earlier included), every gate not yet started, and a gate stopped by its own timeout are reported as not run (`KW-REVIEW-039`, a warning) and left out of the exit code. Without `--deadline` (CI, task gates, pre-push) no run deadline applies and a timed-out blocking gate fails the run as before. `--deadline` is refused with `--gate` and `--agent`. A positive integer; `0` or a negative value is a configuration error (`KW-CONFIG-001`) |
 | `parallelism` | `2` | The most gates a `review gates` run has running at one time, `concurrent` or not. Gates still start in declaration order and each waits for the one before it unless it is `concurrent`, so a host that declares none sees no change; the bound stops several gates marked `concurrent` from piling onto one machine's cores. It does not make gates overlap by itself: only gates the host marks `concurrent` do, and the runner cannot know whether two gates share build output. A positive integer; `0` or a negative value is a configuration error (`KW-CONFIG-001`) |
