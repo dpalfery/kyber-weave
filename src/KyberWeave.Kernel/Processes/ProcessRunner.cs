@@ -109,12 +109,22 @@ public static class ProcessRunner
 
         void Capture(Exception ex) => Interlocked.CompareExchange(ref ioFailure, ex, null);
 
+        void CaptureAndKill(Exception ex)
+        {
+            Interlocked.CompareExchange(ref ioFailure, ex, null);
+
+            // A reader that stops at the output cap leaves the child blocked writing the rest into a
+            // pipe nobody drains, so the other stream never reaches EOF and the wait runs to its
+            // timeout. Killing the tree here turns that into the real failure within milliseconds.
+            TryKillTree(process);
+        }
+
         Thread outputReader = new(() =>
-            ReadCaptured(process.StandardOutput, maxOutputBytes, text => standardOutput = text, Capture, Complete))
+            ReadCaptured(process.StandardOutput, maxOutputBytes, text => standardOutput = text, CaptureAndKill, Complete))
         { IsBackground = true };
 
         Thread errorReader = new(() =>
-            ReadCaptured(process.StandardError, maxOutputBytes, text => standardError = text, Capture, Complete))
+            ReadCaptured(process.StandardError, maxOutputBytes, text => standardError = text, CaptureAndKill, Complete))
         { IsBackground = true };
 
         Thread inputWriter = new(() =>
@@ -232,9 +242,13 @@ public static class ProcessRunner
         using Process process = StartRetryingTextFileBusy(CreateSafeStartInfo(startInfo));
 
         // Reads start before the write for the same reason as the synchronous twin: a child may
-        // produce more than one pipe buffer of output before it consumes any stdin.
-        Task<string> standardOutput = ReadBoundedAsync(process.StandardOutput, maxOutputBytes);
-        Task<string> standardError = ReadBoundedAsync(process.StandardError, maxOutputBytes);
+        // produce more than one pipe buffer of output before it consumes any stdin. Each read kills
+        // the tree when it faults, so one reader stopping at the output cap cannot leave the other
+        // blocked on a child that never exits.
+        Task<string> standardOutput = ReadBoundedKillingOnFaultAsync(
+            process.StandardOutput, maxOutputBytes, () => TryKillTree(process));
+        Task<string> standardError = ReadBoundedKillingOnFaultAsync(
+            process.StandardError, maxOutputBytes, () => TryKillTree(process));
         Task inputWrite = WriteAndCloseAsync(process.StandardInput, standardInput);
         Task io = Task.WhenAll(inputWrite, standardOutput, standardError);
 
@@ -639,6 +653,28 @@ public static class ProcessRunner
             // Close communicates EOF even for empty input. It also flushes any text still
             // buffered by StreamWriter, so failures during that final transfer propagate.
             writer.Close();
+        }
+    }
+
+    /// <summary>Reads one output stream, killing the process tree if the read faults.</summary>
+    /// <remarks>
+    ///     A reader that stops at the output cap leaves the child blocked writing the rest into a pipe
+    ///     nobody drains, so the other stream never reaches EOF and a bounded run reports a timeout
+    ///     instead of the real failure. Killing here surfaces the reader's own exception at once.
+    /// </remarks>
+    private static async Task<string> ReadBoundedKillingOnFaultAsync(
+        StreamReader reader,
+        long? maxBytes,
+        Action killTree)
+    {
+        try
+        {
+            return await ReadBoundedAsync(reader, maxBytes).ConfigureAwait(false);
+        }
+        catch
+        {
+            killTree();
+            throw;
         }
     }
 

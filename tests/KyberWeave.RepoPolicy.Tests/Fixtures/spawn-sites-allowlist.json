@@ -687,9 +687,9 @@
     },
     {
       "file": "src/KyberWeave.Data/CodeGraph/CodeGraphResolverAdapter.cs",
-      "text": "ProcessResult result = ProcessRunner.Run(startInfo, string.Empty, SqliteReadTimeout);",
+      "text": "result = ProcessRunner.Run(startInfo, string.Empty, SqliteReadTimeout, IndexDumpMaxOutputBytes);",
       "count": 1,
-      "bound": "ProcessRunner.Run with SqliteReadTimeout = 60 s kills the child tree on expiry; sqlite3 reads one batched index query."
+      "bound": "ProcessRunner.Run with SqliteReadTimeout = 60 s kills the child tree on expiry; sqlite3 reads one batched index query, and a read over IndexDumpMaxOutputBytes (512 MB) is killed and reported as an unavailable index."
     },
     {
       "file": "src/KyberWeave.Cli/Commands/Squad/Infrastructure/KyberDashCapturePluginStep.cs",
@@ -900,6 +900,18 @@
       "text": "ProcessRunner.RunAsync(startInfo, string.Empty, TimeSpan.FromSeconds(TimeoutSeconds), maxOutputBytes: 1000));",
       "count": 1,
       "bound": "ProcessRunner.RunAsync with the caller's timeout: the child's tree is killed on expiry, both pipes are drained before the wait, and the awaited call surfaces a start failure."
+    },
+    {
+      "file": "tests/KyberWeave.Integration.Tests/ProcessRunnerInputTests.cs",
+      "text": "ProcessRunner.RunAsync(startInfo, string.Empty, TimeSpan.FromSeconds(30), maxOutputBytes: 1024 * 1024));",
+      "count": 1,
+      "bound": "ProcessRunner.RunAsync with a 30 s timeout and a 1 MB cap; the reader that crosses the cap kills the child tree, so the call returns in milliseconds instead of waiting for the timeout."
+    },
+    {
+      "file": "tests/KyberWeave.Integration.Tests/ProcessRunnerInputTests.cs",
+      "text": "ProcessRunner.Run(startInfo, string.Empty, TimeSpan.FromSeconds(30), maxOutputBytes: 1024 * 1024));",
+      "count": 1,
+      "bound": "ProcessRunner.Run with a 30 s timeout and a 1 MB cap; the reader that crosses the cap kills the child tree, so the call returns in milliseconds instead of waiting for the timeout."
     },
     {
       "file": "tests/KyberWeave.Integration.Tests/ProcessRunnerInputTests.cs",

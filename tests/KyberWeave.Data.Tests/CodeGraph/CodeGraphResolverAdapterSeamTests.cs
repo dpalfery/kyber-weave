@@ -46,6 +46,35 @@ public sealed class CodeGraphResolverAdapterSeamTests
     }
 
     [Fact]
+    public async Task TheIndexIsReadWithACapSizedForAWholeIndexDump()
+    {
+        // The dump carries every node and every approved edge; it is tens of megabytes on a real
+        // repository, so the shared 4 MB default would reject it before the adapter saw a line.
+        Index();
+        ScriptedProcessRunner sqlite = new();
+        _ = sqlite.Script("sqlite3", OutputRun(
+            Line("node", "n1", "class", "Widget", "Shop.Widget", "src/Widget.cs", "csharp", "3", "9")));
+
+        _ = await OpenAsync(sqlite, Database);
+
+        ProcessRunRequest request = Assert.Single(sqlite.Calls);
+        Assert.Equal(512L * 1024 * 1024, request.MaxOutputBytes);
+    }
+
+    [Fact]
+    public async Task AnIndexDumpOverTheReadCapMakesTheIndexUnavailableAndNamesTheCap()
+    {
+        Index();
+        ScriptedProcessRunner sqlite = new();
+        _ = sqlite.Throws("sqlite3", new OutputLimitExceededException("The process output exceeded the limit."));
+
+        CodeGraphResolverAdapter graph = await OpenAsync(sqlite, Database);
+
+        Assert.False(graph.IsAvailable);
+        Assert.Contains("536870912", graph.UnavailableReason, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task AMissingIndexIsUnavailableAndSqliteIsNeverStarted()
     {
         ScriptedProcessExecutor sqlite = new(_ => Output());

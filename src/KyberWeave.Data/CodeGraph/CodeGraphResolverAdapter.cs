@@ -40,6 +40,14 @@ public sealed class CodeGraphResolverAdapter : ICodeGraphResolver, ICodeGraphNei
     /// </summary>
     private static readonly TimeSpan SqliteReadTimeout = TimeSpan.FromSeconds(60);
 
+    /// <summary>
+    ///     The bound for what the one batched read may return. The dump holds every node and every approved
+    ///     edge rather than the answer to one lookup — 37 MB on this repository — so the process seam's 4 MB
+    ///     default, sized for a command's chatter, would reject a healthy index. 512 MB leaves room for a
+    ///     much larger index while still refusing an unbounded read.
+    /// </summary>
+    private const long IndexDumpMaxOutputBytes = 512L * 1024 * 1024;
+
     private static readonly string[] SymbolKinds =
         ["class", "interface", "method", "function", "struct", "enum", "type_alias"];
 
@@ -395,21 +403,48 @@ public sealed class CodeGraphResolverAdapter : ICodeGraphResolver, ICodeGraphNei
 
         // The runner drains both pipes concurrently. This query returns the whole node table, so stdout is
         // large by design and stderr must not be left to fill behind it. A read that outlasts the bound is
-        // killed and throws TimeoutException, which the constructor reports as the index being unavailable.
-        ProcessResult result = ProcessRunner.Run(startInfo, string.Empty, SqliteReadTimeout);
+        // killed and throws TimeoutException, and a dump over the cap throws OutputLimitExceededException;
+        // the constructor reports either as the index being unavailable.
+        ProcessResult result;
+        try
+        {
+            result = ProcessRunner.Run(startInfo, string.Empty, SqliteReadTimeout, IndexDumpMaxOutputBytes);
+        }
+        catch (OutputLimitExceededException ex)
+        {
+            throw IndexDumpTooLarge(ex);
+        }
+
         return SqliteOutput(result);
     }
 
     private async Task<IEnumerable<string>> RunSqliteAsync(string sql, CancellationToken cancellationToken)
     {
         ProcessStartInfo startInfo = SqliteStartInfo(sql);
-        ProcessResult result = await _processes.RunAsync(
-            startInfo,
-            string.Empty,
-            SqliteReadTimeout,
-            cancellationToken).ConfigureAwait(false);
+        ProcessResult result;
+        try
+        {
+            result = await _processes.RunAsync(
+                startInfo,
+                string.Empty,
+                SqliteReadTimeout,
+                IndexDumpMaxOutputBytes,
+                cancellationToken).ConfigureAwait(false);
+        }
+        catch (OutputLimitExceededException ex)
+        {
+            throw IndexDumpTooLarge(ex);
+        }
+
         return SqliteOutput(result);
     }
+
+    /// <summary>Names the cap when the index dump outgrows it, so the reported cause is not mistaken for a hang.</summary>
+    private static InvalidOperationException IndexDumpTooLarge(OutputLimitExceededException ex) =>
+        new(
+            $"The CodeGraph index dump exceeded the adapter's read limit of " +
+            $"{IndexDumpMaxOutputBytes.ToString(CultureInfo.InvariantCulture)} bytes, so the index is unavailable.",
+            ex);
 
     private ProcessStartInfo SqliteStartInfo(string sql)
     {
