@@ -511,6 +511,25 @@ public sealed class CodeLookupServiceTests
     }
 
     [Fact]
+    public async Task WritesReportsAFileItCouldNotReadRatherThanCallingItAbsent()
+    {
+        FakeCodeGraphCli cli = FakeByCommand(
+            query: """
+                [
+                  { "node": { "kind": "property", "qualifiedName": "NS::Thing::Value", "filePath": "src/Locked.cs", "startLine": 3 } }
+                ]
+                """,
+            callers: "ℹ Symbol \"Value\" not found");
+        FakeFileSystem files = new FakeFileSystem().WithUnreadableFile("src/Locked.cs");
+
+        string response = await Service(cli, files).WritesAsync("Value", null, 4_000);
+
+        Assert.Contains("could not read 1 file(s)", response, StringComparison.Ordinal);
+        Assert.Contains("src/Locked.cs", response, StringComparison.Ordinal);
+        Assert.Contains("no write to 'Value' found", response, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task WritesSkipsFilesWhosePathLeavesTheRepositoryRoot()
     {
         FakeCodeGraphCli cli = FakeByCommand(

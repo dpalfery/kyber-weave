@@ -418,6 +418,7 @@ public sealed class CodeLookupService
 
         List<string> hits = [];
         List<string> uncontained = [];
+        List<string> unreadable = [];
         foreach (string file in files.OrderBy(file => IsTestPath(file)))
         {
             if (!TryResolveContainedFile(file, out string fullPath))
@@ -433,6 +434,7 @@ public sealed class CodeLookupService
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
+                unreadable.Add(file);
                 continue;
             }
 
@@ -447,6 +449,14 @@ public sealed class CodeLookupService
         List<string> body = hits.Count > 0
             ? hits
             : [$"no write to '{member}' found in the files that reference it."];
+        if (unreadable.Count > 0)
+        {
+            body.Add(
+                $"could not read {unreadable.Count.ToString(CultureInfo.InvariantCulture)} file(s): "
+                + FirstFew(unreadable)
+                + "; a write in one of them would be missed.");
+        }
+
         if (uncontained.Count > 0)
         {
             body.Add(
