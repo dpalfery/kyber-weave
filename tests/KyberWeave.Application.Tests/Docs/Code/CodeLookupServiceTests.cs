@@ -477,7 +477,10 @@ public sealed class CodeLookupServiceTests
         string response = await service.WritesAsync("_value", null, 4_000);
 
         Assert.Contains("src/Thing.cs:1  _value = 1;", response, StringComparison.Ordinal);
-        Assert.Contains(runner.Calls, call => call.Argv.SequenceEqual(["git", "grep", "-l", "-w", "_value"]));
+        Assert.Contains(
+            runner.Calls,
+            call => call.Argv.SequenceEqual(
+                ["git", "grep", "-l", "-w", "_value", "--", "*.cs", "*.ts", "*.tsx", "*.js", "*.py", "*.go", "*.java"]));
     }
 
     [Fact]
@@ -492,14 +495,14 @@ public sealed class CodeLookupServiceTests
                 """,
             callers: "ℹ Symbol \"Value\" not found");
         FakeFileSystem files = new FakeFileSystem()
-            .WithFile("src/First.cs", "    Value = 1;\n")
-            .WithFile("src/Second.cs", "    Value = 2;\n");
+            .WithFile("src/First.cs", "    first.Value = 1;\n")
+            .WithFile("src/Second.cs", "    second.Value = 2;\n");
 
         string response = await Service(cli, files).WritesAsync("Value", "Second", 4_000);
 
-        Assert.Contains("src/Second.cs:1  Value = 2;", response, StringComparison.Ordinal);
+        Assert.Contains("src/Second.cs:1  second.Value = 2;", response, StringComparison.Ordinal);
         Assert.DoesNotContain("src/First.cs", response, StringComparison.Ordinal);
-        Assert.EndsWith(LimitLine("Value"), response, StringComparison.Ordinal);
+        Assert.EndsWith(NarrowedLimitLine("Value"), response, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -518,6 +521,81 @@ public sealed class CodeLookupServiceTests
 
         Assert.Contains("no write to 'Value' found", response, StringComparison.Ordinal);
         Assert.EndsWith(LimitLine("Value"), response, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task WritesFindsTheJobWritesAndDropsOtherTypesAtTheWriteSite()
+    {
+        (FakeCodeGraphCli cli, FakeFileSystem files, FakeProcessRunner runner) = JobWrites();
+
+        string response = await Service(cli, files, runner).WritesAsync("Status", "Job", 8_000);
+
+        Assert.Contains("job.Status = JobStatus.Pending;", response, StringComparison.Ordinal);
+        Assert.Contains("job.Status = status;", response, StringComparison.Ordinal);
+        Assert.Contains("job.Status = JobStatus.Completed;", response, StringComparison.Ordinal);
+        Assert.DoesNotContain("assignment.Status", response, StringComparison.Ordinal);
+        Assert.DoesNotContain("StatusCodes.Status400BadRequest", response, StringComparison.Ordinal);
+        Assert.DoesNotContain("StatusCodes.Status500InternalServerError", response, StringComparison.Ordinal);
+        Assert.DoesNotContain("job.Status ==", response, StringComparison.Ordinal);
+        Assert.EndsWith(NarrowedLimitLine("Status"), response, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task WithoutATypeAWriteThroughAnotherReceiverIsStillReported()
+    {
+        (FakeCodeGraphCli cli, FakeFileSystem files, FakeProcessRunner runner) = JobWrites();
+
+        string response = await Service(cli, files, runner).WritesAsync("Status", null, 8_000);
+
+        Assert.Contains("job.Status = JobStatus.Pending;", response, StringComparison.Ordinal);
+        Assert.Contains("assignment.Status = status;", response, StringComparison.Ordinal);
+        Assert.DoesNotContain("job.Status ==", response, StringComparison.Ordinal);
+        Assert.EndsWith(LimitLine("Status"), response, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task WritesQueriesPropertiesWithAHighLimitThenFieldsWhenNothingIsFound()
+    {
+        FakeCodeGraphCli cli = FakeByCommand(query: "[]", callers: "ℹ Symbol \"Status\" not found");
+
+        _ = await Service(cli, new FakeFileSystem(), ProcessRunner(gitGrep: string.Empty))
+            .WritesAsync("Status", "Job", 4_000);
+
+        Assert.Contains(cli.Calls, call => call.SequenceEqual(["query", "Status", "-j", "-l", "200", "-k", "property"]));
+        Assert.Contains(cli.Calls, call => call.SequenceEqual(["query", "Status", "-j", "-l", "200", "-k", "field"]));
+    }
+
+    [Fact]
+    public async Task WritesScansGitGrepCandidatesEvenWhenCallersNameFiles()
+    {
+        FakeCodeGraphCli cli = FakeByCommand(
+            query: "[]",
+            callers: """
+                {
+                  "ambiguous": false,
+                  "definitions": [
+                    {
+                      "definition": { "id": "v", "name": "Value", "kind": "property", "qualifiedName": "NS::Thing::Value", "filePath": "src/CallerOnly.cs", "startLine": 3 },
+                      "callers": [
+                        { "name": "Set", "kind": "method", "filePath": "src/CallerOnly.cs", "startLine": 5 }
+                      ]
+                    }
+                  ]
+                }
+                """);
+        FakeFileSystem files = new FakeFileSystem()
+            .WithFile("src/CallerOnly.cs", "    Value = 1;\n")
+            .WithFile("src/GitOnly.cs", "    Value = 2;\n");
+        FakeProcessRunner runner = ProcessRunner(gitGrep: "src/GitOnly.cs\n");
+
+        string response = await Service(cli, files, runner).WritesAsync("Value", null, 4_000);
+
+        Assert.Contains("src/CallerOnly.cs:1  Value = 1;", response, StringComparison.Ordinal);
+        Assert.Contains("src/GitOnly.cs:1  Value = 2;", response, StringComparison.Ordinal);
+        Assert.Contains(
+            runner.Calls,
+            call => call.Argv.SequenceEqual(
+                ["git", "grep", "-l", "-w", "Value", "--", "*.cs", "*.ts", "*.tsx", "*.js", "*.py", "*.go", "*.java"]));
     }
 
     [Theory]
@@ -546,6 +624,56 @@ public sealed class CodeLookupServiceTests
 
     private static string LimitLine(string member) =>
         $"Text match over the files that reference '{member}'; same-named members of other types can appear: pass type to narrow.";
+
+    private static string NarrowedLimitLine(string member) =>
+        $"Text match over the files that reference '{member}', narrowed by receiver name and initialiser type: a write through a receiver named differently is missed.";
+
+    private static (FakeCodeGraphCli Cli, FakeFileSystem Files, FakeProcessRunner Runner) JobWrites()
+    {
+        const string jobService =
+            "using N;\n"
+            + "public class JobService\n"
+            + "{\n"
+            + "    public void Start(Job job) => job.Status = JobStatus.Pending;\n"
+            + "    public void Assign(Job job, JobStatus status) => job.Status = status;\n"
+            + "    public void Complete(Job job) => job.Status = JobStatus.Completed;\n"
+            + "    public bool IsPending(Job job) => job.Status == JobStatus.Pending;\n"
+            + "}\n";
+        const string assignmentService =
+            "public class JobAssignmentService\n"
+            + "{\n"
+            + "    public void Assign(JobAssignment assignment, JobStatus status) => assignment.Status = status;\n"
+            + "}\n";
+        const string apiControllerBase =
+            "return new ProblemDetails\n"
+            + "{\n"
+            + "    Status = StatusCodes.Status400BadRequest,\n"
+            + "};\n";
+        const string domainExceptionHandler =
+            "return new ProblemDetails { Status = StatusCodes.Status500InternalServerError };\n";
+
+        const string query = """
+            [
+              { "node": { "kind": "property", "qualifiedName": "HotshotLogistics.Domain.Entities::Job::Status", "filePath": "2-Application/HotshotLogistics.Application/Services/JobService.cs", "startLine": 20 } },
+              { "node": { "kind": "property", "qualifiedName": "HotshotLogistics.Domain.Entities::JobAssignment::Status", "filePath": "2-Application/HotshotLogistics.Application/Services/JobAssignmentService.cs", "startLine": 20 } },
+              { "node": { "kind": "property", "qualifiedName": "Microsoft.AspNetCore.Mvc::ProblemDetails::Status", "filePath": "2-Application/HotshotLogistics.Api/ApiControllerBase.cs", "startLine": 20 } }
+            ]
+            """;
+
+        FakeCodeGraphCli cli = FakeByCommand(query: query, callers: "ℹ Symbol \"Status\" not found");
+        FakeFileSystem files = new FakeFileSystem()
+            .WithFile("2-Application/HotshotLogistics.Application/Services/JobService.cs", jobService)
+            .WithFile("2-Application/HotshotLogistics.Application/Services/JobAssignmentService.cs", assignmentService)
+            .WithFile("2-Application/HotshotLogistics.Api/ApiControllerBase.cs", apiControllerBase)
+            .WithFile("2-Application/HotshotLogistics.Api/DomainExceptionHandler.cs", domainExceptionHandler);
+        FakeProcessRunner runner = ProcessRunner(
+            gitGrep:
+            "2-Application/HotshotLogistics.Application/Services/JobService.cs\n"
+            + "2-Application/HotshotLogistics.Application/Services/JobAssignmentService.cs\n"
+            + "2-Application/HotshotLogistics.Api/ApiControllerBase.cs\n"
+            + "2-Application/HotshotLogistics.Api/DomainExceptionHandler.cs\n");
+        return (cli, files, runner);
+    }
 
     private static void AssertToolFailure(string response)
     {

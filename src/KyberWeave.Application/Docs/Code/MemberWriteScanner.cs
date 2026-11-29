@@ -14,7 +14,8 @@ public sealed record MemberWrite(int Line, string Source);
 /// <remarks>
 /// A match is a text match. A same-named member of another type, or a line that only mentions the
 /// name, can match too; the caller states that limit in its answer. Comment lines are skipped so a
-/// commented-out assignment is not reported as live.
+/// commented-out assignment is not reported as live. When a type is given, only a write whose
+/// receiver or initialiser names that type is kept.
 /// </remarks>
 public static class MemberWriteScanner
 {
@@ -24,7 +25,24 @@ public static class MemberWriteScanner
     /// <param name="member">The member name, as written in source.</param>
     /// <param name="text">The file's whole text.</param>
     /// <returns>The writes, in source order.</returns>
-    public static IReadOnlyList<MemberWrite> Scan(string member, string text)
+    public static IReadOnlyList<MemberWrite> Scan(string member, string text) => Scan(member, text, null);
+
+    /// <summary>
+    /// Scans <paramref name="text"/> for the lines that write <paramref name="member"/>, keeping only
+    /// the writes that plausibly belong to <paramref name="type"/>.
+    /// </summary>
+    /// <param name="member">The member name, as written in source.</param>
+    /// <param name="text">The file's whole text.</param>
+    /// <param name="type">The owning type to narrow to, or null to keep every write.</param>
+    /// <returns>The writes, in source order.</returns>
+    /// <remarks>
+    /// A write is kept when the identifier before <c>.<paramref name="member"/></c> contains
+    /// <paramref name="type"/>, when <c>this.<paramref name="member"/></c> sits in a file that
+    /// declares a class of that name, or when it is an initialiser entry inside
+    /// <c>new &lt;Type&gt;(…) { … }</c> or a <c>with { … }</c> whose receiver names the type. A
+    /// receiver named differently is missed.
+    /// </remarks>
+    public static IReadOnlyList<MemberWrite> Scan(string member, string text, string? type)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(member);
         ArgumentNullException.ThrowIfNull(text);
@@ -36,16 +54,150 @@ public static class MemberWriteScanner
             MatchTimeout);
         Regex prefix = new($@"(\+\+|--){name}\b", RegexOptions.CultureInvariant, MatchTimeout);
 
+        string? simpleType = string.IsNullOrWhiteSpace(type) ? null : SimpleName(type);
+        HashSet<int> initializerLines = simpleType is null ? [] : InitializerEntryLines(member, text, simpleType);
+        HashSet<string> declaredClasses = simpleType is null ? [] : DeclaredClassNames(text);
+
         List<MemberWrite> writes = [];
         string[] lines = text.ReplaceLineEndings("\n").Split('\n');
         for (int index = 0; index < lines.Length; index++)
         {
             string trimmed = lines[index].Trim();
             if (trimmed.Length == 0 || IsComment(trimmed)) continue;
-            if (assignment.IsMatch(trimmed) || prefix.IsMatch(trimmed)) writes.Add(new MemberWrite(index + 1, trimmed));
+            if (!assignment.IsMatch(trimmed) && !prefix.IsMatch(trimmed)) continue;
+            if (simpleType is not null
+                && !IsWriteForType(name, trimmed, simpleType, declaredClasses, initializerLines.Contains(index + 1)))
+            {
+                continue;
+            }
+
+            writes.Add(new MemberWrite(index + 1, trimmed));
         }
 
         return writes;
+    }
+
+    private static bool IsWriteForType(
+        string escapedMember,
+        string line,
+        string type,
+        HashSet<string> declaredClasses,
+        bool inEligibleInitializer)
+    {
+        Regex receiver = new(
+            $@"(?<receiver>[A-Za-z_]\w*)\s*\.\s*{escapedMember}\b",
+            RegexOptions.CultureInvariant,
+            MatchTimeout);
+
+        foreach (Match match in receiver.Matches(line))
+        {
+            if (!IsWriteOccurrence(line, match)) continue;
+
+            string name = match.Groups["receiver"].Value;
+            if (name.Equals("this", StringComparison.Ordinal))
+            {
+                if (declaredClasses.Contains(type)) return true;
+                continue;
+            }
+
+            if (name.Contains(type, StringComparison.OrdinalIgnoreCase)) return true;
+        }
+
+        return inEligibleInitializer;
+    }
+
+    /// <summary>Whether the member occurrence at <paramref name="match"/> is the one an operator writes.</summary>
+    private static bool IsWriteOccurrence(string line, Match match)
+    {
+        string after = line[(match.Index + match.Length)..].TrimStart();
+        if (after.StartsWith("+=", StringComparison.Ordinal)
+            || after.StartsWith("-=", StringComparison.Ordinal)
+            || after.StartsWith("*=", StringComparison.Ordinal)
+            || after.StartsWith("/=", StringComparison.Ordinal)
+            || after.StartsWith("??=", StringComparison.Ordinal)
+            || after.StartsWith("++", StringComparison.Ordinal)
+            || after.StartsWith("--", StringComparison.Ordinal))
+        {
+            return true;
+        }
+
+        if (after.StartsWith('='))
+            return !after.StartsWith("==", StringComparison.Ordinal) && !after.StartsWith("=>", StringComparison.Ordinal);
+
+        string before = line[..match.Index].TrimEnd();
+        return before.EndsWith("++", StringComparison.Ordinal) || before.EndsWith("--", StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The line numbers of initialiser entries for <paramref name="member"/> inside a
+    /// <c>new &lt;Type&gt;(…) { … }</c> or a <c>with { … }</c> whose receiver names the type.
+    /// </summary>
+    private static HashSet<int> InitializerEntryLines(string member, string text, string type)
+    {
+        string normalized = text.ReplaceLineEndings("\n");
+        Regex starts = new(
+            $@"\bnew\s+(?:(?:[A-Za-z_]\w*)\s*\.\s*)*(?<created>[A-Za-z_]\w*)\s*(?:\([^;{{}}]*\))?\s*\{{|(?<withReceiver>[A-Za-z_]\w*)\s+with\s*\{{",
+            RegexOptions.CultureInvariant,
+            MatchTimeout);
+
+        HashSet<int> lines = [];
+        foreach (Match start in starts.Matches(normalized))
+        {
+            bool eligible = start.Groups["withReceiver"].Success
+                ? start.Groups["withReceiver"].Value.Contains(type, StringComparison.OrdinalIgnoreCase)
+                : string.Equals(start.Groups["created"].Value, type, StringComparison.OrdinalIgnoreCase);
+            if (!eligible) continue;
+
+            int open = start.Index + start.Length - 1;
+            int close = MatchingBrace(normalized, open);
+            Regex entry = new(
+                $@"\b{Regex.Escape(member)}\s*=(?!=|>)",
+                RegexOptions.CultureInvariant,
+                MatchTimeout);
+            foreach (Match candidate in entry.Matches(normalized[open..close]))
+            {
+                lines.Add(normalized.AsSpan(0, open + candidate.Index).Count('\n') + 1);
+            }
+        }
+
+        return lines;
+    }
+
+    private static int MatchingBrace(string text, int open)
+    {
+        int depth = 0;
+        for (int index = open; index < text.Length; index++)
+        {
+            if (text[index] == '{')
+            {
+                depth++;
+            }
+            else if (text[index] == '}')
+            {
+                depth--;
+                if (depth == 0) return index + 1;
+            }
+        }
+
+        return text.Length;
+    }
+
+    private static HashSet<string> DeclaredClassNames(string text)
+    {
+        Regex declarations = new(@"\bclass\s+(?<name>[A-Za-z_]\w*)", RegexOptions.CultureInvariant, MatchTimeout);
+        HashSet<string> names = new(StringComparer.OrdinalIgnoreCase);
+        foreach (Match match in declarations.Matches(text))
+            _ = names.Add(match.Groups["name"].Value);
+        return names;
+    }
+
+    private static string SimpleName(string type)
+    {
+        string trimmed = type.Trim();
+        int separator = Math.Max(trimmed.LastIndexOf("::", StringComparison.Ordinal), trimmed.LastIndexOf('.'));
+        return separator < 0
+            ? trimmed
+            : trimmed[(separator + (trimmed[separator] == '.' ? 1 : 2))..].Trim();
     }
 
     private static bool IsComment(string trimmed) =>

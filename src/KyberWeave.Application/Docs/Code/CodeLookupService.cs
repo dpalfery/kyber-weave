@@ -47,6 +47,15 @@ public sealed class CodeLookupService
 
     private static readonly TimeSpan GitGrepTimeout = TimeSpan.FromSeconds(30);
 
+    private const string DefinitionQueryLimit = "200";
+
+    // CodeGraph indexes properties and fields separately; a repository may name the member either
+    // way, and more than fifty properties can share a name, so the query asks for one kind at a time.
+    private static readonly string[] MemberQueryKinds = ["property", "field"];
+
+    private static readonly string[] SourceGlobs =
+        ["*.cs", "*.ts", "*.tsx", "*.js", "*.py", "*.go", "*.java"];
+
     private readonly string _repositoryRoot;
     private readonly IDocsQueryService _query;
     private readonly ICodeGraphCli _cli;
@@ -322,7 +331,7 @@ public sealed class CodeLookupService
 
     /// <summary>Where a field or property is assigned, derived by text because CodeGraph has no write index.</summary>
     /// <param name="member">The member name to look for.</param>
-    /// <param name="type">Narrows the definitions to those whose qualified name contains this type, or null.</param>
+    /// <param name="type">Narrows the writes to those whose receiver or initialiser names this type, or null.</param>
     /// <param name="charBudget">The most characters the whole response may contain; clamped to 1000-20000.</param>
     /// <param name="cancellationToken">Cancels the queries.</param>
     /// <returns>The provenance line, then one line per write and the limit line.</returns>
@@ -336,26 +345,34 @@ public sealed class CodeLookupService
         int budget = ClampBudget(charBudget);
         string provenance = await _query.ProvenanceAsync(cancellationToken).ConfigureAwait(false);
 
-        List<string> candidateFiles = [];
-        CliRun definitionsRun = await RunAsync(["query", member, "-j"], cancellationToken).ConfigureAwait(false);
-        if (definitionsRun.Result is null) return StartFailureResponse(provenance, definitionsRun.StartFailure);
-        if (Failure(definitionsRun.Result) is { } definitionsFailure) return provenance + "\n" + definitionsFailure;
-
-        List<LocatedSymbol> definitions;
-        try
+        List<LocatedSymbol> definitions = [];
+        foreach (string kind in MemberQueryKinds)
         {
-            definitions = ParseLocatedSymbols(definitionsRun.Result.StandardOutput);
-        }
-        catch (Exception exception) when (IsUnparsable(exception))
-        {
-            return Unparsable(provenance);
+            CliRun run = await RunAsync(["query", member, "-j", "-l", DefinitionQueryLimit, "-k", kind], cancellationToken)
+                .ConfigureAwait(false);
+            if (run.Result is null) return StartFailureResponse(provenance, run.StartFailure);
+            if (Failure(run.Result) is { } failure) return provenance + "\n" + failure;
+
+            List<LocatedSymbol> found;
+            try
+            {
+                found = ParseLocatedSymbols(run.Result.StandardOutput);
+            }
+            catch (Exception exception) when (IsUnparsable(exception))
+            {
+                return Unparsable(provenance);
+            }
+
+            definitions = [.. found.Where(definition => definition.Kind is "property" or "field" or "variable")];
+            if (definitions.Count > 0) break;
         }
 
-        definitions = [.. definitions
-            .Where(definition => definition.Kind is "property" or "field" or "variable")
-            .Where(definition => string.IsNullOrWhiteSpace(type)
-                || definition.QualifiedName.Contains(type, StringComparison.OrdinalIgnoreCase))];
-        candidateFiles.AddRange(definitions.Select(definition => definition.FilePath));
+        if (!string.IsNullOrWhiteSpace(type))
+        {
+            definitions = [.. definitions.Where(definition => TypeSegmentMatches(definition.QualifiedName, member, type))];
+        }
+
+        List<string> candidateFiles = [.. definitions.Select(definition => definition.FilePath)];
 
         CliRun callersRun = await RunAsync(["callers", member, "-j"], cancellationToken).ConfigureAwait(false);
         if (callersRun.Result is { } callersResult && Failure(callersResult) is null)
@@ -373,8 +390,12 @@ public sealed class CodeLookupService
             }
         }
 
+        // CodeGraph indexes property definitions but not property reads or writes, so a file that
+        // writes the member need not appear in its callers. Every tracked file that mentions the
+        // name is therefore a candidate, not only a fallback.
+        candidateFiles.AddRange(await GitGrepFilesAsync(member, cancellationToken).ConfigureAwait(false));
+
         string[] files = [.. candidateFiles.Where(path => path.Length > 0).Distinct(StringComparer.Ordinal)];
-        if (files.Length == 0) files = await GitGrepFilesAsync(member, cancellationToken).ConfigureAwait(false);
 
         List<string> hits = [];
         foreach (string file in files.OrderBy(file => IsTestPath(file)))
@@ -389,7 +410,7 @@ public sealed class CodeLookupService
                 continue;
             }
 
-            foreach (MemberWrite write in MemberWriteScanner.Scan(member, text))
+            foreach (MemberWrite write in MemberWriteScanner.Scan(member, text, type))
             {
                 hits.Add(string.Create(
                     CultureInfo.InvariantCulture,
@@ -400,7 +421,7 @@ public sealed class CodeLookupService
         List<string> body = hits.Count > 0
             ? hits
             : [$"no write to '{member}' found in the files that reference it."];
-        return FitWithTail(provenance, body, LimitLine(member), budget);
+        return FitWithTail(provenance, body, LimitLine(member, type), budget);
     }
 
     private async Task<string[]> GitGrepFilesAsync(string member, CancellationToken cancellationToken)
@@ -411,7 +432,7 @@ public sealed class CodeLookupService
                 new ProcessRunRequest
                 {
                     Program = "git",
-                    Arguments = ["grep", "-l", "-w", member],
+                    Arguments = ["grep", "-l", "-w", member, "--", .. SourceGlobs],
                     WorkingDirectory = _repositoryRoot,
                     Timeout = GitGrepTimeout,
                 },
@@ -426,6 +447,33 @@ public sealed class CodeLookupService
         {
             return [];
         }
+    }
+
+    /// <summary>Whether the type segment that contains a member is the requested type.</summary>
+    private static bool TypeSegmentMatches(string qualifiedName, string member, string type)
+    {
+        string qualified = qualifiedName;
+        if (qualified.EndsWith("::" + member, StringComparison.OrdinalIgnoreCase))
+            qualified = qualified[..^(member.Length + 2)];
+        else if (qualified.EndsWith("." + member, StringComparison.OrdinalIgnoreCase))
+            qualified = qualified[..^(member.Length + 1)];
+        else
+            return false;
+
+        int separator = Math.Max(qualified.LastIndexOf("::", StringComparison.Ordinal), qualified.LastIndexOf('.'));
+        string segment = separator < 0
+            ? qualified
+            : qualified[(separator + (qualified[separator] == '.' ? 1 : 2))..];
+        return string.Equals(segment, SimpleTypeName(type), StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static string SimpleTypeName(string type)
+    {
+        string trimmed = type.Trim();
+        int separator = Math.Max(trimmed.LastIndexOf("::", StringComparison.Ordinal), trimmed.LastIndexOf('.'));
+        return separator < 0
+            ? trimmed
+            : trimmed[(separator + (trimmed[separator] == '.' ? 1 : 2))..].Trim();
     }
 
     private async Task<IReadOnlyList<string>> CitingDocumentsAsync(string symbol, CancellationToken cancellationToken)
@@ -451,8 +499,10 @@ public sealed class CodeLookupService
         return documents;
     }
 
-    private static string LimitLine(string member) =>
-        $"Text match over the files that reference '{member}'; same-named members of other types can appear: pass type to narrow.";
+    private static string LimitLine(string member, string? type) =>
+        string.IsNullOrWhiteSpace(type)
+            ? $"Text match over the files that reference '{member}'; same-named members of other types can appear: pass type to narrow."
+            : $"Text match over the files that reference '{member}', narrowed by receiver name and initialiser type: a write through a receiver named differently is missed.";
 
     private static string NarrowFile(string file) => file.Contains('/', StringComparison.Ordinal) ? file : "/" + file;
 

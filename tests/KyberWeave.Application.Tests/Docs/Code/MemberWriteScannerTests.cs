@@ -69,4 +69,62 @@ public sealed class MemberWriteScannerTests
 
         Assert.Equal("Value = 1; // set once", write.Source);
     }
+
+    [Theory]
+    [InlineData("job.Status = JobStatus.Pending;")]
+    [InlineData("existingJob.Status = status;")]
+    [InlineData("var created = new Job { Status = status };")]
+    [InlineData("var copy = job with { Status = status };")]
+    public void AWriteThroughAReceiverThatNamesTheTypeIsKeptWhenNarrowing(string source)
+    {
+        Assert.Single(MemberWriteScanner.Scan("Status", source, "Job"));
+    }
+
+    [Theory]
+    [InlineData("assignment.Status = status;")]
+    [InlineData("var problem = new ProblemDetails { Status = StatusCodes.Status400BadRequest };")]
+    [InlineData("var copy = other with { Status = status };")]
+    [InlineData("Status = status;")]
+    public void AWriteThroughAnotherReceiverIsDroppedWhenNarrowing(string source)
+    {
+        Assert.Empty(MemberWriteScanner.Scan("Status", source, "Job"));
+    }
+
+    [Fact]
+    public void ThisIsKeptInsideTheFileThatDeclaresTheType()
+    {
+        const string text = "public class Job\n{\n    void Set()\n    {\n        this.Status = JobStatus.Pending;\n    }\n}\n";
+
+        Assert.Single(MemberWriteScanner.Scan("Status", text, "Job"));
+    }
+
+    [Fact]
+    public void AnotherTypesThisIsDroppedWhenNarrowing()
+    {
+        const string text = "public class JobAssignment\n{\n    void Set()\n    {\n        this.Status = status;\n    }\n}\n";
+
+        Assert.Empty(MemberWriteScanner.Scan("Status", text, "Job"));
+    }
+
+    [Fact]
+    public void AMultiLineProblemDetailsInitialiserIsDroppedWhenNarrowing()
+    {
+        const string text = "return new ProblemDetails\n{\n    Status = StatusCodes.Status400BadRequest,\n};\n";
+
+        Assert.Empty(MemberWriteScanner.Scan("Status", text, "Job"));
+    }
+
+    [Fact]
+    public void AMultiLineJobInitialiserIsKeptWhenNarrowing()
+    {
+        const string text = "return new Job\n{\n    Status = JobStatus.Pending,\n};\n";
+
+        Assert.Single(MemberWriteScanner.Scan("Status", text, "Job"));
+    }
+
+    [Fact]
+    public void WithoutATypeEveryWriteIsKeptEvenThroughAnotherReceiver()
+    {
+        Assert.Single(MemberWriteScanner.Scan("Status", "assignment.Status = status;"));
+    }
 }

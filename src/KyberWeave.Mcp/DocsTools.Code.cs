@@ -121,7 +121,7 @@ public sealed partial class DocsTools
         """)]
     public async Task<string> FindWritesToCodeMemberAsync(
         [Description("The field or property name to look for, e.g. 'NetworkTimeout'.")] string member,
-        [Description("Narrows the definitions to members whose qualified name contains this type. Omit when the name is unique.")] string? type = null,
+        [Description("Narrows the writes to a type: a write whose receiver or initialiser names this type is kept, so one through a differently named receiver is missed. Omit when the name is unique.")] string? type = null,
         [Description("Maximum response characters including the provenance line (1000-20000). Defaults to 4000.")] int charBudget = CodeLookupService.DefaultCharBudget,
         [Description("Absolute path of your worktree; omit for the server's checkout.")] string? projectPath = null,
         CancellationToken cancellationToken = default)
