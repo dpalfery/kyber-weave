@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.RegularExpressions;
 
 namespace KyberWeave.Core.Docs.Code;
@@ -55,12 +56,14 @@ public static class MemberWriteScanner
             MatchTimeout);
         Regex prefix = new($@"(\+\+|--){name}\b", RegexOptions.CultureInvariant, MatchTimeout);
 
+        string[] originalLines = text.ReplaceLineEndings("\n").Split('\n');
+        string masked = MaskBlockComments(string.Join('\n', originalLines));
         string? simpleType = string.IsNullOrWhiteSpace(type) ? null : SimpleName(type);
-        HashSet<int> initializerLines = simpleType is null ? [] : InitializerEntryLines(member, text, simpleType);
-        HashSet<string> declaredClasses = simpleType is null ? [] : DeclaredClassNames(text);
+        HashSet<int> initializerLines = simpleType is null ? [] : InitializerEntryLines(member, masked, simpleType);
+        HashSet<string> declaredClasses = simpleType is null ? [] : DeclaredClassNames(masked);
 
         List<MemberWrite> writes = [];
-        string[] lines = text.ReplaceLineEndings("\n").Split('\n');
+        string[] lines = masked.Split('\n');
         for (int index = 0; index < lines.Length; index++)
         {
             string trimmed = lines[index].Trim();
@@ -72,10 +75,52 @@ public static class MemberWriteScanner
                 continue;
             }
 
-            writes.Add(new MemberWrite(index + 1, trimmed));
+            writes.Add(new MemberWrite(index + 1, originalLines[index].Trim()));
         }
 
         return writes;
+    }
+
+    /// <summary>
+    /// Blanks out <c>/* … */</c> and <c>&lt;!-- … --&gt;</c> spans, across lines, keeping every
+    /// newline so line numbers do not move. A commented-out assignment is then not a match, and a
+    /// pointer line such as <c>*p = v;</c> is untouched because it is not a comment span.
+    /// </summary>
+    private static string MaskBlockComments(string text)
+    {
+        StringBuilder masked = new(text);
+        int index = 0;
+        while (index < text.Length)
+        {
+            string? closer;
+            int opener;
+            if (text.AsSpan(index).StartsWith("/*", StringComparison.Ordinal))
+            {
+                opener = 2;
+                closer = "*/";
+            }
+            else if (text.AsSpan(index).StartsWith("<!--", StringComparison.Ordinal))
+            {
+                opener = 4;
+                closer = "-->";
+            }
+            else
+            {
+                index++;
+                continue;
+            }
+
+            int end = text.IndexOf(closer, index + opener, StringComparison.Ordinal);
+            int stop = end < 0 ? text.Length : end + closer.Length;
+            for (int cursor = index; cursor < stop; cursor++)
+            {
+                if (text[cursor] != '\n') masked[cursor] = ' ';
+            }
+
+            index = stop;
+        }
+
+        return masked.ToString();
     }
 
     private static bool IsWriteForType(
@@ -218,6 +263,6 @@ public static class MemberWriteScanner
 
     private static bool IsComment(string trimmed) =>
         trimmed.StartsWith("//", StringComparison.Ordinal)
-        || trimmed.StartsWith('*')
-        || trimmed.StartsWith('#');
+        || trimmed.StartsWith('#')
+        || (trimmed.StartsWith('*') && (trimmed.Length == 1 || char.IsWhiteSpace(trimmed[1])));
 }

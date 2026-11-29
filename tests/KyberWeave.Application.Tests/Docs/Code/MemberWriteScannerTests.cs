@@ -46,9 +46,33 @@ public sealed class MemberWriteScannerTests
     [InlineData("    // Value = 1;")]
     [InlineData(" * Value = 1;")]
     [InlineData("# Value = 1")]
+    [InlineData("/* Value = 1; */")]
+    [InlineData("<!-- Value = 1; -->")]
     public void ACommentLineIsSkipped(string source)
     {
         Assert.Empty(MemberWriteScanner.Scan("Value", source));
+    }
+
+    [Fact]
+    public void AMultiLineBlockCommentIsSkipped()
+    {
+        const string text = "/*\nValue = 1;\n*/\nreturn 0;\n";
+
+        Assert.Empty(MemberWriteScanner.Scan("Value", text));
+    }
+
+    [Fact]
+    public void AWriteAfterABlockCommentOnTheSameLineIsStillAWrite()
+    {
+        MemberWrite write = Assert.Single(MemberWriteScanner.Scan("Value", "/* note */ Value = 1;"));
+
+        Assert.Contains("Value = 1;", write.Source, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void APointerDereferenceIsNotMistakenForAComment()
+    {
+        Assert.Single(MemberWriteScanner.Scan("p", "*p = 1;"));
     }
 
     [Fact]
