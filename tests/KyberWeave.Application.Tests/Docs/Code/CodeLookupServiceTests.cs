@@ -139,7 +139,7 @@ public sealed class CodeLookupServiceTests
         string response = await service.CallersAsync("NoSuchSymbolXyz", null, 20, 4_000);
 
         Assert.Contains("No symbol named 'NoSuchSymbolXyz' in the code index.", response, StringComparison.Ordinal);
-        Assert.Contains("docs_find_code_symbol", response, StringComparison.Ordinal);
+        Assert.Contains("code_find_symbol_definition", response, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -215,7 +215,7 @@ public sealed class CodeLookupServiceTests
         string response = await service.FindSymbolAsync("NoSuchSymbolXyz", null, 5, 4_000);
 
         Assert.Contains("No symbol named 'NoSuchSymbolXyz' in the code index.", response, StringComparison.Ordinal);
-        Assert.Contains("docs_find_code_symbol", response, StringComparison.Ordinal);
+        Assert.Contains("code_find_symbol_definition", response, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -226,7 +226,7 @@ public sealed class CodeLookupServiceTests
         string response = await service.ReadSymbolAsync("NoSuchSymbolXyz", null, 4_000);
 
         Assert.Contains("No symbol named 'NoSuchSymbolXyz' in the code index.", response, StringComparison.Ordinal);
-        Assert.Contains("docs_find_code_symbol", response, StringComparison.Ordinal);
+        Assert.Contains("code_find_symbol_definition", response, StringComparison.Ordinal);
     }
 
     [Fact]

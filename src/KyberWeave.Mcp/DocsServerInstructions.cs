@@ -32,10 +32,10 @@ public static class DocsServerInstructions
         (which repository and revision the documentation comes from).
 
         For code questions, use the code tools before codegraph_explore or text searches:
-        docs_find_code_symbol (where is X), docs_list_callers_of_code_symbol (who calls X),
-        docs_read_code_symbol (read X), docs_show_impact_of_changing_code_symbol (what breaks if X
-        changes), docs_trace_call_path_between_code_symbols (how does A reach B), and
-        docs_find_writes_to_code_member (where is X assigned). Keep codegraph_explore for reading a
+        code_find_symbol_definition (where is X), code_list_callers_of_symbol (who calls X),
+        code_read_symbol_source (read X), code_show_impact_of_changing_symbol (what breaks if X
+        changes), code_trace_call_path_between_symbols (how does A reach B), and
+        code_find_writes_to_member (where is X assigned). Keep codegraph_explore for reading a
         whole area's source at once.
 
         To read a KW skill named in a task prompt's KW skills list or a coding standard's, call load_skill

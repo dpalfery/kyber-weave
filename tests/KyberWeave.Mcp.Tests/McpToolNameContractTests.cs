@@ -69,12 +69,12 @@ public sealed class McpToolNameContractTests
         (DocsServer, "docs_run_tooling_check_and_repair_code_index"),
         (DocsServer, "docs_build_task_prompt_for_agent_dispatch"),
         (DocsServer, "load_skill"),
-        (DocsServer, "docs_find_code_symbol"),
-        (DocsServer, "docs_list_callers_of_code_symbol"),
-        (DocsServer, "docs_read_code_symbol"),
-        (DocsServer, "docs_show_impact_of_changing_code_symbol"),
-        (DocsServer, "docs_trace_call_path_between_code_symbols"),
-        (DocsServer, "docs_find_writes_to_code_member"),
+        (DocsServer, "code_find_symbol_definition"),
+        (DocsServer, "code_list_callers_of_symbol"),
+        (DocsServer, "code_read_symbol_source"),
+        (DocsServer, "code_show_impact_of_changing_symbol"),
+        (DocsServer, "code_trace_call_path_between_symbols"),
+        (DocsServer, "code_find_writes_to_member"),
     ];
 
     /// <summary>The docs server exposes exactly its eight renamed and twelve added tools, and the arbiter server its three renamed and two added.</summary>

@@ -4,7 +4,7 @@ using Xunit;
 namespace KyberWeave.Application.Tests.Docs.Code;
 
 /// <summary>
-/// Pins the text rules behind <c>docs_find_writes_to_code_member</c>: the forms that are a write, the
+/// Pins the text rules behind <c>code_find_writes_to_member</c>: the forms that are a write, the
 /// forms that only look like one, and the comment lines that are skipped.
 /// </summary>
 public sealed class MemberWriteScannerTests

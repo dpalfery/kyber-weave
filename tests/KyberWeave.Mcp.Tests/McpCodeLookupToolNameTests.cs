@@ -13,12 +13,12 @@ namespace KyberWeave.Mcp.Tests;
 public sealed class McpCodeLookupToolNameTests
 {
     [Theory]
-    [InlineData("docs_find_code_symbol")]
-    [InlineData("docs_list_callers_of_code_symbol")]
-    [InlineData("docs_read_code_symbol")]
-    [InlineData("docs_show_impact_of_changing_code_symbol")]
-    [InlineData("docs_trace_call_path_between_code_symbols")]
-    [InlineData("docs_find_writes_to_code_member")]
+    [InlineData("code_find_symbol_definition")]
+    [InlineData("code_list_callers_of_symbol")]
+    [InlineData("code_read_symbol_source")]
+    [InlineData("code_show_impact_of_changing_symbol")]
+    [InlineData("code_trace_call_path_between_symbols")]
+    [InlineData("code_find_writes_to_member")]
     public void TheCodeLookupToolIsRegisteredUnderItsName(string toolName)
     {
         MethodInfo? method = typeof(DocsTools)

@@ -20,7 +20,7 @@ public sealed partial class DocsTools
         _codeLookup ?? throw new InvalidOperationException("an any-repo server reached a root-bound code lookup");
 
     /// <summary>Where a class, method or property is defined, one line per match.</summary>
-    [McpServerTool(Name = "docs_find_code_symbol", ReadOnly = true, OpenWorld = false)]
+    [McpServerTool(Name = "code_find_symbol_definition", ReadOnly = true, OpenWorld = false)]
     [Description("""
         Where is a class, method or property defined? Returns kind, qualified name and file:line for
         each match, in a few hundred characters. Use instead of codegraph_explore or a text search
@@ -40,7 +40,7 @@ public sealed partial class DocsTools
     }
 
     /// <summary>Who calls a method or uses a type, production code before tests.</summary>
-    [McpServerTool(Name = "docs_list_callers_of_code_symbol", ReadOnly = true, OpenWorld = false)]
+    [McpServerTool(Name = "code_list_callers_of_symbol", ReadOnly = true, OpenWorld = false)]
     [Description("""
         Who calls this method or uses this type? One line per caller with file:line, production code
         before tests. Use instead of codegraph_explore or repeated text searches for 'who calls X'.
@@ -59,7 +59,7 @@ public sealed partial class DocsTools
     }
 
     /// <summary>The line-numbered source of one symbol, safe to edit from.</summary>
-    [McpServerTool(Name = "docs_read_code_symbol", ReadOnly = true, OpenWorld = false)]
+    [McpServerTool(Name = "code_read_symbol_source", ReadOnly = true, OpenWorld = false)]
     [Description("""
         The line-numbered source of one symbol only, safe to edit from. Use instead of reading a
         whole file or a codegraph_explore answer.
@@ -77,7 +77,7 @@ public sealed partial class DocsTools
     }
 
     /// <summary>What a change to a symbol breaks: its dependents, the tests among them, and the documents that cite it.</summary>
-    [McpServerTool(Name = "docs_show_impact_of_changing_code_symbol", ReadOnly = true, OpenWorld = false)]
+    [McpServerTool(Name = "code_show_impact_of_changing_symbol", ReadOnly = true, OpenWorld = false)]
     [Description("""
         What breaks if I change this symbol? Dependents, the tests that cover it, and the documents
         that cite it, in one short answer. Use before changing a method, type or endpoint.
@@ -96,7 +96,7 @@ public sealed partial class DocsTools
     }
 
     /// <summary>The call path among two to four named symbols, with no source.</summary>
-    [McpServerTool(Name = "docs_trace_call_path_between_code_symbols", ReadOnly = true, OpenWorld = false)]
+    [McpServerTool(Name = "code_trace_call_path_between_symbols", ReadOnly = true, OpenWorld = false)]
     [Description("""
         How does A reach B? The call path among 2-4 named symbols with file:line for each step, no
         source. Use instead of codegraph_explore when you need the flow, not the code.
@@ -113,7 +113,7 @@ public sealed partial class DocsTools
     }
 
     /// <summary>Where a field or property is assigned, derived by text because the index has no write record.</summary>
-    [McpServerTool(Name = "docs_find_writes_to_code_member", ReadOnly = true, OpenWorld = false)]
+    [McpServerTool(Name = "code_find_writes_to_member", ReadOnly = true, OpenWorld = false)]
     [Description("""
         Where is this field or property assigned? One line per write with file:line. Use instead of a
         text search for 'where is X set'. This is a text match, not an index: a same-named member of

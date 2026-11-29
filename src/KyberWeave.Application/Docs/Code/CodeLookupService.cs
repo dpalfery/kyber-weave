@@ -40,7 +40,7 @@ public sealed class CodeLookupService
 
     private const int MaxLimit = 100;
 
-    private const string NotInIndexHint = " Try docs_find_code_symbol to check the name.";
+    private const string NotInIndexHint = " Try code_find_symbol_definition to check the name.";
 
     private const string Repair =
         "fix: run: kyber-weave doctor --ensure . to repair the code index, then retry.";

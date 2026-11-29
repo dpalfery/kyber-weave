@@ -209,12 +209,12 @@ public sealed class McpAnalysisToolsTests
         Assert.Equal(typeof(Task<string>), glossary.ReturnType);
         Assert.Equal(["term", "projectPath", "cancellationToken"], glossary.GetParameters().Select(parameter => parameter.Name));
         Assert.Equal("docs_look_up_glossary_term_definition", McpToolName(glossary));
-        // docs_find_writes_to_code_member reads the tree to report assignments; its name is the only
+        // code_find_writes_to_member reads the tree to report assignments; its name is the only
         // reason it contains "Write", and it is a read-only lookup rather than an analysis write path.
         Assert.DoesNotContain(
             typeof(DocsTools).GetMethods(
                 BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public),
-            method => ToolName(method) != "docs_find_writes_to_code_member"
+            method => ToolName(method) != "code_find_writes_to_member"
                 && (method.Name.Contains("Write", StringComparison.OrdinalIgnoreCase)
                     || method.GetParameters().Any(parameter =>
                         parameter.Name?.Contains("write", StringComparison.OrdinalIgnoreCase) == true)));
