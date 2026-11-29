@@ -812,6 +812,41 @@ public sealed class CodeLookupServiceTests
     }
 
     [Fact]
+    public async Task ReadReportsABareFileNameThatMatchesTwoIndexedFilesAsAmbiguous()
+    {
+        FakeCodeGraphCli cli = FakeByCommand(
+            query: """
+                [
+                  { "node": { "kind": "method", "qualifiedName": "A::Foo::Run", "filePath": "src/A/Foo.cs", "startLine": 3 } },
+                  { "node": { "kind": "method", "qualifiedName": "B::Foo::Run", "filePath": "src/B/Foo.cs", "startLine": 9 } }
+                ]
+                """,
+            node: Fixture("node.txt"));
+        CodeLookupService service = Service(cli);
+
+        string response = await service.ReadSymbolAsync("Run", "Foo.cs", 4_000);
+
+        Assert.Contains("ambiguous: more than one file named 'Foo.cs' defines 'Run'", response, StringComparison.Ordinal);
+        Assert.Contains("src/A/Foo.cs, src/B/Foo.cs", response, StringComparison.Ordinal);
+        Assert.DoesNotContain(cli.Calls, call => call.Count > 0 && call[0] == "node");
+    }
+
+    [Fact]
+    public async Task ReadFallsBackToTheGivenFileWhenTheResolutionQueryCannotBeParsed()
+    {
+        FakeCodeGraphCli cli = FakeByCommand(
+            query: """
+                [ { "node": { "kind": "method", "qualifiedName": "A::Foo::Run", "filePath": "src/A/Foo.cs", "startLine": 9999999999 } } ]
+                """,
+            node: Fixture("node.txt"));
+        CodeLookupService service = Service(cli);
+
+        _ = await service.ReadSymbolAsync("Run", "Foo.cs", 4_000);
+
+        Assert.Equal(["node", "-f", "Foo.cs", "--", "Run"], cli.Arguments);
+    }
+
+    [Fact]
     public async Task ReadPassesAFilePathWithASlashUnchanged()
     {
         FakeCodeGraphCli cli = Fake(node: Fixture("node.txt"));

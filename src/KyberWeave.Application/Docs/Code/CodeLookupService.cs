@@ -206,8 +206,16 @@ public sealed class CodeLookupService
         List<string> arguments = ["node"];
         if (!string.IsNullOrWhiteSpace(file))
         {
+            NodeFile narrowed = await NodeFileAsync(symbol, file, cancellationToken).ConfigureAwait(false);
+            if (narrowed.Ambiguous.Count > 1)
+            {
+                return provenance + "\n"
+                    + $"ambiguous: more than one file named '{file}' defines '{symbol}'; pass the path to choose one: "
+                    + string.Join(", ", narrowed.Ambiguous);
+            }
+
             arguments.Add("-f");
-            arguments.Add(await NodeFileAsync(symbol, file, cancellationToken).ConfigureAwait(false));
+            arguments.Add(narrowed.Path);
         }
 
         arguments.Add("--");
@@ -657,26 +665,30 @@ public sealed class CodeLookupService
     ///     indexed path of the definition whose file has exactly that name, and is passed unchanged when the index
     ///     names no such file. A path with a <c>/</c> already narrows exactly and is passed as given.
     /// </summary>
-    private async Task<string> NodeFileAsync(string symbol, string file, CancellationToken cancellationToken)
+    private async Task<NodeFile> NodeFileAsync(string symbol, string file, CancellationToken cancellationToken)
     {
-        if (file.Contains('/', StringComparison.Ordinal)) return file;
+        if (file.Contains('/', StringComparison.Ordinal)) return new NodeFile(file, []);
 
         CliRun lookup = await RunAsync(["query", "-j", "-l", DefinitionQueryLimit, "--", symbol], cancellationToken)
             .ConfigureAwait(false);
-        if (lookup.Result is not { ExitCode: 0 } result) return file;
+        if (lookup.Result is not { ExitCode: 0 } result) return new NodeFile(file, []);
 
         try
         {
-            string? exact = ParseLocatedSymbols(result.StandardOutput)
+            string[] matches = [.. ParseLocatedSymbols(result.StandardOutput)
                 .Select(located => located.FilePath)
-                .FirstOrDefault(path => string.Equals(Path.GetFileName(path), file, StringComparison.OrdinalIgnoreCase));
-            return exact ?? file;
+                .Where(path => string.Equals(Path.GetFileName(path), file, StringComparison.OrdinalIgnoreCase))
+                .Distinct(StringComparer.Ordinal)];
+            return matches.Length == 0 ? new NodeFile(file, []) : new NodeFile(matches[0], matches);
         }
-        catch (Exception exception) when (exception is JsonException or KeyNotFoundException or InvalidOperationException)
+        catch (Exception exception) when (IsUnparsable(exception))
         {
-            return file;
+            return new NodeFile(file, []);
         }
     }
+
+    /// <summary>The file filter a read passes to <c>codegraph node</c>, and every indexed path that matched a bare name.</summary>
+    private sealed record NodeFile(string Path, IReadOnlyList<string> Ambiguous);
 
     private static string NarrowFile(string file) => file.Contains('/', StringComparison.Ordinal) ? file : "/" + file;
 
