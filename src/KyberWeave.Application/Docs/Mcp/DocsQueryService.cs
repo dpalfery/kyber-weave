@@ -154,7 +154,7 @@ public sealed partial class DocsQueryService : IDocsQueryService
     }
 
     private const string ExploreReadingRule =
-        "Stop reading when confidence is 0.60 or higher and the answer is not marked incomplete; otherwise call docs_answer_question_from_repo_documentation again with the cursor when one is present, or ask a narrower question.";
+        "Confidence compares this answer with the best answer from any other document. At 0.60 or higher, and not marked incomplete, use it. Below 0.60, read the passage first: if it answers the question, use it; if it stops mid-section, call docs_answer_question_from_repo_documentation again with the cursor; only when it does not answer, ask one narrower question.";
 
     private static string FormatExploreAnswer(ExploreAnswer answer)
     {
