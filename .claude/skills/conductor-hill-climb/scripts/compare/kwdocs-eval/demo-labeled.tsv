@@ -1,0 +1,17 @@
+# query	expected source (substring of "path — heading"), or MISS
+API job endpoints and RealtimeHub dashboard overview SignalR job status counts authorization, transport and deployment instances	api/architecture.md — Realtime hub
+How does the RealtimeHub authorize connections and which groups does it use?	api/architecture.md — Realtime hub
+Which job events broadcast JobStatusUpdated?	api/architecture.md — Realtime hub
+How does the admin dashboard connect to SignalR and reconnect?	admin-dashboard/architecture.md
+Who may read the jobs list endpoint?	api/architecture.md — Authorization
+How is API authorization done and which policies exist?	api/architecture.md — Authorization
+What is the plan lifecycle?	documentation-standard.md — Plan lifecycle|plans/README.md
+How do I archive a finished plan?	documentation-standard.md — Plan lifecycle|plans/README.md
+What frontmatter does a document need?	documentation-standard.md — Frontmatter
+How do I run the integration tests locally?	test.standards.md
+6-Docs/plans/README.md plan index plan frontmatter template approval active archive lifecycle	plans/README.md
+Api architecture HTTP endpoints Swagger OpenAPI authentication authorization ManagerOrAdmin and SignalR	api/architecture.md
+6-Docs/security.md security directives authorization existing role boundaries no new access	security.md
+documentation-ontology doc-type plan required keys status frontmatter plan index	documentation-ontology.md
+How do I bake sourdough bread?	MISS
+What is the Kubernetes pod autoscaling policy for the mobile app?	MISS
