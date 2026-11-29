@@ -75,6 +75,20 @@ public sealed class CodeLookupServiceTests
         Assert.Contains("class A::C — src/C.cs:8", response, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("-v")]
+    [InlineData("--help")]
+    public async Task FindRejectsASymbolThatStartsWithADashWithoutCallingCodeGraph(string symbol)
+    {
+        FakeCodeGraphCli cli = Fake(query: Fixture("query.json"));
+
+        string response = await Service(cli).FindSymbolAsync(symbol, null, 5, 4_000);
+
+        Assert.Contains("must not start with '-'", response, StringComparison.Ordinal);
+        Assert.StartsWith(Provenance, response, StringComparison.Ordinal);
+        Assert.Empty(cli.Calls);
+    }
+
     [Fact]
     public async Task FindPassesTheKindAndLimitAsArguments()
     {
@@ -83,7 +97,7 @@ public sealed class CodeLookupServiceTests
 
         _ = await service.FindSymbolAsync("DocumentIndexHost", "class", 5, 4_000);
 
-        Assert.Equal(["query", "DocumentIndexHost", "-j", "-l", "5", "-k", "class"], cli.Arguments);
+        Assert.Equal(["query", "-j", "-l", "5", "-k", "class", "--", "DocumentIndexHost"], cli.Arguments);
     }
 
     [Fact]
@@ -354,7 +368,7 @@ public sealed class CodeLookupServiceTests
 
         _ = await service.ImpactAsync("ComputeTopicConfidence", "DocumentIndex.Explore.cs", 9, 4_000);
 
-        Assert.Equal(["impact", "ComputeTopicConfidence", "-j", "-f", "/DocumentIndex.Explore.cs", "-d", "3"], cli.Arguments);
+        Assert.Equal(["impact", "-j", "-f", "/DocumentIndex.Explore.cs", "-d", "3", "--", "ComputeTopicConfidence"], cli.Arguments);
     }
 
     [Fact]
@@ -396,7 +410,7 @@ public sealed class CodeLookupServiceTests
         Assert.DoesNotContain("Relationships", response, StringComparison.Ordinal);
         Assert.DoesNotContain("Source Code", response, StringComparison.Ordinal);
         Assert.DoesNotContain("```", response, StringComparison.Ordinal);
-        Assert.Equal(["explore", "--max-files", "3", "Explore", "BuildFirstAnswer", "ComputeTopicConfidence"], cli.Arguments);
+        Assert.Equal(["explore", "--max-files", "3", "--", "Explore", "BuildFirstAnswer", "ComputeTopicConfidence"], cli.Arguments);
     }
 
     [Fact]
@@ -600,8 +614,8 @@ public sealed class CodeLookupServiceTests
         _ = await Service(cli, new FakeFileSystem(), ProcessRunner(gitGrep: string.Empty))
             .WritesAsync("Status", "Job", 4_000);
 
-        Assert.Contains(cli.Calls, call => call.SequenceEqual(["query", "Status", "-j", "-l", "200", "-k", "property"]));
-        Assert.Contains(cli.Calls, call => call.SequenceEqual(["query", "Status", "-j", "-l", "200", "-k", "field"]));
+        Assert.Contains(cli.Calls, call => call.SequenceEqual(["query", "-j", "-l", "200", "-k", "property", "--", "Status"]));
+        Assert.Contains(cli.Calls, call => call.SequenceEqual(["query", "-j", "-l", "200", "-k", "field", "--", "Status"]));
     }
 
     [Fact]
@@ -647,7 +661,7 @@ public sealed class CodeLookupServiceTests
 
         _ = await service.ReadSymbolAsync("ComputeTopicConfidence", file, 4_000);
 
-        Assert.Equal(["node", "ComputeTopicConfidence", "-f", expected], cli.Arguments);
+        Assert.Equal(["node", "-f", expected, "--", "ComputeTopicConfidence"], cli.Arguments);
     }
 
     [Fact]
@@ -658,7 +672,7 @@ public sealed class CodeLookupServiceTests
 
         _ = await service.CallersAsync("ComputeTopicConfidence", "JobRepository.cs", 20, 4_000);
 
-        Assert.Equal(["callers", "ComputeTopicConfidence", "-j", "-l", "20", "-f", "/JobRepository.cs"], cli.Arguments);
+        Assert.Equal(["callers", "-j", "-l", "20", "-f", "/JobRepository.cs", "--", "ComputeTopicConfidence"], cli.Arguments);
     }
 
     private static string LimitLine(string member) =>

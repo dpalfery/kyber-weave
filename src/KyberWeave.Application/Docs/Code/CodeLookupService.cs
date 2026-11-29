@@ -100,13 +100,17 @@ public sealed class CodeLookupService
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         int budget = ClampBudget(charBudget);
         string provenance = await _query.ProvenanceAsync(cancellationToken).ConfigureAwait(false);
+        if (name.StartsWith('-')) return provenance + "\n" + RejectedName("symbol");
 
-        List<string> arguments = ["query", name, "-j", "-l", ClampLimit(limit).ToString(CultureInfo.InvariantCulture)];
+        List<string> arguments = ["query", "-j", "-l", ClampLimit(limit).ToString(CultureInfo.InvariantCulture)];
         if (!string.IsNullOrWhiteSpace(kind))
         {
             arguments.Add("-k");
             arguments.Add(kind);
         }
+
+        arguments.Add("--");
+        arguments.Add(name);
 
         CliRun run = await RunAsync(arguments, cancellationToken).ConfigureAwait(false);
         if (run.Result is null) return StartFailureResponse(provenance, run.StartFailure);
@@ -144,13 +148,17 @@ public sealed class CodeLookupService
         ArgumentException.ThrowIfNullOrWhiteSpace(symbol);
         int budget = ClampBudget(charBudget);
         string provenance = await _query.ProvenanceAsync(cancellationToken).ConfigureAwait(false);
+        if (symbol.StartsWith('-')) return provenance + "\n" + RejectedName("symbol");
 
-        List<string> arguments = ["callers", symbol, "-j", "-l", ClampLimit(limit).ToString(CultureInfo.InvariantCulture)];
+        List<string> arguments = ["callers", "-j", "-l", ClampLimit(limit).ToString(CultureInfo.InvariantCulture)];
         if (!string.IsNullOrWhiteSpace(file))
         {
             arguments.Add("-f");
             arguments.Add(NarrowFile(file));
         }
+
+        arguments.Add("--");
+        arguments.Add(symbol);
 
         CliRun run = await RunAsync(arguments, cancellationToken).ConfigureAwait(false);
         if (run.Result is null) return StartFailureResponse(provenance, run.StartFailure);
@@ -187,13 +195,17 @@ public sealed class CodeLookupService
         ArgumentException.ThrowIfNullOrWhiteSpace(symbol);
         int budget = ClampBudget(charBudget);
         string provenance = await _query.ProvenanceAsync(cancellationToken).ConfigureAwait(false);
+        if (symbol.StartsWith('-')) return provenance + "\n" + RejectedName("symbol");
 
-        List<string> arguments = ["node", symbol];
+        List<string> arguments = ["node"];
         if (!string.IsNullOrWhiteSpace(file))
         {
             arguments.Add("-f");
             arguments.Add(NarrowFile(file));
         }
+
+        arguments.Add("--");
+        arguments.Add(symbol);
 
         CliRun run = await RunAsync(arguments, cancellationToken).ConfigureAwait(false);
         if (run.Result is null) return StartFailureResponse(provenance, run.StartFailure);
@@ -223,8 +235,9 @@ public sealed class CodeLookupService
         ArgumentException.ThrowIfNullOrWhiteSpace(symbol);
         int budget = ClampBudget(charBudget);
         string provenance = await _query.ProvenanceAsync(cancellationToken).ConfigureAwait(false);
+        if (symbol.StartsWith('-')) return provenance + "\n" + RejectedName("symbol");
 
-        List<string> arguments = ["impact", symbol, "-j"];
+        List<string> arguments = ["impact", "-j"];
         if (!string.IsNullOrWhiteSpace(file))
         {
             arguments.Add("-f");
@@ -233,6 +246,8 @@ public sealed class CodeLookupService
 
         arguments.Add("-d");
         arguments.Add(Math.Clamp(depth, 1, 3).ToString(CultureInfo.InvariantCulture));
+        arguments.Add("--");
+        arguments.Add(symbol);
 
         CliRun run = await RunAsync(arguments, cancellationToken).ConfigureAwait(false);
         if (run.Result is null) return StartFailureResponse(provenance, run.StartFailure);
@@ -298,8 +313,11 @@ public sealed class CodeLookupService
             return provenance + "\nGive two to four symbol names to trace a call path between.";
         }
 
+        if (symbols.Any(symbol => symbol.StartsWith('-')))
+            return provenance + "\n" + RejectedName("symbol");
+
         string[] named = [.. symbols.Take(4)];
-        CliRun run = await RunAsync(["explore", "--max-files", "3", .. named], cancellationToken).ConfigureAwait(false);
+        CliRun run = await RunAsync(["explore", "--max-files", "3", "--", .. named], cancellationToken).ConfigureAwait(false);
         if (run.Result is null) return StartFailureResponse(provenance, run.StartFailure);
         CodeGraphCliResult result = run.Result;
         if (Failure(result) is { } failure) return provenance + "\n" + failure;
@@ -309,7 +327,7 @@ public sealed class CodeLookupService
         List<string> locations = ["No call path found between these symbols in the code index."];
         foreach (string symbol in named)
         {
-            CliRun lookup = await RunAsync(["query", symbol, "-j", "-l", "1"], cancellationToken).ConfigureAwait(false);
+            CliRun lookup = await RunAsync(["query", "-j", "-l", "1", "--", symbol], cancellationToken).ConfigureAwait(false);
             if (lookup.Result is null) return StartFailureResponse(provenance, lookup.StartFailure);
             if (Failure(lookup.Result) is { } lookupFailure) return provenance + "\n" + lookupFailure;
 
@@ -349,7 +367,7 @@ public sealed class CodeLookupService
         List<LocatedSymbol> definitions = [];
         foreach (string kind in MemberQueryKinds)
         {
-            CliRun run = await RunAsync(["query", member, "-j", "-l", DefinitionQueryLimit, "-k", kind], cancellationToken)
+            CliRun run = await RunAsync(["query", "-j", "-l", DefinitionQueryLimit, "-k", kind, "--", member], cancellationToken)
                 .ConfigureAwait(false);
             if (run.Result is null) return StartFailureResponse(provenance, run.StartFailure);
             if (Failure(run.Result) is { } failure) return provenance + "\n" + failure;
@@ -375,7 +393,7 @@ public sealed class CodeLookupService
 
         List<string> candidateFiles = [.. definitions.Select(definition => definition.FilePath)];
 
-        CliRun callersRun = await RunAsync(["callers", member, "-j"], cancellationToken).ConfigureAwait(false);
+        CliRun callersRun = await RunAsync(["callers", "-j", "--", member], cancellationToken).ConfigureAwait(false);
         if (callersRun.Result is { } callersResult && Failure(callersResult) is null)
         {
             try
