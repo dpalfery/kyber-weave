@@ -846,6 +846,45 @@ public sealed class CodeLookupServiceTests
         Assert.Equal(["node", "-f", "Foo.cs", "--", "Run"], cli.Arguments);
     }
 
+    private const string StaleNode = """
+        **GetJobsAsync** (method)
+
+        **Location:** src/Data/JobRepository.cs:31
+
+        > ⚠ `src/Data/JobRepository.cs` changed on disk after it was last indexed — the indexed line range for this symbol no longer reliably matches, so its body is omitted rather than risk showing a different symbol's code.
+        **Trail — codegraph_node any of these to follow it (no Read needed)**
+        """;
+
+    [Fact]
+    public async Task ReadSyncsAStaleIndexOnceAndRetries()
+    {
+        int nodeCalls = 0;
+        FakeCodeGraphCli cli = new(arguments => arguments[0] == "node"
+            ? new CodeGraphCliResult(0, ++nodeCalls == 1 ? StaleNode : Fixture("node.txt"), string.Empty, TimedOut: false)
+            : new CodeGraphCliResult(0, "[]", string.Empty, TimedOut: false));
+        FakeProcessRunner runner = new(new FakeClock());
+
+        string response = await Service(cli, runner: runner).ReadSymbolAsync("ComputeTopicConfidence", null, 4_000);
+
+        Assert.Single(runner.Calls, call => call.Argv.SequenceEqual(["codegraph", "sync", "-q", "/repo"]));
+        Assert.Equal(2, nodeCalls);
+        Assert.Contains("```", response, StringComparison.Ordinal);
+        Assert.DoesNotContain("STATUS: TOOL_FAILURE", response, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ReadSaysTheFileChangedSinceIndexingWhenASyncDoesNotHelp()
+    {
+        FakeCodeGraphCli cli = new(arguments => new CodeGraphCliResult(0, StaleNode, string.Empty, TimedOut: false));
+        FakeProcessRunner runner = new(new FakeClock());
+
+        string response = await Service(cli, runner: runner).ReadSymbolAsync("GetJobsAsync", null, 4_000);
+
+        Assert.Contains("src/Data/JobRepository.cs changed after it was indexed", response, StringComparison.Ordinal);
+        Assert.Contains("kyber-weave doctor --ensure", response, StringComparison.Ordinal);
+        Assert.DoesNotContain("could not be read as JSON", response, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task ReadPassesAFilePathWithASlashUnchanged()
     {

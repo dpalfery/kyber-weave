@@ -228,8 +228,66 @@ public sealed class CodeLookupService
         if (LooksNotFound(result.StandardOutput)) return NotInIndex(provenance, symbol);
 
         NodeAnswer? answer = ParseNode(result.StandardOutput);
+        if (answer is null && StaleFile(result.StandardOutput) is not null
+            && await SyncIndexAsync(cancellationToken).ConfigureAwait(false))
+        {
+            // CodeGraph omits the body of a symbol whose file changed after indexing. One sync picks the change up.
+            CliRun retry = await RunAsync(arguments, cancellationToken).ConfigureAwait(false);
+            if (retry.Result is { } retried && Failure(retried) is null)
+            {
+                result = retried;
+                answer = ParseNode(result.StandardOutput);
+            }
+        }
+
+        if (answer is null && StaleFile(result.StandardOutput) is { } stale)
+        {
+            return provenance + "\n"
+                + $"{stale} changed after it was indexed, so CodeGraph withholds the source of '{symbol}' rather than risk showing other code, "
+                + "and a sync did not refresh it. Run: kyber-weave doctor --ensure . to repair the code index, then retry.";
+        }
+
         if (answer is null) return Unparsable(provenance);
         return FitSource(provenance, answer, budget);
+    }
+
+    /// <summary>The file a <c>codegraph node</c> answer says changed on disk after indexing, or null when it says none did.</summary>
+    private static string? StaleFile(string output)
+    {
+        foreach (string line in output.ReplaceLineEndings("\n").Split('\n'))
+        {
+            int marker = line.IndexOf("changed on disk after it was last indexed", StringComparison.Ordinal);
+            if (marker < 0) continue;
+
+            int open = line.IndexOf('`', StringComparison.Ordinal);
+            int close = open < 0 ? -1 : line.IndexOf('`', open + 1);
+            return open >= 0 && close > open && close < marker ? line[(open + 1)..close] : "a file";
+        }
+
+        return null;
+    }
+
+    /// <summary>Brings the index up to date with the checkout once: <c>codegraph sync -q &lt;root&gt;</c>.</summary>
+    private async Task<bool> SyncIndexAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            ProcessRunResult result = await _processRunner.RunAsync(
+                new ProcessRunRequest
+                {
+                    Program = "codegraph",
+                    Arguments = ["sync", "-q", _repositoryRoot],
+                    WorkingDirectory = _repositoryRoot,
+                    Timeout = GitGrepTimeout,
+                },
+                cancellationToken).ConfigureAwait(false);
+            return !result.TimedOut && result.ExitCode == 0;
+        }
+        catch (Exception exception) when (exception is IOException or System.ComponentModel.Win32Exception
+                                              or InvalidOperationException or UnauthorizedAccessException)
+        {
+            return false;
+        }
     }
 
     /// <summary>What breaks if a symbol changes: its dependents, the tests among them, and the documents that cite it.</summary>
