@@ -688,7 +688,7 @@ public sealed class RunDeliveryTests : IClassFixture<RunDeliveryRepositoryTempla
     }
 
     [Fact]
-    public async Task ACorruptReviewFindingsFileIsWarnedAboutAndTheDescriptionSaysNoReviewWasRecorded()
+    public async Task ACorruptReviewFindingsFileIsWarnedAboutAndTheDescriptionSaysTheCouncilIsOff()
     {
         await GitRunRepository(archivePending: false);
         Write(".agent_scratchpad/review/review/cycle-1/findings.json", "{ this is not json");
@@ -699,7 +699,7 @@ public sealed class RunDeliveryTests : IClassFixture<RunDeliveryRepositoryTempla
         Assert.True(outcome.Delivered, Findings(outcome));
         Diagnostic warning = Assert.Single(outcome.Report.Items, item => item.Severity == Severity.Warning);
         Assert.Contains("findings of review cycle 1", warning.Message, StringComparison.Ordinal);
-        Assert.Contains("No code review result was recorded", gh.Bodies.Single(), StringComparison.Ordinal);
+        Assert.Contains("The review council is off", gh.Bodies.Single(), StringComparison.Ordinal);
     }
 
     /// <summary>The same failure with a real unreadable file, where the platform and the user allow one.</summary>

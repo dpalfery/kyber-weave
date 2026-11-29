@@ -30,8 +30,31 @@ public class ReviewConfigTests
         Assert.Equal(7, config.Policy.MinConfidence);
         Assert.Equal(3, config.Policy.MajorCountBlocks);
         Assert.False(config.Coverage.IsDeclared);
+        Assert.False(config.CouncilEnabled);
         Assert.Null(typeof(ReviewPolicy).GetProperty("AlwaysHuman"));
         Assert.Null(typeof(ReviewPolicy).GetProperty("MaxReviewableLines"));
+    }
+
+    /// <summary>
+    /// The review council is experimental, so a host that says nothing gets it off. Only an explicit
+    /// <c>enabled: true</c> turns it on.
+    /// </summary>
+    [Theory]
+    [InlineData("review:\n  council: {}\n", false)]
+    [InlineData("review:\n  council:\n    enabled: false\n", false)]
+    [InlineData("review:\n  council:\n    enabled: true\n", true)]
+    public void TheReviewCouncilIsOffUnlessTheHostEnablesIt(string yaml, bool expected) =>
+        Assert.Equal(expected, Load(yaml).CouncilEnabled);
+
+    [Fact]
+    public void AnUnknownKeyUnderTheCouncilIsReported()
+    {
+        ReviewConfig config = Load("review:\n  council:\n    enabled: true\n    seats: 3\n");
+
+        Assert.Contains(
+            config.Warnings,
+            warning => warning.Contains("review.council", StringComparison.Ordinal) &&
+                       warning.Contains("seats", StringComparison.Ordinal));
     }
 
     /// <summary>

@@ -173,12 +173,12 @@ public sealed class RunStartCommand : AsyncCommand<RunStartSettings>
         if (settings.Json)
         {
             await _standard.Out
-                .WriteLineAsync(BuildJsonReport(facts, settings, worktreePath, brief))
+                .WriteLineAsync(BuildJsonReport(facts, settings, worktreePath, brief, config.Review.CouncilEnabled))
                 .ConfigureAwait(false);
             return Ready;
         }
 
-        await WriteHumanReportAsync(facts, settings, worktreePath, brief).ConfigureAwait(false);
+        await WriteHumanReportAsync(facts, settings, worktreePath, brief, config.Review.CouncilEnabled).ConfigureAwait(false);
 
         return Ready;
     }
@@ -188,12 +188,14 @@ public sealed class RunStartCommand : AsyncCommand<RunStartSettings>
     /// <param name="settings">The parsed settings, which carry the failing version.</param>
     /// <param name="worktreePath">Where the run works, or null when it works in place.</param>
     /// <param name="brief">The conductor's brief, or null when none was asked for or it could not be built.</param>
+    /// <param name="councilEnabled">Whether the repository turned the end-of-run review council on.</param>
     /// <returns>The completed write.</returns>
     private async Task WriteHumanReportAsync(
         RunStartFacts facts,
         RunStartSettings settings,
         string? worktreePath,
-        BriefResult? brief)
+        BriefResult? brief,
+        bool councilEnabled)
     {
         WriteReport(
             facts.BaseBranch,
@@ -211,7 +213,8 @@ public sealed class RunStartCommand : AsyncCommand<RunStartSettings>
             facts.HeadRevision,
             facts.Completed,
             facts.CompletedWarning,
-            facts.IndexLabel);
+            facts.IndexLabel,
+            councilEnabled);
 
         if (brief is not null)
         {
@@ -224,12 +227,14 @@ public sealed class RunStartCommand : AsyncCommand<RunStartSettings>
     /// <param name="settings">The parsed settings, which carry the failing version.</param>
     /// <param name="worktreePath">Where the run works, or null when it works in place.</param>
     /// <param name="brief">The conductor's brief, or null when none was asked for or it could not be built.</param>
+    /// <param name="councilEnabled">Whether the repository turned the end-of-run review council on.</param>
     /// <returns>The document as text, with the brief embedded when there is one.</returns>
     private static string BuildJsonReport(
         RunStartFacts facts,
         RunStartSettings settings,
         string? worktreePath,
-        BriefResult? brief)
+        BriefResult? brief,
+        bool councilEnabled)
     {
         object json = new
         {
@@ -239,6 +244,7 @@ public sealed class RunStartCommand : AsyncCommand<RunStartSettings>
             worktree = worktreePath,
             location = facts.Location == RunStartLocation.InPlace ? "in-place" : "worktree",
             revision = facts.BaseRevision,
+            reviewCouncil = councilEnabled ? "on" : "off",
             resumed = facts.ResumeTarget is not null,
             index = facts.IndexLabel,
             completed = facts.Completed.Select(task => new { id = task.Id, report = task.Report }),
@@ -362,7 +368,8 @@ public sealed class RunStartCommand : AsyncCommand<RunStartSettings>
         string? headRevision,
         IReadOnlyList<RunStartCompletedTask> completed,
         string? completedWarning,
-        string indexLabel)
+        string indexLabel,
+        bool councilEnabled)
     {
         string where = worktreePath is null ? "in place" : worktreePath;
 
@@ -376,6 +383,7 @@ public sealed class RunStartCommand : AsyncCommand<RunStartSettings>
             _console.MarkupLine($"  branch    {Markup.Escape(branch)}");
             _console.MarkupLine($"  where     {Markup.Escape(where)}");
             _console.MarkupLine($"  index     {Markup.Escape(indexLabel)}");
+            _console.MarkupLine($"  review-council: {(councilEnabled ? "on" : "off")}");
             _console.MarkupLine($"  revision  {Markup.Escape(revision ?? "unknown")}");
             _console.MarkupLine("  versions");
             _console.MarkupLine(

@@ -303,6 +303,16 @@ public sealed class ReviewConfig
     public ReviewPolicy Policy { get; init; } = ReviewPolicy.ProductDefaults;
 
     /// <summary>
+    /// Whether the end-of-run review council — the <c>code-reviewer</c> agent and its review-lens seats — runs.
+    /// </summary>
+    /// <remarks>
+    /// The council is experimental and off unless <c>review.council.enabled: true</c>. This setting decides only
+    /// whether the council runs: the per-task gates (<c>review.task-gates</c>), <c>FullSuiteGate</c> and
+    /// <c>kyber-weave review gates</c> are unaffected.
+    /// </remarks>
+    public bool CouncilEnabled { get; init; }
+
+    /// <summary>
     /// Non-fatal problems in the <c>review:</c> section, such as a key the loader does not know.
     /// The config still loads; the CLI reports each entry as a warning.
     /// </summary>

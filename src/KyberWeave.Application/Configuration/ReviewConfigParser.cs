@@ -33,6 +33,9 @@ public static class ReviewConfigParser
     private static readonly string[] PolicyKeys =
         ["fix-level", "major-count-blocks", "min-confidence", "minor-findings", "strictness", "suppressions"];
 
+    /// <summary>Keys the typed reader maps on <c>review.council</c>. Any other key is ignored and reported.</summary>
+    private static readonly string[] CouncilKeys = ["enabled"];
+
     /// <summary>Merges the parsed <c>review:</c> section over the defaults.</summary>
     /// <param name="defaults">The configuration a host gets when a key is absent.</param>
     /// <param name="section">The parsed section, or null when the host declares none.</param>
@@ -71,6 +74,7 @@ public static class ReviewConfigParser
                 ParseCouncilDeadlineSeconds(section.CouncilDeadlineSeconds, defaults.CouncilDeadlineSeconds),
             Parallelism = ParseParallelism(section.Parallelism, defaults.Parallelism),
             Policy = ParsePolicy(section.Policy, defaults.Policy),
+            CouncilEnabled = section.Council?.Enabled ?? defaults.CouncilEnabled,
             Warnings = warnings ?? defaults.Warnings
         };
     }
@@ -610,6 +614,11 @@ public static class ReviewConfigParser
         if (ChildOf(review, "policy") is YamlMappingNode policy)
         {
             AddUnknownKeys(policy, PolicyKeys, "review.policy", warnings);
+        }
+
+        if (ChildOf(review, "council") is YamlMappingNode council)
+        {
+            AddUnknownKeys(council, CouncilKeys, "review.council", warnings);
         }
 
         if (ChildOf(review, "task-gates") is YamlMappingNode taskGates)

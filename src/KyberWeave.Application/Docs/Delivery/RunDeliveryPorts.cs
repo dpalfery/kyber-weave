@@ -101,7 +101,11 @@ internal sealed class RunDeliveryEvidence(
         ReviewEvidence? review = await ReviewAsync(branch, mergeBase, report, cancellationToken).ConfigureAwait(false);
         (string reviewLine, IReadOnlyList<string> pending) = RunEvidence.SummarizeReview(review);
         if (review is null)
-            notVerified.Add("No code review result was recorded for this branch.");
+        {
+            notVerified.Add(config.Review.CouncilEnabled
+                ? "No code review result was recorded for this branch."
+                : "The review council is off (`review.council.enabled: false`), so the pull request's own reviewers are the code review.");
+        }
         else
             validation.Add(reviewLine);
 

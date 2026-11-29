@@ -138,6 +138,7 @@ public sealed class RunStartCommandConsoleTests : IDisposable
             "  branch    claude/fix/x\n" +
             "  where     in place\n" +
             "  index     fresh\n" +
+            "  review-council: off\n" +
             "  revision  abc123\n" +
             "  versions\n" +
             "    failing  1.2.3\n" +
@@ -146,6 +147,27 @@ public sealed class RunStartCommandConsoleTests : IDisposable
             "  server    origin: 1 ahead, 0 behind against main, for HEAD\n",
             Output());
         Assert.Empty(_standard.Output);
+    }
+
+    [Fact]
+    public async Task Execute_TheReviewCouncilIsReportedOffByDefault()
+    {
+        _starts.Outcome = Started(null);
+
+        _ = await Run(Valid(new RunStartSettings()));
+
+        Assert.Contains("review-council: off", Output(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Execute_TheReviewCouncilIsReportedOnWhenTheConfigurationEnablesIt()
+    {
+        _starts.Outcome = Started(null);
+        _configs.Config = CouncilEnabled();
+
+        _ = await Run(Valid(new RunStartSettings()));
+
+        Assert.Contains("review-council: on", Output(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -203,6 +225,12 @@ public sealed class RunStartCommandConsoleTests : IDisposable
         settings.Slug = "x";
         return settings;
     }
+
+    private static KyberWeaveConfig CouncilEnabled() => new()
+    {
+        Arbiter = KyberWeaveConfigDefaults.Product.Arbiter,
+        Review = new ReviewConfig { CouncilEnabled = true }
+    };
 
     private static RunStartOutcome Started(string? resumed) => new(
         RunStartStatus.Started,
@@ -358,6 +386,8 @@ public sealed class RunStartCommandConsoleTests : IDisposable
     {
         public Diagnostic? Failure { get; set; }
 
+        public KyberWeaveConfig Config { get; set; } = KyberWeaveConfigDefaults.Product;
+
         public bool TryLoad(
             string repoRoot,
             string? configPath,
@@ -365,7 +395,7 @@ public sealed class RunStartCommandConsoleTests : IDisposable
             out KyberWeaveConfig config,
             out string? resolvedConfigPath)
         {
-            config = KyberWeaveConfigDefaults.Product;
+            config = Config;
             resolvedConfigPath = null;
             if (Failure is null)
                 return true;

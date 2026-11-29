@@ -46,6 +46,9 @@ review:
   # MSBuild node and shared-compilation contention while keeping parallelism; a host that
   # names another positive value gets that value instead.
   max-concurrent-workers: 4
+  # Experimental: the end-of-run review council (code-reviewer and its lens seats). Off unless true.
+  council:
+    enabled: false
   gates:
     # Format is a required local check in AGENTS.md. Without these two gates, `review
     # gates` can pass a change that `dotnet format --verify-no-changes` would reject,
@@ -809,6 +812,7 @@ mcp:
       install: codegraph init .   # printed verbatim when the binary is absent
 
 arbiter:
-  enabled: true
+  # Experimental: off by default; turn on with kyber-weave arbiter install.
+  enabled: false
   provider:
     kind: none
