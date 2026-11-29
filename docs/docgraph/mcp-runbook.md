@@ -1621,8 +1621,8 @@ The limits are part of the contract:
   the list as exhaustive.
 
 These six read the index directly and do not run the server's CodeGraph refresh gate. A
-failed or timed-out `codegraph` call is reported in the answer, with the index repair named;
-it does not arrive as `STATUS: TOOL_FAILURE`.
+failed or timed-out `codegraph` call is reported in the answer as a `STATUS: TOOL_FAILURE`
+line followed by `tool:`, `reason:` and `fix:` lines, with the index repair named.
 
 ### `docs_find_duplicates_conflicts_ambiguous_terms(kind?, cursor?, limit = 20, charBudget = 12000, projectPath = null)`
 
