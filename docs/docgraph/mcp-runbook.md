@@ -6,7 +6,7 @@ status: current
 component: DocGraph
 source-root: src/KyberWeave.Mcp
 owner: dpalfery
-last-reviewed: 2026-11-26
+last-reviewed: 2026-11-28
 decided-by:
   - adr/0051-dotnet-cli-spawns-stdio-children-through-one-bounded-session
   - adr/0052-docs-branch-writes-repository-scope-mcp-configuration
@@ -16,6 +16,7 @@ decided-by:
 code-refs:
   - CodeGraphFreshness
   - CodeGraphIndexProvisioner
+  - CodeLookupService
   - CorpusProvenance
   - DocsTools
   - DrainingStreamServerTransport
@@ -31,6 +32,7 @@ code-refs:
   - McpWiringInspector
   - McpWiringReceipt
   - McpWiringRepairer
+  - MemberWriteScanner
   - RepositoryDoctorService
 ---
 
@@ -1263,7 +1265,7 @@ call is answered from the server's root, as before.
 - **The index is the worktree's own.** The CodeGraph joins and the freshness refresh use the
   `.codegraph/` of the named worktree, never the server root's.
 
-All thirteen but the deliver tool are declared `OpenWorld = false`, and all but the two plan lifecycle tools,
+All nineteen but the deliver tool are declared `OpenWorld = false`, and all but the two plan lifecycle tools,
 the deliver tool and the tooling-check tool are declared `ReadOnly`; the SDK maps those to the protocol's `openWorldHint` and `readOnlyHint`. A client can act on an annotation; it cannot
 act on a sentence claiming the same thing, which is why that claim is no longer prose.
 
@@ -1286,7 +1288,7 @@ logs` puts those nouns in permanently resident text held back only by a negation
 negation is the first thing to degrade when a model scans many tools at once. Read out of
 context it becomes a prohibition on reading tests. Only
 `docs_answer_question_from_repo_documentation` carries an exclusion, because it is the broadest of
-the thirteen; the narrower twelve state their territory positively so no request falls between them.
+the nineteen; the narrower eighteen state their territory positively so no request falls between them.
 
 Where a constraint can live on a parameter it goes there instead — for example how
 `charBudget` bounds the **`docs_get_coding_standard_for_technology`** response sits on that
@@ -1583,6 +1585,45 @@ or deleting anything to find the documentation that must change with it.
 An empty result distinguishes the two cases the caller cares about: the symbol is
 undocumented, or it is discussed in prose that never claimed ownership of it.
 
+### The narrow code tools
+
+Six tools answer one narrow question each over the same CodeGraph index. They exist because
+`codegraph_explore` returns a whole area's source — often tens of thousands of characters —
+so a caller with only "where is X" or "who calls X" paid for far more than it asked. Each
+starts with the shared provenance line and spends the rest of its `charBudget`, which
+defaults to **4,000 characters including that line** and is clamped to 1,000–20,000. A
+response that runs out of room says what it left out; it never silently truncates a match or
+a source line.
+
+| Tool | Question | CodeGraph command it wraps |
+|---|---|---|
+| `docs_find_code_symbol(name, kind = null, limit = 20, charBudget = 4000, projectPath = null)` | Where is this class, method or property defined? | `codegraph query <name> -j -l <limit> [-k <kind>]` |
+| `docs_list_callers_of_code_symbol(symbol, file = null, limit = 20, charBudget = 4000, projectPath = null)` | Who calls this method, or uses this type? | `codegraph callers <symbol> -j -l <limit> [-f <file>]` |
+| `docs_read_code_symbol(symbol, file = null, charBudget = 4000, projectPath = null)` | Read this symbol's line-numbered source. | `codegraph node <symbol> [-f <file>]` |
+| `docs_show_impact_of_changing_code_symbol(symbol, file = null, depth = 2, charBudget = 4000, projectPath = null)` | What breaks if this symbol changes? | `codegraph impact <symbol> -j -d <depth> [-f <file>]`, then `docs_find_documents_citing_code_symbol` |
+| `docs_trace_call_path_between_code_symbols(symbols, charBudget = 4000, projectPath = null)` | How does A reach B? | `codegraph explore --max-files 3 <symbols>`, falling back to `codegraph query` per symbol when no path exists |
+| `docs_find_writes_to_code_member(member, type = null, charBudget = 4000, projectPath = null)` | Where is this field or property assigned? | `codegraph query` and `codegraph callers` to find the files, then a text scan of them; `git grep -l -w <member>` when neither names a file |
+
+The limits are part of the contract:
+
+- **`find` and `callers` return 20 matches by default, 100 at most.** `callers` lists
+  production callers before test callers, and `file` narrows an ambiguous name to one path
+  or suffix.
+- **`impact` follows at most three caller hops; the default is two.** It reports dependents,
+  the tests among them, and the documents whose `code-refs` formally claim the symbol, so a
+  rename is planned from one answer.
+- **`trace` needs two to four symbols.** It returns the path with `file:line` per step and
+  no source; when the index finds no path, it returns each symbol's location instead.
+- **`writes` is a text match, not an index.** CodeGraph records no write edge, so the tool
+  scans only the files that reference the member. A same-named member of another type can
+  therefore appear in the hits; pass `type` to narrow the definitions, and read each hit
+  before changing it. The response ends with that limit stated, so the caller does not take
+  the list as exhaustive.
+
+These six read the index directly and do not run the server's CodeGraph refresh gate. A
+failed or timed-out `codegraph` call is reported in the answer, with the index repair named;
+it does not arrive as `STATUS: TOOL_FAILURE`.
+
 ### `docs_find_duplicates_conflicts_ambiguous_terms(kind?, cursor?, limit = 20, charBudget = 12000, projectPath = null)`
 
 Runs the repository's current configured documentation analysis and returns candidates in
@@ -1862,7 +1903,8 @@ with no shell is not served a stale index. The rules ([ADR 0061](../adr/0062-the
   `docs_detect_drift_between_documents_and_code` still answers **with** the failure, because
   its verdict is the CodeGraph-failure report the caller asked for. The two plan lifecycle tools read
   no code join and never consult the index, and `docs_run_tooling_check_and_repair_code_index` skips the
-  gate because it is the repair. The other six tools return the failure block.
+  gate because it is the repair. The other six documentation tools return the failure block; the six narrow
+  code tools read the index directly and report a failed query in their answer instead.
 - **Nothing reaches stdout.** The refresh runs through the process runner, which captures both
   streams: stdout stays JSON-RPC.
 - **Only where the repository declares the server.** The refresh and the failure apply only
