@@ -190,7 +190,6 @@ internal sealed class RunDeliveryEvidence(
         }
     }
 
-    /// <summary>The last review cycle that belongs to this change: this branch, this base, a head HEAD descends from.</summary>
     /// <summary>
     /// What delivery says when the council is off and no review cycle was recorded: no review has happened yet, so a
     /// person must review the pull request.
@@ -198,7 +197,10 @@ internal sealed class RunDeliveryEvidence(
     internal const string CouncilOffNote =
         "The review council is off (`review.council.enabled: false`), so no council review ran: this pull request needs its own review before it merges.";
 
-    /// <summary>The last review cycle's evidence, and whether any cycle belonging to this branch was recorded at all.</summary>
+    /// <summary>
+    /// The last review cycle that belongs to this change (this branch, this base, a head HEAD descends from) as evidence,
+    /// and whether any such cycle was recorded at all.
+    /// </summary>
     private async Task<(ReviewEvidence? Evidence, bool Recorded)> ReviewAsync(string branch, string mergeBase, DiagnosticReport report, CancellationToken cancellationToken)
     {
         string scratch = Path.Combine(repoRoot, ScratchLayout.Root);
