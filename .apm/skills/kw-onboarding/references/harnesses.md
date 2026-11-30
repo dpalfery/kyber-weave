@@ -108,7 +108,8 @@ Context to give (the worked example below shows the full wording):
   (pass `--provider` only to change it). Undo with `kyber-weave arbiter uninstall --global --target <one>` (or `--project`).
 - *Found*: the per-harness lines of `kyber-weave arbiter status` (on, off, or on for a harness
   with no squad).
-- *Recommend*: on for every harness that gets the squad.
+- *Recommend*: leave it off. The Arbiter is experimental and off by default; turn it on only when the
+  team wants to try it.
 
 ## Removing a harness (only when the user asks)
 

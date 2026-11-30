@@ -167,6 +167,30 @@ Add a row to the scorecard. Then:
   question with your recommendation.
 - Otherwise deploy and start the next round.
 
+## Comparison runs (Kyber-Weave against stock Copilot)
+
+`scripts/compare/` measures what Kyber-Weave adds, rather than tuning the conductor. Each run
+delivers the same demo user story unattended and opens its own pull request; quality is the pull
+request's CI and bot review, cost is the run's AI units from `score-run.py`.
+
+- `compare-run.sh <mode> [round]`. Modes:
+  - `kyber`: the Squad conductor.
+  - `kwconductor`: the experimental single agent with docs-dev.
+  - `kwdocs`: stock plan and autopilot with only the kw-docs and CodeGraph servers.
+  - `control`: stock Copilot on the control branch, with no Kyber at all.
+
+  Settings are listed at the top of the script. State goes to `HC_COMPARE_HOME`, outside the
+  repository.
+- `run-models.sh <mode> <first-round> <model>...` runs one mode on several models in turn.
+- `kwdocs-eval/grade.py <repo-root> <labeled.tsv> [server]` scores the docs server's answers
+  against a labelled question set. `call.py` calls any kw-docs tool and prints each response's
+  size. `ask.py` prints confidence and source per question.
+- **Copilot homes.** Each non-kyber mode runs in its own signed-in Copilot home
+  (`COPILOT_HOME`), so the run sees only the servers that mode allows. A home holds credentials:
+  create it yourself and never commit it.
+- **Prompt.** The run prompt is the user story plus one delivery line. Never help a comparison
+  run mid-flight; a run that needed help is scored as needing a human.
+
 ## Finish
 
 1. Report to the owner in a few lines:

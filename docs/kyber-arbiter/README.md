@@ -4,10 +4,14 @@ title: Kyber Arbiter
 doc-type: index
 status: current
 owner: dpalfery
-last-reviewed: 2026-11-12
+last-reviewed: 2026-11-29
 ---
 
 # Kyber Arbiter
+
+> **Experimental.** The Arbiter is off by default. Turn it on per harness with
+> `kyber-weave arbiter install`; `arbiter.enabled: false` in a repository's
+> `.kyber-weave/kyber-weave.yml` turns it off there, global hooks included.
 
 > **Gate Squad delegations and review fan-out through three-step decision gates enforced by
 > harness hooks: exact facts are never subject to model judgement, and agent-written text is

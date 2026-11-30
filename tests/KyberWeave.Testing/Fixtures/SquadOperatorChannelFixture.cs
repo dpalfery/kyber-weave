@@ -126,9 +126,11 @@ internal static class SquadOperatorChannelFixture
 
     internal static string ConductorText(SquadRenderResult result)
     {
+        // Exact conductor file: the emitted path ends with "/conductor.agent.md", so the experimental
+        // kw-conductor agent's "kw-conductor.agent.md" does not match.
         SquadDeploymentFile file = Assert.Single(
             result.Files,
-            static f => f.RelativePath.EndsWith("conductor.agent.md", StringComparison.Ordinal));
+            static f => f.RelativePath.EndsWith("/conductor.agent.md", StringComparison.Ordinal));
         return Encoding.UTF8.GetString(file.Content.Span);
     }
 

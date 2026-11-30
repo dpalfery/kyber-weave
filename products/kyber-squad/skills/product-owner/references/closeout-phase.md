@@ -11,7 +11,7 @@ Stop and return `STATUS: NOT_READY` unless:
 1. Every implementation task and task-review pass is complete.
 2. The selected Test contract or verification contract has current passing evidence.
 3. Every requirement id traces to delivered code and tests.
-4. The end-of-run `code-reviewer` verdict is `APPROVE`.
+4. When the review council is on (run start printed `review-council: on`), the end-of-run `code-reviewer` verdict is `APPROVE`. With the council off, the default while it is experimental, this condition does not apply.
 
 ## Closeout
 

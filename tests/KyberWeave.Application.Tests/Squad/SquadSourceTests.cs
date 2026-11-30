@@ -658,12 +658,12 @@ public sealed class SquadSourceTests
     }
 
     /// <summary>
-    /// A model profile is required: the model comes from the agent, so an agent without one would
-    /// render a worker whose model nobody chose. The conductor is the single exception, and the error
-    /// says so.
+    /// A model profile is required of a subagent: the model comes from the agent, so a subagent
+    /// without one would render a worker whose model nobody chose. The error names the rule that
+    /// lets a primary agent omit it.
     /// </summary>
     [Fact]
-    public void LoadAgentWithNoModelProfileFailsUnlessItIsTheConductor()
+    public void LoadSubagentWithNoModelProfileFailsAndTheHintNamesPrimaryAgents()
     {
         SquadFixture fixture = SquadFixture.CreateValid();
         fixture.Replace("agents/architect.md", "model-profile: deep-planning\n", string.Empty);
@@ -671,19 +671,19 @@ public sealed class SquadSourceTests
         Diagnostic diagnostic = AssertInvalid(fixture, "agents/architect.md", "architect");
 
         Assert.Contains("model-profile", diagnostic.Message, StringComparison.Ordinal);
-        Assert.Contains("conductor", diagnostic.Hint!, StringComparison.Ordinal);
+        Assert.Contains("primary", diagnostic.Hint!, StringComparison.Ordinal);
         Assert.Contains("profiles/models.yml", diagnostic.Hint!, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void LoadConductorWithNoModelProfileIsValid()
+    public void LoadPrimaryAgentWithNoModelProfileIsValid()
     {
         SquadFixture fixture = SquadFixture.CreateValid();
-        fixture.Write("agents/conductor.md", """
+        fixture.Write("agents/planner.md", """
             ---
             schema: kyber-squad.agent/v1
-            name: conductor
-            description: Routes work to the agents a run may dispatch.
+            name: planner
+            description: Plans work the session hands it.
             invocation: primary
             capability-profile: architect
             copilot-tools: [vscode, read]
@@ -691,13 +691,17 @@ public sealed class SquadSourceTests
             fallback: role-skill
             aliases: []
             ---
-            You are conductor.
+            You are planner.
             """);
+        fixture.Replace(
+            "bundles/full.yml",
+            "agents:\n  - architect\n  - dev-medium\n",
+            "agents:\n  - architect\n  - dev-medium\n  - planner\n");
 
         SquadSource source = fixture.Load();
 
         Assert.True(string.IsNullOrWhiteSpace(
-            source.Agents.Single(agent => agent.Name == "conductor").ModelProfile));
+            source.Agents.Single(agent => agent.Name == "planner").ModelProfile));
     }
 
     [Fact]

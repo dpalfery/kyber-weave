@@ -329,6 +329,37 @@ public sealed class AntigravityRendererContractTests : IDisposable
             $"Conductor mainAgent must be 'true', got '{mainAgentValue}'");
     }
 
+    /// <summary>
+    /// <c>kw-conductor</c> is a second primary agent with no model pin: it renders without
+    /// <c>mainAgent</c> (there is one main agent) and keeps the subagent-management tool its
+    /// delegation calls for.
+    /// </summary>
+    [Fact]
+    public async Task RenderAsync_Antigravity_Native_KwConductorDelegatesWithoutBeingTheMainAgent()
+    {
+        SquadRenderResult result = await TestSquadCorpus.GetProjectRenderAsync(SquadTarget.Antigravity);
+
+        Assert.True(result.Success, string.Join("; ", result.Errors));
+
+        SquadDeploymentFile kwConductorFile = Assert.Single(
+            result.Files,
+            f => f.RelativePath == ".agents/agents/kw-conductor/agent.md");
+
+        YamlMappingNode frontmatter = ReadFrontmatter(kwConductorFile);
+
+        Assert.False(frontmatter.Children.ContainsKey(new YamlScalarNode("mainAgent")));
+        Assert.False(frontmatter.Children.ContainsKey(new YamlScalarNode("model")));
+
+        YamlSequenceNode tools = Assert.IsType<YamlSequenceNode>(OptionalScalar(frontmatter, "tools"));
+        string[] toolNames = tools.Children
+            .OfType<YamlScalarNode>()
+            .Select(node => node.Value ?? string.Empty)
+            .ToArray();
+
+        Assert.Contains("invoke_subagent", toolNames);
+        Assert.Contains("manage_subagents", toolNames);
+    }
+
     [Fact]
     public async Task RenderAsync_Antigravity_Native_InvestigatorProfileHasNoWriteTools()
     {
@@ -652,8 +683,8 @@ public sealed class AntigravityRendererContractTests : IDisposable
 
             Assert.Contains("invoke_subagent", tools);
 
-            // If agent is orchestrator/conductor, must also have manage_subagents
-            if (agent.Name == "conductor" || agent.Name == "orchestrator") Assert.Contains("manage_subagents", tools);
+            // A delegating primary agent manages the roster it dispatches to.
+            if (agent.Invocation == SquadInvocation.Primary) Assert.Contains("manage_subagents", tools);
         }
 
         // D12: Agents with empty delegates-to must NOT have invoke_subagent or enable_subagent_tools: true

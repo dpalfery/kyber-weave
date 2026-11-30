@@ -4,12 +4,17 @@ title: Review council
 doc-type: index
 status: current
 owner: dpalfery
-last-reviewed: 2026-11-11
+last-reviewed: 2026-11-29
 ---
 
 # Review council
 
 Parallel code review with an auditable verdict.
+
+> **Experimental.** The council is off by default: set `review.council.enabled: true` in
+> `.kyber-weave/kyber-weave.yml` to run it at the end of a run. Off, every task still clears its
+> deterministic task gate, and the pull request's own reviewers and CI are the review. See
+> [configuration](../configuration.md#review).
 
 | Page | Covers |
 |---|---|

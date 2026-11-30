@@ -98,10 +98,17 @@ internal sealed class RunDeliveryEvidence(
             validation.Add(taskLine);
         notVerified.AddRange(taskNotVerified);
 
-        ReviewEvidence? review = await ReviewAsync(branch, mergeBase, report, cancellationToken).ConfigureAwait(false);
+        (ReviewEvidence? review, bool recorded) = await ReviewAsync(branch, mergeBase, report, cancellationToken).ConfigureAwait(false);
         (string reviewLine, IReadOnlyList<string> pending) = RunEvidence.SummarizeReview(review);
         if (review is null)
-            notVerified.Add("No code review result was recorded for this branch.");
+        {
+            // The council-off sentence is only for a branch no review cycle belongs to. A cycle that was recorded but
+            // could not be read is a failure of evidence, whatever the setting: it keeps the plain sentence, and the
+            // unreadable-evidence warning says why.
+            notVerified.Add(config.Review.CouncilEnabled || recorded
+                ? "No code review result was recorded for this branch."
+                : CouncilOffNote);
+        }
         else
             validation.Add(reviewLine);
 
@@ -183,19 +190,29 @@ internal sealed class RunDeliveryEvidence(
         }
     }
 
-    /// <summary>The last review cycle that belongs to this change: this branch, this base, a head HEAD descends from.</summary>
-    private async Task<ReviewEvidence?> ReviewAsync(string branch, string mergeBase, DiagnosticReport report, CancellationToken cancellationToken)
+    /// <summary>
+    /// What delivery says when the council is off and no review cycle was recorded: no review has happened yet, so a
+    /// person must review the pull request.
+    /// </summary>
+    internal const string CouncilOffNote =
+        "The review council is off (`review.council.enabled: false`), so no council review ran: this pull request needs its own review before it merges.";
+
+    /// <summary>
+    /// The last review cycle that belongs to this change (this branch, this base, a head HEAD descends from) as evidence,
+    /// and whether any such cycle was recorded at all.
+    /// </summary>
+    private async Task<(ReviewEvidence? Evidence, bool Recorded)> ReviewAsync(string branch, string mergeBase, DiagnosticReport report, CancellationToken cancellationToken)
     {
         string scratch = Path.Combine(repoRoot, ScratchLayout.Root);
         if (!store.DirectoryExists(scratch))
-            return null;
+            return (null, false);
 
         List<ReviewCycleRecord> belonging = await BelongingReviewCyclesAsync(scratch, branch, mergeBase, cancellationToken).ConfigureAwait(false);
         if (belonging.Count == 0)
-            return null;
+            return (null, false);
 
         ReviewCycleRecord last = belonging.OrderBy(cycle => cycle.Number).ThenBy(cycle => store.GetLastWriteTimeUtc(cycle.FindingsPath)).Last();
-        return EvaluateReviewCycle(last, report);
+        return (EvaluateReviewCycle(last, report), true);
     }
 
     private async Task<List<ReviewCycleRecord>> BelongingReviewCyclesAsync(string scratch, string branch, string mergeBase, CancellationToken cancellationToken)
