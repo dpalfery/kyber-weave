@@ -161,7 +161,7 @@ public sealed class ArbiterUninstaller : IArbiterUninstaller
             else
             {
                 SquadReceipt updated = new(
-                    receipt.Schema,
+                    RewrittenSchema(receipt.Scope, remainingBlocks),
                     receipt.Scope,
                     receipt.TargetRoot,
                     receipt.InstalledAtUtc,
@@ -231,7 +231,7 @@ public sealed class ArbiterUninstaller : IArbiterUninstaller
             else
             {
                 SquadReceipt updated = new(
-                    receipt.Schema,
+                    RewrittenSchema(receipt.Scope, remainingBlocks),
                     receipt.Scope,
                     receipt.TargetRoot,
                     receipt.InstalledAtUtc,
@@ -503,6 +503,18 @@ public sealed class ArbiterUninstaller : IArbiterUninstaller
                 _files.DeleteFile(path);
         }
     }
+
+    /// <summary>
+    /// The schema a rewritten receipt is validated under: v3 only while it still owns a hook block. Once the last
+    /// block is gone it is a Squad receipt again, v2 at global scope and v1 at project scope, which is what the state
+    /// store writes for a receipt without blocks.
+    /// </summary>
+    private static string RewrittenSchema(SquadDeploymentScope scope, IReadOnlyCollection<SquadOwnedBlock> blocks) =>
+        blocks.Count > 0
+            ? SquadStateSchemas.ReceiptSchemaV3
+            : scope == SquadDeploymentScope.Global
+                ? SquadStateSchemas.ReceiptSchemaV2
+                : SquadStateSchemas.ReceiptSchemaV1;
 
     /// <summary>
     /// Whether a receipt entry with <paramref name="relativePath"/> names the Arbiter's own
