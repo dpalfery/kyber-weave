@@ -12,8 +12,9 @@ using Xunit;
 namespace KyberWeave.Tests;
 
 /// <summary>
-/// <c>dev-hard</c> is a separate model profile with a row for every harness, and the conductor has no
-/// model profile at all: it renders no model on any harness and runs on the model its session started with.
+/// <c>dev-hard</c> is a separate model profile with a row for every harness, and each primary agent
+/// without a pin (<c>conductor</c>, <c>kw-conductor</c>) has no model profile at all: it renders no model
+/// on any harness and runs on the model its session started with.
 /// </summary>
 public sealed class ModelProfileOptionalTests
 {
@@ -53,17 +54,21 @@ public sealed class ModelProfileOptionalTests
     }
 
     [Fact]
-    public void TheConductorHasNoModelProfileAndEveryOtherAgentKeepsItsOwn()
+    public void EveryAgentWithoutAModelProfileIsAPrimaryAgentAndTheRestKeepTheirs()
     {
         SquadSource source = Source;
-        SquadAgent conductor = source.Agents.Single(agent => agent.Name == "conductor");
 
-        Assert.True(string.IsNullOrWhiteSpace(conductor.ModelProfile));
-        foreach (SquadAgent agent in source.Agents.Where(agent => agent.Name != "conductor"))
+        string[] withoutProfile = [.. source.Agents
+            .Where(agent => string.IsNullOrWhiteSpace(agent.ModelProfile))
+            .Select(agent => agent.Name)
+            .Order(StringComparer.Ordinal)];
+        Assert.Equal(["conductor", "kw-conductor"], withoutProfile);
+        Assert.All(
+            source.Agents.Where(agent => withoutProfile.Contains(agent.Name)),
+            agent => Assert.Equal(SquadInvocation.Primary, agent.Invocation));
+
+        foreach (SquadAgent agent in source.Agents.Where(agent => !withoutProfile.Contains(agent.Name)))
         {
-            Assert.False(
-                string.IsNullOrWhiteSpace(agent.ModelProfile),
-                $"Agent '{agent.Name}' must still name its model profile.");
             Assert.True(
                 source.ModelProfiles.Profiles.ContainsKey(agent.ModelProfile),
                 $"Agent '{agent.Name}' names unknown profile '{agent.ModelProfile}'.");
@@ -71,35 +76,45 @@ public sealed class ModelProfileOptionalTests
     }
 
     [Fact]
-    public void TheConductorResolvesNoModelOnAnyHarness()
+    public void EveryAgentWithoutAModelProfileResolvesNoModelOnAnyHarness()
     {
         SquadSource source = Source;
-        SquadAgent conductor = source.Agents.Single(agent => agent.Name == "conductor");
+        SquadAgent[] unpinned = [.. source.Agents.Where(agent => string.IsNullOrWhiteSpace(agent.ModelProfile))];
 
-        foreach (string harness in conductor.ModelProfile.Length == 0
-                     ? new[] { "claude", "codex", "copilot", "cursor", "devin", "factory", "kilo", "opencode", "pi", "zcode", "antigravity" }
-                     : [])
+        Assert.NotEmpty(unpinned);
+        Assert.All(unpinned, agent => Assert.Equal(SquadInvocation.Primary, agent.Invocation));
+
+        foreach (SquadAgent agent in unpinned)
         {
-            Assert.Null(SquadHarnessLowering.ResolveModel(
-                conductor, source.ModelProfiles.Profiles, harness, SquadModelPolicy.InheritOmitted));
+            // Every harness the shipped profiles name, so a harness added there is checked here too.
+            foreach (string harness in source.ModelProfiles.Profiles.Values
+                         .SelectMany(profile => profile.HarnessModels.Keys)
+                         .Distinct(StringComparer.Ordinal))
+            {
+                Assert.Null(SquadHarnessLowering.ResolveModel(
+                    agent, source.ModelProfiles.Profiles, harness, SquadModelPolicy.InheritOmitted));
+            }
         }
     }
 
     [Fact]
-    public async Task TheRenderedConductorFileNamesNoModelOnAnyHarness()
+    public async Task TheRenderedUnpinnedAgentsNameNoModelOnAnyHarness()
     {
         foreach (SquadTarget target in Enum.GetValues<SquadTarget>())
         {
             SquadRenderResult render = await TestSquadCorpus.GetProjectRenderAsync(target);
-            SquadDeploymentFile? conductor = render.Files.FirstOrDefault(file =>
-                file.RelativePath.Contains("conductor", StringComparison.OrdinalIgnoreCase));
-            if (conductor is null)
+            SquadDeploymentFile[] unpinned = [.. render.Files.Where(file =>
+                file.RelativePath.Contains("conductor", StringComparison.OrdinalIgnoreCase))];
+            if (unpinned.Length == 0)
             {
                 continue;
             }
 
-            string text = Encoding.UTF8.GetString(conductor.Content.Span);
-            Assert.DoesNotMatch(ModelKey, text);
+            foreach (SquadDeploymentFile file in unpinned)
+            {
+                string text = Encoding.UTF8.GetString(file.Content.Span);
+                Assert.DoesNotMatch(ModelKey, text);
+            }
         }
     }
 }

@@ -117,7 +117,7 @@ public sealed class SquadRenderSeamContractTests
 
         SquadDeploymentFile conductor = Assert.Single(
             result.Files,
-            static file => file.RelativePath.EndsWith("conductor.agent.md", StringComparison.Ordinal));
+            static file => file.RelativePath.EndsWith("/conductor.agent.md", StringComparison.Ordinal));
         string conductorText = Encoding.UTF8.GetString(conductor.Content.Span);
         Assert.Contains(serverName, conductorText, StringComparison.Ordinal);
 
@@ -163,7 +163,7 @@ public sealed class SquadRenderSeamContractTests
 
         SquadDeploymentFile conductor = Assert.Single(
             result.Files,
-            static file => file.RelativePath.EndsWith("conductor.agent.md", StringComparison.Ordinal));
+            static file => file.RelativePath.EndsWith("/conductor.agent.md", StringComparison.Ordinal));
         string conductorText = Encoding.UTF8.GetString(conductor.Content.Span);
         Assert.DoesNotContain(serverName, conductorText, StringComparison.Ordinal);
 

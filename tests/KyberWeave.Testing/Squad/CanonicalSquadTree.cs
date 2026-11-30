@@ -54,6 +54,15 @@ public sealed class CanonicalSquadTree
     /// <summary>Gets the source loaded once from <see cref="Shared"/>.</summary>
     public static SquadSource SharedSource => SharedLoaded.Value;
 
+    /// <summary>
+    /// Gets the canonical agents that pin no model profile, in source order. A primary agent may omit
+    /// one and run on the model its session was started with; every other agent names a profile.
+    /// </summary>
+    public static IReadOnlyList<string> UnpinnedAgentNames =>
+        [.. SharedSource.Agents
+            .Where(agent => string.IsNullOrWhiteSpace(agent.ModelProfile))
+            .Select(agent => agent.Name)];
+
     /// <summary>Gets whether this checkout carries the shipped Squad source.</summary>
     public static bool Exists => CheckoutCorpusSource.Checkout.DirectoryExists(CorpusDirectory);
 

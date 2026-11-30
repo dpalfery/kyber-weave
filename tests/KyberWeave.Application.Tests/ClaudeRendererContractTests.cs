@@ -484,11 +484,11 @@ public sealed class ClaudeRendererContractTests : IDisposable
                 Encoding.UTF8.GetString(file.Content.Span),
                 file.RelativePath);
 
-            // The conductor is the one agent with no profile, and so the one file with no model
-            // key; it runs on the session's model and cannot be on Haiku.
+            // A primary agent with no profile (the conductor or kw-conductor) is the file with no
+            // model key; it runs on the session's model and cannot be on Haiku.
             if (!frontmatter.Children.ContainsKey(new YamlScalarNode("model")))
             {
-                Assert.Equal(".claude/agents/conductor.md", file.RelativePath);
+                Assert.Contains(file.RelativePath, CanonicalSquadTree.UnpinnedAgentNames.Select(name => $".claude/agents/{name}.md"));
                 continue;
             }
 
@@ -735,17 +735,21 @@ public sealed class ClaudeRendererContractTests : IDisposable
                 Assert.Contains(skillResult.Files, sf => sf.RelativePath == omitFile.RelativePath);
             }
 
-            // Skill-mode paths minus omit-mode paths equal exactly the skill and its resources.
+            // Skill-mode paths minus omit-mode paths are exactly each lowered primary's skill and
+            // resources. Both unpinned-entry primaries lower, so both contribute.
             HashSet<string> skillPaths = new(skillResult.Files.Select(f => f.RelativePath));
             HashSet<string> omitPaths = new(omitResult.Files.Select(f => f.RelativePath));
             skillPaths.ExceptWith(omitPaths);
 
-            string[] expectedSkillPaths = new string[1 + primaryAgent.Resources.Count];
-            expectedSkillPaths[0] = $".claude/skills/{primaryAgent.Name}/SKILL.md";
-            for (int i = 0; i < primaryAgent.Resources.Count; i++)
-            {
-                expectedSkillPaths[i + 1] = $".claude/skills/{primaryAgent.Name}/{primaryAgent.Resources[i].RelativePath}";
-            }
+            string[] expectedSkillPaths =
+            [
+                .. CanonicalSquadTree.UnpinnedAgentNames.SelectMany(name =>
+                {
+                    SquadAgent agent = source.Agents.Single(a => a.Name == name);
+                    return new[] { $".claude/skills/{name}/SKILL.md" }.Concat(
+                        agent.Resources.Select(resource => $".claude/skills/{name}/{resource.RelativePath}"));
+                })
+            ];
 
             Assert.Equal(
                 expectedSkillPaths.OrderBy(p => p, StringComparer.Ordinal),

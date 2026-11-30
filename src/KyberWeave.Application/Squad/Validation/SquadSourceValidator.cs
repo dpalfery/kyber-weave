@@ -42,16 +42,16 @@ public static class SquadSourceValidator
             ValidateWorkerRoster(agent);
             if (string.IsNullOrWhiteSpace(agent.ModelProfile))
             {
-                // The model comes from the agent, so every agent but the conductor names a profile.
-                // The conductor runs on the model its session was started with.
-                if (!string.Equals(agent.Name, "conductor", StringComparison.Ordinal))
+                // The model comes from the agent, so a subagent must name a profile. A primary
+                // agent runs on the model its session was started with and may omit one.
+                if (agent.Invocation != SquadInvocation.Primary)
                 {
                     Throw(
                         $"Agent '{agent.Name}' declares no model-profile.",
                         agent.Name,
                         agent.SourcePath,
-                        "Add a model-profile declared in profiles/models.yml; only the conductor runs " +
-                        "without one, on the model its session was started with.");
+                        "Add a model-profile declared in profiles/models.yml; a primary agent may " +
+                        "run without one, on the model its session was started with.");
                 }
             }
             else if (!models.Profiles.ContainsKey(agent.ModelProfile))

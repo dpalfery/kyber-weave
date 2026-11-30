@@ -1,0 +1,10 @@
+API job endpoints and RealtimeHub dashboard overview SignalR job status counts authorization, transport and deployment instances
+What are the canonical Job API contract and admin dashboard architecture documents for jobs, including SignalR
+How does the RealtimeHub authorize connections and which groups does it use?
+Which job events broadcast JobStatusUpdated?
+What is the plan document format and lifecycle?
+How do I archive a finished plan?
+How do I run the integration tests locally?
+What frontmatter does a plan need?
+Who may read the jobs list endpoint?
+How does the admin dashboard connect to SignalR and reconnect?

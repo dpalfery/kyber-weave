@@ -297,16 +297,21 @@ public sealed class CursorRendererContractTests
             Assert.Contains(skillResult.Files, skillFile => skillFile.RelativePath == omitFile.RelativePath);
         }
 
+        // Skill-mode paths minus omit-mode paths are exactly each lowered primary's skill and
+        // resources. Both unpinned-entry primaries lower, so both contribute.
         HashSet<string> skillPaths = new(skillResult.Files.Select(f => f.RelativePath));
         HashSet<string> omitPaths = new(omitResult.Files.Select(f => f.RelativePath));
         skillPaths.ExceptWith(omitPaths);
 
-        string[] expectedSkillPaths = new string[1 + primaryAgent.Resources.Count];
-        expectedSkillPaths[0] = $".cursor/skills/{primaryAgent.Name}/SKILL.md";
-        for (int i = 0; i < primaryAgent.Resources.Count; i++)
-        {
-            expectedSkillPaths[i + 1] = $".cursor/skills/{primaryAgent.Name}/{primaryAgent.Resources[i].RelativePath}";
-        }
+        string[] expectedSkillPaths =
+        [
+            .. CanonicalSquadTree.UnpinnedAgentNames.SelectMany(name =>
+            {
+                SquadAgent agent = source.Agents.Single(a => a.Name == name);
+                return new[] { $".cursor/skills/{name}/SKILL.md" }.Concat(
+                    agent.Resources.Select(resource => $".cursor/skills/{name}/{resource.RelativePath}"));
+            })
+        ];
 
         Assert.Equal(
             expectedSkillPaths.OrderBy(p => p, StringComparer.Ordinal),

@@ -104,6 +104,7 @@ public sealed class SquadCanonicalContentTests
         "dev-medium",
         "devops",
         "docs-dev",
+        "kw-conductor",
         "plan-reviewer",
         "platform-researcher",
         "product-owner",
@@ -111,6 +112,14 @@ public sealed class SquadCanonicalContentTests
         "review-lens",
         "review-triage"
     ];
+
+    /// <summary>
+    ///     Agent files whose code discovery runs through the kw-docs <c>code_*</c> tools and the
+    ///     CodeGraph MCP tool by that name, not the shell command. <c>kw-conductor</c> is a single
+    ///     agent entry point that names <c>codegraph_explore</c>; the pin below checks that name
+    ///     instead of adding the shell literal to a body that deliberately does not use it.
+    /// </summary>
+    private static readonly string[] CodeGraphMcpDiscoveryAgents = ["kw-conductor"];
 
     private static readonly string[] ExpectedSkills =
     [
@@ -1153,12 +1162,23 @@ public sealed class SquadCanonicalContentTests
         string[] offenders =
         [
             .. agents
+                .Where(path => !CodeGraphMcpDiscoveryAgents.Contains(
+                    Path.GetFileNameWithoutExtension(path),
+                    StringComparer.Ordinal))
                 .Select(path => (Path: path, Text: Corpus.ReadText(path)))
                 .Where(file => !file.Text.Contains("codegraph explore", StringComparison.Ordinal))
                 .Select(file => $"{Path.GetFileName(file.Path)}: no 'codegraph explore' discovery order")
         ];
 
         Assert.Empty(offenders);
+
+        foreach (string agent in CodeGraphMcpDiscoveryAgents)
+        {
+            Assert.Contains(
+                "codegraph_explore",
+                Corpus.ReadText($"{ProductRoot}/agents/{agent}.md"),
+                StringComparison.Ordinal);
+        }
     }
 
     /// <summary>

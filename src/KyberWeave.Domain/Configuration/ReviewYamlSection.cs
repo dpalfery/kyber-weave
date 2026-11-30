@@ -20,6 +20,9 @@ internal sealed class ReviewYamlSection
 
     public ReviewPolicyYaml? Policy { get; init; }
 
+    /// <summary>The experimental end-of-run review council, off unless the host turns it on.</summary>
+    public ReviewCouncilYaml? Council { get; init; }
+
     /// <summary>Maximum concurrent workers the ready-queue dispatcher may run.</summary>
     public int? MaxConcurrentWorkers { get; init; }
 
@@ -28,6 +31,12 @@ internal sealed class ReviewYamlSection
 
     /// <summary>The most gates a run has running at one time.</summary>
     public int? Parallelism { get; init; }
+}
+
+/// <summary>The <c>review.council</c> mapping.</summary>
+internal sealed class ReviewCouncilYaml
+{
+    public bool? Enabled { get; init; }
 }
 
 /// <summary>The <c>review.duplicates</c> mapping.</summary>

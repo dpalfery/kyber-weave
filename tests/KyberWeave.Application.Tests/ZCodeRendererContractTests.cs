@@ -736,9 +736,10 @@ public sealed class ZCodeRendererContractTests
             global.Files.Select(f => f.RelativePath).Order(StringComparer.Ordinal));
 
         // The rewritten link form has to be identical under both scopes: agents/, commands/
-        // and skills/ sit one level below the same root either way.
+        // and skills/ sit one level below the same root either way. The conductor command is the
+        // one whose body links into its reference skills.
         SquadDeploymentFile globalCommand = Assert.Single(
-            global.Files, f => f.RelativePath.StartsWith("commands/", StringComparison.Ordinal));
+            global.Files, f => f.RelativePath == "commands/conductor.md");
         Assert.Contains("](../skills/", DocumentText(globalCommand), StringComparison.Ordinal);
     }
 

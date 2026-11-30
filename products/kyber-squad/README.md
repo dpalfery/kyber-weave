@@ -45,6 +45,7 @@ products/kyber-squad/
 │   ├── dev-medium.md
 │   ├── devops.md
 │   ├── docs-dev.md
+│   ├── kw-conductor.md                 # Experimental single-agent delivery
 │   ├── platform-researcher.md
 │   ├── product-owner.md
 │   ├── research-agent.md
@@ -168,7 +169,7 @@ them beside the canonical skills, so every Squad deployment carries them. They a
 
 ### 3. Profiles
 
-- **Model Profiles (`profiles/models.yml`)**: Defines the `architect`, `deep-planning`, `dev-hard`, `fast`, `general`, and `reviewer` tiers and maps them to target model identifiers where an override is required. `dev-hard` is the developer tier's own profile, so a change to a planning model never changes it. An agent's `model-profile` is optional: the `conductor` declares none and runs on the model its session was started with.
+- **Model Profiles (`profiles/models.yml`)**: Defines the `architect`, `deep-planning`, `dev-hard`, `fast`, `general`, and `reviewer` tiers and maps them to target model identifiers where an override is required. `dev-hard` is the developer tier's own profile, so a change to a planning model never changes it. An agent's `model-profile` is optional only for a primary agent: `conductor` and `kw-conductor` declare none and run on the model their session was started with.
 - **Capability Profiles (`profiles/capabilities.yml`)**: Declares a closed capability lattice and assigns permissions (`deny`, `ask`, `allow`) to each agent role. A target-scoped internal profile may validate an exact Copilot tool allow-list without replacing or widening the agent's shared capability profile.
 - **Fallback Profiles (`profiles/fallbacks.yml`)**: Governs role-skill lowering on harnesses lacking native agent support.
 
@@ -184,6 +185,10 @@ from a shipped agent.
 lower it through the unoccupied-identity rule to a same-name role skill. `conductor` is the single
 orchestrator: it executes test-first by default with an explicit user opt-out to standard mode,
 and it routes plans, specifications, todos, and open requests through one intake.
+
+`kw-conductor` is an experimental second primary agent beside it: one agent plans the request into
+the plan index, implements it test-first itself, dispatches only `docs-dev` for the harvest, archives the
+plan and delivers a draft pull request. Like `conductor` it declares no `model-profile`.
 
 ### 5. Resource Closures and Progressive Disclosure
 

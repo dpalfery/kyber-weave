@@ -27,7 +27,7 @@ public sealed class ArbiterSquadCatalogTests
         string[] expected =
         [
             "architect", "bug-crusher", "bug-crusher-investigator", "code-reviewer", "conductor",
-            "dev-easy", "dev-hard", "dev-medium", "devops", "docs-dev", "plan-reviewer", "platform-researcher",
+            "dev-easy", "dev-hard", "dev-medium", "devops", "docs-dev", "kw-conductor", "plan-reviewer", "platform-researcher",
             "product-owner", "research-agent", "review-lens", "review-triage",
         ];
 

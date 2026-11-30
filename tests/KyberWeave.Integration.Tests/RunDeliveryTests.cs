@@ -699,7 +699,9 @@ public sealed class RunDeliveryTests : IClassFixture<RunDeliveryRepositoryTempla
         Assert.True(outcome.Delivered, Findings(outcome));
         Diagnostic warning = Assert.Single(outcome.Report.Items, item => item.Severity == Severity.Warning);
         Assert.Contains("findings of review cycle 1", warning.Message, StringComparison.Ordinal);
-        Assert.Contains("No code review result was recorded", gh.Bodies.Single(), StringComparison.Ordinal);
+        // A recorded but unreadable cycle is a failure of evidence, not the council being off.
+        Assert.Contains("No code review result was recorded for this branch.", gh.Bodies.Single(), StringComparison.Ordinal);
+        Assert.DoesNotContain("The review council is off", gh.Bodies.Single(), StringComparison.Ordinal);
     }
 
     /// <summary>The same failure with a real unreadable file, where the platform and the user allow one.</summary>

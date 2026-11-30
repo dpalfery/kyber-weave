@@ -150,17 +150,20 @@ public sealed class SquadRenderingContractTests
             Assert.Equal(agent.BodyDigest, degradation.InstructionDigest);
         }
 
-        // The conductor has no model profile: its agent file names no model and the picker runs
-        // it on the session's model.
-        SquadDeploymentFile conductorFile = Assert.Single(
-            result.Files,
-            f => f.RelativePath == ".github/agents/conductor.agent.md");
-        YamlMappingNode conductorFrontmatter = ReadFrontmatter(conductorFile);
-        Assert.False(conductorFrontmatter.Children.ContainsKey(new YamlScalarNode("model")));
+        // A primary agent with no model profile (the conductor, kw-conductor) names no model, and
+        // the picker runs it on the session's model.
+        foreach (string unpinned in CanonicalSquadTree.UnpinnedAgentNames)
+        {
+            SquadDeploymentFile unpinnedFile = Assert.Single(
+                result.Files,
+                f => f.RelativePath == $".github/agents/{unpinned}.agent.md");
+            YamlMappingNode unpinnedFrontmatter = ReadFrontmatter(unpinnedFile);
+            Assert.False(unpinnedFrontmatter.Children.ContainsKey(new YamlScalarNode("model")));
+        }
 
-        // Every other agent's profile does carry a copilot-specific model — resolved from
+        // Every agent that names a profile does carry a copilot-specific model — resolved from
         // the real profiles/models.yml, not a hardcoded expectation here.
-        foreach (SquadAgent agent in source.Agents.Where(a => a.Name != "conductor"))
+        foreach (SquadAgent agent in source.Agents.Where(a => !string.IsNullOrWhiteSpace(a.ModelProfile)))
         {
             SquadModelProfile profile = source.ModelProfiles.Profiles[agent.ModelProfile];
             SquadDeploymentFile file = Assert.Single(
