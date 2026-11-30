@@ -2,6 +2,8 @@ using System.Text.Json;
 using KyberWeave.Contracts.Paths;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Contracts.Services;
+using KyberWeave.Core.Arbiter;
+using KyberWeave.Core.FileSystem;
 using KyberWeave.Core.Squad.Deployment;
 using KyberWeave.Core.Squad.Rendering;
 
@@ -38,9 +40,11 @@ public sealed class ArbiterUninstaller : IArbiterUninstaller
 
     private const string ArbiterShimFileName = "kyber-arbiter.ts";
 
-    private const string ArbiterModelTargetsPrefix = ".kyber-weave/arbiter/model-targets.";
 
     private const string ArbiterHookFileName = "kyber-arbiter.json";
+
+    /// <summary>The folder, relative to the home, that holds the Arbiter's global model-targets files.</summary>
+    private const string GlobalArbiterFolder = UserStatePaths.DirectoryName + "/arbiter";
 
     private static readonly IReadOnlyDictionary<SquadTarget, SquadHookBlockFormat> OwnedBlocks =
         new Dictionary<SquadTarget, SquadHookBlockFormat>
@@ -509,11 +513,10 @@ public sealed class ArbiterUninstaller : IArbiterUninstaller
     {
         string normalized = relativePath.Replace('\\', '/');
 
-        // The Arbiter's model-targets file for this harness, written under the home's .kyber-weave folder.
-        if (string.Equals(
-                normalized,
-                ArbiterModelTargetsPrefix + SquadTargetCatalog.GetToken(target) + ".json",
-                StringComparison.Ordinal))
+        // The Arbiter's model-targets file for this harness, at either scope.
+        string token = SquadTargetCatalog.GetToken(target);
+        if (string.Equals(normalized, ArbiterStateDirectory.GlobalRelativeModelTargetsPath(token), StringComparison.Ordinal)
+            || string.Equals(normalized, ArbiterStateDirectory.ProjectRelativeModelTargetsPath(token), StringComparison.Ordinal))
         {
             return true;
         }
@@ -545,7 +548,13 @@ public sealed class ArbiterUninstaller : IArbiterUninstaller
         string normalized = relativePath.Replace('\\', '/');
         int slash = normalized.LastIndexOf('/');
         string name = slash < 0 ? normalized : normalized[(slash + 1)..];
-        return string.Equals(name, ArbiterShimFileName, StringComparison.Ordinal)
+        string folder = slash < 0 ? string.Empty : normalized[..slash];
+        bool modelTargets = name.StartsWith("model-targets.", StringComparison.Ordinal)
+            && name.EndsWith(".json", StringComparison.Ordinal)
+            && (folder == ArbiterStateDirectory.ProjectRelativeDirectory
+                || folder == GlobalArbiterFolder);
+        return modelTargets
+            || string.Equals(name, ArbiterShimFileName, StringComparison.Ordinal)
             || string.Equals(name, ArbiterHookFileName, StringComparison.Ordinal);
     }
 

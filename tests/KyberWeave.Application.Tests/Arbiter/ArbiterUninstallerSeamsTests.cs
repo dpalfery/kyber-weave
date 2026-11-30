@@ -294,6 +294,9 @@ public sealed class ArbiterUninstallerSeamsTests
         _files.WriteAllText(ProjectRoot + "/.opencode/skills/review/SKILL.md", "review skill");
         _files.WriteAllText(pluginPath, "// kyber-arbiter");
         _files.WriteAllText(ProjectRoot + "/.claude/agents/conductor.md", "claude conductor");
+        string modelTargets = ProjectRoot + "/artifacts/arbiter/model-targets.opencode.json";
+        _files.CreateDirectory(ProjectRoot + "/artifacts/arbiter");
+        _files.WriteAllText(modelTargets, "{}");
 
         FakeSquadStateStore store = new(new FakeSquadUserPaths(Home), _files);
         store.AddStateDirectory(ProjectRoot, SquadDeploymentScope.Project, StateDirectory);
@@ -308,12 +311,14 @@ public sealed class ArbiterUninstallerSeamsTests
                 FileEntry(".opencode/agents/conductor.md", "opencode"),
                 FileEntry(".opencode/skills/review/SKILL.md", "opencode"),
                 FileEntry(".opencode/plugins/kyber-arbiter.ts", "opencode"),
+                FileEntry("artifacts/arbiter/model-targets.opencode.json", "opencode"),
                 FileEntry(".claude/agents/conductor.md", "claude"),
             ]));
 
         Uninstaller(store).Uninstall(ProjectRoot, SquadDeploymentScope.Project, "opencode");
 
         Assert.False(_files.FileExists(pluginPath), "The Arbiter plugin file was left behind.");
+        Assert.False(_files.FileExists(modelTargets), "The Arbiter's project model-targets file was left behind.");
         Assert.True(_files.FileExists(ProjectRoot + "/.opencode/agents/conductor.md"), "A Squad agent was deleted.");
         Assert.True(
             _files.FileExists(ProjectRoot + "/.opencode/skills/review/SKILL.md"),
@@ -370,6 +375,24 @@ public sealed class ArbiterUninstallerSeamsTests
         bool deployed = Uninstaller(store).HasDeployment(Home, SquadTarget.OpenCode, SquadDeploymentScope.Global);
 
         Assert.False(deployed, "The Squad's own agent file was read as an Arbiter deployment.");
+    }
+
+    /// <summary>A model-targets file another target's Arbiter left is still that target's deployment.</summary>
+    [Fact]
+    public void AnotherTargetIsDeployed_CountsAnotherTargetsModelTargetsFile()
+    {
+        FakeSquadStateStore store = Store();
+        store.Add(new SquadReceipt(
+            "kyber-squad.receipt/v3",
+            SquadDeploymentScope.Project,
+            ProjectRoot,
+            DateTimeOffset.UnixEpoch,
+            [],
+            [FileEntry("artifacts/arbiter/model-targets.opencode.json", "opencode")]));
+
+        bool another = Uninstaller(store).AnotherTargetIsDeployed(ProjectRoot, SquadTarget.Claude);
+
+        Assert.True(another, "Another target's Arbiter model-targets file was not read as its deployment.");
     }
 
     /// <summary>
