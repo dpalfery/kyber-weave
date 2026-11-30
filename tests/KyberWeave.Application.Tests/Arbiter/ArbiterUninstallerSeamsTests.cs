@@ -192,6 +192,9 @@ public sealed class ArbiterUninstallerSeamsTests
         _files.WriteAllText(openCodeRoot + "/skills/review/SKILL.md", "review skill");
         _files.WriteAllText(pluginPath, "// kyber-arbiter");
         _files.WriteAllText(Home + "/.claude/agents/conductor.md", "claude conductor");
+        string modelTargets = Home + "/.kyber-weave/arbiter/model-targets.opencode.json";
+        _files.CreateDirectory(Home + "/.kyber-weave/arbiter");
+        _files.WriteAllText(modelTargets, "{}");
 
         FakeSquadStateStore store = GlobalStore();
         store.Add(new SquadReceipt(
@@ -205,12 +208,14 @@ public sealed class ArbiterUninstallerSeamsTests
                 FileEntry("agents/architect.md", "opencode"),
                 FileEntry("skills/review/SKILL.md", "opencode"),
                 FileEntry("plugins/kyber-arbiter.ts", "opencode"),
+                FileEntry(".kyber-weave/arbiter/model-targets.opencode.json", "opencode"),
                 FileEntry("agents/conductor.md", "claude"),
             ]));
 
         Uninstaller(store).Uninstall(Home, SquadDeploymentScope.Global, "opencode");
 
         Assert.False(_files.FileExists(pluginPath), "The Arbiter plugin file was left behind.");
+        Assert.False(_files.FileExists(modelTargets), "The Arbiter's model-targets file was left behind.");
         Assert.True(_files.FileExists(openCodeRoot + "/agents/conductor.md"), "A Squad agent was deleted.");
         Assert.True(_files.FileExists(openCodeRoot + "/agents/architect.md"), "A Squad agent was deleted.");
         Assert.True(_files.FileExists(openCodeRoot + "/skills/review/SKILL.md"), "A Squad skill was deleted.");

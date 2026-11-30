@@ -38,6 +38,8 @@ public sealed class ArbiterUninstaller : IArbiterUninstaller
 
     private const string ArbiterShimFileName = "kyber-arbiter.ts";
 
+    private const string ArbiterModelTargetsPrefix = ".kyber-weave/arbiter/model-targets.";
+
     private const string ArbiterHookFileName = "kyber-arbiter.json";
 
     private static readonly IReadOnlyDictionary<SquadTarget, SquadHookBlockFormat> OwnedBlocks =
@@ -506,6 +508,16 @@ public sealed class ArbiterUninstaller : IArbiterUninstaller
     private static bool IsArbiterOwnedFile(SquadTarget target, string relativePath)
     {
         string normalized = relativePath.Replace('\\', '/');
+
+        // The Arbiter's model-targets file for this harness, written under the home's .kyber-weave folder.
+        if (string.Equals(
+                normalized,
+                ArbiterModelTargetsPrefix + SquadTargetCatalog.GetToken(target) + ".json",
+                StringComparison.Ordinal))
+        {
+            return true;
+        }
+
         if (OwnedFiles.TryGetValue(target, out string[]? projectPaths)
             && projectPaths.Any(path => string.Equals(path, normalized, StringComparison.Ordinal)))
         {
