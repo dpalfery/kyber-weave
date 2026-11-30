@@ -157,7 +157,17 @@ public sealed class FakeSquadStateStore(ISquadUserPaths userPaths, IFileSystem? 
         _lockTexts.TryGetValue(yaml, out SquadLock? squadLock) ? squadLock : throw new InvalidDataException("unreadable lock");
 
     /// <inheritdoc />
-    public string SerializeReceipt(SquadReceipt receipt) => throw new NotSupportedException();
+    /// <remarks>
+    /// The receipt is recorded as well as serialized, so a test can read back what an operation
+    /// wrote through <see cref="ReadReceipt"/>. The JSON is this fake's own, not the store's on-disk
+    /// shape; tests that need the real format use <see cref="SquadStateStore.SerializeReceipt"/>.
+    /// </remarks>
+    public string SerializeReceipt(SquadReceipt receipt)
+    {
+        ArgumentNullException.ThrowIfNull(receipt);
+        _receipts[(receipt.TargetRoot, receipt.Scope)] = receipt;
+        return System.Text.Json.JsonSerializer.Serialize(receipt);
+    }
 
     /// <inheritdoc />
     public SquadReceipt DeserializeReceipt(string json) => throw new NotSupportedException();

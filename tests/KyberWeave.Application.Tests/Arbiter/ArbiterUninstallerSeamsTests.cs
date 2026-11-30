@@ -173,6 +173,232 @@ public sealed class ArbiterUninstallerSeamsTests
         Assert.Null(store.ReadReceipt(ProjectRoot, SquadDeploymentScope.Project));
     }
 
+    /// <summary>
+    /// A global receipt is the Squad deployment's receipt, so uninstalling one harness removes only
+    /// the Arbiter's own plugin file: the Squad agents and skills stay on disk and in the receipt,
+    /// and another target's entries are untouched.
+    /// </summary>
+    [Fact]
+    public void UninstallGlobal_RemovesOnlyTheArbitersPluginFile_KeepingSquadAgentsAndSkills()
+    {
+        const string openCodeRoot = Home + "/.opencode";
+        string pluginPath = openCodeRoot + "/plugins/kyber-arbiter.ts";
+        _files.CreateDirectory(openCodeRoot + "/agents");
+        _files.CreateDirectory(openCodeRoot + "/skills/review");
+        _files.CreateDirectory(openCodeRoot + "/plugins");
+        _files.CreateDirectory(Home + "/.claude/agents");
+        _files.WriteAllText(openCodeRoot + "/agents/conductor.md", "conductor agent");
+        _files.WriteAllText(openCodeRoot + "/agents/architect.md", "architect agent");
+        _files.WriteAllText(openCodeRoot + "/skills/review/SKILL.md", "review skill");
+        _files.WriteAllText(pluginPath, "// kyber-arbiter");
+        _files.WriteAllText(Home + "/.claude/agents/conductor.md", "claude conductor");
+
+        FakeSquadStateStore store = GlobalStore();
+        store.Add(new SquadReceipt(
+            "kyber-squad.receipt/v3",
+            SquadDeploymentScope.Global,
+            Home,
+            DateTimeOffset.UnixEpoch,
+            [],
+            [
+                FileEntry("agents/conductor.md", "opencode"),
+                FileEntry("agents/architect.md", "opencode"),
+                FileEntry("skills/review/SKILL.md", "opencode"),
+                FileEntry("plugins/kyber-arbiter.ts", "opencode"),
+                FileEntry("agents/conductor.md", "claude"),
+            ]));
+
+        Uninstaller(store).Uninstall(Home, SquadDeploymentScope.Global, "opencode");
+
+        Assert.False(_files.FileExists(pluginPath), "The Arbiter plugin file was left behind.");
+        Assert.True(_files.FileExists(openCodeRoot + "/agents/conductor.md"), "A Squad agent was deleted.");
+        Assert.True(_files.FileExists(openCodeRoot + "/agents/architect.md"), "A Squad agent was deleted.");
+        Assert.True(_files.FileExists(openCodeRoot + "/skills/review/SKILL.md"), "A Squad skill was deleted.");
+        Assert.True(_files.FileExists(Home + "/.claude/agents/conductor.md"), "Another target's file was deleted.");
+
+        SquadReceipt receipt = Assert.IsType<SquadReceipt>(
+            store.ReadReceipt(Home, SquadDeploymentScope.Global));
+        Assert.DoesNotContain(receipt.Files, file => file.RelativePath == "plugins/kyber-arbiter.ts");
+        Assert.Contains(receipt.Files, file => file.Target == "opencode" && file.RelativePath == "agents/conductor.md");
+        Assert.Contains(receipt.Files, file => file.Target == "opencode" && file.RelativePath == "skills/review/SKILL.md");
+        Assert.Contains(receipt.Files, file => file.Target == "claude" && file.RelativePath == "agents/conductor.md");
+    }
+
+    /// <summary>
+    /// A target whose Arbor hooks live in a shared settings file keeps its Squad agents while the
+    /// command strips only that target's hook block and drops only that block from the receipt.
+    /// </summary>
+    [Fact]
+    public void UninstallGlobal_StripsTheTargetsHookBlock_KeepingSquadAgents()
+    {
+        const string claudeRoot = Home + "/.claude";
+        string settingsPath = claudeRoot + "/settings.json";
+        _files.CreateDirectory(claudeRoot + "/agents");
+        _files.CreateDirectory(claudeRoot + "/skills/review");
+        _files.WriteAllText(claudeRoot + "/agents/conductor.md", "conductor agent");
+        _files.WriteAllText(claudeRoot + "/skills/review/SKILL.md", "review skill");
+        _files.WriteAllText(
+            settingsPath,
+            """
+            {"hooks":{"PreToolUse":[{"matcher":"Task","hooks":[{"type":"command","command":"kyber-weave-arbiter hook --harness claude"}]}]}}
+            """);
+
+        FakeSquadStateStore store = GlobalStore();
+        store.Add(new SquadReceipt(
+            "kyber-squad.receipt/v3",
+            SquadDeploymentScope.Global,
+            Home,
+            DateTimeOffset.UnixEpoch,
+            [],
+            [
+                FileEntry("agents/conductor.md", "claude"),
+                FileEntry("skills/review/SKILL.md", "claude"),
+            ])
+        {
+            Blocks = [new SquadOwnedBlock("settings.json", "claude", CreatedFile: false, [])],
+        });
+
+        Uninstaller(store).Uninstall(Home, SquadDeploymentScope.Global, "claude");
+
+        Assert.True(_files.FileExists(claudeRoot + "/agents/conductor.md"), "A Squad agent was deleted.");
+        Assert.True(_files.FileExists(settingsPath), "The shared settings file was deleted.");
+        Assert.DoesNotContain(
+            "kyber-weave-arbiter",
+            _files.ReadAllText(settingsPath),
+            StringComparison.Ordinal);
+
+        SquadReceipt receipt = Assert.IsType<SquadReceipt>(
+            store.ReadReceipt(Home, SquadDeploymentScope.Global));
+        Assert.Empty(receipt.Blocks);
+        Assert.Contains(receipt.Files, file => file.RelativePath == "agents/conductor.md");
+    }
+
+    /// <summary>
+    /// At project scope the Squad agent and skill files stay on disk and stay recorded, while the
+    /// Arbiter plugin file alone is deleted and dropped from the receipt.
+    /// </summary>
+    [Fact]
+    public void UninstallProject_RemovesOnlyTheArbitersPluginFile_KeepingSquadFileEntries()
+    {
+        string pluginPath = ProjectRoot + "/.opencode/plugins/kyber-arbiter.ts";
+        _files.CreateDirectory(ProjectRoot + "/.opencode/agents");
+        _files.CreateDirectory(ProjectRoot + "/.opencode/skills/review");
+        _files.CreateDirectory(ProjectRoot + "/.opencode/plugins");
+        _files.CreateDirectory(ProjectRoot + "/.claude/agents");
+        _files.WriteAllText(ProjectRoot + "/.opencode/agents/conductor.md", "conductor agent");
+        _files.WriteAllText(ProjectRoot + "/.opencode/skills/review/SKILL.md", "review skill");
+        _files.WriteAllText(pluginPath, "// kyber-arbiter");
+        _files.WriteAllText(ProjectRoot + "/.claude/agents/conductor.md", "claude conductor");
+
+        FakeSquadStateStore store = new(new FakeSquadUserPaths(Home), _files);
+        store.AddStateDirectory(ProjectRoot, SquadDeploymentScope.Project, StateDirectory);
+        _files.WriteAllText(StateDirectory + "/receipt.json", "{}");
+        store.Add(new SquadReceipt(
+            "kyber-squad.receipt/v3",
+            SquadDeploymentScope.Project,
+            ProjectRoot,
+            DateTimeOffset.UnixEpoch,
+            [],
+            [
+                FileEntry(".opencode/agents/conductor.md", "opencode"),
+                FileEntry(".opencode/skills/review/SKILL.md", "opencode"),
+                FileEntry(".opencode/plugins/kyber-arbiter.ts", "opencode"),
+                FileEntry(".claude/agents/conductor.md", "claude"),
+            ]));
+
+        Uninstaller(store).Uninstall(ProjectRoot, SquadDeploymentScope.Project, "opencode");
+
+        Assert.False(_files.FileExists(pluginPath), "The Arbiter plugin file was left behind.");
+        Assert.True(_files.FileExists(ProjectRoot + "/.opencode/agents/conductor.md"), "A Squad agent was deleted.");
+        Assert.True(
+            _files.FileExists(ProjectRoot + "/.opencode/skills/review/SKILL.md"),
+            "A Squad skill was deleted.");
+
+        SquadReceipt receipt = Assert.IsType<SquadReceipt>(
+            store.ReadReceipt(ProjectRoot, SquadDeploymentScope.Project));
+        Assert.DoesNotContain(receipt.Files, file => file.RelativePath == ".opencode/plugins/kyber-arbiter.ts");
+        Assert.Contains(receipt.Files, file => file.RelativePath == ".opencode/agents/conductor.md");
+        Assert.Contains(receipt.Files, file => file.RelativePath == ".opencode/skills/review/SKILL.md");
+        Assert.Contains(receipt.Files, file => file.Target == "claude");
+    }
+
+    /// <summary>The global receipt is deleted only when it held nothing but the Arbiter's own entries.</summary>
+    [Fact]
+    public void UninstallGlobal_DeletesTheReceiptWhenOnlyArbiterEntriesRemain()
+    {
+        string pluginPath = Home + "/.opencode/plugins/kyber-arbiter.ts";
+        _files.CreateDirectory(Home + "/.opencode/plugins");
+        _files.WriteAllText(pluginPath, "// kyber-arbiter");
+
+        FakeSquadStateStore store = GlobalStore();
+        store.Add(new SquadReceipt(
+            "kyber-squad.receipt/v3",
+            SquadDeploymentScope.Global,
+            Home,
+            DateTimeOffset.UnixEpoch,
+            [],
+            [FileEntry("plugins/kyber-arbiter.ts", "opencode")]));
+
+        Uninstaller(store).Uninstall(Home, SquadDeploymentScope.Global, "opencode");
+
+        Assert.False(_files.FileExists(pluginPath), "The Arbiter plugin file was left behind.");
+        Assert.False(_files.FileExists(StateDirectory + "/receipt.json"), "An empty receipt was kept.");
+        Assert.Null(store.ReadReceipt(Home, SquadDeploymentScope.Global));
+    }
+
+    /// <summary>
+    /// A global receipt that lists only Squad agents is not an Arbiter deployment, so the command
+    /// must not offer to uninstall an Arbiter that was never there.
+    /// </summary>
+    [Fact]
+    public void HasDeployment_Global_DoesNotCountSquadAgentFilesAsAnArbiterDeployment()
+    {
+        FakeSquadStateStore store = GlobalStore();
+        store.Add(new SquadReceipt(
+            "kyber-squad.receipt/v3",
+            SquadDeploymentScope.Global,
+            Home,
+            DateTimeOffset.UnixEpoch,
+            [],
+            [FileEntry("agents/conductor.md", "opencode")]));
+
+        bool deployed = Uninstaller(store).HasDeployment(Home, SquadTarget.OpenCode, SquadDeploymentScope.Global);
+
+        Assert.False(deployed, "The Squad's own agent file was read as an Arbiter deployment.");
+    }
+
+    /// <summary>
+    /// A receipt that lists only another target's Squad agents is not that target's Arbiter
+    /// deployment, so this uninstall is not refused on its account.
+    /// </summary>
+    [Fact]
+    public void AnotherTargetIsDeployed_DoesNotReadSquadAgentFilesAsAnArbiterDeployment()
+    {
+        FakeSquadStateStore store = Store();
+        store.Add(new SquadReceipt(
+            "kyber-squad.receipt/v3",
+            SquadDeploymentScope.Project,
+            ProjectRoot,
+            DateTimeOffset.UnixEpoch,
+            [],
+            [FileEntry(".opencode/agents/conductor.md", "opencode")]));
+
+        bool another = Uninstaller(store).AnotherTargetIsDeployed(ProjectRoot, SquadTarget.Claude);
+
+        Assert.False(another, "Another target's Squad agent file was read as its Arbiter deployment.");
+    }
+
+    private FakeSquadStateStore GlobalStore()
+    {
+        FakeSquadStateStore store = new(new FakeSquadUserPaths(Home), _files);
+        store.AddStateDirectory(Home, SquadDeploymentScope.Global, StateDirectory);
+        _files.WriteAllText(StateDirectory + "/receipt.json", "{}");
+        return store;
+    }
+
+    private static SquadOwnedFile FileEntry(string relativePath, string target) =>
+        new(relativePath, Digest, target, Adopted: false);
+
     private ArbiterUninstaller Uninstaller(FakeSquadStateStore store) =>
         new(store, new FakeSquadGlobalRootResolver(Home), _files, new NoGlobalTargets(), _environment, _paths);
 
