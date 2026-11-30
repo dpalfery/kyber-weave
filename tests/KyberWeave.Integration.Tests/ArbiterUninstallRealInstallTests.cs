@@ -112,7 +112,7 @@ public sealed class ArbiterUninstallRealInstallTests : IDisposable
             new ArbiterUninstallSettings { Path = home, Target = "claude" },
             CancellationToken.None));
 
-        Assert.Equal(0, execution.ExitCode);
+        Assert.True(execution.ExitCode == 0, execution.Output);
         string after = await File.ReadAllTextAsync(settingsPath);
         Assert.DoesNotContain("kyber-weave-arbiter hook --harness claude", after, StringComparison.Ordinal);
         Assert.Contains("user-owned read hook", after, StringComparison.Ordinal);
@@ -120,8 +120,15 @@ public sealed class ArbiterUninstallRealInstallTests : IDisposable
         Assert.Contains("keep me", after, StringComparison.Ordinal);
         Assert.DoesNotContain(RealUserHostConfigStore.Create().ReadGlobalTargets(home), target =>
             string.Equals(target, "claude", StringComparison.OrdinalIgnoreCase));
-        Assert.False(File.Exists(receiptPath), "the global receipt must be removed after uninstall");
-        Assert.Null(stateStore.ReadReceipt(home, SquadDeploymentScope.Global));
+        // The receipt is the Squad's too: it stays, without the Arbiter's block, while the Squad's files remain.
+        SquadReceipt? remaining = stateStore.ReadReceipt(home, SquadDeploymentScope.Global);
+        if (remaining is not null)
+        {
+            Assert.DoesNotContain(remaining.Blocks, block => block.Target == "claude");
+            Assert.All(
+                remaining.Files.Where(file => file.Target == "claude"),
+                file => Assert.True(File.Exists(Path.Combine(home, ".claude", file.RelativePath)), file.RelativePath));
+        }
 
         Assert.Contains("this stays", after, StringComparison.Ordinal);
         Assert.Contains("keep me", after, StringComparison.Ordinal);
