@@ -2287,6 +2287,8 @@ public sealed class AnalyticsReadPathTests
 
         public IReadOnlyList<StoredSkillListing> SessionSkillListings(string sessionKey) => inner.SessionSkillListings(sessionKey);
 
+        public TurnSkillFigure? SessionTurnSkillFigure(string sessionKey, int turnIndex) => inner.SessionTurnSkillFigure(sessionKey, turnIndex);
+
         public SessionKwSkillLoadPageResult SessionKwSkillLoads(string sessionKey, int page, int limit, string order = "desc") =>
             inner.SessionKwSkillLoads(sessionKey, page, limit, order);
 

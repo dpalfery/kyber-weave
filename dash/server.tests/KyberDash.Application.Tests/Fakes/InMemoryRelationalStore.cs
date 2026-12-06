@@ -1751,6 +1751,68 @@ public class InMemoryRelationalStore :
         }
     }
 
+    /// <inheritdoc />
+    public virtual TurnSkillFigure? SessionTurnSkillFigure(string sessionKey, int turnIndex)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(sessionKey);
+
+        lock (syncRoot)
+        {
+            NoteRead(nameof(SessionTurnSkillFigure));
+            List<CollectedRecord> records = CollectSessionRecordsContentFree(state, sessionKey);
+            List<(int Position, CollectedRecord Record)> turnEntries = ResolveSessionTurnEntries(state, sessionKey, records);
+            if (turnIndex < 0 || turnIndex >= turnEntries.Count)
+            {
+                return null;
+            }
+
+            HashSet<string> turnSpans = new(turnEntries.Select(static e => e.Record.RecordId), StringComparer.Ordinal);
+            CollectedRecord turnRecord = turnEntries[turnIndex].Record;
+            List<StoredSkillListing> listings = CollectSkillListings(state, sessionKey);
+            List<StoredSkillInvocation> invocations = CollectSkillInvocations(state, spanId: null, sessionKey);
+
+            List<string> listedNames = [.. listings
+                .Where(listing => string.Equals(listing.SpanId, turnRecord.RecordId, StringComparison.Ordinal))
+                .Select(static listing => listing.SkillName)];
+            List<string> invokedNames = [.. invocations
+                .Where(invocation => string.Equals(invocation.SpanId, turnRecord.RecordId, StringComparison.Ordinal))
+                .Select(static invocation => invocation.SkillName)];
+
+            bool listingOnUnprojected = listings.Any(listing => !turnSpans.Contains(listing.SpanId));
+            Dictionary<string, CollectedRecord> bySpan = new(records.Count, StringComparer.Ordinal);
+            foreach (CollectedRecord record in records)
+            {
+                bySpan[record.RecordId] = record;
+            }
+
+            List<UnprojectedSkillInvocation> unprojected = [];
+            foreach (StoredSkillInvocation invocation in invocations)
+            {
+                if (turnSpans.Contains(invocation.SpanId))
+                {
+                    continue;
+                }
+
+                bool isModelCall = bySpan.TryGetValue(invocation.SpanId, out CollectedRecord? record) && record.Op == RecordOp.LlmInvoke;
+                unprojected.Add(new UnprojectedSkillInvocation(invocation.SkillName, isModelCall));
+            }
+
+            List<string> projectedInvoked = [.. invocations
+                .Where(invocation => turnSpans.Contains(invocation.SpanId))
+                .Select(static invocation => invocation.SkillName)
+                .Distinct(StringComparer.Ordinal)];
+
+            return new TurnSkillFigure(
+                ListedNames: listedNames,
+                InvokedNames: invokedNames,
+                SessionStoredListing: listings.Count > 0,
+                SessionStoredInvocation: invocations.Count > 0,
+                ListingOnUnprojectedRecord: listingOnUnprojected,
+                UnprojectedInvocations: unprojected,
+                ProjectedInvokedNames: projectedInvoked);
+        }
+    }
+
     /// <summary>Reads the session's skill listing rows without logging a reader call. Caller holds <see cref="syncRoot"/>.</summary>
     private static List<StoredSkillListing> CollectSkillListings(StoreState currentState, string sessionKey)
     {

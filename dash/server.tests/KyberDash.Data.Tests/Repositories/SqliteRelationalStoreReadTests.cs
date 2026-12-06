@@ -416,12 +416,13 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
         string sessionKey,
         string harnessId,
         IReadOnlyList<string>? skillsListed = null,
-        IReadOnlyList<string>? skillsInvoked = null)
+        IReadOnlyList<string>? skillsInvoked = null,
+        RecordOp op = RecordOp.LlmInvoke)
     {
         CollectedRecord record = new(
             RecordId: spanId,
             HarnessId: harnessId,
-            Op: RecordOp.LlmInvoke,
+            Op: op,
             Kind: RecordKind.Client,
             Name: "chat.turn",
             StartedAt: new DateTimeOffset(2026, 11, 19, 12, 0, 0, TimeSpan.Zero),
@@ -795,6 +796,97 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
         Assert.Null(memoryUnlisted.SkillsListed);
         Assert.Null(sqliteUnlisted.SkillsListed);
         Assert.Equivalent(memoryUnlisted, sqliteUnlisted, strict: true);
+    }
+
+    /// <summary>
+    /// The turn skill read serves a turn's own listed and invoked names, and reports the off-turn
+    /// rows that decide measurability: a listing on an unprojected record, and invocations whose
+    /// owning record is a model call or names a skill no projected turn carries. Both stores agree
+    /// row for row, and an index outside the session answers nothing (D2, D4, D5).
+    /// </summary>
+    [Fact]
+    public void SessionTurnSkillFigureServesTheTurnsOwnSkillsAndTheOffTurnFacts()
+    {
+        string dbPath = Path.Combine(directory.Path, "turn-skill-figure", "canon.db");
+        SeamSqliteRelationalStore sqlite = new(dbPath, new SqliteCircuitBreaker());
+        InMemoryRelationalStore memory = new();
+        WriteAttributionTurn(sqlite, memory, "span-tf-turn", "sess-tf", "claude-code", skillsListed: ["alpha", "beta"], skillsInvoked: ["alpha"]);
+        // An off-turn model call naming a skill no projected turn carries: it blocks the invoked side.
+        WriteAttributionTurn(sqlite, memory, "span-tf-model", "sess-tf", "claude-code", skillsInvoked: ["gamma"]);
+        // A projected turn exists for span-tf-turn only; span-tf-model is not one.
+        ReplaceProjectionTurns(sqlite, memory, "sess-tf", ["span-tf-turn"]);
+
+        TurnSkillFigure sqliteFigure = sqlite.SessionTurnSkillFigure("sess-tf", 0)!;
+        TurnSkillFigure memoryFigure = memory.SessionTurnSkillFigure("sess-tf", 0)!;
+        Assert.Equivalent(memoryFigure, sqliteFigure, strict: true);
+        Assert.Equal(["alpha", "beta"], sqliteFigure.ListedNames);
+        Assert.Equal(["alpha"], sqliteFigure.InvokedNames);
+        Assert.True(sqliteFigure.SessionStoredListing);
+        Assert.True(sqliteFigure.SessionStoredInvocation);
+        Assert.False(sqliteFigure.ListingOnUnprojectedRecord);
+        UnprojectedSkillInvocation offTurn = Assert.Single(sqliteFigure.UnprojectedInvocations);
+        Assert.Equal("gamma", offTurn.SkillName);
+        Assert.True(offTurn.IsModelCall);
+        Assert.Equal(["alpha"], sqliteFigure.ProjectedInvokedNames);
+
+        Assert.Null(sqlite.SessionTurnSkillFigure("sess-tf", 1));
+        Assert.Null(sqlite.SessionTurnSkillFigure("sess-missing", 0));
+        Assert.Equivalent(memory.SessionTurnSkillFigure("sess-tf", 1), sqlite.SessionTurnSkillFigure("sess-tf", 1), strict: true);
+    }
+
+    /// <summary>
+    /// The turn skill read reports a listing on an unprojected record so the application can mark
+    /// the listed side not measurable, and reports an off-turn invocation that repeats a projected
+    /// turn's skill without it being a model call — a second sighting, not a block (D4).
+    /// </summary>
+    [Fact]
+    public void SessionTurnSkillFigureReportsAnUnprojectedListingAndARepeatedOffTurnInvocation()
+    {
+        string dbPath = Path.Combine(directory.Path, "turn-skill-offturn", "canon.db");
+        SeamSqliteRelationalStore sqlite = new(dbPath, new SqliteCircuitBreaker());
+        InMemoryRelationalStore memory = new();
+        // The listing arrives on a record the projection will not turn, and the projected turn
+        // invokes the same skill a tool record repeats.
+        WriteAttributionTurn(sqlite, memory, "span-to-listing", "sess-to", "claude-code", skillsListed: ["alpha"]);
+        WriteAttributionTurn(sqlite, memory, "span-to-turn", "sess-to", "claude-code", skillsInvoked: ["alpha"]);
+        WriteAttributionTurn(sqlite, memory, "span-to-tool", "sess-to", "claude-code", skillsInvoked: ["alpha"], op: RecordOp.ToolInvoke);
+        ReplaceProjectionTurns(sqlite, memory, "sess-to", ["span-to-turn"]);
+
+        TurnSkillFigure sqliteFigure = sqlite.SessionTurnSkillFigure("sess-to", 0)!;
+        TurnSkillFigure memoryFigure = memory.SessionTurnSkillFigure("sess-to", 0)!;
+        Assert.Equivalent(memoryFigure, sqliteFigure, strict: true);
+        Assert.True(sqliteFigure.ListingOnUnprojectedRecord);
+        Assert.Empty(sqliteFigure.ListedNames);
+        UnprojectedSkillInvocation repeat = Assert.Single(sqliteFigure.UnprojectedInvocations);
+        Assert.Equal("alpha", repeat.SkillName);
+        Assert.False(repeat.IsModelCall);
+        Assert.Equal(["alpha"], sqliteFigure.ProjectedInvokedNames);
+    }
+
+    /// <summary>
+    /// Writes one stored session projection whose turns are exactly <paramref name="turnSpanIds"/>,
+    /// so a test can pin the turn skill read's off-turn rules against a projection it controls.
+    /// </summary>
+    private static void ReplaceProjectionTurns(
+        SqliteRelationalStore sqlite,
+        InMemoryRelationalStore memory,
+        string sessionKey,
+        IReadOnlyList<string> turnSpanIds)
+    {
+        StoredSessionProjection projection = new(
+            SessionId: sessionKey,
+            Label: "turn skill fixture",
+            IsSubagent: false,
+            SpanCount: turnSpanIds.Count,
+            StartedAtUtc: ProjectionMinute(0),
+            EndedAtUtc: ProjectionMinute(turnSpanIds.Count + 1),
+            ParentSessionId: null,
+            AgentName: null,
+            IncludedInParent: false,
+            RequestSpanIds: [],
+            Turns: [.. turnSpanIds.Select((spanId, position) => new StoredSessionTurn(sessionKey, position, spanId))]);
+        sqlite.ReplaceSessionProjection(projection);
+        memory.ReplaceSessionProjection(projection);
     }
 
     /// <summary>
@@ -1683,6 +1775,8 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
             Assert.Equivalent(memoryReader.SessionProblems(sessionKey, 1, 25), sqliteReader.SessionProblems(sessionKey, 1, 25), strict: true);
             Assert.Equivalent(memoryReader.SessionToolFigures(sessionKey), sqliteReader.SessionToolFigures(sessionKey), strict: true);
             Assert.Equivalent(memoryReader.SessionSkillFigures(sessionKey), sqliteReader.SessionSkillFigures(sessionKey), strict: true);
+            Assert.Equivalent(memoryReader.SessionTurnSkillFigure(sessionKey, 0), sqliteReader.SessionTurnSkillFigure(sessionKey, 0), strict: true);
+            Assert.Equivalent(memoryReader.SessionTurnSkillFigure(sessionKey, 1), sqliteReader.SessionTurnSkillFigure(sessionKey, 1), strict: true);
             Assert.Equivalent(memoryReader.SessionTimelineRecords(sessionKey), sqliteReader.SessionTimelineRecords(sessionKey), strict: true);
             Assert.Equal(
                 memoryReader.RequestPromptPreviews(sessionKey, ["span-req-1", "span-req-2"]),

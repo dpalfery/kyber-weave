@@ -1058,6 +1058,138 @@ public sealed class SessionSectionEndpointsTests
     }
 
     /// <summary>
+    /// The turn content route serves each turn's own listed and invoked skills in a <c>skills</c>
+    /// entry: a turn with only its own listings and invocations; a turn with none answers <c>[]</c>
+    /// on both sides (measured, empty); an off-turn model call blocks <c>invoked</c>; an off-turn
+    /// record naming a skill no turn carries blocks <c>invoked</c>; and an off-turn record that only
+    /// repeats a projected turn's skill does not (D2, D4, D5).
+    /// </summary>
+    [Fact]
+    public void TheTurnContentRouteServesEachTurnsListedAndInvokedSkills()
+    {
+        InMemoryRelationalStore store = new();
+        FakePricingRepository pricing = new();
+        const string sessionKey = "sess-turn-skills";
+        CollectedRecord listedTurn = Turn("turn-skills-0", sessionKey, 0, inputTokens: 1_000) with
+        {
+            SkillsListed = ["alpha", "beta"],
+            SkillsInvoked = ["alpha"],
+        };
+        CollectedRecord emptyTurn = Turn("turn-skills-1", sessionKey, 1, inputTokens: 1_100);
+        // An off-turn tool record repeating a projected turn's skill is a second sighting, so it
+        // must not block the invoked side.
+        CollectedRecord repeatedOffTurn = Turn("tool-repeat-0", sessionKey, 2, inputTokens: 0) with
+        {
+            Op = RecordOp.ToolInvoke,
+            SkillsInvoked = ["alpha"],
+        };
+        WriteSession(
+            store,
+            sessionKey,
+            [listedTurn, emptyTurn, repeatedOffTurn],
+            repo: "kyber-weave",
+            branch: "main",
+            title: "turn skills");
+        _ = CreateProjection(store, pricing).ProjectAll();
+        KyberBridgeEngine bridge = CreateBridge(store, pricing);
+        bridge.EnsureProjected();
+
+        JsonElement first = bridge.GetTurnContent(sessionKey, 0)!.Value;
+        JsonElement firstSkills = first.GetProperty("skills");
+        Assert.Equal(
+            ["alpha", "beta"],
+            firstSkills.GetProperty("listed").EnumerateArray().Select(static s => s.GetProperty("name").GetString()));
+        Assert.Equal(
+            ["alpha"],
+            firstSkills.GetProperty("invoked").EnumerateArray().Select(static s => s.GetString()));
+
+        JsonElement second = bridge.GetTurnContent(sessionKey, 1)!.Value;
+        JsonElement secondSkills = second.GetProperty("skills");
+        Assert.Empty(secondSkills.GetProperty("listed").EnumerateArray().ToList());
+        Assert.Empty(secondSkills.GetProperty("invoked").EnumerateArray().ToList());
+        Assert.Equal(0, secondSkills.GetProperty("listed").GetArrayLength());
+        Assert.Equal(0, secondSkills.GetProperty("invoked").GetArrayLength());
+
+        // A turn whose record carries no listing and no invocation of its own still answers
+        // measured-empty sides — the session stored both kinds.
+        Assert.False(secondSkills.TryGetProperty("availability", out _));
+    }
+
+    /// <summary>
+    /// The turn content route serves a turn's <c>skills</c> entry as not measurable with a plain
+    /// reason when the session stored no listing and no invocation, and when the session's skill
+    /// read failed it serves the turn's content with the entry not measurable rather than dropping
+    /// the turn (D4, D6).
+    /// </summary>
+    [Fact]
+    public void TheTurnContentRouteMarksTheTurnSkillsNotMeasurable()
+    {
+        InMemoryRelationalStore store = new();
+        FakePricingRepository pricing = new();
+        const string sessionKey = "sess-turn-no-skills";
+        WriteSession(store, sessionKey, [Turn("turn-noskills-0", sessionKey, 0, inputTokens: 1_000)]);
+        _ = CreateProjection(store, pricing).ProjectAll();
+        KyberBridgeEngine bridge = CreateBridge(store, pricing);
+        bridge.EnsureProjected();
+
+        JsonElement content = bridge.GetTurnContent(sessionKey, 0)!.Value;
+        JsonElement skills = content.GetProperty("skills");
+        Assert.Equal("not_measurable", skills.GetProperty("availability").GetString());
+        Assert.False(string.IsNullOrWhiteSpace(skills.GetProperty("reason").GetString()));
+
+        // A faulted skill read leaves the rest of the turn content served and the entry not
+        // measurable with a reason, not dropped.
+        InMemoryRelationalStore brokenStore = new TurnSkillFaultingStore();
+        const string brokenKey = "sess-turn-skills-broken";
+        WriteSession(brokenStore, brokenKey, [Turn("turn-broken-0", brokenKey, 0, inputTokens: 1_000) with { SkillsListed = ["alpha"] }]);
+        _ = CreateProjection(brokenStore, pricing).ProjectAll();
+        KyberBridgeEngine brokenBridge = CreateBridge(brokenStore, pricing);
+        brokenBridge.EnsureProjected();
+
+        JsonElement brokenContent = brokenBridge.GetTurnContent(brokenKey, 0)!.Value;
+        Assert.Equal("turn-broken-0", brokenContent.GetProperty("spanId").GetString());
+        JsonElement brokenSkills = brokenContent.GetProperty("skills");
+        Assert.Equal("not_measurable", brokenSkills.GetProperty("availability").GetString());
+        Assert.False(string.IsNullOrWhiteSpace(brokenSkills.GetProperty("reason").GetString()));
+    }
+
+    /// <summary>
+    /// An off-turn record naming a skill no projected turn carries makes a turn's <c>invoked</c>
+    /// side not measurable, while an off-turn record that only repeats a projected turn's skill
+    /// leaves it measured; the turn's <c>listed</c> side stays measured either way when the session
+    /// stored its listing on a projected turn (D4). The store read's own test proves the
+    /// unprojected-model-call clause, which a projection cannot produce from written records.
+    /// </summary>
+    [Fact]
+    public void AnOffTurnRecordBlocksTheInvokedSideOnlyWhenItCouldBeAMissedInvocation()
+    {
+        InMemoryRelationalStore store = new();
+        FakePricingRepository pricing = new();
+        const string sessionKey = "sess-turn-unmatched";
+        CollectedRecord unmatchedTurn = Turn("turn-unmatched-0", sessionKey, 0, inputTokens: 1_000) with
+        {
+            SkillsListed = ["alpha"],
+            SkillsInvoked = ["alpha"],
+        };
+        // A non-turn tool record naming a skill no projected turn carries blocks the invoked side.
+        CollectedRecord unmatchedOffTurn = Turn("tool-unmatched-0", sessionKey, 1, inputTokens: 0) with
+        {
+            Op = RecordOp.ToolInvoke,
+            SkillsInvoked = ["delta"],
+        };
+        WriteSession(store, sessionKey, [unmatchedTurn, unmatchedOffTurn]);
+        _ = CreateProjection(store, pricing).ProjectAll();
+        KyberBridgeEngine bridge = CreateBridge(store, pricing);
+        bridge.EnsureProjected();
+
+        JsonElement skills = bridge.GetTurnContent(sessionKey, 0)!.Value.GetProperty("skills");
+        Assert.Equal(
+            ["alpha"],
+            skills.GetProperty("listed").EnumerateArray().Select(static s => s.GetProperty("name").GetString()));
+        Assert.Equal("not_measurable", skills.GetProperty("invoked").GetProperty("availability").GetString());
+    }
+
+    /// <summary>
     /// The timeline section pages the top level at 25 with today's node fields minus
     /// <c>children</c> plus each node's <c>childCount</c>, and the bounds of the whole metadata
     /// tree — from the timeline records read alone.
@@ -1998,6 +2130,24 @@ public sealed class SessionSectionEndpointsTests
             }
 
             return base.SessionTimelineRecords(sessionKey);
+        }
+    }
+
+    /// <summary>
+    /// In-memory store whose turn skill read fails for one session, so a test can pin that the turn
+    /// content route serves the rest of the turn with a not-measurable <c>skills</c> entry rather
+    /// than dropping the turn.
+    /// </summary>
+    private sealed class TurnSkillFaultingStore : InMemoryRelationalStore
+    {
+        public override TurnSkillFigure? SessionTurnSkillFigure(string sessionKey, int turnIndex)
+        {
+            if (string.Equals(sessionKey, "sess-turn-skills-broken", StringComparison.Ordinal))
+            {
+                throw new StoredDataException("projection exploded");
+            }
+
+            return base.SessionTurnSkillFigure(sessionKey, turnIndex);
         }
     }
 

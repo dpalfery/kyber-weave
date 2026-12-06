@@ -51,6 +51,44 @@ public record StoredSkillInvocation(string SpanId, string SkillName);
 /// </param>
 public record StoredSkillListing(string SpanId, string SkillName, int? TurnIndex);
 
+/// <summary>
+/// One skill invocation whose record is not a projected turn of the session, with the fact that
+/// decides whether it blocks the turn's invoked side (decision D4 of the #692 work).
+/// </summary>
+/// <param name="SkillName">Invoked skill name.</param>
+/// <param name="IsModelCall">Whether the owning record is a model call (<c>record.op</c> is <c>llm.invoke</c>).</param>
+public record UnprojectedSkillInvocation(string SkillName, bool IsModelCall);
+
+/// <summary>
+/// One turn's skills: the names listed and invoked on that turn's own record, plus the session-level
+/// facts that decide whether either side is measurable (decision D4 of the #692 work).
+/// </summary>
+/// <param name="ListedNames">Names listed on this turn's record, in listing order.</param>
+/// <param name="InvokedNames">Names invoked on this turn's record, in record order.</param>
+/// <param name="SessionStoredListing">Whether the session stored any skill listing at all.</param>
+/// <param name="SessionStoredInvocation">Whether the session stored any skill invocation at all.</param>
+/// <param name="ListingOnUnprojectedRecord">
+/// Whether some listing sits on a record that is not one of the session's projected turns, which
+/// makes this turn's listed side not measurable.
+/// </param>
+/// <param name="UnprojectedInvocations">
+/// The session's invocations that sit on records which are not projected turns — the rows the
+/// application judges against <see cref="UnprojectedSkillInvocation.IsModelCall"/> and the names
+/// projected turns carry.
+/// </param>
+/// <param name="ProjectedInvokedNames">
+/// Distinct skill names invoked on the session's projected turns, so an off-turn invocation that
+/// repeats one is a second sighting and never blocks.
+/// </param>
+public record TurnSkillFigure(
+    IReadOnlyList<string> ListedNames,
+    IReadOnlyList<string> InvokedNames,
+    bool SessionStoredListing,
+    bool SessionStoredInvocation,
+    bool ListingOnUnprojectedRecord,
+    IReadOnlyList<UnprojectedSkillInvocation> UnprojectedInvocations,
+    IReadOnlyList<string> ProjectedInvokedNames);
+
 /// <summary>Persisted tool call attached to a record (<c>tool_call</c> and child extension tables).</summary>
 /// <param name="SpanId">Owning record span identifier.</param>
 /// <param name="Call">Static tool call details.</param>
@@ -1063,6 +1101,25 @@ public interface IRelationalStoreReader
     /// <param name="sessionKey">Canonical session key.</param>
     /// <returns>The listing rows; empty when the harness recorded no listing for the session.</returns>
     IReadOnlyList<StoredSkillListing> SessionSkillListings(string sessionKey);
+
+    /// <summary>
+    /// Reads one turn's skills — the names listed and invoked on the record that occupies
+    /// <paramref name="turnIndex"/> in the session's projection — together with the session-level
+    /// facts that decide whether either side is measurable (decision D4 of the #692 work).
+    /// </summary>
+    /// <param name="sessionKey">Canonical session key.</param>
+    /// <param name="turnIndex">Zero-based turn index, resolved as <see cref="TurnFigures"/> resolves it — a row in <c>session_turn</c>, not every record in the session.</param>
+    /// <returns>
+    /// The turn's figure, or <see langword="null"/> when <paramref name="turnIndex"/> is outside the
+    /// session's open interval. A turn whose record lists and invokes nothing answers empty name
+    /// lists, which read as measured and empty.
+    /// </returns>
+    /// <remarks>
+    /// The turn-scoped read the turn-content route needs: the listed and invoked names of one turn,
+    /// and the off-turn rows that decide the two sides' measurability. Reading the session's skill
+    /// rows to answer it is the same cost as the skills section's read, never the whole store.
+    /// </remarks>
+    TurnSkillFigure? SessionTurnSkillFigure(string sessionKey, int turnIndex);
 
     /// <summary>
     /// Reads one page of the session's KW skill loads (D17), in requested timestamp/call order, with the total.

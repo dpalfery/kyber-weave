@@ -5313,6 +5313,71 @@ public abstract class SqliteRelationalStoreReadFigureBase : SqliteRelationalStor
     }
 
     /// <inheritdoc />
+    public TurnSkillFigure? SessionTurnSkillFigure(string sessionKey, int turnIndex)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(sessionKey);
+
+        IReadOnlyList<(int Position, CollectedRecord Record)> turnEntries =
+            ResolveSessionTurnEntriesForReader(GetSessionTurns(sessionKey), SessionRecordsContentFree(sessionKey));
+        if (turnIndex < 0 || turnIndex >= turnEntries.Count)
+        {
+            return null;
+        }
+
+        CollectedRecord turnRecord = turnEntries[turnIndex].Record;
+        HashSet<string> turnSpans = new(turnEntries.Select(static entry => entry.Record.RecordId), StringComparer.Ordinal);
+        IReadOnlyList<StoredSkillListing> listings = SessionSkillListings(sessionKey);
+        IReadOnlyList<StoredSkillInvocation> invocations = SessionSkillFigures(sessionKey);
+
+        List<string> listedNames = [.. listings
+            .Where(listing => string.Equals(listing.SpanId, turnRecord.RecordId, StringComparison.Ordinal))
+            .Select(static listing => listing.SkillName)];
+        List<string> invokedNames = [.. invocations
+            .Where(invocation => string.Equals(invocation.SpanId, turnRecord.RecordId, StringComparison.Ordinal))
+            .Select(static invocation => invocation.SkillName)];
+
+        bool listingOnUnprojected = listings.Any(listing => !turnSpans.Contains(listing.SpanId));
+
+        // The off-turn rows the application judges: each invocation's owning record op decides
+        // whether it is a model call the projection may have merged away.
+        List<UnprojectedSkillInvocation> unprojected = [];
+        foreach (StoredSkillInvocation invocation in invocations)
+        {
+            if (turnSpans.Contains(invocation.SpanId))
+            {
+                continue;
+            }
+
+            unprojected.Add(new UnprojectedSkillInvocation(invocation.SkillName, RecordIsModelCall(invocation.SpanId)));
+        }
+
+        List<string> projectedInvoked = [.. invocations
+            .Where(invocation => turnSpans.Contains(invocation.SpanId))
+            .Select(static invocation => invocation.SkillName)
+            .Distinct(StringComparer.Ordinal)];
+
+        return new TurnSkillFigure(
+            ListedNames: listedNames,
+            InvokedNames: invokedNames,
+            SessionStoredListing: listings.Count > 0,
+            SessionStoredInvocation: invocations.Count > 0,
+            ListingOnUnprojectedRecord: listingOnUnprojected,
+            UnprojectedInvocations: unprojected,
+            ProjectedInvokedNames: projectedInvoked);
+    }
+
+    /// <summary>Whether one record's stored op is a model call (<c>record.op</c> is <c>llm.invoke</c>).</summary>
+    /// <param name="spanId">Record span identifier.</param>
+    /// <returns><see langword="true"/> when the record is a model call; <see langword="false"/> when it is absent or any other op.</returns>
+    private bool RecordIsModelCall(string spanId)
+    {
+        Dictionary<string, object?> parameters = new(StringComparer.Ordinal);
+        string sql = $"SELECT op FROM record WHERE span_id = {Bind(parameters, spanId)}";
+        IReadOnlyList<string> ops = QueryRows<string>(sql, parameters, static reader => reader.GetString(reader.GetOrdinal("op")));
+        return ops.Count > 0 && string.Equals(ops[0], "llm.invoke", StringComparison.Ordinal);
+    }
+
+    /// <inheritdoc />
     public IReadOnlyList<StoredSkillListing> SessionSkillListings(string sessionKey)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sessionKey);
