@@ -59,11 +59,11 @@ Read it with `git show 'fc80ddf9d^:<path>'`:
 
 ## Design harvest
 
-| Target component | Target doc type | Section | Content to harvest |
-|---|---|---|---|
-| KyberDash | `architecture` | `docs/dash/architecture.md`, "Claude request-body log correlation" | Replace the statement that the C# engine lacks this with the rules in D1 to D7 as built. |
-| KyberDash | `reference` | `docs/dash/telemetry-inventory.md`, request-body sections | What a body supplies, where it lands, and what is still not measured. Correct the claim that logs go to a `pending_logs` table. |
-| KyberDash | `runbook` | `docs/dash/runbook.md`, Claude sender settings and problem guidance | What the new warnings mean and which sender settings to check. |
+| ID | Target component | Target doc type | Section | Content to harvest |
+|---|---|---|---|---|
+| H1 | KyberDash | `architecture` | `docs/dash/architecture.md`, "Claude request-body log correlation" | Replace the statement that the C# engine lacks this with the rules in D1 to D7 as built. |
+| H2 | KyberDash | `reference` | `docs/dash/telemetry-inventory.md`, request-body sections | What a body supplies, where it lands, and what is still not measured. Correct the claim that logs go to a `pending_logs` table. |
+| H3 | KyberDash | `runbook` | `docs/dash/runbook.md`, Claude sender settings and problem guidance | What the new warnings mean and which sender settings to check. |
 
 ## Tasks
 
@@ -184,3 +184,19 @@ Shipped in four commits on the run branch: T1 parsing (848b00d99, completed by a
 - **Matching.** `ClaudeRequestBodyMatcher` picks the named call, else the nearest start within 2 seconds that had not ended (a log-derived call's start is its stamp less its duration); a tie is no match. `ClaudeRequestBodyCorrelator` holds bodies 15 minutes from receipt (256 bodies, 128 MiB of text), re-evaluates them on every flush so a body can move to a nearer call, gives a contested call to the later log (higher log id on equal times), attaches again when a flush rewrote the call, and warns without body text for bodies that expire, lose their call or are evicted unattached.
 - **Attribution.** Desktop body logs name the event `api_request_body` under the `com.anthropic.claude_code.events` scope; the log mapper now attributes any `com.anthropic.claude_code*` scope to Claude Code, so recorded logs are no longer rejected as unattributed.
 - **Tests run.** Mapper, matcher, correlator, collector, recorded-export and store-parity classes pass; the declared gates (format, build, application and domain unit suites: 610 and 77 tests) pass.
+
+## Closeout mapping
+
+| ID | Destination | Documentation impact | Impact components | Last reviewed | Status | ADR disposition |
+|---|---|---|---|---|---|---|
+| D1 | [Parsing](../dash/architecture.md#claude-request-body-log-correlation) | extends-component | KyberDash | 2026-12-06 | archived | no ADR — ADR waiver: applies the established OTLP log-mapping pattern to one event name |
+| D2 | [Parsing](../dash/architecture.md#claude-request-body-log-correlation) and [what a body supplies](../dash/telemetry-inventory.md#claude-request-body-correlation) | extends-component | KyberDash | 2026-12-06 | archived | no ADR — ADR waiver: same content mapping as the retired parser, an implementation detail |
+| D3 | [Matching](../dash/architecture.md#claude-request-body-log-correlation) | extends-component | KyberDash | 2026-12-06 | archived | no ADR — ADR waiver: ports the retired engine's matching rule unchanged |
+| D4 | [Matching](../dash/architecture.md#claude-request-body-log-correlation) | extends-component | KyberDash | 2026-12-06 | archived | no ADR — ADR waiver: a candidate filter, not an architectural constraint |
+| D5 | [Holding and attaching](../dash/architecture.md#claude-request-body-log-correlation) and [runbook](../dash/runbook.md#2i-claude-request-body-relink-and-quarantined-count) | extends-component | KyberDash | 2026-12-06 | archived | no ADR — ADR waiver: bounded in-memory state refines the existing ingest design; persisting held bodies is out of scope |
+| D6 | [Holding and attaching](../dash/architecture.md#claude-request-body-log-correlation) | extends-component | KyberDash | 2026-12-06 | archived | no ADR — ADR waiver: ports the retired engine's later-body-wins rule unchanged |
+| D7 | [Warnings](../dash/runbook.md#1a-enabling-claude-code-content-on-the-sender) and [parsing](../dash/architecture.md#claude-request-body-log-correlation) | extends-component | KyberDash | 2026-12-06 | archived | no ADR — ADR waiver: applies the existing payload-free warning pattern |
+| D8 | [Consent and retention](../dash/architecture.md#claude-request-body-log-correlation) | extends-component | KyberDash | 2026-12-06 | archived | no ADR — ADR waiver: consent and retention are unchanged ([ADR 0014](../adr/0014-unclipped-turn-inspection-and-copy-out-protocol.md), [ADR 0018](../adr/0018-kyberdash-content-retention-purge.md)) |
+| H1 | [Claude request-body log correlation](../dash/architecture.md#claude-request-body-log-correlation) | extends-component | KyberDash | 2026-12-06 | archived | no ADR — ADR waiver: documents behaviour as built |
+| H2 | [Claude request-body correlation](../dash/telemetry-inventory.md#claude-request-body-correlation) | extends-component | KyberDash | 2026-12-06 | archived | no ADR — ADR waiver: documents behaviour as built |
+| H3 | [Enabling Claude Code content on the sender](../dash/runbook.md#1a-enabling-claude-code-content-on-the-sender) | extends-component | KyberDash | 2026-12-06 | archived | no ADR — ADR waiver: documents behaviour as built |
