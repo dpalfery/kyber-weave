@@ -21,7 +21,8 @@ public class InMemoryRelationalStore :
     IRelationalStoreWriter,
     IRelationalStoreReader,
     IProjectionStore,
-    IOperationalStore
+    IOperationalStore,
+    IRequestContentStore
 {
     private const string ConstraintViolatedCode = "STORE_CONSTRAINT_VIOLATED";
     private const string JsonTextRefusedCode = "STORE_JSON_TEXT_REFUSED";
@@ -425,6 +426,129 @@ public class InMemoryRelationalStore :
             state = working;
         }
     }
+
+    /// <inheritdoc />
+    public IReadOnlyList<StoredModelCallCandidate> ModelCallCandidates(
+        string? traceId,
+        string? sessionKey,
+        DateTimeOffset startedFrom,
+        DateTimeOffset startedTo)
+    {
+        bool byTrace = !string.IsNullOrWhiteSpace(traceId);
+        if (!byTrace && string.IsNullOrWhiteSpace(sessionKey))
+        {
+            return [];
+        }
+
+        lock (syncRoot)
+        {
+            TableMetadata sourceMeta = GetTableMetadata("source");
+            HashSet<string> otlpSources = new(
+                state.GetRows("source")
+                    .Where(row => string.Equals(GetString(sourceMeta, row, "source_kind"), "otlp", StringComparison.Ordinal))
+                    .Select(row => GetString(sourceMeta, row, "source_id")),
+                StringComparer.Ordinal);
+            TableMetadata tokenMeta = GetTableMetadata("record_token_count");
+            HashSet<string> withTokens = new(
+                state.GetRows("record_token_count").Select(row => GetString(tokenMeta, row, "span_id")),
+                StringComparer.Ordinal);
+
+            TableMetadata recordMeta = GetTableMetadata("record");
+            List<StoredModelCallCandidate> candidates = [];
+            foreach (object?[] row in state.GetRows("record"))
+            {
+                string spanId = GetString(recordMeta, row, "span_id");
+                DateTimeOffset started = ParseTimestamp(GetString(recordMeta, row, "started_at_utc"));
+                if (!string.Equals(GetString(recordMeta, row, "harness_id"), "claude-code", StringComparison.Ordinal)
+                    || !string.Equals(GetString(recordMeta, row, "op"), FormatRecordOp(RecordOp.LlmInvoke), StringComparison.Ordinal)
+                    || !otlpSources.Contains(GetString(recordMeta, row, "source_id"))
+                    || !withTokens.Contains(spanId)
+                    || started < startedFrom
+                    || started > startedTo)
+                {
+                    continue;
+                }
+
+                string? trace = OptionalText("record_trace", "trace_id", spanId);
+                string? session = OptionalText("record_session_link", "session_key", spanId);
+                if (byTrace ? !string.Equals(trace, traceId, StringComparison.Ordinal) : !string.Equals(session, sessionKey, StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                string? ended = OptionalText("record_end", "ended_at_utc", spanId);
+                object?[]? durationRow = FindRowByKey(state, "record_reported_duration", [("span_id", spanId)]);
+                candidates.Add(new StoredModelCallCandidate(
+                    spanId,
+                    session,
+                    trace,
+                    started,
+                    ended is null ? null : ParseTimestamp(ended),
+                    durationRow is null ? null : GetInt64(GetTableMetadata("record_reported_duration"), durationRow, "duration_ms")));
+            }
+
+            return [.. candidates.OrderBy(static c => c.StartedAt).ThenBy(static c => c.RecordId, StringComparer.Ordinal)];
+        }
+    }
+
+    /// <inheritdoc />
+    public bool ReplaceRequestContent(
+        string recordId,
+        IReadOnlyList<CollectedContentPart> parts,
+        IReadOnlyList<CollectedToolDefinition> toolDefinitions)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(recordId);
+        ArgumentNullException.ThrowIfNull(parts);
+        ArgumentNullException.ThrowIfNull(toolDefinitions);
+
+        lock (syncRoot)
+        {
+            if (FindRowByKey(state, "record", [("span_id", recordId)]) is null)
+            {
+                return false;
+            }
+
+            StoreState working = state.Clone();
+            HashSet<string> bodyBuckets = new(
+                IRequestContentStore.RequestBodyBuckets.Select(FormatContentBucket),
+                StringComparer.Ordinal);
+            TableMetadata partMeta = GetTableMetadata("content_part");
+            long nextPosition = 0;
+            foreach (object?[] row in working.GetRows("content_part").ToArray())
+            {
+                if (!string.Equals(GetString(partMeta, row, "span_id"), recordId, StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                if (bodyBuckets.Contains(GetString(partMeta, row, "bucket")))
+                {
+                    _ = DeleteRowsCore(
+                        working,
+                        "content_part",
+                        [("span_id", recordId), ("position", GetInt64(partMeta, row, "position"))]);
+                }
+                else
+                {
+                    nextPosition = Math.Max(nextPosition, GetInt64(partMeta, row, "position") + 1);
+                }
+            }
+
+            _ = DeleteRowsCore(working, "tool_definition", [("span_id", recordId)]);
+            InsertContentParts(working, recordId, [.. parts.Select(part => part with { Position = part.Position + (int)nextPosition })]);
+            InsertToolDefinitions(working, recordId, toolDefinitions);
+
+            string? sessionKey = FindRowByKey(working, "record_session_link", [("span_id", recordId)]) is { } link
+                ? GetString(GetTableMetadata("record_session_link"), link, "session_key")
+                : null;
+            AdvanceWriteMarker(working, sessionKey is null ? null : [sessionKey]);
+            state = working;
+            return true;
+        }
+    }
+
+    private string? OptionalText(string table, string column, string spanId) =>
+        FindRowByKey(state, table, [("span_id", spanId)]) is { } row ? GetString(GetTableMetadata(table), row, column) : null;
 
     /// <inheritdoc />
     public IReadOnlyList<string> Harnesses()
@@ -4348,27 +4472,27 @@ public class InMemoryRelationalStore :
                 [("span_id", record.RecordId), ("declared_context_window", record.Signals.DeclaredContextWindow.Value)]);
         }
 
-        InsertRecordParts(working, record);
-        InsertRecordToolDefinitions(working, record);
+        InsertContentParts(working, record.RecordId, record.Parts);
+        InsertToolDefinitions(working, record.RecordId, record.ToolDefinitions);
         InsertRecordToolCall(working, record);
         InsertRecordAgentInvocation(working, record);
     }
 
-    private static void InsertRecordParts(StoreState working, CollectedRecord record)
+    private static void InsertContentParts(StoreState working, string spanId, IReadOnlyList<CollectedContentPart>? parts)
     {
-        if (record.Parts is null)
+        if (parts is null)
         {
             return;
         }
 
-        foreach (CollectedContentPart part in record.Parts)
+        foreach (CollectedContentPart part in parts)
         {
             ArgumentNullException.ThrowIfNull(part);
             InsertRowCore(
                 working,
                 "content_part",
                 [
-                    ("span_id", record.RecordId),
+                    ("span_id", spanId),
                     ("position", (long)part.Position),
                     ("bucket", FormatContentBucket(part.Bucket)),
                 ]);
@@ -4378,7 +4502,7 @@ public class InMemoryRelationalStore :
                 InsertRowCore(
                     working,
                     "content_part_text",
-                    [("span_id", record.RecordId), ("position", (long)part.Position), ("part_text", part.PlainText)]);
+                    [("span_id", spanId), ("position", (long)part.Position), ("part_text", part.PlainText)]);
             }
 
             if (part.Withheld is not null)
@@ -4387,7 +4511,7 @@ public class InMemoryRelationalStore :
                     working,
                     "content_part_withheld",
                     [
-                        ("span_id", record.RecordId),
+                        ("span_id", spanId),
                         ("position", (long)part.Position),
                         ("utf8_bytes", part.Withheld.Utf8Bytes),
                         ("characters", part.Withheld.Characters),
@@ -4399,7 +4523,7 @@ public class InMemoryRelationalStore :
                         working,
                         "content_part_withheld_tokenizer",
                         [
-                            ("span_id", record.RecordId),
+                            ("span_id", spanId),
                             ("position", (long)part.Position),
                             ("tokenizer", tokenizer),
                             ("is_model_own", part.Withheld.TokenizerIsModelOwn ? 1L : 0L),
@@ -4412,7 +4536,7 @@ public class InMemoryRelationalStore :
                 InsertRowCore(
                     working,
                     "content_part_reported_tokens",
-                    [("span_id", record.RecordId), ("position", (long)part.Position), ("token_count", part.ReportedTokens.Value)]);
+                    [("span_id", spanId), ("position", (long)part.Position), ("token_count", part.ReportedTokens.Value)]);
             }
 
             if (part.Server is not null)
@@ -4420,7 +4544,7 @@ public class InMemoryRelationalStore :
                 InsertRowCore(
                     working,
                     "content_part_server",
-                    [("span_id", record.RecordId), ("position", (long)part.Position), ("server_name", part.Server)]);
+                    [("span_id", spanId), ("position", (long)part.Position), ("server_name", part.Server)]);
             }
 
             if (part.Role is not null)
@@ -4428,7 +4552,7 @@ public class InMemoryRelationalStore :
                 InsertRowCore(
                     working,
                     "content_part_role",
-                    [("span_id", record.RecordId), ("position", (long)part.Position), ("role_name", part.Role)]);
+                    [("span_id", spanId), ("position", (long)part.Position), ("role_name", part.Role)]);
             }
 
             if (part.Resident.HasValue)
@@ -4437,7 +4561,7 @@ public class InMemoryRelationalStore :
                     working,
                     "content_part_residency",
                     [
-                        ("span_id", record.RecordId),
+                        ("span_id", spanId),
                         ("position", (long)part.Position),
                         ("is_resident", part.Resident.Value ? 1L : 0L),
                     ]);
@@ -4449,7 +4573,7 @@ public class InMemoryRelationalStore :
                     working,
                     "content_part_truncation",
                     [
-                        ("span_id", record.RecordId),
+                        ("span_id", spanId),
                         ("position", (long)part.Position),
                         ("original_utf8_bytes", part.OriginalUtf8BytesWhenTruncated.Value),
                     ]);
@@ -4457,21 +4581,21 @@ public class InMemoryRelationalStore :
         }
     }
 
-    private static void InsertRecordToolDefinitions(StoreState working, CollectedRecord record)
+    private static void InsertToolDefinitions(StoreState working, string spanId, IReadOnlyList<CollectedToolDefinition>? definitions)
     {
-        if (record.ToolDefinitions is null)
+        if (definitions is null)
         {
             return;
         }
 
-        foreach (CollectedToolDefinition definition in record.ToolDefinitions)
+        foreach (CollectedToolDefinition definition in definitions)
         {
             ArgumentNullException.ThrowIfNull(definition);
             InsertRowCore(
                 working,
                 "tool_definition",
                 [
-                    ("span_id", record.RecordId),
+                    ("span_id", spanId),
                     ("position", (long)definition.Position),
                     ("tool_name", definition.ToolName),
                     ("schema_tokens", definition.SchemaTokens),
@@ -4483,7 +4607,7 @@ public class InMemoryRelationalStore :
                     working,
                     "tool_definition_tokenizer",
                     [
-                        ("span_id", record.RecordId),
+                        ("span_id", spanId),
                         ("position", (long)definition.Position),
                         ("tokenizer", tokenizer),
                         ("is_model_own", definition.TokenizerIsModelOwn ? 1L : 0L),
@@ -4496,7 +4620,7 @@ public class InMemoryRelationalStore :
                     working,
                     "tool_definition_server",
                     [
-                        ("span_id", record.RecordId),
+                        ("span_id", spanId),
                         ("position", (long)definition.Position),
                         ("server_name", definition.Server),
                     ]);
