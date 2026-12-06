@@ -1829,8 +1829,11 @@ manufacture one.
 **Turn content** (`GET /api/kyber/session/:id/turn/:index/content`). The restored C# route serves
 the byte-budgeted parts plus a `skills` entry from the turn-scoped `SessionTurnSkillFigure` read:
 `skills: { listed: [{ name }], invoked: [name] }`, where either side, or the whole entry, can be
-`{ availability: 'not_measurable', reason }`, and `[]` is a measured none on this turn. The narrow
-turn-content route never walks session records. The per-turn rules:
+`{ availability: 'not_measurable', reason }`, and `[]` is a measured none on this turn. Blank and
+repeated names are dropped, as in the skills section. The route loads the content parts of one turn
+only, but the skill figure is computed from session-level reads: the session's content-free records,
+its turns, and its skill listings and invocations. One listing on an unprojected record therefore
+affects every turn of the session. The per-turn rules:
 
 - A turn's `listed` is the listing that arrived on that turn's own record — it is not carried
   forward to later turns, and the UI must not imply "skills available". The store keeps a listing
