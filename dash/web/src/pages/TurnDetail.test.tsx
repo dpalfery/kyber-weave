@@ -135,6 +135,84 @@ describe('TurnDetail header numbering', () => {
   })
 })
 
+// The turn page shows the turn's own listed and invoked skills from the content
+// route's `skills` entry, and never counts or infers them itself (T4, D2).
+describe('TurnDetail turn skills panel', () => {
+  beforeEach(() => {
+    rawPacketApi.fetchRun.mockReset()
+    rawPacketApi.fetchTurnContent.mockReset()
+    rawPacketApi.fetchKyberSessionTurns.mockReset()
+    rawPacketApi.fetchSpanAttributes.mockReset()
+    rawPacketApi.fetchQuarantineEntry.mockReset()
+    rawPacketApi.fetchRun.mockResolvedValue(RUN_WITH_PACKET)
+    rawPacketApi.fetchKyberSessionTurns.mockResolvedValue({ index: 0 })
+  })
+
+  afterEach(() => {
+    cleanup()
+  })
+
+  it('shows the listed and invoked skill names the route served', async () => {
+    rawPacketApi.fetchTurnContent.mockResolvedValue({
+      ...turnContent(),
+      skills: { listed: [{ name: 'docs' }, { name: 'review' }], invoked: ['docs'] },
+    })
+    renderTurn()
+
+    const panel = await screen.findByTestId('turn-skills-panel')
+    expect(within(panel).getByTestId('turn-skill-listed-docs')).toBeTruthy()
+    expect(within(panel).getByTestId('turn-skill-listed-review')).toBeTruthy()
+    expect(within(panel).getByTestId('turn-skill-invoked-docs')).toBeTruthy()
+  })
+
+  it('states a measured-empty side as none on this turn, never as not measurable', async () => {
+    rawPacketApi.fetchTurnContent.mockResolvedValue({
+      ...turnContent(),
+      skills: { listed: [], invoked: [] },
+    })
+    renderTurn()
+
+    const panel = await screen.findByTestId('turn-skills-panel')
+    expect(within(panel).getByTestId('turn-skills-listed-none').textContent).toMatch(/none on this turn/i)
+    expect(within(panel).getByTestId('turn-skills-invoked-none').textContent).toMatch(/none on this turn/i)
+  })
+
+  it('shows the served reason when the whole entry is not measurable', async () => {
+    rawPacketApi.fetchTurnContent.mockResolvedValue({
+      ...turnContent(),
+      skills: { availability: 'not_measurable', reason: 'The session stored no skill listing and no skill invocation.' },
+    })
+    renderTurn()
+
+    const panel = await screen.findByTestId('turn-skills-panel')
+    expect(panel.textContent).toContain('The session stored no skill listing and no skill invocation.')
+    expect(panel.textContent).toMatch(/not measurable/i)
+  })
+
+  it('shows the served reason for a not-measurable side beside the measured one', async () => {
+    rawPacketApi.fetchTurnContent.mockResolvedValue({
+      ...turnContent(),
+      skills: {
+        listed: [{ name: 'docs' }],
+        invoked: { availability: 'not_measurable', reason: 'A skill invocation sits on a record that is not a projected turn.' },
+      },
+    })
+    renderTurn()
+
+    const panel = await screen.findByTestId('turn-skills-panel')
+    expect(within(panel).getByTestId('turn-skill-listed-docs')).toBeTruthy()
+    expect(panel.textContent).toContain('A skill invocation sits on a record that is not a projected turn.')
+  })
+
+  it('shows no panel when the route served no skills entry', async () => {
+    rawPacketApi.fetchTurnContent.mockResolvedValue(turnContent())
+    renderTurn()
+
+    await waitFor(() => expect(screen.getByTestId('page-turn')).toBeTruthy())
+    expect(screen.queryByTestId('turn-skills-panel')).toBeNull()
+  })
+})
+
 // Issue #184 review: the "no such turn" state is for 404s only; every other
 // failure renders the generic load error.
 describe('turnContentErrorKind', () => {

@@ -853,9 +853,10 @@ export interface KyberTurnContentResult {
     seenBefore: boolean
   } | null
   /**
-   * The skills this turn listed and invoked. Not restored: the C# route serves
-   * the turn's own parts only, so the entry stays absent and consumers render
-   * without it.
+   * The skills this turn listed and invoked, from the turn content route's
+   * `skills` entry. Absent when the route served none, which is not the same as
+   * a measured-empty side. Either side, or the whole entry, may be a
+   * not-measurable verdict; consumers render each as served.
    */
   skills?: KyberTurnSkillsEntry
   /**
@@ -918,7 +919,49 @@ function parseTurnContentResult(raw: unknown, path: string): KyberTurnContentRes
     result.rawPacket = packet
   }
   if (raw.truncated === true) result.truncated = true
+  if (raw.skills !== undefined && raw.skills !== null) {
+    result.skills = parseTurnSkillsEntry(raw.skills, path)
+  }
   return result
+}
+
+/**
+ * Parses the turn content route's `skills` entry. The whole entry may be a
+ * not-measurable verdict; otherwise each side is a measured list or its own
+ * not-measurable verdict. A body of any other shape is malformed — the browser
+ * never repairs it into a value it can render.
+ */
+function parseTurnSkillsEntry(value: unknown, path: string): KyberTurnSkillsEntry {
+  if (!isRaw(value)) throw malformedSection(path, 'skills is not an object')
+  if (value.availability === 'not_measurable') {
+    return readSkillAvailability(value, path, 'skills')
+  }
+  const listed = parseTurnListedSide(value.listed, path)
+  const invoked = parseTurnInvokedSide(value.invoked, path)
+  return { listed, invoked }
+}
+
+function parseTurnListedSide(value: unknown, path: string): KyberTurnSkillListing[] | KyberSkillAvailability {
+  if (Array.isArray(value)) {
+    return value.map((entry) => {
+      if (!isRaw(entry)) throw malformedSection(path, 'a listed skill is not an object')
+      const name = requireStringField(entry, 'name', path)
+      const listing: KyberTurnSkillListing = { name }
+      if (typeof entry.text === 'string') listing.text = entry.text
+      return listing
+    })
+  }
+  return readSkillAvailability(value, path, 'skills.listed')
+}
+
+function parseTurnInvokedSide(value: unknown, path: string): string[] | KyberSkillAvailability {
+  if (Array.isArray(value)) {
+    return value.map((entry) => {
+      if (typeof entry !== 'string') throw malformedSection(path, 'an invoked skill is not a string')
+      return entry
+    })
+  }
+  return readSkillAvailability(value, path, 'skills.invoked')
 }
 
 /** The sections' fault marker, matched exactly by both turn-route parsers. */
@@ -3099,8 +3142,19 @@ function readServerRow(raw: Raw, path: string): KyberSessionServerRow {
  * verdict, with no rows.
  */
 export type KyberSessionSkillsPage = (
-  | { measurable: true; rows: KyberSkillRow[] }
-  | (KyberSkillAvailability & { rows: KyberSkillRow[] })
+  | {
+      measurable: true
+      rows: KyberSkillRow[]
+      /** Whole-list count of listed skills; absent when the server states none. */
+      listed_count?: number
+      /** Whole-list count of listed skills never invoked; absent when the server states none. */
+      listed_uninvoked_count?: number
+    }
+  | (KyberSkillAvailability & {
+      rows: KyberSkillRow[]
+      listed_count?: number
+      listed_uninvoked_count?: number
+    })
 ) &
   KyberSectionWindow
 
@@ -3146,6 +3200,11 @@ function readSkillRow(raw: Raw, path: string): KyberSkillRow {
   return row
 }
 
+/** A served whole-list count: kept only when a non-negative integer, absent otherwise. */
+function readOptionalServedCount(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0 ? value : undefined
+}
+
 function parseSessionSkillsPage(raw: unknown, path: string): KyberSessionSkillsPage {
   if (!isRaw(raw)) throw malformedSection(path, 'body is not an object')
   if (!Array.isArray(raw.rows)) throw malformedSection(path, 'rows is not an array')
@@ -3154,12 +3213,20 @@ function parseSessionSkillsPage(raw: unknown, path: string): KyberSessionSkillsP
     return readSkillRow(row, path)
   })
   const window = readSectionWindow(raw, path)
+  // The whole-list counts ride beside the paged rows. Absent stays absent: the
+  // browser never counts rows to manufacture one.
+  const listedCount = readOptionalServedCount(raw.listed_count)
+  const listedUninvokedCount = readOptionalServedCount(raw.listed_uninvoked_count)
+  const counts = {
+    ...(listedCount === undefined ? {} : { listed_count: listedCount }),
+    ...(listedUninvokedCount === undefined ? {} : { listed_uninvoked_count: listedUninvokedCount }),
+  }
   if (raw.availability === 'not_measurable') {
     if (typeof raw.reason !== 'string') throw malformedSection(path, 'reason is not a string')
-    return { availability: 'not_measurable', reason: raw.reason, rows, ...window }
+    return { availability: 'not_measurable', reason: raw.reason, rows, ...counts, ...window }
   }
   if (raw.measurable !== true) throw malformedSection(path, 'measurable is not true')
-  return { measurable: true, rows, ...window }
+  return { measurable: true, rows, ...counts, ...window }
 }
 
 /**

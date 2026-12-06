@@ -107,6 +107,14 @@ describe('SessionSkillsSection states', () => {
     expect(headline.textContent).toContain('not measurable')
     expect(headline.textContent).not.toMatch(/\d+ of \d+ listed skills/)
   })
+
+  it('states the served whole-list listed counts in the headline', async () => {
+    stubFetch(() => jsonResponse({ ...SKILLS_PAGE, listed_count: 7, listed_uninvoked_count: 4 }))
+    mount(() => {})
+    const section = await screen.findByTestId('skills-section')
+    const headline = within(section).getByTestId('skills-headline')
+    expect(headline.textContent).toContain('4 of 7 listed skills had no observed invocation')
+  })
 })
 
 describe('SessionSkillsSection inspector wiring', () => {
