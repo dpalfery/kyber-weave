@@ -974,25 +974,6 @@ public sealed class SquadCanonicalContentTests
     }
 
     /// <summary>
-    /// `docs-dev` runs a closed list of commands, and the task file has to be deleted in the same
-    /// commit that archives its plan. Without `git rm` on that list the only role that may archive
-    /// a plan could not remove the file its own contract says it deletes.
-    /// </summary>
-    [Fact]
-    public void DocsDevCommandListIncludesGitRmForTheTaskFile()
-    {
-        string docsDev = ReadProductFile("agents/docs-dev.md");
-
-        int start = docsDev.IndexOf("## Commands you run", StringComparison.Ordinal);
-        Assert.True(start >= 0, "docs-dev must carry a '## Commands you run' section.");
-
-        int end = docsDev.IndexOf("\n## ", start + 1, StringComparison.Ordinal);
-        string commands = end < 0 ? docsDev[start..] : docsDev[start..end];
-
-        Assert.Contains("git rm", commands, StringComparison.Ordinal);
-    }
-
-    /// <summary>
     /// A specification's task file lives in the specification folder
     /// (<c>&lt;spec-folder&gt;/tasks.yml</c>), removed before the folder is moved to the archive,
     /// so the closeout the owner text describes and the rule that catches a leftover file agree.

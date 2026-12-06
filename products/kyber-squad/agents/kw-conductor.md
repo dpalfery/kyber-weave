@@ -43,7 +43,7 @@ Every lookup below replaces several file reads or text searches. Use them in thi
 
 Write the plan before any code, in the folder of **<plan-index>**, as `<YYYY-MM-DD>-<short-slug>.md`, and add its row to the plan index in the columns that index already uses.
 
-- Frontmatter: `id: plans/<YYYY-MM-DD>-<short-slug>`, `title`, `doc-type: plan`, `status: draft`, `component`, `owner: unassigned`, `last-reviewed: <today>`, `documentation-impact`, `impact-components`. Ask kw-docs for the plan keys if one is rejected.
+- Frontmatter: `id: plans/<YYYY-MM-DD>-<short-slug>`, `title`, `doc-type: plan`, `status: draft`, `component`, `owner: unassigned`, `last-reviewed: <today>`, `task-file: none`, `documentation-impact`, `impact-components`. `task-file: none` says you implement the plan yourself: never call the finalize tool. Ask kw-docs for the plan keys if one is rejected.
 - Directly below the title: `Status: Ready`, `Date: <today>`, `Goal: <one sentence>`. Keep the status in step with the index row as the work moves: `Ready`, then `In progress`, then `Completed`.
 - Date: take today's date from `date +%F` for the file name, `Date:` and `last-reviewed`; never guess it.
 - Sections, in this order:
