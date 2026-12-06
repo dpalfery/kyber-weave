@@ -1314,8 +1314,37 @@ public class InMemoryRelationalStore :
             SessionSummaryFigure? summary = BuildSessionFigures(state, sessionKey, CollectSessionRecordsContentFree(state, sessionKey), pricing)?.Summary;
             return summary is null
                 ? null
-                : summary with { SkillInvocations = CollectSkillInvocations(state, spanId: null, sessionKey) };
+                : summary with
+                {
+                    SkillInvocations = CollectSkillInvocations(state, spanId: null, sessionKey),
+                    SkillsListed = CollectSkillListingNames(state, sessionKey),
+                };
         }
+    }
+
+    /// <summary>
+    /// Reads the session's distinct listed skill names in listing order without logging a reader
+    /// call, or <see langword="null"/> when the session stored no listing. Caller holds <see cref="syncRoot"/>.
+    /// </summary>
+    private static List<string>? CollectSkillListingNames(StoreState currentState, string sessionKey)
+    {
+        List<StoredSkillListing> listings = CollectSkillListings(currentState, sessionKey);
+        if (listings.Count == 0)
+        {
+            return null;
+        }
+
+        List<string> names = [];
+        HashSet<string> seen = new(StringComparer.Ordinal);
+        foreach (StoredSkillListing listing in listings)
+        {
+            if (!string.IsNullOrWhiteSpace(listing.SkillName) && seen.Add(listing.SkillName))
+            {
+                names.Add(listing.SkillName);
+            }
+        }
+
+        return names;
     }
 
     /// <inheritdoc />
@@ -1718,33 +1747,39 @@ public class InMemoryRelationalStore :
         lock (syncRoot)
         {
             NoteRead(nameof(SessionSkillListings));
-            HashSet<string> sessionSpans = ResolveSessionSpanIds(state, sessionKey);
-            TableMetadata turnMeta = GetTableMetadata("session_turn");
-            Dictionary<string, int> turnBySpan = new(StringComparer.Ordinal);
-            foreach (object?[] row in state.GetRows("session_turn"))
-            {
-                if (string.Equals(GetString(turnMeta, row, "session_id"), sessionKey, StringComparison.Ordinal))
-                {
-                    turnBySpan.TryAdd(GetString(turnMeta, row, "span_id"), (int)GetInt64(turnMeta, row, "position"));
-                }
-            }
-
-            TableMetadata meta = GetTableMetadata("record_skill_listing");
-            List<StoredSkillListing> rows = [];
-            foreach (object?[] row in state.GetRows("record_skill_listing"))
-            {
-                string spanId = GetString(meta, row, "span_id");
-                if (sessionSpans.Contains(spanId))
-                {
-                    rows.Add(new StoredSkillListing(
-                        spanId,
-                        GetString(meta, row, "skill_name"),
-                        turnBySpan.TryGetValue(spanId, out int turn) ? turn : null));
-                }
-            }
-
-            return rows;
+            return CollectSkillListings(state, sessionKey);
         }
+    }
+
+    /// <summary>Reads the session's skill listing rows without logging a reader call. Caller holds <see cref="syncRoot"/>.</summary>
+    private static List<StoredSkillListing> CollectSkillListings(StoreState currentState, string sessionKey)
+    {
+        HashSet<string> sessionSpans = ResolveSessionSpanIds(currentState, sessionKey);
+        TableMetadata turnMeta = GetTableMetadata("session_turn");
+        Dictionary<string, int> turnBySpan = new(StringComparer.Ordinal);
+        foreach (object?[] row in currentState.GetRows("session_turn"))
+        {
+            if (string.Equals(GetString(turnMeta, row, "session_id"), sessionKey, StringComparison.Ordinal))
+            {
+                turnBySpan.TryAdd(GetString(turnMeta, row, "span_id"), (int)GetInt64(turnMeta, row, "position"));
+            }
+        }
+
+        TableMetadata meta = GetTableMetadata("record_skill_listing");
+        List<StoredSkillListing> rows = [];
+        foreach (object?[] row in currentState.GetRows("record_skill_listing"))
+        {
+            string spanId = GetString(meta, row, "span_id");
+            if (sessionSpans.Contains(spanId))
+            {
+                rows.Add(new StoredSkillListing(
+                    spanId,
+                    GetString(meta, row, "skill_name"),
+                    turnBySpan.TryGetValue(spanId, out int turn) ? turn : null));
+            }
+        }
+
+        return rows;
     }
 
     /// <summary>The unsplit tool names a KW skill load is recorded under (D17); mirrors the SQLite reader's spellings.</summary>

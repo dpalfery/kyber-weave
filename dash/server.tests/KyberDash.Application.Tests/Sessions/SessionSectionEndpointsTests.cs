@@ -1004,6 +1004,60 @@ public sealed class SessionSectionEndpointsTests
     }
 
     /// <summary>
+    /// The summary section serves the session's distinct listed skill names in listing order, and
+    /// the skills section serves the whole list's listed count and listed-never-invoked count —
+    /// figures for the whole list, not the page. A session that invoked skills but stored no
+    /// listing serves none of the three keys (R1, R2, R6).
+    /// </summary>
+    [Fact]
+    public void TheSummaryAndSkillsSectionsServeTheListedSkillsAndTheirCounts()
+    {
+        InMemoryRelationalStore store = new();
+        FakePricingRepository pricing = new();
+        const string sessionKey = "sess-listed-counts";
+        WriteSession(
+            store,
+            sessionKey,
+            [
+                Turn("turn-lc-0", sessionKey, 0, inputTokens: 1_000) with { SkillsListed = ["gamma", "alpha", "beta"] },
+                Turn("turn-lc-1", sessionKey, 1, inputTokens: 1_000) with { SkillsInvoked = ["alpha"] },
+            ],
+            repo: "kyber-weave",
+            branch: "main",
+            title: "listed counts");
+        WriteSession(
+            store,
+            "sess-invoked-only",
+            [Turn("turn-io-0", "sess-invoked-only", 0, inputTokens: 100) with { SkillsInvoked = ["alpha"] }]);
+        _ = CreateProjection(store, pricing).ProjectAll();
+        KyberBridgeEngine bridge = CreateBridge(store, pricing);
+        bridge.EnsureProjected();
+
+        JsonElement summary = bridge.GetSessionSummary(sessionKey)!.Value;
+        Assert.Equal(
+            ["gamma", "alpha", "beta"],
+            summary.GetProperty("summary").GetProperty("skills_listed").EnumerateArray().Select(static s => s.GetString()));
+
+        JsonElement skills = bridge.GetSessionSkills(sessionKey)!.Value;
+        Assert.Equal(3, skills.GetProperty("listed_count").GetInt32());
+        Assert.Equal(2, skills.GetProperty("listed_uninvoked_count").GetInt32());
+
+        // The counts price the whole list, so a page smaller than the list carries the same figures.
+        JsonElement page = bridge.GetSessionSkills(sessionKey, page: 1, limit: 1)!.Value;
+        Assert.Equal(1, page.GetProperty("rows").GetArrayLength());
+        Assert.Equal(3, page.GetProperty("total").GetInt32());
+        Assert.Equal(3, page.GetProperty("listed_count").GetInt32());
+        Assert.Equal(2, page.GetProperty("listed_uninvoked_count").GetInt32());
+
+        // Invocations without a stored listing leave all three keys absent, never zero or empty.
+        JsonElement invokedOnly = bridge.GetSessionSkills("sess-invoked-only")!.Value;
+        Assert.False(invokedOnly.TryGetProperty("listed_count", out _));
+        Assert.False(invokedOnly.TryGetProperty("listed_uninvoked_count", out _));
+        JsonElement invokedOnlySummary = bridge.GetSessionSummary("sess-invoked-only")!.Value.GetProperty("summary");
+        Assert.False(invokedOnlySummary.TryGetProperty("skills_listed", out _));
+    }
+
+    /// <summary>
     /// The timeline section pages the top level at 25 with today's node fields minus
     /// <c>children</c> plus each node's <c>childCount</c>, and the bounds of the whole metadata
     /// tree — from the timeline records read alone.

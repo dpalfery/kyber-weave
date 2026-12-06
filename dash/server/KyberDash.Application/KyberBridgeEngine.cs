@@ -849,8 +849,8 @@ public abstract class KyberBridgeEngineRowBuilders : KyberBridgeEngineBase
         }
 
         bool listingMeasured = listedOrder.Count > 0;
-        List<string> names = [.. distinctSkills];
         HashSet<string> invoked = new(distinctSkills, StringComparer.Ordinal);
+        List<string> names = [.. distinctSkills];
         names.AddRange(listedOrder.Where(name => !invoked.Contains(name)));
 
         List<Dictionary<string, object?>> rows = new(names.Count);
@@ -868,11 +868,20 @@ public abstract class KyberBridgeEngineRowBuilders : KyberBridgeEngineBase
             });
         }
 
-        return new Dictionary<string, object?>(StringComparer.Ordinal)
+        Dictionary<string, object?> payload = new(StringComparer.Ordinal)
         {
             ["measurable"] = true,
             ["rows"] = rows,
         };
+        if (listingMeasured)
+        {
+            // Whole-list figures, computed before the section pages its rows: the page never
+            // decides them, and the browser never counts to reach them (R2).
+            payload["listed_count"] = listedOrder.Count;
+            payload["listed_uninvoked_count"] = listedOrder.Count(name => !invoked.Contains(name));
+        }
+
+        return payload;
     }
 
     internal static string NormalizeSectionOrder(string order) => SectionSortOrder.Normalize(order);
@@ -1253,9 +1262,12 @@ public abstract class KyberBridgeEngineRowBuilders : KyberBridgeEngineBase
             }
         }
 
-        AddNote(distinctSkills.Count > 0
-            ? "Skill listings were not exported; only invoked skills are shown."
-            : "No skill listings or skill invocations were recorded for this session.");
+        if (figures?.SkillsListed is not { Count: > 0 })
+        {
+            AddNote(distinctSkills.Count > 0
+                ? "Skill listings were not exported; only invoked skills are shown."
+                : "No skill listings or skill invocations were recorded for this session.");
+        }
 
         return notes;
     }
@@ -1330,6 +1342,11 @@ public abstract class KyberBridgeEngineRowBuilders : KyberBridgeEngineBase
         if (distinctSkills.Count > 0)
         {
             summary["skills_invoked"] = distinctSkills;
+        }
+
+        if (figures.SkillsListed is { Count: > 0 } listedSkills)
+        {
+            summary["skills_listed"] = listedSkills;
         }
 
         return summary;

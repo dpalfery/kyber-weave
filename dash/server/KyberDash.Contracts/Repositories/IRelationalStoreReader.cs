@@ -470,6 +470,7 @@ public record SessionListFigure(
 /// <param name="ReconciliationTotal">Count of turns whose reported and tokenized input and output totals are both measurable.</param>
 /// <param name="ReconciliationMismatched">Count of measurable reconciliation turns where either reported total disagrees with the tokenized one.</param>
 /// <param name="ReportedTotalTokens">One session total the harness reported with no input/output split (for example Warp), or <see langword="null"/>. When set, the input, output and cache totals stay <see langword="null"/>: they are not measured, never derived from this total.</param>
+/// <param name="SkillsListed">Distinct skill names the session's records listed, in listing order — names only, never listing text. <see langword="null"/> when the session stored no listing.</param>
 /// <remarks>
 /// Carries no content: no <c>content_part</c>, tool-call text, tool-definition, or
 /// agent-invocation column is read to build it. The figures that would need those columns —
@@ -503,7 +504,8 @@ public record SessionSummaryFigure(
     int UnmeasuredInputTurns = 0,
     int ReconciliationTotal = 0,
     int ReconciliationMismatched = 0,
-    long? ReportedTotalTokens = null);
+    long? ReportedTotalTokens = null,
+    IReadOnlyList<string>? SkillsListed = null);
 
 /// <summary>
 /// Read-time figures the report prices one scoped session with: exactly the fields the report

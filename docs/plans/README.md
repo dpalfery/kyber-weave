@@ -64,7 +64,9 @@ its `tasks.yml` is caught rather than carried as dead weight.
 
 ## Active Plans
 
-No plans are open.
+| Plan | Status | Date | Archive Date | Canonical Docs / Harvested ADRs | Goal |
+|---|---|---|---|---|---|
+| [2026-12-06-kyberdash-claude-skill-listing.md](2026-12-06-kyberdash-claude-skill-listing.md) | Ready | 2026-12-06 | — | [dash/architecture.md](../dash/architecture.md#skills-view-contract) (to be harvested) | Serve and show the skills a session listed and invoked — the summary's listed names, the skills section's whole-list listed counts, and each turn's listed and invoked skills — closing issue #692 with fixture tests. |
 
 ## Archived Plans
 

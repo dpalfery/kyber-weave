@@ -4641,7 +4641,37 @@ public abstract class SqliteRelationalStoreReadFigureBase : SqliteRelationalStor
             GetSessionTurns(sessionKey),
             QuerySessionIngestProblems(sessionKey),
             pricing).Summary;
-        return summary with { SkillInvocations = SkillsInvoked(sessionKey: sessionKey) };
+        return summary with
+        {
+            SkillInvocations = SkillsInvoked(sessionKey: sessionKey),
+            SkillsListed = DistinctListingNames(SessionSkillListings(sessionKey)),
+        };
+    }
+
+    /// <summary>
+    /// Projects skill listing rows onto the distinct names in listing order, or <see langword="null"/>
+    /// when the rows carry none — an unmeasured listing is absent, never an empty list.
+    /// </summary>
+    /// <param name="listings">The session's listing rows in listing order.</param>
+    /// <returns>Distinct names in listing order, or <see langword="null"/> when the list is empty.</returns>
+    private static List<string>? DistinctListingNames(IReadOnlyList<StoredSkillListing> listings)
+    {
+        if (listings.Count == 0)
+        {
+            return null;
+        }
+
+        List<string> names = [];
+        HashSet<string> seen = new(StringComparer.Ordinal);
+        foreach (StoredSkillListing listing in listings)
+        {
+            if (!string.IsNullOrWhiteSpace(listing.SkillName) && seen.Add(listing.SkillName))
+            {
+                names.Add(listing.SkillName);
+            }
+        }
+
+        return names;
     }
 
     /// <inheritdoc />

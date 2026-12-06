@@ -769,6 +769,35 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
     }
 
     /// <summary>
+    /// The session summary read carries the session's listed skill names in listing order, and the
+    /// skills section read carries the whole list's listed count and listed-never-invoked count;
+    /// the SQLite adapter and the in-memory store agree row for row, and a session with no stored
+    /// listing answers no listed names (R1, R2, R6).
+    /// </summary>
+    [Fact]
+    public void SessionSummaryAndSkillsReadsServeTheListedSkillsAndTheirCounts()
+    {
+        string dbPath = Path.Combine(directory.Path, "skill-listed-counts", "canon.db");
+        SeamSqliteRelationalStore sqlite = new(dbPath, new SqliteCircuitBreaker());
+        InMemoryRelationalStore memory = new();
+        WriteAttributionTurn(sqlite, memory, "span-lc-listed", "sess-lc", "claude-code", skillsListed: ["gamma", "alpha", "beta"]);
+        WriteAttributionTurn(sqlite, memory, "span-lc-invoked", "sess-lc", "claude-code", skillsInvoked: ["alpha"]);
+        WriteAttributionTurn(sqlite, memory, "span-lc-unlisted", "sess-lc-unlisted", "claude-code", skillsInvoked: ["alpha"]);
+
+        SessionSummaryFigure memoryListed = memory.SessionSummaryFigures("sess-lc")!;
+        SessionSummaryFigure sqliteListed = sqlite.SessionSummaryFigures("sess-lc")!;
+        Assert.Equal(["gamma", "alpha", "beta"], memoryListed.SkillsListed);
+        Assert.Equal(["gamma", "alpha", "beta"], sqliteListed.SkillsListed);
+        Assert.Equivalent(memoryListed, sqliteListed, strict: true);
+
+        SessionSummaryFigure memoryUnlisted = memory.SessionSummaryFigures("sess-lc-unlisted")!;
+        SessionSummaryFigure sqliteUnlisted = sqlite.SessionSummaryFigures("sess-lc-unlisted")!;
+        Assert.Null(memoryUnlisted.SkillsListed);
+        Assert.Null(sqliteUnlisted.SkillsListed);
+        Assert.Equivalent(memoryUnlisted, sqliteUnlisted, strict: true);
+    }
+
+    /// <summary>
     /// The KW skill loads read returns exactly one session's KW skill loads, in call order, with
     /// the MCP split, the reply's head and the record's start time; another server's
     /// <c>load_skill</c> is not a load (D17) and is not returned. It touches only the tool-call
