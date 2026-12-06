@@ -1092,11 +1092,8 @@ public class ClaudeTranscriptMapper : IHarnessMapper
         string? agentId,
         SourcePathInfo pathInfo)
     {
-        bool isolateAsSubagent = isSidechain
-            || !string.IsNullOrEmpty(agentId)
-            || pathInfo.IsNestedSubagentFile;
-
-        if (!isolateAsSubagent)
+        string? instanceId = ResolveSubagentInstanceId(isSidechain, agentId, pathInfo);
+        if (instanceId is null)
         {
             return !string.IsNullOrEmpty(lineSessionId)
                 ? lineSessionId
@@ -1111,8 +1108,7 @@ public class ClaudeTranscriptMapper : IHarnessMapper
             return null;
         }
 
-        string bareId = ResolveSubagentBareId(agentId, pathInfo);
-        return $"{parentSessionId}#agent-{bareId}";
+        return $"{parentSessionId}#{instanceId}";
     }
 
     /// <summary>

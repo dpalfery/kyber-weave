@@ -853,6 +853,11 @@ public class ClaudeTranscriptMapperTests
             .Where(static r => string.Equals(r.SessionKey, "sess-main#agent-sidechain-ub1", StringComparison.Ordinal))
             .SelectMany(static r => r.Parts.Select(static p => p.PlainText))];
         Assert.Equal(["Run B first", "Run B second"], runBTexts);
+        Assert.All(batch.Records, static r => Assert.Equal(
+            string.Equals(r.SessionKey, "sess-main#agent-sidechain-ua1", StringComparison.Ordinal)
+                ? "agent-sidechain-ua1"
+                : "agent-sidechain-ub1",
+            r.AgentInstanceId));
     }
 
     [Fact]
