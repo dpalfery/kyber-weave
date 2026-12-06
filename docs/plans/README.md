@@ -64,9 +64,7 @@ its `tasks.yml` is caught rather than carried as dead weight.
 
 ## Active Plans
 
-| Plan | Status | Date | Goal |
-|---|---|---|---|
-| [KyberDash Claude Code API request-body parser and correlation](2026-12-06-kyberdash-claude-api-request-body.md) | Completed | 2026-12-06 | Parse each Claude Code request-body log into system-prompt, tool-definition and conversation parts on its own model-call record, with no extra zero-count record (#691). |
+No plans are open.
 
 ## Archived Plans
 
