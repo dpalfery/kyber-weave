@@ -365,6 +365,7 @@ public static class OtlpLogMapper
     }
 
     private const string ClaudeHarnessId = "claude-code";
+    private const string ClaudeEventPrefix = "claude_code.";
 
     /// <summary>
     /// Whether <paramref name="log"/> names a Claude Code <c>api_request_body</c> event, with or without the
@@ -485,6 +486,7 @@ public static class OtlpLogMapper
 
         return null;
     }
+
     private static string? ResolveHarness(
         PreparedLog item,
         IReadOnlyDictionary<string, string> attributed,
@@ -708,7 +710,7 @@ public static class OtlpLogMapper
             }
         }
 
-        if (!string.IsNullOrEmpty(logBody))
+        if (!string.IsNullOrEmpty(logBody) && !RepeatsEventName(normalized.Harness, logBody, eventName))
         {
             int position = nextPosition;
             while (!usedPositions.Add(position))
@@ -721,6 +723,32 @@ public static class OtlpLogMapper
         }
 
         return parts;
+    }
+
+    /// <summary>
+    /// Whether a Claude Code log's text is only its own event label (<c>claude_code.api_request</c> or
+    /// <c>api_request</c>), which the sender repeats as the log message and which is no conversation content.
+    /// </summary>
+    private static bool RepeatsEventName(string harness, string logBody, string? eventName)
+    {
+        if (!string.Equals(harness, ClaudeHarnessId, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        string label = logBody.Trim();
+        if (label.StartsWith(ClaudeEventPrefix, StringComparison.Ordinal))
+        {
+            label = label[ClaudeEventPrefix.Length..];
+        }
+
+        string? name = eventName?.Trim();
+        if (name is not null && name.StartsWith(ClaudeEventPrefix, StringComparison.Ordinal))
+        {
+            name = name[ClaudeEventPrefix.Length..];
+        }
+
+        return name is not null && string.Equals(label, name, StringComparison.Ordinal);
     }
 
     private static CollectedContentPart MeasureToCollectedPart(

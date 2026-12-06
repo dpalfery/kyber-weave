@@ -666,6 +666,24 @@ public class OtlpLogMapperTests
     }
 
     /// <summary>
+    /// A Claude Code event log whose text only repeats its event name gains no conversation part, so
+    /// a label never reads as conversation content.
+    /// </summary>
+    [Theory]
+    [InlineData("claude_code.api_request")]
+    [InlineData("api_request")]
+    public void Map_ClaudeApiRequestLogWhoseBodyRepeatsEventName_GainsNoConversationPart(string body)
+    {
+        OtlpLog template = ClaudeJoinIdLog(eventKind: "api_request", messageId: null, requestId: "req_01XYZ");
+        OtlpLog log = template with { Body = body };
+
+        OtlpLogMapResult result = OtlpLogMapper.Map([log]);
+
+        CollectedRecord record = Assert.Single(Assert.Single(result.Batches).Records);
+        Assert.DoesNotContain(record.Parts, static part => part.Bucket == ContentBucket.ConversationHistory);
+    }
+
+    /// <summary>
     /// Builds a Claude Code OTLP log shaped like the vendor's monitoring-usage documentation:
     /// <c>api_request</c> carries <c>request_id</c>; <c>api_response_body</c> carries
     /// <c>message.id</c> (the transcript message id) and <c>request_id</c>.
