@@ -2,7 +2,7 @@
 id: plans/2026-12-06-kyberdash-claude-skill-listing
 title: KyberDash shows the skills a Claude Code session listed and invoked, per session and per turn
 doc-type: plan
-status: draft
+status: archived
 component: KyberDash
 owner: dpalfery
 last-reviewed: 2026-12-06
@@ -14,7 +14,7 @@ impact-components:
 
 # KyberDash shows the skills a Claude Code session listed and invoked, per session and per turn
 
-**Status:** Ready
+**Status:** Archived, 2026-12-06
 **Date:** 2026-12-06
 **Goal:** Serve and show the skills a session listed and invoked, for the session and for each turn, so issue #692 is done end to end with fixture tests.
 
@@ -129,6 +129,21 @@ the full suites. A live dashboard check is left to David.
 - `docs/dash/telemetry-inventory.md`: the Claude Code row.
 - `docs/todo/kyberdash-skills-view-follow-ups.md`: the item on the turn content `skills` entry.
 - `docs/adr/0091-store-reads-are-shaped-by-their-consumer.md`: only if its list of named reads is meant to be complete.
+
+## Closeout mapping
+
+| ID | Destination | Documentation impact | Impact components | Last reviewed | Status | ADR disposition |
+|---|---|---|---|---|---|---|
+| D1 | [Skills view contract · Turn content](../../dash/architecture.md#skills-view-contract) | extends-component | KyberDash | 2026-12-06 | Harvested | no ADR — ADR waiver: the turn `skills` entry follows ADR 0091's new-named-read rule, already cited by the architecture read-model register |
+| D2 | [Skills view contract · Turn content](../../dash/architecture.md#skills-view-contract) | extends-component | KyberDash | 2026-12-06 | Harvested | no ADR — ADR waiver: a per-turn contract detail, recorded where the route is documented |
+| D3 | [The read-model register](../../dash/architecture.md#the-read-model-register) | extends-component | KyberDash | 2026-12-06 | Harvested | [ADR 0091](../../adr/0091-store-reads-are-shaped-by-their-consumer.md) |
+| D4 | [Skills view contract · Turn content](../../dash/architecture.md#skills-view-contract) | extends-component | KyberDash | 2026-12-06 | Harvested | no ADR — ADR waiver: the measurability rule is recorded at the route and accepted by the owner |
+| D5 | [Skills view contract · Turn content](../../dash/architecture.md#skills-view-contract) | extends-component | KyberDash | 2026-12-06 | Harvested | no ADR — ADR waiver: a measurability detail recorded at the route |
+| D6 | [Skills view contract · Turn content](../../dash/architecture.md#skills-view-contract) | extends-component | KyberDash | 2026-12-06 | Harvested | no ADR — ADR waiver: the fault-isolation convention is shared with every other section route and already documented |
+| H1 | [Skills view contract · Turn content](../../dash/architecture.md#skills-view-contract) | extends-component | KyberDash | 2026-12-06 | Harvested | no ADR — ADR waiver: route contracts are recorded in the architecture document |
+| H2 | [Skills view contract · Turn content](../../dash/architecture.md#skills-view-contract) | extends-component | KyberDash | 2026-12-06 | Harvested | no ADR — ADR waiver: per-turn measurability rules recorded at the route |
+| H3 | [The read-model register](../../dash/architecture.md#the-read-model-register) | extends-component | KyberDash | 2026-12-06 | Harvested | [ADR 0091](../../adr/0091-store-reads-are-shaped-by-their-consumer.md) |
+| H4 | [Skills view contract · Web](../../dash/architecture.md#skills-view-contract) | extends-component | KyberDash | 2026-12-06 | Harvested | no ADR — ADR waiver: the display-layer rule already governs the web; this records the panel's states |
 
 ## Risks
 

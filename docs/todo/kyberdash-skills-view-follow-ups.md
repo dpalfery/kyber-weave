@@ -5,7 +5,7 @@ doc-type: todo
 component: KyberDash
 status: draft
 owner: dpalfery
-last-reviewed: 2026-11-04
+last-reviewed: 2026-12-06
 ---
 
 # KyberDash skills view follow-ups
@@ -27,7 +27,19 @@ These items were raised when the [skills view plan](../archive/plans/2026-10-13-
 
 **(e) Live visual check.** The Skills section was verified only by component tests and a build. Check it in a live dashboard session for every state: populated, not measurable with its reason, not yet projected, empty rows, and the skill drawer. This is an owner gate.
 
-**(g) Bound skill listing size.** This item comes from the Kilo review of PR #351. `synth.ts` copies Claude listings verbatim onto `raw` (names and descriptions), and `bridge.ts` serves them in the turn-content `skills` entry with no size cap. Clipping at the route would truncate silently, which that route's design rejects. Capping descriptions at the producer would corrupt the derived-token measurement. The safe options are a count sanity cap (for example 1000 skills) with an explicit marker at `listedSkillsOf` in `dash/src/synth/synth.ts`, and documenting the `skills` entry as exempt from the response budget (`CONTENT_RESPONSE_BUDGET`, `dash/src/server/bridge-types.ts`).
+**(g) Bound skill listing size.** This item comes from the Kilo review of PR #351. Originally it
+warned that the retired TypeScript server's `bridge.ts` served the turn-content `skills` entry with
+no size cap. The C# turn-content route now serves the turn's `skills` entry (issue #692) from
+`SessionTurnSkillFigure`: names only, with no descriptions, so the entry cannot grow with listing
+text. If descriptions are ever added to the per-turn entry, revisit this item: a count sanity cap
+with an explicit marker, and documenting the entry's budget exemption, are the safe options.
+
+**(h) Twin-replaced turns lose their per-turn skills.** When a telemetry twin replaces a transcript
+turn that carried skills, the served turn is the telemetry record, so that session's per-turn
+`skills` entry reads not measurable on both sides for every turn — while the summary still lists the
+stored names. Fixing it means storing which turn replaced which record, a projection change outside
+issue #692 (decision D4 and the plan's Risks record it). The turn's `listed` is not carried forward
+by design, so the fix must not reintroduce that.
 
 **(f) First-observed description on every turn.** A skill's listed description is the first one observed in the session, and every turn shows it, even when a later listing changes it. This is a documented limit ([architecture, Known limits](../dash/architecture.md#skills-view-contract)). Decide whether it is acceptable or whether turns need their own text.
 
@@ -39,4 +51,5 @@ These items were raised when the [skills view plan](../archive/plans/2026-10-13-
 - (d) Each cleanup is made, and its test or wording check passes.
 - (e) The owner confirms each state in a live session.
 - (f) The owner accepts the limit, or per-turn text is stored.
-- (g) A count cap with an explicit marker exists at `listedSkillsOf`, and the turn-content `skills` entry is documented as exempt from `CONTENT_RESPONSE_BUDGET`, with no silent truncation.
+- (g) If the per-turn `skills` entry ever carries descriptions, a count cap with an explicit marker exists and the entry is documented as exempt from `CONTENT_RESPONSE_BUDGET`, with no silent truncation. The current entry is names-only and needs neither.
+- (h) A projection records which turn replaced which record, so a twin-replaced turn's per-turn `skills` entry stays measurable, without carrying a listing forward.
