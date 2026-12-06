@@ -34,7 +34,7 @@ no size cap. The C# turn-content route now serves the turn's `skills` entry (iss
 text. If descriptions are ever added to the per-turn entry, revisit this item: a count sanity cap
 with an explicit marker, and documenting the entry's budget exemption, are the safe options.
 
-**(h) Twin-replaced turns lose their per-turn skills.** When a telemetry twin replaces a transcript
+**(h) Twin-replaced turns lose their per-turn skills ([#764](https://github.com/dpalfery/kyber-weave/issues/764)).** When a telemetry twin replaces a transcript
 turn that carried skills, the served turn is the telemetry record, so that session's per-turn
 `skills` entry reads not measurable on both sides for every turn — while the summary still lists the
 stored names. Fixing it means storing which turn replaced which record, a projection change outside

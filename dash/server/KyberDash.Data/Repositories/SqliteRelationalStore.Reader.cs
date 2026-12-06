@@ -5317,8 +5317,9 @@ public abstract class SqliteRelationalStoreReadFigureBase : SqliteRelationalStor
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sessionKey);
 
+        IReadOnlyList<CollectedRecord> records = SessionRecordsContentFree(sessionKey);
         IReadOnlyList<(int Position, CollectedRecord Record)> turnEntries =
-            ResolveSessionTurnEntriesForReader(GetSessionTurns(sessionKey), SessionRecordsContentFree(sessionKey));
+            ResolveSessionTurnEntriesForReader(GetSessionTurns(sessionKey), records);
         if (turnIndex < 0 || turnIndex >= turnEntries.Count)
         {
             return null;
@@ -5339,7 +5340,11 @@ public abstract class SqliteRelationalStoreReadFigureBase : SqliteRelationalStor
         bool listingOnUnprojected = listings.Any(listing => !turnSpans.Contains(listing.SpanId));
 
         // The off-turn rows the application judges: each invocation's owning record op decides
-        // whether it is a model call the projection may have merged away.
+        // whether it is a model call the projection may have merged away. The ops come from the
+        // records already read, so the number of off-turn invocations adds no query.
+        HashSet<string> modelCallSpans = new(
+            records.Where(static record => record.Op == RecordOp.LlmInvoke).Select(static record => record.RecordId),
+            StringComparer.Ordinal);
         List<UnprojectedSkillInvocation> unprojected = [];
         foreach (StoredSkillInvocation invocation in invocations)
         {
@@ -5348,7 +5353,7 @@ public abstract class SqliteRelationalStoreReadFigureBase : SqliteRelationalStor
                 continue;
             }
 
-            unprojected.Add(new UnprojectedSkillInvocation(invocation.SkillName, RecordIsModelCall(invocation.SpanId)));
+            unprojected.Add(new UnprojectedSkillInvocation(invocation.SkillName, modelCallSpans.Contains(invocation.SpanId)));
         }
 
         List<string> projectedInvoked = [.. invocations
@@ -5364,17 +5369,6 @@ public abstract class SqliteRelationalStoreReadFigureBase : SqliteRelationalStor
             ListingOnUnprojectedRecord: listingOnUnprojected,
             UnprojectedInvocations: unprojected,
             ProjectedInvokedNames: projectedInvoked);
-    }
-
-    /// <summary>Whether one record's stored op is a model call (<c>record.op</c> is <c>llm.invoke</c>).</summary>
-    /// <param name="spanId">Record span identifier.</param>
-    /// <returns><see langword="true"/> when the record is a model call; <see langword="false"/> when it is absent or any other op.</returns>
-    private bool RecordIsModelCall(string spanId)
-    {
-        Dictionary<string, object?> parameters = new(StringComparer.Ordinal);
-        string sql = $"SELECT op FROM record WHERE span_id = {Bind(parameters, spanId)}";
-        IReadOnlyList<string> ops = QueryRows<string>(sql, parameters, static reader => reader.GetString(reader.GetOrdinal("op")));
-        return ops.Count > 0 && string.Equals(ops[0], "llm.invoke", StringComparison.Ordinal);
     }
 
     /// <inheritdoc />
