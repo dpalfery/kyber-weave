@@ -46,7 +46,7 @@ public class ParserContractVersionTests
 
         List<SourceUnit> claudeUnits = [.. result.Sources.Where(static unit => unit.HarnessId == ClaudeHarnessId)];
         Assert.NotEmpty(claudeUnits);
-        Assert.All(claudeUnits, static unit => Assert.Equal(HarnessSourceRegistry.ClaudeTranscriptV2ParserContractVersion, unit.ParserContractVersion));
+        Assert.All(claudeUnits, static unit => Assert.Equal(HarnessSourceRegistry.ClaudeTranscriptV3ParserContractVersion, unit.ParserContractVersion));
 
         List<SourceUnit> rooUnits = [.. result.Sources.Where(static unit => unit.HarnessId == RooHarnessId)];
         Assert.NotEmpty(rooUnits);
@@ -75,6 +75,18 @@ public class ParserContractVersionTests
 
         bool reusable = CanonRefreshEngine.CheckpointIsReusable(
             CheckpointStampedOne(unit),
+            new CoverageRequest(unit.RevisionToken, unit.ParserContractVersion));
+
+        Assert.False(reusable);
+    }
+
+    [Fact]
+    public void CheckpointIsReusable_RefusesAVersionTwoCheckpointForAClaudeUnit()
+    {
+        SourceUnit unit = DiscoveredUnit(ClaudeHarnessId);
+
+        bool reusable = CanonRefreshEngine.CheckpointIsReusable(
+            CheckpointStampedOne(unit) with { ParserContractVersion = "2" },
             new CoverageRequest(unit.RevisionToken, unit.ParserContractVersion));
 
         Assert.False(reusable);

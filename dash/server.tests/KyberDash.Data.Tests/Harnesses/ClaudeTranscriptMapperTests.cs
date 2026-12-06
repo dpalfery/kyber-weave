@@ -1208,7 +1208,7 @@ public class ClaudeTranscriptMapperTests
                 SourceKey: sourceKey,
                 ProviderId: TranscriptReaderRepository.ClaudeProviderId,
                 ParserId: TranscriptReaderRepository.ClaudeParserId,
-                ParserContractVersion: HarnessSourceRegistry.ClaudeTranscriptV2ParserContractVersion,
+                ParserContractVersion: HarnessSourceRegistry.ClaudeTranscriptV3ParserContractVersion,
                 Format: TranscriptReaderRepository.ClaudeFormat,
                 SourceRootLabel: "~/.claude/projects",
                 RevisionToken: "1:100"),

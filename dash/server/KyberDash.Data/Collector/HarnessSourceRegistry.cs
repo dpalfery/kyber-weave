@@ -86,14 +86,15 @@ public class HarnessSourceRegistry
     /// Parser contract version of the <c>claude-code</c> reader, whose mapper now coalesces streamed
     /// assistant messages across growing usage, emits <c>tool_use</c> conversation parts, splits
     /// oversized plain text cleanly on <c>&lt;system-reminder&gt;</c> boundaries with tail-only withheld
-    /// continuation, folds compaction markers, and isolates subagent sessions.
+    /// continuation, folds compaction markers, isolates subagent sessions, and records the subagent
+    /// instance id on every subagent turn.
     /// </summary>
     /// <remarks>
     /// Bumping the version makes <c>CanonRefreshEngine.CheckpointIsReusable</c> refuse checkpoints
-    /// written under <see cref="DefaultParserContractVersion"/> so the next refresh re-ingests Claude
-    /// Code transcripts automatically.
+    /// written under version <c>1</c> or <c>2</c> so the next refresh re-ingests Claude Code transcripts
+    /// automatically. Version <c>2</c> rows hold no subagent instance id.
     /// </remarks>
-    public const string ClaudeTranscriptV2ParserContractVersion = "2";
+    public const string ClaudeTranscriptV3ParserContractVersion = "3";
 
     /// <summary>
     /// Parser contract version of the <c>kilo-sqlite</c>, <c>warp-sqlite</c>, <c>cursor-vscdb</c> and
@@ -186,7 +187,7 @@ public class HarnessSourceRegistry
                     TranscriptReaderRepository.ClaudeFormat,
                     [".claude/projects"],
                     ["*.jsonl"],
-                    ParserContractVersion: ClaudeTranscriptV2ParserContractVersion)),
+                    ParserContractVersion: ClaudeTranscriptV3ParserContractVersion)),
             new SpecHarnessSourceReader(
                 TranscriptReaderRepository.CodexHarnessId,
                 new SourceRootSpec(
