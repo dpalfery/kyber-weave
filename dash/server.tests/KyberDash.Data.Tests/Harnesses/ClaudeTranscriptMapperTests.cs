@@ -792,6 +792,7 @@ public class ClaudeTranscriptMapperTests
         CollectedRecord sidechainRecord = Assert.Single(sidechainBatch.Records);
         Assert.Equal("sess-main#agent-a1b2c3", sidechainRecord.SessionKey);
         Assert.Equal("synth:claude-code:sess-main#agent-a1b2c3:msg-sub-1", sidechainRecord.RecordId);
+        Assert.Equal("agent-a1b2c3", sidechainRecord.AgentInstanceId);
 
         string nestedFallbackJsonl =
             "{\"type\":\"assistant\",\"timestamp\":\"2026-11-19T12:31:00.000Z\",\"message\":{\"id\":\"msg-sub-2\",\"role\":\"assistant\",\"model\":\"claude-sonnet-4-5\",\"content\":[{\"type\":\"text\",\"text\":\"Nested subagent\"}],\"usage\":{\"input_tokens\":12,\"output_tokens\":4}}}";
@@ -806,6 +807,7 @@ public class ClaudeTranscriptMapperTests
         CollectedRecord nestedRecord = Assert.Single(nestedBatch.Records);
         Assert.Equal("sess-dir-parent#agent-xyz999", nestedRecord.SessionKey);
         Assert.Equal("synth:claude-code:sess-dir-parent#agent-xyz999:msg-sub-2", nestedRecord.RecordId);
+        Assert.Equal("agent-xyz999", nestedRecord.AgentInstanceId);
 
         string normalJsonl =
             "{\"type\":\"assistant\",\"sessionId\":\"sess-regular\",\"isSidechain\":false,\"timestamp\":\"2026-11-19T12:32:00.000Z\",\"message\":{\"id\":\"msg-norm\",\"role\":\"assistant\",\"model\":\"claude-sonnet-4-5\",\"content\":[{\"type\":\"text\",\"text\":\"Main output\"}],\"usage\":{\"input_tokens\":10,\"output_tokens\":3}}}";
@@ -816,6 +818,7 @@ public class ClaudeTranscriptMapperTests
 
         CollectedSession normalSession = Assert.Single(normalBatch.Sessions);
         Assert.Equal("sess-regular", normalSession.SessionKey);
+        Assert.Null(Assert.Single(normalBatch.Records).AgentInstanceId);
     }
 
     [Fact]
