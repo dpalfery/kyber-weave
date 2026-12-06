@@ -57,13 +57,15 @@ public class OtlpCollectorService : IOtlpCollectorService, IDisposable
     /// <param name="operationalStore">Operational store receiving quarantined spans, metric points, and ingest audit rows.</param>
     /// <param name="ingestion">Ingestion service receiving admitted spans.</param>
     /// <param name="options">Composition options carrying the payload and backlog ceilings.</param>
-    /// <param name="timeProvider">Clock supplying failure and last-accepted timestamps; defaults to <see cref="TimeProvider.System"/>.</param>
+    /// <param name="timeProvider">Clock supplying failure and last-accepted timestamps and timing held request bodies; defaults to <see cref="TimeProvider.System"/>.</param>
+    /// <param name="requestContent">Store that attaches Claude Code request-body content to model calls; when omitted, bodies are never attached.</param>
     public OtlpCollectorService(
         IRelationalStoreWriter relationalWriter,
         IOperationalStore operationalStore,
         ITranscriptIngestionService ingestion,
         DashOptions options,
-        TimeProvider? timeProvider = null)
+        TimeProvider? timeProvider = null,
+        IRequestContentStore? requestContent = null)
     {
         ArgumentNullException.ThrowIfNull(relationalWriter);
         ArgumentNullException.ThrowIfNull(operationalStore);
@@ -80,7 +82,9 @@ public class OtlpCollectorService : IOtlpCollectorService, IDisposable
         writer = new BoundedIngestWriter(
             maxBodyBytes: maxBodyBytes,
             maxPendingBytes: maxPendingBytes,
-            ingestion: ingestion);
+            ingestion: ingestion,
+            time: this.timeProvider,
+            requestContent: requestContent);
     }
 
     /// <inheritdoc />

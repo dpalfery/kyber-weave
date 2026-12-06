@@ -528,7 +528,7 @@ public static class OtlpLogMapper
         if (candidate.StartsWith("claude_code", StringComparison.OrdinalIgnoreCase)
             || candidate.StartsWith("claude.", StringComparison.OrdinalIgnoreCase)
             || string.Equals(candidate, "claude", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(candidate, "com.anthropic.claude_code", StringComparison.OrdinalIgnoreCase))
+            || candidate.StartsWith("com.anthropic.claude_code", StringComparison.OrdinalIgnoreCase))
         {
             return "claude-code";
         }
@@ -720,6 +720,32 @@ public static class OtlpLogMapper
 
             ContentBucket bodyBucket = ResolveBodyBucket(eventName);
             parts.Add(MeasureToCollectedPart(position, bodyBucket, logBody, null, null, null, null, model));
+        }
+
+        return parts;
+    }
+
+    /// <summary>
+    /// Measures a held Claude request body's pieces into content parts, positioned from zero in request
+    /// order, so the size cap, JSON withholding and tokenizer labels apply as they do to any content.
+    /// </summary>
+    /// <param name="body">The held body.</param>
+    /// <returns>The measured parts.</returns>
+    public static IReadOnlyList<CollectedContentPart> MeasureRequestBodyParts(CollectedClaudeRequestBodyCandidate body)
+    {
+        ArgumentNullException.ThrowIfNull(body);
+        List<CollectedContentPart> parts = new(body.Parts.Count);
+        foreach (ClaudeRequestBodyPart piece in body.Parts)
+        {
+            parts.Add(MeasureToCollectedPart(
+                parts.Count,
+                piece.Bucket,
+                piece.Text,
+                reportedTokens: null,
+                SafeOptionalText(piece.Server),
+                SafeOptionalText(piece.Role),
+                resident: null,
+                body.Model));
         }
 
         return parts;

@@ -51,6 +51,7 @@ public class BoundedIngestWriter
     private readonly int maxPendingItems;
     private readonly ITranscriptIngestionService? ingestion;
     private readonly TimeProvider time;
+    private readonly ClaudeRequestBodyCorrelator? requestBodies;
 
     private readonly Queue<(OtlpSpan Span, long Bytes)> spanQueue = new();
     private readonly Queue<(OtlpLog Log, long Bytes)> logQueue = new();
@@ -72,14 +73,19 @@ public class BoundedIngestWriter
     /// Ingestion service spans are handed to on flush. When omitted, spans are normalized with the
     /// canonical pipeline and persisted straight to the store.
     /// </param>
-    /// <param name="time">Wall-clock time provider stamping the ingest audit row; defaults to <see cref="TimeProvider.System"/>.</param>
+    /// <param name="time">Wall-clock time provider stamping the ingest audit row and timing held request bodies; defaults to <see cref="TimeProvider.System"/>.</param>
+    /// <param name="requestContent">
+    /// Store that attaches Claude Code request-body content to model calls. When omitted, request bodies
+    /// are parsed but never attached.
+    /// </param>
     public BoundedIngestWriter(
         int batchSize = DefaultBatchSize,
         long maxBodyBytes = DefaultMaxBodyBytes,
         long maxPendingBytes = DefaultMaxPendingBytes,
         int maxPendingItems = DefaultMaxPendingItems,
         ITranscriptIngestionService? ingestion = null,
-        TimeProvider? time = null)
+        TimeProvider? time = null,
+        IRequestContentStore? requestContent = null)
     {
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(batchSize, 0);
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(maxBodyBytes, 0L);
@@ -92,6 +98,10 @@ public class BoundedIngestWriter
         this.maxPendingItems = maxPendingItems;
         this.ingestion = ingestion;
         this.time = time ?? TimeProvider.System;
+        if (requestContent is not null)
+        {
+            requestBodies = new ClaudeRequestBodyCorrelator(requestContent, this.time);
+        }
     }
 
     /// <summary>Total accounted bytes currently queued or in flight to the store.</summary>
@@ -312,6 +322,7 @@ public class BoundedIngestWriter
             int quarantined = 0;
             int rejected = 0;
             int metricPointsWritten = 0;
+            HashSet<string> rewrittenRecordIds = new(StringComparer.Ordinal);
 
             while (true)
             {
@@ -323,6 +334,11 @@ public class BoundedIngestWriter
 
                 try
                 {
+                    foreach (OtlpSpan span in batch)
+                    {
+                        _ = rewrittenRecordIds.Add(span.SpanId);
+                    }
+
                     IngestOutcome outcome = IngestDrainedBatch(batch, writer, operationalStore);
                     accepted += outcome.Accepted;
                     quarantined += outcome.Quarantined;
@@ -343,6 +359,10 @@ public class BoundedIngestWriter
                     foreach (CollectedBatch batch in mapped.Batches)
                     {
                         writer.WriteBatch(batch);
+                        foreach (CollectedRecord record in batch.Records)
+                        {
+                            _ = rewrittenRecordIds.Add(record.RecordId);
+                        }
                     }
 
                     foreach (CollectedProblem problem in mapped.StandaloneProblems)
@@ -352,6 +372,7 @@ public class BoundedIngestWriter
 
                     accepted += mapped.Outcome.Accepted;
                     rejected += mapped.Outcome.Rejected;
+                    requestBodies?.Hold(mapped.RequestBodies, writer);
                 }
             }
             finally
@@ -384,6 +405,8 @@ public class BoundedIngestWriter
                     accepted,
                     time.GetUtcNow().ToString("o", CultureInfo.InvariantCulture));
             }
+
+            requestBodies?.Correlate(writer, rewrittenRecordIds);
 
             return (new IngestOutcome(accepted, quarantined, rejected), metricPointsWritten);
         }

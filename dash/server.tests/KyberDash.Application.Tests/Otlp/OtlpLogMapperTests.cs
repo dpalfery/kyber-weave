@@ -105,6 +105,39 @@ public class OtlpLogMapperTests
     }
 
     /// <summary>
+    /// Claude Code Desktop names its body event without the <c>claude_code.</c> prefix and exports it under the
+    /// <c>com.anthropic.claude_code.events</c> scope; the log is still a Claude body log.
+    /// </summary>
+    [Fact]
+    public void Map_DesktopRequestBodyLog_IsAttributedToClaudeByItsScope()
+    {
+        OtlpLog log = new(
+            LogId: "log-desktop-1",
+            TraceId: "5a1e0000000000000000000000000001",
+            SpanId: "0000000000000001",
+            SessionId: "sess-desktop",
+            Timestamp: "2026-11-19T12:00:00.000Z",
+            Body: "claude_code.api_request_body",
+            Attributes: new Dictionary<string, JsonElement>(StringComparer.Ordinal)
+            {
+                ["event.name"] = JsonSerializer.SerializeToElement("api_request_body"),
+                ["body"] = JsonSerializer.SerializeToElement("""{"model":"claude-sonnet-5-5","system":"desktop system"}"""),
+            },
+            Resource: new Dictionary<string, JsonElement>(StringComparer.Ordinal)
+            {
+                ["service.name"] = JsonSerializer.SerializeToElement("claude-code-desktop"),
+            },
+            Scope: new OtlpScope("com.anthropic.claude_code.events", null));
+
+        OtlpLogMapResult result = OtlpLogMapper.Map([log]);
+
+        Assert.Empty(result.Batches);
+        Assert.Empty(result.StandaloneProblems);
+        CollectedClaudeRequestBodyCandidate candidate = Assert.Single(result.RequestBodies);
+        Assert.Equal("desktop system", Assert.Single(candidate.Parts).Text);
+    }
+
+    /// <summary>
     /// A Claude log whose text merely repeats its event name supplies no conversation content: the request
     /// body lives in the attribute, and a log that lacks one must not fabricate a part from its own label.
     /// </summary>
