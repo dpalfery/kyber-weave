@@ -1092,11 +1092,8 @@ public class ClaudeTranscriptMapper : IHarnessMapper
         string? agentId,
         SourcePathInfo pathInfo)
     {
-        bool isolateAsSubagent = isSidechain
-            || !string.IsNullOrEmpty(agentId)
-            || pathInfo.IsNestedSubagentFile;
-
-        if (!isolateAsSubagent)
+        string? instanceId = ResolveSubagentInstanceId(isSidechain, agentId, pathInfo);
+        if (instanceId is null)
         {
             return !string.IsNullOrEmpty(lineSessionId)
                 ? lineSessionId
@@ -1111,9 +1108,16 @@ public class ClaudeTranscriptMapper : IHarnessMapper
             return null;
         }
 
-        string bareId = ResolveSubagentBareId(agentId, pathInfo);
-        return $"{parentSessionId}#agent-{bareId}";
+        return $"{parentSessionId}#{instanceId}";
     }
+
+    /// <summary>
+    /// The subagent instance a turn ran in (<c>agent-&lt;id&gt;</c>), or <see langword="null"/> for the main thread.
+    /// </summary>
+    private static string? ResolveSubagentInstanceId(bool isSidechain, string? agentId, SourcePathInfo pathInfo) =>
+        isSidechain || !string.IsNullOrEmpty(agentId) || pathInfo.IsNestedSubagentFile
+            ? AgentStemPrefix + ResolveSubagentBareId(agentId, pathInfo)
+            : null;
 
     private static string ResolveSubagentBareId(string? agentId, SourcePathInfo pathInfo)
     {
@@ -1175,7 +1179,7 @@ public class ClaudeTranscriptMapper : IHarnessMapper
             TerminationReason: draft.TerminationReason,
             ExitCode: draft.ExitCode,
             CorrectionRule: draft.CorrectionRule,
-            AgentInstanceId: null,
+            AgentInstanceId: ResolveSubagentInstanceId(draft.IsSidechain, draft.DiscoveredAgentId, pathInfo),
             Parts: draft.Parts,
             ToolCalls: draft.ToolCalls,
             ToolResults: draft.ToolResults,
