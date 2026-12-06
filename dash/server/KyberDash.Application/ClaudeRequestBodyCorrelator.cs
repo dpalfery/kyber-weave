@@ -14,7 +14,7 @@ namespace KyberDash.Application;
 /// State is in memory and bounded; a restart loses held bodies, and the calls keep their counts.
 /// </summary>
 /// <remarks>Not thread-safe: the owning writer calls it under its flush lock.</remarks>
-public sealed class ClaudeRequestBodyCorrelator
+public class ClaudeRequestBodyCorrelator
 {
     /// <summary>How long a body is held, from the time it was received.</summary>
     public static readonly TimeSpan DefaultHoldFor = TimeSpan.FromMinutes(15);
