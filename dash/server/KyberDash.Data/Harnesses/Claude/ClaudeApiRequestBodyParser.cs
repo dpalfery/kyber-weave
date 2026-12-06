@@ -146,13 +146,14 @@ public static class ClaudeApiRequestBodyParser
                 continue;
             }
 
-            string? name = ReadString(tool, "name");
-            if (string.IsNullOrWhiteSpace(name))
+            // The store refuses blank and JSON-shaped names, and one refused tool would fail the whole attach.
+            if (HarnessJson.SafeOptionalText(ReadString(tool, "name")) is not { } name)
             {
                 continue;
             }
 
-            string? server = ReadString(tool, "server");
+            string? server = HarnessJson.SafeOptionalText(ReadString(tool, "server"))
+                ?? ClaudeTranscriptMapper.ParseMcpToolNames(name).ServerName;
             tools.Add(ClaudeToolDefinitions.Measure(tools.Count, name, tool.GetRawText(), server, model));
         }
     }

@@ -5,7 +5,7 @@ namespace KyberDash.Data.Harnesses.Claude;
 
 /// <summary>
 /// Builds measured <see cref="CollectedToolDefinition"/> entries from Claude Code tool schemas,
-/// used by the API request-body parser.
+/// shared by the transcript mapper and the API request-body parser.
 /// </summary>
 public static class ClaudeToolDefinitions
 {
