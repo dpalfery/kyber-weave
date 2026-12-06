@@ -77,8 +77,15 @@ public sealed class ClaudeRequestBodyCorrelator
         ArgumentNullException.ThrowIfNull(problems);
 
         DateTimeOffset now = time.GetUtcNow();
+        HashSet<string> heldLogIds = new(held.Select(static body => body.Candidate.LogId), StringComparer.Ordinal);
         foreach (CollectedClaudeRequestBodyCandidate body in bodies)
         {
+            // A log id is derived from the log's content, so a held id is the same log exported again.
+            if (!heldLogIds.Add(body.LogId))
+            {
+                continue;
+            }
+
             held.Add(new HeldBody(body, ParseAt(body.Timestamp, now), now, SizeOf(body)));
             heldBytes += held[^1].Bytes;
         }

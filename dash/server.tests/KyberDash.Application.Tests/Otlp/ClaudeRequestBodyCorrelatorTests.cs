@@ -93,6 +93,27 @@ public class ClaudeRequestBodyCorrelatorTests
         Assert.Equal(["high"], PartTexts("call-1"));
     }
 
+    /// <summary>A body log the sender exports again is held once, so its repeat never reads as a lost body.</summary>
+    [Fact]
+    public void RepeatedBodyLog_IsHeldOnce_AndExpiresQuietly()
+    {
+        WriteCalls(Call("call-1", At));
+        ClaudeRequestBodyCorrelator correlator = Create();
+        correlator.Hold([Body("log-1", At, "system text")], store);
+        correlator.Correlate(store, NothingRewritten);
+
+        correlator.Hold([Body("log-1", At, "system text")], store);
+        correlator.Correlate(store, NothingRewritten);
+        Assert.Equal(1, correlator.HeldCount);
+
+        clock.Advance(ClaudeRequestBodyCorrelator.DefaultHoldFor);
+        correlator.Correlate(store, NothingRewritten);
+
+        Assert.Equal(0, correlator.HeldCount);
+        Assert.Equal(["system text"], PartTexts("call-1"));
+        Assert.Empty(Problems());
+    }
+
     /// <summary>
     /// Two calls start within the window and the wrong call's span arrives first: when the right call
     /// arrives, each call ends with its own body.
