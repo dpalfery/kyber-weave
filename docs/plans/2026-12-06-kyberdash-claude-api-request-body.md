@@ -15,7 +15,7 @@ impact-components:
 
 # KyberDash Claude Code API Request-Body Parser and Correlation
 
-Status: Ready
+Status: Completed
 Date: 2026-12-06
 Goal: Turn each Claude Code request-body log into system-prompt, tool-definition and conversation content on the model call it was sent for, with no extra zero-count record.
 
@@ -175,3 +175,12 @@ Work test-first and follow the repository's C# standard. Unit tests run in memor
 - **A restart loses held bodies.** Calls keep their counts but lack that content. Persisting held bodies is out of scope; raise it with the owner if it matters in practice.
 - **A missing `tools` array is normal.** Main-thread bodies in the recording have none. Leave tool definitions absent. The store has no per-record field for a `not_measurable` reason, and adding one is out of scope.
 - **Expiry warnings can be late.** The collector flushes only when data is queued, so a warning can wait for the next export.
+
+## Completion summary
+
+Shipped in four commits on the run branch: T1 parsing (848b00d99, completed by a fix-up that also stops a Claude event log's repeated label gaining a conversation part), the T2 store operation and the T2 matching and holding rules, and T3 the recorded-export proof.
+
+- **Store operation.** `IRequestContentStore` (implemented by `SqliteRelationalStore` and the in-memory fake, parity-tested) lists OTLP Claude model calls that reported tokens in a trace or session and time range, and `ReplaceRequestContent` swaps a call's system-prompt, conversation-history and tool-result parts and all tool definitions in place, appending after the call's other parts and marking its session for projection.
+- **Matching.** `ClaudeRequestBodyMatcher` picks the named call, else the nearest start within 2 seconds that had not ended (a log-derived call's start is its stamp less its duration); a tie is no match. `ClaudeRequestBodyCorrelator` holds bodies 15 minutes from receipt (256 bodies, 128 MiB of text), re-evaluates them on every flush so a body can move to a nearer call, gives a contested call to the later log (higher log id on equal times), attaches again when a flush rewrote the call, and warns without body text for bodies that expire, lose their call or are evicted unattached.
+- **Attribution.** Desktop body logs name the event `api_request_body` under the `com.anthropic.claude_code.events` scope; the log mapper now attributes any `com.anthropic.claude_code*` scope to Claude Code, so recorded logs are no longer rejected as unattributed.
+- **Tests run.** Mapper, matcher, correlator, collector, recorded-export and store-parity classes pass; the declared gates (format, build, application and domain unit suites: 610 and 77 tests) pass.
