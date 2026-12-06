@@ -1116,6 +1116,39 @@ public sealed class SessionSectionEndpointsTests
     }
 
     /// <summary>
+    /// A turn's <c>skills</c> entry drops blank names and repeats of a listed name, as the skills
+    /// section does, so the two never disagree about what was listed.
+    /// </summary>
+    [Fact]
+    public void TheTurnContentRouteDropsBlankAndRepeatedSkillNames()
+    {
+        InMemoryRelationalStore store = new();
+        FakePricingRepository pricing = new();
+        const string sessionKey = "sess-turn-skill-names";
+        WriteSession(
+            store,
+            sessionKey,
+            [
+                Turn("turn-names-0", sessionKey, 0, inputTokens: 1_000) with
+                {
+                    SkillsListed = ["beta", "   ", "alpha", "beta"],
+                    SkillsInvoked = ["   ", "alpha"],
+                },
+            ]);
+        _ = CreateProjection(store, pricing).ProjectAll();
+        KyberBridgeEngine bridge = CreateBridge(store, pricing);
+        bridge.EnsureProjected();
+
+        JsonElement skills = bridge.GetTurnContent(sessionKey, 0)!.Value.GetProperty("skills");
+
+        Assert.Equal(
+            ["beta", "alpha"],
+            skills.GetProperty("listed").EnumerateArray().Select(static s => s.GetProperty("name").GetString()));
+        Assert.Equal(["alpha"], skills.GetProperty("invoked").EnumerateArray().Select(static s => s.GetString()));
+        Assert.Equal(2, bridge.GetSessionSkills(sessionKey)!.Value.GetProperty("listed_count").GetInt32());
+    }
+
+    /// <summary>
     /// The turn content route serves a turn's <c>skills</c> entry as not measurable with a plain
     /// reason when the session stored no listing and no invocation, and when the session's skill
     /// read failed it serves the turn's content with the entry not measurable rather than dropping

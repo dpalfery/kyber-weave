@@ -923,7 +923,7 @@ public abstract class KyberBridgeEngineRowBuilders : KyberBridgeEngineBase
 
         object listed = ListedSide(figure);
         object invoked = figure.UnprojectedInvocations.Count == 0
-            ? new List<string>(figure.InvokedNames)
+            ? ServedSkillNames(figure.InvokedNames)
             : InvokedSideForUnprojected(figure);
 
         return new Dictionary<string, object?>(StringComparer.Ordinal)
@@ -952,7 +952,7 @@ public abstract class KyberBridgeEngineRowBuilders : KyberBridgeEngineBase
             return NotMeasurableBlock("A listed skill sits on a record that is not a projected turn, so this turn's listing is not measurable.");
         }
 
-        return figure.ListedNames
+        return ServedSkillNames(figure.ListedNames)
             .Select(static name => new Dictionary<string, object?>(StringComparer.Ordinal) { ["name"] = name })
             .ToList();
     }
@@ -971,8 +971,17 @@ public abstract class KyberBridgeEngineRowBuilders : KyberBridgeEngineBase
         bool blocked = figure.UnprojectedInvocations.Any(row => row.IsModelCall || !projectedNames.Contains(row.SkillName));
         return blocked
             ? NotMeasurableBlock("A skill invocation sits on a record that is not a projected turn, so this turn's invocations are not measurable.")
-            : new List<string>(figure.InvokedNames);
+            : ServedSkillNames(figure.InvokedNames);
     }
+
+    /// <summary>
+    /// Drops blank and repeated skill names, keeping first-seen order, as
+    /// <see cref="BuildSkillsPayload"/> does for the whole session.
+    /// </summary>
+    /// <param name="names">The names stored on one turn's record.</param>
+    /// <returns>The names the turn's entry serves.</returns>
+    private static List<string> ServedSkillNames(IReadOnlyList<string> names) =>
+        [.. names.Where(static name => !string.IsNullOrWhiteSpace(name)).Distinct(StringComparer.Ordinal)];
 
     internal static string NormalizeSectionOrder(string order) => SectionSortOrder.Normalize(order);
 
