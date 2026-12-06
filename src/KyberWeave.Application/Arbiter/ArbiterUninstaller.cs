@@ -2,6 +2,8 @@ using System.Text.Json;
 using KyberWeave.Contracts.Paths;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Contracts.Services;
+using KyberWeave.Core.Arbiter;
+using KyberWeave.Core.FileSystem;
 using KyberWeave.Core.Squad.Deployment;
 using KyberWeave.Core.Squad.Rendering;
 
@@ -21,7 +23,28 @@ public sealed class ArbiterUninstaller : IArbiterUninstaller
             [SquadTarget.OpenCode] = [".opencode/plugins/kyber-arbiter.ts"],
             [SquadTarget.Pi] = [".pi/extensions/kyber-arbiter.ts"],
             [SquadTarget.Copilot] = [".github/hooks/kyber-arbiter.json"],
+            [SquadTarget.CommandCode] = [".commandcode/mods/kyber-arbiter.ts"],
         };
+
+    // The same files as they are recorded at global scope: relative to the harness's global
+    // root, with the harness directory prefix dropped (see ArbiterGlobalHookPaths).
+    private static readonly IReadOnlyDictionary<SquadTarget, string[]> GlobalOwnedFiles =
+        new Dictionary<SquadTarget, string[]>
+        {
+            [SquadTarget.Kilo] = ["plugin/kyber-arbiter.ts"],
+            [SquadTarget.OpenCode] = ["plugins/kyber-arbiter.ts"],
+            [SquadTarget.Pi] = ["extensions/kyber-arbiter.ts"],
+            [SquadTarget.Copilot] = ["hooks/kyber-arbiter.json"],
+            [SquadTarget.CommandCode] = ["mods/kyber-arbiter.ts"],
+        };
+
+    private const string ArbiterShimFileName = "kyber-arbiter.ts";
+
+
+    private const string ArbiterHookFileName = "kyber-arbiter.json";
+
+    /// <summary>The folder, relative to the home, that holds the Arbiter's global model-targets files.</summary>
+    private const string GlobalArbiterFolder = UserStatePaths.DirectoryName + "/arbiter";
 
     private static readonly IReadOnlyDictionary<SquadTarget, SquadHookBlockFormat> OwnedBlocks =
         new Dictionary<SquadTarget, SquadHookBlockFormat>
@@ -97,7 +120,8 @@ public sealed class ArbiterUninstaller : IArbiterUninstaller
         {
             foreach (SquadOwnedFile file in receipt.Files)
             {
-                if (!string.Equals(file.Target, targetToken, StringComparison.Ordinal))
+                if (!string.Equals(file.Target, targetToken, StringComparison.Ordinal)
+                    || !IsArbiterOwnedFile(target, file.RelativePath))
                     continue;
 
                 string path = ResolveGlobalFilePath(root, target, file.RelativePath);
@@ -121,14 +145,15 @@ public sealed class ArbiterUninstaller : IArbiterUninstaller
             }
 
             List<SquadOwnedFile> remainingFiles = receipt.Files
-                .Where(file => !string.Equals(file.Target, targetToken, StringComparison.Ordinal))
+                .Where(file => !string.Equals(file.Target, targetToken, StringComparison.Ordinal)
+                    || !IsArbiterOwnedFile(target, file.RelativePath))
                 .ToList();
             List<SquadOwnedBlock> remainingBlocks = receipt.Blocks
                 .Where(block => !string.Equals(block.Target, targetToken, StringComparison.Ordinal))
                 .ToList();
 
             string receiptPath = _stateStore.ResolveReceiptPath(root, SquadDeploymentScope.Global);
-            if (remainingFiles.Count == 0 && remainingBlocks.Count == 0)
+            if (remainingFiles.Count == 0 && remainingBlocks.Count == 0 && receipt.HomeFiles.Count == 0)
             {
                 if (_files.FileExists(receiptPath))
                     _files.DeleteFile(receiptPath);
@@ -136,7 +161,7 @@ public sealed class ArbiterUninstaller : IArbiterUninstaller
             else
             {
                 SquadReceipt updated = new(
-                    receipt.Schema,
+                    RewrittenSchema(receipt.Scope, remainingBlocks),
                     receipt.Scope,
                     receipt.TargetRoot,
                     receipt.InstalledAtUtc,
@@ -190,7 +215,8 @@ public sealed class ArbiterUninstaller : IArbiterUninstaller
         if (receipt is not null)
         {
             List<SquadOwnedFile> remainingFiles = receipt.Files
-                .Where(file => !string.Equals(file.Target, targetToken, StringComparison.Ordinal))
+                .Where(file => !string.Equals(file.Target, targetToken, StringComparison.Ordinal)
+                    || !IsArbiterOwnedFile(target, file.RelativePath))
                 .ToList();
             List<SquadOwnedBlock> remainingBlocks = receipt.Blocks
                 .Where(block => !string.Equals(block.Target, targetToken, StringComparison.Ordinal))
@@ -205,7 +231,7 @@ public sealed class ArbiterUninstaller : IArbiterUninstaller
             else
             {
                 SquadReceipt updated = new(
-                    receipt.Schema,
+                    RewrittenSchema(receipt.Scope, remainingBlocks),
                     receipt.Scope,
                     receipt.TargetRoot,
                     receipt.InstalledAtUtc,
@@ -302,8 +328,10 @@ public sealed class ArbiterUninstaller : IArbiterUninstaller
             SquadReceipt? globalReceipt = stateStore.ReadReceipt(full, SquadDeploymentScope.Global);
             if (globalReceipt is not null)
             {
-                return globalReceipt.Files.Any(file => string.Equals(file.Target, token, StringComparison.Ordinal))
-                       || globalReceipt.Blocks.Any(block => string.Equals(block.Target, token, StringComparison.Ordinal));
+                return globalReceipt.Blocks.Any(block => string.Equals(block.Target, token, StringComparison.Ordinal))
+                       || globalReceipt.Files.Any(file =>
+                           string.Equals(file.Target, token, StringComparison.Ordinal)
+                           && IsArbiterOwnedFile(target, file.RelativePath));
             }
 
             if (target == SquadTarget.Claude)
@@ -448,20 +476,108 @@ public sealed class ArbiterUninstaller : IArbiterUninstaller
 
     private void RemoveOwnedFiles(string root, SquadTarget target, SquadReceipt? receipt)
     {
+        if (receipt is not null)
+        {
+            string token = SquadTargetCatalog.GetToken(target);
+            foreach (SquadOwnedFile file in receipt.Files)
+            {
+                if (!string.Equals(file.Target, token, StringComparison.Ordinal)
+                    || !IsArbiterOwnedFile(target, file.RelativePath))
+                    continue;
+
+                string path = Path.Combine(root, file.RelativePath.Replace('/', Path.DirectorySeparatorChar));
+                if (_files.FileExists(path))
+                    _files.DeleteFile(path);
+            }
+
+            return;
+        }
+
         if (!OwnedFiles.TryGetValue(target, out string[]? files))
             return;
 
-        string token = SquadTargetCatalog.GetToken(target);
         foreach (string relative in files)
         {
-            if (receipt is not null && !ReceiptOwnsFile(receipt, token, relative))
-                continue;
-
             string path = Path.Combine(root, relative);
             if (_files.FileExists(path))
                 _files.DeleteFile(path);
         }
     }
+
+    /// <summary>
+    /// The schema a rewritten receipt is validated under: v3 only while it still owns a hook block. Once the last
+    /// block is gone it is a Squad receipt again, v2 at global scope and v1 at project scope, which is what the state
+    /// store writes for a receipt without blocks.
+    /// </summary>
+    private static string RewrittenSchema(SquadDeploymentScope scope, IReadOnlyCollection<SquadOwnedBlock> blocks) =>
+        blocks.Count > 0
+            ? SquadStateSchemas.ReceiptSchemaV3
+            : scope == SquadDeploymentScope.Global
+                ? SquadStateSchemas.ReceiptSchemaV2
+                : SquadStateSchemas.ReceiptSchemaV1;
+
+    /// <summary>
+    /// Whether a receipt entry with <paramref name="relativePath"/> names the Arbiter's own
+    /// plugin or hook file for <paramref name="target"/>, at project or global scope. Squad's
+    /// agents, skills and reference files never match, so an uninstall leaves them alone.
+    /// </summary>
+    private static bool IsArbiterOwnedFile(SquadTarget target, string relativePath)
+    {
+        string normalized = relativePath.Replace('\\', '/');
+
+        // The Arbiter's model-targets file for this harness, at either scope.
+        string token = SquadTargetCatalog.GetToken(target);
+        if (string.Equals(normalized, ArbiterStateDirectory.GlobalRelativeModelTargetsPath(token), StringComparison.Ordinal)
+            || string.Equals(normalized, ArbiterStateDirectory.ProjectRelativeModelTargetsPath(token), StringComparison.Ordinal))
+        {
+            return true;
+        }
+
+        if (OwnedFiles.TryGetValue(target, out string[]? projectPaths)
+            && projectPaths.Any(path => string.Equals(path, normalized, StringComparison.Ordinal)))
+        {
+            return true;
+        }
+
+        if (!GlobalOwnedFiles.TryGetValue(target, out string[]? globalPaths))
+            return false;
+
+        string prefix = "." + SquadTargetCatalog.GetToken(target) + "/";
+        string stripped = normalized.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+            ? normalized[prefix.Length..]
+            : normalized;
+        return globalPaths.Any(path => string.Equals(path, stripped, StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// Whether a receipt path names an Arbiter plugin or hook file of any harness. Used where the
+    /// question is "did another target leave Arbiter artifacts behind", not "is this file this
+    /// target's to delete", so a receipt that lists only Squad agents and skills reads as no
+    /// Arbiter deployment.
+    /// </summary>
+    private static bool IsArbiterArtifactPath(string relativePath)
+    {
+        string normalized = relativePath.Replace('\\', '/');
+        int slash = normalized.LastIndexOf('/');
+        string name = slash < 0 ? normalized : normalized[(slash + 1)..];
+        string folder = slash < 0 ? string.Empty : normalized[..slash];
+        bool modelTargets = name.StartsWith("model-targets.", StringComparison.Ordinal)
+            && name.EndsWith(".json", StringComparison.Ordinal)
+            && (folder == ArbiterStateDirectory.ProjectRelativeDirectory
+                || folder == GlobalArbiterFolder);
+        return modelTargets
+            || string.Equals(name, ArbiterShimFileName, StringComparison.Ordinal)
+            || string.Equals(name, ArbiterHookFileName, StringComparison.Ordinal);
+    }
+
+    private static bool HasArbiterArtifacts(SquadReceipt receipt, string? excludeTargetToken) =>
+        receipt.Blocks.Any(block =>
+            excludeTargetToken is null
+            || !string.Equals(block.Target, excludeTargetToken, StringComparison.Ordinal))
+        || receipt.Files.Any(file =>
+            IsArbiterArtifactPath(file.RelativePath)
+            && (excludeTargetToken is null
+                || !string.Equals(file.Target, excludeTargetToken, StringComparison.Ordinal)));
 
     private void RemoveOwnedBlocks(string root, SquadTarget target, SquadReceipt? receipt)
     {
@@ -496,17 +612,13 @@ public sealed class ArbiterUninstaller : IArbiterUninstaller
             }
 
             SquadReceipt? globalReceipt = stateStore.ReadReceipt(home, SquadDeploymentScope.Global);
-            if (globalReceipt is not null &&
-                (globalReceipt.Files.Any(file => !string.Equals(file.Target, token, StringComparison.Ordinal))
-                 || globalReceipt.Blocks.Any(block => !string.Equals(block.Target, token, StringComparison.Ordinal))))
+            if (globalReceipt is not null && HasArbiterArtifacts(globalReceipt, token))
             {
                 return true;
             }
 
             SquadReceipt? currentProjectReceipt = stateStore.ReadReceipt(full, SquadDeploymentScope.Project);
-            if (currentProjectReceipt is not null &&
-                (currentProjectReceipt.Files.Any(file => !string.Equals(file.Target, token, StringComparison.Ordinal))
-                 || currentProjectReceipt.Blocks.Any(block => !string.Equals(block.Target, token, StringComparison.Ordinal))))
+            if (currentProjectReceipt is not null && HasArbiterArtifacts(currentProjectReceipt, token))
             {
                 return true;
             }
@@ -528,15 +640,14 @@ public sealed class ArbiterUninstaller : IArbiterUninstaller
 
                 if (isCurrent)
                 {
-                    if (projReceipt.Files.Any(f => !string.Equals(f.Target, token, StringComparison.Ordinal))
-                        || projReceipt.Blocks.Any(b => !string.Equals(b.Target, token, StringComparison.Ordinal)))
+                    if (HasArbiterArtifacts(projReceipt, token))
                     {
                         return true;
                     }
                 }
                 else
                 {
-                    if (projReceipt.Files.Count > 0 || projReceipt.Blocks.Count > 0)
+                    if (HasArbiterArtifacts(projReceipt, excludeTargetToken: null))
                     {
                         return true;
                     }
