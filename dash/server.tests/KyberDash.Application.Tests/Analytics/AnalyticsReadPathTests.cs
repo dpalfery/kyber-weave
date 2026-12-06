@@ -1603,6 +1603,9 @@ public sealed class AnalyticsReadPathTests
         Assert.Equal("PROJECTION_FAILED", brokenSummary.GetProperty("projection_status").GetString());
         Assert.Equal("sess-broken", brokenSummary.GetProperty("session_id").GetString());
         Assert.Equal(JsonValueKind.Null, brokenSummary.GetProperty("summary").ValueKind);
+        Assert.DoesNotContain(
+            brokenSummary.GetProperty("notes").EnumerateArray(),
+            static note => note.GetString()!.Contains("skill", StringComparison.OrdinalIgnoreCase));
 
         JsonElement healthySummary = bridge.GetSessionSummary("sess-healthy")!.Value;
         Assert.False(healthySummary.TryGetProperty("projection_status", out _));

@@ -1350,13 +1350,13 @@ public abstract class KyberBridgeEngineRowBuilders : KyberBridgeEngineBase
             {
                 AddNote("One or more turns lack input token counts.");
             }
-        }
 
-        if (figures?.SkillsListed is not { Count: > 0 })
-        {
-            AddNote(distinctSkills.Count > 0
-                ? "Skill listings were not exported; only invoked skills are shown."
-                : "No skill listings or skill invocations were recorded for this session.");
+            if (figures.SkillsListed is not { Count: > 0 })
+            {
+                AddNote(distinctSkills.Count > 0
+                    ? "Skill listings were not exported; only invoked skills are shown."
+                    : "No skill listings or skill invocations were recorded for this session.");
+            }
         }
 
         return notes;
