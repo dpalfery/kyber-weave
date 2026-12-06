@@ -215,7 +215,7 @@ public class TranscriptReaderRepository : ITranscriptReaderRepository
                 SourceRevision = sourceRevision,
                 Format = ClaudeFormat,
                 ParserId = ClaudeParserId,
-                ParserContractVersion = HarnessSourceRegistry.ClaudeTranscriptV2ParserContractVersion,
+                ParserContractVersion = HarnessSourceRegistry.ClaudeTranscriptV3ParserContractVersion,
                 ImportedAt = resolvedImportedAt,
                 Call = call,
                 ReaderTurn = group.Turn,
