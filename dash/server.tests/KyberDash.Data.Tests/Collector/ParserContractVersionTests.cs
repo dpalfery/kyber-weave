@@ -13,7 +13,7 @@ namespace KyberDash.Data.Tests.Collector;
 /// next refresh re-reads the unit.
 /// </summary>
 /// <remarks>
-/// The <c>droid</c>, <c>cursor</c>, and <c>claude-code</c> file mappers bumped their contracts to "2"
+/// The <c>droid</c> and <c>cursor</c> file mappers bumped their contracts to "2", and <c>claude-code</c> to "3"
 /// (the SQLite row exports of <c>warp</c>, <c>kilo</c>, <c>devin</c> and <c>cursor</c> declare their own,
 /// pinned in <c>HarnessSourceRegistryTests</c>): a checkpoint written under "1" must not be
 /// reused, or the estimated or stale rows it covers would stay in the store. The <c>copilot-cli</c> mapper
