@@ -85,12 +85,28 @@ public static class ToolCallSourceRule
     /// <param name="records">The session's records.</param>
     /// <param name="preferFile">Whether the file row wins a shared call; otherwise the OTLP row does.</param>
     /// <returns>The counted tool rows.</returns>
-    public static IReadOnlyList<CollectedRecord> CountedToolCalls(IReadOnlyList<CollectedRecord> records, bool preferFile)
+    public static IReadOnlyList<CollectedRecord> CountedToolCalls(IReadOnlyList<CollectedRecord> records, bool preferFile) =>
+        CountedToolCalls(records, records, preferFile);
+
+    /// <summary>
+    /// The candidate tool rows that count, in input order: the Droid source choice resolved from
+    /// every session record, applied to the candidates, then one row per call both source kinds
+    /// still carry.
+    /// </summary>
+    /// <param name="sessionRecords">The session's records, used to resolve the Droid source choice.</param>
+    /// <param name="candidates">The tool rows to count.</param>
+    /// <param name="preferFile">Whether the file row wins a shared call; otherwise the OTLP row does.</param>
+    /// <returns>The counted tool rows.</returns>
+    public static IReadOnlyList<CollectedRecord> CountedToolCalls(
+        IReadOnlyList<CollectedRecord> sessionRecords,
+        IReadOnlyList<CollectedRecord> candidates,
+        bool preferFile)
     {
-        ArgumentNullException.ThrowIfNull(records);
-        DroidFilter filter = ResolveDroidFilter(records);
+        ArgumentNullException.ThrowIfNull(sessionRecords);
+        ArgumentNullException.ThrowIfNull(candidates);
+        DroidFilter filter = ResolveDroidFilter(sessionRecords);
         List<CollectedRecord> kept = [];
-        foreach (CollectedRecord record in records)
+        foreach (CollectedRecord record in candidates)
         {
             if (record.Tool is not null
                 && CountsAsDroidToolCall(filter, record.HarnessId, IsFileSourceName(record.SourceName)))

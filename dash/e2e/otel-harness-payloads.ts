@@ -821,6 +821,9 @@ function buildCodexFixture(contract: HarnessExpectationContract, range: FixtureI
           strAttr('conversation.id', sessionId),
           strAttr('tool_name', turn === 0 ? 'shell' : 'apply_patch'),
           strAttr('call_id', `${sessionId}_call_${turn + 1}`),
+          strAttr('duration_ms', String(820 + turn * 10)),
+          strAttr('success', 'true'),
+          strAttr('mcp_server', turn === 1 ? 'kw-docs' : ''),
           strAttr('output', 'ok'),
         ],
       })

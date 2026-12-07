@@ -1975,6 +1975,21 @@ public class InMemoryRelationalStore :
         "mcp__kyber_weave__load_skill",
     ];
 
+    /// <summary>The D17 load rule, as the application recognizer decides it.</summary>
+    private static bool IsKwSkillLoadToolCall(string? serverName, string? serverToolName, string toolName)
+    {
+        // With an MCP split, the server name normalized (lower case, '_' to '-') is kw-docs or
+        // kyber-weave and the split tool is load_skill; without one, the tool name is one of the
+        // unsplit spellings. The rule is quoted here because this file also compiles without the
+        // Application assembly; the SQLite parity tests prove the two stores decide alike.
+        string? normalizedServer = serverName?.Replace('_', '-');
+        return serverName is not null || serverToolName is not null
+            ? (string.Equals(normalizedServer, "kw-docs", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(normalizedServer, "kyber-weave", StringComparison.OrdinalIgnoreCase))
+                && string.Equals(serverToolName, "load_skill", StringComparison.Ordinal)
+            : KwSkillLoadToolNames.Contains(toolName, StringComparer.Ordinal);
+    }
+
     /// <inheritdoc />
     public SessionKwSkillLoadPageResult SessionKwSkillLoads(string sessionKey, int page, int limit, string order = "desc")
     {
@@ -1988,9 +2003,14 @@ public class InMemoryRelationalStore :
             NoteRead(nameof(SessionKwSkillLoads));
             HashSet<string> sessionSpans = ResolveSessionSpanIds(state, sessionKey);
             List<CollectedRecord> sessionRecords = CollectSessionRecordsContentFree(state, sessionKey);
+            List<CollectedRecord> loadRecords =
+            [
+                .. sessionRecords.Where(static record => record.Tool is not null
+                    && IsKwSkillLoadToolCall(record.Tool.McpServerName, record.Tool.McpToolName, record.Tool.ToolName)),
+            ];
             HashSet<string> countedSpans =
             [
-                .. ToolCallSourceRule.CountedToolCalls(sessionRecords, preferFile: true)
+                .. ToolCallSourceRule.CountedToolCalls(sessionRecords, loadRecords, preferFile: true)
                     .Select(static record => record.RecordId),
             ];
             TableMetadata callMeta = GetTableMetadata("tool_call");
@@ -2011,18 +2031,7 @@ public class InMemoryRelationalStore :
                 object?[]? mcpRow = FindRowByKey(state, "tool_call_mcp", [("span_id", spanId)]);
                 string? serverName = mcpRow is null ? null : GetString(mcpMeta, mcpRow, "server_name");
                 string? serverToolName = mcpRow is null ? null : GetString(mcpMeta, mcpRow, "server_tool_name");
-                // The D17 load rule, as the application recognizer decides it: with an MCP split,
-                // the server name normalized (lower case, '_' to '-') is kw-docs or kyber-weave and
-                // the split tool is load_skill; without one, the tool name is one of the unsplit
-                // spellings. The rule is quoted here because this file also compiles without the
-                // Application assembly; the SQLite parity tests prove the two stores decide alike.
-                string? normalizedServer = serverName?.Replace('_', '-');
-                bool load = serverName is not null || serverToolName is not null
-                    ? (string.Equals(normalizedServer, "kw-docs", StringComparison.OrdinalIgnoreCase)
-                        || string.Equals(normalizedServer, "kyber-weave", StringComparison.OrdinalIgnoreCase))
-                        && string.Equals(serverToolName, "load_skill", StringComparison.Ordinal)
-                    : KwSkillLoadToolNames.Contains(toolName, StringComparer.Ordinal);
-                if (!load)
+                if (!IsKwSkillLoadToolCall(serverName, serverToolName, toolName))
                 {
                     continue;
                 }

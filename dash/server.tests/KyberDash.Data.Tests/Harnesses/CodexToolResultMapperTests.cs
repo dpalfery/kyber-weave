@@ -62,6 +62,7 @@ public class CodexToolResultMapperTests
         Assert.Contains("call_id", CodexToolResultMapper.MappedAttributeKeys);
         Assert.Contains("success", CodexToolResultMapper.MappedAttributeKeys);
         Assert.Contains("duration_ms", CodexToolResultMapper.MappedAttributeKeys);
+        Assert.Contains("mcp_server", CodexToolResultMapper.MappedAttributeKeys);
 
         Assert.Contains("arguments", CodexToolResultMapper.DroppedPayloadAttributeKeys);
         Assert.Contains("output", CodexToolResultMapper.DroppedPayloadAttributeKeys);
@@ -96,13 +97,13 @@ public class CodexToolResultMapperTests
         Assert.Equal(RecordOp.ToolInvoke, record.Op);
         Assert.Equal(RecordKind.Internal, record.Kind);
         Assert.Equal("shell", record.Name);
-        Assert.Equal(DateTimeOffset.Parse("2026-11-19T10:00:01.000Z", CultureInfo.InvariantCulture), record.StartedAt);
+        Assert.Equal(DateTimeOffset.Parse("2026-11-19T10:00:00.160Z", CultureInfo.InvariantCulture), record.StartedAt);
         Assert.Equal(RecordStatus.Ok, record.Status);
         Assert.Equal("conv-codex-1", record.SessionKey);
         Assert.Equal("span-ambient-1", record.ParentRecordId);
         Assert.Equal("0102030405060708090a0b0c0d0e0f10", record.TraceId);
         Assert.Equal("gpt-5.2-codex", record.Model);
-        Assert.Equal(DateTimeOffset.Parse("2026-11-19T10:00:01.840Z", CultureInfo.InvariantCulture), record.EndedAt);
+        Assert.Equal(DateTimeOffset.Parse("2026-11-19T10:00:01.000Z", CultureInfo.InvariantCulture), record.EndedAt);
         Assert.Equal(840L, record.ReportedDurationMs);
 
         Assert.Empty(record.Tokens);
@@ -179,7 +180,8 @@ public class CodexToolResultMapperTests
         Assert.Equal(RecordOp.ToolInvoke, record.Op);
         Assert.Equal(RecordStatus.Error, record.Status);
         Assert.Equal(1250L, record.ReportedDurationMs);
-        Assert.Equal(DateTimeOffset.Parse("2026-11-19T10:05:01.250Z", CultureInfo.InvariantCulture), record.EndedAt);
+        Assert.Equal(DateTimeOffset.Parse("2026-11-19T10:04:58.750Z", CultureInfo.InvariantCulture), record.StartedAt);
+        Assert.Equal(DateTimeOffset.Parse("2026-11-19T10:05:00.000Z", CultureInfo.InvariantCulture), record.EndedAt);
 
         Assert.NotNull(record.Tool);
         Assert.False(record.Tool.Succeeded);
@@ -210,9 +212,87 @@ public class CodexToolResultMapperTests
         Assert.NotNull(record);
         Assert.Equal(RecordStatus.Unset, record.Status);
         Assert.Null(record.ReportedDurationMs);
+        Assert.Equal(DateTimeOffset.Parse("2026-11-19T10:06:00.000Z", CultureInfo.InvariantCulture), record.StartedAt);
         Assert.Null(record.EndedAt);
         Assert.NotNull(record.Tool);
         Assert.Null(record.Tool.Succeeded);
+    }
+
+    [Fact]
+    public void TryMap_DurationBeforeRepresentableTime_KeepsTheCallWithoutDuration()
+    {
+        OtlpLog log = ToolResultLog(
+            logId: "log-tool-result-huge-duration",
+            timestamp: "2026-11-19T10:06:00.000Z",
+            attributes: new Dictionary<string, JsonElement>(StringComparer.Ordinal)
+            {
+                ["event.name"] = Element("codex.tool_result"),
+                ["tool_name"] = Element("shell"),
+                ["call_id"] = Element("call_shell_huge"),
+                ["duration_ms"] = Element("9223372036854775807"),
+            });
+
+        bool handled = CodexToolResultMapper.TryMap(log, ImportedAtUtc, null, out CollectedRecord? record, out CollectedProblem? problem);
+
+        Assert.True(handled);
+        Assert.Null(problem);
+        Assert.NotNull(record);
+        Assert.Null(record.ReportedDurationMs);
+        Assert.Equal(DateTimeOffset.Parse("2026-11-19T10:06:00.000Z", CultureInfo.InvariantCulture), record.StartedAt);
+        Assert.Null(record.EndedAt);
+    }
+
+    [Fact]
+    public void TryMap_McpServerAttribute_MapsServerAndBareToolName()
+    {
+        OtlpLog log = ToolResultLog(
+            logId: "log-tool-result-mcp-1",
+            timestamp: "2026-11-19T10:07:00.000Z",
+            attributes: new Dictionary<string, JsonElement>(StringComparer.Ordinal)
+            {
+                ["event.name"] = Element("codex.tool_result"),
+                ["tool_name"] = Element("load_skill"),
+                ["mcp_server"] = Element("kw-docs"),
+                ["call_id"] = Element("call_load_1"),
+                ["success"] = Element("true"),
+                ["conversation.id"] = Element("conv-codex-1"),
+            });
+
+        bool handled = CodexToolResultMapper.TryMap(log, ImportedAtUtc, null, out CollectedRecord? record, out CollectedProblem? problem);
+
+        Assert.True(handled);
+        Assert.Null(problem);
+        Assert.NotNull(record);
+        Assert.Equal("load_skill", record.Name);
+        Assert.NotNull(record.Tool);
+        Assert.Equal("load_skill", record.Tool.ToolName);
+        Assert.Equal("kw-docs", record.Tool.McpServerName);
+        Assert.Equal("load_skill", record.Tool.McpToolName);
+    }
+
+    [Fact]
+    public void TryMap_EmptyMcpServer_LeavesSplitNull()
+    {
+        OtlpLog log = ToolResultLog(
+            logId: "log-tool-result-builtin-1",
+            attributes: new Dictionary<string, JsonElement>(StringComparer.Ordinal)
+            {
+                ["event.name"] = Element("codex.tool_result"),
+                ["tool_name"] = Element("shell"),
+                ["mcp_server"] = Element(""),
+                ["call_id"] = Element("call_shell_6"),
+                ["success"] = Element("true"),
+                ["conversation.id"] = Element("conv-codex-1"),
+            });
+
+        bool handled = CodexToolResultMapper.TryMap(log, ImportedAtUtc, null, out CollectedRecord? record, out CollectedProblem? problem);
+
+        Assert.True(handled);
+        Assert.Null(problem);
+        Assert.NotNull(record);
+        Assert.NotNull(record.Tool);
+        Assert.Null(record.Tool.McpServerName);
+        Assert.Null(record.Tool.McpToolName);
     }
 
     [Fact]

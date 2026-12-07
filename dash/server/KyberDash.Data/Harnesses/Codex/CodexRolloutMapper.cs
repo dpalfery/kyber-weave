@@ -17,6 +17,7 @@ namespace KyberDash.Data.Harnesses.Codex;
 /// <param name="Timestamp">Optional ISO-8601 rollout entry timestamp.</param>
 /// <param name="Status">Optional call-level status reported on <c>local_shell_call</c> (<c>completed</c>, <c>incomplete</c>, <c>in_progress</c>).</param>
 /// <param name="WithholdInputPlainText">True when input plain text must always be withheld (such as <c>local_shell_call.action</c>), retaining size and fingerprint only.</param>
+/// <param name="McpServerName">MCP server parsed from a documented <c>mcp__&lt;server&gt;</c> <c>namespace</c>, or <see langword="null"/> when the call carries none.</param>
 public record CodexRolloutToolCall(
     string CallId,
     string ToolName,
@@ -24,7 +25,8 @@ public record CodexRolloutToolCall(
     bool IsCustomTool,
     string? Timestamp,
     string? Status = null,
-    bool WithholdInputPlainText = false);
+    bool WithholdInputPlainText = false,
+    string? McpServerName = null);
 
 /// <summary>Native Codex rollout tool execution result extracted from <c>function_call_output</c>, <c>custom_tool_call_output</c>, or <c>local_shell_call_output</c>.</summary>
 /// <param name="CallId">Correlation identifier from <c>call_id</c> or fallback <c>id</c>.</param>
@@ -347,8 +349,8 @@ public class CodexRolloutMapper : IHarnessMapper
         CollectedToolCall collectedTool = new(
             CallId: safeCallId,
             ToolName: safeToolName,
-            McpServerName: null,
-            McpToolName: null,
+            McpServerName: toolCall.McpServerName,
+            McpToolName: toolCall.McpServerName is null ? null : safeToolName,
             Input: inputContent,
             Result: resultContent,
             Succeeded: succeeded,
@@ -640,6 +642,31 @@ public class CodexRolloutMapper : IHarnessMapper
 
     private static string? SafeOptionalText(string? value) =>
         string.IsNullOrWhiteSpace(value) || JsonDocumentText.IsDocument(value) ? null : value;
+
+    /// <summary>
+    /// Parses the MCP server out of a Codex tool <c>namespace</c>. Codex names a namespaced MCP
+    /// tool's namespace <c>mcp__&lt;server&gt;</c> (an optional trailing <c>__</c> is the legacy
+    /// qualified prefix); any other namespace, or one whose server part is ambiguous, yields
+    /// <see langword="null"/> because the server is never guessed.
+    /// </summary>
+    private static string? ParseMcpServerFromNamespace(string? value)
+    {
+        const string McpPrefix = "mcp__";
+        if (value is null || !value.StartsWith(McpPrefix, StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        string server = value[McpPrefix.Length..];
+        if (server.EndsWith("__", StringComparison.Ordinal))
+        {
+            server = server[..^2];
+        }
+
+        return server.Length > 0 && !server.Contains("__", StringComparison.Ordinal)
+            ? SafeOptionalText(server)
+            : null;
+    }
 
     private static string SafeErrorMessage(string? outputText)
     {
@@ -1111,7 +1138,8 @@ public class CodexRolloutMapper : IHarnessMapper
                 ToolName: name,
                 RawInputText: rawArgs,
                 IsCustomTool: false,
-                Timestamp: entryTimestamp));
+                Timestamp: entryTimestamp,
+                McpServerName: ParseMcpServerFromNamespace(ReadString(payload, "namespace"))));
             _turnTimestamp ??= entryTimestamp;
             _dirty = true;
         }

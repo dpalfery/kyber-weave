@@ -185,6 +185,33 @@ public sealed class DroidToolSourceReadTests : IDisposable
     }
 
     /// <summary>
+    /// The KW skill-load pairing ignores rows the Droid source choice excluded, so another
+    /// harness's file row cannot suppress the Droid plugin load that shares its call id.
+    /// </summary>
+    [Fact]
+    public void PairedSessionIgnoresSourceChoiceExcludedRowsWhenPairingKwSkillLoads()
+    {
+        InMemoryRelationalStore memory = new();
+        SeamSqliteRelationalStore sqlite = NewStore("paired-kw-load-excluded-row");
+
+        WriteRecords(sqlite, memory, DroidPluginSource,
+            PluginTurn("plugin-turn"),
+            Tool("plugin-load", "mcp__kw-docs__load_skill", 2, callId: "call-load"));
+        WriteRecords(sqlite, memory, DroidFileSource,
+            FileTurn("file-turn"));
+        WriteRecords(sqlite, memory, new CollectedSource("claude-code", SourceKind.File, "/home/dev/.claude/projects/repo/sess.jsonl"), "claude-code",
+            FileTurn("claude-file-turn", "claude-code"),
+            Tool("claude-tool", "shell", 4, "claude-code", callId: "call-load"));
+
+        SessionKwSkillLoadPageResult sqliteLoads = sqlite.SessionKwSkillLoads(SessionKey, 1, 10);
+        SessionKwSkillLoadPageResult memoryLoads = memory.SessionKwSkillLoads(SessionKey, 1, 10);
+        Assert.Equal(1, sqliteLoads.Total);
+        Assert.Equal(1, memoryLoads.Total);
+        Assert.Equal("plugin-load", Assert.Single(sqliteLoads.Items).SpanId);
+        Assert.Equal("plugin-load", Assert.Single(memoryLoads.Items).SpanId);
+    }
+
+    /// <summary>
     /// A paired session of any other harness keeps every row: the Factory source-precedence rule is
     /// inert for a harness it does not name.
     /// </summary>
