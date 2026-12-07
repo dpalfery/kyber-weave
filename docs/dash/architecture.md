@@ -193,10 +193,12 @@ which is what the source rules in `CanonSessionProjectorEngine` key on: `SplitDr
 [Factory source-precedence rule](#the-factory-source-precedence-rule)), `IsFileSource`, the twin-turn collapse
 (`DedupeTwinTurns`, `CollapseCluster`) and `CollapseOverlapFileJoins` (Cursor). These rules are documented for every
 harness; they were silently inert for every session read back from the relational store until the source was restored.
-That change is why `SqliteRelationalStore.DetectorVersion` became `6`; it is `8` today, beside
+That change is why `SqliteRelationalStore.DetectorVersion` became `6`; it is `9` today, beside
 `SqliteRelationalStore.SchemaVersion` `30`. Generation `7` is described under
-[Skills view contract](#skills-view-contract), and generation `8` (Claude Code v2 transcript hydration) under
-[Collector attribution and read-side API projection](#collector-attribution-and-read-side-api-projection).
+[Skills view contract](#skills-view-contract), generation `8` (Claude Code v2 transcript hydration) under
+[Collector attribution and read-side API projection](#collector-attribution-and-read-side-api-projection),
+and generation `9` (stored tool-input fingerprints carried into the duplicate-tool-call detector) under
+[Pure Signals and Findings Engine](#pure-signals-and-findings-engine-canonfindings).
 
 ### Twin turns join on a vendor id, or on the session
 
@@ -1929,13 +1931,14 @@ since an uncovered turn carries no key. The finding does not state that coverage
 Finding detail follows ADR 0013 D15/D16: the wording is "listed with N recorded turns and 0
 invocations", with no deletion or waste claim.
 
-**Detector version.** `SqliteRelationalStore.DetectorVersion` is `8` (`dash/server/KyberDash.Data/Repositories/SqliteRelationalStore.cs`). Stores stamped with
-an older generation (for example `5`, `6` or `7`) report their findings as outdated; `CanonSessionProjectorEngine`
+**Detector version.** `SqliteRelationalStore.DetectorVersion` is `9` (`dash/server/KyberDash.Data/Repositories/SqliteRelationalStore.cs`). Stores stamped with
+an older generation (for example `6`, `7` or `8`) report their findings as outdated; `CanonSessionProjectorEngine`
 re-projects them to the current generation on maintenance/build. Generation 6 restored record source identity
 (see [Records keep their source](#records-keep-their-source)); generation 7 hydrates the stored skill listing and
 invocations into the detector's inputs (see **Analysis inputs** above); generation 8 rebuilds projections for Claude
 Code v2 transcript hydration (streaming `message.id` coalescence, `tool_use` parts, tail-only overflow measurement,
-`claude:compact_boundary` hydration, and `#agent-` subagent isolation). Every projection built under an older
+`claude:compact_boundary` hydration, and `#agent-` subagent isolation); generation 9 hydrates each stored tool
+input's fingerprint into the duplicate-tool-call detector. Every projection built under an older
 generation is rebuilt on the first start or tick after the upgrade, so no stale projection survives, and v2
 projections are invalidated cleanly on rollback to generation 7.
 
@@ -2312,6 +2315,11 @@ The analysis layer contains pure C# analysis modules under `dash/server/KyberDas
 (`DetectDormantToolSchema`, `DetectDuplicateToolCall`, `DetectOversizedToolResult`,
 `DetectPrefixCacheBreak`, `DetectCompactionHazard`, `DetectUnboundedDelegation`, and
 `DetectInactiveSkillReference`) with explicit unobservability rules:
+- `duplicate-tool-call`: two calls in one session are compared only when each carries recorded
+  arguments or a stored input fingerprint. The stored fingerprint (`tool_call_input_fingerprint`)
+  is hydrated into `gen_ai.tool.arguments_hash`; an input that was never captured is not evidence
+  and never takes part in a duplicate finding, while a captured empty input such as `{}` still
+  compares. This is generation 9 of `SqliteRelationalStore.DetectorVersion`.
 - `inactive-skill-reference`: a listed skill with no observed invocation is ranked last per D16,
   worded as "listed with N recorded turns and 0 invocations", and suppressed whenever either listed or
   invoked skills are unmeasured (for instance OpenCode without content consent). See the
@@ -2948,7 +2956,7 @@ The OTLP ingest seam and read-side query engine align raw harness telemetry with
   - Non-document plain text exceeding `CanonSynth.MaxToolResultBytes` (64 KiB) splits on intact `<system-reminder>...</system-reminder>` boundaries (`ComputeSystemReminderSafeCut` backing up before any unclosed tag) into a `PlainText` prefix plus one `Withheld` (`CollectedWithheldText`) continuation part measuring **only the unretained remainder tail** via `ToolContentMeasurer.Measure` so `AnalyzeContext` never double-counts the first 64 KiB.
   - `compact_boundary` (`type == "system" && subtype == "compact_boundary"`) and `isCompactSummary == true` transitions fold onto the next kept `llm.invoke` turn via `CollectedRecord.AgentInstanceId = "claude:compact_boundary"` (persisted in `record_agent_instance` with zero SQLite schema change).
   - `isSidechain == true`, non-empty `agentId`, or nested `subagents/agent-*.jsonl` files isolate to `${parentSessionId}#agent-{bareId}` (`ResolveSessionId` resolving `parentSessionId` from `line.SessionId` or the directory immediately above `subagents/`). Every turn in such a subagent session also records `CollectedRecord.AgentInstanceId = agent-<bareId>`, taken from the line's `agentId`, the `agent-*.jsonl` file stem, or the `sidechain-<uuid>` run id of an agent-less sidechain, so no id is invented (`ClaudeTranscriptMapper.ResolveSubagentInstanceId`). Main-thread turns carry no instance id, and a `claude:compact_boundary` marker on a turn takes precedence over the subagent id.
-  - `HarnessSourceRegistry` bumps Claude's `ParserContractVersion` (`ClaudeTranscriptV3ParserContractVersion = "3"`; version 3 added the subagent instance id) so stale `canon.db` checkpoints re-ingest automatically on refresh, and `SqliteRelationalStore.DetectorVersion` is `8` at `SqliteRelationalStore.SchemaVersion` `30` (`dash/server/KyberDash.Data/Repositories/SqliteRelationalStore.cs`) so projections built under generation 7 and earlier rebuild on upgrade for Claude v2 hydration ([Skills view contract, Detector version](#skills-view-contract)).
+  - `HarnessSourceRegistry` bumps Claude's `ParserContractVersion` (`ClaudeTranscriptV3ParserContractVersion = "3"`; version 3 added the subagent instance id) so stale `canon.db` checkpoints re-ingest automatically on refresh, and `SqliteRelationalStore.DetectorVersion` is `9` at `SqliteRelationalStore.SchemaVersion` `30` (`dash/server/KyberDash.Data/Repositories/SqliteRelationalStore.cs`) so projections built under generation 8 and earlier rebuild on upgrade for the tool-input fingerprint change as well as Claude v2 hydration ([Skills view contract, Detector version](#skills-view-contract)).
 - **Cumulative Claude context projection and honest omission telemetry (`CanonRecordHydration`, `CanonSessionProjectorEngine`, `KyberBridgeEngine`):**
   - `CanonRecordHydration.Hydrate` surfaces `AgentInstanceId == "claude:compact_boundary"` onto `CanonicalRecord.Raw["claude.compact_boundary"] = true` without emitting synthetic `ContentPart` text.
   - `CanonSessionProjectorEngine.BuildStoredSessionProjection` parses `#agent-` subagent session keys (`IsSubagent = true`, `ParentSessionId` before `#agent-`) while excluding subagent turns from parent context turns, clears cumulative state on `claude.compact_boundary`, and reconstructs multi-turn Claude context (`BuildClaudeContextTurns`) in a linear `O(T)` pass using pre-reduced/pre-counted summary `ContextPart`s (`Derived = true`, `Text = string.Empty`) across `system_prompt`, `instruction_context`, `conversation_history`, and `tool_result_content`, excluding Turn `k`'s own assistant output and thinking from Turn `k`'s input buckets.

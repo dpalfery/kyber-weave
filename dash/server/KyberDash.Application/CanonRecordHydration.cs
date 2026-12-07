@@ -71,6 +71,7 @@ public static class CanonRecordHydration
         AddJoinIds(raw, record);
         AddSkills(raw, record);
         AddToolCallId(raw, record);
+        AddToolInputFingerprint(raw, record);
 
         long freshInput = 0;
         long cacheRead = 0;
@@ -222,6 +223,32 @@ public static class CanonRecordHydration
         if (record.Tool is { } tool && !string.IsNullOrEmpty(tool.CallId))
         {
             raw[PairedToolCall.CallIdRawKey] = JsonSerializer.SerializeToElement(tool.CallId);
+        }
+    }
+
+    /// <summary>
+    /// Puts the stored tool input's fingerprint under the key the duplicate-call detector reads, so
+    /// two calls with different inputs are not treated as one identical invocation. A stored
+    /// fingerprint is used as-is; when it is absent but the stored input was kept as plain text
+    /// without truncation, that text is hashed exactly as <see cref="ToolContentMeasurer"/> does.
+    /// A withheld or truncated input sets nothing: it cannot prove two calls were identical.
+    /// </summary>
+    private static void AddToolInputFingerprint(Dictionary<string, JsonElement> raw, CollectedRecord record)
+    {
+        if (record.Tool?.Input is not { } input)
+        {
+            return;
+        }
+
+        string? fingerprint = input.Sha256Fingerprint;
+        if (fingerprint is null && input.PlainText is { } plainText && input.OriginalUtf8BytesWhenTruncated is null)
+        {
+            fingerprint = ToolContentMeasurer.Measure(plainText).Sha256Fingerprint;
+        }
+
+        if (fingerprint is not null)
+        {
+            raw["gen_ai.tool.arguments_hash"] = JsonSerializer.SerializeToElement(fingerprint);
         }
     }
 
