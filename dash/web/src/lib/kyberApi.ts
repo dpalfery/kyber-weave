@@ -3281,6 +3281,7 @@ export interface KyberSessionTimelineNode {
   startMs: number
   durationMs: number
   kind: string
+  op: string | null
   name: string
   status: string | null
   attributes: Record<string, unknown>
@@ -3310,6 +3311,7 @@ function readTimelineNode(raw: Raw, path: string): KyberSessionTimelineNode {
     startMs: requireNumberField(raw, 'startMs', path),
     durationMs: requireNumberField(raw, 'durationMs', path),
     kind: requireStringField(raw, 'kind', path),
+    op: readNullableString(raw.op, path, 'op'),
     name: requireStringField(raw, 'name', path),
     status: readNullableString(raw.status, path, 'status'),
     attributes,

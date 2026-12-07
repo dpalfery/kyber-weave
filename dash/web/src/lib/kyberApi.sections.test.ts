@@ -175,6 +175,7 @@ const TIMELINE_BODY = {
       startMs: 0,
       durationMs: 120,
       kind: 'internal',
+      op: 'tool.invoke',
       name: 'run',
       status: 'ok',
       attributes: {},

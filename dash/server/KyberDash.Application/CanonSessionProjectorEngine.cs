@@ -2851,6 +2851,7 @@ internal static class SessionProjectionHelpers
             ["startMs"] = node.StartMs,
             ["durationMs"] = node.DurationMs,
             ["kind"] = node.Kind,
+            ["op"] = node.Op,
             ["name"] = node.Name,
             ["status"] = node.Status,
             ["attributes"] = new Dictionary<string, object?>(StringComparer.Ordinal),
