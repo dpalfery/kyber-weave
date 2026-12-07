@@ -5,7 +5,7 @@ doc-type: architecture
 component: KyberSquad
 source-root: src/KyberWeave.Domain/Squad
 owner: dpalfery
-last-reviewed: 2026-11-26
+last-reviewed: 2026-12-06
 status: current
 decided-by:
   - adr/0093-kw-skills-load-on-demand-through-kw-docs
@@ -1872,6 +1872,11 @@ minor releases.
 
 New data files use the `.yml` extension, as every YAML file in the repository does.
 
+- **A `kw-conductor` plan has no task file.** That agent implements its own plan and dispatches no
+  task, so a file of worker prompts would have no reader. Its plan's frontmatter says
+  `task-file: none`, which keeps `KW-DOC-TASKS-006` quiet. `docs-dev` has one body for both flows, so
+  its task-file steps live in `products/kyber-squad/agents/docs-dev/references/task-file.md`. It reads
+  that page for a specification closeout and for a plan closeout without the key.
 - **What a prompt carries.** Files as path plus symbol, full test class names, the exact commands
   to run, the acceptance criteria, and the technology's own rules, skills and standard. Line
   numbers are hints at most, because an earlier task on the same file moves them. The measured
@@ -1949,7 +1954,7 @@ New data files use the `.yml` extension, as every YAML file in the repository do
   items from it. Only the conductor stops reading it — 68 KB in the measured run.
 - **The duplication is checked, not trusted.** A file that disagrees with its plan, a stale digest, a
   prompt with no command or acceptance criteria, a prompt that sends a worker into a plan, and a copy
-  of the file left beside it under another name each fail validation; a Ready plan with no file warns.
+  of the file left beside it under another name each fail validation; a Ready plan with no file warns unless it says `task-file: none`.
   The ids are `KW-DOC-TASKS-001` to `-007`, and
   `KW-DOC-LIFECYCLE-005` fails the merge when a file is left behind
   ([rule reference](../ci-pipelines/rule-reference.md)). The check runs in `docs validate` and in the

@@ -52,7 +52,7 @@ title: <title>
 doc-type: plan
 status: draft
 component: <catalog component>
-owner: <owner or unassigned>
+owner: <that component's owner in the catalog>
 last-reviewed: <yyyy-MM-dd>
 development-mode: test-first
 documentation-impact: extends-component

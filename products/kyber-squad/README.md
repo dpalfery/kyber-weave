@@ -45,6 +45,7 @@ products/kyber-squad/
 │   ├── dev-medium.md
 │   ├── devops.md
 │   ├── docs-dev.md
+│   ├── docs-dev/                       # Progressive-disclosure references (Markdown)
 │   ├── kw-conductor.md                 # Experimental single-agent delivery
 │   ├── platform-researcher.md
 │   ├── product-owner.md
@@ -188,7 +189,8 @@ and it routes plans, specifications, todos, and open requests through one intake
 
 `kw-conductor` is an experimental second primary agent beside it: one agent plans the request into
 the plan index, implements it test-first itself, dispatches only `docs-dev` for the harvest, archives the
-plan and delivers a draft pull request. Like `conductor` it declares no `model-profile`.
+plan and delivers a draft pull request. Its plan says `task-file: none`, so no task file is written or
+expected. Like `conductor` it declares no `model-profile`.
 
 ### 5. Resource Closures and Progressive Disclosure
 
