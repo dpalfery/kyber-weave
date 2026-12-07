@@ -208,7 +208,13 @@ joins them on ids the vendor documents: a Claude Code OTLP `llm.invoke` row and 
 call only on equal reported counters in the same session within `TwinTurnMaxSkewMs`, the earliest unpaired file call
 with the earliest unpaired OTLP call. The paired file call's parts and content move onto the OTLP turn. A file call
 nothing pairs with stays a turn, so calls whose counters differ are both counted until Codex exports a shared call id.
-The rollout file's records still supply what OTLP lacks, such as tool calls by `call_id`.
+The rollout file's records still supply what OTLP lacks, such as a tool call only the file saw. A tool call both sources carry under the same
+`call_id` is one call ([ADR 0009](../adr/0009-multi-signal-ingestion-span-shaped-record.md) decision 4): the reader counts it
+once from the OTLP row, which supplies the call's name and outcome, and lists a KW skill load from the file row, which alone
+carries the reply text. `PairedToolCall` holds the shared-call-id rule; `ToolCallSourceRule`
+(`dash/server/KyberDash.Domain/ToolCallSourceRule.cs`) applies the Droid source choice first, then the shared ids among the
+rows it kept, and the reader's summary and tool reads, the in-memory twin, `KyberBridgeEngine.CollectTurnTools`, and
+`CanonSessionProjectorEngine`'s tool figures all use it. The KW skill-load reads apply the same order in their own SQL.
 
 ### Session totals come from reported session usage
 
@@ -836,7 +842,11 @@ has to say which source owns which half of it. The rule is decided in one place 
 `CanonSessionProjectorEngine.SplitDroidSessionRecords` (`dash/server/KyberDash.Application/CanonSessionProjectorEngine.cs`) — and it **splits by what each source can measure**; it never merges the two. The
 relational reader's stored figures (`SqliteRelationalStore.Reader.cs`) apply the same split to a
 session's stored rows, reading each record's stored `source.source_kind`, so the summary, tools,
-and KW skill-load reads count a paired session's tool calls once.
+and KW skill-load reads count a paired session's tool calls once. `ToolCallSourceRule`
+(`dash/server/KyberDash.Domain/ToolCallSourceRule.cs`) holds that order for reads that work from
+collected records: the source choice first, then the shared-call-id rule over the rows it kept. The
+SQL reads follow the same order and also compute shared call ids only from the rows the source
+choice kept, so a plugin row and a file row sharing a call id count once.
 
 | The session's figure | Read from | Why |
 |---|---|---|

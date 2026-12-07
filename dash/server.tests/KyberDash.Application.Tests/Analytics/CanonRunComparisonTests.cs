@@ -233,6 +233,73 @@ public sealed class CanonRunComparisonTests
             StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// A Codex call both the exporter and the rollout file captured names its turn once.
+    /// </summary>
+    [Fact]
+    public void PairedCodexToolCallNamesTheTurnOnce()
+    {
+        InMemoryRelationalStore store = new();
+        FakePricingRepository pricing = new();
+        const string sessionKey = "sess-cmp-codex-pair";
+        WriteSession(
+            store,
+            sessionKey,
+            [
+                Turn("span-cx-turn", sessionKey, 0, inputTokens: 100, outputTokens: 10, harnessId: "codex"),
+                ToolRecord("span-cx-otlp-tool", sessionKey, 1, "shell", harnessId: "codex", callId: "call_1"),
+            ],
+            harnessId: "codex");
+        WriteSourceSession(
+            store,
+            sessionKey,
+            "codex",
+            new CollectedSource("codex", SourceKind.File, "/tmp/codex-pair.jsonl"),
+            [ToolRecord("span-cx-file-tool", sessionKey, 2, "shell", harnessId: "codex", callId: "call_1")]);
+        _ = CreateProjection(store, pricing).ProjectAll();
+        KyberBridgeEngine bridge = CreateBridge(store, pricing: pricing);
+        bridge.EnsureProjected();
+
+        const string run = "derived:codex:sess-cmp-codex-pair";
+        JsonElement comparison = bridge.GetCompareRuns(run, run)!.Value;
+
+        Assert.Equal(["shell"], RunATurnTools(comparison));
+    }
+
+    /// <summary>
+    /// A Droid call both the plugin and the transcript captured names its turn once: the source
+    /// choice keeps one row, and attribution stays with the turn whose <c>llm.invoke</c> precedes it.
+    /// </summary>
+    [Fact]
+    public void PairedDroidToolCallNamesTheTurnOnce()
+    {
+        InMemoryRelationalStore store = new();
+        FakePricingRepository pricing = new();
+        const string sessionKey = "sess-cmp-droid-pair";
+        WriteSession(
+            store,
+            sessionKey,
+            [
+                Turn("span-dr-turn", sessionKey, 0, inputTokens: 100, outputTokens: 10, harnessId: "droid"),
+                ToolRecord("span-dr-otlp-tool", sessionKey, 1, "read_file", harnessId: "droid", callId: "call_1"),
+            ],
+            harnessId: "droid");
+        WriteSourceSession(
+            store,
+            sessionKey,
+            "droid",
+            new CollectedSource("droid", SourceKind.File, "/tmp/droid-pair.jsonl"),
+            [ToolRecord("span-dr-file-tool", sessionKey, 2, "read_file", harnessId: "droid", callId: "call_1")]);
+        _ = CreateProjection(store, pricing).ProjectAll();
+        KyberBridgeEngine bridge = CreateBridge(store, pricing: pricing);
+        bridge.EnsureProjected();
+
+        const string run = "derived:droid:sess-cmp-droid-pair";
+        JsonElement comparison = bridge.GetCompareRuns(run, run)!.Value;
+
+        Assert.Equal(["read_file"], RunATurnTools(comparison));
+    }
+
     [Fact]
     public void UnequalPhaseCountsAlignByPhaseWithMissingTurnSignals()
     {
@@ -361,6 +428,39 @@ public sealed class CanonRunComparisonTests
             Problems: []));
     }
 
+    /// <summary>Writes one more capture source's records for a session already seeded.</summary>
+    private static void WriteSourceSession(
+        InMemoryRelationalStore store,
+        string sessionKey,
+        string harnessId,
+        CollectedSource source,
+        IReadOnlyList<CollectedRecord> records)
+    {
+        store.WriteBatch(new CollectedBatch(
+            Source: source,
+            Sessions:
+            [
+                new CollectedSession(
+                    SessionKey: sessionKey,
+                    HarnessId: harnessId,
+                    NativeSessionId: sessionKey,
+                    Workspace: new CollectedWorkspace("/tmp/working-directory", "kyber-weave", "kw-task/compare"),
+                    Title: null,
+                    ReportedUsage: []),
+            ],
+            Records: records,
+            Problems: []));
+    }
+
+    /// <summary>Flattens the tool names baseline run A's turns carry, in pair order.</summary>
+    private static List<string> RunATurnTools(JsonElement comparison) =>
+    [
+        .. comparison.GetProperty("pairs").EnumerateArray()
+            .Where(static pair => pair.GetProperty("runATurn").ValueKind != JsonValueKind.Null)
+            .SelectMany(static pair => pair.GetProperty("runATurn").GetProperty("tools").EnumerateArray())
+            .Select(static tool => tool.GetString() ?? string.Empty),
+    ];
+
     /// <summary>One resolved comparison turn with seeded measured totals and a cost block.</summary>
     private static RunComparisonTurn ComparisonTurn(int turnIndex, ReadTimeCostSummary? cost) =>
         new(
@@ -385,7 +485,8 @@ public sealed class CanonRunComparisonTests
         long cacheRead = 0,
         long outputTokens = 0,
         long cacheCreation = 0,
-        IReadOnlyList<CollectedTokenCount>? tokenCounts = null)
+        IReadOnlyList<CollectedTokenCount>? tokenCounts = null,
+        string harnessId = "claude-code")
     {
         List<CollectedTokenCount> tokens = tokenCounts is null
             ?
@@ -399,7 +500,7 @@ public sealed class CanonRunComparisonTests
 
         return new CollectedRecord(
             RecordId: spanId,
-            HarnessId: "claude-code",
+            HarnessId: harnessId,
             Op: RecordOp.LlmInvoke,
             Kind: RecordKind.Client,
             Name: "chat.turn",
@@ -428,11 +529,13 @@ public sealed class CanonRunComparisonTests
         string spanId,
         string sessionKey,
         int minuteOffset,
-        string toolName)
+        string toolName,
+        string harnessId = "claude-code",
+        string? callId = null)
     {
         return new CollectedRecord(
             RecordId: spanId,
-            HarnessId: "claude-code",
+            HarnessId: harnessId,
             Op: RecordOp.ToolInvoke,
             Kind: RecordKind.Client,
             Name: "tool.invoke",
@@ -448,7 +551,7 @@ public sealed class CanonRunComparisonTests
             ReportedCost: null,
             Parts: [],
             Tool: new CollectedToolCall(
-                CallId: spanId + "-call",
+                CallId: callId ?? spanId + "-call",
                 ToolName: toolName,
                 McpServerName: null,
                 McpToolName: null,

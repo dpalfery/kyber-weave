@@ -4,7 +4,6 @@ using System.Text;
 using KyberDash.Contracts.Repositories;
 using KyberDash.Core.Exceptions;
 using KyberDash.Data.Collector;
-using KyberDash.Data.Harnesses.Droid;
 using KyberDash.Domain;
 using KyberDash.Domain.Schema;
 
@@ -1687,16 +1686,10 @@ public class InMemoryRelationalStore :
             HashSet<string> seenInvokedTools = new(StringComparer.Ordinal);
             Dictionary<string, int> invCounts = new(StringComparer.Ordinal);
             Dictionary<string, int> errCounts = new(StringComparer.Ordinal);
-            DroidToolSourceFilter toolSourceFilter = ResolveDroidToolSourceFilter(records);
-            foreach (CollectedRecord record in records)
+            foreach (CollectedRecord record in ToolCallSourceRule.CountedToolCalls(records, preferFile: false))
             {
-                if (record.Tool is null || !CountsAsDroidToolCall(toolSourceFilter, record))
-                {
-                    continue;
-                }
-
                 toolCallTotal++;
-                string toolName = record.Tool.ToolName;
+                string toolName = record.Tool!.ToolName;
                 if (seenInvokedTools.Add(toolName))
                 {
                     toolsInvoked.Add(toolName);
@@ -1994,7 +1987,12 @@ public class InMemoryRelationalStore :
         {
             NoteRead(nameof(SessionKwSkillLoads));
             HashSet<string> sessionSpans = ResolveSessionSpanIds(state, sessionKey);
-            DroidToolSourceFilter toolSourceFilter = ResolveDroidToolSourceFilter(CollectSessionRecordsContentFree(state, sessionKey));
+            List<CollectedRecord> sessionRecords = CollectSessionRecordsContentFree(state, sessionKey);
+            HashSet<string> countedSpans =
+            [
+                .. ToolCallSourceRule.CountedToolCalls(sessionRecords, preferFile: true)
+                    .Select(static record => record.RecordId),
+            ];
             TableMetadata callMeta = GetTableMetadata("tool_call");
             TableMetadata mcpMeta = GetTableMetadata("tool_call_mcp");
             TableMetadata recordMeta = GetTableMetadata("record");
@@ -2031,7 +2029,7 @@ public class InMemoryRelationalStore :
 
                 object?[] recordRow = FindRowByKey(state, "record", [("span_id", spanId)])
                     ?? throw new InvalidOperationException($"tool_call {spanId} has no record row.");
-                if (!CountsAsDroidToolCall(toolSourceFilter, MaterializeRecordContentFree(state, recordRow)))
+                if (!countedSpans.Contains(spanId))
                 {
                     continue;
                 }
@@ -7042,78 +7040,10 @@ public class InMemoryRelationalStore :
     }
 
     /// <summary>
-    /// The capture source a paired Droid session's tool records come from, mirroring
-    /// <c>CanonSessionProjectorEngine.SplitDroidSessionRecords</c>: the file's tool records when the
-    /// transcript has any, otherwise the plugin's.
-    /// </summary>
-    private enum DroidToolSourceFilter
-    {
-        None,
-        File,
-        Otlp,
-    }
-
-    private static DroidToolSourceFilter ResolveDroidToolSourceFilter(IReadOnlyList<CollectedRecord> records)
-    {
-        bool hasFileRecord = false;
-        bool hasOtherRecord = false;
-        bool hasFileToolRecord = false;
-        foreach (CollectedRecord record in records)
-        {
-            if (!string.Equals(record.HarnessId, DroidSessionMapper.DroidHarnessId, StringComparison.Ordinal))
-            {
-                continue;
-            }
-
-            if (IsFileSourceName(record.SourceName))
-            {
-                hasFileRecord = true;
-                hasFileToolRecord |= record.Op == RecordOp.ToolInvoke;
-            }
-            else
-            {
-                hasOtherRecord = true;
-            }
-        }
-
-        if (!hasFileRecord || !hasOtherRecord)
-        {
-            return DroidToolSourceFilter.None;
-        }
-
-        return hasFileToolRecord ? DroidToolSourceFilter.File : DroidToolSourceFilter.Otlp;
-    }
-
-    private static bool CountsAsDroidToolCall(DroidToolSourceFilter filter, CollectedRecord record)
-    {
-        if (filter == DroidToolSourceFilter.None)
-        {
-            return true;
-        }
-
-        if (!string.Equals(record.HarnessId, DroidSessionMapper.DroidHarnessId, StringComparison.Ordinal))
-        {
-            return false;
-        }
-
-        bool isFileSource = IsFileSourceName(record.SourceName);
-        return filter == DroidToolSourceFilter.File ? isFileSource : !isFileSource;
-    }
-
-    private static bool IsFileSourceName(string? sourceName) =>
-        sourceName is not null && sourceName.StartsWith(CanonSynth.FileSourcePrefix, StringComparison.Ordinal);
-
-    /// <summary>
     /// Materializes a record's scalar columns and token counts — the columns the sessions-list
     /// figures derive from — without any content-bearing child row: parts, tool calls, tool
     /// definitions, agent invocations, and skills stay absent, and signals stay absent because
     /// no list figure reads them.
-    /// </summary>
-    /// <summary>
-    /// Derives one session's bounded summary figures, tool residency rows, and request metadata
-    /// from content-free record scalars, its stored projection, and ingest diagnostics: the
-    /// figures the retired session-aggregate read computed, minus every content-bearing
-    /// column.
     /// </summary>
     /// <summary>
     /// Derives one session's bounded summary figures, tool residency rows, and request metadata
@@ -7361,16 +7291,10 @@ public class InMemoryRelationalStore :
         HashSet<string> seenInvokedTools = new(StringComparer.Ordinal);
         Dictionary<string, int> invCounts = new(StringComparer.Ordinal);
         Dictionary<string, int> errCounts = new(StringComparer.Ordinal);
-        DroidToolSourceFilter toolSourceFilter = ResolveDroidToolSourceFilter(records);
-        foreach (CollectedRecord record in records)
+        foreach (CollectedRecord record in ToolCallSourceRule.CountedToolCalls(records, preferFile: false))
         {
-            if (record.Tool is null || !CountsAsDroidToolCall(toolSourceFilter, record))
-            {
-                continue;
-            }
-
             toolCallTotal++;
-            string toolName = record.Tool.ToolName;
+            string toolName = record.Tool!.ToolName;
             if (seenInvokedTools.Add(toolName))
             {
                 toolsInvoked.Add(toolName);
