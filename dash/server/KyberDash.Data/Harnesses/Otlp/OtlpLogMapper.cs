@@ -296,11 +296,18 @@ public static class OtlpLogMapper
                 continue;
             }
 
-            if (string.Equals(harness, ClaudeHarnessId, StringComparison.Ordinal)
-                && IsClaudeRequestBodyLog(item.Log))
+            if (TryMapSpecialLog(
+                item,
+                harness,
+                requestBodies,
+                accepted,
+                problemAssignments,
+                usedProblemKeys,
+                out int acceptedBody,
+                out int rejectedLog))
             {
-                acceptedBodyCount++;
-                MapClaudeRequestBody(item, requestBodies, problemAssignments, usedProblemKeys);
+                acceptedBodyCount += acceptedBody;
+                rejected += rejectedLog;
                 continue;
             }
 
@@ -365,6 +372,7 @@ public static class OtlpLogMapper
     }
 
     private const string ClaudeHarnessId = "claude-code";
+    private const string CodexHarnessId = "codex";
     private const string ClaudeEventPrefix = "claude_code.";
 
     /// <summary>
@@ -376,6 +384,78 @@ public static class OtlpLogMapper
         string? eventName = ExtractSafeAttributeString(log.Attributes, EventNameKeys);
         return eventName is ClaudeRequestBodyEventName or ClaudeRequestBodyEventNamePrefixed
             || string.Equals(log.Body, ClaudeRequestBodyLogBody, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Maps a log that reaches no harness adapter normalization: a Claude request body held for its
+    /// model call, or a Codex <c>codex.tool_result</c> stored as its own <c>tool.invoke</c> record
+    /// (or payload-free problem).
+    /// </summary>
+    /// <param name="item">Prepared log to map.</param>
+    /// <param name="harness">Harness the log was attributed to.</param>
+    /// <param name="requestBodies">Held Claude request bodies, appended to when this log carries one.</param>
+    /// <param name="accepted">Accepted mapped records, appended to when this log maps to a record.</param>
+    /// <param name="problemAssignments">Diagnostic problems, appended to when this log maps to a problem.</param>
+    /// <param name="usedProblemKeys">Problem keys already issued in this batch.</param>
+    /// <param name="acceptedBody">One when the log was held as a Claude request body, otherwise zero.</param>
+    /// <param name="rejected">One when the log became a problem, otherwise zero.</param>
+    /// <returns><see langword="true"/> when the log was handled here and must not be normalized.</returns>
+    private static bool TryMapSpecialLog(
+        PreparedLog item,
+        string harness,
+        List<CollectedClaudeRequestBodyCandidate> requestBodies,
+        List<MappedRecordEntry> accepted,
+        List<(string? HarnessId, string Source, CollectedProblem Problem)> problemAssignments,
+        HashSet<string> usedProblemKeys,
+        out int acceptedBody,
+        out int rejected)
+    {
+        acceptedBody = 0;
+        rejected = 0;
+
+        if (string.Equals(harness, ClaudeHarnessId, StringComparison.Ordinal)
+            && IsClaudeRequestBodyLog(item.Log))
+        {
+            MapClaudeRequestBody(item, requestBodies, problemAssignments, usedProblemKeys);
+            acceptedBody = 1;
+            return true;
+        }
+
+        if (!string.Equals(harness, CodexHarnessId, StringComparison.Ordinal)
+            || !CodexToolResultMapper.TryMap(
+                item.Log,
+                item.StartedAtUtc,
+                harness,
+                out CollectedRecord? toolRecord,
+                out CollectedProblem? toolProblem))
+        {
+            return false;
+        }
+
+        if (toolRecord is not null)
+        {
+            accepted.Add(new MappedRecordEntry(item.Source, toolRecord));
+            return true;
+        }
+
+        if (toolProblem is not null)
+        {
+            problemAssignments.Add((
+                harness,
+                item.Source,
+                toolProblem with
+                {
+                    ProblemKey = CanonRecordVocabulary.UniqueProblemKey(
+                        usedProblemKeys,
+                        "otlp-log:",
+                        item.Log.LogId,
+                        toolProblem.Code,
+                        item.Index),
+                }));
+            rejected = 1;
+        }
+
+        return true;
     }
 
     /// <summary>

@@ -302,7 +302,9 @@ public static class CodexToolResultMapper
     }
 
     private static string ResolveHarnessId(string? harnessIdOverride) =>
-        HarnessJson.ResolveCodexHarnessId(harnessIdOverride);
+        string.IsNullOrWhiteSpace(harnessIdOverride)
+            ? TranscriptReaderRepository.CodexHarnessId
+            : HarnessSourceRegistry.NormalizeHarnessId(harnessIdOverride);
 
     private static string ExtractSource(IReadOnlyDictionary<string, JsonElement> resource)
     {
