@@ -144,6 +144,47 @@ public sealed class DroidToolSourceReadTests : IDisposable
     }
 
     /// <summary>
+    /// A paired session whose plugin and file rows carry the same call ids counts the file's calls
+    /// once: the Droid source choice runs first, so the plugin row it drops cannot also drop the
+    /// file row that shares its call id.
+    /// </summary>
+    [Fact]
+    public void PairedSessionWithSharedCallIdsCountsTheFileCallsOnce()
+    {
+        InMemoryRelationalStore memory = new();
+        SeamSqliteRelationalStore sqlite = NewStore("paired-shared-call-ids");
+
+        WriteRecords(sqlite, memory, DroidPluginSource,
+            PluginTurn("plugin-turn"),
+            Tool("plugin-tool-1", "read_file", 2, callId: "call-1"),
+            Tool("plugin-tool-2", "read_file", 3, callId: "call-2"),
+            Tool("plugin-load", "mcp__kw-docs__load_skill", 4, callId: "call-3"));
+        WriteRecords(sqlite, memory, DroidFileSource,
+            FileTurn("file-turn"),
+            Tool("file-tool-1", "read_file", 5, callId: "call-1"),
+            Tool("file-tool-2", "read_file", 6, callId: "call-2"),
+            Tool("file-load", "mcp__kw-docs__load_skill", 7, callId: "call-3"));
+
+        AssertToolFigures(
+            sqlite,
+            expectedToolCalls: 3,
+            expectedInvoked: ["read_file", "mcp__kw-docs__load_skill"],
+            expectedInvocations: new() { ["read_file"] = 2, ["mcp__kw-docs__load_skill"] = 1 });
+        AssertToolFigures(
+            memory,
+            expectedToolCalls: 3,
+            expectedInvoked: ["read_file", "mcp__kw-docs__load_skill"],
+            expectedInvocations: new() { ["read_file"] = 2, ["mcp__kw-docs__load_skill"] = 1 });
+
+        SessionKwSkillLoadPageResult sqliteLoads = sqlite.SessionKwSkillLoads(SessionKey, 1, 10);
+        SessionKwSkillLoadPageResult memoryLoads = memory.SessionKwSkillLoads(SessionKey, 1, 10);
+        Assert.Equal(1, sqliteLoads.Total);
+        Assert.Equal(1, memoryLoads.Total);
+        Assert.Equal("file-load", Assert.Single(sqliteLoads.Items).SpanId);
+        Assert.Equal("file-load", Assert.Single(memoryLoads.Items).SpanId);
+    }
+
+    /// <summary>
     /// A paired session of any other harness keeps every row: the Factory source-precedence rule is
     /// inert for a harness it does not name.
     /// </summary>
@@ -226,7 +267,12 @@ public sealed class DroidToolSourceReadTests : IDisposable
         ReportedInputTokens: hasTokens ? 100 : null,
         ReportedOutputTokens: hasTokens ? 10 : null);
 
-    private static CollectedRecord Tool(string spanId, string toolName, int minuteOffset, string harnessId = "droid") => new(
+    private static CollectedRecord Tool(
+        string spanId,
+        string toolName,
+        int minuteOffset,
+        string harnessId = "droid",
+        string? callId = null) => new(
         RecordId: spanId,
         HarnessId: harnessId,
         Op: RecordOp.ToolInvoke,
@@ -244,7 +290,7 @@ public sealed class DroidToolSourceReadTests : IDisposable
         ReportedCost: null,
         Parts: [],
         Tool: new CollectedToolCall(
-            CallId: spanId,
+            CallId: callId ?? spanId,
             ToolName: toolName,
             McpServerName: null,
             McpToolName: null,

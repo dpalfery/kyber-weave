@@ -2120,6 +2120,11 @@ public abstract class KyberBridgeEngineHelpers : KyberBridgeEngineRowBuilders
     /// <returns>Tool names keyed by the issuing turn's span identifier.</returns>
     internal static Dictionary<string, List<string>> CollectTurnTools(IReadOnlyList<CollectedRecord> records)
     {
+        HashSet<string> countedToolSpans =
+        [
+            .. ToolCallSourceRule.CountedToolCalls(records, preferFile: false)
+                .Select(static record => record.RecordId),
+        ];
         Dictionary<string, List<string>> toolsBySpan = new(StringComparer.Ordinal);
         string? currentTurnSpan = null;
         IOrderedEnumerable<CollectedRecord> ordered = records
@@ -2133,6 +2138,7 @@ public abstract class KyberBridgeEngineHelpers : KyberBridgeEngineRowBuilders
             }
             else if (record.Op == RecordOp.ToolInvoke
                 && currentTurnSpan is not null
+                && countedToolSpans.Contains(record.RecordId)
                 && record.Tool is CollectedToolCall tool
                 && !string.IsNullOrWhiteSpace(tool.ToolName))
             {
