@@ -138,6 +138,7 @@ function NodeRow({
     <>
       <div
         data-testid="timeline-node"
+        data-span-id={node.spanId}
         className={`flex items-center gap-2 rounded px-2 py-1.5 text-sm hover:bg-interactive-secondary ${isSelected ? 'bg-interactive-secondary ring-1 ring-border' : ''} ${node.isAuxiliary ? 'opacity-60' : ''}`}
         style={{ paddingLeft: `${depth * 16 + 8}px` }}
         onClick={() => onSelect?.(node)}
@@ -148,6 +149,7 @@ function NodeRow({
           <button
             type="button"
             data-testid="timeline-node-expand"
+            data-span-id={node.spanId}
             aria-expanded={expanded}
             aria-label={`${expanded ? 'Collapse' : 'Expand'} ${node.name} children`}
             className="shrink-0 text-xs text-tertiary-foreground"
@@ -340,7 +342,7 @@ export function DurationView({
           const widthPct = measuredDuration
             ? Math.max((node.durationMs / span) * 100, 0.7)
             : 0
-          const opColor = (node.op ? TIMELINE_OP_COLORS[node.op] : undefined) || TIMELINE_OP_COLORS[node.kind] || '#64748b'
+          const opColor = node.op ? (TIMELINE_OP_COLORS[node.op] ?? '#64748b') : '#64748b'
           const isSelected = selectedId === node.spanId
 
           return (
@@ -352,6 +354,7 @@ export function DurationView({
                 isSelected ? 'bg-interactive-secondary ring-1 ring-primary/40' : 'hover:bg-interactive-secondary/60',
               )}
               data-testid="timeline-bar-row"
+              data-span-id={node.spanId}
             >
               <span
                 className="shrink-0 truncate font-medium text-foreground"
