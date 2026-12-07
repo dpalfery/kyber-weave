@@ -578,6 +578,34 @@ public sealed class AnalyticsReadPathTests
             ToolDefinitions = [new CollectedToolDefinition(0, "read", null, 120)],
         };
 
+    /// <summary>Attaches one tool call with the given stored input and result text.</summary>
+    /// <param name="record">Record to attach the call to.</param>
+    /// <param name="input">Stored input text, or <see langword="null"/> when none was stored.</param>
+    /// <param name="result">Stored result text, or <see langword="null"/> when none was stored.</param>
+    /// <param name="resultTruncatedAtBytes">Original result byte count when the capture truncated it.</param>
+    private static CollectedRecord WithToolText(
+        CollectedRecord record,
+        string? input = null,
+        string? result = null,
+        long? resultTruncatedAtBytes = null) =>
+        record with
+        {
+            Tool = new CollectedToolCall(
+                CallId: "call-content",
+                ToolName: "read",
+                McpServerName: null,
+                McpToolName: null,
+                Input: input is null
+                    ? null
+                    : new CollectedToolContent(input, input.Length, input.Length, null, null),
+                Result: result is null
+                    ? null
+                    : new CollectedToolContent(result, result.Length, result.Length, null, resultTruncatedAtBytes),
+                Succeeded: true,
+                Error: null,
+                ExitCode: 0),
+        };
+
     /// <summary>Reader methods that materialize conversation text, so a path may not issue them.</summary>
     private static readonly string[] ContentBearingReads =
     [
@@ -746,6 +774,168 @@ public sealed class AnalyticsReadPathTests
         Assert.Equal("hi", entry.GetProperty("text").GetString());
 
         Assert.Null(bridge.GetSessionContent("missing", full: true));
+    }
+
+    /// <summary>
+    /// A span whose tool result was stored only as the tool call's result text is served there:
+    /// the capture stored no content part for it, so the span-scoped route answers the call's text
+    /// as a <c>tool_result_content</c> entry.
+    /// </summary>
+    [Fact]
+    public void GetSessionContentServesAStoredToolResultText()
+    {
+        InMemoryRelationalStore store = new();
+        FakePricingRepository pricing = new();
+        const string sessionKey = "sess-tool-result";
+        WriteSession(store, sessionKey,
+            [
+                WithToolText(Turn("span-tool", sessionKey, 0, inputTokens: 100), result: "the tool result"),
+            ]);
+        _ = CreateProjection(store, pricing).ProjectAll();
+        KyberBridgeEngine bridge = CreateBridge(store, pricing: pricing);
+
+        JsonElement payload = bridge.GetSessionContent(sessionKey, spanId: "span-tool", full: true)!.Value;
+        JsonElement entry = Assert.Single(payload.GetProperty("parts").EnumerateArray());
+        Assert.Equal("span-tool", entry.GetProperty("spanId").GetString());
+        Assert.Equal(0, entry.GetProperty("index").GetInt32());
+        Assert.Equal("tool_result_content", entry.GetProperty("part").GetString());
+        Assert.Equal("the tool result", entry.GetProperty("text").GetString());
+        Assert.False(entry.TryGetProperty("truncated", out _));
+    }
+
+    /// <summary>A span's stored tool input and result follow its captured parts, input first.</summary>
+    [Fact]
+    public void GetSessionContentServesToolInputThenResultAfterCapturedParts()
+    {
+        InMemoryRelationalStore store = new();
+        FakePricingRepository pricing = new();
+        const string sessionKey = "sess-tool-order";
+        WriteSession(store, sessionKey,
+            [
+                WithToolText(
+                    Turn("span-tool", sessionKey, 0, inputTokens: 100, parts: [TextPart(0, "user_prompt", "hello")]),
+                    input: "the tool input",
+                    result: "the tool result",
+                    resultTruncatedAtBytes: 4_096),
+            ]);
+        _ = CreateProjection(store, pricing).ProjectAll();
+        KyberBridgeEngine bridge = CreateBridge(store, pricing: pricing);
+
+        List<JsonElement> parts = [.. bridge.GetSessionContent(sessionKey, spanId: "span-tool", full: true)!.Value
+            .GetProperty("parts").EnumerateArray()];
+        Assert.Equal(
+            ["user_prompt", "tool_call_input", "tool_result_content"],
+            parts.Select(static part => part.GetProperty("part").GetString()).ToList());
+        Assert.All(parts, static part => Assert.Equal("span-tool", part.GetProperty("spanId").GetString()));
+        Assert.All(parts, static part => Assert.Equal(0, part.GetProperty("index").GetInt32()));
+        Assert.Equal("the tool input", parts[1].GetProperty("text").GetString());
+        Assert.False(parts[1].TryGetProperty("truncated", out _));
+        Assert.Equal("the tool result", parts[2].GetProperty("text").GetString());
+        Assert.True(parts[2].GetProperty("truncated").GetBoolean());
+    }
+
+    /// <summary>A captured <c>tool_result_content</c> part wins: the call's own result text is not served twice.</summary>
+    [Fact]
+    public void GetSessionContentDoesNotRepeatACapturedToolResult()
+    {
+        InMemoryRelationalStore store = new();
+        FakePricingRepository pricing = new();
+        const string sessionKey = "sess-tool-captured";
+        WriteSession(store, sessionKey,
+            [
+                WithToolText(
+                    Turn(
+                        "span-tool",
+                        sessionKey,
+                        0,
+                        inputTokens: 100,
+                        parts: [TextPart(0, "tool_result_content", "the captured result")]),
+                    result: "the stored result"),
+            ]);
+        _ = CreateProjection(store, pricing).ProjectAll();
+        KyberBridgeEngine bridge = CreateBridge(store, pricing: pricing);
+
+        JsonElement payload = bridge.GetSessionContent(sessionKey, spanId: "span-tool", full: true)!.Value;
+        JsonElement entry = Assert.Single(payload.GetProperty("parts").EnumerateArray());
+        Assert.Equal("tool_result_content", entry.GetProperty("part").GetString());
+        Assert.Equal("the captured result", entry.GetProperty("text").GetString());
+
+        JsonElement filtered = bridge.GetSessionContent(sessionKey, spanId: "span-tool", part: "tool_result_content", full: true)!.Value;
+        JsonElement filteredEntry = Assert.Single(filtered.GetProperty("parts").EnumerateArray());
+        Assert.Equal("the captured result", filteredEntry.GetProperty("text").GetString());
+    }
+
+    /// <summary>The part filter serves either stored tool text under its own key; other filters are unchanged.</summary>
+    [Fact]
+    public void GetSessionContentServesStoredToolTextUnderItsPartFilter()
+    {
+        InMemoryRelationalStore store = new();
+        FakePricingRepository pricing = new();
+        const string sessionKey = "sess-tool-filter";
+        WriteSession(store, sessionKey,
+            [
+                WithToolText(
+                    Turn("span-tool", sessionKey, 0, inputTokens: 100, parts: [TextPart(0, "user_prompt", "hello")]),
+                    input: "the tool input",
+                    result: "the tool result"),
+            ]);
+        _ = CreateProjection(store, pricing).ProjectAll();
+        KyberBridgeEngine bridge = CreateBridge(store, pricing: pricing);
+
+        JsonElement inputEntry = Assert.Single(
+            bridge.GetSessionContent(sessionKey, spanId: "span-tool", part: "tool_call_input", full: true)!.Value
+                .GetProperty("parts").EnumerateArray());
+        Assert.Equal("tool_call_input", inputEntry.GetProperty("part").GetString());
+        Assert.Equal("the tool input", inputEntry.GetProperty("text").GetString());
+
+        JsonElement resultEntry = Assert.Single(
+            bridge.GetSessionContent(sessionKey, spanId: "span-tool", part: "tool_result_content", full: true)!.Value
+                .GetProperty("parts").EnumerateArray());
+        Assert.Equal("tool_result_content", resultEntry.GetProperty("part").GetString());
+        Assert.Equal("the tool result", resultEntry.GetProperty("text").GetString());
+
+        JsonElement promptEntry = Assert.Single(
+            bridge.GetSessionContent(sessionKey, spanId: "span-tool", part: "user_prompt", full: true)!.Value
+                .GetProperty("parts").EnumerateArray());
+        Assert.Equal("user_prompt", promptEntry.GetProperty("part").GetString());
+        Assert.Equal("hello", promptEntry.GetProperty("text").GetString());
+    }
+
+    /// <summary>A turn-index request keeps answering captured parts only; no span was named, so no tool text is appended.</summary>
+    [Fact]
+    public void GetSessionContentByTurnIndexLeavesToolTextOut()
+    {
+        InMemoryRelationalStore store = new();
+        FakePricingRepository pricing = new();
+        const string sessionKey = "sess-tool-turn";
+        WriteSession(store, sessionKey,
+            [
+                WithToolText(
+                    Turn("span-tool", sessionKey, 0, inputTokens: 400, parts: [TextPart(0, "user_prompt", "hello")]),
+                    input: "the tool input",
+                    result: "the tool result"),
+            ]);
+        _ = CreateProjection(store, pricing).ProjectAll();
+        KyberBridgeEngine bridge = CreateBridge(store, pricing: pricing);
+
+        List<JsonElement> parts = [.. bridge.GetSessionContent(sessionKey, turnIndex: 0, full: true)!.Value
+            .GetProperty("parts").EnumerateArray()];
+        Assert.Equal(["user_prompt"], parts.Select(static part => part.GetProperty("part").GetString()).ToList());
+    }
+
+    /// <summary>A span whose tool call stored no text answers no parts.</summary>
+    [Fact]
+    public void GetSessionContentLeavesToolTextOutWhenNoneWasStored()
+    {
+        InMemoryRelationalStore store = new();
+        FakePricingRepository pricing = new();
+        const string sessionKey = "sess-tool-empty";
+        WriteSession(store, sessionKey, [WithToolText(Turn("span-tool", sessionKey, 0, inputTokens: 100))]);
+        _ = CreateProjection(store, pricing).ProjectAll();
+        KyberBridgeEngine bridge = CreateBridge(store, pricing: pricing);
+
+        JsonElement payload = bridge.GetSessionContent(sessionKey, spanId: "span-tool", full: true)!.Value;
+        Assert.Equal(0, payload.GetProperty("parts").GetArrayLength());
     }
 
     /// <summary>
