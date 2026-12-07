@@ -219,6 +219,30 @@ public class CodexToolResultMapperTests
     }
 
     [Fact]
+    public void TryMap_DurationBeforeRepresentableTime_KeepsTheCallWithoutDuration()
+    {
+        OtlpLog log = ToolResultLog(
+            logId: "log-tool-result-huge-duration",
+            timestamp: "2026-11-19T10:06:00.000Z",
+            attributes: new Dictionary<string, JsonElement>(StringComparer.Ordinal)
+            {
+                ["event.name"] = Element("codex.tool_result"),
+                ["tool_name"] = Element("shell"),
+                ["call_id"] = Element("call_shell_huge"),
+                ["duration_ms"] = Element("9223372036854775807"),
+            });
+
+        bool handled = CodexToolResultMapper.TryMap(log, ImportedAtUtc, null, out CollectedRecord? record, out CollectedProblem? problem);
+
+        Assert.True(handled);
+        Assert.Null(problem);
+        Assert.NotNull(record);
+        Assert.Null(record.ReportedDurationMs);
+        Assert.Equal(DateTimeOffset.Parse("2026-11-19T10:06:00.000Z", CultureInfo.InvariantCulture), record.StartedAt);
+        Assert.Null(record.EndedAt);
+    }
+
+    [Fact]
     public void TryMap_McpServerAttribute_MapsServerAndBareToolName()
     {
         OtlpLog log = ToolResultLog(

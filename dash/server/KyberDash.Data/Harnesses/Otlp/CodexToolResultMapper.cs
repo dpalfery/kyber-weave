@@ -153,10 +153,16 @@ public static class CodexToolResultMapper
         }
 
         bool? succeeded = ReadOptionalSuccess(log.Attributes);
+        DateTimeOffset completedAt = parsedTimestamp.ToUniversalTime();
         long? durationMs = ReadOptionalDurationMs(log.Attributes);
+        if (durationMs > completedAt.UtcTicks / TimeSpan.TicksPerMillisecond)
+        {
+            // No start instant can be represented, so the reported duration is unusable.
+            durationMs = null;
+        }
+
         string? mcpServer = ReadNonEmptyString(log.Attributes, McpServerKey);
 
-        DateTimeOffset completedAt = parsedTimestamp.ToUniversalTime();
         DateTimeOffset startedAt = durationMs is long duration
             ? completedAt.AddMilliseconds(-duration)
             : completedAt;

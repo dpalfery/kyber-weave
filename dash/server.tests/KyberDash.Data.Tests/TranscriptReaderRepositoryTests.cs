@@ -197,6 +197,17 @@ public sealed class TranscriptReaderRepositoryTests : IDisposable
         Assert.Single(source.LoadEnvelopes());
     }
 
+    [Fact]
+    public void DiscoverLocalSources_CodexRollout_CarriesTheMcpServerParserVersion()
+    {
+        string home = directory.Combine("codex-home");
+        WriteTranscriptAt(home, ".codex/sessions/rollout-1.jsonl", CodexTranscript());
+
+        RefreshSourceInput source = Assert.Single(new TranscriptReaderRepository(home).DiscoverLocalSources());
+
+        Assert.Equal(HarnessSourceRegistry.CodexMcpServerParserContractVersion, source.ParserContractVersion);
+    }
+
     private static string[] CodexTranscript() =>
     [
         "{\"timestamp\":\"2026-01-01T00:00:00Z\",\"type\":\"session_meta\",\"payload\":{\"session_id\":\"codex-session\",\"model\":\"gpt-6\",\"base_instructions\":{\"text\":\"you are codex\"}}}",
