@@ -38,6 +38,15 @@ type FakeElement = {
   readonly attrs?: Record<string, string>
 }
 
+/** One span the fake timeline serves and renders: top level unless `parentId` names a parent. */
+type FakeTimelineSpan = {
+  readonly spanId: string
+  readonly parentId?: string | null
+  readonly childCount?: number
+  /** A span with no measured duration draws a zero-width bar, which Playwright calls invisible. */
+  readonly zeroWidth?: boolean
+}
+
 type ApiAnswer = { readonly status: number; readonly body: unknown }
 
 type ApiRouter = (url: URL) => ApiAnswer | undefined
@@ -52,7 +61,7 @@ function json(status: number, body: unknown): ApiAnswer {
  */
 class FakeWorld {
   readonly elements: FakeElement[] = []
-  readonly handlers = new Map<string, () => void>()
+  readonly handlers = new Map<string, (element?: FakeElement) => void>()
   readonly visited: string[] = []
   private readonly router: ApiRouter
   private gotoHandler: (url: string) => void = () => {}
@@ -81,7 +90,7 @@ class FakeWorld {
     }
   }
 
-  handle(testId: string, handler: () => void): void {
+  handle(testId: string, handler: (element?: FakeElement) => void): void {
     this.handlers.set(testId, handler)
   }
 
@@ -104,23 +113,20 @@ class FakeWorld {
       const value = prefix[1] ?? ''
       return new FakeLocator(this, () => this.elements.filter((element) => element.testId.startsWith(value)))
     }
-    const exactWithAttr = selector.match(/^\[data-testid="(.+?)"\]\[aria-expanded="(.+?)"\]$/)
-    if (exactWithAttr !== null) {
-      const testId = exactWithAttr[1] ?? ''
-      const expanded = exactWithAttr[2] ?? ''
-      return new FakeLocator(this, () =>
-        this.elements.filter(
-          (element) => element.testId === testId && element.attrs?.['aria-expanded'] === expanded,
-        ),
-      )
-    }
-    const exact = selector.match(/^\[data-testid="(.+)"\]$/)
-    if (exact !== null) {
-      const value = exact[1] ?? ''
-      return new FakeLocator(this, () => this.elements.filter((element) => element.testId === value))
-    }
     if (selector === '[role="button"]') {
       return new FakeLocator(this, () => [])
+    }
+    const attributeSelectors = /^(?:\[[\w-]+="[^"]*"\])+$/.test(selector)
+      ? [...selector.matchAll(/\[([\w-]+)="([^"]*)"\]/g)].map((match) => [match[1] ?? '', match[2] ?? ''])
+      : []
+    if (attributeSelectors.length > 0) {
+      return new FakeLocator(this, () =>
+        this.elements.filter((element) =>
+          attributeSelectors.every(([name, value]) =>
+            name === 'data-testid' ? element.testId === value : element.attrs?.[name] === value,
+          ),
+        ),
+      )
     }
     throw new Error(`fake world cannot parse selector '${selector}'`)
   }
@@ -128,12 +134,12 @@ class FakeWorld {
   click(element: FakeElement): void {
     const exact = this.handlers.get(element.testId)
     if (exact !== undefined) {
-      exact()
+      exact(element)
       return
     }
     for (const [prefix, handler] of this.handlers) {
       if (element.testId.startsWith(prefix)) {
-        handler()
+        handler(element)
         return
       }
     }
@@ -280,8 +286,7 @@ function sessionDashboardElements(): FakeElement[] {
     { testId: 'turn-bar-0' },
     { testId: 'context-turn-0' },
     { testId: 'execution-timeline-section' },
-    { testId: 'timeline-tree-view' },
-    { testId: 'timeline-node' },
+    { testId: 'timeline-tab-tree' },
     { testId: 'timeline-tab-bars' },
   ]
 }
@@ -346,17 +351,64 @@ function wireTurnDrawer(world: FakeWorld, emptyBlocks?: readonly string[]): void
   })
 }
 
-function wireTimeline(world: FakeWorld, spanIds: { readonly tool: string; readonly llm: string }): void {
-  world.handle('timeline-tab-bars', () => {
+function wireTimeline(world: FakeWorld, spans: readonly FakeTimelineSpan[]): void {
+  const expanded = new Set<string>()
+  const childrenOf = (parentId: string | null): readonly FakeTimelineSpan[] =>
+    spans.filter((span) => (span.parentId ?? null) === parentId)
+  const renderTree = (): void => {
+    world.removeWhere(
+      (element) => element.testId === 'timeline-tree-view' || element.testId === 'timeline-node' || element.testId === 'timeline-node-expand',
+    )
+    world.add({ testId: 'timeline-tree-view' })
+    const visit = (parentId: string | null): void => {
+      for (const span of childrenOf(parentId)) {
+        world.add({ testId: 'timeline-node', attrs: { 'data-span-id': span.spanId } })
+        if ((span.childCount ?? 0) > 0) {
+          world.add({
+            testId: 'timeline-node-expand',
+            attrs: {
+              'data-span-id': span.spanId,
+              'aria-expanded': expanded.has(span.spanId) ? 'true' : 'false',
+            },
+          })
+        }
+        if (expanded.has(span.spanId)) visit(span.spanId)
+      }
+    }
+    visit(null)
+  }
+  const renderBars = (): void => {
+    world.removeWhere(
+      (element) =>
+        element.testId === 'timeline-tree-view' ||
+        element.testId === 'timeline-node' ||
+        element.testId === 'timeline-node-expand' ||
+        element.testId === 'timeline-bars-view' ||
+        element.testId.startsWith('timeline-bar-'),
+    )
     world.add({ testId: 'timeline-bars-view' })
-    world.add({ testId: `timeline-bar-${spanIds.tool}` })
-    world.add({ testId: `timeline-bar-${spanIds.llm}` })
+    const visit = (parentId: string | null): void => {
+      for (const span of childrenOf(parentId)) {
+        world.add({ testId: 'timeline-bar-row', attrs: { 'data-span-id': span.spanId } })
+        world.add({ testId: `timeline-bar-${span.spanId}`, visible: span.zeroWidth !== true })
+        if (expanded.has(span.spanId)) visit(span.spanId)
+      }
+    }
+    visit(null)
+  }
+  world.handle('timeline-tab-tree', () => renderTree())
+  world.handle('timeline-tab-bars', () => renderBars())
+  world.handle('timeline-node-expand', (element) => {
+    const spanId = element?.attrs?.['data-span-id'] ?? ''
+    if (spanId !== '') expanded.add(spanId)
+    renderTree()
   })
   world.handle('timeline-bar-', () => {
     world.add({ testId: 'span-inspector' })
     world.add({ testId: 'drawer-content-scroll' })
     world.add({ testId: 'drawer-close-button' })
   })
+  renderTree()
 }
 
 function wireTurnPage(world: FakeWorld, options: { readonly bands: readonly string[]; readonly assembled: boolean }): void {
@@ -638,7 +690,7 @@ describe('assertHarnessFullContentParity', () => {
     const { page, world } = buildPage(apiRouter({}))
     wireDashboard(world)
     wireTurnDrawer(world)
-    wireTimeline(world, { tool: 'span-tool', llm: 'span-llm' })
+    wireTimeline(world, [{ spanId: 'span-tool' }, { spanId: 'span-llm' }])
     wireTurnPage(world, { bands: ['system_prompt'], assembled: true })
 
     const result = await assertHarnessFullContentParity(page, contract(), BASE_URL)
@@ -680,7 +732,7 @@ describe('assertHarnessFullContentParity', () => {
     )
     world.handle('stored-fields-table-toggle-tool_call', () => world.add({ testId: 'stored-field-row-tool_call-0' }))
     wireTurnDrawer(world)
-    wireTimeline(world, { tool: 'span-tool', llm: 'span-llm' })
+    wireTimeline(world, [{ spanId: 'span-tool' }, { spanId: 'span-llm' }])
     wireTurnPage(world, { bands: ['system_prompt'], assembled: true })
 
     const result = await assertHarnessFullContentParity(page, contract(), BASE_URL)
@@ -704,7 +756,7 @@ describe('assertHarnessFullContentParity', () => {
       { testId: 'context-composition-not-measurable' },
     )
     world.handle('stored-fields-table-toggle-tool_call', () => world.add({ testId: 'stored-field-row-tool_call-0' }))
-    wireTimeline(world, { tool: 'span-tool', llm: 'span-llm' })
+    wireTimeline(world, [{ spanId: 'span-tool' }, { spanId: 'span-llm' }])
 
     const result = await assertHarnessFullContentParity(page, contract({ perTurnTokensMeasurable: false, contextMeasurable: false }), BASE_URL, {
       includeTurnDetail: false,
@@ -726,7 +778,7 @@ describe('assertHarnessFullContentParity', () => {
     )
     wireDashboard(world)
     wireTurnDrawer(world)
-    wireTimeline(world, { tool: 'span-tool', llm: 'span-llm' })
+    wireTimeline(world, [{ spanId: 'span-tool' }, { spanId: 'span-llm' }])
 
     await expect(
       assertHarnessFullContentParity(page, contract(), BASE_URL, { includeTurnDetail: false }),
@@ -769,7 +821,7 @@ describe('assertHarnessFullContentParity', () => {
       { testId: 'stored-fields-empty-tool_call' },
     )
     wireTurnDrawer(world)
-    wireTimeline(world, { tool: 'span-tool', llm: 'span-llm' })
+    wireTimeline(world, [{ spanId: 'span-tool' }, { spanId: 'span-llm' }])
 
     const result = await assertHarnessFullContentParity(page, contract(), BASE_URL, { includeTurnDetail: false })
 
@@ -784,7 +836,7 @@ describe('assertHarnessFullContentParity', () => {
     const { page, world } = buildPage(apiRouter({}))
     wireDashboard(world)
     world.add({ testId: 'harness-tab-pi' })
-    wireTimeline(world, { tool: 'span-tool', llm: 'span-llm' })
+    wireTimeline(world, [{ spanId: 'span-tool' }, { spanId: 'span-llm' }])
     // Every block renders empty although the API served a non-empty system_prompt part.
     world.handle('turn-bar-', () => {
       world.add(...turnDrawerElements({ emptyBlocks: [...CANONICAL_BLOCK_KEYS] }))
@@ -854,7 +906,7 @@ describe('assertHarnessFullContentParity', () => {
     )
     wireDashboard(world)
     world.add({ testId: 'harness-tab-pi' })
-    wireTimeline(world, { tool: 'span-tool', llm: 'span-llm' })
+    wireTimeline(world, [{ spanId: 'span-tool' }, { spanId: 'span-llm' }])
     // system_prompt renders, but conversation_history renders empty despite a non-empty part.
     world.handle('turn-bar-', () => {
       world.add(
@@ -882,7 +934,7 @@ describe('assertHarnessFullContentParity', () => {
     wireDashboard(world)
     world.add({ testId: 'harness-tab-pi' }, { testId: 'requests-empty' })
     wireTurnDrawer(world)
-    wireTimeline(world, { tool: 'span-tool', llm: 'span-llm' })
+    wireTimeline(world, [{ spanId: 'span-tool' }, { spanId: 'span-llm' }])
 
     await expect(
       assertHarnessFullContentParity(page, { ...contract(), harness: 'pi' }, BASE_URL, { includeTurnDetail: false }),
@@ -894,7 +946,7 @@ describe('assertHarnessFullContentParity', () => {
     wireDashboard(world)
     world.add({ testId: 'harness-tab-pi' })
     wireTurnDrawer(world)
-    wireTimeline(world, { tool: 'span-tool', llm: 'span-llm' })
+    wireTimeline(world, [{ spanId: 'span-tool' }, { spanId: 'span-llm' }])
     world.handle('timeline-bar-span-tool', () => {
       world.add(
         { testId: 'span-inspector' },
@@ -915,7 +967,7 @@ describe('assertHarnessFullContentParity', () => {
       }),
     )
     wireDashboard(world)
-    wireTimeline(world, { tool: 'span-tool', llm: 'span-llm' })
+    wireTimeline(world, [{ spanId: 'span-tool' }, { spanId: 'span-llm' }])
     world.handle('turn-bar-', () => {
       world.add(
         { testId: 'session-inspector-drawer' },
@@ -929,54 +981,78 @@ describe('assertHarnessFullContentParity', () => {
     expect(result.gaps.map((gap) => gap.code)).toContain('turn-content-empty')
   })
 
-  it('expands all nested roots even when expanding the first root reveals an expandable grandchild', async () => {
+  it('expands a nested span on the call tree before opening its duration bar', async () => {
     const baseRouter = apiRouter({
-      timelineNodes: [
-        { spanId: 'root-1', kind: 'internal', op: 'agent.invoke', name: 'root-1', childCount: 1 },
-        { spanId: 'root-2', kind: 'internal', op: 'agent.invoke', name: 'root-2', childCount: 1 },
-      ],
+      timelineNodes: [{ spanId: 'root-1', kind: 'internal', op: 'agent.invoke', name: 'root-1', childCount: 1 }],
     })
     const { page, world } = buildPage((url) => {
       if (url.pathname.endsWith('/timeline') && url.searchParams.get('parent') === 'root-1') {
-        return json(200, { nodes: [{ spanId: 'child-1', kind: 'internal', op: 'llm.invoke', name: 'child-1', childCount: 1 }] })
+        return json(200, { nodes: [{ spanId: 'turn-1', parentId: 'root-1', kind: 'internal', op: 'llm.invoke', name: 'turn-1', childCount: 1 }] })
       }
-      if (url.pathname.endsWith('/timeline') && url.searchParams.get('parent') === 'root-2') {
-        return json(200, { nodes: [{ spanId: 'middle-2', kind: 'internal', op: 'agent.invoke', name: 'middle-2', childCount: 1 }] })
-      }
-      if (url.pathname.endsWith('/timeline') && url.searchParams.get('parent') === 'middle-2') {
-        return json(200, { nodes: [{ spanId: 'span-tool', kind: 'internal', op: 'tool.invoke', name: 'execute_tool', childCount: 0 }] })
+      if (url.pathname.endsWith('/timeline') && url.searchParams.get('parent') === 'turn-1') {
+        return json(200, { nodes: [{ spanId: 'span-tool', parentId: 'turn-1', kind: 'internal', op: 'tool.invoke', name: 'execute_tool', childCount: 0 }] })
       }
       return baseRouter(url)
     })
     wireDashboard(world)
     wireTurnDrawer(world)
-    const exp1: FakeElement = { testId: 'timeline-node-expand', attrs: { 'aria-expanded': 'false' } }
-    const exp2: FakeElement = { testId: 'timeline-node-expand', attrs: { 'aria-expanded': 'false' } }
-    world.add(exp1, exp2)
-    let clicks = 0
-    world.handle('timeline-node-expand', () => {
-      clicks += 1
-      if (clicks === 1) {
-        if (exp1.attrs) exp1.attrs['aria-expanded'] = 'true'
-        world.add({ testId: 'timeline-node-expand', attrs: { 'aria-expanded': 'false' } })
-      } else if (clicks === 2) {
-        const unexpanded = world.elements.find((e) => e.testId === 'timeline-node-expand' && e.attrs?.['aria-expanded'] === 'false')
-        if (unexpanded?.attrs) unexpanded.attrs['aria-expanded'] = 'true'
-      } else if (clicks >= 3) {
-        const unexpanded = world.elements.find((e) => e.testId === 'timeline-node-expand' && e.attrs?.['aria-expanded'] === 'false')
-        if (unexpanded?.attrs) unexpanded.attrs['aria-expanded'] = 'true'
-        world.add({ testId: 'timeline-bar-span-tool' })
-      }
-    })
-    world.handle('timeline-bar-span-tool', () => {
-      world.add(
-        { testId: 'span-inspector' },
-        { testId: 'drawer-content-scroll' },
-        { testId: 'drawer-close-button' },
-      )
-    })
+    wireTimeline(world, [
+      { spanId: 'root-1', childCount: 1 },
+      { spanId: 'turn-1', parentId: 'root-1', childCount: 1 },
+      { spanId: 'span-tool', parentId: 'turn-1' },
+    ])
 
     const result = await assertHarnessFullContentParity(page, contract(), BASE_URL, { includeTurnDetail: false })
     expect(result.timeline.inspectedSpanId).toBe('span-tool')
+    expect(result.timeline.drawerContent).toBe('content')
+  })
+
+  it('follows every page of a level and prefers a tool span the bars tab shows on its first page', async () => {
+    const firstPage = [
+      { spanId: 'span-tool-first', parentId: 'root-1', kind: 'internal', op: 'tool.invoke', name: 'first_tool', childCount: 0 },
+      ...Array.from({ length: 24 }, (_, index) => ({
+        spanId: `row-${index}`,
+        parentId: 'root-1',
+        kind: 'internal',
+        op: 'llm.invoke',
+        name: `row-${index}`,
+        childCount: 0,
+      })),
+    ]
+    const deepTool = { spanId: 'span-tool-deep', parentId: 'root-1', kind: 'internal', op: 'tool.invoke', name: 'deep_tool', childCount: 0 }
+    const baseRouter = apiRouter({
+      timelineNodes: [{ spanId: 'root-1', kind: 'internal', op: 'agent.invoke', name: 'root-1', childCount: 26 }],
+    })
+    const { page, world } = buildPage((url) => {
+      if (url.pathname.endsWith('/timeline') && url.searchParams.get('parent') === 'root-1') {
+        const pageNumber = Number(url.searchParams.get('page') ?? '1')
+        return pageNumber === 2
+          ? json(200, { nodes: [deepTool], total: 26, page: 2, limit: 25, offset: 25 })
+          : json(200, { nodes: firstPage, total: 26, page: 1, limit: 25, offset: 0 })
+      }
+      return baseRouter(url)
+    })
+    wireDashboard(world)
+    wireTurnDrawer(world)
+    wireTimeline(world, [
+      { spanId: 'root-1', childCount: 26 },
+      ...firstPage.map((node) => ({ spanId: node.spanId, parentId: 'root-1' })),
+      { spanId: 'span-tool-deep', parentId: 'root-1' },
+    ])
+
+    const result = await assertHarnessFullContentParity(page, contract(), BASE_URL, { includeTurnDetail: false })
+    expect(result.timeline.toolSpanIds).toContain('span-tool-deep')
+    expect(result.timeline.inspectedSpanId).toBe('span-tool-first')
+  })
+
+  it('opens the bar row when an unmeasured span draws a zero-width bar', async () => {
+    const { page, world } = buildPage(apiRouter({}))
+    wireDashboard(world)
+    wireTurnDrawer(world)
+    wireTimeline(world, [{ spanId: 'span-tool', zeroWidth: true }, { spanId: 'span-llm' }])
+
+    const result = await assertHarnessFullContentParity(page, contract(), BASE_URL, { includeTurnDetail: false })
+    expect(result.timeline.inspectedSpanId).toBe('span-tool')
+    expect(result.timeline.drawerContent).toBe('content')
   })
 })

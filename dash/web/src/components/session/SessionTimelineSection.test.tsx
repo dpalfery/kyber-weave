@@ -206,16 +206,16 @@ describe('SessionTimelineSection states', () => {
     expect(bar.style.width).toBe('100%')
   })
 
-  it('colours a bar by the node operation, falling back to kind for a node without one', async () => {
+  it('colours a bar by the node operation, and draws a node without one grey', async () => {
     const tool = { ...ROOT_NODE, spanId: 'span-tool-op', kind: 'internal', op: 'tool.invoke', name: 'execute_tool', durationMs: 1000 }
     const synthetic = { ...ROOT_NODE, spanId: 'span-kind-only', kind: 'synthetic', op: null, name: 'session', durationMs: 1000 }
     stubFetch(() => jsonResponse(timelinePage([tool, synthetic], 1000)))
     mount(() => {}, { initialTab: 'bars' })
     const section = await screen.findByTestId('execution-timeline-section')
     const toolColor = within(section).getByTestId('timeline-bar-span-tool-op').style.backgroundColor.replace(/\s/g, '')
-    const fallbackColor = within(section).getByTestId('timeline-bar-span-kind-only').style.backgroundColor.replace(/\s/g, '')
+    const noOperationColor = within(section).getByTestId('timeline-bar-span-kind-only').style.backgroundColor.replace(/\s/g, '')
     expect(toolColor).toMatch(/10b981|rgb\(16,185,129\)/i)
-    expect(fallbackColor).toMatch(/64748b|rgb\(100,116,139\)/i)
+    expect(noOperationColor).toMatch(/64748b|rgb\(100,116,139\)/i)
   })
 
   it('lists the operations the server serves in the legend, without dead aliases', async () => {
