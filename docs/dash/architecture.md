@@ -1462,11 +1462,11 @@ back.
 |---|---|---|
 | `GET /api/kyber/sessions` (and the `/session` alias) | `SessionHeaderPage(harness?, search?, page, limit)` — projection header columns only, with root resolution, the harness filter, the `q` substring match and `LIMIT/OFFSET` in SQL plus a `COUNT(*)` total — then `SessionChildPreview(pageKeys, 25)` (one window-function statement for the page's first-25 subagent rows plus each root's child total) and the keyed `SessionListFigures(keys)` for the page's figures only. `limit` defaults to 100 roots (clamp 1..100); roots carry their first 25 subagents and a `subagentTotal` | No |
 | `GET /api/kyber/session/{id}` | **Retired** — answers 404. One route per section below replaced the monolithic payload; the report moved to `SessionReportFigures` and the run page to `SessionTurnFigures` ([ADR 0092](../adr/0092-dashboard-views-load-by-section-and-page.md)) | — |
-| `GET /api/kyber/session/{id}/summary` | `SessionSummaryFigures(sessionKey)` — the widened summary the header strip, banners and overview strip render: `span_count`, `request_count`, cost blocks by basis and model, reconciliation totals, `problems_count`, tool counts (`offered`, `invoked`, `unused`), `skills_count` (plus `summary.skills_invoked` when skills were invoked; `summary.skills_listed` is omitted), aux-call fields and schema waste fields | No |
+| `GET /api/kyber/session/{id}/summary` | `SessionSummaryFigures(sessionKey)` — the widened summary the header strip, banners and overview strip render: `span_count`, `request_count`, cost blocks by basis and model, reconciliation totals, `problems_count`, tool counts (`offered`, `invoked`, `unused`), `skills_count` (plus `summary.skills_invoked` when skills were invoked, and `summary.skills_listed` — the distinct listed names in listing order, absent when the session stored no listing), aux-call fields and schema waste fields | No |
 | `GET /api/kyber/session/{id}/charts` | `SessionTurnFigures(sessionKey)` plus the stored context projection — returns whole-session `turns` for the spend curve alongside `context`, where `context.turns` is paged (`25`/`50`/`100`, default `25`) and sorted (`desc`/`asc`, default `desc`) on the server (`total`, `page`, `limit`, `offset`, `order` emitted at top level on both measurable and unmeasurable responses; 1-based `index = turn.Position + 1` preserved) while whole-session context aggregates (`first`, `last`, `flaggedTurns`, `residualTotal`, `measuredInputTotal`, `maxBucketTokens`, `observedBuckets`, `observedServers`, `missingBuckets`, `residualReasons`, and tokenizer labels) are computed over unpaged `ctx.Turns` before slicing ([ADR 0092](../adr/0092-dashboard-views-load-by-section-and-page.md)) | No |
 | `GET /api/kyber/session/{id}/tools` | `SessionToolFigures(sessionKey)` — ranked rows (never-invoked included) sorted server-side (`TotalSchemaCost` then `Invocations` `DESC`/`ASC`, tiebreak `name ASC`) and paged (`25`/`50`/`100`, default `25`, `order` `desc`/`asc`), plus the page-independent `aggregate` priced over every row before paging (`measurable`/`reason`, `maxCost`, `residentCostTotal`, `invocationCount`, `unusedCount`, `unusedRange`, `byServer`, `definitionsSpanId`) | No |
 | `GET /api/kyber/session/{id}/servers` | `SessionToolFigures(sessionKey)` — the same read's server rollups, sorted (`UnusedCost`, `total_schema_cost`, `invocations` `DESC`/`ASC`, tiebreak `server ASC`) and paged (`25`/`50`/`100`, default `25`) | No |
-| `GET /api/kyber/session/{id}/skills` | `SessionSkillFigures(sessionKey)` and `SessionSkillListings(sessionKey)` — skill rows sorted (`invocations` `DESC`/`ASC`, tiebreak `name ASC`) and paged (`25`/`50`/`100`, default `25`) with the session total; whole-list listing aggregates are not served yet (the summary omits `skills_listed` while emitting `skills_count` and, when skills were invoked, `summary.skills_invoked`) | No |
+| `GET /api/kyber/session/{id}/skills` | `SessionSkillFigures(sessionKey)` and `SessionSkillListings(sessionKey)` — skill rows sorted (`invocations` `DESC`/`ASC`, tiebreak `name ASC`) and paged (`25`/`50`/`100`, default `25`) with the session total, plus the whole-list `listed_count` and `listed_uninvoked_count` computed over the unpaged list (both absent when the session stored no listing) | No |
 | `GET /api/kyber/session/{id}/kw-skills` | `SessionKwSkillLoads(sessionKey, page, limit, order)` — the session's candidate `load_skill` tool calls, read from `tool_call`, its MCP split, the first 1,024 characters of its reply and its record's start time (`started_at_utc, tc.rowid` `DESC`/`ASC`, default `desc`); paging (`25`/`50`/`100`, default `25`) is applied over the recognized loads. The call's input is never joined ([KW skill loads](#kw-skill-loads)) | No — only a reply's first 1,024 characters |
 | `GET /api/kyber/session/{id}/requests` | `SessionRequestFigures(sessionKey, page, limit, order)` plus `RequestPromptPreviews(sessionKey, requestSpanIds)` — the page's request rows (`position` `DESC`/`ASC`, default `desc`, `limit` `25`/`50`/`100`), with prompt previews for the page's spans only | **Yes — the page's prompt previews only, fetched because the rows on screen show them** |
 | `GET /api/kyber/session/{id}/reconciliation` | `SessionReconciliationFigures(sessionKey, page, limit, order)` — reconciliation rows sorted by `position` (`DESC`/`ASC`, default `desc`) and paged (`25`/`50`/`100`, default `25`) | No |
@@ -1476,7 +1476,7 @@ back.
 | `GET /api/kyber/timeline` | `SessionRecordsContentFree(sessionKey)` — linked records with token counts, models, timestamps, signals, tool-call metadata and tool definitions, and no content part, tool input text or tool result text. The global timeline is unchanged; the session view reads its own paged level route above | No |
 | `GET /api/kyber/session/{id}/timeline` | `SessionTimelineRecords(sessionKey)` — the record-header columns the timeline tree's nodes read (span, parent, harness, timestamp, duration, kind, name, status, cost, model, declared window), hydrated into the `BuildTimeline` tree once per page with each level sorted by `StartMs DESC/ASC, SpanId ASC` and paged (`25`/`50`/`100`, default `25`); the per-request cost is the session's metadata tree, never its content | No |
 | `GET /api/kyber/span/{id}/attributes` | `RecordContentFree(spanId)` — one record's metadata — plus `SpanPromptText(spanId)`: the one span's consent-allowed captured prompt, so the inspector the viewer opened shows what the stall fix lost | **Yes — one span's prompt, only for the inspector the viewer opened** |
-| `GET /api/kyber/session/{id}/turn/{index}/content`, `GET /api/kyber/session/{id}/content` | `TurnContentParts(sessionKey, turnIndex?, spanId?, part?, budget, full)` — parts by `(session_key, span, position)`, honouring the response budget and the `full` flag; the turn route adds `TurnContentPartCount(sessionKey, turnIndex?, spanId?, part?)`, a content-free `COUNT(*)` that decides its `truncated` flag | **Yes — the one request-path content read, scoped to that turn or request** |
+| `GET /api/kyber/session/{id}/turn/{index}/content`, `GET /api/kyber/session/{id}/content` | `TurnContentParts(sessionKey, turnIndex?, spanId?, part?, budget, full)` — parts by `(session_key, span, position)`, honouring the response budget and the `full` flag; the turn route adds `TurnContentPartCount(sessionKey, turnIndex?, spanId?, part?)`, a content-free `COUNT(*)` that decides its `truncated` flag, and `SessionTurnSkillFigure(sessionKey, turnIndex)` for the turn's `skills` entry | **Yes — the one request-path content read, scoped to that turn or request** |
 | `GET /api/kyber/session/{sessionKey}/stored-fields` | `StoredFieldsInventory(sessionKey)` — catalog-driven inventory of the named session's stored columns, row counts and missing parent keys. No row values, no content read | No |
 | `GET /api/kyber/session/{sessionKey}/stored-fields/{table}` | `StoredFieldsRows(sessionKey, table, page, limit)` — that catalog table's rows, limited in SQL to one page of 25; `table` outside the inventory answers 404 | **Yes — one table's page, only when the viewer opens it** |
 | `GET /api/kyber/coverage` | `SourceRecordCounts()` and `Sources()` — every source count is answered in the store rather than by materializing records — plus the projection store's harness rollups and the operational store's refresh runs, ingest log, checkpoints, quarantine rows and settings | No |
@@ -1792,13 +1792,17 @@ never reported as zero. It is declared in one of two ways: a key is absent (the 
 the session's skill rows with the page envelope (`{ rows, total, page, limit, offset, order }`),
 retaining that envelope (with `rows: []`, `total: 0`) alongside the whole-block
 `{availability: 'not_measurable', reason}` verdict when the harness measured neither side. The
-summary carries `skills_count` (always served) and `summary.skills_invoked` (emitted when
-`distinctSkills.Count > 0`), while omitting `summary.skills_listed`. Because
-`parseSessionSummarySection` preserves `raw.summary`, `summary.skills_invoked` reaches
-`SkillsPanel` and populates the **Skills invoked** tile when skills were invoked (rendering
-`"not measurable"` when none were invoked), whereas `skills_listed` and whole-list listing
-aggregates (`listed_uninvoked_count`, `listed_count`) are absent so the **Skills listed** tile
-and the headline render `"not measurable"` — see the known limit below.
+summary carries `skills_count` (always served), `summary.skills_invoked` (emitted when
+`distinctSkills.Count > 0`), and `summary.skills_listed` — the distinct listed names in listing
+order, emitted when the session stored a listing and absent otherwise. The skills page carries the
+whole-list `listed_count` and `listed_uninvoked_count`, computed over the unpaged list before the
+route pages its rows, so a page smaller than the list serves the same figures; both are absent when
+the session stored no listing. Because `parseSessionSummarySection` preserves `raw.summary` and
+`parseSessionSkillsPage` keeps the two served counts, `summary.skills_listed` populates the
+**Skills listed** tile, `summary.skills_invoked` the **Skills invoked** tile, and
+`listed_uninvoked_count` / `listed_count` the headline ("N of M listed skills had no observed
+invocation"). An absent count still reads `"not measurable"`: the browser never counts rows to
+manufacture one.
 
 - Top-level `rows` (`measurable: true`) is built by `KyberBridgeEngine.BuildSkillsPayload` (invoked
   skills in invocation order, then listed-never-invoked skills in listing order) and then sorted
@@ -1823,8 +1827,39 @@ and the headline render `"not measurable"` — see the known limit below.
   top-level `NotMeasurableBlock` instead of a nested `measurability.skills` property (retired).
 
 **Turn content** (`GET /api/kyber/session/:id/turn/:index/content`). The restored C# route serves
-the byte-budgeted parts alone and carries no `skills` entry: `skills` stays optional in the web
-type and the views render without it. The narrow turn-content route never walks session records.
+the byte-budgeted parts plus a `skills` entry from the turn-scoped `SessionTurnSkillFigure` read:
+`skills: { listed: [{ name }], invoked: [name] }`, where either side, or the whole entry, can be
+`{ availability: 'not_measurable', reason }`, and `[]` is a measured none on this turn. Blank and
+repeated names are dropped, as in the skills section. The route loads the content parts of one turn
+only, but the skill figure is computed from session-level reads: the session's content-free records,
+its turns, and its skill listings and invocations. One listing on an unprojected record therefore
+affects every turn of the session. The per-turn rules:
+
+- A turn's `listed` is the listing that arrived on that turn's own record — it is not carried
+  forward to later turns, and the UI must not imply "skills available". The store keeps a listing
+  only on the turn it precedes.
+- The whole entry is not measurable when the session stored no listing and no invocation, or when
+  the turn's skill read failed; a failed read leaves the rest of the turn served (`D6`).
+- `listed` is not measurable when the session stored no listing, or when some listing sits on a
+  record that is not one of the session's projected turns.
+- `invoked` is not measurable when some invocation sits on a record that is not a projected turn
+  that is either a model call (which the projection may have merged away) or names a skill no
+  projected turn carries. An off-turn invocation that merely repeats a projected turn's skill is a
+  second sighting and does not block — blocking on every such record would blank `invoked` for
+  most Claude sessions, whose transcripts repeat skill names on non-turn telemetry records. A
+  session with listings but no invocations answers `invoked: []`.
+- One known limit remains. When a telemetry twin replaces a transcript turn that carried skills,
+  the served turn is the telemetry record, so its per-turn entry reads not measurable for every
+  turn in that session even though the summary still lists the stored names. Fixing it means
+  storing which turn replaced which record, a projection change outside this work
+  ([follow-up](../todo/kyberdash-skills-view-follow-ups.md)).
+
+The turn page renders this entry through `TurnSkillsPanel`: the names, a plain "none on this turn"
+for a measured-empty side, the served reason for a not-measurable side, and nothing when the route
+served no entry. `SessionTurnSkillFigure(sessionKey, turnIndex)` reads one turn's own listed and
+invoked names and the session-level facts the rules above judge — whether a listing sits on an
+unprojected record, the off-turn invocations with each owning record's op, and the distinct names
+the projected turns invoked.
 
 **Known limits.**
 
@@ -1841,12 +1876,12 @@ type and the views render without it. The narrow turn-content route never walks 
   edited description shows at the next payload build without a restart, and an absent file is never
   cached. A skill that no Antigravity root holds has no description
   ([telemetry inventory](telemetry-inventory.md#antigravity-skill-descriptions)).
-- The skills section route serves no whole-list aggregate yet. The section forwards the page's
-  rows alone, so the headline, the harness-reported aggregate and the coverage note stay hidden
-  and the token bars scale to the loaded page — even though `SkillsPanel` already accepts a
-  whole-list `aggregate.maxTokens` and the summary already serves `skills_count`. Serving the
-  aggregate from `SessionSkillFigures` (the way the tools section serves its own) and forwarding
-  it through `SessionSkillsSection` is the named follow-up.
+- The skills section route serves the whole-list `listed_count` and `listed_uninvoked_count` (so
+  the headline states them), but not the token-bearing whole-list `aggregate.maxTokens`: the
+  token bars still scale to the loaded page, and the harness-reported aggregate and the coverage
+  note stay hidden even though `SkillsPanel` accepts `aggregate.maxTokens`. Serving the
+  `maxTokens` aggregate from `SessionSkillFigures` (the way the tools section serves its own) and
+  forwarding it through `SessionSkillsSection` is the named follow-up.
 
 **Analysis inputs.** The `inactive-skill-reference` finding takes its listed and invoked sets from
 the raw attributes `kyber.skills.listed` and `kyber.skills.invoked` on the records it is given (see [Pure Signals and Findings Engine](#pure-signals-and-findings-engine-canonfindings)).
@@ -1885,12 +1920,15 @@ skill name, listed and invoked badges, and any unmeasured reason without `turns_
 per-row `derived_tokens` (`KyberBridgeEngine.BuildSkillsPayload` omits `derived_tokens` and
 `description`, and `turns_listed` on the wire holds 0-based turn indices). The tiles and
 headline read whole-list figures: the tiles read the summary's `skills_listed` / `skills_invoked`
-arrays and the headline reads the block's `listed_uninvoked_count` / `listed_count`. Because
-`parseSessionSummarySection` preserves `raw.summary`, `summary.skills_invoked` populates the
-**Skills invoked** tile whenever skills were invoked (and renders `"not measurable"` when none
-were), while `summary.skills_listed` and whole-list listing aggregates are not served — so the
-**Skills listed** tile, the headline, and the harness-reported aggregate stay `"not measurable"`
-or hidden until the route serves them (known limit below). Token bars do not render for C#
+arrays and the headline reads the block's `listed_uninvoked_count` / `listed_count`, which
+`SessionSkillsSection` forwards from the skills page into `SkillsPanel`. Because
+`parseSessionSummarySection` preserves `raw.summary` and `parseSessionSkillsPage` keeps the two
+served counts, `summary.skills_listed` populates the **Skills listed** tile, `summary.skills_invoked`
+the **Skills invoked** tile, and the served `listed_uninvoked_count` / `listed_count` the headline.
+An absent count still reads `"not measurable"` — the browser never counts rows. The harness-reported
+token aggregate stays hidden (its named follow-up remains). The turn page shows the turn's own
+`skills` entry through `TurnSkillsPanel` (listed and invoked names, "none on this turn" for a
+measured-empty side, or the served reason). Token bars do not render for C#
 `/skills` rows because `derived_tokens` is omitted (if `derived_tokens` were present without
 `aggregate.maxTokens`, bars would scale to the loaded page). Clicking a row opens an inspector
 drawer showing the listed-turn count (`Listed turns: N`), invocation count, raw skill payload,
@@ -2645,11 +2683,11 @@ The web dashboard server wires HTTP requests directly to `KyberBridgeEngine`:
 | `/api/kyber/run/:id` | `GET` | `{ run, executionTree, executions, findings, turns, scorecard }` | Complete run detail with parent/child execution tree, executions enriched with `turnCount` and `costUsd`, `turns` list (`RunTurnRow[]` with model, tokens, pressure, `cacheHitRatio`, timestamp, and per-turn `costUsd`), and run-scoped `scorecard` (`RunScorecard`). |
 | `/api/kyber/sessions` | `GET` | `{ sessions: SessionSummary[], total, page, limit }` | Paged roots, 100 per page by default (`limit` clamp 1..100); supports `?page=`, `?limit=`, `?harness=` and `?q=` (case-insensitive substring over label and session id, with `%`, `_` and `\` matched literally). Each root carries its first 25 subagents and a `subagentTotal`. Root resolution, filtering, search, ordering (`started_at_utc` descending, then session id) and the `COUNT(*)` total run in SQL; only the page is priced. |
 | `/api/kyber/session/:id` | `GET` | 404 | **Retired.** The monolithic session payload is gone; the session view reads one route per section (below). The report prices its window with one keyed batched read and the run page reads turn figures. |
-| `/api/kyber/session/:id/summary` | `GET` | Widened bounded session summary | The header strip, banners and overview strip source: identity fields plus `span_count`, `request_count`, cost blocks by basis and model, `costBasisMismatch`, reconciliation totals, `problems_count`, tool counts (`tools_offered_count`, `tools_invoked_count`, `unused_tools_count`), `skills_count` (plus `summary.skills_invoked` when skills were invoked; `summary.skills_listed` is omitted), aux-call fields and schema waste fields. 404 for an unknown id; no run or execution linkage, deliberately. |
+| `/api/kyber/session/:id/summary` | `GET` | Widened bounded session summary | The header strip, banners and overview strip source: identity fields plus `span_count`, `request_count`, cost blocks by basis and model, `costBasisMismatch`, reconciliation totals, `problems_count`, tool counts (`tools_offered_count`, `tools_invoked_count`, `unused_tools_count`), `skills_count` (plus `summary.skills_invoked` when skills were invoked, and `summary.skills_listed` — the distinct listed names in listing order, absent when no listing was stored), aux-call fields and schema waste fields. 404 for an unknown id; no run or execution linkage, deliberately. |
 | `/api/kyber/session/:id/charts` | `GET` | `{ sessionId, turns, context, total, limit, offset, page, order }` | Whole-session `turns` array for the spend curve plus `context` (`measurable`, `contextLimit`, `contextLimitSource`, `residualTotal`, `measuredInputTotal`, `maxBucketTokens`, `freshJumpFactor`, `accumulationRate`, `observedBuckets`, `observedServers`, `derivedCounts`, `flaggedTurns`, `unmeasuredTurns`, `first`, `last`, tokenizer labels, `missingBuckets`/`residualReasons` from `CanonSynth.MeasurabilityFor`, and server-paged/sorted `context.turns` preserving 1-based `index = turn.Position + 1`). Accepts `?page=&limit=&order=` (`25`/`50`/`100`, `desc`/`asc`, defaults `25`, `desc`; HTTP `400` `{"error": "..."}` on invalid values) and emits top-level `total`, `limit`, `offset`, `page`, `order` on both measurable and unmeasurable responses. |
 | `/api/kyber/session/:id/tools` | `GET` | `{ tools, data, total, page, limit, offset, order, aggregate }` | Ranked tool rows (never-invoked included and flagged), sorted by `TotalSchemaCost` then `Invocations` (`DESC`/`ASC`, tiebreak `name ASC`) and paged (`limit` `25`/`50`/`100`, default `25`; `order` `desc`/`asc`, default `desc`), with the page-independent `aggregate` (`measurable` / `reason`, `maxCost`, `residentCostTotal`, `invocationCount`, `unusedCount`, `unusedRange`, `byServer`, `definitionsSpanId`) priced over every row before paging. |
 | `/api/kyber/session/:id/servers` | `GET` | `{ servers, data, total, page, limit, offset, order }` | Server rollup rows, sorted by `UnusedCost` then `total_schema_cost` then `invocations` (`DESC`/`ASC`, tiebreak `server ASC`) and paged (`25`/`50`/`100`, default `25`; `order` `desc`/`asc`, default `desc`). |
-| `/api/kyber/session/:id/skills` | `GET` | `{ rows, total, page, limit, offset, order }` (plus `{ availability: 'not_measurable', reason }` when unmeasured, with `rows: []`, `total: 0`) | Skill rows, sorted by `invocations` (`DESC`/`ASC`, tiebreak `name ASC`) and paged (`25`/`50`/`100`, default `25`; `order` `desc`/`asc`, default `desc`); adds the whole-block `{availability: 'not_measurable', reason}` verdict with `rows: []`, `total: 0` when neither side is measured. Whole-list aggregates are not served yet ([skills view contract](#skills-view-contract)). |
+| `/api/kyber/session/:id/skills` | `GET` | `{ rows, total, page, limit, offset, order, listed_count?, listed_uninvoked_count? }` (plus `{ availability: 'not_measurable', reason }` when unmeasured, with `rows: []`, `total: 0`) | Skill rows, sorted by `invocations` (`DESC`/`ASC`, tiebreak `name ASC`) and paged (`25`/`50`/`100`, default `25`; `order` `desc`/`asc`, default `desc`); adds the whole-block `{availability: 'not_measurable', reason}` verdict with `rows: []`, `total: 0` when neither side is measured. `listed_count` and `listed_uninvoked_count` are whole-list figures over the unpaged list, absent when no listing was stored ([skills view contract](#skills-view-contract)). |
 | `/api/kyber/session/:id/kw-skills` | `GET` | `{ rows, total, limit, offset, page, order }` | KW skill loads, sorted by `started_at_utc, tc.rowid` (`DESC`/`ASC`, default `desc`) and paged (`25`/`50`/`100`, default `25`); 404 for an unknown session. A row is `{ skill: string\|null, agent: string\|null, session_id, span_id, loaded_at: string\|null }`. The web shows it as its own `KW skills` section right after Skills, apart from harness skills ([KW skill loads](#kw-skill-loads)). |
 | `/api/kyber/session/:id/requests` | `GET` | `{ requests, data, total, page, limit, offset, order }` | Request rows (`request`, `timestamp`, `turns`, `model`, `prompt` preview), sorted by `position` (`DESC`/`ASC`, default `desc`) and paged (`25`/`50`/`100`, default `25`). Prompt previews are read for the page's spans only. |
 | `/api/kyber/session/:id/reconciliation` | `GET` | `{ reconciliation, data, total, page, limit, offset, order }` | Reconciliation rows (today's snake-case fields, null-match rows omitted as before), sorted by `position` (`DESC`/`ASC`, default `desc`) and paged (`25`/`50`/`100`, default `25`). |
@@ -2661,7 +2699,7 @@ The web dashboard server wires HTTP requests directly to `KyberBridgeEngine`:
 | `/api/kyber/session/:id/content` | `GET` | `SessionContent` | Full canonical content for an inspected session part. |
 | `/api/kyber/session/{sessionKey}/stored-fields` | `GET` | `StoredFieldsInventoryView` (`sessionKey`, `tables[]` of `{ tableName, columnNames, rows, missingParentKeys }`) | Content-free inventory of every applicable `RelationalSchemaCatalog` table for one session: every reachable column labeled `table.column`, absent optional rows listed in `missingParentKeys` as not reported (never `0` or `""`); 404 when the session is unknown; never `/api/sessions/...`. No row values cross on this route ([analytics read path, error envelope, and stored-fields surface](#analytics-read-path-error-envelope-and-stored-fields-surface)). |
 | `/api/kyber/session/{sessionKey}/stored-fields/{table}` | `GET` | `{ entries, data, total, page, limit }` | That catalog table's rows, one SQL-limited page of 25; `table` must be one the inventory lists, else 404. Rows load only when the viewer opens the table. |
-| `/api/kyber/session/:id/turn/:index/content` | `GET` | `TurnContentResult` | Byte-budgeted turn content for a specific turn ([ADR 0014](../adr/0014-unclipped-turn-inspection-and-copy-out-protocol.md)). Uses 0-based `:index`; strict resolution returns 404 for out-of-bounds turn indices, and 200 with empty parts when the turn exists but recorded no content. `?full=true` is the explicit lossless path — no default-budget truncation, no large-number sentinel — backing the whole-turn inspector. The route serves the scoped parts alone — `{spanId, part, text, tokens?, server?, resident?, truncated?}` per part — plus `spanId`, `model?` (omitted when the turn recorded none), `rawPacket: { spanAttributesPath: /api/kyber/span/{spanId}/attributes }`, and the legacy `content`/`turn`/`budget`/`totalBytes` fields; `truncated` is true only when the budgeted parts read left at least one scoped part behind (decided by the content-free `TurnContentPartCount` read), never on `?full=true`. Blocks, part labels, and assembled text are built by the web parser from the served parts, so no text is duplicated on the wire ([ordered, API-seen turn context](#ordered-api-seen-turn-context)). The retired TypeScript server's recurrence annotations, `sharedContext`, `parentSpanId`, `interactionPath`, and `skills` entry are not restored: each stays optional in the web type and the views render without it ([skills view contract](#skills-view-contract)). |
+| `/api/kyber/session/:id/turn/:index/content` | `GET` | `TurnContentResult` | Byte-budgeted turn content for a specific turn ([ADR 0014](../adr/0014-unclipped-turn-inspection-and-copy-out-protocol.md)). Uses 0-based `:index`; strict resolution returns 404 for out-of-bounds turn indices, and 200 with empty parts when the turn exists but recorded no content. `?full=true` is the explicit lossless path — no default-budget truncation, no large-number sentinel — backing the whole-turn inspector. The route serves the scoped parts alone — `{spanId, part, text, tokens?, server?, resident?, truncated?}` per part — plus `spanId`, `model?` (omitted when the turn recorded none), `rawPacket: { spanAttributesPath: /api/kyber/span/{spanId}/attributes }`, and the legacy `content`/`turn`/`budget`/`totalBytes` fields; `truncated` is true only when the budgeted parts read left at least one scoped part behind (decided by the content-free `TurnContentPartCount` read), never on `?full=true`. Blocks, part labels, and assembled text are built by the web parser from the served parts, so no text is duplicated on the wire ([ordered, API-seen turn context](#ordered-api-seen-turn-context)). The route also serves the turn's `skills` entry — `{ listed: [{ name }], invoked: [name] }`, with either side or the whole entry possibly `{ availability: 'not_measurable', reason }` and `[]` a measured none — from the turn-scoped `SessionTurnSkillFigure` read; the turn page renders it in `TurnSkillsPanel`. The retired TypeScript server's recurrence annotations, `sharedContext`, `parentSpanId`, and `interactionPath` are not restored: each stays optional in the web type and the views render without it ([skills view contract](#skills-view-contract)). |
 | `/api/kyber/findings` | `GET` | `{ findings: Finding[], total, limit, offset, detectorCounts, unknownWindowSessions }` | Ranked findings; supports `?runId=`, `?sessionId=`, `?harness=`, `?detector=`, `?limit=`, `?offset=`. `total` describes the narrowed set; `detectorCounts` cover the run/session/harness scope ignoring paging and the detector filter so filter chips never evaporate; `unknownWindowSessions` counts sessions with an unreported context window in scope. |
 | `/api/kyber/finding/:id` | `GET` | `Finding` | Single finding detail with evidence rows and risk caveats. |
 | `/api/kyber/predictions` | `GET`, `POST` | `{ predictions: Prediction[] }` | Query or record prediction calibration entries. |

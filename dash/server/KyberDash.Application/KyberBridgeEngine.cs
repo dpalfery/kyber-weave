@@ -333,6 +333,23 @@ public abstract class KyberBridgeEngineBase
         }
     }
 
+    /// <summary>Reads one turn's skills, isolating any fault to that session.</summary>
+    /// <param name="sessionKey">Canonical session key.</param>
+    /// <param name="turnIndex">Zero-based turn index.</param>
+    /// <returns>The turn's skill figure when readable, empty with the isolation marker when the read failed.</returns>
+    internal (TurnSkillFigure? Figure, string? ProjectionStatus) TrySessionTurnSkillFigure(string sessionKey, int turnIndex)
+    {
+        try
+        {
+            return (reader.SessionTurnSkillFigure(sessionKey, turnIndex), null);
+        }
+        catch (Exception ex) when (IsSessionReadFault(ex))
+        {
+            RecordProjectionFailure(sessionKey, ex.Message);
+            return (null, ProjectionFailedStatus);
+        }
+    }
+
     /// <summary>Reads one page of a session's KW skill loads, isolating any fault to that session.</summary>
     /// <param name="sessionKey">Canonical session key.</param>
     /// <param name="page">One-based page number.</param>
@@ -849,8 +866,8 @@ public abstract class KyberBridgeEngineRowBuilders : KyberBridgeEngineBase
         }
 
         bool listingMeasured = listedOrder.Count > 0;
-        List<string> names = [.. distinctSkills];
         HashSet<string> invoked = new(distinctSkills, StringComparer.Ordinal);
+        List<string> names = [.. distinctSkills];
         names.AddRange(listedOrder.Where(name => !invoked.Contains(name)));
 
         List<Dictionary<string, object?>> rows = new(names.Count);
@@ -868,12 +885,103 @@ public abstract class KyberBridgeEngineRowBuilders : KyberBridgeEngineBase
             });
         }
 
-        return new Dictionary<string, object?>(StringComparer.Ordinal)
+        Dictionary<string, object?> payload = new(StringComparer.Ordinal)
         {
             ["measurable"] = true,
             ["rows"] = rows,
         };
+        if (listingMeasured)
+        {
+            // Whole-list figures, computed before the section pages its rows: the page never
+            // decides them, and the browser never counts to reach them (R2).
+            payload["listed_count"] = listedOrder.Count;
+            payload["listed_uninvoked_count"] = listedOrder.Count(name => !invoked.Contains(name));
+        }
+
+        return payload;
     }
+
+    /// <summary>
+    /// Builds the turn content route's <c>skills</c> entry from one turn's skill figure: the
+    /// turn's own listed and invoked names, with either side a not-measurable block when the
+    /// session cannot prove it (D2, D4, D5). <see langword="null"/> stands for a turn whose skill
+    /// read faulted or found no turn — the route then serves the entry not measurable (D6).
+    /// </summary>
+    /// <param name="figure">The turn's skill figure, or <see langword="null"/> when it is unreadable.</param>
+    /// <returns>The entry the turn content payload carries under <c>skills</c>.</returns>
+    internal static Dictionary<string, object?> BuildTurnSkillsEntry(TurnSkillFigure? figure)
+    {
+        if (figure is null)
+        {
+            return NotMeasurableBlock("The turn's skills could not be read from the session store.");
+        }
+
+        if (!figure.SessionStoredListing && !figure.SessionStoredInvocation)
+        {
+            return NotMeasurableBlock("The session stored no skill listing and no skill invocation.");
+        }
+
+        object listed = ListedSide(figure);
+        object invoked = figure.UnprojectedInvocations.Count == 0
+            ? ServedSkillNames(figure.InvokedNames)
+            : InvokedSideForUnprojected(figure);
+
+        return new Dictionary<string, object?>(StringComparer.Ordinal)
+        {
+            ["listed"] = listed,
+            ["invoked"] = invoked,
+        };
+    }
+
+    /// <summary>
+    /// Decides a turn's listed side (D2, D4): the names listed on the turn's own record when the
+    /// session stored its listing on projected turns; not measurable when the session stored no
+    /// listing, or when some listing sits on a record that is not a projected turn.
+    /// </summary>
+    /// <param name="figure">The turn's skill figure.</param>
+    /// <returns>The served listed entry.</returns>
+    private static object ListedSide(TurnSkillFigure figure)
+    {
+        if (!figure.SessionStoredListing)
+        {
+            return NotMeasurableBlock("The session stored no skill listing.");
+        }
+
+        if (figure.ListingOnUnprojectedRecord)
+        {
+            return NotMeasurableBlock("A listed skill sits on a record that is not a projected turn, so this turn's listing is not measurable.");
+        }
+
+        return ServedSkillNames(figure.ListedNames)
+            .Select(static name => new Dictionary<string, object?>(StringComparer.Ordinal) { ["name"] = name })
+            .ToList();
+    }
+
+    /// <summary>
+    /// Decides whether a turn's invoked side stays measurable when the session holds invocations on
+    /// records that are not projected turns (D4): an off-turn invocation blocks it when its record
+    /// is a model call the projection may have merged away, or names a skill no projected turn
+    /// carries; a repeat of a projected turn's skill is a second sighting and does not.
+    /// </summary>
+    /// <param name="figure">The turn's skill figure.</param>
+    /// <returns>The served invoked list, or the not-measurable block.</returns>
+    private static object InvokedSideForUnprojected(TurnSkillFigure figure)
+    {
+        HashSet<string> projectedNames = new(figure.ProjectedInvokedNames, StringComparer.Ordinal);
+        bool blocked = figure.UnprojectedInvocations.Any(row => row.IsModelCall || !projectedNames.Contains(row.SkillName));
+        return blocked
+            ? NotMeasurableBlock("A skill invocation sits on a record that is not a projected turn, so this turn's invocations are not measurable.")
+            : ServedSkillNames(figure.InvokedNames);
+    }
+
+    /// <summary>
+    /// Drops blank and repeated skill names, keeping first-seen order, as
+    /// <see cref="BuildSkillsPayload"/> does for the whole session.
+    /// </summary>
+    /// <param name="names">The names stored on one turn's record.</param>
+    /// <returns>The names the turn's entry serves.</returns>
+    private static List<string> ServedSkillNames(IReadOnlyList<string> names) =>
+        [.. names.Where(static name => !string.IsNullOrWhiteSpace(name)).Distinct(StringComparer.Ordinal)];
 
     internal static string NormalizeSectionOrder(string order) => SectionSortOrder.Normalize(order);
 
@@ -1251,11 +1359,14 @@ public abstract class KyberBridgeEngineRowBuilders : KyberBridgeEngineBase
             {
                 AddNote("One or more turns lack input token counts.");
             }
-        }
 
-        AddNote(distinctSkills.Count > 0
-            ? "Skill listings were not exported; only invoked skills are shown."
-            : "No skill listings or skill invocations were recorded for this session.");
+            if (figures.SkillsListed is not { Count: > 0 })
+            {
+                AddNote(distinctSkills.Count > 0
+                    ? "Skill listings were not exported; only invoked skills are shown."
+                    : "No skill listings or skill invocations were recorded for this session.");
+            }
+        }
 
         return notes;
     }
@@ -1330,6 +1441,11 @@ public abstract class KyberBridgeEngineRowBuilders : KyberBridgeEngineBase
         if (distinctSkills.Count > 0)
         {
             summary["skills_invoked"] = distinctSkills;
+        }
+
+        if (figures.SkillsListed is { Count: > 0 } listedSkills)
+        {
+            summary["skills_listed"] = listedSkills;
         }
 
         return summary;
@@ -3081,6 +3197,9 @@ public abstract class KyberBridgeEngineSessionSections : KyberBridgeEngineHelper
         List<Dictionary<string, object?>> parts = [.. reader
             .TurnContentParts(sessionId, turnIndex: turnIndex, budget: effectiveBudget, full: full)
             .Select(ToTurnContentEntry)];
+        // The turn's skills come from their own turn-scoped read; a faulted read leaves the rest of
+        // the turn served and the entry not measurable (D6).
+        (TurnSkillFigure? skillFigure, _) = TrySessionTurnSkillFigure(sessionId, turnIndex);
         Dictionary<string, object?> turn = ToTurnDto(figures);
         string serialized = JsonSerializer.Serialize(turn, CamelCaseJsonOptions);
         int totalBytes = Encoding.UTF8.GetByteCount(serialized);
@@ -3103,6 +3222,7 @@ public abstract class KyberBridgeEngineSessionSections : KyberBridgeEngineHelper
             ["budget"] = effectiveBudget,
             ["totalBytes"] = totalBytes,
             ["parts"] = parts,
+            ["skills"] = BuildTurnSkillsEntry(skillFigure),
         };
         if (figures.Model is string model)
         {

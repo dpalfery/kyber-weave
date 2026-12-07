@@ -49,9 +49,13 @@ export function SessionSkillsSection({
   // answers the same verdicts with its own paging window, so the measured page
   // narrows to the panel's measured variant and a not-measurable page to its
   // availability one.
+  const counts = {
+    ...(data.listed_count === undefined ? {} : { listed_count: data.listed_count }),
+    ...(data.listed_uninvoked_count === undefined ? {} : { listed_uninvoked_count: data.listed_uninvoked_count }),
+  }
   const block: KyberSkillsBlock = 'availability' in data
     ? { availability: data.availability, reason: data.reason }
-    : { measurable: true, rows: data.rows }
+    : { measurable: true, rows: data.rows, ...counts }
 
   const openSkillInspector = (skill: { name: string; turns_listed: number[]; invocations: number | { availability: string } }) => {
     // Skill drawer: the listing text comes from the first turn that listed the
