@@ -1060,6 +1060,10 @@ public static partial class CanonFindings
                     ?? "tool.invoke";
                 object? args = r.Raw is not null && r.Raw.TryGetValue("arguments", out JsonElement argsEl) ? argsEl : null;
                 string? argsHash = RawString(r, ["gen_ai.tool.arguments_hash"]);
+                if (args is null && argsHash is null)
+                {
+                    continue;
+                }
 
                 // Only reported counters count: a token figure derived from result bytes or text length is an estimate (D15).
                 long sumTokens = r.Tokens.ReportedInput + r.Tokens.Output;
@@ -1088,6 +1092,11 @@ public static partial class CanonFindings
         for (int i = 0; i < suppliedCalls.Count; i++)
         {
             ToolCallSupply c = suppliedCalls[i];
+            if (c.Arguments is null && c.ArgsHash is null)
+            {
+                continue;
+            }
+
             calls.Add(new NormalizedToolCall(
                 c.Name.Trim(),
                 SerializeToolArgs(c.Arguments),

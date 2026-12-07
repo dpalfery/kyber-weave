@@ -43,8 +43,10 @@ public partial class SqliteRelationalStore : SqliteRelationalStoreWriteBase, IRe
     /// <c>tool_use</c> content parts, tail-only overflow measurement, <c>claude:compact_boundary</c>
     /// hydration, and <c>#agent-</c> subagent isolation, so projections built under generation 7 and
     /// earlier rebuild on upgrade.
+    /// Generation 9: hydration exposes each stored tool input's fingerprint to the duplicate-call
+    /// detector, so projections built under generation 8 and earlier rebuild their findings.
     /// </remarks>
-    public const int DetectorVersion = 8;
+    public const int DetectorVersion = 9;
 
     /// <summary>Maximum retained WAL journal size in bytes after checkpoint (32 MiB).</summary>
     public const int WalSizeLimitBytes = 32 * 1024 * 1024;
