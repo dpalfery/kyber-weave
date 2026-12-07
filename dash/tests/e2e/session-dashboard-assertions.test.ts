@@ -6,7 +6,7 @@
 // without a browser: the chart-gated turn drawer and its unmeasurable-chart fallback, the direct
 // /session/:id/turn/:index page, timeline span inspection, tool definitions, stored fields,
 // and the refusal paths that must fail loudly instead of hiding a collection or display gap.
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import type { HarnessExpectationContract } from '../../e2e/otel-harness-payloads.js'
 import {
@@ -1154,8 +1154,15 @@ describe('assertHarnessFullContentParity', () => {
       )
     })
 
-    await expect(
-      assertHarnessFullContentParity(page, contract(), BASE_URL, { includeTurnDetail: false }),
-    ).rejects.toThrow(/drawer for span span-tool in session ses-copilot-baseline stayed on drawer-content-loading/)
+    vi.useFakeTimers()
+    try {
+      const rejected = expect(
+        assertHarnessFullContentParity(page, contract(), BASE_URL, { includeTurnDetail: false }),
+      ).rejects.toThrow(/drawer for span span-tool in session ses-copilot-baseline stayed on drawer-content-loading/)
+      await vi.runAllTimersAsync()
+      await rejected
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
