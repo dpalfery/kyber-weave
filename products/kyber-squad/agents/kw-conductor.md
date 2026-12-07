@@ -43,7 +43,7 @@ Every lookup below replaces several file reads or text searches. Use them in thi
 
 Write the plan before any code, in the folder of **<plan-index>**, as `<YYYY-MM-DD>-<short-slug>.md`, and add its row to the plan index in the columns that index already uses.
 
-- Frontmatter: `id: plans/<YYYY-MM-DD>-<short-slug>`, `title`, `doc-type: plan`, `status: draft`, `component`, `owner: unassigned`, `last-reviewed: <today>`, `documentation-impact`, `impact-components`. Ask kw-docs for the plan keys if one is rejected.
+- Frontmatter: `id: plans/<YYYY-MM-DD>-<short-slug>`, `title`, `doc-type: plan`, `status: draft`, `component` and `owner` (both copied from the component's row in the component catalog), `last-reviewed: <today>`, `task-file: none`, `documentation-impact`, `impact-components`. `task-file: none` says you implement the plan yourself: never call the finalize tool. Ask kw-docs for the plan keys if one is rejected.
 - Directly below the title: `Status: Ready`, `Date: <today>`, `Goal: <one sentence>`. Keep the status in step with the index row as the work moves: `Ready`, then `In progress`, then `Completed`.
 - Date: take today's date from `date +%F` for the file name, `Date:` and `last-reviewed`; never guess it.
 - Sections, in this order:
@@ -60,7 +60,7 @@ Write the plan before any code, in the folder of **<plan-index>**, as `<YYYY-MM-
 
 For each task: write the test, run it and see it fail, implement, run it again. Run only the tests you touched while iterating.
 
-Before every commit, run the repository's declared gates for the files you changed: `kyber-weave review gates . --agent dev-medium --paths <file>` with one `--paths` per file you created or modified. It runs the format, analyzer, build and test gates `.kyber-weave/kyber-weave.yml` declares for those files; fix what it reports and run it again until every gate passes. When the repository declares no gates, run the format check, build and tests its `AGENTS.md` names. Never run the full test suite yourself: CI runs it.
+Before every commit, run the repository's declared gates for the files you changed: `kyber-weave review gates . --agent dev-medium --task <short-slug> --paths <file>` with the plan's short slug and one `--paths` per file you created or modified. The slug only names the output folder; it needs no task file. It runs the format, analyzer, build and test gates `.kyber-weave/kyber-weave.yml` declares for those files; fix what it reports and run it again until every gate passes. When the repository declares no gates, run the format check, build and tests its `AGENTS.md` names. Never run the full test suite yourself: CI runs it.
 
 If a test run produces no output for two minutes, stop it and run that test project alone rather than polling.
 

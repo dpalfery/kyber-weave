@@ -533,6 +533,49 @@ public sealed class PlanTaskFileValidatorTests
     }
 
     /// <summary>
+    /// A plan one agent both writes and implements dispatches no task, so it declares that it has
+    /// no task file and no task-file rule reports on it.
+    /// </summary>
+    [Fact]
+    public void AReadyPlanThatDeclaresNoTaskFileReportsNoTaskFileFinding()
+    {
+        using DocFixture fixture = PlanTaskFileProbe.CorpusInMemory(PlanDeclaring("none"));
+
+        ReportedFindings run = Validate(fixture);
+
+        AssertDoesNotReport(run, "KW-DOC-TASKS-");
+        Assert.Equal(0, run.Exit);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("required")]
+    public void AnyOtherTaskFileValueKeepsTheMissingFileWarning(string value)
+    {
+        using DocFixture fixture = PlanTaskFileProbe.CorpusInMemory(PlanDeclaring(value));
+
+        AssertReports(Validate(fixture), MissingTaskFile);
+    }
+
+    [Fact]
+    public void ATaskFileBesideAPlanThatDeclaresNoneIsStillChecked()
+    {
+        using DocFixture fixture = PlanTaskFileProbe.CorpusInMemory(PlanDeclaring("none"));
+        fixture.Write(
+            PlanTaskFileProbe.TaskFilePath,
+            PlanTaskFileProbe.TaskFile(promptPrefix: PlanTaskFileProbe.PlanReadPrefix()));
+
+        AssertReports(Validate(fixture), PlanReadInstruction);
+    }
+
+    /// <summary>The probe's Ready plan with a <c>task-file</c> frontmatter key.</summary>
+    private static string PlanDeclaring(string taskFile) =>
+        PlanTaskFileProbe.PlanMarkdown().Replace(
+            "development-mode: test-first",
+            $"development-mode: test-first\ntask-file: {taskFile}",
+            StringComparison.Ordinal);
+
+    /// <summary>
     /// Issue 599: an architect wrote the task file through a temporary sibling such as
     /// <c>&lt;plan&gt;.tasks.json.new</c> and left it behind, and no rule read it. The copy holds
     /// the same prompts, so it is a second, unchecked task file that a later write could pick up

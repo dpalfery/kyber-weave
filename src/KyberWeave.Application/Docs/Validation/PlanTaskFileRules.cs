@@ -23,7 +23,10 @@ public static partial class PlanTaskFileRules
     /// <summary>A prompt tells the worker to open a plan, which no prompt may do.</summary>
     public const string PromptsAPlanRead = "KW-DOC-TASKS-005";
 
-    /// <summary>A Ready plan has no task file beside it. Advisory: it never fails a merge.</summary>
+    /// <summary>
+    /// A Ready plan has no task file beside it and does not declare <c>task-file: none</c>. Advisory: it never
+    /// fails a merge.
+    /// </summary>
     public const string MissingTaskFile = "KW-DOC-TASKS-006";
 
     /// <summary>How much of a candidate sidecar is read to see whether it holds the task file schema.</summary>
@@ -82,6 +85,9 @@ public static partial class PlanTaskFileRules
     /// </summary>
     public const string DifficultyDisagreed = "KW-DOC-TASKS-020";
 
+    /// <summary>The <c>task-file</c> frontmatter value of a plan that has no task file.</summary>
+    public const string NoTaskFile = "none";
+
     /// <summary>The three legal difficulty values, in order.</summary>
     public static IReadOnlyList<string> Difficulties => DeveloperTiers.Difficulties;
 
@@ -118,6 +124,11 @@ public static partial class PlanTaskFileRules
     internal static bool IsSpecTaskList(DocumentModel document) =>
         document.DocType == DocType.Spec
         && string.Equals(FileNameOf(document.RelativePath), SpecTaskListFileName, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Whether the document is a plan that declares it has no task file.</summary>
+    internal static bool DeclaresNoTaskFile(DocumentModel artifact) =>
+        artifact.DocType == DocType.Plan
+        && string.Equals(artifact.Frontmatter.TaskFile?.Trim(), NoTaskFile, StringComparison.OrdinalIgnoreCase);
 
     internal static string KindOf(DocumentModel artifact) =>
         IsSpecTaskList(artifact) ? SpecTaskListKind : PlanKind;

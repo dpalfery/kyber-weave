@@ -58,6 +58,12 @@ public sealed record DocumentFrontmatter
     public Collection<string>? ImpactComponents { get; init; }
 
     /// <summary>
+    /// Whether a plan has a task file beside it. <c>none</c> says it never will, because the agent
+    /// that wrote the plan also implements it; any other value, or no key, means one is expected.
+    /// </summary>
+    public string? TaskFile { get; init; }
+
+    /// <summary>
     /// Heading slug of the leaf an exact document-id query returns; default is the preamble
     /// (<c>{doc-id}#</c>).
     /// </summary>
