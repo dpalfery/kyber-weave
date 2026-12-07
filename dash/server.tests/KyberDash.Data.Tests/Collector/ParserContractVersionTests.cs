@@ -13,7 +13,7 @@ namespace KyberDash.Data.Tests.Collector;
 /// next refresh re-reads the unit.
 /// </summary>
 /// <remarks>
-/// The <c>droid</c> and <c>cursor</c> file mappers bumped their contracts to "2", and <c>claude-code</c> to "3"
+/// The <c>droid</c>, <c>cursor</c> and <c>codex-cli</c> file mappers bumped their contracts to "2", and <c>claude-code</c> to "3"
 /// (the SQLite row exports of <c>warp</c>, <c>kilo</c>, <c>devin</c> and <c>cursor</c> declare their own,
 /// pinned in <c>HarnessSourceRegistryTests</c>): a checkpoint written under "1" must not be
 /// reused, or the estimated or stale rows it covers would stay in the store. The <c>copilot-cli</c> mapper
@@ -26,13 +26,13 @@ public class ParserContractVersionTests
     private static readonly string HomeRoot = Path.Combine(Path.GetPathRoot(Environment.CurrentDirectory) ?? "/", "fake-home");
     private static readonly string StateRoot = Path.Combine(HomeRoot, ".kyberdash");
     private static readonly DateTimeOffset BaselineUtc = new(2026, 11, 24, 12, 0, 0, TimeSpan.Zero);
-    private static readonly string[] ChangedHarnesses = ["droid", "cursor"];
+    private static readonly string[] ChangedHarnesses = ["droid", "cursor", "codex-cli"];
     private const string ClaudeHarnessId = "claude-code";
     private const string RooHarnessId = "roo-code";
     private const string CopilotCliHarnessId = "copilot-cli";
 
     [Fact]
-    public void DiscoverAll_StampsVersionTwoOnDroidAndCursorFileUnitsAndVersionOneOnEveryOtherRegistration()
+    public void DiscoverAll_StampsVersionTwoOnDroidCursorAndCodexFileUnitsAndVersionOneOnEveryOtherRegistration()
     {
         SourceDiscoveryResult result = new HarnessSourceRegistry(new InMemoryHarnessSqliteSource()).DiscoverAll(
             new SourceDiscoveryContext(HomeRoot, StateRoot, FilesForEveryRegistration()));
@@ -58,7 +58,7 @@ public class ParserContractVersionTests
 
         List<SourceUnit> others = [.. result.Sources.Where(static unit => !ChangedHarnesses.Contains(unit.HarnessId) && unit.HarnessId != ClaudeHarnessId && unit.HarnessId != RooHarnessId && unit.HarnessId != CopilotCliHarnessId)];
         Assert.True(
-            others.Select(static unit => unit.HarnessId).Distinct(StringComparer.Ordinal).Count() >= 11,
+            others.Select(static unit => unit.HarnessId).Distinct(StringComparer.Ordinal).Count() >= 10,
             "The fixture should discover units for most other registrations.");
         Assert.All(others, static unit => Assert.Equal(HarnessSourceRegistry.DefaultParserContractVersion, unit.ParserContractVersion));
         Assert.Equal("1", HarnessSourceRegistry.DefaultParserContractVersion);
@@ -67,6 +67,7 @@ public class ParserContractVersionTests
     [Theory]
     [InlineData("droid")]
     [InlineData("cursor")]
+    [InlineData("codex-cli")]
     [InlineData("copilot-cli")]
     [InlineData("claude-code")]
     public void CheckpointIsReusable_RefusesAVersionOneCheckpointForAChangedHarnessUnit(string harnessId)
@@ -93,9 +94,9 @@ public class ParserContractVersionTests
     }
 
     [Fact]
-    public void CheckpointIsReusable_KeepsAVersionOneCheckpointReusableForACodexCliUnit()
+    public void CheckpointIsReusable_KeepsAVersionOneCheckpointReusableForAnUnchangedHarnessUnit()
     {
-        SourceUnit unit = DiscoveredUnit("codex-cli");
+        SourceUnit unit = DiscoveredUnit("pi");
 
         bool reusable = CanonRefreshEngine.CheckpointIsReusable(
             CheckpointStampedOne(unit),
