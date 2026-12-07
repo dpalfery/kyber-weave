@@ -2,9 +2,33 @@ using System.Globalization;
 using System.Text.Json;
 using KyberDash.Contracts.Repositories;
 using KyberDash.Data.Collector;
+using KyberDash.Data.Harnesses.Claude;
 using KyberDash.Domain;
 
 namespace KyberDash.Data.Harnesses.Otlp;
+
+/// <summary>
+/// A parsed Claude Code <c>api_request_body</c> log, held for the model call it belongs to.
+/// </summary>
+/// <param name="LogId">The body log's identifier, the tie-break key when two bodies claim one call.</param>
+/// <param name="TraceId">Trace the log names, or <see langword="null"/> when context-free.</param>
+/// <param name="SpanId">Span the log names, or <see langword="null"/> when context-free.</param>
+/// <param name="SessionKey">Session the log names, or <see langword="null"/>.</param>
+/// <param name="Model">Model the request was sent to, or <see langword="null"/> when unknown.</param>
+/// <param name="Timestamp">The log's own ISO timestamp.</param>
+/// <param name="RequestBodyId">The sender's <c>request_body_id</c>, when present.</param>
+/// <param name="Parts">System-prompt, conversation and tool-result pieces the body supplies, in request order.</param>
+/// <param name="ToolDefinitions">Measured tool schemas the body advertised, empty for a main-thread body.</param>
+public record CollectedClaudeRequestBodyCandidate(
+    string LogId,
+    string? TraceId,
+    string? SpanId,
+    string? SessionKey,
+    string? Model,
+    string Timestamp,
+    string? RequestBodyId,
+    IReadOnlyList<ClaudeRequestBodyPart> Parts,
+    IReadOnlyList<CollectedToolDefinition> ToolDefinitions);
 
 /// <summary>
 /// Result of mapping decoded OTLP log records into normalized relational collector batches
@@ -13,10 +37,12 @@ namespace KyberDash.Data.Harnesses.Otlp;
 /// <param name="Batches">Normalized collector batches grouped by harness and source.</param>
 /// <param name="StandaloneProblems">Diagnostic problems for unmappable logs not attached to a batch.</param>
 /// <param name="Outcome">Accepted and rejected log counters.</param>
+/// <param name="RequestBodies">Parsed Claude request bodies held for their model call.</param>
 public record OtlpLogMapResult(
     IReadOnlyList<CollectedBatch> Batches,
     IReadOnlyList<CollectedProblem> StandaloneProblems,
-    IngestOutcome Outcome);
+    IngestOutcome Outcome,
+    IReadOnlyList<CollectedClaudeRequestBodyCandidate> RequestBodies);
 
 /// <summary>
 /// Maps decoded <see cref="OtlpLog"/> records directly on receipt into relational collector DTOs
@@ -46,6 +72,15 @@ public static class OtlpLogMapper
 
     /// <summary>Problem code recorded when an adapter throws while normalizing an attributed OTLP log.</summary>
     public const string NormalizeFailedCode = "ADAPTER_NORMALIZE_FAILED";
+
+    /// <summary>Problem code recorded when a Claude Code request body cannot be used or matched.</summary>
+    public const string ClaudeRequestBodyUnusableCode = "CLAUDE_REQUEST_BODY_UNUSABLE";
+
+    private const string ClaudeRequestBodyEventName = "api_request_body";
+    private const string ClaudeRequestBodyEventNamePrefixed = "claude_code.api_request_body";
+    private const string ClaudeRequestBodyLogBody = "claude_code.api_request_body";
+    private const string ClaudeBodyTruncatedReason =
+        "The Claude Code request body was cut at the sender limit (body_truncated). Set CLAUDE_CODE_OTEL_CONTENT_MAX_LENGTH to raise it.";
 
     private static readonly string[] ModelKeys = ["gen_ai.response.model", "gen_ai.request.model", "model"];
     private static readonly string[] DurationKeys = ["duration_ms", "durationMs"];
@@ -94,7 +129,7 @@ public static class OtlpLogMapper
         ArgumentNullException.ThrowIfNull(logs);
         if (logs.Count == 0)
         {
-            return new OtlpLogMapResult([], [], new IngestOutcome(0, 0, 0));
+            return new OtlpLogMapResult([], [], new IngestOutcome(0, 0, 0), []);
         }
 
         IReadOnlyList<IHarnessAdapter> activeAdapters = adapters ?? CanonAdapters.DefaultAdapters;
@@ -228,6 +263,8 @@ public static class OtlpLogMapper
             : new Dictionary<string, string>(StringComparer.Ordinal);
 
         List<MappedRecordEntry> accepted = [];
+        List<CollectedClaudeRequestBodyCandidate> requestBodies = [];
+        int acceptedBodyCount = 0;
 
         foreach (PreparedLog item in prepared)
         {
@@ -256,6 +293,14 @@ public static class OtlpLogMapper
                         HarnessId: null,
                         TimestampUtc: item.TimestampUtc,
                         Stack: null)));
+                continue;
+            }
+
+            if (string.Equals(harness, ClaudeHarnessId, StringComparison.Ordinal)
+                && IsClaudeRequestBodyLog(item.Log))
+            {
+                acceptedBodyCount++;
+                MapClaudeRequestBody(item, requestBodies, problemAssignments, usedProblemKeys);
                 continue;
             }
 
@@ -315,7 +360,131 @@ public static class OtlpLogMapper
         return new OtlpLogMapResult(
             Batches: batches,
             StandaloneProblems: standaloneProblems,
-            Outcome: new IngestOutcome(accepted.Count, 0, rejected));
+            Outcome: new IngestOutcome(accepted.Count + acceptedBodyCount, 0, rejected),
+            RequestBodies: requestBodies);
+    }
+
+    private const string ClaudeHarnessId = "claude-code";
+    private const string ClaudeEventPrefix = "claude_code.";
+
+    /// <summary>
+    /// Whether <paramref name="log"/> names a Claude Code <c>api_request_body</c> event, with or without the
+    /// <c>claude_code.</c> prefix.
+    /// </summary>
+    private static bool IsClaudeRequestBodyLog(OtlpLog log)
+    {
+        string? eventName = ExtractSafeAttributeString(log.Attributes, EventNameKeys);
+        return eventName is ClaudeRequestBodyEventName or ClaudeRequestBodyEventNamePrefixed
+            || string.Equals(log.Body, ClaudeRequestBodyLogBody, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Parses one Claude request-body log into a held candidate, or records a payload-free warning with the
+    /// reason it could not be used.
+    /// </summary>
+    private static void MapClaudeRequestBody(
+        PreparedLog item,
+        List<CollectedClaudeRequestBodyCandidate> requestBodies,
+        List<(string? HarnessId, string Source, CollectedProblem Problem)> problemAssignments,
+        HashSet<string> usedProblemKeys)
+    {
+        OtlpLog log = item.Log;
+        string? model = ExtractSafeAttributeString(log.Attributes, ModelKeys);
+        string? failure = ClassifyClaudeBody(log);
+        ClaudeApiRequestBody parsed = failure is null
+            ? ClaudeApiRequestBodyParser.Parse(ReadClaudeBody(log), model)
+            : new ClaudeApiRequestBody([], [], null);
+
+        string? reason = failure ?? parsed.FailureReason;
+        if (reason is null)
+        {
+            requestBodies.Add(new CollectedClaudeRequestBodyCandidate(
+                LogId: log.LogId,
+                TraceId: SafeOptionalText(log.TraceId),
+                SpanId: SafeOptionalText(log.SpanId),
+                SessionKey: SafeOptionalText(item.SessionKey),
+                Model: model,
+                Timestamp: item.TimestampUtc,
+                RequestBodyId: ExtractSafeAttributeString(log.Attributes, ["request_body_id"]),
+                Parts: parsed.Parts,
+                ToolDefinitions: parsed.ToolDefinitions));
+            return;
+        }
+
+        problemAssignments.Add((
+            ClaudeHarnessId,
+            item.Source,
+            new CollectedProblem(
+                ProblemKey: CanonRecordVocabulary.UniqueProblemKey(usedProblemKeys, "otlp-log:", log.LogId, ClaudeRequestBodyUnusableCode, item.Index),
+                Severity: ProblemSeverityWireString(ProblemSeverity.Warning),
+                Code: ClaudeRequestBodyUnusableCode,
+                Message: reason,
+                SpanId: SafeOptionalText(log.SpanId),
+                Location: log.LogId,
+                SessionKey: item.SessionKey,
+                HarnessId: ClaudeHarnessId,
+                TimestampUtc: item.TimestampUtc,
+                Stack: null)));
+    }
+
+    /// <summary>
+    /// Why a request body cannot be parsed at all, from attributes alone, or <see langword="null"/> when the
+    /// body text may still be parsed. <c>body_ref</c> is inspected only to name the failure: the file it
+    /// points at is a local path this receiver deliberately never opens.
+    /// </summary>
+    private static string? ClassifyClaudeBody(OtlpLog log)
+    {
+        if (IsTruncated(log.Attributes))
+        {
+            return ClaudeBodyTruncatedReason;
+        }
+
+        if (ReadClaudeBody(log) is not null)
+        {
+            return null;
+        }
+
+        string? reference = ExtractSafeAttributeString(log.Attributes, ["body_ref"]);
+        if (reference is not null)
+        {
+            return "The Claude Code request body arrived as a file reference (body_ref), which this receiver does not read.";
+        }
+
+        return "The Claude Code api_request_body event carried no request body — neither a body attribute nor a body_ref was emitted.";
+    }
+
+    private static bool IsTruncated(IReadOnlyDictionary<string, JsonElement> attributes)
+    {
+        if (!attributes.TryGetValue("body_truncated", out JsonElement truncated))
+        {
+            return false;
+        }
+
+        return truncated.ValueKind == JsonValueKind.True
+            || (truncated.ValueKind == JsonValueKind.String
+                && string.Equals(truncated.GetString(), "true", StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>
+    /// The request JSON text: the <c>body</c> attribute when present, else the log body itself when the sender
+    /// put the JSON there rather than the event name it otherwise repeats.
+    /// </summary>
+    private static string? ReadClaudeBody(OtlpLog log)
+    {
+        if (log.Attributes.TryGetValue("body", out JsonElement attributeBody)
+            && attributeBody.ValueKind == JsonValueKind.String
+            && attributeBody.GetString() is { Length: > 0 } attributeText)
+        {
+            return attributeText;
+        }
+
+        if (!string.IsNullOrWhiteSpace(log.Body)
+            && !string.Equals(log.Body, ClaudeRequestBodyLogBody, StringComparison.Ordinal))
+        {
+            return log.Body;
+        }
+
+        return null;
     }
 
     private static string? ResolveHarness(
@@ -359,7 +528,7 @@ public static class OtlpLogMapper
         if (candidate.StartsWith("claude_code", StringComparison.OrdinalIgnoreCase)
             || candidate.StartsWith("claude.", StringComparison.OrdinalIgnoreCase)
             || string.Equals(candidate, "claude", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(candidate, "com.anthropic.claude_code", StringComparison.OrdinalIgnoreCase))
+            || candidate.StartsWith("com.anthropic.claude_code", StringComparison.OrdinalIgnoreCase))
         {
             return "claude-code";
         }
@@ -541,7 +710,7 @@ public static class OtlpLogMapper
             }
         }
 
-        if (!string.IsNullOrEmpty(logBody))
+        if (!string.IsNullOrEmpty(logBody) && !RepeatsEventName(normalized.Harness, logBody, eventName))
         {
             int position = nextPosition;
             while (!usedPositions.Add(position))
@@ -554,6 +723,58 @@ public static class OtlpLogMapper
         }
 
         return parts;
+    }
+
+    /// <summary>
+    /// Measures a held Claude request body's pieces into content parts, positioned from zero in request
+    /// order, so the size cap, JSON withholding and tokenizer labels apply as they do to any content.
+    /// </summary>
+    /// <param name="body">The held body.</param>
+    /// <returns>The measured parts.</returns>
+    public static IReadOnlyList<CollectedContentPart> MeasureRequestBodyParts(CollectedClaudeRequestBodyCandidate body)
+    {
+        ArgumentNullException.ThrowIfNull(body);
+        List<CollectedContentPart> parts = new(body.Parts.Count);
+        foreach (ClaudeRequestBodyPart piece in body.Parts)
+        {
+            parts.Add(MeasureToCollectedPart(
+                parts.Count,
+                piece.Bucket,
+                piece.Text,
+                reportedTokens: null,
+                SafeOptionalText(piece.Server),
+                SafeOptionalText(piece.Role),
+                resident: null,
+                body.Model));
+        }
+
+        return parts;
+    }
+
+    /// <summary>
+    /// Whether a Claude Code log's text is only its own event label (<c>claude_code.api_request</c> or
+    /// <c>api_request</c>), which the sender repeats as the log message and which is no conversation content.
+    /// </summary>
+    private static bool RepeatsEventName(string harness, string logBody, string? eventName)
+    {
+        if (!string.Equals(harness, ClaudeHarnessId, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        string label = logBody.Trim();
+        if (label.StartsWith(ClaudeEventPrefix, StringComparison.Ordinal))
+        {
+            label = label[ClaudeEventPrefix.Length..];
+        }
+
+        string? name = eventName?.Trim();
+        if (name is not null && name.StartsWith(ClaudeEventPrefix, StringComparison.Ordinal))
+        {
+            name = name[ClaudeEventPrefix.Length..];
+        }
+
+        return name is not null && string.Equals(label, name, StringComparison.Ordinal);
     }
 
     private static CollectedContentPart MeasureToCollectedPart(

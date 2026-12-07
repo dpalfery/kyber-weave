@@ -63,6 +63,9 @@ public static class ServiceCollectionExtensions
         services.TryAddSingleton<IRelationalStoreWriter>(provider =>
             provider.GetRequiredService<SqliteRelationalStore>());
 
+        services.TryAddSingleton<IRequestContentStore>(provider =>
+            provider.GetRequiredService<SqliteRelationalStore>());
+
         services.TryAddSingleton<IRelationalStoreReader>(provider =>
             provider.GetRequiredService<SqliteRelationalStore>());
 

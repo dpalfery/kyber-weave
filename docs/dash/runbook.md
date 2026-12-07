@@ -6,7 +6,7 @@ status: current
 component: KyberDash
 source-root: dash
 owner: dpalfery
-last-reviewed: 2026-11-28
+last-reviewed: 2026-12-06
 decided-by:
   - adr/0084-kyberdash-csharp-engine
   - adr/0031-kyberdash-capture-command-owns-harness-telemetry-keys
@@ -207,6 +207,24 @@ database ([§4](#4-content-retention-policy),
 accept that exposure. What the receiver then does with the text — and the reasons it declares
 when a body is redacted, truncated, or arrives as a `body_ref` it will not open — is in the
 [telemetry inventory](telemetry-inventory.md#claude-code-otlp-content-live).
+
+**What the settings must produce, and the warnings when they do not.** A request body reaches a model
+call only when `OTEL_LOGS_EXPORTER=otlp` and `OTEL_LOG_RAW_API_BODIES=1` are both set on the Claude
+Code process (without the second, the log carries no body). Each body that cannot be attached produces
+one warning with code `CLAUDE_REQUEST_BODY_UNUSABLE`; the message gives the reason and never the body
+text or a file path, and the model call keeps its token counts:
+
+| Warning reason | What it means | What to do |
+|---|---|---|
+| Cut at the sender limit (`body_truncated`) | The body was longer than the sender's inline ceiling, so it is not valid JSON. | Raise `CLAUDE_CODE_OTEL_CONTENT_MAX_LENGTH` (the capture writer sets 1,048,576). |
+| Arrived as a file reference (`body_ref`) | The sender spilled the body to a file; the receiver never opens a local path. | Use `OTEL_LOG_RAW_API_BODIES=1`, not `file:`. |
+| Carried no request body, or did not parse as JSON | The event had neither a `body` attribute nor a `body_ref`, or the text was not a request document. | Check the sender settings above; the call is unaffected. |
+| Matched no model call | No call of the body's trace or session started within two seconds of it before it ended, within the 15-minute hold. | Usually the call's span was never exported; no action unless it recurs. |
+| Lost its call to a later body | Two bodies claimed one call and the later log won. | None; the later body's content is the one stored. |
+| Dropped early because too many bodies were held | More than 256 bodies or 128 MiB of body text were waiting. | Check that spans are reaching the receiver; a long gap between bodies and spans fills the hold. |
+
+A warning for an expired or lost body can appear only on the next export, because the receiver
+flushes when data is queued.
 
 ### 1b. OpenCode capture: enable and verify
 
@@ -889,14 +907,16 @@ The matcher that engine used is described in the
 [architecture](architecture.md#claude-request-body-log-correlation) and the
 [telemetry inventory](telemetry-inventory.md#claude-request-body-correlation).
 
-**The C# engine does not implement the relink, and does not correlate request-body logs at all.**
-The receiver that `kyberdash web` hosts, or `kyberdash otel`, serves through `OtlpCollectorService`
-in `dash/server/KyberDash.Application/Services/`, and every accepted log is written to
-`pending_logs` by `CanonStoreRepository.StorePendingLogs` (`BoundedIngestWriter` makes that call).
-Nothing reads those rows back, `IngestSpanNormalizer` normalises spans only, and
-`CanonIngestPipeline` has no log relink — so there is no startup pass, no watermark, no
-`Relinked N of M` output line, and no quarantined-row reconnection to count. A request body that
-arrives in this engine simply stays in `pending_logs`.
+**The C# engine runs no relink.** It has no `pending_logs` or `quarantined_logs` staging, so there is
+no startup pass, no watermark, no `Relinked N of M` output line, and no quarantined-row
+reconnection to count. Instead the receiver (`OtlpCollectorService` in
+`dash/server/KyberDash.Application/Services/`, through `BoundedIngestWriter`) parses each body log
+with `OtlpLogMapper` and `ClaudeRequestBodyCorrelator` attaches it to its model call as the flushes
+arrive; see the
+[architecture](architecture.md#claude-request-body-log-correlation). Bodies still waiting for
+their call are held in memory for 15 minutes and are lost if the engine restarts. A body that
+cannot be used shows up as a warning (see [§1a](#1a-enabling-claude-code-content-on-the-sender)), not
+as a quarantined row.
 
 The procedure the retired engine followed, retained here as the behaviour a port would have to
 reproduce, was:
@@ -931,7 +951,7 @@ above it, so a row the pass left in quarantine is **not retried by later starts*
 handles bodies that arrive while the service runs, and it does not re-match rows already in
 quarantine. No shipped command resets the watermark.
 
-**Checking the quarantined count.** Snapshot the store first, so the query does not read a live WAL
+**Checking the quarantined count (a store written by the retired engine).** Snapshot the store first, so the query does not read a live WAL
 database (the same method the T0 measurement used):
 
 ```bash

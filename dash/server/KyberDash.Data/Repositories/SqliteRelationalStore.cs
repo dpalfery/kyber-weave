@@ -1218,22 +1218,28 @@ public abstract class SqliteRelationalStoreWriteBase : SqliteRelationalStoreRead
         AppendRecordAgentInvocation(batch, spanId, record.Agent);
     }
 
-    private protected static void AppendRecordParts(SqlBatch batch, string spanId, CollectedRecord record)
+    private protected static void AppendRecordParts(SqlBatch batch, string spanId, CollectedRecord record) =>
+        AppendContentParts(batch, spanId, record.Parts);
+
+    private protected static void AppendRecordToolDefinitions(SqlBatch batch, string spanId, CollectedRecord record) =>
+        AppendToolDefinitions(batch, spanId, record.ToolDefinitions);
+
+    private protected static void AppendContentParts(SqlBatch batch, string spanId, IReadOnlyList<CollectedContentPart>? parts)
     {
-        if (record.Parts is null)
+        if (parts is null)
         {
             return;
         }
 
         HashSet<int> seenPositions = [];
-        foreach (CollectedContentPart part in record.Parts)
+        foreach (CollectedContentPart part in parts)
         {
             ArgumentNullException.ThrowIfNull(part);
             if (!seenPositions.Add(part.Position))
             {
                 throw new DashValidationException(
                     ConstraintViolatedCode,
-                    $"Duplicate content_part position {IntSql(part.Position)} on record '{record.RecordId}'.");
+                    $"Duplicate content_part position {IntSql(part.Position)} on record '{spanId}'.");
             }
 
             if ((part.PlainText is not null) == (part.Withheld is not null))
@@ -1325,22 +1331,22 @@ public abstract class SqliteRelationalStoreWriteBase : SqliteRelationalStoreRead
         }
     }
 
-    private protected static void AppendRecordToolDefinitions(SqlBatch batch, string spanId, CollectedRecord record)
+    private protected static void AppendToolDefinitions(SqlBatch batch, string spanId, IReadOnlyList<CollectedToolDefinition>? definitions)
     {
-        if (record.ToolDefinitions is null)
+        if (definitions is null)
         {
             return;
         }
 
         HashSet<int> seenPositions = [];
-        foreach (CollectedToolDefinition definition in record.ToolDefinitions)
+        foreach (CollectedToolDefinition definition in definitions)
         {
             ArgumentNullException.ThrowIfNull(definition);
             if (!seenPositions.Add(definition.Position))
             {
                 throw new DashValidationException(
                     ConstraintViolatedCode,
-                    $"Duplicate tool_definition position {IntSql(definition.Position)} on record '{record.RecordId}'.");
+                    $"Duplicate tool_definition position {IntSql(definition.Position)} on record '{spanId}'.");
             }
 
             string toolNameValue = GuardedText("tool_definition", "tool_name", definition.ToolName);

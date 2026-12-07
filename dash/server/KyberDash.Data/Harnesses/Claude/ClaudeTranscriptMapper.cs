@@ -1397,15 +1397,8 @@ public class ClaudeTranscriptMapper : IHarnessMapper
         List<CollectedToolDefinition> definitions = new(schemas.Count);
         foreach (ClaudeTranscriptToolSchema schema in schemas)
         {
-            ToolContentMeasurement measurement = ToolContentMeasurer.Measure(schema.SchemaText, model: turn.Model);
             (string? server, _) = ParseMcpToolNames(schema.Name);
-            definitions.Add(new CollectedToolDefinition(
-                Position: definitions.Count,
-                ToolName: schema.Name,
-                Server: server,
-                SchemaTokens: measurement.MeasuredTokens,
-                Tokenizer: measurement.MeasuredTokenizer,
-                TokenizerIsModelOwn: measurement.MeasuredTokenizerIsModelOwn));
+            definitions.Add(ClaudeToolDefinitions.Measure(definitions.Count, schema.Name, schema.SchemaText, server, turn.Model));
         }
 
         measuredShapes[key] = definitions;
@@ -1774,7 +1767,7 @@ public class ClaudeTranscriptMapper : IHarnessMapper
         return cut > 0 ? cut : truncatedPrefix.Length;
     }
 
-    private static (string? ServerName, string? ToolName) ParseMcpToolNames(string toolName)
+    internal static (string? ServerName, string? ToolName) ParseMcpToolNames(string toolName)
     {
         const string McpPrefix = "mcp__";
         if (!toolName.StartsWith(McpPrefix, StringComparison.Ordinal))
