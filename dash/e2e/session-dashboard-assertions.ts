@@ -1056,10 +1056,12 @@ async function spanHasStoredText(
 
 /**
  * Inspects the timeline's tool spans over HTTP and the UI: the attributes route and the span-scoped
- * content route must answer, and opening the span must render drawer content or the explicit
- * fallback note. With no tool span it inspects an `llm.invoke` span instead (the unmeasurable-chart
- * fallback). When the session stored tool_call rows but the timeline serves no tool span, the
- * timeline is wrong and this throws instead of recording an honest absence.
+ * content route must answer, and opening the span must render drawer content or an explicit note.
+ * A drawer that stays on `drawer-content-loading` or renders nothing throws naming the session and
+ * span. With no tool span it inspects an `llm.invoke` span instead (the unmeasurable-chart
+ * fallback); `tool-invocation-absent` is recorded only when the session has no span to open. When
+ * the session stored tool_call rows but the timeline serves no tool span, the timeline is wrong and
+ * this throws instead of recording an honest absence.
  */
 async function inspectTimelineSpans(
   page: ParityPageLike,
@@ -1176,25 +1178,37 @@ async function inspectTimelineSpans(
   else await barRow.click()
   await mustBeVisible(page.getByTestId('span-inspector'), `span inspector for span ${spanId}`)
 
-  const appeared = await firstAppearingTestId(page, [
+  const drawerViewIds = [
     'drawer-content-fallback-note',
     'drawer-content-empty-note',
     'drawer-content-scroll',
     'tool-call-view',
     'tool-result-view',
-  ])
+  ]
+  const drawerDeadline = Date.now() + TIMELINE_UI_TIMEOUT_MS
+  let appeared: string | null = null
+  while (appeared === null && Date.now() < drawerDeadline) {
+    // A drawer still fetching its content prints "Loading full content…", which is not a result.
+    if ((await page.getByTestId('drawer-content-loading').count()) === 0) {
+      appeared = await firstAppearingTestId(page, drawerViewIds, 0)
+    }
+    if (appeared === null) await sleep(100)
+  }
+  if (appeared === null) {
+    const loading = (await page.getByTestId('drawer-content-loading').count()) > 0
+    throw new Error(
+      loading
+        ? `drawer for span ${spanId} in session ${sessionId} stayed on drawer-content-loading`
+        : `drawer for span ${spanId} in session ${sessionId} opened no content view or note`,
+    )
+  }
+
   let drawerContent: ParityTimelineInspection['drawerContent'] = 'none'
   if (appeared === 'drawer-content-fallback-note') drawerContent = 'fallback-note'
   else if (appeared === 'drawer-content-empty-note') drawerContent = 'empty-note'
-  else if (appeared !== null) drawerContent = 'content'
+  else drawerContent = 'content'
 
-  if (drawerContent === 'none') {
-    record({
-      code: 'tool-invocation-absent',
-      dimension: 'tool-invocations',
-      detail: `span ${spanId} opened no full-content drawer view`,
-    })
-  } else if (drawerContent === 'fallback-note') {
+  if (drawerContent === 'fallback-note') {
     record({
       code: 'content-part-drop',
       dimension: 'tool-invocations',

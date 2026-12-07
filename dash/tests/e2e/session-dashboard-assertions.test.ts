@@ -1118,4 +1118,44 @@ describe('assertHarnessFullContentParity', () => {
     expect(result.timeline.inspectedSpanId).toBe('span-tool')
     expect(result.timeline.drawerContent).toBe('content')
   })
+
+  it('waits through drawer-content-loading until a content view renders', async () => {
+    const { page, world } = buildPage(apiRouter({}))
+    wireDashboard(world)
+    wireTurnDrawer(world)
+    wireTimeline(world, [{ spanId: 'span-tool' }, { spanId: 'span-llm' }])
+    world.handle('timeline-bar-span-tool', () => {
+      world.add(
+        { testId: 'span-inspector' },
+        { testId: 'drawer-content-loading' },
+        { testId: 'drawer-close-button' },
+      )
+      setTimeout(() => {
+        world.removeWhere((element) => element.testId === 'drawer-content-loading')
+        world.add({ testId: 'drawer-content-scroll' })
+      }, 150)
+    })
+
+    const result = await assertHarnessFullContentParity(page, contract(), BASE_URL, { includeTurnDetail: false })
+    expect(result.timeline.inspectedSpanId).toBe('span-tool')
+    expect(result.timeline.drawerContent).toBe('content')
+  })
+
+  it('throws when an opened span drawer stays on drawer-content-loading', async () => {
+    const { page, world } = buildPage(apiRouter({}))
+    wireDashboard(world)
+    wireTurnDrawer(world)
+    wireTimeline(world, [{ spanId: 'span-tool' }, { spanId: 'span-llm' }])
+    world.handle('timeline-bar-span-tool', () => {
+      world.add(
+        { testId: 'span-inspector' },
+        { testId: 'drawer-content-loading' },
+        { testId: 'drawer-close-button' },
+      )
+    })
+
+    await expect(
+      assertHarnessFullContentParity(page, contract(), BASE_URL, { includeTurnDetail: false }),
+    ).rejects.toThrow(/drawer for span span-tool in session ses-copilot-baseline stayed on drawer-content-loading/)
+  })
 })
