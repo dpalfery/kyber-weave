@@ -345,6 +345,46 @@ public class CanonAnalysisTests
         Assert.Equal(["lost-0", "lost-1"], orphan.Children.Select(static node => node.SpanId));
     }
 
+    /// <summary>
+    /// Every real span carries the record's canonical operation, so the served tree separates
+    /// <c>llm.invoke</c>, <c>tool.invoke</c> and <c>agent.invoke</c>; a synthetic container holds
+    /// no operation because no record backs it.
+    /// </summary>
+    [Fact]
+    public void BuildTimeline_CarriesEachRecordsOperationAndLeavesSyntheticContainersWithoutOne()
+    {
+        CanonicalRecord root = MakeLlmRecord("root-op", "sess-op", "claude-code", "2026-11-14T23:00:00.000Z", 100, 20);
+        CanonicalRecord tool = root with
+        {
+            SpanId = "tool-op",
+            ParentSpanId = "root-op",
+            Name = "execute_tool",
+            Op = "tool.invoke",
+            Timestamp = "2026-11-14T23:00:01.000Z",
+        };
+        CanonicalRecord auxiliary = root with
+        {
+            SpanId = "aux-op",
+            ParentSpanId = null,
+            Name = "title",
+            Op = "agent.invoke",
+            Timestamp = "2026-11-14T23:00:02.000Z",
+        };
+
+        TimelineNode timeline = CanonContextAnalysis.BuildTimeline([root, tool, auxiliary]);
+
+        Assert.Null(timeline.Op);
+        TimelineNode rootNode = Assert.Single(timeline.Children, static node => node.SpanId == "root-op");
+        Assert.Equal("llm.invoke", rootNode.Op);
+        Assert.Equal("tool.invoke", Assert.Single(rootNode.Children, static node => node.SpanId == "tool-op").Op);
+
+        TimelineNode auxiliaryGroup = Assert.Single(
+            timeline.Children,
+            static node => node.SpanId == CanonContextAnalysis.AuxiliaryGroupId);
+        Assert.Null(auxiliaryGroup.Op);
+        Assert.Equal("agent.invoke", Assert.Single(auxiliaryGroup.Children).Op);
+    }
+
     [Fact]
     public void OutcomeAndFindingDetectors_RankAndLintPerD5D6D8()
     {

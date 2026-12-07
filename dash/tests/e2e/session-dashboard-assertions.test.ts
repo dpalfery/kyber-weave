@@ -386,8 +386,8 @@ function apiRouter(options: {
 }): ApiRouter {
   const turnParts = options.turnParts ?? [{ part: 'system_prompt', text: 'You are a helpful agent.' }]
   const timelineNodes = options.timelineNodes ?? [
-    { spanId: 'span-tool', kind: 'tool.invoke', name: 'execute_tool', childCount: 0 },
-    { spanId: 'span-llm', kind: 'llm.invoke', name: 'invoke_agent', childCount: 0 },
+    { spanId: 'span-tool', kind: 'internal', op: 'tool.invoke', name: 'execute_tool', childCount: 0 },
+    { spanId: 'span-llm', kind: 'internal', op: 'llm.invoke', name: 'invoke_agent', childCount: 0 },
   ]
   return (url) => {
     const path = url.pathname
@@ -688,7 +688,14 @@ describe('assertHarnessFullContentParity', () => {
   })
 
   it('records an unreachable drawer and falls back to the timeline when the charts are unmeasurable', async () => {
-    const { page, world } = buildPage(apiRouter({ timelineNodes: [{ spanId: 'span-llm', kind: 'llm.invoke', name: 'invoke_agent', childCount: 0 }] }))
+    const { page, world } = buildPage(
+      apiRouter({
+        timelineNodes: [
+          { spanId: 'span-llm', kind: 'internal', op: 'llm.invoke', name: 'invoke_agent', childCount: 0 },
+          { spanId: 'span-tool', kind: 'internal', op: 'tool.invoke', name: 'execute_tool', childCount: 0 },
+        ],
+      }),
+    )
     world.add(
       ...sessionDashboardElements().filter(
         (element) => element.testId !== 'turn-bar-0' && element.testId !== 'context-turn-0',
@@ -707,6 +714,23 @@ describe('assertHarnessFullContentParity', () => {
     expect(result.turn).toBeNull()
     expect(result.timeline.inspectedSpanId).toBe('span-llm')
     expect(result.gaps.map((gap) => gap.code)).toContain('unreachable-drawer')
+  })
+
+  it('throws when the session stored tool_call rows but the timeline serves no tool span', async () => {
+    const { page, world } = buildPage(
+      apiRouter({
+        timelineNodes: [
+          { spanId: 'span-llm', kind: 'internal', op: 'llm.invoke', name: 'invoke_agent', childCount: 0 },
+        ],
+      }),
+    )
+    wireDashboard(world)
+    wireTurnDrawer(world)
+    wireTimeline(world, { tool: 'span-tool', llm: 'span-llm' })
+
+    await expect(
+      assertHarnessFullContentParity(page, contract(), BASE_URL, { includeTurnDetail: false }),
+    ).rejects.toThrow(/stored 2 tool_call row\(s\).*no tool\.invoke span/)
   })
 
   it('records the tool-definition and stored-field empties as honest annotations', async () => {
@@ -908,16 +932,19 @@ describe('assertHarnessFullContentParity', () => {
   it('expands all nested roots even when expanding the first root reveals an expandable grandchild', async () => {
     const baseRouter = apiRouter({
       timelineNodes: [
-        { spanId: 'root-1', kind: 'agent.invoke', name: 'root-1', childCount: 1 },
-        { spanId: 'root-2', kind: 'agent.invoke', name: 'root-2', childCount: 1 },
+        { spanId: 'root-1', kind: 'internal', op: 'agent.invoke', name: 'root-1', childCount: 1 },
+        { spanId: 'root-2', kind: 'internal', op: 'agent.invoke', name: 'root-2', childCount: 1 },
       ],
     })
     const { page, world } = buildPage((url) => {
       if (url.pathname.endsWith('/timeline') && url.searchParams.get('parent') === 'root-1') {
-        return json(200, { nodes: [{ spanId: 'child-1', kind: 'llm.invoke', name: 'child-1', childCount: 1 }] })
+        return json(200, { nodes: [{ spanId: 'child-1', kind: 'internal', op: 'llm.invoke', name: 'child-1', childCount: 1 }] })
       }
       if (url.pathname.endsWith('/timeline') && url.searchParams.get('parent') === 'root-2') {
-        return json(200, { nodes: [{ spanId: 'span-tool', kind: 'tool.invoke', name: 'execute_tool', childCount: 0 }] })
+        return json(200, { nodes: [{ spanId: 'middle-2', kind: 'internal', op: 'agent.invoke', name: 'middle-2', childCount: 1 }] })
+      }
+      if (url.pathname.endsWith('/timeline') && url.searchParams.get('parent') === 'middle-2') {
+        return json(200, { nodes: [{ spanId: 'span-tool', kind: 'internal', op: 'tool.invoke', name: 'execute_tool', childCount: 0 }] })
       }
       return baseRouter(url)
     })

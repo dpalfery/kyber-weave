@@ -873,20 +873,52 @@ async function inspectChartDrawer(
 }
 
 function isToolSpan(node: JsonObject): boolean {
-  const kind = stringOrEmpty(node.kind)
-  const name = stringOrEmpty(node.name)
-  return kind === 'tool.invoke' || kind === 'execute_tool' || name.includes('execute_tool')
+  return stringOrEmpty(node.op) === 'tool.invoke'
 }
 
 function isLlmSpan(node: JsonObject): boolean {
-  return stringOrEmpty(node.kind) === 'llm.invoke'
+  return stringOrEmpty(node.op) === 'llm.invoke'
+}
+
+/**
+ * Reads every timeline level reachable from the root, following `childCount` one level at a
+ * time so a tool span nested more than one level below the root is still found.
+ */
+async function readTimelineTree(
+  page: ParityPageLike,
+  baseUrl: string,
+  sessionId: string,
+  roots: JsonObject[],
+): Promise<JsonObject[]> {
+  const collected: JsonObject[] = []
+  const visitedParents = new Set<string>()
+  let level = roots
+  while (level.length > 0) {
+    collected.push(...level)
+    const next: JsonObject[] = []
+    for (const node of level) {
+      if (numberOr(node.childCount, 0) <= 0) continue
+      const parentId = stringOrEmpty(node.spanId)
+      if (parentId === '' || visitedParents.has(parentId)) continue
+      visitedParents.add(parentId)
+      const children = await readApiObject(
+        page,
+        `${baseUrl}/api/kyber/session/${encodeURIComponent(sessionId)}/timeline?parent=${encodeURIComponent(parentId)}&page=1&limit=${SECTION_PAGE_LIMIT}&order=desc`,
+        'timeline children',
+      )
+      next.push(...(Array.isArray(children.nodes) ? children.nodes : []).filter(isRecord))
+    }
+    level = next
+  }
+  return collected
 }
 
 /**
  * Inspects the timeline's tool spans over HTTP and the UI: the attributes route and the span-scoped
  * content route must answer, and opening the span must render drawer content or the explicit
  * fallback note. With no tool span it inspects an `llm.invoke` span instead (the unmeasurable-chart
- * fallback). A missing span is recorded as an honest absence.
+ * fallback). When the session stored tool_call rows but the timeline serves no tool span, the
+ * timeline is wrong and this throws instead of recording an honest absence.
  */
 async function inspectTimelineSpans(
   page: ParityPageLike,
@@ -894,6 +926,7 @@ async function inspectTimelineSpans(
   sessionId: string,
   preferLlm: boolean,
   record: GapRecorder,
+  toolCallRows: number,
 ): Promise<ParityTimelineInspection> {
   const timeline = await readApiObject(
     page,
@@ -901,24 +934,17 @@ async function inspectTimelineSpans(
     'timeline',
   )
   const nodes = (Array.isArray(timeline.nodes) ? timeline.nodes : []).filter(isRecord)
-  const rootToolSpans = nodes.filter(isToolSpan)
-  const llmSpans = nodes.filter(isLlmSpan)
-  const nestedRoots = nodes.filter((node) => numberOr(node.childCount, 0) > 0)
+  const allNodes = await readTimelineTree(page, baseUrl, sessionId, nodes)
+  const toolSpans = allNodes.filter(isToolSpan)
+  const llmSpans = allNodes.filter(isLlmSpan)
+  const nestedRoots = allNodes.filter((node) => numberOr(node.childCount, 0) > 0)
 
-  const nestedToolSpans: JsonObject[] = []
-  for (const root of nestedRoots) {
-    const parentId = stringOrEmpty(root.spanId)
-    if (parentId === '') continue
-    const children = await readApiObject(
-      page,
-      `${baseUrl}/api/kyber/session/${encodeURIComponent(sessionId)}/timeline?parent=${encodeURIComponent(parentId)}&page=1&limit=${SECTION_PAGE_LIMIT}&order=desc`,
-      'timeline children',
+  if (toolSpans.length === 0 && toolCallRows > 0) {
+    throw new Error(
+      `session ${sessionId} stored ${toolCallRows} tool_call row(s) but its timeline served no tool.invoke span`,
     )
-    const childNodes = (Array.isArray(children.nodes) ? children.nodes : []).filter(isRecord)
-    nestedToolSpans.push(...childNodes.filter(isToolSpan))
   }
 
-  const toolSpans = [...rootToolSpans, ...nestedToolSpans]
   const target = preferLlm ? (llmSpans[0] ?? toolSpans[0]) : (toolSpans[0] ?? llmSpans[0])
 
   const section = page.getByTestId('execution-timeline-section')
@@ -1235,7 +1261,7 @@ export async function assertHarnessFullContentParity(
     recordUnreachableDrawer('both per-turn charts are unmeasurable, so no chart opens the turn-content drawer')
   }
 
-  const timeline = await inspectTimelineSpans(page, baseUrl, sessionId, preferLlm, record)
+  const timeline = await inspectTimelineSpans(page, baseUrl, sessionId, preferLlm, record, storedFields.toolCallRows)
 
   let turn: TurnFullContentInspection | null = null
   if (options.includeTurnDetail !== false) {

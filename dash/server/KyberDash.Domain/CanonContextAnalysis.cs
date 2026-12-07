@@ -213,6 +213,9 @@ public class TimelineNode
     /// <summary>Normalized span kind (<c>"internal"</c>, <c>"synthetic"</c>, etc.).</summary>
     public required string Kind { get; init; }
 
+    /// <summary>Canonical record operation (<c>"llm.invoke"</c>, <c>"tool.invoke"</c>, <c>"agent.invoke"</c>), or null on a synthetic container.</summary>
+    public string? Op { get; init; }
+
     /// <summary>Display name of the span or synthetic group.</summary>
     public required string Name { get; init; }
 
@@ -813,6 +816,7 @@ public static class CanonContextAnalysis
                 StartMs = hasTimestamp[i] ? Math.Max(0, timestamps[i] - sessionStart) : 0,
                 DurationMs = record.DurationMs,
                 Kind = record.Kind,
+                Op = record.Op,
                 Name = record.Name,
                 Status = string.IsNullOrEmpty(record.Status) ? null : record.Status,
                 Attributes = attributes,

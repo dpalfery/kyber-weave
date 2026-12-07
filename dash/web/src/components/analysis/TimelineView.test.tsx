@@ -22,6 +22,7 @@ function node(overrides: Partial<TimelineNode> = {}): TimelineNode {
     startMs: 0,
     durationMs: 1000,
     kind: 'agent',
+    op: null,
     name: 'invoke_agent',
     attributes: {},
     isSubagent: false,

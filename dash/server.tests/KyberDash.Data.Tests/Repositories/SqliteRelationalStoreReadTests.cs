@@ -1164,6 +1164,11 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
             AssertScriptsTouchOnlyTables(sqlite.ExecutedSql, SessionTimelineRecordTables);
             Assert.Equivalent(memory.SessionTimelineRecords(sessionKey), records, strict: true);
         }
+
+        // The timeline node's operation comes from record.op, so the read must hydrate it.
+        Assert.Contains(
+            sqlite.SessionTimelineRecords("sess-proj"),
+            static record => record.Op == RecordOp.LlmInvoke);
     }
 
     /// <summary>
