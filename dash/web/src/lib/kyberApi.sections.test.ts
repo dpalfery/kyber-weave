@@ -483,6 +483,33 @@ describe('session section fetchers', () => {
     await expect(fetchKyberSessionSkills('sess-1', 1)).rejects.toThrow(/malformed/i)
   })
 
+  it('keeps the served whole-list listed counts on the skills page', async () => {
+    stubFetch(200, { ...SKILL_BODY, listed_count: 7, listed_uninvoked_count: 4 })
+
+    const page = await fetchKyberSessionSkills('sess-1', 1)
+
+    expect(page.listed_count).toBe(7)
+    expect(page.listed_uninvoked_count).toBe(4)
+  })
+
+  it('leaves the listed counts absent when the body carries none', async () => {
+    stubFetch(200, SKILL_BODY)
+
+    const page = await fetchKyberSessionSkills('sess-1', 1)
+
+    expect(page.listed_count).toBeUndefined()
+    expect(page.listed_uninvoked_count).toBeUndefined()
+  })
+
+  it('drops a listed count that is not a non-negative integer rather than serving it', async () => {
+    stubFetch(200, { ...SKILL_BODY, listed_count: -1, listed_uninvoked_count: 2 })
+
+    const page = await fetchKyberSessionSkills('sess-1', 1)
+
+    expect(page.listed_count).toBeUndefined()
+    expect(page.listed_uninvoked_count).toBe(2)
+  })
+
   it('GETs the kw-skills route with the page and returns the paged KW skill rows', async () => {
     const body = {
       rows: [

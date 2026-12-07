@@ -5,7 +5,7 @@ doc-type: reference
 status: current
 component: DocGraph
 owner: dpalfery
-last-reviewed: 2026-11-24
+last-reviewed: 2026-12-06
 decided-by:
   - adr/0010-keywords-prefix-coverage-and-oov-idf
 lead: frontmatter
@@ -180,6 +180,11 @@ not make a reference document complete.
 
 A standard takes no `component`: one language's standard governs code in every component the
 catalog lists, so naming one of them would be a false claim about its reach.
+
+A plan may also carry the optional key `task-file`. `task-file: none` says the plan has no
+[task file](ci-pipelines/rule-reference.md#plan-task-files--docs-validate-and-the-docs-mcp-validate-tool),
+because the agent that wrote it also implements it. Any other value, or no key, means a task file is
+expected once the plan is Ready.
 
 ## The pairing invariant
 

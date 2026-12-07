@@ -1438,8 +1438,37 @@ public class InMemoryRelationalStore :
             SessionSummaryFigure? summary = BuildSessionFigures(state, sessionKey, CollectSessionRecordsContentFree(state, sessionKey), pricing)?.Summary;
             return summary is null
                 ? null
-                : summary with { SkillInvocations = CollectSkillInvocations(state, spanId: null, sessionKey) };
+                : summary with
+                {
+                    SkillInvocations = CollectSkillInvocations(state, spanId: null, sessionKey),
+                    SkillsListed = CollectSkillListingNames(state, sessionKey),
+                };
         }
+    }
+
+    /// <summary>
+    /// Reads the session's distinct listed skill names in listing order without logging a reader
+    /// call, or <see langword="null"/> when the session stored no listing. Caller holds <see cref="syncRoot"/>.
+    /// </summary>
+    private static List<string>? CollectSkillListingNames(StoreState currentState, string sessionKey)
+    {
+        List<StoredSkillListing> listings = CollectSkillListings(currentState, sessionKey);
+        if (listings.Count == 0)
+        {
+            return null;
+        }
+
+        List<string> names = [];
+        HashSet<string> seen = new(StringComparer.Ordinal);
+        foreach (StoredSkillListing listing in listings)
+        {
+            if (!string.IsNullOrWhiteSpace(listing.SkillName) && seen.Add(listing.SkillName))
+            {
+                names.Add(listing.SkillName);
+            }
+        }
+
+        return names;
     }
 
     /// <inheritdoc />
@@ -1842,33 +1871,101 @@ public class InMemoryRelationalStore :
         lock (syncRoot)
         {
             NoteRead(nameof(SessionSkillListings));
-            HashSet<string> sessionSpans = ResolveSessionSpanIds(state, sessionKey);
-            TableMetadata turnMeta = GetTableMetadata("session_turn");
-            Dictionary<string, int> turnBySpan = new(StringComparer.Ordinal);
-            foreach (object?[] row in state.GetRows("session_turn"))
-            {
-                if (string.Equals(GetString(turnMeta, row, "session_id"), sessionKey, StringComparison.Ordinal))
-                {
-                    turnBySpan.TryAdd(GetString(turnMeta, row, "span_id"), (int)GetInt64(turnMeta, row, "position"));
-                }
-            }
-
-            TableMetadata meta = GetTableMetadata("record_skill_listing");
-            List<StoredSkillListing> rows = [];
-            foreach (object?[] row in state.GetRows("record_skill_listing"))
-            {
-                string spanId = GetString(meta, row, "span_id");
-                if (sessionSpans.Contains(spanId))
-                {
-                    rows.Add(new StoredSkillListing(
-                        spanId,
-                        GetString(meta, row, "skill_name"),
-                        turnBySpan.TryGetValue(spanId, out int turn) ? turn : null));
-                }
-            }
-
-            return rows;
+            return CollectSkillListings(state, sessionKey);
         }
+    }
+
+    /// <inheritdoc />
+    public virtual TurnSkillFigure? SessionTurnSkillFigure(string sessionKey, int turnIndex)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(sessionKey);
+
+        lock (syncRoot)
+        {
+            NoteRead(nameof(SessionTurnSkillFigure));
+            List<CollectedRecord> records = CollectSessionRecordsContentFree(state, sessionKey);
+            List<(int Position, CollectedRecord Record)> turnEntries = ResolveSessionTurnEntries(state, sessionKey, records);
+            if (turnIndex < 0 || turnIndex >= turnEntries.Count)
+            {
+                return null;
+            }
+
+            HashSet<string> turnSpans = new(turnEntries.Select(static e => e.Record.RecordId), StringComparer.Ordinal);
+            CollectedRecord turnRecord = turnEntries[turnIndex].Record;
+            List<StoredSkillListing> listings = CollectSkillListings(state, sessionKey);
+            List<StoredSkillInvocation> invocations = CollectSkillInvocations(state, spanId: null, sessionKey);
+
+            List<string> listedNames = [.. listings
+                .Where(listing => string.Equals(listing.SpanId, turnRecord.RecordId, StringComparison.Ordinal))
+                .Select(static listing => listing.SkillName)];
+            List<string> invokedNames = [.. invocations
+                .Where(invocation => string.Equals(invocation.SpanId, turnRecord.RecordId, StringComparison.Ordinal))
+                .Select(static invocation => invocation.SkillName)];
+
+            bool listingOnUnprojected = listings.Any(listing => !turnSpans.Contains(listing.SpanId));
+            Dictionary<string, CollectedRecord> bySpan = new(records.Count, StringComparer.Ordinal);
+            foreach (CollectedRecord record in records)
+            {
+                bySpan[record.RecordId] = record;
+            }
+
+            List<UnprojectedSkillInvocation> unprojected = [];
+            foreach (StoredSkillInvocation invocation in invocations)
+            {
+                if (turnSpans.Contains(invocation.SpanId))
+                {
+                    continue;
+                }
+
+                bool isModelCall = bySpan.TryGetValue(invocation.SpanId, out CollectedRecord? record) && record.Op == RecordOp.LlmInvoke;
+                unprojected.Add(new UnprojectedSkillInvocation(invocation.SkillName, isModelCall));
+            }
+
+            List<string> projectedInvoked = [.. invocations
+                .Where(invocation => turnSpans.Contains(invocation.SpanId))
+                .Select(static invocation => invocation.SkillName)
+                .Distinct(StringComparer.Ordinal)];
+
+            return new TurnSkillFigure(
+                ListedNames: listedNames,
+                InvokedNames: invokedNames,
+                SessionStoredListing: listings.Count > 0,
+                SessionStoredInvocation: invocations.Count > 0,
+                ListingOnUnprojectedRecord: listingOnUnprojected,
+                UnprojectedInvocations: unprojected,
+                ProjectedInvokedNames: projectedInvoked);
+        }
+    }
+
+    /// <summary>Reads the session's skill listing rows without logging a reader call. Caller holds <see cref="syncRoot"/>.</summary>
+    private static List<StoredSkillListing> CollectSkillListings(StoreState currentState, string sessionKey)
+    {
+        HashSet<string> sessionSpans = ResolveSessionSpanIds(currentState, sessionKey);
+        TableMetadata turnMeta = GetTableMetadata("session_turn");
+        Dictionary<string, int> turnBySpan = new(StringComparer.Ordinal);
+        foreach (object?[] row in currentState.GetRows("session_turn"))
+        {
+            if (string.Equals(GetString(turnMeta, row, "session_id"), sessionKey, StringComparison.Ordinal))
+            {
+                turnBySpan.TryAdd(GetString(turnMeta, row, "span_id"), (int)GetInt64(turnMeta, row, "position"));
+            }
+        }
+
+        TableMetadata meta = GetTableMetadata("record_skill_listing");
+        List<StoredSkillListing> rows = [];
+        foreach (object?[] row in currentState.GetRows("record_skill_listing"))
+        {
+            string spanId = GetString(meta, row, "span_id");
+            if (sessionSpans.Contains(spanId))
+            {
+                rows.Add(new StoredSkillListing(
+                    spanId,
+                    GetString(meta, row, "skill_name"),
+                    turnBySpan.TryGetValue(spanId, out int turn) ? turn : null));
+            }
+        }
+
+        return rows;
     }
 
     /// <summary>The unsplit tool names a KW skill load is recorded under (D17); mirrors the SQLite reader's spellings.</summary>

@@ -1603,6 +1603,9 @@ public sealed class AnalyticsReadPathTests
         Assert.Equal("PROJECTION_FAILED", brokenSummary.GetProperty("projection_status").GetString());
         Assert.Equal("sess-broken", brokenSummary.GetProperty("session_id").GetString());
         Assert.Equal(JsonValueKind.Null, brokenSummary.GetProperty("summary").ValueKind);
+        Assert.DoesNotContain(
+            brokenSummary.GetProperty("notes").EnumerateArray(),
+            static note => note.GetString()!.Contains("skill", StringComparison.OrdinalIgnoreCase));
 
         JsonElement healthySummary = bridge.GetSessionSummary("sess-healthy")!.Value;
         Assert.False(healthySummary.TryGetProperty("projection_status", out _));
@@ -2286,6 +2289,8 @@ public sealed class AnalyticsReadPathTests
         }
 
         public IReadOnlyList<StoredSkillListing> SessionSkillListings(string sessionKey) => inner.SessionSkillListings(sessionKey);
+
+        public TurnSkillFigure? SessionTurnSkillFigure(string sessionKey, int turnIndex) => inner.SessionTurnSkillFigure(sessionKey, turnIndex);
 
         public SessionKwSkillLoadPageResult SessionKwSkillLoads(string sessionKey, int page, int limit, string order = "desc") =>
             inner.SessionKwSkillLoads(sessionKey, page, limit, order);

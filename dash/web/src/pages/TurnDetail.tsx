@@ -15,6 +15,7 @@ import { Card } from '../components/ui/card.js'
 import { Skeleton } from '../components/ui/skeleton.js'
 import { ContextInspector } from '../components/ContextInspector.js'
 import { ContextReviewPanel, HierarchyBreadcrumb } from '../components/analysis/index.js'
+import { TurnSkillsPanel } from '../components/TurnSkillsPanel.js'
 
 export interface TurnDetailProps {
   /** The run the turn was reached through; absent on a session turn link. */
@@ -199,6 +200,12 @@ export function TurnDetail({
           <p className="mt-density-stack text-density-xs text-tertiary-foreground">No context bands were recorded for this turn.</p>
         )}
       </Card>
+
+      {!projectionFailed && !isLoading && !isError && data?.skills !== undefined && (
+        <Card className="p-chrome">
+          <TurnSkillsPanel skills={data.skills} />
+        </Card>
+      )}
 
       {!projectionFailed && (
         <Card className="p-chrome" data-testid="context-content">

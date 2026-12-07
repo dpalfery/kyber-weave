@@ -5,7 +5,7 @@ doc-type: reference
 status: current
 component: CI Pipelines
 owner: dpalfery
-last-reviewed: 2026-11-25
+last-reviewed: 2026-12-06
 ---
 
 # Rule reference
@@ -128,7 +128,7 @@ behind a flag, because the orchestrator has the docs tools and no shell. Rules `
 | `KW-DOC-TASKS-003` | Error | The execution digest is stale: the plan moved after the file was written. A status or Decisions edit does not move it; a task edit does. Run `kyber-weave docs tasks <plan> --write` after the last plan edit (or on `<spec-folder>/tasks.md` for a specification); never type a digest |
 | `KW-DOC-TASKS-004` | Error | A prompt carries no command, or no acceptance criteria. `docs tasks` also reports it, for the plan task, naming the line to add (`Command: ` backticked program and argument, `Acceptance criteria: ...`, or `Capabilities: ...` when the task says neither what abilities it needs nor which agent runs it) |
 | `KW-DOC-TASKS-005` | Error | A prompt tells the worker to open a plan, specification or todo — the authoring-time half of `KW-ARB-PLANREAD-001` |
-| `KW-DOC-TASKS-006` | Warning | A Ready plan or specification task list has no task file beside it. Advisory: it never fails a merge, because every plan or specification task list sits in that state until its architect or product-owner writes one |
+| `KW-DOC-TASKS-006` | Warning | A Ready plan or specification task list has no task file beside it. Advisory: it never fails a merge, because every plan or specification task list sits in that state until its architect or product-owner writes one. A plan whose frontmatter says `task-file: none` never raises it; a task file that exists beside such a plan is still checked by the other rules |
 | `KW-DOC-TASKS-007` | Error / Warning | A copy of a task file left in the plans folder under another name, such as `<plan>.tasks.yml.new` or `.tmp`, with or without its plan beside it. The name selects the file and its content decides: its top-level YAML keys must include the task file's `execution-digest`, or `schema-version` beside `plan` or `tasks` (a file that cannot be read is reported). Error for a copy. Names ending in `.tasks.yml` are `KW-DOC-LIFECYCLE-005`'s. Warning, same code, when `plan-index` names no plans folder (a root-level file), because nothing was checked, and when a plans subfolder cannot be read |
 | `KW-DOC-TASKS-008` | Warning | A task's packet cannot carry content it depends on: it cites a decision with no row in the plan's Decisions table, refers to the test contract with no row for the task, or cites more plan content than the 6,000-character packet budget (the finding names what was left out). The hint gives an example row to add |
 | `KW-DOC-TASKS-009` | Warning | A task says "see above", "as described in the plan" or the like without naming a decision, contract row or section the packet carries. A worker cannot open the plan, so the detail must be stated in the task or cited by id or heading |

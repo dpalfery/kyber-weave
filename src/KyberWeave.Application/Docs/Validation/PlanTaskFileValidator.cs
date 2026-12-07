@@ -34,7 +34,8 @@ namespace KyberWeave.Core.Docs.Validation;
 /// <para>
 /// The one warning, <see cref="MissingTaskFile" />, is reported rather than enforced: every plan
 /// sits in that state until its architect writes the file, so failing on it would fail every
-/// merge that carries an unconverted plan. The rest are errors, because each means a file that
+/// merge that carries an unconverted plan. A plan that declares <c>task-file: none</c> never
+/// raises it. The rest are errors, because each means a file that
 /// exists and says something the plan does not.
 /// </para>
 /// <para>
@@ -307,7 +308,7 @@ public sealed partial class PlanTaskFileValidator
 
         if (!_files.IsContainedFile(_repoRoot, taskFile, _config.Ontology.DocsRoots))
         {
-            if (IsReady(artifact))
+            if (IsReady(artifact) && !DeclaresNoTaskFile(artifact))
             {
                 report.Add(new Diagnostic(
                     MissingTaskFile,

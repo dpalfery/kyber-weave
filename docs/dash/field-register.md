@@ -60,7 +60,7 @@ For OTLP span mapping into static collector DTOs, `OtlpSpanNative` extracts cano
 | `SourceRecordEnvelope` | `SourceRevision` | mapped | `source_checkpoint.revision_token`, `record_provenance.source_revision` | File mtime/size revision fingerprint. |
 | `SourceRecordEnvelope` | `Format` | mapped | `source_checkpoint.format` | Parser format identifier (`claude-jsonl`). |
 | `SourceRecordEnvelope` | `ParserId` | mapped | `source_checkpoint.parser_id` | Reader identifier (`claude-transcript-reader`). |
-| `SourceRecordEnvelope` | `ParserContractVersion` | mapped | `source_checkpoint.parser_contract_version`, `record_provenance.parser_version` | Contract version governing checkpoint invalidation (`"2"` for `claude-code` via `ClaudeTranscriptV2ParserContractVersion`). |
+| `SourceRecordEnvelope` | `ParserContractVersion` | mapped | `source_checkpoint.parser_contract_version`, `record_provenance.parser_version` | Contract version governing checkpoint invalidation (`"3"` for `claude-code` via `ClaudeTranscriptV3ParserContractVersion`). |
 | `SourceRecordEnvelope` | `ImportedAt` | mapped | `record_provenance.imported_at_utc` | UTC import timestamp. |
 | `SourceRecordEnvelope` | `LocationToken` | mapped | `record_provenance.location_token` | Optional offset locator inside the transcript unit. |
 | `SourceRecordEnvelope` | `Call` | mapped | nested: ParsedProviderCall | Carries model usage, timing, and call-level metadata. |

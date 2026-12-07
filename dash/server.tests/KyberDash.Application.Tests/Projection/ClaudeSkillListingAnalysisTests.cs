@@ -166,6 +166,72 @@ public class ClaudeSkillListingAnalysisTests
     }
 
     /// <summary>
+    /// A Claude Code transcript with a listing and a <c>Skill</c> call, run through the real mapper
+    /// and projection, serves the right skills from all three routes: the summary's listed names,
+    /// the skills section's whole-list counts, and the turn content route's listed and invoked
+    /// entry (R5).
+    /// </summary>
+    [Fact]
+    public void Project_TranscriptListingAndInvocation_ServesAllThreeRoutes()
+    {
+        InMemoryRelationalStore store = new();
+        store.WriteBatch(MapTranscript("cc-served", ListingAndInvocationJsonl("cc-served", requestId: null)));
+        NewEngine(store).ProjectIncremental();
+        KyberBridgeEngine bridge = NewBridge(store);
+        bridge.EnsureProjected();
+
+        JsonElement summary = bridge.GetSessionSummary("cc-served")!.Value.GetProperty("summary");
+        Assert.Equal(
+            ["conductor", "code-review:code-review"],
+            summary.GetProperty("skills_listed").EnumerateArray().Select(static s => s.GetString()));
+
+        JsonElement skills = bridge.GetSessionSkills("cc-served")!.Value;
+        Assert.Equal(2, skills.GetProperty("listed_count").GetInt32());
+        Assert.Equal(1, skills.GetProperty("listed_uninvoked_count").GetInt32());
+
+        JsonElement turnSkills = bridge.GetTurnContent("cc-served", 0)!.Value.GetProperty("skills");
+        Assert.Equal(
+            ["conductor", "code-review:code-review"],
+            turnSkills.GetProperty("listed").EnumerateArray().Select(static s => s.GetProperty("name").GetString()));
+        Assert.Equal(
+            ["conductor"],
+            turnSkills.GetProperty("invoked").EnumerateArray().Select(static s => s.GetString()));
+    }
+
+    /// <summary>
+    /// When the telemetry twin replaces the transcript turn, the served turn is the telemetry
+    /// record and its <c>skills</c> entry reads not measurable on both sides, while the summary
+    /// still serves the listed names the session stored (R5, D4).
+    /// </summary>
+    [Fact]
+    public void Project_TelemetryTwinReplacingTheTranscriptTurn_ReadsNotMeasurablePerTurnButListsTheSession()
+    {
+        InMemoryRelationalStore store = new();
+        WriteClaudeOtlpRequest(store, "cc-twin-served", "req_twin_served");
+        store.WriteBatch(MapTranscript("cc-twin-served", ListingAndInvocationJsonl("cc-twin-served", requestId: "req_twin_served")));
+        NewEngine(store).ProjectIncremental();
+        KyberBridgeEngine bridge = NewBridge(store);
+        bridge.EnsureProjected();
+
+        // The served turn really is the telemetry record: the projection's only turn equals the
+        // content route's span, and the transcript turn carrying the listing is not it.
+        IReadOnlyList<StoredSessionTurn> turns = ((IProjectionStore)store).GetSessionTurns("cc-twin-served");
+        StoredSessionTurn turn = Assert.Single(turns);
+        JsonElement content = bridge.GetTurnContent("cc-twin-served", 0)!.Value;
+        Assert.Equal(turn.SpanId, content.GetProperty("spanId").GetString());
+
+        JsonElement skills = content.GetProperty("skills");
+        Assert.Equal("not_measurable", skills.GetProperty("listed").GetProperty("availability").GetString());
+        Assert.Equal("not_measurable", skills.GetProperty("invoked").GetProperty("availability").GetString());
+
+        // The session still stored the listing, so the summary serves its names.
+        JsonElement summary = bridge.GetSessionSummary("cc-twin-served")!.Value.GetProperty("summary");
+        Assert.Equal(
+            ["conductor", "code-review:code-review"],
+            summary.GetProperty("skills_listed").EnumerateArray().Select(static s => s.GetString()));
+    }
+
+    /// <summary>
     /// One transcript turn: a <c>skill_listing</c> naming <c>conductor</c> and
     /// <c>code-review:code-review</c>, then an assistant turn that invokes <c>conductor</c>.
     /// </summary>
@@ -227,6 +293,20 @@ public class ClaudeSkillListingAnalysisTests
 
     private static CanonSessionProjectorEngine NewEngine(InMemoryRelationalStore store) =>
         new(store, store, store, new FakePricingRepository(), new FakeTextTokenizer());
+
+    private static KyberBridgeEngine NewBridge(InMemoryRelationalStore store)
+    {
+        FakePricingRepository pricing = new();
+        return new(
+            store,
+            store,
+            store,
+            pricing,
+            new CanonSessionProjectorEngine(store, store, store, pricing, new FakeTextTokenizer()),
+            new CanonRollupsEngine(store, store, pricing),
+            clock: () => StartedAt,
+            instanceId: "test-instance");
+    }
 
     private static CollectedRecord Turn() =>
         new(

@@ -206,6 +206,65 @@ describe('fetchKyberSessionTurns per-turn route', () => {
     await expect(fetchTurnContent('sess-1', 1)).rejects.toThrow(/incomplete tokenizer label/i)
   })
 
+  it('keeps a valid turn skills entry: the listed names and the invoked names', async () => {
+    stubFetch(200, {
+      sessionId: 'sess-1',
+      turnIndex: 1,
+      parts: [],
+      skills: { listed: [{ name: 'docs' }], invoked: ['docs'] },
+    })
+
+    const content = await fetchTurnContent('sess-1', 1)
+
+    expect(content.skills).toEqual({ listed: [{ name: 'docs' }], invoked: ['docs'] })
+  })
+
+  it('keeps a not-measurable turn skills entry with its reason', async () => {
+    stubFetch(200, {
+      sessionId: 'sess-1',
+      turnIndex: 1,
+      parts: [],
+      skills: { availability: 'not_measurable', reason: 'The session stored no skill listing.' },
+    })
+
+    const content = await fetchTurnContent('sess-1', 1)
+
+    expect(content.skills).toEqual({ availability: 'not_measurable', reason: 'The session stored no skill listing.' })
+  })
+
+  it('keeps a per-side not-measurable skills entry', async () => {
+    stubFetch(200, {
+      sessionId: 'sess-1',
+      turnIndex: 1,
+      parts: [],
+      skills: {
+        listed: [{ name: 'docs' }],
+        invoked: { availability: 'not_measurable', reason: 'A skill invocation sits on a record that is not a projected turn.' },
+      },
+    })
+
+    const content = await fetchTurnContent('sess-1', 1)
+
+    expect(content.skills).toEqual({
+      listed: [{ name: 'docs' }],
+      invoked: { availability: 'not_measurable', reason: 'A skill invocation sits on a record that is not a projected turn.' },
+    })
+  })
+
+  it('leaves an absent skills entry absent', async () => {
+    stubFetch(200, { sessionId: 'sess-1', turnIndex: 1, parts: [] })
+
+    const content = await fetchTurnContent('sess-1', 1)
+
+    expect(content.skills).toBeUndefined()
+  })
+
+  it('rejects a malformed skills entry', async () => {
+    stubFetch(200, { sessionId: 'sess-1', turnIndex: 1, parts: [], skills: { listed: 'docs', invoked: [] } })
+
+    await expect(fetchTurnContent('sess-1', 1)).rejects.toThrow(/malformed/i)
+  })
+
   it('reads a marker other than PROJECTION_FAILED as no fault on either turn route', async () => {
     // One fault contract: only the exact sections' marker names a faulted read.
     stubFetch(200, { sessionId: 'sess-1', turnIndex: 1, projection_status: 'PENDING' })
