@@ -1885,7 +1885,7 @@ jobs:
           dotnet restore KyberWeave.sln
           dotnet build KyberWeave.sln --configuration Release --no-restore
 
-      # Intentional github/codeql-action v4 pin (v4.39.3)
+      # Intentional github/codeql-action v4 pin (v4.39.4)
       - name: Perform CodeQL Analysis
         if: steps.verdict.outputs.skip != 'true'
         uses: github/codeql-action/analyze@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
