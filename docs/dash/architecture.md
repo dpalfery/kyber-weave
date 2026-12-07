@@ -362,73 +362,85 @@ observable from the web server.
 
 ### Claude request-body log correlation
 
-**This contract describes the retired TypeScript engine, and the C# engine does not implement it.**
-In `dash/server/`, `BoundedIngestWriter` drains every accepted OTLP log through
-`OtlpLogMapper.Map` into `IRelationalStoreWriter.WriteBatch` / `WriteProblem`; there is no `pending_logs` staging table, `IngestSpanNormalizer`
-normalises spans only, and there is no raw-entry write path. A Claude Code `api_request_body` log
-therefore neither enriches a record nor is correlated with one, and `telemetry-inventory.md`'s
-"a log enriches one existing span-shaped record" holds only for the retired engine. The rest of this
-section records the matcher that engine used, and is what a port would have to reproduce.
-
 A Claude Code `api_request_body` log is written when a model request starts, but the
 `llm_request` span it describes is exported only when the request ends, so the log usually
 arrives first. The log is also stamped with the parent span that was active (the interaction, or
-the tool execution a sub-agent call follows), not with the call's own span. The matcher therefore
-scopes by trace, or by session for a body with no trace id, and never by parent. The contract:
-
-- **Exact span first.** A body whose `(traceId, spanId)` names a record enriches that record.
-- **Nearest start within the trace.** Otherwise the candidates are the `claude-code` `llm.invoke`
-  records in the trace (or the session). A candidate qualifies when its start is within 2 s of the
-  log and the call had not ended when the body was logged. The nearest start wins; a tie, or no
-  candidate, leaves the body pending.
-- **One body per record, later body wins.** A record already holding a body stays a candidate. The
-  body with the later log timestamp supplies the body-derived parts; the earlier body is marked
-  enriched as superseded and applies nothing. Neither waits or quarantines. The claim was stored in
-  the record's `raw` under the key `kyber.claude_request_body` with the log id, its timestamp,
-  the `request_body_id` when present, and `suppliedBuckets`, the buckets that body supplied. When a
-  later body replaces an earlier claimed body, it drops exactly the buckets the earlier body
-  supplied, even when the later body has no `tools` array, so the earlier body's tools or history
-  cannot mask the not-measurable reason or stack on the new body. Parts in any other bucket came from
-  the span or a transcript and stay. A claim written before `suppliedBuckets` existed falls back to
-  dropping `system_prompt` and `tool_definitions` wholesale. Two bodies with an identical timestamp
-  go to the higher log id, so arrival order never decides, and a claim whose timestamp does not parse
-  counts as older than any valid body.
-- **Pending lifetime.** `CLAUDE_REQUEST_BODY_PENDING_TTL_MS` (15 minutes) applies to body logs inside
-  `reconcileExpiredPending`; every other log keeps `DEFAULT_PENDING_TTL_MS` (5 seconds).
-- **Context-free bodies.** A body with no trace id but a `session.id` pends against its session for
-  the full 15-minute window. Tool invocations are never candidates, so a tool record neither claims
-  the body nor quarantines it. A body with no trace id, no span id, and no session id quarantines at
-  once.
-- **Tool definitions.** A parseable body with no `tools` array declares `tool_definitions` not
-  measurable, naming the sender's omission; the turn inspector shows that reason, not an empty list.
-- **Startup relink.** The retired engine ran a quarantined Claude request-body relink when the OTLP
-  collector started, applying the same matcher to the quarantined backlog; its procedure is in the
-  [runbook §2i](runbook.md#2i-claude-request-body-relink-and-quarantined-count). **The C# engine runs
-  no such pass**: `CanonIngestPipeline` normalises spans and holds no log relink, so quarantined and
-  pending log rows stay as written.
-
-No schema changed: state lives in the existing `pending_logs`, `quarantined_logs`, `enriched_logs`,
-`records.raw`, and `metadata` tables. The matcher decides from the trace or session candidates and the log timestamp alone, and it never
-attaches a body to a call that had already ended. Expiry and replay are metadata-only
-and paged: pending rows are listed without their payloads, and replay pages hold at
-most 4 MiB of payload (16 MiB quarantine pages on the startup relink), so a large
-pending backlog replays page by page within bounded working memory.
+the tool execution a sub-agent call follows), not with the call's own span. The C# engine
+therefore attaches the body's content to the model-call record the span later produces, and
+writes no record of its own for the log: before this correlation each body became a model call
+with zero token counts, a phantom turn.
 
 ```mermaid
 flowchart TD
-    LOG["Claude api_request_body log"] --> EXACT{"Exact traceId and spanId match a record?"}
-    EXACT -->|yes| ENRICH["Enrich that record"]
-    EXACT -->|no| SCOPE{"Log carries a traceId?"}
-    SCOPE -->|yes| TRACE["Candidates: claude-code llm.invoke in the trace"]
-    SCOPE -->|"no, session.id present"| SESSION["Candidates: claude-code llm.invoke in the session"]
-    SCOPE -->|"no session either"| ONCE["Quarantine at once"]
-    TRACE --> NEAR{"Started within 2 s and not ended before the log?"}
-    SESSION --> NEAR
-    NEAR -->|"one nearest start"| CLAIM["Enrich, or later body wins over the claim"]
-    NEAR -->|"none, or a tie"| PEND["Pending: 15 minutes for request bodies"]
-    PEND -->|"span arrives, retried per batch"| NEAR
-    PEND -->|"TTL expires"| EXPIRED["Quarantine: unmatched past pending expiry"]
+    LOG["Claude api_request_body log"] --> MAP["OtlpLogMapper: parse body, no record"]
+    MAP -->|"unusable body"| WARN["Warning CLAUDE_REQUEST_BODY_UNUSABLE, no body text"]
+    MAP -->|"parsed body"| HOLD["ClaudeRequestBodyCorrelator holds it"]
+    SPANS["Model-call records written by a flush"] --> EVAL
+    HOLD --> EVAL["Re-evaluated on every flush: ClaudeRequestBodyMatcher"]
+    EVAL -->|"one call qualifies"| ATTACH["IRequestContentStore.ReplaceRequestContent"]
+    EVAL -->|"none, or a tie"| HOLD
+    HOLD -->|"15 minutes, call lost, or evicted"| EXPIRE["Warning CLAUDE_REQUEST_BODY_UNUSABLE"]
 ```
+
+**Parsing (`OtlpLogMapper`, `ClaudeApiRequestBodyParser`).**
+
+- **What identifies a body log.** A log attributed to `claude-code` whose `event.name` is
+  `api_request_body`, with or without the `claude_code.` prefix. The JSON is the string in the
+  `body` attribute; a log whose own body holds the JSON is read too. Desktop body logs arrive under
+  the `com.anthropic.claude_code.events` scope, so any scope starting `com.anthropic.claude_code`
+  attributes a log to Claude Code. A Claude event log whose body text only repeats its event name
+  gains no conversation part.
+- **What each piece becomes.** `system` becomes `system_prompt`. Messages become
+  `conversation_history` and keep the role when it is system, user or assistant. Tool-result
+  blocks become `tool_result_content`. `tools` become tool definitions with measured schema
+  tokens. Thinking blocks are skipped; an image or other binary block becomes a placeholder such as
+  `[image block]`. The content measurer applies the size cap, JSON withholding and tokenizer labels.
+  A body with no `tools` array leaves tool definitions absent.
+- **A body that cannot be used.** A body cut at the sender limit (`body_truncated`), sent by
+  reference (`body_ref`), missing, or not valid JSON writes no record and leaves every call's counts
+  alone. The mapper records a warning with code `CLAUDE_REQUEST_BODY_UNUSABLE` that gives the
+  reason and never the body text or a file path.
+
+**Matching (`ClaudeRequestBodyMatcher`).**
+
+- **Candidates.** Only OTLP-sourced Claude model calls that reported tokens, in the body's trace or,
+  for a body with no trace id, in its session. A transcript record is never chosen, because
+  attaching to one would replace the content its transcript supplied. The store lists them through
+  `IRequestContentStore`.
+- **Named call first.** The call whose span the log names, when that span is a model call.
+- **Nearest start.** Otherwise the call with the nearest start within 2 seconds of the log that had
+  not yet ended when the body was logged. A log-derived call's start is its stamp less its duration,
+  because Claude's `api_request` log is emitted when the call finishes. A tie, or no candidate, is
+  no match.
+
+**Holding and attaching (`ClaudeRequestBodyCorrelator`).**
+
+- **Holding.** A body that matches nothing is held for 15 minutes from receipt, in memory, up to 256
+  bodies and 128 MiB of body text; the oldest are evicted first. Held bodies are lost when the engine
+  restarts, and the calls they belonged to keep their counts but lack that content.
+- **Re-evaluation.** `BoundedIngestWriter` hands every flush to the correlator, including a flush that
+  carries spans and no logs, so the body attaches whether it arrives before its call, after it, or in
+  the same flush. Each flush re-evaluates every held body, so a body first matched to a short call
+  can move to the nearer call whose span arrives later.
+- **Later log wins.** When two bodies claim one call, the later log timestamp wins, and the higher
+  log id on equal times, so arrival order never decides. The losing body leaves nothing behind.
+- **Attaching.** `IRequestContentStore.ReplaceRequestContent` swaps the call's system-prompt,
+  conversation-history and tool-result parts and all of its tool definitions in place, appending
+  after the call's other parts. The call keeps its tokens, cost and unrelated parts, and its session
+  is marked for projection. The SQLite store and the in-memory fake behave the same. A flush that
+  rewrites the call, such as a repeated span export, drops the attached content, so the correlator
+  attaches the body again.
+- **Warnings.** A body that expires, loses its call to a later body, or is evicted unattached
+  produces the `CLAUDE_REQUEST_BODY_UNUSABLE` warning, again without body text. The collector flushes
+  only when data is queued, so such a warning can wait for the next export.
+- **Consent and retention.** The sender's opt-in, `OTEL_LOG_RAW_API_BODIES`, is the gate; the
+  receiver's content-consent setting stays Factory-only. Attached content lives in the normal
+  content tables, so the existing 14-day retention applies to it.
+
+The retired TypeScript engine staged logs in a `pending_logs` table and ran a startup relink of
+quarantined bodies ([runbook §2i](runbook.md#2i-claude-request-body-relink-and-quarantined-count)).
+The C# engine has neither: it keeps no log staging table, runs no relink, and holds bodies in
+memory only.
 
 Measured behaviour, residuals, and the counts behind them are in the
 [telemetry inventory](telemetry-inventory.md#claude-request-body-correlation).

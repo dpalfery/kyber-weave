@@ -25,65 +25,208 @@ public class OtlpLogMapperTests
         Assert.Equal(new IngestOutcome(0, 0, 0), result.Outcome);
     }
 
+    /// <summary>
+    /// A Claude Code <c>api_request_body</c> event carries the request JSON, not a log message: it becomes
+    /// parsed content held for its model call and produces no record of its own (R1, R2).
+    /// </summary>
     [Fact]
-    public void Map_AttributedClaudeLogWithJsonBody_MapsBatchAndWithholdsRawJsonBody()
+    public void Map_ClaudeRequestBodyLog_EmitsCandidateAndNoRecord()
     {
-        string rawBody = "{\"model\":\"claude-sonnet-4-5\",\"secret\":\"never-persist-in-plain-text\"}";
-        OtlpLog log = new(
-            LogId: "log-claude-1",
-            TraceId: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-            SpanId: "1111111111111111",
-            SessionId: "sess-claude-log",
-            Timestamp: "2026-11-19T12:00:00.000Z",
-            Body: rawBody,
-            Attributes: new Dictionary<string, JsonElement>(StringComparer.Ordinal)
-            {
-                ["claude_code.event"] = JsonSerializer.SerializeToElement("api_request_body"),
-                ["event.name"] = JsonSerializer.SerializeToElement("claude_code.api_request_body"),
-                ["gen_ai.request.model"] = JsonSerializer.SerializeToElement("claude-sonnet-4-5"),
-                ["gen_ai.usage.input_tokens"] = JsonSerializer.SerializeToElement(120),
-                ["gen_ai.usage.output_tokens"] = JsonSerializer.SerializeToElement(30),
-            },
-            Resource: new Dictionary<string, JsonElement>(StringComparer.Ordinal)
-            {
-                ["service.name"] = JsonSerializer.SerializeToElement("claude-code"),
-            },
-            Scope: new OtlpScope("claude_code", "1.0.0"));
+        string rawBody = """
+        {"model":"claude-sonnet-4-5","system":[{"type":"text","text":"system one"},{"type":"text","text":"system two"}],
+        "tools":[{"name":"Bash","description":"runs"},{"name":"mcp__docs__lookup","server":"kw-docs","description":"looks"}],
+        "messages":[
+          {"role":"user","content":"plain user text"},
+          {"role":"assistant","content":[{"type":"text","text":"assistant text"},{"type":"thinking","thinking":"secret reasoning"},{"type":"image","source":{"data":"bytes"}}]},
+          {"role":"system","content":[{"type":"text","text":"The following skills are available"}]},
+          {"role":"user","content":[{"type":"tool_result","tool_use_id":"t1","content":"tool output"}]}
+        ],"stream":true}
+        """;
+        OtlpLog log = ClaudeRequestBodyLog("log-claude-1", rawBody, model: "claude-sonnet-4-5");
 
         OtlpLogMapResult result = OtlpLogMapper.Map([log]);
 
         Assert.Equal(new IngestOutcome(1, 0, 0), result.Outcome);
+        Assert.Empty(result.Batches);
         Assert.Empty(result.StandaloneProblems);
 
-        CollectedBatch batch = Assert.Single(result.Batches);
-        Assert.Equal("claude-code", batch.Source.HarnessId);
-        Assert.Equal(SourceKind.Otlp, batch.Source.Kind);
-        Assert.Equal("claude-code", batch.Source.Locator);
+        CollectedClaudeRequestBodyCandidate candidate = Assert.Single(result.RequestBodies);
+        Assert.Equal("log-claude-1", candidate.LogId);
+        Assert.Equal("abc00000000000000000000000000001", candidate.TraceId);
+        Assert.Equal("0000000000000001", candidate.SpanId);
+        Assert.Equal("sess-claude-body", candidate.SessionKey);
+        Assert.Equal("claude-sonnet-4-5", candidate.Model);
 
-        CollectedSession session = Assert.Single(batch.Sessions);
-        Assert.Equal("sess-claude-log", session.SessionKey);
-        Assert.Equal("claude-code", session.HarnessId);
+        Assert.Equal(
+            [
+                (ContentBucket.SystemPrompt, "system one", null),
+                (ContentBucket.SystemPrompt, "system two", null),
+                (ContentBucket.ConversationHistory, "plain user text", "user"),
+                (ContentBucket.ConversationHistory, "assistant text", "assistant"),
+                (ContentBucket.ConversationHistory, "[image block]", "assistant"),
+                (ContentBucket.ConversationHistory, "The following skills are available", "system"),
+                (ContentBucket.ToolResultContent, "tool output", "user"),
+            ],
+            candidate.Parts.Select(static p => (p.Bucket, p.Text, p.Role)));
 
-        CollectedRecord record = Assert.Single(batch.Records);
-        Assert.Equal("log-claude-1", record.RecordId);
-        Assert.Equal("claude-code", record.HarnessId);
-        Assert.Equal(RecordOp.LlmInvoke, record.Op);
-        Assert.Equal("sess-claude-log", record.SessionKey);
-        Assert.Equal("1111111111111111", record.ParentRecordId);
-        Assert.Equal("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", record.TraceId);
-        Assert.Equal("claude-sonnet-4-5", record.Model);
+        Assert.Equal(2, candidate.ToolDefinitions.Count);
+        CollectedToolDefinition bash = candidate.ToolDefinitions[0];
+        Assert.Equal(0, bash.Position);
+        Assert.Equal("Bash", bash.ToolName);
+        Assert.Null(bash.Server);
+        Assert.True(bash.SchemaTokens > 0);
+        Assert.Equal(LocalTextTokenizer.Shared.Count(
+            "{\"name\":\"Bash\",\"description\":\"runs\"}", "claude-sonnet-4-5").Count, bash.SchemaTokens);
 
-        CollectedContentPart part = Assert.Single(record.Parts);
-        Assert.Null(part.PlainText);
-        Assert.NotNull(part.Withheld);
-        Assert.True(part.Withheld.Utf8Bytes > 0);
+        CollectedToolDefinition docs = candidate.ToolDefinitions[1];
+        Assert.Equal(1, docs.Position);
+        Assert.Equal("mcp__docs__lookup", docs.ToolName);
+        Assert.Equal("kw-docs", docs.Server);
+        Assert.True(docs.SchemaTokens > 0);
+    }
 
-        InMemoryRelationalStore store = new();
-        store.WriteBatch(batch);
+    /// <summary>A body log in the fixture shape carries its JSON in the <c>body</c> attribute.</summary>
+    [Fact]
+    public void Map_ClaudeRequestBodyLogWithBodyAttribute_EmitsCandidate()
+    {
+        OtlpLog log = ClaudeRequestBodyLog(
+            "log-claude-attr",
+            bodyInAttribute: "{\"messages\":[{\"role\":\"user\",\"content\":\"from attribute\"}]}",
+            model: "claude-sonnet-4-5");
 
-        Assert.Equal(1, store.CountRecords("claude-code"));
-        Assert.Empty(store.ListIngestProblems());
-        Assert.All(store.FindRecordParts("log-claude-1"), static p => Assert.Null(p.PlainText));
+        OtlpLogMapResult result = OtlpLogMapper.Map([log]);
+
+        Assert.Equal(new IngestOutcome(1, 0, 0), result.Outcome);
+        Assert.Empty(result.Batches);
+        Assert.Empty(result.StandaloneProblems);
+        CollectedClaudeRequestBodyCandidate candidate = Assert.Single(result.RequestBodies);
+        Assert.Equal([(ContentBucket.ConversationHistory, "from attribute", "user")],
+            candidate.Parts.Select(static p => (p.Bucket, p.Text, p.Role)));
+    }
+
+    /// <summary>
+    /// Claude Code Desktop names its body event without the <c>claude_code.</c> prefix and exports it under the
+    /// <c>com.anthropic.claude_code.events</c> scope; the log is still a Claude body log.
+    /// </summary>
+    [Fact]
+    public void Map_DesktopRequestBodyLog_IsAttributedToClaudeByItsScope()
+    {
+        OtlpLog log = new(
+            LogId: "log-desktop-1",
+            TraceId: "5a1e0000000000000000000000000001",
+            SpanId: "0000000000000001",
+            SessionId: "sess-desktop",
+            Timestamp: "2026-11-19T12:00:00.000Z",
+            Body: "claude_code.api_request_body",
+            Attributes: new Dictionary<string, JsonElement>(StringComparer.Ordinal)
+            {
+                ["event.name"] = JsonSerializer.SerializeToElement("api_request_body"),
+                ["body"] = JsonSerializer.SerializeToElement("""{"model":"claude-sonnet-5-5","system":"desktop system"}"""),
+            },
+            Resource: new Dictionary<string, JsonElement>(StringComparer.Ordinal)
+            {
+                ["service.name"] = JsonSerializer.SerializeToElement("claude-code-desktop"),
+            },
+            Scope: new OtlpScope("com.anthropic.claude_code.events", null));
+
+        OtlpLogMapResult result = OtlpLogMapper.Map([log]);
+
+        Assert.Empty(result.Batches);
+        Assert.Empty(result.StandaloneProblems);
+        CollectedClaudeRequestBodyCandidate candidate = Assert.Single(result.RequestBodies);
+        Assert.Equal("desktop system", Assert.Single(candidate.Parts).Text);
+    }
+
+    /// <summary>
+    /// A Claude log whose text merely repeats its event name supplies no conversation content: the request
+    /// body lives in the attribute, and a log that lacks one must not fabricate a part from its own label.
+    /// </summary>
+    [Fact]
+    public void Map_ClaudeEventLogWhoseBodyRepeatsEventName_GainsNoConversationPart()
+    {
+        OtlpLog log = new(
+            LogId: "log-claude-event",
+            TraceId: "abc00000000000000000000000000002",
+            SpanId: "0000000000000002",
+            SessionId: "sess-claude-event",
+            Timestamp: "2026-11-19T12:00:00.000Z",
+            Body: "claude_code.api_request_body",
+            Attributes: new Dictionary<string, JsonElement>(StringComparer.Ordinal)
+            {
+                ["event.name"] = JsonSerializer.SerializeToElement("api_request_body"),
+            },
+            Resource: ClaudeResource,
+            Scope: ClaudeScope);
+
+        OtlpLogMapResult result = OtlpLogMapper.Map([log]);
+
+        Assert.Equal(new IngestOutcome(1, 0, 0), result.Outcome);
+        Assert.Empty(result.Batches);
+        Assert.Empty(result.RequestBodies);
+        CollectedProblem problem = Assert.Single(result.StandaloneProblems);
+        Assert.Equal(OtlpLogMapper.ClaudeRequestBodyUnusableCode, problem.Code);
+        Assert.Equal("warning", problem.Severity);
+        Assert.DoesNotContain("claude_code.api_request_body", problem.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>Every unusable body form in D7 produces a warning that carries no payload text.</summary>
+    [Theory]
+    [InlineData("body_truncated")]
+    [InlineData("body_eats_own_tail")]
+    [InlineData("body_garbage")]
+    [InlineData("body_by_reference")]
+    [InlineData("body_missing")]
+    public void Map_ClaudeRequestBodyUnusableForm_WarnsWithoutPayloadText(string form)
+    {
+        string? rawBody = form switch
+        {
+            "body_eats_own_tail" => "{\"model\":\"claude-sonnet-4-5\",\"system\":[{\"type\":\"text\",\"text\":\"cut mid-string",
+            "body_garbage" => "{oops not json at all}",
+            _ => null,
+        };
+        Dictionary<string, JsonElement> attributes = new(StringComparer.Ordinal)
+        {
+            ["event.name"] = JsonSerializer.SerializeToElement("api_request_body"),
+        };
+        if (rawBody is not null)
+        {
+            attributes["body"] = JsonSerializer.SerializeToElement(rawBody);
+        }
+
+        if (form == "body_truncated")
+        {
+            attributes["body"] = JsonSerializer.SerializeToElement("{\"system\":[{\"type\":\"text\",\"text\":\"cut");
+            attributes["body_truncated"] = JsonSerializer.SerializeToElement("true");
+        }
+
+        if (form == "body_by_reference")
+        {
+            attributes["body_ref"] = JsonSerializer.SerializeToElement("/home/dev/.claude/requests/req_01ABC.json");
+        }
+
+        OtlpLog log = new(
+            LogId: "log-claude-unusable",
+            TraceId: "abc00000000000000000000000000003",
+            SpanId: "0000000000000003",
+            SessionId: "sess-claude-unusable",
+            Timestamp: "2026-11-19T12:00:00.000Z",
+            Body: "claude_code.api_request_body",
+            Attributes: attributes,
+            Resource: ClaudeResource,
+            Scope: ClaudeScope);
+
+        OtlpLogMapResult result = OtlpLogMapper.Map([log]);
+
+        Assert.Empty(result.Batches);
+        Assert.Empty(result.RequestBodies);
+        CollectedProblem problem = Assert.Single(result.StandaloneProblems);
+        Assert.Equal(OtlpLogMapper.ClaudeRequestBodyUnusableCode, problem.Code);
+        Assert.Equal("warning", problem.Severity);
+        Assert.DoesNotContain("/home/dev", problem.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("req_01ABC", problem.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("cut mid-string", problem.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("oops not json", problem.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("{", problem.Message, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -103,17 +246,16 @@ public class OtlpLogMapperTests
             Body: body,
             Attributes: new Dictionary<string, JsonElement>(StringComparer.Ordinal)
             {
-                ["claude_code.event"] = JsonSerializer.SerializeToElement("api_request_body"),
-                ["event.name"] = JsonSerializer.SerializeToElement("claude_code.api_request_body"),
+                ["event.name"] = JsonSerializer.SerializeToElement("codex.api_request"),
                 ["gen_ai.request.model"] = JsonSerializer.SerializeToElement("gpt-3.5-turbo"),
                 ["gen_ai.usage.input_tokens"] = JsonSerializer.SerializeToElement(120),
                 ["gen_ai.usage.output_tokens"] = JsonSerializer.SerializeToElement(30),
             },
             Resource: new Dictionary<string, JsonElement>(StringComparer.Ordinal)
             {
-                ["service.name"] = JsonSerializer.SerializeToElement("claude-code"),
+                ["service.name"] = JsonSerializer.SerializeToElement("codex"),
             },
-            Scope: new OtlpScope("claude_code", "1.0.0"));
+            Scope: new OtlpScope("codex", "0.1.0"));
 
         OtlpLogMapResult result = OtlpLogMapper.Map([log]);
 
@@ -125,6 +267,48 @@ public class OtlpLogMapperTests
         Assert.NotNull(part.Withheld);
         Assert.Equal(LocalTextTokenizer.Shared.Count(body, "gpt-3.5-turbo").Count, part.Withheld!.MeasuredTokens);
         Assert.NotEqual(LocalTextTokenizer.Shared.Count(body, null).Count, part.Withheld.MeasuredTokens);
+    }
+
+    private static readonly Dictionary<string, JsonElement> ClaudeResource = new(StringComparer.Ordinal)
+    {
+        ["service.name"] = JsonSerializer.SerializeToElement("claude-code"),
+    };
+
+    private static readonly OtlpScope ClaudeScope = new("claude_code", "1.0.0");
+
+    /// <summary>
+    /// A Claude Code <c>api_request_body</c> log, its JSON either in the log body or the <c>body</c> attribute.
+    /// </summary>
+    private static OtlpLog ClaudeRequestBodyLog(
+        string logId,
+        string? body = null,
+        string? bodyInAttribute = null,
+        string? model = null)
+    {
+        Dictionary<string, JsonElement> attributes = new(StringComparer.Ordinal)
+        {
+            ["event.name"] = JsonSerializer.SerializeToElement("api_request_body"),
+        };
+        if (model is not null)
+        {
+            attributes["gen_ai.request.model"] = JsonSerializer.SerializeToElement(model);
+        }
+
+        if (bodyInAttribute is not null)
+        {
+            attributes["body"] = JsonSerializer.SerializeToElement(bodyInAttribute);
+        }
+
+        return new OtlpLog(
+            LogId: logId,
+            TraceId: "abc00000000000000000000000000001",
+            SpanId: "0000000000000001",
+            SessionId: "sess-claude-body",
+            Timestamp: "2026-11-19T12:00:00.000Z",
+            Body: body ?? "claude_code.api_request_body",
+            Attributes: attributes,
+            Resource: ClaudeResource,
+            Scope: ClaudeScope);
     }
 
     [Fact]
@@ -512,6 +696,24 @@ public class OtlpLogMapperTests
         CollectedRecord record = Assert.Single(Assert.Single(result.Batches).Records);
         Assert.Null(record.ResponseId);
         Assert.Null(record.RequestId);
+    }
+
+    /// <summary>
+    /// A Claude Code event log whose text only repeats its event name gains no conversation part, so
+    /// a label never reads as conversation content.
+    /// </summary>
+    [Theory]
+    [InlineData("claude_code.api_request")]
+    [InlineData("api_request")]
+    public void Map_ClaudeApiRequestLogWhoseBodyRepeatsEventName_GainsNoConversationPart(string body)
+    {
+        OtlpLog template = ClaudeJoinIdLog(eventKind: "api_request", messageId: null, requestId: "req_01XYZ");
+        OtlpLog log = template with { Body = body };
+
+        OtlpLogMapResult result = OtlpLogMapper.Map([log]);
+
+        CollectedRecord record = Assert.Single(Assert.Single(result.Batches).Records);
+        Assert.DoesNotContain(record.Parts, static part => part.Bucket == ContentBucket.ConversationHistory);
     }
 
     /// <summary>

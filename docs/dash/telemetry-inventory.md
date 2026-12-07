@@ -32,13 +32,14 @@ filter. A Gemini selector **label** may remain in the UI.
 ## Collector and canonical-record contract
 
 **[VERIFIED]** The local receiver accepts JSON and protobuf across `POST /v1/traces`, `POST /v1/logs`, and `POST /v1/metrics`. Non-model spans are quarantined at ingest and cannot create derived
-sessions. In the C# engine a log is decoded, given a deterministic `OtlpCollector.DeriveLogId`, and
-written to `pending_logs` (`CanonStoreRepository.StorePendingLogs`); nothing correlates it with a
-record afterwards. The retired TypeScript engine correlated a log by `(trace_id, span_id)`, then by
-session and bounded timestamp window, enriched one existing span-shaped record, and quarantined an
-unmatched log; that matcher is not part of the C# engine. Claude Code request-body logs followed a
-stricter rule, described in
-[Claude request-body correlation](#claude-request-body-correlation). These are the durable decisions in [ADR 0009](../adr/0009-multi-signal-ingestion-span-shaped-record.md).
+sessions. In the C# engine a log is decoded, given a deterministic `OtlpCollector.DeriveLogId`, and mapped by
+`OtlpLogMapper`; there is no `pending_logs` staging table. A Claude Code request-body log writes no
+record of its own: its content is attached to the model call it was sent for, as described in
+[Claude request-body correlation](#claude-request-body-correlation). The retired TypeScript engine
+correlated every log by `(trace_id, span_id)`, then by session and bounded timestamp window, enriched
+one existing span-shaped record, and quarantined an unmatched log; that general matcher is not part of
+the C# engine. Claude Code request-body logs followed a stricter rule in that engine, also described
+in the section above. These are the durable decisions in [ADR 0009](../adr/0009-multi-signal-ingestion-span-shaped-record.md).
 The Context **view** contract — ASAD only, payload from `canon.db`, harnesses in scope with
 reasons rather than zeros — is [ADR 0011](../adr/0011-asad-only-context-view-and-payload-contract.md).
 That view is reached from the **Sessions** rail, not a Context tab.
@@ -549,6 +550,30 @@ the sender sent until you wipe the `claude-code` harness or the whole database
 
 ### Claude request-body correlation
 
+**As built in the C# engine.** An `api_request_body` log produces no record of its own, so a body adds no
+zero-count phantom turn. `OtlpLogMapper` parses the body, and `ClaudeRequestBodyCorrelator` attaches
+its content to the Claude model call it was sent for, whichever of the log and the call arrives
+first. The rules, in order, are in the
+[architecture](architecture.md#claude-request-body-log-correlation).
+
+| A body supplies | Where it lands | Not measured |
+|---|---|---|
+| The system prompt | `system_prompt` content part on the model call | Nothing is split into `instruction_context`, which stays not measurable. |
+| Messages, keeping the system, user or assistant role | `conversation_history` parts | Thinking blocks are skipped; an image or binary block is the placeholder `[<type> block]`, never its bytes. |
+| Tool-result blocks | `tool_result_content` parts | Content over the size cap is withheld as for any other source. |
+| The `tools` array | Tool definitions with the tool name, server and measured schema tokens | A body with no `tools` array (every main-thread body in the recorded export) leaves tool definitions absent. The C# store has no per-record field for a not-measurable reason, so none is recorded. |
+
+The call keeps its own token counts, cost and unrelated parts; only a body's content parts and tool
+definitions are replaced. A transcript record is never chosen, because that would replace the content
+its transcript supplied. A body cut at the sender limit, sent as a `body_ref`, missing or not JSON
+supplies nothing and produces a `CLAUDE_REQUEST_BODY_UNUSABLE` warning (see the
+[runbook](runbook.md#1a-enabling-claude-code-content-on-the-sender)). Held bodies are in memory only,
+so a restart loses the ones still waiting for their call. The recorded Claude Desktop export attaches
+its five readable bodies to the five model calls of the first interaction; its truncated body warns
+and leaves its call's counts unchanged. The sections below keep the retired engine's rules and its
+snapshot measurements, which the C# matcher reproduces except where noted.
+
+
 Claude Code logs its `api_request_body` event when a model request starts, but exports the
 `llm_request` span only when the request ends. The body therefore usually arrives first. The
 log also carries the parent span that was active when it was logged, not the call's own span:
@@ -558,7 +583,8 @@ and start about 115 ms after it ends. Correlation therefore scopes by **trace** 
 for a body with no trace id), not by parent span. Desktop model-call records are harness
 `claude-code`, so the existing enrichment gate admits them.
 
-The rule, in order:
+The retired engine's rule, in order (the C# matcher keeps rules 1 to 3 and the 15-minute hold, and
+replaces the quarantine in rule 4 with a warning):
 
 1. **Exact span.** A body whose `(traceId, spanId)` names a record enriches that record. The
    Desktop capture never takes this path (0 of 3,413 trace-bearing bodies at the 2026-10-19
@@ -600,7 +626,7 @@ rest, including every main-thread body, do not.
 
 - A parseable body with a `tools` array yields `tool_definitions` parts, one per tool, with the
   `server` when the sender named it.
-- A parseable body with no `tools` array declares `tool_definitions` **not measurable**, with the
+- In the C# engine a parseable body with no `tools` array leaves tool definitions absent (see the table above). The retired engine instead declared `tool_definitions` **not measurable**, with the
   reason "This Claude Code request body carried no tools array, so the sender did not export tool
   definitions for this call." The turn inspector shows that reason. It never shows an empty list,
   because an empty list would claim the call had no tools.

@@ -167,7 +167,8 @@ public static class ServiceCollectionExtensions
             provider.GetRequiredService<IRelationalStoreWriter>(),
             provider.GetRequiredService<IOperationalStore>(),
             provider.GetRequiredService<ITranscriptIngestionService>(),
-            provider.GetRequiredService<DashOptions>()));
+            provider.GetRequiredService<DashOptions>(),
+            requestContent: provider.GetService<IRequestContentStore>()));
     }
 
     /// <summary>Registers the query, analytics, and clean services.</summary>
