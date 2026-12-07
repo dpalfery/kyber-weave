@@ -70,6 +70,7 @@ public static class CanonRecordHydration
 
         AddJoinIds(raw, record);
         AddSkills(raw, record);
+        AddToolCallId(raw, record);
 
         long freshInput = 0;
         long cacheRead = 0;
@@ -209,6 +210,18 @@ public static class CanonRecordHydration
         {
             ListedSkillsPayload payload = new(IsInitial: null, [.. listed.Select(static name => new ListedSkillItem(name))]);
             raw[CanonSynth.SkillsListedKey] = JsonSerializer.SerializeToElement(payload);
+        }
+    }
+
+    /// <summary>
+    /// Puts the stored tool call id under the key the projection's paired-call rule reads, so a
+    /// call both an OTLP row and a file row carry is counted once (ADR 0009 decision 4).
+    /// </summary>
+    private static void AddToolCallId(Dictionary<string, JsonElement> raw, CollectedRecord record)
+    {
+        if (record.Tool is { } tool && !string.IsNullOrEmpty(tool.CallId))
+        {
+            raw[PairedToolCall.CallIdRawKey] = JsonSerializer.SerializeToElement(tool.CallId);
         }
     }
 

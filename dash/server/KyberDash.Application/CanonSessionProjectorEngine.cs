@@ -1316,6 +1316,7 @@ internal static class SessionSummaryBuilder
         IReadOnlyList<CanonicalRecord> toolSourceRecords = inputs.Paired && inputs.Split.FileToolRecords.Count > 0
             ? inputs.Split.FileToolRecords
             : inputs.StructureRecords;
+        toolSourceRecords = TwinDeduplicator.DropPairedToolCalls(toolSourceRecords);
         SchemaCostAnalysis schema = CanonContextAnalysis.RankSchemas(
             definitions,
             inputs.TurnRecords.Count,
@@ -2461,6 +2462,45 @@ internal static class TwinDeduplicator
 
     internal static bool IsFileSource(string source) =>
         source.StartsWith(CanonSynth.FileSourcePrefix, StringComparison.Ordinal);
+
+    /// <summary>
+    /// Drops the file row of a tool call both source kinds carry, keeping the OTLP row
+    /// (<see cref="PairedToolCall"/>). A call one source saw, and rows sharing a call id within
+    /// one kind, stay.
+    /// </summary>
+    /// <param name="records">Session records the projection reads its tool figures from.</param>
+    /// <returns>The records with each paired call's losing row removed.</returns>
+    internal static IReadOnlyList<CanonicalRecord> DropPairedToolCalls(IReadOnlyList<CanonicalRecord> records)
+    {
+        List<CanonicalRecord> toolRecords = records
+            .Where(static r => string.Equals(r.Op, "tool.invoke", StringComparison.Ordinal))
+            .ToList();
+        if (toolRecords.Count == 0)
+        {
+            return records;
+        }
+
+        HashSet<string> sharedCallIds = PairedToolCall.SharedCallIds(
+            toolRecords.Select(static r => (ToolCallIdOf(r), IsFileSource(r.Source))));
+        if (sharedCallIds.Count == 0)
+        {
+            return records;
+        }
+
+        return
+        [
+            .. records.Where(r =>
+                !string.Equals(r.Op, "tool.invoke", StringComparison.Ordinal)
+                || PairedToolCall.Counts(sharedCallIds, ToolCallIdOf(r), IsFileSource(r.Source), preferFile: false)),
+        ];
+    }
+
+    private static string? ToolCallIdOf(CanonicalRecord record) =>
+        record.Raw is not null
+        && record.Raw.TryGetValue(PairedToolCall.CallIdRawKey, out JsonElement element)
+        && element.ValueKind == JsonValueKind.String
+            ? element.GetString()
+            : null;
 
     internal static string SessionKeyOf(CanonicalRecord record, string? shareKey) =>
         record.SessionId ?? shareKey ?? string.Empty;
@@ -3808,6 +3848,7 @@ internal static class StoredProjectionHelpers
         IReadOnlyList<CanonicalRecord> toolSourceRecords = paired && split.FileToolRecords.Count > 0
             ? split.FileToolRecords
             : structureRecords;
+        toolSourceRecords = TwinDeduplicator.DropPairedToolCalls(toolSourceRecords);
         definitions.AddRange(ToolDefinitionsOf(records, countTokens)
             .Where(definition => knownDefinitions.Add(definition.Name)));
         SchemaCostAnalysis schema = CanonContextAnalysis.RankSchemas(

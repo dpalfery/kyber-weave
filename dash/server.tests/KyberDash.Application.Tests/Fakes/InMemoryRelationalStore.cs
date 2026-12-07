@@ -1688,9 +1688,13 @@ public class InMemoryRelationalStore :
             Dictionary<string, int> invCounts = new(StringComparer.Ordinal);
             Dictionary<string, int> errCounts = new(StringComparer.Ordinal);
             DroidToolSourceFilter toolSourceFilter = ResolveDroidToolSourceFilter(records);
+            HashSet<string> sharedCallIds = ResolveSharedToolCallIds(records);
             foreach (CollectedRecord record in records)
             {
-                if (record.Tool is null || !CountsAsDroidToolCall(toolSourceFilter, record))
+                bool isFileSource = IsFileSourceName(record.SourceName);
+                if (record.Tool is null ||
+                    !CountsAsDroidToolCall(toolSourceFilter, record) ||
+                    !PairedToolCall.Counts(sharedCallIds, record.Tool.CallId, isFileSource, preferFile: false))
                 {
                     continue;
                 }
@@ -1994,7 +1998,9 @@ public class InMemoryRelationalStore :
         {
             NoteRead(nameof(SessionKwSkillLoads));
             HashSet<string> sessionSpans = ResolveSessionSpanIds(state, sessionKey);
-            DroidToolSourceFilter toolSourceFilter = ResolveDroidToolSourceFilter(CollectSessionRecordsContentFree(state, sessionKey));
+            List<CollectedRecord> sessionRecords = CollectSessionRecordsContentFree(state, sessionKey);
+            DroidToolSourceFilter toolSourceFilter = ResolveDroidToolSourceFilter(sessionRecords);
+            HashSet<string> sharedCallIds = ResolveSharedToolCallIds(sessionRecords);
             TableMetadata callMeta = GetTableMetadata("tool_call");
             TableMetadata mcpMeta = GetTableMetadata("tool_call_mcp");
             TableMetadata recordMeta = GetTableMetadata("record");
@@ -2031,7 +2037,10 @@ public class InMemoryRelationalStore :
 
                 object?[] recordRow = FindRowByKey(state, "record", [("span_id", spanId)])
                     ?? throw new InvalidOperationException($"tool_call {spanId} has no record row.");
-                if (!CountsAsDroidToolCall(toolSourceFilter, MaterializeRecordContentFree(state, recordRow)))
+                string callId = GetString(callMeta, row, "call_id");
+                CollectedRecord record = MaterializeRecordContentFree(state, recordRow);
+                if (!CountsAsDroidToolCall(toolSourceFilter, record) ||
+                    !PairedToolCall.Counts(sharedCallIds, callId, IsFileSourceName(record.SourceName), preferFile: true))
                 {
                     continue;
                 }
@@ -7104,16 +7113,19 @@ public class InMemoryRelationalStore :
         sourceName is not null && sourceName.StartsWith(CanonSynth.FileSourcePrefix, StringComparison.Ordinal);
 
     /// <summary>
+    /// The session's tool call ids that both an OTLP row and a file row carry
+    /// (<see cref="PairedToolCall"/>): each pair is one call, never two.
+    /// </summary>
+    private static HashSet<string> ResolveSharedToolCallIds(IEnumerable<CollectedRecord> records) =>
+        PairedToolCall.SharedCallIds(records
+            .Where(static record => record.Tool is not null)
+            .Select(static record => ((string?)record.Tool!.CallId, IsFileSourceName(record.SourceName))));
+
+    /// <summary>
     /// Materializes a record's scalar columns and token counts — the columns the sessions-list
     /// figures derive from — without any content-bearing child row: parts, tool calls, tool
     /// definitions, agent invocations, and skills stay absent, and signals stay absent because
     /// no list figure reads them.
-    /// </summary>
-    /// <summary>
-    /// Derives one session's bounded summary figures, tool residency rows, and request metadata
-    /// from content-free record scalars, its stored projection, and ingest diagnostics: the
-    /// figures the retired session-aggregate read computed, minus every content-bearing
-    /// column.
     /// </summary>
     /// <summary>
     /// Derives one session's bounded summary figures, tool residency rows, and request metadata
@@ -7362,9 +7374,13 @@ public class InMemoryRelationalStore :
         Dictionary<string, int> invCounts = new(StringComparer.Ordinal);
         Dictionary<string, int> errCounts = new(StringComparer.Ordinal);
         DroidToolSourceFilter toolSourceFilter = ResolveDroidToolSourceFilter(records);
+        HashSet<string> sharedCallIds = ResolveSharedToolCallIds(records);
         foreach (CollectedRecord record in records)
         {
-            if (record.Tool is null || !CountsAsDroidToolCall(toolSourceFilter, record))
+            bool isFileSource = IsFileSourceName(record.SourceName);
+            if (record.Tool is null ||
+                !CountsAsDroidToolCall(toolSourceFilter, record) ||
+                !PairedToolCall.Counts(sharedCallIds, record.Tool.CallId, isFileSource, preferFile: false))
             {
                 continue;
             }

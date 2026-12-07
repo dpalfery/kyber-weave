@@ -2999,6 +2999,36 @@ public abstract class SqliteRelationalStoreReadCore : SqliteRelationalStoreReadQ
         sql.Append(filter == DroidToolSourceFilter.File ? "' AND src.source_kind = 'file'" : "' AND src.source_kind <> 'file'");
     }
 
+    /// <summary>
+    /// The session's tool call ids that both an OTLP row and a file row carry
+    /// (<see cref="PairedToolCall"/>): each pair is one call, never two.
+    /// </summary>
+    private protected static HashSet<string> ResolveSharedToolCallIds(IEnumerable<CollectedRecord> records) =>
+        PairedToolCall.SharedCallIds(records
+            .Where(static record => record.Tool is not null)
+            .Select(static record => ((string?)record.Tool!.CallId, IsFileSourceName(record.SourceName))));
+
+    /// <summary>
+    /// Appends the ADR 0009 decision 4 predicate dropping the losing source's copy of a call both
+    /// source kinds carry. It reads the <c>tc</c> and <c>src</c> aliases of the KW skill-load
+    /// selects, and applies after <see cref="AppendDroidToolSourcePredicate"/>.
+    /// </summary>
+    /// <param name="sql">Statement carrying the <c>tc</c> and <c>src</c> aliases.</param>
+    /// <param name="sessionKeyMarker">The bound session key marker.</param>
+    /// <param name="preferFile">Whether the file row wins a shared call; otherwise the OTLP row does.</param>
+    private protected static void AppendPairedToolCallPredicate(StringBuilder sql, string sessionKeyMarker, bool preferFile)
+    {
+        string losingKind = preferFile ? "otlp" : "file";
+        string winningKind = preferFile ? "file" : "otlp";
+        sql.Append(" AND NOT (src.source_kind = '");
+        sql.Append(losingKind);
+        sql.Append("' AND tc.call_id <> '' AND EXISTS (SELECT 1 FROM tool_call ptc ");
+        sql.Append("JOIN record pr ON pr.span_id = ptc.span_id ");
+        sql.Append("JOIN source psrc ON psrc.source_id = pr.source_id ");
+        sql.Append("JOIN record_session_link prsl ON prsl.span_id = ptc.span_id ");
+        sql.Append(CultureInfo.InvariantCulture, $"WHERE prsl.session_key = {sessionKeyMarker} AND ptc.call_id = tc.call_id AND psrc.source_kind = '{winningKind}'))");
+    }
+
     private protected static IReadOnlyList<ReadTimeTurnSummary> BuildContentFreeTurnSummaries(
         IReadOnlyList<StoredSessionTurn> projectedTurns,
         IReadOnlyList<CollectedRecord> records,
@@ -3399,6 +3429,7 @@ public abstract class SqliteRelationalStoreReadCore : SqliteRelationalStoreReadQ
     private protected static SessionToolAggregation AggregateSessionTools(IReadOnlyList<CollectedRecord> records)
     {
         DroidToolSourceFilter filter = ResolveDroidToolSourceFilter(records);
+        HashSet<string> sharedCallIds = ResolveSharedToolCallIds(records);
         int toolCallTotal = 0;
         List<string> toolsInvoked = [];
         HashSet<string> seenInvokedTools = new(StringComparer.Ordinal);
@@ -3406,8 +3437,10 @@ public abstract class SqliteRelationalStoreReadCore : SqliteRelationalStoreReadQ
         Dictionary<string, int> errCounts = new(StringComparer.Ordinal);
         foreach (CollectedRecord record in records)
         {
+            bool isFileSource = IsFileSourceName(record.SourceName);
             if (record.Tool is null ||
-                !CountsAsDroidToolCall(filter, record.HarnessId, IsFileSourceName(record.SourceName)))
+                !CountsAsDroidToolCall(filter, record.HarnessId, isFileSource) ||
+                !PairedToolCall.Counts(sharedCallIds, record.Tool.CallId, isFileSource, preferFile: false))
             {
                 continue;
             }
@@ -5179,40 +5212,49 @@ public abstract class SqliteRelationalStoreReadFigureBase : SqliteRelationalStor
     private protected SessionToolCallAggregate ReadSessionToolCalls(Dictionary<string, object?> parameters, string key)
     {
         DroidToolSourceFilter filter = ResolveDroidToolSourceFilter(parameters, key);
+        IReadOnlyList<(string CallId, string ToolName, bool? Succeeded, string? Error, string HarnessId, SourceKind Kind)> rows =
+            QueryRows<(string CallId, string ToolName, bool? Succeeded, string? Error, string HarnessId, SourceKind Kind)>(
+                "SELECT tc.call_id, tc.tool_name, oco.succeeded, terr.message, r.harness_id, src.source_kind FROM tool_call tc " +
+                $"JOIN record_session_link rsl ON rsl.span_id = tc.span_id AND rsl.session_key = {key} " +
+                "JOIN record r ON r.span_id = tc.span_id " +
+                "JOIN source src ON src.source_id = r.source_id " +
+                "LEFT JOIN tool_call_outcome oco ON oco.span_id = tc.span_id " +
+                "LEFT JOIN tool_call_error terr ON terr.span_id = tc.span_id ORDER BY tc.rowid ASC",
+                parameters,
+                static reader => (
+                    reader.GetString(reader.GetOrdinal("call_id")),
+                    reader.GetString(reader.GetOrdinal("tool_name")),
+                    reader.IsDBNull(reader.GetOrdinal("succeeded")) ? null : reader.GetInt64(reader.GetOrdinal("succeeded")) == 1L,
+                    reader.IsDBNull(reader.GetOrdinal("message")) ? null : reader.GetString(reader.GetOrdinal("message")),
+                    reader.GetString(reader.GetOrdinal("harness_id")),
+                    ParseSourceKind(reader.GetString(reader.GetOrdinal("source_kind")))));
+
+        HashSet<string> sharedCallIds = PairedToolCall.SharedCallIds(
+            rows.Select(static row => ((string?)row.CallId, row.Kind == SourceKind.File)));
         int toolCallTotal = 0;
         List<string> toolsInvoked = [];
         HashSet<string> seenInvokedTools = new(StringComparer.Ordinal);
         Dictionary<string, int> invCounts = new(StringComparer.Ordinal);
         Dictionary<string, int> errCounts = new(StringComparer.Ordinal);
-        foreach ((string ToolName, bool? Succeeded, string? Error, string HarnessId, SourceKind Kind) row in QueryRows<(string ToolName, bool? Succeeded, string? Error, string HarnessId, SourceKind Kind)>(
-                     "SELECT tc.tool_name, oco.succeeded, terr.message, r.harness_id, src.source_kind FROM tool_call tc " +
-                     $"JOIN record_session_link rsl ON rsl.span_id = tc.span_id AND rsl.session_key = {key} " +
-                     "JOIN record r ON r.span_id = tc.span_id " +
-                     "JOIN source src ON src.source_id = r.source_id " +
-                     "LEFT JOIN tool_call_outcome oco ON oco.span_id = tc.span_id " +
-                     "LEFT JOIN tool_call_error terr ON terr.span_id = tc.span_id ORDER BY tc.rowid ASC",
-                     parameters,
-                     static reader => (
-                         reader.GetString(reader.GetOrdinal("tool_name")),
-                         reader.IsDBNull(reader.GetOrdinal("succeeded")) ? null : reader.GetInt64(reader.GetOrdinal("succeeded")) == 1L,
-                         reader.IsDBNull(reader.GetOrdinal("message")) ? null : reader.GetString(reader.GetOrdinal("message")),
-                         reader.GetString(reader.GetOrdinal("harness_id")),
-                         ParseSourceKind(reader.GetString(reader.GetOrdinal("source_kind"))))))
+        foreach ((string callId, string toolName, bool? succeeded, string? error, string harnessId, SourceKind kind) in rows)
         {
-            if (!CountsAsDroidToolCall(filter, row.HarnessId, row.Kind == SourceKind.File))
+            bool isFileSource = kind == SourceKind.File;
+            if (!CountsAsDroidToolCall(filter, harnessId, isFileSource) ||
+                !PairedToolCall.Counts(sharedCallIds, callId, isFileSource, preferFile: false))
             {
                 continue;
             }
+
             toolCallTotal++;
-            if (seenInvokedTools.Add(row.ToolName))
+            if (seenInvokedTools.Add(toolName))
             {
-                toolsInvoked.Add(row.ToolName);
+                toolsInvoked.Add(toolName);
             }
 
-            invCounts[row.ToolName] = invCounts.GetValueOrDefault(row.ToolName) + 1;
-            if (row.Succeeded == false || row.Error is not null)
+            invCounts[toolName] = invCounts.GetValueOrDefault(toolName) + 1;
+            if (succeeded == false || error is not null)
             {
-                errCounts[row.ToolName] = errCounts.GetValueOrDefault(row.ToolName) + 1;
+                errCounts[toolName] = errCounts.GetValueOrDefault(toolName) + 1;
             }
         }
 
@@ -5555,6 +5597,7 @@ public abstract class SqliteRelationalStoreReadFigureBase : SqliteRelationalStor
         sql.Append("LEFT JOIN tool_call_mcp tcm ON tcm.span_id = tc.span_id ");
         AppendSessionKwLoadPredicate(sql, key, parameters);
         AppendDroidToolSourcePredicate(sql, filter);
+        AppendPairedToolCallPredicate(sql, key, preferFile: true);
         sql.Append(")) AS page_total, ");
         sql.Append("tc.span_id, tc.tool_name, ");
         sql.Append("tcm.server_name, ");
@@ -5568,6 +5611,7 @@ public abstract class SqliteRelationalStoreReadFigureBase : SqliteRelationalStor
         sql.Append("LEFT JOIN tool_call_result_text tcrt ON tcrt.span_id = tc.span_id ");
         AppendSessionKwLoadPredicate(sql, key, parameters);
         AppendDroidToolSourcePredicate(sql, filter);
+        AppendPairedToolCallPredicate(sql, key, preferFile: true);
         string limitMarker = Bind(parameters, limit);
         string offsetMarker = Bind(parameters, ((long)page - 1) * limit);
         sql.Append(CultureInfo.InvariantCulture, $" ORDER BY r.started_at_utc {sqlOrder}, tc.rowid {sqlOrder} LIMIT {limitMarker} OFFSET {offsetMarker}");
@@ -5590,6 +5634,7 @@ public abstract class SqliteRelationalStoreReadFigureBase : SqliteRelationalStor
         countSql.Append("LEFT JOIN tool_call_mcp tcm ON tcm.span_id = tc.span_id ");
         AppendSessionKwLoadPredicate(countSql, key, parameters);
         AppendDroidToolSourcePredicate(countSql, filter);
+        AppendPairedToolCallPredicate(countSql, key, preferFile: true);
         countSql.Append(')');
         IReadOnlyList<int> countRows = QueryRows<int>(countSql.ToString(), parameters, static reader => reader.GetInt32(reader.GetOrdinal("page_total")));
         if (countRows.Count != 1)

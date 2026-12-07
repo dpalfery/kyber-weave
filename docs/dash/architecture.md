@@ -208,7 +208,11 @@ joins them on ids the vendor documents: a Claude Code OTLP `llm.invoke` row and 
 call only on equal reported counters in the same session within `TwinTurnMaxSkewMs`, the earliest unpaired file call
 with the earliest unpaired OTLP call. The paired file call's parts and content move onto the OTLP turn. A file call
 nothing pairs with stays a turn, so calls whose counters differ are both counted until Codex exports a shared call id.
-The rollout file's records still supply what OTLP lacks, such as tool calls by `call_id`.
+The rollout file's records still supply what OTLP lacks, such as a tool call only the file saw. A tool call both sources carry under the same
+`call_id` is one call ([ADR 0009](../adr/0009-multi-signal-ingestion-span-shaped-record.md) decision 4): the reader counts it
+once from the OTLP row, which supplies the call's name and outcome, and lists a KW skill load from the file row, which alone
+carries the reply text. `PairedToolCall` holds the rule, and the reader's summary, tool, and KW skill-load reads and
+`CanonSessionProjectorEngine`'s tool figures all apply it.
 
 ### Session totals come from reported session usage
 
