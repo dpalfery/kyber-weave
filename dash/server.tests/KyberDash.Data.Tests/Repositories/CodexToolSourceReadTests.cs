@@ -146,6 +146,31 @@ public sealed class CodexToolSourceReadTests : IDisposable
         Assert.Equal("loaded skill", Assert.Single(memoryLoads.Items).ReplyHead);
     }
 
+    /// <summary>
+    /// A paired call whose file row is not a KW load does not suppress the OTLP load row: the
+    /// file row may win a shared call only when it is itself a load.
+    /// </summary>
+    [Fact]
+    public void PairedOtlpKwSkillLoadListsWhenTheFileRowIsNotALoad()
+    {
+        InMemoryRelationalStore memory = new();
+        SeamSqliteRelationalStore sqlite = NewStore("paired-kw-load-not-file-load");
+
+        WriteRecords(sqlite, memory, OtlpSource,
+            Turn("otlp-turn", hasTokens: false, 0),
+            Tool("otlp-load", "call_load", "mcp__kw-docs__load_skill", 1));
+        WriteRecords(sqlite, memory, FileSource,
+            Turn("file-turn", hasTokens: true, 2),
+            Tool("file-shell", "call_load", "load_skill", 3));
+
+        SessionKwSkillLoadPageResult sqliteLoads = sqlite.SessionKwSkillLoads(SessionKey, 1, 10);
+        SessionKwSkillLoadPageResult memoryLoads = memory.SessionKwSkillLoads(SessionKey, 1, 10);
+        Assert.Equal(1, sqliteLoads.Total);
+        Assert.Equal(1, memoryLoads.Total);
+        Assert.Equal("otlp-load", Assert.Single(sqliteLoads.Items).SpanId);
+        Assert.Equal("otlp-load", Assert.Single(memoryLoads.Items).SpanId);
+    }
+
     private SeamSqliteRelationalStore NewStore(string name) =>
         new(Path.Combine(directory.Path, name, "canon.db"), new SqliteCircuitBreaker());
 

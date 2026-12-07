@@ -211,7 +211,7 @@ nothing pairs with stays a turn, so calls whose counters differ are both counted
 The rollout file's records still supply what OTLP lacks, such as a tool call only the file saw. A tool call both sources carry under the same
 `call_id` is one call ([ADR 0009](../adr/0009-multi-signal-ingestion-span-shaped-record.md) decision 4): the reader counts it
 once from the OTLP row, which supplies the call's name and outcome, and lists a KW skill load from the file row, which alone
-carries the reply text. `PairedToolCall` holds the shared-call-id rule; `ToolCallSourceRule`
+carries the reply text; a file row wins the listing only when it is itself a KW load, so a file row that is not one leaves the OTLP load row listed. `PairedToolCall` holds the shared-call-id rule; `ToolCallSourceRule`
 (`dash/server/KyberDash.Domain/ToolCallSourceRule.cs`) applies the Droid source choice first, then the shared ids among the
 rows it kept, for the reader's summary read, the in-memory twin and `KyberBridgeEngine.CollectTurnTools`. The reader's tool
 and KW skill-load reads apply the same order to their own rows, and `CanonSessionProjectorEngine`'s tool figures apply it

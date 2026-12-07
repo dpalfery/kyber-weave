@@ -15,13 +15,19 @@ namespace KyberDash.Data.Harnesses.Otlp;
 /// <para>
 /// Attribute names follow the authoritative <c>openai/codex</c> telemetry source
 /// (<c>codex-rs/otel/src/tool_result.rs</c>, documented in <c>codex-rs/otel/README.md</c>):
-/// the event carries <c>tool_name</c>, <c>call_id</c>, <c>success</c>, and
+/// the event carries <c>tool_name</c> (the bare tool name), <c>tool_namespace</c>,
+/// <c>mcp_server</c> (empty for built-in tools), <c>call_id</c>, <c>success</c>, and
 /// <c>duration_ms</c> alongside log-only <c>arguments</c> and an <c>output</c> preview.
-/// Only the four documented invocation attributes reach the DTOs; the arguments and
-/// output excerpt are dropped as JSON-document or tool-specific text (DD-3, OD-6), and
-/// every other event attribute is dropped because it is not part of the canonical
-/// <c>tool.invoke</c> shape. The dropped fields are registered in
+/// The invocation, identity, outcome, duration, and MCP server attributes reach the DTOs;
+/// the arguments and output excerpt are dropped as JSON-document or tool-specific text
+/// (DD-3, OD-6), and every other event attribute is dropped because it is not part of the
+/// canonical <c>tool.invoke</c> shape. The dropped fields are registered in
 /// <c>docs/dash/field-register.md</c>.
+/// </para>
+/// <para>
+/// Codex emits the event after the tool completes, so the log timestamp is the call's end.
+/// The start is the log timestamp minus <c>duration_ms</c> when a duration is reported; with
+/// no duration the log timestamp is the start and there is no end.
 /// </para>
 /// <para>
 /// An attribute the <c>openai/codex</c> telemetry source does not name is never mapped.
@@ -45,6 +51,7 @@ public static class CodexToolResultMapper
         "call_id",
         "success",
         "duration_ms",
+        "mcp_server",
     ];
 
     /// <summary>
@@ -55,6 +62,7 @@ public static class CodexToolResultMapper
 
     private const string EventNameKey = "event.name";
     private const string ToolNameKey = "tool_name";
+    private const string McpServerKey = "mcp_server";
     private const string CallIdKey = "call_id";
     private const string SuccessKey = "success";
     private const string DurationMsKey = "duration_ms";
@@ -146,16 +154,20 @@ public static class CodexToolResultMapper
 
         bool? succeeded = ReadOptionalSuccess(log.Attributes);
         long? durationMs = ReadOptionalDurationMs(log.Attributes);
+        string? mcpServer = ReadNonEmptyString(log.Attributes, McpServerKey);
 
-        DateTimeOffset startedAt = parsedTimestamp.ToUniversalTime();
-        DateTimeOffset? endedAt = durationMs is long duration ? startedAt.AddMilliseconds(duration) : null;
+        DateTimeOffset completedAt = parsedTimestamp.ToUniversalTime();
+        DateTimeOffset startedAt = durationMs is long duration
+            ? completedAt.AddMilliseconds(-duration)
+            : completedAt;
+        DateTimeOffset? endedAt = durationMs is null ? null : completedAt;
         RecordStatus status = succeeded is null ? RecordStatus.Unset : succeeded.Value ? RecordStatus.Ok : RecordStatus.Error;
 
         CollectedToolCall tool = new(
             CallId: callId,
             ToolName: toolName,
-            McpServerName: null,
-            McpToolName: null,
+            McpServerName: mcpServer,
+            McpToolName: mcpServer is null ? null : toolName,
             Input: null,
             Result: null,
             Succeeded: succeeded,

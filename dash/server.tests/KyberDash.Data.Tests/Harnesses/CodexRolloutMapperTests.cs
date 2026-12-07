@@ -99,6 +99,50 @@ public class CodexRolloutMapperTests
     }
 
     [Fact]
+    public void Map_FunctionCallMcpNamespace_MapsServerAndBareToolName()
+    {
+        string rawJsonl = string.Join(
+            '\n',
+            [
+                """{"timestamp":"2026-11-19T10:00:00.000Z","type":"session_meta","payload":{"session_id":"codex-sess-mcp","model":"gpt-5.2-codex"}}""",
+                """{"timestamp":"2026-11-19T10:00:01.000Z","type":"response_item","payload":{"type":"function_call","call_id":"call_mcp_1","name":"load_skill","namespace":"mcp__kw-docs","arguments":"{\"name\":\"csharp\"}"}}""",
+                """{"timestamp":"2026-11-19T10:00:01.200Z","type":"response_item","payload":{"type":"function_call_output","call_id":"call_mcp_1","output":"loaded"}}""",
+                """{"timestamp":"2026-11-19T10:00:02.000Z","type":"event_msg","payload":{"type":"token_count","info":{"last_token_usage":{"input_tokens":50,"cached_input_tokens":0,"output_tokens":10}}}}""",
+            ]);
+
+        NativeSourceUnit unit = CreateUnit("rollout-mcp.jsonl", rawJsonl);
+        CollectedBatch batch = new CodexRolloutMapper().Map(unit, ImportedAtUtc);
+
+        CollectedRecord child = Assert.Single(batch.Records, static r => r.Op == RecordOp.ToolInvoke);
+        Assert.Equal("load_skill", child.Name);
+        Assert.NotNull(child.Tool);
+        Assert.Equal("load_skill", child.Tool.ToolName);
+        Assert.Equal("kw-docs", child.Tool.McpServerName);
+        Assert.Equal("load_skill", child.Tool.McpToolName);
+    }
+
+    [Fact]
+    public void Map_FunctionCallWithoutMcpNamespace_LeavesServerNull()
+    {
+        string rawJsonl = string.Join(
+            '\n',
+            [
+                """{"timestamp":"2026-11-19T10:00:00.000Z","type":"session_meta","payload":{"session_id":"codex-sess-no-mcp","model":"gpt-5.2-codex"}}""",
+                """{"timestamp":"2026-11-19T10:00:01.000Z","type":"response_item","payload":{"type":"function_call","call_id":"call_fn_no_mcp","name":"shell","namespace":"functions","arguments":"{\"command\":\"pwd\"}"}}""",
+                """{"timestamp":"2026-11-19T10:00:01.200Z","type":"response_item","payload":{"type":"function_call_output","call_id":"call_fn_no_mcp","output":"/repo"}}""",
+                """{"timestamp":"2026-11-19T10:00:02.000Z","type":"event_msg","payload":{"type":"token_count","info":{"last_token_usage":{"input_tokens":50,"cached_input_tokens":0,"output_tokens":10}}}}""",
+            ]);
+
+        NativeSourceUnit unit = CreateUnit("rollout-no-mcp.jsonl", rawJsonl);
+        CollectedBatch batch = new CodexRolloutMapper().Map(unit, ImportedAtUtc);
+
+        CollectedRecord child = Assert.Single(batch.Records, static r => r.Op == RecordOp.ToolInvoke);
+        Assert.NotNull(child.Tool);
+        Assert.Null(child.Tool.McpServerName);
+        Assert.Null(child.Tool.McpToolName);
+    }
+
+    [Fact]
     public void Map_CustomToolCallWithPlainTextInput_PreservesInputTextAndPairsWithJsonOutput()
     {
         string patchInput = "*** Begin Patch\n*** Update File: Program.cs\n@@\n-old();\n+new();\n*** End Patch";
