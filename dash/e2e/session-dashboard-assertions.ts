@@ -245,7 +245,8 @@ export type ParityDiagnosticMode = 'annotate-gaps' | 'strict'
 /**
  * The kinds of parity gap a full-content check can find. `content-part-drop` is the only one that
  * means collected content failed to render; the rest are honest empty or unobservable states the
- * dashboard states explicitly.
+ * dashboard states explicitly. `span-text-not-stored` names a span whose drawer says the store
+ * holds no text and whose stored text rows agree.
  */
 export type ParityGapCode =
   | 'unreachable-drawer'
@@ -254,6 +255,7 @@ export type ParityGapCode =
   | 'stored-field-empty'
   | 'tool-definition-unavailable'
   | 'tool-invocation-absent'
+  | 'span-text-not-stored'
   | 'content-part-drop'
 
 /**
@@ -267,6 +269,7 @@ const INTRINSIC_GAP_CODES: ReadonlySet<ParityGapCode> = new Set<ParityGapCode>([
   'stored-field-empty',
   'tool-definition-unavailable',
   'tool-invocation-absent',
+  'span-text-not-stored',
 ])
 
 /**
@@ -458,7 +461,7 @@ export type ParityDrawerInspection = {
 export type ParityTimelineInspection = {
   readonly toolSpanIds: readonly string[]
   readonly inspectedSpanId: string | null
-  readonly drawerContent: 'content' | 'fallback-note' | 'none'
+  readonly drawerContent: 'content' | 'fallback-note' | 'empty-note' | 'none'
 }
 
 /** The whole per-harness full-content parity result. */
@@ -1004,6 +1007,53 @@ function isTimelineUiReachable(node: JsonObject, tree: TimelineTree): boolean {
   return ancestors !== null && ancestors.every((id) => tree.firstPageIds.has(id))
 }
 
+/** The catalog tables whose rows hold a span's stored text. */
+const SPAN_TEXT_TABLES = ['tool_call_input_text', 'tool_call_result_text', 'content_part_text'] as const
+
+/** How many pages of one stored table the reader follows, so a lying total cannot loop forever. */
+const STORED_TEXT_PAGE_CAP = 100
+
+/**
+ * Whether the store holds any text row for `spanId`, read through the stored-fields rows route for
+ * every table that carries span text, every page. The route's `span_id` cell is what attributes a
+ * row to the span; a table that does not expose it is a route defect this throws on rather than
+ * guessing.
+ */
+async function spanHasStoredText(
+  page: ParityPageLike,
+  baseUrl: string,
+  sessionId: string,
+  spanId: string,
+): Promise<boolean> {
+  for (const table of SPAN_TEXT_TABLES) {
+    let seen = 0
+    for (let pageNumber = 1; pageNumber <= STORED_TEXT_PAGE_CAP; pageNumber += 1) {
+      const document = await readApiObject(
+        page,
+        `${baseUrl}/api/kyber/session/${encodeURIComponent(sessionId)}/stored-fields/${table}?page=${pageNumber}&limit=${SECTION_PAGE_LIMIT}`,
+        `stored ${table} rows`,
+      )
+      const columnNames = (Array.isArray(document.columnNames) ? document.columnNames : []).filter(
+        (name): name is string => typeof name === 'string',
+      )
+      if (!columnNames.includes('span_id')) {
+        throw new Error(
+          `stored-fields rows for ${table} do not expose span_id, so its rows cannot be attributed to span ${spanId}`,
+        )
+      }
+      const rows = (Array.isArray(document.rows) ? document.rows : []).filter(isRecord)
+      for (const row of rows) {
+        const cells = (Array.isArray(row.cells) ? row.cells : []).filter(isRecord)
+        const spanCell = cells.find((cell) => stringOrEmpty(cell.columnName) === 'span_id')
+        if (stringOrEmpty(spanCell?.textValue) === spanId) return true
+      }
+      seen += rows.length
+      if (rows.length < SECTION_PAGE_LIMIT || seen >= numberOr(document.totalRows, seen)) break
+    }
+  }
+  return false
+}
+
 /**
  * Inspects the timeline's tool spans over HTTP and the UI: the attributes route and the span-scoped
  * content route must answer, and opening the span must render drawer content or the explicit
@@ -1127,13 +1177,15 @@ async function inspectTimelineSpans(
   await mustBeVisible(page.getByTestId('span-inspector'), `span inspector for span ${spanId}`)
 
   const appeared = await firstAppearingTestId(page, [
-    'drawer-content-scroll',
     'drawer-content-fallback-note',
+    'drawer-content-empty-note',
+    'drawer-content-scroll',
     'tool-call-view',
     'tool-result-view',
   ])
   let drawerContent: ParityTimelineInspection['drawerContent'] = 'none'
   if (appeared === 'drawer-content-fallback-note') drawerContent = 'fallback-note'
+  else if (appeared === 'drawer-content-empty-note') drawerContent = 'empty-note'
   else if (appeared !== null) drawerContent = 'content'
 
   if (drawerContent === 'none') {
@@ -1148,6 +1200,21 @@ async function inspectTimelineSpans(
       dimension: 'tool-invocations',
       detail: `span ${spanId} rendered drawer-content-fallback-note instead of full content`,
     })
+  } else if (drawerContent === 'empty-note') {
+    // The empty note is honest only when the store agrees it holds no text for this span.
+    if (await spanHasStoredText(page, baseUrl, sessionId, spanId)) {
+      record({
+        code: 'content-part-drop',
+        dimension: 'tool-invocations',
+        detail: `span ${spanId} rendered drawer-content-empty-note while the store holds a text row for it`,
+      })
+    } else {
+      record({
+        code: 'span-text-not-stored',
+        dimension: 'tool-invocations',
+        detail: `span ${spanId} has no text row in the store, so its drawer-content-empty-note is honest`,
+      })
+    }
   }
 
   const close = page.getByTestId('drawer-close-button')

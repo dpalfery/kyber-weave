@@ -1257,6 +1257,25 @@ describe('SessionInspectorDrawer: Full-content endpoint', () => {
     }
   })
 
+  it('states that no text is stored for a successful answer with no parts, and still shows the payload', () => {
+    const qc = createTestQueryClient()
+    const body: KyberSessionContentResult = {
+      sessionId: contentRequest.sessionId,
+      spanId: contentRequest.span,
+      parts: [],
+    }
+    qc.setQueryData(contentQueryKey, body)
+
+    const html = renderDrawerWithQuery(qc)
+
+    expect(html).toContain('data-testid="drawer-content-empty-note"')
+    expect(html).toContain('No text is stored for this item.')
+    expect(html).not.toContain('data-testid="drawer-content-fallback-note"')
+    expect(html).not.toContain('full content could not be loaded')
+    expect(html).toContain(CLIPPED_SYSTEM_PROMPT)
+    expect(html).toContain('data-testid="drawer-content-scroll"')
+  })
+
   it('falls back to clipped payload text with a visible note when the content query fails', () => {
     const qc = new QueryClient({
       defaultOptions: {

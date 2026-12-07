@@ -3318,7 +3318,7 @@ function FullContentPanel({
     )
   }
 
-  if (isError || data === undefined || data.parts.length === 0) {
+  if (isError || data === undefined) {
     return (
       <div className="space-y-2">
         <p
@@ -3326,6 +3326,22 @@ function FullContentPanel({
           data-testid="drawer-content-fallback-note"
         >
           Showing truncated payload text — full content could not be loaded.
+        </p>
+        {fallback != null && fallback !== '' && <FallbackContentPanel fallback={fallback} />}
+      </div>
+    )
+  }
+
+  // A successful answer with no parts is the route saying the store holds no
+  // text for this item, which is not a load failure.
+  if (data.parts.length === 0) {
+    return (
+      <div className="space-y-2">
+        <p
+          className="rounded border border-border bg-muted/40 px-3 py-2 text-xs text-tertiary-foreground"
+          data-testid="drawer-content-empty-note"
+        >
+          No text is stored for this item.
         </p>
         {fallback != null && fallback !== '' && <FallbackContentPanel fallback={fallback} />}
       </div>

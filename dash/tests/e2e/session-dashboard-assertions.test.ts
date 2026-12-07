@@ -430,6 +430,8 @@ function apiRouter(options: {
   readonly tools?: unknown
   readonly storedFields?: unknown
   readonly storedToolCallRows?: unknown
+  /** Span ids the store holds a text row for, served through the stored-fields text tables. */
+  readonly storedTextSpans?: readonly string[]
   readonly turnParts?: readonly unknown[]
   readonly projectionFailed?: boolean
   readonly timelineNodes?: readonly unknown[]
@@ -523,6 +525,27 @@ function apiRouter(options: {
           rows: [{ cells: [] }],
         },
       )
+    }
+    if (/\/stored-fields\/(tool_call_input_text|tool_call_result_text|content_part_text)$/.test(path)) {
+      const table = path.slice(path.lastIndexOf('/') + 1)
+      const rows =
+        table === 'tool_call_input_text'
+          ? (options.storedTextSpans ?? []).map((spanId) => ({
+              cells: [
+                { columnName: 'span_id', columnType: 'TEXT', textValue: spanId },
+                { columnName: 'text', columnType: 'TEXT', textValue: '{"path":"a"}' },
+              ],
+            }))
+          : []
+      return json(200, {
+        tableName: table,
+        columnNames: ['span_id', 'text'],
+        totalRows: rows.length,
+        page: 1,
+        limit: 25,
+        offset: 0,
+        rows,
+      })
     }
     if (/\/turn\/\d+\/content$/.test(path)) {
       const status = options.contentStatus ?? 200
@@ -951,6 +974,46 @@ describe('assertHarnessFullContentParity', () => {
       world.add(
         { testId: 'span-inspector' },
         { testId: 'drawer-content-fallback-note' },
+        { testId: 'drawer-close-button' },
+      )
+    })
+
+    await expect(
+      assertHarnessFullContentParity(page, { ...contract(), harness: 'pi' }, BASE_URL, { includeTurnDetail: false }),
+    ).rejects.toThrow(/Unannotated content drop \[content-part-drop\]/)
+  })
+
+  it('annotates a span whose drawer states no stored text and whose store holds no text rows', async () => {
+    const { page, world } = buildPage(apiRouter({}))
+    wireDashboard(world)
+    wireTurnDrawer(world)
+    wireTimeline(world, [{ spanId: 'span-tool' }, { spanId: 'span-llm' }])
+    world.handle('timeline-bar-span-tool', () => {
+      world.add(
+        { testId: 'span-inspector' },
+        { testId: 'drawer-content-empty-note' },
+        { testId: 'drawer-close-button' },
+      )
+    })
+
+    const result = await assertHarnessFullContentParity(page, contract(), BASE_URL, { includeTurnDetail: false })
+
+    expect(result.timeline.drawerContent).toBe('empty-note')
+    const gap = result.gaps.find((candidate) => candidate.code === 'span-text-not-stored')
+    expect(gap).toBeDefined()
+    expect(gap?.detail).toContain('span-tool')
+  })
+
+  it('throws when a span states no stored text but the store holds a text row for it', async () => {
+    const { page, world } = buildPage(apiRouter({ storedTextSpans: ['span-tool'] }))
+    wireDashboard(world)
+    world.add({ testId: 'harness-tab-pi' })
+    wireTurnDrawer(world)
+    wireTimeline(world, [{ spanId: 'span-tool' }, { spanId: 'span-llm' }])
+    world.handle('timeline-bar-span-tool', () => {
+      world.add(
+        { testId: 'span-inspector' },
+        { testId: 'drawer-content-empty-note' },
         { testId: 'drawer-close-button' },
       )
     })
