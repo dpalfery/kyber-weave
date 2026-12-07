@@ -213,8 +213,9 @@ The rollout file's records still supply what OTLP lacks, such as a tool call onl
 once from the OTLP row, which supplies the call's name and outcome, and lists a KW skill load from the file row, which alone
 carries the reply text. `PairedToolCall` holds the shared-call-id rule; `ToolCallSourceRule`
 (`dash/server/KyberDash.Domain/ToolCallSourceRule.cs`) applies the Droid source choice first, then the shared ids among the
-rows it kept, and the reader's summary and tool reads, the in-memory twin, `KyberBridgeEngine.CollectTurnTools`, and
-`CanonSessionProjectorEngine`'s tool figures all use it. The KW skill-load reads apply the same order in their own SQL.
+rows it kept, for the reader's summary read, the in-memory twin and `KyberBridgeEngine.CollectTurnTools`. The reader's tool
+and KW skill-load reads apply the same order to their own rows, and `CanonSessionProjectorEngine`'s tool figures apply it
+through `SplitDroidSessionRecords` and `PairedToolCall`.
 
 ### Session totals come from reported session usage
 
