@@ -833,7 +833,10 @@ reason `unknown droid contract version` (`CanonAdapters.UnknownDroidContractVers
 
 Factory is one harness reached through two capture sources, and a session both sources observed
 has to say which source owns which half of it. The rule is decided in one place —
-`CanonSessionProjectorEngine.SplitDroidSessionRecords` (`dash/server/KyberDash.Application/CanonSessionProjectorEngine.cs`) — and it **splits by what each source can measure**; it never merges the two.
+`CanonSessionProjectorEngine.SplitDroidSessionRecords` (`dash/server/KyberDash.Application/CanonSessionProjectorEngine.cs`) — and it **splits by what each source can measure**; it never merges the two. The
+relational reader's stored figures (`SqliteRelationalStore.Reader.cs`) apply the same split to a
+session's stored rows, reading each record's stored `source.source_kind`, so the summary, tools,
+and KW skill-load reads count a paired session's tool calls once.
 
 | The session's figure | Read from | Why |
 |---|---|---|

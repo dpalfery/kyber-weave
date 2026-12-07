@@ -101,7 +101,7 @@ export async function assertHarnessSessionDashboard(
   const toolCallsCard = dashboard.getByTestId('metric-tool-calls')
   if (contract.expectedToolCalls !== null) {
     await expect(toolCallsCard).toHaveAttribute('data-measured', 'true')
-    await expect(toolCallsCard).toContainText(String(contract.expectedToolCalls))
+    await expect(overviewCardValue(page, 'Tool Calls')).toHaveText(String(contract.expectedToolCalls))
   } else {
     await expect(toolCallsCard).toHaveAttribute('data-measured', 'false')
     await expect(toolCallsCard).toContainText('—')

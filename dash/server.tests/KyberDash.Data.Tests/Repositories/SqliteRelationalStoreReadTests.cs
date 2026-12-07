@@ -893,8 +893,9 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
     /// The KW skill loads read returns exactly one session's KW skill loads, in call order, with
     /// the MCP split, the reply's head and the record's start time; another server's
     /// <c>load_skill</c> is not a load (D17) and is not returned. It touches only the tool-call
-    /// tables, the record header and its session link, and it matches
-    /// <see cref="InMemoryRelationalStore"/> on two sessions and an unknown one, page for page.
+    /// tables, the record header and its session link, the record's source row that decides the
+    /// Factory source-precedence rule, and it matches <see cref="InMemoryRelationalStore"/> on two
+    /// sessions and an unknown one, page for page.
     /// </summary>
     [Fact]
     public void SessionKwSkillLoadsReadsOnlyThatSessionsLoads()
@@ -1090,6 +1091,7 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
         "tool_call_mcp",
         "tool_call_result_text",
         "record",
+        "source",
         "record_session_link",
     ];
 
@@ -1639,15 +1641,17 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
 
     /// <summary>
     /// The tables the tool figures read may touch: the tool-call and tool-definition metadata, the
-    /// stored schema projection and its unmeasurable-reason child, and — because the unused-range
-    /// pricing resolves the session's harness and first turn model — the session and model
-    /// identity rows. The list is closed: a content-text table, the timeline, the context
-    /// projection, the turn tables, or the session's whole projection would fail it.
+    /// stored schema projection and its unmeasurable-reason child, the record and source rows that
+    /// decide the Factory source-precedence rule, and — because the unused-range pricing resolves
+    /// the session's harness and first turn model — the session and model identity rows. The list
+    /// is closed: a content-text table, the timeline, the context projection, the turn tables, or
+    /// the session's whole projection would fail it.
     /// </summary>
     private static readonly string[] SessionToolFigureTables =
     [
         "session",
         "record",
+        "source",
         "record_session_link",
         "record_model",
         "tool_call",
