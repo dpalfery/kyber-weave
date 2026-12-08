@@ -42,10 +42,10 @@
       },
       "Microsoft.Data.Sqlite.Core": {
         "type": "Transitive",
-        "resolved": "10.0.3",
-        "contentHash": "onD94qHlvteS2S9eg1T7Huehm3x92no4nU1AyDWjSmT6jDBhY8QF0UapwNhFA+1dArzxM10fV7s6uI1EIK2+dw==",
+        "resolved": "11.0.0",
+        "contentHash": "aWaF2LDjuFZwE9UsAGRYGNyS48xqaXoKPAjwpJI85fsaM/43s5NTRnl4xtqbTGKq8of2M/W8mo7DJk7v4zzHGQ==",
         "dependencies": {
-          "SQLitePCLRaw.core": "2.1.11"
+          "SQLitePCLRaw.core": "3.0.5"
         }
       },
       "Microsoft.Extensions.DependencyInjection.Abstractions": {
@@ -101,7 +101,7 @@
           "KyberWeave.Contracts": "[0.1.0, )",
           "KyberWeave.Domain": "[0.1.0, )",
           "KyberWeave.Kernel": "[0.1.0, )",
-          "Microsoft.Data.Sqlite.Core": "[10.0.3, )",
+          "Microsoft.Data.Sqlite.Core": "[11.0.0, )",
           "Microsoft.Extensions.DependencyInjection.Abstractions": "[10.0.15, )",
           "SQLitePCLRaw.provider.sqlite3": "[3.0.5, )",
           "YamlDotNet": "[18.1.0, )"
