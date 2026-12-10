@@ -1851,6 +1851,7 @@ public sealed class SessionSectionEndpointsTests
         Assert.Equal(today.GetProperty("startMs").GetInt64(), row.GetProperty("startMs").GetInt64());
         Assert.Equal(today.GetProperty("durationMs").GetInt64(), row.GetProperty("durationMs").GetInt64());
         Assert.Equal(today.GetProperty("kind").GetString(), row.GetProperty("kind").GetString());
+        Assert.Equal(today.GetProperty("op").GetRawText(), row.GetProperty("op").GetRawText());
         Assert.Equal(today.GetProperty("name").GetString(), row.GetProperty("name").GetString());
         Assert.Equal(today.GetProperty("status").GetRawText(), row.GetProperty("status").GetRawText());
         Assert.Equal(today.GetProperty("attributes").GetRawText(), row.GetProperty("attributes").GetRawText());
@@ -1914,6 +1915,7 @@ public sealed class SessionSectionEndpointsTests
             ["startMs"] = node.StartMs,
             ["durationMs"] = node.DurationMs,
             ["kind"] = node.Kind,
+            ["op"] = node.Op,
             ["name"] = node.Name,
             ["status"] = node.Status,
             ["attributes"] = node.Attributes,

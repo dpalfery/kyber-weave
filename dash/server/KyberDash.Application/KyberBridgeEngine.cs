@@ -447,6 +447,7 @@ public abstract class KyberBridgeEngineBase
         ["startMs"] = node.StartMs,
         ["durationMs"] = node.DurationMs,
         ["kind"] = node.Kind,
+        ["op"] = node.Op,
         ["name"] = node.Name,
         ["status"] = node.Status,
         ["attributes"] = node.Attributes,
@@ -2119,6 +2120,11 @@ public abstract class KyberBridgeEngineHelpers : KyberBridgeEngineRowBuilders
     /// <returns>Tool names keyed by the issuing turn's span identifier.</returns>
     internal static Dictionary<string, List<string>> CollectTurnTools(IReadOnlyList<CollectedRecord> records)
     {
+        HashSet<string> countedToolSpans =
+        [
+            .. ToolCallSourceRule.CountedToolCalls(records, preferFile: false)
+                .Select(static record => record.RecordId),
+        ];
         Dictionary<string, List<string>> toolsBySpan = new(StringComparer.Ordinal);
         string? currentTurnSpan = null;
         IOrderedEnumerable<CollectedRecord> ordered = records
@@ -2132,6 +2138,7 @@ public abstract class KyberBridgeEngineHelpers : KyberBridgeEngineRowBuilders
             }
             else if (record.Op == RecordOp.ToolInvoke
                 && currentTurnSpan is not null
+                && countedToolSpans.Contains(record.RecordId)
                 && record.Tool is CollectedToolCall tool
                 && !string.IsNullOrWhiteSpace(tool.ToolName))
             {
@@ -2425,6 +2432,12 @@ public abstract class KyberBridgeEngineHelpers : KyberBridgeEngineRowBuilders
 
 public abstract class KyberBridgeEngineSessionSections : KyberBridgeEngineHelpers
 {
+    /// <summary>Part key a span-scoped content response gives the tool call's stored input text.</summary>
+    private const string ToolInputPartKey = "tool_call_input";
+
+    /// <summary>Part key a span's stored tool result text answers under.</summary>
+    private const string ToolResultPartKey = "tool_result_content";
+
     protected KyberBridgeEngineSessionSections(
         IRelationalStoreReader reader,
         IProjectionStore projections,
@@ -3289,8 +3302,27 @@ public abstract class KyberBridgeEngineSessionSections : KyberBridgeEngineHelper
                 full: full);
 
         Dictionary<string, List<CollectedContentPart>> partsBySpan = GroupContentPartsBySpan(scopedParts);
-        List<object> chunks = BuildContentChunks(selected, partsBySpan, part, turnIndex, resolution.TurnFilterApplies);
+        // A tool call's input and result text live on the call, not in a content part, so only a
+        // span-scoped request can name the span whose tool text to append. A turn-index request
+        // that resolved to a span stays parts-only.
+        IReadOnlyDictionary<string, CollectedToolCall>? toolCallsBySpan = string.IsNullOrEmpty(spanId)
+            ? null
+            : GroupToolCallsBySpan(reader.ToolCalls(spanId, sessionId));
+        List<object> chunks = BuildContentChunks(selected, partsBySpan, part, turnIndex, resolution.TurnFilterApplies, toolCallsBySpan);
         return BuildContentResponse(sessionId, chunks, full);
+    }
+
+    /// <summary>Groups the span's stored tool calls by span, as the content chunks need them.</summary>
+    /// <param name="storedCalls">Tool calls read through the span-scoped tool-call read.</param>
+    internal static Dictionary<string, CollectedToolCall> GroupToolCallsBySpan(IReadOnlyList<StoredToolCall> storedCalls)
+    {
+        Dictionary<string, CollectedToolCall> toolCallsBySpan = new(StringComparer.Ordinal);
+        foreach (StoredToolCall storedCall in storedCalls)
+        {
+            toolCallsBySpan[storedCall.SpanId] = storedCall.Call;
+        }
+
+        return toolCallsBySpan;
     }
 
     internal ContentSpanResolution ResolveContentSpan(string sessionId, int? turnIndex, string? spanId)
@@ -3336,7 +3368,8 @@ public abstract class KyberBridgeEngineSessionSections : KyberBridgeEngineHelper
         IReadOnlyDictionary<string, List<CollectedContentPart>> partsBySpan,
         string? part,
         int? turnIndex,
-        bool turnFilterApplies)
+        bool turnFilterApplies,
+        IReadOnlyDictionary<string, CollectedToolCall>? toolCallsBySpan = null)
     {
         List<object> chunks = [];
         int index = 0;
@@ -3349,14 +3382,26 @@ public abstract class KyberBridgeEngineSessionSections : KyberBridgeEngineHelper
             }
 
             partsBySpan.TryGetValue(record.SpanId, out List<CollectedContentPart>? captured);
+            CollectedToolCall? toolCall = null;
+            toolCallsBySpan?.TryGetValue(record.SpanId, out toolCall);
             if (!string.IsNullOrEmpty(part))
             {
-                // A part the capture did not record still answers an empty entry, and a part the
-                // content-free metadata carries — the advertised tool names — answers from it.
-                string partVal = captured is not null
-                    ? string.Join("\n", captured.Select(static p => p.PlainText))
-                    : string.Join("\n", (record.Parts ?? []).Where(p => string.Equals(p.Part, part, StringComparison.Ordinal)).Select(p => p.Text));
-                chunks.Add(new { spanId = record.SpanId, index, part, text = partVal });
+                // The span's stored tool text answers its own part key; any other filter value
+                // keeps the captured-part behaviour.
+                Dictionary<string, object?>? toolEntry = ToolPartEntry(record.SpanId, index, part, captured, toolCall);
+                if (toolEntry is not null)
+                {
+                    chunks.Add(toolEntry);
+                }
+                else
+                {
+                    // A part the capture did not record still answers an empty entry, and a part the
+                    // content-free metadata carries — the advertised tool names — answers from it.
+                    string partVal = captured is not null
+                        ? string.Join("\n", captured.Select(static p => p.PlainText))
+                        : string.Join("\n", (record.Parts ?? []).Where(p => string.Equals(p.Part, part, StringComparison.Ordinal)).Select(p => p.Text));
+                    chunks.Add(new { spanId = record.SpanId, index, part, text = partVal });
+                }
             }
             else
             {
@@ -3383,6 +3428,13 @@ public abstract class KyberBridgeEngineSessionSections : KyberBridgeEngineHelper
                     if (advertised.Server is string server) entry["server"] = server;
                     chunks.Add(entry);
                 }
+
+                // The span's stored tool text follows its captured parts, input before result. A
+                // capture that already stored a tool_result_content part has served that text.
+                foreach (Dictionary<string, object?> toolEntry in ToolCallEntries(record.SpanId, index, captured, toolCall))
+                {
+                    chunks.Add(toolEntry);
+                }
             }
 
             index++;
@@ -3390,6 +3442,84 @@ public abstract class KyberBridgeEngineSessionSections : KyberBridgeEngineHelper
 
         return chunks;
     }
+
+    /// <summary>Returns the entries a span's stored tool call contributes, after its captured parts.</summary>
+    /// <param name="spanId">Span the entries belong to.</param>
+    /// <param name="index">Position of that span in the answered sequence.</param>
+    /// <param name="captured">Captured parts the span already served, or <see langword="null"/>.</param>
+    /// <param name="toolCall">Stored tool call for the span, or <see langword="null"/>.</param>
+    private static IEnumerable<Dictionary<string, object?>> ToolCallEntries(
+        string spanId,
+        int index,
+        IReadOnlyList<CollectedContentPart>? captured,
+        CollectedToolCall? toolCall)
+    {
+        if (toolCall?.Input is CollectedToolContent input
+            && !string.IsNullOrEmpty(input.PlainText))
+        {
+            yield return ToToolContentEntry(spanId, index, ToolInputPartKey, input);
+        }
+
+        if (toolCall?.Result is CollectedToolContent result
+            && !string.IsNullOrEmpty(result.PlainText)
+            && !ServesCapturedToolResult(captured))
+        {
+            yield return ToToolContentEntry(spanId, index, ToolResultPartKey, result);
+        }
+    }
+
+    /// <summary>Answers the part filter from the span's stored tool text when its key matches.</summary>
+    /// <param name="spanId">Span the entry belongs to.</param>
+    /// <param name="index">Position of that span in the answered sequence.</param>
+    /// <param name="part">Requested part key.</param>
+    /// <param name="captured">Captured parts the scoped read returned for the span.</param>
+    /// <param name="toolCall">Stored tool call for the span, or <see langword="null"/>.</param>
+    /// <returns>The entry when the filter names stored tool text; otherwise <see langword="null"/>.</returns>
+    private static Dictionary<string, object?>? ToolPartEntry(
+        string spanId,
+        int index,
+        string part,
+        IReadOnlyList<CollectedContentPart>? captured,
+        CollectedToolCall? toolCall)
+    {
+        CollectedToolContent? content = part switch
+        {
+            ToolInputPartKey => toolCall?.Input,
+            ToolResultPartKey => ServesCapturedToolResult(captured) ? null : toolCall?.Result,
+            _ => null,
+        };
+        return content is null || string.IsNullOrEmpty(content.PlainText)
+            ? null
+            : ToToolContentEntry(spanId, index, part, content);
+    }
+
+    /// <summary>Builds the content entry one stored tool text answers under its part key.</summary>
+    /// <param name="spanId">Span the entry belongs to.</param>
+    /// <param name="index">Position of that span in the answered sequence.</param>
+    /// <param name="part">Part key the entry carries.</param>
+    /// <param name="content">Stored tool input or result.</param>
+    private static Dictionary<string, object?> ToToolContentEntry(
+        string spanId,
+        int index,
+        string part,
+        CollectedToolContent content)
+    {
+        Dictionary<string, object?> entry = new(StringComparer.Ordinal)
+        {
+            ["spanId"] = spanId,
+            ["index"] = index,
+            ["part"] = part,
+            ["text"] = content.PlainText ?? string.Empty,
+        };
+        if (content.OriginalUtf8BytesWhenTruncated.HasValue) entry["truncated"] = true;
+        return entry;
+    }
+
+    /// <summary>Whether the span already served a captured <c>tool_result_content</c> part.</summary>
+    /// <param name="captured">Captured parts the span served, or <see langword="null"/>.</param>
+    private static bool ServesCapturedToolResult(IReadOnlyList<CollectedContentPart>? captured) =>
+        captured is not null
+        && captured.Any(static part => string.Equals(CanonRecordHydration.PartKeyOf(part.Bucket), ToolResultPartKey, StringComparison.Ordinal));
 
     internal static JsonElement BuildContentResponse(string sessionId, List<object> chunks, bool full)
     {

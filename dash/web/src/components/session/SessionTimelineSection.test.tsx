@@ -7,7 +7,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ReactElement } from 'react'
 
-import { SessionTimelineSection, TIMELINE_OP_COLORS } from './SessionTimelineSection.js'
+import { SessionTimelineSection } from './SessionTimelineSection.js'
 import type { OpenInspectorRequest } from './types.js'
 import type { KyberSessionSummarySection } from '../../lib/kyberApi.js'
 
@@ -76,6 +76,7 @@ const ROOT_NODE = {
   startMs: 0,
   durationMs: 38400,
   kind: 'agent',
+  op: 'agent.invoke',
   name: 'invoke_agent',
   status: 'Ok',
   attributes: { 'agent.name': 'coder-bot' },
@@ -205,9 +206,27 @@ describe('SessionTimelineSection states', () => {
     expect(bar.style.width).toBe('100%')
   })
 
-  it('maps the tool kind to the timeline operation colour', () => {
-    expect(TIMELINE_OP_COLORS.tool).toBe('#10b981')
-    expect(TIMELINE_OP_COLORS.chat).toBe('#f59e0b')
+  it('colours a bar by the node operation, and draws a node without one grey', async () => {
+    const tool = { ...ROOT_NODE, spanId: 'span-tool-op', kind: 'internal', op: 'tool.invoke', name: 'execute_tool', durationMs: 1000 }
+    const synthetic = { ...ROOT_NODE, spanId: 'span-kind-only', kind: 'synthetic', op: null, name: 'session', durationMs: 1000 }
+    stubFetch(() => jsonResponse(timelinePage([tool, synthetic], 1000)))
+    mount(() => {}, { initialTab: 'bars' })
+    const section = await screen.findByTestId('execution-timeline-section')
+    const toolColor = within(section).getByTestId('timeline-bar-span-tool-op').style.backgroundColor.replace(/\s/g, '')
+    const noOperationColor = within(section).getByTestId('timeline-bar-span-kind-only').style.backgroundColor.replace(/\s/g, '')
+    expect(toolColor).toMatch(/10b981|rgb\(16,185,129\)/i)
+    expect(noOperationColor).toMatch(/64748b|rgb\(100,116,139\)/i)
+  })
+
+  it('lists the operations the server serves in the legend, without dead aliases', async () => {
+    stubFetch(() => jsonResponse(timelinePage([ROOT_NODE], 38400)))
+    mount(() => {})
+    const section = await screen.findByTestId('execution-timeline-section')
+    for (const op of ['agent.invoke', 'llm.invoke', 'tool.invoke', 'unspecified']) {
+      expect(within(section).getByText(op)).toBeTruthy()
+    }
+    expect(within(section).queryByText('chat')).toBeNull()
+    expect(within(section).queryByText('execute_tool')).toBeNull()
   })
 })
 
@@ -244,6 +263,7 @@ describe('SessionTimelineSection: levels load on expand and page', () => {
     startMs: 10000,
     durationMs: 5000,
     kind: 'tool',
+    op: 'tool.invoke',
     name: 'Read',
     status: 'ok',
     attributes: {},
@@ -468,6 +488,7 @@ describe('SessionTimelineSection shared pager, child propagation, and state rese
     startMs: 10000,
     durationMs: 5000,
     kind: 'tool',
+    op: 'tool.invoke',
     name: 'Read',
     status: 'ok',
     attributes: {},

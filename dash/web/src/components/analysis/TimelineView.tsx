@@ -19,6 +19,7 @@ export type TimelineNode = {
   startMs: number
   durationMs: number
   kind: string
+  op: string | null
   name: string
   status?: string
   attributes: Record<string, unknown>
@@ -41,17 +42,12 @@ export type TimelineLevelState = {
   total: number
 }
 
-/** Operation colour for the duration bars and the legend, keyed by span kind. */
+/** Operation colour for the duration bars and the legend, keyed by the record operation the server serves. */
 export const TIMELINE_OP_COLORS: Record<string, string> = {
-  invoke_agent: '#3b82f6', // blue
-  agent: '#3b82f6',
-  chat: '#f59e0b', // amber
-  execute_tool: '#10b981', // emerald
-  tool: '#10b981',
-  'tool.invoke': '#10b981',
-  execute_hook: '#ec4899', // pink
-  hook: '#ec4899',
-  embeddings: '#8b5cf6', // purple
+  'agent.invoke': '#3b82f6', // blue
+  'llm.invoke': '#f59e0b', // amber
+  'tool.invoke': '#10b981', // emerald
+  unspecified: '#64748b', // slate
 }
 
 function CostBadge({ cost }: { cost: CostBlock }) {
@@ -142,6 +138,7 @@ function NodeRow({
     <>
       <div
         data-testid="timeline-node"
+        data-span-id={node.spanId}
         className={`flex items-center gap-2 rounded px-2 py-1.5 text-sm hover:bg-interactive-secondary ${isSelected ? 'bg-interactive-secondary ring-1 ring-border' : ''} ${node.isAuxiliary ? 'opacity-60' : ''}`}
         style={{ paddingLeft: `${depth * 16 + 8}px` }}
         onClick={() => onSelect?.(node)}
@@ -152,6 +149,7 @@ function NodeRow({
           <button
             type="button"
             data-testid="timeline-node-expand"
+            data-span-id={node.spanId}
             aria-expanded={expanded}
             aria-label={`${expanded ? 'Collapse' : 'Expand'} ${node.name} children`}
             className="shrink-0 text-xs text-tertiary-foreground"
@@ -344,7 +342,7 @@ export function DurationView({
           const widthPct = measuredDuration
             ? Math.max((node.durationMs / span) * 100, 0.7)
             : 0
-          const opColor = TIMELINE_OP_COLORS[node.kind] || '#64748b'
+          const opColor = node.op ? (TIMELINE_OP_COLORS[node.op] ?? '#64748b') : '#64748b'
           const isSelected = selectedId === node.spanId
 
           return (
@@ -356,6 +354,7 @@ export function DurationView({
                 isSelected ? 'bg-interactive-secondary ring-1 ring-primary/40' : 'hover:bg-interactive-secondary/60',
               )}
               data-testid="timeline-bar-row"
+              data-span-id={node.spanId}
             >
               <span
                 className="shrink-0 truncate font-medium text-foreground"

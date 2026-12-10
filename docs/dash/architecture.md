@@ -193,10 +193,12 @@ which is what the source rules in `CanonSessionProjectorEngine` key on: `SplitDr
 [Factory source-precedence rule](#the-factory-source-precedence-rule)), `IsFileSource`, the twin-turn collapse
 (`DedupeTwinTurns`, `CollapseCluster`) and `CollapseOverlapFileJoins` (Cursor). These rules are documented for every
 harness; they were silently inert for every session read back from the relational store until the source was restored.
-That change is why `SqliteRelationalStore.DetectorVersion` became `6`; it is `8` today, beside
+That change is why `SqliteRelationalStore.DetectorVersion` became `6`; it is `9` today, beside
 `SqliteRelationalStore.SchemaVersion` `30`. Generation `7` is described under
-[Skills view contract](#skills-view-contract), and generation `8` (Claude Code v2 transcript hydration) under
-[Collector attribution and read-side API projection](#collector-attribution-and-read-side-api-projection).
+[Skills view contract](#skills-view-contract), generation `8` (Claude Code v2 transcript hydration) under
+[Collector attribution and read-side API projection](#collector-attribution-and-read-side-api-projection),
+and generation `9` (stored tool-input fingerprints carried into the duplicate-tool-call detector) under
+[Pure Signals and Findings Engine](#pure-signals-and-findings-engine-canonfindings).
 
 ### Twin turns join on a vendor id, or on the session
 
@@ -208,7 +210,14 @@ joins them on ids the vendor documents: a Claude Code OTLP `llm.invoke` row and 
 call only on equal reported counters in the same session within `TwinTurnMaxSkewMs`, the earliest unpaired file call
 with the earliest unpaired OTLP call. The paired file call's parts and content move onto the OTLP turn. A file call
 nothing pairs with stays a turn, so calls whose counters differ are both counted until Codex exports a shared call id.
-The rollout file's records still supply what OTLP lacks, such as tool calls by `call_id`.
+The rollout file's records still supply what OTLP lacks, such as a tool call only the file saw. A tool call both sources carry under the same
+`call_id` is one call ([ADR 0009](../adr/0009-multi-signal-ingestion-span-shaped-record.md) decision 4): the reader counts it
+once from the OTLP row, which supplies the call's name and outcome, and lists a KW skill load from the file row, which alone
+carries the reply text; a file row wins the listing only when it is itself a KW load, so a file row that is not one leaves the OTLP load row listed. `PairedToolCall` holds the shared-call-id rule; `ToolCallSourceRule`
+(`dash/server/KyberDash.Domain/ToolCallSourceRule.cs`) applies the Droid source choice first, then the shared ids among the
+rows it kept, for the reader's summary read, the in-memory twin and `KyberBridgeEngine.CollectTurnTools`. The reader's tool
+and KW skill-load reads apply the same order to their own rows, and `CanonSessionProjectorEngine`'s tool figures apply it
+through `SplitDroidSessionRecords` and `PairedToolCall`.
 
 ### Session totals come from reported session usage
 
@@ -833,7 +842,14 @@ reason `unknown droid contract version` (`CanonAdapters.UnknownDroidContractVers
 
 Factory is one harness reached through two capture sources, and a session both sources observed
 has to say which source owns which half of it. The rule is decided in one place —
-`CanonSessionProjectorEngine.SplitDroidSessionRecords` (`dash/server/KyberDash.Application/CanonSessionProjectorEngine.cs`) — and it **splits by what each source can measure**; it never merges the two.
+`CanonSessionProjectorEngine.SplitDroidSessionRecords` (`dash/server/KyberDash.Application/CanonSessionProjectorEngine.cs`) — and it **splits by what each source can measure**; it never merges the two. The
+relational reader's stored figures (`SqliteRelationalStore.Reader.cs`) apply the same split to a
+session's stored rows, reading each record's stored `source.source_kind`, so the summary, tools,
+and KW skill-load reads count a paired session's tool calls once. `ToolCallSourceRule`
+(`dash/server/KyberDash.Domain/ToolCallSourceRule.cs`) holds that order for reads that work from
+collected records: the source choice first, then the shared-call-id rule over the rows it kept. The
+SQL reads follow the same order and also compute shared call ids only from the rows the source
+choice kept, so a plugin row and a file row sharing a call id count once.
 
 | The session's figure | Read from | Why |
 |---|---|---|
@@ -1486,9 +1502,9 @@ back.
 | `GET /api/kyber/session/{id}/subagents` | `SessionChildHeaderPage(parentId, page, limit)` plus the keyed `SessionListFigures(keys)` — one root's subagent rows, 25 per page | No |
 | `GET /api/kyber/session/{id}/turn/{index}` | `TurnFigures(sessionKey, turnIndex)` plus the stored context turn — one turn's spans, tool calls, token and cost facts with that turn's `context` buckets | No |
 | `GET /api/kyber/timeline` | `SessionRecordsContentFree(sessionKey)` — linked records with token counts, models, timestamps, signals, tool-call metadata and tool definitions, and no content part, tool input text or tool result text. The global timeline is unchanged; the session view reads its own paged level route above | No |
-| `GET /api/kyber/session/{id}/timeline` | `SessionTimelineRecords(sessionKey)` — the record-header columns the timeline tree's nodes read (span, parent, harness, timestamp, duration, kind, name, status, cost, model, declared window), hydrated into the `BuildTimeline` tree once per page with each level sorted by `StartMs DESC/ASC, SpanId ASC` and paged (`25`/`50`/`100`, default `25`); the per-request cost is the session's metadata tree, never its content | No |
+| `GET /api/kyber/session/{id}/timeline` | `SessionTimelineRecords(sessionKey)` — the record-header columns the timeline tree's nodes read (span, parent, harness, timestamp, duration, kind, op, name, status, cost, model, declared window), hydrated into the `BuildTimeline` tree once per page with each level sorted by `StartMs DESC/ASC, SpanId ASC` and paged (`25`/`50`/`100`, default `25`); the per-request cost is the session's metadata tree, never its content | No |
 | `GET /api/kyber/span/{id}/attributes` | `RecordContentFree(spanId)` — one record's metadata — plus `SpanPromptText(spanId)`: the one span's consent-allowed captured prompt, so the inspector the viewer opened shows what the stall fix lost | **Yes — one span's prompt, only for the inspector the viewer opened** |
-| `GET /api/kyber/session/{id}/turn/{index}/content`, `GET /api/kyber/session/{id}/content` | `TurnContentParts(sessionKey, turnIndex?, spanId?, part?, budget, full)` — parts by `(session_key, span, position)`, honouring the response budget and the `full` flag; the turn route adds `TurnContentPartCount(sessionKey, turnIndex?, spanId?, part?)`, a content-free `COUNT(*)` that decides its `truncated` flag, and `SessionTurnSkillFigure(sessionKey, turnIndex)` for the turn's `skills` entry | **Yes — the one request-path content read, scoped to that turn or request** |
+| `GET /api/kyber/session/{id}/turn/{index}/content`, `GET /api/kyber/session/{id}/content` | `TurnContentParts(sessionKey, turnIndex?, spanId?, part?, budget, full)` — parts by `(session_key, span, position)`, honouring the response budget and the `full` flag; the turn route adds `TurnContentPartCount(sessionKey, turnIndex?, spanId?, part?)`, a content-free `COUNT(*)` that decides its `truncated` flag, and `SessionTurnSkillFigure(sessionKey, turnIndex)` for the turn's `skills` entry. When the session route is asked for one `span`, it also reads `ToolCalls(spanId, sessionKey)` and appends that call's stored input and result text as `tool_call_input` and `tool_result_content` entries after the capture's parts, skipping the result when a captured `tool_result_content` part already answered it; `part=tool_call_input` or `part=tool_result_content` serves that stored text, and a turn index that resolved to a span appends none | **Yes — the one request-path content read, scoped to that turn or request, plus that span's stored tool text** |
 | `GET /api/kyber/session/{sessionKey}/stored-fields` | `StoredFieldsInventory(sessionKey)` — catalog-driven inventory of the named session's stored columns, row counts and missing parent keys. No row values, no content read | No |
 | `GET /api/kyber/session/{sessionKey}/stored-fields/{table}` | `StoredFieldsRows(sessionKey, table, page, limit)` — that catalog table's rows, limited in SQL to one page of 25; `table` outside the inventory answers 404 | **Yes — one table's page, only when the viewer opens it** |
 | `GET /api/kyber/coverage` | `SourceRecordCounts()` and `Sources()` — every source count is answered in the store rather than by materializing records — plus the projection store's harness rollups and the operational store's refresh runs, ingest log, checkpoints, quarantine rows and settings | No |
@@ -1915,13 +1931,14 @@ since an uncovered turn carries no key. The finding does not state that coverage
 Finding detail follows ADR 0013 D15/D16: the wording is "listed with N recorded turns and 0
 invocations", with no deletion or waste claim.
 
-**Detector version.** `SqliteRelationalStore.DetectorVersion` is `8` (`dash/server/KyberDash.Data/Repositories/SqliteRelationalStore.cs`). Stores stamped with
-an older generation (for example `5`, `6` or `7`) report their findings as outdated; `CanonSessionProjectorEngine`
+**Detector version.** `SqliteRelationalStore.DetectorVersion` is `9` (`dash/server/KyberDash.Data/Repositories/SqliteRelationalStore.cs`). Stores stamped with
+an older generation (for example `6`, `7` or `8`) report their findings as outdated; `CanonSessionProjectorEngine`
 re-projects them to the current generation on maintenance/build. Generation 6 restored record source identity
 (see [Records keep their source](#records-keep-their-source)); generation 7 hydrates the stored skill listing and
 invocations into the detector's inputs (see **Analysis inputs** above); generation 8 rebuilds projections for Claude
 Code v2 transcript hydration (streaming `message.id` coalescence, `tool_use` parts, tail-only overflow measurement,
-`claude:compact_boundary` hydration, and `#agent-` subagent isolation). Every projection built under an older
+`claude:compact_boundary` hydration, and `#agent-` subagent isolation); generation 9 hydrates each stored tool
+input's fingerprint into the duplicate-tool-call detector. Every projection built under an older
 generation is rebuilt on the first start or tick after the upgrade, so no stale projection survives, and v2
 projections are invalidated cleanly on rollback to generation 7.
 
@@ -2298,6 +2315,11 @@ The analysis layer contains pure C# analysis modules under `dash/server/KyberDas
 (`DetectDormantToolSchema`, `DetectDuplicateToolCall`, `DetectOversizedToolResult`,
 `DetectPrefixCacheBreak`, `DetectCompactionHazard`, `DetectUnboundedDelegation`, and
 `DetectInactiveSkillReference`) with explicit unobservability rules:
+- `duplicate-tool-call`: two calls in one session are compared only when each carries recorded
+  arguments or a stored input fingerprint. The stored fingerprint (`tool_call_input_fingerprint`)
+  is hydrated into `gen_ai.tool.arguments_hash`; an input that was never captured is not evidence
+  and never takes part in a duplicate finding, while a captured empty input such as `{}` still
+  compares. This is generation 9 of `SqliteRelationalStore.DetectorVersion`.
 - `inactive-skill-reference`: a listed skill with no observed invocation is ranked last per D16,
   worded as "listed with N recorded turns and 0 invocations", and suppressed whenever either listed or
   invoked skills are unmeasured (for instance OpenCode without content consent). See the
@@ -2705,7 +2727,7 @@ The web dashboard server wires HTTP requests directly to `KyberBridgeEngine`:
 | `/api/kyber/session/:id/reconciliation` | `GET` | `{ reconciliation, data, total, page, limit, offset, order }` | Reconciliation rows (today's snake-case fields, null-match rows omitted as before), sorted by `position` (`DESC`/`ASC`, default `desc`) and paged (`25`/`50`/`100`, default `25`). |
 | `/api/kyber/session/:id/problems` | `GET` | `{ problems, data, total, page, limit, offset, order }` | Problem rows joining `ingest_problem_timestamp`, sorting non-null timestamps first (`DESC`/`ASC`, default `desc`) then null timestamps (`problem_id` tiebreak) identically in SQLite and `InMemoryRelationalStore`, paged (`25`/`50`/`100`, default `25`). |
 | `/api/kyber/session/:id/subagents` | `GET` | `{ subagents, data, total, page, limit, offset }` | One root's subagent rows, 25 per page. |
-| `/api/kyber/session/:id/timeline` | `GET` | `{ nodes, total, page, limit, offset, order, bounds }` | One tree level's nodes (today's node fields without `children`, plus `childCount`), sorted by `StartMs DESC/ASC, SpanId ASC` (default `desc`) and paged (`25`/`50`/`100`, default `25`), with the whole tree's `bounds`. `parent` omitted answers the top level; otherwise the URL-decoded node id — synthetic `(auxiliary)` and `(orphan:…)` ids included. |
+| `/api/kyber/session/:id/timeline` | `GET` | `{ nodes, total, page, limit, offset, order, bounds }` | One tree level's nodes (today's node fields without `children`, plus `childCount`), each carrying its record operation `op` (`llm.invoke`, `tool.invoke`, `agent.invoke`, `unspecified`; `null` on a synthetic container) alongside the OTLP span `kind`, sorted by `StartMs DESC/ASC, SpanId ASC` (default `desc`) and paged (`25`/`50`/`100`, default `25`), with the whole tree's `bounds`. `parent` omitted answers the top level; otherwise the URL-decoded node id — synthetic `(auxiliary)` and `(orphan:…)` ids included. |
 | `/api/kyber/session/:id/turn/:index` | `GET` | Bounded per-turn figures with context | One turn's figures served from a single `session_turn` row — 404 for an unknown turn under the strict 0-based identity lookup — plus that turn's `context` buckets. The turn page's counters and the drawer drill-down read kilobytes here instead of the whole payload (up to 10,933 turns) they once fetched for one row's counters. |
 | `/api/kyber/timeline` | `GET` | Session timeline | The global timeline, built from the session's content-free record metadata; unchanged by the section split. |
 | `/api/kyber/session/:id/content` | `GET` | `SessionContent` | Full canonical content for an inspected session part. |
@@ -2934,7 +2956,7 @@ The OTLP ingest seam and read-side query engine align raw harness telemetry with
   - Non-document plain text exceeding `CanonSynth.MaxToolResultBytes` (64 KiB) splits on intact `<system-reminder>...</system-reminder>` boundaries (`ComputeSystemReminderSafeCut` backing up before any unclosed tag) into a `PlainText` prefix plus one `Withheld` (`CollectedWithheldText`) continuation part measuring **only the unretained remainder tail** via `ToolContentMeasurer.Measure` so `AnalyzeContext` never double-counts the first 64 KiB.
   - `compact_boundary` (`type == "system" && subtype == "compact_boundary"`) and `isCompactSummary == true` transitions fold onto the next kept `llm.invoke` turn via `CollectedRecord.AgentInstanceId = "claude:compact_boundary"` (persisted in `record_agent_instance` with zero SQLite schema change).
   - `isSidechain == true`, non-empty `agentId`, or nested `subagents/agent-*.jsonl` files isolate to `${parentSessionId}#agent-{bareId}` (`ResolveSessionId` resolving `parentSessionId` from `line.SessionId` or the directory immediately above `subagents/`). Every turn in such a subagent session also records `CollectedRecord.AgentInstanceId = agent-<bareId>`, taken from the line's `agentId`, the `agent-*.jsonl` file stem, or the `sidechain-<uuid>` run id of an agent-less sidechain, so no id is invented (`ClaudeTranscriptMapper.ResolveSubagentInstanceId`). Main-thread turns carry no instance id, and a `claude:compact_boundary` marker on a turn takes precedence over the subagent id.
-  - `HarnessSourceRegistry` bumps Claude's `ParserContractVersion` (`ClaudeTranscriptV3ParserContractVersion = "3"`; version 3 added the subagent instance id) so stale `canon.db` checkpoints re-ingest automatically on refresh, and `SqliteRelationalStore.DetectorVersion` is `8` at `SqliteRelationalStore.SchemaVersion` `30` (`dash/server/KyberDash.Data/Repositories/SqliteRelationalStore.cs`) so projections built under generation 7 and earlier rebuild on upgrade for Claude v2 hydration ([Skills view contract, Detector version](#skills-view-contract)).
+  - `HarnessSourceRegistry` bumps Claude's `ParserContractVersion` (`ClaudeTranscriptV3ParserContractVersion = "3"`; version 3 added the subagent instance id) so stale `canon.db` checkpoints re-ingest automatically on refresh, and `SqliteRelationalStore.DetectorVersion` is `9` at `SqliteRelationalStore.SchemaVersion` `30` (`dash/server/KyberDash.Data/Repositories/SqliteRelationalStore.cs`) so projections built under generation 8 and earlier rebuild on upgrade for the tool-input fingerprint change as well as Claude v2 hydration ([Skills view contract, Detector version](#skills-view-contract)).
 - **Cumulative Claude context projection and honest omission telemetry (`CanonRecordHydration`, `CanonSessionProjectorEngine`, `KyberBridgeEngine`):**
   - `CanonRecordHydration.Hydrate` surfaces `AgentInstanceId == "claude:compact_boundary"` onto `CanonicalRecord.Raw["claude.compact_boundary"] = true` without emitting synthetic `ContentPart` text.
   - `CanonSessionProjectorEngine.BuildStoredSessionProjection` parses `#agent-` subagent session keys (`IsSubagent = true`, `ParentSessionId` before `#agent-`) while excluding subagent turns from parent context turns, clears cumulative state on `claude.compact_boundary`, and reconstructs multi-turn Claude context (`BuildClaudeContextTurns`) in a linear `O(T)` pass using pre-reduced/pre-counted summary `ContextPart`s (`Derived = true`, `Text = string.Empty`) across `system_prompt`, `instruction_context`, `conversation_history`, and `tool_result_content`, excluding Turn `k`'s own assistant output and thinking from Turn `k`'s input buckets.
@@ -2965,7 +2987,7 @@ To prevent silent collection drops and UI-rendering blind spots across harnesses
 | User requests & tool definitions | `SessionRequestsSection` (`user-requests`, `requests-empty`, `request-row-*`) and `SessionToolsSection` (`tools-ranking-table` -> `tool_definitions` / `tool-definition-unavailable`) | Empty request lists and absent tool schemas emit structured gap annotations when honest; silent UI drops throw. |
 | Turn full-content drawer | `SessionChartsSection` (`turn-bar-*` or `context-turn-*`) -> `SessionInspectorDrawer` (`turn-content-full`, `turn-block-*`, `turn-block-*-raw`, `copy-turn-block-*` only when `block.text !== ''`, `turn-block-*-empty` when empty/withheld, `turn-content-empty`, `copy-turn-button`) | When both `turn-spend-not-measurable` and `context-composition-not-measurable`/`empty` render with zero clickable bars, records an `unreachable-drawer` annotation and falls back to timeline `llm.invoke` span inspection. |
 | Direct turn detail route | `/session/:id/turn/:index` (`page-turn`, `ContextInspector`, `context-band-*`, `context-content-pane` / `not-measurable-pane` / `empty-content-pane`, `copy-block-button`, `copy-turn-button`) | Verifies `context-band-*` renders only for blocks with content or `notMeasurable.reason`, and checks enabled vs disabled copy state. |
-| Timeline `tool.invoke` I/O & stored fields | `SessionTimelineSection` (`timeline-node-expand`, `span-inspector`, `drawer-content-*` / `drawer-content-fallback-note`, `tool-call-view`, `tool-result-view`) and `StoredFieldsPanel` (`stored-fields-table-content_part`, `content_part_text`, `content_part_withheld`, `tool_definition`, `stored-fields-table-toggle-tool_call` -> `stored-field-row-tool_call-*` / `stored-fields-empty-tool_call`) | Inspects tool inputs/results through timeline spans and `StoredFieldsPanel` rather than `ToolInvocationPreview`; emits `stored-field-empty` when `tool_call` has zero rows. |
+| Timeline `tool.invoke` I/O & stored fields | `SessionTimelineSection` (`timeline-tab-tree` -> one `timeline-node-expand` per ancestor, then `timeline-tab-bars`; `span-inspector`, `drawer-content-*` / `drawer-content-fallback-note` / `drawer-content-empty-note`, `tool-call-view`, `tool-result-view`) and `StoredFieldsPanel` (`stored-fields-table-content_part`, `content_part_text`, `content_part_withheld`, `tool_definition`, `stored-fields-table-toggle-tool_call` -> `stored-field-row-tool_call-*` / `stored-fields-empty-tool_call`) | Inspects tool inputs/results through timeline spans and `StoredFieldsPanel` rather than `ToolInvocationPreview`; reads every page of each timeline level (the reply's `total`), so a span past the first `25` rows is not reported missing, and picks a span the first page of its level can show as the UI target. Emits `stored-field-empty` when `tool_call` has zero rows. A failed content request's `drawer-content-fallback-note` is always a `content-part-drop`. A successful empty answer's `drawer-content-empty-note` is checked against the `tool_call_input_text`, `tool_call_result_text` and `content_part_text` rows (every page): a stored text row for the span stays a `content-part-drop`, and no row is the intrinsic `span-text-not-stored`. Once a span is opened, a drawer that stays on `drawer-content-loading` or renders no content view or note throws naming the session and span; `tool-invocation-absent` is emitted only when the session has no `tool.invoke` or `llm.invoke` span to open. |
 
 In `'annotate-gaps'` mode, `classifyParityGap` permits intrinsic honest-unobservability states (`[Honest unobservability](../rules/honest-unobservability.md)`) and documented `HARNESS_PARITY_MATRIX` gaps as `test.info().annotations`, while throwing `Unannotated content drop` if served content disappears from the UI without a documented gap. `dash/e2e/harness-content-parity.spec.ts` boots two separate `startIsolatedServer` instances (both asserting `server.dbPath !== USER_CANON` and `!server.url.includes(':4747')`): server #1 tests the healthy 21 ingestible harnesses, dual Copilot baseline, and excluded `gemini`; server #2 uses its own `rootDir`, `homeDir`, `stateDir`, and `dbPath` for unreadable SQLite sources (`cursor` `CURSOR_WORKSPACE_UNREADABLE`, `devin` `DEVIN_SESSION_UNREADABLE`, `warp` `SQLITE_SOURCE_UNREADABLE`), `zcode` (`SOURCE_FORMAT_UNEVIDENCED`), and unclaimed/unattributed OTLP telemetry (`unclaimed` quarantine + `OTLP_LOG_UNATTRIBUTED`) so fixed OS SQLite paths under `homeDir` never collide with healthy fixtures.
 

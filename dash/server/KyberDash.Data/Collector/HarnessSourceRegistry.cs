@@ -83,6 +83,17 @@ public class HarnessSourceRegistry
     public const string CopilotCliFreshInputParserContractVersion = "2";
 
     /// <summary>
+    /// Parser contract version of the Codex rollout reader, whose mapper now stores the MCP server and
+    /// tool name of a <c>function_call</c> whose <c>namespace</c> names one.
+    /// </summary>
+    /// <remarks>
+    /// Rows imported under <see cref="DefaultParserContractVersion"/> hold no MCP server. Bumping the
+    /// version makes <c>CanonRefreshEngine.CheckpointIsReusable</c> refuse the stored checkpoint, so the
+    /// next refresh re-reads those rollouts.
+    /// </remarks>
+    public const string CodexMcpServerParserContractVersion = "2";
+
+    /// <summary>
     /// Parser contract version of the <c>claude-code</c> reader, whose mapper now coalesces streamed
     /// assistant messages across growing usage, emits <c>tool_use</c> conversation parts, splits
     /// oversized plain text cleanly on <c>&lt;system-reminder&gt;</c> boundaries with tail-only withheld
@@ -195,7 +206,8 @@ public class HarnessSourceRegistry
                     TranscriptReaderRepository.CodexParserId,
                     TranscriptReaderRepository.CodexFormat,
                     [".codex/sessions"],
-                    ["*.jsonl"])),
+                    ["*.jsonl"],
+                    ParserContractVersion: CodexMcpServerParserContractVersion)),
             new SpecHarnessSourceReader(
                 "copilot-cli",
                 new SourceRootSpec(

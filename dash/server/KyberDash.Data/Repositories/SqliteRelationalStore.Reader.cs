@@ -2887,6 +2887,132 @@ public abstract class SqliteRelationalStoreReadCore : SqliteRelationalStoreReadQ
     {
     }
 
+    /// <summary>
+    /// Resolves whether a paired Droid session's tool rows must come only from the transcript file
+    /// (<see langword="true"/>) or only from the plugin (<see langword="false"/>).
+    /// </summary>
+    /// <param name="parameters">Bound statement parameters, extended with the harness marker.</param>
+    /// <param name="sessionKeyMarker">The bound session key marker.</param>
+    /// <returns><see langword="null"/> when no Droid pairing applies.</returns>
+    private protected bool? ResolveDroidFileSourceOnly(Dictionary<string, object?> parameters, string sessionKeyMarker)
+    {
+        string harnessMarker = Bind(parameters, ToolCallSourceRule.DroidHarnessId);
+        string sql =
+            "SELECT " +
+            "(SELECT COUNT(*) FROM record_session_link frl " +
+            "JOIN record fr ON fr.span_id = frl.span_id JOIN source fsrc ON fsrc.source_id = fr.source_id " +
+            $"WHERE frl.session_key = {sessionKeyMarker} AND fr.harness_id = {harnessMarker} AND fsrc.source_kind = 'file') AS file_records, " +
+            "(SELECT COUNT(*) FROM record_session_link orl " +
+            "JOIN record orr ON orr.span_id = orl.span_id JOIN source osrc ON osrc.source_id = orr.source_id " +
+            $"WHERE orl.session_key = {sessionKeyMarker} AND orr.harness_id = {harnessMarker} AND osrc.source_kind = 'otlp') AS otlp_records, " +
+            "(SELECT COUNT(*) FROM record_session_link trl " +
+            "JOIN record tr ON tr.span_id = trl.span_id JOIN source tsrc ON tsrc.source_id = tr.source_id " +
+            $"WHERE trl.session_key = {sessionKeyMarker} AND tr.harness_id = {harnessMarker} AND tsrc.source_kind = 'file' AND tr.op = 'tool.invoke') AS file_tool_records";
+        IReadOnlyList<(int FileRecords, int OtlpRecords, int FileToolRecords)> rows =
+            QueryRows<(int FileRecords, int OtlpRecords, int FileToolRecords)>(
+                sql,
+                parameters,
+                static reader => (reader.GetInt32(0), reader.GetInt32(1), reader.GetInt32(2)));
+        if (rows.Count != 1)
+        {
+            throw new StoredDataException($"Expected 1 Droid source row for session {sessionKeyMarker}, got {rows.Count.ToString(CultureInfo.InvariantCulture)}.");
+        }
+
+        (int fileRecords, int otlpRecords, int fileToolRecords) = rows[0];
+        if (fileRecords == 0 || otlpRecords == 0)
+        {
+            return null;
+        }
+
+        return fileToolRecords > 0;
+    }
+
+    private protected static void AppendDroidToolSourcePredicate(
+        StringBuilder sql,
+        bool? fileSourceOnly,
+        string recordAlias = "r",
+        string sourceAlias = "src")
+    {
+        if (fileSourceOnly is null)
+        {
+            return;
+        }
+
+        sql.Append(" AND ").Append(recordAlias).Append(".harness_id = '");
+        sql.Append(ToolCallSourceRule.DroidHarnessId);
+        sql.Append("' AND ").Append(sourceAlias).Append(fileSourceOnly.Value ? ".source_kind = 'file'" : ".source_kind <> 'file'");
+    }
+
+    private protected static bool CountsAsDroidToolCall(bool? fileSourceOnly, string harnessId, bool isFileSource) =>
+        fileSourceOnly is null
+        || (string.Equals(harnessId, ToolCallSourceRule.DroidHarnessId, StringComparison.Ordinal)
+            && fileSourceOnly.Value == isFileSource);
+
+    /// <summary>
+    /// Appends the ADR 0009 decision 4 predicate dropping the losing source's copy of a call both
+    /// source kinds carry. It reads the <c>tc</c> and <c>src</c> aliases of the KW skill-load
+    /// selects, and applies after <see cref="AppendDroidToolSourcePredicate"/>. The winning row
+    /// must also be a KW load and must itself survive the Droid source choice.
+    /// </summary>
+    /// <param name="sql">Statement carrying the <c>tc</c> and <c>src</c> aliases.</param>
+    /// <param name="sessionKeyMarker">The bound session key marker.</param>
+    /// <param name="preferFile">Whether the file row wins a shared call; otherwise the OTLP row does.</param>
+    /// <param name="fileSourceOnly">The Droid source choice, or <see langword="null"/> when no pairing applies.</param>
+    /// <param name="parameters">Bound statement parameters.</param>
+    private protected static void AppendPairedToolCallPredicate(
+        StringBuilder sql,
+        string sessionKeyMarker,
+        bool preferFile,
+        bool? fileSourceOnly,
+        Dictionary<string, object?> parameters)
+    {
+        string losingKind = preferFile ? "otlp" : "file";
+        string winningKind = preferFile ? "file" : "otlp";
+        sql.Append(" AND NOT (src.source_kind = '");
+        sql.Append(losingKind);
+        sql.Append("' AND tc.call_id <> '' AND EXISTS (SELECT 1 FROM tool_call ptc ");
+        sql.Append("JOIN record pr ON pr.span_id = ptc.span_id ");
+        sql.Append("JOIN source psrc ON psrc.source_id = pr.source_id ");
+        sql.Append("LEFT JOIN tool_call_mcp ptcm ON ptcm.span_id = ptc.span_id ");
+        sql.Append("JOIN record_session_link prsl ON prsl.span_id = ptc.span_id ");
+        sql.Append(CultureInfo.InvariantCulture, $"WHERE prsl.session_key = {sessionKeyMarker} AND ptc.call_id = tc.call_id AND psrc.source_kind = '{winningKind}'");
+        AppendDroidToolSourcePredicate(sql, fileSourceOnly, recordAlias: "pr", sourceAlias: "psrc");
+        AppendKwSkillLoadCondition(sql, callAlias: "ptc", mcpAlias: "ptcm", parameters);
+        sql.Append(')');
+        sql.Append(')');
+    }
+
+    /// <summary>
+    /// The unsplit tool names a KW skill load is recorded under (D17). Together with the MCP
+    /// split rule in <see cref="AppendSessionKwLoadPredicate"/>, this list is the statement's
+    /// whole load filter, so the page and the total answer from SQL.
+    /// </summary>
+    private protected static readonly string[] KwSkillLoadToolNames =
+    [
+        "mcp__kw-docs__load_skill",
+        "mcp__kw_docs__load_skill",
+        "kw-docs_load_skill",
+        "kw-docs__load_skill",
+        "kw-docs/load_skill",
+        "mcp__kyber-weave__load_skill",
+        "mcp__kyber_weave__load_skill",
+    ];
+
+    /// <summary>Appends the D17 load condition over one tool-call row's aliases.</summary>
+    private protected static void AppendKwSkillLoadCondition(
+        StringBuilder sql,
+        string callAlias,
+        string mcpAlias,
+        Dictionary<string, object?> parameters)
+    {
+        string unsplitNames = string.Join(", ", KwSkillLoadToolNames.Select(name => Bind(parameters, name)));
+        sql.Append(" AND (((").Append(mcpAlias).Append(".server_name IS NOT NULL OR ").Append(mcpAlias).Append(".server_tool_name IS NOT NULL) ");
+        sql.Append("AND LOWER(REPLACE(COALESCE(").Append(mcpAlias).Append(".server_name, ''), '_', '-')) IN ('kw-docs', 'kyber-weave') ");
+        sql.Append("AND ").Append(mcpAlias).Append(".server_tool_name = 'load_skill') ");
+        sql.Append(CultureInfo.InvariantCulture, $"OR ({mcpAlias}.server_name IS NULL AND {mcpAlias}.server_tool_name IS NULL AND {callAlias}.tool_name IN ({unsplitNames}))");
+        sql.Append(')');
+    }
+
     private protected static IReadOnlyList<ReadTimeTurnSummary> BuildContentFreeTurnSummaries(
         IReadOnlyList<StoredSessionTurn> projectedTurns,
         IReadOnlyList<CollectedRecord> records,
@@ -3291,15 +3417,10 @@ public abstract class SqliteRelationalStoreReadCore : SqliteRelationalStoreReadQ
         HashSet<string> seenInvokedTools = new(StringComparer.Ordinal);
         Dictionary<string, int> invCounts = new(StringComparer.Ordinal);
         Dictionary<string, int> errCounts = new(StringComparer.Ordinal);
-        foreach (CollectedRecord record in records)
+        foreach (CollectedRecord record in ToolCallSourceRule.CountedToolCalls(records, preferFile: false))
         {
-            if (record.Tool is null)
-            {
-                continue;
-            }
-
             toolCallTotal++;
-            string toolName = record.Tool.ToolName;
+            string toolName = record.Tool!.ToolName;
             if (seenInvokedTools.Add(toolName))
             {
                 toolsInvoked.Add(toolName);
@@ -5064,32 +5185,54 @@ public abstract class SqliteRelationalStoreReadFigureBase : SqliteRelationalStor
 
     private protected SessionToolCallAggregate ReadSessionToolCalls(Dictionary<string, object?> parameters, string key)
     {
+        bool? fileSourceOnly = ResolveDroidFileSourceOnly(parameters, key);
+        IReadOnlyList<(string CallId, string ToolName, bool? Succeeded, string? Error, string HarnessId, SourceKind Kind)> rows =
+            QueryRows<(string CallId, string ToolName, bool? Succeeded, string? Error, string HarnessId, SourceKind Kind)>(
+                "SELECT tc.call_id, tc.tool_name, oco.succeeded, terr.message, r.harness_id, src.source_kind FROM tool_call tc " +
+                $"JOIN record_session_link rsl ON rsl.span_id = tc.span_id AND rsl.session_key = {key} " +
+                "JOIN record r ON r.span_id = tc.span_id " +
+                "JOIN source src ON src.source_id = r.source_id " +
+                "LEFT JOIN tool_call_outcome oco ON oco.span_id = tc.span_id " +
+                "LEFT JOIN tool_call_error terr ON terr.span_id = tc.span_id ORDER BY tc.rowid ASC",
+                parameters,
+                static reader => (
+                    reader.GetString(reader.GetOrdinal("call_id")),
+                    reader.GetString(reader.GetOrdinal("tool_name")),
+                    reader.IsDBNull(reader.GetOrdinal("succeeded")) ? null : reader.GetInt64(reader.GetOrdinal("succeeded")) == 1L,
+                    reader.IsDBNull(reader.GetOrdinal("message")) ? null : reader.GetString(reader.GetOrdinal("message")),
+                    reader.GetString(reader.GetOrdinal("harness_id")),
+                    ParseSourceKind(reader.GetString(reader.GetOrdinal("source_kind")))));
+
+        // The Droid source choice runs first, so shared ids are computed only from the rows it kept.
+        List<(string CallId, string ToolName, bool? Succeeded, string? Error, string HarnessId, SourceKind Kind)> kept =
+        [
+            .. rows.Where(row => CountsAsDroidToolCall(fileSourceOnly, row.HarnessId, row.Kind == SourceKind.File)),
+        ];
+        HashSet<string> sharedCallIds = PairedToolCall.SharedCallIds(
+            kept.Select(static row => ((string?)row.CallId, row.Kind == SourceKind.File)));
         int toolCallTotal = 0;
         List<string> toolsInvoked = [];
         HashSet<string> seenInvokedTools = new(StringComparer.Ordinal);
         Dictionary<string, int> invCounts = new(StringComparer.Ordinal);
         Dictionary<string, int> errCounts = new(StringComparer.Ordinal);
-        foreach ((string ToolName, bool? Succeeded, string? Error) row in QueryRows<(string ToolName, bool? Succeeded, string? Error)>(
-                     "SELECT tc.tool_name, oco.succeeded, terr.message FROM tool_call tc " +
-                     $"JOIN record_session_link rsl ON rsl.span_id = tc.span_id AND rsl.session_key = {key} " +
-                     "LEFT JOIN tool_call_outcome oco ON oco.span_id = tc.span_id " +
-                     "LEFT JOIN tool_call_error terr ON terr.span_id = tc.span_id ORDER BY tc.rowid ASC",
-                     parameters,
-                     static reader => (
-                         reader.GetString(reader.GetOrdinal("tool_name")),
-                         reader.IsDBNull(reader.GetOrdinal("succeeded")) ? null : reader.GetInt64(reader.GetOrdinal("succeeded")) == 1L,
-                         reader.IsDBNull(reader.GetOrdinal("message")) ? null : reader.GetString(reader.GetOrdinal("message")))))
+        foreach ((string callId, string toolName, bool? succeeded, string? error, _, SourceKind kind) in kept)
         {
-            toolCallTotal++;
-            if (seenInvokedTools.Add(row.ToolName))
+            bool isFileSource = kind == SourceKind.File;
+            if (!PairedToolCall.Counts(sharedCallIds, callId, isFileSource, preferFile: false))
             {
-                toolsInvoked.Add(row.ToolName);
+                continue;
             }
 
-            invCounts[row.ToolName] = invCounts.GetValueOrDefault(row.ToolName) + 1;
-            if (row.Succeeded == false || row.Error is not null)
+            toolCallTotal++;
+            if (seenInvokedTools.Add(toolName))
             {
-                errCounts[row.ToolName] = errCounts.GetValueOrDefault(row.ToolName) + 1;
+                toolsInvoked.Add(toolName);
+            }
+
+            invCounts[toolName] = invCounts.GetValueOrDefault(toolName) + 1;
+            if (succeeded == false || error is not null)
+            {
+                errCounts[toolName] = errCounts.GetValueOrDefault(toolName) + 1;
             }
         }
 
@@ -5394,22 +5537,6 @@ public abstract class SqliteRelationalStoreReadFigureBase : SqliteRelationalStor
         });
     }
 
-    /// <summary>
-    /// The unsplit tool names a KW skill load is recorded under (D17). Together with the MCP
-    /// split rule in <see cref="AppendSessionKwLoadPredicate"/>, this list is the statement's
-    /// whole load filter, so the page and the total answer from SQL.
-    /// </summary>
-    private protected static readonly string[] KwSkillLoadToolNames =
-    [
-        "mcp__kw-docs__load_skill",
-        "mcp__kw_docs__load_skill",
-        "kw-docs_load_skill",
-        "kw-docs__load_skill",
-        "kw-docs/load_skill",
-        "mcp__kyber-weave__load_skill",
-        "mcp__kyber_weave__load_skill",
-    ];
-
     /// <inheritdoc />
     public SessionKwSkillLoadPageResult SessionKwSkillLoads(string sessionKey, int page, int limit, string order = "desc")
     {
@@ -5424,11 +5551,15 @@ public abstract class SqliteRelationalStoreReadFigureBase : SqliteRelationalStor
         // the skill is read from the reply header (D17).
         Dictionary<string, object?> parameters = new(StringComparer.Ordinal);
         string key = Bind(parameters, sessionKey);
+        bool? fileSourceOnly = ResolveDroidFileSourceOnly(parameters, key);
         StringBuilder sql = new();
         sql.Append("SELECT (SELECT COUNT(*) FROM (SELECT tc.span_id FROM tool_call tc ");
         sql.Append("JOIN record r ON r.span_id = tc.span_id ");
+        sql.Append("JOIN source src ON src.source_id = r.source_id ");
         sql.Append("LEFT JOIN tool_call_mcp tcm ON tcm.span_id = tc.span_id ");
         AppendSessionKwLoadPredicate(sql, key, parameters);
+        AppendDroidToolSourcePredicate(sql, fileSourceOnly);
+        AppendPairedToolCallPredicate(sql, key, preferFile: true, fileSourceOnly, parameters);
         sql.Append(")) AS page_total, ");
         sql.Append("tc.span_id, tc.tool_name, ");
         sql.Append("tcm.server_name, ");
@@ -5437,9 +5568,12 @@ public abstract class SqliteRelationalStoreReadFigureBase : SqliteRelationalStor
         sql.Append("r.started_at_utc ");
         sql.Append("FROM tool_call tc ");
         sql.Append("JOIN record r ON r.span_id = tc.span_id ");
+        sql.Append("JOIN source src ON src.source_id = r.source_id ");
         sql.Append("LEFT JOIN tool_call_mcp tcm ON tcm.span_id = tc.span_id ");
         sql.Append("LEFT JOIN tool_call_result_text tcrt ON tcrt.span_id = tc.span_id ");
         AppendSessionKwLoadPredicate(sql, key, parameters);
+        AppendDroidToolSourcePredicate(sql, fileSourceOnly);
+        AppendPairedToolCallPredicate(sql, key, preferFile: true, fileSourceOnly, parameters);
         string limitMarker = Bind(parameters, limit);
         string offsetMarker = Bind(parameters, ((long)page - 1) * limit);
         sql.Append(CultureInfo.InvariantCulture, $" ORDER BY r.started_at_utc {sqlOrder}, tc.rowid {sqlOrder} LIMIT {limitMarker} OFFSET {offsetMarker}");
@@ -5458,8 +5592,11 @@ public abstract class SqliteRelationalStoreReadFigureBase : SqliteRelationalStor
         StringBuilder countSql = new();
         countSql.Append("SELECT COUNT(*) AS page_total FROM (SELECT tc.span_id FROM tool_call tc ");
         countSql.Append("JOIN record r ON r.span_id = tc.span_id ");
+        countSql.Append("JOIN source src ON src.source_id = r.source_id ");
         countSql.Append("LEFT JOIN tool_call_mcp tcm ON tcm.span_id = tc.span_id ");
         AppendSessionKwLoadPredicate(countSql, key, parameters);
+        AppendDroidToolSourcePredicate(countSql, fileSourceOnly);
+        AppendPairedToolCallPredicate(countSql, key, preferFile: true, fileSourceOnly, parameters);
         countSql.Append(')');
         IReadOnlyList<int> countRows = QueryRows<int>(countSql.ToString(), parameters, static reader => reader.GetInt32(reader.GetOrdinal("page_total")));
         if (countRows.Count != 1)
@@ -5481,14 +5618,8 @@ public abstract class SqliteRelationalStoreReadFigureBase : SqliteRelationalStor
     /// </remarks>
     private protected static void AppendSessionKwLoadPredicate(StringBuilder sql, string sessionMarker, Dictionary<string, object?> parameters)
     {
-        string unsplitNames = string.Join(", ", KwSkillLoadToolNames.Select(name => Bind(parameters, name)));
         sql.Append(CultureInfo.InvariantCulture, $"WHERE EXISTS (SELECT 1 FROM record_session_link rsl WHERE rsl.span_id = tc.span_id AND rsl.session_key = {sessionMarker}) ");
-        sql.Append("AND (");
-        sql.Append("((tcm.server_name IS NOT NULL OR tcm.server_tool_name IS NOT NULL) ");
-        sql.Append("AND LOWER(REPLACE(COALESCE(tcm.server_name, ''), '_', '-')) IN ('kw-docs', 'kyber-weave') ");
-        sql.Append("AND tcm.server_tool_name = 'load_skill') ");
-        sql.Append(CultureInfo.InvariantCulture, $"OR (tcm.server_name IS NULL AND tcm.server_tool_name IS NULL AND tc.tool_name IN ({unsplitNames}))");
-        sql.Append(')');
+        AppendKwSkillLoadCondition(sql, callAlias: "tc", mcpAlias: "tcm", parameters);
     }
 
     /// <inheritdoc />

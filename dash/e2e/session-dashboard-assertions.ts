@@ -101,7 +101,7 @@ export async function assertHarnessSessionDashboard(
   const toolCallsCard = dashboard.getByTestId('metric-tool-calls')
   if (contract.expectedToolCalls !== null) {
     await expect(toolCallsCard).toHaveAttribute('data-measured', 'true')
-    await expect(toolCallsCard).toContainText(String(contract.expectedToolCalls))
+    await expect(overviewCardValue(page, 'Tool Calls')).toHaveText(String(contract.expectedToolCalls))
   } else {
     await expect(toolCallsCard).toHaveAttribute('data-measured', 'false')
     await expect(toolCallsCard).toContainText('—')
@@ -245,7 +245,8 @@ export type ParityDiagnosticMode = 'annotate-gaps' | 'strict'
 /**
  * The kinds of parity gap a full-content check can find. `content-part-drop` is the only one that
  * means collected content failed to render; the rest are honest empty or unobservable states the
- * dashboard states explicitly.
+ * dashboard states explicitly. `span-text-not-stored` names a span whose drawer says the store
+ * holds no text and whose stored text rows agree.
  */
 export type ParityGapCode =
   | 'unreachable-drawer'
@@ -254,6 +255,7 @@ export type ParityGapCode =
   | 'stored-field-empty'
   | 'tool-definition-unavailable'
   | 'tool-invocation-absent'
+  | 'span-text-not-stored'
   | 'content-part-drop'
 
 /**
@@ -267,6 +269,7 @@ const INTRINSIC_GAP_CODES: ReadonlySet<ParityGapCode> = new Set<ParityGapCode>([
   'stored-field-empty',
   'tool-definition-unavailable',
   'tool-invocation-absent',
+  'span-text-not-stored',
 ])
 
 /**
@@ -458,7 +461,7 @@ export type ParityDrawerInspection = {
 export type ParityTimelineInspection = {
   readonly toolSpanIds: readonly string[]
   readonly inspectedSpanId: string | null
-  readonly drawerContent: 'content' | 'fallback-note' | 'none'
+  readonly drawerContent: 'content' | 'fallback-note' | 'empty-note' | 'none'
 }
 
 /** The whole per-harness full-content parity result. */
@@ -873,20 +876,192 @@ async function inspectChartDrawer(
 }
 
 function isToolSpan(node: JsonObject): boolean {
-  const kind = stringOrEmpty(node.kind)
-  const name = stringOrEmpty(node.name)
-  return kind === 'tool.invoke' || kind === 'execute_tool' || name.includes('execute_tool')
+  return stringOrEmpty(node.op) === 'tool.invoke'
 }
 
 function isLlmSpan(node: JsonObject): boolean {
-  return stringOrEmpty(node.kind) === 'llm.invoke'
+  return stringOrEmpty(node.op) === 'llm.invoke'
+}
+
+/** The longest the helper waits for one timeline UI transition before naming the span in an error. */
+const TIMELINE_UI_TIMEOUT_MS = 10_000
+
+/** How many pages of one level the reader follows, so a lying `total` cannot loop it forever. */
+const TIMELINE_LEVEL_PAGE_CAP = 100
+
+/** A level as the reader collected it: every row, and the ids its first page could show. */
+type TimelineLevel = {
+  readonly nodes: JsonObject[]
+  readonly firstPageIds: ReadonlySet<string>
+}
+
+/** Polls `ready` until it holds or `timeoutMs` elapses, then throws what `message` returns. */
+async function waitForBounded(
+  ready: () => Promise<boolean>,
+  timeoutMs: number,
+  message: () => string,
+): Promise<void> {
+  const deadline = Date.now() + timeoutMs
+  for (;;) {
+    if (await ready()) return
+    if (Date.now() >= deadline) break
+    await sleep(100)
+  }
+  throw new Error(message())
+}
+
+/**
+ * Reads one whole level of the timeline tree: page 1 up front, then every further page the
+ * reply's `total` names, so a span past the first `SECTION_PAGE_LIMIT` rows is not lost.
+ */
+async function readTimelineLevel(
+  page: ParityPageLike,
+  baseUrl: string,
+  sessionId: string,
+  parentId: string | null,
+): Promise<TimelineLevel> {
+  const parentQuery = parentId === null ? '' : `&parent=${encodeURIComponent(parentId)}`
+  const nodes: JsonObject[] = []
+  let firstPageIds: ReadonlySet<string> = new Set<string>()
+  for (let pageNumber = 1; pageNumber <= TIMELINE_LEVEL_PAGE_CAP; pageNumber += 1) {
+    const level = await readApiObject(
+      page,
+      `${baseUrl}/api/kyber/session/${encodeURIComponent(sessionId)}/timeline?page=${pageNumber}&limit=${SECTION_PAGE_LIMIT}&order=desc${parentQuery}`,
+      'timeline level',
+    )
+    const rows = (Array.isArray(level.nodes) ? level.nodes : []).filter(isRecord)
+    if (pageNumber === 1) {
+      firstPageIds = new Set(rows.map((node) => stringOrEmpty(node.spanId)).filter((id) => id !== ''))
+    }
+    nodes.push(...rows)
+    if (rows.length < SECTION_PAGE_LIMIT || nodes.length >= numberOr(level.total, nodes.length)) break
+  }
+  return { nodes, firstPageIds }
+}
+
+type TimelineTree = {
+  readonly nodes: JsonObject[]
+  /** Ids the UI can render without a "Load more" press, because their level page holds them. */
+  readonly firstPageIds: ReadonlySet<string>
+  /** The top-level ids, where a span's ancestor walk stops. */
+  readonly rootIds: ReadonlySet<string>
+}
+
+/**
+ * Reads every timeline level reachable from the top level, one level at a time and every page of
+ * each, so a tool span nested below the root or past a page boundary is still found.
+ */
+async function readTimelineTree(
+  page: ParityPageLike,
+  baseUrl: string,
+  sessionId: string,
+  topLevel: TimelineLevel,
+): Promise<TimelineTree> {
+  const collected: JsonObject[] = []
+  const firstPageIds = new Set<string>(topLevel.firstPageIds)
+  const rootIds = new Set(topLevel.nodes.map((node) => stringOrEmpty(node.spanId)).filter((id) => id !== ''))
+  const visitedParents = new Set<string>()
+  let level = topLevel.nodes
+  while (level.length > 0) {
+    collected.push(...level)
+    const next: JsonObject[] = []
+    for (const node of level) {
+      if (numberOr(node.childCount, 0) <= 0) continue
+      const parentId = stringOrEmpty(node.spanId)
+      if (parentId === '' || visitedParents.has(parentId)) continue
+      visitedParents.add(parentId)
+      const children = await readTimelineLevel(page, baseUrl, sessionId, parentId)
+      for (const id of children.firstPageIds) firstPageIds.add(id)
+      next.push(...children.nodes)
+    }
+    level = next
+  }
+  return { nodes: collected, firstPageIds, rootIds }
+}
+
+/**
+ * The ancestor span ids of `spanId`, outermost first, or `null` when the collected nodes do not
+ * connect it to a top-level node.
+ */
+function timelineAncestors(nodes: readonly JsonObject[], rootIds: ReadonlySet<string>, spanId: string): string[] | null {
+  const byId = new Map(nodes.map((node) => [stringOrEmpty(node.spanId), node]))
+  const chain: string[] = []
+  let current = byId.get(spanId)
+  while (current !== undefined) {
+    const currentId = stringOrEmpty(current.spanId)
+    if (rootIds.has(currentId)) return chain.reverse()
+    const parentId = stringOrEmpty(current.parentId)
+    const parent = byId.get(parentId)
+    if (parentId === '' || parent === undefined) return null
+    chain.push(parentId)
+    current = parent
+  }
+  return null
+}
+
+/** Whether the tree renders `node` and its ancestors without a "Load more" press. */
+function isTimelineUiReachable(node: JsonObject, tree: TimelineTree): boolean {
+  const spanId = stringOrEmpty(node.spanId)
+  if (!tree.firstPageIds.has(spanId)) return false
+  const ancestors = timelineAncestors(tree.nodes, tree.rootIds, spanId)
+  return ancestors !== null && ancestors.every((id) => tree.firstPageIds.has(id))
+}
+
+/** The catalog tables whose rows hold a span's stored text. */
+const SPAN_TEXT_TABLES = ['tool_call_input_text', 'tool_call_result_text', 'content_part_text'] as const
+
+/** How many pages of one stored table the reader follows, so a lying total cannot loop forever. */
+const STORED_TEXT_PAGE_CAP = 100
+
+/**
+ * Whether the store holds any text row for `spanId`, read through the stored-fields rows route for
+ * every table that carries span text, every page. The route's `span_id` cell is what attributes a
+ * row to the span; a table that does not expose it is a route defect this throws on rather than
+ * guessing.
+ */
+async function spanHasStoredText(
+  page: ParityPageLike,
+  baseUrl: string,
+  sessionId: string,
+  spanId: string,
+): Promise<boolean> {
+  for (const table of SPAN_TEXT_TABLES) {
+    let seen = 0
+    for (let pageNumber = 1; pageNumber <= STORED_TEXT_PAGE_CAP; pageNumber += 1) {
+      const document = await readApiObject(
+        page,
+        `${baseUrl}/api/kyber/session/${encodeURIComponent(sessionId)}/stored-fields/${table}?page=${pageNumber}&limit=${SECTION_PAGE_LIMIT}`,
+        `stored ${table} rows`,
+      )
+      const columnNames = (Array.isArray(document.columnNames) ? document.columnNames : []).filter(
+        (name): name is string => typeof name === 'string',
+      )
+      if (!columnNames.includes('span_id')) {
+        throw new Error(
+          `stored-fields rows for ${table} do not expose span_id, so its rows cannot be attributed to span ${spanId}`,
+        )
+      }
+      const rows = (Array.isArray(document.rows) ? document.rows : []).filter(isRecord)
+      for (const row of rows) {
+        const cells = (Array.isArray(row.cells) ? row.cells : []).filter(isRecord)
+        const spanCell = cells.find((cell) => stringOrEmpty(cell.columnName) === 'span_id')
+        if (stringOrEmpty(spanCell?.textValue) === spanId) return true
+      }
+      seen += rows.length
+      if (rows.length < SECTION_PAGE_LIMIT || seen >= numberOr(document.totalRows, seen)) break
+    }
+  }
+  return false
 }
 
 /**
  * Inspects the timeline's tool spans over HTTP and the UI: the attributes route and the span-scoped
- * content route must answer, and opening the span must render drawer content or the explicit
- * fallback note. With no tool span it inspects an `llm.invoke` span instead (the unmeasurable-chart
- * fallback). A missing span is recorded as an honest absence.
+ * content route must answer, and opening the span must render drawer content or an explicit note.
+ * A drawer that stays on `drawer-content-loading` or renders nothing throws naming the session and
+ * span. With no tool span it inspects an `llm.invoke` span instead (the unmeasurable-chart
+ * fallback); `tool-invocation-absent` is recorded only when the session has no span to open. When
+ * the session stored tool_call rows but the timeline serves no tool span, the timeline is wrong and
+ * this throws instead of recording an honest absence.
  */
 async function inspectTimelineSpans(
   page: ParityPageLike,
@@ -894,35 +1069,28 @@ async function inspectTimelineSpans(
   sessionId: string,
   preferLlm: boolean,
   record: GapRecorder,
+  toolCallRows: number,
 ): Promise<ParityTimelineInspection> {
-  const timeline = await readApiObject(
-    page,
-    `${baseUrl}/api/kyber/session/${encodeURIComponent(sessionId)}/timeline?page=1&limit=${SECTION_PAGE_LIMIT}&order=desc`,
-    'timeline',
-  )
-  const nodes = (Array.isArray(timeline.nodes) ? timeline.nodes : []).filter(isRecord)
-  const rootToolSpans = nodes.filter(isToolSpan)
-  const llmSpans = nodes.filter(isLlmSpan)
-  const nestedRoots = nodes.filter((node) => numberOr(node.childCount, 0) > 0)
+  const topLevel = await readTimelineLevel(page, baseUrl, sessionId, null)
+  const tree = await readTimelineTree(page, baseUrl, sessionId, topLevel)
+  const allNodes = tree.nodes
+  const toolSpans = allNodes.filter(isToolSpan)
+  const llmSpans = allNodes.filter(isLlmSpan)
+  const nestedRoots = allNodes.filter((node) => numberOr(node.childCount, 0) > 0)
 
-  const nestedToolSpans: JsonObject[] = []
-  for (const root of nestedRoots) {
-    const parentId = stringOrEmpty(root.spanId)
-    if (parentId === '') continue
-    const children = await readApiObject(
-      page,
-      `${baseUrl}/api/kyber/session/${encodeURIComponent(sessionId)}/timeline?parent=${encodeURIComponent(parentId)}&page=1&limit=${SECTION_PAGE_LIMIT}&order=desc`,
-      'timeline children',
+  if (toolSpans.length === 0 && toolCallRows > 0) {
+    throw new Error(
+      `session ${sessionId} stored ${toolCallRows} tool_call row(s) but its timeline served no tool.invoke span`,
     )
-    const childNodes = (Array.isArray(children.nodes) ? children.nodes : []).filter(isRecord)
-    nestedToolSpans.push(...childNodes.filter(isToolSpan))
   }
 
-  const toolSpans = [...rootToolSpans, ...nestedToolSpans]
-  const target = preferLlm ? (llmSpans[0] ?? toolSpans[0]) : (toolSpans[0] ?? llmSpans[0])
+  const candidates = preferLlm ? [...llmSpans, ...toolSpans] : [...toolSpans, ...llmSpans]
+  const target = candidates.find((node) => isTimelineUiReachable(node, tree)) ?? candidates[0]
 
   const section = page.getByTestId('execution-timeline-section')
   await mustBeVisible(section, 'execution timeline section')
+  const treeTab = section.getByTestId('timeline-tab-tree')
+  if ((await treeTab.count()) > 0) await treeTab.click()
   if (nestedRoots.length > 0 && (await countTestIdPrefix(section, 'timeline-node-expand')) === 0) {
     throw new Error(`timeline of ${sessionId} holds nested nodes but rendered no timeline-node-expand control`)
   }
@@ -945,44 +1113,122 @@ async function inspectTimelineSpans(
     'span content',
   )
 
-  const barsTab = page.getByTestId('timeline-tab-bars')
-  if ((await barsTab.count()) > 0) await barsTab.click()
-  let bar = page.getByTestId(`timeline-bar-${spanId}`)
-  if ((await bar.count()) === 0 && nestedRoots.length > 0) {
-    const expandButtons = section.locator('[data-testid="timeline-node-expand"][aria-expanded="false"]')
-    const expandDeadline = Date.now() + 10_000
-    for (let clicks = 0; clicks < 50 && Date.now() < expandDeadline; clicks += 1) {
-      if ((await bar.count()) > 0 || (await expandButtons.count()) === 0) break
-      await expandButtons.first().click()
-      bar = page.getByTestId(`timeline-bar-${spanId}`)
-    }
+  // Only the Call Tree tab carries the expansion controls; the bars tab lists just the nodes
+  // those expansions loaded. Open the ancestors there first, waiting for each level's rows.
+  const targetRow = section.locator(`[data-testid="timeline-node"][data-span-id="${spanId}"]`)
+  const ancestors = timelineAncestors(allNodes, tree.rootIds, spanId)
+  if (ancestors === null) {
+    throw new Error(`timeline of ${sessionId} does not connect span ${spanId} to a top-level node`)
   }
-  await mustBeVisible(bar, `timeline bar for span ${spanId}`)
-  await bar.click()
+  for (let index = 0; index < ancestors.length; index += 1) {
+    const ancestorId = ancestors[index] ?? ''
+    const expand = section.locator(
+      `[data-testid="timeline-node-expand"][data-span-id="${ancestorId}"][aria-expanded="false"]`,
+    )
+    if ((await expand.count()) === 0) {
+      throw new Error(
+        `timeline of ${sessionId} rendered no collapsed expand control for ancestor ${ancestorId} of span ${spanId}`,
+      )
+    }
+    await expand.first().click()
+    const nextAncestorId = ancestors[index + 1]
+    const hasNextAncestor = nextAncestorId !== undefined
+    const nextControl = section.locator(
+      hasNextAncestor
+        ? `[data-testid="timeline-node-expand"][data-span-id="${nextAncestorId}"]`
+        : `[data-testid="timeline-node"][data-span-id="${spanId}"]`,
+    )
+    await waitForBounded(
+      async () => {
+        if ((await section.getByTestId('timeline-level-loading').count()) > 0) return false
+        if (hasNextAncestor) return (await nextControl.count()) > 0
+        return (await targetRow.count()) > 0 || (await section.getByTestId('timeline-level-more').count()) > 0
+      },
+      TIMELINE_UI_TIMEOUT_MS,
+      () =>
+        `timeline of ${sessionId} did not finish loading the children of span ${ancestorId} while opening span ${spanId}`,
+    )
+  }
+
+  // A level longer than one page needs "Load more" presses before its later rows reach the bars.
+  const moreDeadline = Date.now() + TIMELINE_UI_TIMEOUT_MS
+  while ((await targetRow.count()) === 0 && Date.now() < moreDeadline) {
+    const more = section.getByTestId('timeline-level-more')
+    if ((await more.count()) === 0) break
+    await more.first().click()
+    await waitForBounded(
+      async () => (await section.getByTestId('timeline-level-loading').count()) === 0,
+      TIMELINE_UI_TIMEOUT_MS,
+      () => `timeline of ${sessionId} did not finish loading more rows while opening span ${spanId}`,
+    )
+  }
+
+  const barsTab = section.getByTestId('timeline-tab-bars')
+  if ((await barsTab.count()) > 0) await barsTab.click()
+  const barRow = section.locator(`[data-testid="timeline-bar-row"][data-span-id="${spanId}"]`)
+  const bar = page.getByTestId(`timeline-bar-${spanId}`)
+  await waitForBounded(
+    async () => (await barRow.count()) > 0 && (await bar.count()) > 0,
+    TIMELINE_UI_TIMEOUT_MS,
+    () => `timeline bar for span ${spanId} did not become visible`,
+  )
+  // A span with no measured duration draws a zero-width bar, which Playwright calls invisible;
+  // the row around it is still the same click target.
+  if (await bar.isVisible()) await bar.click()
+  else await barRow.click()
   await mustBeVisible(page.getByTestId('span-inspector'), `span inspector for span ${spanId}`)
 
-  const appeared = await firstAppearingTestId(page, [
-    'drawer-content-scroll',
+  const drawerViewIds = [
     'drawer-content-fallback-note',
+    'drawer-content-empty-note',
+    'drawer-content-scroll',
     'tool-call-view',
     'tool-result-view',
-  ])
+  ]
+  const drawerDeadline = Date.now() + TIMELINE_UI_TIMEOUT_MS
+  let appeared: string | null = null
+  while (appeared === null && Date.now() < drawerDeadline) {
+    // A drawer still fetching its content prints "Loading full content…", which is not a result.
+    if ((await page.getByTestId('drawer-content-loading').count()) === 0) {
+      appeared = await firstAppearingTestId(page, drawerViewIds, 0)
+    }
+    if (appeared === null) await sleep(100)
+  }
+  if (appeared === null) {
+    const loading = (await page.getByTestId('drawer-content-loading').count()) > 0
+    throw new Error(
+      loading
+        ? `drawer for span ${spanId} in session ${sessionId} stayed on drawer-content-loading`
+        : `drawer for span ${spanId} in session ${sessionId} opened no content view or note`,
+    )
+  }
+
   let drawerContent: ParityTimelineInspection['drawerContent'] = 'none'
   if (appeared === 'drawer-content-fallback-note') drawerContent = 'fallback-note'
-  else if (appeared !== null) drawerContent = 'content'
+  else if (appeared === 'drawer-content-empty-note') drawerContent = 'empty-note'
+  else drawerContent = 'content'
 
-  if (drawerContent === 'none') {
-    record({
-      code: 'tool-invocation-absent',
-      dimension: 'tool-invocations',
-      detail: `span ${spanId} opened no full-content drawer view`,
-    })
-  } else if (drawerContent === 'fallback-note') {
+  if (drawerContent === 'fallback-note') {
     record({
       code: 'content-part-drop',
       dimension: 'tool-invocations',
       detail: `span ${spanId} rendered drawer-content-fallback-note instead of full content`,
     })
+  } else if (drawerContent === 'empty-note') {
+    // The empty note is honest only when the store agrees it holds no text for this span.
+    if (await spanHasStoredText(page, baseUrl, sessionId, spanId)) {
+      record({
+        code: 'content-part-drop',
+        dimension: 'tool-invocations',
+        detail: `span ${spanId} rendered drawer-content-empty-note while the store holds a text row for it`,
+      })
+    } else {
+      record({
+        code: 'span-text-not-stored',
+        dimension: 'tool-invocations',
+        detail: `span ${spanId} has no text row in the store, so its drawer-content-empty-note is honest`,
+      })
+    }
   }
 
   const close = page.getByTestId('drawer-close-button')
@@ -1235,7 +1481,7 @@ export async function assertHarnessFullContentParity(
     recordUnreachableDrawer('both per-turn charts are unmeasurable, so no chart opens the turn-content drawer')
   }
 
-  const timeline = await inspectTimelineSpans(page, baseUrl, sessionId, preferLlm, record)
+  const timeline = await inspectTimelineSpans(page, baseUrl, sessionId, preferLlm, record, storedFields.toolCallRows)
 
   let turn: TurnFullContentInspection | null = null
   if (options.includeTurnDetail !== false) {

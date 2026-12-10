@@ -423,6 +423,83 @@ public class OtlpFileIdJoinTests
         Assert.Equal(470L, summary.TotalOutput);
     }
 
+    /// <summary>
+    /// A Codex session observed by both its OTLP exporter and its rollout file stores the same
+    /// three tool calls under the same <c>call_id</c>. The session summary and the projection
+    /// report them once, from the OTLP rows (ADR 0009 decision 4).
+    /// </summary>
+    [Fact]
+    public void Codex_SameToolCallsThroughOtlpAndRollout_ReportedOnce()
+    {
+        InMemoryRelationalStore store = new();
+        WriteCodexOtlpToolResults(store, "cx-tools");
+        string rollout = string.Join(
+            '\n',
+            [
+                """{"timestamp":"2026-11-20T09:00:00.000Z","type":"session_meta","payload":{"session_id":"cx-tools","model":"gpt-5.2-codex"}}""",
+                """{"timestamp":"2026-11-20T09:00:00.100Z","type":"response_item","payload":{"type":"function_call","call_id":"call_1","name":"shell","arguments":"{\"command\":\"git status\"}"}}""",
+                """{"timestamp":"2026-11-20T09:00:00.200Z","type":"response_item","payload":{"type":"function_call_output","call_id":"call_1","output":"clean"}}""",
+                """{"timestamp":"2026-11-20T09:00:01.100Z","type":"response_item","payload":{"type":"function_call","call_id":"call_2","name":"apply_patch","arguments":"{\"patch\":\"*** Begin Patch\"}"}}""",
+                """{"timestamp":"2026-11-20T09:00:01.200Z","type":"response_item","payload":{"type":"function_call_output","call_id":"call_2","output":"patched"}}""",
+                """{"timestamp":"2026-11-20T09:00:02.100Z","type":"response_item","payload":{"type":"function_call","call_id":"call_3","name":"shell","arguments":"{\"command\":\"git diff\"}"}}""",
+                """{"timestamp":"2026-11-20T09:00:02.200Z","type":"response_item","payload":{"type":"function_call_output","call_id":"call_3","output":"diff"}}""",
+            ]);
+        store.WriteBatch(new CodexRolloutMapper().Map(RolloutUnit("cx-tools", rollout), ImportedAt));
+
+        NewEngine(store).ProjectIncremental();
+
+        SessionSummaryFigure summary = ((IRelationalStoreReader)store).SessionSummaryFigures("cx-tools")!;
+        Assert.Equal(3, summary.ToolCalls);
+
+        SessionSummaryRow projected = NewEngine(store).BuildSessionSummary("cx-tools", HydratedSession(store, "cx-tools"));
+        using JsonDocument summaryJson = JsonDocument.Parse(projected.SummaryJson!);
+        Assert.Equal(3, summaryJson.RootElement.GetProperty("tool_calls").GetInt32());
+        Dictionary<string, int> invocations = projected.Payload.GetProperty("tools")
+            .EnumerateArray()
+            .ToDictionary(
+                static tool => tool.GetProperty("name").GetString()!,
+                static tool => tool.GetProperty("invocations").GetInt32(),
+                StringComparer.Ordinal);
+        Assert.Equal(2, invocations["shell"]);
+        Assert.Equal(1, invocations["apply_patch"]);
+    }
+
+    /// <summary>
+    /// Writes the three Codex <c>codex.tool_result</c> OTLP logs whose call ids the rollout file
+    /// also carries.
+    /// </summary>
+    private static void WriteCodexOtlpToolResults(InMemoryRelationalStore store, string sessionKey)
+    {
+        List<OtlpLog> logs = [];
+        for (int index = 1; index <= 3; index++)
+        {
+            logs.Add(new OtlpLog(
+                LogId: $"otlp-tool-{index}",
+                TraceId: "0102030405060708090a0b0c0d0e0f10",
+                SpanId: $"00000000000000{index}",
+                SessionId: sessionKey,
+                Timestamp: "2026-11-20T09:00:00.000Z",
+                Body: "Codex tool result",
+                Attributes: new Dictionary<string, JsonElement>(StringComparer.Ordinal)
+                {
+                    ["event.name"] = JsonSerializer.SerializeToElement("codex.tool_result"),
+                    ["tool_name"] = JsonSerializer.SerializeToElement(index == 2 ? "apply_patch" : "shell"),
+                    ["call_id"] = JsonSerializer.SerializeToElement($"call_{index}"),
+                    ["success"] = JsonSerializer.SerializeToElement(true),
+                    ["duration_ms"] = JsonSerializer.SerializeToElement(100),
+                },
+                Resource: new Dictionary<string, JsonElement>(StringComparer.Ordinal)
+                {
+                    ["service.name"] = JsonSerializer.SerializeToElement("codex_cli_rs"),
+                },
+                Scope: new OtlpScope("codex.otel", "1.0.0")));
+        }
+
+        OtlpLogMapResult result = OtlpLogMapper.Map(logs);
+        Assert.Single(result.Batches);
+        store.WriteBatch(result.Batches[0]);
+    }
+
     private static void AssertProjectsOtlpOnly(
         InMemoryRelationalStore store,
         string sessionKey,

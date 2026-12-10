@@ -250,6 +250,7 @@ const TIMELINE_BODY = {
       startMs: 0,
       durationMs: 38400,
       kind: 'agent',
+      op: 'agent.invoke',
       name: 'invoke_agent',
       status: 'Ok',
       attributes: { 'agent.name': 'coder-bot' },

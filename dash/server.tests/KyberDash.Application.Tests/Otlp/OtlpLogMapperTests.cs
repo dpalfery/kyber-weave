@@ -311,6 +311,51 @@ public class OtlpLogMapperTests
             Scope: ClaudeScope);
     }
 
+    /// <summary>
+    /// A Codex <c>codex.tool_result</c> OTLP log shaped like the Codex exporter emits it: the
+    /// event carries its tool name, call id, outcome and duration, with its span id naming the
+    /// model call it belongs to.
+    /// </summary>
+    private static OtlpLog CodexToolResultLog(
+        string logId,
+        string sessionKey,
+        string? spanId,
+        string? callId,
+        string? toolName)
+    {
+        Dictionary<string, JsonElement> attributes = new(StringComparer.Ordinal)
+        {
+            ["event.name"] = JsonSerializer.SerializeToElement("codex.tool_result"),
+            ["conversation.id"] = JsonSerializer.SerializeToElement(sessionKey),
+            ["success"] = JsonSerializer.SerializeToElement(true),
+            ["duration_ms"] = JsonSerializer.SerializeToElement(120),
+            ["output"] = JsonSerializer.SerializeToElement("ok"),
+        };
+        if (toolName is not null)
+        {
+            attributes["tool_name"] = JsonSerializer.SerializeToElement(toolName);
+        }
+
+        if (callId is not null)
+        {
+            attributes["call_id"] = JsonSerializer.SerializeToElement(callId);
+        }
+
+        return new OtlpLog(
+            LogId: logId,
+            TraceId: "0102030405060708090a0b0c0d0e0f10",
+            SpanId: spanId,
+            SessionId: null,
+            Timestamp: "2026-11-19T12:00:01.000Z",
+            Body: "Codex tool result",
+            Attributes: attributes,
+            Resource: new Dictionary<string, JsonElement>(StringComparer.Ordinal)
+            {
+                ["service.name"] = JsonSerializer.SerializeToElement("codex_cli_rs"),
+            },
+            Scope: new OtlpScope("codex.otel", "1.0.0"));
+    }
+
     [Fact]
     public void Map_AttributedLogWithPlainTextBody_PersistsBoundedPlainTextPart()
     {
@@ -341,6 +386,99 @@ public class OtlpLogMapperTests
         Assert.Equal(ContentBucket.UserPrompt, part.Bucket);
         Assert.Equal("Summarize the failing test output.", part.PlainText);
         Assert.Null(part.Withheld);
+    }
+
+    /// <summary>
+    /// A Codex <c>codex.tool_result</c> log maps to a <c>tool.invoke</c> record carrying its tool
+    /// call, attributed to harness <c>codex</c>, instead of the generic <c>codex.tool_result</c>
+    /// record the adapter would emit. The log's span id stays the parent link to its model call,
+    /// and the record adds no tokens, cost or turn.
+    /// </summary>
+    [Fact]
+    public void Map_CodexToolResultLog_MapsToolInvokeRecordInsteadOfGenericRecord()
+    {
+        OtlpLogMapResult result = OtlpLogMapper.Map(
+            [CodexToolResultLog("log-codex-tool-1", "sess-codex-tools", "aabbccddeeff0101", "call_tool_1", "shell")]);
+
+        Assert.Equal(new IngestOutcome(1, 0, 0), result.Outcome);
+        CollectedBatch batch = Assert.Single(result.Batches);
+        Assert.Equal("codex", batch.Source.HarnessId);
+
+        CollectedRecord record = Assert.Single(batch.Records);
+        Assert.Equal("log-codex-tool-1", record.RecordId);
+        Assert.Equal("codex", record.HarnessId);
+        Assert.Equal(RecordOp.ToolInvoke, record.Op);
+        Assert.Equal("shell", record.Name);
+        Assert.Equal("aabbccddeeff0101", record.ParentRecordId);
+        Assert.Equal("sess-codex-tools", record.SessionKey);
+        Assert.Equal(RecordStatus.Ok, record.Status);
+        Assert.Equal(120L, record.ReportedDurationMs);
+        Assert.Empty(record.Tokens);
+        Assert.Null(record.ReportedCost);
+        Assert.Empty(record.Parts);
+
+        Assert.NotNull(record.Tool);
+        Assert.Equal("call_tool_1", record.Tool.CallId);
+        Assert.Equal("shell", record.Tool.ToolName);
+        Assert.True(record.Tool.Succeeded);
+
+        CollectedSession session = Assert.Single(batch.Sessions);
+        Assert.Equal("sess-codex-tools", session.SessionKey);
+        Assert.Equal("codex", session.HarnessId);
+    }
+
+    /// <summary>
+    /// Three Codex tool results in one batch keep all three tool calls, and none becomes a model
+    /// turn or reports tokens.
+    /// </summary>
+    [Fact]
+    public void Map_ThreeCodexToolResultLogs_KeepsThreeToolCalls()
+    {
+        OtlpLogMapResult result = OtlpLogMapper.Map(
+        [
+            CodexToolResultLog("log-codex-tool-a", "sess-codex-tools", "aabbccddeeff0101", "call_tool_1", "shell"),
+            CodexToolResultLog("log-codex-tool-b", "sess-codex-tools", "aabbccddeeff0102", "call_tool_2", "apply_patch"),
+            CodexToolResultLog("log-codex-tool-c", "sess-codex-tools", "aabbccddeeff0103", "call_tool_3", "shell"),
+        ]);
+
+        Assert.Equal(new IngestOutcome(3, 0, 0), result.Outcome);
+        CollectedBatch batch = Assert.Single(result.Batches);
+        Assert.Equal(3, batch.Records.Count);
+        Assert.All(batch.Records, static record =>
+        {
+            Assert.Equal(RecordOp.ToolInvoke, record.Op);
+            Assert.NotNull(record.Tool);
+            Assert.Empty(record.Tokens);
+            Assert.Null(record.ReportedCost);
+        });
+        Assert.Equal(3, batch.Records.Select(static r => r.Tool!.CallId).Distinct(StringComparer.Ordinal).Count());
+    }
+
+    /// <summary>
+    /// A malformed Codex tool-result log reports a payload-free problem and no generic record,
+    /// and two logs sharing a log id get distinct problem keys.
+    /// </summary>
+    [Fact]
+    public void Map_CodexToolResultWithoutCallId_RecordsProblemWithUniqueKey()
+    {
+        OtlpLogMapResult result = OtlpLogMapper.Map(
+        [
+            CodexToolResultLog("log-codex-tool-bad", "sess-codex-tools", "aabbccddeeff0104", callId: null, toolName: "shell"),
+            CodexToolResultLog("log-codex-tool-bad", "sess-codex-tools", "aabbccddeeff0104", callId: null, toolName: "shell"),
+        ]);
+
+        Assert.Empty(result.Batches);
+        Assert.Equal(new IngestOutcome(0, 0, 2), result.Outcome);
+        Assert.Equal(2, result.StandaloneProblems.Count);
+        Assert.All(result.StandaloneProblems, static problem =>
+        {
+            Assert.Equal(CodexToolResultMapper.InvalidToolResultCode, problem.Code);
+            Assert.Equal("codex", problem.HarnessId);
+            Assert.Equal("sess-codex-tools", problem.SessionKey);
+        });
+        Assert.Equal(
+            2,
+            result.StandaloneProblems.Select(static p => p.ProblemKey).Distinct(StringComparer.Ordinal).Count());
     }
 
     [Fact]

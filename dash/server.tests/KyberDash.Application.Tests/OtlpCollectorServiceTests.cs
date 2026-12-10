@@ -300,6 +300,86 @@ public class OtlpCollectorServiceTests
     }
 
     [Fact]
+    public void AdmitAndFlush_ThreeCodexToolResultLogs_WritesThreeToolCallsAndNoTurn()
+    {
+        Harness harness = new();
+
+        IngestAdmissionResult result = harness.Collector.AdmitAndFlush(
+            Encoding.UTF8.GetBytes("""
+                {
+                  "resourceLogs": [{
+                    "resource": { "attributes": [{ "key": "service.name", "value": { "stringValue": "codex_cli_rs" } }] },
+                    "scopeLogs": [{
+                      "scope": { "name": "codex.otel", "version": "1.0" },
+                      "logRecords": [
+                        {
+                          "timeUnixNano": "1760000000000000000",
+                          "traceId": "0102030405060708090a0b0c0d0e0f10",
+                          "spanId": "aabbccddeeff0101",
+                          "body": { "stringValue": "Codex tool result 1" },
+                          "attributes": [
+                            { "key": "event.name", "value": { "stringValue": "codex.tool_result" } },
+                            { "key": "conversation.id", "value": { "stringValue": "sess-codex-tools" } },
+                            { "key": "tool_name", "value": { "stringValue": "shell" } },
+                            { "key": "call_id", "value": { "stringValue": "sess-codex-tools_call_1" } },
+                            { "key": "success", "value": { "boolValue": true } },
+                            { "key": "duration_ms", "value": { "intValue": "120" } },
+                            { "key": "output", "value": { "stringValue": "ok" } }
+                          ]
+                        },
+                        {
+                          "timeUnixNano": "1760000000001000000",
+                          "traceId": "0102030405060708090a0b0c0d0e0f10",
+                          "spanId": "aabbccddeeff0102",
+                          "body": { "stringValue": "Codex tool result 2" },
+                          "attributes": [
+                            { "key": "event.name", "value": { "stringValue": "codex.tool_result" } },
+                            { "key": "conversation.id", "value": { "stringValue": "sess-codex-tools" } },
+                            { "key": "tool_name", "value": { "stringValue": "apply_patch" } },
+                            { "key": "call_id", "value": { "stringValue": "sess-codex-tools_call_2" } },
+                            { "key": "success", "value": { "boolValue": true } },
+                            { "key": "duration_ms", "value": { "intValue": "80" } },
+                            { "key": "output", "value": { "stringValue": "ok" } }
+                          ]
+                        },
+                        {
+                          "timeUnixNano": "1760000000002000000",
+                          "traceId": "0102030405060708090a0b0c0d0e0f10",
+                          "spanId": "aabbccddeeff0103",
+                          "body": { "stringValue": "Codex tool result 3" },
+                          "attributes": [
+                            { "key": "event.name", "value": { "stringValue": "codex.tool_result" } },
+                            { "key": "conversation.id", "value": { "stringValue": "sess-codex-tools" } },
+                            { "key": "tool_name", "value": { "stringValue": "shell" } },
+                            { "key": "call_id", "value": { "stringValue": "sess-codex-tools_call_3" } },
+                            { "key": "success", "value": { "boolValue": true } },
+                            { "key": "duration_ms", "value": { "intValue": "60" } },
+                            { "key": "output", "value": { "stringValue": "ok" } }
+                          ]
+                        }
+                      ]
+                    }]
+                  }]
+                }
+                """),
+            "application/json");
+
+        Assert.True(result.Accepted);
+
+        IReadOnlyList<StoredToolCall> toolCalls = harness.Store.ToolCalls(sessionKey: "sess-codex-tools");
+        Assert.Equal(3, toolCalls.Count);
+        Assert.All(toolCalls, static call => Assert.NotNull(call.Call));
+
+        SessionSummaryFigure summary = harness.Store.SessionSummaryFigures("sess-codex-tools")!;
+        Assert.Equal(3, summary.ToolCalls);
+        Assert.Equal(0, summary.TurnCount);
+        Assert.Null(summary.TotalInput);
+        Assert.Null(summary.TotalOutput);
+        Assert.Null(summary.ReportedCost);
+    }
+
+
+    [Fact]
     public void AdmitAndFlushPersistsMappedLogsProblemsForUnmappableLogsAndMetricsWithoutRemovedLogTables()
     {
         Harness harness = new();
