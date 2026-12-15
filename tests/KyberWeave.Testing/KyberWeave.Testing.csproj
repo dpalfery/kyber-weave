@@ -40,7 +40,7 @@
     <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" Version="11.0.1" />
     <PackageReference Include="Spectre.Console.Testing" Version="0.57.2" />
     <PackageReference Include="xunit.v3.assert" Version="4.0.3" />
-    <PackageReference Include="xunit.v3.extensibility.core" Version="4.0.3" />
+    <PackageReference Include="xunit.v3.extensibility.core" Version="4.0.4" />
   </ItemGroup>
 
   <!-- A nested project, so its sources must not also compile into this library. -->
