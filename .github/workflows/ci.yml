@@ -651,7 +651,7 @@ jobs:
       # oldest supported parser shape rather than whatever npm served that morning.
       - name: Setup Node
         if: steps.verdict.outputs.skip != 'true'
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22"
 
@@ -1656,7 +1656,7 @@ jobs:
       # needs npm/node to build and pack the React dashboard into dist-sea/web.json.
       - name: Setup Node
         if: steps.verdict.outputs.skip != 'true'
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: dash/.nvmrc
           cache: npm
@@ -3057,7 +3057,7 @@ jobs:
 
       - name: Setup Node
         if: steps.verdict.outputs.skip != 'true'
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: dash/.nvmrc
           cache: npm
@@ -3321,7 +3321,7 @@ jobs:
 
       - name: Setup Node
         if: steps.verdict.outputs.skip != 'true'
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: dash/.nvmrc
           cache: npm
@@ -3650,7 +3650,7 @@ jobs:
 
       - name: Setup Node for Linux tray build
         if: runner.os == 'Linux' && steps.verdict.outputs.skip != 'true'
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: dash/.nvmrc
           cache: npm
