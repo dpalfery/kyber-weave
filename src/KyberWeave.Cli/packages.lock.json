@@ -10,11 +10,11 @@
       },
       "Microsoft.Extensions.DependencyInjection": {
         "type": "Direct",
-        "requested": "[10.0.15, )",
-        "resolved": "10.0.15",
-        "contentHash": "7DUIgHeJpBs1RG0hYwWDOImXP03+uPrV5KtyUPxrZsiWadlg95aYijNKCZ2j2UmufQAmN6XEQfx4B/J6TuE7lg==",
+        "requested": "[10.0.16, )",
+        "resolved": "10.0.16",
+        "contentHash": "lsWeN69Zagl5ohY+2dPJ+QgdAuDGwqPpYQmGgVKZ+o+FHrIB7YaUc9TpmnH+2HFJwtt0sZBTxPRRVr+z4HTbhQ==",
         "dependencies": {
-          "Microsoft.Extensions.DependencyInjection.Abstractions": "10.0.15"
+          "Microsoft.Extensions.DependencyInjection.Abstractions": "10.0.16"
         }
       },
       "Spectre.Console": {
@@ -42,16 +42,16 @@
       },
       "Microsoft.Data.Sqlite.Core": {
         "type": "Transitive",
-        "resolved": "10.0.3",
-        "contentHash": "onD94qHlvteS2S9eg1T7Huehm3x92no4nU1AyDWjSmT6jDBhY8QF0UapwNhFA+1dArzxM10fV7s6uI1EIK2+dw==",
+        "resolved": "11.0.1",
+        "contentHash": "TqjPTtEYDg8y1MtKDZvCaKQCG5cj1t8QwHNPPqNxyQw/tS6waHPZ+an3nGAauQyMEWSmrn99+Q5ueUdVTKorwQ==",
         "dependencies": {
-          "SQLitePCLRaw.core": "2.1.11"
+          "SQLitePCLRaw.core": "3.0.5"
         }
       },
       "Microsoft.Extensions.DependencyInjection.Abstractions": {
         "type": "Transitive",
-        "resolved": "10.0.15",
-        "contentHash": "KczR2nV7ooeimtZxAawPht/FJUHnX+uoWy7y4pba+iaRQBwUM2NwtiqZg+/FpZDHUf2RkkzveGkhMTWDNzmDUA=="
+        "resolved": "10.0.16",
+        "contentHash": "kKh8j78Ec09QGH5Vp82pHxlPIa6U1svZPpGDdKSLK9/3sj02Ot93CDLGZQe8rX8T0ga8dGmD4cOJM302qwMzxw=="
       },
       "Spectre.Console.Ansi": {
         "type": "Transitive",
@@ -73,8 +73,8 @@
       },
       "YamlDotNet": {
         "type": "Transitive",
-        "resolved": "18.1.0",
-        "contentHash": "5K+9KFg2TdTl7VXv88Qzi/0lqK6JFoNP3lRuImPYGRV7K/QYklDyTrj4+A+KAki1JsQi6qKY+hDyY7d6WRqjrw=="
+        "resolved": "18.1.2",
+        "contentHash": "tICOyA2dfHxfaz1zYUQuos988sMUk/EMjmZ+BR97Y0I6vdjwSdAsIiZM5ev8abxYc+8Sbej1mYCYT2J3sjJ98w=="
       },
       "kyberweave.application": {
         "type": "Project",
@@ -84,8 +84,8 @@
           "KyberWeave.Domain": "[0.1.0, )",
           "KyberWeave.Kernel": "[0.1.0, )",
           "Markdig": "[1.6.0, )",
-          "Microsoft.Extensions.DependencyInjection.Abstractions": "[10.0.15, )",
-          "YamlDotNet": "[18.1.0, )"
+          "Microsoft.Extensions.DependencyInjection.Abstractions": "[10.0.16, )",
+          "YamlDotNet": "[18.1.2, )"
         }
       },
       "kyberweave.contracts": {
@@ -101,24 +101,24 @@
           "KyberWeave.Contracts": "[0.1.0, )",
           "KyberWeave.Domain": "[0.1.0, )",
           "KyberWeave.Kernel": "[0.1.0, )",
-          "Microsoft.Data.Sqlite.Core": "[10.0.3, )",
-          "Microsoft.Extensions.DependencyInjection.Abstractions": "[10.0.15, )",
+          "Microsoft.Data.Sqlite.Core": "[11.0.1, )",
+          "Microsoft.Extensions.DependencyInjection.Abstractions": "[10.0.16, )",
           "SQLitePCLRaw.provider.sqlite3": "[3.0.5, )",
-          "YamlDotNet": "[18.1.0, )"
+          "YamlDotNet": "[18.1.2, )"
         }
       },
       "kyberweave.domain": {
         "type": "Project",
         "dependencies": {
           "KyberWeave.Kernel": "[0.1.0, )",
-          "YamlDotNet": "[18.1.0, )"
+          "YamlDotNet": "[18.1.2, )"
         }
       },
       "kyberweave.kernel": {
         "type": "Project",
         "dependencies": {
           "Markdig": "[1.6.0, )",
-          "YamlDotNet": "[18.1.0, )"
+          "YamlDotNet": "[18.1.2, )"
         }
       }
     }
