@@ -67,7 +67,7 @@ public sealed class SquadHotshotLifecycleCopilotGlobalUpdateLinksTests : IDispos
         string installed = await File.ReadAllTextAsync(conductorFile);
         string older = Regex.Replace(
             installed,
-            @"\]\([^)]*/agents/conductor/references/",
+            @"\]\([^)]*/agent-references/conductor/references/",
             "](conductor/references/");
         Assert.Contains("](conductor/references/", older, StringComparison.Ordinal);
         await File.WriteAllTextAsync(conductorFile, older);
@@ -95,7 +95,7 @@ public sealed class SquadHotshotLifecycleCopilotGlobalUpdateLinksTests : IDispos
         string content = await File.ReadAllTextAsync(conductorFile);
         foreach (string reference in ReferenceFiles)
         {
-            string expectedLink = $"]({rootForwardSlashed}/agents/conductor/references/{reference})";
+            string expectedLink = $"]({rootForwardSlashed}/agent-references/conductor/references/{reference})";
             Assert.True(
                 content.Contains(expectedLink, StringComparison.Ordinal),
                 $"Updated conductor does not contain the absolute link '{expectedLink}'.");

@@ -321,6 +321,7 @@ public sealed class ConductorGuard(
 
         if (Path.IsPathRooted(copilotHome)
             && (fullPath.StartsWith(Prefix(Path.Combine(copilotHome, "agents", "conductor")), StringComparison.OrdinalIgnoreCase)
+                || fullPath.StartsWith(Prefix(Path.Combine(copilotHome, "agent-references", "conductor")), StringComparison.OrdinalIgnoreCase)
                 || fullPath.StartsWith(Prefix(Path.Combine(copilotHome, "skills")), StringComparison.OrdinalIgnoreCase)))
         {
             return !links.HasLinkBelow(Prefix(copilotHome), fullPath);
@@ -616,6 +617,7 @@ public sealed class ConductorGuard(
 
         if (Path.IsPathRooted(copilotHome)
             && (fullPath.StartsWith(Prefix(Path.Combine(copilotHome, "agents", "conductor")), StringComparison.OrdinalIgnoreCase)
+                || fullPath.StartsWith(Prefix(Path.Combine(copilotHome, "agent-references", "conductor")), StringComparison.OrdinalIgnoreCase)
                 || fullPath.StartsWith(Prefix(Path.Combine(copilotHome, "skills")), StringComparison.OrdinalIgnoreCase)))
         {
             return !links.HasLinkBelow(Prefix(copilotHome), fullPath);

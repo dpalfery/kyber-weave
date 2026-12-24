@@ -340,7 +340,7 @@ public sealed class SquadInstanceScopeTests
 
         string content = Encoding.UTF8.GetString(conductorFile.Content.Span);
         string normalizedInstanceRoot = instanceRoot.Replace('\\', '/').TrimEnd('/');
-        string expectedLink = $"]({normalizedInstanceRoot}/agents/conductor/references/intake-path.md)";
+        string expectedLink = $"]({normalizedInstanceRoot}/agent-references/conductor/references/intake-path.md)";
 
         Assert.Contains(expectedLink, content, StringComparison.Ordinal);
         Assert.DoesNotContain(".copilot", content, StringComparison.Ordinal);

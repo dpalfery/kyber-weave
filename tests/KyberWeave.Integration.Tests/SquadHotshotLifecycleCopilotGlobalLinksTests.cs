@@ -55,7 +55,7 @@ public sealed class SquadHotshotLifecycleCopilotGlobalLinksTests : IDisposable
         string content = await File.ReadAllTextAsync(install.ConductorFile);
         foreach (string reference in ReferenceFiles)
         {
-            string expectedLink = $"]({install.RootForwardSlashed}/agents/conductor/references/{reference})";
+            string expectedLink = $"]({install.RootForwardSlashed}/agent-references/conductor/references/{reference})";
             Assert.True(
                 content.Contains(expectedLink, StringComparison.Ordinal),
                 $"Installed conductor does not contain the absolute link '{expectedLink}'.");
@@ -88,7 +88,7 @@ public sealed class SquadHotshotLifecycleCopilotGlobalLinksTests : IDisposable
         Assert.True(File.Exists(install.ConductorFile));
         string installed = await File.ReadAllTextAsync(install.ConductorFile);
         Assert.Contains(
-            $"]({install.RootForwardSlashed}/agents/conductor/references/intake-path.md)",
+            $"]({install.RootForwardSlashed}/agent-references/conductor/references/intake-path.md)",
             installed,
             StringComparison.Ordinal);
 

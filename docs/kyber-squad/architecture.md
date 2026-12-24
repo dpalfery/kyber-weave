@@ -1021,29 +1021,31 @@ and validates.
     Both scanners match only `{agent,agents}/**/*.md` recursively, so `.markdown` is invisible
     to discovery while each file stays beside — and wholly owned by — its agent. An agent closure
     holding both `x.md` and `x.markdown` fails closed rather than merging one path.
-  - **Copilot, global scope only.** A global-scope agent is read from outside any workspace, so
-    a relative link has no base the model can resolve. Each link in the agent body whose target
-    exactly equals one of that agent's declared resource paths is rewritten to an absolute
-    forward-slash path under the resolved Copilot global root
-    (`<root>/agents/<resource-path>`, Windows roots included). A `#anchor` or `?query` suffix and
-    a link title are kept; an authored angle-form destination is matched too. Links outside the
-    declared closure, links inside fenced code blocks or inline code spans, and prose that merely mentions a path are
-    untouched; a target containing whitespace or parentheses uses the CommonMark angle form
-    `(<…>)`. Resource files stay beside the
-    principal and are not themselves rewritten. Each rewrite is recorded as a
-    `resource-links-rewritten` degradation, as for ZCode. Project scope is unchanged and
-    byte-identical: links stay relative and the files sit inside the workspace.
+  - **Copilot.** Copilot CLI scans `agents/**/*.md` recursively and fails to load plain-Markdown
+    reference files placed under `agents/`. Agent resources therefore deploy into the sibling
+    `agent-references/` directory at both scopes (`.github/agent-references/<resource-path>` at
+    project scope, `<root>/agent-references/<resource-path>` at global scope), while skill
+    resources stay under `skills/`. Each link in the agent body whose target exactly equals one of
+    that agent's declared resource paths is rewritten — to `../agent-references/<resource-path>` at
+    project scope, and to an absolute forward-slash path under the resolved Copilot global root
+    (`<root>/agent-references/<resource-path>`, Windows roots included) at global scope because a
+    global-scope agent is read from outside any workspace. A `#anchor` or `?query` suffix and a
+    link title are kept; an authored angle-form destination is matched too. Links outside the
+    declared closure, links inside fenced code blocks or inline code spans, and prose that merely
+    mentions a path are untouched; a target containing whitespace or parentheses uses the
+    CommonMark angle form `(<…>)`. Resource files are not themselves rewritten. Each rewrite is
+    recorded as a `resource-links-rewritten` degradation at both scopes, as for ZCode.
 
-  The Copilot rewrite needs the machine's global root, so `SquadRenderRequest` carries an optional
+  The Copilot global rewrite needs the machine's global root, so `SquadRenderRequest` carries an optional
   `ISquadGlobalRootResolver? GlobalRoots` render input, supplied by lifecycle install, lifecycle
   update, and `squad doctor` so install, receipt, and doctor see the same bytes. It **fails
   closed**: a Copilot global render with no resolver throws `SquadRenderValidationException`
   naming the missing input, rather than shipping relative links. Rendered global content therefore
   embeds the machine's resolved root (`$COPILOT_HOME` or `~/.copilot`). The closure-driven rewrite
   lives in the internal `SquadResourceLinkRewriter` helper (taking the resources and a
-  target-path mapping), which ZCode, Copilot (global), OpenCode, and Kilo use today —
+  target-path mapping), which ZCode, Copilot, OpenCode, and Kilo use today —
   OpenCode and Kilo through the `SquadAgentResourceDiscoveryGuard` extension-map wrapper,
-  and `SquadResourceProjection` is unchanged. No ADR for the Copilot-global form — ADR waiver: a narrow, target-specific refinement of this rule following
+  and `SquadResourceProjection` is unchanged. No ADR for the Copilot sibling-directory form — ADR waiver: a narrow, target-specific refinement of this rule following
   the ADR 0021 pattern; this bullet is its record.
 - **An omitted permission is not a withheld one on `opencode`.** Agent permissions merge with
   OpenCode's global config, whose documented behaviour is that most permissions default to

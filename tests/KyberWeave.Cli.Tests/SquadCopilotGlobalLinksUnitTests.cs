@@ -76,7 +76,7 @@ public sealed class SquadCopilotGlobalLinksUnitTests
         string conductor = ConductorFile();
         string older = Regex.Replace(
             _state.Files.ReadAllText(conductor),
-            @"\]\([^)]*/agents/conductor/references/",
+            @"\]\([^)]*/agent-references/conductor/references/",
             "](conductor/references/");
         Assert.Contains("](conductor/references/", older, StringComparison.Ordinal);
         _state.Files.WriteAllText(conductor, older);
@@ -124,7 +124,7 @@ public sealed class SquadCopilotGlobalLinksUnitTests
         string root = CopilotRoot().Replace('\\', '/').TrimEnd('/');
         foreach (string reference in ReferenceFiles)
         {
-            Assert.Contains($"]({root}/agents/conductor/references/{reference})", content, StringComparison.Ordinal);
+            Assert.Contains($"]({root}/agent-references/conductor/references/{reference})", content, StringComparison.Ordinal);
         }
 
         Assert.DoesNotContain("](conductor/references/", content, StringComparison.Ordinal);
