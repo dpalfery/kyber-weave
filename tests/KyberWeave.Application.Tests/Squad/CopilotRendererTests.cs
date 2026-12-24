@@ -104,11 +104,15 @@ public sealed class CopilotRendererTests
 
     [Theory]
     [InlineData("architect")]
-    public async Task ArchitectRenderedMetadataKeepsSharedCapabilityProfile(string agentName)
+    [InlineData("conductor")]
+    [InlineData("kw-conductor")]
+    public async Task RenderedFrontmatterOmitsMetadataAndInternalCapabilityProfiles(string agentName)
     {
         string frontmatter = await RenderFrontmatterAsync(agentName);
 
-        Assert.Contains("capability-profile: architect", frontmatter, StringComparison.Ordinal);
+        Assert.DoesNotContain(
+            frontmatter.Split('\n'),
+            line => line.StartsWith("metadata:", StringComparison.Ordinal));
         Assert.DoesNotContain("architect-copilot", frontmatter, StringComparison.Ordinal);
     }
 
@@ -833,7 +837,7 @@ public sealed class CopilotRendererTests
         foreach (string file in ConductorReferenceFiles)
         {
             Assert.Contains(
-                $"](/home/u/.copilot/agents/conductor/references/{file})",
+                $"](/home/u/.copilot/agent-references/conductor/references/{file})",
                 content,
                 StringComparison.Ordinal);
         }
@@ -871,7 +875,7 @@ public sealed class CopilotRendererTests
 
         string content = ConductorAgentContent(result, "agents/conductor.agent.md");
         Assert.Contains(
-            "](/home/u/.copilot/agents/conductor/references/intake-path.md#steps)",
+            "](/home/u/.copilot/agent-references/conductor/references/intake-path.md#steps)",
             content,
             StringComparison.Ordinal);
         Assert.Contains(
@@ -882,20 +886,70 @@ public sealed class CopilotRendererTests
     }
 
     [Fact]
+    public async Task ProjectRenderRewritesDotSlashAndReferenceStyleLinksToSiblingAgentReferences()
+    {
+        string syntheticRoot = SyntheticRoot();
+        WriteSyntheticSquad(syntheticRoot, MinimalCapabilitiesYaml);
+        _files.CreateDirectory(Path.Combine(syntheticRoot, "agents", "conductor", "references"));
+        _files.WriteAllText(
+            Path.Combine(syntheticRoot, "agents", "conductor", "references", "intake-path.md"),
+            "# Intake\n");
+        _files.WriteAllText(Path.Combine(syntheticRoot, "agents", "conductor.md"), """
+            ---
+            schema: kyber-squad.agent/v1
+            name: conductor
+            description: Test agent conductor
+            invocation: subagent
+            model-profile: default
+            capability-profile: read-only-custom
+            copilot-tools: [todo, read, vscode]
+            delegates-to: []
+            fallback: none
+            aliases: []
+            ---
+            Read [dot-slash](./conductor/references/intake-path.md#steps), [nested](conductor/./sub/../references/intake-path.md), [ref][intake-ref], and [multi][multiline-ref].
+
+            [intake-ref]: ./conductor/references/intake-path.md "Intake"
+            [multiline-ref]:
+              conductor/references/intake-path.md "Multiline"
+            """);
+
+        SquadRenderResult result = await RenderAsync(syntheticRoot, SquadDeploymentScope.Project, null);
+
+        string content = ConductorAgentContent(result, ".github/agents/conductor.agent.md");
+        Assert.Contains(
+            "](../agent-references/conductor/references/intake-path.md#steps)",
+            content,
+            StringComparison.Ordinal);
+        Assert.Contains(
+            "](../agent-references/conductor/references/intake-path.md)",
+            content,
+            StringComparison.Ordinal);
+        Assert.Contains(
+            "[intake-ref]: ../agent-references/conductor/references/intake-path.md \"Intake\"",
+            content,
+            StringComparison.Ordinal);
+        Assert.Contains(
+            "[multiline-ref]:\n  ../agent-references/conductor/references/intake-path.md \"Multiline\"",
+            content,
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task GlobalRenderNormalizesWindowsRootToForwardSlashes()
     {
         SquadRenderResult result = await RenderConductorGloballyAsync(@"C:\Users\u\.copilot");
 
         string content = ConductorAgentContent(result, "agents/conductor.agent.md");
         Assert.Contains(
-            "](C:/Users/u/.copilot/agents/conductor/references/intake-path.md)",
+            "](C:/Users/u/.copilot/agent-references/conductor/references/intake-path.md)",
             content,
             StringComparison.Ordinal);
         string[] targets = content
             .Split("](", StringSplitOptions.None)
             .Skip(1)
             .Select(segment => segment[..segment.IndexOf(')', StringComparison.Ordinal)])
-            .Where(target => target.Contains("/agents/conductor/references/", StringComparison.Ordinal))
+            .Where(target => target.Contains("/agent-references/conductor/references/", StringComparison.Ordinal))
             .ToArray();
         // Four reference files the conductor links, plus the three cross-links the reference files
         // carry between themselves.
@@ -912,7 +966,7 @@ public sealed class CopilotRendererTests
         foreach (string file in ConductorReferenceFiles)
         {
             Assert.Contains(
-                $"](</home/my user/.copilot/agents/conductor/references/{file}>)",
+                $"](</home/my user/.copilot/agent-references/conductor/references/{file}>)",
                 content,
                 StringComparison.Ordinal);
         }
@@ -931,7 +985,7 @@ public sealed class CopilotRendererTests
     }
 
     [Fact]
-    public async Task GlobalRenderStillEmitsResourceFilesBesideThePrincipalAtUnchangedPaths()
+    public async Task GlobalRenderEmitsResourceFilesUnderSiblingAgentReferencesDirectory()
     {
         SquadRenderResult result = await RenderConductorGloballyAsync("/home/u/.copilot");
 
@@ -939,12 +993,15 @@ public sealed class CopilotRendererTests
         {
             Assert.Contains(
                 result.Files,
+                f => f.RelativePath == $"agent-references/conductor/references/{file}");
+            Assert.DoesNotContain(
+                result.Files,
                 f => f.RelativePath == $"agents/conductor/references/{file}");
         }
     }
 
     [Fact]
-    public async Task ProjectRenderKeepsRelativeLinksAndIgnoresAnySuppliedGlobalRootResolver()
+    public async Task ProjectRenderRewritesLinksToSiblingAgentReferencesAndIgnoresSuppliedGlobalRootResolver()
     {
         SquadRenderResult withoutResolver = await RenderAsync(ProductRoot, SquadDeploymentScope.Project, null);
         SquadRenderResult withResolver = await RenderAsync(
@@ -962,11 +1019,20 @@ public sealed class CopilotRendererTests
         string content = Encoding.UTF8.GetString(baseline.Content.Span);
         foreach (string file in ConductorReferenceFiles)
         {
-            Assert.Contains($"](conductor/references/{file})", content, StringComparison.Ordinal);
+            Assert.Contains($"](../agent-references/conductor/references/{file})", content, StringComparison.Ordinal);
+            Assert.Contains(
+                withoutResolver.Files,
+                f => f.RelativePath == $".github/agent-references/conductor/references/{file}");
+            Assert.DoesNotContain(
+                withoutResolver.Files,
+                f => f.RelativePath == $".github/agents/conductor/references/{file}");
         }
 
+        Assert.DoesNotContain("](conductor/references/", content, StringComparison.Ordinal);
         Assert.Equal(baseline.Content.ToArray(), supplied.Content.ToArray());
-        Assert.DoesNotContain(withResolver.Degradations, d => d.Code == "resource-links-rewritten");
+        Assert.Contains(
+            withResolver.Degradations,
+            d => d.CanonicalIdentity == "conductor" && d.Code == "resource-links-rewritten");
     }
 
     [Fact]

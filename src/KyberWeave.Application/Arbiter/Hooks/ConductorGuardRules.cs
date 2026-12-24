@@ -72,6 +72,7 @@ internal static partial class ConductorGuardRules
     {
         string[] segments = relative.Split('/');
         return relative.StartsWith(".github/agents/conductor/", StringComparison.OrdinalIgnoreCase)
+            || relative.StartsWith(".github/agent-references/conductor/", StringComparison.OrdinalIgnoreCase)
             || relative.StartsWith(".github/skills/", StringComparison.OrdinalIgnoreCase)
             || string.Equals(segments[^1], "AGENTS.md", StringComparison.OrdinalIgnoreCase)
             || (segments[..^1].Any(segment => ContractDirectories.Contains(segment, StringComparer.OrdinalIgnoreCase))

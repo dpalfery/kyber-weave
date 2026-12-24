@@ -108,7 +108,9 @@ public sealed class ConductorGuardTests : IDisposable
 
     [Theory]
     [InlineData("/home/me/.copilot/agents/conductor/references/plan-path.md")]
+    [InlineData("/home/me/.copilot/agent-references/conductor/references/plan-path.md")]
     [InlineData(".github/agents/conductor/references/plan-path.md")]
+    [InlineData(".github/agent-references/conductor/references/plan-path.md")]
     [InlineData("AGENTS.md")]
     [InlineData("/repo/6-Docs/plans/README.md")]
     [InlineData("docs/specs/feature/tasks.md")]

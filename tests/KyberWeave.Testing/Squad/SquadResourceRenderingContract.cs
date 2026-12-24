@@ -218,6 +218,78 @@ internal static class SquadResourceRenderingContract
         return (root, body);
     }
 
+    internal static async Task AssertSiblingReferencesProjectionAsync(
+        ISquadRenderer renderer,
+        SquadTarget target,
+        string agentPrincipalPath,
+        string agentsDirectory,
+        string agentReferencesDirectory,
+        string skillsDirectory)
+    {
+        using ResourceBearingSquadFixture fixture = ResourceBearingSquadFixture.Create(inMemory: true);
+        SquadRendererRegistry registry = fixture.Registry([renderer]);
+        SquadRenderRequest request = fixture.Prepare(new SquadRenderRequest(
+            fixture.ProductRoot,
+            [target],
+            SquadDeploymentScope.Project));
+
+        SquadRenderResult first = await registry.RenderAsync(request);
+        SquadRenderResult second = await registry.RenderAsync(request);
+
+        Assert.True(first.Success, string.Join("; ", first.Errors));
+        Assert.True(second.Success, string.Join("; ", second.Errors));
+
+        Assert.Equal(first.Files.Select(file => file.RelativePath), second.Files.Select(file => file.RelativePath));
+        for (int i = 0; i < first.Files.Count; i++)
+        {
+            Assert.True(
+                first.Files[i].Content.Span.SequenceEqual(second.Files[i].Content.Span),
+                $"Repeated render changed bytes for '{first.Files[i].RelativePath}'.");
+        }
+
+        string[] nestedUnderAgents = first.Files
+            .Select(file => file.RelativePath)
+            .Where(path => path.StartsWith($"{agentsDirectory}/", StringComparison.Ordinal)
+                           && path[(agentsDirectory.Length + 1)..].Contains('/', StringComparison.Ordinal))
+            .ToArray();
+        Assert.Empty(nestedUnderAgents);
+
+        SquadDeploymentFile agentPrincipal = Assert.Single(
+            first.Files,
+            file => string.Equals(file.RelativePath, agentPrincipalPath, StringComparison.Ordinal));
+        string agentBody = System.Text.Encoding.UTF8.GetString(agentPrincipal.Content.Span);
+        Assert.Contains(
+            $"](../agent-references/{ResourceBearingSquadFixture.AgentName}/references/runbook.md)",
+            agentBody,
+            StringComparison.Ordinal);
+        Assert.DoesNotContain(
+            $"]({ResourceBearingSquadFixture.AgentName}/references/runbook.md)",
+            agentBody,
+            StringComparison.Ordinal);
+
+        (string Path, string Content)[] expectedResources =
+        [
+            ($"{agentReferencesDirectory}/{ResourceBearingSquadFixture.AgentName}/assets/agent-payload.txt", ResourceBearingSquadFixture.AgentPayload),
+            ($"{agentReferencesDirectory}/{ResourceBearingSquadFixture.AgentName}/references/runbook.md", ResourceBearingSquadFixture.AgentRunbook),
+            ($"{skillsDirectory}/{ResourceBearingSquadFixture.SkillName}/assets/skill-snippet.txt", ResourceBearingSquadFixture.SkillSnippet),
+            ($"{skillsDirectory}/{ResourceBearingSquadFixture.SkillName}/references/guide.md", ResourceBearingSquadFixture.SkillGuide)
+        ];
+        foreach ((string expectedPath, string expectedContent) in expectedResources)
+        {
+            SquadDeploymentFile resource = Assert.Single(
+                first.Files,
+                file => string.Equals(file.RelativePath, expectedPath, StringComparison.Ordinal));
+            Assert.True(
+                System.Text.Encoding.UTF8.GetBytes(expectedContent).AsSpan().SequenceEqual(resource.Content.Span),
+                $"Resource '{expectedPath}' did not preserve its exact UTF-8 bytes.");
+        }
+
+        Assert.Contains(
+            first.Degradations,
+            record => string.Equals(record.Code, "resource-links-rewritten", StringComparison.Ordinal)
+                      && string.Equals(record.CanonicalIdentity, ResourceBearingSquadFixture.AgentName, StringComparison.Ordinal));
+    }
+
     internal static async Task AssertFallbackProjectionAsync(
         ISquadRenderer renderer,
         SquadTarget target,

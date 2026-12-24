@@ -4,8 +4,9 @@ namespace KyberWeave.Core.Squad.Briefs;
 
 /// <summary>
 /// Names the directories an agent's installed reference files can be in. A harness projects an agent's
-/// resources beside its agent file, or beside its entry-point skill when the agent is lowered onto one, so the
-/// directory is <c>&lt;root&gt;/&lt;folder&gt;/&lt;agent&gt;/references</c> or, for the lowered entry points of some
+/// resources beside its agent file, in a sibling <c>agent-references</c> directory (Copilot), or beside
+/// its entry-point skill when the agent is lowered onto one, so the directory is
+/// <c>&lt;root&gt;/&lt;folder&gt;/&lt;agent&gt;/references</c> or, for the lowered entry points of some
 /// harnesses, <c>&lt;root&gt;/&lt;folder&gt;/&lt;agent&gt;/&lt;agent&gt;/references</c>. The root is the harness's project directory at
 /// project scope and its global root at global scope.
 /// </summary>
@@ -13,8 +14,12 @@ public static class SquadReferenceLocator
 {
     private const string References = "references";
 
-    /// <summary>The folders under a harness root that hold agents or the skills an agent is lowered onto.</summary>
-    private static readonly string[] Folders = ["agents", "droids", "skills"];
+    /// <summary>
+    /// The folders under a harness root that hold relocated references, agents, or the skills an agent is
+    /// lowered onto. <c>agent-references</c> precedes <c>agents</c> so current Copilot deployments win over
+    /// any stale legacy files left under <c>agents/</c>.
+    /// </summary>
+    private static readonly string[] Folders = ["agent-references", "agents", "droids", "skills"];
 
     /// <summary>
     /// Each harness's project-scope root directory. The distribution test renders the squad for every harness

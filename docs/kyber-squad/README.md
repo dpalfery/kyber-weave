@@ -39,7 +39,7 @@ Modifying local developer environments or repository-level agent configurations 
 
 | Capability | How It Solves the Problem | Command |
 |---|---|---|
-| **Canonical AgentIR Compilation** | Compiles the canonical agents and skills — each projecting its validated resource closure beside the rendered principal — for all thirteen registered renderers while retaining a governed thirteen-target catalog. | `kyber-weave squad install` |
+| **Canonical AgentIR Compilation** | Compiles the canonical agents and skills — each projecting its validated resource closure so every link resolves (beside the principal by default, or in the sibling `agent-references/` folder for Copilot agents) — for all thirteen registered renderers while retaining a governed thirteen-target catalog. | `kyber-weave squad install` |
 | **Transactional Engine & Atomic Rollback** | Creates pre-execution rollback manifests and tracks deployed files in the lock and receipt under `~/.kyber-weave/squad/`, with a registry of project installs—restores clean state on any failure. | `kyber-weave squad install` · `uninstall` |
 | **Capability Lattice & Degradation** | Intelligently maps subagent hierarchies, permissions, and tool access to each harness's exact feature set, emitting structured degradation warnings when a feature is unsupported. | `kyber-weave squad doctor` |
 | **Distributed Concurrency Leases** | Uses cross-process mutex leasing to ensure concurrent CI jobs or IDE instances cannot corrupt deployment state. | Integrated in all `squad` verbs |
@@ -68,9 +68,10 @@ bot-specific form: it drafts the pull request, verifies each bot comment as evid
 instruction, replies with the fix commit hash, resolves only the fixed threads, and returns the
 pull request to ready.
 
-A fresh GitHub Copilot render projects each owner's linked resources beside its principal:
-24 `.github/agents/<name>.agent.md` files, 29 `.github/skills/<name>/SKILL.md` files, and the
-linked resources, 150 files total, with authored relative links resolving in the output. Every
+A fresh GitHub Copilot render projects skill resources beside their `SKILL.md` and agent resources
+into the sibling `.github/agent-references/` directory (so Copilot CLI's recursive `agents/**/*.md`
+scanner does not parse plain-Markdown references as custom agents), rewriting agent resource links
+so they resolve cleanly in the output. Every
 skill resource reaches every render except `skills/setup-dev-environment/agents/openai.yaml`,
 which is packaged-only Codex skill-UI metadata. Every retained resource now has a reviewed
 disposition in the [skill-resource dispositions audit](skill-resource-dispositions.md):

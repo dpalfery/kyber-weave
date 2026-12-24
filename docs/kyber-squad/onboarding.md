@@ -1756,8 +1756,9 @@ files plus their retained supplemental resources, together with the Kyber-Weave 
 `.apm/skills/` and their resource files, in each archive.
 Retained local skill references must resolve in the extracted package. The APM archive additionally contains the 15 canonical
 agents with their 10 owned reference files; the Agent Plugins archive never contains agents or
-agent-owned resources. A fresh deployment renders every file an owner's Markdown links reach
-beside its principal — one file per agent and skill, plus every linked resource, on Copilot today — with authored relative links resolving inside
+agent-owned resources. A fresh deployment renders every file an owner's Markdown links reach —
+beside the principal by default, or in the sibling `.github/agent-references/` directory for Copilot
+agent resources so Copilot CLI does not scan them as agents — with authored links resolving inside
 the target output; every skill resource reaches this render except
 `skills/setup-dev-environment/agents/openai.yaml`, which stays packaged-only Codex skill-UI
 metadata. The tracked root `.github/` self-deployment predates resource delivery and is refreshed

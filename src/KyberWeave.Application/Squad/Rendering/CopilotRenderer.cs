@@ -59,6 +59,7 @@ namespace KyberWeave.Core.Squad.Rendering;
 public sealed class CopilotRenderer : SquadHarnessRenderer
 {
     private const string CliHooksFileRelativePath = ".github/hooks/kyber-arbiter.json";
+    private const string AgentReferencesDirectoryName = "agent-references";
 
     /// <summary>
     /// The CLI tools the worker guard sees: every one, because it counts a developer dispatch's tool calls against
@@ -94,14 +95,10 @@ public sealed class CopilotRenderer : SquadHarnessRenderer
     }
 
     /// <summary>
-    /// Returns the absolute <c>&lt;copilot-root&gt;/agents</c> directory (forward slashes) that
-    /// agent resource links resolve under at global scope, or null at project scope.
+    /// Returns the absolute <c>&lt;copilot-root&gt;/agent-references</c> directory (forward slashes)
+    /// that agent resource links resolve under at global scope, or null at project scope.
     /// </summary>
-    /// <exception cref="SquadRenderValidationException">
-    /// Global scope without <see cref="SquadRenderRequest.GlobalRoots"/>: rendering relative
-    /// links anyway would ship the defect this rewrite exists to fix.
-    /// </exception>
-    private static string? ResolveGlobalAgentsRoot(string? copilotGlobalRoot)
+    private static string? ResolveGlobalAgentReferencesRoot(string? copilotGlobalRoot)
     {
         if (copilotGlobalRoot is null)
         {
@@ -111,7 +108,7 @@ public sealed class CopilotRenderer : SquadHarnessRenderer
         string root = copilotGlobalRoot
             .Replace('\\', '/')
             .TrimEnd('/');
-        return $"{root}/{HarnessSpec.ResolveDirectory("agents", SquadDeploymentScope.Global)}";
+        return $"{root}/{HarnessSpec.ResolveDirectory(AgentReferencesDirectoryName, SquadDeploymentScope.Global)}";
     }
 
     /// <summary>
@@ -143,12 +140,19 @@ public sealed class CopilotRenderer : SquadHarnessRenderer
     }
 
     /// <summary>
-    /// Rewrites the agent's authored links to its declared resources into absolute paths and
-    /// records the deviation.
+    /// Rewrites the agent's authored links to its declared resources so they resolve from the
+    /// sibling <c>agent-references/</c> directory, and records the deviation.
     /// </summary>
+    /// <remarks>
+    /// Copilot CLI scans <c>agents/**/*.md</c> recursively and fails to load plain-Markdown
+    /// reference files placed under <c>agents/</c>. Agent resources therefore deploy into the
+    /// sibling <c>agent-references/</c> directory at both scopes: relative
+    /// (<c>../agent-references/&lt;path&gt;</c>) at project scope, and absolute under the resolved
+    /// Copilot global root (<c>&lt;root&gt;/agent-references/&lt;path&gt;</c>) at global scope.
+    /// </remarks>
     private static string RewriteResourceLinks(
         SquadAgent agent,
-        string globalAgentsRoot,
+        string? globalAgentReferencesRoot,
         IList<SquadDegradationRecord> degradations)
     {
         if (agent.Resources.Count == 0)
@@ -160,11 +164,30 @@ public sealed class CopilotRenderer : SquadHarnessRenderer
             .Select(resource => resource.RelativePath)
             .ToHashSet(StringComparer.Ordinal);
 
+        Func<string, string> targetPath = globalAgentReferencesRoot is null
+            ? pathPart => $"../{AgentReferencesDirectoryName}/{pathPart}"
+            : pathPart => $"{globalAgentReferencesRoot}/{pathPart}";
+
         string body = SquadResourceLinkRewriter.Rewrite(
             agent.InstructionBody,
             resourcePaths,
-            pathPart => $"{globalAgentsRoot}/{pathPart}",
+            targetPath,
             out bool changed);
+
+        string destinationDetail = globalAgentReferencesRoot is null
+            ? $"Copilot CLI scans 'agents/**/*.md' recursively, so this agent's " +
+              $"{agent.Resources.Count.ToString(CultureInfo.InvariantCulture)} resource file(s) " +
+              $"are projected under the sibling '{AgentReferencesDirectoryName}/' directory instead " +
+              (changed
+                  ? $"and the agent's authored links were rewritten to '../{AgentReferencesDirectoryName}/' so they still resolve."
+                  : "and no authored link required rewriting.")
+            : $"Copilot CLI scans 'agents/**/*.md' recursively and does not reliably anchor relative " +
+              $"links in user-level agents, so this agent's " +
+              $"{agent.Resources.Count.ToString(CultureInfo.InvariantCulture)} resource file(s) " +
+              $"are projected under the sibling '{AgentReferencesDirectoryName}/' directory and " +
+              (changed
+                  ? "the agent's authored links were rewritten to absolute paths under the resolved Copilot global root."
+                  : "no authored link required rewriting.");
 
         degradations.Add(new SquadDegradationRecord(
             "copilot",
@@ -172,15 +195,23 @@ public sealed class CopilotRenderer : SquadHarnessRenderer
             agent.Name,
             "resource-links-rewritten",
             agent.BodyDigest,
-            "Copilot does not reliably anchor a relative link in a user-level agent to " +
-            "the agent file, so the agent's " +
-            $"{agent.Resources.Count.ToString(CultureInfo.InvariantCulture)} resource file(s) " +
-            "stay beside their principal and " +
-            (changed
-                ? "the agent's authored links were rewritten to absolute paths under the resolved Copilot global root."
-                : "no authored link required rewriting.")));
+            destinationDetail));
 
         return body;
+    }
+
+    private static void AppendAgentResources(SquadHarnessRenderContext context, SquadAgent agent)
+    {
+        if (agent.Resources.Count == 0)
+        {
+            return;
+        }
+
+        string referencesDirectory = HarnessSpec.ResolveDirectory(AgentReferencesDirectoryName, context.Scope);
+        foreach (SquadResource resource in agent.Resources)
+        {
+            context.Files.Add(context.CreateFile($"{referencesDirectory}/{resource.RelativePath}", resource.Content));
+        }
     }
 
     /// <summary>The per-render answers, resolved before any agent renders.</summary>
@@ -193,13 +224,13 @@ public sealed class CopilotRenderer : SquadHarnessRenderer
     private protected override void RenderAgent(SquadHarnessRenderContext context, SquadAgent agent)
     {
         CopilotPlan plan = context.GetOrCreateState(CopilotPlan.Create);
-        context.AddPrincipal(
+        context.Files.Add(
             RenderAgentFile(
                 context,
                 agent,
                 plan,
-                agent.Name == SquadOperatorChannel.ConductorAgentName ? plan.OperatorChannelOverlay : null),
-            agent.Resources);
+                agent.Name == SquadOperatorChannel.ConductorAgentName ? plan.OperatorChannelOverlay : null));
+        AppendAgentResources(context, agent);
         context.AddDegradation(BuildPermissionDegradation(agent, context.CapabilityProfiles));
     }
 
@@ -274,26 +305,8 @@ public sealed class CopilotRenderer : SquadHarnessRenderer
             frontmatter["user-invocable"] = false;
         }
 
-        // metadata values are kept as flat strings rather than nested arrays: GitHub's
-        // docs describe metadata only as "key-value pairs for annotation" without
-        // specifying accepted value types, and a flat string is the safe reading until
-        // that is verified against a live agent.
-        Dictionary<string, object?> metadata = new(StringComparer.Ordinal)
-        {
-            ["capability-profile"] = agent.CapabilityProfile,
-            ["fallback"] = agent.Fallback
-        };
-        if (agent.DelegatesTo.Count > 0)
-        {
-            metadata["delegates-to"] = string.Join(", ", agent.DelegatesTo);
-        }
-
-        if (agent.Aliases.Count > 0)
-        {
-            metadata["aliases"] = string.Join(", ", agent.Aliases);
-        }
-
-        frontmatter["metadata"] = metadata;
+        // Do not emit a `metadata` block: VS Code ignores it and Copilot CLI emits an
+        // `unknown field ignored: metadata` warning on every agent that carries it.
 
         SquadArbiterHook? arbiterHook = plan.ArbiterHooks.FirstOrDefault(hook => hook.Caller == agent.Name);
         Dictionary<string, object?>? hooks = arbiterHook is null
@@ -310,9 +323,7 @@ public sealed class CopilotRenderer : SquadHarnessRenderer
             frontmatter["hooks"] = hooks;
         }
 
-        string authoredBody = plan.GlobalAgentsRoot is null
-            ? agent.InstructionBody
-            : RewriteResourceLinks(agent, plan.GlobalAgentsRoot, context.Degradations);
+        string authoredBody = RewriteResourceLinks(agent, plan.GlobalAgentReferencesRoot, context.Degradations);
         string normalizedBody = authoredBody.Replace("\r\n", "\n", StringComparison.Ordinal);
         if (operatorChannelOverlay is not null)
         {
@@ -501,7 +512,7 @@ public sealed class CopilotRenderer : SquadHarnessRenderer
     /// operator channel overlay applies, and which Arbiter hooks address this target.
     /// </summary>
     private sealed record CopilotPlan(
-        string? GlobalAgentsRoot,
+        string? GlobalAgentReferencesRoot,
         SquadOperatorChannelOverlay? OperatorChannelOverlay,
         IReadOnlyList<SquadArbiterHook> ArbiterHooks,
         IReadOnlySet<string> Dispatchers)
@@ -512,7 +523,7 @@ public sealed class CopilotRenderer : SquadHarnessRenderer
             SquadSource source = context.Source;
             Collection<SquadRenderWarning> warnings = context.Warnings;
             string? copilotGlobalRoot = ResolveCopilotGlobalRoot(request);
-            string? globalAgentsRoot = ResolveGlobalAgentsRoot(copilotGlobalRoot);
+            string? globalAgentReferencesRoot = ResolveGlobalAgentReferencesRoot(copilotGlobalRoot);
 
             // A null Arbiter must render byte for byte as before the field existed, and
             // BuildHooks refuses a null wiring, so the guard lives here rather than in the
@@ -560,7 +571,7 @@ public sealed class CopilotRenderer : SquadHarnessRenderer
                 }
             }
 
-            return new CopilotPlan(globalAgentsRoot, operatorChannelOverlay, arbiterHooks, dispatcherAgents);
+            return new CopilotPlan(globalAgentReferencesRoot, operatorChannelOverlay, arbiterHooks, dispatcherAgents);
         }
     }
 

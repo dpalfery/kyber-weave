@@ -113,4 +113,31 @@ public sealed class SquadBriefMapTests
 
         Assert.True(problems.Count == 0, string.Join(Environment.NewLine, problems));
     }
+
+    /// <summary>
+    ///     When both the relocated sibling <c>agent-references/</c> directory and a legacy
+    ///     <c>agents/&lt;agent&gt;/references/</c> directory exist on disk, the locator must prefer
+    ///     <c>agent-references/</c> so briefs never read a stale legacy copy.
+    /// </summary>
+    [Theory]
+    [InlineData("conductor")]
+    [InlineData("architect")]
+    public void CopilotCandidatesPreferSiblingAgentReferencesAheadOfLegacyAgents(string agent)
+    {
+        IReadOnlyList<string> candidates = SquadReferenceLocator.Candidates(
+            agent,
+            SquadTarget.Copilot,
+            ["."],
+            globalRoots: null);
+        string[] normalized = [.. candidates.Select(path => Path.GetRelativePath(".", path).Replace('\\', '/'))];
+
+        int relocatedIndex = Array.IndexOf(normalized, $".github/agent-references/{agent}/references");
+        int legacyIndex = Array.IndexOf(normalized, $".github/agents/{agent}/references");
+
+        Assert.True(relocatedIndex >= 0, $"Missing relocated candidate for '{agent}'.");
+        Assert.True(legacyIndex >= 0, $"Missing legacy candidate for '{agent}'.");
+        Assert.True(
+            relocatedIndex < legacyIndex,
+            $"Expected '.github/agent-references/{agent}/references' ({relocatedIndex}) ahead of '.github/agents/{agent}/references' ({legacyIndex}).");
+    }
 }

@@ -43,8 +43,8 @@ public sealed class SquadRendererSharedContractTests
     /// </summary>
     private static readonly Dictionary<SquadTarget, Func<ISquadRenderer, Task>> ResourceProjectionContracts = new()
     {
-        [SquadTarget.Copilot] = renderer => SquadResourceRenderingContract.AssertNativeProjectionAsync(
-            renderer, SquadTarget.Copilot, $".github/agents/{ResourceBearingSquadFixture.AgentName}.agent.md", ".github/agents", ".github/skills"),
+        [SquadTarget.Copilot] = renderer => SquadResourceRenderingContract.AssertSiblingReferencesProjectionAsync(
+            renderer, SquadTarget.Copilot, $".github/agents/{ResourceBearingSquadFixture.AgentName}.agent.md", ".github/agents", ".github/agent-references", ".github/skills"),
         [SquadTarget.Claude] = renderer => SquadResourceRenderingContract.AssertNativeProjectionAsync(
             renderer, SquadTarget.Claude, $".claude/agents/{ResourceBearingSquadFixture.AgentName}.md", ".claude/agents", ".claude/skills"),
         [SquadTarget.Codex] = renderer => SquadResourceRenderingContract.AssertNativeProjectionAsync(

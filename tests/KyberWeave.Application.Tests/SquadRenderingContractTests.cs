@@ -86,10 +86,43 @@ public sealed class SquadRenderingContractTests
 
             string body = ReadBody(file);
             Assert.True(body.Length <= 30_000, $"'{agent.Name}' body is {body.Length} characters; Copilot caps agent files at 30,000.");
-            Assert.Contains(
-                TestSquadCorpus.ExpectedRenderText(SquadTarget.Copilot, agent.InstructionBody).Trim(),
-                body,
-                StringComparison.Ordinal);
+            if (agent.Resources.Count == 0)
+            {
+                Assert.Contains(
+                    TestSquadCorpus.ExpectedRenderText(SquadTarget.Copilot, agent.InstructionBody).Trim(),
+                    body,
+                    StringComparison.Ordinal);
+            }
+            else
+            {
+                string expectedBody = TestSquadCorpus.ExpectedRenderText(SquadTarget.Copilot, agent.InstructionBody);
+                HashSet<string> resourcePaths = agent.Resources
+                    .Select(resource => resource.RelativePath)
+                    .ToHashSet(StringComparer.Ordinal);
+                string rewrittenExpectedBody = SquadResourceLinkRewriter.Rewrite(
+                    expectedBody,
+                    resourcePaths,
+                    pathPart => $"../agent-references/{pathPart}",
+                    out bool anyLinkRewritten);
+                Assert.True(
+                    anyLinkRewritten,
+                    $"Expected '{agent.Name}' to rewrite at least one in-closure resource link.");
+                Assert.Contains(rewrittenExpectedBody.Trim(), body, StringComparison.Ordinal);
+
+                foreach (SquadResource resource in agent.Resources)
+                {
+                    Assert.Contains(
+                        result.Files,
+                        f => f.RelativePath == $".github/agent-references/{resource.RelativePath}");
+                    Assert.DoesNotContain(
+                        result.Files,
+                        f => f.RelativePath == $".github/agents/{resource.RelativePath}");
+                    Assert.DoesNotContain(
+                        $"]({resource.RelativePath})",
+                        body,
+                        StringComparison.Ordinal);
+                }
+            }
         }
 
         foreach (string sharedIdentity in sharedIdentities)
@@ -129,22 +162,41 @@ public sealed class SquadRenderingContractTests
         // 'deny' is now enforced by omission from the allow-list, so it needs no record.
         // Only 'ask' still loses meaning — Copilot has no per-tool confirmation gate — and
         // exactly the agents on an ask-bearing profile carry a safety-narrowed degradation.
+        // Agents with declared resources also record resource-links-rewritten because their
+        // references deploy under the sibling .github/agent-references/ directory.
         string[] expectedNarrowed = source.Agents
             .Where(a => source.CapabilityProfiles.Profiles[a.CopilotCapabilityProfile ?? a.CapabilityProfile]
                 .Permissions.Values.Any(d => d == SquadPermissionDecision.Ask))
             .Select(a => a.Name)
             .OrderBy(name => name, StringComparer.Ordinal)
             .ToArray();
+        string[] expectedRewritten = source.Agents
+            .Where(a => a.Resources.Count > 0)
+            .Select(a => a.Name)
+            .OrderBy(name => name, StringComparer.Ordinal)
+            .ToArray();
 
         Assert.NotEmpty(expectedNarrowed);
+        Assert.NotEmpty(expectedRewritten);
         Assert.Equal(
             expectedNarrowed,
-            result.Degradations.Select(d => d.CanonicalIdentity).OrderBy(n => n, StringComparer.Ordinal));
+            result.Degradations
+                .Where(d => d.Code == "safety-narrowed")
+                .Select(d => d.CanonicalIdentity)
+                .OrderBy(n => n, StringComparer.Ordinal));
+        Assert.Equal(
+            expectedRewritten,
+            result.Degradations
+                .Where(d => d.Code == "resource-links-rewritten")
+                .Select(d => d.CanonicalIdentity)
+                .OrderBy(n => n, StringComparer.Ordinal));
 
         foreach (SquadDegradationRecord degradation in result.Degradations)
         {
             Assert.Equal("copilot", degradation.Target);
-            Assert.Equal("safety-narrowed", degradation.Code);
+            Assert.True(
+                degradation.Code is "safety-narrowed" or "resource-links-rewritten",
+                $"Unexpected degradation code '{degradation.Code}'.");
             Assert.Equal(degradation.CanonicalIdentity, degradation.OutputIdentity);
             SquadAgent agent = agentsByName[degradation.CanonicalIdentity];
             Assert.Equal(agent.BodyDigest, degradation.InstructionDigest);
