@@ -129,6 +129,7 @@ public sealed class SquadGlobalScopeDeploymentTests
         }
 
         bool sawAgentFile = false;
+        bool sawAgentReferenceFile = false;
         bool sawSkillFile = false;
         bool sawCommandFile = false;
         foreach (SquadOwnedFile file in result.Receipt.Files)
@@ -142,6 +143,11 @@ public sealed class SquadGlobalScopeDeploymentTests
 
             if (file.RelativePath.StartsWith("agents/", StringComparison.Ordinal))
                 sawAgentFile = true;
+            else if (target == SquadTarget.Copilot &&
+                     file.RelativePath.StartsWith("agent-references/", StringComparison.Ordinal))
+                // Copilot relocates agent reference files into a sibling folder so Copilot CLI's
+                // recursive agents/**/*.md scanner does not parse them as custom agents.
+                sawAgentReferenceFile = true;
             else if (file.RelativePath.StartsWith("skills/", StringComparison.Ordinal))
                 sawSkillFile = true;
             else if (target == SquadTarget.ZCode &&
@@ -168,6 +174,7 @@ public sealed class SquadGlobalScopeDeploymentTests
 
         // Factory uses droids/, not agents/; do not add it to this theory.
 
+        Assert.Equal(target == SquadTarget.Copilot, sawAgentReferenceFile);
         Assert.Equal(target == SquadTarget.ZCode, sawCommandFile);
 
         Assert.True(sawSkillFile, $"{target} should emit at least one skills/ file.");
