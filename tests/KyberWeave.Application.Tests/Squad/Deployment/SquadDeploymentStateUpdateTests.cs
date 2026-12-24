@@ -627,6 +627,72 @@ public sealed class SquadDeploymentStateUpdateTests : InMemoryDeploymentStateTes
         AssertSnapshotsEqual(before, Snapshot(Root));
     }
 
+    [Fact]
+    public void CreateUpdateRefusesCopilotResourceRelocationWhenEditedAgentWouldKeepOldLinks()
+    {
+        const string agentPath = ".github/agents/conductor.agent.md";
+        const string oldResourcePath = ".github/agents/conductor/references/plan-path.md";
+        const string newResourcePath = ".github/agent-references/conductor/references/plan-path.md";
+        SquadReceipt oldReceipt = Receipt(
+            new SquadOwnedFile(agentPath, Digest("installed conductor\n"), "copilot", false),
+            new SquadOwnedFile(oldResourcePath, Digest("installed plan\n"), "copilot", false));
+        Write(Root, agentPath, "operator edited conductor linking conductor/references/plan-path.md\n");
+        Write(Root, oldResourcePath, "installed plan\n");
+        WriteState(Root, Lock(), oldReceipt);
+        SortedDictionary<string, byte[]> before = Snapshot(Root);
+
+        SquadDeploymentConflictException exception = Assert.Throws<SquadDeploymentConflictException>(() =>
+            Planner.CreateUpdate(
+                Root,
+                SquadDeploymentScope.Project,
+                Lock("1.2.4"),
+                [
+                    new SquadDeploymentFile(agentPath, System.Text.Encoding.UTF8.GetBytes("updated conductor\n"), "copilot"),
+                    new SquadDeploymentFile(newResourcePath, System.Text.Encoding.UTF8.GetBytes("updated plan\n"), "copilot")
+                ],
+                oldReceipt,
+                [],
+                replaceManaged: false,
+                new FixedTimeProvider(InstalledAt.AddDays(1))));
+
+        Assert.Contains(agentPath, exception.Message, StringComparison.Ordinal);
+        Assert.Contains("--force", exception.Message, StringComparison.Ordinal);
+        AssertSnapshotsEqual(before, Snapshot(Root));
+    }
+
+    [Fact]
+    public void CreateUpdateReplaceManagedMigratesEditedCopilotAgentAndRetiresLegacyResources()
+    {
+        const string agentPath = ".github/agents/conductor.agent.md";
+        const string oldResourcePath = ".github/agents/conductor/references/plan-path.md";
+        const string newResourcePath = ".github/agent-references/conductor/references/plan-path.md";
+        SquadReceipt oldReceipt = Receipt(
+            new SquadOwnedFile(agentPath, Digest("installed conductor\n"), "copilot", false),
+            new SquadOwnedFile(oldResourcePath, Digest("installed plan\n"), "copilot", false));
+        Write(Root, agentPath, "operator edited conductor\n");
+        Write(Root, oldResourcePath, "installed plan\n");
+        WriteState(Root, Lock(), oldReceipt);
+
+        SquadDeploymentPlan plan = Planner.CreateUpdate(
+            Root,
+            SquadDeploymentScope.Project,
+            Lock("1.2.4"),
+            [
+                new SquadDeploymentFile(agentPath, System.Text.Encoding.UTF8.GetBytes("updated conductor\n"), "copilot"),
+                new SquadDeploymentFile(newResourcePath, System.Text.Encoding.UTF8.GetBytes("updated plan\n"), "copilot")
+            ],
+            oldReceipt,
+            [],
+            replaceManaged: true,
+            new FixedTimeProvider(InstalledAt.AddDays(1)));
+
+        TransactionAt(Root).Execute(plan);
+
+        Assert.Equal("updated conductor\n", Read(Root, agentPath));
+        Assert.Equal("updated plan\n", Read(Root, newResourcePath));
+        Assert.False(Files.FileExists(ToPlatformPath(Root, oldResourcePath)));
+    }
+
     /// <summary>Refuses every read of one path, as a file whose permissions deny the read does.</summary>
     private void FailReadsOf(string path) =>
         Files.FailWhen(

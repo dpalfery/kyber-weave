@@ -14,8 +14,12 @@ public static class SquadReferenceLocator
 {
     private const string References = "references";
 
-    /// <summary>The folders under a harness root that hold agents, their relocated references, or the skills an agent is lowered onto.</summary>
-    private static readonly string[] Folders = ["agents", "agent-references", "droids", "skills"];
+    /// <summary>
+    /// The folders under a harness root that hold relocated references, agents, or the skills an agent is
+    /// lowered onto. <c>agent-references</c> precedes <c>agents</c> so current Copilot deployments win over
+    /// any stale legacy files left under <c>agents/</c>.
+    /// </summary>
+    private static readonly string[] Folders = ["agent-references", "agents", "droids", "skills"];
 
     /// <summary>
     /// Each harness's project-scope root directory. The distribution test renders the squad for every harness

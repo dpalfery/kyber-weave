@@ -174,6 +174,7 @@ public sealed class SquadDeploymentPlanner : ISquadDeploymentPlanner
         List<SquadOwnedFile> nextOwnedFiles = new();
         List<SquadDegradedFile> degradedFiles = new();
         HashSet<string> renderedIdentities = new(StringComparer.Ordinal);
+        Dictionary<string, string> retainedCopilotAgents = new(StringComparer.Ordinal);
 
         foreach (NormalizedDeploymentFile rendered in normalizedFiles)
         {
@@ -238,6 +239,8 @@ public sealed class SquadDeploymentPlanner : ISquadDeploymentPlanner
             if (isLocallyEdited && !replaceManaged)
             {
                 nextOwnedFiles.Add(previous);
+                if (TryGetCopilotAgentName(rendered.File.Target, relativePath, out string? retainedAgent))
+                    retainedCopilotAgents[retainedAgent] = relativePath;
                 continue;
             }
 
@@ -265,6 +268,7 @@ public sealed class SquadDeploymentPlanner : ISquadDeploymentPlanner
             blocks,
             replaceManaged,
             renderedIdentities,
+            retainedCopilotAgents,
             siblingGlobalReceipts,
             nextOwnedFiles,
             degradedFiles,
@@ -490,6 +494,7 @@ public sealed class SquadDeploymentPlanner : ISquadDeploymentPlanner
         IReadOnlyList<SquadRenderedBlock>? blocks,
         bool replaceManaged,
         HashSet<string> renderedIdentities,
+        IReadOnlyDictionary<string, string> retainedCopilotAgents,
         IReadOnlyList<SquadReceipt>? siblingGlobalReceipts,
         List<SquadOwnedFile> nextOwnedFiles,
         List<SquadDegradedFile> degradedFiles,
@@ -516,6 +521,22 @@ public sealed class SquadDeploymentPlanner : ISquadDeploymentPlanner
 
             if (IsOwnedBySiblingReceipt(siblingGlobalReceipts, previous.Target, previous.RelativePath))
                 continue;
+
+            if (!replaceManaged
+                && TryGetRelocatedCopilotResourceOwner(
+                    previous.Target,
+                    previous.RelativePath,
+                    renderedIdentities,
+                    out string? resourceOwner)
+                && retainedCopilotAgents.TryGetValue(resourceOwner, out string? retainedAgentPath))
+            {
+                throw new SquadDeploymentConflictException(
+                    $"Copilot agent '{retainedAgentPath}' has local edits and its references are " +
+                    $"migrating from '{previous.RelativePath}' to the sibling 'agent-references/' " +
+                    "directory. Updating without replacing the edited agent would break its links. " +
+                    "Back up your local edits and re-run with --force (or restore the agent) so the " +
+                    "agent and its references migrate together.");
+            }
 
             // The legacy-receipt refusal above already guarantees previousReceipt is not
             // single-root by the time this loop runs, so every remaining entry resolves through
@@ -582,6 +603,67 @@ public sealed class SquadDeploymentPlanner : ISquadDeploymentPlanner
 
         return new BlockPlanResult(nextBlocks, blockDrifts);
     }
+
+    private static bool TryGetCopilotAgentName(
+        string target,
+        string relativePath,
+        [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out string? agentName)
+    {
+        agentName = null;
+        if (!string.Equals(target, "copilot", StringComparison.Ordinal))
+            return false;
+
+        string? remainder = StripCopilotAgentsPrefix(relativePath);
+        if (remainder is null
+            || remainder.Contains('/', StringComparison.Ordinal)
+            || !remainder.EndsWith(".agent.md", StringComparison.Ordinal))
+            return false;
+
+        string stem = remainder[..^".agent.md".Length];
+        if (stem.Length == 0)
+            return false;
+
+        agentName = stem;
+        return true;
+    }
+
+    private static bool TryGetRelocatedCopilotResourceOwner(
+        string target,
+        string relativePath,
+        IReadOnlySet<string> renderedIdentities,
+        [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out string? agentName)
+    {
+        agentName = null;
+        if (!string.Equals(target, "copilot", StringComparison.Ordinal))
+            return false;
+
+        string? relocatedPath = relativePath.StartsWith(".github/agents/", StringComparison.Ordinal)
+            ? string.Concat(".github/agent-references/", relativePath[".github/agents/".Length..])
+            : relativePath.StartsWith("agents/", StringComparison.Ordinal)
+                ? string.Concat("agent-references/", relativePath["agents/".Length..])
+                : null;
+        if (relocatedPath is null
+            || !renderedIdentities.Contains(DeployedFileIdentity(target, relocatedPath)))
+            return false;
+
+        string? remainder = StripCopilotAgentsPrefix(relativePath);
+        if (remainder is null)
+            return false;
+
+        int slash = remainder.IndexOf('/', StringComparison.Ordinal);
+        if (slash <= 0)
+            return false;
+
+        agentName = remainder[..slash];
+        return true;
+    }
+
+    private static string? StripCopilotAgentsPrefix(string relativePath) =>
+        relativePath.StartsWith(".github/agents/", StringComparison.Ordinal)
+            ? relativePath[".github/agents/".Length..]
+            : relativePath.StartsWith("agents/", StringComparison.Ordinal)
+                ? relativePath["agents/".Length..]
+                : null;
 
     private sealed record BlockPlanResult(
         List<SquadOwnedBlock> NextBlocks,

@@ -280,8 +280,10 @@ canonical raw `SKILL.md` except the five explicitly evolved skills (`bug-crusher
 canonical bytes, as does every non-evolved agent body. The retired `create-pull-request-github`
 skill is folded into `create-pull-request`, and the three retired `-v3` agent identities are
 folded into their canonical counterparts and no longer exist as separate agents. Renderers project every file an
-owner's Markdown links reach beside its principal output, so a fresh Copilot render emits one
-`.github/agents/<name>.agent.md` per agent, one `.github/skills/<name>/SKILL.md` per skill and every
+owner's Markdown links reach so no link dangles — beside the principal by default, or in the sibling
+`.github/agent-references/` directory for Copilot agent resources (so Copilot CLI's recursive
+`agents/**/*.md` scanner does not parse them as agents) — so a fresh Copilot render emits one
+`.github/agents/<name>.agent.md` per agent, one `.github/skills/<name>/SKILL.md` per skill, and every
 file those principals link, with no dangling link; every skill resource reaches this render except
 `skills/setup-dev-environment/agents/openai.yaml`, which stays packaged-only Codex skill-UI
 metadata. The tracked root `.github/`

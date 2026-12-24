@@ -95,6 +95,20 @@ public sealed class SquadRenderingContractTests
             }
             else
             {
+                string expectedBody = TestSquadCorpus.ExpectedRenderText(SquadTarget.Copilot, agent.InstructionBody);
+                HashSet<string> resourcePaths = agent.Resources
+                    .Select(resource => resource.RelativePath)
+                    .ToHashSet(StringComparer.Ordinal);
+                string rewrittenExpectedBody = SquadResourceLinkRewriter.Rewrite(
+                    expectedBody,
+                    resourcePaths,
+                    pathPart => $"../agent-references/{pathPart}",
+                    out bool anyLinkRewritten);
+                Assert.True(
+                    anyLinkRewritten,
+                    $"Expected '{agent.Name}' to rewrite at least one in-closure resource link.");
+                Assert.Contains(rewrittenExpectedBody.Trim(), body, StringComparison.Ordinal);
+
                 foreach (SquadResource resource in agent.Resources)
                 {
                     Assert.Contains(
@@ -103,6 +117,10 @@ public sealed class SquadRenderingContractTests
                     Assert.DoesNotContain(
                         result.Files,
                         f => f.RelativePath == $".github/agents/{resource.RelativePath}");
+                    Assert.DoesNotContain(
+                        $"]({resource.RelativePath})",
+                        body,
+                        StringComparison.Ordinal);
                 }
             }
         }
