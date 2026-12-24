@@ -34,6 +34,15 @@ public static class SquadResourceLinkRewriter
         TimeSpan.FromSeconds(2));
 
     /// <summary>
+    /// A Markdown reference-style link definition (<c>[label]: target "title"</c>) whose
+    /// destination is captured for resource-link rewriting.
+    /// </summary>
+    private static readonly Regex MarkdownReferenceDefinition = new(
+        @"(?<prefix>^[ ]{0,3}\[[^\]\r\n]+\]:[ \t]*)(?:<(?<angle>[^<>\r\n]+)>|(?<target>\S+))(?<title>[ \t]+(?:""[^""\r\n]*""|'[^'\r\n]*'|\([^()\r\n]*\)))?(?<suffix>[ \t]*$)",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant | RegexOptions.Multiline,
+        TimeSpan.FromSeconds(2));
+
+    /// <summary>
     /// A span whose content is skipped: a fenced code block (backtick or tilde fence) or an inline
     /// code span, so an example link shown as code is not turned into a machine path.
     /// </summary>
@@ -72,7 +81,7 @@ public static class SquadResourceLinkRewriter
         output.Append(RewriteSegment(body[position..]));
         string rewritten = output.ToString();
 
-        string RewriteSegment(string segment) => MarkdownLinkTarget.Replace(segment, match =>
+        string RewriteMatch(Match match)
         {
             string target = match.Groups["angle"].Success
                 ? match.Groups["angle"].Value
@@ -80,22 +89,40 @@ public static class SquadResourceLinkRewriter
             int suffixIndex = target.IndexOfAny(['#', '?']);
             string pathPart = suffixIndex < 0 ? target : target[..suffixIndex];
             string linkSuffix = suffixIndex < 0 ? string.Empty : target[suffixIndex..];
-            if (pathPart.Length == 0 || !resourcePaths.Contains(Uri.UnescapeDataString(pathPart)))
+            string normalizedPath = NormalizeRelativePath(pathPart);
+            if (normalizedPath.Length == 0 || !resourcePaths.Contains(Uri.UnescapeDataString(normalizedPath)))
             {
                 return match.Value;
             }
 
             anyChanged = true;
-            string newTarget = mapPath(pathPart) + linkSuffix;
+            string newTarget = mapPath(normalizedPath) + linkSuffix;
             if (newTarget.Any(char.IsWhiteSpace) || newTarget.Contains('(', StringComparison.Ordinal) || newTarget.Contains(')', StringComparison.Ordinal))
             {
                 newTarget = $"<{newTarget}>";
             }
 
             return $"{match.Groups["prefix"].Value}{newTarget}{match.Groups["title"].Value}{match.Groups["suffix"].Value}";
-        });
+        }
+
+        string RewriteSegment(string segment)
+        {
+            string afterInline = MarkdownLinkTarget.Replace(segment, RewriteMatch);
+            return MarkdownReferenceDefinition.Replace(afterInline, RewriteMatch);
+        }
 
         changed = anyChanged;
         return rewritten;
+    }
+
+    private static string NormalizeRelativePath(string pathPart)
+    {
+        string normalized = pathPart;
+        while (normalized.StartsWith("./", StringComparison.Ordinal))
+        {
+            normalized = normalized[2..];
+        }
+
+        return normalized;
     }
 }

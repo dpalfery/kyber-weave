@@ -227,6 +227,8 @@ public sealed class SquadDeploymentPlanner : ISquadDeploymentPlanner
                 // Bytes that cannot be read cannot be proven unedited, so the record is kept and the file is
                 // left alone; the caller reports it by name.
                 nextOwnedFiles.Add(previous);
+                if (TryGetCopilotAgentName(rendered.File.Target, relativePath, out string? unreadableAgent))
+                    retainedCopilotAgents[unreadableAgent] = relativePath;
                 AddDegradedFile(degradedFiles, relativePath, rendered.File.Target);
                 continue;
             }
@@ -522,20 +524,21 @@ public sealed class SquadDeploymentPlanner : ISquadDeploymentPlanner
             if (IsOwnedBySiblingReceipt(siblingGlobalReceipts, previous.Target, previous.RelativePath))
                 continue;
 
-            if (!replaceManaged
-                && TryGetRelocatedCopilotResourceOwner(
+            if (retainedCopilotAgents.Count > 0
+                && TryFindRetainedAgentForRelocatedCopilotResource(
                     previous.Target,
                     previous.RelativePath,
                     renderedIdentities,
-                    out string? resourceOwner)
-                && retainedCopilotAgents.TryGetValue(resourceOwner, out string? retainedAgentPath))
+                    retainedCopilotAgents,
+                    out string? retainedAgentPath))
             {
                 throw new SquadDeploymentConflictException(
-                    $"Copilot agent '{retainedAgentPath}' has local edits and its references are " +
-                    $"migrating from '{previous.RelativePath}' to the sibling 'agent-references/' " +
-                    "directory. Updating without replacing the edited agent would break its links. " +
-                    "Back up your local edits and re-run with --force (or restore the agent) so the " +
-                    "agent and its references migrate together.");
+                    $"Copilot agent '{retainedAgentPath}' could not be updated (locally edited or " +
+                    $"unreadable) while its references are migrating from '{previous.RelativePath}' " +
+                    "to the sibling 'agent-references/' directory. Deleting the legacy reference " +
+                    "without updating the agent would break its links. Fix permissions or back up " +
+                    "your local edits and re-run with --force (or restore the agent) so the agent " +
+                    "and its references migrate together.");
             }
 
             // The legacy-receipt refusal above already guarantees previousReceipt is not
@@ -627,13 +630,14 @@ public sealed class SquadDeploymentPlanner : ISquadDeploymentPlanner
         return true;
     }
 
-    private static bool TryGetRelocatedCopilotResourceOwner(
+    private static bool TryFindRetainedAgentForRelocatedCopilotResource(
         string target,
         string relativePath,
         IReadOnlySet<string> renderedIdentities,
-        [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out string? agentName)
+        IReadOnlyDictionary<string, string> retainedCopilotAgents,
+        [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out string? retainedAgentPath)
     {
-        agentName = null;
+        retainedAgentPath = null;
         if (!string.Equals(target, "copilot", StringComparison.Ordinal))
             return false;
 
@@ -651,10 +655,22 @@ public sealed class SquadDeploymentPlanner : ISquadDeploymentPlanner
             return false;
 
         int slash = remainder.IndexOf('/', StringComparison.Ordinal);
-        if (slash <= 0)
+        if (slash > 0 && retainedCopilotAgents.TryGetValue(remainder[..slash], out string? exactOwnerPath))
+        {
+            retainedAgentPath = exactOwnerPath;
+            return true;
+        }
+
+        // A resource whose path does not start with an agent name (for example `references/start.md`)
+        // cannot be attributed to one principal from its path alone; fail closed when any Copilot
+        // agent was retained rather than deleting a resource it may still link to.
+        bool namesAnotherAgent = slash > 0
+            && (renderedIdentities.Contains(DeployedFileIdentity(target, $".github/agents/{remainder[..slash]}.agent.md"))
+                || renderedIdentities.Contains(DeployedFileIdentity(target, $"agents/{remainder[..slash]}.agent.md")));
+        if (namesAnotherAgent)
             return false;
 
-        agentName = remainder[..slash];
+        retainedAgentPath = retainedCopilotAgents.Values.OrderBy(p => p, StringComparer.Ordinal).First();
         return true;
     }
 

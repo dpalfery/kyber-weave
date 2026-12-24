@@ -886,6 +886,46 @@ public sealed class CopilotRendererTests
     }
 
     [Fact]
+    public async Task ProjectRenderRewritesDotSlashAndReferenceStyleLinksToSiblingAgentReferences()
+    {
+        string syntheticRoot = SyntheticRoot();
+        WriteSyntheticSquad(syntheticRoot, MinimalCapabilitiesYaml);
+        _files.CreateDirectory(Path.Combine(syntheticRoot, "agents", "conductor", "references"));
+        _files.WriteAllText(
+            Path.Combine(syntheticRoot, "agents", "conductor", "references", "intake-path.md"),
+            "# Intake\n");
+        _files.WriteAllText(Path.Combine(syntheticRoot, "agents", "conductor.md"), """
+            ---
+            schema: kyber-squad.agent/v1
+            name: conductor
+            description: Test agent conductor
+            invocation: subagent
+            model-profile: default
+            capability-profile: read-only-custom
+            copilot-tools: [todo, read, vscode]
+            delegates-to: []
+            fallback: none
+            aliases: []
+            ---
+            Read [dot-slash](./conductor/references/intake-path.md#steps) and [ref][intake-ref].
+
+            [intake-ref]: ./conductor/references/intake-path.md "Intake"
+            """);
+
+        SquadRenderResult result = await RenderAsync(syntheticRoot, SquadDeploymentScope.Project, null);
+
+        string content = ConductorAgentContent(result, ".github/agents/conductor.agent.md");
+        Assert.Contains(
+            "](../agent-references/conductor/references/intake-path.md#steps)",
+            content,
+            StringComparison.Ordinal);
+        Assert.Contains(
+            "[intake-ref]: ../agent-references/conductor/references/intake-path.md \"Intake\"",
+            content,
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task GlobalRenderNormalizesWindowsRootToForwardSlashes()
     {
         SquadRenderResult result = await RenderConductorGloballyAsync(@"C:\Users\u\.copilot");
