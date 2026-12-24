@@ -34,11 +34,12 @@ public static class SquadResourceLinkRewriter
         TimeSpan.FromSeconds(2));
 
     /// <summary>
-    /// A Markdown reference-style link definition (<c>[label]: target "title"</c>) whose
-    /// destination is captured for resource-link rewriting.
+    /// A Markdown reference-style link definition (<c>[label]: target "title"</c>, including a
+    /// destination placed on the following line per CommonMark) whose destination is captured for
+    /// resource-link rewriting.
     /// </summary>
     private static readonly Regex MarkdownReferenceDefinition = new(
-        @"(?<prefix>^[ ]{0,3}\[[^\]\r\n]+\]:[ \t]*)(?:<(?<angle>[^<>\r\n]+)>|(?<target>\S+))(?<title>[ \t]+(?:""[^""\r\n]*""|'[^'\r\n]*'|\([^()\r\n]*\)))?(?<suffix>[ \t]*$)",
+        @"(?<prefix>^[ ]{0,3}\[[^\]\r\n]+\]:(?:[ \t]*\r?\n[ \t]*|[ \t]*))(?:<(?<angle>[^<>\r\n]+)>|(?<target>\S+))(?<title>[ \t]+(?:""[^""\r\n]*""|'[^'\r\n]*'|\([^()\r\n]*\)))?(?<suffix>[ \t]*$)",
         RegexOptions.Compiled | RegexOptions.CultureInvariant | RegexOptions.Multiline,
         TimeSpan.FromSeconds(2));
 
@@ -89,14 +90,20 @@ public static class SquadResourceLinkRewriter
             int suffixIndex = target.IndexOfAny(['#', '?']);
             string pathPart = suffixIndex < 0 ? target : target[..suffixIndex];
             string linkSuffix = suffixIndex < 0 ? string.Empty : target[suffixIndex..];
-            string normalizedPath = NormalizeRelativePath(pathPart);
-            if (normalizedPath.Length == 0 || !resourcePaths.Contains(Uri.UnescapeDataString(normalizedPath)))
+            string lookupPath = NormalizeRelativePath(Uri.UnescapeDataString(pathPart));
+            if (lookupPath.Length == 0 || !resourcePaths.Contains(lookupPath))
             {
                 return match.Value;
             }
 
             anyChanged = true;
-            string newTarget = mapPath(normalizedPath) + linkSuffix;
+            string emittedPath = NormalizeRelativePath(pathPart);
+            if (emittedPath.Length == 0)
+            {
+                emittedPath = lookupPath;
+            }
+
+            string newTarget = mapPath(emittedPath) + linkSuffix;
             if (newTarget.Any(char.IsWhiteSpace) || newTarget.Contains('(', StringComparison.Ordinal) || newTarget.Contains(')', StringComparison.Ordinal))
             {
                 newTarget = $"<{newTarget}>";
@@ -117,12 +124,37 @@ public static class SquadResourceLinkRewriter
 
     private static string NormalizeRelativePath(string pathPart)
     {
-        string normalized = pathPart;
-        while (normalized.StartsWith("./", StringComparison.Ordinal))
+        if (string.IsNullOrEmpty(pathPart)
+            || pathPart.StartsWith('/')
+            || pathPart.StartsWith('\\')
+            || pathPart.Contains("://", StringComparison.Ordinal))
         {
-            normalized = normalized[2..];
+            return string.Empty;
         }
 
-        return normalized;
+        string[] segments = pathPart.Replace('\\', '/').Split('/');
+        List<string> resolved = new(segments.Length);
+        foreach (string segment in segments)
+        {
+            if (segment.Length == 0 || string.Equals(segment, ".", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            if (string.Equals(segment, "..", StringComparison.Ordinal))
+            {
+                if (resolved.Count == 0)
+                {
+                    return string.Empty;
+                }
+
+                resolved.RemoveAt(resolved.Count - 1);
+                continue;
+            }
+
+            resolved.Add(segment);
+        }
+
+        return string.Join('/', resolved);
     }
 }

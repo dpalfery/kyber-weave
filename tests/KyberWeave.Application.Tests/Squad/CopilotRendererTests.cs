@@ -907,9 +907,11 @@ public sealed class CopilotRendererTests
             fallback: none
             aliases: []
             ---
-            Read [dot-slash](./conductor/references/intake-path.md#steps) and [ref][intake-ref].
+            Read [dot-slash](./conductor/references/intake-path.md#steps), [nested](conductor/./sub/../references/intake-path.md), [ref][intake-ref], and [multi][multiline-ref].
 
             [intake-ref]: ./conductor/references/intake-path.md "Intake"
+            [multiline-ref]:
+              conductor/references/intake-path.md "Multiline"
             """);
 
         SquadRenderResult result = await RenderAsync(syntheticRoot, SquadDeploymentScope.Project, null);
@@ -920,7 +922,15 @@ public sealed class CopilotRendererTests
             content,
             StringComparison.Ordinal);
         Assert.Contains(
+            "](../agent-references/conductor/references/intake-path.md)",
+            content,
+            StringComparison.Ordinal);
+        Assert.Contains(
             "[intake-ref]: ../agent-references/conductor/references/intake-path.md \"Intake\"",
+            content,
+            StringComparison.Ordinal);
+        Assert.Contains(
+            "[multiline-ref]:\n  ../agent-references/conductor/references/intake-path.md \"Multiline\"",
             content,
             StringComparison.Ordinal);
     }

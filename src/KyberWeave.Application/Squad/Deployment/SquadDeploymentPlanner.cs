@@ -661,15 +661,9 @@ public sealed class SquadDeploymentPlanner : ISquadDeploymentPlanner
             return true;
         }
 
-        // A resource whose path does not start with an agent name (for example `references/start.md`)
-        // cannot be attributed to one principal from its path alone; fail closed when any Copilot
-        // agent was retained rather than deleting a resource it may still link to.
-        bool namesAnotherAgent = slash > 0
-            && (renderedIdentities.Contains(DeployedFileIdentity(target, $".github/agents/{remainder[..slash]}.agent.md"))
-                || renderedIdentities.Contains(DeployedFileIdentity(target, $"agents/{remainder[..slash]}.agent.md")));
-        if (namesAnotherAgent)
-            return false;
-
+        // Any retained Copilot agent can link to any file under agents/ (shared or unprefixed
+        // references included), so fail closed whenever a Copilot agent was retained during
+        // relocation rather than deleting a legacy resource it may still link to.
         retainedAgentPath = retainedCopilotAgents.Values.OrderBy(p => p, StringComparer.Ordinal).First();
         return true;
     }
