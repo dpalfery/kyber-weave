@@ -461,15 +461,35 @@ public class OtlpCollectorServiceTests
     }
 
     [Fact]
+    public void BoundedIngestWriter_ImplementsIBoundedIngestWriter()
+    {
+        Assert.IsAssignableFrom<IBoundedIngestWriter>(new BoundedIngestWriter());
+    }
+
+    [Fact]
+    public void ServiceCollectionExtensions_RegistersIBoundedIngestWriter()
+    {
+        InMemoryRelationalStore store = new();
+        ServiceCollection services = new();
+        services.AddSingleton<IRelationalStoreWriter>(store);
+        services.AddSingleton<IOperationalStore>(store);
+        _ = services.AddDashApplication(new DashOptions());
+
+        using ServiceProvider provider = services.BuildServiceProvider();
+        Assert.NotNull(provider.GetService<IBoundedIngestWriter>());
+        Assert.NotNull(provider.GetService<IOtlpCollectorService>());
+    }
+
+    [Fact]
     public async Task OtlpConstructorRejectsNullDependencies()
     {
         InMemoryRelationalStore store = new();
         Mock<ITranscriptIngestionService> ingestion = new();
 
-        Assert.Throws<ArgumentNullException>(() => new OtlpCollectorService(null!, store, ingestion.Object, new DashOptions()));
-        Assert.Throws<ArgumentNullException>(() => new OtlpCollectorService(store, null!, ingestion.Object, new DashOptions()));
+        Assert.Throws<ArgumentNullException>(() => new OtlpCollectorService(null!, store, new BoundedIngestWriter(), new DashOptions()));
+        Assert.Throws<ArgumentNullException>(() => new OtlpCollectorService(store, null!, new BoundedIngestWriter(), new DashOptions()));
         Assert.Throws<ArgumentNullException>(() => new OtlpCollectorService(store, store, null!, new DashOptions()));
-        Assert.Throws<ArgumentNullException>(() => new OtlpCollectorService(store, store, ingestion.Object, null!));
+        Assert.Throws<ArgumentNullException>(() => new OtlpCollectorService(store, store, new BoundedIngestWriter(), null!));
         await Task.CompletedTask;
     }
 
@@ -491,7 +511,14 @@ public class OtlpCollectorServiceTests
 
             Store = new InMemoryRelationalStore();
             Ingestion = new TranscriptIngestionService(Store, Store, new HarnessSourceRegistry(HarnessSourceRegistry.CreateSqliteSource(Path.Combine(Path.GetPathRoot(Environment.CurrentDirectory) ?? "/", "kyberdash-di-test-state"))), new FakeHarnessFileSystem(), Path.Combine(Path.GetPathRoot(Environment.CurrentDirectory) ?? "/", "kyberdash-di-test-home"), new ManualTimeProvider(new DateTimeOffset(2026, 11, 20, 12, 0, 0, TimeSpan.Zero)));
-            Collector = new OtlpCollectorService(Store, Store, Ingestion, options);
+            Collector = new OtlpCollectorService(
+                Store,
+                Store,
+                new BoundedIngestWriter(
+                    maxBodyBytes: options.MaxOtlpBodyBytes > 0 ? options.MaxOtlpBodyBytes : BoundedIngestWriter.DefaultMaxBodyBytes,
+                    maxPendingBytes: options.MaxPendingBytes > 0 ? options.MaxPendingBytes : BoundedIngestWriter.DefaultMaxPendingBytes,
+                    ingestion: Ingestion),
+                options);
         }
 
         public InMemoryRelationalStore Store { get; }

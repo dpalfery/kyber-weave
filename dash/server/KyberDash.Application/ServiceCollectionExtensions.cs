@@ -169,12 +169,28 @@ public static class ServiceCollectionExtensions
             options: provider.GetService<DashOptions>()));
         services.TryAddSingleton<ITranscriptIngestionService>(provider => provider.GetRequiredService<TranscriptIngestionService>());
 
+        services.TryAddSingleton<IBoundedIngestWriter>(provider =>
+        {
+            DashOptions? current = provider.GetService<DashOptions>();
+            long maxBodyBytes = current is { MaxOtlpBodyBytes: > 0 }
+                ? current.MaxOtlpBodyBytes
+                : OtlpCollector.DefaultMaxBodyBytes;
+            long maxPendingBytes = current is { MaxPendingBytes: > 0 }
+                ? current.MaxPendingBytes
+                : BoundedIngestWriter.DefaultMaxPendingBytes;
+            return new BoundedIngestWriter(
+                maxBodyBytes: maxBodyBytes,
+                maxPendingBytes: maxPendingBytes,
+                ingestion: provider.GetRequiredService<ITranscriptIngestionService>(),
+                time: provider.GetRequiredService<TimeProvider>(),
+                requestContent: provider.GetService<IRequestContentStore>());
+        });
         services.TryAddSingleton<IOtlpCollectorService>(provider => new OtlpCollectorService(
             provider.GetRequiredService<IRelationalStoreWriter>(),
             provider.GetRequiredService<IOperationalStore>(),
-            provider.GetRequiredService<ITranscriptIngestionService>(),
+            provider.GetRequiredService<IBoundedIngestWriter>(),
             provider.GetRequiredService<DashOptions>(),
-            requestContent: provider.GetService<IRequestContentStore>()));
+            provider.GetRequiredService<TimeProvider>()));
     }
 
     /// <summary>Registers the query, analytics, and clean services.</summary>

@@ -34,7 +34,7 @@ public sealed class ClaudeDesktopRecordedExportTests : IDisposable
     public ClaudeDesktopRecordedExportTests()
     {
         TranscriptIngestionService ingestion = new(store, store, new HarnessSourceRegistry(HarnessSourceRegistry.CreateSqliteSource(Path.Combine(Path.GetPathRoot(Environment.CurrentDirectory) ?? "/", "kyberdash-di-test-state"))), new FakeHarnessFileSystem(), Path.Combine(Path.GetPathRoot(Environment.CurrentDirectory) ?? "/", "kyberdash-di-test-home"), new ManualTimeProvider(new DateTimeOffset(2026, 11, 20, 12, 0, 0, TimeSpan.Zero)));
-        collector = new OtlpCollectorService(store, store, ingestion, new DashOptions(), requestContent: store);
+        collector = new OtlpCollectorService(store, store, new BoundedIngestWriter(ingestion: ingestion, requestContent: store), new DashOptions());
 
         _ = collector.AdmitLogs(File.ReadAllBytes(Path.Combine(FixtureDirectory, "logs.otlp.json")), "application/json");
         _ = collector.FlushPending();
