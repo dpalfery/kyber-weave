@@ -1,6 +1,5 @@
 using System.Runtime.CompilerServices;
 using System.Text.Json;
-using KyberDash.Application.Repositories;
 using KyberDash.Domain;
 
 namespace KyberDash.Application.Tests;

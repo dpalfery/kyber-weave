@@ -196,7 +196,7 @@ public sealed class SqliteRelationalStoreListAggregatesTests : IDisposable
     private sealed class CountingSqliteRelationalStore : SqliteRelationalStore
     {
         public CountingSqliteRelationalStore(string databasePath, ICircuitBreaker circuitBreaker)
-            : base(databasePath, circuitBreaker)
+            : base(databasePath, circuitBreaker, PhysicalRelationalStoreFileSystem.Instance)
         {
         }
 

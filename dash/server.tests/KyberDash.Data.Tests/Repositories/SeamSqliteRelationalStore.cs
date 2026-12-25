@@ -22,7 +22,7 @@ public class SeamSqliteRelationalStore : SqliteRelationalStore
     /// <param name="databasePath">Database file path.</param>
     /// <param name="circuitBreaker">Circuit breaker guarding execution.</param>
     public SeamSqliteRelationalStore(string databasePath, ICircuitBreaker circuitBreaker)
-        : base(databasePath, circuitBreaker)
+        : base(databasePath, circuitBreaker, PhysicalRelationalStoreFileSystem.Instance)
     {
     }
 

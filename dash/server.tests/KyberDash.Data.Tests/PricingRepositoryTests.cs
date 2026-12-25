@@ -46,7 +46,7 @@ public sealed class PricingRepositoryTests : IDisposable
     [Fact]
     public void LoadPricingTables_ReadsEmbeddedSnapshotAndFallback()
     {
-        PricingRepository repository = new();
+        PricingRepository repository = new(new InMemoryRelationalStore());
 
         PricingTables tables = repository.LoadPricingTables();
 
@@ -60,7 +60,7 @@ public sealed class PricingRepositoryTests : IDisposable
     [Fact]
     public void LoadPricingTables_IncludesComposerOverridesAndCacheMultipliers()
     {
-        PricingRepository repository = new();
+        PricingRepository repository = new(new InMemoryRelationalStore());
 
         PricingTables tables = repository.LoadPricingTables();
 
@@ -77,7 +77,7 @@ public sealed class PricingRepositoryTests : IDisposable
     [Fact]
     public void LoadPricingTables_IsMemoizedPerRepository()
     {
-        PricingRepository repository = new();
+        PricingRepository repository = new(new InMemoryRelationalStore());
 
         PricingTables first = repository.LoadPricingTables();
         PricingTables second = repository.LoadPricingTables();
@@ -102,9 +102,9 @@ public sealed class PricingRepositoryTests : IDisposable
     }
 
     [Fact]
-    public void GetModelCatalogSnapshot_ReportsTheEmbeddedSourceWithoutAStore()
+    public void GetModelCatalogSnapshot_ReportsTheEmbeddedSourceForAnEmptyCatalog()
     {
-        PricingRepository repository = new();
+        PricingRepository repository = new(new InMemoryRelationalStore());
 
         JsonElement snapshot = repository.GetModelCatalogSnapshot();
 

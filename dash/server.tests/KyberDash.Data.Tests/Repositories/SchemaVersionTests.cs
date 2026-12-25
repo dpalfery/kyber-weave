@@ -356,7 +356,7 @@ public class SchemaVersionTests
         public ScriptedSqliteRelationalStore(
             DashOptions options,
             ICircuitBreaker circuitBreaker,
-            IRelationalStoreFileSystem? fileSystem = null,
+            IRelationalStoreFileSystem fileSystem,
             Action? onRebuiltFromOlderSchema = null,
             Action<string>? log = null)
             : base(options, circuitBreaker, fileSystem, onRebuiltFromOlderSchema, log)
@@ -367,7 +367,7 @@ public class SchemaVersionTests
             string databasePath,
             ICircuitBreaker circuitBreaker,
             bool initialize,
-            IRelationalStoreFileSystem? fileSystem = null,
+            IRelationalStoreFileSystem fileSystem,
             Action? onRebuiltFromOlderSchema = null,
             Action<string>? log = null)
             : base(databasePath, circuitBreaker, initialize, fileSystem, onRebuiltFromOlderSchema, log)

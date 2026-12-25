@@ -189,7 +189,7 @@ public sealed class RequestContentStoreParityTests : IDisposable
         {
             SqliteRelationalStore sqlite = new(
                 Path.Combine(directory.Path, $"request-content-{Guid.NewGuid():N}.db"),
-                new SqliteCircuitBreaker());
+                new SqliteCircuitBreaker(), PhysicalRelationalStoreFileSystem.Instance);
             return new StoreUnderTest(sqlite, sqlite, sqlite, sqlite);
         }
 

@@ -52,40 +52,21 @@ public partial class SqliteRelationalStore : SqliteRelationalStoreWriteBase, IRe
     public const int WalSizeLimitBytes = 32 * 1024 * 1024;
 
     /// <summary>
-    /// Initializes or opens the relational SQLite store at <paramref name="databasePath"/> and
-    /// ensures the schema is initialized at <see cref="SchemaVersion"/> before returning.
-    /// </summary>
-    /// <param name="databasePath">Path to the SQLite database file, created when absent.</param>
-    /// <param name="circuitBreaker">Circuit breaker guarding every <c>sqlite3</c> invocation.</param>
-    public SqliteRelationalStore(string databasePath, ICircuitBreaker circuitBreaker)
-        : this(databasePath, circuitBreaker, initialize: true, fileSystem: null, onRebuiltFromOlderSchema: null, log: null)
-    {
-    }
-
-    /// <summary>
     /// Initializes or opens the relational SQLite store at <paramref name="databasePath"/> with
     /// explicit filesystem, rebuild callback, and diagnostic logging seams.
     /// </summary>
     /// <param name="databasePath">Path to the SQLite database file, created when absent.</param>
     /// <param name="circuitBreaker">Circuit breaker guarding every <c>sqlite3</c> invocation.</param>
-    /// <param name="fileSystem">Filesystem seam; defaults to <see cref="PhysicalRelationalStoreFileSystem.Instance"/> when <see langword="null"/>.</param>
+    /// <param name="fileSystem">Filesystem seam.</param>
     /// <param name="onRebuiltFromOlderSchema">Optional callback invoked after an older schema is rebuilt.</param>
     /// <param name="log">Optional diagnostic logger; defaults to <c>Console.Error.WriteLine</c> when <see langword="null"/>.</param>
     public SqliteRelationalStore(
         string databasePath,
         ICircuitBreaker circuitBreaker,
-        IRelationalStoreFileSystem? fileSystem,
+        IRelationalStoreFileSystem fileSystem,
         Action? onRebuiltFromOlderSchema = null,
         Action<string>? log = null)
         : this(databasePath, circuitBreaker, initialize: true, fileSystem, onRebuiltFromOlderSchema, log)
-    {
-    }
-
-    /// <summary>Opens or initializes the relational store resolved from <paramref name="options"/>.</summary>
-    /// <param name="options">Composition options supplying an optional explicit database path.</param>
-    /// <param name="circuitBreaker">Circuit breaker guarding every <c>sqlite3</c> invocation.</param>
-    public SqliteRelationalStore(DashOptions options, ICircuitBreaker circuitBreaker)
-        : this(ResolveDatabasePath(options), circuitBreaker, initialize: true, fileSystem: null, onRebuiltFromOlderSchema: null, log: null)
     {
     }
 
@@ -95,28 +76,16 @@ public partial class SqliteRelationalStore : SqliteRelationalStoreWriteBase, IRe
     /// </summary>
     /// <param name="options">Composition options supplying an optional explicit database path.</param>
     /// <param name="circuitBreaker">Circuit breaker guarding every <c>sqlite3</c> invocation.</param>
-    /// <param name="fileSystem">Filesystem seam; defaults to <see cref="PhysicalRelationalStoreFileSystem.Instance"/> when <see langword="null"/>.</param>
+    /// <param name="fileSystem">Filesystem seam.</param>
     /// <param name="onRebuiltFromOlderSchema">Optional callback invoked after an older schema is rebuilt.</param>
     /// <param name="log">Optional diagnostic logger; defaults to <c>Console.Error.WriteLine</c> when <see langword="null"/>.</param>
     public SqliteRelationalStore(
         DashOptions options,
         ICircuitBreaker circuitBreaker,
-        IRelationalStoreFileSystem? fileSystem,
+        IRelationalStoreFileSystem fileSystem,
         Action? onRebuiltFromOlderSchema = null,
         Action<string>? log = null)
         : this(ResolveDatabasePath(options), circuitBreaker, initialize: true, fileSystem, onRebuiltFromOlderSchema, log)
-    {
-    }
-
-    /// <summary>
-    /// Initializes a new <see cref="SqliteRelationalStore"/> instance, optionally deferring
-    /// <see cref="EnsureInitialized"/> for subclasses that configure scripted responses first.
-    /// </summary>
-    /// <param name="databasePath">Path to the SQLite database file.</param>
-    /// <param name="circuitBreaker">Circuit breaker guarding every <c>sqlite3</c> invocation.</param>
-    /// <param name="initialize">Whether to initialize schema and <c>store_state</c> immediately.</param>
-    protected SqliteRelationalStore(string databasePath, ICircuitBreaker circuitBreaker, bool initialize)
-        : this(databasePath, circuitBreaker, initialize, fileSystem: null, onRebuiltFromOlderSchema: null, log: null)
     {
     }
 
@@ -127,14 +96,14 @@ public partial class SqliteRelationalStore : SqliteRelationalStoreWriteBase, IRe
     /// <param name="databasePath">Path to the SQLite database file.</param>
     /// <param name="circuitBreaker">Circuit breaker guarding every <c>sqlite3</c> invocation.</param>
     /// <param name="initialize">Whether to initialize schema and <c>store_state</c> immediately.</param>
-    /// <param name="fileSystem">Filesystem seam; defaults to <see cref="PhysicalRelationalStoreFileSystem.Instance"/> when <see langword="null"/>.</param>
+    /// <param name="fileSystem">Filesystem seam.</param>
     /// <param name="onRebuiltFromOlderSchema">Optional callback invoked after an older schema is rebuilt.</param>
     /// <param name="log">Optional diagnostic logger; defaults to <c>Console.Error.WriteLine</c> when <see langword="null"/>.</param>
     protected SqliteRelationalStore(
         string databasePath,
         ICircuitBreaker circuitBreaker,
         bool initialize,
-        IRelationalStoreFileSystem? fileSystem,
+        IRelationalStoreFileSystem fileSystem,
         Action? onRebuiltFromOlderSchema = null,
         Action<string>? log = null)
         : base(
@@ -703,7 +672,7 @@ public abstract class SqliteRelationalStoreWriteBase : SqliteRelationalStoreRead
     protected SqliteRelationalStoreWriteBase(
         string databasePath,
         ICircuitBreaker circuitBreaker,
-        IRelationalStoreFileSystem? fileSystem,
+        IRelationalStoreFileSystem fileSystem,
         Action? onRebuiltFromOlderSchema,
         Action<string>? log)
         : base(databasePath, circuitBreaker, fileSystem)

@@ -173,13 +173,13 @@ public sealed class SharedSpanWriteParityTests : IDisposable
         first.UpsertSourceCheckpoint(Checkpoint(ParentLocator));
         _ = first.Raw("DROP TABLE record_source_claim;");
 
-        SqliteRelationalStore upgraded = new(dbPath, new SqliteCircuitBreaker());
+        SqliteRelationalStore upgraded = new(dbPath, new SqliteCircuitBreaker(), PhysicalRelationalStoreFileSystem.Instance);
 
         Assert.Equal("invalidated", upgraded.GetSourceCheckpoint("claude-code", ParentLocator)?.LastStatus);
         Assert.Equal(1, upgraded.CountRecords("claude-code"));
 
         upgraded.UpsertSourceCheckpoint(Checkpoint(ParentLocator));
-        SqliteRelationalStore reopened = new(dbPath, new SqliteCircuitBreaker());
+        SqliteRelationalStore reopened = new(dbPath, new SqliteCircuitBreaker(), PhysicalRelationalStoreFileSystem.Instance);
 
         Assert.Equal("ok", reopened.GetSourceCheckpoint("claude-code", ParentLocator)?.LastStatus);
     }
@@ -196,7 +196,7 @@ public sealed class SharedSpanWriteParityTests : IDisposable
         first.WriteBatch(Batch(ParentLocator, inputTokens: 10));
         _ = first.Raw("DROP TABLE record_source_claim; DROP TABLE source_checkpoint;");
 
-        SqliteRelationalStore reopened = new(dbPath, new SqliteCircuitBreaker());
+        SqliteRelationalStore reopened = new(dbPath, new SqliteCircuitBreaker(), PhysicalRelationalStoreFileSystem.Instance);
 
         Assert.Equal(1, reopened.CountRecords("claude-code"));
         reopened.UpsertSourceCheckpoint(Checkpoint(ParentLocator));
@@ -236,7 +236,7 @@ public sealed class SharedSpanWriteParityTests : IDisposable
         {
             SqliteRelationalStore sqlite = new(
                 Path.Combine(directory.Path, $"shared-span-{Guid.NewGuid():N}.db"),
-                new SqliteCircuitBreaker());
+                new SqliteCircuitBreaker(), PhysicalRelationalStoreFileSystem.Instance);
             return new StoreUnderTest(sqlite, sqlite, sqlite);
         }
 
@@ -310,7 +310,7 @@ public sealed class SharedSpanWriteParityTests : IDisposable
         RecordCount: 1);
 
     /// <summary>The SQLite store with raw SQL, to build a store as an older build left it.</summary>
-    private sealed class RawSqliteStore(string databasePath) : SqliteRelationalStore(databasePath, new SqliteCircuitBreaker())
+    private sealed class RawSqliteStore(string databasePath) : SqliteRelationalStore(databasePath, new SqliteCircuitBreaker(), PhysicalRelationalStoreFileSystem.Instance)
     {
         public string Raw(string sql)
         {

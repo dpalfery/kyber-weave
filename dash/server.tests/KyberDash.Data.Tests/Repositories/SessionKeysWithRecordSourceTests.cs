@@ -92,7 +92,7 @@ public sealed class SessionKeysWithRecordSourceTests : IDisposable
     }
 
     private SqliteRelationalStore Create() =>
-        new(Path.Combine(directory.Path, $"session-keys-{Guid.NewGuid():N}.db"), new SqliteCircuitBreaker());
+        new(Path.Combine(directory.Path, $"session-keys-{Guid.NewGuid():N}.db"), new SqliteCircuitBreaker(), PhysicalRelationalStoreFileSystem.Instance);
 
     private static void Write(
         SqliteRelationalStore store,

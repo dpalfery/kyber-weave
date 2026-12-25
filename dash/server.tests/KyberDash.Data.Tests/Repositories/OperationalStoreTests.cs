@@ -774,7 +774,7 @@ public class OperationalStoreTests : IDisposable
         private readonly List<string> executedSql = [];
 
         public SeamSqliteRelationalStore(string databasePath, ICircuitBreaker circuitBreaker)
-            : base(databasePath, circuitBreaker)
+            : base(databasePath, circuitBreaker, PhysicalRelationalStoreFileSystem.Instance)
         {
         }
 
@@ -815,7 +815,7 @@ public class OperationalStoreTests : IDisposable
     private class ScriptedSqliteRelationalStore : SqliteRelationalStore
     {
         public ScriptedSqliteRelationalStore(string databasePath, ICircuitBreaker circuitBreaker)
-            : base(databasePath, circuitBreaker, initialize: false)
+            : base(databasePath, circuitBreaker, initialize: false, PhysicalRelationalStoreFileSystem.Instance)
         {
         }
 
@@ -838,7 +838,7 @@ public class OperationalStoreTests : IDisposable
         private readonly List<string> executedSql = [];
 
         public RecordingSqliteRelationalStore(string databasePath, ICircuitBreaker circuitBreaker)
-            : base(databasePath, circuitBreaker)
+            : base(databasePath, circuitBreaker, PhysicalRelationalStoreFileSystem.Instance)
         {
         }
 

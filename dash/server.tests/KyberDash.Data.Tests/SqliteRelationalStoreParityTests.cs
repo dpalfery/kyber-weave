@@ -30,7 +30,7 @@ public sealed class SqliteRelationalStoreParityTests : IDisposable
     {
         string databasePath = Path.Combine(directory.Path, "nested", "deeper", "canon.db");
 
-        SqliteRelationalStore store = new(databasePath, new SqliteCircuitBreaker());
+        SqliteRelationalStore store = new(databasePath, new SqliteCircuitBreaker(), PhysicalRelationalStoreFileSystem.Instance);
 
         Assert.Equal(Path.GetFullPath(databasePath), store.DatabasePath);
         Assert.True(Directory.Exists(Path.Combine(directory.Path, "nested", "deeper")));
@@ -46,7 +46,7 @@ public sealed class SqliteRelationalStoreParityTests : IDisposable
     {
         string databasePath = Path.Combine(directory.Path, "options.db");
 
-        SqliteRelationalStore store = new(new DashOptions { DatabasePath = databasePath }, new SqliteCircuitBreaker());
+        SqliteRelationalStore store = new(new DashOptions { DatabasePath = databasePath }, new SqliteCircuitBreaker(), PhysicalRelationalStoreFileSystem.Instance);
 
         Assert.Equal(Path.GetFullPath(databasePath), store.DatabasePath);
         Assert.Equal(SqliteRelationalStore.SchemaVersion, store.GetStoreState()?.SchemaVersion);
@@ -69,11 +69,11 @@ public sealed class SqliteRelationalStoreParityTests : IDisposable
     public void Constructor_RefusesDatabaseWrittenByNewerSchema()
     {
         string databasePath = Path.Combine(directory.Path, "canon.db");
-        SqliteRelationalStore store = new(databasePath, new SqliteCircuitBreaker());
+        SqliteRelationalStore store = new(databasePath, new SqliteCircuitBreaker(), PhysicalRelationalStoreFileSystem.Instance);
         store.SetStoreState(new StoreStateView(SqliteRelationalStore.SchemaVersion + 1, SqliteRelationalStore.DetectorVersion));
 
         InvalidOperationException exception = Assert.Throws<InvalidOperationException>(
-            () => _ = new SqliteRelationalStore(databasePath, new SqliteCircuitBreaker()));
+            () => _ = new SqliteRelationalStore(databasePath, new SqliteCircuitBreaker(), PhysicalRelationalStoreFileSystem.Instance));
 
         Assert.Equal(
             SqliteRelationalStore.FormatSchemaVersionRefusal(Path.GetFullPath(databasePath), SqliteRelationalStore.SchemaVersion + 1),
@@ -170,7 +170,7 @@ public sealed class SqliteRelationalStoreParityTests : IDisposable
     }
 
     private SqliteRelationalStore Create() =>
-        new(Path.Combine(directory.Path, $"parity-{Guid.NewGuid():N}.db"), new SqliteCircuitBreaker());
+        new(Path.Combine(directory.Path, $"parity-{Guid.NewGuid():N}.db"), new SqliteCircuitBreaker(), PhysicalRelationalStoreFileSystem.Instance);
 
     private static CollectedRecord Record(string spanId, string sessionKey, string harnessId = "claude-code") => new(
         RecordId: spanId,
