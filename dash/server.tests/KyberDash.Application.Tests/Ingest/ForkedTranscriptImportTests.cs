@@ -87,12 +87,12 @@ public class ForkedTranscriptImportTests
         TranscriptIngestionService service = new(
             store,
             store,
-            new HarnessSourceRegistry(HarnessSourceRegistry.CreateSqliteSource(StateRoot)),
-            [new ClaudeTranscriptMapper(LocalTextTokenizer.Shared)],
-            fs,
-            new DashOptions { StateDirectory = StateRoot },
-            homeDirectory: HomeRoot,
-            clock: () => BaselineUtc);
+            new HarnessSourceRegistry(HarnessSourceRegistry.CreateSqliteSource(StateRoot)), fs,
+            HomeRoot,
+            new ManualTimeProvider(BaselineUtc),
+            mappers: [new ClaudeTranscriptMapper(LocalTextTokenizer.Shared)],
+
+            options: new DashOptions { StateDirectory = StateRoot });
 
         RefreshReport report = service.RefreshHarnessSources(CanonRefreshEngine.DefaultHistoryWeeks);
 
@@ -119,12 +119,12 @@ public class ForkedTranscriptImportTests
         TranscriptIngestionService service = new(
             writer,
             store,
-            new HarnessSourceRegistry(HarnessSourceRegistry.CreateSqliteSource(StateRoot)),
-            [new ClaudeTranscriptMapper(LocalTextTokenizer.Shared)],
-            fs,
-            new DashOptions { StateDirectory = StateRoot },
-            homeDirectory: HomeRoot,
-            clock: () => BaselineUtc);
+            new HarnessSourceRegistry(HarnessSourceRegistry.CreateSqliteSource(StateRoot)), fs,
+            HomeRoot,
+            new ManualTimeProvider(BaselineUtc),
+            mappers: [new ClaudeTranscriptMapper(LocalTextTokenizer.Shared)],
+
+            options: new DashOptions { StateDirectory = StateRoot });
 
         RefreshReport first = service.RefreshHarnessSources(CanonRefreshEngine.DefaultHistoryWeeks);
         Assert.All(first.Rows, static r => Assert.Equal("committed", r.Status));
@@ -153,12 +153,12 @@ public class ForkedTranscriptImportTests
         TranscriptIngestionService service = new(
             store,
             store,
-            new HarnessSourceRegistry(HarnessSourceRegistry.CreateSqliteSource(StateRoot)),
-            [new ClaudeTranscriptMapper(LocalTextTokenizer.Shared)],
-            fs,
-            new DashOptions { StateDirectory = StateRoot },
-            homeDirectory: HomeRoot,
-            clock: () => BaselineUtc);
+            new HarnessSourceRegistry(HarnessSourceRegistry.CreateSqliteSource(StateRoot)), fs,
+            HomeRoot,
+            new ManualTimeProvider(BaselineUtc),
+            mappers: [new ClaudeTranscriptMapper(LocalTextTokenizer.Shared)],
+
+            options: new DashOptions { StateDirectory = StateRoot });
         _ = service.RefreshHarnessSources(CanonRefreshEngine.DefaultHistoryWeeks);
 
         string forkOnly = AssistantLine(ForkSessionId, "msg_fork_1", "toolu_fork_1", "2026-11-25T10:30:00.000Z") + "\n";

@@ -353,11 +353,11 @@ public class NoEstimateRereadTests
             harness.Writer,
             harness.Store,
             new HarnessSourceRegistry(HarnessSourceRegistry.CreateSqliteSource(StateRoot)),
-            [new CursorMapper(), new WarpMapper()],
             harness.FileSystem,
-            new DashOptions { StateDirectory = StateRoot },
-            homeDirectory: HomeRoot,
-            clock: () => BaselineUtc);
+            HomeRoot,
+            new ManualTimeProvider(BaselineUtc),
+            mappers: [new CursorMapper(), new WarpMapper()],
+            options: new DashOptions { StateDirectory = StateRoot });
 
         RefreshReport report = withoutDroidMapper.RereadCheckpointedSources(["droid"]);
 
@@ -387,12 +387,12 @@ public class NoEstimateRereadTests
             Ingestion = new TranscriptIngestionService(
                 Writer,
                 Store,
-                new HarnessSourceRegistry(sqlite ?? HarnessSourceRegistry.CreateSqliteSource(StateRoot)),
-                [new DroidSessionMapper(), new CursorMapper(), new WarpMapper()],
-                FileSystem,
-                new DashOptions { StateDirectory = StateRoot },
-                homeDirectory: HomeRoot,
-                clock: () => BaselineUtc);
+                new HarnessSourceRegistry(sqlite ?? HarnessSourceRegistry.CreateSqliteSource(StateRoot)), FileSystem,
+                HomeRoot,
+                new ManualTimeProvider(BaselineUtc),
+                mappers: [new DroidSessionMapper(), new CursorMapper(), new WarpMapper()],
+
+                options: new DashOptions { StateDirectory = StateRoot });
             Jobs = new JobSchedulerService(
                 Store,
                 Store,

@@ -31,7 +31,7 @@ public class E2eSeederWorldTests
         CanonSessionProjectorEngine projector = new(store, store, store, pricing, new FakeTextTokenizer());
         CanonRollupsEngine rollups = new(store, store, pricing);
         CanonProjectionService projection = new(store, store, store, projector, rollups);
-        TranscriptIngestionService ingestion = new(store, store, new HarnessSourceRegistry(HarnessSourceRegistry.CreateSqliteSource(Path.Combine(Path.GetPathRoot(Environment.CurrentDirectory) ?? "/", "kyberdash-di-test-state"))));
+        TranscriptIngestionService ingestion = new(store, store, new HarnessSourceRegistry(HarnessSourceRegistry.CreateSqliteSource(Path.Combine(Path.GetPathRoot(Environment.CurrentDirectory) ?? "/", "kyberdash-di-test-state"))), new FakeHarnessFileSystem(), Path.Combine(Path.GetPathRoot(Environment.CurrentDirectory) ?? "/", "kyberdash-di-test-home"), new ManualTimeProvider(new DateTimeOffset(2026, 11, 20, 12, 0, 0, TimeSpan.Zero)));
         E2eSeederService seeder = new(store, store, store, ingestion, projection);
 
         Assert.Equal(
@@ -67,7 +67,7 @@ public class E2eSeederWorldTests
         CanonSessionProjectorEngine projector = new(store, store, store, pricing, new FakeTextTokenizer());
         CanonRollupsEngine rollups = new(store, store, pricing);
         CanonProjectionService projection = new(store, store, store, projector, rollups);
-        TranscriptIngestionService ingestion = new(store, store, new HarnessSourceRegistry(HarnessSourceRegistry.CreateSqliteSource(Path.Combine(Path.GetPathRoot(Environment.CurrentDirectory) ?? "/", "kyberdash-di-test-state"))));
+        TranscriptIngestionService ingestion = new(store, store, new HarnessSourceRegistry(HarnessSourceRegistry.CreateSqliteSource(Path.Combine(Path.GetPathRoot(Environment.CurrentDirectory) ?? "/", "kyberdash-di-test-state"))), new FakeHarnessFileSystem(), Path.Combine(Path.GetPathRoot(Environment.CurrentDirectory) ?? "/", "kyberdash-di-test-home"), new ManualTimeProvider(new DateTimeOffset(2026, 11, 20, 12, 0, 0, TimeSpan.Zero)));
         E2eSeederService seeder = new(store, store, store, ingestion, projection);
 
         Assert.Equal(
@@ -103,7 +103,7 @@ public class E2eSeederWorldTests
         // The seed's first projection pass heals a stale detector, so the detector is made stale
         // again right after that pass. Only the seeder's own final stamp can make it current.
         DetectorStaleAfterFirstPass projectionAfterFirstPass = new(projection, store);
-        TranscriptIngestionService ingestion = new(store, store, new HarnessSourceRegistry(HarnessSourceRegistry.CreateSqliteSource(Path.Combine(Path.GetPathRoot(Environment.CurrentDirectory) ?? "/", "kyberdash-di-test-state"))));
+        TranscriptIngestionService ingestion = new(store, store, new HarnessSourceRegistry(HarnessSourceRegistry.CreateSqliteSource(Path.Combine(Path.GetPathRoot(Environment.CurrentDirectory) ?? "/", "kyberdash-di-test-state"))), new FakeHarnessFileSystem(), Path.Combine(Path.GetPathRoot(Environment.CurrentDirectory) ?? "/", "kyberdash-di-test-home"), new ManualTimeProvider(new DateTimeOffset(2026, 11, 20, 12, 0, 0, TimeSpan.Zero)));
         E2eSeederService seeder = new(store, store, store, ingestion, projectionAfterFirstPass);
         store.SetStoreState(new StoreStateView(SqliteRelationalStore.SchemaVersion, SqliteRelationalStore.DetectorVersion - 1));
         List<string> writeBacks = [];

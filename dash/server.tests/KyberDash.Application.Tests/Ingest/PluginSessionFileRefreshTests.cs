@@ -208,12 +208,12 @@ public class PluginSessionFileRefreshTests
         new(
             spyWriter,
             store,
-            new HarnessSourceRegistry(HarnessSourceRegistry.CreateSqliteSource(StateRoot)),
-            [new DroidSessionMapper()],
-            fs,
-            new DashOptions { StateDirectory = StateRoot },
-            homeDirectory: HomeRoot,
-            clock: () => BaselineUtc);
+            new HarnessSourceRegistry(HarnessSourceRegistry.CreateSqliteSource(StateRoot)), fs,
+            HomeRoot,
+            new ManualTimeProvider(BaselineUtc),
+            mappers: [new DroidSessionMapper()],
+
+            options: new DashOptions { StateDirectory = StateRoot });
 
     private static void WritePluginCapture(InMemoryRelationalStore store, string sessionKey) =>
         store.WriteBatch(new CollectedBatch(

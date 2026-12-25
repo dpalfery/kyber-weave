@@ -490,7 +490,7 @@ public class OtlpCollectorServiceTests
             }
 
             Store = new InMemoryRelationalStore();
-            Ingestion = new TranscriptIngestionService(Store, Store, new HarnessSourceRegistry(HarnessSourceRegistry.CreateSqliteSource(Path.Combine(Path.GetPathRoot(Environment.CurrentDirectory) ?? "/", "kyberdash-di-test-state"))));
+            Ingestion = new TranscriptIngestionService(Store, Store, new HarnessSourceRegistry(HarnessSourceRegistry.CreateSqliteSource(Path.Combine(Path.GetPathRoot(Environment.CurrentDirectory) ?? "/", "kyberdash-di-test-state"))), new FakeHarnessFileSystem(), Path.Combine(Path.GetPathRoot(Environment.CurrentDirectory) ?? "/", "kyberdash-di-test-home"), new ManualTimeProvider(new DateTimeOffset(2026, 11, 20, 12, 0, 0, TimeSpan.Zero)));
             Collector = new OtlpCollectorService(Store, Store, Ingestion, options);
         }
 

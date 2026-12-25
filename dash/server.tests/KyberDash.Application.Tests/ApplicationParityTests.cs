@@ -117,7 +117,7 @@ public class ApplicationParityTests
     {
         InMemoryRelationalStore store = new();
         FakePricingRepository pricing = new();
-        TranscriptIngestionService ingestion = new(store, store, new HarnessSourceRegistry(HarnessSourceRegistry.CreateSqliteSource(Path.Combine(Path.GetPathRoot(Environment.CurrentDirectory) ?? "/", "kyberdash-di-test-state"))));
+        TranscriptIngestionService ingestion = new(store, store, new HarnessSourceRegistry(HarnessSourceRegistry.CreateSqliteSource(Path.Combine(Path.GetPathRoot(Environment.CurrentDirectory) ?? "/", "kyberdash-di-test-state"))), new FakeHarnessFileSystem(), Path.Combine(Path.GetPathRoot(Environment.CurrentDirectory) ?? "/", "kyberdash-di-test-home"), new ManualTimeProvider(new DateTimeOffset(2026, 11, 20, 12, 0, 0, TimeSpan.Zero)));
         CanonProjectionService projection = new(
             store,
             store,
@@ -256,7 +256,7 @@ public class ApplicationParityTests
     public void PurgeExpiredContentStampsRetentionMarksWithoutClearingContent()
     {
         InMemoryRelationalStore store = new();
-        TranscriptIngestionService ingestion = new(store, store, new HarnessSourceRegistry(HarnessSourceRegistry.CreateSqliteSource(Path.Combine(Path.GetPathRoot(Environment.CurrentDirectory) ?? "/", "kyberdash-di-test-state"))));
+        TranscriptIngestionService ingestion = new(store, store, new HarnessSourceRegistry(HarnessSourceRegistry.CreateSqliteSource(Path.Combine(Path.GetPathRoot(Environment.CurrentDirectory) ?? "/", "kyberdash-di-test-state"))), new FakeHarnessFileSystem(), Path.Combine(Path.GetPathRoot(Environment.CurrentDirectory) ?? "/", "kyberdash-di-test-home"), new ManualTimeProvider(new DateTimeOffset(2026, 11, 20, 12, 0, 0, TimeSpan.Zero)));
 
         PurgeExpiredContentResult result = ingestion.PurgeExpiredContent(new DateTimeOffset(2026, 11, 15, 0, 0, 0, TimeSpan.Zero));
 
@@ -274,7 +274,7 @@ public class ApplicationParityTests
         FakeServerStateRepository serverState = new();
         FakePricingRepository pricing = new();
         CanonProjectionService projection = new(store, store, store, new CanonSessionProjectorEngine(store, store, store, pricing, new FakeTextTokenizer()), new CanonRollupsEngine(store, store, pricing));
-        TranscriptIngestionService ingestion = new(store, store, new HarnessSourceRegistry(HarnessSourceRegistry.CreateSqliteSource(Path.Combine(Path.GetPathRoot(Environment.CurrentDirectory) ?? "/", "kyberdash-di-test-state"))));
+        TranscriptIngestionService ingestion = new(store, store, new HarnessSourceRegistry(HarnessSourceRegistry.CreateSqliteSource(Path.Combine(Path.GetPathRoot(Environment.CurrentDirectory) ?? "/", "kyberdash-di-test-state"))), new FakeHarnessFileSystem(), Path.Combine(Path.GetPathRoot(Environment.CurrentDirectory) ?? "/", "kyberdash-di-test-home"), new ManualTimeProvider(new DateTimeOffset(2026, 11, 20, 12, 0, 0, TimeSpan.Zero)));
         DashOptions options = new() { StateDirectory = serverState.DefaultStateDirectory };
 
         using JobSchedulerService jobs = new(store, store, projection, ingestion, settings, serverState, options, clock: () => new DateTimeOffset(2026, 11, 15, 0, 0, 0, TimeSpan.Zero));
@@ -302,7 +302,7 @@ public class ApplicationParityTests
         FakeServerStateRepository serverState = new() { JobsLeaseAvailable = false };
         FakePricingRepository pricing = new();
         CanonProjectionService projection = new(store, store, store, new CanonSessionProjectorEngine(store, store, store, pricing, new FakeTextTokenizer()), new CanonRollupsEngine(store, store, pricing));
-        TranscriptIngestionService ingestion = new(store, store, new HarnessSourceRegistry(HarnessSourceRegistry.CreateSqliteSource(Path.Combine(Path.GetPathRoot(Environment.CurrentDirectory) ?? "/", "kyberdash-di-test-state"))));
+        TranscriptIngestionService ingestion = new(store, store, new HarnessSourceRegistry(HarnessSourceRegistry.CreateSqliteSource(Path.Combine(Path.GetPathRoot(Environment.CurrentDirectory) ?? "/", "kyberdash-di-test-state"))), new FakeHarnessFileSystem(), Path.Combine(Path.GetPathRoot(Environment.CurrentDirectory) ?? "/", "kyberdash-di-test-home"), new ManualTimeProvider(new DateTimeOffset(2026, 11, 20, 12, 0, 0, TimeSpan.Zero)));
 
         using JobSchedulerService jobs = new(store, store, projection, ingestion, settings, serverState, new DashOptions { StateDirectory = serverState.DefaultStateDirectory });
 
@@ -320,7 +320,7 @@ public class ApplicationParityTests
         FakeServerStateRepository serverState = new();
         FailingProjectionService projection = new();
         InMemoryRelationalStore store = new();
-        TranscriptIngestionService ingestion = new(store, store, new HarnessSourceRegistry(HarnessSourceRegistry.CreateSqliteSource(Path.Combine(Path.GetPathRoot(Environment.CurrentDirectory) ?? "/", "kyberdash-di-test-state"))));
+        TranscriptIngestionService ingestion = new(store, store, new HarnessSourceRegistry(HarnessSourceRegistry.CreateSqliteSource(Path.Combine(Path.GetPathRoot(Environment.CurrentDirectory) ?? "/", "kyberdash-di-test-state"))), new FakeHarnessFileSystem(), Path.Combine(Path.GetPathRoot(Environment.CurrentDirectory) ?? "/", "kyberdash-di-test-home"), new ManualTimeProvider(new DateTimeOffset(2026, 11, 20, 12, 0, 0, TimeSpan.Zero)));
 
         using JobSchedulerService jobs = new(store, store, projection, ingestion, settings, serverState, new DashOptions { StateDirectory = serverState.DefaultStateDirectory });
 
@@ -339,7 +339,7 @@ public class ApplicationParityTests
         FakeServerStateRepository serverState = new();
         FakePricingRepository pricing = new();
         CanonProjectionService projection = new(store, store, store, new CanonSessionProjectorEngine(store, store, store, pricing, new FakeTextTokenizer()), new CanonRollupsEngine(store, store, pricing));
-        TranscriptIngestionService ingestion = new(store, store, new HarnessSourceRegistry(HarnessSourceRegistry.CreateSqliteSource(Path.Combine(Path.GetPathRoot(Environment.CurrentDirectory) ?? "/", "kyberdash-di-test-state"))));
+        TranscriptIngestionService ingestion = new(store, store, new HarnessSourceRegistry(HarnessSourceRegistry.CreateSqliteSource(Path.Combine(Path.GetPathRoot(Environment.CurrentDirectory) ?? "/", "kyberdash-di-test-state"))), new FakeHarnessFileSystem(), Path.Combine(Path.GetPathRoot(Environment.CurrentDirectory) ?? "/", "kyberdash-di-test-home"), new ManualTimeProvider(new DateTimeOffset(2026, 11, 20, 12, 0, 0, TimeSpan.Zero)));
 
         JobSchedulerService jobs = new(store, store, projection, ingestion, new FakeSettingsRepository(), serverState, new DashOptions { StateDirectory = serverState.DefaultStateDirectory });
         try
@@ -361,7 +361,7 @@ public class ApplicationParityTests
     {
         FakeSettingsRepository settings = new();
         FakeServerStateRepository serverState = new();
-        CaptureService capture = new(settings, new InMemoryRelationalStore(), serverState);
+        CaptureService capture = new(settings, new InMemoryRelationalStore(), serverState, new FakeHarnessFileSystem(), () => Path.Combine(Path.GetPathRoot(Environment.CurrentDirectory) ?? "/", "kyberdash-di-test-home"), new ManualTimeProvider(new DateTimeOffset(2026, 11, 20, 12, 0, 0, TimeSpan.Zero)));
         string stateDir = serverState.DefaultStateDirectory;
 
         JsonElement initial = capture.GetCaptureStatus(stateDir);
@@ -381,7 +381,7 @@ public class ApplicationParityTests
     [Fact]
     public void CaptureRejectsNonBooleanConsentValues()
     {
-        CaptureService capture = new(new FakeSettingsRepository(), new InMemoryRelationalStore(), new FakeServerStateRepository());
+        CaptureService capture = new(new FakeSettingsRepository(), new InMemoryRelationalStore(), new FakeServerStateRepository(), new FakeHarnessFileSystem(), () => Path.Combine(Path.GetPathRoot(Environment.CurrentDirectory) ?? "/", "kyberdash-di-test-home"), new ManualTimeProvider(new DateTimeOffset(2026, 11, 20, 12, 0, 0, TimeSpan.Zero)));
 
         DashValidationException exception = Assert.Throws<DashValidationException>(
             () => capture.ConfigureCapture(Json(new { contentCapture = "yes" }), Path.GetTempPath()));
@@ -393,7 +393,7 @@ public class ApplicationParityTests
     [Fact]
     public void CapturePluginInstallRefusesUnknownHarnessesAndWrongRoots()
     {
-        CaptureService capture = new(new FakeSettingsRepository(), new InMemoryRelationalStore(), new FakeServerStateRepository());
+        CaptureService capture = new(new FakeSettingsRepository(), new InMemoryRelationalStore(), new FakeServerStateRepository(), new FakeHarnessFileSystem(), () => Path.Combine(Path.GetPathRoot(Environment.CurrentDirectory) ?? "/", "kyberdash-di-test-home"), new ManualTimeProvider(new DateTimeOffset(2026, 11, 20, 12, 0, 0, TimeSpan.Zero)));
 
         (int unknownExitCode, string unknownOutput) = capture.InstallPlugin("nope", ifInstalled: false, configDir: null);
         Assert.Equal(2, unknownExitCode);
@@ -417,7 +417,7 @@ public class ApplicationParityTests
     {
         FakeSettingsRepository settings = new();
         FakeServerStateRepository serverState = new();
-        CaptureService capture = new(settings, new InMemoryRelationalStore(), serverState);
+        CaptureService capture = new(settings, new InMemoryRelationalStore(), serverState, new FakeHarnessFileSystem(), () => Path.Combine(Path.GetPathRoot(Environment.CurrentDirectory) ?? "/", "kyberdash-di-test-home"), new ManualTimeProvider(new DateTimeOffset(2026, 11, 20, 12, 0, 0, TimeSpan.Zero)));
 
         (int exitCode, string output) = capture.SetFactoryConsent(true);
 
@@ -430,7 +430,7 @@ public class ApplicationParityTests
     public async Task AntigravityStatusLineRecordsOnlyValidObjectPayloads()
     {
         FakeSettingsRepository settings = new();
-        CaptureService capture = new(settings, new InMemoryRelationalStore(), new FakeServerStateRepository());
+        CaptureService capture = new(settings, new InMemoryRelationalStore(), new FakeServerStateRepository(), new FakeHarnessFileSystem(), () => Path.Combine(Path.GetPathRoot(Environment.CurrentDirectory) ?? "/", "kyberdash-di-test-home"), new ManualTimeProvider(new DateTimeOffset(2026, 11, 20, 12, 0, 0, TimeSpan.Zero)));
 
         await capture.RecordAntigravityStatusLineAsync("   ", cancellationToken: TestContext.Current.CancellationToken);
         await capture.RecordAntigravityStatusLineAsync("not json", cancellationToken: TestContext.Current.CancellationToken);
@@ -748,7 +748,7 @@ public class ApplicationParityTests
         InMemoryRelationalStore store = new();
         FakePricingRepository pricing = new();
         CanonProjectionService projection = new(store, store, store, new CanonSessionProjectorEngine(store, store, store, pricing, new FakeTextTokenizer()), new CanonRollupsEngine(store, store, pricing));
-        TranscriptIngestionService ingestion = new(store, store, new HarnessSourceRegistry(HarnessSourceRegistry.CreateSqliteSource(Path.Combine(Path.GetPathRoot(Environment.CurrentDirectory) ?? "/", "kyberdash-di-test-state"))));
+        TranscriptIngestionService ingestion = new(store, store, new HarnessSourceRegistry(HarnessSourceRegistry.CreateSqliteSource(Path.Combine(Path.GetPathRoot(Environment.CurrentDirectory) ?? "/", "kyberdash-di-test-state"))), new FakeHarnessFileSystem(), Path.Combine(Path.GetPathRoot(Environment.CurrentDirectory) ?? "/", "kyberdash-di-test-home"), new ManualTimeProvider(new DateTimeOffset(2026, 11, 20, 12, 0, 0, TimeSpan.Zero)));
         E2eSeederService seeder = new(store, store, store, ingestion, projection);
 
         Assert.Equal(E2eSeederService.RefusedExitCode, seeder.SeedWorld(E2eSeederService.HarnessCollectionWorld, canonPath, directory.Path));
@@ -781,7 +781,7 @@ public class ApplicationParityTests
     public void TranscriptIngestionDiscoversSourcesWithinTheHistoryWindowAndPurges()
     {
         InMemoryRelationalStore store = new();
-        TranscriptIngestionService ingestion = new(store, store, new HarnessSourceRegistry(HarnessSourceRegistry.CreateSqliteSource(Path.Combine(Path.GetPathRoot(Environment.CurrentDirectory) ?? "/", "kyberdash-di-test-state"))));
+        TranscriptIngestionService ingestion = new(store, store, new HarnessSourceRegistry(HarnessSourceRegistry.CreateSqliteSource(Path.Combine(Path.GetPathRoot(Environment.CurrentDirectory) ?? "/", "kyberdash-di-test-state"))), new FakeHarnessFileSystem(), Path.Combine(Path.GetPathRoot(Environment.CurrentDirectory) ?? "/", "kyberdash-di-test-home"), new ManualTimeProvider(new DateTimeOffset(2026, 11, 20, 12, 0, 0, TimeSpan.Zero)));
 
         RefreshReport report = ingestion.RefreshHarnessSources(historyWeeks: 3);
 
@@ -802,7 +802,7 @@ public class ApplicationParityTests
     public void IngestSpansWithNoSpansIsANoOp()
     {
         InMemoryRelationalStore store = new();
-        TranscriptIngestionService ingestion = new(store, store, new HarnessSourceRegistry(HarnessSourceRegistry.CreateSqliteSource(Path.Combine(Path.GetPathRoot(Environment.CurrentDirectory) ?? "/", "kyberdash-di-test-state"))));
+        TranscriptIngestionService ingestion = new(store, store, new HarnessSourceRegistry(HarnessSourceRegistry.CreateSqliteSource(Path.Combine(Path.GetPathRoot(Environment.CurrentDirectory) ?? "/", "kyberdash-di-test-state"))), new FakeHarnessFileSystem(), Path.Combine(Path.GetPathRoot(Environment.CurrentDirectory) ?? "/", "kyberdash-di-test-home"), new ManualTimeProvider(new DateTimeOffset(2026, 11, 20, 12, 0, 0, TimeSpan.Zero)));
 
         IngestOutcome outcome = ingestion.IngestSpans([]);
 

@@ -38,7 +38,7 @@ public class RelationalIngestTests
     {
         InMemoryRelationalStore store = new();
         SpyRelationalStoreWriter spyWriter = new(store);
-        TranscriptIngestionService service = new(spyWriter, store, new HarnessSourceRegistry(HarnessSourceRegistry.CreateSqliteSource(StateRoot)));
+        TranscriptIngestionService service = new(spyWriter, store, new HarnessSourceRegistry(HarnessSourceRegistry.CreateSqliteSource(StateRoot)), new FakeHarnessFileSystem(), Path.Combine(Path.GetPathRoot(Environment.CurrentDirectory) ?? "/", "kyberdash-di-test-home"), new ManualTimeProvider(new DateTimeOffset(2026, 11, 20, 12, 0, 0, TimeSpan.Zero)));
 
         OtlpSpan copilotTurn = MakeOtlpSpan(
             spanId: "1111111111111111",
@@ -556,12 +556,12 @@ public class RelationalIngestTests
         TranscriptIngestionService service = new(
             spyWriter,
             store,
-            new HarnessSourceRegistry(HarnessSourceRegistry.CreateSqliteSource(StateRoot)),
-            [mapper],
-            fs,
-            new DashOptions { StateDirectory = StateRoot },
-            homeDirectory: HomeRoot,
-            clock: () => BaselineUtc);
+            new HarnessSourceRegistry(HarnessSourceRegistry.CreateSqliteSource(StateRoot)), fs,
+            HomeRoot,
+            new ManualTimeProvider(BaselineUtc),
+            mappers: [mapper],
+
+            options: new DashOptions { StateDirectory = StateRoot });
 
         RefreshReport first = service.RefreshHarnessSources(historyWeeks: 2);
 
@@ -615,12 +615,12 @@ public class RelationalIngestTests
         TranscriptIngestionService service = new(
             spyWriter,
             store,
-            new HarnessSourceRegistry(HarnessSourceRegistry.CreateSqliteSource(StateRoot)),
-            [mapper],
-            fs,
-            new DashOptions { StateDirectory = StateRoot },
-            homeDirectory: HomeRoot,
-            clock: () => BaselineUtc);
+            new HarnessSourceRegistry(HarnessSourceRegistry.CreateSqliteSource(StateRoot)), fs,
+            HomeRoot,
+            new ManualTimeProvider(BaselineUtc),
+            mappers: [mapper],
+
+            options: new DashOptions { StateDirectory = StateRoot });
 
         RefreshReport report = service.RefreshHarnessSources(historyWeeks: 2);
 
@@ -739,12 +739,12 @@ public class RelationalIngestTests
             Ingestion = new TranscriptIngestionService(
                 Writer,
                 Store,
-                new HarnessSourceRegistry(HarnessSourceRegistry.CreateSqliteSource(StateRoot)),
-                [new CountingCommandCodeMapper()],
-                fs,
-                new DashOptions { StateDirectory = StateRoot },
-                homeDirectory: HomeRoot,
-                clock: () => BaselineUtc);
+                new HarnessSourceRegistry(HarnessSourceRegistry.CreateSqliteSource(StateRoot)), fs,
+                HomeRoot,
+                new ManualTimeProvider(BaselineUtc),
+                mappers: [new CountingCommandCodeMapper()],
+
+                options: new DashOptions { StateDirectory = StateRoot });
             Mock<ICanonProjectionService> projection = new();
             Jobs = new JobSchedulerService(
                 Store,
@@ -790,12 +790,12 @@ public class RelationalIngestTests
         TranscriptIngestionService service = new(
             spyWriter,
             store,
-            new HarnessSourceRegistry(HarnessSourceRegistry.CreateSqliteSource(StateRoot)),
-            [mapper],
-            fs,
-            new DashOptions { StateDirectory = StateRoot },
-            homeDirectory: HomeRoot,
-            clock: () => BaselineUtc);
+            new HarnessSourceRegistry(HarnessSourceRegistry.CreateSqliteSource(StateRoot)), fs,
+            HomeRoot,
+            new ManualTimeProvider(BaselineUtc),
+            mappers: [mapper],
+
+            options: new DashOptions { StateDirectory = StateRoot });
 
         RefreshReport report = service.RefreshHarnessSources(historyWeeks: 2);
 

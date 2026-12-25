@@ -626,13 +626,13 @@ public sealed class ClaudeContextCompositionTests
             store,
             store,
             new HarnessSourceRegistry(HarnessSourceRegistry.CreateSqliteSource(Path.Combine(Path.GetPathRoot(Environment.CurrentDirectory) ?? "/", "kyberdash-di-test-state"))),
-            [new ClaudeTranscriptMapper(tokenizer)],
             fs,
-            projector,
-            rollups,
-            new DashOptions { StateDirectory = stateRoot },
             homeRoot,
-            () => TurnBase);
+            new ManualTimeProvider(TurnBase),
+            mappers: [new ClaudeTranscriptMapper(tokenizer)],
+            projector: projector,
+            rollups: rollups,
+            options: new DashOptions { StateDirectory = stateRoot });
 
         FullReingestReport ingest = refreshEngine.FullReingest(historyWeeks: 2);
         Assert.Equal(0, ingest.ExitCode);

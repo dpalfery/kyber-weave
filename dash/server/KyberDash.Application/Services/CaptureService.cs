@@ -48,27 +48,30 @@ public class CaptureService : ICaptureService
     /// <param name="settings">Settings repository holding consent and status-line cache files.</param>
     /// <param name="store">Operational store owning the receiver switch and capture state.</param>
     /// <param name="serverState">Server-state repository supplying the default state directory.</param>
-    /// <param name="files">Filesystem seam for harness config probes. The process filesystem is used when omitted.</param>
-    /// <param name="homeDirectory">Home directory the probes are rooted at. The operator profile is used when omitted.</param>
-    /// <param name="time">Wall-clock time provider stamping the capture status check; defaults to <see cref="TimeProvider.System"/>.</param>
+    /// <param name="files">Filesystem seam for harness config probes.</param>
+    /// <param name="homeDirectory">Home directory the probes are rooted at.</param>
+    /// <param name="time">Wall-clock time provider stamping the capture status check.</param>
     public CaptureService(
         ISettingsRepository settings,
         IOperationalStore store,
         IServerStateRepository serverState,
-        IHarnessFileSystem? files = null,
-        Func<string>? homeDirectory = null,
-        TimeProvider? time = null)
+        IHarnessFileSystem files,
+        Func<string> homeDirectory,
+        TimeProvider time)
     {
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(store);
         ArgumentNullException.ThrowIfNull(serverState);
+        ArgumentNullException.ThrowIfNull(files);
+        ArgumentNullException.ThrowIfNull(homeDirectory);
+        ArgumentNullException.ThrowIfNull(time);
 
         this.settings = settings;
         this.store = store;
         this.serverState = serverState;
-        this.files = files ?? PhysicalHarnessFileSystem.Instance;
-        this.homeDirectory = homeDirectory ?? (() => Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
-        this.time = time ?? TimeProvider.System;
+        this.files = files;
+        this.homeDirectory = homeDirectory;
+        this.time = time;
     }
 
     /// <inheritdoc />
