@@ -111,7 +111,7 @@ public sealed class AllHarnessFixtureSetTests
     [Fact]
     public void CreateStore_RecordsZcodeUnevidencedProblem()
     {
-        HarnessSourceRegistry registry = new();
+        HarnessSourceRegistry registry = new(HarnessSourceRegistry.CreateSqliteSource(Path.Combine(Path.GetPathRoot(Environment.CurrentDirectory) ?? "/", "kyberdash-di-test-state")));
 
         Assert.Equal(HarnessSourceSupport.Unevidenced, registry.Resolve("zcode")?.Support);
 

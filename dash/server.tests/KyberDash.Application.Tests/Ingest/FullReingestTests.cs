@@ -196,7 +196,7 @@ public class FullReingestTests
             writer,
             store,
             store,
-            new HarnessSourceRegistry(),
+            new HarnessSourceRegistry(HarnessSourceRegistry.CreateSqliteSource(StateRoot)),
             mappers,
             fs,
             null,

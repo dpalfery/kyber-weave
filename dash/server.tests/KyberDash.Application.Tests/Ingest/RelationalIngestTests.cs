@@ -38,7 +38,7 @@ public class RelationalIngestTests
     {
         InMemoryRelationalStore store = new();
         SpyRelationalStoreWriter spyWriter = new(store);
-        TranscriptIngestionService service = new(spyWriter, store, new HarnessSourceRegistry());
+        TranscriptIngestionService service = new(spyWriter, store, new HarnessSourceRegistry(HarnessSourceRegistry.CreateSqliteSource(StateRoot)));
 
         OtlpSpan copilotTurn = MakeOtlpSpan(
             spanId: "1111111111111111",
@@ -556,7 +556,7 @@ public class RelationalIngestTests
         TranscriptIngestionService service = new(
             spyWriter,
             store,
-            new HarnessSourceRegistry(),
+            new HarnessSourceRegistry(HarnessSourceRegistry.CreateSqliteSource(StateRoot)),
             [mapper],
             fs,
             new DashOptions { StateDirectory = StateRoot },
@@ -615,7 +615,7 @@ public class RelationalIngestTests
         TranscriptIngestionService service = new(
             spyWriter,
             store,
-            new HarnessSourceRegistry(),
+            new HarnessSourceRegistry(HarnessSourceRegistry.CreateSqliteSource(StateRoot)),
             [mapper],
             fs,
             new DashOptions { StateDirectory = StateRoot },
@@ -739,7 +739,7 @@ public class RelationalIngestTests
             Ingestion = new TranscriptIngestionService(
                 Writer,
                 Store,
-                new HarnessSourceRegistry(),
+                new HarnessSourceRegistry(HarnessSourceRegistry.CreateSqliteSource(StateRoot)),
                 [new CountingCommandCodeMapper()],
                 fs,
                 new DashOptions { StateDirectory = StateRoot },
@@ -790,7 +790,7 @@ public class RelationalIngestTests
         TranscriptIngestionService service = new(
             spyWriter,
             store,
-            new HarnessSourceRegistry(),
+            new HarnessSourceRegistry(HarnessSourceRegistry.CreateSqliteSource(StateRoot)),
             [mapper],
             fs,
             new DashOptions { StateDirectory = StateRoot },

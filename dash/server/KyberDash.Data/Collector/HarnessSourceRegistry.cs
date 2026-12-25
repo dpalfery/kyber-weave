@@ -43,7 +43,7 @@ public record HarnessSourceRegistration(
 /// <see cref="CanonPricing.NormalizeHarnessName"/> alias folding, <c>zcode</c> unevidenced
 /// diagnostics, and BL-3 exclusions (<c>windsurf</c>, <c>aider</c>).
 /// </summary>
-public class HarnessSourceRegistry
+public class HarnessSourceRegistry : IHarnessSourceRegistry
 {
     /// <summary>Ingest problem code emitted when a harness format is unevidenced or unknown.</summary>
     public const string UnevidencedSourceFormatCode = "SOURCE_FORMAT_UNEVIDENCED";
@@ -179,15 +179,11 @@ public class HarnessSourceRegistry
         new MicrosoftDataSqliteHarnessSource(new HarnessSqliteLimits(), SqliteCacheRoot(stateDirectory));
 
     /// <summary>Initializes the registry with all BL-2, evidenced legacy, and OTLP-only harness registrations.</summary>
-    /// <remarks>
-    /// Production composition always passes <paramref name="sqlite"/>, built from the configured state directory by
-    /// <see cref="CreateSqliteSource"/>. Omitting it is the test and tool path: the cache root then follows the
-    /// canonical database location instead of a configured state directory.
-    /// </remarks>
-    /// <param name="sqlite">Read-only SQLite seam for the Kilo, Warp, Devin and Cursor databases; defaults to <see cref="MicrosoftDataSqliteHarnessSource.CreateDefault"/>.</param>
-    public HarnessSourceRegistry(IHarnessSqliteSource? sqlite = null)
+    /// <param name="sqlite">Read-only SQLite seam for the Kilo, Warp, Devin and Cursor databases, supplied by the composition root via <see cref="CreateSqliteSource"/>.</param>
+    public HarnessSourceRegistry(IHarnessSqliteSource sqlite)
     {
-        IHarnessSqliteSource sqliteSource = sqlite ?? MicrosoftDataSqliteHarnessSource.CreateDefault();
+        ArgumentNullException.ThrowIfNull(sqlite);
+        IHarnessSqliteSource sqliteSource = sqlite;
         List<IHarnessSourceReader> local =
         [
             new SpecHarnessSourceReader(

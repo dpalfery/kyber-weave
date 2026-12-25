@@ -82,7 +82,7 @@ public class CanonRefreshEngine
     private readonly IRelationalStoreWriter? writer;
     private readonly IRelationalStoreReader? reader;
     private readonly IOperationalStore? operationalStore;
-    private readonly HarnessSourceRegistry sourceRegistry;
+    private readonly IHarnessSourceRegistry sourceRegistry;
     private IReadOnlyDictionary<string, IHarnessMapper> mappersByHarness =
         new Dictionary<string, IHarnessMapper>(StringComparer.Ordinal);
     private IHarnessFileSystem fileSystem = PhysicalHarnessFileSystem.Instance;
@@ -123,7 +123,7 @@ public class CanonRefreshEngine
         IRelationalStoreWriter writer,
         IRelationalStoreReader reader,
         IOperationalStore operationalStore,
-        HarnessSourceRegistry sourceRegistry,
+        IHarnessSourceRegistry sourceRegistry,
         IReadOnlyList<IHarnessMapper>? mappers = null,
         IHarnessFileSystem? fileSystem = null,
         CanonSessionProjectorEngine? projector = null,
@@ -260,7 +260,7 @@ public class CanonRefreshEngine
             "FullReingest requires the relational store constructor.");
         IOperationalStore activeStore = operationalStore ?? throw new InvalidOperationException(
             "FullReingest requires the relational store constructor.");
-        HarnessSourceRegistry activeRegistry = sourceRegistry;
+        IHarnessSourceRegistry activeRegistry = sourceRegistry;
         ArgumentException.ThrowIfNullOrWhiteSpace(trigger);
 
         int normalizedWeeks = NormalizeHistoryWeeks(historyWeeks) ?? DefaultHistoryWeeks;

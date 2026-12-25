@@ -208,7 +208,7 @@ public class PluginSessionFileRefreshTests
         new(
             spyWriter,
             store,
-            new HarnessSourceRegistry(),
+            new HarnessSourceRegistry(HarnessSourceRegistry.CreateSqliteSource(StateRoot)),
             [new DroidSessionMapper()],
             fs,
             new DashOptions { StateDirectory = StateRoot },

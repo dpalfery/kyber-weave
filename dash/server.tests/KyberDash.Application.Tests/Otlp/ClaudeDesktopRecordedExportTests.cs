@@ -33,7 +33,7 @@ public sealed class ClaudeDesktopRecordedExportTests : IDisposable
     /// <summary>Sends the recorded export — logs first, then traces — through a collector over a fresh store.</summary>
     public ClaudeDesktopRecordedExportTests()
     {
-        TranscriptIngestionService ingestion = new(store, store, new HarnessSourceRegistry());
+        TranscriptIngestionService ingestion = new(store, store, new HarnessSourceRegistry(HarnessSourceRegistry.CreateSqliteSource(Path.Combine(Path.GetPathRoot(Environment.CurrentDirectory) ?? "/", "kyberdash-di-test-state"))));
         collector = new OtlpCollectorService(store, store, ingestion, new DashOptions(), requestContent: store);
 
         _ = collector.AdmitLogs(File.ReadAllBytes(Path.Combine(FixtureDirectory, "logs.otlp.json")), "application/json");

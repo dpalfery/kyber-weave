@@ -87,7 +87,7 @@ public class ForkedTranscriptImportTests
         TranscriptIngestionService service = new(
             store,
             store,
-            new HarnessSourceRegistry(),
+            new HarnessSourceRegistry(HarnessSourceRegistry.CreateSqliteSource(StateRoot)),
             [new ClaudeTranscriptMapper(LocalTextTokenizer.Shared)],
             fs,
             new DashOptions { StateDirectory = StateRoot },
@@ -119,7 +119,7 @@ public class ForkedTranscriptImportTests
         TranscriptIngestionService service = new(
             writer,
             store,
-            new HarnessSourceRegistry(),
+            new HarnessSourceRegistry(HarnessSourceRegistry.CreateSqliteSource(StateRoot)),
             [new ClaudeTranscriptMapper(LocalTextTokenizer.Shared)],
             fs,
             new DashOptions { StateDirectory = StateRoot },
@@ -153,7 +153,7 @@ public class ForkedTranscriptImportTests
         TranscriptIngestionService service = new(
             store,
             store,
-            new HarnessSourceRegistry(),
+            new HarnessSourceRegistry(HarnessSourceRegistry.CreateSqliteSource(StateRoot)),
             [new ClaudeTranscriptMapper(LocalTextTokenizer.Shared)],
             fs,
             new DashOptions { StateDirectory = StateRoot },

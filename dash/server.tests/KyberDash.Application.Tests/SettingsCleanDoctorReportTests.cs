@@ -1741,7 +1741,7 @@ public static class SettingsCleanDoctorReportTests
                 store,
                 store,
                 projection,
-                new TranscriptIngestionService(store, store, new Data.Collector.Sources.HarnessSourceRegistry()));
+                new TranscriptIngestionService(store, store, new Data.Collector.Sources.HarnessSourceRegistry(Data.Collector.Sources.HarnessSourceRegistry.CreateSqliteSource(Path.Combine(Path.GetPathRoot(Environment.CurrentDirectory) ?? "/", "kyberdash-di-test-state")))));
             _ = cleanService.CleanDatabase(new CleanScope(Harnesses: ["antigravity"]));
 
             Assert.Equal(2, store.Sessions().Count);

@@ -75,7 +75,7 @@ public static class ServiceCollectionExtensions
             provider.GetRequiredService<IRelationalStoreWriter>(),
             provider.GetRequiredService<IRelationalStoreReader>(),
             provider.GetRequiredService<IOperationalStore>(),
-            provider.GetRequiredService<HarnessSourceRegistry>(),
+            provider.GetRequiredService<IHarnessSourceRegistry>(),
             [.. provider.GetServices<IHarnessMapper>()],
             provider.GetService<IHarnessFileSystem>(),
             provider.GetRequiredService<CanonSessionProjectorEngine>(),
@@ -146,7 +146,7 @@ public static class ServiceCollectionExtensions
         services.TryAddSingleton<IHarnessFileSystem>(_ => PhysicalHarnessFileSystem.Instance);
         services.TryAddSingleton<IHarnessSqliteSource>(provider => HarnessSourceRegistry.CreateSqliteSource(
             ServerStateRepository.ResolveStateDirectory(provider.GetService<DashOptions>()?.StateDirectory)));
-        services.TryAddSingleton<HarnessSourceRegistry>(provider => new HarnessSourceRegistry(
+        services.TryAddSingleton<IHarnessSourceRegistry>(provider => new HarnessSourceRegistry(
             provider.GetRequiredService<IHarnessSqliteSource>()));
     }
 
@@ -157,7 +157,7 @@ public static class ServiceCollectionExtensions
         services.TryAddSingleton<TranscriptIngestionService>(provider => new TranscriptIngestionService(
             provider.GetRequiredService<IRelationalStoreWriter>(),
             provider.GetRequiredService<IOperationalStore>(),
-            provider.GetRequiredService<HarnessSourceRegistry>(),
+            provider.GetRequiredService<IHarnessSourceRegistry>(),
             [.. provider.GetServices<IHarnessMapper>()],
             provider.GetService<IHarnessFileSystem>(),
             provider.GetService<DashOptions>()));

@@ -23,7 +23,7 @@ public class TranscriptIngestionService : ITranscriptIngestionService
 
     private readonly IRelationalStoreWriter writer;
     private readonly IOperationalStore operationalStore;
-    private readonly HarnessSourceRegistry sourceRegistry;
+    private readonly IHarnessSourceRegistry sourceRegistry;
     private readonly IReadOnlyDictionary<string, IHarnessMapper> mappersByHarness;
     private readonly IHarnessFileSystem fileSystem;
     private readonly string homeDirectory;
@@ -49,7 +49,7 @@ public class TranscriptIngestionService : ITranscriptIngestionService
     public TranscriptIngestionService(
         IRelationalStoreWriter writer,
         IOperationalStore operationalStore,
-        HarnessSourceRegistry sourceRegistry,
+        IHarnessSourceRegistry sourceRegistry,
         IReadOnlyList<IHarnessMapper>? mappers = null,
         IHarnessFileSystem? fileSystem = null,
         DashOptions? options = null,

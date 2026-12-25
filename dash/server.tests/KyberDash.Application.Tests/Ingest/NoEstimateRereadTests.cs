@@ -352,7 +352,7 @@ public class NoEstimateRereadTests
         TranscriptIngestionService withoutDroidMapper = new(
             harness.Writer,
             harness.Store,
-            new HarnessSourceRegistry(),
+            new HarnessSourceRegistry(HarnessSourceRegistry.CreateSqliteSource(StateRoot)),
             [new CursorMapper(), new WarpMapper()],
             harness.FileSystem,
             new DashOptions { StateDirectory = StateRoot },
@@ -387,7 +387,7 @@ public class NoEstimateRereadTests
             Ingestion = new TranscriptIngestionService(
                 Writer,
                 Store,
-                new HarnessSourceRegistry(sqlite),
+                new HarnessSourceRegistry(sqlite ?? HarnessSourceRegistry.CreateSqliteSource(StateRoot)),
                 [new DroidSessionMapper(), new CursorMapper(), new WarpMapper()],
                 FileSystem,
                 new DashOptions { StateDirectory = StateRoot },

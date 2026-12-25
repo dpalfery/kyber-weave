@@ -625,7 +625,7 @@ public sealed class ClaudeContextCompositionTests
             store,
             store,
             store,
-            new HarnessSourceRegistry(),
+            new HarnessSourceRegistry(HarnessSourceRegistry.CreateSqliteSource(Path.Combine(Path.GetPathRoot(Environment.CurrentDirectory) ?? "/", "kyberdash-di-test-state"))),
             [new ClaudeTranscriptMapper(tokenizer)],
             fs,
             projector,

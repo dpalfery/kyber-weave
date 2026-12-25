@@ -76,6 +76,7 @@ public static class ServiceCollectionExtensions
             provider.GetRequiredService<SqliteRelationalStore>());
 
         services.TryAddSingleton<ITranscriptReaderRepository>(provider => new TranscriptReaderRepository(
+            provider.GetRequiredService<IHarnessSourceRegistry>(),
             null,
             null,
             ServerStateRepository.ResolveStateDirectory(provider.GetService<DashOptions>()?.StateDirectory)));
