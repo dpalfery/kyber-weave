@@ -2,7 +2,7 @@
 id: plans/2026-12-25-kyberdash-di-seams
 title: KyberDash constructor injection and interface seams
 doc-type: plan
-status: draft
+status: needs-review
 component: KyberDash
 owner: dpalfery
 last-reviewed: 2026-12-25
@@ -14,7 +14,7 @@ impact-components:
 
 # KyberDash constructor injection and interface seams
 
-Status: Ready
+Status: Review required
 Date: 2026-12-25
 Goal: Make KyberDash's harness-source registry, ingestion writer, and refresh/ingestion/capture services depend on injected interfaces and required seams instead of concrete types and ambient fallbacks.
 
@@ -67,6 +67,39 @@ A review of `dash/server` found that, while the 15 Application services implemen
 ## Documentation to update
 
 From `docs_find_documents_citing_code_symbol` for the touched symbols: `docs/dash/architecture.md` (cites `HarnessSourceRegistry`, `BoundedIngestWriter`, `OtlpCollectorService`, `CanonRefreshEngine`, `TranscriptIngestionService`, `SqliteRelationalStore`), `docs/dash/runbook.md` (cites `CanonRefreshEngine`), and ADRs `docs/adr/0084-kyberdash-csharp-engine.md`, `docs/adr/0090-kyberdash-relational-store.md`, `docs/adr/0091-store-reads-are-shaped-by-their-consumer.md` (citing, not changing — they describe shipped behaviour, not constructor shapes). Harvest goes to `docs-dev` at closeout; no prose is edited by the implementer except where a code-ref line moves.
+
+## Completion summary
+
+Verified by docs-dev at closeout against branch `opencode/refactor/kyberdash-di-seams` at
+`515282ff` (commits `e9782923`, `c8f5e755`, `18bd46e2`, `515282ff`; a `task-file: none` plan).
+Each harvest entry was checked against the source it names. The named C# test classes were read
+in the branch but not re-run by docs-dev, whose closeout changes documentation only.
+
+| Task | Evidence |
+|---|---|
+| T1 | `IHarnessSourceRegistry` (`KyberDash.Data.Collector.Sources`) defines `Resolve`, `GetReader`, `DiscoverAll`, `DiscoverForHarness`, `IsExcluded`, `IsOtlpOnly`; `HarnessSourceRegistry` implements it and requires a non-null `IHarnessSqliteSource`; `CanonRefreshEngine`, `TranscriptIngestionService` and `TranscriptReaderRepository` depend on the interface. `HarnessSourceRegistryTests.Constructor_RejectsANullSqliteSource` pins the null guard. |
+| T2 | `CanonRefreshEngine`, `TranscriptIngestionService` and `CaptureService` require `IHarnessFileSystem`, a home directory and a `TimeProvider`; `AddDashApplication` resolves the home directory once and registers `TimeProvider.System` with `TryAddSingleton`; test call sites pass `ManualTimeProvider` and `FakeHarnessFileSystem`. The pre-existing static helpers `CaptureService.CopilotSettingsFile` and `CaptureService.ResolvePluginFile` still read `Environment` for CLI callers, outside the injected service path. |
+| T3 | `IBoundedIngestWriter` (`KyberDash.Contracts.Services`) is implemented by `BoundedIngestWriter`; `AddDashApplication` registers it as a singleton from `ITranscriptIngestionService`, `TimeProvider` and `IRequestContentStore`; `OtlpCollectorService` takes `IBoundedIngestWriter`. `OtlpCollectorServiceTests.BoundedIngestWriter_ImplementsIBoundedIngestWriter` and `ServiceCollectionExtensions_RegistersIBoundedIngestWriter` pin the contract and registration. |
+| T4 | Every public and protected `SqliteRelationalStore` constructor requires an `IRelationalStoreFileSystem`; the convenience overloads are gone; the live `KyberDash.Data` `PricingRepository` requires an `IOperationalStore`; `KyberDash.Application/Repositories/PricingRepository.cs` is deleted. |
+
+Docs gates after harvest: `docs validate .` and `docs drift .` pass with 0 errors, 0 warnings.
+
+## Closeout mapping
+
+| ID | Destination | Documentation impact | Impact components | Last reviewed | Status | ADR disposition |
+|---|---|---|---|---|---|---|
+| D1 | [Dependency seams and composition root](../dash/architecture.md#dependency-seams-and-composition-root) | extends-component | KyberDash | 2026-12-25 | Harvested | no ADR — ADR waiver: the interface refines existing registry binding without changing shipped behaviour; [ADR 0090](../adr/0090-kyberdash-relational-store.md) cites `HarnessSourceRegistry` and stays as written |
+| D2 | [Dependency seams and composition root](../dash/architecture.md#dependency-seams-and-composition-root) | extends-component | KyberDash | 2026-12-25 | Harvested | no ADR — ADR waiver: the engines stay concrete types with interface constructors, an implementation detail recorded in the architecture |
+| D3 | [Dependency seams and composition root](../dash/architecture.md#dependency-seams-and-composition-root) | extends-component | KyberDash | 2026-12-25 | Harvested | no ADR — ADR waiver: injecting the existing bounded writer into the collector changes wiring, not the ingestion contract documented by [ADR 0084](../adr/0084-kyberdash-csharp-engine.md) |
+| D4 | [Dependency seams and composition root](../dash/architecture.md#dependency-seams-and-composition-root) | extends-component | KyberDash | 2026-12-25 | Harvested | no ADR — ADR waiver: every service already uses `TimeProvider`; removing the parallel clock delegate is implementation detail |
+| D5 | [Dependency seams and composition root](../dash/architecture.md#dependency-seams-and-composition-root) | extends-component | KyberDash | 2026-12-25 | Harvested | no ADR — ADR waiver: the home directory is resolved at the composition root and `DashOptions` is unchanged |
+| D6 | [Dependency seams and composition root](../dash/architecture.md#dependency-seams-and-composition-root) | extends-component | KyberDash | 2026-12-25 | Harvested | no ADR — ADR waiver: [ADR 0090](../adr/0090-kyberdash-relational-store.md) already records the store's `IRelationalStoreFileSystem` seam; requiring it in every constructor is implementation detail |
+| D7 | [Dependency seams and composition root](../dash/architecture.md#dependency-seams-and-composition-root) | extends-component | KyberDash | 2026-12-25 | Harvested | no ADR — ADR waiver: a recorded deferral of `MenubarService` file access and run-id generation, with no behaviour change |
+| D8 | [Dependency seams and composition root](../dash/architecture.md#dependency-seams-and-composition-root) | extends-component | KyberDash | 2026-12-25 | Harvested | no ADR — ADR waiver: deleting the unused duplicate repository and requiring the live one's store parameter is implementation detail |
+| H1 | [Dependency seams and composition root](../dash/architecture.md#dependency-seams-and-composition-root) | extends-component | KyberDash | 2026-12-25 | Harvested | no ADR — ADR waiver: the consumer-facing registry contract is recorded in the architecture document |
+| H2 | [Dependency seams and composition root](../dash/architecture.md#dependency-seams-and-composition-root) | extends-component | KyberDash | 2026-12-25 | Harvested | no ADR — ADR waiver: the ingestion queue contract and its registration are recorded in the architecture document |
+| H3 | [Dependency seams and composition root](../dash/architecture.md#dependency-seams-and-composition-root) | extends-component | KyberDash | 2026-12-25 | Harvested | no ADR — ADR waiver: the required file-system, home and clock seams and the composition-root resolution are recorded in the architecture document |
+| H4 | [Dependency seams and composition root](../dash/architecture.md#dependency-seams-and-composition-root) | extends-component | KyberDash | 2026-12-25 | Harvested | no ADR — ADR waiver: the explicit store constructor seams and the required pricing store are recorded in the architecture document |
 
 ## Risks
 
