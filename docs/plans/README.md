@@ -68,9 +68,7 @@ its `tasks.yml` is caught rather than carried as dead weight.
 
 ## Active Plans
 
-| Plan | Status | Date | Goal |
-|---|---|---|---|
-| [2026-12-25-kyberdash-di-seams](2026-12-25-kyberdash-di-seams.md) | Review required | 2026-12-25 | KyberDash constructor injection and interface seams: `IHarnessSourceRegistry`, DI-registered `IBoundedIngestWriter`, required file-system/home/clock seams in refresh, ingestion, and capture, and explicit file-system constructors for `SqliteRelationalStore`. |
+No plans are open.
 
 ## Archived Plans
 
