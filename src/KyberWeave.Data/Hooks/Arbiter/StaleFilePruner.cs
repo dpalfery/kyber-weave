@@ -14,9 +14,8 @@ internal static class StaleFilePruner
 
     /// <summary>
     /// Deletes the files of <paramref name="directory"/> last written longer than <paramref name="staleAge"/> ago.
-    /// Pruning is housekeeping: a folder that cannot be listed or a file that cannot be deleted
-    /// now is retried on a later call, and it must not stop the
-    /// save it runs beside.
+    /// Pruning is housekeeping: a folder that cannot be listed or a file that cannot be deleted now is retried on a later
+    /// call, and neither may stop the save it runs beside.
     /// </summary>
     /// <param name="files">The file system.</param>
     /// <param name="time">The clock.</param>
