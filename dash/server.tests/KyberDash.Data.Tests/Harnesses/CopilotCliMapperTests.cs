@@ -1,4 +1,3 @@
-using System.Text;
 using KyberDash.Application.Tests.Fakes;
 using KyberDash.Contracts.Repositories;
 using KyberDash.Data.Collector;
@@ -6,6 +5,7 @@ using KyberDash.Data.Collector.Sources;
 using KyberDash.Data.Harnesses.CopilotCli;
 using KyberDash.Data.Tokenization;
 using Xunit;
+using static KyberDash.Data.Tests.Harnesses.CopilotCliSourceUnits;
 
 namespace KyberDash.Data.Tests.Harnesses;
 
@@ -16,8 +16,6 @@ public class CopilotCliMapperTests
 {
     private static readonly string HomeRoot = Path.Combine(Path.GetPathRoot(Environment.CurrentDirectory) ?? "/", "fake-home");
     private static readonly string StateRoot = Path.Combine(HomeRoot, ".kyberdash");
-    private static readonly DateTimeOffset BaselineUtc = new(2026, 11, 19, 12, 0, 0, TimeSpan.Zero);
-
     [Fact]
     public void Discover_SkipsPendingSessionDirectoriesAndHonorsSinceUtc()
     {
@@ -297,27 +295,6 @@ public class CopilotCliMapperTests
         Assert.NotNull(userPart.Withheld);
         Assert.Equal(LocalTextTokenizer.Shared.Count(userDoc, "gpt-3.5-turbo").Count, userPart.Withheld!.MeasuredTokens);
         Assert.NotEqual(LocalTextTokenizer.Shared.Count(userDoc, null).Count, userPart.Withheld.MeasuredTokens);
-    }
-
-    private static NativeSourceUnit MakeNativeUnit(string path, string rawText)
-    {
-        SourceUnit sourceUnit = new(
-            HarnessId: "copilot-cli",
-            SourceKey: Path.GetFullPath(path),
-            ProviderId: "copilot",
-            ParserId: "copilot-cli-reader",
-            ParserContractVersion: "1",
-            Format: "copilot-cli-jsonl",
-            SourceRootLabel: Path.GetFileName(Path.GetDirectoryName(path) ?? string.Empty),
-            RevisionToken: "1-1",
-            LastWriteUtc: BaselineUtc,
-            SizeBytes: Encoding.UTF8.GetByteCount(rawText));
-
-        return new NativeSourceUnit(
-            Unit: sourceUnit,
-            RawText: rawText,
-            SizeBytes: Encoding.UTF8.GetByteCount(rawText),
-            LastWriteUtc: BaselineUtc);
     }
 
     private static string Combine(string root, string relative) =>

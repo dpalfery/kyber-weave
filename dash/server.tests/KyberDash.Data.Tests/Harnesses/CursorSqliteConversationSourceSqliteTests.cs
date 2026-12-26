@@ -140,13 +140,7 @@ public sealed class CursorSqliteConversationSourceSqliteTests : IDisposable
     private string Export(string path, string composerId)
     {
         using OpenedSource opened = Open(path);
-        using MemoryStream stream = new();
-        using (Utf8JsonWriter writer = new(stream))
-        {
-            new CursorSqliteConversationSource().WriteExport(opened.Context.Database, composerId, writer);
-        }
-
-        return Encoding.UTF8.GetString(stream.ToArray());
+        return SqliteConversationExport.ReadText(new CursorSqliteConversationSource(), opened.Context.Database, composerId);
     }
 
     private OpenedSource Open(string path)

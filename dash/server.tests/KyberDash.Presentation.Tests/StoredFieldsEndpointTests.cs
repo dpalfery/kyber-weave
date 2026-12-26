@@ -3,7 +3,6 @@ using System.Text.Json;
 using KyberDash.Api;
 using KyberDash.Contracts.Repositories;
 using KyberDash.Domain.Schema;
-using Microsoft.AspNetCore.Builder;
 using Moq;
 using Xunit;
 
@@ -30,7 +29,7 @@ public class StoredFieldsEndpointTests
     public async Task StoredFieldsInventoryReturnsNamesColumnsCountsAndMissingKeysWithoutRowValues()
     {
         StoredFieldsInventoryView view = CopilotInventory(SessionKey);
-        await using Host host = await Host.StartAsync(SessionKey, inventory: view);
+        await using StartedTestHost host = await StartHostAsync(SessionKey, inventory: view);
 
         HttpResponseMessage response = await host.Client.GetAsync(
             new Uri($"/api/kyber/session/{SessionKey}/stored-fields", UriKind.Relative));
@@ -51,7 +50,7 @@ public class StoredFieldsEndpointTests
     [Fact]
     public async Task StoredFieldsInventoryCarriesNoRowCells()
     {
-        await using Host host = await Host.StartAsync(SessionKey, inventory: CopilotInventory(SessionKey));
+        await using StartedTestHost host = await StartHostAsync(SessionKey, inventory: CopilotInventory(SessionKey));
 
         HttpResponseMessage response = await host.Client.GetAsync(
             new Uri($"/api/kyber/session/{SessionKey}/stored-fields", UriKind.Relative));
@@ -69,7 +68,7 @@ public class StoredFieldsEndpointTests
     [Fact]
     public async Task StoredFieldsInventoryMarksAbsentOptionalRowsAsNotReported()
     {
-        await using Host host = await Host.StartAsync(SessionKey, inventory: CopilotInventory(SessionKey));
+        await using StartedTestHost host = await StartHostAsync(SessionKey, inventory: CopilotInventory(SessionKey));
 
         HttpResponseMessage response = await host.Client.GetAsync(
             new Uri($"/api/kyber/session/{SessionKey}/stored-fields", UriKind.Relative));
@@ -91,7 +90,7 @@ public class StoredFieldsEndpointTests
     [Fact]
     public async Task StoredFieldsInventoryReturnsNotFoundForUnknownSession()
     {
-        await using Host host = await Host.StartAsync(SessionKey, inventory: CopilotInventory(SessionKey));
+        await using StartedTestHost host = await StartHostAsync(SessionKey, inventory: CopilotInventory(SessionKey));
 
         HttpResponseMessage response = await host.Client.GetAsync(
             new Uri("/api/kyber/session/unknown-session/stored-fields", UriKind.Relative));
@@ -102,7 +101,7 @@ public class StoredFieldsEndpointTests
     [Fact]
     public async Task StoredFieldsInventoryIsNeverServedUnderApiSessions()
     {
-        await using Host host = await Host.StartAsync(SessionKey, inventory: CopilotInventory(SessionKey));
+        await using StartedTestHost host = await StartHostAsync(SessionKey, inventory: CopilotInventory(SessionKey));
 
         HttpResponseMessage response = await host.Client.GetAsync(
             new Uri($"/api/sessions/{SessionKey}/stored-fields", UriKind.Relative));
@@ -114,7 +113,7 @@ public class StoredFieldsEndpointTests
     public async Task StoredFieldsRowsReturnTheNamedTablesPageOneOf25AtADefault()
     {
         StoredTableRows rows = CopilotRows("record_model");
-        await using Host host = await Host.StartAsync(SessionKey, rows: rows);
+        await using StartedTestHost host = await StartHostAsync(SessionKey, rows: rows);
 
         HttpResponseMessage response = await host.Client.GetAsync(
             new Uri($"/api/kyber/session/{SessionKey}/stored-fields/record_model", UriKind.Relative));
@@ -131,7 +130,7 @@ public class StoredFieldsEndpointTests
     public async Task StoredFieldsRowsParseThePageWindow()
     {
         StoredTableRows rows = CopilotRows("record_model");
-        await using Host host = await Host.StartAsync(SessionKey, rows: rows);
+        await using StartedTestHost host = await StartHostAsync(SessionKey, rows: rows);
 
         HttpResponseMessage response = await host.Client.GetAsync(
             new Uri($"/api/kyber/session/{SessionKey}/stored-fields/record_model?page=2&limit=5", UriKind.Relative));
@@ -145,7 +144,7 @@ public class StoredFieldsEndpointTests
     [Fact]
     public async Task StoredFieldsRowsReturnsNotFoundForUnknownSession()
     {
-        await using Host host = await Host.StartAsync(SessionKey, rows: CopilotRows("record_model"));
+        await using StartedTestHost host = await StartHostAsync(SessionKey, rows: CopilotRows("record_model"));
 
         HttpResponseMessage response = await host.Client.GetAsync(
             new Uri("/api/kyber/session/unknown-session/stored-fields/record_model", UriKind.Relative));
@@ -156,7 +155,7 @@ public class StoredFieldsEndpointTests
     [Fact]
     public async Task StoredFieldsRowsReturnsNotFoundForATableOutsideTheCatalog()
     {
-        await using Host host = await Host.StartAsync(SessionKey, rows: CopilotRows("record_model"));
+        await using StartedTestHost host = await StartHostAsync(SessionKey, rows: CopilotRows("record_model"));
 
         HttpResponseMessage response = await host.Client.GetAsync(
             new Uri($"/api/kyber/session/{SessionKey}/stored-fields/sqlite_master", UriKind.Relative));
@@ -167,7 +166,7 @@ public class StoredFieldsEndpointTests
     [Fact]
     public async Task StoredFieldsRowsAreNeverServedUnderApiSessions()
     {
-        await using Host host = await Host.StartAsync(SessionKey, rows: CopilotRows("record_model"));
+        await using StartedTestHost host = await StartHostAsync(SessionKey, rows: CopilotRows("record_model"));
 
         HttpResponseMessage response = await host.Client.GetAsync(
             new Uri($"/api/sessions/{SessionKey}/stored-fields/record_model", UriKind.Relative));
@@ -240,26 +239,10 @@ public class StoredFieldsEndpointTests
         return labels;
     }
 
-    /// <summary>Owns a started test application serving one canned inventory or rows payload.</summary>
-    private class Host : IAsyncDisposable
-    {
-        private Host(WebApplication app, HttpClient client, PresentationBuilder builder)
+    /// <summary>Starts a test application serving one canned inventory or rows payload.</summary>
+    private static Task<StartedTestHost> StartHostAsync(string sessionKey, StoredFieldsInventoryView? inventory = null, StoredTableRows? rows = null) =>
+        StartedTestHost.StartAsync(builder =>
         {
-            App = app;
-            Client = client;
-            Builder = builder;
-        }
-
-        public WebApplication App { get; }
-
-        public HttpClient Client { get; }
-
-        public PresentationBuilder Builder { get; }
-
-        public static async Task<Host> StartAsync(string sessionKey, StoredFieldsInventoryView? inventory = null, StoredTableRows? rows = null)
-        {
-            PresentationBuilder builder = new();
-            builder.ApplyCannedResults();
             if (inventory is not null)
             {
                 JsonElement payload = JsonSerializer.SerializeToElement(inventory, CamelCaseOptions);
@@ -289,16 +272,5 @@ public class StoredFieldsEndpointTests
                     .Setup(q => q.GetStoredFieldsInventory(It.Is<string>(key => !string.Equals(key, sessionKey, StringComparison.Ordinal))))
                     .Returns((JsonElement?)null);
             }
-
-            WebApplication app = await PresentationTestHost.StartAsync(builder.AllSubstitutes(), builder.SettingsRuntime);
-            return new Host(app, PresentationTestHost.CreateClient(app), builder);
-        }
-
-        public async ValueTask DisposeAsync()
-        {
-            Client.Dispose();
-            await App.StopAsync();
-            await App.DisposeAsync();
-        }
-    }
+        });
 }

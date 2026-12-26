@@ -6,7 +6,6 @@ using KyberDash.Contracts.Services;
 using KyberDash.Core;
 using KyberDash.Core.Exceptions;
 using KyberDash.Domain;
-using Microsoft.AspNetCore.Builder;
 using Moq;
 using Xunit;
 
@@ -22,7 +21,7 @@ public class MinimalApiEndpointTests
     [Fact]
     public async Task HealthzReportsOk()
     {
-        await using Host host = await Host.StartAsync();
+        await using StartedTestHost host = await StartedTestHost.StartAsync();
 
         HttpResponseMessage response = await host.Client.GetAsync(new Uri("/healthz", UriKind.Relative));
 
@@ -35,7 +34,7 @@ public class MinimalApiEndpointTests
     [Fact]
     public async Task VersionReturnsTheQueryServicePayload()
     {
-        await using Host host = await Host.StartAsync();
+        await using StartedTestHost host = await StartedTestHost.StartAsync();
 
         HttpResponseMessage response = await host.Client.GetAsync(new Uri("/api/kyber/version", UriKind.Relative));
 
@@ -49,7 +48,7 @@ public class MinimalApiEndpointTests
     [Fact]
     public async Task MetaReturnsTheQueryServicePayload()
     {
-        await using Host host = await Host.StartAsync();
+        await using StartedTestHost host = await StartedTestHost.StartAsync();
 
         HttpResponseMessage response = await host.Client.GetAsync(new Uri("/api/kyber/meta", UriKind.Relative));
 
@@ -61,7 +60,7 @@ public class MinimalApiEndpointTests
     [Fact]
     public async Task SessionsWrapsThePayloadInASessionsEnvelope()
     {
-        await using Host host = await Host.StartAsync();
+        await using StartedTestHost host = await StartedTestHost.StartAsync();
 
         HttpResponseMessage response = await host.Client.GetAsync(new Uri("/api/kyber/sessions?limit=10&harness=claude-code", UriKind.Relative));
 
@@ -81,7 +80,7 @@ public class MinimalApiEndpointTests
     [InlineData("/api/kyber/sessions?offset=-5")]
     public async Task MalformedPagingIs400(string requestPath)
     {
-        await using Host host = await Host.StartAsync();
+        await using StartedTestHost host = await StartedTestHost.StartAsync();
 
         HttpResponseMessage response = await host.Client.GetAsync(new Uri(requestPath, UriKind.Relative));
 
@@ -99,7 +98,7 @@ public class MinimalApiEndpointTests
     [InlineData("/api/kyber/sessions?harness=%20")]
     public async Task SessionsTreatAllOrBlankHarnessAsNoFilter(string requestPath)
     {
-        await using Host host = await Host.StartAsync();
+        await using StartedTestHost host = await StartedTestHost.StartAsync();
 
         HttpResponseMessage response = await host.Client.GetAsync(new Uri(requestPath, UriKind.Relative));
 
@@ -113,7 +112,7 @@ public class MinimalApiEndpointTests
     [InlineData("/api/kyber/sessions?limit=100")]
     public async Task SessionsClampTheLimitToOneHundred(string requestPath)
     {
-        await using Host host = await Host.StartAsync();
+        await using StartedTestHost host = await StartedTestHost.StartAsync();
 
         HttpResponseMessage response = await host.Client.GetAsync(new Uri(requestPath, UriKind.Relative));
 
@@ -131,7 +130,7 @@ public class MinimalApiEndpointTests
     [InlineData("/api/kyber/session/sess-1/charts?order=sideways")]
     public async Task SectionRoutesRejectInvalidLimitAndOrderWithBadRequest(string requestPath)
     {
-        await using Host host = await Host.StartAsync();
+        await using StartedTestHost host = await StartedTestHost.StartAsync();
 
         HttpResponseMessage response = await host.Client.GetAsync(new Uri(requestPath, UriKind.Relative));
 
@@ -155,7 +154,7 @@ public class MinimalApiEndpointTests
     [InlineData("/api/kyber/session/%20/stored-fields/spans")]
     public async Task SectionRoutesAnswerNotFoundForABlankSessionId(string requestPath)
     {
-        await using Host host = await Host.StartAsync();
+        await using StartedTestHost host = await StartedTestHost.StartAsync();
 
         HttpResponseMessage response = await host.Client.GetAsync(new Uri(requestPath, UriKind.Relative));
 
@@ -166,7 +165,7 @@ public class MinimalApiEndpointTests
     [Fact]
     public async Task SessionSubagentsPageThroughTheQueryService()
     {
-        await using Host host = await Host.StartAsync();
+        await using StartedTestHost host = await StartedTestHost.StartAsync();
 
         HttpResponseMessage response = await host.Client.GetAsync(new Uri("/api/kyber/session/sess-1/subagents", UriKind.Relative));
 
@@ -181,7 +180,7 @@ public class MinimalApiEndpointTests
     [Fact]
     public async Task CompareRunsRejectsCallerSuppliedCompletedPairCount()
     {
-        await using Host host = await Host.StartAsync();
+        await using StartedTestHost host = await StartedTestHost.StartAsync();
 
         HttpResponseMessage response = await host.Client.GetAsync(
             new Uri("/api/kyber/compare/runs?runA=a&runB=b&completedPairCount=1", UriKind.Relative));
@@ -195,7 +194,7 @@ public class MinimalApiEndpointTests
     [Fact]
     public async Task CompareRunsRequiresBothRunIds()
     {
-        await using Host host = await Host.StartAsync();
+        await using StartedTestHost host = await StartedTestHost.StartAsync();
 
         HttpResponseMessage response = await host.Client.GetAsync(new Uri("/api/kyber/compare/runs?runA=a", UriKind.Relative));
 
@@ -205,7 +204,7 @@ public class MinimalApiEndpointTests
     [Fact]
     public async Task TheMonolithicSessionDetailRouteIsGone()
     {
-        await using Host host = await Host.StartAsync();
+        await using StartedTestHost host = await StartedTestHost.StartAsync();
 
         HttpResponseMessage response = await host.Client.GetAsync(new Uri("/api/kyber/session/absent", UriKind.Relative));
 
@@ -221,7 +220,7 @@ public class MinimalApiEndpointTests
     [Fact]
     public async Task ChartsRouteReturnsTheQueryServicePayload()
     {
-        await using Host host = await Host.StartAsync(builder =>
+        await using StartedTestHost host = await StartedTestHost.StartAsync(builder =>
         {
             builder.Query
                 .Setup(q => q.GetSessionCharts("sess-1", 1, 25, "desc"))
@@ -255,7 +254,7 @@ public class MinimalApiEndpointTests
     [Fact]
     public async Task ChartsRouteReturnsNotFoundWhenUnknown()
     {
-        await using Host host = await Host.StartAsync();
+        await using StartedTestHost host = await StartedTestHost.StartAsync();
 
         HttpResponseMessage response = await host.Client.GetAsync(new Uri("/api/kyber/session/absent/charts", UriKind.Relative));
 
@@ -265,7 +264,7 @@ public class MinimalApiEndpointTests
     [Fact]
     public async Task RequestsRouteReturnsTheQueryServiceEnvelope()
     {
-        await using Host host = await Host.StartAsync(builder =>
+        await using StartedTestHost host = await StartedTestHost.StartAsync(builder =>
         {
             builder.Query
                 .Setup(q => q.GetSessionRequests("sess-1", 1, 25, "desc"))
@@ -295,7 +294,7 @@ public class MinimalApiEndpointTests
     [Fact]
     public async Task RequestsRouteReturnsNotFoundWhenUnknown()
     {
-        await using Host host = await Host.StartAsync();
+        await using StartedTestHost host = await StartedTestHost.StartAsync();
 
         HttpResponseMessage response = await host.Client.GetAsync(new Uri("/api/kyber/session/absent/requests", UriKind.Relative));
 
@@ -305,7 +304,7 @@ public class MinimalApiEndpointTests
     [Fact]
     public async Task ReconciliationRouteReturnsTheQueryServiceEnvelope()
     {
-        await using Host host = await Host.StartAsync(builder =>
+        await using StartedTestHost host = await StartedTestHost.StartAsync(builder =>
         {
             builder.Query
                 .Setup(q => q.GetSessionReconciliation("sess-1", 1, 25, "desc"))
@@ -334,7 +333,7 @@ public class MinimalApiEndpointTests
     [Fact]
     public async Task ReconciliationRouteReturnsNotFoundWhenUnknown()
     {
-        await using Host host = await Host.StartAsync();
+        await using StartedTestHost host = await StartedTestHost.StartAsync();
 
         HttpResponseMessage response = await host.Client.GetAsync(new Uri("/api/kyber/session/absent/reconciliation", UriKind.Relative));
 
@@ -344,7 +343,7 @@ public class MinimalApiEndpointTests
     [Fact]
     public async Task SessionProblemsRouteReturnsTheQueryServiceEnvelope()
     {
-        await using Host host = await Host.StartAsync(builder =>
+        await using StartedTestHost host = await StartedTestHost.StartAsync(builder =>
         {
             builder.Query
                 .Setup(q => q.GetSessionProblems("sess-1", 1, 25, "desc"))
@@ -373,7 +372,7 @@ public class MinimalApiEndpointTests
     [Fact]
     public async Task SessionProblemsRouteReturnsNotFoundWhenUnknown()
     {
-        await using Host host = await Host.StartAsync();
+        await using StartedTestHost host = await StartedTestHost.StartAsync();
 
         HttpResponseMessage response = await host.Client.GetAsync(new Uri("/api/kyber/session/absent/problems", UriKind.Relative));
 
@@ -383,7 +382,7 @@ public class MinimalApiEndpointTests
     [Fact]
     public async Task ToolsRouteReturnsTheQueryServiceEnvelope()
     {
-        await using Host host = await Host.StartAsync(builder =>
+        await using StartedTestHost host = await StartedTestHost.StartAsync(builder =>
         {
             builder.Query
                 .Setup(q => q.GetSessionTools("sess-1", 1, 25, "desc"))
@@ -414,7 +413,7 @@ public class MinimalApiEndpointTests
     [Fact]
     public async Task ToolsRouteReturnsNotFoundWhenUnknown()
     {
-        await using Host host = await Host.StartAsync();
+        await using StartedTestHost host = await StartedTestHost.StartAsync();
 
         HttpResponseMessage response = await host.Client.GetAsync(new Uri("/api/kyber/session/absent/tools", UriKind.Relative));
 
@@ -424,7 +423,7 @@ public class MinimalApiEndpointTests
     [Fact]
     public async Task ServersRouteReturnsTheQueryServiceEnvelope()
     {
-        await using Host host = await Host.StartAsync(builder =>
+        await using StartedTestHost host = await StartedTestHost.StartAsync(builder =>
         {
             builder.Query
                 .Setup(q => q.GetSessionServers("sess-1", 1, 25, "desc"))
@@ -453,7 +452,7 @@ public class MinimalApiEndpointTests
     [Fact]
     public async Task ServersRouteReturnsNotFoundWhenUnknown()
     {
-        await using Host host = await Host.StartAsync();
+        await using StartedTestHost host = await StartedTestHost.StartAsync();
 
         HttpResponseMessage response = await host.Client.GetAsync(new Uri("/api/kyber/session/absent/servers", UriKind.Relative));
 
@@ -463,7 +462,7 @@ public class MinimalApiEndpointTests
     [Fact]
     public async Task SkillsRouteReturnsTheQueryServiceEnvelope()
     {
-        await using Host host = await Host.StartAsync(builder =>
+        await using StartedTestHost host = await StartedTestHost.StartAsync(builder =>
         {
             builder.Query
                 .Setup(q => q.GetSessionSkills("sess-1", 1, 25, "desc"))
@@ -493,7 +492,7 @@ public class MinimalApiEndpointTests
     [Fact]
     public async Task SkillsRouteReturnsNotFoundWhenUnknown()
     {
-        await using Host host = await Host.StartAsync();
+        await using StartedTestHost host = await StartedTestHost.StartAsync();
 
         HttpResponseMessage response = await host.Client.GetAsync(new Uri("/api/kyber/session/absent/skills", UriKind.Relative));
 
@@ -503,7 +502,7 @@ public class MinimalApiEndpointTests
     [Fact]
     public async Task KwSkillsRouteReturnsTheQueryServiceEnvelope()
     {
-        await using Host host = await Host.StartAsync(builder =>
+        await using StartedTestHost host = await StartedTestHost.StartAsync(builder =>
         {
             builder.Query
                 .Setup(q => q.GetSessionKwSkills("sess-1", 1, 25, "desc"))
@@ -548,7 +547,7 @@ public class MinimalApiEndpointTests
     [Fact]
     public async Task KwSkillsRouteReturnsNotFoundWhenUnknown()
     {
-        await using Host host = await Host.StartAsync();
+        await using StartedTestHost host = await StartedTestHost.StartAsync();
 
         HttpResponseMessage response = await host.Client.GetAsync(new Uri("/api/kyber/session/absent/kw-skills", UriKind.Relative));
 
@@ -558,7 +557,7 @@ public class MinimalApiEndpointTests
     [Fact]
     public async Task TimelineRouteReturnsTheQueryServiceEnvelope()
     {
-        await using Host host = await Host.StartAsync(builder =>
+        await using StartedTestHost host = await StartedTestHost.StartAsync(builder =>
         {
             builder.Query
                 .Setup(q => q.GetSessionTimeline("sess-1", null, 1, 25, "desc"))
@@ -589,7 +588,7 @@ public class MinimalApiEndpointTests
     [Fact]
     public async Task TimelineRouteDecodesAnUrlEncodedSyntheticParent()
     {
-        await using Host host = await Host.StartAsync(builder =>
+        await using StartedTestHost host = await StartedTestHost.StartAsync(builder =>
         {
             builder.Query
                 .Setup(q => q.GetSessionTimeline("sess-1", "(auxiliary)", 2, 25, "desc"))
@@ -618,7 +617,7 @@ public class MinimalApiEndpointTests
     [Fact]
     public async Task TimelineRouteReturnsNotFoundWhenUnknown()
     {
-        await using Host host = await Host.StartAsync();
+        await using StartedTestHost host = await StartedTestHost.StartAsync();
 
         HttpResponseMessage response = await host.Client.GetAsync(new Uri("/api/kyber/session/absent/timeline", UriKind.Relative));
 
@@ -631,7 +630,7 @@ public class MinimalApiEndpointTests
     [InlineData("/api/kyber/session/sess-1/charts?limit=100&order=DESC", 100, "desc")]
     public async Task ChartsRouteAcceptsStrictLimitsAndNormalizesOrder(string requestPath, int expectedLimit, string expectedOrder)
     {
-        await using Host host = await Host.StartAsync(builder =>
+        await using StartedTestHost host = await StartedTestHost.StartAsync(builder =>
         {
             builder.Query
                 .Setup(q => q.GetSessionCharts("sess-1", 1, expectedLimit, expectedOrder))
@@ -681,7 +680,7 @@ public class MinimalApiEndpointTests
             page = 1,
             order = expectedOrder,
         });
-        await using Host host = await Host.StartAsync(builder =>
+        await using StartedTestHost host = await StartedTestHost.StartAsync(builder =>
         {
             builder.Query.Setup(q => q.GetSessionRequests("sess-1", 1, expectedLimit, expectedOrder)).Returns(okPayload);
             builder.Query.Setup(q => q.GetSessionReconciliation("sess-1", 1, expectedLimit, expectedOrder)).Returns(okPayload);
@@ -717,7 +716,7 @@ public class MinimalApiEndpointTests
     [InlineData("/api/kyber/session/sess-1/timeline?order=sideways")]
     public async Task SectionRoutesRejectInvalidLimitOffsetAndOrderWithDashHttpError(string requestPath)
     {
-        await using Host host = await Host.StartAsync();
+        await using StartedTestHost host = await StartedTestHost.StartAsync();
 
         HttpResponseMessage response = await host.Client.GetAsync(new Uri(requestPath, UriKind.Relative));
 
@@ -733,7 +732,7 @@ public class MinimalApiEndpointTests
     [Fact]
     public async Task SettingsGetReturnsCurrentSettings()
     {
-        await using Host host = await Host.StartAsync();
+        await using StartedTestHost host = await StartedTestHost.StartAsync();
 
         HttpResponseMessage response = await host.Client.GetAsync(new Uri("/api/kyber/settings", UriKind.Relative));
 
@@ -745,7 +744,7 @@ public class MinimalApiEndpointTests
     [Fact]
     public async Task SettingsPutAppliesThePatchOnALoopbackRequestWithoutOrigin()
     {
-        await using Host host = await Host.StartAsync();
+        await using StartedTestHost host = await StartedTestHost.StartAsync();
 
         using StringContent patch = new("{\"refreshCadenceMinutes\":15}", Encoding.UTF8, "application/json");
         HttpResponseMessage response = await host.Client.PutAsync(new Uri("/api/kyber/settings", UriKind.Relative), patch);
@@ -757,7 +756,7 @@ public class MinimalApiEndpointTests
     [Fact]
     public async Task SettingsPutRejectsABrowserOrigin()
     {
-        await using Host host = await Host.StartAsync();
+        await using StartedTestHost host = await StartedTestHost.StartAsync();
 
         using HttpRequestMessage request = new(HttpMethod.Put, "/api/kyber/settings")
         {
@@ -774,7 +773,7 @@ public class MinimalApiEndpointTests
     [Fact]
     public async Task SettingsPutMapsValidationFailureToBadRequest()
     {
-        await using Host host = await Host.StartAsync(b =>
+        await using StartedTestHost host = await StartedTestHost.StartAsync(b =>
             b.Settings
                 .Setup(s => s.UpdateSettings(It.IsAny<JsonElement>()))
                 .Throws(new DashValidationException("refreshCadenceMinutes must be between 1 and 1440.")));
@@ -788,7 +787,7 @@ public class MinimalApiEndpointTests
     [Fact]
     public async Task TracesAcceptsAValidPayload()
     {
-        await using Host host = await Host.StartAsync(b =>
+        await using StartedTestHost host = await StartedTestHost.StartAsync(b =>
             b.Otlp
                 .Setup(o => o.AdmitTraces(It.IsAny<ReadOnlyMemory<byte>>(), It.IsAny<string>()))
                 .Returns(new IngestAdmissionResult(true, 200)));
@@ -805,7 +804,7 @@ public class MinimalApiEndpointTests
     [Fact]
     public async Task TracesReturnsPayloadTooLargeForAnOversizeBody()
     {
-        await using Host host = await Host.StartAsync(b =>
+        await using StartedTestHost host = await StartedTestHost.StartAsync(b =>
         {
             b.Otlp
                 .Setup(o => o.AdmitTraces(It.IsAny<ReadOnlyMemory<byte>>(), It.IsAny<string>()))
@@ -824,7 +823,7 @@ public class MinimalApiEndpointTests
     [Fact]
     public async Task TracesReturnsServiceUnavailableWithRetryAfterUnderBackpressure()
     {
-        await using Host host = await Host.StartAsync(b =>
+        await using StartedTestHost host = await StartedTestHost.StartAsync(b =>
             b.Otlp
                 .Setup(o => o.AdmitTraces(It.IsAny<ReadOnlyMemory<byte>>(), It.IsAny<string>()))
                 .Returns(new IngestAdmissionResult(false, 503, RetryAfterSeconds: 2, ErrorMessage: "buffer full")));
@@ -839,7 +838,7 @@ public class MinimalApiEndpointTests
     [Fact]
     public async Task TracesRejectsAnUnsupportedMediaType()
     {
-        await using Host host = await Host.StartAsync();
+        await using StartedTestHost host = await StartedTestHost.StartAsync();
 
         using StringContent payload = new("{}", Encoding.UTF8, "text/plain");
         HttpResponseMessage response = await host.Client.PostAsync(new Uri("/v1/traces", UriKind.Relative), payload);
@@ -859,7 +858,7 @@ public class MinimalApiEndpointTests
             data = new { rows = Array.Empty<object>() },
         });
 
-        await using Host host = await Host.StartAsync(b =>
+        await using StartedTestHost host = await StartedTestHost.StartAsync(b =>
             b.Analytics
                 .Setup(a => a.Execute("query", It.IsAny<JsonElement?>()))
                 .Returns(new AnalyticsExecutionResult(200, envelope)));
@@ -876,7 +875,7 @@ public class MinimalApiEndpointTests
     [Fact]
     public async Task RecordPredictionReturnsCreatedForALoopbackRequest()
     {
-        await using Host host = await Host.StartAsync();
+        await using StartedTestHost host = await StartedTestHost.StartAsync();
 
         using StringContent payload = new(
             "{\"findingId\":\"finding-1\",\"runId\":\"run-1\",\"predictedWasteTokens\":1200,\"confidence\":0.8}",
@@ -893,7 +892,7 @@ public class MinimalApiEndpointTests
     [Fact]
     public async Task EventsStreamsAConnectedCommentAndSubscribesTheClient()
     {
-        await using Host host = await Host.StartAsync();
+        await using StartedTestHost host = await StartedTestHost.StartAsync();
 
         // A mock can report whether a handler subscribed, which is the observable proof that the
         // stream is wired to the collector without depending on Moq's event-raise helper.
@@ -925,7 +924,7 @@ public class MinimalApiEndpointTests
     [Fact]
     public async Task EventsStaysOpenAfterThePreambleUntilTheClientCancels()
     {
-        await using Host host = await Host.StartAsync();
+        await using StartedTestHost host = await StartedTestHost.StartAsync();
 
         // The handler's own subscription is the proof of lifetime: it is released the moment the
         // handler returns, so a handler that quits after the comment cannot hide behind a 200.
@@ -964,7 +963,7 @@ public class MinimalApiEndpointTests
     [Fact]
     public async Task RootServesTheSpaDocumentFromTheAssetService()
     {
-        await using Host host = await Host.StartAsync(b =>
+        await using StartedTestHost host = await StartedTestHost.StartAsync(b =>
             b.Assets
                 .Setup(a => a.TryResolveAsset(It.IsAny<string>(), It.IsAny<string?>()))
                 .Returns(new WebAssetDocument("text/html; charset=utf-8", Encoding.UTF8.GetBytes("<!doctype html><div id=\"root\"></div>"))));
@@ -979,7 +978,7 @@ public class MinimalApiEndpointTests
     [Fact]
     public async Task RootFallsBackToAnExplainablePageWhenNoBundleIsPresent()
     {
-        await using Host host = await Host.StartAsync();
+        await using StartedTestHost host = await StartedTestHost.StartAsync();
 
         HttpResponseMessage response = await host.Client.GetAsync(new Uri("/", UriKind.Relative));
 
@@ -1001,7 +1000,7 @@ public class MinimalApiEndpointTests
     [InlineData("/kyberdash-logo.png")]
     public async Task FilePathsReachTheAssetService(string path)
     {
-        await using Host host = await Host.StartAsync(b =>
+        await using StartedTestHost host = await StartedTestHost.StartAsync(b =>
             b.Assets
                 .Setup(a => a.TryResolveAsset(It.IsAny<string>(), It.IsAny<string?>()))
                 .Returns<string, string?>((requested, _) => new WebAssetDocument(
@@ -1019,7 +1018,7 @@ public class MinimalApiEndpointTests
     [Fact]
     public async Task ClientSideRoutesStillReceiveTheSpaDocument()
     {
-        await using Host host = await Host.StartAsync(b =>
+        await using StartedTestHost host = await StartedTestHost.StartAsync(b =>
             b.Assets
                 .Setup(a => a.TryResolveAsset(It.IsAny<string>(), It.IsAny<string?>()))
                 .Returns(new WebAssetDocument("text/html; charset=utf-8", Encoding.UTF8.GetBytes("<html>spa</html>"))));
@@ -1041,7 +1040,7 @@ public class MinimalApiEndpointTests
     [InlineData("/")]
     public async Task TheAppShellOnAClientRouteIsNeverCached(string requestPath)
     {
-        await using Host host = await Host.StartAsync(b =>
+        await using StartedTestHost host = await StartedTestHost.StartAsync(b =>
             b.Assets
                 .Setup(a => a.TryResolveAsset(It.IsAny<string>(), It.IsAny<string?>()))
                 .Returns(new WebAssetDocument("text/html; charset=utf-8", Encoding.UTF8.GetBytes("<html>spa</html>"))));
@@ -1059,7 +1058,7 @@ public class MinimalApiEndpointTests
     [Fact]
     public async Task MissingFileIsNotFoundRatherThanTheSpaDocument()
     {
-        await using Host host = await Host.StartAsync(b =>
+        await using StartedTestHost host = await StartedTestHost.StartAsync(b =>
             b.Assets
                 .Setup(a => a.TryResolveAsset(It.IsAny<string>(), It.IsAny<string?>()))
                 .Returns(new WebAssetDocument("text/html; charset=utf-8", Encoding.UTF8.GetBytes("<html>spa</html>"))));
@@ -1092,7 +1091,7 @@ public class MinimalApiEndpointTests
             latestSession = (object?)null,
             cost = Array.Empty<object>(),
         });
-        await using Host host = await Host.StartAsync(b =>
+        await using StartedTestHost host = await StartedTestHost.StartAsync(b =>
             b.Query
                 .Setup(q => q.GetReport("claude-code", "sess-1", "run-1", 50, 7))
                 .Returns(reportPayload));
@@ -1140,7 +1139,7 @@ public class MinimalApiEndpointTests
             latestSession = (object?)null,
             cost = Array.Empty<object>(),
         });
-        await using Host host = await Host.StartAsync(b =>
+        await using StartedTestHost host = await StartedTestHost.StartAsync(b =>
             b.Query
                 .Setup(q => q.GetReport(expectedHarness, expectedSession, expectedRun, expectedLimit, expectedDays))
                 .Returns(reportPayload));
@@ -1165,7 +1164,7 @@ public class MinimalApiEndpointTests
     [InlineData("/api/kyber/report?days=1.5")]
     public async Task ReportRejectsInvalidDaysWithBadRequest(string requestPath)
     {
-        await using Host host = await Host.StartAsync();
+        await using StartedTestHost host = await StartedTestHost.StartAsync();
 
         HttpResponseMessage response = await host.Client.GetAsync(new Uri(requestPath, UriKind.Relative));
 
@@ -1184,7 +1183,7 @@ public class MinimalApiEndpointTests
     [InlineData("/api/kyber/report?limit=")]
     public async Task ReportRejectsInvalidLimitWithBadRequest(string requestPath)
     {
-        await using Host host = await Host.StartAsync();
+        await using StartedTestHost host = await StartedTestHost.StartAsync();
 
         HttpResponseMessage response = await host.Client.GetAsync(new Uri(requestPath, UriKind.Relative));
 
@@ -1208,7 +1207,7 @@ public class MinimalApiEndpointTests
                 ["factory.turn.prompt.text"] = "hello droid",
             },
         });
-        await using Host host = await Host.StartAsync(b =>
+        await using StartedTestHost host = await StartedTestHost.StartAsync(b =>
             b.Query.Setup(q => q.GetSpanAttributes("span-1")).Returns(payload));
 
         HttpResponseMessage response = await host.Client.GetAsync(new Uri("/api/kyber/span/span-1/attributes", UriKind.Relative));
@@ -1223,7 +1222,7 @@ public class MinimalApiEndpointTests
     [Fact]
     public async Task MissingSpanAttributesReturnsNotFound()
     {
-        await using Host host = await Host.StartAsync();
+        await using StartedTestHost host = await StartedTestHost.StartAsync();
 
         HttpResponseMessage response = await host.Client.GetAsync(new Uri("/api/kyber/span/absent/attributes", UriKind.Relative));
 
@@ -1233,45 +1232,11 @@ public class MinimalApiEndpointTests
     [Fact]
     public async Task UnknownApiPathReturnsNotFound()
     {
-        await using Host host = await Host.StartAsync();
+        await using StartedTestHost host = await StartedTestHost.StartAsync();
 
         HttpResponseMessage response = await host.Client.GetAsync(new Uri("/api/kyber/does-not-exist", UriKind.Relative));
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
-    }
-
-    /// <summary>Owns a started test application and the mocks behind it.</summary>
-    private class Host : IAsyncDisposable
-    {
-        private Host(WebApplication app, HttpClient client, PresentationBuilder builder)
-        {
-            App = app;
-            Client = client;
-            Builder = builder;
-        }
-
-        public WebApplication App { get; }
-
-        public HttpClient Client { get; }
-
-        public PresentationBuilder Builder { get; }
-
-        public static async Task<Host> StartAsync(Action<PresentationBuilder>? configure = null)
-        {
-            PresentationBuilder builder = new();
-            builder.ApplyCannedResults();
-            configure?.Invoke(builder);
-
-            WebApplication app = await PresentationTestHost.StartAsync(builder.AllSubstitutes(), builder.SettingsRuntime);
-            return new Host(app, PresentationTestHost.CreateClient(app), builder);
-        }
-
-        public async ValueTask DisposeAsync()
-        {
-            Client.Dispose();
-            await App.StopAsync();
-            await App.DisposeAsync();
-        }
     }
 }
 

@@ -219,17 +219,8 @@ public class DevinSqliteConversationSourceTests
         ["chat_message"] = chatMessage,
     };
 
-    private static JsonElement Export(IHarnessSqliteDatabase database, string conversationId)
-    {
-        using MemoryStream stream = new();
-        using (Utf8JsonWriter writer = new(stream))
-        {
-            new DevinSqliteConversationSource().WriteExport(database, conversationId, writer);
-        }
-
-        using JsonDocument document = JsonDocument.Parse(stream.ToArray());
-        return document.RootElement.Clone();
-    }
+    private static JsonElement Export(IHarnessSqliteDatabase database, string conversationId) =>
+        SqliteConversationExport.ReadJson(new DevinSqliteConversationSource(), database, conversationId);
 
     private static SqliteConversationContext Context(IHarnessSqliteDatabase database, DateTimeOffset? since) =>
         Context(database, since, []);

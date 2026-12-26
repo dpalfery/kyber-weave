@@ -1,4 +1,3 @@
-using System.Text;
 using System.Text.Json;
 using KyberDash.Application.Tests.Fakes;
 using KyberDash.Data.Collector;
@@ -159,14 +158,6 @@ public class CursorSqliteConversationSourceTests
         Sqlite: sqlite,
         Problems: new List<CollectedProblem>());
 
-    private static string Export(IHarnessSqliteDatabase database, string composerId)
-    {
-        using MemoryStream stream = new();
-        using (Utf8JsonWriter writer = new(stream))
-        {
-            new CursorSqliteConversationSource().WriteExport(database, composerId, writer);
-        }
-
-        return Encoding.UTF8.GetString(stream.ToArray());
-    }
+    private static string Export(IHarnessSqliteDatabase database, string composerId) =>
+        SqliteConversationExport.ReadText(new CursorSqliteConversationSource(), database, composerId);
 }

@@ -136,15 +136,6 @@ public sealed class DevinSqliteConversationSourceSqliteTests : IDisposable
         new InMemoryHarnessSqliteSource(),
         new List<CollectedProblem>());
 
-    private static JsonElement Export(IHarnessSqliteDatabase database, string conversationId)
-    {
-        using MemoryStream stream = new();
-        using (Utf8JsonWriter writer = new(stream))
-        {
-            new DevinSqliteConversationSource().WriteExport(database, conversationId, writer);
-        }
-
-        using JsonDocument document = JsonDocument.Parse(stream.ToArray());
-        return document.RootElement.Clone();
-    }
+    private static JsonElement Export(IHarnessSqliteDatabase database, string conversationId) =>
+        SqliteConversationExport.ReadJson(new DevinSqliteConversationSource(), database, conversationId);
 }

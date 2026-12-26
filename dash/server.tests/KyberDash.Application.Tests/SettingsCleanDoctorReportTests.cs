@@ -16,6 +16,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Moq;
 using Xunit;
 using KyberDash.Data.Tests.Collector;
+using static KyberDash.Application.Tests.Fakes.StoreSeed;
 
 namespace KyberDash.Application.Tests;
 
@@ -690,30 +691,6 @@ public static class SettingsCleanDoctorReportTests
             Assert.Throws<ArgumentNullException>(() => new DoctorService(store, null!, breaker.Object));
             Assert.Throws<ArgumentNullException>(() => new DoctorService(store, store, null!));
         }
-
-        private static CollectedRecord Record(string spanId, string sessionKey) => new(
-            RecordId: spanId,
-            HarnessId: "claude-code",
-            Op: RecordOp.LlmInvoke,
-            Kind: RecordKind.Client,
-            Name: "llm.invoke",
-            StartedAt: new DateTimeOffset(2026, 11, 14, 10, 0, 0, TimeSpan.Zero),
-            Status: RecordStatus.Ok,
-            SessionKey: sessionKey,
-            ParentRecordId: null,
-            TraceId: null,
-            Model: null,
-            EndedAt: null,
-            ReportedDurationMs: 100,
-            Tokens: [new CollectedTokenCount(TokenClass.Input, 10)],
-            ReportedCost: null,
-            Parts: [],
-            Tool: null,
-            Agent: null,
-            SkillsInvoked: [],
-            AgentInstanceId: null,
-            ToolDefinitions: [],
-            Signals: new CollectedRecordSignals(ErrorMessage: null, EditFailures: null, CorrectionRule: null, DeclaredContextWindow: null));
 
         /// <summary>Scripted store answering queued SQLite responses so a rebuild runs without a real database.</summary>
         private class ScriptedRelationalStore : SqliteRelationalStore

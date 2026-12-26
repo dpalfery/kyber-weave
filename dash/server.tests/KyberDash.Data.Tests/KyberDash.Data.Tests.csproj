@@ -35,6 +35,7 @@
     <Compile Include="..\KyberDash.Application.Tests\Fakes\FakeRelationalStoreFileSystem.cs" Link="Fakes\FakeRelationalStoreFileSystem.cs" />
     <Compile Include="..\KyberDash.Application.Tests\Fakes\FreelistSqliteRelationalStore.cs" Link="Fakes\FreelistSqliteRelationalStore.cs" />
     <Compile Include="..\KyberDash.Application.Tests\Fakes\StoreSeed.cs" Link="Fakes\StoreSeed.cs" />
+    <Compile Include="..\KyberDash.Domain.Tests\Contracts\DictionaryTypes.cs" Link="Contracts\DictionaryTypes.cs" />
   </ItemGroup>
 
 </Project>

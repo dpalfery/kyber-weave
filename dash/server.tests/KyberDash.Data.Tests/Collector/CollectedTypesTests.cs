@@ -1,4 +1,3 @@
-using System.Collections;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
@@ -6,6 +5,7 @@ using System.Text.Json.Nodes;
 using KyberDash.Data.Collector;
 using KyberDash.Domain.Schema;
 using Xunit;
+using static KyberDash.Domain.Tests.Contracts.DictionaryTypes;
 
 namespace KyberDash.Data.Tests.Collector;
 
@@ -335,24 +335,6 @@ public class CollectedTypesTests
                 AssertStaticTypedProperty(ownerType, propertyName, genericArgument);
             }
         }
-    }
-
-    private static bool IsDictionaryType(Type type)
-    {
-        if (typeof(IDictionary).IsAssignableFrom(type))
-            return true;
-
-        if (type.IsGenericType)
-        {
-            Type genericDefinition = type.GetGenericTypeDefinition();
-            if (genericDefinition == typeof(IDictionary<,>) || genericDefinition == typeof(IReadOnlyDictionary<,>))
-                return true;
-        }
-
-        return type.GetInterfaces().Any(static iface =>
-            iface.IsGenericType
-            && (iface.GetGenericTypeDefinition() == typeof(IDictionary<,>)
-                || iface.GetGenericTypeDefinition() == typeof(IReadOnlyDictionary<,>)));
     }
 
     private static Dictionary<(Type Type, string Property), PropertyMapping> BuildExpectedMappings()

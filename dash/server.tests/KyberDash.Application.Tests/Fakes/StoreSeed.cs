@@ -71,4 +71,32 @@ public static class StoreSeed
             Role: role,
             Resident: resident,
             OriginalUtf8BytesWhenTruncated: null);
+
+    /// <summary>Builds a minimal Claude Code model call with ten input tokens.</summary>
+    /// <param name="spanId">Record id.</param>
+    /// <param name="sessionKey">Session key, or <see langword="null"/> for a record without one.</param>
+    /// <returns>The record.</returns>
+    public static CollectedRecord Record(string spanId, string? sessionKey) => new(
+        RecordId: spanId,
+        HarnessId: "claude-code",
+        Op: RecordOp.LlmInvoke,
+        Kind: RecordKind.Client,
+        Name: "llm.invoke",
+        StartedAt: new DateTimeOffset(2026, 11, 14, 10, 0, 0, TimeSpan.Zero),
+        Status: RecordStatus.Ok,
+        SessionKey: sessionKey,
+        ParentRecordId: null,
+        TraceId: null,
+        Model: null,
+        EndedAt: null,
+        ReportedDurationMs: 100,
+        Tokens: [new CollectedTokenCount(TokenClass.Input, 10)],
+        ReportedCost: null,
+        Parts: [],
+        Tool: null,
+        Agent: null,
+        SkillsInvoked: [],
+        AgentInstanceId: null,
+        ToolDefinitions: [],
+        Signals: new CollectedRecordSignals(ErrorMessage: null, EditFailures: null, CorrectionRule: null, DeclaredContextWindow: null));
 }
