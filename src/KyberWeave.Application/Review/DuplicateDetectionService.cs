@@ -110,7 +110,7 @@ public sealed class DuplicateDetectionService(IContainedFileReader files, IRepos
                 continue;
             }
 
-            IReadOnlyList<string> body = Normalize(lines, symbol.StartLine, symbol.EndLine);
+            IReadOnlyList<string> body = Normalize(lines, symbol);
             if (body.Count < options.MinimumLines) continue;
 
             considered++;
@@ -148,28 +148,29 @@ public sealed class DuplicateDetectionService(IContainedFileReader files, IRepos
     }
 
     /// <summary>
-    /// Reduces a declaration to the lines that carry meaning, dropping the first of them.
+    /// Reduces a declaration to the lines that carry meaning, without its signature.
     /// </summary>
     /// <remarks>
-    /// The first surviving line is the signature, and dropping it is the point: two methods
-    /// with different names and identical bodies are the duplication this gate is looking
-    /// for, and keeping the signature would hide exactly those.
+    /// Dropping the signature is the point: two methods with different names and identical
+    /// bodies are the duplication this gate is looking for, and keeping the signature would
+    /// hide exactly those. A constructor that only forwards its arguments has no body to compare.
     /// </remarks>
-    private static IReadOnlyList<string> Normalize(IReadOnlyList<string> fileLines, int startLine, int endLine)
+    private static IReadOnlyList<string> Normalize(string[] fileLines, CodeGraphNode symbol)
     {
-        List<string> normalized = [];
-
-        for (int i = startLine - 1; i < endLine && i < fileLines.Count; i++)
+        List<string> declaration = [];
+        for (int i = symbol.StartLine - 1; i < symbol.EndLine; i++)
         {
             string line = fileLines[i].Trim();
-            if (line.Length == 0) continue;
-            if (IsCommentLine(line)) continue;
-            if (line is "{" or "}" or "};") continue;
-
-            normalized.Add(CollapseWhitespace(line));
+            if (line.Length == 0 || IsCommentLine(line)) continue;
+            declaration.Add(CollapseWhitespace(line));
         }
 
-        return normalized.Count <= 1 ? [] : normalized[1..];
+        List<string> body =
+        [
+            .. DeclarationSignature.Strip(declaration, symbol.Name).Where(line => line is not ("{" or "}" or "};"))
+        ];
+
+        return DeclarationSignature.IsForwardingOnly(body) ? [] : body;
     }
 
     private static bool IsCommentLine(string trimmed) =>

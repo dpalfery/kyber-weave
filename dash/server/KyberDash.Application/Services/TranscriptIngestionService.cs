@@ -44,6 +44,10 @@ public class TranscriptIngestionService : ITranscriptIngestionService
     /// <param name="timeProvider">Clock seam stamping refresh timestamps.</param>
     /// <param name="mappers">Pure per-harness mappers translating native units to relational batches.</param>
     /// <param name="options">Application options supplying state directory overrides.</param>
+    /// <param name="stateDirectory">Explicit state directory resolved by the composition root through
+    /// <see cref="ServerStateRepository.ResolveStateDirectory"/>, so the <c>KYBERDASH_STATE_DIR</c>
+    /// override applies; when omitted, <paramref name="options"/>' state directory, then
+    /// <c>.kyberdash</c> under <paramref name="homeDirectory"/>, apply.</param>
     public TranscriptIngestionService(
         IRelationalStoreWriter writer,
         IOperationalStore operationalStore,
@@ -52,7 +56,8 @@ public class TranscriptIngestionService : ITranscriptIngestionService
         string homeDirectory,
         TimeProvider timeProvider,
         IReadOnlyList<IHarnessMapper>? mappers = null,
-        DashOptions? options = null)
+        DashOptions? options = null,
+        string? stateDirectory = null)
     {
         ArgumentNullException.ThrowIfNull(writer);
         ArgumentNullException.ThrowIfNull(operationalStore);
@@ -69,9 +74,11 @@ public class TranscriptIngestionService : ITranscriptIngestionService
         this.time = timeProvider;
         this.homeDirectory = Path.GetFullPath(homeDirectory);
 
-        this.stateDirectory = !string.IsNullOrWhiteSpace(options?.StateDirectory)
-            ? Path.GetFullPath(options.StateDirectory)
-            : Path.Combine(this.homeDirectory, CanonDbPath.DefaultDirectoryName);
+        this.stateDirectory = !string.IsNullOrWhiteSpace(stateDirectory)
+            ? Path.GetFullPath(stateDirectory)
+            : !string.IsNullOrWhiteSpace(options?.StateDirectory)
+                ? Path.GetFullPath(options.StateDirectory)
+                : Path.Combine(this.homeDirectory, CanonDbPath.DefaultDirectoryName);
     }
 
     /// <inheritdoc />

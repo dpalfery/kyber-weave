@@ -119,6 +119,10 @@ public class CanonRefreshEngine
     /// <param name="projector">Session projection engine refreshed after source commits.</param>
     /// <param name="rollups">Run and harness rollup engine refreshed after source commits.</param>
     /// <param name="options">Application options supplying state directory overrides.</param>
+    /// <param name="stateDirectory">Explicit state directory resolved by the composition root through
+    /// <see cref="ServerStateRepository.ResolveStateDirectory"/>, so the <c>KYBERDASH_STATE_DIR</c>
+    /// override applies; when omitted, <paramref name="options"/>' state directory, then
+    /// <c>.kyberdash</c> under <paramref name="homeDirectory"/>, apply.</param>
     public CanonRefreshEngine(
         IRelationalStoreWriter writer,
         IRelationalStoreReader reader,
@@ -130,7 +134,8 @@ public class CanonRefreshEngine
         IReadOnlyList<IHarnessMapper>? mappers = null,
         CanonSessionProjectorEngine? projector = null,
         CanonRollupsEngine? rollups = null,
-        DashOptions? options = null)
+        DashOptions? options = null,
+        string? stateDirectory = null)
     {
         ArgumentNullException.ThrowIfNull(writer);
         ArgumentNullException.ThrowIfNull(reader);
@@ -152,9 +157,11 @@ public class CanonRefreshEngine
         this.time = timeProvider;
         this.homeDirectory = Path.GetFullPath(homeDirectory);
 
-        this.stateDirectory = !string.IsNullOrWhiteSpace(options?.StateDirectory)
-            ? Path.GetFullPath(options.StateDirectory)
-            : Path.Combine(this.homeDirectory, CanonDbPath.DefaultDirectoryName);
+        this.stateDirectory = !string.IsNullOrWhiteSpace(stateDirectory)
+            ? Path.GetFullPath(stateDirectory)
+            : !string.IsNullOrWhiteSpace(options?.StateDirectory)
+                ? Path.GetFullPath(options.StateDirectory)
+                : Path.Combine(this.homeDirectory, CanonDbPath.DefaultDirectoryName);
     }
 
     /// <summary>

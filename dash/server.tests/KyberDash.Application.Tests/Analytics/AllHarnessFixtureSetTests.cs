@@ -4,6 +4,7 @@ using KyberDash.Data.Collector;
 using KyberDash.Data.Collector.Sources;
 using KyberDash.Domain;
 using Xunit;
+using KyberDash.Data.Tests.Collector;
 
 namespace KyberDash.Application.Tests.Analytics;
 
@@ -111,7 +112,7 @@ public sealed class AllHarnessFixtureSetTests
     [Fact]
     public void CreateStore_RecordsZcodeUnevidencedProblem()
     {
-        HarnessSourceRegistry registry = new(HarnessSourceRegistry.CreateSqliteSource(Path.Combine(Path.GetPathRoot(Environment.CurrentDirectory) ?? "/", "kyberdash-di-test-state")));
+        HarnessSourceRegistry registry = new(new InMemoryHarnessSqliteSource());
 
         Assert.Equal(HarnessSourceSupport.Unevidenced, registry.Resolve("zcode")?.Support);
 

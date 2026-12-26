@@ -332,12 +332,18 @@ tree; git history holds it, so the table above is the whole current layout.
 
 KyberDash services take their collaborators as required constructor arguments: contracts from
 `KyberDash.Contracts`, seams such as `IHarnessFileSystem`, `IRelationalStoreFileSystem` and
-`TimeProvider`, and plain values. No service instance falls back to the machine's filesystem,
-home directory or clock; the composition root (`AddDashApplication` and `AddDashDataServices` in
-`dash/server/KyberDash.Application/ServiceCollectionExtensions.cs` and
+`TimeProvider`, and plain values. The composition root (`AddDashApplication` and
+`AddDashDataServices` in `dash/server/KyberDash.Application/ServiceCollectionExtensions.cs` and
 `dash/server/KyberDash.Data/ServiceCollectionExtensions.cs`) is the one place that reads the
-environment and chooses an implementation for a service. Every registration uses `TryAdd`, so a
-host or test that registers its own implementation first keeps it.
+environment and chooses an implementation for a service. A few pre-existing paths still fall
+back when their optional argument is omitted: `TranscriptReaderRepository` defaults its home
+directory, file-system seam, and clock to the user profile, `PhysicalHarnessFileSystem.Instance`,
+and `TimeProvider.System`; `OtlpCollectorService` and `BoundedIngestWriter` default an omitted
+clock to `TimeProvider.System`; and `CaptureService.InstallPlugin` reads the real plugin path
+through `File.Exists`/`Directory.Exists` and `CaptureService.ResolvePluginFile`. Registrations
+use `TryAdd`, so a host or test that registers its own implementation first keeps it — except
+the three harness-mapper aliases, which use plain `AddSingleton` so `TryAddEnumerable` does not
+dedupe them by their shared wrapper type.
 
 | Contract | Where | Who depends on it | Implementation |
 |---|---|---|---|
@@ -374,8 +380,9 @@ requires an explicit `IRelationalStoreFileSystem`; the overloads that defaulted 
 and registers itself as the process pricing provider when constructed; the duplicate
 parameterless `KyberDash.Application.Repositories.PricingRepository` was deleted.
 
-**Orchestration engines stay concrete.** `CanonSessionProjectorEngine`, `CanonRollupsEngine` and
-`KyberBridgeEngine` take interfaces in their constructors and are consumed only inside
+**Orchestration engines stay concrete.** `CanonSessionProjectorEngine` and `CanonRollupsEngine`
+take interfaces in their constructors; `KyberBridgeEngine` takes those two engines as concrete
+types alongside interface dependencies. All three are consumed only inside
 `KyberDash.Application`, so they stay concrete types with no interface of their own.
 `MenubarService`'s direct file and process work and the `Guid.NewGuid()` run ids remain ambient
 in this slice; both are deferred rather than overlooked.

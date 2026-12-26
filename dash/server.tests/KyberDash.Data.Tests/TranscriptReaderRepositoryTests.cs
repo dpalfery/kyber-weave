@@ -170,6 +170,29 @@ public sealed class TranscriptReaderRepositoryTests : IDisposable
     }
 
     [Fact]
+    public void DiscoverLocalSources_UsesTheInjectedRegistry()
+    {
+        string home = directory.Combine("home");
+        StubRegistry registry = new(new SourceUnit(
+            TranscriptReaderRepository.ClaudeHarnessId,
+            "/injected/sentinel.jsonl",
+            TranscriptReaderRepository.ClaudeProviderId,
+            TranscriptReaderRepository.ClaudeParserId,
+            TranscriptReaderRepository.ParserContractVersion,
+            TranscriptReaderRepository.ClaudeFormat,
+            "projects",
+            "sentinel-revision"));
+        TranscriptReaderRepository repository = new(registry, home);
+
+        IReadOnlyList<RefreshSourceInput> sources = repository.DiscoverLocalSources();
+
+        RefreshSourceInput source = Assert.Single(sources);
+        Assert.Equal("/injected/sentinel.jsonl", source.SourceKey);
+        Assert.Equal("sentinel-revision", source.RevisionToken);
+        Assert.Equal(home, registry.LastContext!.HomeDirectory);
+    }
+
+    [Fact]
     public void DiscoverLocalSources_RespectsTheSinceFilter()
     {
         string home = directory.Combine("home");
@@ -228,5 +251,27 @@ public sealed class TranscriptReaderRepositoryTests : IDisposable
             File.SetLastWriteTimeUtc(path, writtenUtc.Value.UtcDateTime);
 
         return path;
+    }
+
+    private sealed class StubRegistry(SourceUnit unit) : IHarnessSourceRegistry
+    {
+        public SourceDiscoveryContext? LastContext { get; private set; }
+
+        public HarnessSourceRegistration? Resolve(string harnessId) => null;
+
+        public IHarnessSourceReader? GetReader(string harnessId) => null;
+
+        public SourceDiscoveryResult DiscoverAll(SourceDiscoveryContext context)
+        {
+            LastContext = context;
+            return new SourceDiscoveryResult([unit], []);
+        }
+
+        public SourceDiscoveryResult DiscoverForHarness(string harnessId, SourceDiscoveryContext context) =>
+            new([], []);
+
+        public bool IsExcluded(string harnessId) => false;
+
+        public bool IsOtlpOnly(string harnessId) => false;
     }
 }

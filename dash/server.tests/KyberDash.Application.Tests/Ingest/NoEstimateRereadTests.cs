@@ -15,6 +15,7 @@ using KyberDash.Data.Harnesses.Warp;
 using KyberDash.Domain;
 using Moq;
 using Xunit;
+using KyberDash.Data.Tests.Collector;
 
 namespace KyberDash.Application.Tests.Ingest;
 
@@ -352,7 +353,7 @@ public class NoEstimateRereadTests
         TranscriptIngestionService withoutDroidMapper = new(
             harness.Writer,
             harness.Store,
-            new HarnessSourceRegistry(HarnessSourceRegistry.CreateSqliteSource(StateRoot)),
+            new HarnessSourceRegistry(new InMemoryHarnessSqliteSource()),
             harness.FileSystem,
             HomeRoot,
             new ManualTimeProvider(BaselineUtc),
@@ -387,7 +388,7 @@ public class NoEstimateRereadTests
             Ingestion = new TranscriptIngestionService(
                 Writer,
                 Store,
-                new HarnessSourceRegistry(sqlite ?? HarnessSourceRegistry.CreateSqliteSource(StateRoot)), FileSystem,
+                new HarnessSourceRegistry(sqlite ?? new InMemoryHarnessSqliteSource()), FileSystem,
                 HomeRoot,
                 new ManualTimeProvider(BaselineUtc),
                 mappers: [new DroidSessionMapper(), new CursorMapper(), new WarpMapper()],

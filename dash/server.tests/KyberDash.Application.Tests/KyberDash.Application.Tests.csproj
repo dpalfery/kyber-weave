@@ -27,6 +27,12 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- reason: the in-memory IHarnessSqliteSource fake lives in the data test project; unit tests
+         must never build the production SQLite adapter with a filesystem-root cache path. -->
+    <Compile Include="..\KyberDash.Data.Tests\Collector\InMemoryHarnessSqliteSource.cs" Link="Fakes\InMemoryHarnessSqliteSource.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\server\KyberDash.Application\KyberDash.Application.csproj" />
     <ProjectReference Include="..\..\server\KyberDash.Contracts\KyberDash.Contracts.csproj" />
     <ProjectReference Include="..\..\server\KyberDash.Core\KyberDash.Core.csproj" />

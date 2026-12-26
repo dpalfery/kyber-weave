@@ -12,6 +12,7 @@ using KyberDash.Data.Repositories;
 using KyberDash.Data.Tokenization;
 using KyberDash.Domain;
 using Xunit;
+using KyberDash.Data.Tests.Collector;
 
 namespace KyberDash.Application.Tests.Projection;
 
@@ -625,7 +626,7 @@ public sealed class ClaudeContextCompositionTests
             store,
             store,
             store,
-            new HarnessSourceRegistry(HarnessSourceRegistry.CreateSqliteSource(Path.Combine(Path.GetPathRoot(Environment.CurrentDirectory) ?? "/", "kyberdash-di-test-state"))),
+            new HarnessSourceRegistry(new InMemoryHarnessSqliteSource()),
             fs,
             homeRoot,
             new ManualTimeProvider(TurnBase),
