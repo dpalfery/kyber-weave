@@ -2,21 +2,12 @@
 """Grade kw-docs answers: grade.py <repo-root> <labeled.tsv> [server-binary]
 PASS = right source with confidence >= 0.60, or a wrong source / expected miss scored below 0.60."""
 import json, subprocess, sys, re, os
+from mcp_stdio import rpc_client
 root, tsv = sys.argv[1], sys.argv[2]
 binary = sys.argv[3] if len(sys.argv) > 3 and not sys.argv[3].startswith('-') else (__import__('shutil').which('kyber-weave-mcp') or 'kyber-weave-mcp')
 p = subprocess.Popen([binary, '--repo-root', root], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
     stderr=(None if os.environ.get('KW_EXPLORE_DEBUG') else subprocess.DEVNULL), text=True, cwd=root)
-n = 0
-def rpc(method, params=None, notify=False):
-    global n
-    msg = {'jsonrpc': '2.0', 'method': method}
-    if params is not None: msg['params'] = params
-    if not notify: n += 1; msg['id'] = n
-    p.stdin.write(json.dumps(msg) + '\n'); p.stdin.flush()
-    if notify: return None
-    while True:
-        r = json.loads(p.stdout.readline())
-        if r.get('id') == n: return r
+rpc = rpc_client(p)
 rpc('initialize', {'protocolVersion': '2025-06-18', 'capabilities': {}, 'clientInfo': {'name': 'eval', 'version': '1'}})
 rpc('notifications/initialized', notify=True)
 passed = total = 0; rows = []
