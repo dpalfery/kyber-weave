@@ -44,7 +44,6 @@ public sealed class ArbiterHarnessGating : IArbiterHarnessGating
         SquadTarget.CommandCode,
     };
 
-
     private readonly ISquadStateStore _store;
     private readonly ISquadGlobalRootResolver _roots;
     private readonly IClaudeHookCoverage _claudeHooks;
