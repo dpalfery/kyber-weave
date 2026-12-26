@@ -465,6 +465,17 @@ public sealed class ArbiterReadGuardTests
     }
 
     [Theory]
+    [InlineData("C:/repo", "//server/share/worktree", "//server/share/worktree/../../../worktree/docs/plans/plan.md")]
+    [InlineData("//server/share/repo", "C:/worktree", "C:/worktree/../../worktree/docs/plans/plan.md")]
+    public void Check_AWorktreeOnAnotherDriveOrShare_IsJudgedWithinIt(string repoRoot, string worktree, string path)
+    {
+        string input = $$"""{"file_path": "{{path}}"}""";
+
+        Assert.False(ReadGuard.Check("Read", ToolInput(input), repoRoot, ProtectedDirs, repositoryRoots: [repoRoot, worktree]).Allowed);
+        Assert.Equal("docs/plans/plan.md", ReadGuard.ToRepoRelative(path, repoRoot, [repoRoot, worktree]));
+    }
+
+    [Theory]
     [InlineData("/repo/docs/./plans/plan.md")]
     [InlineData("///repo/docs/plans/plan.md")]
     [InlineData("../../../repo/docs/plans/plan.md")]

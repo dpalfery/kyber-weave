@@ -295,7 +295,7 @@ public static partial class ReadGuard
         string dir)
     {
         string start = repoRoot.Replace('\\', '/');
-        string[] parts = Segments(NormalizeRooted(Rooted(spelling, start), IsShare(start)));
+        string[] parts = Segments(NormalizeRooted(Rooted(spelling, start), TopOf(start).Length > 0));
         if (isPattern && roots.Any(root => parts.Length > root.Length
             && parts.AsSpan(0, root.Length).SequenceEqual(root, DocsRootPath.PathComparer)
             && string.Equals(parts[root.Length], "**", StringComparison.Ordinal)))
@@ -493,12 +493,12 @@ public static partial class ReadGuard
 
     /// <summary>
     /// Resolves <c>.</c> and <c>..</c> in an absolute path; as in a file system, <c>..</c> at the top stays there. The top
-    /// is the drive where the path has one, and the network share when <paramref name="onShares"/>: two leading slashes name
-    /// a share only on Windows, so the caller says whether the repository is on one.
+    /// is the drive where the path has one, and the network share when <paramref name="onWindows"/>: two leading slashes name
+    /// a share only there, which the caller tells from the repository being on a drive or a share.
     /// </summary>
-    private static string NormalizeRooted(string path, bool onShares)
+    private static string NormalizeRooted(string path, bool onWindows)
     {
-        int top = HasDrive(path) ? 1 : onShares && IsShare(path) ? 2 : 0;
+        int top = HasDrive(path) ? 1 : onWindows && IsShare(path) ? 2 : 0;
         List<string> parts = [];
         foreach (string segment in Segments(path))
         {
@@ -541,7 +541,7 @@ public static partial class ReadGuard
     internal static string? ToRepoRelative(string value, string repoRoot, IReadOnlyList<string>? repositoryRoots)
     {
         string start = repoRoot.Replace('\\', '/');
-        string[] parts = Segments(NormalizeRooted(Rooted(value.Replace('\\', '/'), start), IsShare(start)));
+        string[] parts = Segments(NormalizeRooted(Rooted(value.Replace('\\', '/'), start), TopOf(start).Length > 0));
         foreach (string root in Roots(repoRoot, repositoryRoots))
         {
             string[] top = Segments(root.Replace('\\', '/'));
@@ -594,7 +594,7 @@ public static partial class ReadGuard
 
             // A token that climbs above the working directory may come back down into it, so it is matched both
             // as written and with the climb taken out.
-            tokens.Add(NormalizeLexically(forward) ?? $"{forward} {NormalizeRooted(forward, onShares: false)}");
+            tokens.Add(NormalizeLexically(forward) ?? $"{forward} {NormalizeRooted(forward, onWindows: false)}");
         }
 
         return string.Join(' ', tokens);
