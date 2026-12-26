@@ -20,11 +20,10 @@
 // Every fetch is stubbed. No test reaches a real server or a real store.
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { render as renderDom, screen, fireEvent, cleanup, waitFor, within } from '@testing-library/react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { screen, fireEvent, cleanup, waitFor, within } from '@testing-library/react'
 
-import { DashboardTools } from './DashboardTools.js'
 import type { KyberCoverage, KyberHarnessSummary } from '../../lib/kyberApi.js'
+import { renderDashboardTools } from '../../test-utils/dashboardTools.js'
 
 const COVERAGE: KyberCoverage = {
   refresh: {
@@ -106,19 +105,8 @@ function stubToolsFetch(
   return { calls, release }
 }
 
-function renderTools() {
-  const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false, gcTime: 0 } },
-  })
-  return renderDom(
-    <QueryClientProvider client={queryClient}>
-      <DashboardTools />
-    </QueryClientProvider>,
-  )
-}
-
 async function openPanel(buttonTestId: 'dashboard-tools-status-button' | 'dashboard-tools-maintenance-button') {
-  renderTools()
+  renderDashboardTools()
   const button = await screen.findByTestId(buttonTestId)
   fireEvent.click(button)
   const panel = await screen.findByTestId('dashboard-tools-panel')
@@ -133,7 +121,7 @@ afterEach(() => {
 describe('DashboardTools: the header button group', () => {
   it('offers Status and Maintenance with no panel open to begin with', async () => {
     stubToolsFetch()
-    renderTools()
+    renderDashboardTools()
 
     expect(await screen.findByTestId('dashboard-tools-status-button')).toBeDefined()
     expect(screen.getByTestId('dashboard-tools-maintenance-button')).toBeDefined()
@@ -142,7 +130,7 @@ describe('DashboardTools: the header button group', () => {
 
   it('opens one slide-in panel at a time', async () => {
     stubToolsFetch()
-    renderTools()
+    renderDashboardTools()
 
     fireEvent.click(await screen.findByTestId('dashboard-tools-status-button'))
     const statusPanel = await screen.findByTestId('dashboard-tools-panel')
@@ -305,7 +293,7 @@ describe('DashboardTools: the panel behaves like a dialog', () => {
 
   it('closes on the close button, on Escape and on the backdrop', async () => {
     stubToolsFetch()
-    renderTools()
+    renderDashboardTools()
 
     fireEvent.click(await screen.findByTestId('dashboard-tools-status-button'))
     fireEvent.click(await screen.findByTestId('dashboard-tools-panel-close'))

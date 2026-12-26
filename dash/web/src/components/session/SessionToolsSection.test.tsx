@@ -6,18 +6,15 @@
 // exported no definitions and issues no content request at all.
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClientProvider } from '@tanstack/react-query'
 import type { ReactElement } from 'react'
 
 import { SessionToolsSection } from './SessionToolsSection.js'
 import type { OpenInspectorRequest } from './types.js'
 import type { SessionSummaryPayload } from './types.js'
+import { createTestQueryClient } from '../../test-utils/queryClient.js'
 
 const SESSION_ID = 'sess-abc-123'
-
-function queryClient() {
-  return new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
-}
 
 function jsonResponse(body: unknown, status = 200): Response {
   return { ok: status >= 200 && status < 300, status, json: async () => body } as unknown as Response
@@ -43,7 +40,7 @@ function mount(
   overrides: { summaryRecord?: SessionSummaryPayload | null; harness?: string | null } = {},
 ): ReturnType<typeof render> {
   const element = (
-    <QueryClientProvider client={queryClient()}>
+    <QueryClientProvider client={createTestQueryClient()}>
       <SessionToolsSection
         sessionId={SESSION_ID}
         harness={overrides.harness ?? 'copilot'}

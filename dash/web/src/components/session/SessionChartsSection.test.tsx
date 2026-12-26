@@ -5,17 +5,14 @@
 // drill-down. Both content requests are the section's own to compute.
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClientProvider } from '@tanstack/react-query'
 import type { ReactElement } from 'react'
 
 import { SessionChartsSection } from './SessionChartsSection.js'
 import type { OpenInspectorRequest } from './types.js'
+import { createTestQueryClient } from '../../test-utils/queryClient.js'
 
 const SESSION_ID = 'sess-abc-123'
-
-function queryClient() {
-  return new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
-}
 
 function jsonResponse(body: unknown, status = 200): Response {
   return { ok: status >= 200 && status < 300, status, json: async () => body } as unknown as Response
@@ -29,7 +26,7 @@ function stubFetch(handler: (url: string) => Response): ReturnType<typeof vi.fn>
 
 function mount(openInspector: (request: OpenInspectorRequest) => void): ReturnType<typeof render> {
   const element = (
-    <QueryClientProvider client={queryClient()}>
+    <QueryClientProvider client={createTestQueryClient()}>
       <SessionChartsSection sessionId={SESSION_ID} openInspector={openInspector} />
     </QueryClientProvider>
   ) as ReactElement

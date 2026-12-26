@@ -6,18 +6,15 @@
 // and the tile logic ported from the payload era.
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClientProvider } from '@tanstack/react-query'
 import type { ReactElement } from 'react'
 
 import { SessionSummarySection, formatCredits } from './SessionSummarySection.js'
 import type { SessionSummaryPayload } from './types.js'
+import { createTestQueryClient } from '../../test-utils/queryClient.js'
 
 const SESSION_ID = 'sess-abc-123'
 const ROUTE = `/api/kyber/session/${SESSION_ID}/summary`
-
-function queryClient() {
-  return new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
-}
 
 function jsonResponse(body: unknown, status = 200): Response {
   return { ok: status >= 200 && status < 300, status, json: async () => body } as unknown as Response
@@ -31,7 +28,7 @@ function stubFetch(handler: () => Response): ReturnType<typeof vi.fn> {
 
 function mount(onSelectSession?: (sessionId: string) => void): ReturnType<typeof render> {
   const element = (
-    <QueryClientProvider client={queryClient()}>
+    <QueryClientProvider client={createTestQueryClient()}>
       <SessionSummarySection sessionId={SESSION_ID} onSelectSession={onSelectSession} />
     </QueryClientProvider>
   ) as ReactElement

@@ -7,7 +7,7 @@
 // server's own serializers (see kyberApi.sections.test.ts).
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClientProvider } from '@tanstack/react-query'
 import type { ReactElement } from 'react'
 import { readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
@@ -16,6 +16,7 @@ import { fileURLToPath } from 'node:url'
 import { AgentSessionDashboard } from './AgentSessionDashboard.js'
 import { findContextTurn, findTurnByTransport, fetchKyberSessionSummary } from '../lib/kyberApi.js'
 import { formatDuration } from '../lib/labels.js'
+import { createTestQueryClient } from '../test-utils/queryClient.js'
 
 const SESSION_ID = 'sess-abc-123'
 
@@ -44,10 +45,6 @@ const PAGE_ORDER = [
   PROBLEMS_ROUTE,
   STORED_FIELDS_ROUTE,
 ]
-
-function queryClient() {
-  return new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
-}
 
 function jsonResponse(body: unknown, status = 200): Response {
   return { ok: status >= 200 && status < 300, status, json: async () => body } as unknown as Response
@@ -90,7 +87,7 @@ function stubSectionRoutes(): { calls: string[]; respond(route: string, body: un
 
 function mountDashboard(onSelectSession?: (sessionId: string) => void): ReturnType<typeof render> {
   const element = (
-    <QueryClientProvider client={queryClient()}>
+    <QueryClientProvider client={createTestQueryClient()}>
       <AgentSessionDashboard sessionId={SESSION_ID} onSelectSession={onSelectSession} />
     </QueryClientProvider>
   ) as ReactElement
@@ -758,7 +755,7 @@ describe('AgentSessionDashboard: prop-driven states', () => {
 
   it('renders the empty state when no session is selected', () => {
     const element = (
-      <QueryClientProvider client={queryClient()}>
+      <QueryClientProvider client={createTestQueryClient()}>
         <AgentSessionDashboard />
       </QueryClientProvider>
     ) as ReactElement
@@ -792,7 +789,7 @@ describe('the session view never calls fetch itself', () => {
     const fetchMock = vi.fn(async (_url: string) => jsonResponse(SUMMARY_BODY))
     vi.stubGlobal('fetch', fetchMock)
     const element = (
-      <QueryClientProvider client={queryClient()}>
+      <QueryClientProvider client={createTestQueryClient()}>
         <AgentSessionDashboard sessionId={SESSION_ID} />
       </QueryClientProvider>
     ) as ReactElement

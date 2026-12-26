@@ -5,17 +5,14 @@
 // lossless turn content of the first turn that listed the skill.
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClientProvider } from '@tanstack/react-query'
 import type { ReactElement } from 'react'
 
 import { SessionSkillsSection } from './SessionSkillsSection.js'
 import type { OpenInspectorRequest } from './types.js'
+import { createTestQueryClient } from '../../test-utils/queryClient.js'
 
 const SESSION_ID = 'sess-abc-123'
-
-function queryClient() {
-  return new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
-}
 
 function jsonResponse(body: unknown, status = 200): Response {
   return { ok: status >= 200 && status < 300, status, json: async () => body } as unknown as Response
@@ -29,7 +26,7 @@ function stubFetch(handler: (url: string) => Response): ReturnType<typeof vi.fn>
 
 function mount(openInspector: (request: OpenInspectorRequest) => void): ReturnType<typeof render> {
   const element = (
-    <QueryClientProvider client={queryClient()}>
+    <QueryClientProvider client={createTestQueryClient()}>
       <SessionSkillsSection sessionId={SESSION_ID} summaryRecord={null} openInspector={openInspector} />
     </QueryClientProvider>
   ) as ReactElement
@@ -246,7 +243,7 @@ describe('SessionSkillsSection names the session model', () => {
   function mountWithModels(models: string[] | undefined): ReturnType<typeof render> {
     stubFetch(() => jsonResponse({ ...SKILLS_PAGE, rows: [STAND_IN_ROW] }))
     const element = (
-      <QueryClientProvider client={queryClient()}>
+      <QueryClientProvider client={createTestQueryClient()}>
         <SessionSkillsSection
           sessionId={SESSION_ID}
           summaryRecord={models === undefined ? null : { models }}

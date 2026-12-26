@@ -4,18 +4,15 @@
 // no problem was stored — never that the session was flawless beyond the store.
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClientProvider } from '@tanstack/react-query'
 import type { ReactElement } from 'react'
 
 import { SessionProblemsSection } from './SessionProblemsSection.js'
+import { createTestQueryClient } from '../../test-utils/queryClient.js'
 
 const SESSION_ID = 'sess-1'
 const ROUTE_PAGE_1 = `/api/kyber/session/${SESSION_ID}/problems?page=1&limit=25&order=desc`
 const ROUTE_PAGE_2 = `/api/kyber/session/${SESSION_ID}/problems?page=2&limit=25&order=desc`
-
-function queryClient() {
-  return new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
-}
 
 function jsonResponse(body: unknown, status = 200): Response {
   return { ok: status >= 200 && status < 300, status, json: async () => body } as unknown as Response
@@ -29,7 +26,7 @@ function stubFetch(handler: (url: string) => Response): ReturnType<typeof vi.fn>
 
 function mount(): ReturnType<typeof render> {
   const element = (
-    <QueryClientProvider client={queryClient()}>
+    <QueryClientProvider client={createTestQueryClient()}>
       <SessionProblemsSection sessionId={SESSION_ID} />
     </QueryClientProvider>
   ) as ReactElement

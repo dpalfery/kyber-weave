@@ -6,16 +6,13 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { render as renderDom, screen, fireEvent, cleanup, within } from '@testing-library/react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClientProvider } from '@tanstack/react-query'
 
 import { quarantineInScope } from './QuarantineView.js'
 import { problemsInScope } from './ProblemsView.js'
 import { QuarantineView } from './QuarantineView.js'
 import { ProblemsView } from './ProblemsView.js'
-
-function queryClient() {
-  return new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
-}
+import { createTestQueryClient } from '../../test-utils/queryClient.js'
 
 afterEach(() => {
   cleanup()
@@ -59,7 +56,7 @@ describe('row navigation opens a read-only detail inspector', () => {
       vi.fn(async () => ({ ok: false, status: 404, json: async () => ({ error: 'Not found' }) }) as Response),
     )
     renderDom(
-      <QueryClientProvider client={queryClient()}>
+      <QueryClientProvider client={createTestQueryClient()}>
         <QuarantineView entries={[{ spanId: 'span-1', namespaces: ['http.request'], reason: 'unmapped', source: 'opencode' }]} />
       </QueryClientProvider>,
     )
@@ -84,7 +81,7 @@ describe('row navigation opens a read-only detail inspector', () => {
       }) as Response),
     )
     renderDom(
-      <QueryClientProvider client={queryClient()}>
+      <QueryClientProvider client={createTestQueryClient()}>
         <QuarantineView entries={[{ spanId: 'span-9', namespaces: ['a'], reason: 'unmapped', source: 'opencode' }]} />
       </QueryClientProvider>,
     )
@@ -99,7 +96,7 @@ describe('row navigation opens a read-only detail inspector', () => {
       vi.fn(async () => ({ ok: false, status: 404, json: async () => ({ error: 'Not found' }) }) as Response),
     )
     renderDom(
-      <QueryClientProvider client={queryClient()}>
+      <QueryClientProvider client={createTestQueryClient()}>
         <ProblemsView problems={[{ id: 'p-1', severity: 'error', code: 'E_OTLP', message: 'connection refused' }]} />
       </QueryClientProvider>,
     )
@@ -114,7 +111,7 @@ describe('row navigation opens a read-only detail inspector', () => {
     const fetchMock = vi.fn(async () => ({ ok: false, status: 404, json: async () => ({}) }) as Response)
     vi.stubGlobal('fetch', fetchMock)
     renderDom(
-      <QueryClientProvider client={queryClient()}>
+      <QueryClientProvider client={createTestQueryClient()}>
         <ProblemsView
           problems={[
             { severity: 'error', code: 'DUP', message: 'first duplicate', spanId: 's1' },
@@ -139,7 +136,7 @@ describe('row navigation opens a read-only detail inspector', () => {
     const fetchMock = vi.fn(async () => ({ ok: false, status: 404, json: async () => ({}) }) as Response)
     vi.stubGlobal('fetch', fetchMock)
     renderDom(
-      <QueryClientProvider client={queryClient()}>
+      <QueryClientProvider client={createTestQueryClient()}>
         <ProblemsView problems={[{ severity: 'error', code: 'NOID', message: 'no id here', spanId: 's9' }]} />
       </QueryClientProvider>,
     )
@@ -158,7 +155,7 @@ describe('row navigation opens a read-only detail inspector', () => {
     )
     vi.stubGlobal('fetch', fetchMock)
     renderDom(
-      <QueryClientProvider client={queryClient()}>
+      <QueryClientProvider client={createTestQueryClient()}>
         <ProblemsView problems={[{ id: 7, severity: 'error', code: 'E', message: 'm' }]} />
       </QueryClientProvider>,
     )

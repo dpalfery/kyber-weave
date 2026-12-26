@@ -4,18 +4,15 @@
 // the top level; deeper levels page on expand in T11–T13.
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClientProvider } from '@tanstack/react-query'
 import type { ReactElement } from 'react'
 
 import { SessionTimelineSection } from './SessionTimelineSection.js'
 import type { OpenInspectorRequest } from './types.js'
 import type { KyberSessionSummarySection } from '../../lib/kyberApi.js'
+import { createTestQueryClient } from '../../test-utils/queryClient.js'
 
 const SESSION_ID = 'sess-abc-123'
-
-function queryClient() {
-  return new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
-}
 
 function jsonResponse(body: unknown, status = 200): Response {
   return { ok: status >= 200 && status < 300, status, json: async () => body } as unknown as Response
@@ -51,7 +48,7 @@ function mount(
   overrides: { initialTab?: 'tree' | 'bars'; summary?: KyberSessionSummarySection | null } = {},
 ): ReturnType<typeof render> {
   const element = (
-    <QueryClientProvider client={queryClient()}>
+    <QueryClientProvider client={createTestQueryClient()}>
       <SessionTimelineSection
         sessionId={SESSION_ID}
         summary={overrides.summary === undefined ? SUMMARY : overrides.summary}
@@ -402,7 +399,7 @@ describe('SessionTimelineSection: levels load on expand and page', () => {
         ? levelPage(laterRows, { total: 30, page: 2 })
         : levelPage(topRows, { total: 30 })
     })
-    const client = queryClient()
+    const client = createTestQueryClient()
     const view = render(
       <QueryClientProvider client={client}>
         <SessionTimelineSection
@@ -445,7 +442,7 @@ describe('SessionTimelineSection: levels load on expand and page', () => {
       if (url.includes(SESSION_B)) return levelPage([{ ...nested, spanId: 'b-root' }])
       return url.includes('parent=span%2Fone') ? levelPage([CHILD_NODE], { parent: 'span/one' }) : levelPage([nested])
     })
-    const client = queryClient()
+    const client = createTestQueryClient()
     const view = render(
       <QueryClientProvider client={client}>
         <SessionTimelineSection

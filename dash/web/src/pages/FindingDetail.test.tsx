@@ -1,64 +1,17 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import * as React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClientProvider } from '@tanstack/react-query'
 
 import { FindingDetail } from './FindingDetail.js'
 import { EvidenceTable } from '../components/analysis/EvidenceTable.js'
 import { ConfidencePanel } from '../components/analysis/ConfidencePanel.js'
 import { RecommendationPanel } from '../components/analysis/RecommendationPanel.js'
 import type { KyberFinding } from '../lib/kyberApi.js'
-
-// Setup React 19 test hook dispatcher
-let hookStates: unknown[] = []
-let hookIndex = 0
-
-function clearHooks() {
-  hookStates = []
-  hookIndex = 0
-}
-
-const reactInternals = (
-  React as unknown as {
-    __CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE?: { H?: Record<string, unknown> }
-  }
-).__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE
-
-if (reactInternals) {
-  reactInternals.H = {
-    useState: <T,>(v: T | (() => T)): [T, (val: T | ((prev: T) => T)) => void] => {
-      const idx = hookIndex++
-      if (idx >= hookStates.length) {
-        hookStates.push(typeof v === 'function' ? (v as () => T)() : v)
-      }
-      const setter = (next: T | ((prev: T) => T)) => {
-        hookStates[idx] = typeof next === 'function' ? (next as (prev: T) => T)(hookStates[idx] as T) : next
-      }
-      return [hookStates[idx] as T, setter]
-    },
-    useMemo: <T,>(fn: () => T) => fn(),
-    useCallback: <T,>(fn: T) => fn,
-    useRef: <T,>(v: T) => ({ current: v }),
-    useEffect: () => {},
-    useLayoutEffect: () => {},
-    useId: () => 'test-finding-detail-id',
-  }
-}
-
-function createTestQueryClient() {
-  return new QueryClient({
-    defaultOptions: {
-      queries: {
-        retry: false,
-        gcTime: 0,
-      },
-    },
-  })
-}
+import { createTestQueryClient } from '../test-utils/queryClient.js'
 
 function renderHtml(element: React.ReactElement | null | undefined, qc = createTestQueryClient()): string {
   if (element == null) return ''
-  hookIndex = 0
   return renderToStaticMarkup(
     React.createElement(QueryClientProvider, { client: qc }, element),
   )
@@ -242,10 +195,6 @@ const sampleStatisticalFinding: KyberFinding = {
 // ---------------------------------------------------------------------------
 
 describe('FindingDetail Screen (Task G3 Compliance)', () => {
-  beforeEach(() => {
-    clearHooks()
-  })
-
   it('Criterion 1: displays diagnosis title, detector mechanism explanation, and waste summary', () => {
     const html = renderHtml(<FindingDetail initialFinding={sampleDeterministicFinding} />)
 
@@ -310,7 +259,6 @@ describe('FindingDetail Screen (Task G3 Compliance)', () => {
     expect(html).not.toContain('evidence-drawer-target-banner')
     expect(html).toContain('data-testid="inspect-evidence-1"')
 
-    hookIndex = 0
     const qc = createTestQueryClient()
     let tree: React.ReactElement | null = null
     renderToStaticMarkup(
