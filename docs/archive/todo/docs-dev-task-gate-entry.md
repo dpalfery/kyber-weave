@@ -1,14 +1,19 @@
 ---
-id: todo/docs-dev-task-gate-entry
+id: archive/todo/docs-dev-task-gate-entry
 title: A documentation change runs no task gate
 doc-type: todo
-status: draft
+status: archived
 component: ReviewCouncil
 owner: dpalfery
-last-reviewed: 2026-11-08
+last-reviewed: 2026-12-26
+documentation-impact: extends-component
+impact-components: [ReviewCouncil]
 ---
 
 # A documentation change runs no task gate
+
+Closed 2026-12-26. This repository's `docs-dev` task gates run validation and drift for
+documentation Markdown and the root instruction files. The task report records both checks.
 
 > [!NOTE]
 > **Narrowed 2026-11-08, still open.** `docs-dev` now declares one task gate, `review-config`
@@ -46,5 +51,26 @@ questions come with it, and neither is decided:
 change, and a documentation-only change's digest reports the executed gate count instead of
 `NONE_APPLICABLE`.
 
-Related: the [review council architecture](../code-review/architecture.md#task-gates) records the
-gate this role has today.
+Related: the [review council architecture](../../code-review/architecture.md#task-gates) records
+the current gates.
+
+## Decisions
+
+| ID | Question | Answer / decision | Supporting information | Status |
+| --- | --- | --- | --- | --- |
+| D1 | Which documentation should select task gates? | Markdown under `docs/` and the root instruction files select validation and drift, including archive Markdown. | Task-gate results record the checks that ran. | Implemented |
+| D2 | What corpus should they check? | Validate and check drift over the configured corpus. | The checks retain cross-document context. | Implemented |
+
+## Design harvest
+
+| ID | Durable behaviour | Component |
+| --- | --- | --- |
+| H1 | Documentation-only work runs both checks and reports their results. Configuration-only work retains its own check. | ReviewCouncil |
+
+## Closeout mapping
+
+| ID | Destination |
+| --- | --- |
+| D1 | [Task gates](../../code-review/architecture.md#task-gates) |
+| D2 | [Task gates](../../code-review/architecture.md#task-gates) |
+| H1 | [Task gates](../../code-review/architecture.md#task-gates) |

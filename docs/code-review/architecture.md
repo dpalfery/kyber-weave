@@ -6,7 +6,7 @@ status: current
 component: ReviewCouncil
 source-root: src/KyberWeave.Application/Review
 owner: dpalfery
-last-reviewed: 2026-11-25
+last-reviewed: 2026-12-26
 decided-by:
   - adr/0002-three-layer-review-council-verdict-engine
   - adr/0003-cross-file-duplication-and-prior-art-lenses
@@ -666,12 +666,12 @@ gates of its own technology. The `go` and `python` entries declare no task gates
 repository has no Go or Python project for one to check. `cargo test` has no task gate: it runs in the council
 only, because a whole-crate test run per task would fail on another worker's concurrent edit.
 
-`docs-dev` declares one gate, and it selects one file: `.kyber-weave/kyber-weave.yml`. A change
-that touches only governed Markdown still selects nothing and still reports `NONE_APPLICABLE`, which
-is why `docs-dev`'s entry is a configuration check rather than the documentation check
-[the docs-dev task gate todo](../todo/docs-dev-task-gate-entry.md) asks for. `NONE_APPLICABLE` is
-reported as a gate that did not apply, never as a pass; the difference between it and
-`NONE_DECLARED` is that the agent has gates and none of them matched this change.
+This repository's `docs-dev` task gates run `docs validate .` and `docs drift .` for
+Markdown under `docs/`, including `docs/archive/`, and for the root `AGENTS.md` and
+`CLAUDE.md`. Both commands check the configured corpus, and the task report counts the gates
+that ran. A configuration-only edit selects `review-config`. These paths are repository-local;
+the shipped catalogue is configured separately by each host. Merge-ready validation runs at
+closeout, after the active plan is archived.
 
 The shipped Go format gate (`gofmt -l`, council and task) sets `fail-on-output: true`. `gofmt -l` exits 0
 on every Go version even when it lists files, and `gofmt -d` exits 1 on a diff only from Go 1.26, so a

@@ -107,6 +107,27 @@ public sealed class TaskGatesRepositoryConfigTests
         AssertTechnologySelects(TechnologyGithubActions, ".github/workflows/ci.yml");
     }
 
+    [Theory]
+    [InlineData("docs/README.md")]
+    [InlineData("docs/code-review/architecture.md")]
+    [InlineData("docs/archive/plans/README.md")]
+    [InlineData("AGENTS.md")]
+    [InlineData("CLAUDE.md")]
+    public void DocsDevSelectsBothDocumentationChecksForAMarkdownOnlyChange(string changed)
+    {
+        IReadOnlyList<ReviewTaskGate> gates = TaskGatesFor(Load(), "docs-dev");
+
+        Assert.Equal(["docs-validate", "docs-drift"], SelectedIds(gates, changed));
+    }
+
+    [Fact]
+    public void DocsDevSelectsOnlyTheConfigCheckForAConfigOnlyChange()
+    {
+        IReadOnlyList<ReviewTaskGate> gates = TaskGatesFor(Load(), "docs-dev");
+
+        Assert.Equal(["review-config"], SelectedIds(gates, ".kyber-weave/kyber-weave.yml"));
+    }
+
     /// <summary>
     /// <c>sql-database-architect</c> selects a gate for the SQL it edits, rather than only the .NET gates it aliases.
     /// </summary>
