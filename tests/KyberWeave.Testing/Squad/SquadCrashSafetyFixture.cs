@@ -4,6 +4,7 @@ using System.Text;
 using KyberWeave.Core.Squad.Deployment;
 using KyberWeave.Tests.Fakes;
 using KyberWeave.Tests;
+using static KyberWeave.Testing.Squad.SquadLockSamples;
 
 namespace KyberWeave.Testing.Squad;
 
@@ -169,7 +170,7 @@ public abstract class SquadCrashSafetyFixture : IDisposable
         Write(AdoptedPath, "adopted body");
         Write(EditedPath, "locally edited body");
         SquadStateStore store = StateStore;
-        WriteText(store.ResolveLockPath(Root, Scope), store.SerializeLock(Lock("1.2.4")));
+        WriteText(store.ResolveLockPath(Root, Scope), store.SerializeLock(CodexLock("1.2.4")));
         WriteText(store.ResolveReceiptPath(Root, Scope), store.SerializeReceipt(BaselineReceipt()));
     }
 
@@ -194,7 +195,7 @@ public abstract class SquadCrashSafetyFixture : IDisposable
         SquadCrashFlow.Install => Planner.CreateInstall(
             Root,
             SquadDeploymentScope.Project,
-            Lock("1.2.4"),
+            CodexLock("1.2.4"),
             [
                 Rendered(ConductorPath, "installed body"),
                 Rendered(AdoptedPath, "adopted body"),
@@ -206,7 +207,7 @@ public abstract class SquadCrashSafetyFixture : IDisposable
         SquadCrashFlow.Update => Planner.CreateUpdate(
             Root,
             SquadDeploymentScope.Project,
-            Lock("1.2.5"),
+            CodexLock("1.2.5"),
             [
                 Rendered(ConductorPath, "updated body"),
                 Rendered(TwoPath, "updated two"),
@@ -250,7 +251,7 @@ public abstract class SquadCrashSafetyFixture : IDisposable
                 ? Planner.CreateUpdate(
                     Root,
                     SquadDeploymentScope.Project,
-                    Lock("1.2.4"),
+                    CodexLock("1.2.4"),
                     [
                         Rendered(ConductorPath, "installed body"),
                         Rendered(AdoptedPath, "adopted body"),
@@ -264,7 +265,7 @@ public abstract class SquadCrashSafetyFixture : IDisposable
             SquadCrashFlow.Update => Planner.CreateUpdate(
                 Root,
                 SquadDeploymentScope.Project,
-                Lock("1.2.5"),
+                CodexLock("1.2.5"),
                 [
                     Rendered(ConductorPath, "updated body"),
                     Rendered(TwoPath, "updated two"),
@@ -305,20 +306,6 @@ public abstract class SquadCrashSafetyFixture : IDisposable
 
     private static SquadDeploymentFile Rendered(string relativePath, string content) =>
         new(relativePath, Encoding.UTF8.GetBytes(content), "codex");
-
-    private static SquadLock Lock(string version) =>
-        new(
-            "kyber-squad.lock/v1",
-            version,
-            version,
-            version,
-            "full",
-            ["codex"],
-            [],
-            "best-effort",
-            Digest("bundle"),
-            Digest("asset"),
-            new SquadApmIdentity(version, "0123456789abcdef", Digest("apm")));
 
     private static SquadReceipt BaselineReceipt() =>
         new(

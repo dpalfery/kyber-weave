@@ -5,6 +5,8 @@ using System.Text.Json.Nodes;
 using KyberWeave.Core.Squad.Deployment;
 using KyberWeave.Core.Squad.Rendering;
 using Xunit;
+using static KyberWeave.Testing.Squad.SquadLockSamples;
+using static KyberWeave.Testing.Squad.ArbiterHookBlockSamples;
 
 namespace KyberWeave.Application.Tests.Squad;
 
@@ -263,7 +265,7 @@ public sealed class SquadHookBlockReviewFixTests
         _state.Planner.CreateInstall(
             root,
             SquadDeploymentScope.Project,
-            Lock(),
+            CursorLock(),
             [],
             [],
             adopt: false,
@@ -274,7 +276,7 @@ public sealed class SquadHookBlockReviewFixTests
         _state.Planner.CreateUpdate(
             root,
             SquadDeploymentScope.Project,
-            Lock(),
+            CursorLock(),
             [],
             previous,
             [],
@@ -300,13 +302,6 @@ public sealed class SquadHookBlockReviewFixTests
         return count;
     }
 
-    private static SquadRenderedBlock CursorBlock(string marker) =>
-        new(
-            "cursor",
-            ".cursor/hooks.json",
-            SquadHookBlockFormat.Cursor,
-            [new SquadRenderedBlockEntry("preToolUse", CursorEntry("kyber-weave-arbiter hook --harness cursor", $"probe-{marker}"))]);
-
     /// <summary>Two owned entries with identical content, so both record the same digest.</summary>
     private static SquadRenderedBlock TwoIdenticalCursorEntries() =>
         new(
@@ -317,52 +312,6 @@ public sealed class SquadHookBlockReviewFixTests
                 new SquadRenderedBlockEntry("preToolUse", CursorEntry("kyber-weave-arbiter hook --harness cursor", "probe-one")),
                 new SquadRenderedBlockEntry("preToolUse", CursorEntry("kyber-weave-arbiter hook --harness cursor", "probe-one")),
             ]);
-
-    private static SquadRenderedBlock CodexBlock(string marker) =>
-        new(
-            "codex",
-            ".codex/hooks.json",
-            SquadHookBlockFormat.Codex,
-            [new SquadRenderedBlockEntry("PreToolUse", MatcherGroup("kyber-weave-arbiter hook --harness codex", $"probe-{marker}"))]);
-
-    private static JsonObject CursorEntry(string command, string matcher = "Task") =>
-        new()
-        {
-            ["command"] = command,
-            ["matcher"] = matcher,
-            ["timeout"] = 5,
-            ["failClosed"] = true,
-        };
-
-    private static JsonObject MatcherGroup(string command, string matcher = "pre-matcher") =>
-        new()
-        {
-            ["matcher"] = matcher,
-            ["hooks"] = new JsonArray(
-                new JsonObject
-                {
-                    ["type"] = "command",
-                    ["command"] = command,
-                    ["timeout"] = 5,
-                }),
-        };
-
-    private static SquadLock Lock(string version = "1.2.3") =>
-        new(
-            "kyber-squad.lock/v1",
-            version,
-            version,
-            version,
-            "full",
-            ["cursor"],
-            [],
-            "best-effort",
-            Digest("bundle"),
-            Digest("asset"),
-            new SquadApmIdentity(version, "0123456789abcdef", Digest("apm")));
-
-    private static string Digest(string content) =>
-        Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(content)));
 
     private void Write(string root, string relativePath, string content)
     {

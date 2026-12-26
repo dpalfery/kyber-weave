@@ -232,21 +232,7 @@ public abstract class SquadStateDocumentFixtures
         return $"{json[..start]}\"homeFiles\": {homeFilesJson}\n{json[rootClose..]}";
     }
 
-    internal static SquadLock Lock(string version = "1.2.3")
-    {
-        return new SquadLock(
-            "kyber-squad.lock/v1",
-            version,
-            version,
-            version,
-            "full",
-            ["codex", "warp"],
-            ["cursor"],
-            "best-effort",
-            Digest("bundle"),
-            Digest("asset"),
-            new SquadApmIdentity(version, "0123456789abcdef", Digest("apm")));
-    }
+    internal static SquadLock Lock(string version = "1.2.3") => SquadLockSamples.CodexAndWarpLock(version);
 
     internal static SquadReceipt Receipt(params SquadOwnedFile[] files)
     {
