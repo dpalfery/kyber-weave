@@ -284,7 +284,7 @@ public sealed class ReviewSeverityOverrideTests : IDisposable
     {
         FakeProvider provider = new(_ => ("belongs", 0.95));
 
-        (List<ReviewFinding> findings, var matched) = await _services.DecisionSteps.MatchOverridesAsync(
+        (List<ReviewFinding> findings, List<(ReviewFinding Finding, SeverityOverrideRow Row, double? Confidence)> matched) = await _services.DecisionSteps.MatchOverridesAsync(
             Model(provider), SeverityOverrideRules.Parse(Table), [Finding("model-placement/wrong-folder", ReviewSeverity.Minor)]);
 
         ReviewFinding graded = Assert.Single(findings);
@@ -297,7 +297,7 @@ public sealed class ReviewSeverityOverrideTests : IDisposable
     [Fact]
     public async Task AnUnsureAnswerChangesNothing()
     {
-        (List<ReviewFinding> findings, var matched) = await _services.DecisionSteps.MatchOverridesAsync(
+        (List<ReviewFinding> findings, List<(ReviewFinding Finding, SeverityOverrideRow Row, double? Confidence)> matched) = await _services.DecisionSteps.MatchOverridesAsync(
             Model(new FakeProvider(_ => ("belongs", 0.6))), SeverityOverrideRules.Parse(Table), [Finding("model-placement/x", ReviewSeverity.Minor)]);
 
         Assert.Equal(ReviewSeverity.Minor, Assert.Single(findings).Severity);
@@ -359,7 +359,7 @@ public sealed class ReviewSeverityOverrideTests : IDisposable
         ReviewDecisionSession model = Model(provider);
         ReviewFinding[] many = [.. Enumerable.Range(1, 6).Select(index => Finding($"model-placement/x{index}", ReviewSeverity.Minor))];
 
-        (List<ReviewFinding> findings, var matched) = await _services.DecisionSteps.MatchOverridesAsync(model, SeverityOverrideRules.Parse(Table), many);
+        (List<ReviewFinding> findings, List<(ReviewFinding Finding, SeverityOverrideRow Row, double? Confidence)> matched) = await _services.DecisionSteps.MatchOverridesAsync(model, SeverityOverrideRules.Parse(Table), many);
 
         Assert.All(findings, finding => Assert.Equal(ReviewSeverity.Minor, finding.Severity));
         Assert.Empty(matched);
@@ -372,7 +372,7 @@ public sealed class ReviewSeverityOverrideTests : IDisposable
     {
         ReviewDecisionSession model = _services.DecisionModel(new NoneProvider(), ArbiterConfigDefaults.Product.Rules, LogDirectory);
 
-        (List<ReviewFinding> findings, var matched) = await _services.DecisionSteps.MatchOverridesAsync(
+        (List<ReviewFinding> findings, List<(ReviewFinding Finding, SeverityOverrideRow Row, double? Confidence)> matched) = await _services.DecisionSteps.MatchOverridesAsync(
             model, SeverityOverrideRules.Parse(Table), [Finding("model-placement/x", ReviewSeverity.Minor)]);
 
         Assert.Equal(ReviewSeverity.Minor, Assert.Single(findings).Severity);
@@ -405,7 +405,7 @@ public sealed class ReviewSeverityOverrideTests : IDisposable
 
         ReviewFinding overridden = Finding("a/minor", ReviewSeverity.Minor) with { Override = "SO-9", OverrideSource = SeverityOverrides.SeatSource };
         FakeProvider nitpicker = new(_ => ("nitpick", 0.99));
-        (List<ReviewFinding> kept, var nitpicks) = await _services.DecisionSteps.DropNitpicksAsync(Model(nitpicker), [overridden]);
+        (List<ReviewFinding> kept, List<(ReviewFinding Finding, double? Confidence)> nitpicks) = await _services.DecisionSteps.DropNitpicksAsync(Model(nitpicker), [overridden]);
         Assert.Single(kept);
         Assert.Empty(nitpicks);
         Assert.Equal(0, nitpicker.Calls);

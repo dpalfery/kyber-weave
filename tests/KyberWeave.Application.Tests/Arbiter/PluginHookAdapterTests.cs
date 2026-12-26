@@ -168,11 +168,13 @@ public sealed class PluginHookAdapterTests() : PluginEnvelopeAdapterTestBase("op
     [InlineData("{\"schema\":\"kyber-arbiter.plugin-event/v1\",\"harness\":\"opencode\",\"phase\":\"middle\",\"tool\":\"task\"}")]
     public async Task MalformedEnvelope_AllowsAndLogsWithHarnessToken(string stdin)
     {
-        (int exit, string stdout) = await Run(stdin, "conductor", new ScriptedHookDecisionEngine());
+        HarnessAdapterRegistry registry = new(PluginHookAdapters.All(new ScriptedHookDecisionEngine()));
 
         // ADR 0072: an envelope the host cannot read allows, with the code and the harness in the log.
-        Assert.Equal(0, exit);
-        Assert.Equal(string.Empty, stdout);
+        (int Exit, string Stdout, string Log) run =
+            await HarnessHookRun.RunAsync("opencode", registry, "conductor", stdin);
+        HarnessHookRun.AssertFaultAllowedAndLogged(run);
+        Assert.Contains("on 'opencode'", run.Log, StringComparison.Ordinal);
     }
 
     [Fact]

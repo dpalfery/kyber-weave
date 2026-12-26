@@ -1,14 +1,11 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Text;
 using System.Text.Json.Nodes;
+using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.Squad.Deployment;
+using KyberWeave.Testing.Squad;
 using KyberWeave.Tests.Fakes;
 using KyberWeave.Tests.FileSystem;
-using KyberWeave.Testing.Squad;
-using KyberWeave.Contracts.Repositories;
-using KyberWeave.Core.Squad.Release;
-using KyberWeave.Core.Squad.Rendering;
-using KyberWeave.Cli.Commands.Squad;
 using Xunit;
 
 namespace KyberWeave.Application.Tests.Squad.Deployment;

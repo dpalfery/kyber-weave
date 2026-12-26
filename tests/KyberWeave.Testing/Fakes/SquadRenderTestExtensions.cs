@@ -1,5 +1,5 @@
-using KyberWeave.Testing.Squad;
 using KyberWeave.Core.Squad.Rendering;
+using KyberWeave.Testing.Squad;
 
 namespace KyberWeave.Tests.Fakes;
 

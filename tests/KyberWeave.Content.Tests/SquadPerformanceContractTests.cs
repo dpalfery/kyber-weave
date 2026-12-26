@@ -1,5 +1,5 @@
-using Xunit;
 using KyberWeave.Tests.Corpus;
+using Xunit;
 
 namespace KyberWeave.Tests;
 

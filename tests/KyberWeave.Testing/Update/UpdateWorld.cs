@@ -1,11 +1,15 @@
 using KyberWeave.Application;
+using KyberWeave.Application.Update;
 using KyberWeave.Cli.Composition;
 using KyberWeave.Contracts.Host;
 using KyberWeave.Contracts.Paths;
 using KyberWeave.Contracts.Repositories;
+using KyberWeave.Contracts.Services;
 using KyberWeave.Core.Docs.Mcp;
 using KyberWeave.Core.Processes;
 using KyberWeave.Core.Squad.Deployment;
+using KyberWeave.Data.Update;
+using KyberWeave.Domain.Update;
 using KyberWeave.Testing.Squad;
 using KyberWeave.Tests.Fakes;
 using KyberWeave.Tests.FileSystem;
@@ -14,10 +18,6 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Time.Testing;
 using Spectre.Console;
 using Spectre.Console.Testing;
-using KyberWeave.Contracts.Services;
-using KyberWeave.Application.Update;
-using KyberWeave.Data.Update;
-using KyberWeave.Domain.Update;
 
 namespace KyberWeave.Testing.Update;
 

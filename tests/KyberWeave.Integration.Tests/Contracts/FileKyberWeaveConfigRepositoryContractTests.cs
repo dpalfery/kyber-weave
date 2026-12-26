@@ -1,8 +1,5 @@
 using KyberWeave.Contracts.Repositories;
-using KyberWeave.Data.Configuration;
-using KyberWeave.Data.Review;
 using KyberWeave.Tests.Configuration;
-using Xunit;
 
 namespace KyberWeave.Integration.Tests.Contracts;
 

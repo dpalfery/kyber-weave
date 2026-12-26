@@ -1,8 +1,4 @@
-using System.Collections.Generic;
 using System.Globalization;
-using System.IO;
-using System.Linq;
-using KyberDash.Application;
 using KyberDash.Application.Tests.Fakes;
 using KyberDash.Contracts.Repositories;
 using KyberDash.Contracts.Services;
@@ -11,10 +7,10 @@ using KyberDash.Data.Collector.Sources;
 using KyberDash.Data.Harnesses.Cursor;
 using KyberDash.Data.Harnesses.Droid;
 using KyberDash.Data.Harnesses.Warp;
+using KyberDash.Data.Tests.Collector;
 using KyberDash.Domain;
 using Moq;
 using Xunit;
-using KyberDash.Data.Tests.Collector;
 
 namespace KyberDash.Application.Tests.Ingest;
 

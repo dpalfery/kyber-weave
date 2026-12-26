@@ -1,7 +1,6 @@
 using KyberWeave.Application;
 using KyberWeave.Application.Doctor;
 using KyberWeave.Cli.Commands.Doctor;
-using KyberWeave.Cli.Commands.Squad.Infrastructure;
 using KyberWeave.Contracts.Host;
 using KyberWeave.Contracts.Paths;
 using KyberWeave.Contracts.Repositories;

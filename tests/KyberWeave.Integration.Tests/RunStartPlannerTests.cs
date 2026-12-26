@@ -1,9 +1,7 @@
 using System.Diagnostics;
 using System.Text;
 using KyberWeave.Cli;
-using KyberWeave.Cli.Commands.Squad.Infrastructure;
 using KyberWeave.Contracts.Repositories;
-using KyberWeave.Tests.Fakes;
 using KyberWeave.Core.Processes;
 using KyberWeave.Core.RunStart;
 using KyberWeave.Tests.FileSystem;

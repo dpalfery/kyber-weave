@@ -1,6 +1,5 @@
-using KyberWeave.Cli.Commands.Squad.Infrastructure;
-using KyberWeave.Tests.FileSystem;
 using KyberWeave.Application.Squad.Release;
+using KyberWeave.Tests.FileSystem;
 
 namespace KyberWeave.Tests.Fakes;
 

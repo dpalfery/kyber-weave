@@ -1,8 +1,8 @@
 using System.Text;
 using KyberWeave.Core.Squad.Model;
 using KyberWeave.Core.Squad.Rendering;
-using KyberWeave.Tests.Corpus;
 using KyberWeave.Testing.Squad;
+using KyberWeave.Tests.Corpus;
 using KyberWeave.Tests.Fakes;
 
 namespace KyberWeave.Tests;

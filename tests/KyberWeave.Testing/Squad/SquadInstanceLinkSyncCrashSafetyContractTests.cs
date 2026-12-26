@@ -1,5 +1,4 @@
 using System.Collections.Frozen;
-using System.Text;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.Squad.Deployment;
 using Xunit;

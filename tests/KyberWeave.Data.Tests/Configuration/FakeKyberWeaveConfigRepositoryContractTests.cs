@@ -1,6 +1,5 @@
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Tests.Fakes;
-using Xunit;
 
 namespace KyberWeave.Tests.Configuration;
 

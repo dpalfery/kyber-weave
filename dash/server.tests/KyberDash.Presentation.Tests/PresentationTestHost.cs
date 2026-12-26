@@ -1,8 +1,6 @@
 using System.Text.Json;
 using KyberDash.Api;
 using KyberDash.Api.Endpoints;
-using KyberDash.Contracts.Services;
-using KyberDash.Domain;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;

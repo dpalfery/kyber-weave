@@ -1,6 +1,5 @@
 using KyberDash.Contracts.Repositories;
 using KyberDash.Data.Collector;
-using KyberDash.Domain;
 
 namespace KyberDash.Application.Tests.Fakes;
 

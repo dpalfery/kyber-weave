@@ -1,5 +1,3 @@
-using KyberWeave.Core.Configuration;
-
 namespace KyberWeave.Core.Review;
 
 /// <summary>Checks that the line a finding cites exists in its file, and repairs it from the excerpt when it does not.</summary>

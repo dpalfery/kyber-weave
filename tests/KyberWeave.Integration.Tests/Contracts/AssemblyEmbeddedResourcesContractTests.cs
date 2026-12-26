@@ -1,8 +1,8 @@
 using KyberWeave.Contracts.Host;
 using KyberWeave.Data.Host;
 using KyberWeave.Domain.CopilotPrompt;
-using KyberWeave.Tests.EmbeddedResources;
 using KyberWeave.Tests.Corpus;
+using KyberWeave.Tests.EmbeddedResources;
 
 namespace KyberWeave.Integration.Tests.Contracts;
 

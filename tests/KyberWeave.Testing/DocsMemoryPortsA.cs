@@ -1,8 +1,6 @@
 using KyberWeave.Contracts.Host;
 using KyberWeave.Contracts.Paths;
 using KyberWeave.Contracts.Repositories;
-using KyberWeave.Contracts.Services;
-using KyberWeave.Cli.Commands.Squad.Infrastructure;
 using KyberWeave.Core.Docs.Mcp;
 using KyberWeave.Tests.Fakes;
 using KyberWeave.Tests.FileSystem;

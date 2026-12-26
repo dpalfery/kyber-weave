@@ -1,7 +1,6 @@
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.Configuration;
 using KyberWeave.Data.Configuration;
-using KyberWeave.Data.Review;
 
 namespace KyberWeave.Tests.Configuration;
 

@@ -1,5 +1,3 @@
-using System.Collections.Frozen;
-
 namespace KyberWeave.Core.Squad.Deployment;
 
 /// <summary>The mechanism by which an instance replaces or layers harness configuration.</summary>

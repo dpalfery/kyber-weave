@@ -1,7 +1,7 @@
-using Xunit;
 using KyberDash.Contracts.Services;
 using KyberDash.Data.Repositories;
 using KyberDash.Domain;
+using Xunit;
 
 namespace KyberDash.Data.Tests;
 

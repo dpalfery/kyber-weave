@@ -1,9 +1,7 @@
-using System.Globalization;
 using System.Text.Json;
 using KyberWeave.Cli.Commands.Docs;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.Configuration;
-using KyberWeave.Core.Docs.Closeout;
 using KyberWeave.Core.Docs.Validation;
 using KyberWeave.Core.Processes;
 using KyberWeave.Tests.Fakes;

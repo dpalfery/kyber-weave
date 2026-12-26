@@ -1,9 +1,9 @@
 using System.Net;
 using System.Text;
-using KyberWeave.Tests.Fakes;
-using Xunit;
 using KyberWeave.Application.Update;
 using KyberWeave.Domain.Update;
+using KyberWeave.Tests.Fakes;
+using Xunit;
 
 namespace KyberWeave.Application.Tests.Update;
 

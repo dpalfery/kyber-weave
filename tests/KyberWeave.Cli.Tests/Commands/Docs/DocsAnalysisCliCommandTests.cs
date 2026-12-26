@@ -6,11 +6,9 @@ using KyberWeave.Core.Docs.Analysis;
 using KyberWeave.Core.Docs.Analysis.Glossary;
 using KyberWeave.Core.Docs.Analysis.Model;
 using KyberWeave.Core.Docs.Analysis.Review;
-using Spectre.Console;
+using KyberWeave.Tests;
 using Spectre.Console.Testing;
 using Xunit;
-
-using KyberWeave.Tests;
 
 namespace KyberWeave.Cli.Tests.Commands.Docs;
 

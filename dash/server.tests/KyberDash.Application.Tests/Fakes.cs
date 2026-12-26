@@ -2,7 +2,6 @@ using System.Globalization;
 using System.Text.Json;
 using KyberDash.Contracts.Repositories;
 using KyberDash.Contracts.Services;
-using KyberDash.Application;
 using KyberDash.Domain;
 
 namespace KyberDash.Application.Tests;

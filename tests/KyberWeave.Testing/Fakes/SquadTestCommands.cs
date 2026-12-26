@@ -6,19 +6,16 @@ using KyberWeave.Contracts.Repositories;
 using KyberWeave.Contracts.Services;
 using KyberWeave.Core.Squad.Deployment;
 using KyberWeave.Core.Squad.Model;
-using KyberWeave.Core.Squad.Packaging;
 using KyberWeave.Core.Squad.Release;
 using KyberWeave.Core.Squad.Rendering;
-using KyberWeave.Data.Configuration;
 using KyberWeave.Data.Hooks;
 using KyberWeave.Data.Host;
 using KyberWeave.Data.Paths;
-using KyberWeave.Data.Review;
+using KyberWeave.Data.Squad.Packaging;
 using KyberWeave.Testing.Squad;
-using Spectre.Console;
 using KyberWeave.Tests.Configuration;
 using KyberWeave.Tests.FileSystem;
-using KyberWeave.Data.Squad.Packaging;
+using Spectre.Console;
 
 namespace KyberWeave.Tests.Fakes;
 
@@ -519,7 +516,6 @@ internal static class SquadTestCommands
         return new SquadPresetClearCommand(
             store,
             globalRoots ?? SquadHostDefaults.ResolveGlobalRoots(),
-            new SquadModelPresetStore(store.UserPaths, new PhysicalFileSystem()),
             RealSquadSelectionStore.Create(store.UserPaths),
             Profiles(store, canonicalProfileResolver),
             RealSquadDeployment.Planner,
@@ -611,7 +607,6 @@ internal static class SquadTestCommands
     /// <summary>The clear verb over the stores, roots, file system and console a test supplies; it never starts a transaction unless the test supplies the factory one would run through.</summary>
     public static SquadPresetClearCommand PresetClearOver(
         ISquadStateStore stateStore,
-        ISquadModelPresetStore presets,
         ISquadModelPresetSelectionStore selections,
         Func<string?, SquadCanonicalProfiles?> canonicalProfileResolver,
         SquadCommandRoots roots,
@@ -622,7 +617,6 @@ internal static class SquadTestCommands
         new(
             stateStore,
             SquadHostDefaults.ResolveGlobalRoots(_ => null),
-            presets,
             selections,
             new FuncProfileResolver(canonicalProfileResolver),
             planner ?? RealSquadDeployment.Planner,

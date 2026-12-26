@@ -1,13 +1,11 @@
-using KyberWeave.Testing.Squad;
 using System.Diagnostics;
-using System.Text;
 using KyberWeave.Cli.Commands.Squad;
 using KyberWeave.Cli.Commands.Squad.Infrastructure;
+using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.Squad.Deployment;
-using KyberWeave.Core.Squad.Rendering;
+using KyberWeave.Testing.Squad;
 using KyberWeave.Tests.Fakes;
 using Xunit;
-using KyberWeave.Contracts.Repositories;
 
 namespace KyberWeave.Tests;
 

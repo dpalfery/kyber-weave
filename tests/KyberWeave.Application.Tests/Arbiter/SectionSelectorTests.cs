@@ -2,7 +2,6 @@ using KyberWeave.Core.Arbiter;
 using KyberWeave.Core.Arbiter.Providers;
 using KyberWeave.Core.Arbiter.Rules;
 using KyberWeave.Core.Arbiter.Sections;
-using KyberWeave.Data.Review;
 using Xunit;
 
 namespace KyberWeave.Tests.Arbiter;

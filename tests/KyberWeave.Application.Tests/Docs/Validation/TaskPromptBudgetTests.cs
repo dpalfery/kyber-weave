@@ -2,15 +2,14 @@ using KyberWeave.Cli.Commands.Docs;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Contracts.Services;
 using KyberWeave.Core.Configuration;
-using KyberWeave.Core.Docs.Parsing;
 using KyberWeave.Core.Docs.Search;
 using KyberWeave.Core.Docs.Validation;
+using KyberWeave.Tests.Corpus;
 using KyberWeave.Tests.Fakes;
 using Microsoft.Extensions.DependencyInjection;
 using Spectre.Console.Testing;
 using Xunit;
 using YamlDotNet.Core;
-using KyberWeave.Tests.Corpus;
 
 namespace KyberWeave.Tests;
 

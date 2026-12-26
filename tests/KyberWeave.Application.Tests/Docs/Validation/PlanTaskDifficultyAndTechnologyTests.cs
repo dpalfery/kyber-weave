@@ -2,7 +2,6 @@ using System.Text.Json;
 using KyberWeave.Core.Arbiter.Plans;
 using KyberWeave.Core.Configuration;
 using KyberWeave.Core.Diagnostics;
-using KyberWeave.Core.Docs.Closeout;
 using KyberWeave.Core.Docs.Validation;
 using Xunit;
 

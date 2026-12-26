@@ -1,12 +1,12 @@
 using System.Reflection;
 using KyberWeave.Cli.Commands.Squad;
 using KyberWeave.Core.Squad.Model;
+using KyberWeave.Data.Squad.Packaging;
+using KyberWeave.Testing.Squad;
 using KyberWeave.Tests.Fakes;
 using KyberWeave.Tests.FileSystem;
-using KyberWeave.Testing.Squad;
 using Spectre.Console.Testing;
 using Xunit;
-using KyberWeave.Data.Squad.Packaging;
 
 namespace KyberWeave.Tests;
 

@@ -1,12 +1,12 @@
-using KyberWeave.Data.Arbiter;
-using KyberWeave.Tests.Arbiter;
-using KyberWeave.Tests.FileSystem;
 using KyberWeave.Core.Arbiter.ModelTargets;
 using KyberWeave.Core.Squad.Deployment;
 using KyberWeave.Core.Squad.Model;
 using KyberWeave.Core.Squad.Rendering;
+using KyberWeave.Data.Arbiter;
+using KyberWeave.Tests.Arbiter;
 using KyberWeave.Tests.Corpus;
 using KyberWeave.Tests.Fakes;
+using KyberWeave.Tests.FileSystem;
 using Xunit;
 
 namespace KyberWeave.Tests;

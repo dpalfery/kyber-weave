@@ -5,7 +5,6 @@ using KyberDash.Application.Tests.Fakes;
 using KyberDash.Contracts.Repositories;
 using KyberDash.Contracts.Services;
 using KyberDash.Data.Collector;
-using KyberDash.Domain;
 using KyberDash.Domain.Schema;
 using Xunit;
 using static KyberDash.Domain.Tests.Contracts.DictionaryTypes;

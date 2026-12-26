@@ -744,7 +744,7 @@ suppression is needed. The owner and review date live in `.github/codeql/codeql-
 and `CodeQlConfigTests` asserts both that metadata and the absence of rule or path exclusions.
 
 Formatting is gated by [`.editorconfig`](../.editorconfig): whitespace plus a small style
-pack (file-scoped namespaces, usings, predefined types, `var` when apparent). The
+pack (file-scoped namespaces, usings, predefined types, explicit types and never `var`). The
 `analyzers` format subcommand is intentionally unused — CA quality rules already fail
 the build.
 

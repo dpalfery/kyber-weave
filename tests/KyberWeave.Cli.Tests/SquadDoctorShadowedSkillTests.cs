@@ -1,11 +1,10 @@
-using KyberWeave.Testing.Squad;
 using System.Security.Cryptography;
 using System.Text;
 using KyberWeave.Cli.Commands.Squad;
 using KyberWeave.Core.Squad.Deployment;
+using KyberWeave.Testing.Squad;
 using KyberWeave.Tests.Fakes;
 using Xunit;
-using KyberWeave.Application.Arbiter;
 
 namespace KyberWeave.Tests;
 

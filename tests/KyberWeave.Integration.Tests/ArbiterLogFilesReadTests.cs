@@ -2,7 +2,6 @@ using System.Globalization;
 using System.Text;
 using KyberWeave.Core.Arbiter.Facts;
 using Xunit;
-using KyberWeave.Tests.Arbiter;
 
 namespace KyberWeave.Tests;
 

@@ -1,8 +1,6 @@
-using KyberWeave.Contracts.Paths;
+using KyberWeave.Cli.Rendering;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Contracts.Services;
-using KyberWeave.Cli.Commands.Arbiter;
-using KyberWeave.Cli.Rendering;
 using KyberWeave.Core.Arbiter;
 using KyberWeave.Core.Arbiter.Providers;
 using KyberWeave.Core.Configuration;

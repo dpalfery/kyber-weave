@@ -1,16 +1,16 @@
-using KyberWeave.Testing.Squad;
 using System.Text;
 using System.Text.RegularExpressions;
 using KyberWeave.Core.Docs.Scaffolding;
 using KyberWeave.Core.Squad.Deployment;
 using KyberWeave.Core.Squad.Model;
 using KyberWeave.Core.Squad.Parsing;
+using KyberWeave.Testing.Squad;
+using KyberWeave.Tests.Corpus;
 using Markdig;
 using Markdig.Extensions.Tables;
 using Markdig.Syntax;
 using Markdig.Syntax.Inlines;
 using Xunit;
-using KyberWeave.Tests.Corpus;
 
 namespace KyberWeave.Tests;
 

@@ -1,9 +1,8 @@
-using KyberWeave.Testing.Update;
 using System.Diagnostics;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.Processes;
+using KyberWeave.Testing.Update;
 using Xunit;
-using KyberWeave.Domain.Update;
 
 namespace KyberWeave.Integration.Tests.Contracts;
 

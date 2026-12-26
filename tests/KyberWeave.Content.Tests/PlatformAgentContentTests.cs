@@ -1,11 +1,10 @@
-using KyberWeave.Testing.Squad;
 using System.Text.RegularExpressions;
 using KyberWeave.Arbiter.Hooks;
 using KyberWeave.Core.Arbiter;
 using KyberWeave.Core.Docs.Delivery;
 using KyberWeave.Core.RunStart;
 using KyberWeave.Core.Squad.Model;
-using KyberWeave.Core.Squad.Parsing;
+using KyberWeave.Testing.Squad;
 using Xunit;
 
 namespace KyberWeave.Tests;

@@ -1,6 +1,6 @@
-using KyberWeave.Tests.Configuration;
 using KyberWeave.Core.Arbiter;
 using KyberWeave.Core.Configuration;
+using KyberWeave.Tests.Configuration;
 using KyberWeave.Tests.Corpus;
 using Xunit;
 

@@ -1,8 +1,7 @@
 using System.Text;
 using KyberWeave.Core.Configuration;
-using KyberWeave.Tests.FileSystem;
-using KyberWeave.Core.Docs.Mcp;
 using KyberWeave.Core.Docs.Scaffolding;
+using KyberWeave.Tests.FileSystem;
 using Xunit;
 
 namespace KyberWeave.Tests;

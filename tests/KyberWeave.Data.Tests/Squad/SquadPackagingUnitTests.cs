@@ -1,10 +1,9 @@
-using KyberWeave.Cli.Commands.Squad;
 using KyberWeave.Core.Squad.Packaging;
 using KyberWeave.Core.Squad.Validation;
+using KyberWeave.Data.Squad.Packaging;
 using KyberWeave.Tests.Fakes;
 using KyberWeave.Tests.FileSystem;
 using Xunit;
-using KyberWeave.Data.Squad.Packaging;
 
 namespace KyberWeave.Tests.Squad;
 

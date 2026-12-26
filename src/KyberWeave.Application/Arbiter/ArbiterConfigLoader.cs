@@ -6,7 +6,6 @@ using KyberWeave.Core.Arbiter.Rules;
 using KyberWeave.Core.Configuration;
 using KyberWeave.Core.Diagnostics;
 using KyberWeave.Core.Parsing;
-using KyberWeave.Core.Text;
 using YamlDotNet.Core;
 using YamlDotNet.RepresentationModel;
 

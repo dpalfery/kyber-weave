@@ -1,6 +1,5 @@
 using System.Net;
 using System.Net.Http.Headers;
-using KyberWeave.Core.Arbiter;
 using KyberWeave.Core.Arbiter.Providers;
 using Xunit;
 

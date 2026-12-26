@@ -1,9 +1,6 @@
-using System.IO;
 using KyberDash.Application.Tests.Fakes;
-using KyberDash.Contracts.Repositories;
 using KyberDash.Core.Resilience;
 using KyberDash.Data.Collector;
-using KyberDash.Domain;
 using Xunit;
 using static KyberDash.Application.Tests.Fakes.StoreSeed;
 

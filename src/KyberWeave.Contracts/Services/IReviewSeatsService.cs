@@ -1,6 +1,6 @@
+using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.Configuration;
 using KyberWeave.Core.Review;
-using KyberWeave.Contracts.Repositories;
 
 namespace KyberWeave.Contracts.Services;
 

@@ -1,9 +1,7 @@
 using System.ComponentModel;
-using KyberWeave.Cli.Rendering;
 using KyberWeave.Contracts.Paths;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.Configuration;
-using KyberWeave.Core.Diagnostics;
 using KyberWeave.Core.Docs.Scaffolding;
 using Spectre.Console;
 using Spectre.Console.Cli;

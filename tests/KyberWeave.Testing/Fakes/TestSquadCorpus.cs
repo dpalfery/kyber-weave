@@ -1,10 +1,8 @@
-using KyberWeave.Testing.Squad;
 using System.Collections.Concurrent;
-using KyberWeave.Cli.Commands.Squad;
 using KyberWeave.Core.Squad.Deployment;
 using KyberWeave.Core.Squad.Model;
-using KyberWeave.Core.Squad.Parsing;
 using KyberWeave.Core.Squad.Rendering;
+using KyberWeave.Testing.Squad;
 using KyberWeave.Tests.Corpus;
 using Xunit;
 

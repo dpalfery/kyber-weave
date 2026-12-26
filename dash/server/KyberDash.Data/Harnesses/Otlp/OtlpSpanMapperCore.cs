@@ -314,7 +314,7 @@ internal static partial class OtlpSpanMapperCore
 
         string? mcpServerName = SafeOptionalText(native.ToolMcpServerName);
         string? mcpToolName = SafeOptionalText(native.ToolMcpToolName);
-        var enrichedMcpNames = hooks.EnrichMcpNames?.Invoke(native, toolName);
+        (string? Server, string? Tool)? enrichedMcpNames = hooks.EnrichMcpNames?.Invoke(native, toolName);
         if ((mcpServerName is null || mcpToolName is null) && enrichedMcpNames is not null)
         {
             mcpServerName ??= enrichedMcpNames.Value.Server;

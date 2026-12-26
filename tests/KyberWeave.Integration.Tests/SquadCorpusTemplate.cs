@@ -1,6 +1,5 @@
-using KyberWeave.Testing.Squad;
 using KyberWeave.Core.Squad.Model;
-using KyberWeave.Core.Squad.Parsing;
+using KyberWeave.Testing.Squad;
 using KyberWeave.Tests.Corpus;
 
 namespace KyberWeave.Integration.Tests;

@@ -7,7 +7,6 @@ using KyberDash.Data.Collector;
 using KyberDash.Data.Collector.Sources;
 using KyberDash.Data.Harnesses.Kilo;
 using KyberDash.Data.Tokenization;
-using KyberDash.Domain;
 using KyberDash.Domain.Schema;
 using Xunit;
 using static KyberDash.Data.Tests.Collector.FieldRegisterLocation;

@@ -1,5 +1,5 @@
-using KyberWeave.Core.Configuration;
 using KyberWeave.Contracts.Repositories;
+using KyberWeave.Core.Configuration;
 using KyberWeave.Core.Review.Catalogue;
 using KyberWeave.Tests.Fakes;
 using Xunit;

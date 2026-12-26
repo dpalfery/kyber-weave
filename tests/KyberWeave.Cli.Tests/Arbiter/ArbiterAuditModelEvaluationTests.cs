@@ -1,7 +1,5 @@
 using KyberWeave.Cli.Commands.Arbiter;
-using KyberWeave.Core.Arbiter;
 using KyberWeave.Core.Arbiter.Facts;
-using KyberWeave.Core.Diagnostics;
 using Xunit;
 
 namespace KyberWeave.Tests.Arbiter;

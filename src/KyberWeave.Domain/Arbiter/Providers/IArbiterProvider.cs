@@ -1,5 +1,3 @@
-using KyberWeave.Core.Arbiter.Rules;
-
 namespace KyberWeave.Core.Arbiter.Providers;
 
 /// <summary>Token usage the answering model reported, when it reported any.</summary>

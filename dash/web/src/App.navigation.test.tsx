@@ -140,6 +140,8 @@ function doctorProbe(): HTMLElement {
 }
 
 beforeEach(() => {
+  // Every read this suite does not mock answers as an unavailable engine, so no test opens a socket.
+  vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response('{}', { status: 503 }))))
   mockedHarnesses.mockResolvedValue(harnesses)
   serveSessionStore(sessions)
   mockedSessionPage.mockImplementation((opts?: { page?: number; limit?: number; harness?: string | null; q?: string }) => {
@@ -168,6 +170,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  vi.unstubAllGlobals()
   vi.clearAllMocks()
 })
 

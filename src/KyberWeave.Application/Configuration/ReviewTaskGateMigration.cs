@@ -1,4 +1,3 @@
-using KyberWeave.Core.Review;
 using KyberWeave.Core.Review.Catalogue;
 
 namespace KyberWeave.Core.Configuration;

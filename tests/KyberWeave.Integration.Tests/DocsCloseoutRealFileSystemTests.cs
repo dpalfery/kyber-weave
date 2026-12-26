@@ -3,8 +3,6 @@ using System.Text;
 using KyberWeave.Cli.Commands.Docs;
 using KyberWeave.Core.Docs.Closeout;
 using Xunit;
-
-using KyberWeave.Tests.Fakes;
 namespace KyberWeave.Integration.Tests;
 
 /// <summary>

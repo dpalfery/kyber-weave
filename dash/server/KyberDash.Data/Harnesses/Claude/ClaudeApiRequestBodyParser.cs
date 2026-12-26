@@ -1,6 +1,5 @@
 using System.Text.Json;
 using KyberDash.Data.Collector;
-using KyberDash.Domain;
 
 namespace KyberDash.Data.Harnesses.Claude;
 

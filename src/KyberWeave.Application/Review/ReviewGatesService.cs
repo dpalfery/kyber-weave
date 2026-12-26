@@ -1,16 +1,14 @@
-using KyberWeave.Core;
 using System.ComponentModel;
 using System.Globalization;
 using KyberWeave.Contracts.Paths;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Contracts.Services;
+using KyberWeave.Core;
 using KyberWeave.Core.CodeGraph;
 using KyberWeave.Core.Configuration;
 using KyberWeave.Core.Diagnostics;
 using KyberWeave.Core.Docs.Validation;
-using KyberWeave.Core.Doctor;
 using KyberWeave.Core.FileSystem;
-using KyberWeave.Core.Processes;
 using KyberWeave.Core.Review;
 using KyberWeave.Domain.Doctor;
 

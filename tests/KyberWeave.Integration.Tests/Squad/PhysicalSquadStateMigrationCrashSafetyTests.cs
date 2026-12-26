@@ -1,5 +1,4 @@
 using KyberWeave.Testing.Squad;
-using KyberWeave.Tests;
 
 namespace KyberWeave.Integration.Tests;
 

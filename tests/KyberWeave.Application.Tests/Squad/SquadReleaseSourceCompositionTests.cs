@@ -1,9 +1,8 @@
-using KyberWeave.Cli.Commands.Squad.Infrastructure;
+using KyberWeave.Application.Squad.Release;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.Squad.Release;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
-using KyberWeave.Application.Squad.Release;
 
 namespace KyberWeave.Application.Tests.Squad;
 

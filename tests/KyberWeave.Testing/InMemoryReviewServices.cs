@@ -1,11 +1,10 @@
 using KyberWeave.Application;
-using KyberWeave.Core.Arbiter.Facts;
 using KyberWeave.Application.Review;
-using KyberWeave.Cli.Composition;
 using KyberWeave.Contracts.Host;
 using KyberWeave.Contracts.Paths;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Contracts.Services;
+using KyberWeave.Core.Arbiter.Facts;
 using KyberWeave.Core.Arbiter.Providers;
 using KyberWeave.Core.Arbiter.Rules;
 using KyberWeave.Core.Doctor;

@@ -3,11 +3,11 @@ using KyberWeave.Cli.Commands.Squad.Infrastructure;
 using KyberWeave.Cli.Commands.Update;
 using KyberWeave.Core.Processes;
 using KyberWeave.Core.Squad.Deployment;
+using KyberWeave.Domain.Update;
 using KyberWeave.Testing.Update;
 using KyberWeave.Tests;
 using KyberWeave.Tests.Fakes;
 using Xunit;
-using KyberWeave.Domain.Update;
 
 namespace KyberWeave.Cli.Tests;
 

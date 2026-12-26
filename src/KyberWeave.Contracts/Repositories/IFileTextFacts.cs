@@ -1,4 +1,3 @@
-using KyberWeave.Core.Arbiter;
 using KyberWeave.Core.Arbiter.Facts;
 
 namespace KyberWeave.Contracts.Repositories;

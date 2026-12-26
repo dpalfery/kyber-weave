@@ -1,6 +1,4 @@
-using System.Diagnostics;
 using KyberWeave.Application.Doctor;
-using KyberWeave.Cli.Commands.Squad.Infrastructure;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.Processes;
 using KyberWeave.Domain.Doctor;

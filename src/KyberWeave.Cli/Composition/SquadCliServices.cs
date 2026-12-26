@@ -3,16 +3,11 @@ using KyberWeave.Cli.Commands.Squad.Infrastructure;
 using KyberWeave.Contracts.Host;
 using KyberWeave.Contracts.Paths;
 using KyberWeave.Contracts.Repositories;
-using KyberWeave.Contracts.Services;
-using KyberWeave.Core.FileSystem;
-using KyberWeave.Core.Squad.Release;
 using KyberWeave.Core.Squad.Rendering;
-using KyberWeave.Data.Hooks;
-using KyberWeave.Data.Host;
+using KyberWeave.Domain.Update;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Spectre.Console;
-using KyberWeave.Domain.Update;
 
 namespace KyberWeave.Cli.Composition;
 

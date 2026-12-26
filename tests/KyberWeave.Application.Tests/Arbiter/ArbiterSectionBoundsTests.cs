@@ -1,9 +1,5 @@
 using KyberWeave.Application.Arbiter;
 using KyberWeave.Contracts.Services;
-using KyberWeave.Core.Arbiter;
-using KyberWeave.Core.Arbiter.Facts;
-using KyberWeave.Core.Arbiter.Providers;
-using KyberWeave.Core.Arbiter.Rules;
 using KyberWeave.Core.Arbiter.Sections;
 using KyberWeave.Tests.Fakes;
 using KyberWeave.Tests.FileSystem;

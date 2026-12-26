@@ -1,5 +1,4 @@
 using KyberWeave.Core.Squad.Deployment;
-using KyberWeave.Tests;
 using Xunit;
 
 namespace KyberWeave.Integration.Tests;

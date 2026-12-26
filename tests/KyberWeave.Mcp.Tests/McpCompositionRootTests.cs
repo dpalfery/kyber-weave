@@ -1,6 +1,5 @@
 using System.Reflection;
 using KyberWeave.Application;
-using KyberWeave.Mcp;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Contracts.Services;
 using KyberWeave.Tests;

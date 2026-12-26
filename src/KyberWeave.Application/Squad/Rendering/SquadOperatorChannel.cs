@@ -1,4 +1,3 @@
-using System.Text;
 using KyberWeave.Core.Agents.Roster;
 
 namespace KyberWeave.Core.Squad.Rendering;

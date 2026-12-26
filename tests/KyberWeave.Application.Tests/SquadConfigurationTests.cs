@@ -1,12 +1,11 @@
-using KyberWeave.Tests.Configuration;
-
 using KyberWeave.Cli.Commands;
+using KyberWeave.Core.Arbiter;
 using KyberWeave.Core.Configuration;
 using KyberWeave.Core.Diagnostics;
 using KyberWeave.Core.Squad.Deployment;
+using KyberWeave.Tests.Configuration;
 using Xunit;
 using YamlDotNet.Core;
-using KyberWeave.Core.Arbiter;
 
 namespace KyberWeave.Tests;
 

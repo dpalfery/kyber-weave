@@ -1,12 +1,11 @@
-using KyberWeave.Core.FileSystem;
-using KyberWeave.Contracts.Host;
-using KyberWeave.Contracts.Repositories;
 using System.Diagnostics.CodeAnalysis;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using System.Threading;
+using KyberWeave.Contracts.Host;
+using KyberWeave.Contracts.Repositories;
+using KyberWeave.Core.FileSystem;
 
 namespace KyberWeave.Core.Squad.Deployment;
 
@@ -2561,20 +2560,6 @@ public sealed class SquadTransaction : ISquadTransaction
                 return true;
 
         return false;
-    }
-
-    private void RemoveEmptyDirectoriesUpTo(string directory, string boundary)
-    {
-        string? current = directory;
-        while (current is not null &&
-               !_semantics.AreSame(current, boundary) &&
-               _semantics.IsWithin(boundary, current))
-        {
-            DeleteEmptyDirectory(current);
-            if (_files.DirectoryExists(current))
-                break;
-            current = Path.GetDirectoryName(current);
-        }
     }
 
     private void WriteNewFile(string path, ReadOnlySpan<byte> content)

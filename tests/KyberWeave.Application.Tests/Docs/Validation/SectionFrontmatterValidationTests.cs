@@ -3,9 +3,8 @@ using KyberWeave.Core.Diagnostics;
 using KyberWeave.Core.Docs.Model;
 using KyberWeave.Core.Docs.Search;
 using KyberWeave.Core.Docs.Validation;
-using Xunit;
-
 using KyberWeave.Tests;
+using Xunit;
 
 namespace KyberWeave.Application.Tests.Docs.Validation;
 

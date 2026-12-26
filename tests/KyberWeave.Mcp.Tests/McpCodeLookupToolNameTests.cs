@@ -1,5 +1,4 @@
 using System.Reflection;
-using KyberWeave.Mcp;
 using ModelContextProtocol.Server;
 using Xunit;
 

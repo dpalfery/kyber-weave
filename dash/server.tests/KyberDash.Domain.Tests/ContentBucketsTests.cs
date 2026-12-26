@@ -1,5 +1,4 @@
 using KyberDash.Data.Collector;
-using KyberDash.Domain;
 using Xunit;
 
 namespace KyberDash.Domain.Tests;

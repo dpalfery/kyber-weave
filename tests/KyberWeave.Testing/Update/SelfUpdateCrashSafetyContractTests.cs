@@ -1,6 +1,6 @@
 using System.Globalization;
-using Xunit;
 using KyberWeave.Domain.Update;
+using Xunit;
 
 namespace KyberWeave.Testing.Update;
 

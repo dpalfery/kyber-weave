@@ -1,6 +1,5 @@
 using KyberWeave.Contracts.Paths;
 using KyberWeave.Contracts.Repositories;
-using KyberWeave.Core.Docs.Analysis;
 
 namespace KyberWeave.Core.Docs.Analysis.Persistence;
 

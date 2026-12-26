@@ -1,6 +1,6 @@
 using System.Globalization;
-using System.Text.Json;
 using System.Text;
+using System.Text.Json;
 using KyberWeave.Core.Arbiter;
 using KyberWeave.Core.Arbiter.Rules;
 using KyberWeave.Core.Configuration;
@@ -396,7 +396,7 @@ internal static class WorkerGuardRules
                 }
                 else if (string.Equals(token, ")", StringComparison.Ordinal))
                 {
-                    if (subshells.TryPop(out var outer))
+                    if (subshells.TryPop(out (string? Current, string? PipelineBase, string? BeforeLastStep, bool InPipeline) outer))
                     {
                         (current, pipelineBase, beforeLastStep, inPipeline) = outer;
                     }

@@ -1,6 +1,6 @@
 using KyberWeave.Core.Review;
-using Xunit;
 using KyberWeave.Tests.Corpus;
+using Xunit;
 
 namespace KyberWeave.Tests;
 

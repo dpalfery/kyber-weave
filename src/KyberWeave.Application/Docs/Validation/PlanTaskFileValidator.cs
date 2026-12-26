@@ -5,7 +5,6 @@ using KyberWeave.Core.Agents.Roster;
 using KyberWeave.Core.Arbiter.Plans;
 using KyberWeave.Core.Configuration;
 using KyberWeave.Core.Diagnostics;
-using KyberWeave.Core.Docs.Closeout;
 using KyberWeave.Core.Docs.Model;
 using KyberWeave.Core.FileSystem;
 using KyberWeave.Core.Text;

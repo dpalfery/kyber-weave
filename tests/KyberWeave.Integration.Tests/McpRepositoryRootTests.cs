@@ -1,19 +1,13 @@
-using KyberWeave.Tests.Configuration;
-
 using System.Diagnostics;
-
 using KyberWeave.Core.Configuration;
-using KyberWeave.Core.Docs.Parsing;
-using KyberWeave.Core.Docs.Scaffolding;
 using KyberWeave.Core.Docs.Search;
 using KyberWeave.Core.Processes;
-using KyberWeave.Data.CodeGraph;
 using KyberWeave.Data.Hooks;
 using KyberWeave.Data.Host;
 using KyberWeave.Data.Paths;
 using KyberWeave.Mcp;
+using KyberWeave.Tests.Configuration;
 using Xunit;
-using KyberWeave.Tests.Fakes;
 
 namespace KyberWeave.Integration.Tests;
 

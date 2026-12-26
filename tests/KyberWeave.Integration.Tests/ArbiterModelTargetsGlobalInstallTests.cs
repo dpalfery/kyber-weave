@@ -1,15 +1,11 @@
-using KyberWeave.Testing.Squad;
-using KyberWeave.Tests.Configuration;
 using KyberWeave.Cli.Commands.Arbiter;
-using KyberWeave.Cli.Commands.Squad;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.Squad.Deployment;
 using KyberWeave.Core.Squad.Release;
 using KyberWeave.Core.Squad.Rendering;
-using KyberWeave.Data.Configuration;
-using KyberWeave.Tests.Arbiter;
+using KyberWeave.Testing.Squad;
+using KyberWeave.Tests.Configuration;
 using KyberWeave.Tests.Corpus;
-using KyberWeave.Tests.Fakes;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
