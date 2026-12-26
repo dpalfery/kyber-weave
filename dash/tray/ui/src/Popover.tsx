@@ -36,7 +36,7 @@ import type { ReceiverStatus, RefreshInfo, SharedSettings, TrayCommands, ViewSta
  * that failed. Absent settings are still genuinely unknown.
  */
 export function receiverStatus(sharedSettings: SharedSettings | null | undefined): ReceiverStatus {
-  if (sharedSettings == null) return 'unknown'
+  if (sharedSettings === null || sharedSettings === undefined) return 'unknown'
   return sharedSettings.receiverHosted ? 'hosted' : 'off'
 }
 

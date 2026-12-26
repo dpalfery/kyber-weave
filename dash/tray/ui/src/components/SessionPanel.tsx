@@ -22,7 +22,7 @@ function isMeasured(measure: { value: number | null }): measure is { value: numb
 export function SessionPanel({ report, onOpenView }: Props) {
   // Optional as well as nullable: a report may omit the section entirely.
   const session = report.latestSession
-  if (session == null) return null
+  if (session === null || session === undefined) return null
 
   const turn = session.latestTurn
   const parts = BUCKET_ORDER.map((key) => ({
