@@ -1,4 +1,5 @@
 using System.Text;
+using KyberWeave.Testing.Squad;
 using KyberWeave.Tests.Fakes;
 using KyberWeave.Core.Squad.Deployment;
 using KyberWeave.Core.Squad.Rendering;
@@ -16,21 +17,10 @@ namespace KyberWeave.Tests;
 /// <c>spawnSync</c>; nothing renders when disabled or under Global scope
 /// (Req 6.2, 22.2, 25.1).
 /// </summary>
-public sealed class ArbiterPiRenderingTests : IDisposable
+public sealed class ArbiterPiRenderingTests() : ArbiterShimRenderingTestBase(new PiRenderer(), SquadTarget.Pi, ExtensionFilePath)
 {
     private const string ExtensionFilePath = ".pi/extensions/kyber-arbiter.ts";
     private const int HookTimeoutSeconds = 30;
-
-    private readonly InMemoryFileSystem _files = new();
-    private readonly ArbiterSquadFixture _fixture;
-
-    public ArbiterPiRenderingTests()
-    {
-        _fixture = ArbiterSquadFixture.CreateInMemory(_files);
-    }
-
-    public void Dispose() => _fixture.Dispose();
-
     [Fact]
     public async Task RenderAsync_EnabledAtProjectScope_EmitsOwnedExtension()
     {
@@ -45,7 +35,7 @@ public sealed class ArbiterPiRenderingTests : IDisposable
     [Fact]
     public async Task RenderAsync_Extension_DefaultExportsFunctionWithNoPackageImport()
     {
-        string content = await ExtensionContentAsync();
+        string content = await ShimContentAsync();
 
         Assert.Contains("export default", content, StringComparison.Ordinal);
         Assert.Contains("function", content, StringComparison.Ordinal);
@@ -58,7 +48,7 @@ public sealed class ArbiterPiRenderingTests : IDisposable
     [Fact]
     public async Task RenderAsync_Extension_HandlesAgentToolCallWithBinaryByArgv()
     {
-        string content = await ExtensionContentAsync();
+        string content = await ShimContentAsync();
 
         Assert.Contains("pi.on", content, StringComparison.Ordinal);
         Assert.Contains("tool_call", content, StringComparison.Ordinal);
@@ -77,7 +67,7 @@ public sealed class ArbiterPiRenderingTests : IDisposable
     [Fact]
     public async Task RenderAsync_Extension_BlocksAndAssignsArgsBeforeCall()
     {
-        string content = await ExtensionContentAsync();
+        string content = await ShimContentAsync();
 
         Assert.Contains("block", content, StringComparison.Ordinal);
         Assert.Contains("reason", content, StringComparison.Ordinal);
@@ -88,7 +78,7 @@ public sealed class ArbiterPiRenderingTests : IDisposable
     [Fact]
     public async Task RenderAsync_Extension_BlocksOnSpawnFailureOrNonZeroStatus()
     {
-        string content = await ExtensionContentAsync();
+        string content = await ShimContentAsync();
 
         Assert.Contains("error", content, StringComparison.Ordinal);
         Assert.Contains("status", content, StringComparison.Ordinal);
@@ -98,7 +88,7 @@ public sealed class ArbiterPiRenderingTests : IDisposable
     [Fact]
     public async Task RenderAsync_Extension_TreatsEmptyStdoutAsAllowBeforeParsing()
     {
-        string content = await ExtensionContentAsync();
+        string content = await ShimContentAsync();
 
         // Exit 0 with empty stdout is the host's allow (arbiter.enabled: false, or a
         // dispatch with no target). JSON.parse("") would throw and wrongly block.
@@ -112,7 +102,7 @@ public sealed class ArbiterPiRenderingTests : IDisposable
     [Fact]
     public async Task RenderAsync_Extension_AppendsReasonAfterCall()
     {
-        string content = await ExtensionContentAsync();
+        string content = await ShimContentAsync();
 
         Assert.Contains("tool_result", content, StringComparison.Ordinal);
         Assert.Contains("\"after\"", content, StringComparison.Ordinal);
@@ -134,70 +124,9 @@ public sealed class ArbiterPiRenderingTests : IDisposable
         };
         SquadDeploymentScope scope = SquadDeploymentScope.Project;
 
-        SquadRendererRegistry registry = _fixture.Registry([new PiRenderer()]);
-        SquadRenderResult result = await registry.RenderAsync(new SquadRenderRequest(
-            SourceDirectory: _fixture.Path,
-            Targets: [SquadTarget.Pi],
-            Scope: scope,
-            Arbiter: wiring).Prepared(_fixture));
+        SquadRenderResult result = await RenderAsync(wiring, scope);
 
-        Assert.True(result.Success, string.Join("; ", result.Errors));
         Assert.DoesNotContain(result.Files, f => f.RelativePath == ExtensionFilePath);
         Assert.DoesNotContain(result.Files, f => f.RelativePath.EndsWith("kyber-arbiter.ts", StringComparison.Ordinal));
-    }
-
-    [Fact]
-    public async Task RenderAsync_DisabledArbiter_RendersTheDispatchShimAndNothingElse()
-    {
-        // Prompt insertion runs with the Arbiter off, so the plugin shim that calls the hook is installed. Every
-        // other file is byte for byte as before.
-        SquadRenderResult omitted = await RenderAsync(null, SquadDeploymentScope.Project);
-        SquadRenderResult disabled = await RenderAsync(
-            new SquadArbiterWiring(Enabled: false, HookTimeoutSeconds: HookTimeoutSeconds),
-            SquadDeploymentScope.Project);
-
-        SquadDeploymentFile shim = Assert.Single(
-            disabled.Files,
-            file => file.RelativePath.EndsWith("kyber-arbiter.ts", StringComparison.Ordinal));
-        string shimText = System.Text.Encoding.UTF8.GetString(shim.Content.Span);
-        Assert.Contains("kyber-weave-arbiter", shimText, StringComparison.Ordinal);
-        Assert.Contains("\"hook\"", shimText, StringComparison.Ordinal);
-        Assert.Equal(
-            omitted.Files.Select(f => (f.Target, f.RelativePath)).Order().ToList(),
-            disabled.Files
-                .Where(file => file.RelativePath != shim.RelativePath)
-                .Select(f => (f.Target, f.RelativePath))
-                .Order()
-                .ToList());
-        foreach (SquadDeploymentFile file in disabled.Files.Where(file => file.RelativePath != shim.RelativePath))
-        {
-            SquadDeploymentFile expected = Assert.Single(
-                omitted.Files,
-                candidate => candidate.Target == file.Target && candidate.RelativePath == file.RelativePath);
-            Assert.True(
-                expected.Content.Span.SequenceEqual(file.Content.Span),
-                $"Rendered bytes differ for {file.Target}/{file.RelativePath} when the Arbiter wiring is disabled.");
-        }
-    }
-
-    private async Task<SquadRenderResult> RenderAsync(SquadArbiterWiring? arbiter, SquadDeploymentScope scope)
-    {
-        SquadRendererRegistry registry = _fixture.Registry([new PiRenderer()]);
-        SquadRenderResult result = await registry.RenderAsync(new SquadRenderRequest(
-            SourceDirectory: _fixture.Path,
-            Targets: [SquadTarget.Pi],
-            Scope: scope,
-            Arbiter: arbiter).Prepared(_fixture));
-        Assert.True(result.Success, string.Join("; ", result.Errors));
-        return result;
-    }
-
-    private async Task<string> ExtensionContentAsync()
-    {
-        SquadRenderResult result = await RenderAsync(
-            new SquadArbiterWiring(Enabled: true, HookTimeoutSeconds: HookTimeoutSeconds),
-            SquadDeploymentScope.Project);
-        SquadDeploymentFile extension = Assert.Single(result.Files, f => f.RelativePath == ExtensionFilePath);
-        return Encoding.UTF8.GetString(extension.Content.Span);
     }
 }

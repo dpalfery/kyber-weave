@@ -1,0 +1,60 @@
+using KyberWeave.Core.Squad.Deployment;
+using KyberWeave.Core.Squad.Rendering;
+using Xunit;
+
+namespace KyberWeave.Tests;
+
+/// <summary>What the Bun shim owes each harness that loads it: OpenCode, and Kilo, its fork.</summary>
+public abstract class ArbiterBunShimRenderingTestBase : ArbiterShimRenderingTestBase
+{
+    private protected ArbiterBunShimRenderingTestBase(ISquadRenderer renderer, SquadTarget target, string shimPath)
+        : base(renderer, target, shimPath)
+    {
+    }
+
+    /// <summary>The shim writes both phases of the plugin-event envelope with every field the hook reads.</summary>
+    [Fact]
+    public async Task RenderAsync_Shim_SendsBeforeAndAfterEnvelopes()
+    {
+        string content = await ShimContentAsync();
+
+        Assert.Contains("kyber-arbiter.plugin-event/v1", content, StringComparison.Ordinal);
+        Assert.Contains("\"before\"", content, StringComparison.Ordinal);
+        Assert.Contains("\"after\"", content, StringComparison.Ordinal);
+        Assert.Contains("harness", content, StringComparison.Ordinal);
+        Assert.Contains("call-id", content, StringComparison.Ordinal);
+        Assert.Contains("session", content, StringComparison.Ordinal);
+        Assert.Contains("cwd", content, StringComparison.Ordinal);
+        Assert.Contains("args", content, StringComparison.Ordinal);
+        Assert.Contains("result", content, StringComparison.Ordinal);
+    }
+
+    /// <summary>A shim that cannot start the hook blocks the call.</summary>
+    [Fact]
+    public async Task RenderAsync_Shim_ThrowsWhenSpawnFails()
+    {
+        string content = await ShimContentAsync();
+
+        // A shim that cannot spawn the binary must block: the spawn sits inside a
+        // try that rethrows, so a spawn failure surfaces as a thrown Error.
+        Assert.Contains("try", content, StringComparison.Ordinal);
+        Assert.Contains("catch", content, StringComparison.Ordinal);
+        Assert.Contains("throw", content, StringComparison.Ordinal);
+    }
+
+    /// <summary>Empty output is an allow, tested before anything parses it.</summary>
+    [Fact]
+    public async Task RenderAsync_Shim_TreatsEmptyStdoutAsAllowBeforeParsing()
+    {
+        string content = await ShimContentAsync();
+
+        // Exit 0 with empty stdout is the host's allow (arbiter.enabled: false, or a
+        // dispatch with no target). Parsing "" would throw and wrongly block. The parse
+        // is the parseDecision call, which validates the shape before returning.
+        int emptyCheck = content.IndexOf("trim() === \"\"", StringComparison.Ordinal);
+        int parse = content.IndexOf("parseDecision(text)", StringComparison.Ordinal);
+        Assert.True(emptyCheck >= 0, "shim must test for empty stdout");
+        Assert.True(parse > emptyCheck, "the empty-stdout check must precede parsing the decision");
+        Assert.Contains("{ decision: \"allow\" }", content, StringComparison.Ordinal);
+    }
+}

@@ -330,9 +330,7 @@ public sealed class ArbiterFactoryRenderingTests : IDisposable
             new SquadArbiterWiring(Enabled: true, HookTimeoutSeconds: HookTimeoutSeconds),
             SquadDeploymentScope.Project);
 
-        Assert.NotNull(result.Blocks);
-        Assert.NotEmpty(result.Blocks);
-        Assert.DoesNotContain(result.Files, f => f.RelativePath == BlockPath);
+        ArbiterRenderAssertions.HookIsABlockAndNotAFile(result, BlockPath);
     }
 
     [Theory]
@@ -362,22 +360,8 @@ public sealed class ArbiterFactoryRenderingTests : IDisposable
             new SquadArbiterWiring(Enabled: true, HookTimeoutSeconds: HookTimeoutSeconds),
             SquadDeploymentScope.Project);
 
-        // The Arbiter adds exactly one file: its model targets table. Every other owned file must match byte for byte.
-        const string table = "artifacts/arbiter/model-targets.factory.json";
-        Assert.Equal(
-            omitted.Files.Select(f => (f.Target, f.RelativePath)).Append(("factory", table)).Order().ToList(),
-            enabled.Files.Select(f => (f.Target, f.RelativePath)).Order().ToList());
-        foreach ((SquadDeploymentFile expected, SquadDeploymentFile actual) in omitted.Files
-            .OrderBy(f => f.Target, StringComparer.Ordinal)
-            .ThenBy(f => f.RelativePath, StringComparer.Ordinal)
-            .Zip(enabled.Files.Where(f => f.RelativePath != table)
-                .OrderBy(f => f.Target, StringComparer.Ordinal)
-                .ThenBy(f => f.RelativePath, StringComparer.Ordinal)))
-        {
-            Assert.True(
-                expected.Content.Span.SequenceEqual(actual.Content.Span),
-                $"Rendered bytes differ for {actual.Target}/{actual.RelativePath} when the Arbiter block is added.");
-        }
+        // The Arbiter adds exactly one file: its model targets table.
+        ArbiterRenderAssertions.OnlyFileAdded(omitted, enabled, "factory", "artifacts/arbiter/model-targets.factory.json");
     }
 
     /// <summary>
