@@ -444,6 +444,7 @@ public class OtlpCollectorServiceTests
         ServiceCollection services = new();
         services.AddSingleton<IRelationalStoreWriter>(store);
         services.AddSingleton<IOperationalStore>(store);
+        services.AddSingleton<IRequestContentStore>(store);
         _ = services.AddDashApplication(new DashOptions());
 
         await using ServiceProvider provider = services.BuildServiceProvider();
@@ -513,6 +514,7 @@ public class OtlpCollectorServiceTests
         ServiceCollection services = new();
         services.AddSingleton<IRelationalStoreWriter>(store);
         services.AddSingleton<IOperationalStore>(store);
+        services.AddSingleton<IRequestContentStore>(store);
         _ = services.AddDashApplication(new DashOptions());
 
         using ServiceProvider provider = services.BuildServiceProvider();

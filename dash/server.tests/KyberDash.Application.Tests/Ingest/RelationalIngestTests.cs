@@ -894,6 +894,7 @@ public class RelationalIngestTests
         ServiceCollection services = new();
         services.AddSingleton<IRelationalStoreWriter>(spyWriter);
         services.AddSingleton<IOperationalStore>(store);
+        services.AddSingleton<IRequestContentStore>(store);
         services.AddSingleton<IHarnessFileSystem>(fs);
         services.AddSingleton<IHarnessMapper, CountingCommandCodeMapper>();
 
