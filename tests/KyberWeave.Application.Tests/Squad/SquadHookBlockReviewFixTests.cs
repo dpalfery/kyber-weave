@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json.Nodes;
 using KyberWeave.Core.Squad.Deployment;
 using KyberWeave.Core.Squad.Rendering;
+using KyberWeave.Tests;
 using Xunit;
 using static KyberWeave.Testing.Squad.SquadLockSamples;
 using static KyberWeave.Testing.Squad.ArbiterHookBlockSamples;
@@ -52,7 +53,7 @@ public sealed class SquadHookBlockReviewFixTests
 
         _state.Transaction().Execute(Update(_root, previous, CursorBlock("one")));
 
-        Assert.Equal(1, CountOccurrences(Read(_root, ".cursor/hooks.json"), "kyber-weave-arbiter hook --harness cursor"));
+        Assert.Equal(1, TextOccurrences.Count(Read(_root, ".cursor/hooks.json"), "kyber-weave-arbiter hook --harness cursor"));
     }
 
     [Fact]
@@ -288,19 +289,6 @@ public sealed class SquadHookBlockReviewFixTests
         $$"""
         { "version": 1, "hooks": { "preToolUse": [ {{UserHook}} ], "postToolUse": [] } }
         """;
-
-    private static int CountOccurrences(string text, string needle)
-    {
-        int count = 0;
-        int index = 0;
-        while ((index = text.IndexOf(needle, index, StringComparison.Ordinal)) >= 0)
-        {
-            count++;
-            index += needle.Length;
-        }
-
-        return count;
-    }
 
     /// <summary>Two owned entries with identical content, so both record the same digest.</summary>
     private static SquadRenderedBlock TwoIdenticalCursorEntries() =>

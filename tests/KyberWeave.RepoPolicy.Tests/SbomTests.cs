@@ -536,7 +536,7 @@ public sealed class SbomTests
     [Fact]
     public void TheArtifactSbomsJobRunsThePerArtifactGeneratorBeforeRelease()
     {
-        string job = ReadReleaseJob("artifact-sboms");
+        string job = WorkflowFile.ReadReleaseJob("artifact-sboms");
 
         Assert.Contains(
             "scripts/generate-artifact-sboms.sh",
@@ -545,7 +545,7 @@ public sealed class SbomTests
         Assert.Contains("upload-artifact", job, StringComparison.Ordinal);
         Assert.Contains("name: artifact-sboms", job, StringComparison.Ordinal);
 
-        string releaseJobText = ReadReleaseJob("release");
+        string releaseJobText = WorkflowFile.ReadReleaseJob("release");
         int needs = releaseJobText.IndexOf("needs:", StringComparison.Ordinal);
         Assert.True(needs >= 0, "the release job has no needs:.");
         int needsEnd = releaseJobText.IndexOf('\n', needs);
@@ -562,7 +562,7 @@ public sealed class SbomTests
     [Fact]
     public void TheAttestSbomJobAttestsEachSbomWithActionsAttest()
     {
-        string job = ReadReleaseJob("attest-sbom");
+        string job = WorkflowFile.ReadReleaseJob("attest-sbom");
 
         // Pin the action usage (not the comment that names it) and the SBOM-mode
         // with: block: subject-path: + sbom-path: keys.
@@ -582,7 +582,7 @@ public sealed class SbomTests
 
         // Assert on the release job's own needs: slice so a comment mentioning
         // attest-sbom elsewhere cannot satisfy this.
-        string releaseJobText = ReadReleaseJob("release");
+        string releaseJobText = WorkflowFile.ReadReleaseJob("release");
         int needs = releaseJobText.IndexOf("needs:", StringComparison.Ordinal);
         Assert.True(needs >= 0, "the release job has no needs:.");
         int needsEnd = releaseJobText.IndexOf('\n', needs);
@@ -829,20 +829,6 @@ public sealed class SbomTests
         }
 
         return null;
-    }
-
-    /// <summary>
-    /// Reads one job section from release.yml: from
-    /// <c>\n  {jobName}:\n</c> to the next two-space-indented key, so a
-    /// permission or step assertion cannot match a later job's text.
-    /// </summary>
-    private static string ReadReleaseJob(string jobName)
-    {
-        string workflow = Corpus.ReadText(ReleaseWorkflowPath).ReplaceLineEndings("\n");
-        int start = workflow.IndexOf("\n  " + jobName + ":\n", StringComparison.Ordinal);
-        Assert.True(start >= 0, "release.yml has no " + jobName + " job.");
-        Match next = Regex.Match(workflow[(start + 1)..], @"\n  [A-Za-z0-9_-]+:\n");
-        return next.Success ? workflow.Substring(start, next.Index + 1) : workflow[start..];
     }
 
     [Fact]

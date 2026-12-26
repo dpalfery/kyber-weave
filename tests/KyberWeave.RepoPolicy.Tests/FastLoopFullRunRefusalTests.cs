@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using KyberWeave.Core.Processes;
 using KyberWeave.Tests.Corpus;
+using KyberWeave.Tests.FileSystem;
 using Xunit;
 using Xunit.Sdk;
 
@@ -191,19 +192,7 @@ public sealed class FastLoopFullRunRefusalTests
         {
             string destination = Path.Combine(_root, "scripts", name);
             File.WriteAllText(destination, Corpus.ReadText($"scripts/{name}").ReplaceLineEndings("\n"));
-            MakeExecutable(destination);
-        }
-
-        private static void MakeExecutable(string path)
-        {
-            if (!OperatingSystem.IsWindows())
-            {
-                File.SetUnixFileMode(
-                    path,
-                    UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute |
-                    UnixFileMode.GroupRead | UnixFileMode.GroupExecute |
-                    UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
-            }
+            ExecutableFile.Mark(destination);
         }
 
         /// <summary>Writes a stub that records its argv and reports one passing test, so a run that is not refused exits 0.</summary>
@@ -213,7 +202,7 @@ public sealed class FastLoopFullRunRefusalTests
             File.WriteAllText(
                 path,
                 $"#!/bin/sh\necho \"{name} $*\" >> \"$STUB_MARKER\"\necho \"Total: 1, Passed: 1\"\nexit 0\n");
-            MakeExecutable(path);
+            ExecutableFile.Mark(path);
         }
     }
 }

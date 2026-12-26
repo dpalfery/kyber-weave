@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using KyberWeave.Core.Squad.Deployment;
 using KyberWeave.Core.Squad.Rendering;
+using KyberWeave.Tests.FileSystem;
 using KyberWeave.Tests.Fixtures;
 using Xunit;
 
@@ -307,7 +308,7 @@ public sealed class ArbiterShimBehaviourTests : IDisposable
         string bun = RequireBun();
         string script = Path.Combine(_temp.Path, "kyber-weave-arbiter");
         await File.WriteAllTextAsync(script, "#!/bin/sh\nsleep 20\n");
-        MakeExecutable(script);
+        ExecutableFile.Mark(script);
         await File.WriteAllTextAsync(Path.Combine(_temp.Path, "ext.ts"), await RenderPiExtensionAsync(timeoutSeconds: 1));
         await File.WriteAllTextAsync(Path.Combine(_temp.Path, "drive.ts"), PiDriver);
 
@@ -496,7 +497,7 @@ public sealed class ArbiterShimBehaviourTests : IDisposable
             + (stdout.Length > 0 ? $"printf '%s' '{stdout}'\n" : string.Empty)
             + $"exit {exit}\n";
         File.WriteAllText(script, body);
-        MakeExecutable(script);
+        ExecutableFile.Mark(script);
     }
 
     /// <summary>
@@ -511,7 +512,7 @@ public sealed class ArbiterShimBehaviourTests : IDisposable
             + $"printf '%s' '{stdout}'\n"
             + "exit 0\n";
         File.WriteAllText(script, body);
-        MakeExecutable(script);
+        ExecutableFile.Mark(script);
     }
 
     private async Task<string> RunBunAsync(string bun, string script, bool inheritPath = true, string? workingDirectory = null)
@@ -559,19 +560,5 @@ public sealed class ArbiterShimBehaviourTests : IDisposable
 
         Assert.Skip("The 'bun' runtime is not available, so the generated shims are not executed.");
         return string.Empty;
-    }
-
-    private static void MakeExecutable(string path)
-    {
-        if (OperatingSystem.IsWindows())
-        {
-            return;
-        }
-
-        File.SetUnixFileMode(
-            path,
-            UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute |
-            UnixFileMode.GroupRead | UnixFileMode.GroupExecute |
-            UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
     }
 }

@@ -2,6 +2,7 @@ using System.Text;
 using KyberWeave.Tests.Corpus;
 using Xunit;
 using YamlDotNet.RepresentationModel;
+using static KyberWeave.Tests.RepositoryYaml;
 
 namespace KyberWeave.Tests;
 
@@ -146,7 +147,7 @@ public sealed class ReviewGateFullSuiteConfigTests
 
     private static IEnumerable<YamlMappingNode> ReviewGates()
     {
-        YamlMappingNode review = (YamlMappingNode)Child(LoadRoot(), "review")!;
+        YamlMappingNode review = (YamlMappingNode)Child(ReadRoot(ConfigPath), "review")!;
         foreach (YamlNode node in ((YamlSequenceNode)Child(review, "gates")!).Children)
         {
             yield return (YamlMappingNode)node;
@@ -186,31 +187,5 @@ public sealed class ReviewGateFullSuiteConfigTests
     {
         YamlSequenceNode argv = (YamlSequenceNode)Child(gate, "run")!;
         return argv.Children.Select(item => ((YamlScalarNode)item).Value ?? string.Empty).ToArray();
-    }
-
-    private static YamlMappingNode LoadRoot()
-    {
-        using StringReader reader = new(Corpus.ReadText(".kyber-weave/kyber-weave.yml"));
-        YamlStream stream = new();
-        stream.Load(reader);
-        return (YamlMappingNode)stream.Documents[0].RootNode;
-    }
-
-    private static YamlNode? Child(YamlMappingNode map, string key)
-    {
-        foreach (KeyValuePair<YamlNode, YamlNode> pair in map.Children)
-        {
-            if (pair.Key is YamlScalarNode scalar && scalar.Value == key)
-            {
-                return pair.Value;
-            }
-        }
-
-        return null;
-    }
-
-    private static string? Scalar(YamlMappingNode map, string key)
-    {
-        return Child(map, key) is YamlScalarNode scalar ? scalar.Value : null;
     }
 }

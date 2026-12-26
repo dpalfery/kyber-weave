@@ -3,6 +3,8 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using KyberWeave.Core.Processes;
 using KyberWeave.Tests.Corpus;
+using KyberWeave.Tests.FileSystem;
+using KyberWeave.Tests.Processes;
 using Xunit;
 
 namespace KyberWeave.Tests;
@@ -406,7 +408,7 @@ public sealed class DistributionManifestTests : IDisposable
 
         string fakeBinary = Path.Combine(_temp.Path, "kyber-weave-arbiter");
         await File.WriteAllTextAsync(fakeBinary, "#!/bin/sh\necho \"fake-arbiter $@\"\n");
-        MakeExecutable(fakeBinary);
+        ExecutableFile.Mark(fakeBinary);
 
         ProcessStartInfo startInfo = new(node)
         {
@@ -460,40 +462,11 @@ public sealed class DistributionManifestTests : IDisposable
         return startInfo;
     }
 
-    private static void MakeExecutable(string path)
-    {
-        if (OperatingSystem.IsWindows())
-        {
-            return;
-        }
-
-        File.SetUnixFileMode(
-            path,
-            UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute |
-            UnixFileMode.GroupRead | UnixFileMode.GroupExecute |
-            UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
-    }
-
     private static string RequireRuntime(string command)
     {
-        string path = FindOnPath(command) ?? string.Empty;
+        string path = HostPath.Find(command) ?? string.Empty;
         if (path.Length == 0)
             Assert.Skip($"The '{command}' runtime is not available, so this packaging case is skipped.");
         return path;
-    }
-
-    private static string? FindOnPath(string command)
-    {
-        string pathVariable = Environment.GetEnvironmentVariable("PATH") ?? string.Empty;
-        foreach (string directory in pathVariable.Split(Path.PathSeparator))
-        {
-            if (directory.Length == 0)
-                continue;
-            string candidate = Path.Combine(directory, command);
-            if (File.Exists(candidate))
-                return candidate;
-        }
-
-        return null;
     }
 }

@@ -6,6 +6,8 @@ using KyberWeave.Contracts.Repositories;
 using KyberWeave.Tests.Fakes;
 using KyberWeave.Core.Processes;
 using KyberWeave.Core.RunStart;
+using KyberWeave.Tests.FileSystem;
+using KyberWeave.Tests.Processes;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using Xunit.Sdk;
@@ -508,7 +510,7 @@ internal sealed class RunStartProbe : IDisposable
         // git and nothing that answers to the CodeGraph name, so the missing-binary case is a fact of
         // this PATH rather than a fact of the machine. The stub directory is deliberately left out:
         // it holds the codegraph the other cases rely on.
-        string? gitDirectory = Path.GetDirectoryName(ResolveOnPath("git", inherited));
+        string? gitDirectory = Path.GetDirectoryName(HostPath.Find("git", inherited));
         _pathWithoutCodegraph = gitDirectory ?? inherited;
     }
 
@@ -558,7 +560,7 @@ internal sealed class RunStartProbe : IDisposable
     /// <summary>Whether <c>codegraph</c> still resolves on the PATH the other method builds.</summary>
     public bool CodegraphResolvesWithoutItsStub()
     {
-        return ResolveOnPath("codegraph", _pathWithoutCodegraph) is not null;
+        return HostPath.Find("codegraph", _pathWithoutCodegraph) is not null;
     }
 
     /// <summary>Runs any other CLI verb, for the help and usage cases.</summary>
@@ -774,7 +776,7 @@ internal sealed class RunStartProbe : IDisposable
         {
             // A child resolves its program against this process's PATH, not the PATH it is given, so the
             // program is named in full to make a git wrapper earlier on the probe's PATH win.
-            startInfo.FileName = ResolveOnPath("git", path) ?? "git";
+            startInfo.FileName = HostPath.Find("git", path) ?? "git";
             startInfo.Environment["PATH"] = path;
         }
 
@@ -892,14 +894,7 @@ internal sealed class RunStartProbe : IDisposable
         // Encoding.UTF8 writes a byte-order mark, which hides the #! line and makes the kernel refuse to exec the stub.
         File.WriteAllText(path, script, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
 
-        // The suite skips on Windows, so this only runs where the mode bits exist.
-        if (OperatingSystem.IsWindows()) return;
-
-        File.SetUnixFileMode(
-            path,
-            UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute |
-            UnixFileMode.GroupRead | UnixFileMode.GroupExecute |
-            UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
+        ExecutableFile.Mark(path);
     }
 
     /// <summary>
@@ -907,7 +902,7 @@ internal sealed class RunStartProbe : IDisposable
     /// </summary>
     public void WriteGitFailOn(string subcommand, string errorMessage)
     {
-        string gitPath = ResolveOnPath("git", _pathWithoutCodegraph) ?? "/usr/bin/git";
+        string gitPath = HostPath.Find("git", _pathWithoutCodegraph) ?? "/usr/bin/git";
         string script =
             "#!/bin/sh\n" +
             "for arg in \"$@\"; do\n" +
@@ -921,13 +916,7 @@ internal sealed class RunStartProbe : IDisposable
         string path = Path.Combine(_stubBin, OperatingSystem.IsWindows() ? "git.cmd" : "git");
         File.WriteAllBytes(path, Encoding.ASCII.GetBytes(script));
 
-        if (OperatingSystem.IsWindows()) return;
-
-        File.SetUnixFileMode(
-            path,
-            UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute |
-            UnixFileMode.GroupRead | UnixFileMode.GroupExecute |
-            UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
+        ExecutableFile.Mark(path);
     }
 
     /// <summary>Runs git against the probe's PATH, home and temp directory, the way the child process would have.</summary>
@@ -973,12 +962,12 @@ internal sealed class RunStartProbe : IDisposable
 
         public bool IsAlive(int processId) => false;
 
-        public string? FindOnPath(string program) => ResolveOnPath(program, path);
+        public string? FindOnPath(string program) => HostPath.Find(program, path);
 
         public async Task<ProcessResult> RunAsync(ProcessStartInfo startInfo, string standardInput)
         {
             string program = startInfo.FileName;
-            startInfo.FileName = ResolveOnPath(program, path) ?? program;
+            startInfo.FileName = HostPath.Find(program, path) ?? program;
             probe.Isolate(startInfo);
             startInfo.Environment["PATH"] = path;
             ProbeResult result = await RunStartProbe.RunAsync(startInfo);
@@ -996,24 +985,12 @@ internal sealed class RunStartProbe : IDisposable
         return host;
     }
 
-    /// <summary>The first directory on <paramref name="path" /> holding an executable of that name.</summary>
-    private static string? ResolveOnPath(string name, string path)
-    {
-        foreach (string directory in path.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
-        {
-            string candidate = Path.Combine(directory, name);
-            if (File.Exists(candidate)) return candidate;
-        }
-
-        return null;
-    }
-
     private static void SkipIfGitUnavailable()
     {
         if (OperatingSystem.IsWindows())
             throw SkipException.ForSkip("These cases build a real git repository and need a POSIX shell.");
 
-        if (ResolveOnPath("git", Environment.GetEnvironmentVariable("PATH") ?? "/usr/bin:/bin") is null)
+        if (HostPath.Find("git", Environment.GetEnvironmentVariable("PATH") ?? "/usr/bin:/bin") is null)
             throw SkipException.ForSkip("These cases need git on PATH to build a real repository.");
     }
 }

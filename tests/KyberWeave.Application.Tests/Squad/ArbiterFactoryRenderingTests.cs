@@ -77,8 +77,8 @@ public sealed class ArbiterFactoryRenderingTests : IDisposable
             In("SessionStart"),
             In("SessionEnd"));
 
-        Assert.Equal(4, Count(content, WorkerGuardCommand));
-        Assert.Equal(3, Count(content, DispatchCommand));
+        Assert.Equal(4, TextOccurrences.Count(content, WorkerGuardCommand));
+        Assert.Equal(3, TextOccurrences.Count(content, DispatchCommand));
         Assert.Equal(7, owned.Count);
         JsonObject root = Assert.IsType<JsonObject>(JsonNode.Parse(content));
         Assert.Equal(
@@ -156,6 +156,4 @@ public sealed class ArbiterFactoryRenderingTests : IDisposable
         });
         return group;
     }
-
-    private static int Count(string text, string needle) => text.Split(needle, StringSplitOptions.None).Length - 1;
 }

@@ -5,6 +5,7 @@ using KyberWeave.Cli.Commands.Utilities;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Tests.Fakes;
 using KyberWeave.Core.Processes;
+using KyberWeave.Tests.Processes;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -602,7 +603,7 @@ public sealed class UtilitiesCliCommandTests : IDisposable
         Func<ProcessStartInfo, string, CancellationToken, Task<ProcessResult>> versionProbe = async (startInfo, _, _) =>
         {
             // A child resolves its program against this process's PATH, so the stub on the case's PATH is named in full.
-            startInfo.FileName = ResolveOnPath(startInfo.FileName, pathVariable) ?? startInfo.FileName;
+            startInfo.FileName = HostPath.Find(startInfo.FileName, pathVariable) ?? startInfo.FileName;
             startInfo.Environment["PATH"] = pathVariable;
             return await Execute(startInfo);
         };
@@ -650,17 +651,6 @@ public sealed class UtilitiesCliCommandTests : IDisposable
     private static async Task<ProcessResult> Execute(ProcessStartInfo startInfo)
     {
         return await ProcessRunner.RunAsync(startInfo, string.Empty, CliTimeout);
-    }
-
-    private static string? ResolveOnPath(string name, string path)
-    {
-        foreach (string directory in path.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
-        {
-            string candidate = Path.Combine(directory, name);
-            if (File.Exists(candidate)) return candidate;
-        }
-
-        return null;
     }
 
     private string HarnessRoot(string token)

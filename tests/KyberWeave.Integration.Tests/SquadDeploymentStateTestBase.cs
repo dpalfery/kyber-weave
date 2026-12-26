@@ -98,19 +98,6 @@ public abstract class SquadDeploymentStateTestBase : SquadStateDocumentFixtures
     // persisted and later trusted by a run that does supply one (F1).
     // ---------------------------------------------------------------------------------------
 
-    internal static int CountOccurrences(string value, string search)
-    {
-        int count = 0;
-        int index = 0;
-        while ((index = value.IndexOf(search, index, StringComparison.Ordinal)) >= 0)
-        {
-            count++;
-            index += search.Length;
-        }
-
-        return count;
-    }
-
     internal static async Task<(bool Enabled, string Diagnostic)> TryEnableWindowsDirectoryCaseSensitivity(
         string directory)
     {

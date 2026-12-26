@@ -623,8 +623,8 @@ public sealed class ArbiterFactoryRenderingTests : IDisposable
         Assert.True(reinstalled.Success, string.Join("; ", reinstalled.Errors ?? []));
         string hooksJson = await File.ReadAllTextAsync(Path.Combine(targetRoot, ".factory/hooks.json"));
         // One command per event: PreToolUse, PostToolUse and SubagentStop. A reinstall must not add a copy.
-        Assert.Equal(3, CountOccurrences(hooksJson, ExpectedCommand));
-        Assert.Equal(1, CountOccurrences(hooksJson, "\"SubagentStop\""));
+        Assert.Equal(3, TextOccurrences.Count(hooksJson, ExpectedCommand));
+        Assert.Equal(1, TextOccurrences.Count(hooksJson, "\"SubagentStop\""));
         SquadOwnedBlock block = Assert.Single(reinstalled.Receipt?.Blocks ?? []);
         Assert.Contains(block.Entries, entry => entry.Container == "/SubagentStop/0");
     }
@@ -646,8 +646,8 @@ public sealed class ArbiterFactoryRenderingTests : IDisposable
 
         Assert.True(upgraded.Success, string.Join("; ", upgraded.Errors ?? []));
         string hooksJson = await File.ReadAllTextAsync(hooksPath);
-        Assert.Equal(3, CountOccurrences(hooksJson, ExpectedCommand));
-        Assert.Equal(1, CountOccurrences(hooksJson, "\"SubagentStop\""));
+        Assert.Equal(3, TextOccurrences.Count(hooksJson, ExpectedCommand));
+        Assert.Equal(1, TextOccurrences.Count(hooksJson, "\"SubagentStop\""));
         SquadOwnedBlock block = Assert.Single(upgraded.Receipt?.Blocks ?? []);
         Assert.Contains(block.Entries, entry => entry.Container == "/SubagentStop/0");
     }
@@ -702,9 +702,6 @@ public sealed class ArbiterFactoryRenderingTests : IDisposable
                        && warning.Contains(".factory/hooks.json", StringComparison.Ordinal)
                        && warning.Contains("/PreToolUse/0", StringComparison.Ordinal));
     }
-
-    private static int CountOccurrences(string text, string needle) =>
-        text.Split(needle, StringSplitOptions.None).Length - 1;
 
     private async Task<SquadLifecycleResult> UninstallAsync(string targetRoot, string applicationData)
     {
