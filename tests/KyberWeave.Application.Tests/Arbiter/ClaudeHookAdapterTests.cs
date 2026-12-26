@@ -23,63 +23,16 @@ namespace KyberWeave.Tests.Arbiter;
 /// </summary>
 public sealed class ClaudeHookAdapterTests
 {
-    private sealed class ScriptedEngine : IHookDecisionEngine
-    {
-        public string? SeenPreCaller;
-
-        public string? SeenPostCaller;
-
-        public HookOutcome PreResult { get; set; } = new(HookOutcomeKind.Allow);
-
-        public HookOutcome PostResult { get; set; } = new(HookOutcomeKind.Allow);
-
-        public HookOutcome DecidePreDispatch(string caller, string? target, string prompt, KyberWeaveConfig config)
-        {
-            SeenPreCaller = caller;
-            return PreResult;
-        }
-
-        public HookOutcome DecidePostDispatch(string caller, string? target, string toolOutput, KyberWeaveConfig config)
-        {
-            SeenPostCaller = caller;
-            return PostResult;
-        }
-        /// <inheritdoc/>
-        public Task<HookOutcome> DecidePreDispatchAsync(
-            string caller,
-            string? target,
-            string prompt,
-            KyberWeaveConfig config,
-            CancellationToken cancellationToken = default) =>
-            Task.FromResult(DecidePreDispatch(caller, target, prompt, config));
-
-        /// <inheritdoc/>
-        public Task<HookOutcome> DecidePostDispatchAsync(
-            string caller,
-            string? target,
-            string toolOutput,
-            KyberWeaveConfig config,
-            CancellationToken cancellationToken = default) =>
-            Task.FromResult(DecidePostDispatch(caller, target, toolOutput, config));
-    }
-
     private static KyberWeaveConfig EnabledConfig() =>
         new() { Arbiter = new ArbiterConfig { Enabled = true } };
 
     private static string Fixture(string name) =>
         EmbeddedFixtureText.Read(typeof(ClaudeHookAdapterTests).Assembly, $"arbiter-hooks/claude/{name}");
 
-    private static async Task<(int Exit, string Stdout)> Run(
-        string stdin, string? caller, IHookDecisionEngine engine)
+    private static async Task<(int Exit, string Stdout)> Run(string stdin, string? caller, IHookDecisionEngine engine)
     {
-        HookCommand command = ArbiterTestServices.Command(
-            ArbiterTestServices.Registry(engine),
-            _ => EnabledConfig(),
-            () => "decision-test-1");
-        using StringWriter stdout = new();
-        using StringWriter log = new();
-        int exit = await command.RunAsync("claude", caller, stdin, stdout, log);
-        return (exit, stdout.ToString());
+        (int exit, string stdout, _) = await HarnessHookRun.RunAsync("claude", ArbiterTestServices.Registry(engine), caller, stdin);
+        return (exit, stdout);
     }
 
     [Fact]
@@ -87,7 +40,7 @@ public sealed class ClaudeHookAdapterTests
     {
         const string envelope =
             "STATUS: ARBITER_ESCALATION\nTRIGGER: delegate\nANSWER: adds-work (step 0)";
-        ScriptedEngine engine = new() { PreResult = new HookOutcome(HookOutcomeKind.Deny, envelope) };
+        ScriptedHookDecisionEngine engine = new() { PreResult = new HookOutcome(HookOutcomeKind.Deny, envelope) };
 
         (int exit, string stdout) = await Run(Fixture("pre-agent-dispatch.json"), "conductor", engine);
 
@@ -105,7 +58,7 @@ public sealed class ClaudeHookAdapterTests
         string stdin = Fixture("pre-agent-dispatch.json").Replace(
             "\"subagent_type\": \"dev-medium\"", "\"subagent_type\": \"docs-dev\"", StringComparison.Ordinal);
 
-        (int exit, string stdout) = await Run(stdin, "conductor", new ScriptedEngine());
+        (int exit, string stdout) = await Run(stdin, "conductor", new ScriptedHookDecisionEngine());
 
         Assert.Equal(0, exit);
         Assert.Equal(string.Empty, stdout);
@@ -114,7 +67,7 @@ public sealed class ClaudeHookAdapterTests
     [Fact]
     public async Task PreDispatch_Allow_SpecialistTarget_StripsHeaderBlock()
     {
-        (int exit, string stdout) = await Run(Fixture("pre-agent-dispatch.json"), "conductor", new ScriptedEngine());
+        (int exit, string stdout) = await Run(Fixture("pre-agent-dispatch.json"), "conductor", new ScriptedHookDecisionEngine());
 
         Assert.Equal(0, exit);
         using JsonDocument doc = JsonDocument.Parse(stdout);
@@ -135,7 +88,7 @@ public sealed class ClaudeHookAdapterTests
     [Fact]
     public async Task PreDispatch_TaskAlias_TreatedAsDispatch()
     {
-        (int exit, string stdout) = await Run(Fixture("pre-task-dispatch.json"), "conductor", new ScriptedEngine());
+        (int exit, string stdout) = await Run(Fixture("pre-task-dispatch.json"), "conductor", new ScriptedHookDecisionEngine());
 
         Assert.Equal(0, exit);
         using JsonDocument doc = JsonDocument.Parse(stdout);
@@ -150,7 +103,7 @@ public sealed class ClaudeHookAdapterTests
     {
         const string envelope =
             "STATUS: ARBITER_ESCALATION\nTRIGGER: delegate.returned\nANSWER: adds-work (step 0)";
-        ScriptedEngine engine = new() { PostResult = new HookOutcome(HookOutcomeKind.PostBlock, envelope) };
+        ScriptedHookDecisionEngine engine = new() { PostResult = new HookOutcome(HookOutcomeKind.PostBlock, envelope) };
 
         (int exit, string stdout) = await Run(Fixture("post-completed.json"), "conductor", engine);
 
@@ -164,7 +117,7 @@ public sealed class ClaudeHookAdapterTests
     public async Task PostDispatch_Annotation_WritesAdditionalContext()
     {
         const string note = "STATUS: ARBITER_ANNOTATION\nFINDING: correctness/null-plan-task";
-        ScriptedEngine engine = new() { PostResult = new HookOutcome(HookOutcomeKind.PostAnnotation, note) };
+        ScriptedHookDecisionEngine engine = new() { PostResult = new HookOutcome(HookOutcomeKind.PostAnnotation, note) };
 
         (int exit, string stdout) = await Run(Fixture("post-completed.json"), "code-reviewer", engine);
 
@@ -178,7 +131,7 @@ public sealed class ClaudeHookAdapterTests
     [Fact]
     public async Task PostDispatch_Completed_Allow_WritesNothing()
     {
-        (int exit, string stdout) = await Run(Fixture("post-completed.json"), "conductor", new ScriptedEngine());
+        (int exit, string stdout) = await Run(Fixture("post-completed.json"), "conductor", new ScriptedHookDecisionEngine());
 
         Assert.Equal(0, exit);
         Assert.Equal(string.Empty, stdout);
@@ -222,7 +175,7 @@ public sealed class ClaudeHookAdapterTests
     public async Task MalformedDispatchInput_FailsOpenAndLogsTheGuard(string stdin, string expected)
     {
         HookCommand command = ArbiterTestServices.Command(
-            ArbiterTestServices.Registry(new ScriptedEngine()),
+            ArbiterTestServices.Registry(new ScriptedHookDecisionEngine()),
             _ => EnabledConfig(),
             () => "decision-test-1");
         using StringWriter stdout = new();
@@ -287,7 +240,7 @@ public sealed class ClaudeHookAdapterTests
     [Fact]
     public async Task Caller_PayloadAgentType_OutranksCallerFlag()
     {
-        ScriptedEngine engine = new();
+        ScriptedHookDecisionEngine engine = new();
 
         await Run(Fixture("pre-agent-dispatch.json"), "dev-medium", engine);
 
@@ -299,7 +252,7 @@ public sealed class ClaudeHookAdapterTests
     {
         string stdin = Fixture("pre-agent-dispatch.json").Replace(
             "\"agent_type\": \"conductor\",", string.Empty, StringComparison.Ordinal);
-        ScriptedEngine engine = new();
+        ScriptedHookDecisionEngine engine = new();
 
         (int exit, _) = await Run(stdin, "dev-medium", engine);
 
@@ -707,7 +660,7 @@ public sealed class ClaudeHookAdapterTests
     public async Task ShellGuard_ArchitectCallOutsideTheList_IsDeniedBeforeItRuns_WhenTheAgentTypeNamesIt(string tool, string command)
     {
         // The conductor is the --caller flag; the payload's agent_type must outrank it.
-        (int exit, string stdout) = await Run(ShellPayload(tool, command, "architect"), "conductor", new ScriptedEngine());
+        (int exit, string stdout) = await Run(ShellPayload(tool, command, "architect"), "conductor", new ScriptedHookDecisionEngine());
 
         Assert.Equal(0, exit);
         AssertShellDenied(stdout);
@@ -716,7 +669,7 @@ public sealed class ClaudeHookAdapterTests
     [Fact]
     public async Task ShellGuard_ArchitectCallOutsideTheList_IsDeniedWhenTheRenderedCallerNamesIt()
     {
-        (int exit, string stdout) = await Run(ShellPayload("Bash", "python3 x.py", agentType: null), "architect", new ScriptedEngine());
+        (int exit, string stdout) = await Run(ShellPayload("Bash", "python3 x.py", agentType: null), "architect", new ScriptedHookDecisionEngine());
 
         Assert.Equal(0, exit);
         AssertShellDenied(stdout);
@@ -727,7 +680,7 @@ public sealed class ClaudeHookAdapterTests
     [InlineData("PowerShell")]
     public async Task ShellGuard_ArchitectCallOnTheList_PassesThroughSilently(string tool)
     {
-        (int exit, string stdout) = await Run(ShellPayload(tool, "git status", "architect"), "conductor", new ScriptedEngine());
+        (int exit, string stdout) = await Run(ShellPayload(tool, "git status", "architect"), "conductor", new ScriptedHookDecisionEngine());
 
         Assert.Equal(0, exit);
         Assert.Equal(string.Empty, stdout);
@@ -741,7 +694,7 @@ public sealed class ClaudeHookAdapterTests
         (int exit, string stdout) = await Run(
             ShellPayload("PowerShell", $"Get-Content {planningDirectory}/plan.md", "dev-medium"),
             "conductor",
-            new ScriptedEngine());
+            new ScriptedHookDecisionEngine());
 
         Assert.Equal(0, exit);
         using JsonDocument doc = JsonDocument.Parse(stdout);
@@ -756,7 +709,7 @@ public sealed class ClaudeHookAdapterTests
         (int exit, string stdout) = await Run(
             ShellPayload("PowerShell", "Get-ChildItem src", "dev-medium"),
             "conductor",
-            new ScriptedEngine());
+            new ScriptedHookDecisionEngine());
 
         Assert.Equal(0, exit);
         Assert.Equal(string.Empty, stdout);
@@ -771,7 +724,7 @@ public sealed class ClaudeHookAdapterTests
         (int exit, string stdout) = await Run(
             ShellPayload("Bash", $"grep -rn x {planningDirectory}", "dev-medium"),
             "conductor",
-            new ScriptedEngine());
+            new ScriptedHookDecisionEngine());
 
         Assert.Equal(0, exit);
         using JsonDocument doc = JsonDocument.Parse(stdout);
@@ -785,7 +738,7 @@ public sealed class ClaudeHookAdapterTests
     [Fact]
     public async Task ShellGuard_ConductorBashCall_IsPassThrough()
     {
-        (int exit, string stdout) = await Run(ShellPayload("Bash", "python3 x.py", "conductor"), "conductor", new ScriptedEngine());
+        (int exit, string stdout) = await Run(ShellPayload("Bash", "python3 x.py", "conductor"), "conductor", new ScriptedHookDecisionEngine());
 
         Assert.Equal(0, exit);
         Assert.Equal(string.Empty, stdout);
@@ -794,7 +747,7 @@ public sealed class ClaudeHookAdapterTests
     [Fact]
     public async Task ShellGuard_BashCallWithNoCaller_IsPassThrough()
     {
-        (int exit, string stdout) = await Run(ShellPayload("Bash", "python3 x.py", agentType: null), null, new ScriptedEngine());
+        (int exit, string stdout) = await Run(ShellPayload("Bash", "python3 x.py", agentType: null), null, new ScriptedHookDecisionEngine());
 
         Assert.Equal(0, exit);
         Assert.Equal(string.Empty, stdout);
@@ -808,7 +761,7 @@ public sealed class ClaudeHookAdapterTests
             ?? throw new InvalidOperationException("The shell payload is not a JSON document.");
         root.AsObject().Remove("tool_input");
         HookCommand command = ArbiterTestServices.Command(
-            ArbiterTestServices.Registry(new ScriptedEngine()),
+            ArbiterTestServices.Registry(new ScriptedHookDecisionEngine()),
             _ => EnabledConfig(),
             () => "decision-shell-no-input");
         using StringWriter stdout = new();

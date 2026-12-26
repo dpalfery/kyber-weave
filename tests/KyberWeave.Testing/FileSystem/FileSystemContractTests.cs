@@ -14,7 +14,7 @@ namespace KyberWeave.Tests.FileSystem;
 /// </remarks>
 public abstract class FileSystemContractTests : IDisposable
 {
-    private readonly List<(IWritableFileSystem Files, string Path)> _scratch = [];
+    private readonly ScratchDirectories _scratch = new();
 
     /// <summary>Creates the implementation under test.</summary>
     /// <returns>A writable file system. The suite may create more than one instance.</returns>
@@ -33,7 +33,7 @@ public abstract class FileSystemContractTests : IDisposable
     protected IWritableFileSystem Starting(out string root)
     {
         IWritableFileSystem files = CreateFileSystem();
-        root = NewScratch(files, "kw-fs-contract-root-");
+        root = _scratch.Create(files, "kw-fs-contract-root-");
         return files;
     }
 
@@ -41,7 +41,7 @@ public abstract class FileSystemContractTests : IDisposable
     /// <param name="files">The implementation under test.</param>
     /// <param name="prefix">The directory-name prefix.</param>
     /// <returns>The new directory.</returns>
-    protected string AnotherDirectory(IWritableFileSystem files, string prefix) => NewScratch(files, prefix);
+    protected string AnotherDirectory(IWritableFileSystem files, string prefix) => _scratch.Create(files, prefix);
 
     /// <summary>Removes every scratch directory the test created.</summary>
     public void Dispose()
@@ -56,25 +56,8 @@ public abstract class FileSystemContractTests : IDisposable
     {
         if (disposing)
         {
-            foreach ((IWritableFileSystem files, string path) in _scratch)
-            {
-                try
-                {
-                    files.DeleteTreeNoFollow(path);
-                }
-                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-                {
-                    // Best effort: a leftover sits under the system temporary directory.
-                }
-            }
+            _scratch.Dispose();
         }
-    }
-
-    private string NewScratch(IWritableFileSystem files, string prefix)
-    {
-        string path = files.CreateTemporaryDirectory(prefix);
-        _scratch.Add((files, path));
-        return path;
     }
 
     /// <summary>An absolute path under a directory.</summary>
@@ -913,10 +896,8 @@ public abstract class FileSystemContractTests : IDisposable
     {
         IWritableFileSystem files = CreateFileSystem();
 
-        string first = files.CreateTemporaryDirectory("kw-fs-contract-temp-");
-        string second = files.CreateTemporaryDirectory("kw-fs-contract-temp-");
-        _scratch.Add((files, first));
-        _scratch.Add((files, second));
+        string first = _scratch.Create(files, "kw-fs-contract-temp-");
+        string second = _scratch.Create(files, "kw-fs-contract-temp-");
 
         Assert.NotEqual(first, second);
         Assert.True(files.DirectoryExists(first));

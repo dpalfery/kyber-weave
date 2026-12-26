@@ -7,7 +7,6 @@ using KyberWeave.Mcp;
 using KyberWeave.Tests;
 using KyberWeave.Tests.Configuration;
 using KyberWeave.Tests.Corpus;
-using ModelContextProtocol.Server;
 using Xunit;
 
 namespace KyberWeave.Integration.Tests;
@@ -187,19 +186,9 @@ public sealed class McpAgentCodingStandardsRepositoryTests
         int charBudget = DocumentIndex.DefaultCharBudget)
     {
         // The tool is async and takes the host's CancellationToken last; the MCP host awaits it the same way.
-        MethodInfo tool = FindMcpTool();
+        MethodInfo tool = McpGateToolInvoker.FindMcpTool(ToolName);
         Task<string> answer = (Task<string>)tool.Invoke(tools, [technology, topic, charBudget, null, CancellationToken.None])!;
         return await answer;
-    }
-
-    private static MethodInfo FindMcpTool()
-    {
-        MethodInfo? method = typeof(DocsTools)
-            .GetMethods(BindingFlags.Public | BindingFlags.Instance)
-            .SingleOrDefault(candidate =>
-                candidate.GetCustomAttribute<McpServerToolAttribute>()?.Name == ToolName);
-        Assert.True(method is not null, $"DocsTools must expose an MCP tool named '{ToolName}'.");
-        return method;
     }
 
     /// <summary>

@@ -10,6 +10,7 @@ using KyberWeave.Core.Squad.Release;
 using KyberWeave.Core.Squad.Rendering;
 using KyberWeave.Core.Squad.Validation;
 using KyberWeave.Tests.Fakes;
+using KyberWeave.Tests.FileSystem;
 using Xunit;
 using Xunit.Sdk;
 using KyberWeave.Tests.Corpus;
@@ -589,7 +590,7 @@ public sealed class SquadKyberWeaveSkillsTests : IClassFixture<SquadKyberWeavePa
     [InlineData("all")]
     public void PackRefusesASquadSkillSymbolicLinkThatLeavesTheSourceTree(string format)
     {
-        if (!CanCreateSymbolicLinks())
+        if (!SymbolicLinkSupport.IsAvailable(_temp.Path))
             throw SkipException.ForSkip("This host cannot create symbolic links.");
 
         string repository = _pack.CreateRepository(Path.Combine(_temp.Path, "repo"));
@@ -623,7 +624,7 @@ public sealed class SquadKyberWeaveSkillsTests : IClassFixture<SquadKyberWeavePa
     [InlineData(false)]
     public void PackFailsClosedWhenACompanionSkillIsASymbolicLink(bool linkWholeDirectory)
     {
-        if (!CanCreateSymbolicLinks())
+        if (!SymbolicLinkSupport.IsAvailable(_temp.Path))
             throw SkipException.ForSkip("This host cannot create symbolic links.");
 
         string repository = _pack.CreateRepository(Path.Combine(_temp.Path, "repo"));
@@ -647,7 +648,7 @@ public sealed class SquadKyberWeaveSkillsTests : IClassFixture<SquadKyberWeavePa
     [InlineData(false, ".apm/skills")]
     public void PackFailsClosedWhenTheCompanionSkillsRootIsASymbolicLink(bool linkWholeApmFolder, string linkedPath)
     {
-        if (!CanCreateSymbolicLinks())
+        if (!SymbolicLinkSupport.IsAvailable(_temp.Path))
             throw SkipException.ForSkip("This host cannot create symbolic links.");
 
         string repository = _pack.CreateRepository(Path.Combine(_temp.Path, "repo"));
@@ -691,7 +692,7 @@ public sealed class SquadKyberWeaveSkillsTests : IClassFixture<SquadKyberWeavePa
     [InlineData(false)]
     public void PackFailsClosedWhenACompanionSkillsNestedFileIsASymbolicLink(bool linkWholeReferencesFolder)
     {
-        if (!CanCreateSymbolicLinks())
+        if (!SymbolicLinkSupport.IsAvailable(_temp.Path))
             throw SkipException.ForSkip("This host cannot create symbolic links.");
 
         string repository = _pack.CreateRepositoryWithCompanionSkill(Path.Combine(_temp.Path, "repo"), ParitySkillName);
@@ -734,7 +735,7 @@ public sealed class SquadKyberWeaveSkillsTests : IClassFixture<SquadKyberWeavePa
     [InlineData(false)]
     public async Task CheckoutReleaseSourceFailsClosedWhenACompanionSkillIsASymbolicLink(bool linkWholeDirectory)
     {
-        if (!CanCreateSymbolicLinks())
+        if (!SymbolicLinkSupport.IsAvailable(_temp.Path))
             throw SkipException.ForSkip("This host cannot create symbolic links.");
 
         string repository = _pack.CreateRepository(Path.Combine(_temp.Path, "repo"));
@@ -1096,22 +1097,6 @@ public sealed class SquadKyberWeaveSkillsTests : IClassFixture<SquadKyberWeavePa
     }
 
     private const string CompanionNotesLfText = "# Notes\n\nFirst line.\nSecond line.\n";
-
-    /// <summary>Whether this host lets the test process create a symbolic link, probed in the temporary root.</summary>
-    private bool CanCreateSymbolicLinks()
-    {
-        string probe = Path.Combine(_temp.Path, "symlink-probe");
-        try
-        {
-            File.CreateSymbolicLink(probe, Path.Combine(_temp.Path, "symlink-target"));
-            File.Delete(probe);
-            return true;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or PlatformNotSupportedException)
-        {
-            return false;
-        }
-    }
 
     private static string[] OwnedFingerprint(SquadReceipt receipt)
     {

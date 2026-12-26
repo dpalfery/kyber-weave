@@ -134,7 +134,7 @@ public sealed class SquadDeploymentStatePathSafetyTests(ITestOutputHelper output
             store.ResolveReceiptPath(upperRoot, SquadDeploymentScope.Global),
             store.ResolveReceiptPath(lowerRoot, SquadDeploymentScope.Global));
 
-        using BlockingObserver blocker = new(SquadTransactionStepKind.IntentWritten);
+        using BlockingTransactionObserver blocker = new(SquadTransactionStepKind.IntentWritten);
         SquadTransaction activeTransaction = RealSquadDeployment.Transaction(store, blocker);
         SquadDeploymentPlan upperPlan = RealSquadDeployment.Planner.CreateInstall(
             upperRoot,

@@ -1,6 +1,6 @@
 using System.Text;
-using System.Text.Json;
 using KyberWeave.Mcp;
+using KyberWeave.Tests;
 using ModelContextProtocol.Server;
 using Xunit;
 
@@ -49,27 +49,11 @@ public sealed class McpStdioTransportTests
         await server.RunAsync(cancellationToken);
 
         string written = Encoding.UTF8.GetString(output.ToArray());
-        List<long> answered = AnsweredIds(written);
+        List<long> answered = JsonRpcOutput.AnsweredIds(written);
 
         Assert.True(
             answered.Order().SequenceEqual([1L, 2L, 3L]),
             $"Expected responses for ids 1, 2 and 3; got [{string.Join(", ", answered)}]. stdout was:\n{written}");
         Assert.Contains("answered after input closed", written, StringComparison.Ordinal);
-    }
-
-    private static List<long> AnsweredIds(string written)
-    {
-        List<long> ids = [];
-        foreach (string line in written.Split('\n', StringSplitOptions.RemoveEmptyEntries))
-        {
-            using JsonDocument message = JsonDocument.Parse(line);
-            JsonElement root = message.RootElement;
-            if (root.TryGetProperty("result", out _) && root.TryGetProperty("id", out JsonElement id))
-            {
-                ids.Add(id.GetInt64());
-            }
-        }
-
-        return ids;
     }
 }

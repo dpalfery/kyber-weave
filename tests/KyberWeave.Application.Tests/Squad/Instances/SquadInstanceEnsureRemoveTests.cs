@@ -1,4 +1,3 @@
-using KyberWeave.Tests.FileSystem;
 using KyberWeave.Core.Squad.Deployment;
 using KyberWeave.Core.Squad.Model;
 using KyberWeave.Core.Squad.Rendering;
@@ -387,63 +386,6 @@ public sealed class SquadInstanceEnsureRemoveTests
         public string ResolveGlobalRoot(SquadTarget target)
         {
             return Path.Combine(baseGlobalRoot, "." + SquadTargetCatalog.GetToken(target));
-        }
-    }
-
-    private sealed class FakeSquadLinkFileSystem(InMemoryFileSystem files) : ISquadLinkFileSystem
-    {
-        private readonly Dictionary<string, string> _fileLinks = new(StringComparer.Ordinal);
-        private readonly Dictionary<string, string> _folderLinks = new(StringComparer.Ordinal);
-        public List<string> DeletedTrees { get; } = new();
-
-        public void CreateFileLink(string linkPath, string targetPath)
-        {
-            _fileLinks[Normalize(linkPath)] = Normalize(targetPath);
-        }
-
-        public void CreateFolderLink(string linkPath, string targetPath)
-        {
-            _folderLinks[Normalize(linkPath)] = Normalize(targetPath);
-        }
-
-        public bool IsLink(string path)
-        {
-            string normalized = Normalize(path);
-            return _fileLinks.ContainsKey(normalized) || _folderLinks.ContainsKey(normalized);
-        }
-
-        public bool IsLinkTo(string linkPath, string expectedTarget)
-        {
-            string normalizedLink = Normalize(linkPath);
-            string normalizedExpected = Normalize(expectedTarget);
-
-            if (_fileLinks.TryGetValue(normalizedLink, out string? actualTarget))
-                return string.Equals(actualTarget, normalizedExpected, StringComparison.Ordinal);
-
-            if (_folderLinks.TryGetValue(normalizedLink, out string? actualFolderTarget))
-                return string.Equals(actualFolderTarget, normalizedExpected, StringComparison.Ordinal);
-
-            return false;
-        }
-
-        public void DeleteTreeNoFollow(string directoryPath)
-        {
-            DeletedTrees.Add(directoryPath);
-            string prefix = Normalize(directoryPath) + "/";
-            List<string> fileKeysToRemove =
-                _fileLinks.Keys.Where(k => k.StartsWith(prefix, StringComparison.Ordinal)).ToList();
-            foreach (string key in fileKeysToRemove) _fileLinks.Remove(key);
-
-            List<string> folderKeysToRemove =
-                _folderLinks.Keys.Where(k => k.StartsWith(prefix, StringComparison.Ordinal)).ToList();
-            foreach (string key in folderKeysToRemove) _folderLinks.Remove(key);
-
-            if (files.DirectoryExists(directoryPath)) files.DeleteTreeNoFollow(directoryPath);
-        }
-
-        private static string Normalize(string path)
-        {
-            return path.Replace('\\', '/').TrimEnd('/');
         }
     }
 }

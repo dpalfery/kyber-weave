@@ -63,4 +63,29 @@ internal static class DocsInitFixtureSeed
         files.CreateDirectory(Path.GetDirectoryName(path)!);
         files.WriteAllText(path, yaml.ToString());
     }
+
+    /// <summary>
+    /// A hand-owned host configuration: operator comments, the go stack, and a review block with ids the catalogue
+    /// never emits, so every catalogue gate for go is missing from it.
+    /// </summary>
+    /// <returns>The configuration's text.</returns>
+    internal static string HandOwnedConfigWithReview()
+    {
+        return """
+               # Ours, not the tool's.
+               ontology:
+                 docs-root: docs
+                 technologies:
+                   - go
+               review:
+                 gates:
+                   - id: hand-owned-council
+                     run: [git, --version]
+                 task-gates:
+                   go-dev:
+                     - id: hand-owned-task
+                       include: ["**/*.go"]
+                       run: [git, --version]
+               """;
+    }
 }

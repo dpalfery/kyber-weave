@@ -4,6 +4,7 @@ using KyberWeave.Core.Docs.Analysis.Persistence;
 using System.Diagnostics;
 using Microsoft.Data.Sqlite;
 using Xunit;
+using static KyberWeave.Integration.Tests.Docs.AnalysisPersistenceSamples;
 
 namespace KyberWeave.Tests;
 
@@ -168,55 +169,5 @@ public sealed class SqliteAnalysisPersistenceIntegrationTests
         command.CommandText = "BEGIN EXCLUSIVE;";
         command.ExecuteNonQuery();
         return holder;
-    }
-
-    private static TempDirectory SafeRepository()
-    {
-        TempDirectory repository = new TempDirectory();
-        string stateDirectory = Path.Combine(repository.Path, ".kyber-weave");
-        Directory.CreateDirectory(stateDirectory);
-        File.WriteAllText(Path.Combine(stateDirectory, ".gitignore"), "cache/\n");
-        return repository;
-    }
-
-    private static string DatabasePath(string repositoryRoot) =>
-        Path.Combine(repositoryRoot, ".kyber-weave", "cache", "docs-analysis.sqlite3");
-
-    private static PersistedClaim Claim(
-        string id,
-        string filePath = "docs/reference.md",
-        int startLine = 7,
-        string text = "The processor retains approved reviewer verdicts.") =>
-        new(
-            id,
-            "shared-content-hash",
-            "context-" + id,
-            "reference/runtime",
-            filePath,
-            startLine,
-            startLine + 1,
-            text);
-
-    private static PersistedCandidateFingerprint Candidate(string id) =>
-        new(
-            id,
-            AnalysisRuleKind.Conflict,
-            "loop",
-            "candidate-set-v1",
-            DocumentationAnalyzer.AnalyzerVersion,
-            DocumentationAnalyzer.RubricVersion,
-            ["shared-content-hash", "other-content-hash"]);
-
-    private static void AssertCandidateEqual(
-        PersistedCandidateFingerprint expected,
-        PersistedCandidateFingerprint actual)
-    {
-        Assert.Equal(expected.CandidateId, actual.CandidateId);
-        Assert.Equal(expected.Kind, actual.Kind);
-        Assert.Equal(expected.NormalizedTerm, actual.NormalizedTerm);
-        Assert.Equal(expected.CandidateSetHash, actual.CandidateSetHash);
-        Assert.Equal(expected.AnalyzerVersion, actual.AnalyzerVersion);
-        Assert.Equal(expected.RubricVersion, actual.RubricVersion);
-        Assert.Equal(expected.ClaimContentHashes, actual.ClaimContentHashes);
     }
 }

@@ -50,11 +50,11 @@ public sealed class GlossaryGraphExportTests : IDisposable
             && node.GetProperty("definition").GetString() == "The gameplay update cycle.");
         Assert.Contains(nodes, node => IsNode(node, "term:gameplay-loop", "Term")
             && node.GetProperty("name").GetString() == "gameplay loop");
-        Assert.Contains(edges, edge => IsEdge(edge, "HAS_SENSE", "term:loop", "sense:loop-gameplay"));
-        Assert.Contains(edges, edge => IsEdge(edge, "ALIAS_OF", "term:gameplay-loop", "sense:loop-gameplay"));
-        Assert.Contains(edges, edge => IsEdge(edge, "SCOPED_TO", "sense:loop-gameplay", "component:Gameplay"));
-        Assert.Contains(edges, edge => IsEdge(edge, "SCOPED_TO", "sense:loop-gameplay", "code:game-run"));
-        Assert.Contains(edges, edge => IsEdge(edge, "EVIDENCED_BY", "sense:loop-gameplay", "claim-gameplay"));
+        Assert.Contains(edges, edge => GraphExportRecords.IsEdge(edge, "HAS_SENSE", "term:loop", "sense:loop-gameplay"));
+        Assert.Contains(edges, edge => GraphExportRecords.IsEdge(edge, "ALIAS_OF", "term:gameplay-loop", "sense:loop-gameplay"));
+        Assert.Contains(edges, edge => GraphExportRecords.IsEdge(edge, "SCOPED_TO", "sense:loop-gameplay", "component:Gameplay"));
+        Assert.Contains(edges, edge => GraphExportRecords.IsEdge(edge, "SCOPED_TO", "sense:loop-gameplay", "code:game-run"));
+        Assert.Contains(edges, edge => GraphExportRecords.IsEdge(edge, "EVIDENCED_BY", "sense:loop-gameplay", "claim-gameplay"));
 
         Assert.All(nodes, node =>
         {
@@ -284,10 +284,4 @@ public sealed class GlossaryGraphExportTests : IDisposable
         node.GetProperty("type").GetString() == "node"
         && node.GetProperty("id").GetString() == id
         && node.GetProperty("label").GetString() == label;
-
-    private static bool IsEdge(JsonElement edge, string label, string from, string to) =>
-        edge.GetProperty("type").GetString() == "edge"
-        && edge.GetProperty("label").GetString() == label
-        && edge.GetProperty("from").GetString() == from
-        && edge.GetProperty("to").GetString() == to;
 }

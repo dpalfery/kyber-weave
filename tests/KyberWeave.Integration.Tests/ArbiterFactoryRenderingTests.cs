@@ -330,9 +330,7 @@ public sealed class ArbiterFactoryRenderingTests : IDisposable
             new SquadArbiterWiring(Enabled: true, HookTimeoutSeconds: HookTimeoutSeconds),
             SquadDeploymentScope.Project);
 
-        Assert.NotNull(result.Blocks);
-        Assert.NotEmpty(result.Blocks);
-        Assert.DoesNotContain(result.Files, f => f.RelativePath == BlockPath);
+        ArbiterRenderAssertions.HookIsABlockAndNotAFile(result, BlockPath);
     }
 
     [Theory]
@@ -362,22 +360,8 @@ public sealed class ArbiterFactoryRenderingTests : IDisposable
             new SquadArbiterWiring(Enabled: true, HookTimeoutSeconds: HookTimeoutSeconds),
             SquadDeploymentScope.Project);
 
-        // The Arbiter adds exactly one file: its model targets table. Every other owned file must match byte for byte.
-        const string table = "artifacts/arbiter/model-targets.factory.json";
-        Assert.Equal(
-            omitted.Files.Select(f => (f.Target, f.RelativePath)).Append(("factory", table)).Order().ToList(),
-            enabled.Files.Select(f => (f.Target, f.RelativePath)).Order().ToList());
-        foreach ((SquadDeploymentFile expected, SquadDeploymentFile actual) in omitted.Files
-            .OrderBy(f => f.Target, StringComparer.Ordinal)
-            .ThenBy(f => f.RelativePath, StringComparer.Ordinal)
-            .Zip(enabled.Files.Where(f => f.RelativePath != table)
-                .OrderBy(f => f.Target, StringComparer.Ordinal)
-                .ThenBy(f => f.RelativePath, StringComparer.Ordinal)))
-        {
-            Assert.True(
-                expected.Content.Span.SequenceEqual(actual.Content.Span),
-                $"Rendered bytes differ for {actual.Target}/{actual.RelativePath} when the Arbiter block is added.");
-        }
+        // The Arbiter adds exactly one file: its model targets table.
+        ArbiterRenderAssertions.OnlyFileAdded(omitted, enabled, "factory", "artifacts/arbiter/model-targets.factory.json");
     }
 
     /// <summary>
@@ -639,8 +623,8 @@ public sealed class ArbiterFactoryRenderingTests : IDisposable
         Assert.True(reinstalled.Success, string.Join("; ", reinstalled.Errors ?? []));
         string hooksJson = await File.ReadAllTextAsync(Path.Combine(targetRoot, ".factory/hooks.json"));
         // One command per event: PreToolUse, PostToolUse and SubagentStop. A reinstall must not add a copy.
-        Assert.Equal(3, CountOccurrences(hooksJson, ExpectedCommand));
-        Assert.Equal(1, CountOccurrences(hooksJson, "\"SubagentStop\""));
+        Assert.Equal(3, TextOccurrences.Count(hooksJson, ExpectedCommand));
+        Assert.Equal(1, TextOccurrences.Count(hooksJson, "\"SubagentStop\""));
         SquadOwnedBlock block = Assert.Single(reinstalled.Receipt?.Blocks ?? []);
         Assert.Contains(block.Entries, entry => entry.Container == "/SubagentStop/0");
     }
@@ -662,8 +646,8 @@ public sealed class ArbiterFactoryRenderingTests : IDisposable
 
         Assert.True(upgraded.Success, string.Join("; ", upgraded.Errors ?? []));
         string hooksJson = await File.ReadAllTextAsync(hooksPath);
-        Assert.Equal(3, CountOccurrences(hooksJson, ExpectedCommand));
-        Assert.Equal(1, CountOccurrences(hooksJson, "\"SubagentStop\""));
+        Assert.Equal(3, TextOccurrences.Count(hooksJson, ExpectedCommand));
+        Assert.Equal(1, TextOccurrences.Count(hooksJson, "\"SubagentStop\""));
         SquadOwnedBlock block = Assert.Single(upgraded.Receipt?.Blocks ?? []);
         Assert.Contains(block.Entries, entry => entry.Container == "/SubagentStop/0");
     }
@@ -718,9 +702,6 @@ public sealed class ArbiterFactoryRenderingTests : IDisposable
                        && warning.Contains(".factory/hooks.json", StringComparison.Ordinal)
                        && warning.Contains("/PreToolUse/0", StringComparison.Ordinal));
     }
-
-    private static int CountOccurrences(string text, string needle) =>
-        text.Split(needle, StringSplitOptions.None).Length - 1;
 
     private async Task<SquadLifecycleResult> UninstallAsync(string targetRoot, string applicationData)
     {

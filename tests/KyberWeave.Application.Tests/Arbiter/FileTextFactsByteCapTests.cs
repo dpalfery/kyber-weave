@@ -18,19 +18,11 @@ public sealed class FileTextFactsByteCapTests
 
     private static string Root { get; } = ArbiterTestRoots.Under("repo");
 
-    private string WriteRepoFile(string relativePath, string content)
-    {
-        string full = Path.Combine(Root, relativePath);
-        _files.CreateDirectory(Path.GetDirectoryName(full)!);
-        _files.WriteAllText(full, content);
-        return relativePath;
-    }
-
     [Fact]
     public void ALineThatRunsPastTheCapIsAbsent()
     {
         string content = "// header\n" + new string('x', (int)SectionSelector.MaxDocumentBytes + 1) + "\n";
-        string path = WriteRepoFile("src/Minified.js", content);
+        string path = InMemoryFileTextFacts.WriteRepoFile(_files, Root, "src/Minified.js", content);
 
         Assert.Null(InMemoryFileTextFacts.Create(_files).ReadExcerpt(Root, path, 2));
     }
@@ -39,7 +31,7 @@ public sealed class FileTextFactsByteCapTests
     public void ACitedLineNearTheTopOfALargeFileStillReadsAnExcerpt()
     {
         string head = string.Join("\n", Enumerable.Range(1, 40).Select(i => $"line {i}"));
-        string path = WriteRepoFile("src/Large.cs", head + "\n" + new string('x', TailCharacters));
+        string path = InMemoryFileTextFacts.WriteRepoFile(_files, Root, "src/Large.cs", head + "\n" + new string('x', TailCharacters));
 
         FileExcerpt excerpt = Assert.IsType<FileExcerpt>(InMemoryFileTextFacts.Create(_files).ReadExcerpt(Root, path, 2));
 

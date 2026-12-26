@@ -70,7 +70,7 @@ internal static class DocsTaskPromptFixture
             "# csharp skills\n\nCSHARP-SKILLS-MARKER: run dotnet format.", "csharp"));
     }
 
-    private static string Document(string id, string title, string docType, string body, string? technology)
+    internal static string Document(string id, string title, string docType, string body, string? technology)
     {
         string technologyLine = technology is null ? string.Empty : $"technology: {technology}\n";
         return $"""
@@ -114,6 +114,19 @@ internal static class DocsTaskPromptFixture
             Host(fixture, config).Current().StandardsFor,
             provider.GetRequiredService<IProcessEnvironment>(),
             skills ?? FixedKwSkillCatalog.Empty);
+    }
+
+    /// <summary>The prompt service of a corpus whose dispatches find no coding standard and no skill.</summary>
+    internal static TaskPromptService ServiceWithoutStandards(DocFixture fixture)
+    {
+        IServiceProvider provider = Services(fixture);
+        return new TaskPromptService(
+            provider.GetRequiredService<IPlanTaskService>(),
+            provider.GetRequiredService<IPacketHostFacts>(),
+            provider.GetRequiredService<IWritableFileSystem>(),
+            _ => null,
+            provider.GetRequiredService<IProcessEnvironment>(),
+            FixedKwSkillCatalog.Empty);
     }
 
     /// <summary>What <c>docs packet</c> prints for <paramref name="task"/>.</summary>

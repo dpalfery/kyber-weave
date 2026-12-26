@@ -596,7 +596,7 @@ public sealed class ReleaseTests
     [Fact]
     public void BuildTrayStampsTheReleaseVersionIntoTheTrayBundle()
     {
-        string job = ReadReleaseJob("build-tray");
+        string job = WorkflowFile.ReadReleaseJob("build-tray");
         string[] steps = Regex.Split(job, @"\n      - name: ").Skip(1).ToArray();
 
         foreach (string stepName in new[] { "Build and sign the tray (macOS)", "Build the tray (Windows)" })
@@ -692,25 +692,6 @@ public sealed class ReleaseTests
         int start = workflow.IndexOf("\n  build-kyberdash:\n", StringComparison.Ordinal);
         Assert.True(start >= 0, "release.yml has no build-kyberdash job.");
         // The job runs to the next two-space-indented key, which is the next job.
-        Match next = Regex.Match(workflow[(start + 1)..], @"\n  [A-Za-z0-9_-]+:\n");
-        return next.Success ? workflow.Substring(start, next.Index + 1) : workflow[start..];
-    }
-
-    /// <summary>
-    /// Reads one job section from release.yml: from
-    /// <c>\n  {jobName}:\n</c> to the next two-space-indented key, so a
-    /// permission or step assertion cannot match a later job's text.
-    /// </summary>
-    /// <remarks>
-    /// A slice to EOF proves nothing about the named job: the next job's text
-    /// would satisfy the assertion. Scoping to the job block keeps each pin on
-    /// the job that owns it.
-    /// </remarks>
-    private static string ReadReleaseJob(string jobName)
-    {
-        string workflow = Corpus.ReadText(ReleaseWorkflowPath).ReplaceLineEndings("\n");
-        int start = workflow.IndexOf("\n  " + jobName + ":\n", StringComparison.Ordinal);
-        Assert.True(start >= 0, "release.yml has no " + jobName + " job.");
         Match next = Regex.Match(workflow[(start + 1)..], @"\n  [A-Za-z0-9_-]+:\n");
         return next.Success ? workflow.Substring(start, next.Index + 1) : workflow[start..];
     }
@@ -1055,7 +1036,7 @@ public sealed class ReleaseTests
         // release the same way, so the release job waits for both new jobs.
         // The needs list is a set: GitHub runs jobs from the DAG, not file order,
         // so a reorder must stay green while a dropped edge must go red.
-        string releaseJob = ReadReleaseJob("release");
+        string releaseJob = WorkflowFile.ReadReleaseJob("release");
         HashSet<string> needs = ParseNeedsSet(releaseJob);
         HashSet<string> expectedNeeds = new(
             ["version", "build", "build-kyberdash", "build-tray", "pack-squad", "sbom", "artifact-sboms", "attest-sbom"],
@@ -1388,13 +1369,13 @@ public sealed class ReleaseTests
     [Fact]
     public void ReleaseWorkflowGeneratesPerArtifactSbomsAndAttestsThemBeforeRelease()
     {
-        string artifactSbomsJob = ReadReleaseJob("artifact-sboms");
+        string artifactSbomsJob = WorkflowFile.ReadReleaseJob("artifact-sboms");
         Assert.Contains(
             "scripts/generate-artifact-sboms.sh",
             artifactSbomsJob,
             StringComparison.Ordinal);
 
-        string attestJob = ReadReleaseJob("attest-sbom");
+        string attestJob = WorkflowFile.ReadReleaseJob("attest-sbom");
         Assert.Contains("actions/attest", attestJob, StringComparison.Ordinal);
 
         // 25 per-archive sbom-path entries. The 26th sbom-path is the aggregate
@@ -1430,7 +1411,7 @@ public sealed class ReleaseTests
         Assert.Contains("sbom", attestNeeds);
         Assert.Contains("artifact-sboms", attestNeeds);
 
-        string releaseJob = ReadReleaseJob("release");
+        string releaseJob = WorkflowFile.ReadReleaseJob("release");
         HashSet<string> releaseNeeds = ParseNeedsSet(releaseJob);
         Assert.Contains("artifact-sboms", releaseNeeds);
         Assert.Contains("attest-sbom", releaseNeeds);

@@ -1,6 +1,8 @@
 using KyberWeave.Tests.Corpus;
 using Xunit;
 using YamlDotNet.RepresentationModel;
+using static KyberWeave.Tests.WorkflowFile;
+using static KyberWeave.Tests.RepositoryYaml;
 
 namespace KyberWeave.Tests;
 
@@ -63,7 +65,7 @@ public sealed class PrNamingWorkflowTests
     [Fact]
     public void CiSummaryDependsOnThePrNamingJob()
     {
-        IReadOnlyList<string> needs = NeedsOf(CiWorkflowPath, SummaryJob);
+        IReadOnlyList<string> needs = NeedsOf(Job(CiWorkflowPath, SummaryJob));
 
         Assert.Contains(PrNamingJob, needs);
     }
@@ -91,7 +93,7 @@ public sealed class PrNamingWorkflowTests
     /// </summary>
     private static IReadOnlyList<string> PullRequestTypes(string relativePath)
     {
-        YamlMappingNode root = Root(relativePath);
+        YamlMappingNode root = ReadRoot(relativePath);
         YamlNode? trigger = Child(root, "on") is YamlMappingNode triggers ? Child(triggers, "pull_request") : null;
 
         if (trigger is not YamlMappingNode pullRequest) return [];
@@ -100,60 +102,4 @@ public sealed class PrNamingWorkflowTests
             ? types.Children.OfType<YamlScalarNode>().Select(node => node.Value ?? string.Empty).ToList()
             : [];
     }
-
-    /// <summary>The <c>needs</c> of <paramref name="jobName" />, in either the scalar or sequence form.</summary>
-    private static IReadOnlyList<string> NeedsOf(string relativePath, string jobName)
-    {
-        YamlMappingNode job = Job(relativePath, jobName);
-        return Child(job, "needs") switch
-        {
-            YamlSequenceNode sequence => sequence.Children
-                .OfType<YamlScalarNode>()
-                .Select(node => node.Value ?? string.Empty)
-                .ToList(),
-            YamlScalarNode scalar when scalar.Value is not null => [scalar.Value],
-            _ => []
-        };
-    }
-
-    private static YamlMappingNode Job(string relativePath, string jobName)
-    {
-        return Child(Root(relativePath), "jobs") is YamlMappingNode jobs && Child(jobs, jobName) is YamlMappingNode job
-            ? job
-            : throw new InvalidOperationException($"{relativePath} has no job named '{jobName}'.");
-    }
-
-    private static List<Step> Steps(YamlMappingNode job)
-    {
-        if (Child(job, "steps") is not YamlSequenceNode steps) return [];
-
-        return steps.Children
-            .OfType<YamlMappingNode>()
-            .Select(step => new Step(
-                (Child(step, "name") as YamlScalarNode)?.Value,
-                (Child(step, "run") as YamlScalarNode)?.Value))
-            .ToList();
-    }
-
-    private static YamlMappingNode Root(string relativePath)
-    {
-        Assert.True(Corpus.Exists(relativePath), $"The workflow is missing at '{relativePath}'.");
-
-        using StringReader reader = new(Corpus.ReadText(relativePath));
-        YamlStream stream = new();
-        stream.Load(reader);
-
-        return (YamlMappingNode)stream.Documents[0].RootNode;
-    }
-
-    private static YamlNode? Child(YamlMappingNode map, string key)
-    {
-        foreach (KeyValuePair<YamlNode, YamlNode> pair in map.Children)
-            if (pair.Key is YamlScalarNode scalar && scalar.Value == key)
-                return pair.Value;
-
-        return null;
-    }
-
-    private sealed record Step(string? Name, string? Run);
 }

@@ -79,26 +79,6 @@ public abstract partial class InMemoryDeploymentStateTestBase
         return result;
     }
 
-    /// <summary>Asserts every prepared artifact names the transaction, area and role that produced it.</summary>
-    /// <param name="artifacts">The artifact authority array.</param>
-    internal static void AssertPreparedArtifactAuthority(JsonArray artifacts)
-    {
-        foreach (JsonNode? node in artifacts)
-        {
-            JsonObject artifact = Assert.IsType<JsonObject>(node);
-            Assert.False(string.IsNullOrWhiteSpace(
-                Assert.IsAssignableFrom<JsonValue>(artifact["transactionId"]).GetValue<string>()));
-            Assert.False(string.IsNullOrWhiteSpace(
-                Assert.IsAssignableFrom<JsonValue>(artifact["area"]).GetValue<string>()));
-            Assert.False(string.IsNullOrWhiteSpace(
-                Assert.IsAssignableFrom<JsonValue>(artifact["role"]).GetValue<string>()));
-            Assert.False(string.IsNullOrWhiteSpace(
-                Assert.IsAssignableFrom<JsonValue>(artifact["nodeKind"]).GetValue<string>()));
-            Assert.False(string.IsNullOrWhiteSpace(
-                Assert.IsAssignableFrom<JsonValue>(artifact["lifecycleState"]).GetValue<string>()));
-        }
-    }
-
     /// <summary>Corrupts the prepared artifact authority of a journal one way.</summary>
     /// <param name="intent">The journal.</param>
     /// <param name="transactionDirectory">The journal directory.</param>
@@ -552,35 +532,6 @@ public abstract partial class InMemoryDeploymentStateTestBase
     internal sealed record ActiveTransitionScenario(
         SquadDeploymentPlan Plan,
         string Subject);
-
-    /// <summary>Blocks inside one lifecycle step so a test can act while the transaction is active.</summary>
-    internal sealed class BlockingObserver(SquadTransactionStepKind blockedStep) :
-        ISquadTransactionObserver,
-        IDisposable
-    {
-        /// <summary>Gets the signal set when the blocked step is reached.</summary>
-        public ManualResetEventSlim Reached { get; } = new(false);
-
-        /// <summary>Gets the signal the test sets to let the transaction continue.</summary>
-        public ManualResetEventSlim Release { get; } = new(false);
-
-        /// <inheritdoc />
-        public void Dispose()
-        {
-            Reached.Dispose();
-            Release.Dispose();
-        }
-
-        /// <inheritdoc />
-        public void AfterStep(SquadTransactionStep step)
-        {
-            if (step.Kind != blockedStep)
-                return;
-
-            Reached.Set();
-            Release.Wait();
-        }
-    }
 
     /// <summary>Stops the run at one checkpoint of one artifact, capturing the interrupted tree.</summary>
     internal sealed class ActiveTransitionCrashObserver(

@@ -2,10 +2,9 @@ using System.ComponentModel;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
-using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.Processes;
 using KyberWeave.Testing.Update;
-using KyberWeave.Tests.Fakes;
+using KyberWeave.Tests;
 using Xunit;
 using KyberWeave.Application.Update;
 using KyberWeave.Domain.Update;
@@ -839,94 +838,6 @@ public sealed class SelfUpdateRunTests : IDisposable
         Assert.DoesNotContain(
             log,
             line => line.StartsWith("installed kyber-weave ", StringComparison.Ordinal));
-    }
-
-    // ---- arbiter hook refresh (T6: update refreshes arbiter hooks) ----
-
-    /// <summary>
-    /// When an arbiter binary is installed, <c>update</c> invokes the injected arbiter-refresh
-    /// seam for registered projects with <c>arbiter.enabled</c>. The seam is injected, never shelled out.
-    /// RED: <c>IArbiterHookRefresher</c> does not exist and <c>SelfUpdater</c> takes no such seam.
-    /// </summary>
-    [Fact]
-    public async Task RunInvokesArbiterRefreshSeamWhenArbiterInstalled()
-    {
-        InstallArbiter();
-        using ReleaseMapHandler handler = MapRelease("0.2.0", "osx-arm64", windows: false, withArbiter: true);
-        SelfUpdateHost host = CreateHost("0.1.0", "osx-arm64");
-        RecordingArbiterHookRefresher refresher = new();
-        List<string> log = [];
-
-        LoopbackFinishingProcess loopback = _world.Loopback(
-            handler,
-            host,
-            log.Add,
-            _ => null,
-            captureProcess: (_, _) => QuietSuccess,
-            arbiterHookRefresher: refresher,
-            arbiterTargets: UpdateTestServices.NoProjects);
-        using SelfUpdater updater = _world.CreateUpdater(
-            handler,
-            host,
-            _ => null,
-            log.Add,
-            captureProcess: (_, _) => QuietSuccess,
-            arbiterHookRefresher: refresher,
-            arbiterTargets: UpdateTestServices.NoProjects,
-            finishingProcess: loopback.Invoke);
-        SelfUpdateOutcome outcome = await updater.RunAsync(new SelfUpdateOptions("0.2.0", false, false));
-
-        Assert.Equal(0, outcome.ExitCode);
-        Assert.Equal(1, refresher.Calls);
-    }
-
-    /// <summary>
-    /// When no arbiter binary is installed, the arbiter-refresh seam is not invoked.
-    /// RED: <c>IArbiterHookRefresher</c> does not exist and <c>SelfUpdater</c> takes no such seam.
-    /// </summary>
-    [Fact]
-    public async Task RunSkipsArbiterRefreshSeamWhenNoArbiterInstalled()
-    {
-        using ReleaseMapHandler handler = MapRelease("0.2.0", "osx-arm64", windows: false);
-        SelfUpdateHost host = CreateHost("0.1.0", "osx-arm64");
-        RecordingArbiterHookRefresher refresher = new();
-        List<string> log = [];
-
-        LoopbackFinishingProcess loopback = _world.Loopback(
-            handler,
-            host,
-            log.Add,
-            _ => null,
-            captureProcess: (_, _) => QuietSuccess,
-            arbiterHookRefresher: refresher,
-            arbiterTargets: UpdateTestServices.NoProjects);
-        using SelfUpdater updater = _world.CreateUpdater(
-            handler,
-            host,
-            _ => null,
-            log.Add,
-            captureProcess: (_, _) => QuietSuccess,
-            arbiterHookRefresher: refresher,
-            arbiterTargets: UpdateTestServices.NoProjects,
-            finishingProcess: loopback.Invoke);
-        SelfUpdateOutcome outcome = await updater.RunAsync(new SelfUpdateOptions("0.2.0", false, false));
-
-        Assert.Equal(0, outcome.ExitCode);
-        Assert.Equal(0, refresher.Calls);
-    }
-
-    private sealed class RecordingArbiterHookRefresher : IArbiterHookRefresher
-    {
-        public int Calls { get; private set; }
-
-        public Task<ArbiterHookRefreshResult> RefreshAsync(
-            IReadOnlyList<string> projectRoots,
-            CancellationToken cancellationToken = default)
-        {
-            ArgumentNullException.ThrowIfNull(projectRoots);
-            Calls++;
-            return Task.FromResult(new ArbiterHookRefreshResult(projectRoots.Count, Failed: 0));
-        }
     }
 
     // ---- tray delegation (task 9.3, Requirements 15.1-15.7) ----
@@ -2026,14 +1937,7 @@ public sealed class SelfUpdateRunTests : IDisposable
     }
 
     /// <summary>The harness a verb names, or an empty string when it names none.</summary>
-    private static string HarnessOf(IReadOnlyList<string> args)
-    {
-        for (int index = 0; index + 1 < args.Count; index++)
-            if (args[index] == "--harness")
-                return args[index + 1];
-
-        return string.Empty;
-    }
+    private static string HarnessOf(IReadOnlyList<string> args) => CommandLineArguments.ValueOf(args, "--harness");
 
     /// <summary>
     ///     The self-updater installs the Kyber-owned Factory capture plugin with the same verb, but with

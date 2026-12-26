@@ -1,10 +1,6 @@
-using KyberWeave.Contracts.Repositories;
-using System.Text.Json;
 using KyberWeave.Arbiter.Hooks;
 using KyberWeave.Arbiter.Hooks.Adapters;
 using KyberWeave.Core.Arbiter;
-using KyberWeave.Core.Arbiter.Facts;
-using KyberWeave.Core.Arbiter.ModelTargets;
 using KyberWeave.Core.Arbiter.Providers;
 using KyberWeave.Core.Arbiter.Rules;
 using KyberWeave.Core.Configuration;
@@ -35,34 +31,9 @@ public sealed class ArbiterKiloCouncilItem3Tests : IDisposable
     private const string DifficultyRule = "KW-ARB-DIFFICULTY-001";
     private const string FailureRule = "KW-ARB-FAILURE-001";
 
-    private static readonly ModelOverrideCapability ClaudeOverride = new(
-        true,
-        "model",
-        new HashSet<string>(StringComparer.Ordinal) { "sonnet", "opus", "haiku", "fable" },
-        "https://code.claude.com/docs/en/sub-agents");
-
     private readonly InMemoryArbiterHost _host = InMemoryArbiterHost.Create();
 
     public void Dispose() => _host.Dispose();
-
-    /// <summary>
-    /// The plan facts the evaluator reads, with the rating the task file records: under the one remaining roster
-    /// the difficulty rule takes that rating as its answer and asks no model.
-    /// </summary>
-    private sealed class PlanStub : IArbiterPlanReader
-    {
-        public ArbiterFactSet Enrich(ArbiterFactSet facts, TriggerClassification classification) =>
-            facts
-                .With("plan.exists", true, ArbiterFactLabel.Derived)
-                .With("plan.task.difficulty", "hard", ArbiterFactLabel.Derived)
-                .With("plan.tasks.count", 3, ArbiterFactLabel.Derived)
-                .With("plan.development-mode", "standard", ArbiterFactLabel.Derived)
-                .With("plan.task", "T2", ArbiterFactLabel.Derived)
-                .With("plan.task.skills", new List<string> { "dev-medium" }, ArbiterFactLabel.Derived)
-                .With("plan.task.files", new List<string> { "src/A.cs" }, ArbiterFactLabel.Derived)
-                .With("plan.task.depends-on", new List<string>(), ArbiterFactLabel.Derived)
-                .With("plan.test-contract.row", "A failing test", ArbiterFactLabel.Derived);
-    }
 
     private static KyberWeaveConfig EnforcedConfig() => new()
     {
@@ -72,57 +43,16 @@ public sealed class ArbiterKiloCouncilItem3Tests : IDisposable
             Rules = ArbiterConfigDefaults.Product.Rules
                 .Select(rule => string.Equals(rule.Id, FailureRule, StringComparison.Ordinal) ? rule with { Shadow = false } : rule)
                 .ToList(),
-            ModelTargeting = new ArbiterModelTargetingConfig(
-                "enforce",
-                new Dictionary<string, string>(StringComparer.Ordinal)
-                {
-                    ["easy"] = "fast",
-                    ["standard"] = "general",
-                    ["hard"] = "dev-hard",
-                },
-                ["fast", "general", "dev-hard"]),
+            ModelTargeting = ClaudeModelTargeting.Section("enforce"),
         },
         Ontology = OntologyConfig.ProductDefaults.WithDocsRoot("docs"),
     };
 
     private ArbiterHookDecisionEngine Engine(IArbiterProvider provider) => _host.Engine(
         providerFactory: _ => provider,
-        gitFactsFactory: _ => new NoGitFacts(),
-        planReaderFactory: _ => new PlanStub(),
+        gitFactsFactory: _ => new ArbiterEvaluatorFixtures.PassThroughGitFacts(),
+        planReaderFactory: _ => new RecordedTaskPlan("hard"),
         homeDirectory: () => _host.RepoRoot);
-
-    private sealed class NoGitFacts : IArbiterGitFacts
-    {
-        public ArbiterFactSet Enrich(ArbiterFactSet facts, TriggerClassification classification, ArbiterEvent ev) => facts;
-    }
-
-    private HookContext Context() => new(
-        _host.RepoRoot,
-        () => "decision-27",
-        TextWriter.Null,
-        ModelOverride: ClaudeOverride);
-
-    private void WriteTable()
-    {
-        ArbiterModelTargets table = new(
-            ArbiterModelTargets.SchemaName,
-            "claude",
-            new ArbiterModelTargetsPreset("work", "d"),
-            "b",
-            new Dictionary<string, string?>(StringComparer.Ordinal)
-            {
-                ["fast"] = "haiku",
-                ["general"] = "sonnet",
-                ["dev-hard"] = "opus",
-            },
-            new Dictionary<string, ArbiterModelTargetsAgent>(StringComparer.Ordinal)
-            {
-                ["dev-medium"] = new("general", "sonnet"),
-            });
-        _ = _host.Write(
-            Path.Combine(_host.ArbiterDirectory, "model-targets.claude.json"),
-            JsonSerializer.Serialize(table));
-    }
 
     /// <summary>
     /// A repeated rework that the same-failure advisory annotates still carries the model its targeting resolved, with
@@ -132,7 +62,7 @@ public sealed class ArbiterKiloCouncilItem3Tests : IDisposable
     [Fact]
     public async Task ASameFailureAdvisoryKeepsTheResolvedModelOnTheRework()
     {
-        WriteTable();
+        ClaudeModelTargeting.WriteTable(_host);
         FakeArbiterProvider provider = new FakeArbiterProvider
         {
             Answers = { [ScopeRule] = "within-task", [DifficultyRule] = "hard", [FailureRule] = "same" },
@@ -142,7 +72,7 @@ public sealed class ArbiterKiloCouncilItem3Tests : IDisposable
         KyberWeaveConfig config = EnforcedConfig();
 
         HookOutcome first = await Engine(provider).DecidePreDispatchAsync(
-            "claude", "conductor", "dev-medium", Rework, config, Context(),
+            "claude", "conductor", "dev-medium", Rework, config, ClaudeModelTargeting.Context(_host),
             toolCallId: "tool-27", sessionId: "s1", dispatchModel: null);
         Assert.True(
             first.Kind == HookOutcomeKind.Allow,
@@ -150,11 +80,11 @@ public sealed class ArbiterKiloCouncilItem3Tests : IDisposable
 
         // The worker returned, which closes the first rework's in-flight entry; without this the repeat overlaps it.
         await Engine(provider).DecidePostDispatchAsync(
-            "claude", "conductor", "dev-medium", Rework, FirstReturn, config, Context(),
+            "claude", "conductor", "dev-medium", Rework, FirstReturn, config, ClaudeModelTargeting.Context(_host),
             toolCallId: "tool-27", sessionId: "s1");
 
         HookOutcome repeat = await Engine(provider).DecidePreDispatchAsync(
-            "claude", "conductor", "dev-medium", Rework, config, Context(),
+            "claude", "conductor", "dev-medium", Rework, config, ClaudeModelTargeting.Context(_host),
             toolCallId: "tool-28", sessionId: "s1", dispatchModel: null);
 
         Assert.True(

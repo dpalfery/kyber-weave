@@ -72,7 +72,7 @@ public sealed class ArbiterGlobalHandbackTests : IDisposable
     {
         _scenario.WriteProjectFile(
             AgentFile,
-            ArbiterGlobalHookScenario.HookDocument(
+            GlobalHookDocuments.HookDocument(
                 "csharp-dev",
                 ArbiterGlobalHookScenario.CsharpDevCommand,
                 ("PreToolUse", HandbackMatcher)));

@@ -30,22 +30,12 @@ public sealed class ReviewGatesFailureDigestTests : IDisposable
             _services.Root);
     }
 
-    private static string VsTestFailure(string name, string assertion) => $"""
-          Failed {name} [12 ms]
-          Error Message:
-           {assertion}
-          Expected: 2
-          Actual:   3
-          Stack Trace:
-             at {name}() in /repo/tests/OrdersTests.cs:line 40
-        """;
-
     [Fact]
     public async Task AFailingDotnetTestGateNamesEachFailingTestAndItsErrorInTheReport()
     {
         string output = string.Join('\n',
-            VsTestFailure("Acme.Tests.OrdersTests.Total_WhenTwoLines_IsTheirSum", "Assert.Equal() Failure: Values differ"),
-            VsTestFailure("Acme.Tests.OrdersTests.Cancel_WhenShipped_Throws", "Assert.Throws() Failure: No exception was thrown"),
+            TestRunnerOutputSamples.VsTestFailure("Acme.Tests.OrdersTests.Total_WhenTwoLines_IsTheirSum", "Assert.Equal() Failure: Values differ"),
+            TestRunnerOutputSamples.VsTestFailure("Acme.Tests.OrdersTests.Cancel_WhenShipped_Throws", "Assert.Throws() Failure: No exception was thrown"),
             "Failed!  - Failed:     2, Passed:     7, Skipped:     0, Total:     9, Duration: 1 s - Acme.Tests.dll (net10.0)");
 
         // The test host's logging fills standard error, which is what the summary used to show on its own.

@@ -30,17 +30,6 @@ public sealed class ArbiterPlannerRuleTests
         return ArbiterConfigDefaults.Product.Rules.Single(rule => rule.Id == id);
     }
 
-    private static ArbiterFactSet Facts(params (string Name, object? Value)[] entries)
-    {
-        ArbiterFactSet set = new();
-        foreach ((string name, object? value) in entries)
-        {
-            set = set.With(name, value, ArbiterFactLabel.Derived);
-        }
-
-        return set;
-    }
-
     private static string PlannerPrompt(string planFile)
     {
         return $"KYBER-ARBITER: true\nPLAN_FILE: {planFile}\n\nWrite the plan.";
@@ -130,7 +119,7 @@ public sealed class ArbiterPlannerRuleTests
     [Fact]
     public void Ready001_EmptyDependencyListWithoutCompletedTaskFact_AnswersReady()
     {
-        ArbiterFactSet facts = Facts(("plan.task", "T2"), ("plan.task.depends-on", Array.Empty<string>()));
+        ArbiterFactSet facts = ArbiterEvaluatorFixtures.DerivedFacts(("plan.task", "T2"), ("plan.task.depends-on", Array.Empty<string>()));
 
         Assert.Equal("ready", RuleEngine.Decide(Shipped("KW-ARB-READY-001"), facts));
     }
@@ -140,7 +129,7 @@ public sealed class ArbiterPlannerRuleTests
     {
         // Completion read from return markers is a reading of the worker's prose, so a dependency the markers do
         // not show complete is asked about (ADR 0072); the model's confident waiting answer escalates.
-        ArbiterFactSet facts = Facts(
+        ArbiterFactSet facts = ArbiterEvaluatorFixtures.DerivedFacts(
             ("plan.task", "T2"), ("plan.task.depends-on", UnsatisfiedDependency), ("ledger.task-returns", new List<string>()));
 
         Assert.Equal(RuleEngine.Undecidable, RuleEngine.Decide(Shipped("KW-ARB-READY-001"), facts));

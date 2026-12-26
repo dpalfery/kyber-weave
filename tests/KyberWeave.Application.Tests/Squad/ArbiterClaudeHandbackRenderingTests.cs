@@ -6,6 +6,7 @@ using KyberWeave.Tests.FileSystem;
 using KyberWeave.Tests.Fixtures;
 using Xunit;
 using YamlDotNet.RepresentationModel;
+using static KyberWeave.Tests.Fakes.SquadRenderedOutput;
 
 namespace KyberWeave.Tests;
 
@@ -68,7 +69,7 @@ public sealed class ArbiterClaudeHandbackRenderingTests : IDisposable
                 f => f.RelativePath == $".claude/agents/{agent}.md");
             YamlMappingNode frontmatter = SplitFrontmatter(
                 Encoding.UTF8.GetString(file.Content.Span),
-                agent);
+                agent).Frontmatter;
 
             AssertHandbackHook(frontmatter, agent, timeoutSeconds);
         }
@@ -92,7 +93,7 @@ public sealed class ArbiterClaudeHandbackRenderingTests : IDisposable
             Encoding.UTF8.GetString(Assert.Single(
                 result.Files,
                 f => f.RelativePath == $".claude/agents/{ArbiterSquadFixture.Architect}.md").Content.Span),
-            ArbiterSquadFixture.Architect);
+            ArbiterSquadFixture.Architect).Frontmatter;
         YamlMappingNode architectHooks = RequireMapping(architectFrontmatter, "hooks", ArbiterSquadFixture.Architect);
         YamlSequenceNode architectPre = RequireSequence(architectHooks, "PreToolUse", ArbiterSquadFixture.Architect);
         Assert.Equal(3, architectPre.Children.Count);
@@ -109,7 +110,7 @@ public sealed class ArbiterClaudeHandbackRenderingTests : IDisposable
             Encoding.UTF8.GetString(Assert.Single(
                 result.Files,
                 f => f.RelativePath == $".claude/agents/{ArbiterSquadFixture.CsharpDev}.md").Content.Span),
-            ArbiterSquadFixture.CsharpDev);
+            ArbiterSquadFixture.CsharpDev).Frontmatter;
         YamlMappingNode workerHooks = RequireMapping(workerFrontmatter, "hooks", ArbiterSquadFixture.CsharpDev);
         YamlSequenceNode workerPre = RequireSequence(workerHooks, "PreToolUse", ArbiterSquadFixture.CsharpDev);
         Assert.Equal(2, workerPre.Children.Count);
@@ -137,7 +138,7 @@ public sealed class ArbiterClaudeHandbackRenderingTests : IDisposable
                 f => f.RelativePath == $".claude/agents/{agent}.md");
             YamlMappingNode frontmatter = SplitFrontmatter(
                 Encoding.UTF8.GetString(file.Content.Span),
-                agent);
+                agent).Frontmatter;
 
             if (!frontmatter.Children.TryGetValue(new YamlScalarNode("hooks"), out YamlNode? hooksNode))
             {
@@ -157,31 +158,10 @@ public sealed class ArbiterClaudeHandbackRenderingTests : IDisposable
 
     [Theory]
     [InlineData("null")]
-    public async Task RenderAsync_WhenNotRendered_EmitsNoHooks(string mode)
-    {
-        SquadArbiterWiring? wiring = mode switch
-        {
-            "disabled" => new SquadArbiterWiring(Enabled: false, HookTimeoutSeconds: 5),
-            _ => null
-        };
-        SquadDeploymentScope scope = SquadDeploymentScope.Project;
-
-        SquadRenderResult result = await RenderClaudeAsync(_fixture.Path, scope, wiring);
-
-        Assert.True(result.Success, string.Join("; ", result.Errors));
-        Assert.NotEmpty(result.Files);
-
-        foreach (SquadDeploymentFile file in result.Files.Where(f => f.RelativePath.EndsWith(".md", StringComparison.Ordinal)))
-        {
-            YamlMappingNode frontmatter = SplitFrontmatter(
-                Encoding.UTF8.GetString(file.Content.Span),
-                file.RelativePath);
-
-            Assert.False(
-                frontmatter.Children.ContainsKey(new YamlScalarNode("hooks")),
-                $"File '{file.RelativePath}' must not carry hooks when Arbiter is {mode}.");
-        }
-    }
+    public Task RenderAsync_WhenNotRendered_EmitsNoHooks(string mode) =>
+        ClaudeHookFrontmatter.AssertNoneWhenNotRenderedAsync(
+            wiring => RenderClaudeAsync(_fixture.Path, SquadDeploymentScope.Project, wiring),
+            mode);
 
     private async Task<SquadRenderResult> RenderClaudeAsync(
         string sourceDirectory,
@@ -225,64 +205,5 @@ public sealed class ArbiterClaudeHandbackRenderingTests : IDisposable
         }
 
         return Assert.IsType<YamlScalarNode>(value).Value ?? string.Empty;
-    }
-
-    private static YamlMappingNode SplitFrontmatter(string text, string identity)
-    {
-        const string delimiter = "---\n";
-        Assert.True(
-            text.StartsWith(delimiter, StringComparison.Ordinal),
-            $"'{identity}' is missing the opening frontmatter delimiter.");
-        int end = text.IndexOf("\n---\n", delimiter.Length, StringComparison.Ordinal);
-        Assert.True(end > 0, $"'{identity}' is missing a closing '---' frontmatter delimiter.");
-
-        string yaml = text[delimiter.Length..(end + 1)];
-
-        YamlStream stream = new();
-        stream.Load(new StringReader(yaml));
-        return Assert.IsType<YamlMappingNode>(stream.Documents[0].RootNode);
-    }
-
-    private static YamlMappingNode RequireMapping(YamlMappingNode node, string key, string identity)
-    {
-        if (!node.Children.TryGetValue(new YamlScalarNode(key), out YamlNode? value))
-        {
-            string presentKeys = string.Join(", ", node.Children.Keys
-                .OfType<YamlScalarNode>()
-                .Select(existing => existing.Value ?? "<null>"));
-            throw new InvalidOperationException(
-                $"'{identity}' frontmatter is missing required key '{key}'. Present keys: {presentKeys}.");
-        }
-
-        return Assert.IsType<YamlMappingNode>(value);
-    }
-
-    private static YamlSequenceNode RequireSequence(YamlMappingNode node, string key, string identity)
-    {
-        if (!node.Children.TryGetValue(new YamlScalarNode(key), out YamlNode? value))
-        {
-            string presentKeys = string.Join(", ", node.Children.Keys
-                .OfType<YamlScalarNode>()
-                .Select(existing => existing.Value ?? "<null>"));
-            throw new InvalidOperationException(
-                $"'{identity}' frontmatter is missing required key '{key}'. Present keys: {presentKeys}.");
-        }
-
-        return Assert.IsType<YamlSequenceNode>(value);
-    }
-
-    private static string RequireScalar(YamlMappingNode node, string key, string identity)
-    {
-        if (!node.Children.TryGetValue(new YamlScalarNode(key), out YamlNode? value))
-        {
-            string presentKeys = string.Join(", ", node.Children.Keys
-                .OfType<YamlScalarNode>()
-                .Select(existing => existing.Value ?? "<null>"));
-            throw new InvalidOperationException(
-                $"'{identity}' frontmatter is missing required key '{key}'. Present keys: {presentKeys}.");
-        }
-
-        return Assert.IsType<YamlScalarNode>(value).Value
-            ?? throw new InvalidOperationException($"'{identity}' key '{key}' has a null scalar value.");
     }
 }

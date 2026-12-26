@@ -305,10 +305,10 @@ public sealed class GateCatalogueToolchainTests(ITestOutputHelper output) : IDis
             $"Gate-catalogue fixture '{source}' is missing; the toolchain run has nothing to copy.");
 
         string repo = Path.Combine(_temp.Path, family + "-" + Guid.NewGuid().ToString("N"));
-        CopyDirectory(source, repo);
-        await MustGit(repo, "init", "--quiet");
+        TestGitRepositoryTemplate.CopyDirectory(source, repo);
+        await TestGit.RunAsync(repo, "init", "--quiet");
         WriteHostConfig(repo, TechnologiesFor(family));
-        await MustGit(repo, "add", "-A");
+        await TestGit.RunAsync(repo, "add", "-A");
         await Commit(repo, "fixture");
 
         CapturedConsoleExecution<int> init = ProcessConsoleCapture.Run(
@@ -318,7 +318,7 @@ public sealed class GateCatalogueToolchainTests(ITestOutputHelper output) : IDis
             $"docs init exited {init.Result} on the {family} {variant} fixture. " +
             $"Output:{Environment.NewLine}{init.Output}");
 
-        await MustGit(repo, "add", "-A");
+        await TestGit.RunAsync(repo, "add", "-A");
         await Commit(repo, "docs init");
 
         if (string.Equals(family, "typescript", StringComparison.Ordinal))
@@ -493,47 +493,14 @@ public sealed class GateCatalogueToolchainTests(ITestOutputHelper output) : IDis
         File.WriteAllText(Path.Combine(repo, ConfigRelativePath), yaml.ToString());
     }
 
-    private static void CopyDirectory(string source, string destination)
-    {
-        Directory.CreateDirectory(destination);
-        foreach (string file in Directory.GetFiles(source, "*", SearchOption.AllDirectories))
-        {
-            string target = Path.Combine(destination, Path.GetRelativePath(source, file));
-            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-            File.Copy(file, target);
-        }
-    }
-
     private static async Task Commit(string repo, string message)
     {
-        await MustGit(
+        await TestGit.RunAsync(
             repo,
             "-c", "user.name=ship-gate-13",
             "-c", "user.email=ship-gate-13@example.invalid",
             "-c", "commit.gpgsign=false",
             "commit", "--quiet", "-m", message);
-    }
-
-    private static async Task MustGit(string repo, params string[] arguments)
-    {
-        ProcessStartInfo startInfo = new("git")
-        {
-            WorkingDirectory = repo,
-            UseShellExecute = false,
-            RedirectStandardInput = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            CreateNoWindow = true
-        };
-        foreach (string argument in arguments)
-        {
-            startInfo.ArgumentList.Add(argument);
-        }
-
-        ProcessResult result = await ProcessRunner.RunAsync(startInfo, string.Empty, TimeSpan.FromSeconds(60));
-        Assert.True(
-            result.ExitCode == 0,
-            $"git {string.Join(' ', arguments)} failed: {result.StandardOutput} {result.StandardError}");
     }
 
     private sealed record CliRun(int ExitCode, string Output);

@@ -10,6 +10,7 @@ using KyberWeave.Tests.Fakes;
 using KyberWeave.Tests.Corpus;
 using Xunit;
 using YamlDotNet.RepresentationModel;
+using static KyberWeave.Tests.Fakes.SquadRenderedOutput;
 
 namespace KyberWeave.Tests;
 
@@ -36,18 +37,6 @@ public sealed class AntigravityRendererContractTests : IDisposable
     }
 
     /// <summary>
-    ///     Shared identities are read from the loaded fallback profile's shared-identities
-    ///     list — the same authoritative source the renderer uses — rather than a literal
-    ///     roster that could drift from profiles/fallbacks.yml.
-    /// </summary>
-    private static IReadOnlyList<string> SharedIdentities(SquadSource source)
-    {
-        return source.FallbackProfiles.Profiles.TryGetValue("role-skill", out SquadFallbackProfile? profile)
-            ? profile.SharedIdentities
-            : [];
-    }
-
-    /// <summary>
     ///     The expected permission-degradation roster is derived from the loaded capability
     ///     profiles' own declared vocabulary, mirroring the renderer's source of truth.
     /// </summary>
@@ -56,22 +45,6 @@ public sealed class AntigravityRendererContractTests : IDisposable
         return profiles.Capabilities.Any(capability =>
             profile.Permissions.TryGetValue(capability, out SquadPermissionDecision decision) &&
             decision != SquadPermissionDecision.Deny);
-    }
-
-    /// <summary>
-    ///     Collisions are derived from the loaded source (agent identity that also exists as a
-    ///     canonical skill), not a hardcoded roster, so the suite tracks the corpus rather than
-    ///     a snapshot that could silently drift. Shared conductor identities are excluded —
-    ///     they reuse the canonical skill rather than emitting a role-prefixed one.
-    /// </summary>
-    private static HashSet<string> DeriveCollisions(SquadSource source)
-    {
-        HashSet<string> skillNames = source.Skills.Select(s => s.Name).ToHashSet(StringComparer.Ordinal);
-        HashSet<string> shared = SharedIdentities(source).ToHashSet(StringComparer.Ordinal);
-        return source.Agents
-            .Where(a => skillNames.Contains(a.Name) && !shared.Contains(a.Name))
-            .Select(a => a.Name)
-            .ToHashSet(StringComparer.Ordinal);
     }
 
     /// <summary>
@@ -92,7 +65,7 @@ public sealed class AntigravityRendererContractTests : IDisposable
         Assert.True(result.Success, string.Join("; ", result.Errors));
         // The removal left no distinct-body collision: every shared name is a declared shared identity, so no
         // agent lowers to a role-prefixed skill here.
-        Assert.Empty(DeriveCollisions(source));
+        Assert.Empty(RoleSkillCollisions(source));
         foreach (SquadAgent agent in source.Agents)
         {
             SquadDeploymentFile file = Assert.Single(result.Files, f => f.RelativePath == $".agents/agents/{agent.Name}/agent.md");
@@ -183,55 +156,6 @@ public sealed class AntigravityRendererContractTests : IDisposable
     {
         string normalized = body.Replace("\r\n", "\n", StringComparison.Ordinal);
         return normalized.EndsWith('\n') ? normalized : normalized + "\n";
-    }
-
-    private static string ToSingleLineScalar(string value)
-    {
-        return string.Join(
-            ' ',
-            value.Replace("\r\n", "\n", StringComparison.Ordinal)
-                .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
-    }
-
-    private static (YamlMappingNode Frontmatter, string Body) SplitFrontmatter(string text)
-    {
-        const string delimiter = "---\n";
-        Assert.StartsWith(delimiter, text, StringComparison.Ordinal);
-        int end = text.IndexOf("\n---\n", delimiter.Length, StringComparison.Ordinal);
-        Assert.True(end > 0, "Expected a closing '---' frontmatter delimiter.");
-
-        string yaml = text[delimiter.Length..(end + 1)];
-        string body = text[(end + 5)..];
-
-        YamlStream stream = new();
-        stream.Load(new StringReader(yaml));
-        YamlMappingNode root = Assert.IsType<YamlMappingNode>(stream.Documents[0].RootNode);
-        return (root, body);
-    }
-
-    private static YamlMappingNode ReadFrontmatter(SquadDeploymentFile file)
-    {
-        return SplitFrontmatter(Encoding.UTF8.GetString(file.Content.Span)).Frontmatter;
-    }
-
-    private static string ReadBody(SquadDeploymentFile file)
-    {
-        return SplitFrontmatter(Encoding.UTF8.GetString(file.Content.Span)).Body;
-    }
-
-    private static string RequireScalar(YamlMappingNode node, string key)
-    {
-        if (!node.Children.TryGetValue(new YamlScalarNode(key), out YamlNode? value))
-        {
-            string presentKeys = string.Join(", ", node.Children.Keys
-                .OfType<YamlScalarNode>()
-                .Select(existing => existing.Value ?? "<null>"));
-            throw new InvalidOperationException(
-                $"Frontmatter is missing required key '{key}'. Present keys: {presentKeys}.");
-        }
-
-        return Assert.IsType<YamlScalarNode>(value).Value
-               ?? throw new InvalidOperationException($"Key '{key}' has a null scalar value.");
     }
 
     private static YamlNode? OptionalScalar(YamlMappingNode node, string key)

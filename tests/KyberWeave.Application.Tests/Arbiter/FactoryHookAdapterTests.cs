@@ -35,180 +35,6 @@ public sealed class FactoryHookAdapterTests
 
     private const string TranscriptFixtureName = "transcript-background-task.jsonl";
 
-    private sealed class ScriptedEngine : IHookDecisionEngine
-    {
-        public string? SeenPreTarget;
-
-        public string? SeenPrePrompt;
-
-        public bool ThrowOnPre;
-
-        public bool ThrowOnPost;
-
-        public HookOutcome PreResult { get; set; } = new(HookOutcomeKind.Allow);
-
-        public HookOutcome PostResult { get; set; } = new(HookOutcomeKind.Allow);
-
-        public HookOutcome DecidePreDispatch(string caller, string? target, string prompt, KyberWeaveConfig config)
-        {
-            SeenPreTarget = target;
-            SeenPrePrompt = prompt;
-            if (ThrowOnPre)
-            {
-                throw new InvalidOperationException("provider is down");
-            }
-
-            return PreResult;
-        }
-
-        public HookOutcome DecidePostDispatch(string caller, string? target, string toolOutput, KyberWeaveConfig config)
-        {
-            if (ThrowOnPost)
-            {
-                throw new InvalidOperationException("provider is down");
-            }
-
-            return PostResult;
-        }
-        /// <inheritdoc/>
-        public Task<HookOutcome> DecidePreDispatchAsync(
-            string caller,
-            string? target,
-            string prompt,
-            KyberWeaveConfig config,
-            CancellationToken cancellationToken = default) =>
-            Task.FromResult(DecidePreDispatch(caller, target, prompt, config));
-
-        /// <inheritdoc/>
-        public Task<HookOutcome> DecidePostDispatchAsync(
-            string caller,
-            string? target,
-            string toolOutput,
-            KyberWeaveConfig config,
-            CancellationToken cancellationToken = default) =>
-            Task.FromResult(DecidePostDispatch(caller, target, toolOutput, config));
-    }
-
-    private sealed class ContextualEngine : IContextualHookDecisionEngine
-    {
-        public string? SeenPreHarness;
-
-        public string? SeenPreTarget;
-
-        public string? SeenPrePrompt;
-
-        public string? SeenPreToolCallId;
-
-        public string? SeenPreSessionId;
-
-        public string? SeenPostToolCallId;
-
-        public string? SeenPostSessionId;
-
-        public string? SeenPostTarget;
-
-        public string? SeenPostPrompt;
-
-        public string? SeenPostOutput;
-
-        public int PostCalls;
-
-        public HookOutcome PreResult { get; set; } = new(HookOutcomeKind.Allow);
-
-        public HookOutcome PostResult { get; set; } = new(HookOutcomeKind.Allow);
-
-        public HookOutcome DecidePreDispatch(string caller, string? target, string prompt, KyberWeaveConfig config) =>
-            PreResult;
-
-        public HookOutcome DecidePostDispatch(string caller, string? target, string toolOutput, KyberWeaveConfig config) =>
-            PostResult;
-
-        public HookOutcome DecidePreDispatch(
-            string harness,
-            string caller,
-            string? target,
-            string prompt,
-            KyberWeaveConfig config,
-            HookContext context,
-            string? toolCallId = null,
-            string? sessionId = null)
-        {
-            SeenPreHarness = harness;
-            SeenPreTarget = target;
-            SeenPrePrompt = prompt;
-            SeenPreToolCallId = toolCallId;
-            SeenPreSessionId = sessionId;
-            return PreResult;
-        }
-
-        public HookOutcome DecidePostDispatch(
-            string harness,
-            string caller,
-            string? target,
-            string prompt,
-            string toolOutput,
-            KyberWeaveConfig config,
-            HookContext context,
-            string? toolCallId = null,
-            string? sessionId = null)
-        {
-            PostCalls++;
-            SeenPostTarget = target;
-            SeenPostPrompt = prompt;
-            SeenPostOutput = toolOutput;
-            SeenPostToolCallId = toolCallId;
-            SeenPostSessionId = sessionId;
-            return PostResult;
-        }
-        /// <inheritdoc/>
-        public Task<HookOutcome> DecidePreDispatchAsync(
-            string caller,
-            string? target,
-            string prompt,
-            KyberWeaveConfig config,
-            CancellationToken cancellationToken = default) =>
-            Task.FromResult(DecidePreDispatch(caller, target, prompt, config));
-
-        /// <inheritdoc/>
-        public Task<HookOutcome> DecidePostDispatchAsync(
-            string caller,
-            string? target,
-            string toolOutput,
-            KyberWeaveConfig config,
-            CancellationToken cancellationToken = default) =>
-            Task.FromResult(DecidePostDispatch(caller, target, toolOutput, config));
-        /// <inheritdoc/>
-        public Task<HookOutcome> DecidePreDispatchAsync(
-            string harness,
-            string caller,
-            string? target,
-            string prompt,
-            KyberWeaveConfig config,
-            HookContext context,
-            string? toolCallId,
-            string? sessionId,
-            string? dispatchModel,
-            string? deliveredPrompt,
-            CancellationToken cancellationToken = default) =>
-            Task.FromResult(DecidePreDispatch(
-                harness, caller, target, prompt, config, context, toolCallId, sessionId));
-
-        /// <inheritdoc/>
-        public Task<HookOutcome> DecidePostDispatchAsync(
-            string harness,
-            string caller,
-            string? target,
-            string prompt,
-            string toolOutput,
-            KyberWeaveConfig config,
-            HookContext context,
-            string? toolCallId = null,
-            string? sessionId = null,
-            CancellationToken cancellationToken = default) =>
-            Task.FromResult(DecidePostDispatch(
-                harness, caller, target, prompt, toolOutput, config, context, toolCallId, sessionId));
-    }
-
     /// <summary>Records what a stop event asks recovery to close, and decides nothing else.</summary>
     private sealed class RecoveryEngine : IContextualHookDecisionEngine, ILostReturnRecovery
     {
@@ -324,28 +150,19 @@ public sealed class FactoryHookAdapterTests
     private static string Fixture(string name) =>
         ArbiterHookFixtures.Factory(name);
 
-    private async Task<(int Exit, string Stdout, string Log)> Run(
+    private Task<(int Exit, string Stdout, string Log)> Run(
         string stdin,
         string? caller,
         IHookDecisionEngine engine,
-        Func<string, KyberWeaveConfig>? loader = null)
-    {
-        HookCommand command = ArbiterTestServices.Command(
-            ArbiterTestServices.Registry(engine, new FileFactoryTranscriptSource(_files)),
-            loader ?? (_ => EnabledConfig()),
-            () => "decision-test-1");
-        using StringWriter stdout = new();
-        using StringWriter log = new();
-        int exit = await command.RunAsync(FactoryHookAdapter.Token, caller, stdin, stdout, log);
-        return (exit, stdout.ToString(), log.ToString());
-    }
+        Func<string, KyberWeaveConfig>? loader = null) =>
+        HarnessHookRun.RunAsync(FactoryHookAdapter.Token, ArbiterTestServices.Registry(engine, new FileFactoryTranscriptSource(_files)), caller, stdin, loader);
 
     [Fact]
     public async Task PreDispatch_Deny_WritesDenyShape()
     {
         const string envelope =
             "STATUS: ARBITER_ESCALATION\nTRIGGER: delegate\nANSWER: adds-work (step 0)";
-        ScriptedEngine engine = new() { PreResult = new HookOutcome(HookOutcomeKind.Deny, envelope) };
+        ScriptedHookDecisionEngine engine = new() { PreResult = new HookOutcome(HookOutcomeKind.Deny, envelope) };
 
         (int exit, string stdout, _) = await Run(Fixture("pre-task-dispatch.json"), null, engine);
 
@@ -360,7 +177,7 @@ public sealed class FactoryHookAdapterTests
     [Fact]
     public async Task PreDispatch_Allow_SpecialistTarget_StripsCompleteInput()
     {
-        (int exit, string stdout, _) = await Run(Fixture("pre-task-dispatch.json"), null, new ScriptedEngine());
+        (int exit, string stdout, _) = await Run(Fixture("pre-task-dispatch.json"), null, new ScriptedHookDecisionEngine());
 
         Assert.Equal(0, exit);
         using JsonDocument doc = JsonDocument.Parse(stdout);
@@ -383,7 +200,7 @@ public sealed class FactoryHookAdapterTests
         string stdin = Fixture("pre-task-dispatch.json").Replace(
             "\"subagent_type\": \"dev-medium\"", "\"subagent_type\": \"docs-dev\"", StringComparison.Ordinal);
 
-        (int exit, string stdout, _) = await Run(stdin, null, new ScriptedEngine());
+        (int exit, string stdout, _) = await Run(stdin, null, new ScriptedHookDecisionEngine());
 
         Assert.Equal(0, exit);
 
@@ -396,7 +213,7 @@ public sealed class FactoryHookAdapterTests
     public async Task PreDispatch_AllowWithRewrite_WritesRewrittenInput()
     {
         const string rewritten = """{"prompt":"Hello.","subagent_type":"dev-medium"}""";
-        ScriptedEngine engine = new()
+        ScriptedHookDecisionEngine engine = new()
         {
             PreResult = new HookOutcome(HookOutcomeKind.AllowWithRewrite, RewrittenInputJson: rewritten),
         };
@@ -412,7 +229,7 @@ public sealed class FactoryHookAdapterTests
     [Fact]
     public async Task PreDispatch_TargetAndPrompt_ComeFromSubagentTypeAndPrompt()
     {
-        ContextualEngine engine = new();
+        ScriptedContextualHookDecisionEngine engine = new();
 
         (int exit, _, _) = await Run(Fixture("pre-task-dispatch.json"), null, engine);
 
@@ -427,7 +244,7 @@ public sealed class FactoryHookAdapterTests
     public async Task PreDispatch_MissingTarget_PassesThroughWithoutLoadingConfig()
     {
         int loads = 0;
-        ContextualEngine engine = new();
+        ScriptedContextualHookDecisionEngine engine = new();
         HookCommand command = ArbiterTestServices.Command(
             ArbiterTestServices.Registry(engine),
             (string repoRoot) => { loads++; return EnabledConfig(); },
@@ -449,7 +266,7 @@ public sealed class FactoryHookAdapterTests
     public async Task PreDispatch_NonDispatchTool_PassesThroughWithoutLoadingConfig()
     {
         int loads = 0;
-        ContextualEngine engine = new();
+        ScriptedContextualHookDecisionEngine engine = new();
         HookCommand command = ArbiterTestServices.Command(
             ArbiterTestServices.Registry(engine),
             (string repoRoot) => { loads++; return EnabledConfig(); },
@@ -470,7 +287,7 @@ public sealed class FactoryHookAdapterTests
     public async Task PreDispatch_LowercaseTaskTool_PassesThroughWithoutLoadingConfig()
     {
         int loads = 0;
-        ContextualEngine engine = new();
+        ScriptedContextualHookDecisionEngine engine = new();
         string stdin = Fixture("pre-task-dispatch.json").Replace(
             "\"tool_name\": \"Task\"", "\"tool_name\": \"task\"", StringComparison.Ordinal);
         HookCommand command = ArbiterTestServices.Command(
@@ -493,7 +310,7 @@ public sealed class FactoryHookAdapterTests
     {
         const string note =
             "STATUS: ARBITER_ESCALATION\nTRIGGER: delegate.returned\nANSWER: adds-work (step 0)";
-        ScriptedEngine engine = new() { PostResult = new HookOutcome(HookOutcomeKind.PostBlock, note) };
+        ScriptedHookDecisionEngine engine = new() { PostResult = new HookOutcome(HookOutcomeKind.PostBlock, note) };
 
         (int exit, string stdout, _) = await Run(Fixture("post-task-completed.json"), null, engine);
 
@@ -509,7 +326,7 @@ public sealed class FactoryHookAdapterTests
     {
         const string note =
             "STATUS: ARBITER_ESCALATION\nTRIGGER: delegate.returned\nANSWER: adds-work (step 0)";
-        ScriptedEngine engine = new() { PostResult = new HookOutcome(HookOutcomeKind.Deny, note) };
+        ScriptedHookDecisionEngine engine = new() { PostResult = new HookOutcome(HookOutcomeKind.Deny, note) };
 
         (int exit, string stdout, _) = await Run(Fixture("post-task-completed.json"), null, engine);
 
@@ -524,7 +341,7 @@ public sealed class FactoryHookAdapterTests
     public async Task PostDispatch_Annotation_WritesAdditionalContext()
     {
         const string note = "The dispatch returned without its report section.";
-        ScriptedEngine engine = new() { PostResult = new HookOutcome(HookOutcomeKind.PostAnnotation, note) };
+        ScriptedHookDecisionEngine engine = new() { PostResult = new HookOutcome(HookOutcomeKind.PostAnnotation, note) };
 
         (int exit, string stdout, _) = await Run(Fixture("post-task-completed.json"), null, engine);
 
@@ -538,7 +355,7 @@ public sealed class FactoryHookAdapterTests
     [Fact]
     public async Task PostDispatch_Allow_WritesNothing()
     {
-        (int exit, string stdout, _) = await Run(Fixture("post-task-completed.json"), null, new ScriptedEngine());
+        (int exit, string stdout, _) = await Run(Fixture("post-task-completed.json"), null, new ScriptedHookDecisionEngine());
 
         Assert.Equal(0, exit);
         Assert.Equal(string.Empty, stdout);
@@ -547,7 +364,7 @@ public sealed class FactoryHookAdapterTests
     [Fact]
     public async Task BackgroundLaunch_RecordsNoReturn()
     {
-        ContextualEngine engine = new();
+        ScriptedContextualHookDecisionEngine engine = new();
 
         (int exit, string stdout, _) = await Run(Fixture("post-task-launched.json"), null, engine);
 
@@ -573,7 +390,7 @@ public sealed class FactoryHookAdapterTests
     [InlineData(" \uFEFF ")]
     public async Task BackgroundLaunch_AfterLeadingNoise_RecordsNoReturn(string noise)
     {
-        ContextualEngine engine = new();
+        ScriptedContextualHookDecisionEngine engine = new();
 
         await Run(LaunchReporting(JsonValue.Create(noise + LaunchText())), null, engine);
 
@@ -583,7 +400,7 @@ public sealed class FactoryHookAdapterTests
     [Fact]
     public async Task BackgroundLaunch_InsideAJsonEnvelope_RecordsNoReturn()
     {
-        ContextualEngine engine = new();
+        ScriptedContextualHookDecisionEngine engine = new();
         JsonObject envelope = new()
         {
             ["content"] = new JsonArray(new JsonObject { ["type"] = "text", ["text"] = LaunchText() }),
@@ -597,7 +414,7 @@ public sealed class FactoryHookAdapterTests
     [Fact]
     public async Task ForegroundReport_ThatQuotesTheLaunchNotice_IsRecorded()
     {
-        ContextualEngine engine = new();
+        ScriptedContextualHookDecisionEngine engine = new();
         JsonObject envelope = new()
         {
             ["note"] = LaunchText(),
@@ -636,7 +453,7 @@ public sealed class FactoryHookAdapterTests
         string transcript = TwoLaunches("T8", "T9");
         try
         {
-            ContextualEngine engine = new();
+            ScriptedContextualHookDecisionEngine engine = new();
 
             await Run(SubagentStop(transcript), null, engine);
 
@@ -659,7 +476,7 @@ public sealed class FactoryHookAdapterTests
         try
         {
             Assert.DoesNotContain("KYBER-ARBITER", _files.ReadAllText(transcript), StringComparison.Ordinal);
-            ContextualEngine engine = new();
+            ScriptedContextualHookDecisionEngine engine = new();
 
             await Run(SubagentStop(transcript), null, engine);
 
@@ -678,7 +495,7 @@ public sealed class FactoryHookAdapterTests
         string transcript = TwoLaunches("T9", "T9");
         try
         {
-            ContextualEngine engine = new();
+            ScriptedContextualHookDecisionEngine engine = new();
 
             await Run(SubagentStop(transcript), null, engine);
 
@@ -694,7 +511,7 @@ public sealed class FactoryHookAdapterTests
     [Fact]
     public async Task SubagentStop_WithAnEmptyResult_ReadsTheError()
     {
-        ContextualEngine engine = new();
+        ScriptedContextualHookDecisionEngine engine = new();
         JsonObject root = JsonNode.Parse(SubagentStop(TranscriptFixture()))!.AsObject();
         root["task_result"] = string.Empty;
         root["task_error"] = "RED_EVIDENCE: from-error";
@@ -710,7 +527,7 @@ public sealed class FactoryHookAdapterTests
         string notTranscript = TemporaryTranscript(ArbiterHookFixtures.Factory(TranscriptFixtureName), ".txt");
         try
         {
-            ContextualEngine engine = new();
+            ScriptedContextualHookDecisionEngine engine = new();
 
             await Run(SubagentStop(notTranscript), null, engine);
 
@@ -727,16 +544,12 @@ public sealed class FactoryHookAdapterTests
     [InlineData("transcript_path")]
     public async Task SubagentStop_WithAWrongTypeField_AllowsAndLogs(string field)
     {
-        ContextualEngine engine = new();
+        ScriptedContextualHookDecisionEngine engine = new();
         JsonObject root = JsonNode.Parse(SubagentStop(TranscriptFixture()))!.AsObject();
         root[field] = 5;
 
-        (int exit, string stdout, string log) = await Run(root.ToJsonString(), null, engine);
-
         // ADR 0072: a fault the host cannot decide on allows, with the code in the log.
-        Assert.Equal(0, exit);
-        Assert.Equal(string.Empty, stdout);
-        Assert.Contains(HookCommand.FailClosedCode, log, StringComparison.Ordinal);
+        HarnessHookRun.AssertFaultAllowedAndLogged(await Run(root.ToJsonString(), null, engine));
     }
 
     [Theory]
@@ -744,7 +557,7 @@ public sealed class FactoryHookAdapterTests
     [InlineData("transcript_path")]
     public async Task SubagentStop_MissingWhatItNeeds_PassesThroughWithoutConfig(string field)
     {
-        ContextualEngine engine = new();
+        ScriptedContextualHookDecisionEngine engine = new();
         JsonObject root = JsonNode.Parse(SubagentStop(TranscriptFixture()))!.AsObject();
         root.Remove(field);
 
@@ -772,7 +585,7 @@ public sealed class FactoryHookAdapterTests
     [Fact]
     public async Task SubagentStop_RecordsTheReportAgainstItsDispatch()
     {
-        ContextualEngine engine = new();
+        ScriptedContextualHookDecisionEngine engine = new();
 
         (int exit, string stdout, _) = await Run(SubagentStop(TranscriptFixture()), null, engine);
 
@@ -792,7 +605,7 @@ public sealed class FactoryHookAdapterTests
             ArbiterHookFixtures.Factory(TranscriptFixtureName).Replace("\"echoer\"", "\"dev-medium\"", StringComparison.Ordinal));
         try
         {
-            ContextualEngine engine = new();
+            ScriptedContextualHookDecisionEngine engine = new();
 
             await Run(SubagentStop(transcript), null, engine);
 
@@ -809,7 +622,7 @@ public sealed class FactoryHookAdapterTests
     [InlineData("no such description")]
     public async Task SubagentStop_WithNoMatchingLaunch_RecordsNothing(string taskName)
     {
-        ContextualEngine engine = new();
+        ScriptedContextualHookDecisionEngine engine = new();
 
         (int exit, string stdout, _) = await Run(SubagentStop(TranscriptFixture(), taskName), null, engine);
 
@@ -868,7 +681,7 @@ public sealed class FactoryHookAdapterTests
     [Fact]
     public async Task SubagentStop_WithAnUnreadableTranscript_RecordsNothing()
     {
-        ContextualEngine engine = new();
+        ScriptedContextualHookDecisionEngine engine = new();
 
         (int exit, _, _) = await Run(SubagentStop("/nonexistent/transcript.jsonl"), null, engine);
 
@@ -879,7 +692,7 @@ public sealed class FactoryHookAdapterTests
     [Fact]
     public async Task Pairing_NoCallId_PassesNullCallIdForDigestPairing()
     {
-        ContextualEngine engine = new();
+        ScriptedContextualHookDecisionEngine engine = new();
 
         // Factory documents no call id ([F11]), so the adapter fabricates none:
         // the engine receives a null call id for both phases and the ledger
@@ -900,33 +713,25 @@ public sealed class FactoryHookAdapterTests
     [Fact]
     public async Task InternalError_AllowsAndLogs()
     {
-        ScriptedEngine engine = new() { ThrowOnPre = true };
-
-        (int exit, string stdout, string log) = await Run(Fixture("pre-task-dispatch.json"), null, engine);
+        ScriptedHookDecisionEngine engine = new() { ThrowOnPre = true };
 
         // ADR 0072: a fault the host cannot decide on allows, with the code in the log.
-        Assert.Equal(0, exit);
-        Assert.Equal(string.Empty, stdout);
-        Assert.Contains(HookCommand.FailClosedCode, log, StringComparison.Ordinal);
+        HarnessHookRun.AssertFaultAllowedAndLogged(await Run(Fixture("pre-task-dispatch.json"), null, engine));
     }
 
     [Fact]
     public async Task InternalError_OnReturn_AlsoAllowsAndLogs()
     {
-        ScriptedEngine engine = new() { ThrowOnPost = true };
-
-        (int exit, string stdout, string log) = await Run(Fixture("post-task-completed.json"), null, engine);
+        ScriptedHookDecisionEngine engine = new() { ThrowOnPost = true };
 
         // ADR 0072: a fault the host cannot decide on allows, with the code in the log.
-        Assert.Equal(0, exit);
-        Assert.Equal(string.Empty, stdout);
-        Assert.Contains(HookCommand.FailClosedCode, log, StringComparison.Ordinal);
+        HarnessHookRun.AssertFaultAllowedAndLogged(await Run(Fixture("post-task-completed.json"), null, engine));
     }
 
     [Fact]
     public void Adapters_AreRegisteredForFactoryToken()
     {
-        ScriptedEngine engine = new();
+        ScriptedHookDecisionEngine engine = new();
         HarnessAdapterRegistry registry = ArbiterTestServices.Registry(engine);
 
         Assert.True(registry.TryGet(FactoryHookAdapter.Token, out IHarnessHookAdapter? adapter));

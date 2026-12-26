@@ -5,6 +5,7 @@ using KyberWeave.Core.Squad.Deployment;
 using KyberWeave.Testing.Squad;
 using KyberWeave.Tests.Fakes;
 using Xunit;
+using static KyberWeave.Testing.Squad.SquadLockSamples;
 
 namespace KyberWeave.Tests;
 
@@ -31,7 +32,7 @@ public sealed class SquadDeploymentStateUpdateCliTests
         SquadDeploymentPlan plan = _state.Planner.CreateInstall(
             root,
             SquadDeploymentScope.Project,
-            Lock(),
+            CodexAndWarpLock(),
             [
                 Rendered(agentResource, agentContent),
                 Rendered(skillResource, skillContent)
@@ -76,20 +77,6 @@ public sealed class SquadDeploymentStateUpdateCliTests
         Assert.Contains(agentResource, drifted.Output, StringComparison.Ordinal);
         Assert.Contains("modified locally", drifted.Output, StringComparison.Ordinal);
     }
-
-    private static SquadLock Lock(string version = "1.2.3") =>
-        new(
-            "kyber-squad.lock/v1",
-            version,
-            version,
-            version,
-            "full",
-            ["codex", "warp"],
-            ["cursor"],
-            "best-effort",
-            Digest("bundle"),
-            Digest("asset"),
-            new SquadApmIdentity(version, "0123456789abcdef", Digest("apm")));
 
     private static SquadDeploymentFile Rendered(string relativePath, string content, string target = "codex") =>
         new(relativePath, Encoding.UTF8.GetBytes(content), target);

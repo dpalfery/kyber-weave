@@ -1,7 +1,5 @@
 using KyberWeave.Testing.Squad;
 using System.Runtime.Versioning;
-using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using KyberWeave.Cli.Commands.Squad;
@@ -10,6 +8,8 @@ using KyberWeave.Core.Squad.Release;
 using KyberWeave.Core.Squad.Rendering;
 using KyberWeave.Tests.Fakes;
 using Xunit;
+using static KyberWeave.Testing.Squad.SquadLockSamples;
+using static KyberWeave.Testing.Squad.ArbiterHookBlockSamples;
 
 namespace KyberWeave.Integration.Tests;
 
@@ -36,12 +36,12 @@ public sealed class SquadOwnedBlockUnreadableFileTests
         SquadDeploymentPlan plan = RealSquadDeployment.Planner.CreateInstall(
             fixture.Path,
             SquadDeploymentScope.Project,
-            Lock(),
+            CursorLock(),
             [],
             [],
             adopt: false,
             new FixedTimeProvider(InstalledAt),
-            blocks: [CursorBlock("cursor-one")]);
+            blocks: [CursorBlockWithProbeCommand("cursor-one")]);
         RealSquadDeployment.Transaction(store).Execute(plan);
         string path = Path.Combine(fixture.Path, ".cursor", "hooks.json");
         File.SetUnixFileMode(path, UnixFileMode.None);
@@ -80,12 +80,12 @@ public sealed class SquadOwnedBlockUnreadableFileTests
         SquadDeploymentPlan plan = RealSquadDeployment.Planner.CreateInstall(
             fixture.Path,
             SquadDeploymentScope.Project,
-            Lock(),
+            CursorLock(),
             [],
             [],
             adopt: false,
             new FixedTimeProvider(InstalledAt),
-            blocks: [CursorBlock("cursor-one")]);
+            blocks: [CursorBlockWithProbeCommand("cursor-one")]);
         RealSquadDeployment.Transaction(store).Execute(plan);
         string path = Path.Combine(fixture.Path, ".cursor", "hooks.json");
         File.SetUnixFileMode(path, UnixFileMode.None);
@@ -113,41 +113,8 @@ public sealed class SquadOwnedBlockUnreadableFileTests
         }
     }
 
-    private static SquadRenderedBlock CursorBlock(string marker) =>
-        new(
-            "cursor",
-            ".cursor/hooks.json",
-            SquadHookBlockFormat.Cursor,
-            [new SquadRenderedBlockEntry("preToolUse", CursorEntry($"kyber-weave-arbiter hook --harness cursor --probe {marker}"))]);
-
-    private static JsonObject CursorEntry(string command) =>
-        new()
-        {
-            ["command"] = command,
-            ["matcher"] = "Task",
-            ["timeout"] = 5,
-            ["failClosed"] = true,
-        };
-
     private static SquadStateStore Store(string applicationData) =>
         RealSquadState.Store(new FakeSquadUserPaths(applicationData));
-
-    private static SquadLock Lock(string version = "1.2.3") =>
-        new(
-            "kyber-squad.lock/v1",
-            version,
-            version,
-            version,
-            "full",
-            ["cursor"],
-            [],
-            "best-effort",
-            Digest("bundle"),
-            Digest("asset"),
-            new SquadApmIdentity(version, "0123456789abcdef", Digest("apm")));
-
-    private static string Digest(string content) =>
-        Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(content)));
 
     private sealed class FixedTimeProvider(DateTimeOffset value) : TimeProvider
     {

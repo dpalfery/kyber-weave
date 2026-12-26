@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Text;
 using KyberWeave.Core.Docs.Scaffolding;
 using KyberWeave.Tests.Fakes;
@@ -184,7 +183,7 @@ public sealed class ReviewCatalogueCommandTests : IDisposable
     private async Task<string> NewFixtureRepo(string family, IReadOnlyList<string> technologies)
     {
         string repo = Path.Combine(_temp.Path, family + "-" + Guid.NewGuid().ToString("N"));
-        CopyDirectory(FixtureCleanPath(family), repo);
+        TestGitRepositoryTemplate.CopyDirectory(FixtureCleanPath(family), repo);
         WriteHostConfig(repo, technologies);
         await InitGit(repo);
         return repo;
@@ -222,44 +221,11 @@ public sealed class ReviewCatalogueCommandTests : IDisposable
 
     private static async Task InitGit(string repo)
     {
-        await MustGit(repo, "init", "--quiet");
-        await MustGit(repo, "add", "-A");
-        await MustGit(
+        await TestGit.RunAsync(repo, "init", "--quiet");
+        await TestGit.RunAsync(repo, "add", "-A");
+        await TestGit.RunAsync(
             repo, "-c", "user.name=t2r", "-c", "user.email=t2r@example.invalid",
             "-c", "commit.gpgsign=false", "commit", "--quiet", "-m", "fixture");
-    }
-
-    private static async Task MustGit(string repo, params string[] arguments)
-    {
-        ProcessStartInfo startInfo = new("git")
-        {
-            WorkingDirectory = repo,
-            UseShellExecute = false,
-            RedirectStandardInput = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            CreateNoWindow = true,
-        };
-        foreach (string argument in arguments)
-        {
-            startInfo.ArgumentList.Add(argument);
-        }
-
-        ProcessResult result = await ProcessRunner.RunAsync(startInfo, string.Empty, TimeSpan.FromSeconds(60));
-        Assert.True(
-            result.ExitCode == 0,
-            $"git {string.Join(' ', arguments)} failed: {result.StandardOutput} {result.StandardError}");
-    }
-
-    private static void CopyDirectory(string source, string destination)
-    {
-        Directory.CreateDirectory(destination);
-        foreach (string file in Directory.GetFiles(source, "*", SearchOption.AllDirectories))
-        {
-            string target = Path.Combine(destination, Path.GetRelativePath(source, file));
-            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-            File.Copy(file, target);
-        }
     }
 
     /// <summary>

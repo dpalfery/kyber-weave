@@ -1,5 +1,4 @@
 using KyberWeave.Contracts.Repositories;
-using System.Text.RegularExpressions;
 using KyberWeave.Cli.Commands.Arbiter;
 using KyberWeave.Core.Configuration;
 using Xunit;
@@ -46,26 +45,12 @@ public sealed class ArbiterStatusCommandTests : IDisposable
         Assert.Contains("partial", execution.Output, StringComparison.Ordinal);
         Assert.Contains("OpenCode", execution.Output, StringComparison.Ordinal);
         Assert.Contains("dispatch-unconfirmed", execution.Output, StringComparison.Ordinal);
-        AssertHarnessLine(execution.Output, "Pi", "ungated", "kyber-weave arbiter install --project --target pi");
-        AssertHarnessLine(execution.Output, "OpenCode", "ungated", "kyber-weave arbiter install --project --target opencode");
+        ArbiterCommandRuns.AssertHarnessLine(execution.Output, "Pi", "ungated", "kyber-weave arbiter install --project --target pi");
+        ArbiterCommandRuns.AssertHarnessLine(execution.Output, "OpenCode", "ungated", "kyber-weave arbiter install --project --target opencode");
 
         // Command Code enforces through its mod, so the global tier reports the enforced
         // classification rather than the dispatch-unconfirmed one.
-        AssertHarnessLine(execution.Output, "CommandCode", "enforced-global");
-    }
-
-    /// <summary>
-    /// Asserts that one output line names <paramref name="harness"/> and carries every fragment, so a
-    /// per-harness gating line is checked as a unit rather than as separate words elsewhere in the output.
-    /// </summary>
-    private static void AssertHarnessLine(string output, string harness, params string[] fragments)
-    {
-        IEnumerable<string> named = output.Split('\n')
-            .Where(line => Regex.IsMatch(line, $@"\b{harness}\b"));
-        bool found = named.Any(line => fragments.All(fragment => line.Contains(fragment, StringComparison.Ordinal)));
-        Assert.True(
-            found,
-            $"Expected a line naming '{harness}' with [{string.Join(", ", fragments)}]. Output:\n{output}");
+        ArbiterCommandRuns.AssertHarnessLine(execution.Output, "CommandCode", "enforced-global");
     }
 
     private void WriteProjectConfig(string yaml)

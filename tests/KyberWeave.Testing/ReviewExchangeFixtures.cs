@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using KyberWeave.Core.Diagnostics;
+using KyberWeave.Core.Docs.Analysis;
 using KyberWeave.Core.Docs.Analysis.Candidates;
 using KyberWeave.Core.Docs.Analysis.Claims;
 using KyberWeave.Core.Docs.Analysis.Model;
@@ -95,4 +96,17 @@ internal static class ReviewExchangeFixtures
         options.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.CamelCase));
         return options;
     }
+
+    /// <summary>The export of an empty bundle whose text is <paramref name="json" />, for a command that only prints or writes it.</summary>
+    internal static ReviewExportResult ExportResult(string json) => new(
+        new ReviewCandidateBundle(
+            DocumentationReviewExchange.CandidateSchema,
+            DocumentationAnalyzer.AnalyzerVersion,
+            DocumentationAnalyzer.RubricVersion,
+            "set-hash",
+            new ReviewRubric([]),
+            []),
+        json,
+        json.Length,
+        Truncated: false);
 }

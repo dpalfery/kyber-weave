@@ -22,20 +22,12 @@ public sealed class FileTextFactsTests
 
     private static string Root { get; } = ArbiterTestRoots.Under("repo");
 
-    private string WriteRepoFile(string relativePath, string content)
-    {
-        string full = Path.Combine(Root, relativePath);
-        _files.CreateDirectory(Path.GetDirectoryName(full)!);
-        _files.WriteAllText(full, content);
-        return relativePath;
-    }
-
     /// <summary>The excerpt is a window around the cited line, so the cited code is in it and the whole file is not.</summary>
     [Fact]
     public void TheExcerptWindowContainsTheCitedLineAndNotTheWholeFile()
     {
         string content = string.Join("\n", Enumerable.Range(1, 100).Select(i => $"line {i}"));
-        string path = WriteRepoFile("src/Widget.cs", content);
+        string path = InMemoryFileTextFacts.WriteRepoFile(_files, Root, "src/Widget.cs", content);
 
         FileExcerpt excerpt = Assert.IsType<FileExcerpt>(InMemoryFileTextFacts.Create(_files).ReadExcerpt(Root, path, 50));
 
@@ -52,7 +44,7 @@ public sealed class FileTextFactsTests
     [Fact]
     public void AnEnormousLineIsBoundedAndMarkedTruncated()
     {
-        string path = WriteRepoFile("src/Generated.cs", "// header\n" + new string('x', 200_000) + "\n");
+        string path = InMemoryFileTextFacts.WriteRepoFile(_files, Root, "src/Generated.cs", "// header\n" + new string('x', 200_000) + "\n");
 
         FileExcerpt excerpt = Assert.IsType<FileExcerpt>(InMemoryFileTextFacts.Create(_files).ReadExcerpt(Root, path, 2));
 

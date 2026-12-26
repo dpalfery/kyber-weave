@@ -1,6 +1,7 @@
 using System.Text.Json;
 using KyberWeave.Arbiter.Hooks;
 using KyberWeave.Data.Hooks.Arbiter;
+using KyberWeave.Tests.Arbiter;
 using KyberWeave.Tests.Fakes;
 using KyberWeave.Tests.FileSystem;
 using Xunit;
@@ -394,14 +395,8 @@ public sealed class WorkerGuardSecretTests
         }));
     }
 
-    private static string FactoryExecute(string command, string sessionId = "child-1") => JsonSerializer.Serialize(new
-    {
-        session_id = sessionId,
-        hook_event_name = "PreToolUse",
-        tool_name = "Execute",
-        tool_input = new { command, summary = "run", riskLevel = "low" },
-        cwd = "/kw/repo",
-    });
+    private static string FactoryExecute(string command, string sessionId = "child-1") =>
+        FactoryExecuteEvent.Json(command, sessionId);
 
     private static string FactoryRead(string path) => JsonSerializer.Serialize(new
     {

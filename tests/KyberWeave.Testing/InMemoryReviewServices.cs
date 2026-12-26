@@ -144,6 +144,17 @@ internal sealed class InMemoryReviewServices : IDisposable
             },
             arguments);
 
+    /// <summary>Scripts the change git reports: a merge base, the changed paths and no untracked file.</summary>
+    /// <param name="paths">The changed paths, relative to the repository.</param>
+    public void ScriptChange(params string[] paths)
+    {
+        string status = string.Concat(paths.Select(path => $"M\0{path}\0"));
+        _ = Processes
+            .Script("git", new ProcessRunResult(0, "base123\n", false), "merge-base", "origin/HEAD", "HEAD")
+            .Script("git", new ProcessRunResult(0, status, false), "diff", "-z", "--name-status", "-M", "--relative", "base123", "--")
+            .Script("git", new ProcessRunResult(0, string.Empty, false), "ls-files", "-z", "--others", "--exclude-standard", "--");
+    }
+
     /// <summary>Gets the cited-line checker.</summary>
     public ICitedLineChecker CitedLines => Get<ICitedLineChecker>();
 

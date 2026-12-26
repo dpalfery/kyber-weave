@@ -11,16 +11,6 @@ public sealed class TaskTestDigestTests
 {
     private const string Log = ".agent_scratchpad/t1/logs/tests.log";
 
-    private static string VsTestFailure(string name, string assertion) => $"""
-          Failed {name} [12 ms]
-          Error Message:
-           {assertion}
-        Expected: 2
-        Actual:   3
-          Stack Trace:
-             at {name}() in /repo/tests/OrdersTests.cs:line 40
-        """;
-
     private static string VsTestSummary(int failed, int passed) =>
         $"Failed!  - Failed:    {failed}, Passed:    {passed}, Skipped:     0, Total:    {failed + passed}, Duration: 1 s - Acme.Tests.dll (net10.0)";
 
@@ -29,8 +19,8 @@ public sealed class TaskTestDigestTests
     {
         string output = string.Join('\n',
             "[xUnit.net 00:00:00.41]     Acme.Tests.OrdersTests.Total_WhenTwoLines_IsTheirSum [FAIL]",
-            VsTestFailure("Acme.Tests.OrdersTests.Total_WhenTwoLines_IsTheirSum", "Assert.Equal() Failure: Values differ"),
-            VsTestFailure("Acme.Tests.OrdersTests.Cancel_WhenShipped_Throws", "Assert.Throws() Failure: No exception was thrown"),
+            TestRunnerOutputSamples.VsTestFailure("Acme.Tests.OrdersTests.Total_WhenTwoLines_IsTheirSum", "Assert.Equal() Failure: Values differ"),
+            TestRunnerOutputSamples.VsTestFailure("Acme.Tests.OrdersTests.Cancel_WhenShipped_Throws", "Assert.Throws() Failure: No exception was thrown"),
             VsTestSummary(2, 7));
 
         IReadOnlyList<string> lines = TaskTestDigest.Lines("tests", passed: false, output, Log);
@@ -118,7 +108,7 @@ public sealed class TaskTestDigestTests
     {
         string longAssertion = "Assert.Equal() Failure: " + new string('x', 5000);
         string output = string.Join('\n', Enumerable.Range(0, 400)
-            .Select(index => VsTestFailure($"Acme.Tests.OrdersTests.Case{index}", longAssertion))
+            .Select(index => TestRunnerOutputSamples.VsTestFailure($"Acme.Tests.OrdersTests.Case{index}", longAssertion))
             .Append(VsTestSummary(400, 0)));
 
         IReadOnlyList<string> lines = TaskTestDigest.Lines("tests", passed: false, output, Log);

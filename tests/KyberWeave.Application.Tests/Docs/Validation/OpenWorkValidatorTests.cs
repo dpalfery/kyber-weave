@@ -4,6 +4,7 @@ using KyberWeave.Core.Docs.Validation;
 using Xunit;
 
 using KyberWeave.Core.Arbiter;
+using static KyberWeave.Tests.GovernedDocumentSamples;
 namespace KyberWeave.Tests;
 
 /// <summary>
@@ -15,39 +16,6 @@ public sealed class OpenWorkValidatorTests
 {
     private const string PlanIndex = "6-Docs/plans/README.md";
     private const string SpecIndex = "6-Docs/specs/README.md";
-
-    /// <summary>An inventory index document with no entries.</summary>
-    private static string Index(string id) =>
-        $"""
-        ---
-        id: {id}
-        title: {id}
-        doc-type: index
-        status: current
-        owner: Maintainers
-        last-reviewed: 2026-09-24
-        ---
-
-        # {id}
-
-        None.
-        """;
-
-    /// <summary>A draft work document of <paramref name="docType"/>.</summary>
-    private static string Work(string id, string docType) =>
-        $"""
-        ---
-        id: {id}
-        title: {id}
-        doc-type: {docType}
-        status: draft
-        component: MotorcycleRAG API
-        owner: API maintainers
-        last-reviewed: 2026-09-24
-        ---
-
-        # {id}
-        """;
 
     /// <summary>Runs the validator over the fixture with the product-default registry.</summary>
     private static DiagnosticReport Validate(DocFixture fixture) =>
@@ -66,7 +34,7 @@ public sealed class OpenWorkValidatorTests
     {
         using DocFixture fixture = DocFixture.CreateInMemory().WithCatalog()
             .Write(PlanIndex, Index("plans/index"))
-            .Write("6-Docs/plans/2026-09-14-kilo.md", Work("plans/2026-09-14-kilo", "plan"));
+            .Write("6-Docs/plans/2026-09-14-kilo.md", DraftWork("plans/2026-09-14-kilo", "plan"));
 
         DiagnosticReport report = Validate(fixture);
 
@@ -87,8 +55,8 @@ public sealed class OpenWorkValidatorTests
         using DocFixture fixture = DocFixture.CreateInMemory().WithCatalog()
             .Write(SpecIndex, Index("specs/index"))
             .Write("6-Docs/specs/tray/README.md", Index("specs/tray/index"))
-            .Write("6-Docs/specs/tray/requirements.md", Work("specs/tray/requirements", "requirements"))
-            .Write("6-Docs/specs/tray/design.md", Work("specs/tray/design", "spec"));
+            .Write("6-Docs/specs/tray/requirements.md", DraftWork("specs/tray/requirements", "requirements"))
+            .Write("6-Docs/specs/tray/design.md", DraftWork("specs/tray/design", "spec"));
 
         DiagnosticReport report = Validate(fixture);
 
@@ -118,8 +86,8 @@ public sealed class OpenWorkValidatorTests
         using DocFixture fixture = DocFixture.CreateInMemory().WithCatalog()
             .Write(PlanIndex, Index("plans/index"))
             .Write(SpecIndex, Index("specs/index"))
-            .Write("6-Docs/archive/plans/2026-09-14-kilo.md", Work("plans/2026-09-14-kilo", "plan"))
-            .Write("6-Docs/archive/specs/tray/design.md", Work("specs/tray/design", "spec"));
+            .Write("6-Docs/archive/plans/2026-09-14-kilo.md", DraftWork("plans/2026-09-14-kilo", "plan"))
+            .Write("6-Docs/archive/specs/tray/design.md", DraftWork("specs/tray/design", "spec"));
 
         DiagnosticReport report = Validate(fixture);
 
@@ -139,8 +107,8 @@ public sealed class OpenWorkValidatorTests
         });
         using DocFixture fixture = DocFixture.CreateInMemory().WithCatalog()
             .Write("6-Docs/README.md", Index("index"))
-            .Write("6-Docs/guide.md", Work("guide", "reference"))
-            .Write("6-Docs/2026-09-14-kilo.md", Work("2026-09-14-kilo", "plan"));
+            .Write("6-Docs/guide.md", DraftWork("guide", "reference"))
+            .Write("6-Docs/2026-09-14-kilo.md", DraftWork("2026-09-14-kilo", "plan"));
 
         DiagnosticReport report = new OpenWorkValidator(rootPlanIndex, fixture.Store).Validate(fixture.Load());
 

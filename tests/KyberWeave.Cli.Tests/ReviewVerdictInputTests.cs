@@ -134,12 +134,7 @@ public sealed class ReviewVerdictInputTests : IDisposable
     [InlineData("{\"schema\":\"kyber-weave.review-findings/v1\",\"findings\":[],\"changedPaths\":[],\"changedLines\":0,\"coverage\":[null]}")]
     public void ANullElementInAFindingsDocumentListIsRefusedNamingTheFile(string document)
     {
-        string findings = Write("findings.json", document);
-
-        CapturedConsoleExecution<int> run = Verdict("--findings", findings);
-
-        Assert.Equal(Refused, run.Result);
-        AssertDiagnostic(run.Output, UnreadableInput, "Error", "findings.json");
+        AssertFindingsRefused(document);
     }
 
     /// <summary>
@@ -173,12 +168,7 @@ public sealed class ReviewVerdictInputTests : IDisposable
     [InlineData("\"coverage\":[{\"lens\":\"correctness\",\"outcome\":\"noFindings\",\"reason\":null,\"files\":[null]}]")]
     public void ANullElementInAnUnknownPropertyOfAFindingsDocumentIsTolerated(string member)
     {
-        string findings = Write("findings.json", FindingsDocument(member));
-
-        CapturedConsoleExecution<int> run = Verdict("--findings", findings);
-
-        Assert.Equal(0, run.Result);
-        Assert.Empty(MessagesWithCode(run.Output, UnreadableInput));
+        AssertFindingsTolerated(FindingsDocument(member));
     }
 
     /// <summary>An unknown list on a finding itself is tolerated the same way as one on the document.</summary>
@@ -418,12 +408,7 @@ public sealed class ReviewVerdictInputTests : IDisposable
     [InlineData("{\"schema\":\"kyber-weave.review-findings/v1\",\"findings\":[{\"id\":\"a/b\",\"lens\":\"a\",\"severity\":\"major\",\"severity\":\"critical\",\"confidence\":9,\"file\":\"f\",\"line\":1}],\"changedPaths\":[],\"changedLines\":0}")]
     public void AnExactlyRepeatedNameIsRefusedNamingTheFile(string document)
     {
-        string findings = Write("findings.json", document);
-
-        CapturedConsoleExecution<int> run = Verdict("--findings", findings);
-
-        Assert.Equal(Refused, run.Result);
-        AssertDiagnostic(run.Output, UnreadableInput, "Error", "findings.json");
+        AssertFindingsRefused(document);
     }
 
     /// <summary>Objects inside an unknown extension property are not walked: two spellings there are tolerated, as nulls are.</summary>
@@ -540,12 +525,7 @@ public sealed class ReviewVerdictInputTests : IDisposable
     [InlineData("\"Extra\":{\"a\":1,\"A\":2}")]
     public void NamesCollidingInsideAnUnknownExtensionPropertyAreTolerated(string member)
     {
-        string findings = Write("findings.json", FindingsDocument(member));
-
-        CapturedConsoleExecution<int> run = Verdict("--findings", findings);
-
-        Assert.Equal(0, run.Result);
-        Assert.Empty(MessagesWithCode(run.Output, UnreadableInput));
+        AssertFindingsTolerated(FindingsDocument(member));
     }
 
     // -----------------------------------------------------------------------------------------
@@ -558,12 +538,7 @@ public sealed class ReviewVerdictInputTests : IDisposable
     public void ADocumentNestedDeeperThanTheReaderAllowsIsRefusedNotCrashed(int depth)
     {
         string nested = new string('[', depth) + new string(']', depth);
-        string findings = Write("findings.json", FindingsDocument("\"extra\":" + nested));
-
-        CapturedConsoleExecution<int> run = Verdict("--findings", findings);
-
-        Assert.Equal(Refused, run.Result);
-        AssertDiagnostic(run.Output, UnreadableInput, "Error", "findings.json");
+        AssertFindingsRefused(FindingsDocument("\"extra\":" + nested));
     }
 
     [Fact]
@@ -622,5 +597,27 @@ public sealed class ReviewVerdictInputTests : IDisposable
     {
         string[] arguments = ["review", "verdict", _repo, .. options, "--format", "json"];
         return _services.Run(CommandAppFixture.ReviewVerdict(_services.Register, _services.Ansi), arguments);
+    }
+
+    /// <summary>Asserts that a findings document stops the verdict, with an error that names the file.</summary>
+    private void AssertFindingsRefused(string document)
+    {
+        string findings = Write("findings.json", document);
+
+        CapturedConsoleExecution<int> run = Verdict("--findings", findings);
+
+        Assert.Equal(Refused, run.Result);
+        AssertDiagnostic(run.Output, UnreadableInput, "Error", "findings.json");
+    }
+
+    /// <summary>Asserts that a findings document is read without complaint.</summary>
+    private void AssertFindingsTolerated(string document)
+    {
+        string findings = Write("findings.json", document);
+
+        CapturedConsoleExecution<int> run = Verdict("--findings", findings);
+
+        Assert.Equal(0, run.Result);
+        Assert.Empty(MessagesWithCode(run.Output, UnreadableInput));
     }
 }

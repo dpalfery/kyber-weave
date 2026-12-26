@@ -1,6 +1,4 @@
 using KyberWeave.Testing.Squad;
-using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using KyberWeave.Cli.Commands.Squad;
@@ -9,6 +7,8 @@ using KyberWeave.Core.Squad.Release;
 using KyberWeave.Core.Squad.Rendering;
 using KyberWeave.Tests.Fakes;
 using Xunit;
+using static KyberWeave.Testing.Squad.SquadLockSamples;
+using static KyberWeave.Testing.Squad.ArbiterHookBlockSamples;
 
 namespace KyberWeave.Tests;
 
@@ -38,12 +38,12 @@ public sealed class SquadOwnedBlockStatusTests
         SquadDeploymentPlan plan = _state.Planner.CreateInstall(
             root,
             SquadDeploymentScope.Project,
-            Lock(),
+            CursorLock(),
             [],
             [],
             adopt: false,
             new FixedTimeProvider(InstalledAt),
-            blocks: [CursorBlock("cursor-one")]);
+            blocks: [CursorBlockWithProbeCommand("cursor-one")]);
         _state.Transaction().Execute(plan);
 
         SquadStatusCommand command = SquadTestCommands.InMemoryStatus(_state);
@@ -70,12 +70,12 @@ public sealed class SquadOwnedBlockStatusTests
         SquadDeploymentPlan plan = _state.Planner.CreateInstall(
             root,
             SquadDeploymentScope.Project,
-            Lock(),
+            CursorLock(),
             [],
             [],
             adopt: false,
             new FixedTimeProvider(InstalledAt),
-            blocks: [CursorBlock("cursor-one")]);
+            blocks: [CursorBlockWithProbeCommand("cursor-one")]);
         _state.Transaction().Execute(plan);
 
         DriftOwnedEntry(root, ".cursor/hooks.json", "cursor-one", "cursor-one drifted by hand");
@@ -103,12 +103,12 @@ public sealed class SquadOwnedBlockStatusTests
         SquadDeploymentPlan plan = _state.Planner.CreateInstall(
             root,
             SquadDeploymentScope.Project,
-            Lock(),
+            CursorLock(),
             [],
             [],
             adopt: false,
             new FixedTimeProvider(InstalledAt),
-            blocks: [CursorBlock("cursor-one")]);
+            blocks: [CursorBlockWithProbeCommand("cursor-one")]);
         _state.Transaction().Execute(plan);
 
         _state.Files.DeleteFile(Path.Combine(root, ".cursor", "hooks.json"));
@@ -136,12 +136,12 @@ public sealed class SquadOwnedBlockStatusTests
         SquadDeploymentPlan plan = _state.Planner.CreateInstall(
             root,
             SquadDeploymentScope.Project,
-            Lock(),
+            CursorLock(),
             [],
             [],
             adopt: false,
             new FixedTimeProvider(InstalledAt),
-            blocks: [CursorBlock("cursor-one")]);
+            blocks: [CursorBlockWithProbeCommand("cursor-one")]);
         _state.Transaction().Execute(plan);
 
         DriftOwnedEntry(root, ".cursor/hooks.json", "cursor-one", "cursor-one drifted by hand");
@@ -173,12 +173,12 @@ public sealed class SquadOwnedBlockStatusTests
         SquadDeploymentPlan plan = _state.Planner.CreateInstall(
             root,
             SquadDeploymentScope.Project,
-            Lock(),
+            CursorLock(),
             [],
             [],
             adopt: false,
             new FixedTimeProvider(InstalledAt),
-            blocks: [CursorBlock("cursor-one")]);
+            blocks: [CursorBlockWithProbeCommand("cursor-one")]);
         _state.Transaction().Execute(plan);
 
         _state.Files.DeleteFile(Path.Combine(root, ".cursor", "hooks.json"));
@@ -272,13 +272,6 @@ public sealed class SquadOwnedBlockStatusTests
         Assert.Contains("Owned blocks: 2 blocks, 4 entries healthy", execution.Output, StringComparison.Ordinal);
     }
 
-    private static SquadRenderedBlock CursorBlock(string marker) =>
-        new(
-            "cursor",
-            ".cursor/hooks.json",
-            SquadHookBlockFormat.Cursor,
-            [new SquadRenderedBlockEntry("preToolUse", CursorEntry($"kyber-weave-arbiter hook --harness cursor --probe {marker}"))]);
-
     /// <summary>
     /// One global block. The marker rides the matcher, never the command: the command is the
     /// ownership signature, so a marker inside it would make the entry unowned.
@@ -312,19 +305,6 @@ public sealed class SquadOwnedBlockStatusTests
         };
     }
 
-    private static JsonObject MatcherGroup(string command) =>
-        new()
-        {
-            ["matcher"] = "Task",
-            ["hooks"] = new JsonArray(
-                new JsonObject
-                {
-                    ["type"] = "command",
-                    ["command"] = command,
-                    ["timeout"] = 5,
-                }),
-        };
-
     /// <summary>
     /// A home holding one global receipt with a cursor and a codex block, installed through the
     /// same plan and transaction an install uses. Each block is written beneath its own target's
@@ -339,7 +319,7 @@ public sealed class SquadOwnedBlockStatusTests
         SquadDeploymentPlan plan = _state.Planner.CreateInstall(
             home,
             SquadDeploymentScope.Global,
-            Lock(),
+            CursorLock(),
             [],
             [],
             adopt: false,
@@ -349,15 +329,6 @@ public sealed class SquadOwnedBlockStatusTests
         _state.Transaction().Execute(plan);
         return new GlobalBlockDeployment(store, globalRoots, home);
     }
-
-    private static JsonObject CursorEntry(string command) =>
-        new()
-        {
-            ["command"] = command,
-            ["matcher"] = "Task",
-            ["timeout"] = 5,
-            ["failClosed"] = true,
-        };
 
     private void DriftOwnedEntry(string root, string relativePath, string marker, string replacement)
     {
@@ -379,23 +350,6 @@ public sealed class SquadOwnedBlockStatusTests
         _state.Files.CreateDirectory(root);
         return root;
     }
-
-    private static SquadLock Lock(string version = "1.2.3") =>
-        new(
-            "kyber-squad.lock/v1",
-            version,
-            version,
-            version,
-            "full",
-            ["cursor"],
-            [],
-            "best-effort",
-            Digest("bundle"),
-            Digest("asset"),
-            new SquadApmIdentity(version, "0123456789abcdef", Digest("apm")));
-
-    private static string Digest(string content) =>
-        Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(content)));
 
     /// <summary>
     /// An isolated home with a global deployment in it: the store that reads its receipt, the

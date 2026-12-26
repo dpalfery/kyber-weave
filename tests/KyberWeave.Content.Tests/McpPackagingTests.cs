@@ -2,7 +2,6 @@ using System.ComponentModel;
 using System.Reflection;
 using System.Text.Json;
 using System.Xml.Linq;
-using KyberWeave.Core.Skills.Model;
 using KyberWeave.Core.Skills.Validation;
 using KyberWeave.Mcp;
 using ModelContextProtocol.Server;
@@ -84,11 +83,7 @@ public class McpPackagingTests
     [InlineData("docs_get_coding_standard_for_technology")]
     public void McpToolDescriptionsScoreAsRoutingMetadata(string toolName)
     {
-        DescriptionScore score = ScoreDescription(toolName);
-
-        Assert.Equal(35, score.Components.Single(c => c.Name == "Trigger clause").Points);
-        Assert.Equal(15, score.Components.Single(c => c.Name == "Specific opening").Points);
-        Assert.Equal(15, score.Components.Single(c => c.Name == "Trigger keywords").Points);
+        ToolRoutingMetadata.AssertRoutes(ScoreDescription(toolName));
     }
 
     /// <summary>
@@ -99,7 +94,7 @@ public class McpPackagingTests
     [Fact]
     public void DocsExploreDescriptionUsesRequesterVocabularyAndPrecedesFileSearch()
     {
-        string description = McpToolMethod("docs_answer_question_from_repo_documentation")
+        string description = McpGateToolInvoker.FindMcpTool("docs_answer_question_from_repo_documentation")
             .GetCustomAttribute<DescriptionAttribute>()!.Description;
 
         foreach (string jargon in new[] { "governed", "corpus", "frontmatter", "code joins" })
@@ -180,7 +175,7 @@ public class McpPackagingTests
     [InlineData("docs_get_coding_standard_for_technology")]
     public void McpToolsDeclareReadOnlyAndClosedWorldAnnotations(string toolName)
     {
-        McpServerToolAttribute attribute = McpToolMethod(toolName).GetCustomAttribute<McpServerToolAttribute>()!;
+        McpServerToolAttribute attribute = McpGateToolInvoker.FindMcpTool(toolName).GetCustomAttribute<McpServerToolAttribute>()!;
 
         Assert.True(attribute.ReadOnly, $"{toolName} must declare ReadOnly so clients see readOnlyHint.");
         Assert.False(attribute.OpenWorld, $"{toolName} queries a local corpus and must not claim an open world.");
@@ -193,7 +188,7 @@ public class McpPackagingTests
     [Fact]
     public void TheDispatchPromptToolIsNotMarkedReadOnlyBecauseItWritesThePromptFile()
     {
-        McpServerToolAttribute attribute = McpToolMethod("docs_build_task_prompt_for_agent_dispatch")
+        McpServerToolAttribute attribute = McpGateToolInvoker.FindMcpTool("docs_build_task_prompt_for_agent_dispatch")
             .GetCustomAttribute<McpServerToolAttribute>()!;
 
         Assert.False(attribute.ReadOnly, "the tool writes .agent_scratchpad/<task>/prompt.md on a fallback harness");
@@ -216,7 +211,7 @@ public class McpPackagingTests
     [Fact]
     public void AgentCodingStandardsIsPinnedToTheParameterContractClientsBindBy()
     {
-        MethodInfo tool = McpToolMethod("docs_get_coding_standard_for_technology");
+        MethodInfo tool = McpGateToolInvoker.FindMcpTool("docs_get_coding_standard_for_technology");
 
         // The tool is async (KW-STD-CS-013); the MCP host awaits it, so a client still receives a string result.
         Assert.Equal(typeof(Task<string>), tool.ReturnType);
@@ -229,37 +224,8 @@ public class McpPackagingTests
         Assert.Equal(12_000, tool.GetParameters()[2].DefaultValue);
     }
 
-    private static MethodInfo McpToolMethod(string toolName)
-    {
-        MethodInfo? method = typeof(DocsTools)
-            .GetMethods(BindingFlags.Public | BindingFlags.Instance)
-            .SingleOrDefault(candidate =>
-                candidate.GetCustomAttribute<McpServerToolAttribute>()?.Name == toolName);
-        Assert.True(method is not null, $"DocsTools must expose an MCP tool named '{toolName}'.");
-        return method!;
-    }
-
-    private static DescriptionScore ScoreDescription(string toolName)
-    {
-        DescriptionAttribute? description = McpToolMethod(toolName)
-            .GetCustomAttribute<DescriptionAttribute>();
-        Assert.True(
-            description is not null,
-            $"The '{toolName}' tool must carry a [Description] written as routing metadata.");
-
-        return DescriptionScorer.Score(new Skill
-        {
-            SkillFilePath = $"/tmp/{toolName}/SKILL.md",
-            DirectoryPath = $"/tmp/{toolName}",
-            Frontmatter = new SkillFrontmatter
-            {
-                Name = toolName,
-                Description = description!.Description
-            },
-            RawFrontmatter = $"name: {toolName}\ndescription: {description!.Description}",
-            InstructionsBody = "# Instructions\nQuery governed documentation."
-        });
-    }
+    private static DescriptionScore ScoreDescription(string toolName) =>
+        ToolRoutingMetadata.Score(toolName, McpGateToolInvoker.FindMcpTool(toolName), "Query governed documentation.");
 
     private static string PropertyValue(XDocument doc, XNamespace ns, string name) =>
         doc.Descendants(ns + "PropertyGroup")

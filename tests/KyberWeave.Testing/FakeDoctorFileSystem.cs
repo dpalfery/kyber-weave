@@ -1,5 +1,6 @@
 using System.Text;
 using KyberWeave.Kernel.FileSystem;
+using KyberWeave.Tests.Doctor;
 
 namespace KyberWeave.Tests;
 
@@ -125,16 +126,8 @@ internal sealed class FakeDoctorFileSystem : IDoctorFileSystem
     }
 
     /// <inheritdoc />
-    public string ReadTail(string path, long maxBytes, out bool firstLineIsPartial)
-    {
-        // Mirrors the adapter: when the file is longer than the window it reads the last window, and the byte before
-        // the window says whether the window starts part-way through a line.
-        byte[] bytes = ReadAllBytes(path);
-        bool cut = bytes.Length > maxBytes;
-        int start = cut ? (int)(bytes.Length - maxBytes) : 0;
-        firstLineIsPartial = cut && bytes[start - 1] != (byte)'\n';
-        return Encoding.UTF8.GetString(bytes, start, bytes.Length - start);
-    }
+    public string ReadTail(string path, long maxBytes, out bool firstLineIsPartial) =>
+        DoctorFileTail.Read(ReadAllBytes(path), maxBytes, out firstLineIsPartial);
 
     private string Resolve(string path)
     {

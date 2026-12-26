@@ -1,9 +1,6 @@
 using System.Text.Json.Nodes;
-using KyberWeave.Tests.Fakes;
 using KyberWeave.Core.Squad.Deployment;
 using KyberWeave.Core.Squad.Rendering;
-using KyberWeave.Tests.FileSystem;
-using KyberWeave.Tests.Fixtures;
 using Xunit;
 
 namespace KyberWeave.Tests;
@@ -16,22 +13,11 @@ namespace KyberWeave.Tests;
 /// failClosed: true}</c> [F6]; nothing renders when disabled or under Global scope
 /// (Req 5.3, 6.2, 8.1).
 /// </summary>
-public sealed class ArbiterCursorRenderingTests : IDisposable
+public sealed class ArbiterCursorRenderingTests() : ArbiterRenderingTestBase(new CursorRenderer(), SquadTarget.Cursor)
 {
     private const string BlockPath = ".cursor/hooks.json";
     private const string ExpectedCommand = "kyber-weave-arbiter hook --harness cursor";
     private const int HookTimeoutSeconds = 30;
-
-    private readonly InMemoryFileSystem _files = new();
-    private readonly ArbiterSquadFixture _fixture;
-
-    public ArbiterCursorRenderingTests()
-    {
-        _fixture = ArbiterSquadFixture.CreateInMemory(_files);
-    }
-
-    public void Dispose() => _fixture.Dispose();
-
     [Fact]
     public async Task RenderAsync_EnabledAtProjectScope_ReturnsCursorBlock()
     {
@@ -167,17 +153,5 @@ public sealed class ArbiterCursorRenderingTests : IDisposable
                 expected.Content.Span.SequenceEqual(actual.Content.Span),
                 $"Owned file {actual.Target}/{actual.RelativePath} changed when the Arbiter block was added.");
         }
-    }
-
-    private async Task<SquadRenderResult> RenderAsync(SquadArbiterWiring? arbiter, SquadDeploymentScope scope)
-    {
-        SquadRendererRegistry registry = _fixture.Registry([new CursorRenderer()]);
-        SquadRenderResult result = await registry.RenderAsync(new SquadRenderRequest(
-            SourceDirectory: _fixture.Path,
-            Targets: [SquadTarget.Cursor],
-            Scope: scope,
-            Arbiter: arbiter).Prepared(_fixture));
-        Assert.True(result.Success, string.Join("; ", result.Errors));
-        return result;
     }
 }

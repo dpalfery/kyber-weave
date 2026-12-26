@@ -5,7 +5,6 @@ using KyberWeave.Core.Diagnostics;
 using KyberWeave.Core.Squad.Model;
 using KyberWeave.Core.Squad.Parsing;
 using KyberWeave.Core.Squad.Validation;
-using KyberWeave.Tests.FileSystem;
 using Xunit;
 
 namespace KyberWeave.Tests;
@@ -1261,7 +1260,7 @@ public sealed class SquadSourceTests
         return diagnostic;
     }
 
-    private sealed class SquadFixture
+    private sealed class SquadFixture : InMemorySquadSourceFixture
     {
         internal const string ArchitectAgentLf =
             "---\n" +
@@ -1278,39 +1277,10 @@ public sealed class SquadSourceTests
             "---\n" +
             NormalizedArchitectBody;
 
-        private readonly InMemorySquadServices _services;
-
-        private SquadFixture()
-        {
-            Files = new InMemoryFileSystem();
-            _services = new InMemorySquadServices(Files);
-            Path = System.IO.Path.Combine(Files.Root, "squad-source");
-            Files.CreateDirectory(Path);
-        }
-
-        public InMemoryFileSystem Files { get; }
-
-        public string Path { get; }
-
-        public SquadSource Load() => _services.Load(Path);
-
         public static SquadFixture CreateValid()
         {
             SquadFixture fixture = new SquadFixture();
-            fixture.Write("squad.yml", """
-                schema: kyber-squad.squad/v1
-                name: kyber-squad
-                version-source: kyber-weave-assembly
-                default-bundle: full
-                bundles:
-                  full: bundles/full.yml
-                profiles:
-                  models: profiles/models.yml
-                  capabilities: profiles/capabilities.yml
-                  fallbacks: profiles/fallbacks.yml
-                toolchain: toolchain.yml
-                mcp: mcp.json
-                """);
+            fixture.WriteCommonDocuments();
             fixture.Write("bundles/full.yml", """
                 schema: kyber-squad.bundle/v1
                 name: full
@@ -1346,19 +1316,6 @@ public sealed class SquadSourceTests
                       filesystem.write: ask
                       delegate: deny
                 """);
-            fixture.Write("profiles/fallbacks.yml", """
-                schema: kyber-squad.fallback-profiles/v1
-                profiles:
-                  role-skill:
-                    no-primary-agent: skill
-                    no-agent-primitive: skill
-                """);
-            fixture.Write("toolchain.yml", """
-                schema: kyber-squad.toolchain/v1
-                required-features:
-                  - agent-ir/v1
-                validated-release: null
-                """);
             fixture.Write("mcp.json", """
                 {
                   "mcpServers": {
@@ -1372,60 +1329,6 @@ public sealed class SquadSourceTests
             fixture.Write("agents/architect.md", ArchitectAgentLf);
             fixture.Write("agents/dev-medium.md", Agent("dev-medium"));
             fixture.Write("skills/dev-medium/SKILL.md", Skill("dev-medium", "Use when writing tests."));
-
-            foreach (string schema in new[]
-                     {
-                         "squad", "bundle", "agent", "model-profiles", "capability-profiles"
-                     })
-            {
-                fixture.Write($"schemas/{schema}.schema.json", """
-                    {
-                      "$schema": "https://json-schema.org/draft/2020-12/schema",
-                      "type": "object"
-                    }
-                    """);
-            }
-            fixture.Write("schemas/fallback-profiles.schema.json", """
-                {
-                  "$schema": "https://json-schema.org/draft/2020-12/schema",
-                  "$id": "https://kyber-weave.dev/schemas/kyber-squad/fallback-profiles/v1",
-                  "type": "object",
-                  "additionalProperties": false,
-                  "required": ["schema", "profiles"],
-                  "properties": {
-                    "schema": { "const": "kyber-squad.fallback-profiles/v1" },
-                    "profiles": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "object",
-                        "additionalProperties": false,
-                        "required": ["no-primary-agent", "no-agent-primitive"],
-                        "properties": {
-                          "no-primary-agent": { "enum": ["skill", "omit"] },
-                          "no-agent-primitive": { "enum": ["skill", "omit"] },
-                          "body-source": { "const": "agent" },
-                          "output-identity": {
-                            "type": "object",
-                            "additionalProperties": false,
-                            "required": ["unoccupied", "shared", "collision", "prefix"],
-                            "properties": {
-                              "unoccupied": { "const": "agent-name" },
-                              "shared": { "const": "reuse-skill" },
-                              "collision": { "const": "role-prefixed-agent-name" },
-                              "prefix": { "const": "role-" }
-                            }
-                          },
-                          "shared-identities": {
-                            "type": "array",
-                            "uniqueItems": true,
-                            "items": { "type": "string", "minLength": 1 }
-                          }
-                        }
-                      }
-                    }
-                  }
-                }
-                """);
 
             return fixture;
         }
@@ -1459,25 +1362,12 @@ public sealed class SquadSourceTests
             "---\n" +
             $"# {name}\n";
 
-        public string AbsolutePath(string relativePath) =>
-            System.IO.Path.Combine(Path, relativePath.Replace('/', System.IO.Path.DirectorySeparatorChar));
-
         public void Replace(string relativePath, string oldValue, string newValue)
         {
             string path = AbsolutePath(relativePath);
             string content = Files.ReadAllText(path);
             Assert.Contains(oldValue, content, StringComparison.Ordinal);
             Files.WriteAllText(path, content.Replace(oldValue, newValue, StringComparison.Ordinal));
-        }
-
-        public void Write(string relativePath, string content) =>
-            Write(relativePath, content, new UTF8Encoding(false));
-
-        public void Write(string relativePath, string content, Encoding encoding)
-        {
-            string path = AbsolutePath(relativePath);
-            Files.CreateDirectory(System.IO.Path.GetDirectoryName(path)!);
-            Files.WriteAllBytes(path, [.. encoding.GetPreamble(), .. encoding.GetBytes(content)]);
         }
     }
 }

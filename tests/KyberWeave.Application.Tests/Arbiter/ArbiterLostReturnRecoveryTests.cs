@@ -41,32 +41,6 @@ public sealed class ArbiterLostReturnRecoveryTests : IDisposable
 
     public void Dispose() => _host.Dispose();
 
-    private sealed class NoGitFacts : IArbiterGitFacts
-    {
-        public ArbiterFactSet Enrich(ArbiterFactSet facts, TriggerClassification classification, ArbiterEvent ev) => facts;
-    }
-
-    /// <summary>Stands in for the plan: T2 and T5 are free, each declaring its own file, so one holds its own in flight.</summary>
-    private sealed class PlanFacts : IArbiterPlanReader
-    {
-        public ArbiterFactSet Enrich(ArbiterFactSet facts, TriggerClassification classification)
-        {
-            if (!classification.Headers.TryGetValue("TASK", out string? task))
-            {
-                return facts;
-            }
-
-            return facts
-                .With("plan.exists", true, ArbiterFactLabel.Derived)
-                .With("plan.tasks.count", 3, ArbiterFactLabel.Derived)
-                .With("plan.development-mode", "standard", ArbiterFactLabel.Derived)
-                .With("plan.task", task, ArbiterFactLabel.Derived)
-                .With("plan.task.files", new List<string> { "src/" + task + ".cs" }, ArbiterFactLabel.Derived)
-                .With("plan.task.depends-on", new List<string>(), ArbiterFactLabel.Derived)
-                .With("plan.test-contract.row", "A failing test", ArbiterFactLabel.Derived);
-        }
-    }
-
     private static KyberWeaveConfig Config() => new()
     {
         Arbiter = new ArbiterConfig { Enabled = true, Rules = ArbiterConfigDefaults.Product.Rules },
@@ -76,11 +50,7 @@ public sealed class ArbiterLostReturnRecoveryTests : IDisposable
     private static string Prompt(string task) =>
         $"KYBER-ARBITER: true\nPLAN_FILE: {Plan}\nTASK: {task}\n\nWork on {task}.";
 
-    private ArbiterHookDecisionEngine Engine() => _host.Engine(
-        providerFactory: _ => _provider,
-        gitFactsFactory: _ => new NoGitFacts(),
-        planReaderFactory: _ => new PlanFacts(),
-        homeDirectory: () => _host.RepoRoot);
+    private ArbiterHookDecisionEngine Engine() => DispatchedTaskEngine.Create(_host, _provider);
 
     private HookContext Context(TextWriter log) => new(_host.RepoRoot, () => "decision-1", log);
 
@@ -145,8 +115,8 @@ public sealed class ArbiterLostReturnRecoveryTests : IDisposable
         _host.Get<IIdGenerator>(),
         new ReviewSeatRecorder(_host.Get<IWritableFileSystem>(), _host.Get<IPathResolver>()),
         providerFactory: _ => _provider,
-        gitFactsFactory: _ => new NoGitFacts(),
-        planReaderFactory: _ => new PlanFacts(),
+        gitFactsFactory: _ => new ArbiterEvaluatorFixtures.PassThroughGitFacts(),
+        planReaderFactory: _ => new DispatchedTaskPlan(),
         homeDirectory: () => _host.RepoRoot,
         clock: _host.Clock);
 

@@ -1,9 +1,9 @@
-using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
+using KyberWeave.Tests.Processes;
 
 namespace KyberWeave.Tests;
 
@@ -110,7 +110,7 @@ internal static class TestTempRoot
         string? parent = Path.GetDirectoryName(root);
         if (parent is not null)
         {
-            RemoveDeadSiblings(parent, Environment.ProcessId, IsProcessAlive, minAge: TimeSpan.FromMinutes(5));
+            RemoveDeadSiblings(parent, Environment.ProcessId, ProcessLiveness.IsAlive, minAge: TimeSpan.FromMinutes(5));
         }
 
         // A recycled PID may find the previous run's leftovers (kill -9 skips the exit cleanup).
@@ -301,19 +301,6 @@ internal static class TestTempRoot
             }
 
             TryDeleteDirectory(sibling);
-        }
-    }
-
-    private static bool IsProcessAlive(int processId)
-    {
-        try
-        {
-            using Process process = Process.GetProcessById(processId);
-            return !process.HasExited;
-        }
-        catch (ArgumentException)
-        {
-            return false;
         }
     }
 

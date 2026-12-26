@@ -89,6 +89,18 @@ internal static class ArbiterEvaluatorFixtures
             Ontology = OntologyConfig.ProductDefaults.WithDocsRoot("docs"),
         };
 
+    /// <summary>A fact set holding <paramref name="entries"/>, every fact labelled as derived.</summary>
+    public static ArbiterFactSet DerivedFacts(params (string Name, object? Value)[] entries)
+    {
+        ArbiterFactSet set = new();
+        foreach ((string name, object? value) in entries)
+        {
+            set = set.With(name, value, ArbiterFactLabel.Derived);
+        }
+
+        return set;
+    }
+
     public static ArbiterEvent DelegateEvent(string target = "dev-medium") =>
         new()
         {

@@ -549,20 +549,7 @@ public sealed class CommandCodeRendererContractTests
             flat,
             StringComparison.Ordinal);
         // The two no-input allow paths return undefined too; only the two guards and those paths may.
-        Assert.Equal(4, CountOccurrences(body, "return undefined"));
-    }
-
-    private static int CountOccurrences(string haystack, string needle)
-    {
-        int count = 0;
-        int index = haystack.IndexOf(needle, StringComparison.Ordinal);
-        while (index >= 0)
-        {
-            count++;
-            index = haystack.IndexOf(needle, index + needle.Length, StringComparison.Ordinal);
-        }
-
-        return count;
+        Assert.Equal(4, TextOccurrences.Count(body, "return undefined"));
     }
 
     [Fact]

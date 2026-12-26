@@ -1,10 +1,8 @@
 using KyberWeave.Contracts.Services;
 using KyberWeave.Tests.Fakes;
 using Microsoft.Extensions.DependencyInjection;
-using System.Diagnostics;
 using System.Reflection;
 using KyberWeave.Core.Docs.Validation;
-using KyberWeave.Core.Processes;
 using KyberWeave.Mcp;
 using ModelContextProtocol.Server;
 using Xunit;
@@ -34,7 +32,7 @@ public sealed class McpPlanLifecycleToolsTests
         string git = Path.Combine(fixture.Root, ".git");
         if (Directory.Exists(git))
             Directory.Delete(git, recursive: true);
-        await Git(fixture.Root, "init", "-q", "-b", "main");
+        await TestGit.RunWithoutUserConfigAsync(fixture.Root, "init", "-q", "-b", "main");
         return fixture;
     }
 
@@ -79,10 +77,10 @@ public sealed class McpPlanLifecycleToolsTests
     public async Task FinalizeCommitsOnlyThePlanFilesAndListsTheReadyQueue()
     {
         using DocFixture fixture = await GitRepository(PlanFinalizeFixture.Repository());
-        await Git(fixture.Root, "config", "user.name", "t");
-        await Git(fixture.Root, "config", "user.email", "t@example.com");
-        await Git(fixture.Root, "add", "-A");
-        await Git(fixture.Root, "commit", "-q", "-m", "init");
+        await TestGit.RunWithoutUserConfigAsync(fixture.Root, "config", "user.name", "t");
+        await TestGit.RunWithoutUserConfigAsync(fixture.Root, "config", "user.email", "t@example.com");
+        await TestGit.RunWithoutUserConfigAsync(fixture.Root, "add", "-A");
+        await TestGit.RunWithoutUserConfigAsync(fixture.Root, "commit", "-q", "-m", "init");
         await File.WriteAllTextAsync(Path.Combine(fixture.Root, "stray.txt"), "not part of the plan");
 
         string response = await Tools(fixture.Root).FinalizePlanAsync(fixture.Root, PlanTaskFileProbe.PlanPath, "autonomous",
@@ -94,23 +92,23 @@ public sealed class McpPlanLifecycleToolsTests
         Assert.Contains("T1: ", response, StringComparison.Ordinal);
         Assert.Contains("| needs: ", response, StringComparison.Ordinal);
         Assert.Contains("dispatch the first ready tasks now", response, StringComparison.Ordinal);
-        string committed = await Git(fixture.Root, "show", "--name-only", "--format=%s", "HEAD");
+        string committed = await TestGit.RunWithoutUserConfigAsync(fixture.Root, "show", "--name-only", "--format=%s", "HEAD");
         Assert.StartsWith("docs(plan): finalize ", committed, StringComparison.Ordinal);
         Assert.Contains(PlanTaskFileProbe.PlanPath, committed, StringComparison.Ordinal);
         Assert.Contains(PlanTaskFileProbe.TaskFilePath, committed, StringComparison.Ordinal);
         Assert.Contains(PlanTaskFileProbe.PlanIndexPath, committed, StringComparison.Ordinal);
         Assert.DoesNotContain("stray.txt", committed, StringComparison.Ordinal);
-        Assert.Contains("?? stray.txt", await Git(fixture.Root, "status", "--porcelain"), StringComparison.Ordinal);
+        Assert.Contains("?? stray.txt", await TestGit.RunWithoutUserConfigAsync(fixture.Root, "status", "--porcelain"), StringComparison.Ordinal);
     }
 
     [Fact]
     public async Task FinalizeWithAConfiguredModel_WritesThePickAndTheReadyQueueNamesTheAgent()
     {
         using DocFixture fixture = await GitRepository(PlanFinalizeFixture.Repository());
-        await Git(fixture.Root, "config", "user.name", "t");
-        await Git(fixture.Root, "config", "user.email", "t@example.com");
-        await Git(fixture.Root, "add", "-A");
-        await Git(fixture.Root, "commit", "-q", "-m", "init");
+        await TestGit.RunWithoutUserConfigAsync(fixture.Root, "config", "user.name", "t");
+        await TestGit.RunWithoutUserConfigAsync(fixture.Root, "config", "user.email", "t@example.com");
+        await TestGit.RunWithoutUserConfigAsync(fixture.Root, "add", "-A");
+        await TestGit.RunWithoutUserConfigAsync(fixture.Root, "commit", "-q", "-m", "init");
         IServiceProvider picking = DocsTestCommands.Services(services => services.AddSingleton<IPlanTaskAgentPickerFactory>(
             new DocsTestCommands.FixedPickerFactory(() => new PlanTaskAgentPick(
                 new PickingProvider(),
@@ -149,7 +147,7 @@ public sealed class McpPlanLifecycleToolsTests
     {
         using DocFixture fixture = await GitRepository(PlanFinalizeFixture.Repository());
         await File.WriteAllTextAsync(Path.Combine(fixture.Root, "stray.txt"), "staged by someone else");
-        await Git(fixture.Root, "add", "stray.txt");
+        await TestGit.RunWithoutUserConfigAsync(fixture.Root, "add", "stray.txt");
         string before = Read(fixture, PlanTaskFileProbe.PlanPath);
 
         string response = await Tools(fixture.Root).FinalizePlanAsync(fixture.Root, PlanTaskFileProbe.PlanPath, "autonomous",
@@ -166,10 +164,10 @@ public sealed class McpPlanLifecycleToolsTests
     public async Task BothToolsWorkInALinkedWorktree()
     {
         using DocFixture fixture = await GitRepository(PlanFinalizeFixture.Repository());
-        await Git(fixture.Root, "add", "-A");
-        await Git(fixture.Root, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-m", "init");
+        await TestGit.RunWithoutUserConfigAsync(fixture.Root, "add", "-A");
+        await TestGit.RunWithoutUserConfigAsync(fixture.Root, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-m", "init");
         string worktree = fixture.Root + "-wt";
-        await Git(fixture.Root, "worktree", "add", "-q", worktree);
+        await TestGit.RunWithoutUserConfigAsync(fixture.Root, "worktree", "add", "-q", worktree);
         try
         {
             DocsTools tools = Tools(fixture.Root);
@@ -185,7 +183,7 @@ public sealed class McpPlanLifecycleToolsTests
         }
         finally
         {
-            await Git(fixture.Root, "worktree", "remove", "--force", worktree);
+            await TestGit.RunWithoutUserConfigAsync(fixture.Root, "worktree", "remove", "--force", worktree);
         }
     }
 
@@ -309,25 +307,5 @@ public sealed class McpPlanLifecycleToolsTests
 
         Assert.Contains("result: refused", response, StringComparison.Ordinal);
         Assert.True(Exists(fixture, "src/Placeholder.cs"));
-    }
-
-    private static async Task<string> Git(string directory, params string[] arguments)
-    {
-        ProcessStartInfo startInfo = new("git")
-        {
-            WorkingDirectory = directory,
-            UseShellExecute = false,
-            RedirectStandardInput = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            CreateNoWindow = true,
-        };
-        startInfo.Environment["GIT_CONFIG_NOSYSTEM"] = "1";
-        startInfo.Environment["GIT_CONFIG_GLOBAL"] = Path.Combine(directory, ".no-global-gitconfig");
-        foreach (string argument in arguments) startInfo.ArgumentList.Add(argument);
-
-        ProcessResult result = await ProcessRunner.RunAsync(startInfo, string.Empty, TimeSpan.FromSeconds(60));
-        Assert.True(result.ExitCode == 0, $"git {string.Join(' ', arguments)} failed: {result.StandardError}");
-        return result.StandardOutput;
     }
 }

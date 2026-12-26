@@ -1,9 +1,8 @@
 using System.Text.Json;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.RunStart;
-using KyberWeave.Data.RunStart;
-using KyberWeave.Tests.Fakes;
 using KyberWeave.Tests.FileSystem;
+using KyberWeave.Tests.RunStart;
 using Xunit;
 
 namespace KyberWeave.Tests;
@@ -21,11 +20,7 @@ public sealed class FileRunStateStoreTests
 
     public FileRunStateStoreTests()
     {
-        _state = new FileRunStateStore(
-            _files,
-            new FakeCheckedOutBranchReader(),
-            new FakePathResolver(_files),
-            new FakeProcessEnvironment());
+        _state = RunStartTestServices.RunStateStore(_files);
         _home = Path.Combine(_files.Root, "home");
     }
 

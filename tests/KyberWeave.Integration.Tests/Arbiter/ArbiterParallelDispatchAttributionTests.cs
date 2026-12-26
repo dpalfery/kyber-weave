@@ -3,8 +3,6 @@ using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.Arbiter.Plans;
 using KyberWeave.Data.Arbiter;
 using KyberWeave.Data.Hooks;
-using System.Diagnostics;
-using KyberWeave.Core.Processes;
 using KyberWeave.Arbiter.Hooks;
 using KyberWeave.Core.Arbiter;
 using KyberWeave.Core.Arbiter.Facts;
@@ -313,22 +311,7 @@ public sealed class ArbiterParallelDispatchAttributionTests : IAsyncLifetime
     private void Write(string relativePath) =>
         File.WriteAllText(Path.Combine(_repo.Path, relativePath), $"// {relativePath}\n");
 
-    private async Task Git(params string[] arguments)
-    {
-        ProcessStartInfo startInfo = new("git")
-        {
-            WorkingDirectory = _repo.Path,
-            UseShellExecute = false,
-            RedirectStandardInput = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            CreateNoWindow = true,
-        };
-        foreach (string argument in arguments) startInfo.ArgumentList.Add(argument);
-
-        ProcessResult result = await ProcessRunner.RunAsync(startInfo, string.Empty, TimeSpan.FromSeconds(60));
-        Assert.True(result.ExitCode == 0, $"git {string.Join(' ', arguments)} failed: {result.StandardError}");
-    }
+    private Task<string> Git(params string[] arguments) => TestGit.RunAsync(_repo.Path, arguments);
 
     private sealed class RealPlanReader(string root) : IArbiterPlanReader
     {

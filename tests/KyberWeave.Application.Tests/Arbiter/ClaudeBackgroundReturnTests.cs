@@ -38,32 +38,6 @@ public sealed class ClaudeBackgroundReturnTests : IDisposable
 
     public void Dispose() => _host.Dispose();
 
-    private sealed class NoGitFacts : IArbiterGitFacts
-    {
-        public ArbiterFactSet Enrich(ArbiterFactSet facts, TriggerClassification classification, ArbiterEvent ev) => facts;
-    }
-
-    /// <summary>Stands in for the plan: every task is free and declares its own file.</summary>
-    private sealed class PlanFacts : IArbiterPlanReader
-    {
-        public ArbiterFactSet Enrich(ArbiterFactSet facts, TriggerClassification classification)
-        {
-            if (!classification.Headers.TryGetValue("TASK", out string? task))
-            {
-                return facts;
-            }
-
-            return facts
-                .With("plan.exists", true, ArbiterFactLabel.Derived)
-                .With("plan.tasks.count", 3, ArbiterFactLabel.Derived)
-                .With("plan.development-mode", "standard", ArbiterFactLabel.Derived)
-                .With("plan.task", task, ArbiterFactLabel.Derived)
-                .With("plan.task.files", new List<string> { "src/" + task + ".cs" }, ArbiterFactLabel.Derived)
-                .With("plan.task.depends-on", new List<string>(), ArbiterFactLabel.Derived)
-                .With("plan.test-contract.row", "A failing test", ArbiterFactLabel.Derived);
-        }
-    }
-
     private static KyberWeaveConfig Config() => new()
     {
         Arbiter = new ArbiterConfig { Enabled = true, Rules = ArbiterConfigDefaults.Product.Rules },
@@ -75,11 +49,7 @@ public sealed class ClaudeBackgroundReturnTests : IDisposable
 
     private static string Report(string task) => $"Finished {task}.\nSTATUS: PASS\nRESULT: PASS\n";
 
-    private ArbiterHookDecisionEngine Engine() => _host.Engine(
-        providerFactory: _ => _provider,
-        gitFactsFactory: _ => new NoGitFacts(),
-        planReaderFactory: _ => new PlanFacts(),
-        homeDirectory: () => _host.RepoRoot);
+    private ArbiterHookDecisionEngine Engine() => DispatchedTaskEngine.Create(_host, _provider);
 
     /// <summary>Runs one Claude hook event as its own process would: a fresh command over a fresh engine.</summary>
     private async Task<(string Stdout, string Log)> Send(object payload)

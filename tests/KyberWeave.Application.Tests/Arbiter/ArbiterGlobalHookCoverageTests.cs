@@ -27,7 +27,7 @@ public sealed class ArbiterGlobalHookCoverageTests
         using ArbiterGlobalHookScenario scenario = ArbiterGlobalHookScenario.Create();
         scenario.WriteProjectFile(
             AgentFile,
-            ArbiterGlobalHookScenario.HookDocument(
+            GlobalHookDocuments.HookDocument(
                 "csharp-dev",
                 ArbiterGlobalHookScenario.CsharpDevCommand,
                 ("PreToolUse", DispatchMatcher)));
@@ -53,7 +53,7 @@ public sealed class ArbiterGlobalHookCoverageTests
         using ArbiterGlobalHookScenario scenario = ArbiterGlobalHookScenario.Create();
         scenario.WriteProjectFile(
             AgentFile,
-            ArbiterGlobalHookScenario.HookDocument(
+            GlobalHookDocuments.HookDocument(
                 "csharp-dev",
                 ArbiterGlobalHookScenario.CsharpDevCommand,
                 ("PreToolUse", ReadMatcher)));
@@ -77,7 +77,7 @@ public sealed class ArbiterGlobalHookCoverageTests
         using ArbiterGlobalHookScenario scenario = ArbiterGlobalHookScenario.Create();
         scenario.WriteProjectFile(
             ConductorAgentFile,
-            ArbiterGlobalHookScenario.HookDocument(
+            GlobalHookDocuments.HookDocument(
                 "conductor",
                 ArbiterGlobalHookScenario.ConductorCommand,
                 ("PreToolUse", DispatchMatcher)));
@@ -101,7 +101,7 @@ public sealed class ArbiterGlobalHookCoverageTests
         using ArbiterGlobalHookScenario scenario = ArbiterGlobalHookScenario.Create();
         scenario.WriteProjectFile(
             ConductorSkill,
-            ArbiterGlobalHookScenario.HookDocument(
+            GlobalHookDocuments.HookDocument(
                 "conductor",
                 ArbiterGlobalHookScenario.ConductorCommand,
                 ("PreToolUse", DispatchMatcher),
@@ -130,13 +130,13 @@ public sealed class ArbiterGlobalHookCoverageTests
         string decoy = Path.Combine("etc", "x.md");
         scenario.WriteProjectFile(
             decoy,
-            ArbiterGlobalHookScenario.HookDocument(
+            GlobalHookDocuments.HookDocument(
                 "x",
                 ArbiterGlobalHookScenario.CsharpDevCommand,
                 ("PreToolUse", DispatchMatcher)));
         scenario.WriteHomeFile(
             decoy,
-            ArbiterGlobalHookScenario.HookDocument(
+            GlobalHookDocuments.HookDocument(
                 "x",
                 ArbiterGlobalHookScenario.CsharpDevCommand,
                 ("PreToolUse", DispatchMatcher)));

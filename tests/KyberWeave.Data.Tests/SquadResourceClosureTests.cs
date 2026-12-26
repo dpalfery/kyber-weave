@@ -5,7 +5,6 @@ using KyberWeave.Core.Diagnostics;
 using KyberWeave.Core.Squad.Model;
 using KyberWeave.Core.Squad.Parsing;
 using KyberWeave.Core.Squad.Validation;
-using KyberWeave.Tests.FileSystem;
 using Xunit;
 
 namespace KyberWeave.Tests;
@@ -241,41 +240,12 @@ public sealed class SquadResourceClosureTests
 
     private sealed record ResourceSnapshot(string RelativePath, string Content);
 
-    private sealed class ResourceFixture
+    private sealed class ResourceFixture : InMemorySquadSourceFixture
     {
-        private readonly InMemorySquadServices _services;
-
-        private ResourceFixture()
-        {
-            Files = new InMemoryFileSystem();
-            _services = new InMemorySquadServices(Files);
-            Path = System.IO.Path.Combine(Files.Root, "squad-source");
-            Files.CreateDirectory(Path);
-        }
-
-        public InMemoryFileSystem Files { get; }
-
-        public string Path { get; }
-
-        public SquadSource Load() => _services.Load(Path);
-
         public static ResourceFixture CreateValid()
         {
             ResourceFixture fixture = new ResourceFixture();
-            fixture.Write("squad.yml", """
-                schema: kyber-squad.squad/v1
-                name: kyber-squad
-                version-source: kyber-weave-assembly
-                default-bundle: full
-                bundles:
-                  full: bundles/full.yml
-                profiles:
-                  models: profiles/models.yml
-                  capabilities: profiles/capabilities.yml
-                  fallbacks: profiles/fallbacks.yml
-                toolchain: toolchain.yml
-                mcp: mcp.json
-                """);
+            fixture.WriteCommonDocuments();
             fixture.Write("bundles/full.yml", """
                 schema: kyber-squad.bundle/v1
                 name: full
@@ -303,19 +273,6 @@ public sealed class SquadResourceClosureTests
                       filesystem.write: ask
                       delegate: deny
                 """);
-            fixture.Write("profiles/fallbacks.yml", """
-                schema: kyber-squad.fallback-profiles/v1
-                profiles:
-                  role-skill:
-                    no-primary-agent: skill
-                    no-agent-primitive: skill
-                """);
-            fixture.Write("toolchain.yml", """
-                schema: kyber-squad.toolchain/v1
-                required-features:
-                  - agent-ir/v1
-                validated-release: null
-                """);
             fixture.Write("mcp.json", """
                 {
                   "mcpServers": {}
@@ -324,66 +281,8 @@ public sealed class SquadResourceClosureTests
             fixture.WriteAgentBody("You are architect.\n");
             fixture.WriteSkillBody("# test-dev\n");
 
-            foreach (string schema in new[]
-                     {
-                         "squad", "bundle", "agent", "model-profiles", "capability-profiles"
-                     })
-            {
-                fixture.Write($"schemas/{schema}.schema.json", """
-                    {
-                      "$schema": "https://json-schema.org/draft/2020-12/schema",
-                      "type": "object"
-                    }
-                    """);
-            }
-
-            fixture.Write("schemas/fallback-profiles.schema.json", """
-                {
-                  "$schema": "https://json-schema.org/draft/2020-12/schema",
-                  "$id": "https://kyber-weave.dev/schemas/kyber-squad/fallback-profiles/v1",
-                  "type": "object",
-                  "additionalProperties": false,
-                  "required": ["schema", "profiles"],
-                  "properties": {
-                    "schema": { "const": "kyber-squad.fallback-profiles/v1" },
-                    "profiles": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "object",
-                        "additionalProperties": false,
-                        "required": ["no-primary-agent", "no-agent-primitive"],
-                        "properties": {
-                          "no-primary-agent": { "enum": ["skill", "omit"] },
-                          "no-agent-primitive": { "enum": ["skill", "omit"] },
-                          "body-source": { "const": "agent" },
-                          "output-identity": {
-                            "type": "object",
-                            "additionalProperties": false,
-                            "required": ["unoccupied", "shared", "collision", "prefix"],
-                            "properties": {
-                              "unoccupied": { "const": "agent-name" },
-                              "shared": { "const": "reuse-skill" },
-                              "collision": { "const": "role-prefixed-agent-name" },
-                              "prefix": { "const": "role-" }
-                            }
-                          },
-                          "shared-identities": {
-                            "type": "array",
-                            "uniqueItems": true,
-                            "items": { "type": "string", "minLength": 1 }
-                          }
-                        }
-                      }
-                    }
-                  }
-                }
-                """);
-
             return fixture;
         }
-
-        public string AbsolutePath(string relativePath) =>
-            System.IO.Path.Combine(Path, relativePath.Replace('/', System.IO.Path.DirectorySeparatorChar));
 
         public void WriteAgentBody(string body) =>
             Write(
@@ -414,19 +313,5 @@ public sealed class SquadResourceClosureTests
                 "  version: 1.0.0\n" +
                 "---\n" +
                 body);
-
-        public void Write(string relativePath, string content)
-        {
-            string path = AbsolutePath(relativePath);
-            Files.CreateDirectory(System.IO.Path.GetDirectoryName(path)!);
-            Files.WriteAllText(path, content);
-        }
-
-        public void WriteBytes(string relativePath, byte[] content)
-        {
-            string path = AbsolutePath(relativePath);
-            Files.CreateDirectory(System.IO.Path.GetDirectoryName(path)!);
-            Files.WriteAllBytes(path, content);
-        }
     }
 }

@@ -5,6 +5,7 @@ using KyberWeave.Core.Review;
 using KyberWeave.Tests.Corpus;
 using Xunit;
 using YamlDotNet.RepresentationModel;
+using static KyberWeave.Tests.RepositoryYaml;
 
 namespace KyberWeave.Tests;
 
@@ -83,7 +84,7 @@ public sealed class TaskGatesRepositoryConfigTests
     [Fact]
     public void OnboardingIsRecordedAsDone()
     {
-        YamlMappingNode root = LoadRoot();
+        YamlMappingNode root = ReadRoot(ConfigPath);
 
         Assert.Equal(
             "done",
@@ -336,28 +337,5 @@ public sealed class TaskGatesRepositoryConfigTests
     private static KyberWeaveConfig Load()
     {
         return ConfigFileReader.Load(Corpus.Root);
-    }
-
-    private static YamlMappingNode LoadRoot()
-    {
-        YamlStream stream = new();
-        using (StringReader reader = new(Corpus.ReadText(".kyber-weave/kyber-weave.yml")))
-        {
-            stream.Load(reader);
-        }
-
-        Assert.NotEmpty(stream.Documents);
-        return Assert.IsType<YamlMappingNode>(stream.Documents[0].RootNode);
-    }
-
-    private static string? Scalar(YamlMappingNode map, string key)
-    {
-        foreach (KeyValuePair<YamlNode, YamlNode> pair in map.Children)
-        {
-            if (pair.Key is YamlScalarNode name && string.Equals(name.Value, key, StringComparison.Ordinal))
-                return (pair.Value as YamlScalarNode)?.Value;
-        }
-
-        return null;
     }
 }

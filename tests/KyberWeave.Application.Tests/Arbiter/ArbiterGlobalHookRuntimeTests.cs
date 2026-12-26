@@ -321,7 +321,7 @@ public sealed class ArbiterGlobalHookRuntimeTests
     }
 
     private static string ConductorSkillWithDispatchHook() =>
-        ArbiterGlobalHookScenario.HookDocument(
+        GlobalHookDocuments.HookDocument(
             "conductor",
             ArbiterGlobalHookScenario.ConductorCommand,
             ("PreToolUse", DispatchMatcher),

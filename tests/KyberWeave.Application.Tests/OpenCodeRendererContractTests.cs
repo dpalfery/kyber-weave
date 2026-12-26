@@ -745,18 +745,4 @@ public sealed class OpenCodeRendererContractTests : IDisposable
     {
         return DocumentedOpenCodePermissions.Contains(permission, StringComparer.Ordinal);
     }
-
-    private static YamlMappingNode RequireMapping(YamlMappingNode node, string key, string identity)
-    {
-        if (!node.Children.TryGetValue(new YamlScalarNode(key), out YamlNode? value))
-        {
-            string presentKeys = string.Join(", ", node.Children.Keys
-                .OfType<YamlScalarNode>()
-                .Select(existing => existing.Value ?? "<null>"));
-            throw new InvalidOperationException(
-                $"'{identity}' frontmatter is missing required key '{key}'. Present keys: {presentKeys}.");
-        }
-
-        return Assert.IsType<YamlMappingNode>(value);
-    }
 }
