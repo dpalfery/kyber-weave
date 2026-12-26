@@ -28,7 +28,7 @@ const RATIO_DIMENSIONS = new Set([
 
 /** True when a stored label is an identity or span op, not a human title. */
 export function isMachineLabel(value: string | null | undefined): boolean {
-  if (value == null || typeof value !== 'string') return false
+  if ((value === null || value === undefined) || typeof value !== 'string') return false
   const v = value.trim()
   if (v === '') return true
   if (/^(?:synth|derived):/i.test(v)) return true
@@ -164,7 +164,7 @@ export function isRatioDimension(key: string | undefined): boolean {
  * default, not a measured instant — render the gap, never `0ms`.
  */
 export function formatDuration(ms?: number | null): string {
-  if (ms == null || !Number.isFinite(ms) || ms <= 0) return '—'
+  if ((ms === null || ms === undefined) || !Number.isFinite(ms) || ms <= 0) return '—'
   if (ms < 1000) return `${Math.round(ms)}ms`
   if (ms < 60000) return `${(ms / 1000).toFixed(1)}s`
   const minutes = Math.floor(ms / 60000)

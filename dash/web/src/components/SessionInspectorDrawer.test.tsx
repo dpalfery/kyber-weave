@@ -66,12 +66,12 @@ if (reactInternals) {
 }
 
 function renderHtml(element: React.ReactElement | null | undefined): string {
-  if (element == null) return ''
+  if (element === null || element === undefined) return ''
   return renderToStaticMarkup(element)
 }
 
 function findElementByTestId(node: unknown, testId: string): React.ReactElement | null {
-  if (node == null) return null
+  if (node === null || node === undefined) return null
   if (Array.isArray(node)) {
     for (const child of node) {
       const found = findElementByTestId(child, testId)
@@ -95,7 +95,7 @@ function findElementByTestId(node: unknown, testId: string): React.ReactElement 
 function findDetailsNodes(element: React.ReactElement | null | undefined): React.ReactElement[] {
   const matches: React.ReactElement[] = []
   const walk = (node: unknown): void => {
-    if (node == null) return
+    if (node === null || node === undefined) return
     if (Array.isArray(node)) {
       node.forEach(walk)
       return
@@ -1485,7 +1485,7 @@ describe('SessionInspectorDrawer: shared Formatted/Raw toolbar', () => {
  * resolved to the exact string the Copy button would write.
  */
 function findCopySource(node: unknown): string | null {
-  if (node == null) return null
+  if (node === null || node === undefined) return null
   if (Array.isArray(node)) {
     for (const child of node) {
       const found = findCopySource(child)

@@ -562,7 +562,7 @@ export function TurnSpendChart({
       const reasoning = Math.max(0, t.reasoning ?? 0)
 
       let fresh = t.fresh_input ?? t.fresh
-      if (fresh == null) {
+      if (fresh === undefined) {
         fresh = Math.max(0, (t.input ?? 0) - cacheRead - cacheCreation)
       } else {
         fresh = Math.max(0, fresh)
@@ -572,7 +572,7 @@ export function TurnSpendChart({
       const cumulativeInput = t.cumulative_input ?? runningInput
 
       let freshJumpPct = t.fresh_jump_pct
-      if (freshJumpPct == null && prevFresh != null && prevFresh > 0 && fresh > prevFresh) {
+      if ((freshJumpPct === null || freshJumpPct === undefined) && prevFresh != null && prevFresh > 0 && fresh > prevFresh) {
         const jump = Math.round(((fresh - prevFresh) / prevFresh) * 100)
         if (jump >= 25) freshJumpPct = jump
       }
@@ -1363,7 +1363,7 @@ export function ContextCompositionChart({
   // than naming a tokenizer the server did not.
   const model = _turns?.find((turn) => typeof turn.model === 'string' && turn.model.length > 0)?.model
   const derivedTokenizerLabel =
-    context == null
+    (context === null || context === undefined)
       ? undefined
       : tokenizerLabel(context, model) ??
         (context.derivedModel

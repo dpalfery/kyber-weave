@@ -87,7 +87,7 @@ if (reactInternals) {
 }
 
 function renderHtml(element: React.ReactElement | null | undefined): string {
-  if (element == null) return ''
+  if (element === null || element === undefined) return ''
   hookIndex = 0
   return renderToStaticMarkup(element)
 }

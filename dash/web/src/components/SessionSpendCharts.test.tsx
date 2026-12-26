@@ -59,7 +59,7 @@ beforeEach(() => {
 // Helper to walk a React element tree and extract text
 function renderText(element: React.ReactElement): string {
   const walk = (node: unknown): string => {
-    if (node == null || typeof node === 'boolean') return ''
+    if ((node === null || node === undefined) || typeof node === 'boolean') return ''
     if (typeof node === 'string' || typeof node === 'number') return String(node)
     if (Array.isArray(node)) return node.map(walk).join(' ')
     if (React.isValidElement(node)) {

@@ -8,6 +8,19 @@ owner: dpalfery
 last-reviewed: 2026-12-26
 ---
 
+> **Status 2026-12-26 (branch `slop-cleanup-all-batches`): batches 1–4 done,
+> batch 5 documented.** slopwatch reports 0 findings repo-wide and the
+> baseline was regenerated empty. slop-scan reports only 5 structural
+> residuals (3 directory fan-out hotspots, 1 barrel file, 1 duplicated
+> mock/setup pattern in tests). AI-SLOP-Detector high-confidence findings
+> fell from 63 to 26 (callback-hell nesting and `console.log` in the
+> e2e harness's own server log remain); `js_god_function`/`js_empty_arrow`
+> stay deferred as review leads. NoWarn suppressions were kept and given
+> the XML justifications slopwatch sanctions for SW005 — removing them was
+> measured at 5,712 warnings in one test project (CA1707 ×3,322,
+> xUnit1051 ×2,050, CA2000 ×340) and belongs to
+> [csharp-standards-remediation.md](csharp-standards-remediation.md).
+
 # Clean up existing slop reported by three scanners
 
 ## What was run

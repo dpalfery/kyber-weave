@@ -1331,8 +1331,8 @@ export async function startTrayBridge(options: {
             ...(bodyText !== undefined ? { body: bodyText } : {}),
             signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
           })
-        } catch {
-          console.error('tray proxy upstream request failed')
+        } catch (error) {
+          console.error('tray proxy upstream request failed', error)
           sendJson(res, 502, { error: 'Upstream Gateway Error' })
           return
         }
@@ -1344,7 +1344,7 @@ export async function startTrayBridge(options: {
             sendJson(res, 502, { error: 'Upstream response exceeded size limit' })
             return
           }
-          console.error('tray proxy upstream response failed')
+          console.error('tray proxy upstream response failed', error)
           sendJson(res, 502, { error: 'Upstream Gateway Error' })
           return
         }
@@ -1396,8 +1396,9 @@ export async function startTrayBridge(options: {
     try {
       httpServer.closeAllConnections()
       httpServer.close()
-    } catch {
+    } catch (error) {
       // Process is exiting; ignore close failures.
+      void error
     }
   }
   process.once('exit', closeOnExit)

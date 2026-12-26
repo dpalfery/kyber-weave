@@ -46,7 +46,7 @@ if (reactInternals) {
 }
 
 function renderHtml(element: React.ReactElement | null | undefined, qc = createTestQueryClient()): string {
-  if (element == null) return ''
+  if (element === null || element === undefined) return ''
   return renderToStaticMarkup(
     React.createElement(QueryClientProvider, { client: qc }, element)
   )
@@ -70,7 +70,7 @@ type TestNodeProps = {
 type TestNode = React.ReactElement<TestNodeProps>
 
 function findNodeByTestId(node: unknown, testId: string): TestNode | null {
-  if (node == null) return null
+  if (node === null || node === undefined) return null
   if (Array.isArray(node)) {
     for (const child of node) {
       const found = findNodeByTestId(child, testId)

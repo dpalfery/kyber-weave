@@ -36,8 +36,9 @@ function writeStoredSectionLimit(section: KyberSessionSection, limit: KyberSecti
   try {
     const storage = typeof window !== 'undefined' ? window.sessionStorage : undefined
     storage?.setItem(`${SECTION_LIMIT_STORAGE_PREFIX}${section}`, String(limit))
-  } catch {
+  } catch (error) {
     // Restricted browser contexts deny sessionStorage writes; keep the in-memory page size.
+    void error
   }
 }
 

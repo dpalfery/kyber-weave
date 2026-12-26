@@ -81,7 +81,7 @@ export function FindingDetail({
   // Task F4: log the waste prediction at inspect time so calibration has a
   // path off 0 / 0. Scoring still needs a comparable run pair (Compare).
   useEffect(() => {
-    if (!finding?.id || !finding.runId || finding.estimatedWasteTokens == null) return
+    if (!finding?.id || !finding.runId || (finding.estimatedWasteTokens === null || finding.estimatedWasteTokens === undefined)) return
     void recordFindingPrediction(finding).catch(() => {
       // Calibration logging is best-effort; a failed POST must not blank the page.
     })

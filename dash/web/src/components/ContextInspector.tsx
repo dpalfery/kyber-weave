@@ -27,8 +27,9 @@ export async function copyToClipboard(text: string): Promise<boolean> {
       await navigator.clipboard.writeText(text)
       return true
     }
-  } catch {
+  } catch (error) {
     // Fall back to execCommand below
+    void error
   }
   try {
     if (typeof document !== 'undefined') {

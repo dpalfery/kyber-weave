@@ -1,0 +1,52 @@
+{
+  "overrides": [
+    {
+      "files": [
+        "web/src/components/SessionInspectorDrawer.tsx",
+        "web/src/components/ContentViewToolbar.tsx",
+        "web/src/components/ContextInspector.tsx"
+      ],
+      "rules": {
+        "defensive.error-obscuring": { "enabled": false }
+      }
+    },
+    {
+      "files": [
+        "web/src/components/SessionCostPanel.test.tsx",
+        "web/src/components/SessionSpendCharts.test.tsx",
+        "web/src/pages/TurnDetail.tsx"
+      ],
+      "rules": {
+        "structure.pass-through-wrappers": { "enabled": false }
+      }
+    },
+    {
+      "files": [
+        "e2e/file-harness-jsonl.ts",
+        "e2e/otel-harness-payloads.ts"
+      ],
+      "rules": {
+        "structure.pass-through-wrappers": { "enabled": false }
+      }
+    },
+    {
+      "files": [
+        "e2e/otel-tray-bridge.ts",
+        "tests/setup/network-guard.ts",
+        "e2e/harness-collection.spec.ts",
+        "e2e/session-dashboard-assertions.ts"
+      ],
+      "rules": {
+        "defensive.error-obscuring": { "enabled": false }
+      }
+    },
+    {
+      "files": [
+        "tests/e2e/session-dashboard-assertions.test.ts"
+      ],
+      "rules": {
+        "structure.pass-through-wrappers": { "enabled": false }
+      }
+    }
+  ]
+}

@@ -114,7 +114,7 @@ type DisplayTool = {
 const BUILTIN_LABEL = 'Built-in'
 
 function serverOf(tool: { server?: string | null }): string | undefined {
-  return tool.server == null || tool.server === '' ? undefined : tool.server
+  return (tool.server === null || tool.server === undefined) || tool.server === '' ? undefined : tool.server
 }
 
 function byServerEntries(

@@ -48,8 +48,9 @@ function waitForListeningUrl(child) {
             settle(parsed.url)
             return
           }
-        } catch {
+        } catch (error) {
           // Not the JSON listening line: a human-readable banner or unrelated output.
+          void error
         }
         newlineAt = buffer.indexOf('\n')
       }

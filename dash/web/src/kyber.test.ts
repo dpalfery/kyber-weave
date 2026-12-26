@@ -48,10 +48,6 @@ function escapeRegex(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
 
-function hasTokenUse(source: string, needle: string): boolean {
-  return new RegExp(`(^|[^A-Za-z0-9-])${escapeRegex(needle)}([^A-Za-z0-9-]|$)`).test(source)
-}
-
 /**
  * Map an @theme token to the strings a component might use to consume it.
  * `--color-primary` is `bg-primary` / `text-primary` / `var(--primary)`;
@@ -103,7 +99,7 @@ function isReferenced(themeToken: string, source: string, vars: Set<string>): bo
       if (vars.has(needle) || vars.has(themeToken)) return true
       continue
     }
-    if (hasTokenUse(source, needle)) return true
+    if (new RegExp(`(^|[^A-Za-z0-9-])${escapeRegex(needle)}([^A-Za-z0-9-]|$)`).test(source)) return true
   }
   return false
 }

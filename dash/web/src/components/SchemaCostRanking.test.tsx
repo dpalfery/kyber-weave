@@ -47,12 +47,12 @@ if (reactInternals) {
 }
 
 function renderHtml(element: React.ReactElement | null | undefined): string {
-  if (element == null) return ''
+  if (element === null || element === undefined) return ''
   return renderToStaticMarkup(element)
 }
 
 function findElementByTestId(node: unknown, testId: string): React.ReactElement<Record<string, unknown>> | null {
-  if (node == null) return null
+  if (node === null || node === undefined) return null
   if (Array.isArray(node)) {
     for (const child of node) {
       const found = findElementByTestId(child, testId)
