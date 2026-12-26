@@ -6,12 +6,13 @@
 // query; and opening another session restarts the section at its first page.
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClientProvider, type QueryClient } from '@tanstack/react-query'
 import type { ReactElement, ReactNode } from 'react'
 
 import type { KyberSessionSection } from '../../lib/kyberApi.js'
 import type { KyberSectionPageLimit, KyberSectionPageOrder } from './types.js'
 import { useSectionPage } from './useSectionPage.js'
+import { createTestQueryClient } from '../../test-utils/queryClient.js'
 
 const SESSION = 'sess-1'
 
@@ -42,10 +43,6 @@ function pageOf(
   return { entries: rows, data: rows, total: 128, limit, offset: (page - 1) * limit, page, order }
 }
 
-function queryClient(): QueryClient {
-  return new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
-}
-
 function makeWrapper(client: QueryClient) {
   return function Wrapper({ children }: { children: ReactNode }): ReactElement {
     return <QueryClientProvider client={client}>{children}</QueryClientProvider>
@@ -63,7 +60,7 @@ function mountHook(
   ) => Promise<Page>,
   initialProps: HookProps,
 ) {
-  const client = queryClient()
+  const client = createTestQueryClient()
   const mounted = renderHook(
     ({ sessionId, section = 'requests' }: HookProps) => useSectionPage(sessionId, section, fetchPage),
     {

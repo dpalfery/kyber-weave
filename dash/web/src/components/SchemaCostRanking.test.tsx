@@ -26,26 +26,6 @@ type SectionRankingProps = React.ComponentProps<typeof SchemaCostRanking> & {
   pager?: PagedWindow
 }
 
-const reactInternals = (
-  React as unknown as {
-    __CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE?: {
-      H?: unknown
-    }
-  }
-).__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE
-
-if (reactInternals) {
-  reactInternals.H = {
-    useState: <T,>(v: T | (() => T)) => [typeof v === 'function' ? (v as () => T)() : v, () => {}],
-    useMemo: <T,>(fn: () => T) => fn(),
-    useCallback: <T,>(fn: T) => fn,
-    useRef: <T,>(v: T) => ({ current: v }),
-    useEffect: () => {},
-    useLayoutEffect: () => {},
-    useId: () => 'test-id',
-  }
-}
-
 function renderHtml(element: React.ReactElement | null | undefined): string {
   if (element == null) return ''
   return renderToStaticMarkup(element)

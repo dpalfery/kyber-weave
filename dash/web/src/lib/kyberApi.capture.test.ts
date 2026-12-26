@@ -21,23 +21,7 @@ import {
   type KyberCaptureRefusal,
   type KyberCaptureEvent,
 } from './kyberApi.js'
-
-type FetchCall = { url: string; init: RequestInit | undefined }
-
-function stubFetch(status: number, body: unknown): FetchCall[] {
-  const calls: FetchCall[] = []
-  vi.stubGlobal(
-    'fetch',
-    vi.fn(async (url: string, init?: RequestInit) => {
-      calls.push({ url, init })
-      return new Response(JSON.stringify(body), {
-        status,
-        headers: { 'content-type': 'application/json' },
-      })
-    }),
-  )
-  return calls
-}
+import { stubJsonFetch } from '../test-utils/stubFetch.js'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -56,7 +40,7 @@ function asResult(value: unknown): KyberCaptureResult {
 
 describe('fetchKyberCaptureStatus', () => {
   it('GETs /api/kyber/capture and parses the mixed-status fixture', async () => {
-    const calls = stubFetch(200, statusMixed)
+    const calls = stubJsonFetch(200, statusMixed)
 
     const status = await fetchKyberCaptureStatus()
 
@@ -90,7 +74,7 @@ describe('fetchKyberCaptureStatus', () => {
   })
 
   it('parses the unknown-status fixture, keeping exists:null and unknown states', async () => {
-    stubFetch(200, statusUnknown)
+    stubJsonFetch(200, statusUnknown)
 
     const status = await fetchKyberCaptureStatus()
 
@@ -106,7 +90,7 @@ describe('fetchKyberCaptureStatus', () => {
     const body = clone(statusMixed)
     const file = body.harnesses.find((h) => h.id === 'claude-code')!.files[0]!
     ;(file as { drift: unknown }).drift = [{ key: 'env.OTEL_LOG_USER_PROMPTS', written: '1', current: null }]
-    stubFetch(200, body)
+    stubJsonFetch(200, body)
 
     const status = await fetchKyberCaptureStatus()
 
@@ -123,7 +107,7 @@ describe('fetchKyberCaptureStatus', () => {
     harness.apiKey = 'sk-do-not-keep'
     ;((harness.files as Array<Record<string, unknown>>)[0]!).rawConfig = { env: { ANTHROPIC_API_KEY: 'sk-x' } }
     ;((harness.warnings as unknown[]) as Array<Record<string, unknown>>).push({ code: 'c', text: 't', extra: 1 })
-    stubFetch(200, body)
+    stubJsonFetch(200, body)
 
     const status = await fetchKyberCaptureStatus()
 
@@ -142,7 +126,7 @@ describe('fetchKyberCaptureStatus', () => {
     third!.mode = 'writable'
     third!.receipt = 'lost'
     ;(body.receiver as Record<string, unknown>).liveness = 'sort-of'
-    stubFetch(200, body)
+    stubJsonFetch(200, body)
 
     const status = await fetchKyberCaptureStatus()
 
@@ -162,7 +146,7 @@ describe('fetchKyberCaptureStatus', () => {
     ;(body.harnesses as unknown[]).push(
       ...Array.from({ length: 200 }, (_, i) => ({ ...clone(body.harnesses[0]), id: `extra-${i}` })),
     )
-    stubFetch(200, body)
+    stubJsonFetch(200, body)
 
     const status = await fetchKyberCaptureStatus()
 
@@ -172,7 +156,7 @@ describe('fetchKyberCaptureStatus', () => {
   })
 
   it('throws KyberApiError for a non-2xx answer', async () => {
-    stubFetch(500, { error: 'Capture failed' })
+    stubJsonFetch(500, { error: 'Capture failed' })
 
     await expect(fetchKyberCaptureStatus()).rejects.toMatchObject({
       name: 'KyberApiError',
@@ -183,7 +167,7 @@ describe('fetchKyberCaptureStatus', () => {
   })
 
   it('throws KyberApiError for a 2xx body that is not a status object', async () => {
-    stubFetch(200, ['not', 'an', 'object'])
+    stubJsonFetch(200, ['not', 'an', 'object'])
 
     await expect(fetchKyberCaptureStatus()).rejects.toBeInstanceOf(KyberApiError)
   })
@@ -191,7 +175,7 @@ describe('fetchKyberCaptureStatus', () => {
 
 describe('postKyberCapture', () => {
   it('sends exactly {action, harness, dryRun} with a JSON content type', async () => {
-    const calls = stubFetch(200, postPreviewEnable)
+    const calls = stubJsonFetch(200, postPreviewEnable)
 
     await postKyberCapture({ action: 'enable', harness: 'claude-code', dryRun: true })
 
@@ -205,7 +189,7 @@ describe('postKyberCapture', () => {
   })
 
   it('forwards the Settings-only manual-key opt-in on disable, and only then', async () => {
-    const calls = stubFetch(200, postPreviewEnable)
+    const calls = stubJsonFetch(200, postPreviewEnable)
 
     await postKyberCapture({ action: 'disable', harness: 'claude-code', dryRun: true, removeUnreceiptedKeys: true })
 
@@ -216,7 +200,7 @@ describe('postKyberCapture', () => {
       removeUnreceiptedKeys: true,
     })
 
-    const enableCalls = stubFetch(200, postPreviewEnable)
+    const enableCalls = stubJsonFetch(200, postPreviewEnable)
     await postKyberCapture({ action: 'enable', harness: 'claude-code', dryRun: true })
 
     expect(JSON.parse(String(enableCalls[0]!.init?.body))).toEqual({
@@ -227,7 +211,7 @@ describe('postKyberCapture', () => {
   })
 
   it('sends the exact preview with a confirmed manual-key removal', async () => {
-    const calls = stubFetch(200, postPreviewEnable)
+    const calls = stubJsonFetch(200, postPreviewEnable)
     const expectedPreviewEvents: KyberCaptureEvent[] = [
       {
         kind: 'would-restore',
@@ -256,7 +240,7 @@ describe('postKyberCapture', () => {
   })
 
   it('does not forward extra keys a caller smuggles in', async () => {
-    const calls = stubFetch(200, postPreviewEnable)
+    const calls = stubJsonFetch(200, postPreviewEnable)
 
     await postKyberCapture({
       action: 'enable',
@@ -273,7 +257,7 @@ describe('postKyberCapture', () => {
   })
 
   it('parses the preview fixture', async () => {
-    stubFetch(200, postPreviewEnable)
+    stubJsonFetch(200, postPreviewEnable)
 
     const result = asResult(await postKyberCapture({ action: 'enable', harness: 'claude-code', dryRun: true }))
 
@@ -289,7 +273,7 @@ describe('postKyberCapture', () => {
   })
 
   it('parses the wrote fixture', async () => {
-    stubFetch(200, postWroteEnable)
+    stubJsonFetch(200, postWroteEnable)
 
     const result = asResult(await postKyberCapture({ action: 'enable', harness: 'copilot', dryRun: false }))
 
@@ -302,7 +286,7 @@ describe('postKyberCapture', () => {
   })
 
   it('parses the disable-last fixture including the receiver note flags', async () => {
-    stubFetch(200, postDisableLast)
+    stubJsonFetch(200, postDisableLast)
 
     const result = asResult(await postKyberCapture({ action: 'disable', harness: 'opencode', dryRun: false }))
 
@@ -316,7 +300,7 @@ describe('postKyberCapture', () => {
   })
 
   it('returns a bounded refusal object for a 409 instead of throwing', async () => {
-    stubFetch(409, postRefusedDrift)
+    stubJsonFetch(409, postRefusedDrift)
 
     const outcome = await postKyberCapture({ action: 'disable', harness: 'claude-code', dryRun: false })
 
@@ -333,7 +317,7 @@ describe('postKyberCapture', () => {
 
   it('degrades an out-of-vocabulary refusal reason and caps the refusal text', async () => {
     const body = { ...clone(postRefusedDrift), reason: 'cosmic-rays', error: 'e'.repeat(50_000) }
-    stubFetch(409, body)
+    stubJsonFetch(409, body)
 
     const refusal = (await postKyberCapture({ action: 'disable', harness: 'claude-code', dryRun: false })) as KyberCaptureRefusal
 
@@ -343,7 +327,7 @@ describe('postKyberCapture', () => {
   })
 
   it('treats a 409 without a parseable refusal body as a refusal with no events', async () => {
-    stubFetch(409, 'not json at all')
+    stubJsonFetch(409, 'not json at all')
 
     const refusal = (await postKyberCapture({ action: 'enable', harness: 'opencode', dryRun: false })) as KyberCaptureRefusal
 
@@ -353,7 +337,7 @@ describe('postKyberCapture', () => {
   })
 
   it.each([400, 403, 404, 405, 413, 415, 500])('throws KyberApiError for status %i', async (status) => {
-    stubFetch(status, { error: 'nope' })
+    stubJsonFetch(status, { error: 'nope' })
 
     await expect(postKyberCapture({ action: 'enable', harness: 'claude-code', dryRun: true })).rejects.toMatchObject({
       name: 'KyberApiError',
@@ -367,7 +351,7 @@ describe('postKyberCapture', () => {
     body.debug = 'x'
     ;(body.events as Array<Record<string, unknown>>).push({ kind: 'teleported', harness: 'copilot', fileId: 'f', path: '/p' })
     ;(body.events as Array<Record<string, unknown>>)[0]!.rawBody = { token: 'sk-leak' }
-    stubFetch(200, body)
+    stubJsonFetch(200, body)
 
     const result = asResult(await postKyberCapture({ action: 'enable', harness: 'copilot', dryRun: false }))
 
@@ -377,7 +361,7 @@ describe('postKyberCapture', () => {
   })
 
   it('throws KyberApiError for a 2xx body with an unrecognised outcome', async () => {
-    stubFetch(200, { ...clone(postWroteEnable), outcome: 'exploded' })
+    stubJsonFetch(200, { ...clone(postWroteEnable), outcome: 'exploded' })
 
     await expect(postKyberCapture({ action: 'enable', harness: 'copilot', dryRun: false })).rejects.toBeInstanceOf(KyberApiError)
   })

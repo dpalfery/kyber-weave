@@ -16,6 +16,7 @@ import {
 } from './ContextExplorer.js'
 import type { KyberSessionSummary } from '../lib/kyberApi.js'
 import { formatCostFigure, normalizeCostBlock } from './SessionCostPanel.js'
+import { jsonResponse } from '../test-utils/stubFetch.js'
 
 function createTestQueryClient() {
   // staleTime and gcTime pinned: data a test seeds (an expanded row's
@@ -44,10 +45,6 @@ const canonicalHarnesses = [
   'copilot-cli', 'copilot-vscode', 'copilot-agent', 'future-harness-v2',
 ]
 const inventory = [...canonicalHarnesses.map((harness) => session(harness)), session('claude-code', '-second')]
-
-function jsonResponse(payload: unknown, status = 200): Response {
-  return { ok: status >= 200 && status < 300, status, json: async () => payload } as unknown as Response
-}
 
 /**
  * A stub that answers the way the engine's paging routes do: harness and

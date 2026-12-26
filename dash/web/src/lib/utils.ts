@@ -129,6 +129,16 @@ export function fmtRunTimestamp(iso: string | null | undefined): {
   }
 }
 
+/** A served scalar as display text; null when it is blank or not a string or finite number. */
+export function textOf(value: unknown): string | null {
+  if (typeof value === 'string') {
+    const trimmed = value.trim()
+    return trimmed.length > 0 ? trimmed : null
+  }
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value)
+  return null
+}
+
 /**
  * The short label for a metric availability, which arrives either as a bare
  * string (`'measured'`, `'derived'`) or as a `{ availability, reason }` object

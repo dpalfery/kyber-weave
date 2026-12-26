@@ -4,32 +4,20 @@
 // no problem was stored — never that the session was flawless beyond the store.
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClientProvider } from '@tanstack/react-query'
 import type { ReactElement } from 'react'
 
 import { SessionProblemsSection } from './SessionProblemsSection.js'
+import { createTestQueryClient } from '../../test-utils/queryClient.js'
+import { jsonResponse, stubFetchHandler } from '../../test-utils/stubFetch.js'
 
 const SESSION_ID = 'sess-1'
 const ROUTE_PAGE_1 = `/api/kyber/session/${SESSION_ID}/problems?page=1&limit=25&order=desc`
 const ROUTE_PAGE_2 = `/api/kyber/session/${SESSION_ID}/problems?page=2&limit=25&order=desc`
 
-function queryClient() {
-  return new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
-}
-
-function jsonResponse(body: unknown, status = 200): Response {
-  return { ok: status >= 200 && status < 300, status, json: async () => body } as unknown as Response
-}
-
-function stubFetch(handler: (url: string) => Response): ReturnType<typeof vi.fn> {
-  const fetchMock = vi.fn((url: string) => Promise.resolve(handler(url)))
-  vi.stubGlobal('fetch', fetchMock)
-  return fetchMock
-}
-
 function mount(): ReturnType<typeof render> {
   const element = (
-    <QueryClientProvider client={queryClient()}>
+    <QueryClientProvider client={createTestQueryClient()}>
       <SessionProblemsSection sessionId={SESSION_ID} />
     </QueryClientProvider>
   ) as ReactElement
@@ -65,7 +53,7 @@ const FIRST_PAGE = {
 
 describe('SessionProblemsSection states', () => {
   it('shows its loading state while the page is in flight', () => {
-    stubFetch(() => jsonResponse(FIRST_PAGE))
+    stubFetchHandler(() => jsonResponse(FIRST_PAGE))
     mount()
     const loading = screen.getByTestId('session-problems-loading')
     expect(loading.getAttribute('role')).toBe('status')
@@ -73,7 +61,7 @@ describe('SessionProblemsSection states', () => {
   })
 
   it('states the failure plainly and retries on press', async () => {
-    const fetchMock = stubFetch(() => jsonResponse({}, 500))
+    const fetchMock = stubFetchHandler(() => jsonResponse({}, 500))
     mount()
     const error = await screen.findByTestId('section-error-problems')
     expect(error.textContent).toContain('Request failed (500)')
@@ -83,7 +71,7 @@ describe('SessionProblemsSection states', () => {
   })
 
   it('lists each stored problem with its severity, code and message', async () => {
-    stubFetch(() => jsonResponse(FIRST_PAGE))
+    stubFetchHandler(() => jsonResponse(FIRST_PAGE))
     mount()
     const row = await screen.findByTestId('problem-row-7')
     expect(row.textContent).toContain('warning')
@@ -93,7 +81,7 @@ describe('SessionProblemsSection states', () => {
   })
 
   it('states the empty page honestly and hides the pager when total is 0', async () => {
-    stubFetch(() => jsonResponse({ problems: [], data: [], total: 0, limit: 25, offset: 0, page: 1 }))
+    stubFetchHandler(() => jsonResponse({ problems: [], data: [], total: 0, limit: 25, offset: 0, page: 1 }))
     mount()
     const empty = await screen.findByTestId('problems-empty')
     expect(empty.textContent).toMatch(/no stored ingest problems/i)
@@ -101,7 +89,7 @@ describe('SessionProblemsSection states', () => {
   })
 
   it('shows limit and order controls on a single non-empty page and hides page buttons', async () => {
-    stubFetch(() => jsonResponse({ problems: [PROBLEM_ROW], data: [PROBLEM_ROW], total: 1, limit: 25, offset: 0, page: 1 }))
+    stubFetchHandler(() => jsonResponse({ problems: [PROBLEM_ROW], data: [PROBLEM_ROW], total: 1, limit: 25, offset: 0, page: 1 }))
     mount()
     await screen.findByTestId('problem-row-7')
     const pager = screen.getByTestId('list-pager')
@@ -115,7 +103,7 @@ describe('SessionProblemsSection states', () => {
 describe('SessionProblemsSection paging', () => {
   it('shows the shared pager past 25 rows and requests page two only on press', async () => {
     const rowTwo = { ...PROBLEM_ROW, id: 26, message: 'A later record was skipped' }
-    const fetchMock = stubFetch((url: string) =>
+    const fetchMock = stubFetchHandler((url: string) =>
       jsonResponse(
         url.includes('page=2')
           ? { problems: [rowTwo], data: [rowTwo], total: 30, limit: 25, offset: 25, page: 2 }
@@ -136,7 +124,7 @@ describe('SessionProblemsSection paging', () => {
 
   it("holds the previous page's rows on screen while the next page is in flight, then replaces them", async () => {
     let resolveSecond: (value: Response) => void = () => {}
-    const fetchMock = stubFetch((url: string) => {
+    const fetchMock = stubFetchHandler((url: string) => {
       if (url.includes('page=2')) {
         return new Promise<Response>((resolve) => {
           resolveSecond = resolve
@@ -170,7 +158,7 @@ describe('SessionProblemsSection paging', () => {
   })
 
   it('changes page size (25 -> 50 -> 100), persists per section, toggles sort order, and resets to page 1', async () => {
-    const fetchMock = stubFetch((url: string) => {
+    const fetchMock = stubFetchHandler((url: string) => {
       const parsed = new URL(url, 'http://localhost')
       const page = Number(parsed.searchParams.get('page') ?? '1')
       const limit = Number(parsed.searchParams.get('limit') ?? '25')

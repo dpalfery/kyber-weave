@@ -13,107 +13,17 @@ import {
   type ContextCompositionData,
   type TurnSpendItem,
 } from './SessionSpendCharts.js'
+import { findAllElements, renderText } from '../test-utils/elementTree.js'
+import { clearHooks, installHookDispatcher, rewindHooks } from '../test-utils/hookDispatcher.js'
 
-// Set up React 19 test hook dispatcher so components using hooks can be rendered in tests
-let hookStates: unknown[] = []
-let hookIndex = 0
-
-function clearHooks() {
-  hookStates = []
-  hookIndex = 0
-}
-
-const reactInternals = (
-  React as unknown as {
-    __CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE?: {
-      H?: unknown
-    }
-  }
-).__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE
-
-if (reactInternals) {
-  reactInternals.H = {
-    useState: <T,>(v: T | (() => T)): [T, (val: T | ((prev: T) => T)) => void] => {
-      const idx = hookIndex++
-      if (idx >= hookStates.length) {
-        hookStates.push(typeof v === 'function' ? (v as () => T)() : v)
-      }
-      const setter = (next: T | ((prev: T) => T)) => {
-        hookStates[idx] = typeof next === 'function' ? (next as (prev: T) => T)(hookStates[idx] as T) : next
-      }
-      return [hookStates[idx] as T, setter]
-    },
-    useMemo: <T,>(fn: () => T) => fn(),
-    useCallback: <T,>(fn: T) => fn,
-    useRef: <T,>(v: T) => ({ current: v }),
-    useEffect: () => {},
-    useLayoutEffect: () => {},
-    useId: () => 'test-id',
-  }
-}
+installHookDispatcher()
 
 beforeEach(() => {
   clearHooks()
 })
 
-// Helper to walk a React element tree and extract text
-function renderText(element: React.ReactElement): string {
-  const walk = (node: unknown): string => {
-    if (node == null || typeof node === 'boolean') return ''
-    if (typeof node === 'string' || typeof node === 'number') return String(node)
-    if (Array.isArray(node)) return node.map(walk).join(' ')
-    if (React.isValidElement(node)) {
-      const el = node as React.ReactElement<{ children?: unknown }>
-      const type = el.type as unknown
-      if (typeof type === 'function') {
-        hookIndex = 0
-        const result = (type as (p: unknown) => unknown)(el.props)
-        return walk(result)
-      }
-      return walk((el.props as { children?: unknown }).children)
-    }
-    return ''
-  }
-  return walk(element)
-}
-
 function normalizedRenderText(element: React.ReactElement): string {
   return renderText(element).replace(/\s+/g, ' ').trim()
-}
-
-// Helper to find all elements matching a predicate in the rendered tree
-function findAllElements(
-  node: unknown,
-  predicate: (el: React.ReactElement<Record<string, unknown>>) => boolean,
-): Array<React.ReactElement<Record<string, unknown>>> {
-  const results: Array<React.ReactElement<Record<string, unknown>>> = []
-  const walk = (curr: unknown) => {
-    if (!curr || typeof curr !== 'object') return
-    if (Array.isArray(curr)) {
-      curr.forEach(walk)
-      return
-    }
-    if (React.isValidElement(curr)) {
-      const el = curr as React.ReactElement<Record<string, unknown>>
-      if (predicate(el)) results.push(el)
-
-      const type = el.type as unknown
-      if (typeof type === 'function') {
-        try {
-          hookIndex = 0
-          const rendered = (type as (p: unknown) => unknown)(el.props)
-          walk(rendered)
-        } catch {
-          // ignore hook/state issues in plain walk
-        }
-      }
-      if (el.props && 'children' in el.props) {
-        walk(el.props.children)
-      }
-    }
-  }
-  walk(node)
-  return results
 }
 
 describe('SessionSpendCharts: normalizeContextBuckets', () => {
@@ -622,7 +532,7 @@ describe('ContextCompositionChart', () => {
   it('covers heatmap view mode toggle and rendering', () => {
     clearHooks()
     // Initial render in bars mode
-    hookIndex = 0
+    rewindHooks()
     const initialTree = (ContextCompositionChart as (p: Record<string, unknown>) => React.ReactElement)({
       context: sampleContext,
     })
@@ -646,7 +556,7 @@ describe('ContextCompositionChart', () => {
     }
 
     // Re-render after state change
-    hookIndex = 0
+    rewindHooks()
     const heatmapTree = (ContextCompositionChart as (p: Record<string, unknown>) => React.ReactElement)({
       context: sampleContext,
     })
@@ -671,7 +581,7 @@ describe('ContextCompositionChart', () => {
       barTabs[0]!.props.onClick({ stopPropagation: vi.fn() } as { stopPropagation: () => void })
     }
 
-    hookIndex = 0
+    rewindHooks()
     const toggledBackTree = (ContextCompositionChart as (p: Record<string, unknown>) => React.ReactElement)({
       context: sampleContext,
     })
@@ -1264,7 +1174,7 @@ describe('ContextCompositionChart whole-session scaling, legend attribution, and
 
   it('scales heatmap cell intensity by whole-session maxBucketTokens when present', () => {
     clearHooks()
-    hookIndex = 0
+    rewindHooks()
     const context: ContextCompositionData = {
       measurable: true,
       maxBucketTokens: 10000,
@@ -1275,7 +1185,7 @@ describe('ContextCompositionChart whole-session scaling, legend attribution, and
     if (typeof heatmapTab.props.onClick === 'function') {
       heatmapTab.props.onClick({ stopPropagation: vi.fn() } as { stopPropagation: () => void })
     }
-    hookIndex = 0
+    rewindHooks()
     const heatmapTree = (ContextCompositionChart as (p: Record<string, unknown>) => React.ReactElement)({ context })
     const heatmapCells = findAllElements(
       heatmapTree,
@@ -1330,7 +1240,7 @@ describe('ContextCompositionChart whole-session scaling, legend attribution, and
 
   it('renders shared contextPager across both Stacked Bars and Heatmap Matrix views', () => {
     clearHooks()
-    hookIndex = 0
+    rewindHooks()
     const context: ContextCompositionData = {
       measurable: true,
       turns: [{ index: 1, reported_input: 1000, buckets: { system_prompt: 900, residual: 100 } }],
@@ -1354,13 +1264,13 @@ describe('ContextCompositionChart whole-session scaling, legend attribution, and
     expect(findAllElements(barsTree, (el) => el.props['data-testid'] === 'list-pager')).toHaveLength(1)
 
     const contextEl = findAllElements(barsTree, (el) => el.type === ContextCompositionChart)[0]!
-    hookIndex = 0
+    rewindHooks()
     const innerBars = (ContextCompositionChart as (p: Record<string, unknown>) => React.ReactElement)(contextEl.props)
     const heatmapTab = findAllElements(innerBars, (el) => el.props['data-testid'] === 'tab-heatmap')[0]!
     if (typeof heatmapTab.props.onClick === 'function') {
       heatmapTab.props.onClick({ stopPropagation: vi.fn() } as { stopPropagation: () => void })
     }
-    hookIndex = 0
+    rewindHooks()
     const innerHeatmap = (ContextCompositionChart as (p: Record<string, unknown>) => React.ReactElement)(contextEl.props)
     expect(findAllElements(innerHeatmap, (el) => el.props['data-testid'] === 'context-heatmap')).toHaveLength(1)
     expect(findAllElements(innerHeatmap, (el) => el.props['data-testid'] === 'list-pager')).toHaveLength(1)

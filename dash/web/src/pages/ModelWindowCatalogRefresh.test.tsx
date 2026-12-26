@@ -9,11 +9,10 @@
 // than the component in isolation.
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { render as renderDom, screen, fireEvent, cleanup, waitFor, within } from '@testing-library/react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { screen, fireEvent, cleanup, waitFor, within } from '@testing-library/react'
 
-import { DashboardTools } from '../components/maintenance/DashboardTools.js'
 import type { KyberCoverage } from '../lib/kyberApi.js'
+import { renderDashboardTools } from '../test-utils/dashboardTools.js'
 
 const COVERAGE: KyberCoverage = {
   refresh: {
@@ -81,20 +80,9 @@ function stubToolsFetch(refresh: (path: string) => Response | Promise<Response> 
   )
 }
 
-function renderTools() {
-  const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false, gcTime: 0 } },
-  })
-  return renderDom(
-    <QueryClientProvider client={queryClient}>
-      <DashboardTools />
-    </QueryClientProvider>,
-  )
-}
-
 /** Opens the panel the control belongs in, and scopes queries to it. */
 async function openMaintenance(): Promise<HTMLElement> {
-  renderTools()
+  renderDashboardTools()
   fireEvent.click(await screen.findByTestId('dashboard-tools-maintenance-button'))
   const panel = await screen.findByTestId('dashboard-tools-panel')
   await within(panel).findByTestId('model-catalog-refresh-button')
@@ -117,7 +105,7 @@ describe('Refresh model windows control', () => {
 
   it('is absent from the read-only Status panel', async () => {
     stubToolsFetch(() => undefined)
-    renderTools()
+    renderDashboardTools()
     fireEvent.click(await screen.findByTestId('dashboard-tools-status-button'))
     const panel = await screen.findByTestId('dashboard-tools-panel')
     await within(panel).findByTestId('coverage-ingest-panel')

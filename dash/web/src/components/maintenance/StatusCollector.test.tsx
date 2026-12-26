@@ -5,10 +5,12 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { render as renderDom, screen, fireEvent, cleanup, within } from '@testing-library/react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClientProvider } from '@tanstack/react-query'
 
 import { DashboardTools } from './DashboardTools.js'
 import type { KyberCoverage } from '../../lib/kyberApi.js'
+import { renderDashboardTools } from '../../test-utils/dashboardTools.js'
+import { createTestQueryClient } from '../../test-utils/queryClient.js'
 
 function coverageWith(receiver: unknown): KyberCoverage {
   return {
@@ -55,17 +57,8 @@ function stubCoverage(coverage: KyberCoverage, onCoverage?: () => void) {
   )
 }
 
-function renderTools() {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
-  return renderDom(
-    <QueryClientProvider client={queryClient}>
-      <DashboardTools />
-    </QueryClientProvider>,
-  )
-}
-
 async function openStatus() {
-  renderTools()
+  renderDashboardTools()
   fireEvent.click(await screen.findByTestId('dashboard-tools-status-button'))
   return screen.findByTestId('dashboard-tools-panel')
 }
@@ -150,7 +143,7 @@ describe('Status slideout collector indicator', () => {
     // synchronous `getBy*` queries and flushes promises via the fake clock.
     vi.useFakeTimers()
     try {
-      const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
+      const queryClient = createTestQueryClient()
       renderDom(
         <QueryClientProvider client={queryClient}>
           <DashboardTools />

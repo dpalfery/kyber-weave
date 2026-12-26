@@ -4,10 +4,11 @@
 // a session-wide payload. Every request here is held until the test answers
 // it, so the ordering "row first, then its content" is observed, not assumed.
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, cleanup, waitFor } from '@testing-library/react'
 
 import { SessionInspectorDrawer, isTurnBucketContentRequest } from './SessionInspectorDrawer.js'
+import { createTestQueryClient } from '../test-utils/queryClient.js'
 
 afterEach(cleanup)
 
@@ -16,10 +17,6 @@ const SESSION_ID = 'sess-d9-fetch'
 const turnRoute = (turnIndex: number) => `/api/kyber/session/${SESSION_ID}/turn/${turnIndex}`
 const turnContentRoute = (turnIndex: number) => `/api/kyber/session/${SESSION_ID}/turn/${turnIndex}/content?full=true`
 const contentRoute = (query: string) => `/api/kyber/session/${SESSION_ID}/content?${query}`
-
-function queryClient() {
-  return new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
-}
 
 interface Held {
   resolve: (response: Response) => void
@@ -60,7 +57,7 @@ function renderDrawer(props: {
   rawContent?: Record<string, unknown>
 }) {
   return render(
-    <QueryClientProvider client={queryClient()}>
+    <QueryClientProvider client={createTestQueryClient()}>
       <SessionInspectorDrawer
         open={true}
         onClose={() => {}}

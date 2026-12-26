@@ -10,6 +10,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 import { RunDetail } from './RunDetail.js'
 import type { KyberRunDetail } from '../lib/kyberApi.js'
+import { jsonResponse } from '../test-utils/stubFetch.js'
 
 function createTestQueryClient() {
   // staleTime pinned: data a test seeds must render without the mount refetch
@@ -18,10 +19,6 @@ function createTestQueryClient() {
 }
 
 let queryClient: QueryClient
-
-function jsonResponse(payload: unknown, status = 200): Response {
-  return { ok: status >= 200 && status < 300, status, json: async () => payload } as unknown as Response
-}
 
 /**
  * Stubs the summary route (and records its requests) and fails every other

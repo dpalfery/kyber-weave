@@ -11,6 +11,7 @@ import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 
 import { fetchProblemDetail } from '../../lib/kyberApi.js'
+import { textOf } from '../../lib/utils.js'
 
 export type ProblemEntry = {
   id?: string | number
@@ -53,15 +54,6 @@ export function problemsInScope(
   if (activeHarness === 'unknown') return problems.filter((problem) => entryHarness(problem) === null)
   const wanted = activeHarness.toLowerCase()
   return problems.filter((problem) => (entryHarness(problem) ?? '').toLowerCase() === wanted)
-}
-
-function textOf(value: unknown): string | null {
-  if (typeof value === 'string') {
-    const trimmed = value.trim()
-    return trimmed.length > 0 ? trimmed : null
-  }
-  if (typeof value === 'number' && Number.isFinite(value)) return String(value)
-  return null
 }
 
 export function ProblemsView({

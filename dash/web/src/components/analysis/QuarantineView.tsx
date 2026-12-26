@@ -12,6 +12,7 @@ import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 
 import { fetchQuarantineDetail } from '../../lib/kyberApi.js'
+import { textOf } from '../../lib/utils.js'
 
 export type QuarantineEntry = {
   spanId: string
@@ -47,15 +48,6 @@ export function quarantineInScope(
   if (activeHarness === 'unknown') return entries.filter((entry) => entryHarness(entry) === null)
   const wanted = activeHarness.toLowerCase()
   return entries.filter((entry) => (entryHarness(entry) ?? '').toLowerCase() === wanted)
-}
-
-function textOf(value: unknown): string | null {
-  if (typeof value === 'string') {
-    const trimmed = value.trim()
-    return trimmed.length > 0 ? trimmed : null
-  }
-  if (typeof value === 'number' && Number.isFinite(value)) return String(value)
-  return null
 }
 
 /** One list item as text: strings verbatim, structured values as JSON (never `[object Object]`). */

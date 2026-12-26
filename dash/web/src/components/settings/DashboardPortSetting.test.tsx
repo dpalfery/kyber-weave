@@ -7,9 +7,10 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClientProvider } from '@tanstack/react-query'
 
 import { DashboardPortSetting } from './DashboardPortSetting.js'
+import { createTestQueryClient } from '../../test-utils/queryClient.js'
 
 type Json = Record<string, any> // eslint-disable-line @typescript-eslint/no-explicit-any
 type Recorded = { url: string; method: string; body: Json | null }
@@ -50,7 +51,7 @@ function stubFetch(options: {
 }
 
 function renderSetting() {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
+  const queryClient = createTestQueryClient()
   return render(
     <QueryClientProvider client={queryClient}>
       <DashboardPortSetting />

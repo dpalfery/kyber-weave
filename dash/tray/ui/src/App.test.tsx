@@ -11,6 +11,7 @@ import full from './fixtures/report/full.json' with { type: 'json' }
 import type { ContextReport } from './report-types.ts'
 
 import { App } from './App'
+import { rejectedInvoke } from './test-utils/rejectedInvoke'
 import type { ViewState } from './viewState'
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }))
@@ -332,20 +333,4 @@ async function mountApp(): Promise<void> {
     await Promise.resolve()
     await Promise.resolve()
   })
-}
-
-/**
- * Preserve a real rejected promise for the component while consuming the
- * unhandled chain created by the pre-fix `void promise.then(...)` code.
- */
-function rejectedInvoke<T>(error: Error): Promise<T> {
-  const promise = Promise.reject<T>(error)
-  const originalThen = promise.then.bind(promise)
-  void originalThen(undefined, () => undefined)
-  promise.then = ((onFulfilled, onRejected) => {
-    const chained = originalThen(onFulfilled, onRejected)
-    void chained.catch(() => undefined)
-    return chained
-  }) as typeof promise.then
-  return promise
 }

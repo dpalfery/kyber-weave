@@ -5,27 +5,9 @@ import { NotMeasurable } from './NotMeasurable.js'
 import { DerivedTokens } from './DerivedCaveat.js'
 import { TurnAlignedDiff } from './TurnAlignedDiff.js'
 import { CompareRuns } from '../../pages/CompareRuns.js'
+import { renderText } from '../../test-utils/elementTree.js'
 
 void CompareRuns
-
-function renderText(element: React.ReactElement): string {
-  const walk = (node: unknown): string => {
-    if (node == null || typeof node === 'boolean') return ''
-    if (typeof node === 'string' || typeof node === 'number') return String(node)
-    if (Array.isArray(node)) return node.map(walk).join(' ')
-    if (React.isValidElement(node)) {
-      const el = node as React.ReactElement<{ children?: unknown }>
-      const type = el.type as unknown
-      if (typeof type === 'function') {
-        const result = (type as (p: unknown) => unknown)(el.props)
-        return walk(result)
-      }
-      return walk((el.props as { children?: unknown }).children)
-    }
-    return ''
-  }
-  return walk(element)
-}
 
 describe('dash: NotMeasurable rendering', () => {
   it('renders not measurable not zero', () => {

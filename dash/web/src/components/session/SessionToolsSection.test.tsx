@@ -6,28 +6,16 @@
 // exported no definitions and issues no content request at all.
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClientProvider } from '@tanstack/react-query'
 import type { ReactElement } from 'react'
 
 import { SessionToolsSection } from './SessionToolsSection.js'
 import type { OpenInspectorRequest } from './types.js'
 import type { SessionSummaryPayload } from './types.js'
+import { createTestQueryClient } from '../../test-utils/queryClient.js'
+import { jsonResponse, stubFetchHandler } from '../../test-utils/stubFetch.js'
 
 const SESSION_ID = 'sess-abc-123'
-
-function queryClient() {
-  return new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
-}
-
-function jsonResponse(body: unknown, status = 200): Response {
-  return { ok: status >= 200 && status < 300, status, json: async () => body } as unknown as Response
-}
-
-function stubFetch(handler: (url: string) => Response): ReturnType<typeof vi.fn> {
-  const fetchMock = vi.fn((url: string) => Promise.resolve(handler(url)))
-  vi.stubGlobal('fetch', fetchMock)
-  return fetchMock
-}
 
 const SUMMARY_RECORD: SessionSummaryPayload = {
   tools_offered: ['read_file', 'write_file', 'mcp_git_status'],
@@ -43,7 +31,7 @@ function mount(
   overrides: { summaryRecord?: SessionSummaryPayload | null; harness?: string | null } = {},
 ): ReturnType<typeof render> {
   const element = (
-    <QueryClientProvider client={queryClient()}>
+    <QueryClientProvider client={createTestQueryClient()}>
       <SessionToolsSection
         sessionId={SESSION_ID}
         harness={overrides.harness ?? 'copilot'}
@@ -123,7 +111,7 @@ const AGGREGATE = {
 
 describe('SessionToolsSection states', () => {
   it('shows its loading state while the page is in flight', () => {
-    stubFetch(() => jsonResponse(toolsPage([READ_ROW], AGGREGATE)))
+    stubFetchHandler(() => jsonResponse(toolsPage([READ_ROW], AGGREGATE)))
     mount(() => {})
     const loading = screen.getByTestId('session-tools-loading')
     expect(loading.getAttribute('role')).toBe('status')
@@ -131,7 +119,7 @@ describe('SessionToolsSection states', () => {
   })
 
   it('states the failure plainly and retries on press', async () => {
-    const fetchMock = stubFetch(() => jsonResponse({}, 500))
+    const fetchMock = stubFetchHandler(() => jsonResponse({}, 500))
     mount(() => {})
     const error = await screen.findByTestId('section-error-tools')
     expect(error.textContent).toContain('Request failed (500)')
@@ -140,7 +128,7 @@ describe('SessionToolsSection states', () => {
   })
 
   it('ranks the page rows and renders the server rollup from the aggregate', async () => {
-    stubFetch(() => jsonResponse(toolsPage([WRITE_ROW, READ_ROW, GIT_ROW], AGGREGATE)))
+    stubFetchHandler(() => jsonResponse(toolsPage([WRITE_ROW, READ_ROW, GIT_ROW], AGGREGATE)))
     mount(() => {})
     const section = await screen.findByTestId('tool-schema-section')
     expect(within(section).getByTestId('tool-row-read_file')).toBeTruthy()
@@ -153,7 +141,7 @@ describe('SessionToolsSection states', () => {
   })
 
   it('renders the waste banner and range from the summary record', async () => {
-    stubFetch(() => jsonResponse(toolsPage([READ_ROW, WRITE_ROW, GIT_ROW], AGGREGATE)))
+    stubFetchHandler(() => jsonResponse(toolsPage([READ_ROW, WRITE_ROW, GIT_ROW], AGGREGATE)))
     mount(() => {})
     const section = await screen.findByTestId('tool-schema-section')
     expect(within(section).getByTestId('schema-waste-banner').textContent).toContain(
@@ -167,7 +155,7 @@ describe('SessionToolsSection states', () => {
 
   it('shows both honest banners for an invocation-only session the engine marked not measurable', async () => {
     const invocationOnlyRow = { name: 'read', server: null, invocations: 4, invoked: true, in_definitions: false, is_mcp: false }
-    stubFetch(() =>
+    stubFetchHandler(() =>
       jsonResponse(
         toolsPage([invocationOnlyRow], {
           // The engine prices an invocation-only ranking at zero — not null — so the
@@ -195,7 +183,7 @@ describe('SessionToolsSection states', () => {
   })
 
   it('states the engine verdict when the tools route answers no rows and no definitions span', async () => {
-    stubFetch(() =>
+    stubFetchHandler(() =>
       jsonResponse(
         toolsPage([], {
           maxCost: null,
@@ -219,7 +207,7 @@ describe('SessionToolsSection states', () => {
   })
 
   it('states the empty ranking honestly when definitions existed but no tool was recorded', async () => {
-    stubFetch(() => jsonResponse(toolsPage([], { ...AGGREGATE, byServer: {}, measurable: true, reason: null })))
+    stubFetchHandler(() => jsonResponse(toolsPage([], { ...AGGREGATE, byServer: {}, measurable: true, reason: null })))
     mount(() => {})
     const section = await screen.findByTestId('tool-schema-section')
     expect(within(section).getByTestId('tools-ranking-table').textContent).toContain(
@@ -229,7 +217,7 @@ describe('SessionToolsSection states', () => {
   })
 
   it('pages the ranking at 25 and fetches page two only on press', async () => {
-    const fetchMock = stubFetch(() =>
+    const fetchMock = stubFetchHandler(() =>
       jsonResponse({ ...toolsPage([READ_ROW, WRITE_ROW, GIT_ROW], AGGREGATE), total: 30 }),
     )
     mount(() => {})
@@ -244,7 +232,7 @@ describe('SessionToolsSection states', () => {
   })
 
   it('renders page-size and sort controls on a single non-empty page and hides them when empty', async () => {
-    stubFetch(() => jsonResponse(toolsPage([READ_ROW], AGGREGATE)))
+    stubFetchHandler(() => jsonResponse(toolsPage([READ_ROW], AGGREGATE)))
     const { unmount } = mount(() => {})
     const section = await screen.findByTestId('tool-schema-section')
     const pager = within(section).getByTestId('list-pager')
@@ -254,14 +242,14 @@ describe('SessionToolsSection states', () => {
     expect(within(pager).queryByTestId('pager-next')).toBeNull()
     unmount()
 
-    stubFetch(() => jsonResponse(toolsPage([], { ...AGGREGATE, byServer: {}, measurable: true, reason: null })))
+    stubFetchHandler(() => jsonResponse(toolsPage([], { ...AGGREGATE, byServer: {}, measurable: true, reason: null })))
     mount(() => {})
     const emptySection = await screen.findByTestId('tool-schema-section')
     expect(within(emptySection).queryByTestId('list-pager')).toBeNull()
   })
 
   it('changes page size (25 -> 50 -> 100), persists per section, toggles sort order, and resets to page 1', async () => {
-    const fetchMock = stubFetch((url) => {
+    const fetchMock = stubFetchHandler((url) => {
       const parsed = new URL(url, 'http://localhost')
       const page = Number(parsed.searchParams.get('page') ?? '1')
       const limit = Number(parsed.searchParams.get('limit') ?? '25')
@@ -325,7 +313,7 @@ describe('SessionToolsSection states', () => {
   })
 
   it('preserves server-returned tool order without client-side re-sorting', async () => {
-    stubFetch(() => jsonResponse(toolsPage([READ_ROW, WRITE_ROW], AGGREGATE)))
+    stubFetchHandler(() => jsonResponse(toolsPage([READ_ROW, WRITE_ROW], AGGREGATE)))
     mount(() => {})
     const section = await screen.findByTestId('tool-schema-section')
     const rows = section.querySelectorAll('[data-testid^="tool-row-"]')
@@ -338,7 +326,7 @@ describe('SessionToolsSection states', () => {
 
 describe('SessionToolsSection inspector wiring', () => {
   it('opens the definitions request on the aggregate span when a tool row is clicked', async () => {
-    stubFetch(() => jsonResponse(toolsPage([READ_ROW, WRITE_ROW, GIT_ROW], AGGREGATE)))
+    stubFetchHandler(() => jsonResponse(toolsPage([READ_ROW, WRITE_ROW, GIT_ROW], AGGREGATE)))
     const openInspector = vi.fn()
     mount(openInspector)
     const section = await screen.findByTestId('tool-schema-section')
@@ -355,7 +343,7 @@ describe('SessionToolsSection inspector wiring', () => {
   })
 
   it('states the harness reason and issues no content request when no definitions exist', async () => {
-    stubFetch(() =>
+    stubFetchHandler(() =>
       jsonResponse(
         toolsPage([READ_ROW], {
           ...AGGREGATE,
@@ -380,7 +368,7 @@ describe('SessionToolsSection inspector wiring', () => {
   })
 
   it('keeps the Copilot CLI reason verbatim', async () => {
-    stubFetch(() =>
+    stubFetchHandler(() =>
       jsonResponse(
         toolsPage([READ_ROW], {
           ...AGGREGATE,

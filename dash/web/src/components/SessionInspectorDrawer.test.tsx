@@ -43,27 +43,10 @@ import type { KyberSessionContentResult, KyberTurnContentResult } from '../lib/k
 import { fetchKyberSessionContent, fetchTurnContentFull } from '../lib/kyberApi.js'
 import type { KyberSkillRow } from '../lib/kyberApi.js'
 import skillsFixtures from './fixtures/skills-payload.json'
+import { createTestQueryClient } from '../test-utils/queryClient.js'
+import { installHookDispatcher } from '../test-utils/hookDispatcher.js'
 
-// Set up React 19 test hook dispatcher so components using hooks can be rendered in tests
-const reactInternals = (
-  React as unknown as {
-    __CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE?: {
-      H?: Record<string, unknown>
-    }
-  }
-).__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE
-
-if (reactInternals) {
-  reactInternals.H = {
-    useState: <T,>(v: T | (() => T)) => [typeof v === 'function' ? (v as () => T)() : v, () => {}],
-    useMemo: <T,>(fn: () => T) => fn(),
-    useCallback: <T,>(fn: T) => fn,
-    useRef: <T,>(v: T) => ({ current: v }),
-    useEffect: () => {},
-    useLayoutEffect: () => {},
-    useId: () => 'test-id',
-  }
-}
+installHookDispatcher()
 
 function renderHtml(element: React.ReactElement | null | undefined): string {
   if (element == null) return ''
@@ -1125,17 +1108,6 @@ describe('SessionInspectorDrawer: Drawer Modal Transitions and Interactions', ()
     expect(onClose).not.toHaveBeenCalled()
   })
 })
-
-function createTestQueryClient() {
-  return new QueryClient({
-    defaultOptions: {
-      queries: {
-        retry: false,
-        gcTime: 0,
-      },
-    },
-  })
-}
 
 const CLIPPED_SYSTEM_PROMPT =
   'You are a diagnostic coding agent.\nFollow the repository rules exactly.\n' + 'x'.repeat(80)

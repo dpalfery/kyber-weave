@@ -13,23 +13,7 @@ import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { fetchKyberSessionTurn, fetchKyberSessionTurns, fetchTurnContent } from './kyberApi.js'
-
-type FetchCall = { url: string; init: RequestInit | undefined }
-
-function stubFetch(status: number, body: unknown): FetchCall[] {
-  const calls: FetchCall[] = []
-  vi.stubGlobal(
-    'fetch',
-    vi.fn(async (url: string, init?: RequestInit) => {
-      calls.push({ url, init })
-      return new Response(JSON.stringify(body), {
-        status,
-        headers: { 'content-type': 'application/json' },
-      })
-    }),
-  )
-  return calls
-}
+import { stubJsonFetch } from '../test-utils/stubFetch.js'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -66,7 +50,7 @@ function figuresOf(value: unknown): Record<string, unknown> | undefined {
 
 describe('fetchKyberSessionTurns per-turn route', () => {
   it('requests the bounded per-turn route, not a whole-payload read', async () => {
-    const calls = stubFetch(200, PER_TURN_BODY)
+    const calls = stubJsonFetch(200, PER_TURN_BODY)
 
     await fetchOneTurn('sess-1', 1)
 
@@ -75,7 +59,7 @@ describe('fetchKyberSessionTurns per-turn route', () => {
   })
 
   it('encodes the session id in the per-turn path', async () => {
-    const calls = stubFetch(200, PER_TURN_BODY)
+    const calls = stubJsonFetch(200, PER_TURN_BODY)
 
     await fetchOneTurn('sess/1', 0)
 
@@ -84,7 +68,7 @@ describe('fetchKyberSessionTurns per-turn route', () => {
   })
 
   it('carries the same counters the turn page renders for that turn', async () => {
-    stubFetch(200, PER_TURN_BODY)
+    stubJsonFetch(200, PER_TURN_BODY)
 
     const figures = figuresOf(await fetchOneTurn('sess-1', 1))
 
@@ -121,7 +105,7 @@ describe('fetchKyberSessionTurns per-turn route', () => {
     // A faulted turn-figures read answers 200 with the sections' marker and no
     // turn row. The read resolves with the marker — the page renders the failure
     // state the sections render — and carries no figures, never a neighbour's.
-    stubFetch(200, { sessionId: 'sess-1', turnIndex: 1, projection_status: 'PROJECTION_FAILED' })
+    stubJsonFetch(200, { sessionId: 'sess-1', turnIndex: 1, projection_status: 'PROJECTION_FAILED' })
 
     const section = await fetchKyberSessionTurn('sess-1', 1)
 
@@ -136,7 +120,7 @@ describe('fetchKyberSessionTurns per-turn route', () => {
     // Same engine convention on the content route: identity plus the marker, no
     // content fields. The parser keeps the marker and fills the required arrays
     // with nothing, so a consumer renders the failure instead of an empty turn.
-    stubFetch(200, { sessionId: 'sess-1', turnIndex: 1, projection_status: 'PROJECTION_FAILED' })
+    stubJsonFetch(200, { sessionId: 'sess-1', turnIndex: 1, projection_status: 'PROJECTION_FAILED' })
 
     const content = await fetchTurnContent('sess-1', 1)
 
@@ -150,10 +134,10 @@ describe('fetchKyberSessionTurns per-turn route', () => {
     ['negative', -1],
     ['fractional', 1.5],
   ])('refuses a %s turn index on both turn routes', async (_why, turnIndex) => {
-    stubFetch(200, { sessionId: 'sess-1', turnIndex, parts: [] })
+    stubJsonFetch(200, { sessionId: 'sess-1', turnIndex, parts: [] })
     await expect(fetchTurnContent('sess-1', 1)).rejects.toThrow(/malformed/i)
 
-    stubFetch(200, { sessionId: 'sess-1', turnIndex, projection_status: 'PROJECTION_FAILED' })
+    stubJsonFetch(200, { sessionId: 'sess-1', turnIndex, projection_status: 'PROJECTION_FAILED' })
     await expect(fetchTurnContent('sess-1', 1)).rejects.toThrow(/malformed/i)
     await expect(fetchKyberSessionTurn('sess-1', 1)).rejects.toThrow(/malformed/i)
   })
@@ -162,13 +146,13 @@ describe('fetchKyberSessionTurns per-turn route', () => {
     ['negative', -5],
     ['fractional', 2.5],
   ])('drops a %s served token count instead of rendering it', async (_why, tokens) => {
-    stubFetch(200, { sessionId: 'sess-1', turnIndex: 1, parts: [{ part: 'system_prompt', text: 'sys', tokens }] })
+    stubJsonFetch(200, { sessionId: 'sess-1', turnIndex: 1, parts: [{ part: 'system_prompt', text: 'sys', tokens }] })
     const content = await fetchTurnContent('sess-1', 1)
     expect(content.parts[0]?.tokens).toBeUndefined()
   })
 
   it('keeps the tokenizer label beside a text-derived part count', async () => {
-    stubFetch(200, {
+    stubJsonFetch(200, {
       sessionId: 'sess-1',
       turnIndex: 1,
       parts: [
@@ -197,7 +181,7 @@ describe('fetchKyberSessionTurns per-turn route', () => {
   })
 
   it('rejects a content part that carries half a tokenizer label', async () => {
-    stubFetch(200, {
+    stubJsonFetch(200, {
       sessionId: 'sess-1',
       turnIndex: 1,
       parts: [{ part: 'system_prompt', text: 'sys', tokens: 12, tokenizer: 'o200k_base' }],
@@ -207,7 +191,7 @@ describe('fetchKyberSessionTurns per-turn route', () => {
   })
 
   it('keeps a valid turn skills entry: the listed names and the invoked names', async () => {
-    stubFetch(200, {
+    stubJsonFetch(200, {
       sessionId: 'sess-1',
       turnIndex: 1,
       parts: [],
@@ -220,7 +204,7 @@ describe('fetchKyberSessionTurns per-turn route', () => {
   })
 
   it('keeps a not-measurable turn skills entry with its reason', async () => {
-    stubFetch(200, {
+    stubJsonFetch(200, {
       sessionId: 'sess-1',
       turnIndex: 1,
       parts: [],
@@ -233,7 +217,7 @@ describe('fetchKyberSessionTurns per-turn route', () => {
   })
 
   it('keeps a per-side not-measurable skills entry', async () => {
-    stubFetch(200, {
+    stubJsonFetch(200, {
       sessionId: 'sess-1',
       turnIndex: 1,
       parts: [],
@@ -252,7 +236,7 @@ describe('fetchKyberSessionTurns per-turn route', () => {
   })
 
   it('leaves an absent skills entry absent', async () => {
-    stubFetch(200, { sessionId: 'sess-1', turnIndex: 1, parts: [] })
+    stubJsonFetch(200, { sessionId: 'sess-1', turnIndex: 1, parts: [] })
 
     const content = await fetchTurnContent('sess-1', 1)
 
@@ -260,14 +244,14 @@ describe('fetchKyberSessionTurns per-turn route', () => {
   })
 
   it('rejects a malformed skills entry', async () => {
-    stubFetch(200, { sessionId: 'sess-1', turnIndex: 1, parts: [], skills: { listed: 'docs', invoked: [] } })
+    stubJsonFetch(200, { sessionId: 'sess-1', turnIndex: 1, parts: [], skills: { listed: 'docs', invoked: [] } })
 
     await expect(fetchTurnContent('sess-1', 1)).rejects.toThrow(/malformed/i)
   })
 
   it('reads a marker other than PROJECTION_FAILED as no fault on either turn route', async () => {
     // One fault contract: only the exact sections' marker names a faulted read.
-    stubFetch(200, { sessionId: 'sess-1', turnIndex: 1, projection_status: 'PENDING' })
+    stubJsonFetch(200, { sessionId: 'sess-1', turnIndex: 1, projection_status: 'PENDING' })
 
     await expect(fetchKyberSessionTurn('sess-1', 1)).rejects.toThrow(/malformed/i)
     await expect(fetchTurnContent('sess-1', 1)).rejects.toThrow(/malformed/i)
@@ -280,7 +264,7 @@ describe('fetchKyberSessionTurns per-turn route', () => {
     ['a parts entry part is not a string', { sessionId: 'sess-1', turnIndex: 1, parts: [{ part: 7, text: 'x' }] }],
     ['a parts entry text is not a string', { sessionId: 'sess-1', turnIndex: 1, parts: [{ part: 'system_prompt', text: null }] }],
   ])('refuses a content body the page cannot render: %s', async (_why, body) => {
-    stubFetch(200, body)
+    stubJsonFetch(200, body)
     await expect(fetchTurnContent('sess-1', 1)).rejects.toThrow(/malformed/i)
   })
 
@@ -291,7 +275,7 @@ describe('fetchKyberSessionTurns per-turn route', () => {
     // Blocks and assembled text are the web’s derivation of the served parts, not
     // fields the engine owes. Whichever shape the body carries them in, the parser
     // builds the same view from `parts` alone — one contract.
-    stubFetch(200, body)
+    stubJsonFetch(200, body)
 
     const content = await fetchTurnContent('sess-1', 1)
 
@@ -313,7 +297,7 @@ describe('fetchKyberSessionTurns per-turn route', () => {
     // assembledText on the wire. The budgeted parts it kept, the turn’s span and
     // model, the raw-packet pointer, and the parts-count truncation flag are all
     // the route sends; everything the turn page renders is built from them.
-    stubFetch(200, {
+    stubJsonFetch(200, {
       sessionId: 'sess-1',
       turnIndex: 0,
       spanId: 'turn-span-1',

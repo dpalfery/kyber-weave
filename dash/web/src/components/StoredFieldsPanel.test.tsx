@@ -7,13 +7,10 @@
 // data only: no fixture carries a real session payload.
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { render as renderDom, screen, cleanup, within, fireEvent } from '@testing-library/react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClientProvider } from '@tanstack/react-query'
 
 import { StoredFieldsPanel } from './StoredFieldsPanel.js'
-
-function queryClient() {
-  return new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
-}
+import { createTestQueryClient } from '../test-utils/queryClient.js'
 
 afterEach(() => {
   cleanup()
@@ -127,7 +124,7 @@ function stubRoutes(routes: Record<string, unknown>): ReturnType<typeof vi.fn> {
 
 function mount(sessionKey: string | null | undefined = SESSION_KEY): ReturnType<typeof renderDom> {
   return renderDom(
-    <QueryClientProvider client={queryClient()}>
+    <QueryClientProvider client={createTestQueryClient()}>
       <StoredFieldsPanel sessionKey={sessionKey ?? undefined} />
     </QueryClientProvider>,
   )
