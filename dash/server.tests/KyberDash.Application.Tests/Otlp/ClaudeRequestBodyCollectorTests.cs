@@ -9,6 +9,7 @@ using KyberDash.Data.Collector.Sources;
 using KyberDash.Data.Harnesses.Otlp;
 using KyberDash.Domain;
 using Xunit;
+using KyberDash.Data.Tests.Collector;
 
 namespace KyberDash.Application.Tests.Otlp;
 
@@ -30,8 +31,8 @@ public sealed class ClaudeRequestBodyCollectorTests : IDisposable
     /// <summary>Creates a collector over a fresh in-memory store.</summary>
     public ClaudeRequestBodyCollectorTests()
     {
-        TranscriptIngestionService ingestion = new(store, store, new HarnessSourceRegistry());
-        collector = new OtlpCollectorService(store, store, ingestion, new DashOptions(), clock, store);
+        TranscriptIngestionService ingestion = new(store, store, new HarnessSourceRegistry(new InMemoryHarnessSqliteSource()), new FakeHarnessFileSystem(), Path.Combine(Path.GetPathRoot(Environment.CurrentDirectory) ?? "/", "kyberdash-di-test-home"), clock);
+        collector = new OtlpCollectorService(store, store, new BoundedIngestWriter(ingestion: ingestion, time: clock, requestContent: store), new DashOptions(), clock);
     }
 
     /// <summary>Releases the collector's handles.</summary>

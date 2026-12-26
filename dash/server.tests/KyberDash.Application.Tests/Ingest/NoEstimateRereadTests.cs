@@ -15,6 +15,7 @@ using KyberDash.Data.Harnesses.Warp;
 using KyberDash.Domain;
 using Moq;
 using Xunit;
+using KyberDash.Data.Tests.Collector;
 
 namespace KyberDash.Application.Tests.Ingest;
 
@@ -352,12 +353,12 @@ public class NoEstimateRereadTests
         TranscriptIngestionService withoutDroidMapper = new(
             harness.Writer,
             harness.Store,
-            new HarnessSourceRegistry(),
-            [new CursorMapper(), new WarpMapper()],
+            new HarnessSourceRegistry(new InMemoryHarnessSqliteSource()),
             harness.FileSystem,
-            new DashOptions { StateDirectory = StateRoot },
-            homeDirectory: HomeRoot,
-            clock: () => BaselineUtc);
+            HomeRoot,
+            new ManualTimeProvider(BaselineUtc),
+            mappers: [new CursorMapper(), new WarpMapper()],
+            options: new DashOptions { StateDirectory = StateRoot });
 
         RefreshReport report = withoutDroidMapper.RereadCheckpointedSources(["droid"]);
 
@@ -387,12 +388,12 @@ public class NoEstimateRereadTests
             Ingestion = new TranscriptIngestionService(
                 Writer,
                 Store,
-                new HarnessSourceRegistry(sqlite),
-                [new DroidSessionMapper(), new CursorMapper(), new WarpMapper()],
-                FileSystem,
-                new DashOptions { StateDirectory = StateRoot },
-                homeDirectory: HomeRoot,
-                clock: () => BaselineUtc);
+                new HarnessSourceRegistry(sqlite ?? new InMemoryHarnessSqliteSource()), FileSystem,
+                HomeRoot,
+                new ManualTimeProvider(BaselineUtc),
+                mappers: [new DroidSessionMapper(), new CursorMapper(), new WarpMapper()],
+
+                options: new DashOptions { StateDirectory = StateRoot });
             Jobs = new JobSchedulerService(
                 Store,
                 Store,

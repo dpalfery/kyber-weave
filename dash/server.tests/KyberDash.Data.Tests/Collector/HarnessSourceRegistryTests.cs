@@ -32,6 +32,18 @@ public class HarnessSourceRegistryTests
     }
 
     [Fact]
+    public void Constructor_RejectsANullSqliteSource()
+    {
+        _ = Assert.Throws<ArgumentNullException>(() => new HarnessSourceRegistry(null!));
+    }
+
+    [Fact]
+    public void Registry_ImplementsIHarnessSourceRegistry()
+    {
+        Assert.IsAssignableFrom<IHarnessSourceRegistry>(new HarnessSourceRegistry(new InMemoryHarnessSqliteSource()));
+    }
+
+    [Fact]
     public void SqliteCacheRoot_RejectsABlankStateDirectory()
     {
         _ = Assert.Throws<ArgumentException>(() => HarnessSourceRegistry.SqliteCacheRoot(" "));
@@ -40,7 +52,7 @@ public class HarnessSourceRegistryTests
     [Fact]
     public void Registry_CoversAll17Bl2IdsAndAll8EvidencedLegacyIds()
     {
-        HarnessSourceRegistry registry = new();
+        HarnessSourceRegistry registry = new(new InMemoryHarnessSqliteSource());
 
         string[] expectedBl2Ids =
         [
@@ -98,7 +110,7 @@ public class HarnessSourceRegistryTests
         fs.AddFile(Combine(HomeRoot, ".gemini/antigravity-cli/conversations/cli-1.pb"), "pb", BaselineUtc);
         fs.AddFile(Combine(StateRoot, SettingsRepository.AntigravityStatusLineRelativePath), "{}", BaselineUtc);
 
-        HarnessSourceRegistry registry = new();
+        HarnessSourceRegistry registry = new(new InMemoryHarnessSqliteSource());
         SourceDiscoveryResult result = registry.DiscoverAll(new SourceDiscoveryContext(HomeRoot, StateRoot, fs));
 
         Assert.Empty(result.Problems);
@@ -121,7 +133,7 @@ public class HarnessSourceRegistryTests
         fs.AddFile(transcript, "{}", BaselineUtc);
         fs.AddFile(companion, "{}", BaselineUtc);
         fs.ReportLength(companion, new HarnessSqliteLimits().ExportCapBytes + 1);
-        HarnessSourceRegistry registry = new();
+        HarnessSourceRegistry registry = new(new InMemoryHarnessSqliteSource());
         SourceUnit unit = Assert.Single(
             registry.DiscoverForHarness("droid", new SourceDiscoveryContext(HomeRoot, StateRoot, fs)).Sources);
 
@@ -148,7 +160,7 @@ public class HarnessSourceRegistryTests
         fs.AddFile(Combine(HomeRoot, ".pi/agent/sessions/proj/pi-1.jsonl"), "{}", BaselineUtc);
         fs.AddFile(Combine(HomeRoot, ".kimi-code/sessions/wd_repo_1234567890ab/sess-1/wire.jsonl"), "{}", BaselineUtc);
 
-        HarnessSourceRegistry registry = new();
+        HarnessSourceRegistry registry = new(new InMemoryHarnessSqliteSource());
         SourceDiscoveryResult result = registry.DiscoverAll(new SourceDiscoveryContext(HomeRoot, StateRoot, fs));
 
         Assert.Empty(result.Problems);
@@ -181,7 +193,7 @@ public class HarnessSourceRegistryTests
         fs.AddFile(Combine(HomeRoot, ".claude/projects/repo/old.jsonl"), "{}", olderUtc);
         fs.AddFile(Combine(HomeRoot, ".commandcode/projects/repo/new.jsonl"), "{}", newerUtc);
 
-        HarnessSourceRegistry registry = new();
+        HarnessSourceRegistry registry = new(new InMemoryHarnessSqliteSource());
 
         SourceDiscoveryResult unfiltered = registry.DiscoverAll(new SourceDiscoveryContext(HomeRoot, StateRoot, fs, SinceUtc: null));
         Assert.Equal(2, unfiltered.Sources.Count);
@@ -198,7 +210,7 @@ public class HarnessSourceRegistryTests
     [Fact]
     public void Registry_PreservesNormalizeHarnessNameAliasFolds()
     {
-        HarnessSourceRegistry registry = new();
+        HarnessSourceRegistry registry = new(new InMemoryHarnessSqliteSource());
 
         Assert.Equal("claude-code", HarnessSourceRegistry.NormalizeHarnessId("claude-desktop"));
         Assert.Equal("cursor", HarnessSourceRegistry.NormalizeHarnessId("cursor-agent"));
@@ -223,7 +235,7 @@ public class HarnessSourceRegistryTests
     public void DiscoverForHarness_OtlpOnlyIdsReportNoLocalFilesAndNoProblems(string harnessId)
     {
         FakeHarnessFileSystem fs = new();
-        HarnessSourceRegistry registry = new();
+        HarnessSourceRegistry registry = new(new InMemoryHarnessSqliteSource());
 
         Assert.True(registry.IsOtlpOnly(harnessId));
         IHarnessSourceReader? reader = registry.GetReader(harnessId);
@@ -241,7 +253,7 @@ public class HarnessSourceRegistryTests
     public void DiscoverForHarness_UnevidencedZcodeOrUnknownIdEmitsSourceFormatUnevidencedProblem(string harnessId)
     {
         FakeHarnessFileSystem fs = new();
-        HarnessSourceRegistry registry = new();
+        HarnessSourceRegistry registry = new(new InMemoryHarnessSqliteSource());
 
         Assert.Null(registry.GetReader(harnessId));
 
@@ -259,7 +271,7 @@ public class HarnessSourceRegistryTests
         FakeHarnessFileSystem fs = new();
         fs.AddFile(Combine(HomeRoot, ".zcode/cli/db/db.sqlite"), "sqlite", BaselineUtc);
 
-        HarnessSourceRegistry registry = new();
+        HarnessSourceRegistry registry = new(new InMemoryHarnessSqliteSource());
         SourceDiscoveryResult result = registry.DiscoverAll(new SourceDiscoveryContext(HomeRoot, StateRoot, fs));
 
         Assert.Empty(result.Sources);
@@ -279,7 +291,7 @@ public class HarnessSourceRegistryTests
         fs.AddFile(Combine(HomeRoot, ".windsurf/sessions/w1.jsonl"), "{}", BaselineUtc);
         fs.AddFile(Combine(HomeRoot, ".aider.chat.history.md"), "# history", BaselineUtc);
 
-        HarnessSourceRegistry registry = new();
+        HarnessSourceRegistry registry = new(new InMemoryHarnessSqliteSource());
 
         Assert.True(registry.IsExcluded(harnessId));
         Assert.Null(registry.GetReader(harnessId));
@@ -303,7 +315,7 @@ public class HarnessSourceRegistryTests
             BaselineUtc);
         fs.AddFile(Combine(HomeRoot, ".commandcode/projects/repo/cc-1.jsonl"), "{}", BaselineUtc);
 
-        TranscriptReaderRepository repository = new(HomeRoot, fs);
+        TranscriptReaderRepository repository = new(new HarnessSourceRegistry(new InMemoryHarnessSqliteSource()), HomeRoot, fs);
         IReadOnlyList<RefreshSourceInput> sources = repository.DiscoverLocalSources(BaselineUtc.AddHours(-1));
 
         Assert.Equal(2, sources.Count);
@@ -318,7 +330,7 @@ public class HarnessSourceRegistryTests
         string path = Combine(HomeRoot, ".commandcode/projects/repo/s1.jsonl");
         fs.AddFile(path, "{\"type\":\"turn\"}\n", BaselineUtc);
 
-        HarnessSourceRegistry registry = new();
+        HarnessSourceRegistry registry = new(new InMemoryHarnessSqliteSource());
         IHarnessSourceReader? reader = registry.GetReader("commandcode");
         Assert.NotNull(reader);
 

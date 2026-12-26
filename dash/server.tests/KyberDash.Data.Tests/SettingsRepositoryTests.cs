@@ -276,7 +276,7 @@ public sealed class SettingsRepositoryTests : IDisposable
         private readonly Queue<string> settingsRows = new();
 
         public ScriptedSqliteRelationalStore(string databasePath, ICircuitBreaker circuitBreaker)
-            : base(databasePath, circuitBreaker, initialize: false)
+            : base(databasePath, circuitBreaker, initialize: false, PhysicalRelationalStoreFileSystem.Instance)
         {
         }
 

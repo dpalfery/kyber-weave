@@ -94,5 +94,5 @@ public sealed class RecordJoinIdTests : IDisposable
         RequestId: requestId);
 
     private SqliteRelationalStore Create() =>
-        new(Path.Combine(directory.Path, $"join-ids-{Guid.NewGuid():N}.db"), new SqliteCircuitBreaker());
+        new(Path.Combine(directory.Path, $"join-ids-{Guid.NewGuid():N}.db"), new SqliteCircuitBreaker(), PhysicalRelationalStoreFileSystem.Instance);
 }

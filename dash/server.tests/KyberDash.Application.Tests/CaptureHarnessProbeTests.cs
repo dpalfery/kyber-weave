@@ -204,7 +204,7 @@ public class CaptureHarnessProbeTests
     }
 
     private static CaptureService Create(MemoryFiles files, string home) =>
-        new(new FakeSettingsRepository(), new InMemoryRelationalStore(), new FakeServerStateRepository(), files, () => home);
+        new(new FakeSettingsRepository(), new InMemoryRelationalStore(), new FakeServerStateRepository(), files, () => home, new ManualTimeProvider(new DateTimeOffset(2026, 11, 20, 12, 0, 0, TimeSpan.Zero)));
 
     private static JsonElement Harness(JsonElement status, string id)
     {

@@ -110,7 +110,7 @@ public sealed class DuplicateDetectionService(IContainedFileReader files, IRepos
                 continue;
             }
 
-            IReadOnlyList<string> body = Normalize(lines, symbol.StartLine, symbol.EndLine);
+            IReadOnlyList<string> body = Normalize(lines, symbol);
             if (body.Count < options.MinimumLines) continue;
 
             considered++;
@@ -148,29 +148,46 @@ public sealed class DuplicateDetectionService(IContainedFileReader files, IRepos
     }
 
     /// <summary>
-    /// Reduces a declaration to the lines that carry meaning, dropping the first of them.
+    /// Reduces a declaration to the lines that carry meaning, without its signature.
     /// </summary>
     /// <remarks>
-    /// The first surviving line is the signature, and dropping it is the point: two methods
-    /// with different names and identical bodies are the duplication this gate is looking
-    /// for, and keeping the signature would hide exactly those.
+    /// Dropping the signature is the point: two methods with different names and identical
+    /// bodies are the duplication this gate is looking for, and keeping the signature would
+    /// hide exactly those. A constructor that only forwards its arguments has no body to compare.
+    /// Only C# signatures are scanned; any other language drops its first line, because reading its
+    /// literals and comments by C# rules could drop statements that differ.
     /// </remarks>
-    private static IReadOnlyList<string> Normalize(IReadOnlyList<string> fileLines, int startLine, int endLine)
+    private static IReadOnlyList<string> Normalize(string[] fileLines, CodeGraphNode symbol)
     {
-        List<string> normalized = [];
-
-        for (int i = startLine - 1; i < endLine && i < fileLines.Count; i++)
+        List<string> declaration = [];
+        for (int i = symbol.StartLine - 1; i < symbol.EndLine; i++)
         {
-            string line = fileLines[i].Trim();
-            if (line.Length == 0) continue;
-            if (IsCommentLine(line)) continue;
-            if (line is "{" or "}" or "};") continue;
-
-            normalized.Add(CollapseWhitespace(line));
+            declaration.Add(CollapseWhitespace(fileLines[i].Trim()));
         }
 
-        return normalized.Count <= 1 ? [] : normalized[1..];
+        return string.Equals(symbol.Language, "csharp", StringComparison.Ordinal)
+            ? NormalizeCSharp(declaration, symbol.Name)
+            :
+            [
+                .. declaration.Where(line => line.Length > 0 && !IsCommentLine(line)).Skip(1)
+                    .Where(line => !IsBraceLine(line))
+            ];
     }
+
+    /// <summary>
+    /// Reads literals and comments before dropping any line, so that text inside a literal is never taken
+    /// for a comment or a brace.
+    /// </summary>
+    private static IReadOnlyList<string> NormalizeCSharp(IReadOnlyList<string> declaration, string name)
+    {
+        CSharpLine[] lines = [.. CSharpCodeText.Read(declaration).Where(line => line.HasContent)];
+        CSharpLine[] body =
+            [.. DeclarationSignature.Strip(lines, name).Where(line => !IsBraceLine(line.Code.Trim()))];
+
+        return DeclarationSignature.IsForwardingOnly(body) ? [] : [.. body.Select(line => line.Text)];
+    }
+
+    private static bool IsBraceLine(string line) => line is "{" or "}" or "};";
 
     private static bool IsCommentLine(string trimmed) =>
         trimmed.StartsWith("//", StringComparison.Ordinal)

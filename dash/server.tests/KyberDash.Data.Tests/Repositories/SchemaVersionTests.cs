@@ -21,6 +21,13 @@ namespace KyberDash.Data.Tests.Repositories;
 public class SchemaVersionTests
 {
     [Fact]
+    public void Constructor_RejectsANullFileSystem()
+    {
+        _ = Assert.Throws<ArgumentNullException>(
+            () => new SqliteRelationalStore("canon.db", new SqliteCircuitBreaker(), null!));
+    }
+
+    [Fact]
     public void SchemaConstantsAndFileSystemTypes_MatchContractAndRemainUnsealed()
     {
         Assert.True(SqliteRelationalStore.SchemaVersion > 24);
@@ -356,7 +363,7 @@ public class SchemaVersionTests
         public ScriptedSqliteRelationalStore(
             DashOptions options,
             ICircuitBreaker circuitBreaker,
-            IRelationalStoreFileSystem? fileSystem = null,
+            IRelationalStoreFileSystem fileSystem,
             Action? onRebuiltFromOlderSchema = null,
             Action<string>? log = null)
             : base(options, circuitBreaker, fileSystem, onRebuiltFromOlderSchema, log)
@@ -367,7 +374,7 @@ public class SchemaVersionTests
             string databasePath,
             ICircuitBreaker circuitBreaker,
             bool initialize,
-            IRelationalStoreFileSystem? fileSystem = null,
+            IRelationalStoreFileSystem fileSystem,
             Action? onRebuiltFromOlderSchema = null,
             Action<string>? log = null)
             : base(databasePath, circuitBreaker, initialize, fileSystem, onRebuiltFromOlderSchema, log)

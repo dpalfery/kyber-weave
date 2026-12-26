@@ -23,12 +23,11 @@ public class TranscriptIngestionService : ITranscriptIngestionService
 
     private readonly IRelationalStoreWriter writer;
     private readonly IOperationalStore operationalStore;
-    private readonly HarnessSourceRegistry sourceRegistry;
+    private readonly IHarnessSourceRegistry sourceRegistry;
     private readonly IReadOnlyDictionary<string, IHarnessMapper> mappersByHarness;
     private readonly IHarnessFileSystem fileSystem;
     private readonly string homeDirectory;
     private readonly string stateDirectory;
-    private readonly Func<DateTimeOffset> clock;
     private readonly TimeProvider time;
 
 
@@ -40,45 +39,46 @@ public class TranscriptIngestionService : ITranscriptIngestionService
     /// <param name="writer">Relational store writer receiving mapped batches and ingest problems.</param>
     /// <param name="operationalStore">Operational store managing checkpoints, refresh runs, retention stamps, and quarantine.</param>
     /// <param name="sourceRegistry">Registry discovering and reading local harness source units.</param>
-    /// <param name="mappers">Pure per-harness mappers translating native units to relational batches.</param>
     /// <param name="fileSystem">Filesystem seam used when reading local source units.</param>
+    /// <param name="homeDirectory">Home directory rooting local source discovery.</param>
+    /// <param name="timeProvider">Clock seam stamping refresh timestamps.</param>
+    /// <param name="mappers">Pure per-harness mappers translating native units to relational batches.</param>
     /// <param name="options">Application options supplying state directory overrides.</param>
-    /// <param name="homeDirectory">Optional home directory override for deterministic discovery.</param>
-    /// <param name="clock">Optional UTC clock override for deterministic refresh timestamps.</param>
-    /// <param name="time">Optional time provider backing the default clock; defaults to system time when omitted.</param>
+    /// <param name="stateDirectory">Explicit state directory resolved by the composition root through
+    /// <see cref="ServerStateRepository.ResolveStateDirectory"/>, so the <c>KYBERDASH_STATE_DIR</c>
+    /// override applies; when omitted, <paramref name="options"/>' state directory, then
+    /// <c>.kyberdash</c> under <paramref name="homeDirectory"/>, apply.</param>
     public TranscriptIngestionService(
         IRelationalStoreWriter writer,
         IOperationalStore operationalStore,
-        HarnessSourceRegistry sourceRegistry,
+        IHarnessSourceRegistry sourceRegistry,
+        IHarnessFileSystem fileSystem,
+        string homeDirectory,
+        TimeProvider timeProvider,
         IReadOnlyList<IHarnessMapper>? mappers = null,
-        IHarnessFileSystem? fileSystem = null,
         DashOptions? options = null,
-        string? homeDirectory = null,
-        Func<DateTimeOffset>? clock = null,
-        TimeProvider? time = null)
+        string? stateDirectory = null)
     {
         ArgumentNullException.ThrowIfNull(writer);
         ArgumentNullException.ThrowIfNull(operationalStore);
         ArgumentNullException.ThrowIfNull(sourceRegistry);
+        ArgumentNullException.ThrowIfNull(fileSystem);
+        ArgumentException.ThrowIfNullOrWhiteSpace(homeDirectory);
+        ArgumentNullException.ThrowIfNull(timeProvider);
 
         this.writer = writer;
         this.operationalStore = operationalStore;
         this.sourceRegistry = sourceRegistry;
         mappersByHarness = HarnessMapperLookup.Build(mappers);
-        this.fileSystem = fileSystem ?? PhysicalHarnessFileSystem.Instance;
+        this.fileSystem = fileSystem;
+        this.time = timeProvider;
+        this.homeDirectory = Path.GetFullPath(homeDirectory);
 
-        string? explicitHomeDirectory = string.IsNullOrWhiteSpace(homeDirectory) ? null : Path.GetFullPath(homeDirectory);
-        bool explicitHome = explicitHomeDirectory is not null;
-        this.homeDirectory = explicitHomeDirectory ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-
-        this.stateDirectory = !string.IsNullOrWhiteSpace(options?.StateDirectory)
-            ? Path.GetFullPath(options.StateDirectory)
-            : explicitHome
-                ? Path.Combine(this.homeDirectory, CanonDbPath.DefaultDirectoryName)
-                : ServerStateRepository.ResolveStateDirectory();
-
-        this.time = time ?? TimeProvider.System;
-        this.clock = clock ?? (() => this.time.GetUtcNow());
+        this.stateDirectory = !string.IsNullOrWhiteSpace(stateDirectory)
+            ? Path.GetFullPath(stateDirectory)
+            : !string.IsNullOrWhiteSpace(options?.StateDirectory)
+                ? Path.GetFullPath(options.StateDirectory)
+                : Path.Combine(this.homeDirectory, CanonDbPath.DefaultDirectoryName);
     }
 
     /// <inheritdoc />
@@ -105,7 +105,7 @@ public class TranscriptIngestionService : ITranscriptIngestionService
         ArgumentException.ThrowIfNullOrWhiteSpace(harnessId);
         ArgumentNullException.ThrowIfNull(sessionKeys);
 
-        DateTimeOffset commandStarted = clock();
+        DateTimeOffset commandStarted = time.GetUtcNow();
         if (sessionKeys.Count == 0)
         {
             return UnloggedRefreshReport([], commandStarted);
@@ -161,7 +161,7 @@ public class TranscriptIngestionService : ITranscriptIngestionService
     {
         ArgumentNullException.ThrowIfNull(harnessIds);
 
-        DateTimeOffset commandStarted = clock();
+        DateTimeOffset commandStarted = time.GetUtcNow();
         DateTimeOffset windowStart = commandStarted.AddDays(-7.0 * CanonRefreshEngine.DefaultHistoryWeeks);
         string coveredFromUtc = FormatUtc(windowStart);
         string coveredThroughUtc = FormatUtc(commandStarted);
@@ -341,7 +341,7 @@ public class TranscriptIngestionService : ITranscriptIngestionService
     /// <inheritdoc />
     public PurgeExpiredContentResult PurgeExpiredContent(DateTimeOffset? now = null)
     {
-        DateTimeOffset instant = now ?? clock();
+        DateTimeOffset instant = now ?? time.GetUtcNow();
         string cutoffUtc = FormatUtc(CanonRefreshEngine.ContentRetentionFloor(instant));
         operationalStore.SetContentRetentionDays(CanonRefreshEngine.ContentRetentionDays);
         operationalStore.SetContentPurgeMarkUtc(cutoffUtc);
@@ -357,7 +357,7 @@ public class TranscriptIngestionService : ITranscriptIngestionService
     private RefreshReport RefreshRelationalSources(int historyWeeks)
     {
         int weeks = CanonRefreshEngine.NormalizeHistoryWeeks(historyWeeks) ?? CanonRefreshEngine.DefaultHistoryWeeks;
-        DateTimeOffset commandStarted = clock();
+        DateTimeOffset commandStarted = time.GetUtcNow();
         DateTimeOffset windowStart = commandStarted.AddDays(-7.0 * weeks);
         string coveredFromUtc = FormatUtc(windowStart);
         string coveredThroughUtc = FormatUtc(commandStarted);
@@ -419,7 +419,7 @@ public class TranscriptIngestionService : ITranscriptIngestionService
             operationalStore.UpsertRefreshRun(new RefreshRunRow(
                 Id: runId,
                 StartedAt: importedAtUtc,
-                CompletedAt: FormatUtc(clock()),
+                CompletedAt: FormatUtc(time.GetUtcNow()),
                 Status: exitCode == 0 ? "success" : "failure",
                 Pid: Environment.ProcessId,
                 Trigger: "refresh",
@@ -447,7 +447,7 @@ public class TranscriptIngestionService : ITranscriptIngestionService
                 operationalStore.UpsertRefreshRun(new RefreshRunRow(
                     Id: runId,
                     StartedAt: importedAtUtc,
-                    CompletedAt: FormatUtc(clock()),
+                    CompletedAt: FormatUtc(time.GetUtcNow()),
                     Status: "failure",
                     Pid: Environment.ProcessId,
                     Trigger: "refresh",

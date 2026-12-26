@@ -1,6 +1,7 @@
 using KyberDash.Data.Collector;
 using KyberDash.Data.Collector.Sources;
 using KyberDash.Data.Repositories;
+using KyberDash.Data.Tests.Collector;
 using KyberDash.Domain;
 using Xunit;
 
@@ -16,11 +17,20 @@ public sealed class TranscriptReaderRepositoryTests : IDisposable
 
     private readonly TempDirectory directory = new();
 
+    private TranscriptReaderRepository Repository(string? home = null) =>
+        new(new HarnessSourceRegistry(new InMemoryHarnessSqliteSource()), home);
+
     /// <inheritdoc />
     public void Dispose()
     {
         directory.Dispose();
         GC.SuppressFinalize(this);
+    }
+
+    [Fact]
+    public void Constructor_RejectsANullSourceRegistry()
+    {
+        _ = Assert.Throws<ArgumentNullException>(() => new TranscriptReaderRepository(null!, directory.Path));
     }
 
     [Fact]
@@ -32,7 +42,7 @@ public sealed class TranscriptReaderRepositoryTests : IDisposable
             ClaudeUsageLine,
         ]);
 
-        IReadOnlyList<ClaudeTurnGroup> groups = new TranscriptReaderRepository().ReadClaudeTurns(file);
+        IReadOnlyList<ClaudeTurnGroup> groups = Repository().ReadClaudeTurns(file);
 
         ClaudeTurnGroup group = Assert.Single(groups);
         Assert.Equal("session-a", group.SessionId);
@@ -51,7 +61,7 @@ public sealed class TranscriptReaderRepositoryTests : IDisposable
     {
         string file = WriteTranscript("window.jsonl", [ClaudeUsageLine]);
 
-        TranscriptReaderRepository repository = new();
+        TranscriptReaderRepository repository = Repository();
 
         Assert.Single(repository.ReadClaudeTurns(file, DateTimeOffset.Parse("2025-12-01T00:00:00Z", System.Globalization.CultureInfo.InvariantCulture)));
         Assert.Empty(repository.ReadClaudeTurns(file, DateTimeOffset.Parse("2026-02-01T00:00:00Z", System.Globalization.CultureInfo.InvariantCulture)));
@@ -61,7 +71,7 @@ public sealed class TranscriptReaderRepositoryTests : IDisposable
     [Fact]
     public void ReadClaudeTurns_ReturnsEmptyForMissingFileOrMalformedLines()
     {
-        TranscriptReaderRepository repository = new();
+        TranscriptReaderRepository repository = Repository();
 
         Assert.Empty(repository.ReadClaudeTurns(Path.Combine(directory.Path, "missing.jsonl")));
         Assert.Empty(repository.ReadClaudeTurns(WriteTranscript("broken.jsonl", ["{ broken", string.Empty])));
@@ -72,7 +82,7 @@ public sealed class TranscriptReaderRepositoryTests : IDisposable
     {
         string file = WriteTranscript("envelopes.jsonl", [ClaudeUsageLine]);
 
-        IReadOnlyList<SourceRecordEnvelope> envelopes = new TranscriptReaderRepository().ReadClaudeEnvelopes(
+        IReadOnlyList<SourceRecordEnvelope> envelopes = Repository().ReadClaudeEnvelopes(
             file,
             sourceKey: "unit-1",
             sourceRevision: "rev-1",
@@ -98,7 +108,7 @@ public sealed class TranscriptReaderRepositoryTests : IDisposable
             "{\"type\":\"user\",\"sessionId\":\"session-a\",\"timestamp\":\"2026-01-01T00:00:00Z\",\"message\":{\"role\":\"user\",\"content\":\"hi\"}}",
         ]);
 
-        Assert.Empty(new TranscriptReaderRepository().ReadClaudeEnvelopes(file));
+        Assert.Empty(Repository().ReadClaudeEnvelopes(file));
     }
 
     [Fact]
@@ -106,7 +116,7 @@ public sealed class TranscriptReaderRepositoryTests : IDisposable
     {
         string file = WriteTranscript("rollout-1.jsonl", CodexTranscript());
 
-        IReadOnlyList<ReaderTurn> turns = new TranscriptReaderRepository().ReadCodexTurns(file);
+        IReadOnlyList<ReaderTurn> turns = Repository().ReadCodexTurns(file);
 
         Assert.NotEmpty(turns);
         ReaderTurn first = turns[0];
@@ -120,7 +130,7 @@ public sealed class TranscriptReaderRepositoryTests : IDisposable
     {
         string file = WriteTranscript("rollout-2.jsonl", CodexTranscript());
 
-        IReadOnlyList<SourceRecordEnvelope> envelopes = new TranscriptReaderRepository().ReadCodexEnvelopes(file);
+        IReadOnlyList<SourceRecordEnvelope> envelopes = Repository().ReadCodexEnvelopes(file);
 
         SourceRecordEnvelope envelope = Assert.Single(envelopes);
         Assert.Equal(TranscriptReaderRepository.CodexHarnessId, envelope.HarnessId);
@@ -137,7 +147,7 @@ public sealed class TranscriptReaderRepositoryTests : IDisposable
     {
         string file = WriteTranscript("rollout-3.jsonl", CodexTranscript());
 
-        TranscriptReaderRepository repository = new();
+        TranscriptReaderRepository repository = Repository();
         Assert.Single(repository.ReadCodexEnvelopes(file, null, null, null, DateTimeOffset.Parse("2025-12-01T00:00:00Z", System.Globalization.CultureInfo.InvariantCulture)));
         Assert.Empty(repository.ReadCodexEnvelopes(file, null, null, null, DateTimeOffset.Parse("2026-02-01T00:00:00Z", System.Globalization.CultureInfo.InvariantCulture)));
     }
@@ -145,7 +155,7 @@ public sealed class TranscriptReaderRepositoryTests : IDisposable
     [Fact]
     public void ReadCodexEnvelopes_ReturnsEmptyForMissingFile()
     {
-        Assert.Empty(new TranscriptReaderRepository().ReadCodexEnvelopes(Path.Combine(directory.Path, "missing.jsonl")));
+        Assert.Empty(Repository().ReadCodexEnvelopes(Path.Combine(directory.Path, "missing.jsonl")));
     }
 
     [Fact]
@@ -156,7 +166,7 @@ public sealed class TranscriptReaderRepositoryTests : IDisposable
         WriteTranscriptAt(home, ".claude/projects/repo/abcd/sub-agents/child.jsonl", [ClaudeUsageLine]);
         WriteTranscriptAt(home, ".codex/sessions/2026/01/01/rollout-x.jsonl", CodexTranscript());
 
-        IReadOnlyList<RefreshSourceInput> sources = new TranscriptReaderRepository(home).DiscoverLocalSources();
+        IReadOnlyList<RefreshSourceInput> sources = Repository(home).DiscoverLocalSources();
 
         Assert.Equal(3, sources.Count);
         Assert.Equal(2, sources.Count(static source => string.Equals(source.HarnessId, TranscriptReaderRepository.ClaudeHarnessId, StringComparison.Ordinal)));
@@ -166,12 +176,35 @@ public sealed class TranscriptReaderRepositoryTests : IDisposable
     }
 
     [Fact]
+    public void DiscoverLocalSources_UsesTheInjectedRegistry()
+    {
+        string home = directory.Combine("home");
+        StubRegistry registry = new(new SourceUnit(
+            TranscriptReaderRepository.ClaudeHarnessId,
+            "/injected/sentinel.jsonl",
+            TranscriptReaderRepository.ClaudeProviderId,
+            TranscriptReaderRepository.ClaudeParserId,
+            TranscriptReaderRepository.ParserContractVersion,
+            TranscriptReaderRepository.ClaudeFormat,
+            "projects",
+            "sentinel-revision"));
+        TranscriptReaderRepository repository = new(registry, home);
+
+        IReadOnlyList<RefreshSourceInput> sources = repository.DiscoverLocalSources();
+
+        RefreshSourceInput source = Assert.Single(sources);
+        Assert.Equal("/injected/sentinel.jsonl", source.SourceKey);
+        Assert.Equal("sentinel-revision", source.RevisionToken);
+        Assert.Equal(home, registry.LastContext!.HomeDirectory);
+    }
+
+    [Fact]
     public void DiscoverLocalSources_RespectsTheSinceFilter()
     {
         string home = directory.Combine("home");
         WriteTranscriptAt(home, ".claude/projects/repo/fresh.jsonl", [ClaudeUsageLine], DateTimeOffset.UtcNow);
 
-        TranscriptReaderRepository repository = new(home);
+        TranscriptReaderRepository repository = Repository(home);
 
         Assert.Single(repository.DiscoverLocalSources(DateTimeOffset.UtcNow.AddHours(-1)));
         Assert.Empty(repository.DiscoverLocalSources(DateTimeOffset.UtcNow.AddHours(1)));
@@ -180,7 +213,7 @@ public sealed class TranscriptReaderRepositoryTests : IDisposable
     [Fact]
     public void DiscoverLocalSources_IsEmptyWhenRootsAreMissing()
     {
-        Assert.Empty(new TranscriptReaderRepository(directory.Combine("no-home")).DiscoverLocalSources());
+        Assert.Empty(Repository(directory.Combine("no-home")).DiscoverLocalSources());
     }
 
     [Fact]
@@ -189,7 +222,7 @@ public sealed class TranscriptReaderRepositoryTests : IDisposable
         string home = directory.Combine("home");
         WriteTranscriptAt(home, ".claude/projects/repo/abcd.jsonl", [ClaudeUsageLine]);
 
-        RefreshSourceInput source = Assert.Single(new TranscriptReaderRepository(home).DiscoverLocalSources());
+        RefreshSourceInput source = Assert.Single(Repository(home).DiscoverLocalSources());
 
         Assert.Equal("claude-jsonl", source.Format);
         Assert.Equal(HarnessSourceRegistry.ClaudeTranscriptV3ParserContractVersion, source.ParserContractVersion);
@@ -224,5 +257,27 @@ public sealed class TranscriptReaderRepositoryTests : IDisposable
             File.SetLastWriteTimeUtc(path, writtenUtc.Value.UtcDateTime);
 
         return path;
+    }
+
+    private sealed class StubRegistry(SourceUnit unit) : IHarnessSourceRegistry
+    {
+        public SourceDiscoveryContext? LastContext { get; private set; }
+
+        public HarnessSourceRegistration? Resolve(string harnessId) => null;
+
+        public IHarnessSourceReader? GetReader(string harnessId) => null;
+
+        public SourceDiscoveryResult DiscoverAll(SourceDiscoveryContext context)
+        {
+            LastContext = context;
+            return new SourceDiscoveryResult([unit], []);
+        }
+
+        public SourceDiscoveryResult DiscoverForHarness(string harnessId, SourceDiscoveryContext context) =>
+            new([], []);
+
+        public bool IsExcluded(string harnessId) => false;
+
+        public bool IsOtlpOnly(string harnessId) => false;
     }
 }

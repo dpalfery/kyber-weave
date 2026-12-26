@@ -17,7 +17,7 @@ namespace KyberDash.Application;
 /// Bounded in-memory OTLP ingest buffer that admits decoded spans, logs, and metrics
 /// subject to per-batch and backlog ceilings, then flushes them into the relational store.
 /// </summary>
-public class BoundedIngestWriter
+public class BoundedIngestWriter : IBoundedIngestWriter
 {
     /// <summary>Default per-batch drain size used when flushing queued telemetry.</summary>
     public const int DefaultBatchSize = 512;
@@ -309,7 +309,8 @@ public class BoundedIngestWriter
     public IngestOutcome Flush(IRelationalStoreWriter writer, IOperationalStore operationalStore) =>
         FlushRelational(writer, operationalStore).Outcome;
 
-    internal (IngestOutcome Outcome, int MetricPointsWritten) FlushRelational(
+    /// <inheritdoc />
+    public (IngestOutcome Outcome, int MetricPointsWritten) FlushRelational(
         IRelationalStoreWriter writer,
         IOperationalStore operationalStore)
     {

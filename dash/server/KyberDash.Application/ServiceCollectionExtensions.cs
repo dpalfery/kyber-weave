@@ -20,8 +20,9 @@ namespace KyberDash.Application;
 /// <remarks>
 /// This is the one place in the layer allowed to name <see cref="KyberDash.Data"/>: it delegates
 /// repository registration there, then registers the engines and services that sit on top.
-/// Every registration uses <c>TryAdd</c>, so a host or test that registers its own implementation
-/// before calling this keeps it.
+/// Registrations use <c>TryAdd</c>, so a host or test that registers its own implementation
+/// before calling this keeps it. The three harness-mapper aliases are the exception: they use
+/// plain <c>AddSingleton</c>, because <c>TryAddEnumerable</c> would dedupe them by shared wrapper type.
 /// </remarks>
 public static class ServiceCollectionExtensions
 {
@@ -37,6 +38,7 @@ public static class ServiceCollectionExtensions
 
         DashOptions resolvedOptions = options ?? new DashOptions();
         services.TryAddSingleton(resolvedOptions);
+        services.TryAddSingleton<TimeProvider>(_ => TimeProvider.System);
 
         _ = Data.ServiceCollectionExtensions.AddDashDataServices(services, resolvedOptions);
 
@@ -75,12 +77,15 @@ public static class ServiceCollectionExtensions
             provider.GetRequiredService<IRelationalStoreWriter>(),
             provider.GetRequiredService<IRelationalStoreReader>(),
             provider.GetRequiredService<IOperationalStore>(),
-            provider.GetRequiredService<HarnessSourceRegistry>(),
-            [.. provider.GetServices<IHarnessMapper>()],
-            provider.GetService<IHarnessFileSystem>(),
-            provider.GetRequiredService<CanonSessionProjectorEngine>(),
-            provider.GetRequiredService<CanonRollupsEngine>(),
-            provider.GetService<DashOptions>()));
+            provider.GetRequiredService<IHarnessSourceRegistry>(),
+            provider.GetRequiredService<IHarnessFileSystem>(),
+            DiscoveryRoot(provider),
+            provider.GetRequiredService<TimeProvider>(),
+            mappers: [.. provider.GetServices<IHarnessMapper>()],
+            projector: provider.GetRequiredService<CanonSessionProjectorEngine>(),
+            rollups: provider.GetRequiredService<CanonRollupsEngine>(),
+            options: provider.GetService<DashOptions>(),
+            stateDirectory: StateDirectory(provider)));
 
         services.TryAddSingleton<IOtlpListenerState, OtlpListenerState>();
 
@@ -142,12 +147,6 @@ public static class ServiceCollectionExtensions
             provider.GetRequiredService<CanonSessionProjectorEngine>(),
             provider.GetRequiredService<CanonRollupsEngine>()));
         services.TryAddSingleton<ICanonProjectionService>(provider => provider.GetRequiredService<CanonProjectionService>());
-
-        services.TryAddSingleton<IHarnessFileSystem>(_ => PhysicalHarnessFileSystem.Instance);
-        services.TryAddSingleton<IHarnessSqliteSource>(provider => HarnessSourceRegistry.CreateSqliteSource(
-            ServerStateRepository.ResolveStateDirectory(provider.GetService<DashOptions>()?.StateDirectory)));
-        services.TryAddSingleton<HarnessSourceRegistry>(provider => new HarnessSourceRegistry(
-            provider.GetRequiredService<IHarnessSqliteSource>()));
     }
 
     /// <summary>Registers transcript ingestion and the live collector.</summary>
@@ -157,18 +156,37 @@ public static class ServiceCollectionExtensions
         services.TryAddSingleton<TranscriptIngestionService>(provider => new TranscriptIngestionService(
             provider.GetRequiredService<IRelationalStoreWriter>(),
             provider.GetRequiredService<IOperationalStore>(),
-            provider.GetRequiredService<HarnessSourceRegistry>(),
-            [.. provider.GetServices<IHarnessMapper>()],
-            provider.GetService<IHarnessFileSystem>(),
-            provider.GetService<DashOptions>()));
+            provider.GetRequiredService<IHarnessSourceRegistry>(),
+            provider.GetRequiredService<IHarnessFileSystem>(),
+            DiscoveryRoot(provider),
+            provider.GetRequiredService<TimeProvider>(),
+            mappers: [.. provider.GetServices<IHarnessMapper>()],
+            options: provider.GetService<DashOptions>(),
+            stateDirectory: StateDirectory(provider)));
         services.TryAddSingleton<ITranscriptIngestionService>(provider => provider.GetRequiredService<TranscriptIngestionService>());
 
+        services.TryAddSingleton<IBoundedIngestWriter>(provider =>
+        {
+            DashOptions? current = provider.GetService<DashOptions>();
+            long maxBodyBytes = current is { MaxOtlpBodyBytes: > 0 }
+                ? current.MaxOtlpBodyBytes
+                : OtlpCollector.DefaultMaxBodyBytes;
+            long maxPendingBytes = current is { MaxPendingBytes: > 0 }
+                ? current.MaxPendingBytes
+                : BoundedIngestWriter.DefaultMaxPendingBytes;
+            return new BoundedIngestWriter(
+                maxBodyBytes: maxBodyBytes,
+                maxPendingBytes: maxPendingBytes,
+                ingestion: provider.GetRequiredService<ITranscriptIngestionService>(),
+                time: provider.GetRequiredService<TimeProvider>(),
+                requestContent: provider.GetService<IRequestContentStore>());
+        });
         services.TryAddSingleton<IOtlpCollectorService>(provider => new OtlpCollectorService(
             provider.GetRequiredService<IRelationalStoreWriter>(),
             provider.GetRequiredService<IOperationalStore>(),
-            provider.GetRequiredService<ITranscriptIngestionService>(),
+            provider.GetRequiredService<IBoundedIngestWriter>(),
             provider.GetRequiredService<DashOptions>(),
-            requestContent: provider.GetService<IRequestContentStore>()));
+            provider.GetRequiredService<TimeProvider>()));
     }
 
     /// <summary>Registers the query, analytics, and clean services.</summary>
@@ -197,10 +215,17 @@ public static class ServiceCollectionExtensions
         services.TryAddSingleton<ISettingsService>(provider =>
             new SettingsService(provider.GetRequiredService<ISettingsRepository>()));
 
-        services.TryAddSingleton<ICaptureService>(provider => new CaptureService(
-            provider.GetRequiredService<ISettingsRepository>(),
-            provider.GetRequiredService<IOperationalStore>(),
-            provider.GetRequiredService<IServerStateRepository>()));
+        services.TryAddSingleton<ICaptureService>(provider =>
+        {
+            string homeDirectory = DiscoveryRoot(provider);
+            return new CaptureService(
+                provider.GetRequiredService<ISettingsRepository>(),
+                provider.GetRequiredService<IOperationalStore>(),
+                provider.GetRequiredService<IServerStateRepository>(),
+                provider.GetRequiredService<IHarnessFileSystem>(),
+                () => homeDirectory,
+                provider.GetRequiredService<TimeProvider>());
+        });
 
         services.TryAddSingleton<IJobSchedulerService>(provider => new JobSchedulerService(
             provider.GetRequiredService<IRelationalStoreReader>(),
@@ -238,4 +263,10 @@ public static class ServiceCollectionExtensions
             provider.GetRequiredService<IWebAssetRepository>(),
             provider.GetRequiredService<DashOptions>()));
     }
+
+    private static string StateDirectory(IServiceProvider provider) =>
+        ServerStateRepository.ResolveStateDirectory(provider.GetService<DashOptions>()?.StateDirectory);
+
+    private static string DiscoveryRoot(IServiceProvider provider) =>
+        ServerStateRepository.DiscoveryRoot(ServerStateRepository.ResolveHomeDirectory(), StateDirectory(provider));
 }

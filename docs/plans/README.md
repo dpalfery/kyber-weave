@@ -4,7 +4,7 @@ title: Kyber-Weave Plan Inventory
 doc-type: index
 status: current
 owner: dpalfery
-last-reviewed: 2026-12-06
+last-reviewed: 2026-12-25
 ---
 
 # Kyber-Weave Plan Inventory

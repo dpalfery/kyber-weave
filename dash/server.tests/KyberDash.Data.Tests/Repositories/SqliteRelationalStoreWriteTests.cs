@@ -112,7 +112,7 @@ public class SqliteRelationalStoreWriteTests
     [Fact]
     public void Constructor_WithDashOptions_ResolvesDatabasePathAndValidatesNullOptions()
     {
-        Assert.Throws<ArgumentNullException>(() => new SqliteRelationalStore((DashOptions)null!, new SqliteCircuitBreaker()));
+        Assert.Throws<ArgumentNullException>(() => new SqliteRelationalStore((DashOptions)null!, new SqliteCircuitBreaker(), PhysicalRelationalStoreFileSystem.Instance));
 
         string rootDir = NewNonExistentRoot();
         string dbPath = Path.Combine(rootDir, "canon.db");
@@ -823,17 +823,17 @@ public class SqliteRelationalStoreWriteTests
         private readonly Queue<string> queuedResponses = new();
 
         public RecordingSqliteRelationalStore(string databasePath, ICircuitBreaker circuitBreaker)
-            : base(databasePath, circuitBreaker)
+            : base(databasePath, circuitBreaker, PhysicalRelationalStoreFileSystem.Instance)
         {
         }
 
         public RecordingSqliteRelationalStore(DashOptions options, ICircuitBreaker circuitBreaker)
-            : base(options, circuitBreaker)
+            : base(options, circuitBreaker, PhysicalRelationalStoreFileSystem.Instance)
         {
         }
 
         public RecordingSqliteRelationalStore(string databasePath, ICircuitBreaker circuitBreaker, bool initialize)
-            : base(databasePath, circuitBreaker, initialize)
+            : base(databasePath, circuitBreaker, initialize, PhysicalRelationalStoreFileSystem.Instance)
         {
         }
 

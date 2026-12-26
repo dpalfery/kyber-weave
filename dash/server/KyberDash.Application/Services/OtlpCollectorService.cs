@@ -31,8 +31,7 @@ public class OtlpCollectorService : IOtlpCollectorService, IDisposable
     /// <summary>How long accepted telemetry may wait in the queue before it is written to the store.</summary>
     public static readonly TimeSpan FlushInterval = TimeSpan.FromSeconds(2);
 
-    private readonly BoundedIngestWriter writer;
-    private readonly ITranscriptIngestionService ingestion;
+    private readonly IBoundedIngestWriter writer;
     private readonly IRelationalStoreWriter relationalWriter;
     private readonly IOperationalStore operationalStore;
     private readonly long maxBodyBytes;
@@ -55,36 +54,26 @@ public class OtlpCollectorService : IOtlpCollectorService, IDisposable
     /// </summary>
     /// <param name="relationalWriter">Relational store writer receiving mapped log batches and diagnostic problems.</param>
     /// <param name="operationalStore">Operational store receiving quarantined spans, metric points, and ingest audit rows.</param>
-    /// <param name="ingestion">Ingestion service receiving admitted spans.</param>
-    /// <param name="options">Composition options carrying the payload and backlog ceilings.</param>
-    /// <param name="timeProvider">Clock supplying failure and last-accepted timestamps and timing held request bodies; defaults to <see cref="TimeProvider.System"/>.</param>
-    /// <param name="requestContent">Store that attaches Claude Code request-body content to model calls; when omitted, bodies are never attached.</param>
+    /// <param name="writer">Bounded ingest buffer queueing admitted telemetry for flush; owns the ingestion service.</param>
+    /// <param name="options">Composition options carrying the payload ceiling.</param>
+    /// <param name="timeProvider">Clock supplying failure and last-accepted timestamps; defaults to <see cref="TimeProvider.System"/>.</param>
     public OtlpCollectorService(
         IRelationalStoreWriter relationalWriter,
         IOperationalStore operationalStore,
-        ITranscriptIngestionService ingestion,
+        IBoundedIngestWriter writer,
         DashOptions options,
-        TimeProvider? timeProvider = null,
-        IRequestContentStore? requestContent = null)
+        TimeProvider? timeProvider = null)
     {
         ArgumentNullException.ThrowIfNull(relationalWriter);
         ArgumentNullException.ThrowIfNull(operationalStore);
-        ArgumentNullException.ThrowIfNull(ingestion);
+        ArgumentNullException.ThrowIfNull(writer);
         ArgumentNullException.ThrowIfNull(options);
 
         this.relationalWriter = relationalWriter;
         this.operationalStore = operationalStore;
-        this.ingestion = ingestion;
+        this.writer = writer;
         this.timeProvider = timeProvider ?? TimeProvider.System;
         maxBodyBytes = options.MaxOtlpBodyBytes > 0 ? options.MaxOtlpBodyBytes : OtlpCollector.DefaultMaxBodyBytes;
-
-        long maxPendingBytes = options.MaxPendingBytes > 0 ? options.MaxPendingBytes : BoundedIngestWriter.DefaultMaxPendingBytes;
-        writer = new BoundedIngestWriter(
-            maxBodyBytes: maxBodyBytes,
-            maxPendingBytes: maxPendingBytes,
-            ingestion: ingestion,
-            time: this.timeProvider,
-            requestContent: requestContent);
     }
 
     /// <inheritdoc />

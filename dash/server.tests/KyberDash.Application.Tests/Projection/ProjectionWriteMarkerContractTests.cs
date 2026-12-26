@@ -202,7 +202,7 @@ public sealed class ProjectionWriteMarkerContractTests : IDisposable
     {
         if (string.Equals(kind, "sqlite", StringComparison.Ordinal))
         {
-            SqliteRelationalStore sqlite = new(directory.Combine($"marker-{Guid.NewGuid():N}.db"), new SqliteCircuitBreaker());
+            SqliteRelationalStore sqlite = new(directory.Combine($"marker-{Guid.NewGuid():N}.db"), new SqliteCircuitBreaker(), PhysicalRelationalStoreFileSystem.Instance);
             return new StoreUnderTest(sqlite, sqlite, sqlite, sqlite);
         }
 

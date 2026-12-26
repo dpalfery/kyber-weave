@@ -26,7 +26,7 @@ public class PricingRepository : IPricingRepository
     /// <summary>Value of the catalog <c>source</c> field: rates come from the embedded snapshot.</summary>
     public const string EmbeddedSnapshotSource = "embedded_snapshot";
 
-    private readonly IOperationalStore? store;
+    private readonly IOperationalStore store;
     private readonly Lock gate = new();
     private PricingTables? tables;
 
@@ -34,14 +34,12 @@ public class PricingRepository : IPricingRepository
     /// Initializes a repository that reports catalog status from <paramref name="store"/> and registers
     /// itself as the process-wide pricing provider.
     /// </summary>
-    /// <param name="store">Operational store read for catalog refresh status, or <see langword="null"/> to report the embedded snapshot only.</param>
-    public PricingRepository(IOperationalStore? store = null)
+    /// <param name="store">Operational store read for catalog refresh status.</param>
+    public PricingRepository(IOperationalStore store)
     {
+        ArgumentNullException.ThrowIfNull(store);
         this.store = store;
-        if (store is not null)
-        {
-            CanonPricing.ConfigurePricingProvider(LoadPricingTables);
-        }
+        CanonPricing.ConfigurePricingProvider(LoadPricingTables);
     }
 
     /// <inheritdoc />
@@ -58,22 +56,19 @@ public class PricingRepository : IPricingRepository
     {
         string status = "embedded";
         string? lastRefreshAt = null;
-        if (store is { } operational)
+        try
         {
-            try
-            {
-                StoredModelCatalogSnapshot catalog = operational.GetModelContextWindowCatalog();
-                status = string.IsNullOrWhiteSpace(catalog.Status) || string.Equals(catalog.Status, "empty", StringComparison.Ordinal)
-                    ? "embedded"
-                    : catalog.Status;
-                lastRefreshAt = LatestVendorRefreshAtUtc(catalog.Vendors);
-            }
-            catch (Exception exception) when (exception is InvalidOperationException or IOException or SqliteExecutionException or CircuitBreakerOpenException)
-            {
-                // Catalog status is advisory; a store that cannot answer must not fail a read.
-                status = "unknown";
-                lastRefreshAt = null;
-            }
+            StoredModelCatalogSnapshot catalog = store.GetModelContextWindowCatalog();
+            status = string.IsNullOrWhiteSpace(catalog.Status) || string.Equals(catalog.Status, "empty", StringComparison.Ordinal)
+                ? "embedded"
+                : catalog.Status;
+            lastRefreshAt = LatestVendorRefreshAtUtc(catalog.Vendors);
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or IOException or SqliteExecutionException or CircuitBreakerOpenException)
+        {
+            // Catalog status is advisory; a store that cannot answer must not fail a read.
+            status = "unknown";
+            lastRefreshAt = null;
         }
 
         return JsonSerializer.SerializeToElement(new

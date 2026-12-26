@@ -15,6 +15,7 @@ using KyberDash.Domain;
 using Microsoft.Extensions.DependencyInjection;
 using Moq;
 using Xunit;
+using KyberDash.Data.Tests.Collector;
 
 namespace KyberDash.Application.Tests.Ingest;
 
@@ -38,7 +39,7 @@ public class RelationalIngestTests
     {
         InMemoryRelationalStore store = new();
         SpyRelationalStoreWriter spyWriter = new(store);
-        TranscriptIngestionService service = new(spyWriter, store, new HarnessSourceRegistry());
+        TranscriptIngestionService service = new(spyWriter, store, new HarnessSourceRegistry(new InMemoryHarnessSqliteSource()), new FakeHarnessFileSystem(), Path.Combine(Path.GetPathRoot(Environment.CurrentDirectory) ?? "/", "kyberdash-di-test-home"), new ManualTimeProvider(new DateTimeOffset(2026, 11, 20, 12, 0, 0, TimeSpan.Zero)));
 
         OtlpSpan copilotTurn = MakeOtlpSpan(
             spanId: "1111111111111111",
@@ -556,12 +557,12 @@ public class RelationalIngestTests
         TranscriptIngestionService service = new(
             spyWriter,
             store,
-            new HarnessSourceRegistry(),
-            [mapper],
-            fs,
-            new DashOptions { StateDirectory = StateRoot },
-            homeDirectory: HomeRoot,
-            clock: () => BaselineUtc);
+            new HarnessSourceRegistry(new InMemoryHarnessSqliteSource()), fs,
+            HomeRoot,
+            new ManualTimeProvider(BaselineUtc),
+            mappers: [mapper],
+
+            options: new DashOptions { StateDirectory = StateRoot });
 
         RefreshReport first = service.RefreshHarnessSources(historyWeeks: 2);
 
@@ -615,12 +616,12 @@ public class RelationalIngestTests
         TranscriptIngestionService service = new(
             spyWriter,
             store,
-            new HarnessSourceRegistry(),
-            [mapper],
-            fs,
-            new DashOptions { StateDirectory = StateRoot },
-            homeDirectory: HomeRoot,
-            clock: () => BaselineUtc);
+            new HarnessSourceRegistry(new InMemoryHarnessSqliteSource()), fs,
+            HomeRoot,
+            new ManualTimeProvider(BaselineUtc),
+            mappers: [mapper],
+
+            options: new DashOptions { StateDirectory = StateRoot });
 
         RefreshReport report = service.RefreshHarnessSources(historyWeeks: 2);
 
@@ -739,12 +740,12 @@ public class RelationalIngestTests
             Ingestion = new TranscriptIngestionService(
                 Writer,
                 Store,
-                new HarnessSourceRegistry(),
-                [new CountingCommandCodeMapper()],
-                fs,
-                new DashOptions { StateDirectory = StateRoot },
-                homeDirectory: HomeRoot,
-                clock: () => BaselineUtc);
+                new HarnessSourceRegistry(new InMemoryHarnessSqliteSource()), fs,
+                HomeRoot,
+                new ManualTimeProvider(BaselineUtc),
+                mappers: [new CountingCommandCodeMapper()],
+
+                options: new DashOptions { StateDirectory = StateRoot });
             Mock<ICanonProjectionService> projection = new();
             Jobs = new JobSchedulerService(
                 Store,
@@ -790,12 +791,12 @@ public class RelationalIngestTests
         TranscriptIngestionService service = new(
             spyWriter,
             store,
-            new HarnessSourceRegistry(),
-            [mapper],
-            fs,
-            new DashOptions { StateDirectory = StateRoot },
-            homeDirectory: HomeRoot,
-            clock: () => BaselineUtc);
+            new HarnessSourceRegistry(new InMemoryHarnessSqliteSource()), fs,
+            HomeRoot,
+            new ManualTimeProvider(BaselineUtc),
+            mappers: [mapper],
+
+            options: new DashOptions { StateDirectory = StateRoot });
 
         RefreshReport report = service.RefreshHarnessSources(historyWeeks: 2);
 
@@ -893,6 +894,7 @@ public class RelationalIngestTests
         ServiceCollection services = new();
         services.AddSingleton<IRelationalStoreWriter>(spyWriter);
         services.AddSingleton<IOperationalStore>(store);
+        services.AddSingleton<IRequestContentStore>(store);
         services.AddSingleton<IHarnessFileSystem>(fs);
         services.AddSingleton<IHarnessMapper, CountingCommandCodeMapper>();
 

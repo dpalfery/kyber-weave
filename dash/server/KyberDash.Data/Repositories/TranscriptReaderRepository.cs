@@ -46,33 +46,38 @@ public class TranscriptReaderRepository : ITranscriptReaderRepository
     private readonly string homeDirectory;
     private readonly string stateDirectory;
     private readonly IHarnessFileSystem fileSystem;
-    private readonly HarnessSourceRegistry sourceRegistry;
+    private readonly IHarnessSourceRegistry sourceRegistry;
     private readonly TimeProvider timeProvider;
 
     /// <summary>Initializes a reader that discovers sources under the current user's home directory.</summary>
-    public TranscriptReaderRepository()
-        : this(null, null, null)
+    /// <param name="sourceRegistry">Registry supplying harness source discovery.</param>
+    public TranscriptReaderRepository(IHarnessSourceRegistry sourceRegistry)
+        : this(sourceRegistry, null, null, null)
     {
     }
 
     /// <summary>Initializes a reader whose source discovery starts from <paramref name="homeDirectory"/>.</summary>
+    /// <param name="sourceRegistry">Registry supplying harness source discovery.</param>
     /// <param name="homeDirectory">Home directory holding <c>.claude</c> and <c>.codex</c>; defaults to the current user's.</param>
-    public TranscriptReaderRepository(string? homeDirectory)
-        : this(homeDirectory, null, null)
+    public TranscriptReaderRepository(IHarnessSourceRegistry sourceRegistry, string? homeDirectory)
+        : this(sourceRegistry, homeDirectory, null, null)
     {
     }
 
     /// <summary>Initializes a reader whose source discovery uses explicit home, filesystem seam, and optional state directory.</summary>
+    /// <param name="sourceRegistry">Registry supplying harness source discovery.</param>
     /// <param name="homeDirectory">Home directory holding local harness roots; defaults to the current user's.</param>
     /// <param name="fileSystem">Filesystem seam used for discovery; defaults to <see cref="PhysicalHarnessFileSystem.Instance"/>.</param>
     /// <param name="stateDirectory">KyberDash state directory holding caches; defaults to <c>.kyberdash</c> under <paramref name="homeDirectory"/> when provided, otherwise <see cref="ServerStateRepository.ResolveStateDirectory"/>.</param>
     /// <param name="timeProvider">Clock seam for generated timestamps; defaults to <see cref="TimeProvider.System"/>.</param>
     public TranscriptReaderRepository(
+        IHarnessSourceRegistry sourceRegistry,
         string? homeDirectory,
         IHarnessFileSystem? fileSystem,
         string? stateDirectory = null,
         TimeProvider? timeProvider = null)
     {
+        ArgumentNullException.ThrowIfNull(sourceRegistry);
         bool explicitHome = !string.IsNullOrWhiteSpace(homeDirectory);
         this.homeDirectory = explicitHome && homeDirectory is { } home
             ? Path.GetFullPath(home)
@@ -84,7 +89,7 @@ public class TranscriptReaderRepository : ITranscriptReaderRepository
                 : ServerStateRepository.ResolveStateDirectory();
         this.fileSystem = fileSystem ?? PhysicalHarnessFileSystem.Instance;
         this.timeProvider = timeProvider ?? TimeProvider.System;
-        sourceRegistry = new HarnessSourceRegistry(HarnessSourceRegistry.CreateSqliteSource(this.stateDirectory));
+        this.sourceRegistry = sourceRegistry;
     }
 
     /// <inheritdoc />

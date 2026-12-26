@@ -146,7 +146,7 @@ public sealed class CircuitBreakerTests : IDisposable
             MinimumThroughput = 5,
             BreakDuration = BreakDuration,
         });
-        SqliteRelationalStore store = new(Path.Combine(directory.Path, "tripping.db"), breaker);
+        SqliteRelationalStore store = new(Path.Combine(directory.Path, "tripping.db"), breaker, PhysicalRelationalStoreFileSystem.Instance);
         int failures = 0;
 
         for (int attempt = 0; attempt < 10 && breaker.State != DashCircuitState.Open; attempt++)
@@ -175,7 +175,7 @@ public sealed class CircuitBreakerTests : IDisposable
     public void Store_ReportsCircuitBreakerStateWithoutCallingSqlite()
     {
         SqliteCircuitBreaker breaker = NewBreaker();
-        SqliteRelationalStore store = new(Path.Combine(directory.Path, "healthy.db"), breaker);
+        SqliteRelationalStore store = new(Path.Combine(directory.Path, "healthy.db"), breaker, PhysicalRelationalStoreFileSystem.Instance);
         Trip(breaker);
 
         RemoveDatabase(store);

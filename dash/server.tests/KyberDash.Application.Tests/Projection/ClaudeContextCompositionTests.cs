@@ -12,6 +12,7 @@ using KyberDash.Data.Repositories;
 using KyberDash.Data.Tokenization;
 using KyberDash.Domain;
 using Xunit;
+using KyberDash.Data.Tests.Collector;
 
 namespace KyberDash.Application.Tests.Projection;
 
@@ -625,14 +626,14 @@ public sealed class ClaudeContextCompositionTests
             store,
             store,
             store,
-            new HarnessSourceRegistry(),
-            [new ClaudeTranscriptMapper(tokenizer)],
+            new HarnessSourceRegistry(new InMemoryHarnessSqliteSource()),
             fs,
-            projector,
-            rollups,
-            new DashOptions { StateDirectory = stateRoot },
             homeRoot,
-            () => TurnBase);
+            new ManualTimeProvider(TurnBase),
+            mappers: [new ClaudeTranscriptMapper(tokenizer)],
+            projector: projector,
+            rollups: rollups,
+            options: new DashOptions { StateDirectory = stateRoot });
 
         FullReingestReport ingest = refreshEngine.FullReingest(historyWeeks: 2);
         Assert.Equal(0, ingest.ExitCode);

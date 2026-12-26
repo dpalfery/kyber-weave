@@ -11,6 +11,7 @@ using KyberDash.Data.Collector.Sources;
 using KyberDash.Data.Harnesses.Droid;
 using KyberDash.Domain;
 using Xunit;
+using KyberDash.Data.Tests.Collector;
 
 namespace KyberDash.Application.Tests.Ingest;
 
@@ -208,12 +209,12 @@ public class PluginSessionFileRefreshTests
         new(
             spyWriter,
             store,
-            new HarnessSourceRegistry(),
-            [new DroidSessionMapper()],
-            fs,
-            new DashOptions { StateDirectory = StateRoot },
-            homeDirectory: HomeRoot,
-            clock: () => BaselineUtc);
+            new HarnessSourceRegistry(new InMemoryHarnessSqliteSource()), fs,
+            HomeRoot,
+            new ManualTimeProvider(BaselineUtc),
+            mappers: [new DroidSessionMapper()],
+
+            options: new DashOptions { StateDirectory = StateRoot });
 
     private static void WritePluginCapture(InMemoryRelationalStore store, string sessionKey) =>
         store.WriteBatch(new CollectedBatch(

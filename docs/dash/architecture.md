@@ -6,7 +6,7 @@ component: KyberDash
 source-root: dash
 status: current
 owner: dpalfery
-last-reviewed: 2026-12-06
+last-reviewed: 2026-12-25
 decided-by:
   - adr/0084-kyberdash-csharp-engine
   - adr/0020-kyberdash-one-time-fork
@@ -61,6 +61,7 @@ code-refs:
   - OtlpCollector
   - OtlpCollectorService
   - BoundedIngestWriter
+  - IBoundedIngestWriter
   - CanonIngestPipeline
   - CanonAdapters
   - IHarnessAdapter
@@ -112,7 +113,9 @@ code-refs:
   - IOperationalStore
   - CollectedBatch
   - HarnessSourceRegistry
+  - IHarnessSourceRegistry
   - IHarnessSourceReader
+  - PricingRepository
   - IHarnessMapper
   - ProjectIncrementalForReads
   - SessionAttributions
@@ -325,6 +328,72 @@ the inherited Windows tray, the macOS menu-bar bundle, and the Ink TUI — were 
 the C# Clean Architecture solution under `dash/server/**`. No copy of the retired engine is kept in the
 tree; git history holds it, so the table above is the whole current layout.
 
+## Dependency seams and composition root
+
+KyberDash services take their collaborators as required constructor arguments: contracts from
+`KyberDash.Contracts`, seams such as `IHarnessFileSystem`, `IRelationalStoreFileSystem` and
+`TimeProvider`, and plain values. The composition root (`AddDashApplication` and
+`AddDashDataServices` in `dash/server/KyberDash.Application/ServiceCollectionExtensions.cs` and
+`dash/server/KyberDash.Data/ServiceCollectionExtensions.cs`) is the one place that reads the
+environment and chooses an implementation for a service. A few pre-existing paths still fall
+back when their optional argument is omitted: `TranscriptReaderRepository` defaults its home
+directory, file-system seam, and clock to the user profile, `PhysicalHarnessFileSystem.Instance`,
+and `TimeProvider.System`; `OtlpCollectorService` and `BoundedIngestWriter` default an omitted
+clock to `TimeProvider.System`; and `CaptureService.InstallPlugin` reads the real plugin path
+through `File.Exists`/`Directory.Exists` and `CaptureService.ResolvePluginFile`. Service
+registrations use `TryAddSingleton`, so a host or test that registers its own implementation first
+replaces the built-in one. Harness mappers are a set, so they differ: the data layer registers them
+with `TryAddEnumerable`, which keeps a host's mapper alongside the built-ins, and the three
+harness-mapper aliases use plain `AddSingleton` so `TryAddEnumerable` does not dedupe them by their
+shared wrapper type.
+
+| Contract | Where | Who depends on it | Implementation |
+|---|---|---|---|
+| `IHarnessSourceRegistry` | `KyberDash.Data.Collector.Sources` | `CanonRefreshEngine`, `TranscriptIngestionService`, `TranscriptReaderRepository` | `HarnessSourceRegistry`, constructed with a required `IHarnessSqliteSource` from `HarnessSourceRegistry.CreateSqliteSource(stateDirectory)` |
+| `IBoundedIngestWriter` | `KyberDash.Contracts.Services` | `OtlpCollectorService` | `BoundedIngestWriter`, a DI singleton built from `ITranscriptIngestionService`, `TimeProvider` and `IRequestContentStore` |
+
+**Harness source discovery.** `IHarnessSourceRegistry` exposes the six members consumers use —
+`Resolve`, `GetReader`, `DiscoverAll`, `DiscoverForHarness`, `IsExcluded`, `IsOtlpOnly`. The
+registry stays the place that assembles its readers, because a reader needs the home directory
+and limits DI does not supply; a consumer never depends on the concrete `HarnessSourceRegistry`.
+`HarnessSourceRegistry` rejects a null `IHarnessSqliteSource` at construction.
+
+**OTLP ingestion queue.** `IBoundedIngestWriter` exposes the queue state and admission surface —
+`PendingBytes`, `PendingItems`, `TryEnqueueSpans`, `TryEnqueueLogs`, `TryEnqueueMetrics` and
+`FlushRelational` — and `OtlpCollectorService` depends only on it, never on a writer it
+constructs itself. `BoundedIngestWriter`'s own optional parameters stay optional: a writer built
+with no ingestion service is a supported buffering-only mode. It builds its
+`ClaudeRequestBodyCorrelator` from its injected `IRequestContentStore` and `TimeProvider`.
+
+**File-system, home and clock seams.** `CanonRefreshEngine`, `TranscriptIngestionService` and
+`CaptureService` require their `IHarnessFileSystem`, home directory and `TimeProvider` in the
+constructor, and none of the three constructors falls back to `PhysicalHarnessFileSystem.Instance`,
+`Environment.GetFolderPath(UserProfile)` or `TimeProvider.System`. The static
+`CaptureService.ResolvePluginFile` described above still reads the user profile itself.
+`AddDashApplication` resolves the home and state directories together when it creates each service
+and passes the home directory in (as a value, or as a constant `Func<string>` for `CaptureService`).
+A host with no home directory still starts when a state directory is configured, with harness
+discovery rooted there; with neither, resolving the state directory fails and names
+`KYBERDASH_STATE_DIR`. `AddDashApplication` registers `TimeProvider.System` with
+`TryAddSingleton` so a host that pre-registers a clock keeps it. `DashOptions` carries no
+home-directory field. `ServerStateRepository.ResolveStateDirectory` keeps its static resolution
+for the state directory.
+
+**Relational store and pricing.** Every public and protected `SqliteRelationalStore` constructor
+requires an explicit `IRelationalStoreFileSystem`; the overloads that defaulted to
+`PhysicalRelationalStoreFileSystem.Instance` are gone. The live `PricingRepository`
+(`dash/server/KyberDash.Data/Repositories/PricingRepository.cs`) requires an `IOperationalStore`
+and registers itself as the process pricing provider when constructed; the duplicate
+parameterless `KyberDash.Application.Repositories.PricingRepository` was deleted.
+
+**Orchestration engines stay concrete.** `CanonSessionProjectorEngine` and `CanonRollupsEngine`
+take interfaces in their constructors; `KyberBridgeEngine` takes those two engines as concrete
+types alongside interface dependencies. All three are constructed and injected only inside
+`KyberDash.Application` (`KyberDash.Api` reads `KyberBridgeEngine`'s page-limit constants, never an
+instance), so they stay concrete types with no interface of their own.
+`MenubarService`'s direct file and process work and the `Guid.NewGuid()` run ids remain ambient
+in this slice; both are deferred rather than overlooked.
+
 ## Ingest layer
 
 | Component | Path | Contract |
@@ -332,7 +401,7 @@ tree; git history holds it, so the table above is the whole current layout.
 | Provider parsers & readers | `dash/server/KyberDash.Domain/CanonSynth.cs` (`ParsedProviderCall`, `ReaderTurn`) and `dash/server/KyberDash.Data/Repositories/TranscriptReaderRepository.cs` | Produces parsed `ParsedProviderCall` and `ReaderTurn` models with native record and deduplication keys. |
 | `CanonSynth` | `dash/server/KyberDash.Domain/CanonSynth.cs` | Consumes parsed calls; emits canonical records with a declared measurability map. Preserves cross-provider deduplication keys rather than adding a parallel mechanism (R3). Implements child `tool.invoke` span extraction, 64 KiB result truncation, and structured error status (contracts below). |
 | `OtlpCollector` & `OtlpCollectorService` | `dash/server/KyberDash.Domain/OtlpCollector.cs`, `OtlpCollectorService.cs` | HTTP listener on the OTLP-standard port 4318 at `POST /v1/traces`, `POST /v1/logs`, and `POST /v1/metrics`. Decodes OTLP JSON and protobuf to span, log, and metric shapes. Each decoded log gets a unique `OtlpCollector.DeriveLogId` (correlation identity, timestamp, and payload digest) so duplicate deliveries of the same class do not collide. A log is mapped by `OtlpLogMapper.Map` (`dash/server/KyberDash.Data/Harnesses/Otlp/OtlpLogMapper.cs`) into `CollectedBatch` rows via `IRelationalStoreWriter.WriteBatch` or a standalone `CollectedProblem` via `IRelationalStoreWriter.WriteProblem`, and is never a parallel canonical record; the retired TypeScript engine enriched a correlated span-shaped record with it, and the C# engine does not. The session key reads `session_id`, falling back to `session.id`, in both JSON and protobuf decoders. |
-| `BoundedIngestWriter` | `dash/server/KyberDash.Application/BoundedIngestWriter.cs` | Batches writes behind bounded admission (R2.5): the accepted backlog enforces configurable span/log and memory bounds; an oversize batch is permanently rejected (`413`) and a full backlog is shed transiently (`503` + `Retry-After`). Request bodies are capped at 64 MiB (`OtlpCollector.DefaultMaxBodyBytes`). |
+| `BoundedIngestWriter` | `dash/server/KyberDash.Application/BoundedIngestWriter.cs` | Implements `IBoundedIngestWriter` (`KyberDash.Contracts.Services`), the queue contract `OtlpCollectorService` depends on. Batches writes behind bounded admission (R2.5): the accepted backlog enforces configurable span/log and memory bounds; an oversize batch is permanently rejected (`413`) and a full backlog is shed transiently (`503` + `Retry-After`). Request bodies are capped at 64 MiB (`OtlpCollector.DefaultMaxBodyBytes`). |
 
 ### Collection-mechanism hierarchy and completeness contract
 
@@ -1331,8 +1400,9 @@ Catalog rules, enforced by `RelationalSchemaCatalogTests`:
   retired v24 tables to typed replacement tables or documented removals (OTLP raw log tables
   removed, priced cost read at read time, measurability maps dropped).
 
-`AddDashDataServices` registers only `SqliteRelationalStore`; the live read path
-(`KyberBridgeEngine`, projection, rollups, refresh) runs on the relational seams above.
+`AddDashDataServices` registers `SqliteRelationalStore`, the data-layer repositories that sit on
+it, and every harness mapper; the live read path (`KyberBridgeEngine`, projection, rollups,
+refresh) runs on the relational seams above.
 `LegacyTableReplacementMap` records how the retired v24 tables map to the relational tables.
 
 ## Collector boundary and mapping pipeline
@@ -1355,7 +1425,8 @@ depending on `KyberDash.Data`):
 The pipeline seam lives in `dash/server/KyberDash.Data/Collector/Sources/`:
 `IHarnessSourceReader` discovers native units over the `IHarnessFileSystem` seam (symlink-safe,
 test-scriptable), `IHarnessMapper` maps one `NativeSourceUnit` to one `CollectedBatch` without
-touching the filesystem or clock, and `HarnessSourceRegistry` owns registration — BL-2 harness
+touching the filesystem or clock, and `HarnessSourceRegistry` owns registration through the
+consumer-facing `IHarnessSourceRegistry` contract — BL-2 harness
 coverage, `CanonPricing.NormalizeHarnessName` alias folding (`claude-desktop -> claude-code`,
 `cursor-agent -> cursor`), the `antigravity-cli` statusline cache, BL-3 exclusions (`windsurf`,
 `aider`), and the `SOURCE_FORMAT_UNEVIDENCED` verdict for `zcode` and other unevidenced formats.

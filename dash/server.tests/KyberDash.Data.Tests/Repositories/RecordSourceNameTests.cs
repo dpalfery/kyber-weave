@@ -126,5 +126,5 @@ public sealed class RecordSourceNameTests : IDisposable
         Signals: new CollectedRecordSignals(ErrorMessage: null, EditFailures: null, CorrectionRule: null, DeclaredContextWindow: null));
 
     private SqliteRelationalStore Create() =>
-        new(Path.Combine(directory.Path, $"source-name-{Guid.NewGuid():N}.db"), new SqliteCircuitBreaker());
+        new(Path.Combine(directory.Path, $"source-name-{Guid.NewGuid():N}.db"), new SqliteCircuitBreaker(), PhysicalRelationalStoreFileSystem.Instance);
 }

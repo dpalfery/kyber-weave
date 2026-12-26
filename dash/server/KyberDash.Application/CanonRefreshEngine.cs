@@ -82,13 +82,13 @@ public class CanonRefreshEngine
     private readonly IRelationalStoreWriter? writer;
     private readonly IRelationalStoreReader? reader;
     private readonly IOperationalStore? operationalStore;
-    private readonly HarnessSourceRegistry sourceRegistry;
+    private readonly IHarnessSourceRegistry sourceRegistry;
     private IReadOnlyDictionary<string, IHarnessMapper> mappersByHarness =
         new Dictionary<string, IHarnessMapper>(StringComparer.Ordinal);
-    private IHarnessFileSystem fileSystem = PhysicalHarnessFileSystem.Instance;
-    private string homeDirectory = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-    private string stateDirectory = ServerStateRepository.ResolveStateDirectory();
-    private Func<DateTimeOffset> clock = static () => TimeProvider.System.GetUtcNow();
+    private readonly IHarnessFileSystem fileSystem;
+    private readonly string homeDirectory;
+    private readonly string stateDirectory;
+    private readonly TimeProvider time;
 
     /// <summary>Diagnostic code emitted when a local source unit cannot be read or parsed.</summary>
     public const string SourceUnreadableCode = "SOURCE_UNREADABLE";
@@ -112,30 +112,38 @@ public class CanonRefreshEngine
     /// <param name="reader">Relational store reader answering per-harness session and record counts.</param>
     /// <param name="operationalStore">Operational store managing checkpoints, refresh runs, and retention stamps.</param>
     /// <param name="sourceRegistry">Registry discovering and reading local harness source units.</param>
-    /// <param name="mappers">Pure per-harness mappers translating native units to relational batches.</param>
     /// <param name="fileSystem">Filesystem seam used when reading local source units.</param>
+    /// <param name="homeDirectory">Home directory rooting local source discovery.</param>
+    /// <param name="timeProvider">Clock seam stamping refresh timestamps.</param>
+    /// <param name="mappers">Pure per-harness mappers translating native units to relational batches.</param>
     /// <param name="projector">Session projection engine refreshed after source commits.</param>
     /// <param name="rollups">Run and harness rollup engine refreshed after source commits.</param>
     /// <param name="options">Application options supplying state directory overrides.</param>
-    /// <param name="homeDirectory">Optional home directory override for deterministic discovery.</param>
-    /// <param name="clock">Optional UTC clock override for deterministic refresh timestamps.</param>
+    /// <param name="stateDirectory">Explicit state directory resolved by the composition root through
+    /// <see cref="ServerStateRepository.ResolveStateDirectory"/>, so the <c>KYBERDASH_STATE_DIR</c>
+    /// override applies; when omitted, <paramref name="options"/>' state directory, then
+    /// <c>.kyberdash</c> under <paramref name="homeDirectory"/>, apply.</param>
     public CanonRefreshEngine(
         IRelationalStoreWriter writer,
         IRelationalStoreReader reader,
         IOperationalStore operationalStore,
-        HarnessSourceRegistry sourceRegistry,
+        IHarnessSourceRegistry sourceRegistry,
+        IHarnessFileSystem fileSystem,
+        string homeDirectory,
+        TimeProvider timeProvider,
         IReadOnlyList<IHarnessMapper>? mappers = null,
-        IHarnessFileSystem? fileSystem = null,
         CanonSessionProjectorEngine? projector = null,
         CanonRollupsEngine? rollups = null,
         DashOptions? options = null,
-        string? homeDirectory = null,
-        Func<DateTimeOffset>? clock = null)
+        string? stateDirectory = null)
     {
         ArgumentNullException.ThrowIfNull(writer);
         ArgumentNullException.ThrowIfNull(reader);
         ArgumentNullException.ThrowIfNull(operationalStore);
         ArgumentNullException.ThrowIfNull(sourceRegistry);
+        ArgumentNullException.ThrowIfNull(fileSystem);
+        ArgumentException.ThrowIfNullOrWhiteSpace(homeDirectory);
+        ArgumentNullException.ThrowIfNull(timeProvider);
 
         this.projector = projector;
         this.rollups = rollups;
@@ -145,21 +153,15 @@ public class CanonRefreshEngine
         this.operationalStore = operationalStore;
         this.sourceRegistry = sourceRegistry;
         mappersByHarness = HarnessMapperLookup.Build(mappers);
-        this.fileSystem = fileSystem ?? PhysicalHarnessFileSystem.Instance;
+        this.fileSystem = fileSystem;
+        this.time = timeProvider;
+        this.homeDirectory = Path.GetFullPath(homeDirectory);
 
-        bool explicitHome = !string.IsNullOrWhiteSpace(homeDirectory);
-        string resolvedHome = string.IsNullOrWhiteSpace(homeDirectory)
-            ? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)
-            : Path.GetFullPath(homeDirectory);
-        this.homeDirectory = resolvedHome;
-
-        this.stateDirectory = !string.IsNullOrWhiteSpace(options?.StateDirectory)
-            ? Path.GetFullPath(options.StateDirectory)
-            : explicitHome
-                ? Path.Combine(this.homeDirectory, CanonDbPath.DefaultDirectoryName)
-                : ServerStateRepository.ResolveStateDirectory();
-
-        this.clock = clock ?? (static () => TimeProvider.System.GetUtcNow());
+        this.stateDirectory = !string.IsNullOrWhiteSpace(stateDirectory)
+            ? Path.GetFullPath(stateDirectory)
+            : !string.IsNullOrWhiteSpace(options?.StateDirectory)
+                ? Path.GetFullPath(options.StateDirectory)
+                : Path.Combine(this.homeDirectory, CanonDbPath.DefaultDirectoryName);
     }
 
     /// <summary>
@@ -247,7 +249,7 @@ public class CanonRefreshEngine
     /// </remarks>
     /// <param name="historyWeeks">Lookback window in weeks applied to source discovery.</param>
     /// <param name="trigger">Trigger label recorded on the audit row.</param>
-    /// <param name="now">Optional reference instant (defaults to the configured clock).</param>
+    /// <param name="now">Optional reference instant (defaults to the injected time provider).</param>
     /// <returns>Summary report including per-harness session and record counts.</returns>
     public FullReingestReport FullReingest(
         int historyWeeks = DefaultHistoryWeeks,
@@ -260,11 +262,11 @@ public class CanonRefreshEngine
             "FullReingest requires the relational store constructor.");
         IOperationalStore activeStore = operationalStore ?? throw new InvalidOperationException(
             "FullReingest requires the relational store constructor.");
-        HarnessSourceRegistry activeRegistry = sourceRegistry;
+        IHarnessSourceRegistry activeRegistry = sourceRegistry;
         ArgumentException.ThrowIfNullOrWhiteSpace(trigger);
 
         int normalizedWeeks = NormalizeHistoryWeeks(historyWeeks) ?? DefaultHistoryWeeks;
-        DateTimeOffset commandStarted = now ?? clock();
+        DateTimeOffset commandStarted = now ?? time.GetUtcNow();
         DateTimeOffset windowStart = commandStarted.AddDays(-7 * normalizedWeeks);
         string coveredFromUtc = FormatUtc(windowStart);
         string coveredThroughUtc = FormatUtc(commandStarted);
@@ -331,7 +333,7 @@ public class CanonRefreshEngine
             activeStore.UpsertRefreshRun(new RefreshRunRow(
                 Id: runId,
                 StartedAt: importedAtUtc,
-                CompletedAt: FormatUtc(clock()),
+                CompletedAt: FormatUtc(time.GetUtcNow()),
                 Status: exitCode == 0 ? "success" : "failure",
                 Pid: Environment.ProcessId,
                 Trigger: trigger,
@@ -362,7 +364,7 @@ public class CanonRefreshEngine
                 activeStore.UpsertRefreshRun(new RefreshRunRow(
                     Id: runId,
                     StartedAt: importedAtUtc,
-                    CompletedAt: FormatUtc(clock()),
+                    CompletedAt: FormatUtc(time.GetUtcNow()),
                     Status: "failure",
                     Pid: Environment.ProcessId,
                     Trigger: trigger,

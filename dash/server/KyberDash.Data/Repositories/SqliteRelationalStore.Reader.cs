@@ -28,11 +28,11 @@ public abstract class SqliteRelationalStoreReadBase : BaseSqliteRepository
     /// <summary>Initializes the read half over <paramref name="databasePath"/>.</summary>
     /// <param name="databasePath">Path to the SQLite database file.</param>
     /// <param name="circuitBreaker">Circuit breaker guarding every <c>sqlite3</c> invocation.</param>
-    /// <param name="fileSystem">Filesystem seam; defaults to <see cref="PhysicalRelationalStoreFileSystem.Instance"/> when <see langword="null"/>.</param>
+    /// <param name="fileSystem">Filesystem seam.</param>
     protected SqliteRelationalStoreReadBase(
         string databasePath,
         ICircuitBreaker circuitBreaker,
-        IRelationalStoreFileSystem? fileSystem)
+        IRelationalStoreFileSystem fileSystem)
         : base(
             databasePath,
             circuitBreaker,
@@ -40,7 +40,8 @@ public abstract class SqliteRelationalStoreReadBase : BaseSqliteRepository
             busyTimeoutMilliseconds: BusyTimeoutMilliseconds,
             busyAttempts: BusyAttempts)
     {
-        this.fileSystem = fileSystem ?? PhysicalRelationalStoreFileSystem.Instance;
+        ArgumentNullException.ThrowIfNull(fileSystem);
+        this.fileSystem = fileSystem;
     }
 
     /// <summary>Ensures the parent directory of <see cref="BaseSqliteRepository.DatabasePath"/> exists via the filesystem seam.</summary>
@@ -1066,11 +1067,11 @@ public abstract class SqliteRelationalStoreReadQueryBase : SqliteRelationalStore
     /// <summary>Initializes the query half over <paramref name="databasePath"/>.</summary>
     /// <param name="databasePath">Path to the SQLite database file.</param>
     /// <param name="circuitBreaker">Circuit breaker guarding every <c>sqlite3</c> invocation.</param>
-    /// <param name="fileSystem">Filesystem seam; defaults to <see cref="PhysicalRelationalStoreFileSystem.Instance"/> when <see langword="null"/>.</param>
+    /// <param name="fileSystem">Filesystem seam.</param>
     protected SqliteRelationalStoreReadQueryBase(
         string databasePath,
         ICircuitBreaker circuitBreaker,
-        IRelationalStoreFileSystem? fileSystem)
+        IRelationalStoreFileSystem fileSystem)
         : base(databasePath, circuitBreaker, fileSystem)
     {
     }
@@ -2878,11 +2879,11 @@ public abstract class SqliteRelationalStoreReadCore : SqliteRelationalStoreReadQ
     /// <summary>Initializes the figure reads over <paramref name="databasePath"/>.</summary>
     /// <param name="databasePath">Path to the SQLite database file.</param>
     /// <param name="circuitBreaker">Circuit breaker guarding every <c>sqlite3</c> invocation.</param>
-    /// <param name="fileSystem">Filesystem seam; defaults to <see cref="PhysicalRelationalStoreFileSystem.Instance"/> when <see langword="null"/>.</param>
+    /// <param name="fileSystem">Filesystem seam.</param>
     protected SqliteRelationalStoreReadCore(
         string databasePath,
         ICircuitBreaker circuitBreaker,
-        IRelationalStoreFileSystem? fileSystem)
+        IRelationalStoreFileSystem fileSystem)
         : base(databasePath, circuitBreaker, fileSystem)
     {
     }
@@ -3630,11 +3631,11 @@ public abstract class SqliteRelationalStoreReaderBase : SqliteRelationalStoreRea
     /// <summary>Initializes the read half over <paramref name="databasePath"/>.</summary>
     /// <param name="databasePath">Path to the SQLite database file.</param>
     /// <param name="circuitBreaker">Circuit breaker guarding every <c>sqlite3</c> invocation.</param>
-    /// <param name="fileSystem">Filesystem seam; defaults to <see cref="PhysicalRelationalStoreFileSystem.Instance"/> when <see langword="null"/>.</param>
+    /// <param name="fileSystem">Filesystem seam.</param>
     protected SqliteRelationalStoreReaderBase(
         string databasePath,
         ICircuitBreaker circuitBreaker,
-        IRelationalStoreFileSystem? fileSystem)
+        IRelationalStoreFileSystem fileSystem)
         : base(databasePath, circuitBreaker, fileSystem)
     {
     }
@@ -4605,11 +4606,11 @@ public abstract class SqliteRelationalStoreReadFigureBase : SqliteRelationalStor
     /// <summary>Initializes the figure and section reads over <paramref name="databasePath"/>.</summary>
     /// <param name="databasePath">Path to the SQLite database file.</param>
     /// <param name="circuitBreaker">Circuit breaker guarding every <c>sqlite3</c> invocation.</param>
-    /// <param name="fileSystem">Filesystem seam; defaults to <see cref="PhysicalRelationalStoreFileSystem.Instance"/> when <see langword="null"/>.</param>
+    /// <param name="fileSystem">Filesystem seam.</param>
     protected SqliteRelationalStoreReadFigureBase(
         string databasePath,
         ICircuitBreaker circuitBreaker,
-        IRelationalStoreFileSystem? fileSystem)
+        IRelationalStoreFileSystem fileSystem)
         : base(databasePath, circuitBreaker, fileSystem)
     {
     }

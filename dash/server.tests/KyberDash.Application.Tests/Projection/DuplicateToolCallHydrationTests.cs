@@ -81,7 +81,7 @@ public sealed class DuplicateToolCallHydrationTests : IDisposable
 
     private IReadOnlyList<StoredFinding> Project(params CollectedRecord[] toolRecords)
     {
-        SqliteRelationalStore store = new(directory.Combine($"dup-{Guid.NewGuid():N}.db"), new SqliteCircuitBreaker());
+        SqliteRelationalStore store = new(directory.Combine($"dup-{Guid.NewGuid():N}.db"), new SqliteCircuitBreaker(), PhysicalRelationalStoreFileSystem.Instance);
         store.WriteBatch(new CollectedBatch(
             Source: new CollectedSource("claude-code", SourceKind.Otlp, "otlp:claude-code"),
             Sessions:

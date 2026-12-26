@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Reflection;
 using System.Text;
 using System.Text.Json;
 using KyberDash.Application.Tests.Fakes;
@@ -10,6 +9,7 @@ using KyberDash.Data.Collector.Sources;
 using KyberDash.Domain;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
+using KyberDash.Data.Tests.Collector;
 
 namespace KyberDash.Application.Tests.Ingest;
 
@@ -150,21 +150,6 @@ public class FullReingestTests
     [Fact]
     public void ServiceCollectionExtensions_WiresCanonRefreshEngineThroughRelationalContracts()
     {
-        ConstructorInfo? relationalCtor = typeof(CanonRefreshEngine).GetConstructor(
-        [
-            typeof(IRelationalStoreWriter),
-            typeof(IRelationalStoreReader),
-            typeof(IOperationalStore),
-            typeof(HarnessSourceRegistry),
-            typeof(IReadOnlyList<IHarnessMapper>),
-            typeof(IHarnessFileSystem),
-            typeof(CanonSessionProjectorEngine),
-            typeof(CanonRollupsEngine),
-            typeof(DashOptions),
-            typeof(string),
-            typeof(Func<DateTimeOffset>),
-        ]);
-        Assert.NotNull(relationalCtor);
         InMemoryRelationalStore store = new();
         FakeHarnessFileSystem fs = new();
         ServiceCollection services = new();
@@ -196,14 +181,12 @@ public class FullReingestTests
             writer,
             store,
             store,
-            new HarnessSourceRegistry(),
-            mappers,
+            new HarnessSourceRegistry(new InMemoryHarnessSqliteSource()),
             fs,
-            null,
-            null,
-            new DashOptions { StateDirectory = StateRoot },
             HomeRoot,
-            () => BaselineUtc);
+            new ManualTimeProvider(BaselineUtc),
+            mappers: mappers,
+            options: new DashOptions { StateDirectory = StateRoot });
 
     private static string Combine(string root, string relative) =>
         Path.Combine(root, relative.Replace('/', Path.DirectorySeparatorChar));

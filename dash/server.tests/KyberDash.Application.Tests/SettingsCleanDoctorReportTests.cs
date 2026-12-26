@@ -15,6 +15,7 @@ using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
 using Moq;
 using Xunit;
+using KyberDash.Data.Tests.Collector;
 
 namespace KyberDash.Application.Tests;
 
@@ -583,7 +584,7 @@ public static class SettingsCleanDoctorReportTests
         {
             using TempDirectory directory = new();
             string databasePath = directory.Combine("doctor.db");
-            SqliteRelationalStore store = new(databasePath, new SqliteCircuitBreaker());
+            SqliteRelationalStore store = new(databasePath, new SqliteCircuitBreaker(), PhysicalRelationalStoreFileSystem.Instance);
             Mock<ICircuitBreaker> breaker = new();
 
             DoctorDiagnosticsReport report = new DoctorService(store, store, breaker.Object).RunDiagnostics();
@@ -631,7 +632,7 @@ public static class SettingsCleanDoctorReportTests
         {
             using TempDirectory directory = new();
             string databasePath = directory.Combine("vacuum.db");
-            FreelistSqliteRelationalStore store = new(databasePath, new SqliteCircuitBreaker());
+            FreelistSqliteRelationalStore store = new(databasePath, new SqliteCircuitBreaker(), PhysicalRelationalStoreFileSystem.Instance);
             Mock<ICircuitBreaker> breaker = new();
             string filler = new('x', 2000);
 
@@ -671,8 +672,8 @@ public static class SettingsCleanDoctorReportTests
         }
 
         /// <summary>A SQLite store that can read <c>PRAGMA freelist_count</c>, the pages only a vacuum reclaims.</summary>
-        private sealed class FreelistSqliteRelationalStore(string databasePath, ICircuitBreaker circuitBreaker)
-            : SqliteRelationalStore(databasePath, circuitBreaker)
+        private sealed class FreelistSqliteRelationalStore(string databasePath, ICircuitBreaker circuitBreaker, IRelationalStoreFileSystem fileSystem)
+            : SqliteRelationalStore(databasePath, circuitBreaker, fileSystem)
         {
             public long FreelistPageCount()
             {
@@ -963,7 +964,7 @@ public static class SettingsCleanDoctorReportTests
         public void StartRunsImportHistoryOnceWhenTheStoreArmsARebuildReingest()
         {
             using TempDirectory directory = new();
-            SqliteRelationalStore store = new(directory.Combine("rebuild.db"), new SqliteCircuitBreaker());
+            SqliteRelationalStore store = new(directory.Combine("rebuild.db"), new SqliteCircuitBreaker(), PhysicalRelationalStoreFileSystem.Instance);
             ArmPendingRebuildReingest(store);
             Assert.True(store.HasPendingRebuildReingest);
 
@@ -984,7 +985,7 @@ public static class SettingsCleanDoctorReportTests
         public void StartLogsTheRebuildReingestItTriggers()
         {
             using TempDirectory directory = new();
-            SqliteRelationalStore store = new(directory.Combine("rebuild-logged.db"), new SqliteCircuitBreaker());
+            SqliteRelationalStore store = new(directory.Combine("rebuild-logged.db"), new SqliteCircuitBreaker(), PhysicalRelationalStoreFileSystem.Instance);
             ArmPendingRebuildReingest(store);
 
             Mock<ICanonProjectionService> projection = new();
@@ -1016,7 +1017,7 @@ public static class SettingsCleanDoctorReportTests
         public void StartLeavesImportHistoryAloneWhenNoRebuildIsPending()
         {
             using TempDirectory directory = new();
-            SqliteRelationalStore store = new(directory.Combine("quiet.db"), new SqliteCircuitBreaker());
+            SqliteRelationalStore store = new(directory.Combine("quiet.db"), new SqliteCircuitBreaker(), PhysicalRelationalStoreFileSystem.Instance);
 
             Mock<ICanonProjectionService> projection = new();
             Mock<ITranscriptIngestionService> ingestion = new();
@@ -1741,7 +1742,7 @@ public static class SettingsCleanDoctorReportTests
                 store,
                 store,
                 projection,
-                new TranscriptIngestionService(store, store, new Data.Collector.Sources.HarnessSourceRegistry()));
+                new TranscriptIngestionService(store, store, new Data.Collector.Sources.HarnessSourceRegistry(new InMemoryHarnessSqliteSource()), new FakeHarnessFileSystem(), Path.Combine(Path.GetPathRoot(Environment.CurrentDirectory) ?? "/", "kyberdash-di-test-home"), new ManualTimeProvider(new DateTimeOffset(2026, 11, 20, 12, 0, 0, TimeSpan.Zero))));
             _ = cleanService.CleanDatabase(new CleanScope(Harnesses: ["antigravity"]));
 
             Assert.Equal(2, store.Sessions().Count);
