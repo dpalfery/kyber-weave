@@ -426,6 +426,21 @@ public sealed class ArbiterReadGuardTests
             ReadGuard.Check(tool, ToolInput(input), "/repo", ProtectedDirs).Allowed);
 
     [Theory]
+    [InlineData("Read", """{"file_path": "C:/repo/../../repo/docs/plans/plan.md"}""", false)]
+    [InlineData("Read", """{"file_path": "C:\\repo\\..\\..\\repo\\docs\\plans\\plan.md"}""", false)]
+    [InlineData("Read", """{"file_path": "../../repo/docs/plans/plan.md"}""", false)]
+    [InlineData("Read", """{"file_path": "/repo/docs/plans/plan.md"}""", false)]
+    [InlineData("Glob", """{"pattern": "C:/repo/docs/pl*/*.md"}""", false)]
+    [InlineData("Grep", """{"path": "C:/", "pattern": "KW-ARB"}""", false)]
+    [InlineData("Read", """{"file_path": "D:/repo/docs/plans/plan.md"}""", true)]
+    [InlineData("Read", """{"file_path": "C:/repo/src/a.cs"}""", true)]
+    public void Check_ARepositoryOnADrive_IsJudgedWithinThatDrive(string tool, string input, bool allowed)
+    {
+        Assert.Equal(allowed, ReadGuard.Check(tool, ToolInput(input), "C:/repo", ProtectedDirs).Allowed);
+        Assert.Equal(allowed, ReadGuard.Check(tool, ToolInput(input), "C:\\repo", ProtectedDirs).Allowed);
+    }
+
+    [Theory]
     // A known limit: these can reach the planning folders, but denying them would deny a worker's ordinary searches.
     [InlineData("grep", """{"pattern": "docs"}""")]
     [InlineData("glob", """{"pattern": "**/*.cs"}""")]

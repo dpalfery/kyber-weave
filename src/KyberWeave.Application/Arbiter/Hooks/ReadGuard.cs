@@ -294,8 +294,7 @@ public static partial class ReadGuard
         List<string[]> roots,
         string dir)
     {
-        bool rooted = spelling.StartsWith('/') || Path.IsPathFullyQualified(spelling);
-        string[] parts = Segments(NormalizeRooted(rooted ? spelling : $"{repoRoot}/{spelling}"));
+        string[] parts = Segments(NormalizeRooted(Rooted(spelling, repoRoot.Replace('\\', '/'))));
         if (isPattern && roots.Any(root => parts.Length > root.Length
             && parts.AsSpan(0, root.Length).SequenceEqual(root, DocsRootPath.PathComparer)
             && string.Equals(parts[root.Length], "**", StringComparison.Ordinal)))
@@ -460,15 +459,38 @@ public static partial class ReadGuard
         }
     }
 
-    /// <summary>Resolves <c>.</c> and <c>..</c> in an absolute path; as in a file system, <c>..</c> at the top stays there.</summary>
+    /// <summary>The path from the top: a relative one starts at the repository, and one without a drive uses the repository's.</summary>
+    private static string Rooted(string path, string repoRoot)
+    {
+        if (HasDrive(path))
+        {
+            return path;
+        }
+
+        if (!path.StartsWith('/'))
+        {
+            return $"{repoRoot}/{path}";
+        }
+
+        return HasDrive(repoRoot) && !path.StartsWith("//", StringComparison.Ordinal) ? repoRoot[..2] + path : path;
+    }
+
+    private static bool HasDrive(string path) =>
+        path.Length > 2 && char.IsAsciiLetter(path[0]) && path[1] == ':' && path[2] == '/';
+
+    /// <summary>
+    /// Resolves <c>.</c> and <c>..</c> in an absolute path; as in a file system, <c>..</c> at the top stays there. The top
+    /// is the drive or the network share where the path has one.
+    /// </summary>
     private static string NormalizeRooted(string path)
     {
+        int top = HasDrive(path) ? 1 : OperatingSystem.IsWindows() && path.StartsWith("//", StringComparison.Ordinal) ? 2 : 0;
         List<string> parts = [];
         foreach (string segment in Segments(path))
         {
             if (string.Equals(segment, "..", StringComparison.Ordinal))
             {
-                if (parts.Count > 0)
+                if (parts.Count > top)
                 {
                     parts.RemoveAt(parts.Count - 1);
                 }
@@ -507,12 +529,12 @@ public static partial class ReadGuard
         string forward = value.Replace('\\', '/');
         if (!Path.IsPathFullyQualified(forward))
         {
-            if (NormalizeLexically(forward) is { } inside)
+            if (!forward.StartsWith('/') && NormalizeLexically(forward) is { } inside)
             {
                 return inside;
             }
 
-            forward = $"{repoRoot}/{forward}";
+            forward = Rooted(forward, repoRoot.Replace('\\', '/'));
         }
 
         foreach (string root in Roots(repoRoot, repositoryRoots))
