@@ -16,6 +16,8 @@ Closed 2026-12-26. Eligible Arbiter hooks are refreshed even when KyberDash reco
 reports a failure. The update keeps the original failure and reports the hook outcome separately.
 See the [self-update sequence](../../distribution.md#the-self-update-sequence).
 
+## Original finding
+
 In the self-updater, the KyberDash engine step runs before the arbiter hook refresh. When the engine step
 fails, the update ends there, so the hook refresh never runs. The binaries are already installed at that
 point, so the arbiter hooks stay on the previous release's source until the next successful update.

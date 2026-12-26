@@ -115,10 +115,11 @@ unchanged ("already on"). It then re-renders the arbiter hooks/scripts for globa
 under `arbiter.global.targets` and each registered project with `arbiter.enabled`, using the Squad
 update path and this release's hook source. `--no-arbiter` or an absent arbiter skips that.
 If KyberDash reconciliation reports a failure, an eligible Arbiter hook refresh is still attempted.
-The update reports the KyberDash failure with exit 1, and reports the hook outcome separately.
+The update reports the KyberDash failure with exit 1 and reports the hook outcome separately.
 This also applies when the requested version is already installed. Cancellation stops the remaining
-work and the update opt-outs still apply. A failed refresh by itself is a warning with exit 0: `warning: arbiter hooks were not refreshed: <cause>. The
-binaries are already updated; run kyber-weave update <version> to retry.`
+work and the update opt-outs still apply. A reported hook refresh failure on its own is a warning with
+exit 0: `warning: arbiter hooks were not refreshed: <cause>. The binaries are already updated; run
+kyber-weave update <version> to retry.`
 
 A failure after the install exits 1 with `kyber-weave <version> is installed, but the last steps did not
 finish: <cause>. Run kyber-weave update <version> to finish them.` When the finishing process exits

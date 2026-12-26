@@ -68,9 +68,7 @@ its `tasks.yml` is caught rather than carried as dead weight.
 
 ## Active Plans
 
-| Plan | Status | Created | Goal |
-|---|---|---|---|
-| [Refresh Arbiter hooks after a KyberDash update failure](2026-12-26-update-refresh-hooks-on-dash-failure.md) | Completed | 2026-12-26 | Keep Arbiter hooks synchronized when KyberDash update fails. |
+No plans are open.
 
 ## Archived Plans
 

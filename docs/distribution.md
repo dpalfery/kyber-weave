@@ -578,7 +578,9 @@ steps run in the updating process itself.
    prints no outcome line. A reported KyberDash reconciliation failure still permits the
    eligible Arbiter hook refresh. The update reports the KyberDash failure and exits 1, and the
    hook refresh reports its own outcome. This also applies on the already-installed path.
-   Cancellation stops the remaining work, and the update opt-outs still apply.
+   If an unexpected hook error interrupts the command, the updater reports the earlier KyberDash
+   failure before surfacing the hook error. Cancellation stops the remaining work and the update
+   opt-outs still apply.
 
 Finish mode refuses before doing any work, with these messages:
 

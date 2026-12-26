@@ -2,7 +2,7 @@
 id: plans/2026-12-26-update-refresh-hooks-on-dash-failure
 title: Refresh Arbiter hooks after a KyberDash update failure
 doc-type: plan
-status: draft
+status: archived
 component: Distribution
 owner: dpalfery
 last-reviewed: 2026-12-26
@@ -13,7 +13,7 @@ task-file: none
 
 # Refresh Arbiter hooks after a KyberDash update failure
 
-Status: Completed
+Status: Archived
 Date: 2026-12-26
 Goal: Keep Arbiter hooks synchronized with the installed release when a KyberDash post-update step fails.
 
@@ -50,9 +50,9 @@ Goal: Keep Arbiter hooks synchronized with the installed release when a KyberDas
 
 ## Documentation to update
 
-- [ADR 0065](../adr/0065-the-self-updater-hands-everything-after-the-swap-to-the-new-binary.md) declares `SelfUpdater`.
-- [Distribution](../distribution.md) and the [CLI command surface](../cli-command-surface.md) describe updating and retrying.
-- [Deferred work](../archive/todo/kyberdash-engine-failure-skips-hook-refresh.md) records the failure.
+- [ADR 0065](../../adr/0065-the-self-updater-hands-everything-after-the-swap-to-the-new-binary.md) declares `SelfUpdater`.
+- [Distribution](../../distribution.md) and the [CLI command surface](../../cli-command-surface.md) describe updating and retrying.
+- [Deferred work](../todo/kyberdash-engine-failure-skips-hook-refresh.md) records the failure.
 
 ## Risks
 
@@ -68,7 +68,7 @@ Goal: Keep Arbiter hooks synchronized with the installed release when a KyberDas
 
 | ID | Destination | Documentation impact | Impact components | Last reviewed | Status | ADR disposition |
 |---|---|---|---|---|---|---|
-| D1 | [Self-update sequence](../distribution.md#the-self-update-sequence) and [CLI update](../cli-command-surface.md#update) | extends-component | Distribution | 2026-12-26 | current | [ADR 0065](../adr/0065-the-self-updater-hands-everything-after-the-swap-to-the-new-binary.md#decision) |
-| D2 | [ADR 0065](../adr/0065-the-self-updater-hands-everything-after-the-swap-to-the-new-binary.md#decision) | extends-component | Distribution | 2026-12-26 | current | [ADR 0065](../adr/0065-the-self-updater-hands-everything-after-the-swap-to-the-new-binary.md#decision) |
-| H1 | [Self-update sequence](../distribution.md#the-self-update-sequence) | extends-component | Distribution | 2026-12-26 | current | [ADR 0065](../adr/0065-the-self-updater-hands-everything-after-the-swap-to-the-new-binary.md#decision) |
-| H2 | [ADR 0065](../adr/0065-the-self-updater-hands-everything-after-the-swap-to-the-new-binary.md#decision) | extends-component | Distribution | 2026-12-26 | current | [ADR 0065](../adr/0065-the-self-updater-hands-everything-after-the-swap-to-the-new-binary.md#decision) |
+| D1 | [Self-update sequence](../../distribution.md#the-self-update-sequence) and [CLI update](../../cli-command-surface.md#update) | extends-component | Distribution | 2026-12-26 | current | [ADR 0065](../../adr/0065-the-self-updater-hands-everything-after-the-swap-to-the-new-binary.md#decision) |
+| D2 | [ADR 0065](../../adr/0065-the-self-updater-hands-everything-after-the-swap-to-the-new-binary.md#decision) | extends-component | Distribution | 2026-12-26 | current | [ADR 0065](../../adr/0065-the-self-updater-hands-everything-after-the-swap-to-the-new-binary.md#decision) |
+| H1 | [Self-update sequence](../../distribution.md#the-self-update-sequence) | extends-component | Distribution | 2026-12-26 | current | [ADR 0065](../../adr/0065-the-self-updater-hands-everything-after-the-swap-to-the-new-binary.md#decision) |
+| H2 | [ADR 0065](../../adr/0065-the-self-updater-hands-everything-after-the-swap-to-the-new-binary.md#decision) | extends-component | Distribution | 2026-12-26 | current | [ADR 0065](../../adr/0065-the-self-updater-hands-everything-after-the-swap-to-the-new-binary.md#decision) |
