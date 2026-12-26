@@ -1,6 +1,5 @@
 using KyberWeave.Cli.Commands;
 using KyberWeave.Cli.Commands.Arbiter;
-using KyberWeave.Core.Configuration;
 using KyberWeave.Core.Diagnostics;
 using KyberWeave.Tests.Fakes;
 using KyberWeave.Tests.FileSystem;

@@ -1,5 +1,4 @@
 using KyberWeave.Cli.Commands.Review;
-using KyberWeave.Cli.Commands.Squad.Infrastructure;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Contracts.Services;
 using KyberWeave.Core.Arbiter.Providers;

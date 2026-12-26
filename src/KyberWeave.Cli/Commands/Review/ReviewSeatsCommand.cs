@@ -2,7 +2,6 @@ using System.ComponentModel;
 using KyberWeave.Contracts.Host;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Contracts.Services;
-using KyberWeave.Core.Doctor;
 using KyberWeave.Core.Review;
 using KyberWeave.Domain.Doctor;
 using Spectre.Console;

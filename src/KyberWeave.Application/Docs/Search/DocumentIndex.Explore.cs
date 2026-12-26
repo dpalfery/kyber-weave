@@ -9,7 +9,6 @@ using Markdig;
 using Markdig.Extensions.AutoIdentifiers;
 using Markdig.Renderers.Html;
 using Markdig.Syntax;
-using Markdig.Syntax.Inlines;
 
 namespace KyberWeave.Core.Docs.Search;
 
@@ -632,7 +631,7 @@ public sealed partial class DocumentIndex
                 continue;
             }
 
-            string headingText = PlainHeadingText(heading);
+            string headingText = DocumentMarkdown.PlainText(heading.Inline).Trim();
             if (!sectionByHeading.TryGetValue(headingText, out DocumentSection? section))
             {
                 continue;
@@ -649,25 +648,6 @@ public sealed partial class DocumentIndex
             seen.Add(leafId);
             yield return new DocumentLeaf(leafId, section.Body);
         }
-    }
-
-    private static string PlainHeadingText(HeadingBlock heading)
-    {
-        if (heading.Inline is null)
-        {
-            return string.Empty;
-        }
-
-        StringBuilder builder = new();
-        foreach (Inline inline in heading.Inline)
-        {
-            if (inline is LiteralInline literal)
-            {
-                builder.Append(literal.Content.ToString());
-            }
-        }
-
-        return builder.ToString();
     }
 
     private static Dictionary<string, DocumentSection> SectionByHeading(
@@ -1022,7 +1002,7 @@ public sealed partial class DocumentIndex
                     continue;
                 }
 
-                string headingText = PlainHeadingText(heading);
+                string headingText = DocumentMarkdown.PlainText(heading.Inline).Trim();
                 if (!sectionByHeading.TryGetValue(headingText, out DocumentSection? section))
                 {
                     continue;

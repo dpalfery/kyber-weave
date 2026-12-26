@@ -1,15 +1,13 @@
-using KyberWeave.Contracts.Repositories;
-using Microsoft.Extensions.DependencyInjection;
-using KyberWeave.Core.RunStart;
-using System.Diagnostics;
 using System.Net;
 using System.Text;
 using KyberWeave.Cli.Commands.Arbiter;
-using KyberWeave.Cli.Commands.Squad.Infrastructure;
+using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.Arbiter;
 using KyberWeave.Core.Arbiter.Credentials;
 using KyberWeave.Core.Processes;
+using KyberWeave.Core.RunStart;
 using KyberWeave.Tests.Fakes;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace KyberWeave.Tests.Arbiter;

@@ -1,6 +1,5 @@
-using KyberWeave.Contracts.Repositories;
 using System.Text.Json;
-using KyberWeave.Core.Arbiter.Rules;
+using KyberWeave.Contracts.Repositories;
 
 namespace KyberWeave.Core.Arbiter.Facts;
 

@@ -2,9 +2,7 @@ using System.Text.Json;
 using KyberDash.Api;
 using KyberDash.Contracts.Services;
 using KyberDash.Domain;
-using KyberDash.Mcp;
 using Moq;
-using Xunit;
 
 namespace KyberDash.Presentation.Tests;
 

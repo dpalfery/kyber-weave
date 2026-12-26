@@ -1,6 +1,4 @@
-using KyberWeave.Contracts.Paths;
 using KyberWeave.Contracts.Repositories;
-using KyberWeave.Contracts.Services;
 using KyberWeave.Tests.Fakes;
 using Microsoft.Extensions.DependencyInjection;
 

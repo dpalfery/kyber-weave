@@ -4,7 +4,6 @@ using KyberWeave.Core.Configuration;
 using KyberWeave.Core.Docs.KwSkills;
 using KyberWeave.Core.Docs.Search;
 using KyberWeave.Mcp;
-using KyberWeave.Tests;
 using KyberWeave.Tests.Configuration;
 using KyberWeave.Tests.Corpus;
 using Xunit;

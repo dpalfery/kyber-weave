@@ -1,5 +1,4 @@
 using KyberWeave.Core.Squad.Packaging;
-using KyberWeave.Domain.Update;
 
 namespace KyberWeave.Contracts.Services;
 

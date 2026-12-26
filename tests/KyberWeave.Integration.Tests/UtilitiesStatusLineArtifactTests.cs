@@ -4,10 +4,10 @@ using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text.Json;
 using KyberWeave.Core.Processes;
+using KyberWeave.Tests.Corpus;
 using KyberWeave.Tests.FileSystem;
 using KyberWeave.Tests.Processes;
 using Xunit;
-using KyberWeave.Tests.Corpus;
 
 namespace KyberWeave.Integration.Tests;
 

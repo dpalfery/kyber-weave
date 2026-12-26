@@ -1,7 +1,7 @@
+using System.Collections.ObjectModel;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.Docs.Model;
 using KyberWeave.Domain.CodeGraph;
-using System.Collections.ObjectModel;
 
 namespace KyberWeave.Core.Docs.Graph;
 

@@ -1,7 +1,5 @@
 using System.Text;
 using KyberWeave.Core.Review.Catalogue;
-using KyberWeave.Tests;
-using KyberWeave.Tests.Fakes;
 using Xunit;
 
 namespace KyberWeave.Integration.Tests;

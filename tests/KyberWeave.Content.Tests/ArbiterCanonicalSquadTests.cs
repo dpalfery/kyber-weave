@@ -1,9 +1,7 @@
-using KyberWeave.Testing.Squad;
 using System.Text.Json;
 using KyberWeave.Arbiter.Mcp;
 using KyberWeave.Core.Squad.Model;
-using KyberWeave.Core.Squad.Parsing;
-using ModelContextProtocol.Server;
+using KyberWeave.Testing.Squad;
 using Xunit;
 
 namespace KyberWeave.Tests;

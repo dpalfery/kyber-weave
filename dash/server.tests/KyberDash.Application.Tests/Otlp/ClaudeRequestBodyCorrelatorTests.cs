@@ -1,9 +1,7 @@
 using KyberDash.Application.Tests.Fakes;
-using KyberDash.Contracts.Repositories;
 using KyberDash.Data.Collector;
 using KyberDash.Data.Harnesses.Claude;
 using KyberDash.Data.Harnesses.Otlp;
-using KyberDash.Domain;
 using Xunit;
 
 namespace KyberDash.Application.Tests.Otlp;

@@ -13,12 +13,8 @@ namespace KyberWeave.Cli.Commands.Squad;
 /// </summary>
 internal sealed class SquadPresetClearCommand : Command<SquadPresetClearSettings>
 {
-    private const string LockSchemaV1 = "kyber-squad.lock/v1";
-    private const string LockSchemaV2 = "kyber-squad.lock/v2";
-
     private readonly ISquadStateStore _stateStore;
     private readonly ISquadGlobalRootResolver _globalRoots;
-    private readonly ISquadModelPresetStore _presetStore;
     private readonly ISquadModelPresetSelectionStore _selectionStore;
     private readonly ISquadCanonicalProfileResolver _canonicalProfiles;
     private readonly ISquadDeploymentPlanner _planner;
@@ -32,7 +28,6 @@ internal sealed class SquadPresetClearCommand : Command<SquadPresetClearSettings
     /// <summary>Creates the command over the Squad services the host registers.</summary>
     /// <param name="stateStore">Reads the deployment state.</param>
     /// <param name="globalRoots">Resolves each target's global root.</param>
-    /// <param name="presetStore">Loads the named presets.</param>
     /// <param name="selectionStore">Records the project's preset selection.</param>
     /// <param name="canonicalProfiles">Finds the canonical model profiles to re-render with.</param>
     /// <param name="planner">Preflights the re-render.</param>
@@ -45,7 +40,6 @@ internal sealed class SquadPresetClearCommand : Command<SquadPresetClearSettings
     public SquadPresetClearCommand(
         ISquadStateStore stateStore,
         ISquadGlobalRootResolver globalRoots,
-        ISquadModelPresetStore presetStore,
         ISquadModelPresetSelectionStore selectionStore,
         ISquadCanonicalProfileResolver canonicalProfiles,
         ISquadDeploymentPlanner planner,
@@ -58,7 +52,6 @@ internal sealed class SquadPresetClearCommand : Command<SquadPresetClearSettings
     {
         ArgumentNullException.ThrowIfNull(stateStore);
         ArgumentNullException.ThrowIfNull(globalRoots);
-        ArgumentNullException.ThrowIfNull(presetStore);
         ArgumentNullException.ThrowIfNull(selectionStore);
         ArgumentNullException.ThrowIfNull(canonicalProfiles);
         ArgumentNullException.ThrowIfNull(planner);
@@ -70,7 +63,6 @@ internal sealed class SquadPresetClearCommand : Command<SquadPresetClearSettings
         ArgumentNullException.ThrowIfNull(time);
         _stateStore = stateStore;
         _globalRoots = globalRoots;
-        _presetStore = presetStore;
         _selectionStore = selectionStore;
         _canonicalProfiles = canonicalProfiles;
         _planner = planner;
@@ -323,7 +315,7 @@ internal sealed class SquadPresetClearCommand : Command<SquadPresetClearSettings
         Dictionary<SquadTarget, SquadAppliedPreset> applied)
     {
         return (activeLock ?? new SquadLock(
-                LockSchemaV1,
+                SquadStateSchemas.LockSchemaV1,
                 "1.0.0",
                 "1.0.0",
                 "1.0.0",
@@ -335,7 +327,7 @@ internal sealed class SquadPresetClearCommand : Command<SquadPresetClearSettings
                 "0".PadRight(64, '0'),
                 SquadApmIdentity.None)) with
         {
-            Schema = applied.Count > 0 ? LockSchemaV2 : LockSchemaV1,
+            Schema = applied.Count > 0 ? SquadStateSchemas.LockSchemaV2 : SquadStateSchemas.LockSchemaV1,
             ModelPresets = applied.Count > 0 ? applied : null
         };
     }

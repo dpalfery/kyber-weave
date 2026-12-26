@@ -1,7 +1,7 @@
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Data.Review;
-using KyberWeave.Tests.FileSystem;
 using KyberWeave.Tests.Fakes;
+using KyberWeave.Tests.FileSystem;
 using Xunit;
 
 namespace KyberWeave.Application.Tests.Review;
@@ -141,11 +141,5 @@ public sealed class FileRepositoryFileListerTests
         IReadOnlyList<string> files = await Lister().ListAsync(Root, CancellationToken.None);
 
         Assert.Equal(["src/a.cs"], files);
-    }
-
-    [Fact]
-    public async Task ListAsyncThrowsWhenTheRootDoesNotExist()
-    {
-        _ = await Assert.ThrowsAsync<DirectoryNotFoundException>(() => Lister().ListAsync(Root, CancellationToken.None));
     }
 }

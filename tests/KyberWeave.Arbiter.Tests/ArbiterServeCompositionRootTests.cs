@@ -1,4 +1,3 @@
-using KyberWeave.Arbiter;
 using KyberWeave.Arbiter.Mcp;
 using KyberWeave.Tests;
 using Microsoft.Extensions.DependencyInjection;

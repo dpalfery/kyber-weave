@@ -1,18 +1,13 @@
-using KyberWeave.Tests.Configuration;
-using KyberWeave.Data.Configuration;
 using KyberWeave.Cli.Commands.Arbiter;
 using KyberWeave.Cli.Commands.Squad;
 using KyberWeave.Contracts.Repositories;
-using KyberWeave.Contracts.Services;
-using KyberWeave.Core.Squad.Release;
-using KyberWeave.Testing.Squad;
-using KyberWeave.Tests.Arbiter;
-using Microsoft.Extensions.DependencyInjection;
 using KyberWeave.Core.Arbiter.Credentials;
 using KyberWeave.Core.Squad.Deployment;
+using KyberWeave.Core.Squad.Release;
 using KyberWeave.Core.Squad.Rendering;
-using KyberWeave.Tests.Fakes;
-using Spectre.Console.Cli;
+using KyberWeave.Testing.Squad;
+using KyberWeave.Tests.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace KyberWeave.Integration.Tests;

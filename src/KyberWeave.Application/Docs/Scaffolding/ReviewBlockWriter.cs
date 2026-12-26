@@ -1,10 +1,10 @@
+using System.Text.RegularExpressions;
+using KyberWeave.Application.Review;
 using KyberWeave.Contracts.Paths;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Contracts.Services;
-using KyberWeave.Application.Review;
 using KyberWeave.Core.Configuration;
 using KyberWeave.Core.Review.Catalogue;
-using System.Text.RegularExpressions;
 using YamlDotNet.Core;
 
 namespace KyberWeave.Core.Docs.Scaffolding;

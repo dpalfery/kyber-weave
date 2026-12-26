@@ -1,4 +1,3 @@
-using KyberWeave.Testing.Squad;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using KyberWeave.Arbiter.Hooks;
@@ -10,16 +9,13 @@ using KyberWeave.Core.Arbiter;
 using KyberWeave.Core.Arbiter.Facts;
 using KyberWeave.Core.Configuration;
 using KyberWeave.Core.Docs.Validation;
-using KyberWeave.Core.FileSystem;
 using KyberWeave.Core.Squad.Deployment;
 using KyberWeave.Core.Squad.Model;
-using KyberWeave.Core.Squad.Parsing;
 using KyberWeave.Core.Squad.Rendering;
-
 using KyberWeave.Tests.Arbiter;
 using KyberWeave.Tests.Fakes;
-using KyberWeave.Tests.Fixtures;
 using KyberWeave.Tests.FileSystem;
+using KyberWeave.Tests.Fixtures;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 

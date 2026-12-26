@@ -4,11 +4,8 @@ using KyberWeave.Contracts.Services;
 using KyberWeave.Core.Configuration;
 using KyberWeave.Core.Docs.Validation;
 using KyberWeave.Core.Squad.Deployment;
-using KyberWeave.Core.Squad.Rendering;
 using KyberWeave.Testing.Squad;
 using KyberWeave.Tests.FileSystem;
-using KyberWeave.Tests.Fakes;
-using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace KyberWeave.Tests;

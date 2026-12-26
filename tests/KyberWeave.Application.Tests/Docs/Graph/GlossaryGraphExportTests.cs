@@ -1,6 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Text.Json;
-
+using KyberWeave.Core.Arbiter;
 using KyberWeave.Core.Configuration;
 using KyberWeave.Core.Docs.Analysis.Glossary;
 using KyberWeave.Core.Docs.Analysis.Model;
@@ -8,10 +8,9 @@ using KyberWeave.Core.Docs.Export;
 using KyberWeave.Core.Docs.Graph;
 using KyberWeave.Core.Docs.Model;
 using KyberWeave.Domain.CodeGraph;
+using KyberWeave.Tests;
 using Microsoft.Extensions.Time.Testing;
 using Xunit;
-using KyberWeave.Core.Arbiter;
-using KyberWeave.Tests;
 
 namespace KyberWeave.Application.Tests.Docs.Graph;
 

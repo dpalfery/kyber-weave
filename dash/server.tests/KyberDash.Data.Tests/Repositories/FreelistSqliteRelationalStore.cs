@@ -1,7 +1,7 @@
 using KyberDash.Core.Resilience;
 using KyberDash.Data.Repositories;
 
-namespace KyberDash.Application.Tests.Fakes;
+namespace KyberDash.Data.Tests.Repositories;
 
 /// <summary>A SQLite store that can read <c>PRAGMA freelist_count</c>, the pages only a vacuum reclaims.</summary>
 /// <param name="databasePath">Database file path.</param>

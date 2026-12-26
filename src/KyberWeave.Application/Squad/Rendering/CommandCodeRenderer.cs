@@ -1,4 +1,3 @@
-using System.Text;
 using KyberWeave.Arbiter.Hooks;
 using KyberWeave.Core.Squad.Deployment;
 using KyberWeave.Core.Squad.Model;

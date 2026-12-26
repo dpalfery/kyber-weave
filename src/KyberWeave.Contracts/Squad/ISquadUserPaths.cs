@@ -1,6 +1,3 @@
-using KyberWeave.Core.Squad.Model;
-using KyberWeave.Core.Squad.Rendering;
-
 namespace KyberWeave.Core.Squad.Deployment;
 
 /// <summary>Supplies the per-user locations used by Squad state.</summary>

@@ -1,5 +1,4 @@
 using KyberWeave.Core.Skills.Authoring;
-using KyberWeave.Cli.Commands.Skills;
 using Xunit;
 
 namespace KyberWeave.Tests;

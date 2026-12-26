@@ -1,22 +1,18 @@
-using KyberWeave.Contracts.Services;
-using KyberWeave.Cli.Composition;
 using System.Text.Json;
-using KyberWeave.Cli;
 using KyberWeave.Cli.Commands.Docs;
 using KyberWeave.Cli.Commands.Squad.Infrastructure;
+using KyberWeave.Contracts.Repositories;
+using KyberWeave.Contracts.Services;
 using KyberWeave.Core.Configuration;
 using KyberWeave.Core.Docs.Mcp;
-using KyberWeave.Contracts.Repositories;
+using KyberWeave.Core.FileSystem;
 using KyberWeave.Core.Squad.Deployment;
 using KyberWeave.Core.Squad.Model;
-using KyberWeave.Core.Squad.Parsing;
 using KyberWeave.Core.Squad.Release;
 using KyberWeave.Core.Squad.Rendering;
 using KyberWeave.Core.Squad.Validation;
 using Spectre.Console;
 using Spectre.Console.Cli;
-using KyberWeave.Core.FileSystem;
-using KyberWeave.Application.Arbiter;
 
 namespace KyberWeave.Cli.Commands.Squad;
 

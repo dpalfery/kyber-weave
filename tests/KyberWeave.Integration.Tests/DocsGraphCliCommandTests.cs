@@ -1,8 +1,6 @@
 using System.Text.Json;
 using KyberWeave.Cli.Commands.Docs;
 using Xunit;
-
-using KyberWeave.Tests.Fakes;
 namespace KyberWeave.Integration.Tests;
 
 /// <summary>Pins managed-glossary contribution at the public docs export-graph command boundary.</summary>

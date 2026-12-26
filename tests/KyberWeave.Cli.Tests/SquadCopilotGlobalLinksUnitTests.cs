@@ -3,7 +3,6 @@ using System.Text.RegularExpressions;
 using KyberWeave.Cli.Commands.Squad;
 using KyberWeave.Core.Squad.Deployment;
 using KyberWeave.Core.Squad.Rendering;
-using KyberWeave.Testing.Fakes;
 using KyberWeave.Testing.Squad;
 using KyberWeave.Tests.Fakes;
 using Xunit;

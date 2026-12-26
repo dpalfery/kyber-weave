@@ -1,9 +1,8 @@
-using Xunit;
-using KyberWeave.Core.Doctor;
-using KyberWeave.Domain.Doctor;
-using KyberWeave.Core.Processes;
-using KyberWeave.Tests.Fakes;
 using KyberWeave.Contracts.Repositories;
+using KyberWeave.Core.Processes;
+using KyberWeave.Domain.Doctor;
+using KyberWeave.Tests.Fakes;
+using Xunit;
 
 namespace KyberWeave.Tests;
 

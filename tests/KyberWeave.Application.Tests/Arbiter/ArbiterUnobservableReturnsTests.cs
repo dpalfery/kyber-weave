@@ -1,5 +1,4 @@
 using System.Text.Json;
-using KyberWeave.Arbiter;
 using KyberWeave.Arbiter.Hooks;
 using KyberWeave.Arbiter.Hooks.Adapters;
 using KyberWeave.Core.Arbiter;
@@ -7,6 +6,7 @@ using KyberWeave.Core.Arbiter.Facts;
 using KyberWeave.Core.Arbiter.Providers;
 using KyberWeave.Core.Arbiter.Rules;
 using KyberWeave.Core.Configuration;
+using KyberWeave.Core.Diagnostics;
 using KyberWeave.Tests.Fakes;
 using Xunit;
 
@@ -112,7 +112,7 @@ public sealed class ArbiterUnobservableReturnsTests : IDisposable
     [Fact]
     public void ShippedRules_KeepTheirIds_AndValidateWithZeroErrors()
     {
-        var diagnostics = RuleValidator.Validate(ArbiterConfigDefaults.Product);
+        IReadOnlyList<Diagnostic> diagnostics = RuleValidator.Validate(ArbiterConfigDefaults.Product);
 
         Assert.DoesNotContain(diagnostics, d => d.Severity == KyberWeave.Core.Diagnostics.Severity.Error);
         Assert.Contains(ArbiterConfigDefaults.Product.Rules, rule => rule.Id == "KW-ARB-READY-001");

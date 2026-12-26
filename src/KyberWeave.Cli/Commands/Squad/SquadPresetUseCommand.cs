@@ -13,8 +13,6 @@ namespace KyberWeave.Cli.Commands.Squad;
 /// </summary>
 internal sealed class SquadPresetUseCommand : Command<SquadPresetUseSettings>
 {
-    private const string LockSchemaV2 = "kyber-squad.lock/v2";
-
     private readonly ISquadStateStore _stateStore;
     private readonly ISquadGlobalRootResolver _globalRoots;
     private readonly ISquadModelPresetStore _presetStore;
@@ -389,7 +387,7 @@ internal sealed class SquadPresetUseCommand : Command<SquadPresetUseSettings>
         Dictionary<SquadTarget, SquadAppliedPreset> applied)
     {
         return (activeLock ?? new SquadLock(
-                LockSchemaV2,
+                SquadStateSchemas.LockSchemaV2,
                 "1.0.0",
                 "1.0.0",
                 "1.0.0",
@@ -401,7 +399,7 @@ internal sealed class SquadPresetUseCommand : Command<SquadPresetUseSettings>
                 "0".PadRight(64, '0'),
                 SquadApmIdentity.None)) with
         {
-            Schema = LockSchemaV2,
+            Schema = SquadStateSchemas.LockSchemaV2,
             ModelPresets = applied
         };
     }

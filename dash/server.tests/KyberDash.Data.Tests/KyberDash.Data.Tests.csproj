@@ -33,7 +33,9 @@
     <Compile Include="..\KyberDash.Application.Tests\Fakes\FakeHarnessFileSystem.cs" Link="Fakes\FakeHarnessFileSystem.cs" />
     <Compile Include="..\KyberDash.Application.Tests\Fakes\InMemoryHarnessFileSystem.cs" Link="Fakes\InMemoryHarnessFileSystem.cs" />
     <Compile Include="..\KyberDash.Application.Tests\Fakes\FakeRelationalStoreFileSystem.cs" Link="Fakes\FakeRelationalStoreFileSystem.cs" />
-    <Compile Include="..\KyberDash.Application.Tests\Fakes\FreelistSqliteRelationalStore.cs" Link="Fakes\FreelistSqliteRelationalStore.cs" />
+    <Compile Include="..\KyberDash.Application.Tests\Fakes\DelegatingRelationalStoreReader.cs" Link="Fakes\DelegatingRelationalStoreReader.cs" />
+    <Compile Include="..\KyberDash.Application.Tests\Fakes\FakePricingRepository.cs" Link="Fakes\FakePricingRepository.cs" />
+    <Compile Include="..\KyberDash.Application.Tests\Fakes\FakeTextTokenizer.cs" Link="Fakes\FakeTextTokenizer.cs" />
     <Compile Include="..\KyberDash.Application.Tests\Fakes\StoreSeed.cs" Link="Fakes\StoreSeed.cs" />
     <Compile Include="..\KyberDash.Domain.Tests\Contracts\DictionaryTypes.cs" Link="Contracts\DictionaryTypes.cs" />
   </ItemGroup>

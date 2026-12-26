@@ -5,6 +5,7 @@ using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using KyberWeave.Cli.Commands.Squad.Infrastructure;
+using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.Processes;
 using KyberWeave.Core.Squad.Release;
 using KyberWeave.Testing.Squad;
@@ -12,7 +13,6 @@ using KyberWeave.Tests.Fakes;
 using KyberWeave.Tests.FileSystem;
 using Xunit;
 using Xunit.Sdk;
-using KyberWeave.Contracts.Repositories;
 
 namespace KyberWeave.Tests;
 

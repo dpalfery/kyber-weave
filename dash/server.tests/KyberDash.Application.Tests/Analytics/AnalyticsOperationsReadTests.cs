@@ -1,8 +1,6 @@
 using System.Text.Json;
-using KyberDash.Application;
 using KyberDash.Application.Tests.Fakes;
 using KyberDash.Contracts.Repositories;
-using KyberDash.Contracts.Services;
 using KyberDash.Domain;
 using Xunit;
 

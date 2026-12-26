@@ -1,6 +1,5 @@
 using System.Runtime.CompilerServices;
 using KyberWeave.Cli.Commands.Arbiter;
-using KyberWeave.Tests.Arbiter;
 using Xunit;
 
 namespace KyberWeave.Tests;

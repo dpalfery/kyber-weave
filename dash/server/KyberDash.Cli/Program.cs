@@ -1,11 +1,10 @@
 using System.Globalization;
-using System.Security;
 using System.Runtime.InteropServices;
+using System.Security;
 using System.Text.Json;
 using KyberDash.Application;
 using KyberDash.Contracts.Services;
 using KyberDash.Core;
-using KyberDash.Core.Exceptions;
 using KyberDash.Domain;
 using Microsoft.Extensions.DependencyInjection;
 

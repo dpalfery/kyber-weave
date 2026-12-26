@@ -1,16 +1,14 @@
-using KyberWeave.Testing.Squad;
-using KyberWeave.Cli.Commands.Squad;
+using System.Text;
 using KyberWeave.Core.Configuration;
 using KyberWeave.Core.Docs.Validation;
 using KyberWeave.Core.Squad.Deployment;
 using KyberWeave.Core.Squad.Model;
 using KyberWeave.Core.Squad.Rendering;
 using KyberWeave.Core.Squad.Validation;
-using System.Text;
+using KyberWeave.Testing.Squad;
 using KyberWeave.Tests.Fakes;
 using Xunit;
 using YamlDotNet.RepresentationModel;
-using KyberWeave.Tests.Corpus;
 
 namespace KyberWeave.Tests.Squad;
 

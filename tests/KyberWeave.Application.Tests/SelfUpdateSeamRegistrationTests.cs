@@ -1,9 +1,9 @@
 using KyberWeave.Application;
 using KyberWeave.Contracts.Repositories;
+using KyberWeave.Data.Update;
 using KyberWeave.Testing.Update;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
-using KyberWeave.Data.Update;
 
 namespace KyberWeave.Tests;
 

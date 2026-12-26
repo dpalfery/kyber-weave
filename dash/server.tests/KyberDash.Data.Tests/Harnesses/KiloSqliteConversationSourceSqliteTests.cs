@@ -4,8 +4,6 @@ using KyberDash.Data.Collector;
 using KyberDash.Data.Collector.Sources;
 using KyberDash.Data.Harnesses.Kilo;
 using KyberDash.Data.Tests.Collector;
-using KyberDash.Domain;
-using Microsoft.Data.Sqlite;
 using Xunit;
 
 namespace KyberDash.Data.Tests.Harnesses;

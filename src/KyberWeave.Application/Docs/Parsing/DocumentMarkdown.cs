@@ -451,7 +451,7 @@ public sealed partial class DocumentMarkdown
     /// word in a <see cref="CodeInline"/> and one written with emphasis holds it in a nested
     /// container; reading only literals drops those words from the heading text.
     /// </summary>
-    private static string PlainText(ContainerInline? inline)
+    internal static string PlainText(ContainerInline? inline)
     {
         if (inline is null) return string.Empty;
 

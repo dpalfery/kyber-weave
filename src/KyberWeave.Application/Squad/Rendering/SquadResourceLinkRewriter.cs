@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.RegularExpressions;
 
 namespace KyberWeave.Core.Squad.Rendering;
@@ -70,7 +71,7 @@ public static class SquadResourceLinkRewriter
     {
         ArgumentNullException.ThrowIfNull(body);
         bool anyChanged = false;
-        var output = new System.Text.StringBuilder(body.Length);
+        StringBuilder output = new System.Text.StringBuilder(body.Length);
         int position = 0;
         foreach (Match span in ProtectedSpan.Matches(body))
         {

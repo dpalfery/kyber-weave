@@ -1,14 +1,10 @@
-using KyberWeave.Contracts.Repositories;
 using System.Text.Json;
-using KyberWeave.Arbiter;
 using KyberWeave.Arbiter.Hooks;
 using KyberWeave.Arbiter.Mcp;
+using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.Arbiter;
 using KyberWeave.Core.Arbiter.Facts;
 using KyberWeave.Core.Arbiter.ModelTargets;
-using KyberWeave.Core.Arbiter.Plans;
-using KyberWeave.Core.Arbiter.Providers;
-using KyberWeave.Core.Arbiter.Rules;
 using KyberWeave.Core.Configuration;
 using KyberWeave.Tests.Fakes;
 using Xunit;
@@ -235,7 +231,7 @@ public sealed class ArbiterServeToolResponseTests : IDisposable
 
         // The same serve call with model-targeting off writes the same ledger events.
         await CreateRetargetTools(baseline, "off").EvaluateAsync("delegate", RetargetFacts());
-        var retargeted = LedgerProjection(_host.RepoRoot);
+        List<(string Phase, string? Trigger, string? Target, string? Caller, string? CallerSource, string? ModelProfile, string? ModelToken, string? ModelSource)> retargeted = LedgerProjection(_host.RepoRoot);
         Assert.Equal(LedgerProjection(baseline), retargeted);
 
         // No model field on the pre event names a retarget: it is rendered, caller or unknown.

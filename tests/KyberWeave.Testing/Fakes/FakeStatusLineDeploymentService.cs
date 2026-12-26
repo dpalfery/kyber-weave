@@ -1,6 +1,6 @@
+using System.Security.Cryptography;
 using KyberWeave.Contracts.Services;
 using KyberWeave.Domain.StatusLine;
-using System.Security.Cryptography;
 
 namespace KyberWeave.Tests.Fakes;
 

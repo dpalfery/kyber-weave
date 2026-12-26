@@ -1,5 +1,4 @@
 using KyberWeave.Arbiter.Hooks;
-using KyberWeave.Core.Squad.Rendering;
 
 namespace KyberWeave.Core.Squad.Deployment;
 

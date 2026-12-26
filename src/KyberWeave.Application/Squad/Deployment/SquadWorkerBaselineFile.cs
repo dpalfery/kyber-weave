@@ -1,8 +1,6 @@
 using System.Collections.Concurrent;
 using KyberWeave.Contracts.Paths;
 using KyberWeave.Contracts.Repositories;
-using KyberWeave.Core.Squad.Model;
-using KyberWeave.Core.Squad.Rendering;
 using KyberWeave.Core.FileSystem;
 
 namespace KyberWeave.Core.Squad.Deployment;

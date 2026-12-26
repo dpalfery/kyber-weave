@@ -1,8 +1,7 @@
-using KyberWeave.Testing.Squad;
 using System.Security.Cryptography;
 using System.Text;
-using KyberWeave.Cli.Commands.Squad;
 using KyberWeave.Core.Squad.Deployment;
+using KyberWeave.Testing.Squad;
 
 namespace KyberWeave.Tests.Fakes;
 

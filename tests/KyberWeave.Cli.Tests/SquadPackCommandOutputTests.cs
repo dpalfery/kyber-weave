@@ -1,8 +1,8 @@
-using Xunit;
 using KyberWeave.Cli.Commands.Squad;
 using KyberWeave.Contracts.Services;
 using KyberWeave.Core.Squad.Packaging;
 using Spectre.Console.Testing;
+using Xunit;
 
 namespace KyberWeave.Tests;
 

@@ -1,5 +1,5 @@
-using KyberWeave.Domain.Doctor;
 using KyberWeave.Contracts.Repositories;
+using KyberWeave.Domain.Doctor;
 
 namespace KyberWeave.Contracts.Services;
 

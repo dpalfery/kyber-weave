@@ -1,4 +1,3 @@
-using KyberWeave.Core;
 using System.Globalization;
 using System.Text;
 using KyberWeave.Arbiter.Hooks;
@@ -11,8 +10,8 @@ using KyberWeave.Core.Docs.KwSkills;
 using KyberWeave.Core.Docs.Model;
 using KyberWeave.Core.Docs.Search;
 using KyberWeave.Core.FileSystem;
-using KyberWeave.Core.Text;
 using KyberWeave.Core.Review;
+using KyberWeave.Core.Text;
 
 namespace KyberWeave.Core.Docs.Validation;
 

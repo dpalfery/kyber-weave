@@ -1,11 +1,8 @@
-using System.Globalization;
 using System.Text.Json;
 using KyberDash.Application;
 using KyberDash.Application.Tests.Fakes;
 using KyberDash.Contracts.Repositories;
-using KyberDash.Contracts.Services;
 using KyberDash.Data.Collector;
-using KyberDash.Domain;
 using Xunit;
 using static KyberDash.Application.Tests.Fakes.StoreSeed;
 

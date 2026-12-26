@@ -5,18 +5,16 @@ using System.Text;
 using System.Text.Json;
 using System.Xml.Linq;
 using KyberWeave.Cli.Commands.Squad;
-using KyberWeave.Core.Configuration;
 using KyberWeave.Core.Docs.Scaffolding;
 using KyberWeave.Core.Squad.Model;
-using KyberWeave.Core.Squad.Packaging;
 using KyberWeave.Domain.CopilotPrompt;
 using KyberWeave.Mcp;
+using KyberWeave.Testing.Squad;
+using KyberWeave.Tests.Corpus;
 using KyberWeave.Tests.Fakes;
 using KyberWeave.Tests.FileSystem;
 using Spectre.Console.Testing;
 using Xunit;
-using KyberWeave.Tests.Corpus;
-using KyberWeave.Testing.Squad;
 
 namespace KyberWeave.Tests;
 

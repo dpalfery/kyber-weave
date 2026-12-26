@@ -1,7 +1,6 @@
 using System.Reflection;
 using KyberWeave.Core.Arbiter.Credentials;
 using KyberWeave.Core.Processes;
-using KyberWeave.Data.Arbiter.Credentials;
 using KyberWeave.Tests.Fakes;
 using Xunit;
 

@@ -1,10 +1,9 @@
-using System.Text;
 using System.Text.Json.Nodes;
 using KyberWeave.Cli.Commands.Squad;
 using KyberWeave.Contracts.Services;
 using KyberWeave.Testing.Squad;
-using Microsoft.Extensions.DependencyInjection;
 using KyberWeave.Tests.Fakes;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace KyberWeave.Tests;

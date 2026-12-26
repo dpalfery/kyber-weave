@@ -1,4 +1,3 @@
-using KyberDash.Application;
 using KyberDash.Core.Processes;
 using KyberDash.Domain;
 using Xunit;

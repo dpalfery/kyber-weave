@@ -1,9 +1,9 @@
 using System.Runtime.InteropServices;
+using KyberWeave.Application.Update;
 using KyberWeave.Contracts.Repositories;
+using KyberWeave.Domain.Update;
 using KyberWeave.Tests.Fakes;
 using Xunit;
-using KyberWeave.Application.Update;
-using KyberWeave.Domain.Update;
 
 namespace KyberWeave.Application.Tests.Update;
 
