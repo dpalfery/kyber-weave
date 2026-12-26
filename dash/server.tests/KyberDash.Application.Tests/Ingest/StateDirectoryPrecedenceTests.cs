@@ -154,22 +154,55 @@ public sealed class StateDirectoryPrecedenceTests : IDisposable
         try
         {
             Environment.SetEnvironmentVariable(ServerStateRepository.StateDirectoryEnvironmentVariable, envState);
-            ServiceCollection services = new();
-            services.AddSingleton<IHarnessSourceRegistry>(registry);
-            services.AddSingleton<IHarnessFileSystem>(new FakeHarnessFileSystem());
-            _ = services.AddDashApplication(new DashOptions { DatabasePath = directory.Combine("canon.db") });
-            using ServiceProvider provider = services.BuildServiceProvider();
+            string databasePath = directory.Combine("canon.db");
+            using ServiceProvider provider = InMemoryComposition(
+                registry, new FakeHarnessFileSystem(), new DashOptions { DatabasePath = databasePath });
 
             _ = provider.GetRequiredService<TranscriptIngestionService>().RefreshHarnessSources();
             Assert.Equal(Path.GetFullPath(envState), registry.LastContext!.StateDirectory);
 
             _ = provider.GetRequiredService<CanonRefreshEngine>().FullReingest();
             Assert.Equal(Path.GetFullPath(envState), registry.LastContext!.StateDirectory);
+            Assert.False(File.Exists(databasePath));
         }
         finally
         {
             Environment.SetEnvironmentVariable(ServerStateRepository.StateDirectoryEnvironmentVariable, previous);
         }
+    }
+
+    [Fact]
+    public void Composition_RegisteredFileSystem_ReachesTheTranscriptReader()
+    {
+        CapturingRegistry registry = new();
+        FakeHarnessFileSystem fileSystem = new();
+        using ServiceProvider provider = InMemoryComposition(
+            registry, fileSystem, new DashOptions { StateDirectory = directory.Combine("state") });
+
+        _ = provider.GetRequiredService<ITranscriptReaderRepository>().DiscoverLocalSources();
+
+        Assert.Same(fileSystem, registry.LastContext!.FileSystem);
+    }
+
+    private static ServiceProvider InMemoryComposition(
+        IHarnessSourceRegistry registry,
+        IHarnessFileSystem fileSystem,
+        DashOptions options)
+    {
+        InMemoryRelationalStore store = new();
+        ServiceCollection services = new();
+        services.AddSingleton<IRelationalStoreWriter>(store);
+        services.AddSingleton<IRelationalStoreReader>(store);
+        services.AddSingleton<IProjectionStore>(store);
+        services.AddSingleton<IOperationalStore>(store);
+        services.AddSingleton<IRequestContentStore>(store);
+        services.AddSingleton<IPricingRepository>(new FakePricingRepository());
+        services.AddSingleton<TimeProvider>(
+            new ManualTimeProvider(new DateTimeOffset(2026, 11, 20, 12, 0, 0, TimeSpan.Zero)));
+        services.AddSingleton(registry);
+        services.AddSingleton(fileSystem);
+        _ = services.AddDashApplication(options);
+        return services.BuildServiceProvider();
     }
 
     private sealed class CapturingRegistry : IHarnessSourceRegistry

@@ -154,6 +154,8 @@ public sealed class DuplicateDetectionService(IContainedFileReader files, IRepos
     /// Dropping the signature is the point: two methods with different names and identical
     /// bodies are the duplication this gate is looking for, and keeping the signature would
     /// hide exactly those. A constructor that only forwards its arguments has no body to compare.
+    /// Only C# signatures are scanned; any other language drops its first line, because reading its
+    /// literals and comments by C# rules could drop statements that differ.
     /// </remarks>
     private static IReadOnlyList<string> Normalize(string[] fileLines, CodeGraphNode symbol)
     {
@@ -165,12 +167,11 @@ public sealed class DuplicateDetectionService(IContainedFileReader files, IRepos
             declaration.Add(CollapseWhitespace(line));
         }
 
-        List<string> body =
-        [
-            .. DeclarationSignature.Strip(declaration, symbol.Name).Where(line => line is not ("{" or "}" or "};"))
-        ];
+        bool isCSharp = string.Equals(symbol.Language, "csharp", StringComparison.Ordinal);
+        IEnumerable<string> unsigned = isCSharp ? DeclarationSignature.Strip(declaration, symbol.Name) : declaration.Skip(1);
+        List<string> body = [.. unsigned.Where(line => line is not ("{" or "}" or "};"))];
 
-        return DeclarationSignature.IsForwardingOnly(body) ? [] : body;
+        return isCSharp && DeclarationSignature.IsForwardingOnly(body) ? [] : body;
     }
 
     private static bool IsCommentLine(string trimmed) =>

@@ -306,6 +306,101 @@ public sealed class ReviewDuplicatesTests : IDisposable
         Assert.Equal(4, Assert.Single(report.Clusters).NormalizedLines);
     }
 
+    [Theory]
+    [InlineData("int x) // (")]
+    [InlineData("int x // (\n) {")]
+    [InlineData("int x /* ( */) {")]
+    [InlineData("int x /* (\nstill ( */) {")]
+    [InlineData("char quote = '\"')")]
+    [InlineData("char quote = '\\'')")]
+    [InlineData("string path = @\"C:\\\")")]
+    [InlineData("string open = \"\"\"a \" (\"\"\")")]
+    public void LiteralsAndCommentsInTheSignatureNeverHideADifferingStatement(string signatureEnd)
+    {
+        string brace = signatureEnd.EndsWith('{') ? "" : "\n{";
+        string source = "private void Range(\n" + signatureEnd + brace + """
+
+                First(")"); // )
+                two = 2;
+                three = 3;
+                four = 4;
+                five = 5;
+            }
+            """;
+        Write("A.cs", source);
+        Write("B.cs", source.Replace("First", "Other", StringComparison.Ordinal));
+        int end = LineCount("A.cs");
+
+        DuplicateReport report = Detect([Method("Range", "A.cs", 1, end), Method("Range", "B.cs", 1, end)]);
+
+        Assert.Empty(report.Clusters);
+        Assert.Equal(2, report.SymbolsConsidered);
+    }
+
+    [Fact]
+    public void AQuoteCharacterDefaultDoesNotHideTheExpressionAfterIt()
+    {
+        const string source = """
+            private static Chain Range(
+                char quote = '"') => First(")")
+                .Then(1)
+                .Then(2)
+                .Then(3)
+                .Then(4);
+            """;
+        Write("A.cs", source);
+        Write("B.cs", source.Replace("First", "Other", StringComparison.Ordinal));
+
+        DuplicateReport report = Detect([Method("Range", "A.cs", 1, 6), Method("Range", "B.cs", 1, 6)]);
+
+        Assert.Empty(report.Clusters);
+        Assert.Equal(2, report.SymbolsConsidered);
+    }
+
+    [Theory]
+    [InlineData("path, log, 1, name: null", 0)]
+    [InlineData("path, Clock.System, \"a (b\", -1", 0)]
+    [InlineData("Validate(path), log, 1, 2", 2)]
+    [InlineData("path, new Options { Size = 1 }, 1, 2", 2)]
+    [InlineData("path, log ?? Fallback, 1, 2", 2)]
+    public void OnlyInitializersThatPassArgumentsUnchangedAreForwarding(string arguments, int considered)
+    {
+        string source = "protected Reader(\nstring path,\nILog log)\n: base(\n"
+            + arguments.Replace(", ", ",\n", StringComparison.Ordinal) + ")\n{\n}";
+        Write("A.cs", source);
+        Write("B.cs", source);
+        int end = LineCount("A.cs");
+
+        DuplicateReport report = Detect([Method("Reader", "A.cs", 1, end), Method("Reader", "B.cs", 1, end)]);
+
+        Assert.Equal(considered, report.SymbolsConsidered);
+    }
+
+    [Fact]
+    public void OtherLanguagesDropOnlyTheirFirstLine()
+    {
+        const string source = """
+            function pick(
+              value = 'unused(',
+            ) {
+              first(value);
+              const close = 'close)';
+              return close;
+            }
+            """;
+        Write("a.ts", source);
+        Write("b.ts", source.Replace("first", "second", StringComparison.Ordinal));
+
+        DuplicateReport report = Detect(
+        [
+            Method("pick", "a.ts", 1, 7) with { Language = "typescript" },
+            Method("pick", "b.ts", 1, 7) with { Language = "typescript" },
+        ]);
+
+        Assert.Empty(report.Clusters);
+        Assert.Equal(2, report.SymbolsConsidered);
+    }
+
     [Fact]
     public void AnExpressionStartingOnASingleLineSignatureIsKept()
     {

@@ -83,8 +83,8 @@ public static class ServiceCollectionExtensions
 
         services.TryAddSingleton<ITranscriptReaderRepository>(provider => new TranscriptReaderRepository(
             provider.GetRequiredService<IHarnessSourceRegistry>(),
-            null,
-            null,
+            homeDirectory: null,
+            provider.GetRequiredService<IHarnessFileSystem>(),
             ServerStateRepository.ResolveStateDirectory(provider.GetService<DashOptions>()?.StateDirectory)));
 
         services.TryAddSingleton<IPricingRepository>(provider =>
