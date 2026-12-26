@@ -78,8 +78,8 @@ public sealed class ClaudeHookAdapter : IHarnessHookAdapter
     /// <inheritdoc/>
     public bool IsPassThrough(JsonElement payload, string? renderedCaller)
     {
-        string? eventName = GetString(payload, "hook_event_name");
-        string? tool = GetString(payload, "tool_name");
+        string? eventName = HookEventFields.GetString(payload, "hook_event_name");
+        string? tool = HookEventFields.GetString(payload, "tool_name");
 
         if (string.Equals(eventName, "PostToolUse", StringComparison.Ordinal))
         {
@@ -95,7 +95,7 @@ public sealed class ClaudeHookAdapter : IHarnessHookAdapter
 
         if (IsDispatchTool(tool))
         {
-            return string.IsNullOrWhiteSpace(SubagentTypeOf(payload));
+            return string.IsNullOrWhiteSpace(HookEventFields.ToolInputString(payload, "subagent_type"));
         }
 
         if (IsHandbackTool(tool))
@@ -119,21 +119,21 @@ public sealed class ClaudeHookAdapter : IHarnessHookAdapter
     /// <inheritdoc/>
     public HookCoverageQuery? CoverageQuery(JsonElement payload)
     {
-        string? eventName = GetString(payload, "hook_event_name");
-        string? tool = GetString(payload, "tool_name");
+        string? eventName = HookEventFields.GetString(payload, "hook_event_name");
+        string? tool = HookEventFields.GetString(payload, "tool_name");
         if (eventName is null || tool is null || DispatchPhase(eventName, tool) is null)
         {
             return null;
         }
 
-        return new HookCoverageQuery(GetString(payload, "agent_type"), eventName, tool);
+        return new HookCoverageQuery(HookEventFields.GetString(payload, "agent_type"), eventName, tool);
     }
 
     /// <inheritdoc/>
     public DispatchClaimKey? ClaimKey(JsonElement payload)
     {
-        string? phase = DispatchPhase(GetString(payload, "hook_event_name"), GetString(payload, "tool_name"));
-        string? toolUseId = GetString(payload, "tool_use_id");
+        string? phase = DispatchPhase(HookEventFields.GetString(payload, "hook_event_name"), HookEventFields.GetString(payload, "tool_name"));
+        string? toolUseId = HookEventFields.GetString(payload, "tool_use_id");
         return phase is null || string.IsNullOrWhiteSpace(toolUseId) || toolUseId.Length > DispatchClaimKey.MaxClaimableIdLength
             ? null
             : new DispatchClaimKey(toolUseId, phase);
@@ -152,8 +152,8 @@ public sealed class ClaudeHookAdapter : IHarnessHookAdapter
         ArgumentNullException.ThrowIfNull(context);
         _ = rawJson;
 
-        string? eventName = GetString(payload, "hook_event_name");
-        string? tool = GetString(payload, "tool_name");
+        string? eventName = HookEventFields.GetString(payload, "hook_event_name");
+        string? tool = HookEventFields.GetString(payload, "tool_name");
         string caller = ResolveCaller(payload, renderedCaller) ?? "unidentified";
 
         if (string.Equals(eventName, "SubagentStop", StringComparison.Ordinal))
@@ -200,13 +200,13 @@ public sealed class ClaudeHookAdapter : IHarnessHookAdapter
             return;
         }
 
-        string? agent = GetString(payload, "agent_type") ?? GetString(payload, "agent_name");
+        string? agent = HookEventFields.GetString(payload, "agent_type") ?? HookEventFields.GetString(payload, "agent_name");
         await recovery.RecoverLostReturnAsync(
             Token,
-            GetString(payload, "session_id"),
+            HookEventFields.GetString(payload, "session_id"),
             string.IsNullOrWhiteSpace(agent) ? [] : [agent],
             context,
-            GetString(payload, "agent_id"),
+            HookEventFields.GetString(payload, "agent_id"),
             cancellationToken: cancellationToken).ConfigureAwait(false);
     }
 
@@ -221,9 +221,9 @@ public sealed class ClaudeHookAdapter : IHarnessHookAdapter
         HookContext context,
         CancellationToken cancellationToken)
     {
-        string? sessionId = GetString(payload, "session_id");
+        string? sessionId = HookEventFields.GetString(payload, "session_id");
         JsonElement input = payload.TryGetProperty("tool_input", out JsonElement found) ? found : default;
-        string? taskId = GetString(input, "task_id") ?? GetString(input, "shell_id");
+        string? taskId = HookEventFields.GetString(input, "task_id") ?? HookEventFields.GetString(input, "shell_id");
         if (_engine is not ILostReturnRecovery recovery
             || _engine is not IBackgroundDispatchEngine background
             || string.IsNullOrWhiteSpace(sessionId)
@@ -254,9 +254,9 @@ public sealed class ClaudeHookAdapter : IHarnessHookAdapter
         HookContext context,
         CancellationToken cancellationToken)
     {
-        string? sessionId = GetString(payload, "session_id");
-        string? agentId = GetString(payload, "agent_id");
-        string? message = GetString(payload, "last_assistant_message");
+        string? sessionId = HookEventFields.GetString(payload, "session_id");
+        string? agentId = HookEventFields.GetString(payload, "agent_id");
+        string? message = HookEventFields.GetString(payload, "last_assistant_message");
         if (_engine is not IBackgroundDispatchEngine background
             || string.IsNullOrWhiteSpace(sessionId)
             || string.IsNullOrWhiteSpace(agentId)
@@ -286,7 +286,7 @@ public sealed class ClaudeHookAdapter : IHarnessHookAdapter
     /// <summary>Resolves the caller: the payload's <c>agent_type</c> outranks <c>--caller</c>.</summary>
     internal static string? ResolveCaller(JsonElement payload, string? renderedCaller)
     {
-        string? harnessCaller = GetString(payload, "agent_type");
+        string? harnessCaller = HookEventFields.GetString(payload, "agent_type");
         if (!string.IsNullOrWhiteSpace(harnessCaller))
         {
             return harnessCaller;
@@ -301,19 +301,19 @@ public sealed class ClaudeHookAdapter : IHarnessHookAdapter
         ArgumentNullException.ThrowIfNull(context);
         _ = renderedCaller;
 
-        if (!string.Equals(GetString(payload, "hook_event_name"), "PreToolUse", StringComparison.Ordinal)
-            || !IsDispatchTool(GetString(payload, "tool_name")))
+        if (!string.Equals(HookEventFields.GetString(payload, "hook_event_name"), "PreToolUse", StringComparison.Ordinal)
+            || !IsDispatchTool(HookEventFields.GetString(payload, "tool_name")))
         {
             return null;
         }
 
-        JsonElement toolInput = RequireToolInput(payload);
-        string prompt = GetString(toolInput, "prompt") ?? string.Empty;
-        DispatchInsertion insertion = DispatchPromptInsertion.Expand(prompt, context, GetString(toolInput, "subagent_type"));
+        JsonElement toolInput = HookToolInput.Require(payload, "Claude");
+        string prompt = HookEventFields.GetString(toolInput, "prompt") ?? string.Empty;
+        DispatchInsertion insertion = DispatchPromptInsertion.Expand(prompt, context, HookEventFields.GetString(toolInput, "subagent_type"));
         return insertion.Kind switch
         {
-            DispatchInsertionKind.Inserted => RenderPreAllowPrompt(toolInput, insertion.Text),
-            DispatchInsertionKind.Stopped => RenderPreDeny(insertion.StopReason),
+            DispatchInsertionKind.Inserted => HookDecisionDocuments.PreToolUseAllow(UpdatedInput(toolInput, insertion.Text)),
+            DispatchInsertionKind.Stopped => HookDecisionDocuments.PreToolUsePermissionDeny(insertion.StopReason),
             _ => null,
         };
     }
@@ -328,18 +328,18 @@ public sealed class ClaudeHookAdapter : IHarnessHookAdapter
     {
         if (IsDispatchTool(tool))
         {
-            JsonElement toolInput = RequireToolInput(payload);
-            string? target = GetString(toolInput, "subagent_type");
+            JsonElement toolInput = HookToolInput.Require(payload, "Claude");
+            string? target = HookEventFields.GetString(toolInput, "subagent_type");
             if (string.IsNullOrWhiteSpace(target))
             {
                 throw new InvalidOperationException(
                     "Malformed Claude hook event: Agent input carries no subagent_type.");
             }
 
-            string prompt = GetString(toolInput, "prompt")
+            string prompt = HookEventFields.GetString(toolInput, "prompt")
                 ?? throw new InvalidOperationException(
                     "Malformed Claude hook event: Agent input carries no prompt.");
-            string? dispatchModel = GetString(toolInput, "model");
+            string? dispatchModel = HookEventFields.GetString(toolInput, "model");
             // The model write happens inside the decision when the engine asks for it, so the decision records
             // delivered only for a write that held. An engine that never asks gets the write at render time.
             PendingModelWrite pending = new();
@@ -352,15 +352,16 @@ public sealed class ClaudeHookAdapter : IHarnessHookAdapter
                     return pending.Written.Value;
                 },
             };
-            HookOutcome outcome = await DecidePreAsync(
-                payload, caller, target, prompt, config, decisionContext, dispatchModel, cancellationToken)
+            HookOutcome outcome = await _engine.DecidePreAsync(
+                DispatchOf(payload, caller, target, prompt), config, decisionContext, dispatchModel,
+                cancellationToken: cancellationToken)
                 .ConfigureAwait(false);
 
             // The rules judge the short dispatch first; the prompt is inserted only for a dispatch they allowed.
             DispatchInsertion insertion = DispatchPromptInsertion.Expand(prompt, context, target);
             if (outcome.Kind == HookOutcomeKind.Deny)
             {
-                return RenderPreDeny(
+                return HookDecisionDocuments.PreToolUsePermissionDeny(
                     outcome.Reason ?? throw new InvalidOperationException(
                         "Hook engine denied without a reason."));
             }
@@ -368,7 +369,7 @@ public sealed class ClaudeHookAdapter : IHarnessHookAdapter
             // A prompt that cannot be built stops the dispatch: no worker starts with only a task id.
             if (insertion.Kind == DispatchInsertionKind.Stopped)
             {
-                return RenderPreDeny(insertion.StopReason);
+                return HookDecisionDocuments.PreToolUsePermissionDeny(insertion.StopReason);
             }
 
             bool inserted = insertion.Kind == DispatchInsertionKind.Inserted;
@@ -376,31 +377,32 @@ public sealed class ClaudeHookAdapter : IHarnessHookAdapter
             return outcome.Kind switch
             {
                 HookOutcomeKind.PassThrough => inserted
-                    ? RenderPreAllowPrompt(toolInput, sentPrompt)
+                    ? HookDecisionDocuments.PreToolUseAllow(UpdatedInput(toolInput, sentPrompt))
                     : string.Empty,
                 HookOutcomeKind.Allow when outcome.ModelToken is not null => RenderPreAllowModel(
                     ModelInputOf(pending.Input, toolInput, sentPrompt, inserted), outcome.ModelToken, pending.Written, context),
                 // A write the engine asked for that did not hold falls back to today's model allow: the header is
                 // stripped for every target, as the model path always did for a token it was asked to write. The
                 // prompt inserted for the allowed dispatch still replaces it.
-                HookOutcomeKind.Allow when pending.Written is false => RenderPreAllow(
-                    ModelInputOf(pending.Input, toolInput, sentPrompt, inserted), _ => { }),
+                HookOutcomeKind.Allow when pending.Written is false => HookDecisionDocuments.PreToolUseAllow(
+                    ModelInputOf(pending.Input, toolInput, sentPrompt, inserted)),
                 HookOutcomeKind.Allow => inserted
-                    ? RenderPreAllowPrompt(toolInput, sentPrompt)
+                    ? HookDecisionDocuments.PreToolUseAllow(UpdatedInput(toolInput, sentPrompt))
                     : ReadGuard.IsImplementationSpecialist(target)
-                        ? RenderPreAllowStrip(toolInput, sentPrompt)
+                        ? HookDecisionDocuments.PreToolUseAllow(UpdatedInput(toolInput, HeaderBlock.Strip(sentPrompt)))
                         : string.Empty,
-                HookOutcomeKind.AllowWithRewrite => RenderPreAllowRaw(
+                HookOutcomeKind.AllowWithRewrite => HookDecisionDocuments.PreToolUseAllow(HookToolInput.FromRewrite(
                     outcome.RewrittenInputJson ?? throw new InvalidOperationException(
                         "Hook engine returned allow-with-rewrite without rewritten input."),
-                    inserted ? sentPrompt : null),
+                    inserted ? sentPrompt : null,
+                    "prompt")),
                 HookOutcomeKind.AllowWithNote => RenderPreAllowNote(
                     toolInput,
                     sentPrompt,
                     inserted,
                     outcome.Reason ?? throw new InvalidOperationException(
                         "Hook engine allowed with a note but wrote none.")),
-                HookOutcomeKind.Deny => RenderPreDeny(
+                HookOutcomeKind.Deny => HookDecisionDocuments.PreToolUsePermissionDeny(
                     outcome.Reason ?? throw new InvalidOperationException(
                         "Hook engine denied without a reason.")),
                 _ => throw new InvalidOperationException(
@@ -415,13 +417,13 @@ public sealed class ClaudeHookAdapter : IHarnessHookAdapter
 
         if (IsReadTool(tool) && tool is not null)
         {
-            JsonElement toolInput = RequireToolInput(payload);
+            JsonElement toolInput = HookToolInput.Require(payload, "Claude");
             IReadOnlyList<string> dirs = ReadGuard.ProtectedDirectories(config);
             (string root, IReadOnlyList<string> roots) = GuardRoots(payload, context);
             ReadGuardResult verdict = ReadGuard.Check(tool, toolInput, root, dirs, roots);
             return verdict.Allowed
                 ? string.Empty
-                : RenderPreDeny(verdict.Reason ?? "Denied by the Read guard (Req 25.2, Req 25.4).");
+                : HookDecisionDocuments.PreToolUsePermissionDeny(verdict.Reason ?? "Denied by the Read guard (Req 25.2, Req 25.4).");
         }
 
         if (IsHandbackTool(tool))
@@ -458,7 +460,7 @@ public sealed class ClaudeHookAdapter : IHarnessHookAdapter
                 "Malformed Claude hook event: PostToolUse on Agent carries no tool_response.");
         }
 
-        string? status = GetString(response, "status");
+        string? status = HookEventFields.GetString(response, "status");
         if (string.Equals(status, "async_launched", StringComparison.Ordinal))
         {
             TrackAsyncLaunch(payload, response, caller, context);
@@ -472,9 +474,9 @@ public sealed class ClaudeHookAdapter : IHarnessHookAdapter
         }
 
         ReturnKey? key = _engine is IBackgroundDispatchEngine engine
-            && GetString(payload, "session_id") is { } completedSession
+            && HookEventFields.GetString(payload, "session_id") is { } completedSession
             && !string.IsNullOrWhiteSpace(completedSession)
-            && GetString(response, "agentId") is { } completedAgentId
+            && HookEventFields.GetString(response, "agentId") is { } completedAgentId
             && !string.IsNullOrWhiteSpace(completedAgentId)
                 ? new ReturnKey(engine, completedSession, completedAgentId)
                 : null;
@@ -490,11 +492,11 @@ public sealed class ClaudeHookAdapter : IHarnessHookAdapter
         if (payload.TryGetProperty("tool_input", out JsonElement toolInput)
             && toolInput.ValueKind == JsonValueKind.Object)
         {
-            target = GetString(toolInput, "subagent_type");
+            target = HookEventFields.GetString(toolInput, "subagent_type");
             // The return classifies to its dispatch's trigger family, so the
             // original prompt rides along best effort; without it the engine
             // classifies from caller and target alone.
-            prompt = GetString(toolInput, "prompt") ?? string.Empty;
+            prompt = HookEventFields.GetString(toolInput, "prompt") ?? string.Empty;
         }
 
         // Taking the kept report removes it either way: a post that carries its own report has no use for it.
@@ -515,7 +517,7 @@ public sealed class ClaudeHookAdapter : IHarnessHookAdapter
         HookOutcome outcome = saved is not null && key is not null
             ? await key.Engine.DecideBackgroundReturnAsync(
                 Token, key.SessionId, key.AgentId, output, config, context, cancellationToken).ConfigureAwait(false)
-            : await DecidePostAsync(payload, caller, target, prompt, output, config, context, cancellationToken)
+            : await _engine.DecidePostAsync(DispatchOf(payload, caller, target, prompt), output, config, context, cancellationToken)
                 .ConfigureAwait(false);
         return RenderPostOutcome(outcome);
     }
@@ -523,9 +525,9 @@ public sealed class ClaudeHookAdapter : IHarnessHookAdapter
     /// <summary>Records a background agent's launch against the Arbiter's own state so the return pairs with its pre.</summary>
     private void TrackAsyncLaunch(JsonElement payload, JsonElement response, string caller, HookContext context)
     {
-        string? toolUseId = GetString(payload, "tool_use_id");
-        string? agentId = GetString(response, "agentId");
-        string? sessionId = GetString(payload, "session_id");
+        string? toolUseId = HookEventFields.GetString(payload, "tool_use_id");
+        string? agentId = HookEventFields.GetString(response, "agentId");
+        string? sessionId = HookEventFields.GetString(payload, "session_id");
         if (_engine is not IBackgroundDispatchEngine background)
         {
             return;
@@ -547,7 +549,7 @@ public sealed class ClaudeHookAdapter : IHarnessHookAdapter
                 sessionId,
                 agentId,
                 caller,
-                SubagentTypeOf(payload),
+                HookEventFields.ToolInputString(payload, "subagent_type"),
                 PromptOf(payload),
                 toolUseId),
             context);
@@ -559,16 +561,16 @@ public sealed class ClaudeHookAdapter : IHarnessHookAdapter
         {
             HookOutcomeKind.PassThrough => string.Empty,
             HookOutcomeKind.Allow => string.Empty,
-            HookOutcomeKind.Deny => RenderPostBlock(
+            HookOutcomeKind.Deny => HookDecisionDocuments.Block(
                 outcome.Reason ?? throw new InvalidOperationException(
                     "Hook engine denied without a reason.")),
-            HookOutcomeKind.PostBlock => RenderPostBlock(
+            HookOutcomeKind.PostBlock => HookDecisionDocuments.Block(
                 outcome.Reason ?? throw new InvalidOperationException(
                     "Hook engine blocked without a reason.")),
-            HookOutcomeKind.PostAnnotation => RenderPostAnnotation(
+            HookOutcomeKind.PostAnnotation => HookDecisionDocuments.PostToolUseContext(
                 outcome.Reason ?? throw new InvalidOperationException(
                     "Hook engine annotated without a note.")),
-            HookOutcomeKind.AllowWithNote => RenderPostAnnotation(
+            HookOutcomeKind.AllowWithNote => HookDecisionDocuments.PostToolUseContext(
                 outcome.Reason ?? throw new InvalidOperationException(
                     "Hook engine allowed with a note but wrote none.")),
             _ => throw new InvalidOperationException(
@@ -596,7 +598,7 @@ public sealed class ClaudeHookAdapter : IHarnessHookAdapter
         if (key is not null && saved is null)
         {
             key.Engine.TrackBackgroundDispatch(
-                new BackgroundDispatch(Token, key.SessionId, key.AgentId, caller, target, prompt, GetString(payload, "tool_use_id")),
+                new BackgroundDispatch(Token, key.SessionId, key.AgentId, caller, target, prompt, HookEventFields.GetString(payload, "tool_use_id")),
                 context);
         }
 
@@ -629,22 +631,22 @@ public sealed class ClaudeHookAdapter : IHarnessHookAdapter
         HookContext context,
         CancellationToken cancellationToken)
     {
-        JsonElement toolInput = RequireToolInput(payload);
-        string? agentId = GetString(payload, "agent_id");
+        JsonElement toolInput = HookToolInput.Require(payload, "Claude");
+        string? agentId = HookEventFields.GetString(payload, "agent_id");
         if (string.IsNullOrWhiteSpace(agentId))
         {
             throw new InvalidOperationException(
                 "Malformed Claude hook event: SubagentHandback carries no agent_id.");
         }
 
-        string? message = GetString(toolInput, "message");
+        string? message = HookEventFields.GetString(toolInput, "message");
         if (message is null)
         {
             throw new InvalidOperationException(
                 "Malformed Claude hook event: SubagentHandback input carries no message.");
         }
 
-        string? sessionId = GetString(payload, "session_id");
+        string? sessionId = HookEventFields.GetString(payload, "session_id");
         HookOutcome outcome;
         if (_engine is IBackgroundDispatchEngine background
             && !string.IsNullOrWhiteSpace(sessionId)
@@ -670,8 +672,8 @@ public sealed class ClaudeHookAdapter : IHarnessHookAdapter
                 keeper.KeepUnpairedReturn(sessionId, agentId, message, context);
             }
 
-            outcome = await DecidePostAsync(
-                payload, caller, caller, string.Empty, message, config, context, cancellationToken).ConfigureAwait(false);
+            outcome = await _engine.DecidePostAsync(
+                DispatchOf(payload, caller, caller, string.Empty), message, config, context, cancellationToken).ConfigureAwait(false);
         }
 
         return outcome.Kind switch
@@ -703,50 +705,6 @@ public sealed class ClaudeHookAdapter : IHarnessHookAdapter
         };
     }
 
-    private async Task<HookOutcome> DecidePreAsync(
-        JsonElement payload,
-        string caller,
-        string? target,
-        string prompt,
-        KyberWeaveConfig config,
-        HookContext context,
-        string? dispatchModel,
-        CancellationToken cancellationToken)
-    {
-        if (_engine is IContextualHookDecisionEngine contextual)
-        {
-            return await contextual.DecidePreDispatchAsync(
-                Token, caller, target, prompt, config, context,
-                GetString(payload, "tool_use_id"), GetString(payload, "session_id"), dispatchModel,
-                cancellationToken).ConfigureAwait(false);
-        }
-
-        return await _engine.DecidePreDispatchAsync(
-            caller, target, prompt, config, cancellationToken).ConfigureAwait(false);
-    }
-
-    private async Task<HookOutcome> DecidePostAsync(
-        JsonElement payload,
-        string caller,
-        string? target,
-        string prompt,
-        string toolOutput,
-        KyberWeaveConfig config,
-        HookContext context,
-        CancellationToken cancellationToken)
-    {
-        if (_engine is IContextualHookDecisionEngine contextual)
-        {
-            return await contextual.DecidePostDispatchAsync(
-                Token, caller, target, prompt, toolOutput, config, context,
-                GetString(payload, "tool_use_id"), GetString(payload, "session_id"),
-                cancellationToken).ConfigureAwait(false);
-        }
-
-        return await _engine.DecidePostDispatchAsync(
-            caller, target, toolOutput, config, cancellationToken).ConfigureAwait(false);
-    }
-
     /// <summary>
     /// The roots the Read guard judges a path against: the run context's worktree and this repository's other
     /// worktrees, so a worker's read in the run worktree is judged there even when the payload cwd is the checkout the
@@ -764,61 +722,28 @@ public sealed class ClaudeHookAdapter : IHarnessHookAdapter
         // A missing tool_input is not an exception here: the guard reads it as a call with no command and denies it.
         JsonElement toolInput = payload.TryGetProperty("tool_input", out JsonElement shellInput) ? shellInput : default;
         ShellGuardResult shell = ArchitectShellGuard.Check(
-            tool, toolInput, RepoRootOf(payload, context.RepoRoot), ReadGuard.ProtectedDirectories(config));
+            tool, toolInput, HookEventFields.RepoRootOf(payload, context.RepoRoot), ReadGuard.ProtectedDirectories(config));
         context.Log.WriteLine(OneLine(
             $"{ArchitectShellGuard.RuleId}: {tool} call by {caller} " +
             (shell.Allowed ? "allowed" : $"denied: {shell.Reason}")));
         return shell.Allowed
             ? string.Empty
-            : RenderPreDeny(shell.Reason ?? $"Denied by the shell guard ({ArchitectShellGuard.RuleId}).");
+            : HookDecisionDocuments.PreToolUsePermissionDeny(shell.Reason ?? $"Denied by the shell guard ({ArchitectShellGuard.RuleId}).");
     }
 
     private static (string Root, IReadOnlyList<string> Roots) GuardRoots(JsonElement payload, HookContext context) =>
         context.RunContext is { } run
             ? (run.Worktree, run.Worktrees)
-            : (RepoRootOf(payload, context.RepoRoot), []);
+            : (HookEventFields.RepoRootOf(payload, context.RepoRoot), []);
 
-    private static string RepoRootOf(JsonElement payload, string processDirectory)
-    {
-        string? cwd = GetString(payload, "cwd");
-        if (!string.IsNullOrWhiteSpace(cwd))
-        {
-            return cwd;
-        }
-
-        return processDirectory;
-    }
-
-    private static JsonElement RequireToolInput(JsonElement payload)
-    {
-        if (payload.TryGetProperty("tool_input", out JsonElement toolInput)
-            && toolInput.ValueKind == JsonValueKind.Object)
-        {
-            return toolInput;
-        }
-
-        throw new InvalidOperationException(
-            "Malformed Claude hook event: the tool event carries no tool_input object.");
-    }
+    private static HookDispatch DispatchOf(JsonElement payload, string caller, string? target, string prompt) =>
+        new(Token, caller, target, prompt, HookEventFields.GetString(payload, "tool_use_id"), HookEventFields.GetString(payload, "session_id"));
 
     private static string PromptOf(JsonElement payload) =>
         payload.TryGetProperty("tool_input", out JsonElement toolInput)
         && toolInput.ValueKind == JsonValueKind.Object
-            ? GetString(toolInput, "prompt") ?? string.Empty
+            ? HookEventFields.GetString(toolInput, "prompt") ?? string.Empty
             : string.Empty;
-
-    private static string? SubagentTypeOf(JsonElement payload) =>
-        payload.TryGetProperty("tool_input", out JsonElement toolInput)
-        && toolInput.ValueKind == JsonValueKind.Object
-            ? GetString(toolInput, "subagent_type")
-            : null;
-
-    private static string? GetString(JsonElement element, string name) =>
-        element.ValueKind == JsonValueKind.Object
-        && element.TryGetProperty(name, out JsonElement value)
-        && value.ValueKind == JsonValueKind.String
-            ? value.GetString()
-            : null;
 
     /// <summary>The tool a dispatching agent stops a background agent with.</summary>
     private const string StopTool = "TaskStop";
@@ -864,12 +789,12 @@ public sealed class ClaudeHookAdapter : IHarnessHookAdapter
         string.Equals(tool, "Bash", StringComparison.Ordinal)
         || string.Equals(tool, "PowerShell", StringComparison.Ordinal);
 
+    private static JsonObject UpdatedInput(JsonElement toolInput, string prompt) =>
+        HookToolInput.With(toolInput, "Claude", "prompt", prompt);
+
     private static string RenderPreAllowNote(JsonElement toolInput, string prompt, bool inserted, string note)
     {
-        JsonObject updated = JsonNode.Parse(toolInput.GetRawText()) as JsonObject
-            ?? throw new InvalidOperationException(
-                "Malformed Claude hook event: tool_input is not a JSON object.");
-        updated["prompt"] = inserted ? prompt : HeaderBlock.Strip(prompt);
+        JsonObject updated = UpdatedInput(toolInput, inserted ? prompt : HeaderBlock.Strip(prompt));
         return new JsonObject
         {
             ["hookSpecificOutput"] = new JsonObject
@@ -883,30 +808,6 @@ public sealed class ClaudeHookAdapter : IHarnessHookAdapter
         }.ToJsonString();
     }
 
-    private static string RenderPreDeny(string reason) =>
-        new JsonObject
-        {
-            ["hookSpecificOutput"] = new JsonObject
-            {
-                ["hookEventName"] = "PreToolUse",
-                ["permissionDecision"] = "deny",
-                ["permissionDecisionReason"] = reason,
-            },
-        }.ToJsonString();
-
-    private static string RenderPreAllowStrip(JsonElement toolInput, string prompt) =>
-        RenderPreAllow(JsonNode.Parse(toolInput.GetRawText()) as JsonObject
-            ?? throw new InvalidOperationException(
-                "Malformed Claude hook event: tool_input is not a JSON object."),
-            node => node["prompt"] = HeaderBlock.Strip(prompt));
-
-    /// <summary>The allow that writes the prompt in place of the dispatch's identity line, every other field kept.</summary>
-    private static string RenderPreAllowPrompt(JsonElement toolInput, string prompt) =>
-        RenderPreAllow(JsonNode.Parse(toolInput.GetRawText()) as JsonObject
-            ?? throw new InvalidOperationException(
-                "Malformed Claude hook event: tool_input is not a JSON object."),
-            node => node["prompt"] = prompt);
-
     /// <summary>
     /// Renders the allow that writes the delivered model. The write is one <c>updatedInput</c> that keeps
     /// every field of the tool input, with the header stripped from the prompt. A token the harness does
@@ -919,7 +820,7 @@ public sealed class ClaudeHookAdapter : IHarnessHookAdapter
             _ = WriteModel(updated, token, context);
         }
 
-        return RenderPreAllow(updated, _ => { });
+        return HookDecisionDocuments.PreToolUseAllow(updated);
     }
 
     /// <summary>The model write made during the decision, when the engine asked for it.</summary>
@@ -942,12 +843,14 @@ public sealed class ClaudeHookAdapter : IHarnessHookAdapter
     /// </summary>
     private static JsonObject ModelInputOf(JsonObject? input, JsonElement toolInput, string prompt, bool inserted)
     {
-        JsonObject updated = input
-            ?? JsonNode.Parse(toolInput.GetRawText()) as JsonObject
-            ?? throw new InvalidOperationException(
-                "Malformed Claude hook event: tool_input is not a JSON object.");
-        updated["prompt"] = inserted ? prompt : HeaderBlock.Strip(prompt);
-        return updated;
+        string sent = inserted ? prompt : HeaderBlock.Strip(prompt);
+        if (input is null)
+        {
+            return UpdatedInput(toolInput, sent);
+        }
+
+        input["prompt"] = sent;
+        return input;
     }
 
     /// <summary>
@@ -1021,89 +924,13 @@ public sealed class ClaudeHookAdapter : IHarnessHookAdapter
 
     private static string OneLine(string text) => text.ReplaceLineEndings(" ");
 
-    private static string RenderPreAllowRaw(string rewrittenInputJson, string? insertedPrompt)
-    {
-        JsonNode rewritten;
-        try
-        {
-            rewritten = JsonNode.Parse(rewrittenInputJson)
-                ?? throw new InvalidOperationException("Rewritten input parsed to null.");
-        }
-        catch (JsonException ex)
-        {
-            throw new InvalidOperationException(
-                $"Hook engine returned invalid rewritten input JSON: {ex.Message}", ex);
-        }
-
-        return RenderPreAllow(rewritten, node =>
-        {
-            if (insertedPrompt is not null)
-            {
-                node["prompt"] = insertedPrompt;
-            }
-        });
-    }
-
-    private static string RenderPreAllow(JsonNode updatedInput, Action<JsonObject> mutate)
-    {
-        if (updatedInput is JsonObject updated)
-        {
-            mutate(updated);
-        }
-        else
-        {
-            throw new InvalidOperationException(
-                "Hook engine rewritten input must be a JSON object.");
-        }
-
-        return new JsonObject
-        {
-            ["hookSpecificOutput"] = new JsonObject
-            {
-                ["hookEventName"] = "PreToolUse",
-                ["permissionDecision"] = "allow",
-                ["updatedInput"] = updated,
-            },
-        }.ToJsonString();
-    }
-
-    private static string RenderPostBlock(string reason) =>
-        new JsonObject
-        {
-            ["decision"] = "block",
-            ["reason"] = reason,
-        }.ToJsonString();
-
     /// <summary>
     /// Delivers a non-allow post-dispatch outcome inside the hand-back: <c>allow</c>
     /// with the complete input, the envelope or note appended to <c>message</c>
     /// after one blank line. <c>updatedInput</c> replaces the entire input, so every
     /// unchanged field is copied and only <c>message</c> is rewritten.
     /// </summary>
-    private static string RenderHandbackAllow(JsonElement toolInput, string message, string note)
-    {
-        JsonObject updated = JsonNode.Parse(toolInput.GetRawText()) as JsonObject
-            ?? throw new InvalidOperationException(
-                "Malformed Claude hook event: tool_input is not a JSON object.");
-        updated["message"] = message + "\n\n" + note;
-        return new JsonObject
-        {
-            ["hookSpecificOutput"] = new JsonObject
-            {
-                ["hookEventName"] = "PreToolUse",
-                ["permissionDecision"] = "allow",
-                ["updatedInput"] = updated,
-            },
-        }.ToJsonString();
-    }
-
-    private static string RenderPostAnnotation(string note) =>
-        new JsonObject
-        {
-            ["hookSpecificOutput"] = new JsonObject
-            {
-                ["hookEventName"] = "PostToolUse",
-                ["additionalContext"] = note,
-            },
-        }.ToJsonString();
+    private static string RenderHandbackAllow(JsonElement toolInput, string message, string note) =>
+        HookDecisionDocuments.PreToolUseAllow(
+            HookToolInput.With(toolInput, "Claude", "message", message + "\n\n" + note));
 }

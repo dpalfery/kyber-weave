@@ -165,19 +165,19 @@ internal static class WorkerGuardRules
             using JsonDocument document = JsonDocument.Parse(stdin);
             JsonElement root = document.RootElement;
             if (root.ValueKind != JsonValueKind.Object
-                || !string.Equals(FactoryText(root, "hook_event_name"), "PreToolUse", StringComparison.Ordinal))
+                || !string.Equals(HookEventFields.RequireObjectText(root, "hook_event_name"), "PreToolUse", StringComparison.Ordinal))
             {
                 // The ledger's own events always run: they are what records a child in the first place.
                 return true;
             }
 
-            string? tool = FactoryText(root, "tool_name");
+            string? tool = HookEventFields.RequireObjectText(root, "tool_name");
             if (tool is null || !FactoryGuardedTools.Contains(tool))
             {
                 return true;
             }
 
-            string? sessionId = FactoryText(root, "session_id");
+            string? sessionId = HookEventFields.RequireObjectText(root, "session_id");
             return sessionId is null || WorkerSessionPaths.ChildEntryExists(home, harness, sessionId);
         }
         catch (Exception ex) when (ex is JsonException or InvalidOperationException || FileFailure.Is(ex))
@@ -201,7 +201,7 @@ internal static class WorkerGuardRules
             return false;
         }
 
-        string? eventName = FactoryText(root, "hook_event_name");
+        string? eventName = HookEventFields.RequireObjectText(root, "hook_event_name");
         if (eventName is "SessionStart" or "SessionEnd" or "Stop")
         {
             return true;
@@ -212,7 +212,7 @@ internal static class WorkerGuardRules
             return false;
         }
 
-        string? tool = FactoryText(root, "tool_name");
+        string? tool = HookEventFields.RequireObjectText(root, "tool_name");
         if (string.Equals(tool, "Task", StringComparison.Ordinal))
         {
             return true;
@@ -222,12 +222,6 @@ internal static class WorkerGuardRules
             && tool is not null
             && FactoryGuardedTools.Contains(tool);
     }
-
-    private static string? FactoryText(JsonElement element, string name) =>
-        element.TryGetProperty(name, out JsonElement value) && value.ValueKind == JsonValueKind.String
-        && value.GetString() is { Length: > 0 } text
-            ? text
-            : null;
 
     /// <summary>Whether a dispatch with this capability profile carries a budget.</summary>
     internal static bool IsBudgeted(string capabilityProfile) => BudgetedProfiles.Contains(capabilityProfile);
@@ -1129,11 +1123,7 @@ internal static class WorkerGuardRules
     internal static string Deny(string harness, string reason) =>
         harness is ClaudeHarness or FactoryHarness
             ? HookDecisionDocuments.PreToolUsePermissionDeny(reason)
-            : new JsonObject
-            {
-                ["permissionDecision"] = "deny",
-                ["permissionDecisionReason"] = reason,
-            }.ToJsonString();
+            : HookDecisionDocuments.PermissionDeny(reason);
 
     internal static string OneLine(string message) =>
         message.Replace("\r\n", " ", StringComparison.Ordinal).Replace('\n', ' ').Replace('\r', ' ');

@@ -388,7 +388,7 @@ public sealed class ArbiterHookDecisionEngine : IContextualHookDecisionEngine, I
         catch (InvalidOperationException ex)
         {
             // A malformed user override leaves no provider to decide with: the dispatch continues loudly.
-            return AllowLoudly(harness, ex.Message, context.NewDecisionId(), context);
+            return ArbiterFailOpen.AllowLoudly(harness, ex.Message, context.NewDecisionId(), context);
         }
 
         foreach (Diagnostic warning in RuleValidator.CheckProviderTimeout(config.Arbiter.Provider, effective.Arbiter.Provider))
@@ -440,7 +440,7 @@ public sealed class ArbiterHookDecisionEngine : IContextualHookDecisionEngine, I
             // A broken decision model lets the dispatch continue loudly: the failure is
             // written to the log and the chat-visible note, never a block. Cancellation
             // stays a cancellation: the harness timed out the hook, not the model.
-            return AllowLoudly(harness, exception.Message, context.NewDecisionId(), context);
+            return ArbiterFailOpen.AllowLoudly(harness, exception.Message, context.NewDecisionId(), context);
         }
         finally
         {
@@ -538,7 +538,7 @@ public sealed class ArbiterHookDecisionEngine : IContextualHookDecisionEngine, I
         {
             await context.Log.WriteLineAsync(
                 $"Arbiter: dispatch {result.LedgerId} was stopped before its worker started, but its close was not " +
-                $"written ({OneLine(exception.Message)}); it still looks in flight until the unreturned horizon.")
+                $"written ({ArbiterFailOpen.OneLine(exception.Message)}); it still looks in flight until the unreturned horizon.")
                 .ConfigureAwait(false);
         }
 
@@ -597,7 +597,7 @@ public sealed class ArbiterHookDecisionEngine : IContextualHookDecisionEngine, I
                                               or NotSupportedException
                                               or System.Security.SecurityException)
         {
-            context.Log.WriteLine($"Arbiter: the autonomous plan-approval note was not built ({exception.GetType().Name}: {OneLine(exception.Message)}).");
+            context.Log.WriteLine($"Arbiter: the autonomous plan-approval note was not built ({exception.GetType().Name}: {ArbiterFailOpen.OneLine(exception.Message)}).");
             return outcome;
         }
     }
@@ -623,7 +623,7 @@ public sealed class ArbiterHookDecisionEngine : IContextualHookDecisionEngine, I
             // A refused or failed save never blocks the dispatch: a file-system, path or security
             // failure is expected here. A programming error — a null argument, an invalid
             // operation, a bad cast — is not a save failure and must surface.
-            context.Log.WriteLine($"Arbiter: a review seat was not saved ({exception.GetType().Name}: {OneLine(exception.Message)}).");
+            context.Log.WriteLine($"Arbiter: a review seat was not saved ({exception.GetType().Name}: {ArbiterFailOpen.OneLine(exception.Message)}).");
         }
     }
 
@@ -718,32 +718,11 @@ public sealed class ArbiterHookDecisionEngine : IContextualHookDecisionEngine, I
     private static bool IsUnidentified(string caller) =>
         string.Equals(caller, "unidentified", StringComparison.Ordinal);
 
-    private static string OneLine(string? message) =>
-        string.IsNullOrWhiteSpace(message)
-            ? "unknown error"
-            : message.Replace("\r\n", " ", StringComparison.Ordinal).Replace('\n', ' ').Replace('\r', ' ');
-
     /// <summary>The directory the evaluation records in: the user-level store for the user-level hook, the project's otherwise.</summary>
     private string ResolveArbiterDirectory(string repoRoot, HookScope scope, string? homeDirectory) =>
         scope == HookScope.Global
             ? ArbiterStateDirectory.ForGlobal(_hostConfig.ResolveHomeDirectory(homeDirectory), repoRoot, _process.CurrentDirectory)
             : ArbiterStateDirectory.ForProject(repoRoot);
-
-    /// <summary>
-    /// Lets a dispatch continue loudly after a hook or decision-model failure: the failure
-    /// goes to the log and the chat-visible note, and the outcome allows.
-    /// </summary>
-    private static HookOutcome AllowLoudly(
-        string harness, string message, string decisionId, HookContext context)
-    {
-        string flat = OneLine(message);
-        context.Log.WriteLine(
-            $"Arbiter hook failure ({decisionId}) on '{harness}': {HookCommand.FailClosedCode}: {flat}. " +
-            "The dispatch continues without a decision.");
-        return new HookOutcome(
-            HookOutcomeKind.AllowWithNote,
-            $"{HookCommand.FailClosedCode}: {flat}. The dispatch continues without an Arbiter decision.");
-    }
 
     /// <inheritdoc/>
     public IArbiterProvider ProviderFor(KyberWeaveConfig config)
@@ -780,8 +759,8 @@ internal sealed class ArbiterOutcomeMapper
     {
         if (result.IsError)
         {
-            return AllowLoudly(
-                harness, OneLine(result.ErrorMessage), context.NewDecisionId(), context);
+            return ArbiterFailOpen.AllowLoudly(
+                harness, ArbiterFailOpen.OneLine(result.ErrorMessage), context.NewDecisionId(), context);
         }
 
         // One read of the decision log serves every lookup below, so the mapping never reads it twice for one event.
@@ -864,7 +843,7 @@ internal sealed class ArbiterOutcomeMapper
         string? digest = answered is null ? null : SubstituteDigestFor(answered, prompt);
         if (answered is null || digest is null)
         {
-            return AllowLoudly(
+            return ArbiterFailOpen.AllowLoudly(
                 harness,
                 "the shortcut answered with no substitute digest; the dispatch continues.",
                 context.NewDecisionId(),
@@ -894,7 +873,7 @@ internal sealed class ArbiterOutcomeMapper
             ?? decisions.LastOrDefault(decision => string.Equals(decision.LedgerId, result.LedgerId, StringComparison.Ordinal));
         if (record is null)
         {
-            return AllowLoudly(
+            return ArbiterFailOpen.AllowLoudly(
                 harness,
                 "the decision log holds no decision for this evaluation.",
                 context.NewDecisionId(),
@@ -906,7 +885,7 @@ internal sealed class ArbiterOutcomeMapper
             // The model failed before judging: an escalation with no model behind it
             // lets the dispatch continue loudly rather than blocking on a verdict
             // nothing reached.
-            return AllowLoudly(
+            return ArbiterFailOpen.AllowLoudly(
                 harness,
                 $"the decision model failed (provider {record.Provider.Kind}); " +
                 "the escalation was judged by no model.",
@@ -1157,27 +1136,6 @@ internal sealed class ArbiterOutcomeMapper
 
         return record.Task ?? record.Trigger;
     }
-
-    /// <summary>
-    /// Lets a dispatch continue loudly after a hook or decision-model failure: the failure
-    /// goes to the log and the chat-visible note, and the outcome allows.
-    /// </summary>
-    private static HookOutcome AllowLoudly(
-        string harness, string message, string decisionId, HookContext context)
-    {
-        string flat = OneLine(message);
-        context.Log.WriteLine(
-            $"Arbiter hook failure ({decisionId}) on '{harness}': {HookCommand.FailClosedCode}: {flat}. " +
-            "The dispatch continues without a decision.");
-        return new HookOutcome(
-            HookOutcomeKind.AllowWithNote,
-            $"{HookCommand.FailClosedCode}: {flat}. The dispatch continues without an Arbiter decision.");
-    }
-
-    private static string OneLine(string? message) =>
-        string.IsNullOrWhiteSpace(message)
-            ? "unknown error"
-            : message.Replace("\r\n", " ", StringComparison.Ordinal).Replace('\n', ' ').Replace('\r', ' ');
 }
 
 /// <summary>
@@ -1264,7 +1222,7 @@ internal sealed class ArbiterProviderComposer
         {
             throw new InvalidOperationException(
                 $"{HookCommand.FailClosedCode}: the user override " +
-                $"'{ArbiterUserSettings.GetPath(_homeDirectory())}' is malformed: {OneLine(exception.Message)}",
+                $"'{ArbiterUserSettings.GetPath(_homeDirectory())}' is malformed: {ArbiterFailOpen.OneLine(exception.Message)}",
                 exception);
         }
     }
@@ -1284,11 +1242,6 @@ internal sealed class ArbiterProviderComposer
             return null;
         }
     }
-
-    private static string OneLine(string? message) =>
-        string.IsNullOrWhiteSpace(message)
-            ? "unknown error"
-            : message.Replace("\r\n", " ", StringComparison.Ordinal).Replace('\n', ' ').Replace('\r', ' ');
 }
 
 /// <summary>
@@ -1397,7 +1350,7 @@ internal sealed class ArbiterBackgroundDispatch
             ArbiterLedgerEvent? pre = read.Records.FirstOrDefault(e =>
                 e.Phase == ArbiterLedgerPhases.Pre && string.Equals(e.Id, preId, StringComparison.Ordinal));
             headers = pre?.Headers;
-            missing = read.Unreadable is { } unreadable ? OneLine(unreadable)
+            missing = read.Unreadable is { } unreadable ? ArbiterFailOpen.OneLine(unreadable)
                 : pre is null && read.Truncated ? "its pre event is older than the ledger window that was read"
                 : pre is null && read.MalformedLines > 0
                     ? $"{read.MalformedLines} ledger line(s) are not a record, and its pre event may be one of them"
@@ -1406,7 +1359,7 @@ internal sealed class ArbiterBackgroundDispatch
         catch (Exception exception) when (FileFailure.Is(exception))
         {
             headers = null;
-            missing = OneLine(exception.Message);
+            missing = ArbiterFailOpen.OneLine(exception.Message);
         }
 
         if (missing is not null)
@@ -1688,11 +1641,6 @@ internal sealed class ArbiterBackgroundDispatch
     /// <summary>The harness's own spelling of its sub-agent stop event.</summary>
     private static string StopEventOf(string harness) =>
         harness.StartsWith("copilot", StringComparison.Ordinal) ? "subagentStop" : "SubagentStop";
-
-    private static string OneLine(string? message) =>
-        string.IsNullOrWhiteSpace(message)
-            ? "unknown error"
-            : message.Replace("\r\n", " ", StringComparison.Ordinal).Replace('\n', ' ').Replace('\r', ' ');
 }
 
 /// <summary>
@@ -1731,4 +1679,33 @@ internal sealed class ArbiterModelTargetsDirectory(IArbiterHostConfig hostConfig
             return null;
         }
     }
+}
+
+/// <summary>
+/// The answer to a hook or decision-model failure: the dispatch continues, and the failure is visible. Kept beside the
+/// engine because the engine and the mapper fail the same way.
+/// </summary>
+internal static class ArbiterFailOpen
+{
+    /// <summary>
+    /// Lets a dispatch continue loudly after a hook or decision-model failure: the failure
+    /// goes to the log and the chat-visible note, and the outcome allows.
+    /// </summary>
+    internal static HookOutcome AllowLoudly(
+        string harness, string message, string decisionId, HookContext context)
+    {
+        string flat = OneLine(message);
+        context.Log.WriteLine(
+            $"Arbiter hook failure ({decisionId}) on '{harness}': {HookCommand.FailClosedCode}: {flat}. " +
+            "The dispatch continues without a decision.");
+        return new HookOutcome(
+            HookOutcomeKind.AllowWithNote,
+            $"{HookCommand.FailClosedCode}: {flat}. The dispatch continues without an Arbiter decision.");
+    }
+
+    /// <summary>The failure message on one line, or <c>unknown error</c> when it says nothing.</summary>
+    internal static string OneLine(string? message) =>
+        string.IsNullOrWhiteSpace(message)
+            ? "unknown error"
+            : message.Replace("\r\n", " ", StringComparison.Ordinal).Replace('\n', ' ').Replace('\r', ' ');
 }

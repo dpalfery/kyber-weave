@@ -178,14 +178,15 @@ public sealed class AntigravityHookAdapter : IHarnessHookAdapter
         }
 
         string callId = CallIdOf(payload);
-        string? sessionId = GetString(payload, "conversationId");
+        string? sessionId = HookEventFields.GetString(payload, "conversationId");
         HookContext scoped = context with { RepoRoot = WorkspaceOf(payload) ?? context.RepoRoot };
 
         string? denial = null;
         foreach (Dispatch dispatch in dispatches)
         {
-            HookOutcome outcome = await DecidePreAsync(
-                caller, dispatch, callId, sessionId, config, scoped, cancellationToken).ConfigureAwait(false);
+            HookOutcome outcome = await _engine.DecidePreAsync(
+                new HookDispatch(Token, caller, dispatch.Target, dispatch.Prompt, callId, sessionId), config, scoped,
+                cancellationToken: cancellationToken).ConfigureAwait(false);
             switch (outcome.Kind)
             {
                 case HookOutcomeKind.PassThrough:
@@ -246,8 +247,8 @@ public sealed class AntigravityHookAdapter : IHarnessHookAdapter
             JsonObject copy = JsonNode.Parse(subagent.GetRawText()) as JsonObject
                 ?? throw new InvalidOperationException(
                     "Malformed Antigravity hook event: a Subagents element is not an object.");
-            string prompt = GetString(subagent, "Prompt") ?? string.Empty;
-            string? subagentType = GetString(subagent, "TypeName");
+            string prompt = HookEventFields.GetString(subagent, "Prompt") ?? string.Empty;
+            string? subagentType = HookEventFields.GetString(subagent, "TypeName");
             if (IsMarked(prompt))
             {
                 DispatchInsertion insertion = DispatchPromptInsertion.Expand(prompt, context, subagentType);
@@ -273,8 +274,8 @@ public sealed class AntigravityHookAdapter : IHarnessHookAdapter
             overwrite["Subagents"] = rewritten;
         }
 
-        string flatPrompt = GetString(args, "Prompt") ?? string.Empty;
-        string? flatType = GetString(args, "TypeName");
+        string flatPrompt = HookEventFields.GetString(args, "Prompt") ?? string.Empty;
+        string? flatType = HookEventFields.GetString(args, "TypeName");
         if (IsMarked(flatPrompt))
         {
             DispatchInsertion flat = DispatchPromptInsertion.Expand(flatPrompt, context, flatType);
@@ -296,8 +297,8 @@ public sealed class AntigravityHookAdapter : IHarnessHookAdapter
 
     private static string? FlatInsertion(JsonElement args, HookContext context)
     {
-        string prompt = GetString(args, "Prompt") ?? string.Empty;
-        string? type = GetString(args, "TypeName");
+        string prompt = HookEventFields.GetString(args, "Prompt") ?? string.Empty;
+        string? type = HookEventFields.GetString(args, "TypeName");
         if (!IsMarked(prompt))
         {
             return null;
@@ -351,15 +352,16 @@ public sealed class AntigravityHookAdapter : IHarnessHookAdapter
             return EmptyDocument();
         }
 
-        string? sessionId = GetString(payload, "conversationId");
+        string? sessionId = HookEventFields.GetString(payload, "conversationId");
 
         // The return is recorded only: a post event has no way to deliver a note, so
         // any note the engine produces goes to the diagnostics sink.
-        string toolOutput = FirstNonEmpty(GetString(payload, "error"), GetString(payload, "result"));
+        string toolOutput = FirstNonEmpty(HookEventFields.GetString(payload, "error"), HookEventFields.GetString(payload, "result"));
         foreach (Dispatch dispatch in dispatches)
         {
-            HookOutcome outcome = await DecidePostAsync(
-                caller, dispatch, callId, sessionId, toolOutput, config, scoped, cancellationToken)
+            HookOutcome outcome = await _engine.DecidePostAsync(
+                new HookDispatch(Token, caller, dispatch.Target, dispatch.Prompt, callId, sessionId), toolOutput, config,
+                scoped, cancellationToken)
                 .ConfigureAwait(false);
             switch (outcome.Kind)
             {
@@ -380,47 +382,6 @@ public sealed class AntigravityHookAdapter : IHarnessHookAdapter
         }
 
         return EmptyDocument();
-    }
-
-    private async Task<HookOutcome> DecidePreAsync(
-        string caller,
-        Dispatch dispatch,
-        string callId,
-        string? sessionId,
-        KyberWeaveConfig config,
-        HookContext context,
-        CancellationToken cancellationToken)
-    {
-        if (_engine is IContextualHookDecisionEngine contextual)
-        {
-            return await contextual.DecidePreDispatchAsync(
-                Token, caller, dispatch.Target, dispatch.Prompt, config, context, callId, sessionId,
-                cancellationToken).ConfigureAwait(false);
-        }
-
-        return await _engine.DecidePreDispatchAsync(
-            caller, dispatch.Target, dispatch.Prompt, config, cancellationToken).ConfigureAwait(false);
-    }
-
-    private async Task<HookOutcome> DecidePostAsync(
-        string caller,
-        Dispatch dispatch,
-        string callId,
-        string? sessionId,
-        string toolOutput,
-        KyberWeaveConfig config,
-        HookContext context,
-        CancellationToken cancellationToken)
-    {
-        if (_engine is IContextualHookDecisionEngine contextual)
-        {
-            return await contextual.DecidePostDispatchAsync(
-                Token, caller, dispatch.Target, dispatch.Prompt, toolOutput, config, context, callId, sessionId,
-                cancellationToken).ConfigureAwait(false);
-        }
-
-        return await _engine.DecidePostDispatchAsync(
-            caller, dispatch.Target, toolOutput, config, cancellationToken).ConfigureAwait(false);
     }
 
     private static IReadOnlyList<Dispatch> MarkedDispatchesOf(JsonElement payload) =>
@@ -471,14 +432,14 @@ public sealed class AntigravityHookAdapter : IHarnessHookAdapter
 
     private static Dispatch ReadDispatch(JsonElement spec)
     {
-        string? prompt = GetString(spec, "Prompt");
+        string? prompt = HookEventFields.GetString(spec, "Prompt");
         if (string.IsNullOrWhiteSpace(prompt))
         {
             throw new InvalidOperationException(
                 "Malformed Antigravity hook event: a dispatch carries no Prompt.");
         }
 
-        string? target = GetString(spec, "TypeName");
+        string? target = HookEventFields.GetString(spec, "TypeName");
         if (string.IsNullOrWhiteSpace(target))
         {
             throw new InvalidOperationException(
@@ -492,8 +453,8 @@ public sealed class AntigravityHookAdapter : IHarnessHookAdapter
 
     private static string? EventNameOf(JsonElement payload)
     {
-        string? camel = GetString(payload, "hookEventName");
-        string? snake = GetString(payload, "hook_event_name");
+        string? camel = HookEventFields.GetString(payload, "hookEventName");
+        string? snake = HookEventFields.GetString(payload, "hook_event_name");
         if (camel is not null && snake is not null && !string.Equals(camel, snake, StringComparison.Ordinal))
         {
             // Two names that disagree cannot say which event this is; treating either as
@@ -511,14 +472,14 @@ public sealed class AntigravityHookAdapter : IHarnessHookAdapter
     private static string CallIdOf(JsonElement payload)
     {
         if (payload.TryGetProperty("toolCall", out JsonElement call)
-            && GetString(call, "id") is { } toolCallId
+            && HookEventFields.GetString(call, "id") is { } toolCallId
             && !string.IsNullOrWhiteSpace(toolCallId)
             && toolCallId.Length <= MaxCallIdCharacters)
         {
             return toolCallId;
         }
 
-        string conversation = GetString(payload, "conversationId")
+        string conversation = HookEventFields.GetString(payload, "conversationId")
             ?? throw new InvalidOperationException(
                 "Malformed Antigravity hook event: the tool event carries no conversationId.");
         if (!payload.TryGetProperty("stepIdx", out JsonElement step)
@@ -552,14 +513,7 @@ public sealed class AntigravityHookAdapter : IHarnessHookAdapter
     private static string? ToolNameOf(JsonElement payload) =>
         payload.TryGetProperty("toolCall", out JsonElement toolCall)
         && toolCall.ValueKind == JsonValueKind.Object
-            ? GetString(toolCall, "name")
-            : null;
-
-    private static string? GetString(JsonElement element, string name) =>
-        element.ValueKind == JsonValueKind.Object
-        && element.TryGetProperty(name, out JsonElement value)
-        && value.ValueKind == JsonValueKind.String
-            ? value.GetString()
+            ? HookEventFields.GetString(toolCall, "name")
             : null;
 
     private static bool IsDispatchTool(string? tool) =>

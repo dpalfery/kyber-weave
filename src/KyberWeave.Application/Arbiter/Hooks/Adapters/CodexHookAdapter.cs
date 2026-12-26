@@ -48,8 +48,8 @@ public sealed partial class CodexHookAdapter : IHarnessHookAdapter
     public bool IsPassThrough(JsonElement payload, string? renderedCaller)
     {
         _ = renderedCaller;
-        string? eventName = GetString(payload, "hook_event_name");
-        string? tool = GetString(payload, "tool_name");
+        string? eventName = HookEventFields.GetString(payload, "hook_event_name");
+        string? tool = HookEventFields.GetString(payload, "tool_name");
 
         if (string.Equals(eventName, "PostToolUse", StringComparison.Ordinal))
         {
@@ -65,7 +65,7 @@ public sealed partial class CodexHookAdapter : IHarnessHookAdapter
 
         if (IsDispatchTool(tool))
         {
-            return string.IsNullOrWhiteSpace(TargetOf(payload));
+            return string.IsNullOrWhiteSpace(HookEventFields.ToolInputString(payload, "agent_type"));
         }
 
         return true;
@@ -84,8 +84,8 @@ public sealed partial class CodexHookAdapter : IHarnessHookAdapter
         ArgumentNullException.ThrowIfNull(context);
         _ = rawJson;
 
-        string? eventName = GetString(payload, "hook_event_name");
-        string? tool = GetString(payload, "tool_name");
+        string? eventName = HookEventFields.GetString(payload, "hook_event_name");
+        string? tool = HookEventFields.GetString(payload, "tool_name");
         string caller = string.IsNullOrWhiteSpace(renderedCaller) ? "unidentified" : renderedCaller;
 
         if (string.Equals(eventName, "PreToolUse", StringComparison.Ordinal))
@@ -110,19 +110,19 @@ public sealed partial class CodexHookAdapter : IHarnessHookAdapter
         ArgumentNullException.ThrowIfNull(context);
         _ = renderedCaller;
 
-        if (!string.Equals(GetString(payload, "hook_event_name"), "PreToolUse", StringComparison.Ordinal)
-            || !IsDispatchTool(GetString(payload, "tool_name")))
+        if (!string.Equals(HookEventFields.GetString(payload, "hook_event_name"), "PreToolUse", StringComparison.Ordinal)
+            || !IsDispatchTool(HookEventFields.GetString(payload, "tool_name")))
         {
             return null;
         }
 
-        JsonElement toolInput = RequireToolInput(payload);
-        string message = GetString(toolInput, "message") ?? string.Empty;
-        DispatchInsertion insertion = DispatchPromptInsertion.Expand(message, context, GetString(toolInput, "agent_type"));
+        JsonElement toolInput = HookToolInput.Require(payload, "Codex");
+        string message = HookEventFields.GetString(toolInput, "message") ?? string.Empty;
+        DispatchInsertion insertion = DispatchPromptInsertion.Expand(message, context, HookEventFields.GetString(toolInput, "agent_type"));
         return insertion.Kind switch
         {
-            DispatchInsertionKind.Inserted => RenderPreAllowPrompt(toolInput, insertion.Text),
-            DispatchInsertionKind.Stopped => RenderPreDeny(insertion.StopReason),
+            DispatchInsertionKind.Inserted => HookDecisionDocuments.PreToolUseAllow(UpdatedInput(toolInput, insertion.Text)),
+            DispatchInsertionKind.Stopped => HookDecisionDocuments.PreToolUsePermissionDeny(insertion.StopReason),
             _ => null,
         };
     }
@@ -140,55 +140,55 @@ public sealed partial class CodexHookAdapter : IHarnessHookAdapter
             return string.Empty;
         }
 
-        JsonElement toolInput = RequireToolInput(payload);
-        string? target = GetString(toolInput, "agent_type");
+        JsonElement toolInput = HookToolInput.Require(payload, "Codex");
+        string? target = HookEventFields.GetString(toolInput, "agent_type");
         if (string.IsNullOrWhiteSpace(target))
         {
             throw new InvalidOperationException(
                 "Malformed Codex hook event: spawn_agent input carries no agent_type.");
         }
 
-        string message = GetString(toolInput, "message")
+        string message = HookEventFields.GetString(toolInput, "message")
             ?? throw new InvalidOperationException(
                 "Malformed Codex hook event: spawn_agent input carries no message.");
-        HookOutcome outcome = await DecidePreAsync(
-            payload, caller, target, message, config, context, cancellationToken).ConfigureAwait(false);
+        HookOutcome outcome = await _engine.DecidePreAsync(
+            DispatchOf(payload, caller, target, message), config, context, cancellationToken: cancellationToken).ConfigureAwait(false);
 
         // The rules judge the short dispatch first; the prompt is inserted only for a dispatch they allowed.
         DispatchInsertion insertion = DispatchPromptInsertion.Expand(message, context, target);
         if (outcome.Kind == HookOutcomeKind.Deny)
         {
-            return RenderPreDeny(
+            return HookDecisionDocuments.PreToolUsePermissionDeny(
                 outcome.Reason ?? throw new InvalidOperationException(
                     "Hook engine denied without a reason."));
         }
 
         if (insertion.Kind == DispatchInsertionKind.Stopped)
         {
-            return RenderPreDeny(insertion.StopReason);
+            return HookDecisionDocuments.PreToolUsePermissionDeny(insertion.StopReason);
         }
 
         bool inserted = insertion.Kind == DispatchInsertionKind.Inserted;
         return outcome.Kind switch
         {
             HookOutcomeKind.PassThrough => inserted
-                ? RenderPreAllowPrompt(toolInput, insertion.Text)
+                ? HookDecisionDocuments.PreToolUseAllow(UpdatedInput(toolInput, insertion.Text))
                 : string.Empty,
             HookOutcomeKind.Allow => inserted
-                ? RenderPreAllowPrompt(toolInput, insertion.Text)
+                ? HookDecisionDocuments.PreToolUseAllow(UpdatedInput(toolInput, insertion.Text))
                 : ReadGuard.IsImplementationSpecialist(target)
-                    ? RenderPreAllowStrip(toolInput, message)
+                    ? HookDecisionDocuments.PreToolUseAllow(UpdatedInput(toolInput, HeaderBlock.Strip(message)))
                     : string.Empty,
-            HookOutcomeKind.AllowWithRewrite => RenderPreAllowRaw(
+            HookOutcomeKind.AllowWithRewrite => HookDecisionDocuments.PreToolUseAllow(HookToolInput.FromRewrite(
                 outcome.RewrittenInputJson ?? throw new InvalidOperationException(
                     "Hook engine returned allow-with-rewrite without rewritten input."),
-                inserted ? insertion.Text : null),
-            HookOutcomeKind.AllowWithNote => RenderPreAllowNote(
-                toolInput,
                 inserted ? insertion.Text : null,
+                "message")),
+            HookOutcomeKind.AllowWithNote => HookDecisionDocuments.PreToolUseAllowNote(
                 outcome.Reason ?? throw new InvalidOperationException(
-                    "Hook engine allowed with a note but wrote none.")),
-            HookOutcomeKind.Deny => RenderPreDeny(
+                    "Hook engine allowed with a note but wrote none."),
+                inserted ? UpdatedInput(toolInput, insertion.Text) : null),
+            HookOutcomeKind.Deny => HookDecisionDocuments.PreToolUsePermissionDeny(
                 outcome.Reason ?? throw new InvalidOperationException(
                     "Hook engine denied without a reason.")),
             _ => throw new InvalidOperationException(
@@ -221,30 +221,30 @@ public sealed partial class CodexHookAdapter : IHarnessHookAdapter
         if (payload.TryGetProperty("tool_input", out JsonElement toolInput)
             && toolInput.ValueKind == JsonValueKind.Object)
         {
-            target = GetString(toolInput, "agent_type");
+            target = HookEventFields.GetString(toolInput, "agent_type");
             // The return classifies to its dispatch's trigger family, so the
             // original message rides along best effort; without it the engine
             // classifies from caller and target alone.
-            message = GetString(toolInput, "message") ?? string.Empty;
+            message = HookEventFields.GetString(toolInput, "message") ?? string.Empty;
         }
 
-        HookOutcome outcome = await DecidePostAsync(
-            payload, caller, target, message, response.GetRawText(), config, context, cancellationToken)
+        HookOutcome outcome = await _engine.DecidePostAsync(
+            DispatchOf(payload, caller, target, message), response.GetRawText(), config, context, cancellationToken)
             .ConfigureAwait(false);
         return outcome.Kind switch
         {
             HookOutcomeKind.PassThrough => string.Empty,
             HookOutcomeKind.Allow => string.Empty,
-            HookOutcomeKind.Deny => RenderPostAnnotation(
+            HookOutcomeKind.Deny => HookDecisionDocuments.PostToolUseContext(
                 outcome.Reason ?? throw new InvalidOperationException(
                     "Hook engine denied without a reason.")),
-            HookOutcomeKind.PostBlock => RenderPostAnnotation(
+            HookOutcomeKind.PostBlock => HookDecisionDocuments.PostToolUseContext(
                 outcome.Reason ?? throw new InvalidOperationException(
                     "Hook engine blocked without a reason.")),
-            HookOutcomeKind.PostAnnotation => RenderPostAnnotation(
+            HookOutcomeKind.PostAnnotation => HookDecisionDocuments.PostToolUseContext(
                 outcome.Reason ?? throw new InvalidOperationException(
                     "Hook engine annotated without a note.")),
-            HookOutcomeKind.AllowWithNote => RenderPostAnnotation(
+            HookOutcomeKind.AllowWithNote => HookDecisionDocuments.PostToolUseContext(
                 outcome.Reason ?? throw new InvalidOperationException(
                     "Hook engine allowed with a note but wrote none.")),
             _ => throw new InvalidOperationException(
@@ -252,181 +252,14 @@ public sealed partial class CodexHookAdapter : IHarnessHookAdapter
         };
     }
 
-    private async Task<HookOutcome> DecidePreAsync(
-        JsonElement payload,
-        string caller,
-        string? target,
-        string message,
-        KyberWeaveConfig config,
-        HookContext context,
-        CancellationToken cancellationToken)
-    {
-        if (_engine is IContextualHookDecisionEngine contextual)
-        {
-            return await contextual.DecidePreDispatchAsync(
-                Token, caller, target, message, config, context,
-                GetString(payload, "tool_use_id"), GetString(payload, "session_id"),
-                cancellationToken).ConfigureAwait(false);
-        }
+    private static HookDispatch DispatchOf(JsonElement payload, string caller, string? target, string prompt) =>
+        new(Token, caller, target, prompt, HookEventFields.GetString(payload, "tool_use_id"), HookEventFields.GetString(payload, "session_id"));
 
-        return await _engine.DecidePreDispatchAsync(
-            caller, target, message, config, cancellationToken).ConfigureAwait(false);
-    }
-
-    private async Task<HookOutcome> DecidePostAsync(
-        JsonElement payload,
-        string caller,
-        string? target,
-        string message,
-        string toolOutput,
-        KyberWeaveConfig config,
-        HookContext context,
-        CancellationToken cancellationToken)
-    {
-        if (_engine is IContextualHookDecisionEngine contextual)
-        {
-            return await contextual.DecidePostDispatchAsync(
-                Token, caller, target, message, toolOutput, config, context,
-                GetString(payload, "tool_use_id"), GetString(payload, "session_id"),
-                cancellationToken).ConfigureAwait(false);
-        }
-
-        return await _engine.DecidePostDispatchAsync(
-            caller, target, toolOutput, config, cancellationToken).ConfigureAwait(false);
-    }
-
-    private static JsonElement RequireToolInput(JsonElement payload)
-    {
-        if (payload.TryGetProperty("tool_input", out JsonElement toolInput)
-            && toolInput.ValueKind == JsonValueKind.Object)
-        {
-            return toolInput;
-        }
-
-        throw new InvalidOperationException(
-            "Malformed Codex hook event: the tool event carries no tool_input object.");
-    }
-
-    private static string? TargetOf(JsonElement payload) =>
-        payload.TryGetProperty("tool_input", out JsonElement toolInput)
-        && toolInput.ValueKind == JsonValueKind.Object
-            ? GetString(toolInput, "agent_type")
-            : null;
-
-    private static string? GetString(JsonElement element, string name) =>
-        element.ValueKind == JsonValueKind.Object
-        && element.TryGetProperty(name, out JsonElement value)
-        && value.ValueKind == JsonValueKind.String
-            ? value.GetString()
-            : null;
+    private static JsonObject UpdatedInput(JsonElement toolInput, string message) =>
+        HookToolInput.With(toolInput, "Codex", "message", message);
 
     private static bool IsDispatchTool(string? tool) =>
         !string.IsNullOrEmpty(tool) && DispatchRegex().IsMatch(tool);
-
-    private static string RenderPreAllowNote(JsonElement toolInput, string? insertedPrompt, string note)
-    {
-        JsonObject output = new()
-        {
-            ["hookEventName"] = "PreToolUse",
-            ["permissionDecision"] = "allow",
-            ["permissionDecisionReason"] = note,
-        };
-        if (insertedPrompt is not null)
-        {
-            output["updatedInput"] = UpdatedInput(toolInput, insertedPrompt);
-        }
-
-        return new JsonObject { ["hookSpecificOutput"] = output }.ToJsonString();
-    }
-
-    private static JsonObject UpdatedInput(JsonElement toolInput, string message)
-    {
-        JsonObject updated = JsonNode.Parse(toolInput.GetRawText()) as JsonObject
-            ?? throw new InvalidOperationException(
-                "Malformed Codex hook event: tool_input is not a JSON object.");
-        updated["message"] = message;
-        return updated;
-    }
-
-    private static string RenderPreDeny(string reason) =>
-        new JsonObject
-        {
-            ["hookSpecificOutput"] = new JsonObject
-            {
-                ["hookEventName"] = "PreToolUse",
-                ["permissionDecision"] = "deny",
-                ["permissionDecisionReason"] = reason,
-            },
-        }.ToJsonString();
-
-    private static string RenderPreAllowStrip(JsonElement toolInput, string message) =>
-        RenderPreAllow(JsonNode.Parse(toolInput.GetRawText()) as JsonObject
-            ?? throw new InvalidOperationException(
-                "Malformed Codex hook event: tool_input is not a JSON object."),
-            node => node["message"] = HeaderBlock.Strip(message));
-
-    /// <summary>The allow that writes the prompt in place of the dispatch's identity line, every other field kept.</summary>
-    private static string RenderPreAllowPrompt(JsonElement toolInput, string message) =>
-        RenderPreAllow(JsonNode.Parse(toolInput.GetRawText()) as JsonObject
-            ?? throw new InvalidOperationException(
-                "Malformed Codex hook event: tool_input is not a JSON object."),
-            node => node["message"] = message);
-
-    private static string RenderPreAllowRaw(string rewrittenInputJson, string? insertedPrompt)
-    {
-        JsonNode rewritten;
-        try
-        {
-            rewritten = JsonNode.Parse(rewrittenInputJson)
-                ?? throw new InvalidOperationException("Rewritten input parsed to null.");
-        }
-        catch (JsonException ex)
-        {
-            throw new InvalidOperationException(
-                $"Hook engine returned invalid rewritten input JSON: {ex.Message}", ex);
-        }
-
-        return RenderPreAllow(rewritten, node =>
-        {
-            if (insertedPrompt is not null)
-            {
-                node["message"] = insertedPrompt;
-            }
-        });
-    }
-
-    private static string RenderPreAllow(JsonNode updatedInput, Action<JsonObject> mutate)
-    {
-        if (updatedInput is JsonObject updated)
-        {
-            mutate(updated);
-        }
-        else
-        {
-            throw new InvalidOperationException(
-                "Hook engine rewritten input must be a JSON object.");
-        }
-
-        return new JsonObject
-        {
-            ["hookSpecificOutput"] = new JsonObject
-            {
-                ["hookEventName"] = "PreToolUse",
-                ["permissionDecision"] = "allow",
-                ["updatedInput"] = updated,
-            },
-        }.ToJsonString();
-    }
-
-    private static string RenderPostAnnotation(string note) =>
-        new JsonObject
-        {
-            ["hookSpecificOutput"] = new JsonObject
-            {
-                ["hookEventName"] = "PostToolUse",
-                ["additionalContext"] = note,
-            },
-        }.ToJsonString();
 
     [GeneratedRegex(
         @"^(Agent|(.*[._:/])?spawn_agent)$",

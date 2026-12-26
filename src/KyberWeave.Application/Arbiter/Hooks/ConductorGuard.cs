@@ -43,7 +43,7 @@ public sealed class ConductorGuard(
     /// <summary>The deny document the guard answers with: Copilot runs a tool when a hook prints nothing, so every refusal is explicit.</summary>
     /// <param name="reason">Why the call is denied.</param>
     /// <returns>The document for stdout.</returns>
-    public static string DenyDocument(string reason) => ConductorGuardRules.Deny(reason);
+    public static string DenyDocument(string reason) => HookDecisionDocuments.PermissionDeny(reason);
 
     /// <inheritdoc/>
     public int Run(
@@ -72,7 +72,7 @@ public sealed class ConductorGuard(
         catch (Exception ex) when (ex is not OutOfMemoryException && ex is not OperationCanceledException)
         {
             // Hook entry point: nothing may crash the host, and the deny is logged.
-            answer = ConductorGuardRules.Deny("The conductor guard could not read this tool call, so it was denied.");
+            answer = HookDecisionDocuments.PermissionDeny("The conductor guard could not read this tool call, so it was denied.");
             TryLog(log, $"conductor guard could not read the event: {ex.Message}");
         }
 
@@ -156,7 +156,7 @@ public sealed class ConductorGuard(
         {
             return hookEvent.TransformedPrompt is { } prompt
                 ? new JsonObject { ["modifiedTransformedPrompt"] = $"{prompt}\n\n{ConductorGuardRules.WorkflowReminder}" }.ToJsonString()
-                : ConductorGuardRules.Deny("The conductor guard found no tool name in this event, so it was denied.");
+                : HookDecisionDocuments.PermissionDeny("The conductor guard found no tool name in this event, so it was denied.");
         }
 
         if (hookEvent.IsWorkerCall)
@@ -178,14 +178,14 @@ public sealed class ConductorGuard(
             call => !IsPermitted(call, cwd, roots, allowedMcpServer, copilotHome, home));
         if (denied is not null)
         {
-            return ConductorGuardRules.Deny($"{ConductorGuardRules.DenyReason} Blocked tool: {denied.Name}.");
+            return HookDecisionDocuments.PermissionDeny($"{ConductorGuardRules.DenyReason} Blocked tool: {denied.Name}.");
         }
 
         foreach (ConductorToolCall call in hookEvent.Calls)
         {
             if (RunStartRefusal(call, cwd, context, home, log) is { } refusal)
             {
-                return ConductorGuardRules.Deny(refusal);
+                return HookDecisionDocuments.PermissionDeny(refusal);
             }
         }
 
@@ -449,7 +449,7 @@ public sealed class ConductorGuard(
         catch (Exception ex) when (ex is not OutOfMemoryException && ex is not OperationCanceledException)
         {
             // Hook entry point: nothing may crash the host, and the deny is logged.
-            answer = ConductorGuardRules.Deny("The conductor guard could not read this tool call, so it was denied.");
+            answer = HookDecisionDocuments.PermissionDeny("The conductor guard could not read this tool call, so it was denied.");
             TryLog(log, $"conductor guard could not read the event: {ex.Message}");
         }
 
@@ -468,7 +468,7 @@ public sealed class ConductorGuard(
         {
             return hookEvent.TransformedPrompt is { } prompt
                 ? new JsonObject { ["modifiedTransformedPrompt"] = $"{prompt}\n\n{ConductorGuardRules.WorkflowReminder}" }.ToJsonString()
-                : ConductorGuardRules.Deny("The conductor guard found no tool name in this event, so it was denied.");
+                : HookDecisionDocuments.PermissionDeny("The conductor guard found no tool name in this event, so it was denied.");
         }
 
         if (hookEvent.IsWorkerCall)
@@ -498,14 +498,14 @@ public sealed class ConductorGuard(
 
         if (denied is not null)
         {
-            return ConductorGuardRules.Deny($"{ConductorGuardRules.DenyReason} Blocked tool: {denied.Name}.");
+            return HookDecisionDocuments.PermissionDeny($"{ConductorGuardRules.DenyReason} Blocked tool: {denied.Name}.");
         }
 
         foreach (ConductorToolCall call in hookEvent.Calls)
         {
             if (await RunStartRefusalAsync(call, cwd, context, home, log, cancellationToken).ConfigureAwait(false) is { } refusal)
             {
-                return ConductorGuardRules.Deny(refusal);
+                return HookDecisionDocuments.PermissionDeny(refusal);
             }
         }
 

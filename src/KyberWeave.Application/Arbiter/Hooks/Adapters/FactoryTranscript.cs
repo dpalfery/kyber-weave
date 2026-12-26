@@ -166,13 +166,13 @@ internal static class FactoryTranscript
             FactoryBackgroundDispatch? launched = null;
             foreach (JsonElement block in content.EnumerateArray())
             {
-                string? type = GetString(block, "type");
+                string? type = HookEventFields.GetString(block, "type");
                 if (string.Equals(type, "tool_use", StringComparison.Ordinal))
                 {
                     RecordDispatch(block, description, dispatches);
                 }
                 else if (string.Equals(type, "tool_result", StringComparison.Ordinal)
-                    && GetString(block, "tool_use_id") is { } id
+                    && HookEventFields.GetString(block, "tool_use_id") is { } id
                     && dispatches.TryGetValue(id, out FactoryBackgroundDispatch? dispatch)
                     && IsBackgroundLaunch(ResultText(block)))
                 {
@@ -194,12 +194,12 @@ internal static class FactoryTranscript
         string description,
         Dictionary<string, FactoryBackgroundDispatch> dispatches)
     {
-        if (!string.Equals(GetString(block, "name"), "Task", StringComparison.Ordinal)
-            || GetString(block, "id") is not { } id
+        if (!string.Equals(HookEventFields.GetString(block, "name"), "Task", StringComparison.Ordinal)
+            || HookEventFields.GetString(block, "id") is not { } id
             || !block.TryGetProperty("input", out JsonElement input)
-            || !string.Equals(GetString(input, "description"), description, StringComparison.Ordinal)
-            || GetString(input, "subagent_type") is not { Length: > 0 } target
-            || GetString(input, "prompt") is not { } prompt)
+            || !string.Equals(HookEventFields.GetString(input, "description"), description, StringComparison.Ordinal)
+            || HookEventFields.GetString(input, "subagent_type") is not { Length: > 0 } target
+            || HookEventFields.GetString(input, "prompt") is not { } prompt)
         {
             return;
         }
@@ -220,14 +220,7 @@ internal static class FactoryTranscript
         }
 
         return content.ValueKind == JsonValueKind.Array
-            ? string.Concat(content.EnumerateArray().Select(item => GetString(item, "text") ?? string.Empty))
+            ? string.Concat(content.EnumerateArray().Select(item => HookEventFields.GetString(item, "text") ?? string.Empty))
             : string.Empty;
     }
-
-    private static string? GetString(JsonElement element, string name) =>
-        element.ValueKind == JsonValueKind.Object
-        && element.TryGetProperty(name, out JsonElement value)
-        && value.ValueKind == JsonValueKind.String
-            ? value.GetString()
-            : null;
 }

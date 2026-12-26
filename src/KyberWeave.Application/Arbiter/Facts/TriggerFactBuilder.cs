@@ -542,7 +542,8 @@ public static class TriggerFactBuilder
         return directory.Length == 0 ? string.Empty : directory + "/**";
     }
 
-    private static string DirectoryOf(string? path)
+    /// <summary>The directory part of a path with forward slashes, or an empty string when it has none.</summary>
+    internal static string DirectoryOf(string? path)
     {
         if (string.IsNullOrEmpty(path))
             return string.Empty;
