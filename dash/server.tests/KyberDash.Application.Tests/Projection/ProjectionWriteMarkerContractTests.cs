@@ -5,6 +5,7 @@ using KyberDash.Data.Collector;
 using KyberDash.Data.Repositories;
 using KyberDash.Domain;
 using Xunit;
+using static KyberDash.Application.Tests.Fakes.StoreSeed;
 
 namespace KyberDash.Application.Tests.Projection;
 
@@ -213,28 +214,6 @@ public sealed class ProjectionWriteMarkerContractTests : IDisposable
         }
 
         throw new ArgumentOutOfRangeException(nameof(kind), kind, "Unknown store kind.");
-    }
-
-    private static void WriteSession(
-        IRelationalStoreWriter writer,
-        string sessionKey,
-        IReadOnlyList<CollectedRecord> records,
-        string harnessId = "claude-code")
-    {
-        writer.WriteBatch(new CollectedBatch(
-            Source: new CollectedSource(harnessId, SourceKind.Otlp, "otlp:" + harnessId),
-            Sessions:
-            [
-                new CollectedSession(
-                    SessionKey: sessionKey,
-                    HarnessId: harnessId,
-                    NativeSessionId: sessionKey,
-                    Workspace: null,
-                    Title: null,
-                    ReportedUsage: []),
-            ],
-            Records: records,
-            Problems: []));
     }
 
     private static CollectedRecord Turn(

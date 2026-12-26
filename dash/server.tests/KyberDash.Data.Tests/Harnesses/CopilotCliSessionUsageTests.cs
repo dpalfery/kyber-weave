@@ -1,10 +1,10 @@
-using System.Text;
 using KyberDash.Application.Tests.Fakes;
 using KyberDash.Contracts.Repositories;
 using KyberDash.Data.Collector;
 using KyberDash.Data.Collector.Sources;
 using KyberDash.Data.Harnesses.CopilotCli;
 using Xunit;
+using static KyberDash.Data.Tests.Harnesses.CopilotCliSourceUnits;
 
 namespace KyberDash.Data.Tests.Harnesses;
 
@@ -15,8 +15,6 @@ namespace KyberDash.Data.Tests.Harnesses;
 /// </summary>
 public class CopilotCliSessionUsageTests
 {
-    private static readonly DateTimeOffset BaselineUtc = new(2026, 11, 19, 12, 0, 0, TimeSpan.Zero);
-
     [Fact]
     public void Map_MultipleShutdownSnapshots_ProduceOrderedDisjointSessionModelUsage()
     {
@@ -191,27 +189,6 @@ public class CopilotCliSessionUsageTests
         store.WriteBatch(batch);
 
         Assert.Empty(store.SessionModelUsages("sess-ctx-1"));
-    }
-
-    private static NativeSourceUnit MakeNativeUnit(string path, string rawText)
-    {
-        SourceUnit sourceUnit = new(
-            HarnessId: "copilot-cli",
-            SourceKey: Path.GetFullPath(path),
-            ProviderId: "copilot",
-            ParserId: "copilot-cli-reader",
-            ParserContractVersion: "1",
-            Format: "copilot-cli-jsonl",
-            SourceRootLabel: Path.GetFileName(Path.GetDirectoryName(path) ?? string.Empty),
-            RevisionToken: "1-1",
-            LastWriteUtc: BaselineUtc,
-            SizeBytes: Encoding.UTF8.GetByteCount(rawText));
-
-        return new NativeSourceUnit(
-            Unit: sourceUnit,
-            RawText: rawText,
-            SizeBytes: Encoding.UTF8.GetByteCount(rawText),
-            LastWriteUtc: BaselineUtc);
     }
 
     private static string CombineHome(string relative)

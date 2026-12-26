@@ -1,4 +1,3 @@
-using System.Text;
 using System.Text.Json;
 using KyberDash.Data.Collector;
 using KyberDash.Data.Collector.Sources;
@@ -196,13 +195,7 @@ public class KiloSqliteConversationSourceTests
     private static string Export(InMemoryHarnessSqliteSource sqlite, string conversationId)
     {
         using IHarnessSqliteDatabase database = sqlite.Open(DbPath);
-        using MemoryStream stream = new();
-        using (Utf8JsonWriter writer = new(stream))
-        {
-            new KiloSqliteConversationSource().WriteExport(database, conversationId, writer);
-        }
-
-        return Encoding.UTF8.GetString(stream.ToArray());
+        return SqliteConversationExport.ReadText(new KiloSqliteConversationSource(), database, conversationId);
     }
 
     private static IReadOnlyDictionary<string, object?> Row(params (string Column, object? Value)[] cells) =>

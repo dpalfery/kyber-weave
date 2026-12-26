@@ -1,4 +1,3 @@
-using System.Text;
 using System.Text.Json;
 using KyberDash.Data.Collector;
 using KyberDash.Data.Collector.Sources;
@@ -66,7 +65,7 @@ public sealed class WarpSqliteConversationSourceSqliteTests : IDisposable
         string path = CreateWarpDatabase();
         WarpSqliteConversationSource source = new();
         using IHarnessSqliteDatabase database = Source().Open(path);
-        string rawText = ExportText(source, database, "conv-1");
+        string rawText = SqliteConversationExport.ReadText(source, database, "conv-1");
         DateTimeOffset baseline = new(2026, 5, 18, 12, 0, 0, TimeSpan.Zero);
         NativeSourceUnit unit = new(
             new SourceUnit("warp", path + "#conv-1", "warp", "warp-reader", "1", "warp-test", "warp", "1-1", baseline, 0),
@@ -207,7 +206,7 @@ public sealed class WarpSqliteConversationSourceSqliteTests : IDisposable
             ]);
         using IHarnessSqliteDatabase database = Source().Open(path);
 
-        string text = ExportText(new WarpSqliteConversationSource(), database, "conv-1");
+        string text = SqliteConversationExport.ReadText(new WarpSqliteConversationSource(), database, "conv-1");
 
         // The base64 value writer emits '+' as is; a base64 string written through the text writer escapes it.
         Assert.DoesNotContain("\\u002B", text, StringComparison.Ordinal);
@@ -234,18 +233,7 @@ public sealed class WarpSqliteConversationSourceSqliteTests : IDisposable
     }
 
     private static JsonElement Export(WarpSqliteConversationSource source, IHarnessSqliteDatabase database, string conversationId) =>
-        JsonDocument.Parse(ExportText(source, database, conversationId)).RootElement.Clone();
-
-    private static string ExportText(WarpSqliteConversationSource source, IHarnessSqliteDatabase database, string conversationId)
-    {
-        using MemoryStream buffer = new();
-        using (Utf8JsonWriter writer = new(buffer))
-        {
-            source.WriteExport(database, conversationId, writer);
-        }
-
-        return Encoding.UTF8.GetString(buffer.ToArray());
-    }
+        JsonDocument.Parse(SqliteConversationExport.ReadText(source, database, conversationId)).RootElement.Clone();
 
     private SqliteConversationContext Context(IHarnessSqliteDatabase database, string path, DateTimeOffset? since) =>
         new(

@@ -2,6 +2,7 @@ using KyberDash.Application.Tests.Fakes;
 using KyberDash.Data.Collector;
 using KyberDash.Data.Collector.Sources;
 using KyberDash.Domain;
+using static KyberDash.Application.Tests.Fakes.StoreSeed;
 
 namespace KyberDash.Application.Tests.Analytics;
 
@@ -1177,18 +1178,6 @@ public static class AllHarnessFixtureSet
                     Signals: new CollectedRecordSignals(null, null, null, null)),
             ],
             Problems: []);
-
-    private static CollectedContentPart TextPart(int position, ContentBucket bucket, string text) =>
-        new(
-            Position: position,
-            Bucket: bucket,
-            PlainText: text,
-            Withheld: null,
-            ReportedTokens: null,
-            Server: null,
-            Role: null,
-            Resident: null,
-            OriginalUtf8BytesWhenTruncated: null);
 
     private static CollectedContentPart WithheldPart(
         int position,

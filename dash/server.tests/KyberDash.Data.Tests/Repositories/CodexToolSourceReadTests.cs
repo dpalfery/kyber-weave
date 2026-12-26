@@ -9,6 +9,7 @@ using KyberDash.Data.Collector;
 using KyberDash.Data.Repositories;
 using KyberDash.Domain;
 using Xunit;
+using static KyberDash.Data.Tests.Repositories.ToolFigureAssertions;
 
 namespace KyberDash.Data.Tests.Repositories;
 
@@ -63,12 +64,12 @@ public sealed class CodexToolSourceReadTests : IDisposable
             Tool("file-shell-3", "call_3", "shell", 7));
 
         AssertToolFigures(
-            sqlite,
+            sqlite, SessionKey,
             expectedToolCalls: 3,
             expectedInvoked: ["shell", "view_image"],
             expectedInvocations: new() { ["shell"] = 2, ["view_image"] = 1 });
         AssertToolFigures(
-            memory,
+            memory, SessionKey,
             expectedToolCalls: 3,
             expectedInvoked: ["shell", "view_image"],
             expectedInvocations: new() { ["shell"] = 2, ["view_image"] = 1 });
@@ -91,12 +92,12 @@ public sealed class CodexToolSourceReadTests : IDisposable
             Tool("file-read", "call_2", "read_file", 5));
 
         AssertToolFigures(
-            sqlite,
+            sqlite, SessionKey,
             expectedToolCalls: 3,
             expectedInvoked: ["shell", "grep", "read_file"],
             expectedInvocations: new() { ["shell"] = 1, ["grep"] = 1, ["read_file"] = 1 });
         AssertToolFigures(
-            memory,
+            memory, SessionKey,
             expectedToolCalls: 3,
             expectedInvoked: ["shell", "grep", "read_file"],
             expectedInvocations: new() { ["shell"] = 1, ["grep"] = 1, ["read_file"] = 1 });
@@ -256,21 +257,4 @@ public sealed class CodexToolSourceReadTests : IDisposable
             AgentInstanceId: null,
             ToolDefinitions: [],
             Signals: new CollectedRecordSignals(null, null, null, null));
-
-    private static void AssertToolFigures(
-        IRelationalStoreReader reader,
-        int expectedToolCalls,
-        string[] expectedInvoked,
-        Dictionary<string, int> expectedInvocations)
-    {
-        SessionSummaryFigure summary = reader.SessionSummaryFigures(SessionKey)!;
-        Assert.Equal(expectedToolCalls, summary.ToolCalls);
-        Assert.Equal(expectedInvoked, summary.ToolsInvoked);
-
-        SessionToolFigureSet tools = reader.SessionToolFigures(SessionKey);
-        Assert.Equal(expectedToolCalls, tools.InvocationCount);
-        Assert.Equal(
-            expectedInvocations,
-            tools.Tools.ToDictionary(static tool => tool.Name, static tool => tool.Invocations));
-    }
 }

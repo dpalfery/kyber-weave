@@ -181,7 +181,7 @@ public static class CanonRunComparison
                 unavailableReason ??= turn.Turn.AllReason ?? TurnTokensNotMeasurableReason;
             }
 
-            double? turnCost = UsdCost(turn.Turn.Cost);
+            double? turnCost = KyberBridgeEngine.ExtractUsdCost(turn.Turn.Cost);
             if (turnCost.HasValue)
             {
                 cost = (cost ?? 0) + turnCost.Value;
@@ -902,18 +902,6 @@ public static class CanonRunComparison
             CostBasis.Harness => "harness",
             _ => "unknown",
         };
-
-    /// <summary>Extracts a priced USD cost from a read-time cost summary, keeping unpriced costs out of sums.</summary>
-    /// <param name="cost">The turn's published cost summary.</param>
-    /// <returns>The USD value when priced and finite, or <see langword="null"/>.</returns>
-    private static double? UsdCost(ReadTimeCostSummary? cost) =>
-        cost is not null
-            && cost.Status == CostStatus.Priced
-            && string.Equals(cost.Currency, "USD", StringComparison.Ordinal)
-            && cost.Value is double value
-            && double.IsFinite(value)
-            ? value
-            : null;
 
     /// <summary>Formats a token count the way the retired engine's readings did, with grouping separators.</summary>
     /// <param name="tokens">The measured count.</param>

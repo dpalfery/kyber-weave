@@ -224,7 +224,7 @@ public partial class SqliteRelationalStore : SqliteRelationalStoreWriteBase, IRe
         }
         else if (batch.Sessions.Count > 0 || batch.Records.Count > 0)
         {
-            AppendWriteMarkerAdvance(sqlBatch, DirtySessionKeysOf(batch));
+            AppendWriteMarkerAdvance(sqlBatch, StoreWriteMarker.DirtySessionKeysOf(batch));
         }
 
         ExecuteTransaction(sqlBatch.ToStatements());
@@ -697,31 +697,6 @@ public abstract class SqliteRelationalStoreWriteBase : SqliteRelationalStoreRead
     }
 
     /// <summary>
-    /// Returns the session keys a batch marks dirty: every session key and every record session
-    /// key, or <see langword="null"/> (wildcard) when any record carries no session key.
-    /// </summary>
-    private protected static SortedSet<string>? DirtySessionKeysOf(CollectedBatch batch)
-    {
-        SortedSet<string> keys = new(StringComparer.Ordinal);
-        foreach (CollectedSession session in batch.Sessions)
-        {
-            keys.Add(session.SessionKey);
-        }
-
-        foreach (CollectedRecord record in batch.Records)
-        {
-            if (record.SessionKey is null)
-            {
-                return null;
-            }
-
-            keys.Add(record.SessionKey);
-        }
-
-        return keys;
-    }
-
-    /// <summary>
     /// Appends the statements that advance <c>store_write_marker</c> by one and merge this write
     /// into the dirty projection range, so they commit or roll back with the write itself.
     /// </summary>
@@ -1044,7 +1019,7 @@ public abstract class SqliteRelationalStoreWriteBase : SqliteRelationalStoreRead
         string op = FormatRecordOp(record.Op);
         string kind = FormatRecordKind(record.Kind);
         string name = GuardedText("record", "name", record.Name);
-        string started = FormatTimestamp(record.StartedAt);
+        string started = StoredTimestamp.Format(record.StartedAt);
         string status = FormatRecordStatus(record.Status);
 
         // One span can arrive from more than one source: a forked or resumed Claude Code transcript
@@ -1079,7 +1054,7 @@ public abstract class SqliteRelationalStoreWriteBase : SqliteRelationalStoreRead
 
         if (record.EndedAt.HasValue)
         {
-            string ended = FormatTimestamp(record.EndedAt.Value);
+            string ended = StoredTimestamp.Format(record.EndedAt.Value);
             string endedSpanParam = batch.Add(spanId);
             string endedParam = batch.Add(ended);
             batch.Append($"INSERT INTO record_end (span_id, ended_at_utc) VALUES ({endedSpanParam}, {endedParam});\n");

@@ -16,6 +16,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Moq;
 using Xunit;
 using KyberDash.Data.Tests.Collector;
+using static KyberDash.Application.Tests.Fakes.StoreSeed;
 
 namespace KyberDash.Application.Tests;
 
@@ -671,20 +672,6 @@ public static class SettingsCleanDoctorReportTests
             Assert.Equal(SqliteRelationalStore.SchemaVersion, store.GetStoreState()?.SchemaVersion);
         }
 
-        /// <summary>A SQLite store that can read <c>PRAGMA freelist_count</c>, the pages only a vacuum reclaims.</summary>
-        private sealed class FreelistSqliteRelationalStore(string databasePath, ICircuitBreaker circuitBreaker, IRelationalStoreFileSystem fileSystem)
-            : SqliteRelationalStore(databasePath, circuitBreaker, fileSystem)
-        {
-            public long FreelistPageCount()
-            {
-                IReadOnlyList<long> rows = QueryRows<long>(
-                    "PRAGMA freelist_count;\n",
-                    new Dictionary<string, object?>(StringComparer.Ordinal),
-                    static reader => reader.GetInt64(reader.GetOrdinal("freelist_count")));
-                return rows.Count == 0 ? 0L : rows[0];
-            }
-        }
-
         [Fact]
         public void RunVacuumOnANonSqliteStoreReportsThatVacuumDoesNotApply()
         {
@@ -703,46 +690,6 @@ public static class SettingsCleanDoctorReportTests
             Assert.Throws<ArgumentNullException>(() => new DoctorService(null!, store, breaker.Object));
             Assert.Throws<ArgumentNullException>(() => new DoctorService(store, null!, breaker.Object));
             Assert.Throws<ArgumentNullException>(() => new DoctorService(store, store, null!));
-        }
-
-        private static CollectedRecord Record(string spanId, string sessionKey) => new(
-            RecordId: spanId,
-            HarnessId: "claude-code",
-            Op: RecordOp.LlmInvoke,
-            Kind: RecordKind.Client,
-            Name: "llm.invoke",
-            StartedAt: new DateTimeOffset(2026, 11, 14, 10, 0, 0, TimeSpan.Zero),
-            Status: RecordStatus.Ok,
-            SessionKey: sessionKey,
-            ParentRecordId: null,
-            TraceId: null,
-            Model: null,
-            EndedAt: null,
-            ReportedDurationMs: 100,
-            Tokens: [new CollectedTokenCount(TokenClass.Input, 10)],
-            ReportedCost: null,
-            Parts: [],
-            Tool: null,
-            Agent: null,
-            SkillsInvoked: [],
-            AgentInstanceId: null,
-            ToolDefinitions: [],
-            Signals: new CollectedRecordSignals(ErrorMessage: null, EditFailures: null, CorrectionRule: null, DeclaredContextWindow: null));
-
-        /// <summary>Filesystem fake answering the D15 read-only store seam without touching disk.</summary>
-        private class FakeRelationalStoreFileSystem : IRelationalStoreFileSystem
-        {
-            private readonly HashSet<string> existingFiles = new(StringComparer.Ordinal);
-
-            public void AddExistingFile(string path) => existingFiles.Add(Path.GetFullPath(path));
-
-            public bool FileExists(string path) => existingFiles.Contains(Path.GetFullPath(path));
-
-            public void CreateDirectory(string path)
-            {
-            }
-
-            public void DeleteFile(string path) => existingFiles.Remove(Path.GetFullPath(path));
         }
 
         /// <summary>Scripted store answering queued SQLite responses so a rebuild runs without a real database.</summary>

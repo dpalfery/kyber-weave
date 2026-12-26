@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text;
 using System.Text.Json;
 using KyberDash.Application.Tests.Fakes;
 using KyberDash.Contracts.Repositories;
@@ -33,7 +32,7 @@ public class FullReingestTests
     {
         InMemoryRelationalStore store = new();
         SpyRelationalStoreWriter spyWriter = new(store);
-        FakeHarnessFileSystem fs = new();
+        InMemoryHarnessFileSystem fs = new();
         string commandcodePath = Combine(HomeRoot, ".commandcode/projects/repo/u1.jsonl");
         string piPath = Combine(HomeRoot, ".pi/agent/sessions/p1.jsonl");
         fs.AddFile(
@@ -87,7 +86,7 @@ public class FullReingestTests
     {
         InMemoryRelationalStore store = new();
         SpyRelationalStoreWriter spyWriter = new(store);
-        FakeHarnessFileSystem fs = new();
+        InMemoryHarnessFileSystem fs = new();
         string commandcodePath = Combine(HomeRoot, ".commandcode/projects/repo/u1.jsonl");
         fs.AddFile(commandcodePath, "{\"id\":\"cc-rec-1\",\"session\":\"cc-sess-a\"}\n", BaselineUtc.AddMinutes(-10));
 
@@ -116,7 +115,7 @@ public class FullReingestTests
     {
         InMemoryRelationalStore store = new();
         SpyRelationalStoreWriter spyWriter = new(store);
-        FakeHarnessFileSystem fs = new();
+        InMemoryHarnessFileSystem fs = new();
         string goodPath = Combine(HomeRoot, ".commandcode/projects/repo/good.jsonl");
         string unreadablePath = Combine(HomeRoot, ".pi/agent/sessions/bad.jsonl");
         fs.AddFile(goodPath, "{\"id\":\"cc-rec-1\",\"session\":\"cc-sess-a\"}\n", BaselineUtc.AddMinutes(-10));
@@ -151,7 +150,7 @@ public class FullReingestTests
     public void ServiceCollectionExtensions_WiresCanonRefreshEngineThroughRelationalContracts()
     {
         InMemoryRelationalStore store = new();
-        FakeHarnessFileSystem fs = new();
+        InMemoryHarnessFileSystem fs = new();
         ServiceCollection services = new();
         services.AddSingleton<IRelationalStoreWriter>(store);
         services.AddSingleton<IRelationalStoreReader>(store);
@@ -175,7 +174,7 @@ public class FullReingestTests
     private static CanonRefreshEngine MakeEngine(
         InMemoryRelationalStore store,
         IRelationalStoreWriter writer,
-        FakeHarnessFileSystem fs,
+        InMemoryHarnessFileSystem fs,
         IReadOnlyList<IHarnessMapper> mappers) =>
         new(
             writer,
@@ -283,130 +282,6 @@ public class FullReingestTests
                 Sessions: sessions,
                 Records: records,
                 Problems: []);
-        }
-    }
-
-    private sealed class FakeHarnessFileSystem : IHarnessFileSystem
-    {
-        private readonly Dictionary<string, (string Content, long LengthBytes, DateTimeOffset LastWriteUtc)> files = new(StringComparer.Ordinal);
-        private readonly Dictionary<string, Exception> readFailures = new(StringComparer.Ordinal);
-        private readonly HashSet<string> directories = new(StringComparer.Ordinal);
-
-        public void AddFile(string path, string content, DateTimeOffset lastWriteUtc)
-        {
-            string normalized = Path.GetFullPath(path);
-            files[normalized] = (content, Encoding.UTF8.GetByteCount(content), lastWriteUtc);
-
-            string? dir = Path.GetDirectoryName(normalized);
-            while (!string.IsNullOrEmpty(dir))
-            {
-                _ = directories.Add(dir);
-                dir = Path.GetDirectoryName(dir);
-            }
-        }
-
-        public void ThrowOnRead(string path, Exception exception) =>
-            readFailures[Path.GetFullPath(path)] = exception;
-
-        public bool DirectoryExists(string path) =>
-            directories.Contains(Path.GetFullPath(path));
-
-        public bool FileExists(string path) =>
-            files.ContainsKey(Path.GetFullPath(path));
-
-        public IEnumerable<string> EnumerateFiles(string directoryPath, string searchPattern, bool recursive)
-        {
-            string normalizedRoot = Path.GetFullPath(directoryPath);
-            if (!directories.Contains(normalizedRoot))
-            {
-                return [];
-            }
-
-            List<string> matches = [];
-            foreach (string filePath in files.Keys.OrderBy(static k => k, StringComparer.Ordinal))
-            {
-                string? parent = Path.GetDirectoryName(filePath);
-                if (parent is null)
-                {
-                    continue;
-                }
-
-                bool inScope = recursive
-                    ? string.Equals(parent, normalizedRoot, StringComparison.Ordinal)
-                      || parent.StartsWith(normalizedRoot + Path.DirectorySeparatorChar, StringComparison.Ordinal)
-                    : string.Equals(parent, normalizedRoot, StringComparison.Ordinal);
-
-                if (inScope && MatchesPattern(Path.GetFileName(filePath), searchPattern))
-                {
-                    matches.Add(filePath);
-                }
-            }
-
-            return matches;
-        }
-
-        public IEnumerable<string> EnumerateDirectories(string directoryPath)
-        {
-            string normalizedRoot = Path.GetFullPath(directoryPath);
-            if (!directories.Contains(normalizedRoot))
-            {
-                return [];
-            }
-
-            return directories
-                .Where(d => string.Equals(Path.GetDirectoryName(d), normalizedRoot, StringComparison.Ordinal))
-                .OrderBy(static d => d, StringComparer.Ordinal)
-                .ToList();
-        }
-
-        public bool TryGetFileStats(string filePath, out long lengthBytes, out DateTimeOffset lastWriteUtc)
-        {
-            if (files.TryGetValue(Path.GetFullPath(filePath), out (string Content, long LengthBytes, DateTimeOffset LastWriteUtc) entry))
-            {
-                lengthBytes = entry.LengthBytes;
-                lastWriteUtc = entry.LastWriteUtc;
-                return true;
-            }
-
-            lengthBytes = 0;
-            lastWriteUtc = default;
-            return false;
-        }
-
-        public string ReadAllText(string filePath)
-        {
-            string normalized = Path.GetFullPath(filePath);
-            if (readFailures.TryGetValue(normalized, out Exception? exception))
-            {
-                throw exception;
-            }
-
-            return files[normalized].Content;
-        }
-
-        public string ReadAllText(string filePath, long maxBytes)
-        {
-            string text = ReadAllText(filePath);
-            return System.Text.Encoding.UTF8.GetByteCount(text) <= maxBytes
-                ? text
-                : throw new InvalidDataException($"'{filePath}' holds more than {maxBytes} bytes.");
-        }
-
-        public string GetFullPath(string path) => Path.GetFullPath(path);
-
-        private static bool MatchesPattern(string fileName, string pattern)
-        {
-            if (string.Equals(pattern, "*", StringComparison.Ordinal))
-            {
-                return true;
-            }
-
-            if (pattern.StartsWith("*.", StringComparison.Ordinal))
-            {
-                return fileName.EndsWith(pattern[1..], StringComparison.OrdinalIgnoreCase);
-            }
-
-            return string.Equals(fileName, pattern, StringComparison.OrdinalIgnoreCase);
         }
     }
 }

@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text;
 using System.Text.Json;
 using KyberDash.Application;
 using KyberDash.Application.Tests;
@@ -36,7 +35,7 @@ public class PluginSessionFileRefreshTests
     {
         InMemoryRelationalStore store = new();
         SpyRelationalStoreWriter spyWriter = new(store);
-        FakeHarnessFileSystem fs = new();
+        InMemoryHarnessFileSystem fs = new();
         WritePluginCapture(store, "sess-droid-1");
         WriteDroidSessionFiles(fs, "sess-droid-1");
         TranscriptIngestionService service = CreateService(store, spyWriter, fs);
@@ -75,7 +74,7 @@ public class PluginSessionFileRefreshTests
     {
         InMemoryRelationalStore store = new();
         SpyRelationalStoreWriter spyWriter = new(store);
-        FakeHarnessFileSystem fs = new();
+        InMemoryHarnessFileSystem fs = new();
         WritePluginCapture(store, "sess-missing");
         WriteDroidSessionFiles(fs, "sess-other");
         TranscriptIngestionService service = CreateService(store, spyWriter, fs);
@@ -95,7 +94,7 @@ public class PluginSessionFileRefreshTests
     {
         InMemoryRelationalStore store = new();
         SpyRelationalStoreWriter spyWriter = new(store);
-        FakeHarnessFileSystem fs = new();
+        InMemoryHarnessFileSystem fs = new();
         WritePluginCapture(store, "sess-captured");
         WriteDroidSessionFiles(fs, "sess-captured");
         WriteDroidSessionFiles(fs, "sess-uncaptured");
@@ -117,7 +116,7 @@ public class PluginSessionFileRefreshTests
     {
         InMemoryRelationalStore store = new();
         SpyRelationalStoreWriter spyWriter = new(store);
-        FakeHarnessFileSystem fs = new();
+        InMemoryHarnessFileSystem fs = new();
         WriteDroidSessionFiles(fs, "sess-droid-1");
         TranscriptIngestionService service = CreateService(store, spyWriter, fs);
 
@@ -134,7 +133,7 @@ public class PluginSessionFileRefreshTests
     {
         InMemoryRelationalStore store = new();
         SpyRelationalStoreWriter spyWriter = new(store);
-        FakeHarnessFileSystem fs = new();
+        InMemoryHarnessFileSystem fs = new();
         WritePluginCapture(store, "sess-droid-1");
         WriteDroidSessionFiles(fs, "sess-droid-1");
         TranscriptIngestionService service = CreateService(store, spyWriter, fs);
@@ -156,7 +155,7 @@ public class PluginSessionFileRefreshTests
     {
         InMemoryRelationalStore store = new();
         SpyRelationalStoreWriter spyWriter = new(store);
-        FakeHarnessFileSystem fs = new();
+        InMemoryHarnessFileSystem fs = new();
         WritePluginCapture(store, "sess-droid-1");
         WriteDroidSessionFiles(fs, "sess-droid-1");
         TranscriptIngestionService service = CreateService(store, spyWriter, fs);
@@ -184,7 +183,7 @@ public class PluginSessionFileRefreshTests
     {
         InMemoryRelationalStore store = new();
         SpyRelationalStoreWriter spyWriter = new(store);
-        FakeHarnessFileSystem fs = new();
+        InMemoryHarnessFileSystem fs = new();
         WritePluginCapture(store, "sess-droid-1");
         WriteDroidSessionFiles(fs, "sess-droid-1");
 
@@ -205,7 +204,7 @@ public class PluginSessionFileRefreshTests
     private static TranscriptIngestionService CreateService(
         InMemoryRelationalStore store,
         SpyRelationalStoreWriter spyWriter,
-        FakeHarnessFileSystem fs) =>
+        InMemoryHarnessFileSystem fs) =>
         new(
             spyWriter,
             store,
@@ -250,7 +249,7 @@ public class PluginSessionFileRefreshTests
     private static string DroidTranscriptPath(string sessionId) =>
         Combine(HomeRoot, $".factory/sessions/repo/{sessionId}.jsonl");
 
-    private static void WriteDroidSessionFiles(FakeHarnessFileSystem fs, string sessionId)
+    private static void WriteDroidSessionFiles(InMemoryHarnessFileSystem fs, string sessionId)
     {
         fs.AddFile(DroidTranscriptPath(sessionId), DroidTranscript(sessionId), BaselineUtc.AddMinutes(-10));
         fs.AddFile(
@@ -321,116 +320,5 @@ public class PluginSessionFileRefreshTests
         }
 
         public void DeleteProblem(string problemKey) => inner.DeleteProblem(problemKey);
-    }
-
-    private sealed class FakeHarnessFileSystem : IHarnessFileSystem
-    {
-        private readonly Dictionary<string, (string Content, long LengthBytes, DateTimeOffset LastWriteUtc)> files = new(StringComparer.Ordinal);
-        private readonly HashSet<string> directories = new(StringComparer.Ordinal);
-
-        public void AddFile(string path, string content, DateTimeOffset lastWriteUtc)
-        {
-            string normalized = Path.GetFullPath(path);
-            files[normalized] = (content, Encoding.UTF8.GetByteCount(content), lastWriteUtc);
-
-            string? dir = Path.GetDirectoryName(normalized);
-            while (!string.IsNullOrEmpty(dir))
-            {
-                _ = directories.Add(dir);
-                dir = Path.GetDirectoryName(dir);
-            }
-        }
-
-        public bool DirectoryExists(string path) =>
-            directories.Contains(Path.GetFullPath(path));
-
-        public bool FileExists(string path) =>
-            files.ContainsKey(Path.GetFullPath(path));
-
-        public IEnumerable<string> EnumerateFiles(string directoryPath, string searchPattern, bool recursive)
-        {
-            string normalizedRoot = Path.GetFullPath(directoryPath);
-            if (!directories.Contains(normalizedRoot))
-            {
-                return [];
-            }
-
-            List<string> matches = [];
-            foreach (string filePath in files.Keys.OrderBy(static k => k, StringComparer.Ordinal))
-            {
-                string? parent = Path.GetDirectoryName(filePath);
-                if (parent is null)
-                {
-                    continue;
-                }
-
-                bool inScope = recursive
-                    ? string.Equals(parent, normalizedRoot, StringComparison.Ordinal)
-                      || parent.StartsWith(normalizedRoot + Path.DirectorySeparatorChar, StringComparison.Ordinal)
-                    : string.Equals(parent, normalizedRoot, StringComparison.Ordinal);
-
-                if (inScope && MatchesPattern(Path.GetFileName(filePath), searchPattern))
-                {
-                    matches.Add(filePath);
-                }
-            }
-
-            return matches;
-        }
-
-        public IEnumerable<string> EnumerateDirectories(string directoryPath)
-        {
-            string normalizedRoot = Path.GetFullPath(directoryPath);
-            if (!directories.Contains(normalizedRoot))
-            {
-                return [];
-            }
-
-            return directories
-                .Where(d => string.Equals(Path.GetDirectoryName(d), normalizedRoot, StringComparison.Ordinal))
-                .OrderBy(static d => d, StringComparer.Ordinal)
-                .ToList();
-        }
-
-        public bool TryGetFileStats(string filePath, out long lengthBytes, out DateTimeOffset lastWriteUtc)
-        {
-            if (files.TryGetValue(Path.GetFullPath(filePath), out (string Content, long LengthBytes, DateTimeOffset LastWriteUtc) entry))
-            {
-                lengthBytes = entry.LengthBytes;
-                lastWriteUtc = entry.LastWriteUtc;
-                return true;
-            }
-
-            lengthBytes = 0;
-            lastWriteUtc = default;
-            return false;
-        }
-
-        public string ReadAllText(string filePath) => files[Path.GetFullPath(filePath)].Content;
-
-        public string ReadAllText(string filePath, long maxBytes)
-        {
-            string text = ReadAllText(filePath);
-            return System.Text.Encoding.UTF8.GetByteCount(text) <= maxBytes
-                ? text
-                : throw new InvalidDataException($"'{filePath}' holds more than {maxBytes} bytes.");
-        }
-
-        public string GetFullPath(string path) => Path.GetFullPath(path);
-
-        private static bool MatchesPattern(string fileName, string pattern)
-        {
-            if (string.Equals(pattern, "*", StringComparison.Ordinal))
-            {
-                return true;
-            }
-
-            if (pattern.StartsWith("*.", StringComparison.Ordinal))
-            {
-                return fileName.EndsWith(pattern[1..], StringComparison.OrdinalIgnoreCase);
-            }
-
-            return string.Equals(fileName, pattern, StringComparison.OrdinalIgnoreCase);
-        }
     }
 }

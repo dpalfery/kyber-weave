@@ -10,6 +10,7 @@ using KyberDash.Data.Tokenization;
 using KyberDash.Domain;
 using KyberDash.Domain.Schema;
 using Xunit;
+using static KyberDash.Data.Tests.Collector.FieldRegisterLocation;
 
 namespace KyberDash.Data.Tests.Harnesses;
 
@@ -701,22 +702,5 @@ public class KiloMapperTests
             SizeBytes: Encoding.UTF8.GetByteCount(rawText),
             LastWriteUtc: BaselineUtc,
             CompanionText: companionText);
-    }
-
-    private static string ResolveFieldRegisterPath()
-    {
-        DirectoryInfo? current = new(AppContext.BaseDirectory);
-        while (current is not null)
-        {
-            string candidate = Path.Combine(current.FullName, "docs", "dash", "field-register.md");
-            if (File.Exists(candidate))
-            {
-                return candidate;
-            }
-
-            current = current.Parent;
-        }
-
-        throw new FileNotFoundException("Could not locate docs/dash/field-register.md.");
     }
 }

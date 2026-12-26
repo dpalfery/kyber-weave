@@ -8,6 +8,7 @@ using KyberDash.Data.Harnesses.Codex;
 using KyberDash.Data.Tokenization;
 using KyberDash.Domain;
 using Xunit;
+using static KyberDash.Data.Tests.Harnesses.CodexSourceUnits;
 
 namespace KyberDash.Data.Tests.Harnesses;
 
@@ -17,8 +18,6 @@ namespace KyberDash.Data.Tests.Harnesses;
 /// </summary>
 public class CodexRolloutMapperTests
 {
-    private static readonly DateTimeOffset ImportedAtUtc = new(2026, 11, 19, 12, 0, 0, TimeSpan.Zero);
-
     [Fact]
     public void HarnessId_IsCodexCli()
     {
@@ -384,29 +383,6 @@ public class CodexRolloutMapperTests
         Assert.NotNull(part.Withheld);
         Assert.Equal(LocalTextTokenizer.Shared.Count(outputDoc, "gpt-3.5-turbo").Count, part.Withheld!.MeasuredTokens);
         Assert.NotEqual(LocalTextTokenizer.Shared.Count(outputDoc, null).Count, part.Withheld.MeasuredTokens);
-    }
-
-    private static NativeSourceUnit CreateUnit(string fileName, string rawText)
-    {
-        string sourceKey = Path.Combine(Path.GetPathRoot(Environment.CurrentDirectory) ?? "/", "codex-sessions", fileName);
-        SourceUnit unit = new(
-            HarnessId: "codex-cli",
-            SourceKey: sourceKey,
-            ProviderId: "codex",
-            ParserId: "codex-transcript-reader",
-            ParserContractVersion: "1",
-            Format: "codex-jsonl",
-            SourceRootLabel: "~/.codex/sessions",
-            RevisionToken: "rev-1",
-            LastWriteUtc: ImportedAtUtc,
-            SizeBytes: Encoding.UTF8.GetByteCount(rawText),
-            Kind: SourceKind.File);
-
-        return new NativeSourceUnit(
-            Unit: unit,
-            RawText: rawText,
-            SizeBytes: Encoding.UTF8.GetByteCount(rawText),
-            LastWriteUtc: ImportedAtUtc);
     }
 
     private static string Sha256Hex(string value) =>

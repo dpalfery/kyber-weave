@@ -7,6 +7,7 @@ using KyberDash.Data.Collector.Sources;
 using KyberDash.Data.Harnesses.Codex;
 using KyberDash.Domain;
 using Xunit;
+using static KyberDash.Data.Tests.Harnesses.CodexSourceUnits;
 
 namespace KyberDash.Data.Tests.Harnesses;
 
@@ -17,8 +18,6 @@ namespace KyberDash.Data.Tests.Harnesses;
 /// </summary>
 public class CodexLocalShellTests
 {
-    private static readonly DateTimeOffset ImportedAtUtc = new(2026, 11, 19, 12, 0, 0, TimeSpan.Zero);
-
     [Fact]
     public void Map_CompletedLocalShellCall_RecordsSuccessOutcomeSizeFingerprintAndPlainOutput()
     {
@@ -234,29 +233,6 @@ public class CodexLocalShellTests
         Assert.NotNull(largeOut.Tool?.Result?.PlainText);
         Assert.True(Encoding.UTF8.GetByteCount(largeOut.Tool.Result.PlainText) <= CanonSynth.MaxToolResultBytes);
         Assert.Equal(Encoding.UTF8.GetByteCount(largeOutput), largeOut.Tool.Result.OriginalUtf8BytesWhenTruncated);
-    }
-
-    private static NativeSourceUnit CreateUnit(string fileName, string rawText)
-    {
-        string sourceKey = Path.Combine(Path.GetPathRoot(Environment.CurrentDirectory) ?? "/", "codex-sessions", fileName);
-        SourceUnit unit = new(
-            HarnessId: "codex-cli",
-            SourceKey: sourceKey,
-            ProviderId: "codex",
-            ParserId: "codex-transcript-reader",
-            ParserContractVersion: "1",
-            Format: "codex-jsonl",
-            SourceRootLabel: "~/.codex/sessions",
-            RevisionToken: "rev-1",
-            LastWriteUtc: ImportedAtUtc,
-            SizeBytes: Encoding.UTF8.GetByteCount(rawText),
-            Kind: SourceKind.File);
-
-        return new NativeSourceUnit(
-            Unit: unit,
-            RawText: rawText,
-            SizeBytes: Encoding.UTF8.GetByteCount(rawText),
-            LastWriteUtc: ImportedAtUtc);
     }
 
     private static string Sha256Hex(string value) =>

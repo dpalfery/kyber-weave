@@ -1,4 +1,3 @@
-using System.Text;
 using KyberDash.Application.Tests.Fakes;
 using KyberDash.Contracts.Repositories;
 using KyberDash.Data.Collector;
@@ -6,6 +5,7 @@ using KyberDash.Data.Collector.Sources;
 using KyberDash.Data.Harnesses.CopilotCli;
 using KyberDash.Data.Tokenization;
 using Xunit;
+using static KyberDash.Data.Tests.Harnesses.CopilotCliSourceUnits;
 
 namespace KyberDash.Data.Tests.Harnesses;
 
@@ -16,12 +16,10 @@ public class CopilotCliMapperTests
 {
     private static readonly string HomeRoot = Path.Combine(Path.GetPathRoot(Environment.CurrentDirectory) ?? "/", "fake-home");
     private static readonly string StateRoot = Path.Combine(HomeRoot, ".kyberdash");
-    private static readonly DateTimeOffset BaselineUtc = new(2026, 11, 19, 12, 0, 0, TimeSpan.Zero);
-
     [Fact]
     public void Discover_SkipsPendingSessionDirectoriesAndHonorsSinceUtc()
     {
-        FakeHarnessFileSystem fs = new();
+        InMemoryHarnessFileSystem fs = new();
         string validPath = Combine(HomeRoot, ".copilot/session-state/sess-1/events.jsonl");
         string pendingPath = Combine(HomeRoot, ".copilot/session-state/pending-session:temp-1/events.jsonl");
         string stalePath = Combine(HomeRoot, ".copilot/session-state/sess-old/events.jsonl");
@@ -43,7 +41,7 @@ public class CopilotCliMapperTests
     [Fact]
     public void Read_ReturnsNullForPendingSessionPath()
     {
-        FakeHarnessFileSystem fs = new();
+        InMemoryHarnessFileSystem fs = new();
         string pendingPath = Combine(HomeRoot, ".copilot/session-state/pending-session:abc/events.jsonl");
         fs.AddFile(pendingPath, "{\"type\":\"session.start\"}\n", BaselineUtc);
 
@@ -299,147 +297,6 @@ public class CopilotCliMapperTests
         Assert.NotEqual(LocalTextTokenizer.Shared.Count(userDoc, null).Count, userPart.Withheld.MeasuredTokens);
     }
 
-    private static NativeSourceUnit MakeNativeUnit(string path, string rawText)
-    {
-        SourceUnit sourceUnit = new(
-            HarnessId: "copilot-cli",
-            SourceKey: Path.GetFullPath(path),
-            ProviderId: "copilot",
-            ParserId: "copilot-cli-reader",
-            ParserContractVersion: "1",
-            Format: "copilot-cli-jsonl",
-            SourceRootLabel: Path.GetFileName(Path.GetDirectoryName(path) ?? string.Empty),
-            RevisionToken: "1-1",
-            LastWriteUtc: BaselineUtc,
-            SizeBytes: Encoding.UTF8.GetByteCount(rawText));
-
-        return new NativeSourceUnit(
-            Unit: sourceUnit,
-            RawText: rawText,
-            SizeBytes: Encoding.UTF8.GetByteCount(rawText),
-            LastWriteUtc: BaselineUtc);
-    }
-
     private static string Combine(string root, string relative) =>
         Path.Combine(root, relative.Replace('/', Path.DirectorySeparatorChar));
-
-    private sealed class FakeHarnessFileSystem : IHarnessFileSystem
-    {
-        private readonly Dictionary<string, FakeFileEntry> files = new(StringComparer.Ordinal);
-        private readonly HashSet<string> directories = new(StringComparer.Ordinal);
-
-        public void AddFile(string path, string content, DateTimeOffset lastWriteUtc)
-        {
-            string normalized = NormalizePath(path);
-            byte[] bytes = Encoding.UTF8.GetBytes(content);
-            files[normalized] = new FakeFileEntry(content, bytes.LongLength, lastWriteUtc);
-
-            string? dir = Path.GetDirectoryName(normalized);
-            while (!string.IsNullOrEmpty(dir))
-            {
-                _ = directories.Add(dir);
-                dir = Path.GetDirectoryName(dir);
-            }
-        }
-
-        public bool DirectoryExists(string path) =>
-            directories.Contains(NormalizePath(path));
-
-        public bool FileExists(string path) =>
-            files.ContainsKey(NormalizePath(path));
-
-        public IEnumerable<string> EnumerateFiles(string directoryPath, string searchPattern, bool recursive)
-        {
-            string normalizedRoot = NormalizePath(directoryPath);
-            if (!directories.Contains(normalizedRoot))
-            {
-                return [];
-            }
-
-            List<string> matches = [];
-            foreach (string filePath in files.Keys.OrderBy(static p => p, StringComparer.Ordinal))
-            {
-                string? parent = Path.GetDirectoryName(filePath);
-                bool inScope = recursive
-                    ? string.Equals(parent, normalizedRoot, StringComparison.Ordinal)
-                      || (parent is not null && parent.StartsWith(normalizedRoot + Path.DirectorySeparatorChar, StringComparison.Ordinal))
-                    : string.Equals(parent, normalizedRoot, StringComparison.Ordinal);
-
-                if (inScope && MatchesPattern(Path.GetFileName(filePath), searchPattern))
-                {
-                    matches.Add(filePath);
-                }
-            }
-
-            return matches;
-        }
-
-        public IEnumerable<string> EnumerateDirectories(string directoryPath)
-        {
-            string normalizedRoot = NormalizePath(directoryPath);
-            if (!directories.Contains(normalizedRoot))
-            {
-                return [];
-            }
-
-            return directories
-                .Where(dir => string.Equals(Path.GetDirectoryName(dir), normalizedRoot, StringComparison.Ordinal))
-                .OrderBy(static p => p, StringComparer.Ordinal);
-        }
-
-        public bool TryGetFileStats(string filePath, out long lengthBytes, out DateTimeOffset lastWriteUtc)
-        {
-            if (files.TryGetValue(NormalizePath(filePath), out FakeFileEntry? entry))
-            {
-                lengthBytes = entry.LengthBytes;
-                lastWriteUtc = entry.LastWriteUtc;
-                return true;
-            }
-
-            lengthBytes = 0;
-            lastWriteUtc = default;
-            return false;
-        }
-
-        public string ReadAllText(string filePath)
-        {
-            string normalized = NormalizePath(filePath);
-            if (!files.TryGetValue(normalized, out FakeFileEntry? entry))
-            {
-                throw new FileNotFoundException("Fake file not found.", normalized);
-            }
-
-            return entry.Content;
-        }
-
-        public string ReadAllText(string filePath, long maxBytes)
-        {
-            string text = ReadAllText(filePath);
-            return System.Text.Encoding.UTF8.GetByteCount(text) <= maxBytes
-                ? text
-                : throw new InvalidDataException($"'{filePath}' holds more than {maxBytes} bytes.");
-        }
-
-        public string GetFullPath(string path) => NormalizePath(path);
-
-        private static string NormalizePath(string path) =>
-            Path.GetFullPath(path.Replace('/', Path.DirectorySeparatorChar));
-
-        private static bool MatchesPattern(string fileName, string pattern)
-        {
-            if (pattern == "*" || pattern == "*.*")
-            {
-                return true;
-            }
-
-            if (pattern.StartsWith("*.", StringComparison.Ordinal))
-            {
-                return fileName.EndsWith(pattern[1..], StringComparison.OrdinalIgnoreCase);
-            }
-
-            return string.Equals(fileName, pattern, StringComparison.OrdinalIgnoreCase);
-        }
-
-        private sealed record FakeFileEntry(string Content, long LengthBytes, DateTimeOffset LastWriteUtc);
-    }
 }

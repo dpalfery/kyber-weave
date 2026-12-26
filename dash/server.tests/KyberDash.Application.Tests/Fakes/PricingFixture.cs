@@ -2,14 +2,14 @@ using System.Runtime.CompilerServices;
 using System.Text.Json;
 using KyberDash.Domain;
 
-namespace KyberDash.Application.Tests;
+namespace KyberDash.Application.Tests.Fakes;
 
 /// <summary>
 /// Loads the published LiteLLM snapshot and the curated fallback rates shipped with the data layer
 /// and installs them as the process-wide pricing provider.
 /// </summary>
 /// <remarks>
-/// Domain tests never touch SQLite, so they cannot use the data layer's repository. They read the two
+/// These tests never touch SQLite, so they cannot use the data layer's repository. They read the two
 /// JSON files from the repository instead and hand the parsed rates to
 /// <see cref="CanonPricing.ConfigurePricingProvider"/>, which is exactly what happens at runtime — just
 /// with the fixture read from disk rather than an embedded resource.

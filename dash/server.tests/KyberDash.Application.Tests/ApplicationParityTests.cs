@@ -10,6 +10,7 @@ using KyberDash.Data.Collector.Sources;
 using KyberDash.Domain;
 using Xunit;
 using KyberDash.Data.Tests.Collector;
+using static KyberDash.Application.Tests.Fakes.StoreSeed;
 
 namespace KyberDash.Application.Tests;
 
@@ -34,7 +35,6 @@ public class ApplicationParityTests
         WriteSession(
             store,
             "sess-a",
-            "claude-code",
             [
                 Turn(
                     "span-a-1",
@@ -46,11 +46,11 @@ public class ApplicationParityTests
                     parts: [TextPart(0, ContentBucket.UserPrompt, "Fix the bug")],
                     model: "claude-sonnet-4-6",
                     declaredContextWindow: 200_000),
-            ]);
+            ],
+            "claude-code");
         WriteSession(
             store,
             "sess-b",
-            "codex",
             [
                 Turn(
                     "span-b-1",
@@ -73,7 +73,8 @@ public class ApplicationParityTests
                     parts: [new CollectedContentPart(0, ContentBucket.ToolResultContent, new string('z', 15_000), null, 3_750, null, null, null, null)],
                     model: "gpt-5.3-codex",
                     declaredContextWindow: 200_000),
-            ]);
+            ],
+            "codex");
 
         (ProjectionPassReport pass, IReadOnlyList<HarnessRollupRow> rollups) = projection.ProjectAll();
 
@@ -103,7 +104,7 @@ public class ApplicationParityTests
             new CanonSessionProjectorEngine(store, store, store, pricing, new FakeTextTokenizer()),
             new CanonRollupsEngine(store, store, pricing));
 
-        WriteSession(store, "sess-a", "droid", [Turn("span-a-1", "sess-a", 0)]);
+        WriteSession(store, "sess-a", [Turn("span-a-1", "sess-a", 0)], "droid");
         ProjectionPassReport first = projection.ProjectIncremental();
         Assert.Equal(1, first.Built);
 
@@ -195,15 +196,15 @@ public class ApplicationParityTests
     public void SessionContentForASpanAnswersFlatPartsAndNothingForASpanThatCapturedNone()
     {
         InMemoryRelationalStore store = new();
-        WriteSession(store, "sess-content", "droid",
-            [
+        WriteSession(store, "sess-content", [
                 Turn("span-empty", "sess-content", 0),
                 Turn(
                     "span-parts",
                     "sess-content",
                     1,
                     parts: [new CollectedContentPart(0, ContentBucket.UserPrompt, "hello", Withheld: null, ReportedTokens: 3, Server: null, Role: null, Resident: null, OriginalUtf8BytesWhenTruncated: null)]),
-            ]);
+            ],
+            "droid");
         KyberBridgeEngine bridge = Bridge(store);
 
         JsonElement none = bridge.GetSessionContent("sess-content", spanId: "span-empty", full: true)!.Value;
@@ -823,24 +824,6 @@ public class ApplicationParityTests
             new CanonRollupsEngine(store, store, pricing));
     }
 
-    private static void WriteSession(InMemoryRelationalStore store, string sessionKey, string harnessId, IReadOnlyList<CollectedRecord> records)
-    {
-        store.WriteBatch(new CollectedBatch(
-            Source: new CollectedSource(harnessId, SourceKind.Otlp, "otlp:" + harnessId),
-            Sessions:
-            [
-                new CollectedSession(
-                    SessionKey: sessionKey,
-                    HarnessId: harnessId,
-                    NativeSessionId: sessionKey,
-                    Workspace: null,
-                    Title: null,
-                    ReportedUsage: []),
-            ],
-            Records: records,
-            Problems: []));
-    }
-
     private static CollectedRecord Turn(
         string spanId,
         string sessionKey,
@@ -889,18 +872,6 @@ public class ApplicationParityTests
             ReportedInputTokens: inputTokens + cacheRead,
             ReportedOutputTokens: outputTokens);
     }
-
-    private static CollectedContentPart TextPart(int position, ContentBucket bucket, string text) =>
-        new(
-            Position: position,
-            Bucket: bucket,
-            PlainText: text,
-            Withheld: null,
-            ReportedTokens: null,
-            Server: null,
-            Role: null,
-            Resident: null,
-            OriginalUtf8BytesWhenTruncated: null);
 
     private static JsonElement Json(object value) => JsonSerializer.SerializeToElement(value);
 

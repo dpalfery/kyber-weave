@@ -66,723 +66,8 @@ public abstract class SqliteRelationalStoreReadBase : BaseSqliteRepository
         }
     }
 
-    /// <summary>Formats a timestamp as the round-trip ISO-8601 text the store writes.</summary>
-    private protected static string FormatTimestamp(DateTimeOffset value) =>
-        value.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture);
-
     /// <summary>Formats an integer as invariant SQL text.</summary>
     private protected static string IntSql(int value) => value.ToString(CultureInfo.InvariantCulture);
-
-    private protected static List<(int Position, CollectedRecord Record)> ResolveSessionTurnEntriesForReader(
-        IReadOnlyList<StoredSessionTurn> projectedTurns,
-        IReadOnlyList<CollectedRecord> records)
-    {
-        Dictionary<string, CollectedRecord> bySpan = new(records.Count, StringComparer.Ordinal);
-        foreach (CollectedRecord record in records)
-        {
-            bySpan[record.RecordId] = record;
-        }
-
-        if (projectedTurns.Count > 0)
-        {
-            List<(int Position, CollectedRecord Record)> resolved = new(projectedTurns.Count);
-            foreach (StoredSessionTurn turn in projectedTurns)
-            {
-                if (bySpan.TryGetValue(turn.SpanId, out CollectedRecord? record))
-                {
-                    resolved.Add((turn.Position, record));
-                }
-            }
-
-            return resolved;
-        }
-
-        List<CollectedRecord> llmRecords =
-        [
-            .. records
-                .Where(static r => r.Op == RecordOp.LlmInvoke)
-                .OrderBy(static r => r.StartedAt)
-                .ThenBy(static r => r.RecordId, StringComparer.Ordinal),
-        ];
-
-        List<(int Position, CollectedRecord Record)> fallback = new(llmRecords.Count);
-        for (int index = 0; index < llmRecords.Count; index++)
-        {
-            fallback.Add((index, llmRecords[index]));
-        }
-
-        return fallback;
-    }
-
-    private protected static ReadTimeTurnSummary BuildReaderTurnSummary(
-        CollectedRecord record,
-        int position,
-        string harnessId,
-        IModelPricingLookup? pricing,
-        out CostBlock publishedBlock,
-        out CostBlock? harnessBlock)
-    {
-        long? freshInput = TryFindReaderTokenCount(record.Tokens, TokenClass.Input);
-        long? cacheRead = TryFindReaderTokenCount(record.Tokens, TokenClass.CacheRead);
-        long? cacheCreation = TryFindReaderTokenCount(record.Tokens, TokenClass.CacheWrite);
-        long? output = TryFindReaderTokenCount(record.Tokens, TokenClass.Output);
-        long? reasoning = TryFindReaderTokenCount(record.Tokens, TokenClass.Reasoning);
-
-        long? inputTokens = freshInput.HasValue || cacheRead.HasValue || cacheCreation.HasValue
-            ? (freshInput ?? 0L) + (cacheRead ?? 0L) + (cacheCreation ?? 0L)
-            : null;
-
-        long? durationMs = ComputeReaderDurationMs(record);
-
-        ReadTimeCostSummary? reportedCost = null;
-        harnessBlock = null;
-        if (record.ReportedCost is not null)
-        {
-            IReadOnlyDictionary<string, double>? byModel = !string.IsNullOrEmpty(record.Model)
-                ? new Dictionary<string, double>(StringComparer.Ordinal) { [record.Model] = record.ReportedCost.Amount }
-                : null;
-            harnessBlock = new CostBlock(
-                CostBasis.Harness,
-                CostStatus.Priced,
-                record.ReportedCost.Amount,
-                record.ReportedCost.Currency,
-                byModel);
-            reportedCost = ToReaderCostSummary(harnessBlock);
-        }
-
-        publishedBlock = PriceReportedTokens(freshInput, cacheRead, cacheCreation, output, reasoning, record, harnessId, pricing);
-
-        return new ReadTimeTurnSummary(
-            Position: position,
-            SpanId: record.RecordId,
-            TimestampUtc: FormatTimestamp(record.StartedAt),
-            Model: record.Model,
-            InputTokens: inputTokens,
-            OutputTokens: output,
-            FreshInputTokens: freshInput,
-            CacheReadTokens: cacheRead,
-            CacheCreationTokens: cacheCreation,
-            ReasoningTokens: reasoning,
-            DurationMs: durationMs,
-            ReportedCost: reportedCost,
-            PublishedCost: ToReaderCostSummary(publishedBlock));
-    }
-
-    private protected static long? TryFindReaderTokenCount(IReadOnlyList<CollectedTokenCount> tokens, TokenClass tokenClass)
-    {
-        foreach (CollectedTokenCount entry in tokens)
-        {
-            if (entry.TokenClass == tokenClass)
-            {
-                return entry.Count;
-            }
-        }
-
-        return null;
-    }
-
-    private protected static long? ComputeReaderDurationMs(CollectedRecord record)
-    {
-        if (record.EndedAt.HasValue)
-        {
-            return Math.Max(0L, (long)Math.Round((record.EndedAt.Value - record.StartedAt).TotalMilliseconds));
-        }
-
-        return record.ReportedDurationMs;
-    }
-
-    private protected static ReadTimeCostSummary ToReaderCostSummary(CostBlock block)
-    {
-        List<ReadTimeModelCost> byModel = block.ByModel is null
-            ? []
-            :
-            [
-                .. block.ByModel
-                    .OrderBy(static kv => kv.Key, StringComparer.Ordinal)
-                    .Select(static kv => new ReadTimeModelCost(kv.Key, kv.Value)),
-            ];
-
-        return new ReadTimeCostSummary(block.Basis, block.Status, block.Value, block.Currency, byModel);
-    }
-
-    private protected static ReadTimeCostSummary AggregateReaderCostBlocks(
-        IReadOnlyList<CostBlock> blocks,
-        CostBasis fallbackBasis,
-        List<Problem> problems)
-    {
-        CostTotalResult result = CanonPricing.SumCosts(blocks);
-        if (result.Ok && result.Total is not null)
-        {
-            return ToReaderCostSummary(result.Total);
-        }
-
-        if (result.Problem is not null)
-        {
-            problems.Add(result.Problem);
-        }
-
-        return new ReadTimeCostSummary(fallbackBasis, CostStatus.Partial, null, null, []);
-    }
-
-    private protected static List<ReadTimeSessionToolSummary> BuildReaderToolSummaries(
-        StoredSessionProjection? projection,
-        int turnCount,
-        IReadOnlyDictionary<string, (long SchemaTokens, string? Server, HashSet<string> SpanIds)> defStats,
-        IReadOnlyList<string> toolsInvoked,
-        IReadOnlyDictionary<string, int> invCounts,
-        IReadOnlyDictionary<string, int> errCounts)
-    {
-        List<ReadTimeSessionToolSummary> result = [];
-        HashSet<string> seenNames = new(StringComparer.Ordinal);
-
-        if (projection?.Schema is not null)
-        {
-            foreach (StoredSchemaRankedTool ranked in projection.Schema.RankedTools)
-            {
-                _ = seenNames.Add(ranked.ToolName);
-                bool hasDef = defStats.TryGetValue(ranked.ToolName, out (long SchemaTokens, string? Server, HashSet<string> SpanIds) def);
-                long schemaTokens = hasDef ? def.SchemaTokens : 0L;
-                string? server = ranked.ServerName ?? (hasDef ? def.Server : null);
-                int invocations = invCounts.GetValueOrDefault(ranked.ToolName);
-                int errors = errCounts.GetValueOrDefault(ranked.ToolName);
-                int turnsResident = hasDef && schemaTokens > 0 && ranked.CostTokens >= schemaTokens
-                    ? (int)Math.Min(int.MaxValue, Math.Max(def.SpanIds.Count, ranked.CostTokens / schemaTokens))
-                    : (turnCount > 0 ? turnCount : (hasDef ? def.SpanIds.Count : 0));
-                result.Add(new ReadTimeSessionToolSummary(
-                    Name: ranked.ToolName,
-                    Server: server,
-                    SchemaTokens: schemaTokens,
-                    Invocations: invocations,
-                    TurnsResident: turnsResident,
-                    Errors: errors,
-                    TotalSchemaCost: ranked.CostTokens,
-                    Invoked: ranked.Invoked || invocations > 0));
-            }
-        }
-
-        List<ReadTimeSessionToolSummary> remainingDefinitions = [];
-        foreach (KeyValuePair<string, (long SchemaTokens, string? Server, HashSet<string> SpanIds)> kv in defStats)
-        {
-            if (!seenNames.Add(kv.Key))
-            {
-                continue;
-            }
-
-            int turnsResident = turnCount > 0 ? turnCount : kv.Value.SpanIds.Count;
-            long totalSchemaCost = kv.Value.SchemaTokens * turnsResident;
-            int invocations = invCounts.GetValueOrDefault(kv.Key);
-            int errors = errCounts.GetValueOrDefault(kv.Key);
-            remainingDefinitions.Add(new ReadTimeSessionToolSummary(
-                Name: kv.Key,
-                Server: kv.Value.Server,
-                SchemaTokens: kv.Value.SchemaTokens,
-                Invocations: invocations,
-                TurnsResident: turnsResident,
-                Errors: errors,
-                TotalSchemaCost: totalSchemaCost,
-                Invoked: invocations > 0));
-        }
-
-        remainingDefinitions.Sort(static (left, right) =>
-        {
-            int cmp = right.TotalSchemaCost.CompareTo(left.TotalSchemaCost);
-            return cmp != 0 ? cmp : string.CompareOrdinal(left.Name, right.Name);
-        });
-        result.AddRange(remainingDefinitions);
-
-        foreach (string invokedName in toolsInvoked)
-        {
-            if (!seenNames.Add(invokedName))
-            {
-                continue;
-            }
-
-            result.Add(new ReadTimeSessionToolSummary(
-                Name: invokedName,
-                Server: null,
-                SchemaTokens: 0L,
-                Invocations: invCounts.GetValueOrDefault(invokedName),
-                TurnsResident: 0,
-                Errors: errCounts.GetValueOrDefault(invokedName),
-                TotalSchemaCost: 0L,
-                Invoked: true));
-        }
-
-        return result;
-    }
-
-    private protected static List<ReadTimeSessionServerSummary> BuildReaderServerSummaries(
-        StoredSessionProjection? projection,
-        IReadOnlyList<ReadTimeSessionToolSummary> tools)
-    {
-        List<string> orderedServers = [];
-        HashSet<string> seenServers = new(StringComparer.Ordinal);
-
-        if (projection?.Schema is not null)
-        {
-            foreach (StoredSchemaServerTokens server in projection.Schema.Servers)
-            {
-                if (seenServers.Add(server.ServerName))
-                {
-                    orderedServers.Add(server.ServerName);
-                }
-            }
-        }
-
-        Dictionary<string, long> remainingByCost = new(StringComparer.Ordinal);
-        foreach (ReadTimeSessionToolSummary tool in tools)
-        {
-            if (tool.Server is null || seenServers.Contains(tool.Server))
-            {
-                continue;
-            }
-
-            remainingByCost[tool.Server] = remainingByCost.GetValueOrDefault(tool.Server) + tool.TotalSchemaCost;
-        }
-
-        foreach (KeyValuePair<string, long> pair in remainingByCost
-            .OrderByDescending(static kv => kv.Value)
-            .ThenBy(static kv => kv.Key, StringComparer.Ordinal))
-        {
-            if (seenServers.Add(pair.Key))
-            {
-                orderedServers.Add(pair.Key);
-            }
-        }
-
-        List<ReadTimeSessionServerSummary> summaries = new(orderedServers.Count);
-        foreach (string server in orderedServers)
-        {
-            int toolCount = 0;
-            long schemaTokens = 0;
-            int invocations = 0;
-            int unusedTools = 0;
-            long unusedCost = 0;
-
-            foreach (ReadTimeSessionToolSummary tool in tools)
-            {
-                if (!string.Equals(tool.Server, server, StringComparison.Ordinal))
-                {
-                    continue;
-                }
-
-                toolCount++;
-                schemaTokens += tool.SchemaTokens;
-                invocations += tool.Invocations;
-                if (!tool.Invoked)
-                {
-                    unusedTools++;
-                    unusedCost += tool.TotalSchemaCost;
-                }
-            }
-
-            summaries.Add(new ReadTimeSessionServerSummary(
-                Server: server,
-                IsMcp: true,
-                Tools: toolCount,
-                SchemaTokens: schemaTokens,
-                Invocations: invocations,
-                UnusedTools: unusedTools,
-                UnusedCost: unusedCost));
-        }
-
-        return summaries;
-    }
-
-    private protected static List<ReadTimeSessionRequestSummary> BuildReaderRequestSummaries(
-        IReadOnlyList<string> requestSpanIds,
-        IReadOnlyList<CollectedRecord> records,
-        IReadOnlyDictionary<string, CollectedRecord> recordsBySpanId,
-        IReadOnlyList<(int Position, CollectedRecord Record)> turnEntries)
-    {
-        List<ReadTimeSessionRequestSummary> summaries = new(requestSpanIds.Count);
-        foreach (string requestSpanId in requestSpanIds)
-        {
-            HashSet<string> subtree = CollectReaderDescendantSpanIds(requestSpanId, records);
-            List<CollectedRecord> ownedTurns = [];
-            foreach ((int _, CollectedRecord turnRecord) in turnEntries)
-            {
-                if (subtree.Contains(turnRecord.RecordId))
-                {
-                    ownedTurns.Add(turnRecord);
-                }
-            }
-
-            CollectedRecord? requestRecord = recordsBySpanId.GetValueOrDefault(requestSpanId);
-            string? model = requestRecord?.Model;
-            if (string.IsNullOrEmpty(model))
-            {
-                foreach (CollectedRecord ownedTurn in ownedTurns)
-                {
-                    if (!string.IsNullOrEmpty(ownedTurn.Model))
-                    {
-                        model = ownedTurn.Model;
-                        break;
-                    }
-                }
-            }
-
-            string timestampUtc = requestRecord is not null
-                ? FormatTimestamp(requestRecord.StartedAt)
-                : (ownedTurns.Count > 0 ? FormatTimestamp(ownedTurns[0].StartedAt) : string.Empty);
-
-            string? promptPreview = ExtractReaderPromptPreview(requestRecord, ownedTurns);
-            summaries.Add(new ReadTimeSessionRequestSummary(
-                RequestSpanId: requestSpanId,
-                TimestampUtc: timestampUtc,
-                Turns: ownedTurns.Count,
-                Model: model,
-                PromptPreview: promptPreview));
-        }
-
-        return summaries;
-    }
-
-    private protected static HashSet<string> CollectReaderDescendantSpanIds(string rootSpanId, IReadOnlyList<CollectedRecord> records)
-    {
-        Dictionary<string, List<string>> childrenByParent = new(StringComparer.Ordinal);
-        foreach (CollectedRecord record in records)
-        {
-            if (string.IsNullOrEmpty(record.ParentRecordId))
-            {
-                continue;
-            }
-
-            if (!childrenByParent.TryGetValue(record.ParentRecordId, out List<string>? children))
-            {
-                children = [];
-                childrenByParent[record.ParentRecordId] = children;
-            }
-
-            children.Add(record.RecordId);
-        }
-
-        HashSet<string> visited = new(StringComparer.Ordinal) { rootSpanId };
-        Queue<string> pending = new();
-        pending.Enqueue(rootSpanId);
-
-        while (pending.Count > 0)
-        {
-            string current = pending.Dequeue();
-            if (!childrenByParent.TryGetValue(current, out List<string>? children))
-            {
-                continue;
-            }
-
-            foreach (string child in children)
-            {
-                if (visited.Add(child))
-                {
-                    pending.Enqueue(child);
-                }
-            }
-        }
-
-        return visited;
-    }
-
-    private protected static string? ExtractReaderPromptPreview(
-        CollectedRecord? requestRecord,
-        IReadOnlyList<CollectedRecord> ownedTurns)
-    {
-        if (requestRecord is not null && HasReaderPromptParts(requestRecord.Parts))
-        {
-            return ExtractReaderPromptFromParts(requestRecord.Parts);
-        }
-
-        foreach (CollectedRecord ownedTurn in ownedTurns)
-        {
-            if (HasReaderPromptParts(ownedTurn.Parts))
-            {
-                return ExtractReaderPromptFromParts(ownedTurn.Parts);
-            }
-        }
-
-        return null;
-    }
-
-    private protected static bool HasReaderPromptParts(IReadOnlyList<CollectedContentPart> parts)
-    {
-        foreach (CollectedContentPart part in parts)
-        {
-            if (part.Bucket is ContentBucket.UserPrompt or ContentBucket.UserMessage or ContentBucket.ConversationHistory)
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    private protected static string? ExtractReaderPromptFromParts(IReadOnlyList<CollectedContentPart> parts)
-    {
-        ContentBucket[] priorityBuckets =
-        [
-            ContentBucket.UserPrompt,
-            ContentBucket.UserMessage,
-            ContentBucket.ConversationHistory,
-        ];
-
-        foreach (ContentBucket targetBucket in priorityBuckets)
-        {
-            foreach (CollectedContentPart part in parts)
-            {
-                if (part.Bucket != targetBucket)
-                {
-                    continue;
-                }
-
-                if (part.PlainText is null)
-                {
-                    return null;
-                }
-
-                string trimmed = part.PlainText.Trim();
-                if (trimmed.Length == 0)
-                {
-                    continue;
-                }
-
-                return TruncateReaderSurrogateSafe(trimmed, 200);
-            }
-        }
-
-        return null;
-    }
-
-    private protected static string TruncateReaderSurrogateSafe(string text, int maxLength)
-    {
-        if (text.Length <= maxLength)
-        {
-            return text;
-        }
-
-        int cut = maxLength;
-        if (cut > 0 && char.IsHighSurrogate(text[cut - 1]))
-        {
-            cut--;
-        }
-
-        return text[..cut];
-    }
-
-    private protected static List<SubagentSession> BuildReaderSubagentSummaries(
-        StoredSessionProjection? projection,
-        IReadOnlyList<CollectedRecord> records,
-        IReadOnlyDictionary<string, CollectedRecord> recordsBySpanId)
-    {
-        if (projection is not null)
-        {
-            if (projection.TimelineSubagentSpanIds is null || projection.TimelineSubagentSpanIds.Count == 0)
-            {
-                return [];
-            }
-
-            List<SubagentSession> projected = new(projection.TimelineSubagentSpanIds.Count);
-            foreach (string spanId in projection.TimelineSubagentSpanIds)
-            {
-                if (recordsBySpanId.TryGetValue(spanId, out CollectedRecord? record))
-                {
-                    projected.Add(new SubagentSession(
-                        SpanId: record.RecordId,
-                        ParentSpanId: record.Agent?.SpawningCallId ?? record.ParentRecordId,
-                        Name: record.Agent?.AgentName ?? record.Name));
-                }
-            }
-
-            return projected;
-        }
-
-        return
-        [
-            .. records
-                .Where(static r => r.Op == RecordOp.AgentInvoke)
-                .OrderBy(static r => r.StartedAt)
-                .ThenBy(static r => r.RecordId, StringComparer.Ordinal)
-                .Select(static r => new SubagentSession(
-                    SpanId: r.RecordId,
-                    ParentSpanId: r.Agent?.SpawningCallId ?? r.ParentRecordId,
-                    Name: r.Agent?.AgentName ?? r.Name)),
-        ];
-    }
-
-    private protected static ReadTimeAuxiliarySummary BuildReaderAuxiliarySummary(
-        StoredSessionProjection? projection,
-        IReadOnlyList<CollectedRecord> records,
-        IReadOnlyDictionary<string, CollectedRecord> recordsBySpanId,
-        string harnessId,
-        IModelPricingLookup? pricing,
-        List<Problem> problems)
-    {
-        List<string> spanIds;
-        if (projection is not null)
-        {
-            spanIds = projection.TimelineAuxiliarySpanIds is { Count: > 0 }
-                ? [.. projection.TimelineAuxiliarySpanIds]
-                : [];
-        }
-        else
-        {
-            spanIds =
-            [
-                .. records
-                    .Where(static r => IsReaderAuxiliaryRecord(r))
-                    .OrderBy(static r => r.StartedAt)
-                    .ThenBy(static r => r.RecordId, StringComparer.Ordinal)
-                    .Select(static r => r.RecordId),
-            ];
-        }
-
-        List<CostBlock> reportedBlocks = [];
-        List<CostBlock> publishedBlocks = [];
-        foreach (string spanId in spanIds)
-        {
-            if (!recordsBySpanId.TryGetValue(spanId, out CollectedRecord? record))
-            {
-                continue;
-            }
-
-            if (record.ReportedCost is not null)
-            {
-                IReadOnlyDictionary<string, double>? byModel = !string.IsNullOrEmpty(record.Model)
-                    ? new Dictionary<string, double>(StringComparer.Ordinal) { [record.Model] = record.ReportedCost.Amount }
-                    : null;
-                reportedBlocks.Add(new CostBlock(
-                    CostBasis.Harness,
-                    CostStatus.Priced,
-                    record.ReportedCost.Amount,
-                    record.ReportedCost.Currency,
-                    byModel));
-            }
-
-            long? freshInput = TryFindReaderTokenCount(record.Tokens, TokenClass.Input);
-            long? cacheRead = TryFindReaderTokenCount(record.Tokens, TokenClass.CacheRead);
-            long? cacheCreation = TryFindReaderTokenCount(record.Tokens, TokenClass.CacheWrite);
-            long? output = TryFindReaderTokenCount(record.Tokens, TokenClass.Output);
-            long? reasoning = TryFindReaderTokenCount(record.Tokens, TokenClass.Reasoning);
-            publishedBlocks.Add(PriceReportedTokens(freshInput, cacheRead, cacheCreation, output, reasoning, record, harnessId, pricing));
-        }
-
-        ReadTimeCostSummary? reportedCost = reportedBlocks.Count > 0
-            ? AggregateReaderCostBlocks(reportedBlocks, CostBasis.Harness, problems)
-            : null;
-        ReadTimeCostSummary publishedCost = publishedBlocks.Count > 0
-            ? AggregateReaderCostBlocks(publishedBlocks, CostBasis.Published, problems)
-            : new ReadTimeCostSummary(CostBasis.Unknown, CostStatus.NoRate, null, null, []);
-
-        return new ReadTimeAuxiliarySummary(spanIds, reportedCost, publishedCost);
-    }
-
-    private protected static bool IsReaderAuxiliaryRecord(CollectedRecord record)
-    {
-        string trimmed = record.Name.Trim();
-        if (string.Equals(trimmed, "title", StringComparison.OrdinalIgnoreCase) ||
-            trimmed.Contains("xtabprovider", StringComparison.OrdinalIgnoreCase))
-        {
-            return true;
-        }
-
-        string? agentName = record.Agent?.AgentName;
-        return !string.IsNullOrEmpty(agentName) &&
-               (string.Equals(agentName.Trim(), "title", StringComparison.OrdinalIgnoreCase) ||
-                agentName.Contains("xtabprovider", StringComparison.OrdinalIgnoreCase));
-    }
-
-    private protected static ReadTimeContextBucketSummary BuildReaderContextBucketSummary(
-        StoredSessionContextTurn contextTurn,
-        IReadOnlyList<(int Position, CollectedRecord Record)> turnEntries)
-    {
-        long? reportedInput = null;
-        foreach ((int position, CollectedRecord record) in turnEntries)
-        {
-            if (position == contextTurn.Position)
-            {
-                reportedInput = record.ReportedInputTokens;
-                break;
-            }
-        }
-
-        List<ReadTimeContextBucketTokens> buckets =
-        [
-            .. contextTurn.Buckets.Select(static b => new ReadTimeContextBucketTokens(b.Bucket, b.Tokens)),
-        ];
-
-        return new ReadTimeContextBucketSummary(buckets, reportedInput);
-    }
-
-    private protected static UnusedSchemaRange? ResolveReaderUnusedRange(
-        StoredSessionProjection? projection,
-        string harnessId,
-        IReadOnlyList<string> models,
-        IModelPricingLookup? pricing)
-    {
-        if (projection?.Schema?.UnusedTokenResidencies is not long residencies)
-        {
-            return null;
-        }
-
-        string? primaryModel = models.Count > 0 ? models[0] : null;
-        if (!string.IsNullOrEmpty(primaryModel))
-        {
-            UnusedSchemaRange? resolved = CanonPricing.IsCopilotHarness(harnessId)
-                ? ResolveCopilotUnusedRange(primaryModel, residencies)
-                : CanonPricing.IsPublishedTableHarness(harnessId) && !CanonPricing.IsFlatRateModel(primaryModel)
-                    ? ResolvePublishedUnusedRange(primaryModel, residencies, pricing)
-                    : null;
-            if (resolved is not null)
-            {
-                return resolved;
-            }
-        }
-
-        return new UnusedSchemaRange(residencies, 0, residencies, null);
-    }
-
-    private protected static UnusedSchemaRange? ResolveCopilotUnusedRange(string primaryModel, long residencies)
-    {
-        if (CanonPricing.CopilotCreditsTable.PublishedRates is not null &&
-            CanonPricing.CopilotCreditsTable.PublishedRates.TryGetValue(primaryModel, out TableRate? tableRate) &&
-            tableRate.Billed)
-        {
-            RateTier? firstTier = tableRate.Tiers is { Count: > 0 } ? tableRate.Tiers[0] : null;
-            double freshRate = firstTier?.InputRate ?? tableRate.InputRate;
-            double cacheReadRate = (firstTier?.CacheReadRate ?? tableRate.CacheReadRate) ?? freshRate;
-            if (freshRate > 0 || cacheReadRate > 0)
-            {
-                double cacheBound = (residencies * cacheReadRate) / CanonPricing.TokensPerMillion;
-                double freshBound = (residencies * freshRate) / CanonPricing.TokensPerMillion;
-                return new UnusedSchemaRange(
-                    TokenResidencies: residencies,
-                    Floor: Math.Min(cacheBound, freshBound),
-                    Ceiling: Math.Max(cacheBound, freshBound),
-                    Currency: CanonPricing.CopilotCreditsTable.Currency ?? "USD");
-            }
-        }
-
-        return null;
-    }
-
-    private protected static UnusedSchemaRange? ResolvePublishedUnusedRange(
-        string primaryModel,
-        long residencies,
-        IModelPricingLookup? pricing)
-    {
-        ModelCosts? costs = CanonPricing.GetModelCosts(primaryModel, pricing);
-        if (costs is not null && (costs.InputCostPerToken > 0 || costs.CacheReadCostPerToken > 0))
-        {
-            double cacheRate = costs.CacheReadCostPerToken > 0 ? costs.CacheReadCostPerToken : costs.InputCostPerToken;
-            double freshRate = costs.InputCostPerToken > 0 ? costs.InputCostPerToken : costs.CacheReadCostPerToken;
-            double cacheBound = residencies * cacheRate;
-            double freshBound = residencies * freshRate;
-            return new UnusedSchemaRange(
-                TokenResidencies: residencies,
-                Floor: Math.Min(cacheBound, freshBound),
-                Ceiling: Math.Max(cacheBound, freshBound),
-                Currency: "USD");
-        }
-
-        return null;
-    }
 
     /// <summary>Executes a parameterized read; a seam for observing the statements a read issues.</summary>
     /// <typeparam name="T">Mapped row type.</typeparam>
@@ -948,34 +233,6 @@ public abstract class SqliteRelationalStoreReadBase : BaseSqliteRepository
         }
 
         return list;
-    }
-
-    /// <summary>
-    /// Prices a turn from the classes and reported totals that were stored.
-    /// The rule lives in <see cref="CanonPricing.PriceStoredTokens"/> so the
-    /// in-memory store prices the same way.
-    /// </summary>
-    private protected static CostBlock PriceReportedTokens(
-        long? freshInput,
-        long? cacheRead,
-        long? cacheCreation,
-        long? output,
-        long? reasoning,
-        CollectedRecord record,
-        string harnessId,
-        IModelPricingLookup? pricing)
-    {
-        return CanonPricing.PriceStoredTokens(
-            freshInput,
-            cacheRead,
-            cacheCreation,
-            output,
-            reasoning,
-            record.ReportedInputTokens,
-            record.ReportedOutputTokens,
-            record.Model,
-            harnessId,
-            pricing);
     }
 
     private protected record RawRecordHeader(
@@ -3020,11 +2277,11 @@ public abstract class SqliteRelationalStoreReadCore : SqliteRelationalStoreReadQ
         string harnessId,
         IModelPricingLookup? pricing)
     {
-        List<(int Position, CollectedRecord Record)> turnEntries = ResolveSessionTurnEntriesForReader(projectedTurns, records);
+        List<(int Position, CollectedRecord Record)> turnEntries = SessionFigureMath.ResolveTurnEntries(projectedTurns, records);
         List<ReadTimeTurnSummary> summaries = new(turnEntries.Count);
         foreach ((int position, CollectedRecord turnRecord) in turnEntries)
         {
-            summaries.Add(BuildReaderTurnSummary(turnRecord, position, harnessId, pricing, out _, out _));
+            summaries.Add(SessionFigureMath.BuildTurnSummary(turnRecord, position, harnessId, pricing, out _, out _));
         }
 
         return summaries;
@@ -3055,7 +2312,7 @@ public abstract class SqliteRelationalStoreReadCore : SqliteRelationalStoreReadQ
             recordsBySpanId[record.RecordId] = record;
         }
 
-        List<(int Position, CollectedRecord Record)> turnEntries = ResolveSessionTurnEntriesForReader(projectedTurns, records);
+        List<(int Position, CollectedRecord Record)> turnEntries = SessionFigureMath.ResolveTurnEntries(projectedTurns, records);
         SessionTurnAccumulation turns = AccumulateSessionTurns(turnEntries, harnessId, pricing);
 
         List<CollectedRecord> rootRecords = ResolveSessionRootRecords(records, sessionSpanIds);
@@ -3116,7 +2373,7 @@ public abstract class SqliteRelationalStoreReadCore : SqliteRelationalStoreReadQ
         SessionToolAggregation toolAggregation = AggregateSessionTools(records);
         int? toolCalls = toolAggregation.ToolCallTotal > 0 ? toolAggregation.ToolCallTotal : null;
 
-        List<ReadTimeSessionToolSummary> tools = BuildReaderToolSummaries(
+        List<ReadTimeSessionToolSummary> tools = ToolFigureMath.BuildToolSummaries(
             projection,
             turnEntries.Count,
             toolAggregation.DefStats,
@@ -3129,7 +2386,7 @@ public abstract class SqliteRelationalStoreReadCore : SqliteRelationalStoreReadQ
             ? projection.RequestSpanIds
             : [.. rootRecords.Select(static r => r.RecordId)];
         int requestCount = requestSpanIds.Count;
-        List<ReadTimeSessionRequestSummary> requests = BuildReaderRequestSummaries(
+        List<ReadTimeSessionRequestSummary> requests = SessionFigureMath.BuildRequestSummaries(
             requestSpanIds,
             records,
             recordsBySpanId,
@@ -3137,10 +2394,10 @@ public abstract class SqliteRelationalStoreReadCore : SqliteRelationalStoreReadQ
 
         // Server rows, context buckets, and the unused-schema range all price the stored
         // projection and the content-free tool metadata above, so no content column is read.
-        List<ReadTimeSessionServerSummary> servers = BuildReaderServerSummaries(projection, tools);
+        List<ReadTimeSessionServerSummary> servers = ToolFigureMath.BuildServerSummaries(projection, tools);
         (ReadTimeContextBucketSummary? firstContextBucket, ReadTimeContextBucketSummary? lastContextBucket) =
             BuildSessionContextBuckets(projection, turnEntries);
-        UnusedSchemaRange? unusedRange = ResolveReaderUnusedRange(projection, harnessId, turns.Models, pricing);
+        UnusedSchemaRange? unusedRange = ToolFigureMath.ResolveUnusedRange(projection, harnessId, turns.Models, pricing);
 
         List<Problem> problems = [.. storedProblems, .. extraProblems];
 
@@ -3206,7 +2463,7 @@ public abstract class SqliteRelationalStoreReadCore : SqliteRelationalStoreReadQ
 
         foreach ((int position, CollectedRecord turnRecord) in turnEntries)
         {
-            ReadTimeTurnSummary turnSummary = BuildReaderTurnSummary(
+            ReadTimeTurnSummary turnSummary = SessionFigureMath.BuildTurnSummary(
                 turnRecord,
                 position,
                 harnessId,
@@ -3314,7 +2571,7 @@ public abstract class SqliteRelationalStoreReadCore : SqliteRelationalStoreReadQ
         bool hasDuration = false;
         foreach (CollectedRecord candidate in durationCandidates)
         {
-            long? ms = ComputeReaderDurationMs(candidate);
+            long? ms = SessionFigureMath.ComputeDurationMs(candidate);
             if (ms.HasValue)
             {
                 totalDuration += ms.Value;
@@ -3355,7 +2612,7 @@ public abstract class SqliteRelationalStoreReadCore : SqliteRelationalStoreReadQ
     {
         List<CostBlock> reportedRecordBlocks = BuildReportedRecordBlocks(records);
         return reportedRecordBlocks.Count > 0
-            ? AggregateReaderCostBlocks(reportedRecordBlocks, CostBasis.Harness, extraProblems)
+            ? SessionFigureMath.AggregateCostBlocks(reportedRecordBlocks, CostBasis.Harness, extraProblems)
             : null;
     }
 
@@ -3366,11 +2623,11 @@ public abstract class SqliteRelationalStoreReadCore : SqliteRelationalStoreReadQ
     {
         if (reportedUsageCost is not null)
         {
-            return ToReaderCostSummary(reportedUsageCost.Cost);
+            return SessionFigureMath.ToCostSummary(reportedUsageCost.Cost);
         }
 
         return turnPublishedBlocks.Count > 0
-            ? AggregateReaderCostBlocks(turnPublishedBlocks, CostBasis.Published, extraProblems)
+            ? SessionFigureMath.AggregateCostBlocks(turnPublishedBlocks, CostBasis.Published, extraProblems)
             : new ReadTimeCostSummary(CostBasis.Unknown, CostStatus.NoRate, null, null, []);
     }
 
@@ -3513,8 +2770,8 @@ public abstract class SqliteRelationalStoreReadCore : SqliteRelationalStoreReadQ
 
         List<StoredSessionContextTurn> orderedContext = [.. contextTurns.OrderBy(static t => t.Position)];
         return (
-            BuildReaderContextBucketSummary(orderedContext[0], turnEntries),
-            BuildReaderContextBucketSummary(orderedContext[^1], turnEntries));
+            SessionFigureMath.BuildContextBucketSummary(orderedContext[0], turnEntries),
+            SessionFigureMath.BuildContextBucketSummary(orderedContext[^1], turnEntries));
     }
 
     private protected sealed record SessionTurnAccumulation(
@@ -3573,14 +2830,14 @@ public abstract class SqliteRelationalStoreReadCore : SqliteRelationalStoreReadQ
             _ = sessionSpanIds.Add(record.RecordId);
         }
 
-        List<(int Position, CollectedRecord Record)> turnEntries = ResolveSessionTurnEntriesForReader(projectedTurns, records);
+        List<(int Position, CollectedRecord Record)> turnEntries = SessionFigureMath.ResolveTurnEntries(projectedTurns, records);
         SessionTurnAccumulation turns = AccumulateSessionTurns(turnEntries, harnessId, pricing);
         List<CollectedRecord> rootRecords = ResolveSessionRootRecords(records, sessionSpanIds);
 
         List<Problem> extraProblems = [];
         List<CostBlock> reportedRecordBlocks = BuildReportedRecordBlocks(records);
         ReadTimeCostSummary? sessionReportedCost = reportedRecordBlocks.Count > 0
-            ? AggregateReaderCostBlocks(reportedRecordBlocks, CostBasis.Harness, extraProblems)
+            ? SessionFigureMath.AggregateCostBlocks(reportedRecordBlocks, CostBasis.Harness, extraProblems)
             : null;
 
         // A session whose records carry no tokens is priced from the usage the harness reported
@@ -3930,7 +3187,7 @@ public abstract class SqliteRelationalStoreReaderBase : SqliteRelationalStoreRea
             return null;
         }
 
-        IReadOnlyList<(int Position, CollectedRecord Record)> turns = ResolveSessionTurnEntriesForReader(
+        IReadOnlyList<(int Position, CollectedRecord Record)> turns = SessionFigureMath.ResolveTurnEntries(
             GetSessionTurns(sessionKey),
             SessionRecordsContentFree(sessionKey));
         return turnIndex < turns.Count ? turns[turnIndex].Record.RecordId : null;
@@ -4896,9 +4153,9 @@ public abstract class SqliteRelationalStoreReadFigureBase : SqliteRelationalStor
         {
             List<StoredSessionContextTurn> orderedContext = [.. contextTurns.OrderBy(static t => t.Position)];
             List<(int Position, CollectedRecord Record)> turnEntries =
-                ResolveSessionTurnEntriesForReader(projectedTurns, records);
-            firstContextBucket = BuildReaderContextBucketSummary(orderedContext[0], turnEntries);
-            lastContextBucket = BuildReaderContextBucketSummary(orderedContext[^1], turnEntries);
+                SessionFigureMath.ResolveTurnEntries(projectedTurns, records);
+            firstContextBucket = SessionFigureMath.BuildContextBucketSummary(orderedContext[0], turnEntries);
+            lastContextBucket = SessionFigureMath.BuildContextBucketSummary(orderedContext[^1], turnEntries);
         }
 
         return new SessionTurnFigureSet(turns, firstContextBucket, lastContextBucket);
@@ -4962,8 +4219,8 @@ public abstract class SqliteRelationalStoreReadFigureBase : SqliteRelationalStor
                 string? firstTurnModel = ReadNullableString(reader, "first_turn_model_id");
                 string? model = string.IsNullOrEmpty(requestModel) ? firstTurnModel : requestModel;
                 string timestampUtc = requestStarted.HasValue
-                    ? FormatTimestamp(requestStarted.Value)
-                    : (firstTurnStarted.HasValue ? FormatTimestamp(firstTurnStarted.Value) : string.Empty);
+                    ? StoredTimestamp.Format(requestStarted.Value)
+                    : (firstTurnStarted.HasValue ? StoredTimestamp.Format(firstTurnStarted.Value) : string.Empty);
                 return (new ReadTimeSessionRequestSummary(
                     RequestSpanId: reader.GetString(reader.GetOrdinal("request_span_id")),
                     TimestampUtc: timestampUtc,
@@ -5142,23 +4399,23 @@ public abstract class SqliteRelationalStoreReadFigureBase : SqliteRelationalStor
 
         // The residency helpers price the stored schema only, so the read carries the schema in a
         // minimal projection shape instead of reading the session's whole projection.
-        StoredSessionProjection? projection = BuildSessionSchemaProjection(sessionKey, schema);
+        StoredSessionProjection? projection = ToolFigureMath.BuildSchemaProjection(sessionKey, schema);
 
-        List<ReadTimeSessionToolSummary> tools = BuildReaderToolSummaries(
+        List<ReadTimeSessionToolSummary> tools = ToolFigureMath.BuildToolSummaries(
             projection,
             schema?.TurnCount ?? 0,
             definitions.DefStats,
             toolCalls.ToolsInvoked,
             toolCalls.InvCounts,
             toolCalls.ErrCounts);
-        List<ReadTimeSessionServerSummary> servers = BuildReaderServerSummaries(projection, tools);
-        UnusedSchemaRange? unusedRange = ResolveReaderUnusedRange(
+        List<ReadTimeSessionServerSummary> servers = ToolFigureMath.BuildServerSummaries(projection, tools);
+        UnusedSchemaRange? unusedRange = ToolFigureMath.ResolveUnusedRange(
             projection,
             harnessId ?? string.Empty,
             primaryModel is null ? [] : [primaryModel],
             pricing);
-        List<StoredSchemaServerTokens> byServer = BuildSessionToolServerTokens(schema, tools);
-        (long? maxCost, long residentCostTotal, int unusedCount) = SummarizeSessionTools(tools);
+        List<StoredSchemaServerTokens> byServer = ToolFigureMath.BuildServerTokens(schema, tools);
+        (long? maxCost, long residentCostTotal, int unusedCount) = ToolFigureMath.SummarizeTools(tools);
 
         return new SessionToolFigureSet(
             Tools: tools,
@@ -5350,85 +4607,6 @@ public abstract class SqliteRelationalStoreReadFigureBase : SqliteRelationalStor
         return (schema, reasonRows.Count == 0 ? null : reasonRows[0]);
     }
 
-    private protected static StoredSessionProjection? BuildSessionSchemaProjection(string sessionKey, StoredSessionSchema? schema)
-    {
-        return schema is null
-            ? null
-            : new StoredSessionProjection(
-                SessionId: sessionKey,
-                Label: string.Empty,
-                IsSubagent: false,
-                SpanCount: 0,
-                StartedAtUtc: string.Empty,
-                EndedAtUtc: string.Empty,
-                ParentSessionId: null,
-                AgentName: null,
-                IncludedInParent: false,
-                RequestSpanIds: [],
-                Turns: [],
-                Schema: schema);
-    }
-
-    private protected static List<StoredSchemaServerTokens> BuildSessionToolServerTokens(
-        StoredSessionSchema? schema,
-        IReadOnlyList<ReadTimeSessionToolSummary> tools)
-    {
-        List<StoredSchemaServerTokens> byServer = [];
-        if (schema is not null)
-        {
-            foreach (StoredSchemaServerTokens server in schema.Servers)
-            {
-                byServer.Add(new StoredSchemaServerTokens(server.ServerName, server.Tokens));
-            }
-        }
-        else
-        {
-            // The unmeasured ranking's rollup, priced from the tool rows themselves the way the
-            // display layer derives it today: rows carrying a server and a measured cost, largest
-            // cost first.
-            Dictionary<string, long> totals = new(StringComparer.Ordinal);
-            foreach (ReadTimeSessionToolSummary tool in tools)
-            {
-                if (tool.Server is null || tool.TotalSchemaCost <= 0)
-                {
-                    continue;
-                }
-
-                totals[tool.Server] = totals.GetValueOrDefault(tool.Server) + tool.TotalSchemaCost;
-            }
-
-            byServer.AddRange(totals
-                .OrderByDescending(static kv => kv.Value)
-                .ThenBy(static kv => kv.Key, StringComparer.Ordinal)
-                .Select(static kv => new StoredSchemaServerTokens(kv.Key, kv.Value)));
-        }
-
-        return byServer;
-    }
-
-    private protected static (long? MaxCost, long ResidentCostTotal, int UnusedCount) SummarizeSessionTools(
-        IReadOnlyList<ReadTimeSessionToolSummary> tools)
-    {
-        long? maxCost = null;
-        long residentCostTotal = 0;
-        int unusedCount = 0;
-        foreach (ReadTimeSessionToolSummary tool in tools)
-        {
-            if (!maxCost.HasValue || tool.TotalSchemaCost > maxCost.Value)
-            {
-                maxCost = tool.TotalSchemaCost;
-            }
-
-            residentCostTotal += tool.TotalSchemaCost;
-            if (!tool.Invoked)
-            {
-                unusedCount++;
-            }
-        }
-
-        return (maxCost, residentCostTotal, unusedCount);
-    }
-
     private protected sealed record SessionToolCallAggregate(
         int ToolCallTotal,
         List<string> ToolsInvoked,
@@ -5463,7 +4641,7 @@ public abstract class SqliteRelationalStoreReadFigureBase : SqliteRelationalStor
 
         IReadOnlyList<CollectedRecord> records = SessionRecordsContentFree(sessionKey);
         IReadOnlyList<(int Position, CollectedRecord Record)> turnEntries =
-            ResolveSessionTurnEntriesForReader(GetSessionTurns(sessionKey), records);
+            SessionFigureMath.ResolveTurnEntries(GetSessionTurns(sessionKey), records);
         if (turnIndex < 0 || turnIndex >= turnEntries.Count)
         {
             return null;
@@ -5693,46 +4871,10 @@ public abstract class SqliteRelationalStoreReadFigureBase : SqliteRelationalStor
             .GroupBy(static row => (row.Ord, row.Span))
             .OrderBy(static group => group.Key.Ord))
         {
-            if (group.Any(static row => row.Bucket is ContentBucket.UserPrompt or ContentBucket.UserMessage or ContentBucket.ConversationHistory))
+            if (group.Any(static row => SessionFigureMath.IsPromptBucket(row.Bucket)))
             {
-                return ExtractReaderPreview(group);
-            }
-        }
-
-        return null;
-    }
-
-    /// <summary>Extracts one candidate record's preview from its part rows, the rule <see cref="ExtractReaderPromptFromParts"/> applies.</summary>
-    /// <param name="parts">The candidate's part rows, in part order.</param>
-    /// <returns>The truncated preview, or <see langword="null"/> when the prompt parts carry none.</returns>
-    private protected static string? ExtractReaderPreview(
-        IEnumerable<(string Root, int Ord, string Span, int PartPosition, ContentBucket Bucket, string? PlainText)> parts)
-    {
-        ContentBucket[] priorityBuckets =
-        [
-            ContentBucket.UserPrompt,
-            ContentBucket.UserMessage,
-            ContentBucket.ConversationHistory,
-        ];
-
-        foreach (ContentBucket targetBucket in priorityBuckets)
-        {
-            foreach ((string Root, int Ord, string Span, int PartPosition, ContentBucket Bucket, string? Text) part in parts
-                .Where(row => row.Bucket == targetBucket)
-                .OrderBy(static row => row.PartPosition))
-            {
-                if (part.Text is null)
-                {
-                    return null;
-                }
-
-                string trimmed = part.Text.Trim();
-                if (trimmed.Length == 0)
-                {
-                    continue;
-                }
-
-                return TruncateReaderSurrogateSafe(trimmed, 200);
+                return SessionFigureMath.ExtractPrompt(
+                    [.. group.OrderBy(static row => row.PartPosition).Select(static row => (row.Bucket, row.PlainText))]);
             }
         }
 

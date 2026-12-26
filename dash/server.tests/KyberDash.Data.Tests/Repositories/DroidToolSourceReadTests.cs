@@ -9,6 +9,7 @@ using KyberDash.Data.Collector;
 using KyberDash.Data.Repositories;
 using KyberDash.Domain;
 using Xunit;
+using static KyberDash.Data.Tests.Repositories.ToolFigureAssertions;
 
 namespace KyberDash.Data.Tests.Repositories;
 
@@ -60,8 +61,8 @@ public sealed class DroidToolSourceReadTests : IDisposable
             Tool("file-tool-2", "read_file", 6),
             Tool("file-tool-3", "grep", 7));
 
-        AssertToolFigures(sqlite, expectedToolCalls: 3, expectedInvoked: ["read_file", "grep"], expectedInvocations: new() { ["read_file"] = 2, ["grep"] = 1 });
-        AssertToolFigures(memory, expectedToolCalls: 3, expectedInvoked: ["read_file", "grep"], expectedInvocations: new() { ["read_file"] = 2, ["grep"] = 1 });
+        AssertToolFigures(sqlite, SessionKey, expectedToolCalls: 3, expectedInvoked: ["read_file", "grep"], expectedInvocations: new() { ["read_file"] = 2, ["grep"] = 1 });
+        AssertToolFigures(memory, SessionKey, expectedToolCalls: 3, expectedInvoked: ["read_file", "grep"], expectedInvocations: new() { ["read_file"] = 2, ["grep"] = 1 });
     }
 
     /// <summary>
@@ -80,8 +81,8 @@ public sealed class DroidToolSourceReadTests : IDisposable
             Tool("plugin-tool-3", "list", 4));
         WriteRecords(sqlite, memory, DroidFileSource, FileTurn("file-turn"));
 
-        AssertToolFigures(sqlite, expectedToolCalls: 3, expectedInvoked: ["write_file", "list"], expectedInvocations: new() { ["write_file"] = 2, ["list"] = 1 });
-        AssertToolFigures(memory, expectedToolCalls: 3, expectedInvoked: ["write_file", "list"], expectedInvocations: new() { ["write_file"] = 2, ["list"] = 1 });
+        AssertToolFigures(sqlite, SessionKey, expectedToolCalls: 3, expectedInvoked: ["write_file", "list"], expectedInvocations: new() { ["write_file"] = 2, ["list"] = 1 });
+        AssertToolFigures(memory, SessionKey, expectedToolCalls: 3, expectedInvoked: ["write_file", "list"], expectedInvocations: new() { ["write_file"] = 2, ["list"] = 1 });
     }
 
     /// <summary>An unpaired plugin-only session keeps every plugin call.</summary>
@@ -97,8 +98,8 @@ public sealed class DroidToolSourceReadTests : IDisposable
             Tool("plugin-tool-2", "write_file", 3),
             Tool("plugin-tool-3", "list", 4));
 
-        AssertToolFigures(sqlite, expectedToolCalls: 3, expectedInvoked: ["write_file", "list"], expectedInvocations: new() { ["write_file"] = 2, ["list"] = 1 });
-        AssertToolFigures(memory, expectedToolCalls: 3, expectedInvoked: ["write_file", "list"], expectedInvocations: new() { ["write_file"] = 2, ["list"] = 1 });
+        AssertToolFigures(sqlite, SessionKey, expectedToolCalls: 3, expectedInvoked: ["write_file", "list"], expectedInvocations: new() { ["write_file"] = 2, ["list"] = 1 });
+        AssertToolFigures(memory, SessionKey, expectedToolCalls: 3, expectedInvoked: ["write_file", "list"], expectedInvocations: new() { ["write_file"] = 2, ["list"] = 1 });
     }
 
     /// <summary>An unpaired file-only session keeps every file call.</summary>
@@ -114,8 +115,8 @@ public sealed class DroidToolSourceReadTests : IDisposable
             Tool("file-tool-2", "read_file", 3),
             Tool("file-tool-3", "grep", 4));
 
-        AssertToolFigures(sqlite, expectedToolCalls: 3, expectedInvoked: ["read_file", "grep"], expectedInvocations: new() { ["read_file"] = 2, ["grep"] = 1 });
-        AssertToolFigures(memory, expectedToolCalls: 3, expectedInvoked: ["read_file", "grep"], expectedInvocations: new() { ["read_file"] = 2, ["grep"] = 1 });
+        AssertToolFigures(sqlite, SessionKey, expectedToolCalls: 3, expectedInvoked: ["read_file", "grep"], expectedInvocations: new() { ["read_file"] = 2, ["grep"] = 1 });
+        AssertToolFigures(memory, SessionKey, expectedToolCalls: 3, expectedInvoked: ["read_file", "grep"], expectedInvocations: new() { ["read_file"] = 2, ["grep"] = 1 });
     }
 
     /// <summary>
@@ -166,12 +167,12 @@ public sealed class DroidToolSourceReadTests : IDisposable
             Tool("file-load", "mcp__kw-docs__load_skill", 7, callId: "call-3"));
 
         AssertToolFigures(
-            sqlite,
+            sqlite, SessionKey,
             expectedToolCalls: 3,
             expectedInvoked: ["read_file", "mcp__kw-docs__load_skill"],
             expectedInvocations: new() { ["read_file"] = 2, ["mcp__kw-docs__load_skill"] = 1 });
         AssertToolFigures(
-            memory,
+            memory, SessionKey,
             expectedToolCalls: 3,
             expectedInvoked: ["read_file", "mcp__kw-docs__load_skill"],
             expectedInvocations: new() { ["read_file"] = 2, ["mcp__kw-docs__load_skill"] = 1 });
@@ -232,8 +233,8 @@ public sealed class DroidToolSourceReadTests : IDisposable
             Tool("claude-file-tool-2", "read_file", 6, "claude-code"),
             Tool("claude-file-tool-3", "grep", 7, "claude-code"));
 
-        AssertToolFigures(sqlite, expectedToolCalls: 6, expectedInvoked: ["read_file", "grep"], expectedInvocations: new() { ["read_file"] = 4, ["grep"] = 2 });
-        AssertToolFigures(memory, expectedToolCalls: 6, expectedInvoked: ["read_file", "grep"], expectedInvocations: new() { ["read_file"] = 4, ["grep"] = 2 });
+        AssertToolFigures(sqlite, SessionKey, expectedToolCalls: 6, expectedInvoked: ["read_file", "grep"], expectedInvocations: new() { ["read_file"] = 4, ["grep"] = 2 });
+        AssertToolFigures(memory, SessionKey, expectedToolCalls: 6, expectedInvoked: ["read_file", "grep"], expectedInvocations: new() { ["read_file"] = 4, ["grep"] = 2 });
     }
 
     private SeamSqliteRelationalStore NewStore(string name) =>
@@ -331,21 +332,4 @@ public sealed class DroidToolSourceReadTests : IDisposable
         AgentInstanceId: null,
         ToolDefinitions: [],
         Signals: new CollectedRecordSignals(null, null, null, null));
-
-    private static void AssertToolFigures(
-        IRelationalStoreReader reader,
-        int expectedToolCalls,
-        string[] expectedInvoked,
-        Dictionary<string, int> expectedInvocations)
-    {
-        SessionSummaryFigure summary = reader.SessionSummaryFigures(SessionKey)!;
-        Assert.Equal(expectedToolCalls, summary.ToolCalls);
-        Assert.Equal(expectedInvoked, summary.ToolsInvoked);
-
-        SessionToolFigureSet tools = reader.SessionToolFigures(SessionKey);
-        Assert.Equal(expectedToolCalls, tools.InvocationCount);
-        Assert.Equal(
-            expectedInvocations,
-            tools.Tools.ToDictionary(static tool => tool.Name, static tool => tool.Invocations));
-    }
 }
