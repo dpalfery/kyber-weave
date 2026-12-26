@@ -1,3 +1,4 @@
+using System.IO.Enumeration;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using KyberWeave.Core.Arbiter;
@@ -144,22 +145,15 @@ public static partial class ReadGuard
         if (string.Equals(toolName, "Glob", StringComparison.Ordinal)
             && HookEventFields.GetString(toolInput, "path") is null)
         {
-            // A bare pattern with no path is checked against its literal prefix alone.
             string? pattern = HookEventFields.GetString(toolInput, "pattern");
             if (string.IsNullOrEmpty(pattern))
             {
                 return ReadGuardResult.Allow;
             }
 
-            string literal = LiteralPrefix(pattern);
-            if (literal.Length == 0)
-            {
-                return ReadGuardResult.Allow;
-            }
-
             foreach (string dir in protectedDirs)
             {
-                if (IsInside(literal, dir) || PatternReaches(pattern, repoRoot, repositoryRoots, dir))
+                if (Reaches(pattern, isPattern: true, repoRoot, repositoryRoots, dir))
                 {
                     return Deny(toolName, pattern, dir);
                 }
@@ -181,19 +175,13 @@ public static partial class ReadGuard
             return ReadGuardResult.Allow;
         }
 
-        string? relative = ToRepoRelative(value, repoRoot, repositoryRoots);
-        if (relative is null)
-        {
-            return ReadGuardResult.Allow;
-        }
-
         foreach (string dir in protectedDirs)
         {
-            // Both directions, as the bare-pattern Glob branch already does. A search or a
+            // Both directions, as the bare-pattern Glob branch does. A search or a
             // glob rooted at "." or "docs" sweeps the planning directories on the way down,
             // so only checking "is the path inside a protected directory" let the whole
             // corpus be searched through a single ancestor.
-            if (IsInside(relative, dir) || IsInside(dir, relative))
+            if (Reaches(value, isPattern: false, repoRoot, repositoryRoots, dir))
             {
                 return Deny(toolName, value, dir);
             }
@@ -205,7 +193,8 @@ public static partial class ReadGuard
     /// <summary>
     /// Whether a search call sweeps <paramref name="dir"/> on the way down from a folder above it. For a harness whose
     /// tool names are not documented: a call is a search when it carries a <c>pattern</c> or a <c>query</c>, and only the
-    /// fields that say where it looks count, so a searched word that happens to be a folder name is left alone.
+    /// fields that say where it looks count, so a searched word that happens to be a folder name is left alone. A search
+    /// that names no folder is left alone too, as <see cref="Check"/> leaves it: denying it would deny ordinary searches.
     /// </summary>
     internal static bool SearchCovers(
         string toolName,
@@ -221,29 +210,23 @@ public static partial class ReadGuard
             return false;
         }
 
+        // A named folder decides alone: a file filter beside it only narrows the search.
         List<string> roots = SearchRoots(toolInput);
-        foreach (string root in roots)
+        if (roots.Count > 0)
         {
-            if (root.IndexOfAny(GlobCharacters) >= 0
-                ? PatternReaches(root, repoRoot, repositoryRoots, dir)
-                : ToRepoRelative(root, repoRoot, repositoryRoots) is { } relative && IsInside(dir, relative))
-            {
-                return true;
-            }
+            return roots.Any(root => Reaches(root, isPattern: true, repoRoot, repositoryRoots, dir));
         }
 
-        string? pattern = HookEventFields.GetString(toolInput, "includePattern");
-        if (pattern is null && roots.Count == 0)
-        {
-            pattern = toolName.ToUpperInvariant() switch
+        string? pattern = HookEventFields.GetString(toolInput, "includePattern")
+            ?? HookEventFields.GetString(toolInput, "glob")
+            ?? toolName.ToUpperInvariant() switch
             {
                 "GLOB" => HookEventFields.GetString(toolInput, "pattern"),
                 "FILE_SEARCH" => HookEventFields.GetString(toolInput, "query"),
                 _ => null,
             };
-        }
 
-        return pattern is not null && PatternReaches(pattern, repoRoot, repositoryRoots, dir);
+        return !string.IsNullOrEmpty(pattern) && Reaches(pattern, isPattern: true, repoRoot, repositoryRoots, dir);
     }
 
     private static List<string> SearchRoots(JsonElement toolInput)
@@ -273,27 +256,84 @@ public static partial class ReadGuard
     }
 
     /// <summary>
-    /// Whether a glob pattern can match something in <paramref name="dir"/> from above it: its literal start is a parent
-    /// of the directory, or stops part way through the directory's own name (<c>docs/pl*</c>). A pattern with no
-    /// literal start is left alone.
+    /// Whether a path or glob pattern names <paramref name="dir"/>, something in it, or a folder above it, compared folder
+    /// by folder in every root. A pattern that starts with a wildcard at a root (<c>**/*.cs</c>) is left alone, because
+    /// denying it would deny ordinary searches.
     /// </summary>
-    private static bool PatternReaches(
-        string pattern,
+    private static bool Reaches(
+        string value,
+        bool isPattern,
         string repoRoot,
         IReadOnlyList<string>? repositoryRoots,
         string dir)
     {
-        int glob = pattern.IndexOfAny(GlobCharacters);
-        string literal = glob < 0 ? pattern : pattern[..glob];
-        string? start = ToRepoRelative(literal, repoRoot, repositoryRoots);
-        if (string.IsNullOrEmpty(start))
+        string forward = value.Replace('\\', '/');
+        bool rooted = forward.StartsWith('/') || Path.IsPathFullyQualified(forward);
+        if (NormalizeLexically(rooted ? forward : $"{repoRoot}/{forward}") is not { } full)
         {
             return false;
         }
 
-        bool stopsInsideAName = glob > 0 && literal[^1] is not ('/' or '\\');
-        return IsInside(dir, start) || (stopsInsideAName && dir.StartsWith(start, StringComparison.Ordinal));
+        string[] parts = Segments(full);
+        List<string[]> roots = [.. Roots(repoRoot, repositoryRoots).Select(root => Segments(root.Replace('\\', '/')))];
+        if (isPattern && roots.Any(root => parts.Length > root.Length
+            && parts.AsSpan(0, root.Length).SequenceEqual(root)
+            && Array.IndexOf(GlobCharacters, parts[root.Length][0]) >= 0))
+        {
+            return false;
+        }
+
+        return roots.Any(root => Meets(parts, isPattern, [.. root, .. Segments(dir)]));
     }
+
+    /// <summary>
+    /// Whether <paramref name="parts"/> matches every folder of <paramref name="target"/>, reaches <c>**</c> first, or
+    /// stops at a folder above it that it names without a wildcard.
+    /// </summary>
+    private static bool Meets(string[] parts, bool isPattern, string[] target)
+    {
+        for (int index = 0; index < target.Length; index++)
+        {
+            if (index == parts.Length)
+            {
+                return !isPattern || parts.All(part => part.IndexOfAny(GlobCharacters) < 0);
+            }
+
+            string part = parts[index];
+            int glob = isPattern ? part.IndexOfAny(GlobCharacters) : -1;
+            if (glob < 0)
+            {
+                if (!string.Equals(part, target[index], StringComparison.Ordinal))
+                {
+                    return false;
+                }
+
+                continue;
+            }
+
+            if (string.Equals(part, "**", StringComparison.Ordinal))
+            {
+                return true;
+            }
+
+            // Alternatives and character sets are not read, and alternatives may span folders: the text before them decides.
+            int set = part.IndexOfAny(['[', '{']);
+            if (set >= 0)
+            {
+                return FileSystemName.MatchesSimpleExpression(part[..set] + "*", target[index], ignoreCase: false);
+            }
+
+            if (!FileSystemName.MatchesSimpleExpression(part, target[index], ignoreCase: false))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static string[] Segments(string path) =>
+        path.Split('/', StringSplitOptions.RemoveEmptyEntries);
 
     // `kyber-weave docs packet <task> [--agent <name>] [--plan <plan>] [--prior-results <file>]` and nothing else: one
     // line (horizontal whitespace only, anchored at both ends of the whole text), no separator, newline, redirect,
@@ -306,14 +346,7 @@ public static partial class ReadGuard
         new(
             false,
             $"Kyber-Weave Arbiter Read guard denied this {toolName} call: '{value}' " +
-            $"resolves inside protected planning directory '{dir}' (Req 25.2, Req 25.4).");
-
-    private static string LiteralPrefix(string pattern)
-    {
-        int glob = pattern.IndexOfAny(GlobCharacters);
-        string literal = (glob < 0 ? pattern : pattern.Substring(0, glob)).TrimEnd('/');
-        return NormalizeLexically(literal) ?? string.Empty;
-    }
+            $"reaches protected planning directory '{dir}' (Req 25.2, Req 25.4).");
 
     /// <summary>
     /// The path relative to the first root that contains it, <c>.</c> and <c>..</c> resolved lexically, or null when it
@@ -411,13 +444,6 @@ public static partial class ReadGuard
 
         return string.Join("/", parts);
     }
-
-    private static bool IsInside(string path, string dir) =>
-        string.Equals(path, dir, StringComparison.Ordinal)
-        // The repository root normalises to an empty path and contains every protected
-        // directory, so it has to read as a parent of them all.
-        || dir.Length == 0
-        || path.StartsWith(dir + "/", StringComparison.Ordinal);
 }
 
 /// <summary>One Read guard verdict.</summary>

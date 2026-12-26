@@ -333,6 +333,10 @@ public sealed class ArbiterReadGuardTests
     [InlineData("Grep", """{"path": "./", "pattern": "KW-ARB"}""")]
     [InlineData("Glob", """{"path": "docs", "pattern": "plans/**"}""")]
     [InlineData("Glob", """{"pattern": "docs/pl*/*.md"}""")]
+    [InlineData("Glob", """{"pattern": "docs/{plans,adr}/*.md"}""")]
+    [InlineData("Glob", """{"pattern": "/repo/docs/**"}""")]
+    [InlineData("Grep", """{"path": "/", "pattern": "KW-ARB"}""")]
+    [InlineData("Grep", """{"path": "..", "pattern": "KW-ARB"}""")]
     public void Check_SearchRootedAboveAProtectedDirectory_Denies(string tool, string input)
     {
         ReadGuardResult result = ReadGuard.Check(tool, ToolInput(input), "/repo", ProtectedDirs);
@@ -344,6 +348,12 @@ public sealed class ArbiterReadGuardTests
     [Theory]
     [InlineData("Grep", """{"path": "src", "pattern": "KW-ARB"}""")]
     [InlineData("Glob", """{"pattern": "docs/ad*/*.md"}""")]
+    [InlineData("Glob", """{"pattern": "docs/*.md"}""")]
+    [InlineData("Glob", """{"pattern": "docs/p*.md"}""")]
+    [InlineData("Glob", """{"pattern": "d*.json"}""")]
+    [InlineData("Glob", """{"pattern": "/repo/src/**"}""")]
+    [InlineData("Read", """{"file_path": "docs/[slug].md"}""")]
+    [InlineData("Grep", """{"path": "../other", "pattern": "KW-ARB"}""")]
     [InlineData("Glob", """{"path": "src/KyberWeave.Core", "pattern": "*.cs"}""")]
     public void Check_SearchOutsideEveryProtectedDirectory_Allows(string tool, string input)
     {
@@ -360,6 +370,9 @@ public sealed class ArbiterReadGuardTests
     [InlineData("glob", """{"path": "docs", "pattern": "plans/**"}""")]
     [InlineData("glob", """{"pattern": "docs/**/*.md"}""")]
     [InlineData("grep_search", """{"query": "KW-ARB", "includePattern": "docs/**"}""")]
+    [InlineData("grep", """{"pattern": "KW-ARB", "glob": "docs/**/*.md"}""")]
+    [InlineData("grep", """{"pattern": "KW-ARB", "glob": "docs/pl*/*.md"}""")]
+    [InlineData("grep", """{"path": "/", "pattern": "KW-ARB"}""")]
     public async Task LocalGuard_DeniesASearchRootedAboveAProtectedDirectory(string tool, string input)
     {
         string output = await LocalGuardAnswer(tool, input);
@@ -370,13 +383,23 @@ public sealed class ArbiterReadGuardTests
 
     [Theory]
     [InlineData("grep", """{"path": "src", "pattern": "docs"}""")]
-    [InlineData("grep", """{"pattern": "docs"}""")]
-    [InlineData("glob", """{"pattern": "**/*.cs"}""")]
+    [InlineData("grep", """{"path": "src", "pattern": "KW-ARB", "glob": "d*/**"}""")]
+    [InlineData("grep", """{"pattern": "KW-ARB", "glob": "!docs/**"}""")]
+    [InlineData("grep_search", """{"query": "KW-ARB", "includePattern": "docs/*.md"}""")]
+    [InlineData("file_search", """{"query": "docs/t*.md"}""")]
     [InlineData("glob", """{"pattern": "src/**"}""")]
     [InlineData("grep_search", """{"query": "docs", "includePattern": "src/**"}""")]
     [InlineData("list_dir", """{"path": "/repo"}""")]
     [InlineData("edit", """{"path": "src/a.cs", "old_str": "docs", "new_str": "."}""")]
     public async Task LocalGuard_AllowsACallThatSweepsNoProtectedDirectory(string tool, string input) =>
+        Assert.Equal(string.Empty, await LocalGuardAnswer(tool, input));
+
+    [Theory]
+    // A known limit: these can reach the planning folders, but denying them would deny a worker's ordinary searches.
+    [InlineData("grep", """{"pattern": "docs"}""")]
+    [InlineData("glob", """{"pattern": "**/*.cs"}""")]
+    [InlineData("glob", """{"pattern": "/repo/**/*.cs"}""")]
+    public async Task LocalGuard_LeavesASearchThatNamesNoFolderAlone(string tool, string input) =>
         Assert.Equal(string.Empty, await LocalGuardAnswer(tool, input));
 
     private static async Task<string> LocalGuardAnswer(string tool, string input)
