@@ -1,23 +1,15 @@
 using System.Globalization;
 using System.Text.Json;
-using KyberWeave.Cli.Commands.Doctor;
 using System.Text.Json.Nodes;
 using KyberWeave.Contracts.Host;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Contracts.Services;
-using KyberWeave.Cli.Commands.Squad.Brief;
-using KyberWeave.Cli.Commands.Squad.Infrastructure;
-using KyberWeave.Core.Arbiter.Facts;
 using KyberWeave.Core.Configuration;
 using KyberWeave.Core.Diagnostics;
-using KyberWeave.Core.Doctor;
-using KyberWeave.Domain.Doctor;
-using KyberWeave.Core.Processes;
 using KyberWeave.Core.RunStart;
 using KyberWeave.Core.Squad.Briefs;
 using Spectre.Console;
 using Spectre.Console.Cli;
-using KyberWeave.Core.FileSystem;
 
 namespace KyberWeave.Cli.Commands.Run;
 

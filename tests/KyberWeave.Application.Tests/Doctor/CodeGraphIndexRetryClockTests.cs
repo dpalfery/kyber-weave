@@ -1,6 +1,5 @@
 using KyberWeave.Application.Doctor;
 using KyberWeave.Contracts.Repositories;
-using KyberWeave.Core.Processes;
 using KyberWeave.Domain.Doctor;
 using KyberWeave.Tests.Fakes;
 using KyberWeave.Tests.FileSystem;

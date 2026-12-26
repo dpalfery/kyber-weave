@@ -1,52 +1,41 @@
 using System.Reflection;
-using KyberWeave.Cli.Commands.Agents;
+using System.Reflection.Emit;
+using KyberWeave.Cli;
 using Xunit;
 
 namespace KyberWeave.Tests;
 
 /// <summary>
-/// Verifies version retrieval from the CLI assembly's version attributes.
+/// Verifies the versions the CLI reads from its assembly's version attributes.
 /// </summary>
 public class CliAssemblyVersionAttributeTests
 {
     [Fact]
-    public void CliAssemblyVersionRetrievalReturnsConfiguredVersion()
+    public void TheCliReportsItsConfiguredVersionWithoutBuildMetadata()
     {
-        // Arrange
-        Assembly assembly = typeof(AgentCatalogCommand).Assembly;
+        string version = CliApplication.GetVersion();
 
-        // Act
-        string version = AssemblyVersionReader.Read(assembly);
-
-        // Assert
-        Assert.NotNull(version);
-        Assert.NotEmpty(version);
         Assert.StartsWith("0.1.0", version, StringComparison.Ordinal);
+        Assert.DoesNotContain("+", version, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void GetVersionFromAssemblyPrefersInformationalVersionOverAssemblyVersion()
+    public void InformationalPrefersTheInformationalVersionOverTheAssemblyVersion()
     {
-        // Arrange
-        Assembly assembly = typeof(AgentCatalogCommand).Assembly;
-        string? expectedInformationalVersion = assembly
-            .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
+        Assembly assembly = typeof(CliApplication).Assembly;
+        string? expected = assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
 
-        // Act
-        string version = AssemblyVersionReader.Read(assembly);
-
-        // Assert
-        Assert.Equal(expectedInformationalVersion, version);
+        Assert.NotNull(expected);
+        Assert.NotEqual(assembly.GetName().Version?.ToString(), expected);
+        Assert.Equal(expected, CliAssemblyVersion.Informational(assembly));
     }
 
     [Fact]
-    public void GetVersionFromAssemblyReturnsFallbackWhenNoVersionAttributesPresent()
+    public void InformationalFallsBackToTheAssemblyVersionWhenThereIsNoInformationalVersion()
     {
-        // Arrange: string assembly (System.Private.CoreLib) may or may not have InformationalVersion,
-        // but we test our helper with a custom resolution path.
-        string dummyVersion = AssemblyVersionReader.Read(null);
+        AssemblyName name = new("NoInformationalVersion") { Version = new Version(3, 2, 1, 0) };
+        Assembly assembly = AssemblyBuilder.DefineDynamicAssembly(name, AssemblyBuilderAccess.Run);
 
-        // Assert
-        Assert.Equal("0.0.0", dummyVersion);
+        Assert.Equal("3.2.1.0", CliAssemblyVersion.Informational(assembly));
     }
 }

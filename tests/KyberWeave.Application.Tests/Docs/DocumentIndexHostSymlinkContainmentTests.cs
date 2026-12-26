@@ -52,7 +52,7 @@ public sealed class DocumentIndexHostSymlinkContainmentTests
         _files.CreateDirectory(docsDir);
         string insideFile = Path.Combine(docsDir, "inside.md");
         _files.WriteAllText(insideFile, "# Inside");
-        var fixedTime = new DateTime(2026, 1, 1, 12, 0, 0, DateTimeKind.Utc);
+        DateTime fixedTime = new DateTime(2026, 1, 1, 12, 0, 0, DateTimeKind.Utc);
         SetLastWrite(insideFile, fixedTime);
 
         // Create a directory symlink in the docs root pointing to the outside directory
@@ -99,7 +99,7 @@ public sealed class DocumentIndexHostSymlinkContainmentTests
         string docsDir = Path.Combine(_root, "docs");
         _files.CreateDirectory(docsDir);
         string insideFile = Path.Combine(docsDir, "inside.md");
-        var fixedTime = new DateTime(2026, 1, 1, 12, 0, 0, DateTimeKind.Utc);
+        DateTime fixedTime = new DateTime(2026, 1, 1, 12, 0, 0, DateTimeKind.Utc);
         _files.WriteAllText(insideFile, "# Inside");
         SetLastWrite(insideFile, fixedTime);
 
@@ -130,7 +130,7 @@ public sealed class DocumentIndexHostSymlinkContainmentTests
 
         // Step 3: Edit the outside file (content and mtime)
         _files.WriteAllText(outsideFile, "# Updated Catalog");
-        var laterTime = fixedTime.AddHours(1);
+        DateTime laterTime = fixedTime.AddHours(1);
         SetLastWrite(outsideFile, laterTime);
 
         // Recompute stamp; after T6, this should still equal stampWithoutCatalog
@@ -157,7 +157,7 @@ public sealed class DocumentIndexHostSymlinkContainmentTests
         _files.WriteAllText(file1, "# Doc 1");
 
         // Set LastWriteTimeUtc to a specific time so we can control it
-        var fixedTime = new DateTime(2026, 1, 1, 12, 0, 0, DateTimeKind.Utc);
+        DateTime fixedTime = new DateTime(2026, 1, 1, 12, 0, 0, DateTimeKind.Utc);
         SetLastWrite(file1, fixedTime);
 
         // Create a DocumentIndexHost pointing to this root
@@ -169,7 +169,7 @@ public sealed class DocumentIndexHostSymlinkContainmentTests
         // Now add a new file with a later timestamp
         string file2 = Path.Combine(docsDir, "doc2.md");
         _files.WriteAllText(file2, "# Doc 2");
-        var laterTime = fixedTime.AddHours(1);
+        DateTime laterTime = fixedTime.AddHours(1);
         SetLastWrite(file2, laterTime);
 
         // Compute stamp again

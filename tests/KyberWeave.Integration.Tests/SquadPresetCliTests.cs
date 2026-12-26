@@ -1,4 +1,3 @@
-using KyberWeave.Testing.Squad;
 using System.Diagnostics;
 using System.Runtime.Versioning;
 using System.Security.Cryptography;
@@ -9,7 +8,7 @@ using KyberWeave.Cli.Commands.Squad.Infrastructure;
 using KyberWeave.Core.Processes;
 using KyberWeave.Core.Squad.Deployment;
 using KyberWeave.Core.Squad.Model;
-using KyberWeave.Tests.Fakes;
+using KyberWeave.Testing.Squad;
 using Spectre.Console.Cli;
 using Xunit;
 

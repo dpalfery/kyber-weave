@@ -8,7 +8,6 @@ using KyberWeave.Contracts.Services;
 using KyberWeave.Core.Configuration;
 using KyberWeave.Core.Docs.Mcp;
 using KyberWeave.Tests;
-using KyberWeave.Tests.Fakes;
 using Microsoft.Extensions.DependencyInjection;
 using Spectre.Console.Cli;
 using Spectre.Console.Testing;

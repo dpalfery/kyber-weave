@@ -1,5 +1,5 @@
-using KyberWeave.Tests;
 using KyberWeave.Core.Docs.Search;
+using KyberWeave.Tests;
 using Xunit;
 
 namespace KyberWeave.Application.Tests.Docs.Search;
@@ -63,6 +63,44 @@ public sealed class IndexSectionExploreTests
         Assert.Equal("6-Docs/plans/alpine-plan.md", answer.SourceDocument?.RelativePath);
         Assert.Contains(TargetMarker, answer.Prose, StringComparison.Ordinal);
         Assert.DoesNotContain(InventoryNoise, answer.Prose, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("The `quokka-sync` command")]
+    [InlineData("The **quokka-sync** command")]
+    [InlineData("The [quokka-sync](https://example.com) command")]
+    public void ASectionWhoseHeadingHoldsMarkupAnswersUnderItsOwnHeading(string heading)
+    {
+        using DocFixture fixture = DocFixture.CreateInMemory().WithCatalog()
+            .Write("6-Docs/quokka.md", $"""
+                                        ---
+                                        id: guides/quokka
+                                        title: Marsupial tooling
+                                        doc-type: guide
+                                        status: current
+                                        owner: Maintainers
+                                        last-reviewed: 2026-10-31
+                                        ---
+
+                                        # Marsupial tooling
+
+                                        General notes about marsupials.
+
+                                        ## Unrelated topic
+
+                                        Wombats dig burrows.
+
+                                        ## {heading}
+
+                                        {TargetMarker}
+                                        """);
+
+        ExploreAnswer answer = DocumentIndex.Build(fixture.Load(), FakeCodeGraphResolver.WithSymbols())
+            .Explore("quokka-sync command");
+
+        Assert.False(answer.IsMiss);
+        Assert.Equal("The quokka-sync command", answer.SourceHeading);
+        Assert.Contains(TargetMarker, answer.Prose, StringComparison.Ordinal);
     }
 
     [Fact]

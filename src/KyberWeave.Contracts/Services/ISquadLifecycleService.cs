@@ -1,6 +1,5 @@
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.Squad.Deployment;
-using KyberWeave.Core.Squad.Model;
 
 namespace KyberWeave.Contracts.Services;
 

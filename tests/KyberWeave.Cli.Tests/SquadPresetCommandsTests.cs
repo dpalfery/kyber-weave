@@ -390,7 +390,7 @@ public sealed class SquadPresetCommandsTests : IDisposable
         SquadTestCommands.PresetUseOver(_state, _presets, _selections, _ => _canonical, Roots(), _files, Console());
 
     private SquadPresetClearCommand Clear() =>
-        SquadTestCommands.PresetClearOver(_state, _presets, _selections, _ => _canonical, Roots(), _files, Console());
+        SquadTestCommands.PresetClearOver(_state, _selections, _ => _canonical, Roots(), _files, Console());
 
     private SquadPresetUseCommand Use(ISquadTransactionFactory transactions) =>
         SquadTestCommands.PresetUseOver(
@@ -407,7 +407,6 @@ public sealed class SquadPresetCommandsTests : IDisposable
     private SquadPresetClearCommand Clear(ISquadTransactionFactory transactions) =>
         SquadTestCommands.PresetClearOver(
             _state,
-            _presets,
             _selections,
             _ => _canonical,
             Roots(),

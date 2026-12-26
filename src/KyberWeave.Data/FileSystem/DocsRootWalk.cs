@@ -119,7 +119,7 @@ internal static class DocsRootWalk
     private static IEnumerable<string> EnumerateContainedFilesRecursive(string directory, string searchPattern)
     {
         DirectoryInfo dirInfo = new DirectoryInfo(directory);
-        var options = new EnumerationOptions
+        EnumerationOptions options = new EnumerationOptions
         {
             RecurseSubdirectories = false,
             IgnoreInaccessible = false,

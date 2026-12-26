@@ -4,7 +4,6 @@ using System.Text.Json;
 using KyberDash.Contracts.Repositories;
 using KyberDash.Contracts.Services;
 using KyberDash.Data.Collector;
-using KyberDash.Data.Repositories;
 using KyberDash.Domain;
 
 namespace KyberDash.Application;

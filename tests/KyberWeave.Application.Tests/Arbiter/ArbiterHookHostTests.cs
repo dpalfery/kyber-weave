@@ -3,9 +3,9 @@ using KyberWeave.Arbiter;
 using KyberWeave.Arbiter.Hooks;
 using KyberWeave.Core.Arbiter;
 using KyberWeave.Core.Configuration;
-using Xunit;
 using KyberWeave.Tests.Corpus;
 using KyberWeave.Tests.Fakes;
+using Xunit;
 
 namespace KyberWeave.Tests.Arbiter;
 

@@ -1,9 +1,8 @@
-using KyberWeave.Core.Configuration;
-using KyberWeave.Core.Squad.Briefs;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Contracts.Services;
+using KyberWeave.Core.Configuration;
+using KyberWeave.Core.Squad.Briefs;
 using KyberWeave.Core.Squad.Deployment;
-using KyberWeave.Core.Squad.Model;
 using KyberWeave.Tests.Fakes;
 using KyberWeave.Tests.FileSystem;
 using Xunit;

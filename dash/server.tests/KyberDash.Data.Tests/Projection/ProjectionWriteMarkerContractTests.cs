@@ -1,3 +1,4 @@
+using KyberDash.Application;
 using KyberDash.Application.Tests.Fakes;
 using KyberDash.Contracts.Repositories;
 using KyberDash.Core.Resilience;
@@ -7,7 +8,7 @@ using KyberDash.Domain;
 using Xunit;
 using static KyberDash.Application.Tests.Fakes.StoreSeed;
 
-namespace KyberDash.Application.Tests.Projection;
+namespace KyberDash.Data.Tests.Projection;
 
 /// <summary>
 /// Contract tests for the write-then-rebuild loop: a record-changing store write moves the

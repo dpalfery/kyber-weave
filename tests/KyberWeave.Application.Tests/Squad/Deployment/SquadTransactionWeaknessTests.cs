@@ -1,8 +1,8 @@
 using KyberWeave.Contracts.Host;
-using KyberWeave.Tests.FileSystem;
 using KyberWeave.Core.Squad.Deployment;
-using KyberWeave.Tests.Fakes;
 using KyberWeave.Testing.Squad;
+using KyberWeave.Tests.Fakes;
+using KyberWeave.Tests.FileSystem;
 using Xunit;
 
 namespace KyberWeave.Tests;

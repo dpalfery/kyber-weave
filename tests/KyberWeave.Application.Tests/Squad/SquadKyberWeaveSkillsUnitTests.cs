@@ -1,8 +1,7 @@
-using KyberWeave.Core.Squad.Deployment;
 using KyberWeave.Contracts.Repositories;
+using KyberWeave.Core.Squad.Deployment;
 using KyberWeave.Core.Squad.Rendering;
 using KyberWeave.Core.Squad.Validation;
-using KyberWeave.Testing.Fakes;
 using KyberWeave.Testing.Squad;
 using KyberWeave.Tests.Fakes;
 using Xunit;

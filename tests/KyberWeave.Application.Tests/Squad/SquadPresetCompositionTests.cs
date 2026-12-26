@@ -1,6 +1,5 @@
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.Squad.Deployment;
-using KyberWeave.Core.Squad.Model;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 

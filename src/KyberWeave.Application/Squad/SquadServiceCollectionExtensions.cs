@@ -1,4 +1,5 @@
 using KyberWeave.Application.Squad.Packaging;
+using KyberWeave.Application.Squad.Release;
 using KyberWeave.Application.Update;
 using KyberWeave.Contracts.Host;
 using KyberWeave.Contracts.Paths;
@@ -12,12 +13,11 @@ using KyberWeave.Core.Squad.Parsing;
 using KyberWeave.Core.Squad.Release;
 using KyberWeave.Core.Squad.Rendering;
 using KyberWeave.Data.Host;
+using KyberWeave.Data.Squad.Release;
 using KyberWeave.Domain.CopilotPrompt;
+using KyberWeave.Domain.Update;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using KyberWeave.Application.Squad.Release;
-using KyberWeave.Data.Squad.Release;
-using KyberWeave.Domain.Update;
 
 namespace KyberWeave.Application.Squad;
 

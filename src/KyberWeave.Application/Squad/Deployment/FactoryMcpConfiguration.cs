@@ -1,5 +1,5 @@
-using KyberWeave.Contracts.Repositories;
 using System.Text.Json;
+using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.Squad.Model;
 using KyberWeave.Core.Squad.Rendering;
 

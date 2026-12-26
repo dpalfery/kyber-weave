@@ -1,7 +1,7 @@
 using KyberWeave.Core.Diagnostics;
-using KyberWeave.Tests;
 using KyberWeave.Core.Docs.Analysis.Claims;
 using KyberWeave.Core.Docs.Model;
+using KyberWeave.Tests;
 using Xunit;
 
 namespace KyberWeave.Application.Tests.Docs.Analysis.Claims;

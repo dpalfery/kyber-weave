@@ -1,9 +1,8 @@
-using KyberWeave.Core;
 using KyberWeave.Application.Review;
 using KyberWeave.Cli.Commands.Docs;
 using KyberWeave.Contracts.Repositories;
+using KyberWeave.Core;
 using KyberWeave.Core.Docs.Validation;
-using KyberWeave.Core.Arbiter.Facts;
 using KyberWeave.Tests.Fakes;
 using Microsoft.Extensions.DependencyInjection;
 using Spectre.Console.Testing;

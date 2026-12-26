@@ -1,8 +1,8 @@
+using System.Diagnostics;
 using KyberWeave.Contracts.Repositories;
+using KyberWeave.Core.Squad.Deployment;
 using KyberWeave.Tests.Fakes;
 using KyberWeave.Tests.FileSystem;
-using System.Diagnostics;
-using KyberWeave.Core.Squad.Deployment;
 using Xunit;
 
 namespace KyberWeave.Tests;

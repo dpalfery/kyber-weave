@@ -1,8 +1,6 @@
 using System.Text.Json;
-using KyberDash.Application;
 using KyberDash.Application.Tests.Fakes;
 using KyberDash.Data.Collector.Sources;
-using KyberDash.Domain;
 using Xunit;
 
 namespace KyberDash.Application.Tests;

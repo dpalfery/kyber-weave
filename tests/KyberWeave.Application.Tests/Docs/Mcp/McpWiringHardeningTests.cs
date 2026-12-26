@@ -1,5 +1,3 @@
-using KyberWeave.Tests.Fakes;
-using KyberWeave.Tests.FileSystem;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
@@ -9,6 +7,7 @@ using KyberWeave.Core.Configuration;
 using KyberWeave.Core.Diagnostics;
 using KyberWeave.Core.Docs.Mcp;
 using KyberWeave.Tests;
+using KyberWeave.Tests.FileSystem;
 using Xunit;
 
 namespace KyberWeave.Application.Tests.Docs.Mcp;

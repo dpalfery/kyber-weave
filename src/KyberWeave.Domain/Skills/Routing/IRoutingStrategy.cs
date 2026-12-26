@@ -1,5 +1,3 @@
-using KyberWeave.Core.Skills.Model;
-
 namespace KyberWeave.Core.Skills.Routing;
 
 /// <summary>A single skill ranked for a prompt.</summary>

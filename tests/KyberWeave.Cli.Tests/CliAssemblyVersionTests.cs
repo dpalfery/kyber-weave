@@ -1,7 +1,7 @@
+using KyberWeave.Application.Update;
 using KyberWeave.Cli;
 using KyberWeave.Cli.Commands.Squad;
 using Xunit;
-using KyberWeave.Application.Update;
 
 namespace KyberWeave.Tests;
 

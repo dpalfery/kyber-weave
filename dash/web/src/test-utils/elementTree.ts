@@ -39,13 +39,8 @@ export function findAllElements(
 
       const type = el.type as unknown
       if (typeof type === 'function') {
-        try {
-          rewindHooks()
-          const rendered = (type as (p: unknown) => unknown)(el.props)
-          walk(rendered)
-        } catch {
-          // ignore hook/state issues in plain walk
-        }
+        rewindHooks()
+        walk((type as (p: unknown) => unknown)(el.props))
       }
       if (el.props && 'children' in el.props) {
         walk(el.props.children)

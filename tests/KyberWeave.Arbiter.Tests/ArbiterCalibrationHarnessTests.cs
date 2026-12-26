@@ -1,6 +1,5 @@
 using System.Net;
 using KyberWeave.Core.Arbiter;
-using KyberWeave.Tests;
 using Xunit;
 using static KyberWeave.Tests.ArbiterCalibrationHarness;
 

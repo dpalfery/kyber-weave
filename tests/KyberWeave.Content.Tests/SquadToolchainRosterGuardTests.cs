@@ -1,8 +1,7 @@
-using KyberWeave.Testing.Squad;
 using System.Reflection;
 using KyberWeave.Core.Squad.Model;
-using KyberWeave.Core.Squad.Parsing;
 using KyberWeave.Mcp;
+using KyberWeave.Testing.Squad;
 using KyberWeave.Tests.Fakes;
 using ModelContextProtocol.Server;
 using Xunit;

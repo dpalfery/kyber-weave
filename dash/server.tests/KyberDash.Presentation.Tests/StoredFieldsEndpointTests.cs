@@ -1,6 +1,5 @@
 using System.Net;
 using System.Text.Json;
-using KyberDash.Api;
 using KyberDash.Contracts.Repositories;
 using KyberDash.Domain.Schema;
 using Moq;

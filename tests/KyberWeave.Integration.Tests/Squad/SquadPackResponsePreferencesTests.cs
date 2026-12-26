@@ -6,9 +6,9 @@ using System.Text;
 using System.Text.RegularExpressions;
 using KyberWeave.Core.Processes;
 using KyberWeave.Core.Squad.Packaging;
-using Xunit;
-using KyberWeave.Tests.Corpus;
 using KyberWeave.Testing.Squad;
+using KyberWeave.Tests.Corpus;
+using Xunit;
 
 namespace KyberWeave.Integration.Tests.Squad;
 

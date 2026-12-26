@@ -1,13 +1,11 @@
 using KyberWeave.Contracts.Repositories;
-using KyberWeave.Contracts.Services;
 using KyberWeave.Core.CodeGraph;
 using KyberWeave.Core.Configuration;
 using KyberWeave.Core.Diagnostics;
+using KyberWeave.Core.Docs.Analysis;
 using KyberWeave.Core.Docs.Analysis.Candidates;
 using KyberWeave.Core.Docs.Analysis.Claims;
 using KyberWeave.Core.Docs.Analysis.Embeddings;
-using KyberWeave.Core.Docs.Analysis.Persistence;
-using KyberWeave.Core.Docs.Analysis;
 using KyberWeave.Core.Docs.Parsing;
 
 namespace KyberWeave.Cli.Commands.Docs;

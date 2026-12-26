@@ -1,16 +1,16 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Nodes;
+using KyberWeave.Application.Update;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.Processes;
 using KyberWeave.Core.Squad.Deployment;
 using KyberWeave.Core.Squad.Rendering;
 using KyberWeave.Data.Configuration;
+using KyberWeave.Domain.Update;
 using KyberWeave.Testing.Update;
 using KyberWeave.Tests.Fakes;
 using Xunit;
-using KyberWeave.Application.Update;
-using KyberWeave.Domain.Update;
 
 namespace KyberWeave.Application.Tests.Update;
 
@@ -44,6 +44,7 @@ public sealed class SelfUpdaterArbiterRefreshTests : IDisposable
         using ReleaseMapHandler handler = MapRelease("0.2.0", "osx-arm64", windows: false, withArbiter: true);
         SelfUpdateHost host = CreateHost("0.1.0", "osx-arm64");
         RecordingArbiterHookRefresher refresher = new();
+        OneProjectRefreshTargets targets = new("/kw/project");
         List<string> log = [];
 
         LoopbackFinishingProcess loopback = _world.Loopback(
@@ -53,7 +54,7 @@ public sealed class SelfUpdaterArbiterRefreshTests : IDisposable
             _ => null,
             captureProcess: (_, _) => QuietSuccess,
             arbiterHookRefresher: refresher,
-            arbiterTargets: UpdateTestServices.NoProjects);
+            arbiterTargets: targets);
         using SelfUpdater updater = _world.CreateUpdater(
             handler,
             host,
@@ -61,12 +62,13 @@ public sealed class SelfUpdaterArbiterRefreshTests : IDisposable
             log.Add,
             captureProcess: (_, _) => QuietSuccess,
             arbiterHookRefresher: refresher,
-            arbiterTargets: UpdateTestServices.NoProjects,
+            arbiterTargets: targets,
             finishingProcess: loopback.Invoke);
         SelfUpdateOutcome outcome = await updater.RunAsync(new SelfUpdateOptions("0.2.0", false, false));
 
         Assert.Equal(0, outcome.ExitCode);
         Assert.Equal(1, refresher.Calls);
+        Assert.Equal(["/kw/project"], refresher.RefreshedRoots);
     }
 
     /// <summary>
@@ -721,6 +723,13 @@ public sealed class SelfUpdaterArbiterRefreshTests : IDisposable
         bool withKyberDash = false,
         bool withArbiter = false) =>
         UpdateRelease.Map(version, rid, windows, withKyberDash, withArbiter);
+
+    private sealed class OneProjectRefreshTargets(string root) : IArbiterRefreshTargets
+    {
+        public IReadOnlyList<string> CollectEnabledProjectRoots() => [root];
+
+        public IReadOnlyList<string> ReadGlobalTargets(string home) => [];
+    }
 
     private sealed class RecordingArbiterHookRefresher : IArbiterHookRefresher
     {

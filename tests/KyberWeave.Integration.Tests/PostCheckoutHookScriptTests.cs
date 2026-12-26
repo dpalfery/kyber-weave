@@ -1,7 +1,4 @@
 using System.Diagnostics;
-using KyberWeave.Application.Doctor;
-using KyberWeave.Core.Doctor;
-using KyberWeave.Domain.Doctor;
 using KyberWeave.Core.Processes;
 using Xunit;
 

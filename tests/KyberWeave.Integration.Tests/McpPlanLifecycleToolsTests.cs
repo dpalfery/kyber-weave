@@ -1,9 +1,8 @@
-using KyberWeave.Contracts.Services;
-using KyberWeave.Tests.Fakes;
-using Microsoft.Extensions.DependencyInjection;
 using System.Reflection;
+using KyberWeave.Contracts.Services;
 using KyberWeave.Core.Docs.Validation;
 using KyberWeave.Mcp;
+using Microsoft.Extensions.DependencyInjection;
 using ModelContextProtocol.Server;
 using Xunit;
 

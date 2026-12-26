@@ -1,18 +1,15 @@
+using System.Diagnostics.CodeAnalysis;
 using KyberWeave.Contracts.Host;
 using KyberWeave.Contracts.Paths;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Contracts.Services;
 using KyberWeave.Core.Configuration;
-
 using KyberWeave.Core.Docs.Model;
-using KyberWeave.Core.Docs.Validation;
 using KyberWeave.Core.Docs.Scaffolding;
+using KyberWeave.Core.Docs.Validation;
 using KyberWeave.Core.Parsing;
 using KyberWeave.Core.Skills.Model;
-using KyberWeave.Core.Skills.Parsing;
-using System.Diagnostics.CodeAnalysis;
 using YamlDotNet.Core;
-using YamlDotNet.RepresentationModel;
 
 namespace KyberWeave.Core.Docs.KwSkills;
 

@@ -3,7 +3,6 @@ using KyberWeave.Contracts.Services;
 using KyberWeave.Core.Configuration;
 using KyberWeave.Core.Diagnostics;
 using KyberWeave.Core.Docs.Closeout;
-using KyberWeave.Core.Docs.Validation;
 using KyberWeave.Core.Processes;
 using KyberWeave.Tests.Fakes;
 using Microsoft.Extensions.DependencyInjection;

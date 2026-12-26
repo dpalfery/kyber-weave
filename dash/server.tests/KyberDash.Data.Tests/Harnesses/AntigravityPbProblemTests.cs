@@ -2,7 +2,6 @@ using System.Text;
 using KyberDash.Data.Collector;
 using KyberDash.Data.Collector.Sources;
 using KyberDash.Data.Harnesses.Antigravity;
-using KyberDash.Domain;
 using Xunit;
 
 namespace KyberDash.Data.Tests.Harnesses;

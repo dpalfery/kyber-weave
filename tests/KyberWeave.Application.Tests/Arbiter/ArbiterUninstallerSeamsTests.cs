@@ -1,10 +1,9 @@
-using KyberWeave.Cli.Commands.Arbiter;
+using KyberWeave.Application.Arbiter;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.Squad.Deployment;
 using KyberWeave.Tests.Fakes;
 using KyberWeave.Tests.FileSystem;
 using Xunit;
-using KyberWeave.Application.Arbiter;
 
 namespace KyberWeave.Application.Tests.Arbiter;
 

@@ -1,10 +1,9 @@
-using KyberWeave.Testing.Squad;
 using System.Collections;
 using System.Reflection;
 using KyberWeave.Core.Diagnostics;
 using KyberWeave.Core.Squad.Model;
-using KyberWeave.Core.Squad.Parsing;
 using KyberWeave.Core.Squad.Validation;
+using KyberWeave.Testing.Squad;
 using Xunit;
 
 namespace KyberWeave.Tests;

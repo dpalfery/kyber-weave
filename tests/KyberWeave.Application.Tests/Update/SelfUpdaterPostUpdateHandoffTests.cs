@@ -1,15 +1,14 @@
 using System.ComponentModel;
+using KyberWeave.Application.Update;
 using KyberWeave.Contracts.Repositories;
-using KyberWeave.Core.Configuration;
 using KyberWeave.Core.Processes;
 using KyberWeave.Core.Squad.Deployment;
 using KyberWeave.Data.Configuration;
+using KyberWeave.Domain.Update;
 using KyberWeave.Testing.Update;
 using KyberWeave.Tests.Fakes;
 using KyberWeave.Tests.FileSystem;
 using Xunit;
-using KyberWeave.Domain.Update;
-using KyberWeave.Application.Update;
 
 namespace KyberWeave.Application.Tests.Update;
 

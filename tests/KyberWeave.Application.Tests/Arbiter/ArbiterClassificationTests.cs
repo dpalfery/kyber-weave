@@ -1,4 +1,3 @@
-using KyberWeave.Core.Arbiter;
 using KyberWeave.Core.Arbiter.Facts;
 using Xunit;
 
@@ -176,14 +175,14 @@ public sealed class ArbiterClassificationTests
     [Fact]
     public void CallerInference_PlanFileOrTaskMeansConductor()
     {
-        var plan = TriggerClassifier.ClassifySingle(
+        TriggerClassification plan = TriggerClassifier.ClassifySingle(
             Dispatch(Marked("work", "PLAN_FILE: docs/plans/plan.md"), target: "dev-medium"),
             "dev-medium",
             Marked("work", "PLAN_FILE: docs/plans/plan.md"));
 
         Assert.Equal("conductor", plan.Caller);
 
-        var task = TriggerClassifier.ClassifySingle(
+        TriggerClassification task = TriggerClassifier.ClassifySingle(
             Dispatch(Marked("work", "TASK: T3"), target: "dev-medium"),
             "dev-medium",
             Marked("work", "TASK: T3"));
@@ -194,14 +193,14 @@ public sealed class ArbiterClassificationTests
     [Fact]
     public void CallerInference_LensOrRefuteMeansCodeReviewer()
     {
-        var lens = TriggerClassifier.ClassifySingle(
+        TriggerClassification lens = TriggerClassifier.ClassifySingle(
             Dispatch(Marked("review", "LENS: security"), target: "review-lens"),
             "review-lens",
             Marked("review", "LENS: security"));
 
         Assert.Equal("code-reviewer", lens.Caller);
 
-        var @refute = TriggerClassifier.ClassifySingle(
+        TriggerClassification @refute = TriggerClassifier.ClassifySingle(
             Dispatch(Marked("claim", "REFUTE: security/key-in-argv"), target: "review-lens"),
             "review-lens",
             Marked("claim", "REFUTE: security/key-in-argv"));
@@ -479,7 +478,7 @@ public sealed class ArbiterClassificationTests
         static KyberWeave.Core.Configuration.KyberWeaveConfig Fail() =>
             throw new InvalidOperationException("must not load .kyber-weave/kyber-weave.yml");
 
-        var ev = Dispatch("Do anything with `src/a.cs`.", target: "explore", harness: "antigravity");
+        ArbiterEvent ev = Dispatch("Do anything with `src/a.cs`.", target: "explore", harness: "antigravity");
         IReadOnlyList<TriggerClassification> rows = TriggerClassifier.Classify(ev, Fail);
 
         TriggerClassification single = Assert.Single(rows);
@@ -493,7 +492,7 @@ public sealed class ArbiterClassificationTests
     [InlineData("claude", "investigate")]
     public void Classification_UnmarkedUnidentifiedDispatchToASquadAgent_IsEvaluated(string harness, string expected)
     {
-        var ev = Dispatch("Do anything with `src/a.cs`.", target: "dev-medium", harness: harness);
+        ArbiterEvent ev = Dispatch("Do anything with `src/a.cs`.", target: "dev-medium", harness: harness);
 
         TriggerClassification single = Assert.Single(TriggerClassifier.Classify(ev));
 
@@ -508,7 +507,7 @@ public sealed class ArbiterClassificationTests
         static KyberWeave.Core.Configuration.KyberWeaveConfig Fail() =>
             throw new InvalidOperationException("must not load .kyber-weave/kyber-weave.yml");
 
-        var ev = Dispatch("output text", target: null, isDispatch: false);
+        ArbiterEvent ev = Dispatch("output text", target: null, isDispatch: false);
         IReadOnlyList<TriggerClassification> rows = TriggerClassifier.Classify(ev, Fail);
 
         TriggerClassification single = Assert.Single(rows);
@@ -519,7 +518,7 @@ public sealed class ArbiterClassificationTests
     [Fact]
     public void Classification_MultiDispatchEventClassifiesEach()
     {
-        var ev = new ArbiterEvent
+        ArbiterEvent ev = new ArbiterEvent
         {
             Harness = "antigravity",
             Phase = "pre",

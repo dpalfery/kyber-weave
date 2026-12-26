@@ -5,7 +5,6 @@ using System.Text.Json.Nodes;
 using KyberDash.Application;
 using KyberDash.Contracts.Services;
 using KyberDash.Mcp;
-using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Moq;
 using Xunit;

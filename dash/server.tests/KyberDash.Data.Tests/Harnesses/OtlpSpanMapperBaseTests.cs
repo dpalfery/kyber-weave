@@ -1,9 +1,7 @@
-using System.Text;
 using KyberDash.Data.Collector;
 using KyberDash.Data.Collector.Sources;
 using KyberDash.Data.Harnesses.Otlp;
 using KyberDash.Data.Repositories;
-using KyberDash.Domain;
 using Xunit;
 
 namespace KyberDash.Data.Tests.Harnesses;

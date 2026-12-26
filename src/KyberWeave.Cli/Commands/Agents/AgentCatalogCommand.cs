@@ -1,7 +1,7 @@
 using KyberWeave.Cli.Rendering;
-using KyberWeave.Core.Agents.Model;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Contracts.Services;
+using KyberWeave.Core.Agents.Model;
 using KyberWeave.Core.Configuration;
 using KyberWeave.Core.Diagnostics;
 using Spectre.Console;

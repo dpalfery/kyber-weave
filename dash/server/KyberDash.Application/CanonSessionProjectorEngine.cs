@@ -7,9 +7,9 @@ using KyberDash.Data.Collector;
 using KyberDash.Data.Repositories;
 using KyberDash.Domain;
 using static KyberDash.Application.CanonSessionProjectorEngine;
-using static KyberDash.Application.TwinDeduplicator;
 using static KyberDash.Application.SessionProjectionHelpers;
 using static KyberDash.Application.StoredProjectionHelpers;
+using static KyberDash.Application.TwinDeduplicator;
 
 namespace KyberDash.Application;
 

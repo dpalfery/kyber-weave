@@ -1,21 +1,18 @@
 using System.IO.Compression;
 using System.Text;
 using KyberWeave.Cli.Commands.Squad;
-using KyberWeave.Cli.Commands.Squad.Infrastructure;
 using KyberWeave.Core.Squad.Deployment;
 using KyberWeave.Core.Squad.Model;
 using KyberWeave.Core.Squad.Packaging;
-using KyberWeave.Core.Squad.Parsing;
 using KyberWeave.Core.Squad.Release;
 using KyberWeave.Core.Squad.Rendering;
 using KyberWeave.Core.Squad.Validation;
-using KyberWeave.Tests.Fakes;
+using KyberWeave.Data.Squad.Release;
+using KyberWeave.Testing.Squad;
+using KyberWeave.Tests.Corpus;
 using KyberWeave.Tests.FileSystem;
 using Xunit;
 using Xunit.Sdk;
-using KyberWeave.Tests.Corpus;
-using KyberWeave.Testing.Squad;
-using KyberWeave.Data.Squad.Release;
 
 namespace KyberWeave.Integration.Tests.Squad;
 

@@ -1,6 +1,5 @@
 using KyberWeave.Core.Arbiter.Facts;
 using Xunit;
-using KyberWeave.Tests.Arbiter;
 
 namespace KyberWeave.Integration.Tests.Arbiter;
 

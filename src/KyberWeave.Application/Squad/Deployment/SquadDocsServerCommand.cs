@@ -1,5 +1,3 @@
-using KyberWeave.Core.Squad.Model;
-
 namespace KyberWeave.Core.Squad.Deployment;
 
 /// <summary>

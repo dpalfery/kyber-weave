@@ -1,7 +1,7 @@
+using System.Diagnostics;
 using KyberWeave.Core.Docs.Analysis;
 using KyberWeave.Core.Docs.Analysis.Model;
 using KyberWeave.Core.Docs.Analysis.Persistence;
-using System.Diagnostics;
 using Microsoft.Data.Sqlite;
 using Xunit;
 using static KyberWeave.Integration.Tests.Docs.AnalysisPersistenceSamples;

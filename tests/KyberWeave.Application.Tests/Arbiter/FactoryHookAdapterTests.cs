@@ -4,10 +4,10 @@ using KyberWeave.Arbiter.Hooks;
 using KyberWeave.Arbiter.Hooks.Adapters;
 using KyberWeave.Core.Arbiter;
 using KyberWeave.Core.Configuration;
-using KyberWeave.Tests.Fixtures;
-using Xunit;
 using KyberWeave.Data.Hooks.Arbiter;
 using KyberWeave.Tests.FileSystem;
+using KyberWeave.Tests.Fixtures;
+using Xunit;
 
 namespace KyberWeave.Tests.Arbiter;
 

@@ -1,5 +1,4 @@
 using KyberWeave.Cli.Commands.Docs;
-using KyberWeave.Tests.Fakes;
 using Xunit;
 using Xunit.Sdk;
 

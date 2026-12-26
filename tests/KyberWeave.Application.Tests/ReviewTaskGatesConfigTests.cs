@@ -1,5 +1,3 @@
-using KyberWeave.Tests.Configuration;
-
 // ASSUMED API (RED test: implementers must provide these names, or update this comment and the
 // tests together):
 //
@@ -22,10 +20,8 @@ using KyberWeave.Tests.Configuration;
 //   Known tokens: changed, task, tests.
 
 using KyberWeave.Core.Configuration;
-using KyberWeave.Core.Review;
 using Xunit;
 using YamlDotNet.Core;
-using KyberWeave.Tests.Corpus;
 
 namespace KyberWeave.Tests;
 

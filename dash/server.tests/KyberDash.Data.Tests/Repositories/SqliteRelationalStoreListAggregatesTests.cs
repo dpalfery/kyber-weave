@@ -1,12 +1,7 @@
-using System;
-using System.Collections.Generic;
-using System.IO;
-using System.Linq;
 using KyberDash.Contracts.Repositories;
 using KyberDash.Core.Resilience;
 using KyberDash.Data.Collector;
 using KyberDash.Data.Repositories;
-using KyberDash.Domain;
 using Microsoft.Data.Sqlite;
 using Xunit;
 

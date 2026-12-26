@@ -8,7 +8,6 @@ using KyberWeave.Core.Docs.Closeout;
 using KyberWeave.Core.Docs.Model;
 using KyberWeave.Core.Docs.Validation;
 using KyberWeave.Core.FileSystem;
-using KyberWeave.Core.Review;
 
 namespace KyberWeave.Application.Review;
 

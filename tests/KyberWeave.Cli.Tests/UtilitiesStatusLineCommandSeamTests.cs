@@ -1,13 +1,12 @@
 using System.Diagnostics;
+using KyberWeave.Application.StatusLine;
 using KyberWeave.Cli.Commands.Utilities;
-using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.Processes;
 using KyberWeave.Core.Squad.Deployment;
 using KyberWeave.Domain.StatusLine;
 using KyberWeave.Tests.Fakes;
 using Spectre.Console.Testing;
 using Xunit;
-using KyberWeave.Application.StatusLine;
 
 namespace KyberWeave.Tests;
 

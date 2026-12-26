@@ -5,10 +5,10 @@ using KyberWeave.Core.Squad.Model;
 using KyberWeave.Core.Squad.Packaging;
 using KyberWeave.Core.Squad.Parsing;
 using KyberWeave.Core.Squad.Rendering;
+using KyberWeave.Data.Squad.Packaging;
 using KyberWeave.Tests.Fakes;
 using KyberWeave.Tests.FileSystem;
 using Spectre.Console;
-using KyberWeave.Data.Squad.Packaging;
 
 namespace KyberWeave.Testing.Squad;
 

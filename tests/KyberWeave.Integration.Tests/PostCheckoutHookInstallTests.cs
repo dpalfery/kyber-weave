@@ -1,5 +1,4 @@
 using KyberWeave.Application.Doctor;
-using KyberWeave.Core.Doctor;
 using KyberWeave.Domain.Doctor;
 using Xunit;
 

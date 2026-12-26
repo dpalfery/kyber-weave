@@ -1,8 +1,8 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
 using KyberWeave.Core.Review;
-using YamlDotNet.RepresentationModel;
 using KyberWeave.Tests.Corpus;
+using YamlDotNet.RepresentationModel;
 
 namespace KyberWeave.Tests.ProseRules;
 

@@ -1,26 +1,17 @@
-using System.Diagnostics;
 using System.Text.RegularExpressions;
-
-using KyberWeave.Cli.Commands.Squad.Infrastructure;
 using KyberWeave.Contracts.Docs;
 using KyberWeave.Contracts.Paths;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Contracts.Services;
-using KyberWeave.Application.Doctor;
-using KyberWeave.Data.Doctor;
 using KyberWeave.Core.Configuration;
 using KyberWeave.Core.Docs.Parsing;
-using KyberWeave.Core.Docs.Scaffolding;
 using KyberWeave.Core.Docs.Search;
-using KyberWeave.Core.Doctor;
-using KyberWeave.Domain.Doctor;
 using KyberWeave.Core.Processes;
-using KyberWeave.Data.CodeGraph;
-using KyberWeave.Mcp;
-using KyberWeave.Tests;
-using KyberWeave.Tests.Fakes;
+using KyberWeave.Data.Doctor;
 using KyberWeave.Kernel.FileSystem;
+using KyberWeave.Tests;
 using KyberWeave.Tests.Doctor;
+using KyberWeave.Tests.Fakes;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 

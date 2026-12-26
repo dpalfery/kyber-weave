@@ -1,8 +1,7 @@
 using KyberWeave.Core.Arbiter;
 using KyberWeave.Core.Arbiter.Rules;
-using KyberWeave.Core.Configuration;
-using Xunit;
 using KyberWeave.Tests.Corpus;
+using Xunit;
 
 namespace KyberWeave.Tests.Arbiter;
 

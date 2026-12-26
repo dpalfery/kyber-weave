@@ -1,8 +1,5 @@
 using System.Text.Json;
-using KyberWeave.Arbiter.Hooks;
 using KyberWeave.Contracts.Services;
-using KyberWeave.Tests.Arbiter;
-using KyberWeave.Tests.Fakes;
 using Xunit;
 
 namespace KyberWeave.Integration.Tests.Arbiter;

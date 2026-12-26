@@ -7,9 +7,9 @@ using KyberDash.Core;
 using KyberDash.Core.Exceptions;
 using KyberDash.Data.Collector;
 using KyberDash.Data.Collector.Sources;
+using KyberDash.Data.Tests.Collector;
 using KyberDash.Domain;
 using Xunit;
-using KyberDash.Data.Tests.Collector;
 using static KyberDash.Application.Tests.Fakes.StoreSeed;
 
 namespace KyberDash.Application.Tests;
