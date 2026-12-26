@@ -205,6 +205,7 @@ public partial class MenubarService : IMenubarService
                     Directory.Delete(staging, recursive: true);
                 }
             }
+            // slopwatch-ignore: SW003 staging temp cleanup is best effort; leftover temp directory is harmless on next install
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
                 // A leftover temp directory is harmless; the next install re-creates its own.
@@ -293,6 +294,7 @@ public partial class MenubarService : IMenubarService
         {
             _ = await runTool(binary, ["--quit"], QuitTimeout, cancellationToken).ConfigureAwait(false);
         }
+        // slopwatch-ignore: SW003 slow quit is not a failure; following probe wait decides whether tray exited
         catch (TimeoutException)
         {
             // The wait below decides whether the tray exited; a slow quit is not a failure by itself.
@@ -765,10 +767,12 @@ public partial class MenubarService : IMenubarService
             {
                 _ = await RunToolAsync(bin, ["--quit"], QuitTimeout, cancellationToken).ConfigureAwait(false);
             }
+            // slopwatch-ignore: SW003 best-effort graceful quit before pkill fallback; timeout does not fail replacement
             catch (TimeoutException)
             {
                 // Best-effort graceful quit before falling back to pkill below.
             }
+            // slopwatch-ignore: SW003 unrunnable or vanished tray executable is handled by pkill fallback below
             catch (Win32Exception)
             {
                 // Executable vanished or is unrunnable; pkill fallback handles leftover processes.

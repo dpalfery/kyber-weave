@@ -127,10 +127,12 @@ public sealed class StdioSession : IDisposable
         {
             await _firstErrorLine.WaitAsync(wait, _time, cancellationToken).ConfigureAwait(false);
         }
+        // slopwatch-ignore: SW003 timed-out drain wait still returns the line published so far
         catch (TimeoutException)
         {
             // Still draining: FirstErrorLine reports whatever was published so far.
         }
+        // slopwatch-ignore: SW003 faulted stderr drain has no line, so FirstErrorLine reports null
         catch (Exception ex) when (ex is IOException or InvalidOperationException)
         {
             // A faulted drain has no line to show, which FirstErrorLine reports as null.
@@ -313,6 +315,7 @@ public sealed class StdioSession : IDisposable
 
             Publish(ref first, CompleteErrorLine(line, overCap));
         }
+        // slopwatch-ignore: SW003 background drain faulted by Dispose closing the stderr stream
         catch (Exception ex) when (ex is IOException or InvalidOperationException)
         {
             // Dispose closes the stream under this read. A session that is going away has no error line to offer,

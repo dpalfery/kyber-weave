@@ -52,6 +52,7 @@ public abstract class SquadFileAccessWriteContract : IDisposable
                     if (files.DirectoryExists(path))
                         files.DeleteDirectory(path);
                 }
+                // slopwatch-ignore: SW003 Dispose best-effort cleanup of scratch directories under the system temporary directory
                 catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
                 {
                     // Best effort: a leftover sits under the system temporary directory.

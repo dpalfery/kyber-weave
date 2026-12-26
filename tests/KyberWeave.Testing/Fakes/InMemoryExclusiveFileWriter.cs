@@ -33,6 +33,7 @@ internal sealed class InMemoryExclusiveFileWriter(InMemoryFileSystem files) : IE
             {
                 deletePartial(path);
             }
+            // slopwatch-ignore: SW003 deletePartial cleanup failure must not mask the original write error rethrown by TryWriteNew
             catch (Exception cleanup) when (cleanup is IOException or UnauthorizedAccessException)
             {
                 // The write error is the one to report.

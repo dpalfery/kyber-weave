@@ -130,6 +130,7 @@ public sealed class UnixSquadLinkFileSystem : ISquadLinkFileSystem
                 return true;
             }
         }
+        // slopwatch-ignore: SW003 unresolvable link target is not an error for the IsLinkTo check
         catch (IOException)
         {
             // Link cannot be resolved (target might be absent); not an error for this check.

@@ -615,6 +615,7 @@ public sealed class SquadStateMigration : ISquadStateMigration
     /// action does not run, and a later run finds the same work waiting.
     /// </summary>
     /// <returns>True when the action ran; false when another transaction held the lease.</returns>
+    // slopwatch-ignore: SW002 CA2000: RunUnderLease acquires the lease inside the try and disposes it with the using statement that follows; a busy root returns before any lease exists.
     [SuppressMessage(
         "Reliability",
         "CA2000:Dispose objects before losing scope",

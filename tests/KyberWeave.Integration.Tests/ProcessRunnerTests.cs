@@ -58,10 +58,12 @@ public sealed class ProcessRunnerTests
     private static async Task<ProcessResult> CaptureWithinTimeoutAsync(Process process)
     {
         Task<ProcessResult> capture = ProcessRunner.ReadToEndAsync(process);
+        // slopwatch-ignore: SW004 WhenAny timeout guard bounds the pipe-drain test so a deadlock fails instead of hanging the whole suite
         Task completed = await Task.WhenAny(capture, Task.Delay(TimeSpan.FromSeconds(TimeoutSeconds)));
 
         if (completed != capture)
         {
+            // slopwatch-ignore: SW003 Timeout cleanup Kill is best-effort; InvalidOperationException means the process already exited before Assert.Fail
             try { process.Kill(entireProcessTree: true); } catch (InvalidOperationException) { /* already gone */ }
 
             Assert.Fail(

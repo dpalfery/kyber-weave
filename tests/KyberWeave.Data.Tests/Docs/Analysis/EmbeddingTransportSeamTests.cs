@@ -89,6 +89,7 @@ public sealed class EmbeddingTransportSeamTests
 
     private static async Task WaitUntil(Func<bool> condition)
     {
+        // slopwatch-ignore: SW004 short poll waits for the asynchronous embedding call to reach the fake transport before advancing the fake clock
         for (int attempt = 0; attempt < 500 && !condition(); attempt++) await Task.Delay(10);
         Assert.True(condition(), "The call never reached the transport.");
     }

@@ -33,6 +33,7 @@ public sealed class ArbiterRepositoryLocator(
             if (!string.IsNullOrWhiteSpace(root))
                 return paths.GetFullPath(root, workingDirectory);
         }
+        // slopwatch-ignore: SW003 missing git falls back to the supplied path as the repository root
         catch (Exception exception) when (FileFailure.Is(exception) || exception is InvalidOperationException or System.ComponentModel.Win32Exception or TimeoutException)
         {
             // No git, no root: the caller works from the path itself.
@@ -55,6 +56,7 @@ public sealed class ArbiterRepositoryLocator(
             if (!string.IsNullOrWhiteSpace(root))
                 return paths.GetFullPath(root, workingDirectory);
         }
+        // slopwatch-ignore: SW003 async missing git falls back to supplied path as repository root
         catch (Exception exception) when (FileFailure.Is(exception) || exception is InvalidOperationException or System.ComponentModel.Win32Exception or TimeoutException)
         {
             // No git, no root: the caller works from the path itself.

@@ -136,6 +136,7 @@ public static class Composition
                 {
                     await stderr.WriteLineAsync($"{HookCommand.FailClosedCode}: conductor guard could not read stdin: {OneLine(ex.Message)}").ConfigureAwait(false);
                 }
+                // slopwatch-ignore: SW003 stderr write is best effort before the guard deny on stdout
                 catch (Exception logFault) when (IsBoundaryFailure(logFault))
                 {
                     // Stderr is best effort; the deny on stdout still fails closed.
@@ -273,6 +274,7 @@ public static class Composition
                 ? HarnessAdapterRegistry.AllowDocumentOf(harness, payload)
                 : HarnessAdapterRegistry.DisabledAllowDocumentOf(harness);
         }
+        // slopwatch-ignore: SW003 missing adapter yields empty allow stdout which still allows the hook
         catch (Exception ex) when (IsBoundaryFailure(ex))
         {
             // Without an adapter there is no allow document; empty stdout allows on every command harness.
@@ -285,6 +287,7 @@ public static class Composition
                 "The dispatch continues without an Arbiter decision.")
                 .ConfigureAwait(false);
         }
+        // slopwatch-ignore: SW003 stderr log is best effort in the fail-open allow path
         catch (Exception ex) when (IsBoundaryFailure(ex))
         {
             // Stderr is best effort.
@@ -296,6 +299,7 @@ public static class Composition
             {
                 await stdout.WriteAsync(allow).ConfigureAwait(false);
             }
+            // slopwatch-ignore: SW003 broken stdout still exits 0 so the dispatch continues allowed
             catch (Exception ex) when (IsBoundaryFailure(ex))
             {
                 // Stdout is broken; exit 0 still lets the dispatch continue.
@@ -333,6 +337,7 @@ public static class Composition
         {
             await writer.WriteLineAsync(line).ConfigureAwait(false);
         }
+        // slopwatch-ignore: SW003 best-effort log write must not fault the caller awaiting the answer
         catch (Exception ex) when (IsBoundaryFailure(ex))
         {
             // The log is best effort.

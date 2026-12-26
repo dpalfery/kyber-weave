@@ -425,6 +425,7 @@ public sealed class SquadPackResponsePreferencesTests : IDisposable
         public static void PlainPath(string sourcePath) { }
         public static void Enveloped(string envelope) { }
 
+        // slopwatch-ignore: SW002 CA1812 suppressed because FakeConfiguration is only a reflection-referenced parameter-type probe, never constructed
         [SuppressMessage(
             "Performance",
             "CA1812:Avoid uninstantiated internal classes",

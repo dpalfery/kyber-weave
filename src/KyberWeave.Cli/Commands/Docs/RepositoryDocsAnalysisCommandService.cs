@@ -84,6 +84,7 @@ internal sealed class RepositoryDocsAnalysisCommandService : IDocsAnalysisComman
         return glossary;
     }
 
+    // slopwatch-ignore: SW002 CA2000: RunAnalysisAsync transfers the runtime to the returned AnalysisExecution on success and disposes it in the catch path on failure.
     [SuppressMessage(
         "Reliability",
         "CA2000:Dispose objects before losing scope",

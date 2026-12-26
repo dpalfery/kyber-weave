@@ -198,6 +198,7 @@ public class ServerStateRepository : IServerStateRepository, IEngineDescriptorPu
         {
             File.Delete(path);
         }
+        // slopwatch-ignore: SW003 another process may already have removed server info; delete is idempotent cleanup
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
             // Another process already removed it.
@@ -254,6 +255,7 @@ public class ServerStateRepository : IServerStateRepository, IEngineDescriptorPu
         {
             File.Delete(path);
         }
+        // slopwatch-ignore: SW003 another process may already have removed engine descriptor; delete is idempotent cleanup
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
             // Another process already removed it.

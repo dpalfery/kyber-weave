@@ -88,6 +88,7 @@ internal static class SquadHostDefaults
         RealSquadDeployment.Transaction(stateStore ?? ResolveStateStore(userPaths), observer);
 
     /// <summary>Creates a lifecycle service over the physical adapters, replacing whichever collaborators are given.</summary>
+    // slopwatch-ignore: SW002 CA2000 suppressed because the created lifecycle service owns the release source for the run
     [SuppressMessage(
         "Reliability",
         "CA2000:Dispose objects before losing scope",
@@ -150,6 +151,7 @@ internal static class SquadHostDefaults
             environmentReader);
 
     /// <summary>Creates an instance service over the physical adapters, installing from a local checkout when one is found.</summary>
+    // slopwatch-ignore: SW002 CA2000 suppressed because the lifecycle service built inside CreateInstanceService owns the release source
     [SuppressMessage(
         "Reliability",
         "CA2000:Dispose objects before losing scope",
@@ -175,6 +177,7 @@ internal static class SquadHostDefaults
             stateStore);
     }
 
+    // slopwatch-ignore: SW002 CA2000 suppressed because the caller owns the GitHub release source and disposes it with the run
     [SuppressMessage(
         "Reliability",
         "CA2000:Dispose objects before losing scope",
