@@ -10,6 +10,7 @@ using KyberDash.Data.Collector.Sources;
 using KyberDash.Domain;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
+using KyberDash.Data.Tests.Collector;
 
 namespace KyberDash.Application.Tests.Ingest;
 
@@ -163,6 +164,7 @@ public class FullReingestTests
             typeof(CanonSessionProjectorEngine),
             typeof(CanonRollupsEngine),
             typeof(DashOptions),
+            typeof(string),
         ]);
         Assert.NotNull(relationalCtor);
         InMemoryRelationalStore store = new();
@@ -196,7 +198,7 @@ public class FullReingestTests
             writer,
             store,
             store,
-            new HarnessSourceRegistry(HarnessSourceRegistry.CreateSqliteSource(StateRoot)),
+            new HarnessSourceRegistry(new InMemoryHarnessSqliteSource()),
             fs,
             HomeRoot,
             new ManualTimeProvider(BaselineUtc),

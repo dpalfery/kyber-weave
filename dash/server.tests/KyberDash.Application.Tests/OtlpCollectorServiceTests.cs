@@ -9,6 +9,7 @@ using KyberDash.Domain;
 using Microsoft.Extensions.DependencyInjection;
 using Moq;
 using Xunit;
+using KyberDash.Data.Tests.Collector;
 
 namespace KyberDash.Application.Tests;
 
@@ -467,6 +468,46 @@ public class OtlpCollectorServiceTests
     }
 
     [Fact]
+    public void AdmitLogs_UsesTheInjectedBoundedIngestWriter()
+    {
+        RecordingBoundedIngestWriter writer = new();
+        using OtlpCollectorService collector = new(
+            new InMemoryRelationalStore(),
+            new InMemoryRelationalStore(),
+            writer,
+            new DashOptions());
+
+        IngestAdmissionResult result = collector.AdmitLogs(
+            Encoding.UTF8.GetBytes("""
+                {"resourceLogs":[{"scopeLogs":[{"logRecords":[{"timeUnixNano":"1760000000000000000","body":{"stringValue":"via-fake"}}]}]}]}
+                """),
+            "application/json");
+
+        Assert.False(result.Accepted);
+        Assert.Equal(503, result.HttpStatusCode);
+        Assert.Equal(7, result.RetryAfterSeconds);
+        IReadOnlyList<OtlpLog> enqueued = Assert.Single(writer.EnqueuedLogs);
+        _ = Assert.Single(enqueued);
+        Assert.True(writer.LastWireBytes > 0);
+    }
+
+    [Fact]
+    public void FlushPending_FlushesThroughTheInjectedBoundedIngestWriter()
+    {
+        RecordingBoundedIngestWriter writer = new() { PendingItemsValue = 2 };
+        using OtlpCollectorService collector = new(
+            new InMemoryRelationalStore(),
+            new InMemoryRelationalStore(),
+            writer,
+            new DashOptions());
+
+        int flushed = collector.FlushPending();
+
+        Assert.Equal(1, flushed);
+        Assert.Equal(1, writer.FlushCalls);
+    }
+
+    [Fact]
     public void ServiceCollectionExtensions_RegistersIBoundedIngestWriter()
     {
         InMemoryRelationalStore store = new();
@@ -510,7 +551,7 @@ public class OtlpCollectorServiceTests
             }
 
             Store = new InMemoryRelationalStore();
-            Ingestion = new TranscriptIngestionService(Store, Store, new HarnessSourceRegistry(HarnessSourceRegistry.CreateSqliteSource(Path.Combine(Path.GetPathRoot(Environment.CurrentDirectory) ?? "/", "kyberdash-di-test-state"))), new FakeHarnessFileSystem(), Path.Combine(Path.GetPathRoot(Environment.CurrentDirectory) ?? "/", "kyberdash-di-test-home"), new ManualTimeProvider(new DateTimeOffset(2026, 11, 20, 12, 0, 0, TimeSpan.Zero)));
+            Ingestion = new TranscriptIngestionService(Store, Store, new HarnessSourceRegistry(new InMemoryHarnessSqliteSource()), new FakeHarnessFileSystem(), Path.Combine(Path.GetPathRoot(Environment.CurrentDirectory) ?? "/", "kyberdash-di-test-home"), new ManualTimeProvider(new DateTimeOffset(2026, 11, 20, 12, 0, 0, TimeSpan.Zero)));
             Collector = new OtlpCollectorService(
                 Store,
                 Store,
@@ -526,5 +567,41 @@ public class OtlpCollectorServiceTests
         public TranscriptIngestionService Ingestion { get; }
 
         public OtlpCollectorService Collector { get; }
+    }
+
+    private sealed class RecordingBoundedIngestWriter : IBoundedIngestWriter
+    {
+        public int PendingItemsValue { get; set; }
+
+        public int FlushCalls { get; private set; }
+
+        public long LastWireBytes { get; private set; }
+
+        public List<IReadOnlyList<OtlpLog>> EnqueuedLogs { get; } = [];
+
+        public long PendingBytes => 0;
+
+        public int PendingItems => PendingItemsValue;
+
+        public IngestAdmissionResult TryEnqueueSpans(IReadOnlyList<OtlpSpan> spans, long wireBytes) =>
+            new(true, 200);
+
+        public IngestAdmissionResult TryEnqueueLogs(IReadOnlyList<OtlpLog> logs, long wireBytes)
+        {
+            LastWireBytes = wireBytes;
+            EnqueuedLogs.Add(logs);
+            return new IngestAdmissionResult(false, 503, 7, "sentinel from injected writer");
+        }
+
+        public IngestAdmissionResult TryEnqueueMetrics(IReadOnlyList<OtlpMetric> metrics, long wireBytes) =>
+            new(true, 200);
+
+        public (IngestOutcome Outcome, int MetricPointsWritten) FlushRelational(
+            IRelationalStoreWriter writer,
+            IOperationalStore operationalStore)
+        {
+            FlushCalls++;
+            return (new IngestOutcome(1, 0, 0), 0);
+        }
     }
 }

@@ -20,8 +20,9 @@ namespace KyberDash.Application;
 /// <remarks>
 /// This is the one place in the layer allowed to name <see cref="KyberDash.Data"/>: it delegates
 /// repository registration there, then registers the engines and services that sit on top.
-/// Every registration uses <c>TryAdd</c>, so a host or test that registers its own implementation
-/// before calling this keeps it.
+/// Registrations use <c>TryAdd</c>, so a host or test that registers its own implementation
+/// before calling this keeps it. The three harness-mapper aliases are the exception: they use
+/// plain <c>AddSingleton</c>, because <c>TryAddEnumerable</c> would dedupe them by shared wrapper type.
 /// </remarks>
 public static class ServiceCollectionExtensions
 {
@@ -84,7 +85,8 @@ public static class ServiceCollectionExtensions
             mappers: [.. provider.GetServices<IHarnessMapper>()],
             projector: provider.GetRequiredService<CanonSessionProjectorEngine>(),
             rollups: provider.GetRequiredService<CanonRollupsEngine>(),
-            options: provider.GetService<DashOptions>()));
+            options: provider.GetService<DashOptions>(),
+            stateDirectory: ServerStateRepository.ResolveStateDirectory(provider.GetService<DashOptions>()?.StateDirectory)));
 
         services.TryAddSingleton<IOtlpListenerState, OtlpListenerState>();
 
@@ -166,7 +168,8 @@ public static class ServiceCollectionExtensions
             homeDirectory,
             provider.GetRequiredService<TimeProvider>(),
             mappers: [.. provider.GetServices<IHarnessMapper>()],
-            options: provider.GetService<DashOptions>()));
+            options: provider.GetService<DashOptions>(),
+            stateDirectory: ServerStateRepository.ResolveStateDirectory(provider.GetService<DashOptions>()?.StateDirectory)));
         services.TryAddSingleton<ITranscriptIngestionService>(provider => provider.GetRequiredService<TranscriptIngestionService>());
 
         services.TryAddSingleton<IBoundedIngestWriter>(provider =>

@@ -12,6 +12,7 @@ using KyberDash.Data.Tokenization;
 using KyberDash.Data.Repositories;
 using KyberDash.Domain;
 using Xunit;
+using KyberDash.Data.Tests.Collector;
 
 namespace KyberDash.Application.Tests.Ingest;
 
@@ -87,7 +88,7 @@ public class ForkedTranscriptImportTests
         TranscriptIngestionService service = new(
             store,
             store,
-            new HarnessSourceRegistry(HarnessSourceRegistry.CreateSqliteSource(StateRoot)), fs,
+            new HarnessSourceRegistry(new InMemoryHarnessSqliteSource()), fs,
             HomeRoot,
             new ManualTimeProvider(BaselineUtc),
             mappers: [new ClaudeTranscriptMapper(LocalTextTokenizer.Shared)],
@@ -119,7 +120,7 @@ public class ForkedTranscriptImportTests
         TranscriptIngestionService service = new(
             writer,
             store,
-            new HarnessSourceRegistry(HarnessSourceRegistry.CreateSqliteSource(StateRoot)), fs,
+            new HarnessSourceRegistry(new InMemoryHarnessSqliteSource()), fs,
             HomeRoot,
             new ManualTimeProvider(BaselineUtc),
             mappers: [new ClaudeTranscriptMapper(LocalTextTokenizer.Shared)],
@@ -153,7 +154,7 @@ public class ForkedTranscriptImportTests
         TranscriptIngestionService service = new(
             store,
             store,
-            new HarnessSourceRegistry(HarnessSourceRegistry.CreateSqliteSource(StateRoot)), fs,
+            new HarnessSourceRegistry(new InMemoryHarnessSqliteSource()), fs,
             HomeRoot,
             new ManualTimeProvider(BaselineUtc),
             mappers: [new ClaudeTranscriptMapper(LocalTextTokenizer.Shared)],

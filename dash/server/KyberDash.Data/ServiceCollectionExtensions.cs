@@ -75,6 +75,11 @@ public static class ServiceCollectionExtensions
         services.TryAddSingleton<IOperationalStore>(provider =>
             provider.GetRequiredService<SqliteRelationalStore>());
 
+        services.TryAddSingleton<IHarnessSqliteSource>(provider => HarnessSourceRegistry.CreateSqliteSource(
+            ServerStateRepository.ResolveStateDirectory(provider.GetService<DashOptions>()?.StateDirectory)));
+        services.TryAddSingleton<IHarnessSourceRegistry>(provider => new HarnessSourceRegistry(
+            provider.GetRequiredService<IHarnessSqliteSource>()));
+
         services.TryAddSingleton<ITranscriptReaderRepository>(provider => new TranscriptReaderRepository(
             provider.GetRequiredService<IHarnessSourceRegistry>(),
             null,
