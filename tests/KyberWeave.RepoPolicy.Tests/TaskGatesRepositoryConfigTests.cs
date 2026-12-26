@@ -119,6 +119,19 @@ public sealed class TaskGatesRepositoryConfigTests
         Assert.Equal(["docs-validate", "docs-drift"], SelectedIds(gates, changed));
     }
 
+    [Theory]
+    [InlineData("docs-validate", "validate")]
+    [InlineData("docs-drift", "drift")]
+    public void DocsDevDocumentationChecksRunTheirOwnCommandAndBlock(string id, string command)
+    {
+        ReviewTaskGate gate = Assert.Single(
+            TaskGatesFor(Load(), "docs-dev"),
+            candidate => string.Equals(candidate.Id, id, StringComparison.Ordinal));
+
+        Assert.Equal(["kyber-weave", "docs", command, "."], gate.Run);
+        Assert.True(gate.Blocking);
+    }
+
     [Fact]
     public void DocsDevSelectsOnlyTheConfigCheckForAConfigOnlyChange()
     {
