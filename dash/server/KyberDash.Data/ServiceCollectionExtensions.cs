@@ -75,6 +75,7 @@ public static class ServiceCollectionExtensions
         services.TryAddSingleton<IOperationalStore>(provider =>
             provider.GetRequiredService<SqliteRelationalStore>());
 
+        services.TryAddSingleton<IHarnessFileSystem>(_ => PhysicalHarnessFileSystem.Instance);
         services.TryAddSingleton<IHarnessSqliteSource>(provider => HarnessSourceRegistry.CreateSqliteSource(
             ServerStateRepository.ResolveStateDirectory(provider.GetService<DashOptions>()?.StateDirectory)));
         services.TryAddSingleton<IHarnessSourceRegistry>(provider => new HarnessSourceRegistry(

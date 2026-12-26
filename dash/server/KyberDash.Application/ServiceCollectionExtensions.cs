@@ -42,7 +42,7 @@ public static class ServiceCollectionExtensions
 
         _ = Data.ServiceCollectionExtensions.AddDashDataServices(services, resolvedOptions);
 
-        string homeDirectory = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        string homeDirectory = ServerStateRepository.ResolveHomeDirectory();
         RegisterHarnessMapperAliases(services);
         RegisterEngines(services, resolvedOptions, homeDirectory);
         RegisterServices(services, homeDirectory);
@@ -148,12 +148,6 @@ public static class ServiceCollectionExtensions
             provider.GetRequiredService<CanonSessionProjectorEngine>(),
             provider.GetRequiredService<CanonRollupsEngine>()));
         services.TryAddSingleton<ICanonProjectionService>(provider => provider.GetRequiredService<CanonProjectionService>());
-
-        services.TryAddSingleton<IHarnessFileSystem>(_ => PhysicalHarnessFileSystem.Instance);
-        services.TryAddSingleton<IHarnessSqliteSource>(provider => HarnessSourceRegistry.CreateSqliteSource(
-            ServerStateRepository.ResolveStateDirectory(provider.GetService<DashOptions>()?.StateDirectory)));
-        services.TryAddSingleton<IHarnessSourceRegistry>(provider => new HarnessSourceRegistry(
-            provider.GetRequiredService<IHarnessSqliteSource>()));
     }
 
     /// <summary>Registers transcript ingestion and the live collector.</summary>

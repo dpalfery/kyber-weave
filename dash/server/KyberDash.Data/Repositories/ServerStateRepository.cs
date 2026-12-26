@@ -68,6 +68,24 @@ public class ServerStateRepository : IServerStateRepository, IEngineDescriptorPu
     public string DefaultStateDirectory => defaultStateDirectory;
 
     /// <summary>
+    /// Resolves the current user's home directory. Falls back to the <c>HOME</c>
+    /// (<c>USERPROFILE</c> on Windows) variable when <c>GetFolderPath</c> returns empty,
+    /// which .NET 10 does when the variable names a directory that does not exist yet.
+    /// </summary>
+    /// <returns>The home directory, or an empty string when no source names one.</returns>
+    public static string ResolveHomeDirectory()
+    {
+        string fromFolder = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        if (!string.IsNullOrWhiteSpace(fromFolder))
+            return fromFolder;
+
+        string? fromEnvironment = OperatingSystem.IsWindows()
+            ? Environment.GetEnvironmentVariable("USERPROFILE")
+            : Environment.GetEnvironmentVariable("HOME");
+        return !string.IsNullOrWhiteSpace(fromEnvironment) ? fromEnvironment.Trim() : string.Empty;
+    }
+
+    /// <summary>
     /// Resolves the state directory: explicit argument, then <c>KYBERDASH_STATE_DIR</c>, then
     /// <c>~/.kyberdash</c>, matching the engine host's precedence.
     /// </summary>
@@ -82,12 +100,7 @@ public class ServerStateRepository : IServerStateRepository, IEngineDescriptorPu
         if (!string.IsNullOrEmpty(fromEnvironment))
             return Path.GetFullPath(fromEnvironment);
 
-        string home = OperatingSystem.IsWindows()
-            ? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)
-            : Environment.GetEnvironmentVariable("HOME") is { Length: > 0 } envHome
-                ? envHome
-                : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        return Path.Combine(home, CanonDbPath.DefaultDirectoryName);
+        return Path.Combine(ResolveHomeDirectory(), CanonDbPath.DefaultDirectoryName);
     }
 
     /// <summary>Path of the engine socket, moved to the temp directory when it would exceed the Unix socket path limit.</summary>

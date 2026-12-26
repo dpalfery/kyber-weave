@@ -6,7 +6,7 @@
 
 import { spawn } from 'node:child_process'
 import { createServer } from 'node:http'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -81,6 +81,9 @@ async function main() {
   let stdinFailed = false
   try {
     fixture = await startFixture()
+    // The child resolves its home from HOME/USERPROFILE; .NET 10's GetFolderPath
+    // returns empty for a directory that does not exist yet, so create it first.
+    await mkdir(join(tempRoot, 'home'), { recursive: true })
     child = spawn(binary, ['mcp', '--server-url', fixture.url, '--state-dir', join(tempRoot, 'state')], {
       env: {
         ...process.env,
