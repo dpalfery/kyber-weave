@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using KyberWeave.Core.Docs.Scaffolding;
 using KyberWeave.Core.Processes;
 using KyberWeave.Mcp;

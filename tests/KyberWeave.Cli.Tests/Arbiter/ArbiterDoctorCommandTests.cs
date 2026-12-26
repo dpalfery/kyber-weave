@@ -1,5 +1,4 @@
 using KyberWeave.Contracts.Repositories;
-using System.Text.RegularExpressions;
 using KyberWeave.Cli.Commands.Arbiter;
 using Xunit;
 

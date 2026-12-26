@@ -1,9 +1,7 @@
-using System.Reflection;
 using KyberWeave.Arbiter;
 using KyberWeave.Arbiter.Mcp;
 using KyberWeave.Tests;
 using Microsoft.Extensions.DependencyInjection;
-using ModelContextProtocol.Server;
 using Xunit;
 
 namespace KyberWeave.Arbiter.Tests;

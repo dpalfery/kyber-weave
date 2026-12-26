@@ -10,7 +10,6 @@ using KyberWeave.Core.Docs.Mcp;
 using KyberWeave.Tests;
 using KyberWeave.Tests.Fakes;
 using Microsoft.Extensions.DependencyInjection;
-using Spectre.Console.Testing;
 using Xunit;
 
 namespace KyberWeave.Cli.Tests.Commands.Docs;

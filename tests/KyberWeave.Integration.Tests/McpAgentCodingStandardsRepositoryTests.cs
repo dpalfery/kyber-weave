@@ -7,7 +7,6 @@ using KyberWeave.Mcp;
 using KyberWeave.Tests;
 using KyberWeave.Tests.Configuration;
 using KyberWeave.Tests.Corpus;
-using ModelContextProtocol.Server;
 using Xunit;
 
 namespace KyberWeave.Integration.Tests;

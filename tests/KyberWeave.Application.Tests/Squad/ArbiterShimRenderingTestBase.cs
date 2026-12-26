@@ -1,7 +1,6 @@
 using System.Text;
 using KyberWeave.Core.Squad.Deployment;
 using KyberWeave.Core.Squad.Rendering;
-using KyberWeave.Tests.Fakes;
 using KyberWeave.Tests.Fixtures;
 using KyberWeave.Tests.FileSystem;
 using Xunit;

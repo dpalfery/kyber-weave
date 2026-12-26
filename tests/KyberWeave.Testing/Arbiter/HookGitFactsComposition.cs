@@ -2,7 +2,6 @@ using KyberWeave.Arbiter.Hooks;
 using KyberWeave.Contracts.Paths;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Contracts.Services;
-using KyberWeave.Core.Arbiter.Facts;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace KyberWeave.Tests.Arbiter;

@@ -1,8 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
-using System.Text.Json.Nodes;
 using KyberWeave.Core.Squad.Deployment;
-using KyberWeave.Core.Squad.Rendering;
 using KyberWeave.Testing.Squad;
 using Xunit;
 using static KyberWeave.Testing.Squad.SquadLockSamples;

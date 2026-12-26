@@ -1,7 +1,6 @@
 using KyberWeave.Core.Squad.Deployment;
 using KyberWeave.Core.Squad.Rendering;
 using KyberWeave.Testing.Squad;
-using KyberWeave.Tests.Fixtures;
 using Xunit;
 
 namespace KyberWeave.Tests;

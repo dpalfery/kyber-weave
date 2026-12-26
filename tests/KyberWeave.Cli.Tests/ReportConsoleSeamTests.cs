@@ -5,7 +5,6 @@ using KyberWeave.Cli.Commands.Skills;
 using KyberWeave.Cli.Rendering;
 using KyberWeave.Contracts.Services;
 using KyberWeave.Core.Diagnostics;
-using KyberWeave.Core.Docs.Analysis;
 using KyberWeave.Core.Docs.Analysis.Glossary;
 using KyberWeave.Core.Docs.Analysis.Model;
 using KyberWeave.Core.Docs.Analysis.Review;

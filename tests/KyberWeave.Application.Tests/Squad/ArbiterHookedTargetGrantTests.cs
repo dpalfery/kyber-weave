@@ -1,10 +1,8 @@
-using System.Reflection;
 using System.Text;
 using KyberWeave.Arbiter.Mcp;
 using KyberWeave.Core.Squad.Deployment;
 using KyberWeave.Core.Squad.Rendering;
 using KyberWeave.Testing.Squad;
-using ModelContextProtocol.Server;
 using Xunit;
 
 namespace KyberWeave.Tests;

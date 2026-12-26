@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Text;
 using KyberWeave.Core.Docs.Scaffolding;
 using KyberWeave.Tests.Fakes;

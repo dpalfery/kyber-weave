@@ -1,6 +1,5 @@
 using System.Text.Json;
 using KyberWeave.Core.Arbiter.Facts;
-using KyberWeave.Cli.Commands.Arbiter;
 using Spectre.Console.Cli;
 using Xunit;
 
