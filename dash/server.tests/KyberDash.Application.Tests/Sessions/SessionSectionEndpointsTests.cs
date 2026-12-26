@@ -6,6 +6,8 @@ using KyberDash.Contracts.Repositories;
 using KyberDash.Data.Collector;
 using KyberDash.Domain;
 using Xunit;
+using static KyberDash.Application.Tests.Fakes.ReadPathSeed;
+using static KyberDash.Application.Tests.Fakes.StoreSeed;
 
 namespace KyberDash.Application.Tests.Sessions;
 
@@ -23,8 +25,6 @@ namespace KyberDash.Application.Tests.Sessions;
 /// </summary>
 public sealed class SessionSectionEndpointsTests
 {
-    private static readonly DateTimeOffset TurnBase = new(2026, 11, 19, 10, 0, 0, TimeSpan.Zero);
-
     /// <summary>Reader methods that materialize conversation text, so a section may not issue them.</summary>
     private static readonly string[] ContentBearingReads =
     [
@@ -316,12 +316,12 @@ public sealed class SessionSectionEndpointsTests
         const string brokenKey = "sess-turn-broken";
         const string healthyKey = "sess-turn-ok";
         WriteSession(store, brokenKey, [
-            Turn($"{brokenKey}-0", brokenKey, 0, inputTokens: 1_000, outputTokens: 100, parts: [TextPart(0, "user_prompt", "broken one")]),
-            Turn($"{brokenKey}-1", brokenKey, 1, inputTokens: 1_100, outputTokens: 110, parts: [TextPart(0, "user_prompt", "broken two")]),
+            Turn($"{brokenKey}-0", brokenKey, 0, inputTokens: 1_000, outputTokens: 100, parts: [TextPart(0, ContentBucket.UserPrompt, "broken one")]),
+            Turn($"{brokenKey}-1", brokenKey, 1, inputTokens: 1_100, outputTokens: 110, parts: [TextPart(0, ContentBucket.UserPrompt, "broken two")]),
         ]);
         WriteSession(store, healthyKey, [
-            Turn($"{healthyKey}-0", healthyKey, 0, inputTokens: 1_000, outputTokens: 100, parts: [TextPart(0, "user_prompt", "healthy one")]),
-            Turn($"{healthyKey}-1", healthyKey, 1, inputTokens: 1_100, outputTokens: 110, parts: [TextPart(0, "user_prompt", "healthy two")]),
+            Turn($"{healthyKey}-0", healthyKey, 0, inputTokens: 1_000, outputTokens: 100, parts: [TextPart(0, ContentBucket.UserPrompt, "healthy one")]),
+            Turn($"{healthyKey}-1", healthyKey, 1, inputTokens: 1_100, outputTokens: 110, parts: [TextPart(0, ContentBucket.UserPrompt, "healthy two")]),
         ]);
         _ = CreateProjection(store, pricing).ProjectAll();
         KyberBridgeEngine bridge = CreateBridge(store, pricing);
@@ -366,9 +366,9 @@ public sealed class SessionSectionEndpointsTests
                     inputTokens: 1_000,
                     parts:
                     [
-                        TextPart(0, "user_prompt", new string('a', 40)),
-                        TextPart(1, "conversation_history", "history line"),
-                        TextPart(2, "tool_result_content", new string('t', 60)),
+                        TextPart(0, ContentBucket.UserPrompt, new string('a', 40)),
+                        TextPart(1, ContentBucket.ConversationHistory, "history line"),
+                        TextPart(2, ContentBucket.ToolResultContent, new string('t', 60)),
                     ]),
                 Turn("turn-content-1", sessionKey, 1, inputTokens: 1_100, model: null),
             ]);
@@ -619,7 +619,7 @@ public sealed class SessionSectionEndpointsTests
             Turn("span-run-a1", "sess-run-a", 0, inputTokens: 400, cacheRead: 100, outputTokens: 60),
         ];
         runTurns.Add(Turn("span-run-a2", "sess-run-a", 1, inputTokens: 1_200, outputTokens: 80));
-        WriteSession(store, "sess-run-a", runTurns, repo: "kyber-weave", branch: "kw-task/T4");
+        WriteSession(store, "sess-run-a", runTurns, workspace: Workspace("kyber-weave", "kw-task/T4"));
         _ = CreateProjection(store, pricing).ProjectAll();
         KyberBridgeEngine bridge = CreateBridge(store, pricing);
         bridge.EnsureProjected();
@@ -770,7 +770,7 @@ public sealed class SessionSectionEndpointsTests
             Signals: new CollectedRecordSignals(ErrorMessage: null, EditFailures: null, CorrectionRule: null, DeclaredContextWindow: null),
             ReportedInputTokens: 0,
             ReportedOutputTokens: 0);
-        WriteSession(store, sessionKey, [.. turns, invocation], repo: "kyber-weave", branch: "kw-task/T6", title: "invocation-only session");
+        WriteSession(store, sessionKey, [.. turns, invocation], workspace: Workspace("kyber-weave", "kw-task/T6"), title: "invocation-only session");
         _ = CreateProjection(store, pricing).ProjectAll();
         KyberBridgeEngine bridge = CreateBridge(store, pricing);
         bridge.EnsureProjected();
@@ -881,7 +881,7 @@ public sealed class SessionSectionEndpointsTests
             turns[index] = turns[index] with { SkillsInvoked = new[] { skillName } };
         }
 
-        WriteSession(store, sessionKey, turns, repo: "kyber-weave", branch: "kw-task/T6", title: "skills session");
+        WriteSession(store, sessionKey, turns, workspace: Workspace("kyber-weave", "kw-task/T6"), title: "skills session");
         WriteSession(
             store,
             "sess-noskills",
@@ -956,7 +956,7 @@ public sealed class SessionSectionEndpointsTests
             Turn("turn-listed-1", sessionKey, 1, inputTokens: 1_000) with { SkillsInvoked = ["beta"] },
             Turn("turn-listed-2", sessionKey, 2, inputTokens: 1_000) with { SkillsInvoked = ["delta"], SkillsListed = ["delta"] },
         ];
-        WriteSession(store, sessionKey, turns, repo: "kyber-weave", branch: "main", title: "listed session");
+        WriteSession(store, sessionKey, turns, workspace: Workspace("kyber-weave", "main"), title: "listed session");
         _ = CreateProjection(store, pricing).ProjectAll();
         KyberBridgeEngine bridge = CreateBridge(store, pricing);
         bridge.EnsureProjected();
@@ -1022,8 +1022,7 @@ public sealed class SessionSectionEndpointsTests
                 Turn("turn-lc-0", sessionKey, 0, inputTokens: 1_000) with { SkillsListed = ["gamma", "alpha", "beta"] },
                 Turn("turn-lc-1", sessionKey, 1, inputTokens: 1_000) with { SkillsInvoked = ["alpha"] },
             ],
-            repo: "kyber-weave",
-            branch: "main",
+            workspace: Workspace("kyber-weave", "main"),
             title: "listed counts");
         WriteSession(
             store,
@@ -1087,8 +1086,7 @@ public sealed class SessionSectionEndpointsTests
             store,
             sessionKey,
             [listedTurn, emptyTurn, repeatedOffTurn],
-            repo: "kyber-weave",
-            branch: "main",
+            workspace: Workspace("kyber-weave", "main"),
             title: "turn skills");
         _ = CreateProjection(store, pricing).ProjectAll();
         KyberBridgeEngine bridge = CreateBridge(store, pricing);
@@ -1806,7 +1804,7 @@ public sealed class SessionSectionEndpointsTests
 
         records.Add(TimelineSpan("orphan-1", sessionKey, "missing-parent", 0, "orphan.tool"));
         records.Add(TimelineSpan("orphan-2", sessionKey, "missing-parent", 0, "orphan.tool"));
-        WriteSession(store, sessionKey, records, repo: "kyber-weave", branch: "kw-task/T7", title: "timeline session");
+        WriteSession(store, sessionKey, records, workspace: Workspace("kyber-weave", "kw-task/T7"), title: "timeline session");
     }
 
     /// <summary>Builds one non-turn record for the timeline seed: a child, auxiliary, or orphan span.</summary>
@@ -1962,7 +1960,7 @@ public sealed class SessionSectionEndpointsTests
                 outputTokens: 100 + i,
                 model: i % 2 == 0 ? "claude-sonnet-4-6" : "gpt-5.1-codex",
                 reportedCostUsd: 0.01,
-                parts: [TextPart(0, "user_prompt", new string('x', 4_096))],
+                parts: [TextPart(0, ContentBucket.UserPrompt, new string('x', 4_096))],
                 declaredContextWindow: 2_000)),
         ];
         turns[0] = WithToolFigures(turns[0]);
@@ -1971,7 +1969,7 @@ public sealed class SessionSectionEndpointsTests
         // The last turn's reported input disagrees with its tokenized input, so the first and
         // last context edges price the records' reported input, not the stored measured input.
         turns[127] = turns[127] with { ReportedInputTokens = 900 };
-        WriteSession(store, sessionKey, turns, repo: "kyber-weave", branch: "kw-task/T4", title: "section session");
+        WriteSession(store, sessionKey, turns, workspace: Workspace("kyber-weave", "kw-task/T4"), title: "section session");
     }
 
     /// <summary>Attaches one tool invocation ("read") and two tool definitions ("read", "write").</summary>
@@ -2019,7 +2017,7 @@ public sealed class SessionSectionEndpointsTests
             ],
         };
         turns[1] = turns[1] with { Tool = ToolCall("call-tools-1", "tool-29") };
-        WriteSession(store, sessionKey, turns, repo: "kyber-weave", branch: "kw-task/T6", title: "tools session");
+        WriteSession(store, sessionKey, turns, workspace: Workspace("kyber-weave", "kw-task/T6"), title: "tools session");
     }
 
     private static CollectedToolCall ToolCall(string callId, string toolName) => new(
@@ -2032,124 +2030,6 @@ public sealed class SessionSectionEndpointsTests
         Succeeded: true,
         Error: null,
         ExitCode: 0);
-
-    private static KyberBridgeEngine CreateBridge(InMemoryRelationalStore store, FakePricingRepository pricing) =>
-        new(
-            store,
-            store,
-            store,
-            pricing,
-            new CanonSessionProjectorEngine(store, store, store, pricing, new FakeTextTokenizer()),
-            new CanonRollupsEngine(store, store, pricing),
-            clock: () => TurnBase.AddHours(2),
-            instanceId: "test-instance");
-
-    private static CanonProjectionService CreateProjection(InMemoryRelationalStore store, FakePricingRepository pricing) =>
-        new(
-            store,
-            store,
-            store,
-            new CanonSessionProjectorEngine(store, store, store, pricing, new FakeTextTokenizer()),
-            new CanonRollupsEngine(store, store, pricing));
-
-    private static void WriteSession(
-        InMemoryRelationalStore store,
-        string sessionKey,
-        IReadOnlyList<CollectedRecord> records,
-        string harnessId = "claude-code",
-        string? repo = null,
-        string? branch = null,
-        string? title = null)
-    {
-        store.WriteBatch(new CollectedBatch(
-            Source: new CollectedSource(harnessId, SourceKind.Otlp, "otlp:" + harnessId),
-            Sessions:
-            [
-                new CollectedSession(
-                    SessionKey: sessionKey,
-                    HarnessId: harnessId,
-                    NativeSessionId: sessionKey,
-                    Workspace: repo is null && branch is null
-                        ? null
-                        : new CollectedWorkspace("/tmp/working-directory", repo, branch),
-                    Title: title,
-                    ReportedUsage: []),
-            ],
-            Records: records,
-            Problems: []));
-    }
-
-    private static CollectedRecord Turn(
-        string spanId,
-        string sessionKey,
-        int minuteOffset,
-        long inputTokens = 0,
-        long cacheRead = 0,
-        long outputTokens = 0,
-        string? model = "claude-sonnet-4-6",
-        double? reportedCostUsd = null,
-        IReadOnlyList<CollectedContentPart>? parts = null,
-        long? declaredContextWindow = null,
-        string harnessId = "claude-code")
-    {
-        List<CollectedTokenCount> tokens =
-        [
-            new CollectedTokenCount(TokenClass.Input, inputTokens),
-            new CollectedTokenCount(TokenClass.CacheRead, cacheRead),
-            new CollectedTokenCount(TokenClass.CacheWrite, 0),
-            new CollectedTokenCount(TokenClass.Output, outputTokens),
-        ];
-
-        return new CollectedRecord(
-            RecordId: spanId,
-            HarnessId: harnessId,
-            Op: RecordOp.LlmInvoke,
-            Kind: RecordKind.Client,
-            Name: "chat.turn",
-            StartedAt: TurnBase.AddMinutes(minuteOffset),
-            Status: RecordStatus.Ok,
-            SessionKey: sessionKey,
-            ParentRecordId: null,
-            TraceId: null,
-            Model: model,
-            EndedAt: null,
-            ReportedDurationMs: 1_000,
-            Tokens: tokens,
-            ReportedCost: reportedCostUsd.HasValue
-                ? new CollectedCost(reportedCostUsd.Value, "USD")
-                : null,
-            Parts: parts ?? [],
-            Tool: null,
-            Agent: null,
-            SkillsInvoked: [],
-            AgentInstanceId: null,
-            ToolDefinitions: [],
-            Signals: new CollectedRecordSignals(ErrorMessage: null, EditFailures: null, CorrectionRule: null, DeclaredContextWindow: declaredContextWindow),
-            ReportedInputTokens: inputTokens + cacheRead,
-            ReportedOutputTokens: outputTokens);
-    }
-
-    private static CollectedContentPart TextPart(int position, string bucket, string text) =>
-        new(
-            Position: position,
-            Bucket: PromptBucket(bucket),
-            PlainText: text,
-            Withheld: null,
-            ReportedTokens: null,
-            Server: null,
-            Role: null,
-            Resident: null,
-            OriginalUtf8BytesWhenTruncated: null);
-
-    private static ContentBucket PromptBucket(string bucket) =>
-        bucket switch
-        {
-            "user_prompt" => ContentBucket.UserPrompt,
-            "user_message" => ContentBucket.UserMessage,
-            "conversation_history" => ContentBucket.ConversationHistory,
-            "tool_result_content" => ContentBucket.ToolResultContent,
-            _ => throw new ArgumentException($"Unexpected bucket '{bucket}'.", nameof(bucket)),
-        };
 
     /// <summary>
     /// In-memory store whose timeline records read fails for one session, so a test can pin that

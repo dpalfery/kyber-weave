@@ -13,6 +13,7 @@ using KyberDash.Data.Tokenization;
 using KyberDash.Domain;
 using Xunit;
 using KyberDash.Data.Tests.Collector;
+using static KyberDash.Application.Tests.Fakes.StoreSeed;
 
 namespace KyberDash.Application.Tests.Projection;
 
@@ -795,23 +796,6 @@ public sealed class ClaudeContextCompositionTests
             Signals: new CollectedRecordSignals(null, null, null, 200_000),
             ReportedInputTokens: inputTokens,
             ReportedOutputTokens: outputTokens);
-
-    private static CollectedContentPart TextPart(
-        int position,
-        ContentBucket bucket,
-        string text,
-        string? role = null,
-        bool? resident = null) =>
-        new(
-            Position: position,
-            Bucket: bucket,
-            PlainText: text,
-            Withheld: null,
-            ReportedTokens: null,
-            Server: null,
-            Role: role,
-            Resident: resident,
-            OriginalUtf8BytesWhenTruncated: null);
 
     private static NativeSourceUnit CreateClaudeUnit(string sourceKey, string rawText) =>
         new(

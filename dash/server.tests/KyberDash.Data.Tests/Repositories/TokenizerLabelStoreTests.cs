@@ -5,6 +5,7 @@ using KyberDash.Core.Resilience;
 using KyberDash.Data.Collector;
 using KyberDash.Domain;
 using Xunit;
+using static KyberDash.Application.Tests.Fakes.StoreSeed;
 
 namespace KyberDash.Data.Tests.Repositories;
 
@@ -56,13 +57,6 @@ public sealed class TokenizerLabelStoreTests : IDisposable
 
     private static CollectedContentPart Withheld(int position, CollectedWithheldText withheld) =>
         new(position, ContentBucket.ToolResultContent, null, withheld, null, null, "tool", null, null);
-
-    private static void WriteSession(IRelationalStoreWriter store, string sessionKey, IReadOnlyList<CollectedRecord> records) =>
-        store.WriteBatch(new CollectedBatch(
-            Source: new CollectedSource("claude-code", SourceKind.Otlp, "otlp:claude-code"),
-            Sessions: [new CollectedSession(sessionKey, "claude-code", sessionKey, null, null, [])],
-            Records: records,
-            Problems: []));
 
     private static CollectedRecord Turn(string spanId, string sessionKey, int minuteOffset, IReadOnlyList<CollectedContentPart> parts) =>
         new(

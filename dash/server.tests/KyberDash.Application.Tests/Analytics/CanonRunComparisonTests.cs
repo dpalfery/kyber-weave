@@ -6,6 +6,7 @@ using KyberDash.Data.Collector;
 using KyberDash.Data.Repositories;
 using KyberDash.Domain;
 using Xunit;
+using static KyberDash.Application.Tests.Fakes.ReadPathSeed;
 
 namespace KyberDash.Application.Tests.Analytics;
 
@@ -18,7 +19,6 @@ namespace KyberDash.Application.Tests.Analytics;
 /// </summary>
 public sealed class CanonRunComparisonTests
 {
-    private static readonly DateTimeOffset TurnBase = new(2026, 11, 19, 10, 0, 0, TimeSpan.Zero);
     private static readonly DateTimeOffset FixedTimestamp = new(2026, 11, 19, 12, 0, 0, TimeSpan.Zero);
 
     private const string RunA = "derived:claude-code:sess-cmp-a";
@@ -385,14 +385,6 @@ public sealed class CanonRunComparisonTests
         Assert.Null(bridge.GetCompareRuns("derived:claude-code:no-such-run", RunB));
     }
 
-    private static CanonProjectionService CreateProjection(InMemoryRelationalStore store, FakePricingRepository pricing) =>
-        new(
-            store,
-            store,
-            store,
-            new CanonSessionProjectorEngine(store, store, store, pricing, new FakeTextTokenizer()),
-            new CanonRollupsEngine(store, store, pricing));
-
     private static KyberBridgeEngine CreateBridge(InMemoryRelationalStore store, FakePricingRepository pricing)
     {
         return new KyberBridgeEngine(
@@ -410,23 +402,8 @@ public sealed class CanonRunComparisonTests
         InMemoryRelationalStore store,
         string sessionKey,
         IReadOnlyList<CollectedRecord> records,
-        string harnessId = "claude-code")
-    {
-        store.WriteBatch(new CollectedBatch(
-            Source: new CollectedSource(harnessId, SourceKind.Otlp, "otlp:" + harnessId),
-            Sessions:
-            [
-                new CollectedSession(
-                    SessionKey: sessionKey,
-                    HarnessId: harnessId,
-                    NativeSessionId: sessionKey,
-                    Workspace: new CollectedWorkspace("/tmp/working-directory", "kyber-weave", "kw-task/compare"),
-                    Title: null,
-                    ReportedUsage: []),
-            ],
-            Records: records,
-            Problems: []));
-    }
+        string harnessId = "claude-code") =>
+        StoreSeed.WriteSession(store, sessionKey, records, harnessId, workspace: StoreSeed.Workspace("kyber-weave", "kw-task/compare"));
 
     /// <summary>Writes one more capture source's records for a session already seeded.</summary>
     private static void WriteSourceSession(
@@ -476,54 +453,6 @@ public sealed class CanonRunComparisonTests
             AllReason: null,
             Cost: cost,
             Tools: []);
-
-    private static CollectedRecord Turn(
-        string spanId,
-        string sessionKey,
-        int minuteOffset,
-        long inputTokens = 0,
-        long cacheRead = 0,
-        long outputTokens = 0,
-        long cacheCreation = 0,
-        IReadOnlyList<CollectedTokenCount>? tokenCounts = null,
-        string harnessId = "claude-code")
-    {
-        List<CollectedTokenCount> tokens = tokenCounts is null
-            ?
-            [
-                new CollectedTokenCount(TokenClass.Input, inputTokens),
-                new CollectedTokenCount(TokenClass.CacheRead, cacheRead),
-                new CollectedTokenCount(TokenClass.CacheWrite, cacheCreation),
-                new CollectedTokenCount(TokenClass.Output, outputTokens),
-            ]
-            : [.. tokenCounts];
-
-        return new CollectedRecord(
-            RecordId: spanId,
-            HarnessId: harnessId,
-            Op: RecordOp.LlmInvoke,
-            Kind: RecordKind.Client,
-            Name: "chat.turn",
-            StartedAt: TurnBase.AddMinutes(minuteOffset),
-            Status: RecordStatus.Ok,
-            SessionKey: sessionKey,
-            ParentRecordId: null,
-            TraceId: null,
-            Model: "claude-sonnet-4-6",
-            EndedAt: null,
-            ReportedDurationMs: 1_000,
-            Tokens: tokens,
-            ReportedCost: null,
-            Parts: [],
-            Tool: null,
-            Agent: null,
-            SkillsInvoked: [],
-            AgentInstanceId: null,
-            ToolDefinitions: [],
-            Signals: new CollectedRecordSignals(ErrorMessage: null, EditFailures: null, CorrectionRule: null, DeclaredContextWindow: null),
-            ReportedInputTokens: tokenCounts is null ? inputTokens + cacheRead : null,
-            ReportedOutputTokens: tokenCounts is null ? outputTokens : null);
-    }
 
     private static CollectedRecord ToolRecord(
         string spanId,

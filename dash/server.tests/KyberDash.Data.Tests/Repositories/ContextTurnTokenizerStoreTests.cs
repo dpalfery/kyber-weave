@@ -5,6 +5,7 @@ using KyberDash.Core.Resilience;
 using KyberDash.Data.Collector;
 using KyberDash.Domain;
 using Xunit;
+using static KyberDash.Application.Tests.Fakes.StoreSeed;
 
 namespace KyberDash.Data.Tests.Repositories;
 
@@ -151,13 +152,6 @@ public sealed class ContextTurnTokenizerStoreTests : IDisposable
     private static string ProjectionMinute(int minute) =>
         new DateTimeOffset(2026, 11, 24, 10, minute, 0, TimeSpan.Zero)
             .ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", System.Globalization.CultureInfo.InvariantCulture);
-
-    private static void WriteSession(IRelationalStoreWriter store, string sessionKey, IReadOnlyList<CollectedRecord> records) =>
-        store.WriteBatch(new CollectedBatch(
-            Source: new CollectedSource("claude-code", SourceKind.Otlp, "otlp:claude-code"),
-            Sessions: [new CollectedSession(sessionKey, "claude-code", sessionKey, null, null, [])],
-            Records: records,
-            Problems: []));
 
     private static CollectedRecord ToolDefinitionTurn(string spanId, string sessionKey) =>
         new(

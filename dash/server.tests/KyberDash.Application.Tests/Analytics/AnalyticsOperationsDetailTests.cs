@@ -7,6 +7,7 @@ using KyberDash.Data.Collector;
 using KyberDash.Domain;
 using Moq;
 using Xunit;
+using static KyberDash.Application.Tests.Fakes.ReadPathSeed;
 
 namespace KyberDash.Application.Tests.Analytics;
 
@@ -211,14 +212,6 @@ public sealed class AnalyticsOperationsDetailTests
         _ = CreateProjection(store, pricing).ProjectAll();
         return (CreateBridge(store, pricing, store), store);
     }
-
-    private static CanonProjectionService CreateProjection(InMemoryRelationalStore store, FakePricingRepository pricing) =>
-        new(
-            store,
-            store,
-            store,
-            new CanonSessionProjectorEngine(store, store, store, pricing, new FakeTextTokenizer()),
-            new CanonRollupsEngine(store, store, pricing));
 
     private static KyberBridgeEngine CreateBridge(
         InMemoryRelationalStore store,

@@ -7,6 +7,7 @@ using KyberDash.Contracts.Services;
 using KyberDash.Data.Collector;
 using KyberDash.Domain;
 using Xunit;
+using static KyberDash.Application.Tests.Fakes.StoreSeed;
 
 namespace KyberDash.Domain.Tests;
 
@@ -834,18 +835,6 @@ public class CanonAnalysisTests
             Signals: new CollectedRecordSignals(ErrorMessage: null, EditFailures: null, CorrectionRule: null, DeclaredContextWindow: declaredContextWindow),
             ReportedInputTokens: inputTokens + cacheRead,
             ReportedOutputTokens: outputTokens);
-
-    private static CollectedContentPart TextPart(int position, ContentBucket bucket, string text) =>
-        new(
-            Position: position,
-            Bucket: bucket,
-            PlainText: text,
-            Withheld: null,
-            ReportedTokens: null,
-            Server: null,
-            Role: null,
-            Resident: null,
-            OriginalUtf8BytesWhenTruncated: null);
 
     private static readonly DateTimeOffset TurnBase = new(2026, 11, 14, 23, 0, 0, TimeSpan.Zero);
 

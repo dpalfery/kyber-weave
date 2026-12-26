@@ -29,6 +29,7 @@
   <ItemGroup>
     <Compile Include="..\KyberDash.Application.Tests\Fakes\InMemoryRelationalStore.cs" Link="Fakes\InMemoryRelationalStore.cs" />
     <Compile Include="..\KyberDash.Application.Tests\Fakes\FakeTextTokenizer.cs" Link="Fakes\FakeTextTokenizer.cs" />
+    <Compile Include="..\KyberDash.Application.Tests\Fakes\StoreSeed.cs" Link="Fakes\StoreSeed.cs" />
   </ItemGroup>
 
 </Project>
