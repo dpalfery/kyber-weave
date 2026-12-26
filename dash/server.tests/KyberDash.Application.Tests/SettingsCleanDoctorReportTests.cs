@@ -17,9 +17,9 @@ using static KyberDash.Application.Tests.Fakes.StoreSeed;
 namespace KyberDash.Application.Tests;
 
 /// <summary>
-/// Settings, clean, doctor, report, job-scheduler, and composition tests for the Application
-/// services over the relational store contracts (<see cref="InMemoryRelationalStore"/> for unit
-/// scope and <see cref="SqliteRelationalStore"/> where only the real store answers).
+/// Settings, clean, doctor, report, and job-scheduler tests for the Application services over the
+/// in-memory (<see cref="InMemoryRelationalStore"/>) and scripted (<see cref="ScriptedRelationalStore"/>)
+/// stores; no test here opens a real database.
 /// </summary>
 public static class SettingsCleanDoctorReportTests
 {
@@ -922,26 +922,6 @@ public static class SettingsCleanDoctorReportTests
 
         private static DashOptions Options(FakeServerStateRepository serverState) =>
             new() { StateDirectory = serverState.DefaultStateDirectory };
-    }
-
-    /// <summary>Composition root wiring: every migrated service resolves over the relational store.</summary>
-    public class ServiceCompositionTests
-    {
-        [Fact]
-        public void AddDashApplication_ResolvesEveryMigratedServiceOverTheRelationalStore()
-        {
-            using TempDirectory directory = new();
-            DashOptions options = new() { DatabasePath = directory.Combine("composition.db") };
-
-            using ServiceProvider provider = new ServiceCollection().AddDashApplication(options).BuildServiceProvider();
-
-            Assert.IsType<CleanService>(provider.GetRequiredService<ICleanService>());
-            Assert.IsType<CaptureService>(provider.GetRequiredService<ICaptureService>());
-            Assert.IsType<JobSchedulerService>(provider.GetRequiredService<IJobSchedulerService>());
-            Assert.IsType<DoctorService>(provider.GetRequiredService<IDoctorService>());
-            Assert.IsType<ReportService>(provider.GetRequiredService<IReportService>());
-            Assert.IsType<E2eSeederService>(provider.GetRequiredService<IE2eSeederService>());
-        }
     }
 
     /// <summary>Analytics operations delegate to the bridge engine, with the engine's collaborators mocked.</summary>

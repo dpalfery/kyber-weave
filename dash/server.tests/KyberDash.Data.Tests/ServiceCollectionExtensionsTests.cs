@@ -1,3 +1,4 @@
+using KyberDash.Application;
 using KyberDash.Application.Tests.Fakes;
 using KyberDash.Contracts.Repositories;
 using KyberDash.Contracts.Services;
@@ -52,6 +53,20 @@ public sealed class ServiceCollectionExtensionsTests : IDisposable
         Assert.IsType<ServerStateRepository>(provider.GetRequiredService<IServerStateRepository>());
         Assert.IsType<WebAssetRepository>(provider.GetRequiredService<IWebAssetRepository>());
         Assert.IsType<LocalTextTokenizer>(provider.GetRequiredService<ITextTokenizer>());
+    }
+
+    [Fact]
+    public void AddDashApplication_ResolvesEveryMigratedServiceOverTheRelationalStore()
+    {
+        DashOptions options = new() { DatabasePath = Path.Combine(directory.Path, "composition.db") };
+        using ServiceProvider provider = new ServiceCollection().AddDashApplication(options).BuildServiceProvider();
+
+        Assert.IsType<CleanService>(provider.GetRequiredService<ICleanService>());
+        Assert.IsType<CaptureService>(provider.GetRequiredService<ICaptureService>());
+        Assert.IsType<JobSchedulerService>(provider.GetRequiredService<IJobSchedulerService>());
+        Assert.IsType<DoctorService>(provider.GetRequiredService<IDoctorService>());
+        Assert.IsType<ReportService>(provider.GetRequiredService<IReportService>());
+        Assert.IsType<E2eSeederService>(provider.GetRequiredService<IE2eSeederService>());
     }
 
     [Fact]
