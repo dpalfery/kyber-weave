@@ -70,7 +70,7 @@ internal static partial class DeclarationSignature
             }
 
             index++;
-            inConstraints |= StartsConstraint(rest) || (index < lines.Count && StartsConstraint(lines[index]));
+            inConstraints |= ConstraintClause().IsMatch(rest) || (index < lines.Count && ConstraintClause().IsMatch(lines[index]));
             if (index >= lines.Count || !inConstraints)
             {
                 return [.. lines.Skip(index)];
@@ -80,7 +80,8 @@ internal static partial class DeclarationSignature
         }
     }
 
-    private static bool StartsConstraint(string text) => text.StartsWith("where ", StringComparison.Ordinal);
+    [GeneratedRegex(@"^where(?:\s|$)", RegexOptions.CultureInvariant)]
+    private static partial Regex ConstraintClause();
 
     private static int BodyStart(string text)
     {

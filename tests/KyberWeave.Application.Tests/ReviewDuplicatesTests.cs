@@ -331,6 +331,9 @@ public sealed class ReviewDuplicatesTests : IDisposable
     [InlineData("T first)\n    where T : new()\n    where TOther : class")]
     [InlineData("T first)\n    where T :\n    struct")]
     [InlineData("T first) where T :\n    struct")]
+    [InlineData("T first) where\n    T : struct")]
+    [InlineData("T first)\n    where\n    T : struct")]
+    [InlineData("T first)\n    where\tT : struct")]
     public void GenericConstraintsAreNotCountedAsBody(string signatureEnd)
     {
         string constrained = "public int Total<T>(\n    IReadOnlyList<int> values,\n    " + signatureEnd +
