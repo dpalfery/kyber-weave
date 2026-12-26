@@ -123,7 +123,13 @@ internal static partial class DeclarationSignature
             string code = lines[line].Code;
             int open = ParameterListStart(code, column, name);
             int body = BodyStart(code[column..]);
-            if (open >= 0 && (body < 0 || open < column + body)) return (line, open);
+            if (open >= 0 && (body < 0 || open < column + body))
+            {
+                if (open < code.Length) return (line, open);
+                if (line + 1 < lines.Count && lines[line + 1].Code.TrimStart().StartsWith('('))
+                    return (line + 1, SkipSpace(lines[line + 1].Code, 0));
+            }
+
             if (body >= 0) break;
         }
 
@@ -152,6 +158,10 @@ internal static partial class DeclarationSignature
         return (line, column);
     }
 
+    /// <summary>
+    /// The column where the parameter list opens after <paramref name="name"/>, the line's length when the
+    /// name ends the line and the list can only open on the next one, or -1.
+    /// </summary>
     private static int ParameterListStart(string line, int start, string name)
     {
         if (name.Length == 0) return -1;
@@ -163,7 +173,7 @@ internal static partial class DeclarationSignature
             if (at > 0 && IsIdentifierPart(line[at - 1])) continue;
 
             int next = SkipSpace(line, SkipTypeParameters(line, SkipSpace(line, at + name.Length)));
-            if (next < line.Length && line[next] == '(') return next;
+            if (next == line.Length || line[next] == '(') return next;
         }
 
         return -1;
