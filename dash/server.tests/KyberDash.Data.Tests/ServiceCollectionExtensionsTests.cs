@@ -261,6 +261,36 @@ public sealed class ServiceCollectionExtensionsTests : IDisposable
         }
     }
 
+    [Fact]
+    public void TranscriptReader_DiscoversUnderAHomeDirectoryThatDoesNotExistYet()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            Assert.Skip("Windows does not read the user profile folder from HOME.");
+            return;
+        }
+
+        string missingHome = Path.Combine(Path.GetTempPath(), $"kyberdash-missing-home-{Guid.NewGuid():N}");
+        string? originalHome = Environment.GetEnvironmentVariable("HOME");
+        try
+        {
+            Environment.SetEnvironmentVariable("HOME", missingHome);
+            CapturingRegistry registry = new();
+            using ServiceProvider provider = new ServiceCollection()
+                .AddSingleton<IHarnessSourceRegistry>(registry)
+                .AddDashDataServices(new DashOptions { StateDirectory = Path.Combine(missingHome, "state") })
+                .BuildServiceProvider();
+
+            _ = provider.GetRequiredService<ITranscriptReaderRepository>().DiscoverLocalSources();
+
+            Assert.Equal(missingHome, registry.LastContext?.HomeDirectory);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("HOME", originalHome);
+        }
+    }
+
     private static void SealDirectoryOrSkip(string path)
     {
         if (OperatingSystem.IsWindows())
@@ -309,6 +339,28 @@ public sealed class ServiceCollectionExtensionsTests : IDisposable
         public IReadOnlyList<SourceRecordEnvelope> ReadCodexEnvelopes(string filePath, string? sourceKey = null, string? sourceRevision = null, string? importedAt = null, DateTimeOffset? windowStart = null, DateTimeOffset? windowEnd = null) => [];
 
         public IReadOnlyList<RefreshSourceInput> DiscoverLocalSources(DateTimeOffset? sinceUtc = null) => [];
+    }
+
+    /// <summary>Registry that records the discovery context it is given and finds nothing.</summary>
+    private sealed class CapturingRegistry : IHarnessSourceRegistry
+    {
+        public SourceDiscoveryContext? LastContext { get; private set; }
+
+        public HarnessSourceRegistration? Resolve(string harnessId) => null;
+
+        public IHarnessSourceReader? GetReader(string harnessId) => null;
+
+        public SourceDiscoveryResult DiscoverAll(SourceDiscoveryContext context)
+        {
+            LastContext = context;
+            return new SourceDiscoveryResult([], []);
+        }
+
+        public SourceDiscoveryResult DiscoverForHarness(string harnessId, SourceDiscoveryContext context) => new([], []);
+
+        public bool IsExcluded(string harnessId) => false;
+
+        public bool IsOtlpOnly(string harnessId) => false;
     }
 
     /// <summary>Substitute filesystem seam, registered before the data services.</summary>
