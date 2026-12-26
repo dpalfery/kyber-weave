@@ -1,0 +1,118 @@
+---
+id: todo/slop-cleanup-backlog
+title: Clean up existing slop reported by slopwatch, slop-scan and AI-SLOP-Detector
+doc-type: todo
+component: KyberDash
+status: draft
+owner: dpalfery
+last-reviewed: 2026-12-26
+---
+
+# Clean up existing slop reported by three scanners
+
+## What was run
+
+On 2026-12-26, on branch `pr796-fix` at `fa4b7607`, three deterministic
+static analyzers were installed and run over this repository. None of them
+runs code or calls a model; all three report structural patterns an LLM
+often introduces to make a build or test pass without fixing the problem.
+
+| Scanner | Version | Scope | Command (regenerate) |
+|---|---|---|---|
+| slopwatch (`Slopwatch.Cmd`) | 0.5.0 | Whole repo, C# only | `slopwatch analyze --no-baseline --output json` |
+| slop-scan | 0.4.0 (reported 0.3.0) | `dash/`, JS/TS only | `slop-scan scan dash --json` |
+| AI-SLOP-Detector (`slop-detector`) | 3.24.2 | `dash/`, JS/TS and Rust | `slop-detector --project dash --json --output <file>` |
+
+Raw JSON reports were generated for triage but are not committed; the
+commands above regenerate them. `slopwatch init` was also run, so
+`.slopwatch/baseline.json` now grandfathers every slopwatch detection
+below — `slopwatch analyze` without `--no-baseline` reports only new
+detections. The other two scanners have no baseline and report everything.
+
+## Headline counts
+
+| Scanner | Total | Breakdown |
+|---|---|---|
+| slopwatch | 279 | 156 errors, 123 warnings |
+| slop-scan | 30 findings / 74 locations | 22 strong, 8 medium |
+| AI-SLOP-Detector | 766 | 503 high, 237 medium, 26 low (weighted score 16.4/100) |
+
+The AI-SLOP-Detector total is dominated by two heuristic rules that are
+**not** defects by themselves: `js_god_function` (436) and `js_empty_arrow`
+(199). Treat those as review leads, not a fix list. Every Rust finding
+(68) is in vendored code under `dash/tray/vendor/` and must be excluded,
+not fixed. The actionable core is much smaller: about 250 slopwatch
+catch/suppression/warning findings, 30 slop-scan findings, and the
+non-heuristic AI-SLOP-Detector patterns.
+
+## Priority batches
+
+Work one batch per pull request. For each batch: fix, run the owning
+scanner, then update the baseline only for detections deliberately kept
+(`slopwatch analyze --update-baseline`; commit the new baseline). For
+JS/TS batches, take an AI-SLOP-Detector `snapshot` before and `prove`
+after, so a finding that disappears by suppression or deletion is not
+mistaken for a fix.
+
+### Batch 1 — C# empty catch blocks (slopwatch SW003, 155 errors)
+
+The largest, highest-confidence class. 82 in `src/`, 35 in `dash/`, 38 in
+tests. Worst files: `src/KyberWeave.Cli/Commands/Squad/SquadSettings.cs`
+(8), `tests/KyberWeave.RepoPolicy.Tests/ReleaseTests.cs` (7),
+`tests/KyberWeave.Integration.Tests/AnalysisPersistenceTests.cs` (5),
+`src/KyberWeave.Arbiter/Composition.cs` (5),
+`src/KyberWeave.Data/Hooks/Arbiter/FileHookSnapshotStore.cs` (5).
+Fix by handling, logging, or propagating. Suppress only with a
+`[SlopwatchSuppress]` justification of 20+ characters.
+
+### Batch 2 — `dash/` catch blocks flagged by both JS/TS scanners
+
+16 files are flagged by both slop-scan and AI-SLOP-Detector, and
+slop-scan's 7 empty-catch and 7 error-obscuring-catch findings all sit in
+this set: `web/src/components/SessionInspectorDrawer.tsx`,
+`web/src/components/ContextInspector.tsx`, `web/src/App.tsx`,
+`web/src/components/ContentViewToolbar.tsx`,
+`web/src/components/session/useSectionPage.ts`,
+`e2e/otel-tray-bridge.ts`, `e2e/harness-collection.spec.ts`,
+`e2e/harness-collection-world.ts`, `e2e/otel-harness-payloads.ts`,
+`e2e/session-dashboard-assertions.ts`, `e2e/file-harness-jsonl.ts`,
+`web/src/pages/TurnDetail.tsx`, plus the `.test.` companions of
+`SessionCostPanel`, `SessionSpendCharts`, `useSectionPage`, and
+`HarnessCollectionList`. Fix the catch to handle, rethrow, or record the
+error; do not convert it into a default success return.
+
+### Batch 3 — Mechanical JS/TS cleanups (slop-scan)
+
+Pass-through wrappers (8: `SessionCostPanel.test.tsx`,
+`SessionSpendCharts.test.tsx`, `kyber.test.ts`, `TurnDetail.tsx`,
+`e2e/file-harness-jsonl.ts`, `e2e/otel-harness-payloads.ts`,
+`e2e/session-dashboard-assertions.ts`, and one more), duplicated
+test mock/setup patterns (3), one async-noise and one barrel-density
+finding. Low risk; do with Batch 2.
+
+### Batch 4 — C# warning suppressions and test delays (judgement)
+
+SW002 pragma suppressions (61: 36 in `src/`, 22 in tests, 3 in `dash/`)
+and SW004 `Task.Delay` in tests (38, 30 of them in tests). Each needs a
+look: some suppressions are legitimate and should become
+`[SlopwatchSuppress]` with a real justification; the delays need proper
+synchronization. Do not batch-accept these.
+
+### Batch 5 — Project-file suppressions (owner decision first)
+
+SW005 (24): a `NoWarn` list in the root `Directory.Build.props` plus
+`NoWarn` entries in ten test project files. The repository deliberately
+uses a ratchet (`analyzers/ratchet.globalconfig`), so removing suppressions
+here without the corresponding analyzer work will break the build. Get a
+decision before touching this batch; it may belong with
+[csharp-standards-remediation.md](csharp-standards-remediation.md).
+
+### Deferred — AI-SLOP-Detector heuristics
+
+`js_god_function` (436), `js_empty_arrow` (199), `js_double_equals`
+(37), `js_callback_hell` (19), `js_console_log` (6), `js_dead_code` (1).
+Revisit only file-by-file when a file is already being changed; do not
+run a blanket refactor. The single skipped test
+(`tests/KyberWeave.Content.Tests/RetrievalSourceDocumentTests.cs:112`,
+slopwatch SW001) is a separate decision: fix it or suppress it with a
+justification.
