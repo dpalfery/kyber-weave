@@ -96,21 +96,17 @@ public class MinimalApiEndpointTests
     [InlineData("/api/kyber/sessions?harness=all")]
     [InlineData("/api/kyber/sessions?harness=ALL")]
     [InlineData("/api/kyber/sessions?harness=%20")]
-    public async Task SessionsTreatAllOrBlankHarnessAsNoFilter(string requestPath)
-    {
-        await using StartedTestHost host = await StartedTestHost.StartAsync();
-
-        HttpResponseMessage response = await host.Client.GetAsync(new Uri(requestPath, UriKind.Relative));
-
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        host.Builder.Query.Verify(q => q.GetSessionPage(1, 100, null, null), Times.Once);
-    }
+    public Task SessionsTreatAllOrBlankHarnessAsNoFilter(string requestPath) =>
+        AssertReadsTheDefaultSessionPageAsync(requestPath);
 
     [Theory]
     [InlineData("/api/kyber/sessions?limit=500")]
     [InlineData("/api/kyber/sessions?limit=101")]
     [InlineData("/api/kyber/sessions?limit=100")]
-    public async Task SessionsClampTheLimitToOneHundred(string requestPath)
+    public Task SessionsClampTheLimitToOneHundred(string requestPath) =>
+        AssertReadsTheDefaultSessionPageAsync(requestPath);
+
+    private static async Task AssertReadsTheDefaultSessionPageAsync(string requestPath)
     {
         await using StartedTestHost host = await StartedTestHost.StartAsync();
 
