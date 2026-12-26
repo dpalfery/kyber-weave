@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text;
 using KyberDash.Application.Tests.Fakes;
 using KyberDash.Data.Collector;
 using KyberDash.Data.Collector.Sources;

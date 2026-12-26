@@ -671,20 +671,6 @@ public static class SettingsCleanDoctorReportTests
             Assert.Equal(SqliteRelationalStore.SchemaVersion, store.GetStoreState()?.SchemaVersion);
         }
 
-        /// <summary>A SQLite store that can read <c>PRAGMA freelist_count</c>, the pages only a vacuum reclaims.</summary>
-        private sealed class FreelistSqliteRelationalStore(string databasePath, ICircuitBreaker circuitBreaker, IRelationalStoreFileSystem fileSystem)
-            : SqliteRelationalStore(databasePath, circuitBreaker, fileSystem)
-        {
-            public long FreelistPageCount()
-            {
-                IReadOnlyList<long> rows = QueryRows<long>(
-                    "PRAGMA freelist_count;\n",
-                    new Dictionary<string, object?>(StringComparer.Ordinal),
-                    static reader => reader.GetInt64(reader.GetOrdinal("freelist_count")));
-                return rows.Count == 0 ? 0L : rows[0];
-            }
-        }
-
         [Fact]
         public void RunVacuumOnANonSqliteStoreReportsThatVacuumDoesNotApply()
         {
@@ -728,22 +714,6 @@ public static class SettingsCleanDoctorReportTests
             AgentInstanceId: null,
             ToolDefinitions: [],
             Signals: new CollectedRecordSignals(ErrorMessage: null, EditFailures: null, CorrectionRule: null, DeclaredContextWindow: null));
-
-        /// <summary>Filesystem fake answering the D15 read-only store seam without touching disk.</summary>
-        private class FakeRelationalStoreFileSystem : IRelationalStoreFileSystem
-        {
-            private readonly HashSet<string> existingFiles = new(StringComparer.Ordinal);
-
-            public void AddExistingFile(string path) => existingFiles.Add(Path.GetFullPath(path));
-
-            public bool FileExists(string path) => existingFiles.Contains(Path.GetFullPath(path));
-
-            public void CreateDirectory(string path)
-            {
-            }
-
-            public void DeleteFile(string path) => existingFiles.Remove(Path.GetFullPath(path));
-        }
 
         /// <summary>Scripted store answering queued SQLite responses so a rebuild runs without a real database.</summary>
         private class ScriptedRelationalStore : SqliteRelationalStore

@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text;
 using System.Text.Json;
 using KyberDash.Application;
 using KyberDash.Application.Tests;
