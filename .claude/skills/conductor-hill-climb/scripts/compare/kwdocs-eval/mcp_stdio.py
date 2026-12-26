@@ -14,7 +14,10 @@ def rpc_client(process):
         process.stdin.write(json.dumps(msg) + '\n'); process.stdin.flush()
         if notify: return None
         while True:
-            r = json.loads(process.stdout.readline())
+            line = process.stdout.readline()
+            if not line:
+                raise RuntimeError(f'the MCP server closed its output before answering {method} (exit code {process.poll()})')
+            r = json.loads(line)
             if r.get('id') == n: return r
 
     return rpc
