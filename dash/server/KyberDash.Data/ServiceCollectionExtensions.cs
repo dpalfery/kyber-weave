@@ -81,11 +81,16 @@ public static class ServiceCollectionExtensions
         services.TryAddSingleton<IHarnessSourceRegistry>(provider => new HarnessSourceRegistry(
             provider.GetRequiredService<IHarnessSqliteSource>()));
 
-        services.TryAddSingleton<ITranscriptReaderRepository>(provider => new TranscriptReaderRepository(
-            provider.GetRequiredService<IHarnessSourceRegistry>(),
-            homeDirectory: null,
-            provider.GetRequiredService<IHarnessFileSystem>(),
-            ServerStateRepository.ResolveStateDirectory(provider.GetService<DashOptions>()?.StateDirectory)));
+        services.TryAddSingleton<ITranscriptReaderRepository>(provider =>
+        {
+            string stateDirectory = ServerStateRepository.ResolveStateDirectory(
+                provider.GetService<DashOptions>()?.StateDirectory);
+            return new TranscriptReaderRepository(
+                provider.GetRequiredService<IHarnessSourceRegistry>(),
+                ServerStateRepository.DiscoveryRoot(ServerStateRepository.ResolveHomeDirectory(), stateDirectory),
+                provider.GetRequiredService<IHarnessFileSystem>(),
+                stateDirectory);
+        });
 
         services.TryAddSingleton<IPricingRepository>(provider =>
             new PricingRepository(provider.GetRequiredService<IOperationalStore>()));

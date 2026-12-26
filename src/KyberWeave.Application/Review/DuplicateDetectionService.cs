@@ -162,17 +162,32 @@ public sealed class DuplicateDetectionService(IContainedFileReader files, IRepos
         List<string> declaration = [];
         for (int i = symbol.StartLine - 1; i < symbol.EndLine; i++)
         {
-            string line = fileLines[i].Trim();
-            if (line.Length == 0 || IsCommentLine(line)) continue;
-            declaration.Add(CollapseWhitespace(line));
+            declaration.Add(CollapseWhitespace(fileLines[i].Trim()));
         }
 
-        bool isCSharp = string.Equals(symbol.Language, "csharp", StringComparison.Ordinal);
-        IEnumerable<string> unsigned = isCSharp ? DeclarationSignature.Strip(declaration, symbol.Name) : declaration.Skip(1);
-        List<string> body = [.. unsigned.Where(line => line is not ("{" or "}" or "};"))];
-
-        return isCSharp && DeclarationSignature.IsForwardingOnly(body) ? [] : body;
+        return string.Equals(symbol.Language, "csharp", StringComparison.Ordinal)
+            ? NormalizeCSharp(declaration, symbol.Name)
+            :
+            [
+                .. declaration.Where(line => line.Length > 0 && !IsCommentLine(line)).Skip(1)
+                    .Where(line => !IsBraceLine(line))
+            ];
     }
+
+    /// <summary>
+    /// Reads literals and comments before dropping any line, so that text inside a literal is never taken
+    /// for a comment or a brace.
+    /// </summary>
+    private static IReadOnlyList<string> NormalizeCSharp(IReadOnlyList<string> declaration, string name)
+    {
+        CSharpLine[] lines = [.. CSharpCodeText.Read(declaration).Where(line => line.HasContent)];
+        CSharpLine[] body =
+            [.. DeclarationSignature.Strip(lines, name).Where(line => !IsBraceLine(line.Code.Trim()))];
+
+        return DeclarationSignature.IsForwardingOnly(body) ? [] : [.. body.Select(line => line.Text)];
+    }
+
+    private static bool IsBraceLine(string line) => line is "{" or "}" or "};";
 
     private static bool IsCommentLine(string trimmed) =>
         trimmed.StartsWith("//", StringComparison.Ordinal)
