@@ -1,4 +1,5 @@
 using System.Text;
+using KyberDash.Application;
 using KyberDash.Application.Tests.Fakes;
 using KyberDash.Contracts.Repositories;
 using KyberDash.Core.Resilience;
@@ -7,7 +8,7 @@ using KyberDash.Data.Repositories;
 using KyberDash.Domain;
 using Xunit;
 
-namespace KyberDash.Application.Tests.Projection;
+namespace KyberDash.Data.Tests.Projection;
 
 /// <summary>
 /// The duplicate-tool-call finding through the real store rebuild: hydration carries each stored

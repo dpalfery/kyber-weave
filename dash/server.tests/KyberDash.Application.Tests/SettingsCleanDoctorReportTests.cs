@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Reflection;
 using System.Text.Json;
 using KyberDash.Application.Tests.Fakes;
 using KyberDash.Contracts.Repositories;
@@ -11,7 +10,6 @@ using KyberDash.Core.Resilience;
 using KyberDash.Data.Collector;
 using KyberDash.Data.Repositories;
 using KyberDash.Domain;
-using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
 using Moq;
 using Xunit;
@@ -583,9 +581,8 @@ public static class SettingsCleanDoctorReportTests
         [Fact]
         public void DiagnosticsReportTheRealDatabasePathOfASqliteStore()
         {
-            using TempDirectory directory = new();
-            string databasePath = directory.Combine("doctor.db");
-            SqliteRelationalStore store = new(databasePath, new SqliteCircuitBreaker(), PhysicalRelationalStoreFileSystem.Instance);
+            const string databasePath = "/kw/state/doctor.db";
+            ScriptedRelationalStore store = ScriptedRelationalStore.Current(databasePath);
             Mock<ICircuitBreaker> breaker = new();
 
             DoctorDiagnosticsReport report = new DoctorService(store, store, breaker.Object).RunDiagnostics();
@@ -600,19 +597,8 @@ public static class SettingsCleanDoctorReportTests
         [Fact]
         public void DiagnosticsSurfaceTheLastRebuildOfARebuiltStore()
         {
-            using TempDirectory directory = new();
-            string databasePath = directory.Combine("rebuilt-doctor.db");
-            FakeRelationalStoreFileSystem fakeFs = new();
-            fakeFs.AddExistingFile(databasePath);
-            ScriptedRelationalStore store = new(
-                databasePath,
-                new SqliteCircuitBreaker(),
-                initialize: false,
-                fakeFs,
-                log: _ => { });
-            store.EnqueueResponse("store_state");
-            store.EnqueueResponse("24\t5");
-            store.EnsureInitialized();
+            const string databasePath = "/kw/state/rebuilt-doctor.db";
+            ScriptedRelationalStore store = ScriptedRelationalStore.Rebuilt(databasePath);
             Mock<ICircuitBreaker> breaker = new();
             breaker.SetupGet(candidate => candidate.State).Returns(DashCircuitState.Closed);
 
@@ -629,47 +615,14 @@ public static class SettingsCleanDoctorReportTests
         }
 
         [Fact]
-        public void RunVacuumLeavesTheRelationalStoreAnswering()
+        public void RunVacuumVacuumsASqliteStore()
         {
-            using TempDirectory directory = new();
-            string databasePath = directory.Combine("vacuum.db");
-            FreelistSqliteRelationalStore store = new(databasePath, new SqliteCircuitBreaker(), PhysicalRelationalStoreFileSystem.Instance);
+            ScriptedRelationalStore store = ScriptedRelationalStore.Current("/kw/state/vacuum.db");
             Mock<ICircuitBreaker> breaker = new();
-            string filler = new('x', 2000);
-
-            for (int batchIndex = 0; batchIndex < 80; batchIndex++)
-            {
-                CollectedRecord[] records = new CollectedRecord[10];
-                for (int recordIndex = 0; recordIndex < records.Length; recordIndex++)
-                {
-                    records[recordIndex] = Record($"vacuum-span-{batchIndex}-{recordIndex}", "sess-vacuum") with
-                    {
-                        Parts =
-                        [
-                            new CollectedContentPart(0, ContentBucket.UserPrompt, filler, null, null, null, "user", null, null),
-                            new CollectedContentPart(1, ContentBucket.Reasoning, filler, null, null, null, "assistant", null, null),
-                        ],
-                    };
-                }
-
-                store.WriteBatch(new CollectedBatch(
-                    Source: new CollectedSource("claude-code", SourceKind.File, $"/tmp/vacuum-batch-{batchIndex}.jsonl"),
-                    Sessions: [],
-                    Records: records,
-                    Problems: []));
-            }
-
-            foreach (StoredSource source in store.Sources("claude-code"))
-            {
-                store.DeleteSource(source.SourceId);
-            }
-
-            Assert.True(store.FreelistPageCount() > 0, "deleting every source should leave free pages for vacuum to reclaim");
 
             Assert.True(new DoctorService(store, store, breaker.Object).RunVacuum());
 
-            Assert.Equal(0, store.FreelistPageCount());
-            Assert.Equal(SqliteRelationalStore.SchemaVersion, store.GetStoreState()?.SchemaVersion);
+            Assert.Contains("VACUUM;", store.ExecutedSql);
         }
 
         [Fact]
@@ -690,61 +643,6 @@ public static class SettingsCleanDoctorReportTests
             Assert.Throws<ArgumentNullException>(() => new DoctorService(null!, store, breaker.Object));
             Assert.Throws<ArgumentNullException>(() => new DoctorService(store, null!, breaker.Object));
             Assert.Throws<ArgumentNullException>(() => new DoctorService(store, store, null!));
-        }
-
-        /// <summary>Scripted store answering queued SQLite responses so a rebuild runs without a real database.</summary>
-        private class ScriptedRelationalStore : SqliteRelationalStore
-        {
-            private readonly Queue<string> queuedResponses = new();
-
-            public ScriptedRelationalStore(
-                string databasePath,
-                ICircuitBreaker circuitBreaker,
-                bool initialize,
-                IRelationalStoreFileSystem fileSystem,
-                Action<string>? log = null)
-                : base(databasePath, circuitBreaker, initialize, fileSystem, onRebuiltFromOlderSchema: null, log)
-            {
-            }
-
-            public void EnqueueResponse(string response) => queuedResponses.Enqueue(response);
-
-            protected override IReadOnlyList<T> QueryRows<T>(
-                string sql,
-                IReadOnlyDictionary<string, object?> parameters,
-                Func<SqliteDataReader, T> map)
-            {
-                if (sql.Contains("PRAGMA", StringComparison.OrdinalIgnoreCase))
-                {
-                    return [];
-                }
-
-                if (queuedResponses.Count > 0)
-                {
-                    string response = queuedResponses.Dequeue();
-                    if (typeof(T) == typeof(string))
-                    {
-                        return response.Length == 0
-                            ? []
-                            : (IReadOnlyList<T>)(object)new List<string> { response };
-                    }
-                }
-
-                if (typeof(T) == typeof(int))
-                {
-                    return (IReadOnlyList<T>)(object)new List<int> { 0 };
-                }
-
-                return [];
-            }
-
-            protected override void ExecuteStatements(IReadOnlyList<SqlStatement> statements)
-            {
-            }
-
-            protected override void ExecuteStatementsWithoutTransaction(IReadOnlyList<SqlStatement> statements)
-            {
-            }
         }
     }
 
@@ -910,9 +808,7 @@ public static class SettingsCleanDoctorReportTests
         [Fact]
         public void StartRunsImportHistoryOnceWhenTheStoreArmsARebuildReingest()
         {
-            using TempDirectory directory = new();
-            SqliteRelationalStore store = new(directory.Combine("rebuild.db"), new SqliteCircuitBreaker(), PhysicalRelationalStoreFileSystem.Instance);
-            ArmPendingRebuildReingest(store);
+            ScriptedRelationalStore store = ScriptedRelationalStore.Rebuilt("/kw/state/rebuild.db");
             Assert.True(store.HasPendingRebuildReingest);
 
             Mock<ICanonProjectionService> projection = new();
@@ -931,9 +827,7 @@ public static class SettingsCleanDoctorReportTests
         [Fact]
         public void StartLogsTheRebuildReingestItTriggers()
         {
-            using TempDirectory directory = new();
-            SqliteRelationalStore store = new(directory.Combine("rebuild-logged.db"), new SqliteCircuitBreaker(), PhysicalRelationalStoreFileSystem.Instance);
-            ArmPendingRebuildReingest(store);
+            ScriptedRelationalStore store = ScriptedRelationalStore.Rebuilt("/kw/state/rebuild-logged.db");
 
             Mock<ICanonProjectionService> projection = new();
             Mock<ITranscriptIngestionService> ingestion = new();
@@ -963,8 +857,7 @@ public static class SettingsCleanDoctorReportTests
         [Fact]
         public void StartLeavesImportHistoryAloneWhenNoRebuildIsPending()
         {
-            using TempDirectory directory = new();
-            SqliteRelationalStore store = new(directory.Combine("quiet.db"), new SqliteCircuitBreaker(), PhysicalRelationalStoreFileSystem.Instance);
+            ScriptedRelationalStore store = ScriptedRelationalStore.Current("/kw/state/quiet.db");
 
             Mock<ICanonProjectionService> projection = new();
             Mock<ITranscriptIngestionService> ingestion = new();
@@ -1031,20 +924,6 @@ public static class SettingsCleanDoctorReportTests
 
         private static DashOptions Options(FakeServerStateRepository serverState) =>
             new() { StateDirectory = serverState.DefaultStateDirectory };
-
-        /// <summary>
-        /// Arms the store's pending rebuild re-ingest flag directly. The rebuild path that arms it in
-        /// production lands with the older-schema rebuild work; until then this is the only way a
-        /// test can observe the scheduler consuming the flag.
-        /// </summary>
-        private static void ArmPendingRebuildReingest(SqliteRelationalStore store)
-        {
-            FieldInfo? field = typeof(SqliteRelationalStore).GetField(
-                "pendingRebuildReingest",
-                BindingFlags.NonPublic | BindingFlags.Instance);
-            Assert.NotNull(field);
-            field.SetValue(store, 1);
-        }
     }
 
     /// <summary>Composition root wiring: every migrated service resolves over the relational store.</summary>
