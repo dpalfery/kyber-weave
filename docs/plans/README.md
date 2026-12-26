@@ -4,7 +4,7 @@ title: Kyber-Weave Plan Inventory
 doc-type: index
 status: current
 owner: dpalfery
-last-reviewed: 2026-12-25
+last-reviewed: 2026-12-26
 ---
 
 # Kyber-Weave Plan Inventory
@@ -70,6 +70,8 @@ its `tasks.yml` is caught rather than carried as dead weight.
 
 | Plan | Status | Component | Goal |
 | --- | --- | --- | --- |
+| [2026-12-26-dash-store-composition](2026-12-26-dash-store-composition.md) | Draft | KyberDash | Replace the KyberDash store's eight-class inheritance chain with separate components that each own one job, with no change to behaviour, SQL or existing contracts. |
+| [2026-12-26-dash-bridge-composition](2026-12-26-dash-bridge-composition.md) | Draft | KyberDash | Replace the KyberDash dashboard engine's six-class inheritance chain with one query class per group of pages, with no change to routes or payloads. |
 
 ## Archived Plans
 
