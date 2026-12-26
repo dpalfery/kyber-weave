@@ -99,6 +99,7 @@ public static class ProcessRunner
                 {
                     ioDone.Set();
                 }
+                // slopwatch-ignore: SW003 disposed ioDone after timeout return must not fault a background reader
                 catch (ObjectDisposedException)
                 {
                     // The timeout path already gave the killed tree its bounded wait and returned; a reader
@@ -301,6 +302,7 @@ public static class ProcessRunner
                 {
                     await process.WaitForExitAsync(reap.Token).ConfigureAwait(false);
                 }
+                // slopwatch-ignore: SW003 killed tree failing to reap within five seconds still reports the timeout
                 catch (OperationCanceledException)
                 {
                     // The killed tree did not reap within the same five-second bound as Run.
@@ -409,6 +411,7 @@ public static class ProcessRunner
             if (!process.HasExited)
                 process.Kill(true);
         }
+        // slopwatch-ignore: SW003 already-exited or unkillable tree still reports the timeout failure
         catch (Exception ex) when (ex is InvalidOperationException or Win32Exception)
         {
             // Already gone, or the OS refused the kill. The timeout still reports as a failure.

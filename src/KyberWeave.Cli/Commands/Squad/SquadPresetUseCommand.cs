@@ -105,6 +105,7 @@ internal sealed class SquadPresetUseCommand : Command<SquadPresetUseSettings>
         {
             preset = presetStore.TryLoad(settings.Name);
         }
+        // slopwatch-ignore: SW003 invalid preset name falls through to the unknown-preset error below
         catch (ArgumentException)
         {
             // invalid regex format, handled below

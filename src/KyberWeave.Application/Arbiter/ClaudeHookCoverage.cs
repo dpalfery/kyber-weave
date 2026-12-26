@@ -128,6 +128,7 @@ public sealed class ClaudeHookCoverage(IFileSystem files) : IClaudeHookCoverage
                 }
             }
         }
+        // slopwatch-ignore: SW003 unlistable agents folder contributes no agent-file hooks
         catch (Exception ex) when (FileFailure.Is(ex))
         {
             // An agents folder that cannot be listed contributes no agent-file hooks.

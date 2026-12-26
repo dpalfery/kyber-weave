@@ -14,6 +14,7 @@ namespace KyberWeave.Data.Docs.Analysis.Embeddings;
 public sealed class LoopbackEmbeddingTransport : IEmbeddingTransport
 {
     /// <inheritdoc />
+    // slopwatch-ignore: SW002 CA2000: CreateHandler transfers handler lifetime to the caller, which disposes it together with the HttpClient that uses it.
     [SuppressMessage(
         "Reliability",
         "CA2000:Dispose objects before losing scope",
@@ -27,6 +28,7 @@ public sealed class LoopbackEmbeddingTransport : IEmbeddingTransport
     /// <inheritdoc />
     public IReadOnlyList<IPAddress> ResolveHost(string host) => Dns.GetHostAddresses(host);
 
+    // slopwatch-ignore: SW002 CA2000: ConnectLoopback returns a NetworkStream owning its socket (ownsSocket: true); every failed socket is disposed in the catch block.
     [SuppressMessage(
         "Reliability",
         "CA2000:Dispose objects before losing scope",

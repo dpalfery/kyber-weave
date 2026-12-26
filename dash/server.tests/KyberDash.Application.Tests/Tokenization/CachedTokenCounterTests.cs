@@ -190,7 +190,9 @@ public class CachedTokenCounterTests
             Task<TokenCount> memoized = Task.Run(() => counter.Count(text, "model-x"), TestContext.Current.CancellationToken);
             Task<CachedCounterStats> stats = Task.Run(counter.Stats, TestContext.Current.CancellationToken);
 
+            // slopwatch-ignore: SW004 2 second WhenAny bound asserts the memoized Count completes while the store flush is still blocked
             Assert.Same(memoized, await Task.WhenAny(memoized, Task.Delay(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken)));
+            // slopwatch-ignore: SW004 2 second WhenAny bound asserts Stats completes while the store flush is still blocked
             Assert.Same(stats, await Task.WhenAny(stats, Task.Delay(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken)));
             Assert.Equal(counted, await memoized);
         }
@@ -230,6 +232,7 @@ public class CachedTokenCounterTests
         Assert.True(writing.Wait(TimeSpan.FromSeconds(5)), "The first flush never reached the store.");
         Task second = Task.Run(counter.Flush, TestContext.Current.CancellationToken);
 
+        // slopwatch-ignore: SW004 200 ms observation window asserts the second flush has not returned before the earlier blocked batch is written
         Task settled = await Task.WhenAny(second, Task.Delay(TimeSpan.FromMilliseconds(200), TestContext.Current.CancellationToken));
         bool secondReturnedEarly = ReferenceEquals(settled, second);
         release.Set();

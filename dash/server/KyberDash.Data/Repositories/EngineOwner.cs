@@ -150,6 +150,7 @@ public class EngineOwner : IEngineOwnerLease
             {
                 await acceptLoop.ConfigureAwait(false);
             }
+            // slopwatch-ignore: SW003 accept loop ends by cancellation, the expected DisposeAsync shutdown path
             catch (OperationCanceledException)
             {
                 // Cancellation is the expected way the loop ends.
@@ -180,6 +181,7 @@ public class EngineOwner : IEngineOwnerLease
                 ?? throw new InvalidOperationException("A full record path must carry a directory part for the engine descriptor.");
             publisher.WriteEngineDescriptor(stateDirectory, record);
         }
+        // slopwatch-ignore: SW003 descriptor write is retried on next update; socket still owns the engine
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
         {
             // The socket still owns the engine; a descriptor that cannot be written is retried on the next update.
@@ -236,6 +238,7 @@ public class EngineOwner : IEngineOwnerLease
                 if (op == "shutdown")
                     _ = Task.Run(onShutdownRequested, CancellationToken.None);
             }
+            // slopwatch-ignore: SW003 malformed client request or disconnect is ignored by the engine owner loop
             catch (Exception exception) when (exception is JsonException or SocketException or OperationCanceledException or ObjectDisposedException)
             {
                 // A client that sends a malformed request or disconnects is ignored.

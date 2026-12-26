@@ -331,6 +331,7 @@ public sealed partial class McpServerLiveProbe(
                 return true;
             }
         }
+        // slopwatch-ignore: SW003 non-JSON reply is reported as a non-reply by the caller
         catch (JsonException)
         {
             // Not a JSON-RPC reply; the caller reports it as such.

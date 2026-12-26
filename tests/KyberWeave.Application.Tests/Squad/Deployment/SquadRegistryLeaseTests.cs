@@ -90,6 +90,7 @@ public sealed class SquadRegistryLeaseTests
         IDisposable other = new InProcessLease(_host).Acquire(RegistryLease, TimeSpan.Zero);
         Thread release = new(() =>
         {
+            // slopwatch-ignore: SW004 delayed release from a second thread proves a writer waits for the registry lease within its timeout
             Thread.Sleep(60);
             other.Dispose();
         });

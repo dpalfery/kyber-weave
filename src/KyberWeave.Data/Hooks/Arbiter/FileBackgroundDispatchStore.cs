@@ -112,6 +112,7 @@ public sealed class FileBackgroundDispatchStore(IWritableFileSystem files, TimeP
         {
             files.DeleteFile(path);
         }
+        // slopwatch-ignore: SW003 deleting an unreadable kept report is best effort in the hook
         catch (Exception ex) when (FileFailure.Is(ex))
         {
             // Removing an unreadable report is best-effort; permission-denied deletions must not crash the hook.
@@ -170,6 +171,7 @@ public sealed class FileBackgroundDispatchStore(IWritableFileSystem files, TimeP
                     files.DeleteFile(file);
                 }
             }
+            // slopwatch-ignore: SW003 unprunable stale record is retried on a later save
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 // Retried on a later save; a stale record that cannot be pruned is harmless.

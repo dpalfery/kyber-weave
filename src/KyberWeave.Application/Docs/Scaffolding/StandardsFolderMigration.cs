@@ -880,6 +880,7 @@ public sealed partial class StandardsFolderMigration
         {
             _files.DeleteFile(path);
         }
+        // slopwatch-ignore: SW003 discard cleanup failure must not mask the refusal error thrown to caller
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
             // Best effort: the refusal this supports is the failure the caller has to see.

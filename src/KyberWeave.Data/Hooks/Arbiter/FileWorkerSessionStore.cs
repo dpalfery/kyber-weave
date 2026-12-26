@@ -147,6 +147,7 @@ public sealed class FileWorkerSessionStore(IWritableFileSystem files) : IWorkerS
                     files.DeleteFile(file);
                 }
             }
+            // slopwatch-ignore: SW003 file held by another process is swept on the next sweep
             catch (Exception ex) when (FileFailure.Is(ex))
             {
                 // A file another process holds is swept next time.

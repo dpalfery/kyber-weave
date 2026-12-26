@@ -26,6 +26,7 @@
   </PropertyGroup>
 
   <PropertyGroup>
+    <!-- slopwatch-ignore: SW005 Sonar and CA codes held deliberately under the analyzer ratchet; see analyzers/ratchet.globalconfig and docs/todo/csharp-standards-remediation.md -->
     <NoWarn>$(NoWarn);S1451;S1128;S122;S113;S109;S121;S4055;S4056;S4058;CA1822;CA2007;CA1860;CA1873;CA1848;CA1852;CA1859;CA4004;S3776;S138;S134;S126;S1541;S3242;S3260;S3353;S2325;S1643;S1449;S1135;CA1805;CA1515;S3059</NoWarn>
   </PropertyGroup>
   <!--

@@ -92,6 +92,7 @@ public sealed class ArbiterDryRunService(
     }
 
     /// <inheritdoc />
+    // slopwatch-ignore: SW002 CA2000: CreateEvaluatorAsync transfers provider lifetime to the returned ArbiterEvaluatorSession, which the eval command disposes.
     [System.Diagnostics.CodeAnalysis.SuppressMessage(
         "Reliability",
         "CA2000:Dispose objects before losing scope",

@@ -18,6 +18,7 @@ public sealed class SystemOneProviderFactory(IArbiterHttpHandlers handlers, Time
         SystemOneClient.CreateForProduct(handler, endpoint, model, timeoutMs, clock, keyResolver);
 
     /// <inheritdoc />
+    // slopwatch-ignore: SW002 CA2000: CreateSystemOne transfers the handler to the returned provider, which the caller disposes after the evaluation.
     [System.Diagnostics.CodeAnalysis.SuppressMessage(
         "Reliability",
         "CA2000:Dispose objects before losing scope",

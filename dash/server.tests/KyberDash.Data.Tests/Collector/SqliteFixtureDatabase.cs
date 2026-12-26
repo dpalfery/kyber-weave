@@ -119,6 +119,7 @@ public static class SqliteFixtureDatabase
     }
 
     // reason: the SQL is the calling test's own literal text, never outside input; values are bound as parameters.
+    // slopwatch-ignore: SW002 CA2100 suppressed because the SQL is the calling test's own literal DDL and all values are bound as parameters
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "CA2100:Review SQL queries for security vulnerabilities", Justification = "Test fixture runs the test's own literal DDL; values are bound as parameters.")]
     private static void Execute(SqliteConnection connection, string sql, IReadOnlyList<object?> parameters)
     {

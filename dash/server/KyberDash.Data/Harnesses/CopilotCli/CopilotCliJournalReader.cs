@@ -500,6 +500,7 @@ public class CopilotCliJournalReader : IHarnessSourceReader
                         ?? ReadString(parsedArgs.RootElement, "name");
                 }
             }
+            // slopwatch-ignore: SW003 non-JSON string arguments are not structured skill requests and return null
             catch (JsonException)
             {
                 // Non-JSON string arguments are not structured skill requests.

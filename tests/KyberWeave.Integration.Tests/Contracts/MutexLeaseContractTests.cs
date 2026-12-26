@@ -86,11 +86,13 @@ public sealed class MutexLeaseContractTests : LeaseContractTests
 
         // The thread has reached the wait; a thread parked in a wait is the observable sign that it is queued.
         Assert.True(foreignQueued.Wait(TimeSpan.FromSeconds(30)));
+        // slopwatch-ignore: SW004 SpinUntil waits for the foreign thread to park in WaitSleepJoin, the observable sign it queued on the mutex
         SpinWait.SpinUntil(
             () => foreign.ThreadState.HasFlag(ThreadState.WaitSleepJoin),
             TimeSpan.FromSeconds(30));
         Thread release = new(() =>
         {
+            // slopwatch-ignore: SW004 600 ms delayed release holds the first lease so the contender's double wait is measured against its single timeout
             Thread.Sleep(600);
             first.Dispose();
         });

@@ -530,6 +530,7 @@ internal sealed partial class FileReferenceExtractor(IFileSystem files, IPathRes
                 directory = Path.GetDirectoryName(directory);
             }
         }
+        // slopwatch-ignore: SW003 unprobeable filesystem keeps validation using the platform case rule
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             // Keep validating when the filesystem cannot be probed.

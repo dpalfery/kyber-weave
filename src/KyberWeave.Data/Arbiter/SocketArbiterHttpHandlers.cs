@@ -6,6 +6,7 @@ namespace KyberWeave.Data.Arbiter;
 public sealed class SocketArbiterHttpHandlers : IArbiterHttpHandlers
 {
     /// <inheritdoc />
+    // slopwatch-ignore: SW002 CA2000: Create transfers handler lifetime to the caller, which disposes it together with the client that uses it.
     [System.Diagnostics.CodeAnalysis.SuppressMessage(
         "Reliability",
         "CA2000:Dispose objects before losing scope",

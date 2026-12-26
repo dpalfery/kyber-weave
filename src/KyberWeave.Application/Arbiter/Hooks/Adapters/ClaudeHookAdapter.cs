@@ -993,6 +993,7 @@ public sealed class ClaudeHookAdapter : IHarnessHookAdapter
         {
             context.Log.WriteLine($"model-write-failed: {OneLine($"{ex.GetType().Name}: {ex.Message}")}; delivered: false");
         }
+        // slopwatch-ignore: SW003 failed model-write log still returns false to allow the dispatch
         catch (Exception logFault) when (logFault is not OperationCanceledException)
         {
             // The log itself has failed, so the reason cannot be written. The return-false path still runs.

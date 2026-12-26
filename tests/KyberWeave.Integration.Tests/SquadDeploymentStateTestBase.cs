@@ -774,6 +774,7 @@ public abstract class SquadDeploymentStateTestBase : SquadStateDocumentFixtures
         }
     }
 
+    // slopwatch-ignore: SW002 UnusedMember.Local suppressed because the standard exception constructors are required by CA1032 for a local test exception
     [SuppressMessage("ReSharper", "UnusedMember.Local",
         Justification = "Standard exception constructors required by CA1032.")]
     internal sealed class InjectedSquadTransactionFailure : Exception

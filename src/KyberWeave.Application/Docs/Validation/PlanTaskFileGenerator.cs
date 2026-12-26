@@ -881,6 +881,7 @@ public sealed partial class PlanTaskFileGenerator
                     found[id] = entry;
             }
         }
+        // slopwatch-ignore: SW003 unreadable task file keeps no picks; the check reports the file itself
         catch (Exception exception) when (FileFailure.Is(exception)
             || exception is JsonException
             || exception is YamlDotNet.Core.YamlException)

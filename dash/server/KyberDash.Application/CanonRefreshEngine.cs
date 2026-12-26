@@ -364,6 +364,7 @@ public class CanonRefreshEngine
                     Summary: SafeProblemMessage(ex.Message, "Source re-ingest failed."),
                     HistoryWeeks: normalizedWeeks));
             }
+            // slopwatch-ignore: SW003 best-effort failure-run recording; original exception is rethrown to caller
             catch (InvalidOperationException)
             {
             }

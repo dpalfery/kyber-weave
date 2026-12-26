@@ -166,6 +166,7 @@ public sealed class ArbiterLostReturnRecoveryTests : IDisposable
     private sealed class NeverAnsweringLogStore(IArbiterLogStore inner) : IArbiterLogStore
     {
         public Task AppendLineAsync(string directory, string fileName, string line, CancellationToken cancellationToken) =>
+            // slopwatch-ignore: SW004 infinite delay until cancellation models a ledger append that never answers, so recovery must use its own bound
             Task.Delay(System.Threading.Timeout.InfiniteTimeSpan, cancellationToken);
 
         public Task AppendLineAsync(
@@ -491,6 +492,7 @@ public sealed class ArbiterLostReturnRecoveryTests : IDisposable
         ArbiterHookDecisionEngine engine = EngineOver(new NeverAnsweringLogStore(_host.State.Log));
         Task<int> recovery = Task.Run(
             () => engine.RecoverLostReturnAsync("copilot-cli", "session-1", ["dev-easy"], Context(log)));
+        // slopwatch-ignore: SW004 15 second WhenAny guard bounds the recovery test against a hung recovery instead of hanging the suite
         Task finished = await Task.WhenAny(recovery, Task.Delay(TimeSpan.FromSeconds(15)));
 
         Assert.Same(recovery, finished);

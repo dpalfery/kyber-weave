@@ -108,6 +108,7 @@ internal sealed class BinaryReplacer(
         {
             files.DeleteFile(path);
         }
+        // slopwatch-ignore: SW003 locked previous image is overwritten by the next update
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             // The previous image stays locked until this process exits, and a staging file that cannot be removed is
@@ -186,6 +187,7 @@ internal sealed class BinaryReplacer(
 
             await processes.RunAsync(startInfo, string.Empty, XattrTimeout, cancellationToken).ConfigureAwait(false);
         }
+        // slopwatch-ignore: SW003 xattr quarantine clearing is best effort and not required to run
         catch (Exception ex) when (ex is Win32Exception or IOException or InvalidOperationException
                                        or UnauthorizedAccessException or TimeoutException)
         {

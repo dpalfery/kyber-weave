@@ -333,6 +333,7 @@ public sealed class WorkerGuard(
             technology = ArbiterLedgerQueries.DispatchTechnology(
                 LedgerEvents(call.Cwd, home), call.Agent.Name, call.SessionId);
         }
+        // slopwatch-ignore: SW003 unreadable ledger leaves dispatch unknown so every list applies
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             // An unreadable ledger leaves the dispatch unknown, so every list applies.
@@ -368,6 +369,7 @@ public sealed class WorkerGuard(
             {
                 events.AddRange(state.OpenLedger(directory).ReadAll());
             }
+            // slopwatch-ignore: SW003 unreadable ledger answers no dispatch, the fail-closed reading
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 // A ledger that cannot be read answers no dispatch, which is the fail-closed reading.
@@ -535,6 +537,7 @@ public sealed class WorkerGuard(
         {
             log.WriteLine(message);
         }
+        // slopwatch-ignore: SW003 worker guard log write failure is best effort
         catch (Exception ex) when (ex is IOException or ObjectDisposedException)
         {
             // The log is best effort.

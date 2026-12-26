@@ -464,6 +464,7 @@ public sealed class AnalysisPersistenceTests
                     await primaryLock.StandardInput.WriteLineAsync("ROLLBACK;");
                     primaryLock.StandardInput.Close();
                 }
+                // slopwatch-ignore: SW003 Finally rollback write is best-effort; the child may already have terminated before the ROLLBACK write
                 catch (Exception ex) when (ex is IOException or InvalidOperationException)
                 {
                     // Child process terminated before or during rollback write.
@@ -683,6 +684,7 @@ public sealed class AnalysisPersistenceTests
                         await WaitForExitWithinAsync(process, TimeSpan.FromSeconds(5));
                     }
                 }
+                // slopwatch-ignore: SW003 Best-effort Kill of the sqlite lock fixture before draining stderr; the process may already be gone
                 catch (Exception ex) when (ex is Win32Exception or NotSupportedException or InvalidOperationException)
                 {
                     // Best effort termination before draining stderr.
@@ -720,6 +722,7 @@ public sealed class AnalysisPersistenceTests
                     return process;
                 }
 
+                // slopwatch-ignore: SW004 20 ms poll probes sqlite with a competing transaction until it observes the lock held by the fixture process
                 await Task.Delay(20);
             }
 
@@ -877,6 +880,7 @@ public sealed class AnalysisPersistenceTests
 
             if (!brokenPipeSeen)
             {
+                // slopwatch-ignore: SW004 10 ms poll writes to the exited child's standard input until the broken pipe raises IOException
                 Thread.Sleep(10);
             }
         }
@@ -915,6 +919,7 @@ public sealed class AnalysisPersistenceTests
     private static async Task<bool> WaitForExitWithinAsync(Process process, TimeSpan timeout)
     {
         Task wait = process.WaitForExitAsync();
+        // slopwatch-ignore: SW004 WhenAny timeout guard bounds WaitForExitAsync so a hung child reports false instead of hanging the test
         Task completed = await Task.WhenAny(wait, Task.Delay(timeout));
         if (completed != wait)
             return false;

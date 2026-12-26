@@ -663,6 +663,7 @@ internal sealed class SquadDoctorDiagnostics
             {
                 squadLock = stateStore.ReadLock(workingDirectory, SquadDeploymentScope.Global);
             }
+            // slopwatch-ignore: SW003 lock read failure falls back to comparison render without presets
             catch (Exception ex) when (FileFailure.Is(ex) || ex is InvalidDataException)
             {
                 // Lock read failure falls back to comparison render without presets.
@@ -754,6 +755,7 @@ internal sealed class SquadDoctorDiagnostics
                     loadedPresets[entry.Key] = preset;
                 }
             }
+            // slopwatch-ignore: SW003 unreadable preset is omitted from the comparison render
             catch (Exception ex) when (FileFailure.Is(ex) || ex is SquadSourceValidationException)
             {
                 // Omit invalid or unreadable preset from comparison render.

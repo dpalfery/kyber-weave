@@ -9,6 +9,7 @@
   <PropertyGroup>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <!-- CA1707: xUnit test methods are named Method_Condition_Expectation. xUnit1051: the v3 cancellation token is not threaded through. -->
+    <!-- slopwatch-ignore: SW005 CA1707 is the repo xUnit naming convention and xUnit1051 tokens are not threaded through tests -->
     <NoWarn>$(NoWarn);CA1707;xUnit1051</NoWarn>
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>

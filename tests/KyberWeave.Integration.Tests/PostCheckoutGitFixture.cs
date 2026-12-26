@@ -154,10 +154,12 @@ internal sealed class PostCheckoutGitFixture : IDisposable
                     process.Kill(entireProcessTree: true);
                 }
             }
+            // slopwatch-ignore: SW003 ReapBackgroundChildren: ArgumentException means the stub already exited and was reaped, as wanted
             catch (ArgumentException)
             {
                 // The stub already exited and was reaped, which is the outcome the test wanted.
             }
+            // slopwatch-ignore: SW003 ReapBackgroundChildren: the process ended between the GetProcessById lookup and the Kill
             catch (InvalidOperationException)
             {
                 // The process ended between the lookup and the kill.

@@ -309,6 +309,7 @@ public sealed class FakeSquadRenderer : ISquadRenderer
             Errors: errors);
     }
 
+    // slopwatch-ignore: SW002 CA1308 suppressed because SHA256SUMS.txt digests are lowercase hex by sha256sum convention and must not be uppercased
     [SuppressMessage(
         "Globalization",
         "CA1308:Normalize strings to uppercase",

@@ -197,10 +197,12 @@ public sealed class DocumentationAnalysisScaleTests(ITestOutputHelper output)
                 while (!cancellationToken.IsCancellationRequested)
                 {
                     samplerState.Sample();
+                    // slopwatch-ignore: SW004 5 ms sampling cadence drives the background memory sampler whose samples the scale measurement asserts on
                     await Task.Delay(TimeSpan.FromMilliseconds(5), cancellationToken)
                         .ConfigureAwait(false);
                 }
             }
+            // slopwatch-ignore: SW003 Sampler task is cancelled when the measurement completes; OperationCanceledException is normal termination
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
                 // The measurement completed normally.
@@ -313,6 +315,7 @@ public sealed class DocumentationAnalysisScaleTests(ITestOutputHelper output)
 }
 
 [CollectionDefinition(Name, DisableParallelization = true)]
+// slopwatch-ignore: SW002 CA1711 suppressed because xUnit CollectionDefinition classes are conventionally named with the Collection suffix
 [SuppressMessage(
     "Naming",
     "CA1711:Identifiers should not have incorrect suffix",

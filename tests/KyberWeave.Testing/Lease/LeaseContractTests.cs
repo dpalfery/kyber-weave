@@ -117,6 +117,7 @@ public abstract class LeaseContractTests
         IDisposable held = holder.Acquire(name, GenerousTimeout);
         Thread release = new(() =>
         {
+            // slopwatch-ignore: SW004 delayed release from a second thread proves the contender waits for the lease instead of failing immediately
             Thread.Sleep(150);
             held.Dispose();
         });

@@ -696,6 +696,7 @@ public class ProjectionReadPathTests
     /// <param name="task">Task expected to complete.</param>
     private static async Task AwaitForCompletion(Task task)
     {
+        // slopwatch-ignore: SW004 60 second WhenAny guard bounds the completion wait so a hung task fails instead of hanging the suite
         Task completed = await Task.WhenAny(task, Task.Delay(TimeSpan.FromSeconds(60)));
         Assert.Same(task, completed);
         await task;

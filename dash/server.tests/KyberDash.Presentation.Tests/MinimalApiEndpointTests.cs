@@ -951,6 +951,7 @@ public class MinimalApiEndpointTests
         // held-open stream leaves this read waiting for the next event.
         using CancellationTokenSource grace = new(TimeSpan.FromSeconds(5));
         Task<string> rest = reader.ReadToEndAsync(grace.Token);
+        // slopwatch-ignore: SW004 750 ms observation window asserts the SSE stream is still open after the preamble rather than already ended
         await Task.WhenAny(rest, Task.Delay(TimeSpan.FromMilliseconds(750), grace.Token));
 
         Assert.False(

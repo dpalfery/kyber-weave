@@ -1255,6 +1255,7 @@ public sealed class UtilitiesStatusLineArtifactTests : IDisposable
             if (clock.Elapsed >= timeout)
                 return false;
 
+            // slopwatch-ignore: SW004 20 ms poll waits for the status-line artifact file to appear on disk within the timeout
             Thread.Sleep(20);
         }
 

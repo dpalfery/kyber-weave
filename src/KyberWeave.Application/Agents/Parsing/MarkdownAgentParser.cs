@@ -71,6 +71,7 @@ public sealed partial class MarkdownAgentParser(IPathResolver paths, IProcessEnv
                     }
                 }
             }
+            // slopwatch-ignore: SW003 invalid YAML is recovered by the scalar overlay parsing below
             catch (YamlException)
             {
                 // Best-effort yaml parsing — scalar overlay below still recovers provenance.

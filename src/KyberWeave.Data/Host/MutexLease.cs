@@ -56,6 +56,7 @@ public sealed class MutexLease : ILease
     }
 
     /// <inheritdoc />
+    // slopwatch-ignore: SW002 CA2000: Acquire returns a HeldLease that owns the OwnerThread and mutex and disposes them; every other path disposes the owner in the catch block.
     [SuppressMessage(
         "Reliability",
         "CA2000:Dispose objects before losing scope",

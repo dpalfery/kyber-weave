@@ -61,13 +61,16 @@ public abstract class CredentialStoreContractTests : IAsyncLifetime
                 {
                     await store.DeleteAsync(origin).ConfigureAwait(false);
                 }
+                // slopwatch-ignore: SW003 DisposeAsync cleanup after the test result is recorded; InvalidOperationException refusal must not mask the outcome
                 catch (InvalidOperationException)
                 {
                     // Cleanup runs after the result is recorded, so a refusal here must not mask the test's outcome.
                 }
+                // slopwatch-ignore: SW003 DisposeAsync cleanup after the test result is recorded; PlatformNotSupportedException means this platform cannot delete here
                 catch (PlatformNotSupportedException)
                 {
                 }
+                // slopwatch-ignore: SW003 DisposeAsync cleanup after the test result is recorded; Win32Exception refusal must not mask the test outcome
                 catch (System.ComponentModel.Win32Exception)
                 {
                 }

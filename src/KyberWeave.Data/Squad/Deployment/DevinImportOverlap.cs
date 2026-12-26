@@ -145,6 +145,7 @@ public sealed class DevinImportOverlap(
                 }
             }
         }
+        // slopwatch-ignore: SW003 partial identities read before enumeration failure are still reported
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             // Keep the identities read before the failure; see remarks.

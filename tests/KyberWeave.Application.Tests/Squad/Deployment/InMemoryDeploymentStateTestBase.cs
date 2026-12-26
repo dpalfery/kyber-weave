@@ -778,6 +778,7 @@ public abstract partial class InMemoryDeploymentStateTestBase : SquadStateDocume
                 new FixedTimeProvider(InstalledAt.AddDays(1)));
     }
 
+    // slopwatch-ignore: SW002 UnusedMember.Local suppressed because the standard exception constructors are required by CA1032 for a local test exception
     [SuppressMessage(
         "ReSharper",
         "UnusedMember.Local",

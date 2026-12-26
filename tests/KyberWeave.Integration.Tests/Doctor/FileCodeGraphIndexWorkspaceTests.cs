@@ -39,6 +39,7 @@ public sealed class FileCodeGraphIndexWorkspaceTests
             while (!stop.IsCancellationRequested)
             {
                 time.Advance(TimeSpan.FromSeconds(1));
+                // slopwatch-ignore: SW004 5 ms interval drives the fake clock forward while the lock is held, so the workspace gives up once the wait passes
                 await Task.Delay(5, CancellationToken.None);
             }
         });

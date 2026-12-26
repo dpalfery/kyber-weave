@@ -238,6 +238,7 @@ public sealed partial class SquadModelPresetSelectionStore : ISquadModelPresetSe
                 return true;
             }
         }
+        // slopwatch-ignore: SW003 unparsable target token returns false so caller treats it as unknown
         catch (ArgumentException)
         {
         }

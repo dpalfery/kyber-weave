@@ -73,11 +73,13 @@ internal static class SquadCommandComposition
             {
                 resolved.Add((target, globalRoots.ResolveGlobalRoot(target)));
             }
+            // slopwatch-ignore: SW003 target with no verified per-user directory is skipped; lifecycle call reports it later
             catch (ArgumentOutOfRangeException)
             {
                 // No verified per-user directory for this target: nothing can be named,
                 // and the lifecycle call after the gate still fails the run for it.
             }
+            // slopwatch-ignore: SW003 target with relative override is skipped; lifecycle call reports it later
             catch (ArgumentException)
             {
                 // The target's override resolves to a relative path: same treatment.

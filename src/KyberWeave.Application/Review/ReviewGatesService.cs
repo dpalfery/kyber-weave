@@ -545,6 +545,7 @@ public sealed class ReviewGatesService(
                 {
                     notSeatedStore.Replace(folder, CouncilSeating.GateProvenLenses, skips);
                 }
+                // slopwatch-ignore: SW003 unwritable not-seated store still leaves printed decisions and verdict fallback
                 catch (Exception ex) when (FileFailure.Is(ex))
                 {
                     // The printed not-seated lines still carry the decisions; the verdict asks for any it cannot read.
@@ -1418,6 +1419,7 @@ public sealed class ReviewGatesService(
                     files.CreateDirectory(directory);
                 files.WriteAllText(path, count.ToString(CultureInfo.InvariantCulture));
             }
+            // slopwatch-ignore: SW003 unwritable run counter still reports the counted run number
             catch (Exception ex) when (FileFailure.Is(ex))
             {
                 // The run still reports the number it counted; only the next run's starting point is lost.

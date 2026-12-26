@@ -345,6 +345,7 @@ internal static class TestTempRoot
         {
             Directory.Delete(path, recursive: true);
         }
+        // slopwatch-ignore: SW003 TryDeleteDirectory is module-initializer cleanup; IO failure must not fail every test before start
         catch (Exception ex) when (ex is DirectoryNotFoundException or IOException or UnauthorizedAccessException)
         {
             // Nothing to clear, or a leftover we cannot remove: leave it. This runs in a module
@@ -358,6 +359,7 @@ internal static class TestTempRoot
         {
             Directory.Delete(path, recursive: false);
         }
+        // slopwatch-ignore: SW003 TryDeleteEmptyDirectory cleanup when a sibling run still holds the folder or the directory is already gone
         catch (Exception ex) when (ex is DirectoryNotFoundException or IOException or UnauthorizedAccessException)
         {
             // A sibling run still has its folder here, or the directory is already gone.

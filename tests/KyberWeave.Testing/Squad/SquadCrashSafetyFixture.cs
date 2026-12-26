@@ -429,6 +429,7 @@ public sealed class PhysicalSquadCrashSafetyFixture : SquadCrashSafetyFixture
             RealSquadDeployment.Transaction(StateStore, observer).Execute(CreatePlan(flow));
             problem = "The flow completed without reaching the fault point.";
         }
+        // slopwatch-ignore: SW003 SquadCrashInjectedException is the expected injected fault; ExecuteUnderFault reports only other failures
         catch (SquadCrashInjectedException)
         {
         }

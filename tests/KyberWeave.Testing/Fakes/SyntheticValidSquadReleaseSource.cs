@@ -78,10 +78,12 @@ public sealed class SyntheticValidSquadReleaseSource : ISquadReleaseSource
             {
                 if (Directory.Exists(templateRoot)) Directory.Delete(templateRoot, true);
             }
+            // slopwatch-ignore: SW003 ProcessExit handler best-effort template cleanup; IOException on termination must not crash exit
             catch (IOException)
             {
                 // Best-effort cleanup on process termination.
             }
+            // slopwatch-ignore: SW003 ProcessExit handler best-effort template cleanup; UnauthorizedAccessException on termination must not crash exit
             catch (UnauthorizedAccessException)
             {
                 // Best-effort cleanup on process termination.

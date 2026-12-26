@@ -139,6 +139,7 @@ public sealed class ConductorGuard(
         {
             log.WriteLine($"{HookCommand.FailClosedCode}: {ConductorGuardRules.OneLine(message)}");
         }
+        // slopwatch-ignore: SW003 conductor guard log write failure is best effort and does not change exit code
         catch (Exception ex) when (ex is IOException or ObjectDisposedException)
         {
             // The log is best effort.

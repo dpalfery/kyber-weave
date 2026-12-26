@@ -204,6 +204,7 @@ public partial class RooCodeMapper : IHarnessMapper
                             cost = ReadOptionalFiniteDouble(payload.RootElement, "cost");
                         }
                     }
+                    // slopwatch-ignore: SW003 unparseable token payload falls through to zero-token skip below
                     catch (JsonException)
                     {
                         // Unparseable token payloads fall through to the zero-token skip below.

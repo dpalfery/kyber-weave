@@ -311,6 +311,7 @@ internal sealed class SelfUpdater : IDisposable
                                 _files.DeleteFile(backup.Destination);
                             }
                         }
+                        // slopwatch-ignore: SW003 rollback failure is best effort before the original failure is rethrown
                         catch (Exception ex) when (FileFailure.Is(ex))
                         {
                             // Best-effort rollback
@@ -326,6 +327,7 @@ internal sealed class SelfUpdater : IDisposable
                 {
                     _files.DeleteTreeNoFollow(backupDir);
                 }
+                // slopwatch-ignore: SW003 finally cleanup of backup directory is best effort after binaries committed
                 catch (IOException)
                 {
                 }
@@ -337,6 +339,7 @@ internal sealed class SelfUpdater : IDisposable
             {
                 _files.DeleteTreeNoFollow(work);
             }
+            // slopwatch-ignore: SW003 finally cleanup of work directory leaves harmless temp leftovers
             catch (IOException)
             {
                 // Temp leftovers are harmless; the binaries are already in place.

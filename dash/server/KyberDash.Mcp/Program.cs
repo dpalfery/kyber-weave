@@ -45,6 +45,7 @@ public static partial class Program
             {
                 await Console.Out.WriteLineAsync(version).ConfigureAwait(false);
             }
+            // slopwatch-ignore: SW003 closed pipe such as head closing output is reader choice, not version failure
             catch (IOException)
             {
                 // A closed pipe (for example `| head`) is the reader's choice, not a failure.

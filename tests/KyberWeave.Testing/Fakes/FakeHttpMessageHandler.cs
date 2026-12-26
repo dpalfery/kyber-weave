@@ -64,6 +64,7 @@ public sealed class FakeHttpMessageHandler : HttpMessageHandler
     public static FakeHttpMessageHandler Hanging() =>
         new(async (_, cancellationToken) =>
         {
+            // slopwatch-ignore: SW004 infinite delay until cancellation models a hanging HTTP server that never answers a request
             await Task.Delay(Timeout.Infinite, cancellationToken).ConfigureAwait(false);
             throw new InvalidOperationException("A hanging call returned.");
         });

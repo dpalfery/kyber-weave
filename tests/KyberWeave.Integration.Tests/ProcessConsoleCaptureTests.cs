@@ -34,6 +34,7 @@ public sealed class ProcessConsoleCaptureTests
                     AnsiConsole.MarkupLine($"<<Ansi-Message-[bold]{workerId}[/]>>");
 
                     // Brief yield to allow interleaved writes across concurrent tasks
+                    // slopwatch-ignore: SW004 brief yield lets concurrent workers interleave console writes so the isolation assertion is exercised under contention
                     Thread.Sleep(5);
 
                     Assert.Equal(assignedWidth, AnsiConsole.Profile.Width);

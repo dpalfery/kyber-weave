@@ -335,6 +335,7 @@ public abstract class SquadStateDocumentFixtures
         Assert.Equal(expected.Files, actual.Files);
     }
 
+    // slopwatch-ignore: SW002 CA1308 suppressed because deliberately lowercased and uppercased variants are the case inputs under test
     [SuppressMessage(
         "Globalization",
         "CA1308:Normalize strings to uppercase",

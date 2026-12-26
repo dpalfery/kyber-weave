@@ -22,6 +22,7 @@ public sealed class FileReviewDecisionCacheStore(IWritableFileSystem files, IPat
                 return read;
             }
         }
+        // slopwatch-ignore: SW003 unreadable cache falls back to an empty dictionary and is re-asked
         catch (Exception ex) when (FileFailure.Is(ex) || ex is JsonException)
         {
             // An unreadable cache only costs the questions again.

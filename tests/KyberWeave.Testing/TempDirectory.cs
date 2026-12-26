@@ -25,6 +25,7 @@ internal sealed class TempDirectory : IDisposable
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
+                // slopwatch-ignore: SW004 retry pause lets a background test process release the temp directory before Dispose retries the recursive delete
                 Thread.Sleep(100);
             }
         }

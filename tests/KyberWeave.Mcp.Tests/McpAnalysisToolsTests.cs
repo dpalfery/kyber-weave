@@ -393,6 +393,7 @@ public sealed class McpAnalysisToolsTests
         public Task<DocumentationAnalysisResult> AnalyzeAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult(result);
 
+        // slopwatch-ignore: SW002 CA1308 suppressed because the fake lowercases glossary terms, mirroring the production normalization under test
         [SuppressMessage(
             "Globalization",
             "CA1308:Normalize strings to uppercase",

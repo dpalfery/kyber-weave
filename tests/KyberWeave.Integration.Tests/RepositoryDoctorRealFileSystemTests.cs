@@ -101,6 +101,7 @@ public sealed class RepositoryDoctorRealFileSystemTests : IDisposable
                 File.Delete(probe);
                 Assert.Skip("This process can write to a read-only directory (running as root), so the lock cannot fail.");
             }
+            // slopwatch-ignore: SW003 Probe expects UnauthorizedAccessException proving the read-only directory denies creation under test
             catch (UnauthorizedAccessException)
             {
                 // Expected: the directory denies creation, which is the case under test.

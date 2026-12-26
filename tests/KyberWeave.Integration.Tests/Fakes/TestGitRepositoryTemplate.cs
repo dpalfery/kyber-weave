@@ -35,6 +35,7 @@ public static class TestGitRepositoryTemplate
             {
                 if (Directory.Exists(TemplateRoot)) Directory.Delete(TemplateRoot, true);
             }
+            // slopwatch-ignore: SW003 ProcessExit handler best-effort template-root cleanup; IO failure on termination must not crash exit
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 // Best-effort cleanup on process termination.
@@ -265,6 +266,7 @@ public static class TestGitRepositoryTemplate
                 Directory.Delete(path, true);
             }
         }
+        // slopwatch-ignore: SW003 TryDeleteDirectory best-effort cleanup; the process-exit hook removes the template root anyway
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             // Best-effort cleanup: the process-exit hook removes the template root anyway.
@@ -337,6 +339,7 @@ public static class TestGitRepositoryTemplate
                 {
                     File.SetAttributes(targetPath, FileAttributes.Normal);
                 }
+                // slopwatch-ignore: SW003 File.SetAttributes normalization is best-effort on POSIX and Windows after the copy succeeds
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {
                     // Best-effort attribute normalization on POSIX / Windows.

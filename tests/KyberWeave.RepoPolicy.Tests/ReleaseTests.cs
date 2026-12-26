@@ -2048,10 +2048,12 @@ public sealed class ReleaseTests
             {
                 Directory.Delete(shimDir, true);
             }
+            // slopwatch-ignore: SW003 Finally best-effort shim-directory cleanup; IOException must not mask the hash-failure assertions
             catch (IOException)
             {
                 // best-effort cleanup
             }
+            // slopwatch-ignore: SW003 Finally best-effort shim-directory cleanup; UnauthorizedAccessException must not mask the hash-failure assertions
             catch (UnauthorizedAccessException)
             {
                 // best-effort cleanup
@@ -2210,10 +2212,12 @@ public sealed class ReleaseTests
             {
                 Directory.Delete(hermBinDir, true);
             }
+            // slopwatch-ignore: SW003 Finally best-effort hermetic-bin cleanup; IOException must not mask the fallback manifest assertions
             catch (IOException)
             {
                 // best-effort cleanup
             }
+            // slopwatch-ignore: SW003 Finally best-effort hermetic-bin cleanup; UnauthorizedAccessException must not mask the fallback manifest assertions
             catch (UnauthorizedAccessException)
             {
                 // best-effort cleanup
@@ -3304,11 +3308,13 @@ public sealed class ReleaseTests
             {
                 Directory.Delete(_dir, true);
             }
+            // slopwatch-ignore: SW003 Dispose best-effort sandbox cleanup; a unique temp sandbox leak is bounded if the delete fails
             catch (IOException)
             {
                 // best-effort cleanup; sandbox lives under %TEMP% and is
                 // guaranteed-unique so a leak is bounded.
             }
+            // slopwatch-ignore: SW003 Dispose best-effort sandbox cleanup; UnauthorizedAccessException leaves only a bounded unique temp leak
             catch (UnauthorizedAccessException)
             {
                 // best-effort cleanup; sandbox lives under %TEMP% and is
@@ -3491,6 +3497,7 @@ public sealed class ReleaseTests
                     process.Kill(true);
                 }
             }
+            // slopwatch-ignore: SW003 KillAndRead best-effort Kill; InvalidOperationException means already exited, and stderr is still drained
             catch (InvalidOperationException)
             {
                 // Already exited. The stderr read still has to finish so the pipe closes.

@@ -51,6 +51,7 @@ public sealed class FileKyberWeaveConfigRepositoryContractTests : KyberWeaveConf
             {
                 Directory.Delete(directory, recursive: true);
             }
+            // slopwatch-ignore: SW003 Cleanup is best-effort: a leftover scratch directory is not a contract failure
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
                 // A leftover scratch directory is not a contract failure.

@@ -92,9 +92,11 @@ public sealed class RunDeliveryTests : IClassFixture<RunDeliveryRepositoryTempla
                 File.SetAttributes(file, FileAttributes.Normal);
             Directory.Delete(_root, recursive: true);
         }
+        // slopwatch-ignore: SW003 DisposeAsync best-effort cleanup of the test root; IOException must not mask the completed test
         catch (IOException)
         {
         }
+        // slopwatch-ignore: SW003 DisposeAsync best-effort cleanup of the test root; UnauthorizedAccessException must not mask the completed test
         catch (UnauthorizedAccessException)
         {
         }

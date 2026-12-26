@@ -23,6 +23,7 @@ namespace KyberWeave.Cli.Tests.Commands.Docs;
 /// both cache writes and embedding construction, and every constructed disposable is owned
 /// by the command runtime.
 /// </summary>
+// slopwatch-ignore: SW002 CA2000 suppressed at class level because tests transfer fake adapter ownership to the runtime and assert its disposal
 [SuppressMessage(
     "Reliability",
     "CA2000:Dispose objects before losing scope",
@@ -311,6 +312,7 @@ public sealed class DocsAnalysisCompositionTests
         public int EmbeddingConstructions { get; private set; }
     }
 
+    // slopwatch-ignore: SW002 CA1308 suppressed because the fixture writes lowercase YAML enum values that the config loader round-trips
     [SuppressMessage(
         "Globalization",
         "CA1308:Normalize strings to uppercase",

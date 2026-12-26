@@ -140,6 +140,7 @@ internal sealed class SelfUpdateSystem : ISelfUpdateSystem
             {
                 _files.DeleteFile(probe);
             }
+            // slopwatch-ignore: SW003 leftover writability probe is removed by the next probe
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 // A probe that cannot be removed is removed by the next probe.

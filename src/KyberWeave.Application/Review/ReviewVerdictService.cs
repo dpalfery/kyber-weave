@@ -1521,6 +1521,7 @@ public sealed partial class ReviewVerdictService(
                     ReviewOutcome outcome = VerdictEngine.Evaluate(prior.Findings, gates, config.Review, DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime));
                     counts.Add(FailedGates(gates).Count() + outcome.Accepted.Count(config.Review.Policy.FixRoundTakes));
                 }
+                // slopwatch-ignore: SW003 unreadable prior cycle adds no fix-round count
                 catch (Exception ex) when (FileFailure.Is(ex) || ex is JsonException or InvalidOperationException)
                 {
                     // A cycle that cannot be read adds no count: the loop then counts fewer cycles, never more.
@@ -1682,6 +1683,7 @@ public sealed partial class ReviewVerdictService(
             {
                 cycles.WriteIdentity(folder, identity);
             }
+            // slopwatch-ignore: SW003 unwritable cycle identity causes a full next cycle, the safe answer
             catch (Exception ex) when (FileFailure.Is(ex))
             {
                 // The findings were written; without the record the next cycle runs in full, which is the safe answer.

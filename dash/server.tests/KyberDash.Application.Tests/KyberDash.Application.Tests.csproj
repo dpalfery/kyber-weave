@@ -3,6 +3,7 @@
   <PropertyGroup>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <!-- reason: xUnit test method underscores (CA1707), nested test fixtures (CA1034), fake interface parameter names (CA1725), List<T> in test fakes (CA1002), and synchronous test cancellation tokens (xUnit1051). -->
+    <!-- slopwatch-ignore: SW005 test fixtures use nested types, fake interface names, List<T> fakes and unthreaded cancellation tokens by design -->
     <NoWarn>$(NoWarn);CA1707;CA1034;CA1725;CA1002;xUnit1051</NoWarn>
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>

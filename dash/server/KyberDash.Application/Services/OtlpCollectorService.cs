@@ -248,6 +248,7 @@ public class OtlpCollectorService : IOtlpCollectorService, IDisposable
             {
                 await loop.ConfigureAwait(false);
             }
+            // slopwatch-ignore: SW003 flush loop ends by cancellation after StopAsync cancels its shutdown token
             catch (OperationCanceledException)
             {
             }
@@ -290,6 +291,7 @@ public class OtlpCollectorService : IOtlpCollectorService, IDisposable
         {
             _ = flushWake.Release();
         }
+        // slopwatch-ignore: SW003 already-pending flush wake is enough; semaphore full means loop is already owed a flush
         catch (SemaphoreFullException)
         {
             // A flush is already owed: the loop reads newest-only, so one pending wake is enough.

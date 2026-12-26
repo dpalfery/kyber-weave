@@ -320,6 +320,7 @@ public sealed class RunStartRunner : IRunStartRunner
         {
             _files.DeleteFile(ClaimPathFor(worktreePath));
         }
+        // slopwatch-ignore: SW003 leftover claim only makes a later same-second run take the next suffix
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             // A claim left behind only makes a later run in the same second take the next suffix.

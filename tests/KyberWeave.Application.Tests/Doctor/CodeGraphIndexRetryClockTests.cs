@@ -51,6 +51,7 @@ public sealed class CodeGraphIndexRetryClockTests
 
         Task<CodeGraphOutcome> run = provisioner.RunAsync(Root, DoctorMode.Ensure, options, executor, LockDirectory);
         await WaitUntilAsync(() => Volatile.Read(ref syncs) == 1);
+        // slopwatch-ignore: SW004 settling delay gives the provisioner a chance to proceed on the wall clock before asserting it waits on the fake clock
         await Task.Delay(100);
 
         Assert.False(run.IsCompleted);
@@ -68,6 +69,7 @@ public sealed class CodeGraphIndexRetryClockTests
         while (!condition())
         {
             Assert.True(DateTime.UtcNow < deadline, "The sync was never started.");
+            // slopwatch-ignore: SW004 short poll waits for the provisioner to start its sync so the test can advance the fake clock past the retry pause
             await Task.Delay(10);
         }
     }

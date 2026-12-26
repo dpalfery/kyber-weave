@@ -1124,6 +1124,7 @@ public class KiloMapper : IHarnessMapper
                     cost = obj.TryGetProperty("cost", out JsonElement costElement) ? ReadFiniteDouble(costElement) : null;
                 }
             }
+            // slopwatch-ignore: SW003 malformed counter payload behaves as absent and falls through to zero-token skip
             catch (JsonException)
             {
                 // Malformed counter payloads behave as absent, matching the TypeScript reader.

@@ -71,6 +71,7 @@ public static partial class Program
             {
                 await Console.Out.WriteLineAsync(version).ConfigureAwait(false);
             }
+            // slopwatch-ignore: SW003 closed pipe such as head closing output is reader choice, not version failure
             catch (IOException)
             {
                 // A closed pipe (for example `| head`) is the reader's choice, not a failure.
@@ -281,6 +282,7 @@ public static partial class Program
         {
             await app.WaitForShutdownAsync(shutdown.Token).ConfigureAwait(false);
         }
+        // slopwatch-ignore: SW003 WaitForShutdownAsync cancellation is expected shutdown; cleanup runs after catch
         catch (OperationCanceledException)
         {
         }
@@ -460,9 +462,11 @@ internal static class BrowserLauncher
             else if (OperatingSystem.IsWindows())
                 Spawn("cmd", ["/c", "start", string.Empty, url]);
         }
+        // slopwatch-ignore: SW003 browser open is best effort and never throws; missing opener leaves dashboard running
         catch (System.ComponentModel.Win32Exception)
         {
         }
+        // slopwatch-ignore: SW003 invalid browser spawn is ignored because TryOpen is best-effort and never throws
         catch (InvalidOperationException)
         {
         }

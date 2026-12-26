@@ -179,9 +179,11 @@ public static class DashEndpointMappings
                 await context.Response.Body.FlushAsync(cancellationToken).ConfigureAwait(false);
             }
         }
+        // slopwatch-ignore: SW003 SSE cancellation is expected client disconnect; finally unsubscribes store handler
         catch (OperationCanceledException)
         {
         }
+        // slopwatch-ignore: SW003 closed SSE update channel ends stream normally; finally unsubscribes store handler
         catch (ChannelClosedException)
         {
         }

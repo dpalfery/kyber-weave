@@ -66,6 +66,7 @@ public abstract class PathResolverContractTests : IDisposable
                 {
                     files.DeleteTreeNoFollow(path);
                 }
+                // slopwatch-ignore: SW003 Dispose best-effort cleanup of scratch directories under the system temporary directory
                 catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
                 {
                     // Best effort: a leftover sits under the system temporary directory.

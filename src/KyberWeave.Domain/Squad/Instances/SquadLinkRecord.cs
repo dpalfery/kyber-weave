@@ -19,6 +19,7 @@ public enum SquadLinkKind
 public sealed record SquadLinkRecord(string RelativePath, SquadLinkKind Kind, string TargetPath);
 
 /// <summary>Action to perform when synchronizing instance links.</summary>
+// slopwatch-ignore: SW002 CA1034: nested Add, Remove and Keep are the closed discriminated-union variants of SquadLinkAction and are intentionally nested in the base record.
 [SuppressMessage("Design", "CA1034:Nested types should not be visible",
     Justification =
         "Discriminated union variants are nested within the base action record to model closed action types.")]

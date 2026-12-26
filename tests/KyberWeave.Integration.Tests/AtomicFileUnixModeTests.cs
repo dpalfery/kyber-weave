@@ -27,6 +27,7 @@ public sealed class AtomicFileUnixModeTests : IDisposable
         {
             Directory.Delete(_root, recursive: true);
         }
+        // slopwatch-ignore: SW003 Dispose best-effort cleanup of scratch directory under the system temporary directory
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
             // Best effort: a leftover sits under the system temporary directory.

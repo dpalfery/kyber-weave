@@ -859,6 +859,7 @@ public static class GateCatalogueRenderer
                 return RunnerMtp;
             }
         }
+        // slopwatch-ignore: SW003 missing or unreadable global.json means the repository never opted into MTP
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {
             // A missing or unreadable global.json means the repository never opted into MTP.

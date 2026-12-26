@@ -124,6 +124,7 @@ public static class SkillParser
                 }
             }
         }
+        // slopwatch-ignore: SW003 unknown-key scan is best effort after deserialize validated YAML shape
         catch (YamlException)
         {
             // Best-effort; deserialize already validated the YAML shape.

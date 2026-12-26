@@ -91,6 +91,7 @@ public sealed class SquadDeploymentStateAuthorityJournalTests : SquadDeploymentS
     [Theory]
     [InlineData("preparing")]
     [InlineData("prepared")]
+    // slopwatch-ignore: SW002 CA1308 suppressed because the serializer emits lowercase scope tokens and the test asserts that exact format
     [SuppressMessage(
         "Globalization",
         "CA1308:Normalize strings to uppercase",
@@ -177,6 +178,7 @@ public sealed class SquadDeploymentStateAuthorityJournalTests : SquadDeploymentS
     }
 
     [Fact]
+    // slopwatch-ignore: SW002 CA1308 suppressed because the test derives the canonical lowercase token the serializer emits as its baseline
     [SuppressMessage(
         "Globalization",
         "CA1308:Normalize strings to uppercase",

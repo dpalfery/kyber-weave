@@ -106,6 +106,7 @@ public static class ProcessRunner
                 {
                     await process.WaitForExitAsync(graceCts.Token).ConfigureAwait(false);
                 }
+                // slopwatch-ignore: SW003 five-second grace wait timeout is expected; finally proceeds to return process result
                 catch (OperationCanceledException)
                 {
                 }
@@ -186,6 +187,7 @@ public static class ProcessRunner
                     using CancellationTokenSource waitTimeout = new(TimeSpan.FromSeconds(5));
                     await process.WaitForExitAsync(waitTimeout.Token).ConfigureAwait(false);
                 }
+                // slopwatch-ignore: SW003 five-second grace wait timeout is expected after killing interactive child tree
                 catch (OperationCanceledException)
                 {
                 }
@@ -200,6 +202,7 @@ public static class ProcessRunner
             if (!process.HasExited)
                 process.Kill(true);
         }
+        // slopwatch-ignore: SW003 TryKillTree is best effort; already-exited child or refused kill is not a failure
         catch (Exception ex) when (ex is InvalidOperationException or Win32Exception)
         {
         }

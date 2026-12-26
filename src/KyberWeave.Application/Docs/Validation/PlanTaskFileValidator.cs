@@ -274,6 +274,7 @@ public sealed partial class PlanTaskFileValidator
                 planOrTasks |= reader.ValueTextEquals("plan") || reader.ValueTextEquals("tasks");
             }
         }
+        // slopwatch-ignore: SW003 broken JSON is judged by the keys read before the failure
         catch (JsonException)
         {
             // Not JSON, or broken before enough keys: judge by the keys read so far.

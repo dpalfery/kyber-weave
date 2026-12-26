@@ -109,6 +109,7 @@ public sealed class RetrievalSourceDocumentTests(ITestOutputHelper output)
     /// while the standard that states the answer mentions it once in a long page. Kept here, skipped,
     /// so the case is not forgotten and is one attribute away from running.
     /// </summary>
+    // slopwatch-ignore: SW001 Known miss kept skipped on purpose until the ranking is fixed
     [Fact(Skip = "Known miss: the worker rule map outranks the C# standard for the cleanupcode question.")]
     public void TheCleanupcodeQuestionIsAnsweredFromTheStandardOrItsDecisionRecord()
     {

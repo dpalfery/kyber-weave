@@ -132,6 +132,7 @@ public sealed class InMemorySquadCrashSafetyFixture : SquadCrashSafetyFixture
             _state.Transaction().Execute(plan);
             problem = "The flow completed without reaching the fault point.";
         }
+        // slopwatch-ignore: SW003 IsKill predicate marks the expected injected fault; ExecuteUnderFault reports only non-kill failures
         catch (Exception exception) when (IsKill(exception))
         {
         }

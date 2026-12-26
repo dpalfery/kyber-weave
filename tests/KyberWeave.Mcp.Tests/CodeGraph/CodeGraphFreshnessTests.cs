@@ -184,6 +184,7 @@ public sealed class CodeGraphFreshnessTests
 
         Task<CodeGraphGate> evaluation = gate.EvaluateAsync(Resolver());
         int advanced = 0;
+        // slopwatch-ignore: SW004 5 ms poll advances the fake clock one second at a time until the freshness gate reports the held lock
         while (advanced < 120 && await Task.WhenAny(evaluation, Task.Delay(5, TestContext.Current.CancellationToken)) != evaluation)
         {
             _time.Advance(TimeSpan.FromSeconds(1));

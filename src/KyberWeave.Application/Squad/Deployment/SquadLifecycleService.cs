@@ -997,6 +997,7 @@ public sealed class SquadLifecycleService : ISquadLifecycleService
         {
             if (_files.DirectoryExists(path)) _files.DeleteDirectory(path);
         }
+        // slopwatch-ignore: SW003 temporary directory cleanup failure is suppressed after the main work
         catch (Exception exception) when (FileFailure.Is(exception))
         {
             // Suppress cleanup failure in temporary directory
@@ -1190,6 +1191,7 @@ internal static class SquadRenderStageFactory
             string? checkoutRoot = files.FindCheckoutSquadSourceRoot();
             if (checkoutRoot is not null) return sourceLoader.Load(checkoutRoot);
         }
+        // slopwatch-ignore: SW003 filesystem errors searching for checkout source fall through to no source
         catch (Exception ex) when (FileFailure.Is(ex))
         {
             // Ignore filesystem errors when searching parent directories
@@ -1447,6 +1449,7 @@ internal static class SquadLifecycleMetadata
                 {
                     preset = presetStore.TryLoad(presetName);
                 }
+                // slopwatch-ignore: SW003 invalid preset name is treated as missing and throws a deployment conflict
                 catch (ArgumentException)
                 {
                     // Invalid name regex treated as missing/invalid

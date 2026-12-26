@@ -14,6 +14,7 @@ namespace KyberWeave.Application.Tests.Squad.Deployment;
 /// </summary>
 public sealed class SquadDeploymentStatePathSafetyTests : InMemoryDeploymentStateTestBase
 {
+    // slopwatch-ignore: SW002 CA1308 suppressed because lowercased path variants are deliberately generated invalid-path test inputs
     [SuppressMessage(
         "Globalization",
         "CA1308:Normalize strings to uppercase",

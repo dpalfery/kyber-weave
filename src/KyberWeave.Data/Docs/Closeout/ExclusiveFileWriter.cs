@@ -40,6 +40,7 @@ public sealed class ExclusiveFileWriter : IExclusiveFileWriter
             {
                 deletePartial(path);
             }
+            // slopwatch-ignore: SW003 failed partial-file cleanup must not mask the original write error
             catch (Exception cleanup) when (FileFailure.Is(cleanup))
             {
                 // The original exception is rethrown below.

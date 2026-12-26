@@ -821,6 +821,7 @@ public sealed class SquadPathSafetyTests
     /// Stub over the real settings type that records the instance the parser bound, so
     /// the assertion inspects what an operator's argv actually produced.
     /// </summary>
+    // slopwatch-ignore: SW002 CA1812 suppressed because Spectre.Console.Cli instantiates the stub command via reflection, never directly
     [SuppressMessage(
         "Performance",
         "CA1812: An internal class that is apparently never instantiated",

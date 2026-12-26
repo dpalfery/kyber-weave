@@ -219,6 +219,7 @@ public sealed class SquadInstanceEnsureRemoveTests
         {
             await service.RemoveAsync(SquadTarget.Claude, preset);
         }
+        // slopwatch-ignore: SW003 RemoveAsync may reject traversal with ArgumentException; the test asserts the outside directory is untouched either way
         catch (ArgumentException)
         {
             // Expected if preset validation rejects traversal

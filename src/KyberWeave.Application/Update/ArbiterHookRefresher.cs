@@ -236,6 +236,7 @@ internal sealed class ArbiterHookRefresher(
                 return Wiring(arbiter).HookTimeoutSeconds;
             }
         }
+        // slopwatch-ignore: SW003 unreadable user config falls back to the default hook timeout
         catch (Exception ex) when (FileFailure.Is(ex))
         {
             // Fall back to default.

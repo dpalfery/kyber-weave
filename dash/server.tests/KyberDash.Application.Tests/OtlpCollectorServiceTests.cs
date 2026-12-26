@@ -190,6 +190,7 @@ public class OtlpCollectorServiceTests
                     || harness.Collector.PendingCount != 0
                     || Volatile.Read(ref storeUpdated) == 0)
                 && DateTime.UtcNow < deadline)
+                // slopwatch-ignore: SW004 20 ms poll waits for the background collector flush loop to store the record, drain pending count and raise StoreUpdated
                 await Task.Delay(20, TestContext.Current.CancellationToken);
 
             Assert.NotNull(harness.Store.FindRecord("1111111111111111"));

@@ -132,6 +132,7 @@ public static partial class Program
             {
                 await output.WriteLineAsync(version).ConfigureAwait(false);
             }
+            // slopwatch-ignore: SW003 closed pipe such as head closing output is reader choice, not version lookup failure
             catch (IOException)
             {
                 // A closed pipe (for example `| head`) is the reader's choice, not a failure of the version lookup.
@@ -200,6 +201,7 @@ public static partial class Program
         {
             await error.WriteLineAsync(message).ConfigureAwait(false);
         }
+        // slopwatch-ignore: SW003 broken error stream cannot change exit code already returned by caller
         catch (IOException)
         {
             // The diagnostic has nowhere to go; the exit code still reports the failure.

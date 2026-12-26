@@ -447,6 +447,7 @@ public class TranscriptIngestionService : ITranscriptIngestionService
                     Summary: safeSummary,
                     HistoryWeeks: weeks));
             }
+            // slopwatch-ignore: SW003 best-effort failure-run recording; original exception is rethrown to caller
             catch (InvalidOperationException)
             {
             }

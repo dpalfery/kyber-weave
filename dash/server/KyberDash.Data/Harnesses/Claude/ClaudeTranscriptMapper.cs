@@ -1818,6 +1818,7 @@ public class ClaudeTranscriptMapper : IHarnessMapper
                 }
             }
         }
+        // slopwatch-ignore: SW003 nested JSON unwrap failure falls back to fixed tool error message below
         catch (JsonException)
         {
             // Fall back to fixed message when nested JSON cannot be unwrapped directly.

@@ -245,6 +245,7 @@ public sealed class PostCheckoutHookScriptTests : IDisposable
                 }
             }
 
+            // slopwatch-ignore: SW004 50 ms poll waits for the real child process to write its invocation record to disk within the deadline
             await Task.Delay(50);
         }
 
@@ -275,6 +276,7 @@ public sealed class PostCheckoutHookScriptTests : IDisposable
             }
 
             previous = text;
+            // slopwatch-ignore: SW004 100 ms poll observes the invocation record until it is unchanged and complete, proving no run started late
             await Task.Delay(100);
         }
 
