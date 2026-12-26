@@ -4,6 +4,8 @@ using KyberDash.Contracts.Repositories;
 using KyberDash.Data.Collector;
 using KyberDash.Domain;
 using Xunit;
+using static KyberDash.Application.Tests.Fakes.StoreSeed;
+using static KyberDash.Application.Tests.Projection.ProjectionTurns;
 
 namespace KyberDash.Application.Tests.Projection;
 
@@ -22,8 +24,6 @@ namespace KyberDash.Application.Tests.Projection;
 /// </remarks>
 public class RunExecutionProjectionTests
 {
-    private static readonly DateTimeOffset TurnBase = new(2026, 11, 19, 12, 0, 0, TimeSpan.Zero);
-
     /// <summary>
     /// A projected session yields one typed run row and one root execution row with matching
     /// label, working directory, and bounds, and no parent-linkage child row.
@@ -197,81 +197,4 @@ public class RunExecutionProjectionTests
 
     private static CanonSessionProjectorEngine NewEngine(InMemoryRelationalStore store) =>
         new(store, store, store, new FakePricingRepository(), new FakeTextTokenizer());
-
-    private static void WriteSession(
-        InMemoryRelationalStore store,
-        string sessionKey,
-        IReadOnlyList<CollectedRecord> records,
-        string harnessId = "claude-code",
-        string? title = null,
-        CollectedWorkspace? workspace = null)
-    {
-        store.WriteBatch(new CollectedBatch(
-            Source: new CollectedSource(harnessId, SourceKind.Otlp, "otlp:" + harnessId),
-            Sessions:
-            [
-                new CollectedSession(
-                    SessionKey: sessionKey,
-                    HarnessId: harnessId,
-                    NativeSessionId: sessionKey,
-                    Workspace: workspace,
-                    Title: title,
-                    ReportedUsage: []),
-            ],
-            Records: records,
-            Problems: []));
-    }
-
-    private static CollectedRecord Turn(
-        string spanId,
-        string sessionKey,
-        int minuteOffset,
-        long inputTokens = 0,
-        long cacheRead = 0,
-        long outputTokens = 0,
-        string? parentSpanId = null,
-        string name = "chat.turn",
-        RecordOp op = RecordOp.LlmInvoke,
-        RecordStatus status = RecordStatus.Ok,
-        string? model = "claude-sonnet-4-6",
-        IReadOnlyList<CollectedContentPart>? parts = null,
-        IReadOnlyList<CollectedToolDefinition>? definitions = null,
-        long? declaredContextWindow = null,
-        CollectedAgentInvocation? agent = null,
-        string harnessId = "claude-code")
-    {
-        List<CollectedTokenCount> tokens =
-        [
-            new CollectedTokenCount(TokenClass.Input, inputTokens),
-            new CollectedTokenCount(TokenClass.CacheRead, cacheRead),
-            new CollectedTokenCount(TokenClass.CacheWrite, 0),
-            new CollectedTokenCount(TokenClass.Output, outputTokens),
-        ];
-
-        return new CollectedRecord(
-            RecordId: spanId,
-            HarnessId: harnessId,
-            Op: op,
-            Kind: RecordKind.Client,
-            Name: name,
-            StartedAt: TurnBase.AddMinutes(minuteOffset),
-            Status: status,
-            SessionKey: sessionKey,
-            ParentRecordId: parentSpanId,
-            TraceId: null,
-            Model: model,
-            EndedAt: null,
-            ReportedDurationMs: 1_000,
-            Tokens: tokens,
-            ReportedCost: null,
-            Parts: parts ?? [],
-            Tool: null,
-            Agent: agent,
-            SkillsInvoked: [],
-            AgentInstanceId: null,
-            ToolDefinitions: definitions ?? [],
-            Signals: new CollectedRecordSignals(ErrorMessage: null, EditFailures: null, CorrectionRule: null, DeclaredContextWindow: declaredContextWindow),
-            ReportedInputTokens: inputTokens + cacheRead,
-            ReportedOutputTokens: outputTokens);
-    }
 }

@@ -100,19 +100,7 @@ internal sealed partial class InMemoryArbiterHost
     /// <param name="homeDirectory">The home directory the snapshot store lives under; null for none.</param>
     /// <param name="arbiterDirectory">The arbiter state directory; null for the default.</param>
     internal HookGitFacts HookGitFacts(string workingDirectory, string? homeDirectory = null, string? arbiterDirectory = null) =>
-        new(
-            Get<IGitRepositoryFacts>(),
-            Get<IPlanFileResolver>(),
-            Get<IHookSnapshotStore>(),
-            Get<IHookFileWindowReader>(),
-            Get<IRunCheckout>(),
-            Get<IRunStateStore>(),
-            Get<IProcessEnvironment>(),
-            Get<IPathResolver>(),
-            Get<TimeProvider>(),
-            workingDirectory,
-            homeDirectory,
-            arbiterDirectory);
+        Get<IServiceProvider>().HookGitFacts(workingDirectory, homeDirectory, arbiterDirectory);
 
     /// <summary>The serve tools over a serve context and the host's in-memory file and triage ports.</summary>
     /// <param name="context">The serve context.</param>
@@ -183,15 +171,4 @@ internal sealed partial class InMemoryArbiterHost
             ids ?? Get<IIdGenerator>(),
             newDecisionId,
             prompts);
-
-    /// <summary>The project-scope configuration comes from a test's loader; every other answer is the host's.</summary>
-    private sealed class DelegateHostConfig(Func<string, KyberWeaveConfig> loader, IArbiterHostConfig inner) : IArbiterHostConfig
-    {
-        public KyberWeaveConfig Load(string repoRoot, HookScope scope = HookScope.Project, string? homeDirectory = null) =>
-            scope == HookScope.Project ? loader(repoRoot) : inner.Load(repoRoot, scope, homeDirectory);
-
-        public KyberWeaveConfig? LoadProject(string repoRoot) => inner.LoadProject(repoRoot);
-
-        public string ResolveHomeDirectory(string? homeDirectory) => inner.ResolveHomeDirectory(homeDirectory);
-    }
 }

@@ -24,65 +24,16 @@ namespace KyberWeave.Tests.Arbiter;
 public sealed class ClaudeHandbackTests
 {
 
-    private sealed class ScriptedEngine : IHookDecisionEngine
-    {
-        public int PostCalls;
-
-        public string? SeenPostCaller;
-
-        public string? SeenPostTarget;
-
-        public string? SeenPostOutput;
-
-        public HookOutcome PostResult { get; set; } = new(HookOutcomeKind.Allow);
-
-        public HookOutcome DecidePreDispatch(string caller, string? target, string prompt, KyberWeaveConfig config) =>
-            new(HookOutcomeKind.Allow);
-
-        public HookOutcome DecidePostDispatch(string caller, string? target, string toolOutput, KyberWeaveConfig config)
-        {
-            PostCalls++;
-            SeenPostCaller = caller;
-            SeenPostTarget = target;
-            SeenPostOutput = toolOutput;
-            return PostResult;
-        }
-        /// <inheritdoc/>
-        public Task<HookOutcome> DecidePreDispatchAsync(
-            string caller,
-            string? target,
-            string prompt,
-            KyberWeaveConfig config,
-            CancellationToken cancellationToken = default) =>
-            Task.FromResult(DecidePreDispatch(caller, target, prompt, config));
-
-        /// <inheritdoc/>
-        public Task<HookOutcome> DecidePostDispatchAsync(
-            string caller,
-            string? target,
-            string toolOutput,
-            KyberWeaveConfig config,
-            CancellationToken cancellationToken = default) =>
-            Task.FromResult(DecidePostDispatch(caller, target, toolOutput, config));
-    }
-
     private static KyberWeaveConfig EnabledConfig() =>
         new() { Arbiter = new ArbiterConfig { Enabled = true } };
 
     private static string Fixture(string name) =>
         EmbeddedFixtureText.Read(typeof(ClaudeHandbackTests).Assembly, $"arbiter-hooks/claude/{name}");
 
-    private static async Task<(int Exit, string Stdout)> Run(
-        string stdin, string? caller, ScriptedEngine engine)
+    private static async Task<(int Exit, string Stdout)> Run(string stdin, string? caller, IHookDecisionEngine engine)
     {
-        HookCommand command = ArbiterTestServices.Command(
-            ArbiterTestServices.Registry(engine),
-            _ => EnabledConfig(),
-            () => "decision-test-1");
-        using StringWriter stdout = new();
-        using StringWriter log = new();
-        int exit = await command.RunAsync("claude", caller, stdin, stdout, log);
-        return (exit, stdout.ToString());
+        (int exit, string stdout, _) = await HarnessHookRun.RunAsync("claude", ArbiterTestServices.Registry(engine), caller, stdin);
+        return (exit, stdout);
     }
 
     private static string UniqueAgentId() =>
@@ -96,7 +47,7 @@ public sealed class ClaudeHandbackTests
     public async Task Handback_PlainEngine_RecordsMessageAsPostDispatchOutput()
     {
         string agentId = UniqueAgentId();
-        ScriptedEngine engine = new();
+        ScriptedHookDecisionEngine engine = new();
 
         (int exit, string stdout) = await Run(HandbackFor(agentId), "dev-medium", engine);
 
@@ -117,7 +68,7 @@ public sealed class ClaudeHandbackTests
             "STATUS: ARBITER_ESCALATION\nTRIGGER: delegate.returned\nANSWER: adds-work (step 0)";
         const string message = "Implemented the plan parser with tests passing.";
         string agentId = UniqueAgentId();
-        ScriptedEngine engine = new() { PostResult = new HookOutcome(HookOutcomeKind.PostBlock, envelope) };
+        ScriptedHookDecisionEngine engine = new() { PostResult = new HookOutcome(HookOutcomeKind.PostBlock, envelope) };
 
         (int exit, string stdout) = await Run(HandbackFor(agentId), "dev-medium", engine);
 
@@ -140,7 +91,7 @@ public sealed class ClaudeHandbackTests
         const string envelope =
             "STATUS: ARBITER_ESCALATION\nTRIGGER: delegate.returned\nANSWER: adds-work (step 0)";
         string agentId = UniqueAgentId();
-        ScriptedEngine engine = new() { PostResult = new HookOutcome(HookOutcomeKind.Deny, envelope) };
+        ScriptedHookDecisionEngine engine = new() { PostResult = new HookOutcome(HookOutcomeKind.Deny, envelope) };
 
         (int exit, string stdout) = await Run(HandbackFor(agentId), "dev-medium", engine);
 
@@ -158,7 +109,7 @@ public sealed class ClaudeHandbackTests
         const string note = "STATUS: ARBITER_ANNOTATION\nFINDING: correctness/null-plan-task";
         const string message = "Implemented the plan parser with tests passing.";
         string agentId = UniqueAgentId();
-        ScriptedEngine engine = new() { PostResult = new HookOutcome(HookOutcomeKind.PostAnnotation, note) };
+        ScriptedHookDecisionEngine engine = new() { PostResult = new HookOutcome(HookOutcomeKind.PostAnnotation, note) };
 
         (int exit, string stdout) = await Run(HandbackFor(agentId), "dev-medium", engine);
 
@@ -266,7 +217,7 @@ public sealed class ClaudeHandbackTests
     public async Task Handback_WithoutJoin_IsRecordedUnpairedAndAllowed()
     {
         string agentId = UniqueAgentId();
-        ScriptedEngine engine = new();
+        ScriptedHookDecisionEngine engine = new();
 
         (int exit, string stdout) = await Run(HandbackFor(agentId), "dev-medium", engine);
 
@@ -283,7 +234,7 @@ public sealed class ClaudeHandbackTests
     {
         int loads = 0;
         HookCommand command = ArbiterTestServices.Command(
-            ArbiterTestServices.Registry(new ScriptedEngine()),
+            ArbiterTestServices.Registry(new ScriptedHookDecisionEngine()),
             root => { loads++; return EnabledConfig(); },
             () => "decision-test-1");
         using StringWriter stdout = new();

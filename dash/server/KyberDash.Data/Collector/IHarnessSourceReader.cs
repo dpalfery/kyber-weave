@@ -217,7 +217,11 @@ public class PhysicalHarnessFileSystem : IHarnessFileSystem
         return Path.GetFullPath(path);
     }
 
-    private static bool MatchesPattern(string fileName, string pattern)
+    /// <summary>Returns whether a file name matches a search pattern: every file, one extension, or an exact name.</summary>
+    /// <param name="fileName">File name without its directory.</param>
+    /// <param name="pattern"><c>*</c>, <c>*.extension</c> or a file name.</param>
+    /// <returns><see langword="true"/> when the name matches, ignoring case.</returns>
+    internal static bool MatchesPattern(string fileName, string pattern)
     {
         if (string.Equals(pattern, "*", StringComparison.Ordinal))
         {

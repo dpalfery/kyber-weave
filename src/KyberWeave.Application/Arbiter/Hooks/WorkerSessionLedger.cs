@@ -38,14 +38,14 @@ internal static class WorkerSessionLedger
             return false;
         }
 
-        string? eventName = Text(root, "hook_event_name");
+        string? eventName = HookEventFields.RequireObjectText(root, "hook_event_name");
         if (eventName is "SessionStart" or "SessionEnd" or "Stop")
         {
             return true;
         }
 
         return eventName is "PreToolUse" or "PostToolUse"
-            && string.Equals(Text(root, "tool_name"), "Task", StringComparison.Ordinal);
+            && string.Equals(HookEventFields.RequireObjectText(root, "tool_name"), "Task", StringComparison.Ordinal);
     }
 
     /// <summary>Applies one Factory session event to the ledger.</summary>
@@ -63,7 +63,7 @@ internal static class WorkerSessionLedger
             return;
         }
 
-        string? eventName = Text(root, "hook_event_name");
+        string? eventName = HookEventFields.RequireObjectText(root, "hook_event_name");
         switch (eventName)
         {
             case "SessionStart":
@@ -75,10 +75,10 @@ internal static class WorkerSessionLedger
             case "Stop":
                 EndChild(root, home, sessions);
                 break;
-            case "PreToolUse" when string.Equals(Text(root, "tool_name"), "Task", StringComparison.Ordinal):
+            case "PreToolUse" when string.Equals(HookEventFields.RequireObjectText(root, "tool_name"), "Task", StringComparison.Ordinal):
                 RecordDispatch(root, home, sessions);
                 break;
-            case "PostToolUse" when string.Equals(Text(root, "tool_name"), "Task", StringComparison.Ordinal):
+            case "PostToolUse" when string.Equals(HookEventFields.RequireObjectText(root, "tool_name"), "Task", StringComparison.Ordinal):
                 RecordReturn(root, home, sessions);
                 break;
         }
@@ -124,8 +124,8 @@ internal static class WorkerSessionLedger
 
     private static void StartChild(JsonElement root, string home, IWorkerSessionStore sessions)
     {
-        string? childId = Text(root, "session_id");
-        string? parentId = Text(root, "calling_session_id");
+        string? childId = HookEventFields.RequireObjectText(root, "session_id");
+        string? parentId = HookEventFields.RequireObjectText(root, "calling_session_id");
         if (childId is null || parentId is null)
         {
             // A root session's own start names no caller and records nothing.
@@ -162,7 +162,7 @@ internal static class WorkerSessionLedger
 
     private static void EndChild(JsonElement root, string home, IWorkerSessionStore sessions)
     {
-        if (Text(root, "session_id") is { } sessionId)
+        if (HookEventFields.RequireObjectText(root, "session_id") is { } sessionId)
         {
             sessions.Delete(home, ChildKey(sessionId));
         }
@@ -172,7 +172,7 @@ internal static class WorkerSessionLedger
     private static void EndSession(JsonElement root, string home, IWorkerSessionStore sessions)
     {
         EndChild(root, home, sessions);
-        if (Text(root, "session_id") is { } sessionId)
+        if (HookEventFields.RequireObjectText(root, "session_id") is { } sessionId)
         {
             // A child holds no list of its own, and deleting one that is not there is not an error.
             sessions.DeletePending(home, PendingKey(sessionId));
@@ -181,7 +181,7 @@ internal static class WorkerSessionLedger
 
     private static void RecordDispatch(JsonElement root, string home, IWorkerSessionStore sessions)
     {
-        string? parentId = Text(root, "session_id");
+        string? parentId = HookEventFields.RequireObjectText(root, "session_id");
         string? type = SubagentTypeOf(root);
         if (parentId is null || type is null)
         {
@@ -194,7 +194,7 @@ internal static class WorkerSessionLedger
 
     private static void RecordReturn(JsonElement root, string home, IWorkerSessionStore sessions)
     {
-        string? parentId = Text(root, "session_id");
+        string? parentId = HookEventFields.RequireObjectText(root, "session_id");
         string? response = ResponseText(root);
         if (parentId is null || response is null)
         {
@@ -230,7 +230,7 @@ internal static class WorkerSessionLedger
 
     private static string? SubagentTypeOf(JsonElement root) =>
         root.TryGetProperty("tool_input", out JsonElement input) && input.ValueKind == JsonValueKind.Object
-            ? Text(input, "subagent_type")
+            ? HookEventFields.RequireObjectText(input, "subagent_type")
             : null;
 
     private static string? ResponseText(JsonElement root)
@@ -265,10 +265,4 @@ internal static class WorkerSessionLedger
 
         return null;
     }
-
-    private static string? Text(JsonElement element, string name) =>
-        element.TryGetProperty(name, out JsonElement value) && value.ValueKind == JsonValueKind.String
-        && value.GetString() is { Length: > 0 } text
-            ? text
-            : null;
 }

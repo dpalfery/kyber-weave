@@ -24,63 +24,6 @@ namespace KyberWeave.Tests.Arbiter;
 /// </summary>
 public sealed class CopilotHookAdapterTests
 {
-
-    private sealed class ScriptedEngine : IHookDecisionEngine
-    {
-        public int PreCalls;
-
-        public int PostCalls;
-
-        public string? SeenPreCaller;
-
-        public string? SeenPreTarget;
-
-        public string? SeenPostCaller;
-
-        public bool ThrowOnPre;
-
-        public HookOutcome PreResult { get; set; } = new(HookOutcomeKind.Allow);
-
-        public HookOutcome PostResult { get; set; } = new(HookOutcomeKind.Allow);
-
-        public HookOutcome DecidePreDispatch(string caller, string? target, string prompt, KyberWeaveConfig config)
-        {
-            PreCalls++;
-            SeenPreCaller = caller;
-            SeenPreTarget = target;
-            if (ThrowOnPre)
-            {
-                throw new InvalidOperationException("provider is down");
-            }
-
-            return PreResult;
-        }
-
-        public HookOutcome DecidePostDispatch(string caller, string? target, string toolOutput, KyberWeaveConfig config)
-        {
-            PostCalls++;
-            SeenPostCaller = caller;
-            return PostResult;
-        }
-        /// <inheritdoc/>
-        public Task<HookOutcome> DecidePreDispatchAsync(
-            string caller,
-            string? target,
-            string prompt,
-            KyberWeaveConfig config,
-            CancellationToken cancellationToken = default) =>
-            Task.FromResult(DecidePreDispatch(caller, target, prompt, config));
-
-        /// <inheritdoc/>
-        public Task<HookOutcome> DecidePostDispatchAsync(
-            string caller,
-            string? target,
-            string toolOutput,
-            KyberWeaveConfig config,
-            CancellationToken cancellationToken = default) =>
-            Task.FromResult(DecidePostDispatch(caller, target, toolOutput, config));
-    }
-
     private static KyberWeaveConfig EnabledConfig() =>
         new() { Arbiter = new ArbiterConfig { Enabled = true } };
 
@@ -97,22 +40,13 @@ public sealed class CopilotHookAdapterTests
     private static string CliFixture(string name) =>
         EmbeddedFixtureText.Read(typeof(CopilotHookAdapterTests).Assembly, $"arbiter-hooks/copilot-cli/{name}");
 
-    private static async Task<(int Exit, string Stdout, string Log)> Run(
+    private static Task<(int Exit, string Stdout, string Log)> Run(
         string harness,
         string stdin,
         string? caller,
-        ScriptedEngine engine,
-        Func<string, KyberWeaveConfig>? loader = null)
-    {
-        HookCommand command = ArbiterTestServices.Command(
-            ArbiterTestServices.Registry(engine),
-            loader ?? (_ => EnabledConfig()),
-            () => "decision-test-1");
-        using StringWriter stdout = new();
-        using StringWriter log = new();
-        int exit = await command.RunAsync(harness, caller, stdin, stdout, log);
-        return (exit, stdout.ToString(), log.ToString());
-    }
+        ScriptedHookDecisionEngine engine,
+        Func<string, KyberWeaveConfig>? loader = null) =>
+        HarnessHookRun.RunAsync(harness, ArbiterTestServices.Registry(engine), caller, stdin, loader);
 
     /// <summary>
     /// Copilot CLI 1.x reports a pre-tool-use event as a `toolCalls` batch with neither `hook_event_name` nor
@@ -141,7 +75,7 @@ public sealed class CopilotHookAdapterTests
             }
             """;
         const string envelope = "STATUS: ARBITER_ESCALATION\nTRIGGER: delegate\nANSWER: adds-work (step 0)";
-        ScriptedEngine engine = new() { PreResult = new HookOutcome(HookOutcomeKind.Deny, envelope) };
+        ScriptedHookDecisionEngine engine = new() { PreResult = new HookOutcome(HookOutcomeKind.Deny, envelope) };
 
         (int exit, string stdout, string log) = await Run(CopilotHookAdapter.CliToken, stdin, "conductor", engine);
 
@@ -157,7 +91,7 @@ public sealed class CopilotHookAdapterTests
     {
         const string envelope =
             "STATUS: ARBITER_ESCALATION\nTRIGGER: delegate\nANSWER: adds-work (step 0)";
-        ScriptedEngine engine = new() { PreResult = new HookOutcome(HookOutcomeKind.Deny, envelope) };
+        ScriptedHookDecisionEngine engine = new() { PreResult = new HookOutcome(HookOutcomeKind.Deny, envelope) };
         string stdin = VsCodeFixture("pre-runsubagent-dispatch.json").Replace(
             "toolu-copilot-vs-dispatch-1", "toolu-copilot-vs-deny-1", StringComparison.Ordinal);
 
@@ -176,7 +110,7 @@ public sealed class CopilotHookAdapterTests
     public async Task Local_PreDispatch_Allow_SpecialistTarget_StripsCompleteInput()
     {
         (int exit, string stdout, _) = await Run(
-            CopilotHookAdapter.VsCodeToken, VsCodeFixture("pre-runsubagent-dispatch.json"), "conductor", new ScriptedEngine());
+            CopilotHookAdapter.VsCodeToken, VsCodeFixture("pre-runsubagent-dispatch.json"), "conductor", new ScriptedHookDecisionEngine());
 
         Assert.Equal(0, exit);
         using JsonDocument doc = JsonDocument.Parse(stdout);
@@ -197,7 +131,7 @@ public sealed class CopilotHookAdapterTests
     [Fact]
     public async Task Local_PreDispatch_AbsentAgentName_TargetsCallingAgent()
     {
-        ScriptedEngine engine = new();
+        ScriptedHookDecisionEngine engine = new();
         string stdin = VsCodeFixture("pre-runsubagent-no-agentname.json").Replace(
             "toolu-copilot-vs-dispatch-2", "toolu-copilot-vs-noagent-1", StringComparison.Ordinal);
 
@@ -225,7 +159,7 @@ public sealed class CopilotHookAdapterTests
                 query = q;
                 return new DispatchPromptExpansion(true, "<task>the packet</task>", null);
             });
-        CopilotHookAdapter adapter = new(new ScriptedEngine(), CopilotHookAdapter.VsCodeToken);
+        CopilotHookAdapter adapter = new(new ScriptedHookDecisionEngine(), CopilotHookAdapter.VsCodeToken);
         string stdin = VsCodeFixture("pre-runsubagent-no-agentname.json");
 
         string? insertion = adapter.RenderPromptInsertion(
@@ -250,7 +184,7 @@ public sealed class CopilotHookAdapterTests
             CopilotHookAdapter.VsCodeToken,
             VsCodeFixture("pre-tool-content-denied.json"),
             "dev-medium",
-            new ScriptedEngine(),
+            new ScriptedHookDecisionEngine(),
             _ => DocsRootConfig());
 
         Assert.Equal(0, exit);
@@ -264,7 +198,7 @@ public sealed class CopilotHookAdapterTests
     [Fact]
     public async Task Local_NonDispatchTool_AllowedContent_WritesNothing()
     {
-        ScriptedEngine engine = new();
+        ScriptedHookDecisionEngine engine = new();
         (int exit, string stdout, _) = await Run(
             CopilotHookAdapter.VsCodeToken,
             VsCodeFixture("pre-tool-content-allowed.json"),
@@ -281,7 +215,7 @@ public sealed class CopilotHookAdapterTests
     public async Task Local_NonDispatchTool_UnidentifiedCaller_PassesThroughWithoutLoadingConfig()
     {
         int loads = 0;
-        ScriptedEngine engine = new();
+        ScriptedHookDecisionEngine engine = new();
         HookCommand command = ArbiterTestServices.Command(
             ArbiterTestServices.Registry(engine),
             (string repoRoot) => { loads++; return EnabledConfig(); },
@@ -302,7 +236,7 @@ public sealed class CopilotHookAdapterTests
     {
         const string envelope =
             "STATUS: ARBITER_ESCALATION\nTRIGGER: delegate.returned\nANSWER: adds-work (step 0)";
-        ScriptedEngine engine = new() { PostResult = new HookOutcome(HookOutcomeKind.PostBlock, envelope) };
+        ScriptedHookDecisionEngine engine = new() { PostResult = new HookOutcome(HookOutcomeKind.PostBlock, envelope) };
 
         (int exit, string stdout, _) = await Run(
             CopilotHookAdapter.VsCodeToken, VsCodeFixture("post-runsubagent-completed.json"), "conductor", engine);
@@ -318,7 +252,7 @@ public sealed class CopilotHookAdapterTests
     {
         const string envelope =
             "STATUS: ARBITER_ESCALATION\nTRIGGER: delegate\nANSWER: adds-work (step 0)";
-        ScriptedEngine engine = new() { PreResult = new HookOutcome(HookOutcomeKind.Deny, envelope) };
+        ScriptedHookDecisionEngine engine = new() { PreResult = new HookOutcome(HookOutcomeKind.Deny, envelope) };
 
         (int exit, string stdout, _) = await Run(
             CopilotHookAdapter.CliToken, CliFixture("pre-task-object.json"), null, engine);
@@ -335,7 +269,7 @@ public sealed class CopilotHookAdapterTests
     {
         const string envelope =
             "STATUS: ARBITER_ESCALATION\nTRIGGER: delegate\nANSWER: adds-work (step 0)";
-        ScriptedEngine engine = new() { PreResult = new HookOutcome(HookOutcomeKind.Deny, envelope) };
+        ScriptedHookDecisionEngine engine = new() { PreResult = new HookOutcome(HookOutcomeKind.Deny, envelope) };
 
         (int exit, string stdout, _) = await Run(
             CopilotHookAdapter.CliToken, CliFixture("pre-task-string.json"), null, engine);
@@ -351,7 +285,7 @@ public sealed class CopilotHookAdapterTests
     public async Task Cli_PreDispatch_Allow_SpecialistTarget_StripsCompleteModifiedArgs()
     {
         (int exit, string stdout, _) = await Run(
-            CopilotHookAdapter.CliToken, CliFixture("pre-task-object.json"), null, new ScriptedEngine());
+            CopilotHookAdapter.CliToken, CliFixture("pre-task-object.json"), null, new ScriptedHookDecisionEngine());
 
         Assert.Equal(0, exit);
         using JsonDocument doc = JsonDocument.Parse(stdout);
@@ -371,7 +305,7 @@ public sealed class CopilotHookAdapterTests
     {
         const string envelope =
             "STATUS: ARBITER_ESCALATION\nTRIGGER: delegate\nANSWER: undecidable (step 0)";
-        ScriptedEngine engine = new() { PreResult = new HookOutcome(HookOutcomeKind.Deny, envelope) };
+        ScriptedHookDecisionEngine engine = new() { PreResult = new HookOutcome(HookOutcomeKind.Deny, envelope) };
 
         (int exit, string stdout, _) = await Run(
             CopilotHookAdapter.CliToken, CliFixture("pre-task-marked-no-target.json"), null, engine);
@@ -388,7 +322,7 @@ public sealed class CopilotHookAdapterTests
     public async Task Cli_PreDispatch_UnmarkedDispatchWithoutTarget_PassesThroughWithoutLoadingConfig()
     {
         int loads = 0;
-        ScriptedEngine engine = new();
+        ScriptedHookDecisionEngine engine = new();
         HookCommand command = ArbiterTestServices.Command(
             ArbiterTestServices.Registry(engine),
             (string repoRoot) => { loads++; return EnabledConfig(); },
@@ -411,7 +345,7 @@ public sealed class CopilotHookAdapterTests
         int loads = 0;
         string stdin = CliFixture("pre-task-object.json").Replace(
             "\"toolName\": \"task\"", "\"toolName\": \"read\"", StringComparison.Ordinal);
-        ScriptedEngine engine = new();
+        ScriptedHookDecisionEngine engine = new();
         HookCommand command = ArbiterTestServices.Command(
             ArbiterTestServices.Registry(engine),
             (string repoRoot) => { loads++; return EnabledConfig(); },
@@ -431,7 +365,7 @@ public sealed class CopilotHookAdapterTests
     public async Task Cli_PostDispatch_WritesAdditionalContextWithoutCallId()
     {
         const string note = "STATUS: ARBITER_ANNOTATION\nFINDING: correctness/null-plan-task";
-        ScriptedEngine engine = new() { PostResult = new HookOutcome(HookOutcomeKind.PostBlock, note) };
+        ScriptedHookDecisionEngine engine = new() { PostResult = new HookOutcome(HookOutcomeKind.PostBlock, note) };
 
         // The CLI payload carries no call id: pairing uses pair-digest, so the
         // return still evaluates and answers with additionalContext.
@@ -644,7 +578,7 @@ public sealed class CopilotHookAdapterTests
         int loads = 0;
 
         (int exit, string stdout, string log) = await Run(
-            CopilotHookAdapter.CliToken, Payload, null, new ScriptedEngine(), _ => { loads++; return EnabledConfig(); });
+            CopilotHookAdapter.CliToken, Payload, null, new ScriptedHookDecisionEngine(), _ => { loads++; return EnabledConfig(); });
 
         Assert.Equal(0, exit);
         Assert.Empty(stdout);
@@ -655,7 +589,7 @@ public sealed class CopilotHookAdapterTests
     [Fact]
     public async Task Cli_SubagentStop_PassesThroughForAnEngineThatDoesNotFollowBackgroundDispatches()
     {
-        ScriptedEngine engine = new();
+        ScriptedHookDecisionEngine engine = new();
 
         (int exit, string stdout, string log) = await Run(CopilotHookAdapter.CliToken, SubagentStopPayload, null, engine);
 
@@ -682,7 +616,7 @@ public sealed class CopilotHookAdapterTests
     {
         const string envelope =
             "STATUS: ARBITER_ESCALATION\nTRIGGER: delegate\nANSWER: adds-work (step 0)";
-        ScriptedEngine engine = new() { PreResult = new HookOutcome(HookOutcomeKind.Deny, envelope) };
+        ScriptedHookDecisionEngine engine = new() { PreResult = new HookOutcome(HookOutcomeKind.Deny, envelope) };
         string stdin = VsCodeFixture("pre-runsubagent-dispatch.json").Replace(
             "toolu-copilot-vs-dispatch-1", "toolu-copilot-vs-xharness-1", StringComparison.Ordinal);
 
@@ -700,7 +634,7 @@ public sealed class CopilotHookAdapterTests
     [Fact]
     public async Task TrustedDecision_ReusedForSameToolUseId()
     {
-        ScriptedEngine engine = new();
+        ScriptedHookDecisionEngine engine = new();
         string stdin = VsCodeFixture("pre-runsubagent-dispatch.json").Replace(
             "toolu-copilot-vs-dispatch-1", "toolu-copilot-vs-reuse-1", StringComparison.Ordinal);
 
@@ -724,7 +658,7 @@ public sealed class CopilotHookAdapterTests
     [Fact]
     public async Task TrustedDecision_NotReusedWhenThePayloadChangesForTheSameToolUseId()
     {
-        ScriptedEngine engine = new();
+        ScriptedHookDecisionEngine engine = new();
         string stdin = VsCodeFixture("pre-runsubagent-dispatch.json").Replace(
             "toolu-copilot-vs-dispatch-1", "toolu-copilot-vs-reuse-2", StringComparison.Ordinal);
 
@@ -742,7 +676,7 @@ public sealed class CopilotHookAdapterTests
     [Fact]
     public async Task TrustedDecision_NotReusedWhenTheWorkingDirectoryChanges()
     {
-        ScriptedEngine engine = new();
+        ScriptedHookDecisionEngine engine = new();
         string stdin = VsCodeFixture("pre-runsubagent-dispatch.json").Replace(
             "toolu-copilot-vs-dispatch-1", "toolu-copilot-vs-reuse-3", StringComparison.Ordinal);
 
@@ -760,7 +694,7 @@ public sealed class CopilotHookAdapterTests
     [Fact]
     public async Task InternalError_LocalSchema_AllowsAndLogs()
     {
-        ScriptedEngine engine = new() { ThrowOnPre = true };
+        ScriptedHookDecisionEngine engine = new() { ThrowOnPre = true };
         string stdin = VsCodeFixture("pre-runsubagent-dispatch.json").Replace(
             "toolu-copilot-vs-dispatch-1", "toolu-copilot-vs-error-1", StringComparison.Ordinal);
 
@@ -775,7 +709,7 @@ public sealed class CopilotHookAdapterTests
     [Fact]
     public async Task InternalError_CliSchema_AllowsAndLogs()
     {
-        ScriptedEngine engine = new() { ThrowOnPre = true };
+        ScriptedHookDecisionEngine engine = new() { ThrowOnPre = true };
 
         (int exit, string stdout, string log) = await Run(
             CopilotHookAdapter.CliToken, CliFixture("pre-task-object.json"), null, engine);
@@ -789,7 +723,7 @@ public sealed class CopilotHookAdapterTests
     [Fact]
     public void Adapters_AreRegisteredForBothTokens()
     {
-        ScriptedEngine engine = new();
+        ScriptedHookDecisionEngine engine = new();
         HarnessAdapterRegistry registry = ArbiterTestServices.Registry(engine);
 
         Assert.True(registry.TryGet(CopilotHookAdapter.VsCodeToken, out IHarnessHookAdapter? vscode));

@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Text;
 using KyberWeave.Core.Docs.Graph;
 using KyberWeave.Core.Docs.Model;
+using KyberWeave.Core.Docs.Parsing;
 using KyberWeave.Core.Text;
 using Markdig;
 using Markdig.Extensions.AutoIdentifiers;
@@ -638,7 +639,7 @@ public sealed partial class DocumentIndex
             }
 
             string? attributeId = heading.GetAttributes().Id;
-            string slug = attributeId ?? SlugifySectionHeading(headingText);
+            string slug = attributeId ?? DocumentMarkdown.SlugifyHeading(headingText);
             string leafId = string.Create(CultureInfo.InvariantCulture, $"{docId}#{slug}");
             if (seen.Contains(leafId))
             {
@@ -679,27 +680,6 @@ public sealed partial class DocumentIndex
         }
 
         return map;
-    }
-
-    private static string SlugifySectionHeading(string heading)
-    {
-        StringBuilder builder = new();
-        bool lastWasDash = false;
-        foreach (char ch in heading.Normalize(NormalizationForm.FormKD))
-        {
-            if (char.IsLetterOrDigit(ch))
-            {
-                builder.Append(char.ToLowerInvariant(ch));
-                lastWasDash = false;
-            }
-            else if (!lastWasDash)
-            {
-                builder.Append('-');
-                lastWasDash = true;
-            }
-        }
-
-        return builder.ToString().Trim('-');
     }
 
     private double CorpusAverageBodyLength()
@@ -1049,7 +1029,7 @@ public sealed partial class DocumentIndex
                 }
 
                 string? attributeId = heading.GetAttributes().Id;
-                string slug = attributeId ?? SlugifySectionHeading(headingText);
+                string slug = attributeId ?? DocumentMarkdown.SlugifyHeading(headingText);
                 string leafId = string.Create(CultureInfo.InvariantCulture, $"{docId}#{slug}");
                 _sectionByLeafId[leafId] = section;
             }

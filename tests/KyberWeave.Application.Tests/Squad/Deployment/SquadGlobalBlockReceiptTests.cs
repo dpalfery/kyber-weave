@@ -1,11 +1,10 @@
-using System.Security.Cryptography;
-using System.Text;
-using System.Text.Json.Nodes;
 using KyberWeave.Core.Squad.Deployment;
 using KyberWeave.Core.Squad.Rendering;
 using KyberWeave.Testing.Squad;
 using KyberWeave.Tests.FileSystem;
 using Xunit;
+using static KyberWeave.Testing.Squad.SquadLockSamples;
+using static KyberWeave.Testing.Squad.ArbiterHookBlockSamples;
 
 namespace KyberWeave.Application.Tests.Squad.Deployment;
 
@@ -54,7 +53,7 @@ public sealed class SquadGlobalBlockReceiptTests
         SquadDeploymentPlan two = state.Planner.CreateInstall(
             targetRoot,
             SquadDeploymentScope.Global,
-            Lock(),
+            CursorLock(),
             [],
             [],
             adopt: false,
@@ -75,7 +74,7 @@ public sealed class SquadGlobalBlockReceiptTests
         SquadDeploymentPlan three = state.Planner.CreateUpdate(
             targetRoot,
             SquadDeploymentScope.Global,
-            Lock(),
+            CursorLock(),
             [],
             afterTwo,
             [],
@@ -215,47 +214,8 @@ public sealed class SquadGlobalBlockReceiptTests
         };
     }
 
-    private static JsonObject CursorEntry(string command) =>
-        new()
-        {
-            ["command"] = command,
-            ["matcher"] = "Task",
-            ["timeout"] = 5,
-            ["failClosed"] = true,
-        };
-
-    private static JsonObject MatcherGroup(string command) =>
-        new()
-        {
-            ["matcher"] = "Task",
-            ["hooks"] = new JsonArray(
-                new JsonObject
-                {
-                    ["type"] = "command",
-                    ["command"] = command,
-                    ["timeout"] = 5,
-                }),
-        };
-
     private static string NormalizeLineEndings(string value) =>
         value.Replace("\r\n", "\n", StringComparison.Ordinal);
-
-    private static SquadLock Lock(string version = "1.2.3") =>
-        new(
-            "kyber-squad.lock/v1",
-            version,
-            version,
-            version,
-            "full",
-            ["cursor"],
-            [],
-            "best-effort",
-            Digest("bundle"),
-            Digest("asset"),
-            new SquadApmIdentity(version, "0123456789abcdef", Digest("apm")));
-
-    private static string Digest(string content) =>
-        Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(content)));
 
     private sealed class FixedTimeProvider(DateTimeOffset value) : TimeProvider
     {

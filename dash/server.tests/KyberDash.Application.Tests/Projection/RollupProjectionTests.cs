@@ -4,6 +4,8 @@ using KyberDash.Contracts.Repositories;
 using KyberDash.Data.Collector;
 using KyberDash.Domain;
 using Xunit;
+using static KyberDash.Application.Tests.Fakes.StoreSeed;
+using static KyberDash.Application.Tests.Projection.ProjectionTurns;
 
 namespace KyberDash.Application.Tests.Projection;
 
@@ -15,8 +17,6 @@ namespace KyberDash.Application.Tests.Projection;
 /// </summary>
 public class RollupProjectionTests
 {
-    private static readonly DateTimeOffset TurnBase = new(2026, 11, 19, 12, 0, 0, TimeSpan.Zero);
-
     /// <summary>
     /// An observed harness with measurable telemetry gains one typed rollup row whose metric rows
     /// carry the measured values; every emitted metric row is non-zero.
@@ -32,7 +32,7 @@ public class RollupProjectionTests
             inputTokens: 700,
             cacheRead: 200,
             outputTokens: 120,
-            parts: [TextPart(0, "system_prompt", LongText(600)), TextPart(1, "conversation_history", "Fix the login bug")],
+            parts: [TextPart(0, ContentBucket.SystemPrompt, LongText(600)), TextPart(1, ContentBucket.ConversationHistory, "Fix the login bug")],
             definitions: [new CollectedToolDefinition(0, "read_file", "fs", 120), new CollectedToolDefinition(1, "web_search", "fs", 80)],
             declaredContextWindow: 200_000);
         CollectedRecord second = Turn(
@@ -42,7 +42,7 @@ public class RollupProjectionTests
             inputTokens: 900,
             cacheRead: 300,
             outputTokens: 90,
-            parts: [TextPart(0, "conversation_history", "Second turn")]);
+            parts: [TextPart(0, ContentBucket.ConversationHistory, "Second turn")]);
         CollectedRecord toolCall = Turn(
             "tool-1",
             sessionKey: "sess-rollup",
@@ -181,104 +181,6 @@ public class RollupProjectionTests
 
     private static CanonRollupsEngine NewRollups(InMemoryRelationalStore store) =>
         new(store, store, new FakePricingRepository());
-
-    private static void WriteSession(
-        InMemoryRelationalStore store,
-        string sessionKey,
-        IReadOnlyList<CollectedRecord> records,
-        string harnessId = "claude-code",
-        string? title = null)
-    {
-        store.WriteBatch(new CollectedBatch(
-            Source: new CollectedSource(harnessId, SourceKind.Otlp, "otlp:" + harnessId),
-            Sessions:
-            [
-                new CollectedSession(
-                    SessionKey: sessionKey,
-                    HarnessId: harnessId,
-                    NativeSessionId: sessionKey,
-                    Workspace: null,
-                    Title: title,
-                    ReportedUsage: []),
-            ],
-            Records: records,
-            Problems: []));
-    }
-
-    private static CollectedRecord Turn(
-        string spanId,
-        string sessionKey,
-        int minuteOffset,
-        long inputTokens = 0,
-        long cacheRead = 0,
-        long outputTokens = 0,
-        string? parentSpanId = null,
-        string name = "chat.turn",
-        RecordOp op = RecordOp.LlmInvoke,
-        RecordStatus status = RecordStatus.Ok,
-        string? model = "claude-sonnet-4-6",
-        IReadOnlyList<CollectedContentPart>? parts = null,
-        IReadOnlyList<CollectedToolDefinition>? definitions = null,
-        long? declaredContextWindow = null,
-        CollectedAgentInvocation? agent = null,
-        CollectedToolCall? tool = null,
-        string harnessId = "claude-code")
-    {
-        List<CollectedTokenCount> tokens =
-        [
-            new CollectedTokenCount(TokenClass.Input, inputTokens),
-            new CollectedTokenCount(TokenClass.CacheRead, cacheRead),
-            new CollectedTokenCount(TokenClass.CacheWrite, 0),
-            new CollectedTokenCount(TokenClass.Output, outputTokens),
-        ];
-
-        return new CollectedRecord(
-            RecordId: spanId,
-            HarnessId: harnessId,
-            Op: op,
-            Kind: RecordKind.Client,
-            Name: name,
-            StartedAt: TurnBase.AddMinutes(minuteOffset),
-            Status: status,
-            SessionKey: sessionKey,
-            ParentRecordId: parentSpanId,
-            TraceId: null,
-            Model: model,
-            EndedAt: null,
-            ReportedDurationMs: 1_000,
-            Tokens: tokens,
-            ReportedCost: null,
-            Parts: parts ?? [],
-            Tool: tool,
-            Agent: agent,
-            SkillsInvoked: [],
-            AgentInstanceId: null,
-            ToolDefinitions: definitions ?? [],
-            Signals: new CollectedRecordSignals(ErrorMessage: null, EditFailures: null, CorrectionRule: null, DeclaredContextWindow: declaredContextWindow),
-            ReportedInputTokens: inputTokens + cacheRead,
-            ReportedOutputTokens: outputTokens);
-    }
-
-    private static CollectedContentPart TextPart(int position, string bucket, string text) =>
-        new(
-            Position: position,
-            Bucket: BucketOf(bucket),
-            PlainText: text,
-            Withheld: null,
-            ReportedTokens: null,
-            Server: null,
-            Role: null,
-            Resident: null,
-            OriginalUtf8BytesWhenTruncated: null);
-
-    private static ContentBucket BucketOf(string bucket) => bucket switch
-    {
-        "system_prompt" => ContentBucket.SystemPrompt,
-        "conversation_history" => ContentBucket.ConversationHistory,
-        "user_prompt" => ContentBucket.UserPrompt,
-        "tool_result_content" => ContentBucket.ToolResultContent,
-        _ => throw new ArgumentException($"Unexpected bucket '{bucket}'.", nameof(bucket)),
-    };
 
     private static string LongText(int length) => new('x', length);
 }

@@ -62,7 +62,7 @@ public sealed class DocsInitReviewGatesTests
     public async Task AnExistingReviewSectionSurvivesDocsInitUnchanged(bool force)
     {
         NewFixtureRepo("go", ["go"]);
-        string original = HandOwnedConfigWithReview();
+        string original = DocsInitFixtureSeed.HandOwnedConfigWithReview();
         _host.Write(ConfigRelativePath, original);
 
         // The hand-owned block must load, or the scaffold preflight would reject it and
@@ -258,30 +258,5 @@ public sealed class DocsInitReviewGatesTests
                 return string.Join("\n", lines, index, lines.Length - index) + "\n";
 
         return string.Empty;
-    }
-
-    /// <summary>
-    ///     A hand-owned host configuration: operator comments, the go stack, and a review
-    ///     block with ids the catalogue never emits, so every catalogue gate for go is missing
-    ///     from it.
-    /// </summary>
-    private static string HandOwnedConfigWithReview()
-    {
-        return """
-               # Ours, not the tool's.
-               ontology:
-                 docs-root: docs
-                 technologies:
-                   - go
-               review:
-                 gates:
-                   - id: hand-owned-council
-                     run: [git, --version]
-                 task-gates:
-                   go-dev:
-                     - id: hand-owned-task
-                       include: ["**/*.go"]
-                       run: [git, --version]
-               """;
     }
 }

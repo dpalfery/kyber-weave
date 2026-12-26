@@ -368,22 +368,10 @@ internal sealed class SquadPresetUseCommand : Command<SquadPresetUseSettings>
             targetTokens,
             mergedProfiles,
             canonical.AgentProfiles,
-            file => ReadOwnedFileBytes(activeReceipt, anchorRoot, scope, effectiveGlobalRoots, file),
+            file => SquadOwnedFileBytes.ReadOrNull(
+                _files, _pathSemantics, activeReceipt, anchorRoot, scope, effectiveGlobalRoots, file),
             new ArbiterModelTargetsPreset(preset.Name, preset.Digest),
             bundled: canonical.Profiles);
-    }
-
-    private byte[]? ReadOwnedFileBytes(
-        SquadReceipt activeReceipt,
-        string anchorRoot,
-        SquadDeploymentScope scope,
-        ISquadGlobalRootResolver effectiveGlobalRoots,
-        SquadOwnedFile file)
-    {
-        string physicalPath = scope == SquadDeploymentScope.Global
-            ? SquadDeploymentPlanRules.ResolveOwnedFilePath(activeReceipt, anchorRoot, effectiveGlobalRoots, file, _pathSemantics)
-            : Path.Combine(anchorRoot, file.RelativePath);
-        return _files.FileExists(physicalPath) ? _files.ReadAllBytes(physicalPath) : null;
     }
 
     private void WriteDiffs(SquadPresetRewriteResult rewrite)

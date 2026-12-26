@@ -27,23 +27,7 @@ import {
   fetchKyberSessionTurn,
   kyberSessionSectionQueryKey,
 } from './kyberApi.js'
-
-type FetchCall = { url: string; init: RequestInit | undefined }
-
-function stubFetch(status: number, body: unknown): FetchCall[] {
-  const calls: FetchCall[] = []
-  vi.stubGlobal(
-    'fetch',
-    vi.fn(async (url: string, init?: RequestInit) => {
-      calls.push({ url, init })
-      return new Response(JSON.stringify(body), {
-        status,
-        headers: { 'content-type': 'application/json' },
-      })
-    }),
-  )
-  return calls
-}
+import { stubJsonFetch } from '../test-utils/stubFetch.js'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -299,7 +283,7 @@ const TURN_BODY = {
 
 describe('session section fetchers', () => {
   it('GETs the bounded summary route and returns the validated document', async () => {
-    const calls = stubFetch(200, SUMMARY_BODY)
+    const calls = stubJsonFetch(200, SUMMARY_BODY)
 
     const summary = await fetchKyberSessionSummary('sess-1')
 
@@ -308,7 +292,7 @@ describe('session section fetchers', () => {
   })
 
   it('rejects a summary body whose reconciliation is not an object', async () => {
-    stubFetch(200, { ...SUMMARY_BODY, reconciliation: 'none' })
+    stubJsonFetch(200, { ...SUMMARY_BODY, reconciliation: 'none' })
     await expect(fetchKyberSessionSummary('sess-1')).rejects.toThrow(/malformed/i)
   })
 
@@ -326,7 +310,7 @@ describe('session section fetchers', () => {
         residualReasons: ['unattributed_framing'],
       },
     }
-    const calls = stubFetch(200, bodyWithContextSummary)
+    const calls = stubJsonFetch(200, bodyWithContextSummary)
 
     const charts: KyberSessionChartsSection = await fetchKyberSessionCharts('sess-1', 2, 50, 'asc')
 
@@ -338,7 +322,7 @@ describe('session section fetchers', () => {
   })
 
   it('defaults charts route paging to page=1, limit=25 and order=desc', async () => {
-    const calls = stubFetch(200, CHARTS_BODY)
+    const calls = stubJsonFetch(200, CHARTS_BODY)
 
     const charts = await fetchKyberSessionCharts('sess-1')
 
@@ -347,7 +331,7 @@ describe('session section fetchers', () => {
   })
 
   it('rejects a charts body whose context is not a measurable document', async () => {
-    stubFetch(200, { ...CHARTS_BODY, context: 'not a context' })
+    stubJsonFetch(200, { ...CHARTS_BODY, context: 'not a context' })
     await expect(fetchKyberSessionCharts('sess-1')).rejects.toThrow(/malformed/i)
   })
 
@@ -370,7 +354,7 @@ describe('session section fetchers', () => {
         ],
       },
     }
-    stubFetch(200, labelled)
+    stubJsonFetch(200, labelled)
 
     const charts = await fetchKyberSessionCharts('sess-1')
 
@@ -385,7 +369,7 @@ describe('session section fetchers', () => {
   })
 
   it('rejects a context figure whose tokenizer label is incomplete', async () => {
-    stubFetch(200, {
+    stubJsonFetch(200, {
       ...CHARTS_BODY,
       context: { ...CHARTS_BODY.context, tokenizer: 'o200k_base' },
     })
@@ -393,7 +377,7 @@ describe('session section fetchers', () => {
   })
 
   it('rejects a context turn whose tokenizer list is empty', async () => {
-    stubFetch(200, {
+    stubJsonFetch(200, {
       ...CHARTS_BODY,
       context: {
         ...CHARTS_BODY.context,
@@ -412,7 +396,7 @@ describe('session section fetchers', () => {
   })
 
   it('rejects a context figure whose mixed label names one tokenizer', async () => {
-    stubFetch(200, {
+    stubJsonFetch(200, {
       ...CHARTS_BODY,
       context: {
         ...CHARTS_BODY.context,
@@ -425,7 +409,7 @@ describe('session section fetchers', () => {
   })
 
   it('GETs the tools route with the page and returns the page and its aggregate', async () => {
-    const calls = stubFetch(200, TOOLS_BODY)
+    const calls = stubJsonFetch(200, TOOLS_BODY)
 
     const page = await fetchKyberSessionTools('sess-1', 2)
 
@@ -437,7 +421,7 @@ describe('session section fetchers', () => {
   it('threads custom limit and order across section fetchers', async () => {
     const customLimit: KyberSectionPageLimit = 50
     const customOrder: KyberSectionPageOrder = 'asc'
-    const calls = stubFetch(200, { ...TOOLS_BODY, limit: customLimit, order: customOrder })
+    const calls = stubJsonFetch(200, { ...TOOLS_BODY, limit: customLimit, order: customOrder })
 
     const page = await fetchKyberSessionTools('sess-1', 2, customLimit, customOrder)
 
@@ -446,17 +430,17 @@ describe('session section fetchers', () => {
   })
 
   it('rejects a tools page whose order is not desc or asc', async () => {
-    stubFetch(200, { ...TOOLS_BODY, order: 'sideways' })
+    stubJsonFetch(200, { ...TOOLS_BODY, order: 'sideways' })
     await expect(fetchKyberSessionTools('sess-1', 1)).rejects.toThrow(/malformed/i)
   })
 
   it('rejects a tools page whose aggregate is missing', async () => {
-    stubFetch(200, { ...TOOLS_BODY, aggregate: null })
+    stubJsonFetch(200, { ...TOOLS_BODY, aggregate: null })
     await expect(fetchKyberSessionTools('sess-1', 1)).rejects.toThrow(/malformed/i)
   })
 
   it('GETs the servers route with the page and returns the validated rows', async () => {
-    const calls = stubFetch(200, SERVERS_BODY)
+    const calls = stubJsonFetch(200, SERVERS_BODY)
 
     const page = await fetchKyberSessionServers('sess-1', 1)
 
@@ -466,12 +450,12 @@ describe('session section fetchers', () => {
   })
 
   it('rejects a servers page without the paged envelope members', async () => {
-    stubFetch(200, { servers: [SERVER_ROW] })
+    stubJsonFetch(200, { servers: [SERVER_ROW] })
     await expect(fetchKyberSessionServers('sess-1', 1)).rejects.toThrow(/malformed/i)
   })
 
   it('GETs the skills route with the page and returns the paged skill block', async () => {
-    const calls = stubFetch(200, SKILL_BODY)
+    const calls = stubJsonFetch(200, SKILL_BODY)
 
     const page = await fetchKyberSessionSkills('sess-1', 1)
 
@@ -480,12 +464,12 @@ describe('session section fetchers', () => {
   })
 
   it('rejects a skills body whose rows is not an array', async () => {
-    stubFetch(200, { measurable: true, rows: 'none', total: 0, page: 1, limit: 25, offset: 0 })
+    stubJsonFetch(200, { measurable: true, rows: 'none', total: 0, page: 1, limit: 25, offset: 0 })
     await expect(fetchKyberSessionSkills('sess-1', 1)).rejects.toThrow(/malformed/i)
   })
 
   it('keeps the served whole-list listed counts on the skills page', async () => {
-    stubFetch(200, { ...SKILL_BODY, listed_count: 7, listed_uninvoked_count: 4 })
+    stubJsonFetch(200, { ...SKILL_BODY, listed_count: 7, listed_uninvoked_count: 4 })
 
     const page = await fetchKyberSessionSkills('sess-1', 1)
 
@@ -494,7 +478,7 @@ describe('session section fetchers', () => {
   })
 
   it('leaves the listed counts absent when the body carries none', async () => {
-    stubFetch(200, SKILL_BODY)
+    stubJsonFetch(200, SKILL_BODY)
 
     const page = await fetchKyberSessionSkills('sess-1', 1)
 
@@ -503,7 +487,7 @@ describe('session section fetchers', () => {
   })
 
   it('drops a listed count that is not a non-negative integer rather than serving it', async () => {
-    stubFetch(200, { ...SKILL_BODY, listed_count: -1, listed_uninvoked_count: 2 })
+    stubJsonFetch(200, { ...SKILL_BODY, listed_count: -1, listed_uninvoked_count: 2 })
 
     const page = await fetchKyberSessionSkills('sess-1', 1)
 
@@ -528,7 +512,7 @@ describe('session section fetchers', () => {
       offset: 0,
       page: 1,
     }
-    const calls = stubFetch(200, body)
+    const calls = stubJsonFetch(200, body)
 
     const page = await fetchKyberSessionKwSkills('sess-1', 1)
 
@@ -537,30 +521,30 @@ describe('session section fetchers', () => {
   })
 
   it('rejects a kw-skills body whose rows is not an array', async () => {
-    stubFetch(200, { rows: 'none', total: 0, page: 1, limit: 25, offset: 0 })
+    stubJsonFetch(200, { rows: 'none', total: 0, page: 1, limit: 25, offset: 0 })
     await expect(fetchKyberSessionKwSkills('sess-1', 1)).rejects.toThrow(/malformed/i)
   })
 
   it('rejects a kw-skills row that is not an object', async () => {
-    stubFetch(200, { rows: ['kw-docs'], total: 1, page: 1, limit: 25, offset: 0 })
+    stubJsonFetch(200, { rows: ['kw-docs'], total: 1, page: 1, limit: 25, offset: 0 })
     await expect(fetchKyberSessionKwSkills('sess-1', 1)).rejects.toThrow(/malformed/i)
   })
 
   it('rejects a kw-skills row whose session or span id is empty', async () => {
     const row = { skill: 'kw-docs', agent: 'claude', session_id: 'sess-1', span_id: 'span-1', loaded_at: null }
-    stubFetch(200, { rows: [{ ...row, session_id: ' ' }], total: 1, page: 1, limit: 25, offset: 0 })
+    stubJsonFetch(200, { rows: [{ ...row, session_id: ' ' }], total: 1, page: 1, limit: 25, offset: 0 })
     await expect(fetchKyberSessionKwSkills('sess-1', 1)).rejects.toThrow(/malformed/i)
-    stubFetch(200, { rows: [{ ...row, span_id: '' }], total: 1, page: 1, limit: 25, offset: 0 })
+    stubJsonFetch(200, { rows: [{ ...row, span_id: '' }], total: 1, page: 1, limit: 25, offset: 0 })
     await expect(fetchKyberSessionKwSkills('sess-1', 1)).rejects.toThrow(/malformed/i)
   })
 
   it('rejects a kw-skills body without the paging window', async () => {
-    stubFetch(200, { rows: [], total: 0 })
+    stubJsonFetch(200, { rows: [], total: 0 })
     await expect(fetchKyberSessionKwSkills('sess-1', 1)).rejects.toThrow(/malformed/i)
   })
 
   it('GETs one timeline level with the parent, page, limit and order', async () => {
-    const calls = stubFetch(200, TIMELINE_BODY)
+    const calls = stubJsonFetch(200, TIMELINE_BODY)
 
     const page = await fetchKyberSessionTimeline('sess-1', { parent: '(auxiliary)', page: 2 })
 
@@ -571,7 +555,7 @@ describe('session section fetchers', () => {
   })
 
   it('GETs one timeline level with custom limit and order', async () => {
-    const calls = stubFetch(200, TIMELINE_BODY)
+    const calls = stubJsonFetch(200, TIMELINE_BODY)
 
     await fetchKyberSessionTimeline('sess-1', { parent: '(auxiliary)', page: 2, limit: 50, order: 'asc' })
 
@@ -581,12 +565,12 @@ describe('session section fetchers', () => {
   })
 
   it('rejects a timeline body without the tree bounds', async () => {
-    stubFetch(200, { ...TIMELINE_BODY, bounds: null })
+    stubJsonFetch(200, { ...TIMELINE_BODY, bounds: null })
     await expect(fetchKyberSessionTimeline('sess-1')).rejects.toThrow(/malformed/i)
   })
 
   it('GETs the requests route with the page and encodes the session id', async () => {
-    const calls = stubFetch(200, REQUESTS_BODY)
+    const calls = stubJsonFetch(200, REQUESTS_BODY)
 
     const page = await fetchKyberSessionRequests('sess/a b', 3, 100, 'asc')
 
@@ -596,12 +580,12 @@ describe('session section fetchers', () => {
   })
 
   it('rejects a requests page whose row is not an object', async () => {
-    stubFetch(200, { ...REQUESTS_BODY, requests: ['not a row'] })
+    stubJsonFetch(200, { ...REQUESTS_BODY, requests: ['not a row'] })
     await expect(fetchKyberSessionRequests('sess-1', 1)).rejects.toThrow(/malformed/i)
   })
 
   it('carries the projection status a faulted session page answers', async () => {
-    stubFetch(200, { ...REQUESTS_BODY, projection_status: 'PROJECTION_FAILED' })
+    stubJsonFetch(200, { ...REQUESTS_BODY, projection_status: 'PROJECTION_FAILED' })
 
     const page = await fetchKyberSessionRequests('sess-1', 1)
 
@@ -609,7 +593,7 @@ describe('session section fetchers', () => {
   })
 
   it('GETs the reconciliation route with the page and returns the validated rows', async () => {
-    const calls = stubFetch(200, RECONCILIATION_BODY)
+    const calls = stubJsonFetch(200, RECONCILIATION_BODY)
 
     const page = await fetchKyberSessionReconciliation('sess-1', 1)
 
@@ -618,12 +602,12 @@ describe('session section fetchers', () => {
   })
 
   it('rejects a reconciliation row whose match flag is not a boolean', async () => {
-    stubFetch(200, { ...RECONCILIATION_BODY, reconciliation: [{ ...RECONCILIATION_ROW, output_match: 'yes' }] })
+    stubJsonFetch(200, { ...RECONCILIATION_BODY, reconciliation: [{ ...RECONCILIATION_ROW, output_match: 'yes' }] })
     await expect(fetchKyberSessionReconciliation('sess-1', 1)).rejects.toThrow(/malformed/i)
   })
 
   it('GETs the problems route with the page and returns the validated rows', async () => {
-    const calls = stubFetch(200, PROBLEMS_BODY)
+    const calls = stubJsonFetch(200, PROBLEMS_BODY)
 
     const page = await fetchKyberSessionProblems('sess-1', 1)
 
@@ -632,12 +616,12 @@ describe('session section fetchers', () => {
   })
 
   it('rejects a problems row without a string severity', async () => {
-    stubFetch(200, { ...PROBLEMS_BODY, problems: [{ ...PROBLEM_ROW, severity: 3 }] })
+    stubJsonFetch(200, { ...PROBLEMS_BODY, problems: [{ ...PROBLEM_ROW, severity: 3 }] })
     await expect(fetchKyberSessionProblems('sess-1', 1)).rejects.toThrow(/malformed/i)
   })
 
   it('GETs the stored-fields route and returns the inventory without rows', async () => {
-    const calls = stubFetch(200, STORED_FIELDS_BODY)
+    const calls = stubJsonFetch(200, STORED_FIELDS_BODY)
 
     const stored = await fetchKyberSessionStoredFields('sess-1')
 
@@ -646,12 +630,12 @@ describe('session section fetchers', () => {
   })
 
   it('rejects a stored-fields body whose tables is not an array', async () => {
-    stubFetch(200, { sessionKey: 'sess-1', tables: 'none' })
+    stubJsonFetch(200, { sessionKey: 'sess-1', tables: 'none' })
     await expect(fetchKyberSessionStoredFields('sess-1')).rejects.toThrow(/malformed/i)
   })
 
   it('rejects a stored-fields table without its row count', async () => {
-    stubFetch(200, {
+    stubJsonFetch(200, {
       sessionKey: 'sess-1',
       tables: [{ tableName: 'session', columnNames: ['session_id'], missingParentKeys: [] }],
     })
@@ -659,7 +643,7 @@ describe('session section fetchers', () => {
   })
 
   it('GETs one stored-fields rows page with the table URL-encoded and the page', async () => {
-    const calls = stubFetch(200, STORED_ROWS_BODY)
+    const calls = stubJsonFetch(200, STORED_ROWS_BODY)
 
     const page = await fetchStoredTableRowsPage('sess/one', 'session', 2)
 
@@ -670,12 +654,12 @@ describe('session section fetchers', () => {
   })
 
   it('rejects a rows page whose rows is not an array', async () => {
-    stubFetch(200, { tableName: 'session', columnNames: [], totalRows: 0, page: 1, limit: 25, offset: 0, rows: 'no' })
+    stubJsonFetch(200, { tableName: 'session', columnNames: [], totalRows: 0, page: 1, limit: 25, offset: 0, rows: 'no' })
     await expect(fetchStoredTableRowsPage('sess-1', 'session', 1)).rejects.toThrow(/malformed/i)
   })
 
   it('GETs the widened turn route and returns the turn with its context', async () => {
-    const calls = stubFetch(200, TURN_BODY)
+    const calls = stubJsonFetch(200, TURN_BODY)
 
     const section = await fetchKyberSessionTurn('sess-1', 1)
 
@@ -684,12 +668,12 @@ describe('session section fetchers', () => {
   })
 
   it('rejects a turn body without the turn row', async () => {
-    stubFetch(200, { ...TURN_BODY, turn: null })
+    stubJsonFetch(200, { ...TURN_BODY, turn: null })
     await expect(fetchKyberSessionTurn('sess-1', 1)).rejects.toThrow(/malformed/i)
   })
 
   it('reports a non-2xx section answer as a KyberApiError carrying the route', async () => {
-    stubFetch(404, { error: 'Session not found' })
+    stubJsonFetch(404, { error: 'Session not found' })
     await expect(fetchKyberSessionSummary('sess-missing')).rejects.toMatchObject({
       status: 404,
       path: '/api/kyber/session/sess-missing/summary',

@@ -135,32 +135,9 @@ internal static class ArbiterTestServices
 
     /// <summary>The git facts over the real adapters.</summary>
     internal static HookGitFacts HookGitFacts(string workingDirectory, string? homeDirectory = null, string? arbiterDirectory = null) =>
-        new(
-            Get<IGitRepositoryFacts>(),
-            Get<IPlanFileResolver>(),
-            Get<IHookSnapshotStore>(),
-            Get<IHookFileWindowReader>(),
-            Get<IRunCheckout>(),
-            Get<IRunStateStore>(),
-            Get<IProcessEnvironment>(),
-            Get<IPathResolver>(),
-            Get<TimeProvider>(),
-            workingDirectory,
-            homeDirectory,
-            arbiterDirectory);
+        Provider.Value.HookGitFacts(workingDirectory, homeDirectory, arbiterDirectory);
 
     /// <summary>The serve tools over a serve context and the real file and triage ports.</summary>
     internal static ArbiterTools Tools(ArbiterServeContext context) =>
         new(new ArbiterServeService(context, Get<IFileTextFacts>(), Get<ICommentTriageFactory>(), Get<IArbiterSectionSelectionService>(), Get<TimeProvider>(), Get<IIdGenerator>()));
-
-    /// <summary>The project-scope configuration comes from a test's loader; every other answer is the real one.</summary>
-    private sealed class DelegateHostConfig(Func<string, KyberWeaveConfig> loader, IArbiterHostConfig real) : IArbiterHostConfig
-    {
-        public KyberWeaveConfig Load(string repoRoot, HookScope scope = HookScope.Project, string? homeDirectory = null) =>
-            scope == HookScope.Project ? loader(repoRoot) : real.Load(repoRoot, scope, homeDirectory);
-
-        public KyberWeaveConfig? LoadProject(string repoRoot) => real.LoadProject(repoRoot);
-
-        public string ResolveHomeDirectory(string? homeDirectory) => real.ResolveHomeDirectory(homeDirectory);
-    }
 }

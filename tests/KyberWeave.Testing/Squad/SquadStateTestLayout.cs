@@ -163,19 +163,7 @@ public sealed class SquadStateTestLayout
     /// <summary>A lock.</summary>
     /// <param name="version">The version every version field records.</param>
     /// <returns>The lock.</returns>
-    public static SquadLock Lock(string version = "1.2.3") =>
-        new(
-            SquadStateSchemas.LockSchemaV1,
-            version,
-            version,
-            version,
-            "full",
-            ["codex", "warp"],
-            ["cursor"],
-            "best-effort",
-            Digest("bundle"),
-            Digest("asset"),
-            new SquadApmIdentity(version, "0123456789abcdef", Digest("apm")));
+    public static SquadLock Lock(string version = "1.2.3") => SquadLockSamples.CodexAndWarpLock(version);
 
     private static string Digest(string content) =>
         Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(content)));

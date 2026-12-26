@@ -4,6 +4,7 @@ using KyberDash.Contracts.Repositories;
 using KyberDash.Data.Collector;
 using KyberDash.Domain;
 using Xunit;
+using static KyberDash.Application.Tests.Fakes.StoreSeed;
 
 namespace KyberDash.Application.Tests.Sessions;
 
@@ -163,22 +164,6 @@ public sealed class TokenizerLabelTests
             Role: "tool",
             Resident: null,
             OriginalUtf8BytesWhenTruncated: null);
-
-    private static void WriteSession(InMemoryRelationalStore store, string sessionKey, IReadOnlyList<CollectedRecord> records) =>
-        store.WriteBatch(new CollectedBatch(
-            Source: new CollectedSource("claude-code", SourceKind.Otlp, "otlp:claude-code"),
-            Sessions:
-            [
-                new CollectedSession(
-                    SessionKey: sessionKey,
-                    HarnessId: "claude-code",
-                    NativeSessionId: sessionKey,
-                    Workspace: null,
-                    Title: null,
-                    ReportedUsage: []),
-            ],
-            Records: records,
-            Problems: []));
 
     private static CollectedRecord Turn(string spanId, string sessionKey, int minuteOffset, IReadOnlyList<CollectedContentPart> parts) =>
         new(

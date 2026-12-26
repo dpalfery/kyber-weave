@@ -677,16 +677,7 @@ public sealed class CodeLookupService
         string segment = separator < 0
             ? qualified
             : qualified[(separator + (qualified[separator] == '.' ? 1 : 2))..];
-        return string.Equals(segment, SimpleTypeName(type), StringComparison.OrdinalIgnoreCase);
-    }
-
-    private static string SimpleTypeName(string type)
-    {
-        string trimmed = type.Trim();
-        int separator = Math.Max(trimmed.LastIndexOf("::", StringComparison.Ordinal), trimmed.LastIndexOf('.'));
-        return separator < 0
-            ? trimmed
-            : trimmed[(separator + (trimmed[separator] == '.' ? 1 : 2))..].Trim();
+        return string.Equals(segment, MemberWriteScanner.SimpleTypeName(type), StringComparison.OrdinalIgnoreCase);
     }
 
     private async Task<IReadOnlyList<string>> CitingDocumentsAsync(string symbol, CancellationToken cancellationToken)

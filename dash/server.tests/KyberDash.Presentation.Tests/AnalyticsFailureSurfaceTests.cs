@@ -5,7 +5,6 @@ using System.Text.Json.Nodes;
 using KyberDash.Application;
 using KyberDash.Contracts.Services;
 using KyberDash.Mcp;
-using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Moq;
@@ -23,7 +22,7 @@ public class AnalyticsFailureSurfaceTests
     [Fact]
     public async Task AStatusReadThatThrowsAnswersAJsonErrorEnvelope()
     {
-        await using Host host = await Host.StartAsync(builder => builder.Analytics
+        await using StartedTestHost host = await StartedTestHost.StartAsync(builder => builder.Analytics
             .Setup(a => a.Execute("status", It.IsAny<JsonElement?>()))
             .Throws(new InvalidOperationException("The JSON value could not be converted to System.String.")));
 
@@ -44,7 +43,7 @@ public class AnalyticsFailureSurfaceTests
     [Fact]
     public async Task APostedAnalyticsOperationThatThrowsAnswersAJsonErrorEnvelope()
     {
-        await using Host host = await Host.StartAsync(builder => builder.Analytics
+        await using StartedTestHost host = await StartedTestHost.StartAsync(builder => builder.Analytics
             .Setup(a => a.Execute("query", It.IsAny<JsonElement?>()))
             .Throws(new InvalidOperationException("projection is unavailable")));
 
@@ -156,7 +155,7 @@ public class AnalyticsFailureSurfaceTests
     [Fact]
     public async Task EveryCatalogOperationAndMethodIsMappedByTheDashEndpoints()
     {
-        await using Host host = await Host.StartAsync();
+        await using StartedTestHost host = await StartedTestHost.StartAsync();
 
         List<RouteEndpoint> routes = [.. ((IEndpointRouteBuilder)host.App).DataSources
             .SelectMany(static source => source.Endpoints)
@@ -239,40 +238,6 @@ public class AnalyticsFailureSurfaceTests
                     Content = new StringContent(body, Encoding.UTF8, "application/json"),
                 });
             }
-        }
-    }
-
-    /// <summary>Starts the real endpoint map with the analytics service substituted.</summary>
-    private sealed class Host : IAsyncDisposable
-    {
-        private Host(WebApplication app, HttpClient client, PresentationBuilder builder)
-        {
-            App = app;
-            Client = client;
-            Builder = builder;
-        }
-
-        public WebApplication App { get; }
-
-        public HttpClient Client { get; }
-
-        public PresentationBuilder Builder { get; }
-
-        public static async Task<Host> StartAsync(Action<PresentationBuilder>? configure = null)
-        {
-            PresentationBuilder builder = new();
-            builder.ApplyCannedResults();
-            configure?.Invoke(builder);
-
-            WebApplication app = await PresentationTestHost.StartAsync(builder.AllSubstitutes(), builder.SettingsRuntime);
-            return new Host(app, PresentationTestHost.CreateClient(app), builder);
-        }
-
-        public async ValueTask DisposeAsync()
-        {
-            Client.Dispose();
-            await App.StopAsync();
-            await App.DisposeAsync();
         }
     }
 }

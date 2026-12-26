@@ -9,7 +9,7 @@ import {
   cleanup,
   waitFor,
 } from '@testing-library/react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClientProvider } from '@tanstack/react-query'
 import type * as React from 'react'
 
 import { CompareRuns, type RunCandidate } from './CompareRuns.js'
@@ -25,20 +25,10 @@ vi.mock('../lib/kyberApi.js', async (importOriginal) => {
 })
 
 import { fetchRuns, fetchRunComparison } from '../lib/kyberApi.js'
+import { createTestQueryClient } from '../test-utils/queryClient.js'
 
 const mockedFetchRuns = vi.mocked(fetchRuns)
 const mockedFetchComparison = vi.mocked(fetchRunComparison)
-
-function createTestQueryClient() {
-  return new QueryClient({
-    defaultOptions: {
-      queries: {
-        retry: false,
-        gcTime: 0,
-      },
-    },
-  })
-}
 
 function renderCompare(ui: React.ReactElement, client = createTestQueryClient()) {
   return renderDom(<QueryClientProvider client={client}>{ui}</QueryClientProvider>)

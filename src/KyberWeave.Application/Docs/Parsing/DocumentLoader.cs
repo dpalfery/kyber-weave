@@ -1,16 +1,9 @@
 using KyberWeave.Contracts.Paths;
 using KyberWeave.Contracts.Repositories;
-using System.Text;
-using System.Text.RegularExpressions;
 using KyberWeave.Core.Configuration;
 using KyberWeave.Core.Docs.Model;
 using KyberWeave.Core.Parsing;
 using KyberWeave.Domain.FileSystem;
-using Markdig;
-using Markdig.Extensions.AutoIdentifiers;
-using Markdig.Renderers.Html;
-using Markdig.Syntax;
-using Markdig.Syntax.Inlines;
 using YamlDotNet.Core;
 
 namespace KyberWeave.Core.Docs.Parsing;
@@ -19,7 +12,7 @@ namespace KyberWeave.Core.Docs.Parsing;
 ///     Discovers and parses the in-scope documentation corpus, and reads the catalog
 ///     vocabularies that frontmatter values are validated against.
 /// </summary>
-public sealed partial class DocumentLoader : IDocumentSource
+public sealed class DocumentLoader : IDocumentSource
 {
     private readonly IRepositoryFileStore _files;
     private readonly string _catalogPath;
@@ -307,12 +300,6 @@ public sealed partial class DocumentLoader : IDocumentSource
     public static IReadOnlyList<DocumentSection> SplitSections(string body) =>
         DocumentMarkdown.SplitSections(body);
 
-    /// <summary>True when the lines contain something other than headings and blanks.</summary>
-    private static bool HasProse(IEnumerable<string> lines)
-    {
-        return lines.Any(l => !string.IsNullOrWhiteSpace(l) && !l.TrimStart().StartsWith('#'));
-    }
-
     /// <summary>
     ///     Splits a body into <c>###</c> retrieval leaves with GitHub slug ids. Deeper headings
     ///     stay inside their parent <c>###</c> leaf. Fenced blocks are ordinary content — a
@@ -326,93 +313,6 @@ public sealed partial class DocumentLoader : IDocumentSource
     /// </summary>
     public static IReadOnlyList<BodyLink> ExtractBodyLinks(string markdown) =>
         DocumentMarkdown.ExtractBodyLinks(markdown);
-
-    private static Dictionary<HeadingBlock, string> BuildHeadingIds(MarkdownDocument document, string docId)
-    {
-        Dictionary<HeadingBlock, string> ids = new();
-        foreach (HeadingBlock heading in document.Descendants<HeadingBlock>())
-        {
-            string? attributeId = heading.GetAttributes().Id;
-            string slug = attributeId ?? SlugifyHeading(PlainText(heading.Inline));
-            ids[heading] = $"{docId}#{slug}";
-        }
-
-        return ids;
-    }
-
-    private static void AppendWithNewline(StringBuilder? buffer, string text)
-    {
-        if (buffer is null || text.Length == 0) return;
-
-        if (buffer.Length > 0)
-        {
-            if (buffer[buffer.Length - 1] != '\n') buffer.Append('\n');
-
-            buffer.Append('\n');
-        }
-
-        buffer.Append(text);
-    }
-
-    private static string Slice(string source, SourceSpan span)
-    {
-        return source.Substring(span.Start, span.Length);
-    }
-
-    private static bool HasProseLines(string text)
-    {
-        foreach (string line in text.Split('\n'))
-        {
-            if (string.IsNullOrWhiteSpace(line)) continue;
-
-            if (line.TrimStart().StartsWith('#')) continue;
-
-            return true;
-        }
-
-        return false;
-    }
-
-    private static string LinkPlainText(LinkInline link)
-    {
-        StringBuilder builder = new();
-        foreach (Inline child in link)
-            if (child is LiteralInline literal)
-                builder.Append(literal.Content.ToString());
-
-        return builder.ToString();
-    }
-
-    private static string PlainText(ContainerInline? inline)
-    {
-        if (inline is null) return string.Empty;
-
-        StringBuilder builder = new();
-        foreach (Inline child in inline)
-            if (child is LiteralInline literal)
-                builder.Append(literal.Content.ToString());
-
-        return builder.ToString();
-    }
-
-    private static string SlugifyHeading(string heading)
-    {
-        StringBuilder builder = new();
-        bool lastWasDash = false;
-        foreach (char ch in heading.Normalize(NormalizationForm.FormKD))
-            if (char.IsLetterOrDigit(ch))
-            {
-                builder.Append(char.ToLowerInvariant(ch));
-                lastWasDash = false;
-            }
-            else if (!lastWasDash)
-            {
-                builder.Append('-');
-                lastWasDash = true;
-            }
-
-        return builder.ToString().Trim('-');
-    }
 
     private string ToRelative(string absolutePath)
     {

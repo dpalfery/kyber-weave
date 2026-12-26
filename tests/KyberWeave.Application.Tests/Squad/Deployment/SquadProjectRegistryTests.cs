@@ -4,6 +4,7 @@ using System.Text.RegularExpressions;
 using KyberWeave.Core.Squad.Deployment;
 using KyberWeave.Tests.Fakes;
 using Xunit;
+using static KyberWeave.Testing.Squad.SquadLockSamples;
 
 namespace KyberWeave.Application.Tests.Squad.Deployment;
 
@@ -62,7 +63,7 @@ public sealed class SquadProjectRegistryTests
         _state.Transaction().Execute(_state.Planner.CreateUpdate(
             root,
             SquadDeploymentScope.Project,
-            Lock("1.2.4"),
+            CodexAndWarpLock("1.2.4"),
             [
                 Rendered(".codex/agents/conductor.toml", "conductor v2"),
                 Rendered(".warp/roles/reviewer.md", "reviewer", "warp")
@@ -370,7 +371,7 @@ public sealed class SquadProjectRegistryTests
         _state.Planner.CreateInstall(
             root,
             scope,
-            Lock(),
+            CodexAndWarpLock(),
             scope == SquadDeploymentScope.Global
                 ? [Rendered("agents/alpha.toml", "alpha")]
                 :
@@ -382,28 +383,11 @@ public sealed class SquadProjectRegistryTests
             adopt: false,
             new FixedTimeProvider(InstalledAt));
 
-    private static SquadLock Lock(string version = "1.2.3") =>
-        new(
-            "kyber-squad.lock/v1",
-            version,
-            version,
-            version,
-            "full",
-            ["codex", "warp"],
-            ["cursor"],
-            "best-effort",
-            Digest("bundle"),
-            Digest("asset"),
-            new SquadApmIdentity(version, "0123456789abcdef", Digest("apm")));
-
     private static SquadDeploymentFile Rendered(
         string relativePath,
         string content,
         string target = "codex") =>
         new(relativePath, Encoding.UTF8.GetBytes(content), target);
-
-    private static string Digest(string content) =>
-        Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(content)));
 
     private sealed class FixedTimeProvider(DateTimeOffset value) : TimeProvider
     {

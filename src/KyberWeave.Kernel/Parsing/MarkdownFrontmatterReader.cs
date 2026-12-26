@@ -62,7 +62,10 @@ public static class MarkdownFrontmatterReader
         return new FrontmatterReadResult(true, ExtractYaml(content, block), body, bodyStartLine);
     }
 
-    private static string ExtractYaml(string content, YamlFrontMatterBlock block)
+    /// <summary>The YAML text of a frontmatter block, without its <c>---</c> fence lines and with <c>\n</c> line endings.</summary>
+    /// <param name="content">The Markdown text the block was parsed from.</param>
+    /// <param name="block">The frontmatter block, whose span includes the fences.</param>
+    internal static string ExtractYaml(string content, YamlFrontMatterBlock block)
     {
         string slice = content.Substring(block.Span.Start, block.Span.Length);
         List<string> lines = slice.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n').ToList();

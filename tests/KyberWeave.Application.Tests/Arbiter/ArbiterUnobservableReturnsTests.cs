@@ -35,17 +35,6 @@ public sealed class ArbiterUnobservableReturnsTests : IDisposable
     private static readonly string[] SrcA = ["src/a.cs"];
     private static readonly string[] TaskT1 = ["T1"];
 
-    private static ArbiterFactSet Facts(params (string Name, object? Value)[] entries)
-    {
-        ArbiterFactSet set = new();
-        foreach ((string name, object? value) in entries)
-        {
-            set = set.With(name, value, ArbiterFactLabel.Derived);
-        }
-
-        return set;
-    }
-
     private static ArbiterRule Shipped(string id) =>
         ArbiterConfigDefaults.Product.Rules.Single(rule => rule.Id == id);
 
@@ -61,7 +50,7 @@ public sealed class ArbiterUnobservableReturnsTests : IDisposable
     [Fact]
     public void Antigravity_DeclaresReturnsUnobservable_AndClaudeObservesThem()
     {
-        IHookDecisionEngine engine = new NullEngine();
+        IHookDecisionEngine engine = new ScriptedHookDecisionEngine();
 
         IHarnessHookAdapter antigravity = new AntigravityHookAdapter(engine);
         IHarnessHookAdapter claude = new ClaudeHookAdapter(engine);
@@ -74,7 +63,7 @@ public sealed class ArbiterUnobservableReturnsTests : IDisposable
     public void Ready001_WhenReturnsUnobservable_DependencyNotComplete_Allows()
     {
         ArbiterRule ready = Shipped("KW-ARB-READY-001");
-        ArbiterFactSet facts = Facts(
+        ArbiterFactSet facts = ArbiterEvaluatorFixtures.DerivedFacts(
             ("plan.task", "T2"),
             ("plan.task.files", SrcA),
             ("plan.task.depends-on", TaskT1),
@@ -92,7 +81,7 @@ public sealed class ArbiterUnobservableReturnsTests : IDisposable
     public void Ready001_WhenReturnsUnobservable_StillEscalatesInFlightOverlap()
     {
         ArbiterRule ready = Shipped("KW-ARB-READY-001");
-        ArbiterFactSet facts = Facts(
+        ArbiterFactSet facts = ArbiterEvaluatorFixtures.DerivedFacts(
             ("plan.task", "T2"),
             ("plan.task.files", SrcA),
             ("plan.task.depends-on", TaskT1),
@@ -107,7 +96,7 @@ public sealed class ArbiterUnobservableReturnsTests : IDisposable
     public void Ready001_WhenReturnsObserved_DependencyNotComplete_AsksTheModel()
     {
         ArbiterRule ready = Shipped("KW-ARB-READY-001");
-        ArbiterFactSet facts = Facts(
+        ArbiterFactSet facts = ArbiterEvaluatorFixtures.DerivedFacts(
             ("plan.task", "T2"),
             ("plan.task.files", SrcA),
             ("plan.task.depends-on", TaskT1),
@@ -127,32 +116,6 @@ public sealed class ArbiterUnobservableReturnsTests : IDisposable
 
         Assert.DoesNotContain(diagnostics, d => d.Severity == KyberWeave.Core.Diagnostics.Severity.Error);
         Assert.Contains(ArbiterConfigDefaults.Product.Rules, rule => rule.Id == "KW-ARB-READY-001");
-    }
-
-    private sealed class NullEngine : IHookDecisionEngine
-    {
-        public HookOutcome DecidePreDispatch(string caller, string? target, string prompt, KyberWeaveConfig config) =>
-            new(HookOutcomeKind.Allow);
-
-        public HookOutcome DecidePostDispatch(string caller, string? target, string toolOutput, KyberWeaveConfig config) =>
-            new(HookOutcomeKind.Allow);
-        /// <inheritdoc/>
-        public Task<HookOutcome> DecidePreDispatchAsync(
-            string caller,
-            string? target,
-            string prompt,
-            KyberWeaveConfig config,
-            CancellationToken cancellationToken = default) =>
-            Task.FromResult(DecidePreDispatch(caller, target, prompt, config));
-
-        /// <inheritdoc/>
-        public Task<HookOutcome> DecidePostDispatchAsync(
-            string caller,
-            string? target,
-            string toolOutput,
-            KyberWeaveConfig config,
-            CancellationToken cancellationToken = default) =>
-            Task.FromResult(DecidePostDispatch(caller, target, toolOutput, config));
     }
 
     // ---------------------------------------------------------------------

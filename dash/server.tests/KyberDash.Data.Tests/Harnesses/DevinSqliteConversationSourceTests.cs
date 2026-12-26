@@ -219,17 +219,8 @@ public class DevinSqliteConversationSourceTests
         ["chat_message"] = chatMessage,
     };
 
-    private static JsonElement Export(IHarnessSqliteDatabase database, string conversationId)
-    {
-        using MemoryStream stream = new();
-        using (Utf8JsonWriter writer = new(stream))
-        {
-            new DevinSqliteConversationSource().WriteExport(database, conversationId, writer);
-        }
-
-        using JsonDocument document = JsonDocument.Parse(stream.ToArray());
-        return document.RootElement.Clone();
-    }
+    private static JsonElement Export(IHarnessSqliteDatabase database, string conversationId) =>
+        SqliteConversationExport.ReadJson(new DevinSqliteConversationSource(), database, conversationId);
 
     private static SqliteConversationContext Context(IHarnessSqliteDatabase database, DateTimeOffset? since) =>
         Context(database, since, []);
@@ -243,35 +234,7 @@ public class DevinSqliteConversationSourceTests
         "devin",
         since,
         "/home/u",
-        new NoFiles(),
+        new ForbiddenHarnessFileSystem(),
         new InMemoryHarnessSqliteSource(),
         problems);
-
-    /// <summary>The source never reads sibling files, so every file call here is a test defect.</summary>
-    private sealed class NoFiles : IHarnessFileSystem
-    {
-        public bool DirectoryExists(string path) => throw new NotSupportedException();
-
-        public bool FileExists(string path) => throw new NotSupportedException();
-
-        public IEnumerable<string> EnumerateFiles(string directoryPath, string searchPattern, bool recursive) =>
-            throw new NotSupportedException();
-
-        public IEnumerable<string> EnumerateDirectories(string directoryPath) => throw new NotSupportedException();
-
-        public bool TryGetFileStats(string filePath, out long lengthBytes, out DateTimeOffset lastWriteUtc) =>
-            throw new NotSupportedException();
-
-        public string ReadAllText(string filePath) => throw new NotSupportedException();
-
-        public string ReadAllText(string filePath, long maxBytes)
-        {
-            string text = ReadAllText(filePath);
-            return System.Text.Encoding.UTF8.GetByteCount(text) <= maxBytes
-                ? text
-                : throw new InvalidDataException($"'{filePath}' holds more than {maxBytes} bytes.");
-        }
-
-        public string GetFullPath(string path) => throw new NotSupportedException();
-    }
 }

@@ -388,24 +388,6 @@ public sealed class KiloRendererContractTests : IDisposable
     }
 
     /// <summary>
-    ///     Reads a nested mapping the way <see cref="RequireScalar" /> reads a scalar, naming the
-    ///     keys that were present so a missing map is diagnosable from the failure alone.
-    /// </summary>
-    private static YamlMappingNode RequireMapping(YamlMappingNode node, string key, string identity)
-    {
-        if (!node.Children.TryGetValue(new YamlScalarNode(key), out YamlNode? value))
-        {
-            string presentKeys = string.Join(", ", node.Children.Keys
-                .OfType<YamlScalarNode>()
-                .Select(existing => existing.Value ?? "<null>"));
-            throw new InvalidOperationException(
-                $"'{identity}' frontmatter is missing required mapping '{key}'. Present keys: {presentKeys}.");
-        }
-
-        return Assert.IsType<YamlMappingNode>(value);
-    }
-
-    /// <summary>
     ///     Minimal synthetic squad fixture exercising all branches of Kilo model resolution:
     ///     explicit non-inherit model, explicit inherit override, fallback to non-inherit default,
     ///     and fallback to inherit default.

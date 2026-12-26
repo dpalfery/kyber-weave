@@ -5,7 +5,6 @@ using KyberWeave.Cli.Commands.Skills;
 using KyberWeave.Cli.Rendering;
 using KyberWeave.Contracts.Services;
 using KyberWeave.Core.Diagnostics;
-using KyberWeave.Core.Docs.Analysis;
 using KyberWeave.Core.Docs.Analysis.Glossary;
 using KyberWeave.Core.Docs.Analysis.Model;
 using KyberWeave.Core.Docs.Analysis.Review;
@@ -116,7 +115,7 @@ public sealed class ReportConsoleSeamTests
         string output = Rooted("out", "candidates.json");
         TestConsole console = new();
 
-        int exitCode = await new DocsReviewExportCommand(new ExportService(ExportResult("{\"k\":1}"), null), files, console)
+        int exitCode = await new DocsReviewExportCommand(new ExportService(ReviewExchangeFixtures.ExportResult("{\"k\":1}"), null), files, console)
             .ExecuteAsync(null!, new DocsReviewExportSettings { Path = Rooted(), OutputPath = output, Format = "json" }, CancellationToken.None);
 
         Assert.Equal(0, exitCode);
@@ -130,7 +129,7 @@ public sealed class ReportConsoleSeamTests
         string output = Rooted("out", "candidates.json");
         TestConsole console = new();
 
-        int exitCode = await new DocsReviewExportCommand(new ExportService(ExportResult("{}"), new IOException("export failed")), files, console)
+        int exitCode = await new DocsReviewExportCommand(new ExportService(ReviewExchangeFixtures.ExportResult("{}"), new IOException("export failed")), files, console)
             .ExecuteAsync(null!, new DocsReviewExportSettings { Path = Rooted(), OutputPath = output, Format = "json" }, CancellationToken.None);
 
         Assert.Equal(1, exitCode);
@@ -147,18 +146,6 @@ public sealed class ReportConsoleSeamTests
         report.Add(new Diagnostic(FindingCode, severity, "A finding.", "subject"));
         return report;
     }
-
-    private static ReviewExportResult ExportResult(string json) => new(
-        new ReviewCandidateBundle(
-            DocumentationReviewExchange.CandidateSchema,
-            DocumentationAnalyzer.AnalyzerVersion,
-            DocumentationAnalyzer.RubricVersion,
-            "set-hash",
-            new ReviewRubric([]),
-            []),
-        json,
-        json.Length,
-        Truncated: false);
 
     private sealed class SkillService(DiagnosticReport report) : ISkillGovernanceService
     {

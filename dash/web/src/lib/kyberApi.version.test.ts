@@ -6,18 +6,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { KyberApiError, fetchKyberVersion } from './kyberApi.js'
-
-function stubFetch(status: number, body: unknown): void {
-  vi.stubGlobal(
-    'fetch',
-    vi.fn(async () => {
-      return new Response(JSON.stringify(body), {
-        status,
-        headers: { 'content-type': 'application/json' },
-      })
-    }),
-  )
-}
+import { stubJsonFetch } from '../test-utils/stubFetch.js'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -25,7 +14,7 @@ afterEach(() => {
 
 describe('fetchKyberVersion', () => {
   it('resolves to the version and API contract version the engine reports', async () => {
-    stubFetch(200, { version: '1.0.0', apiVersion: 1 })
+    stubJsonFetch(200, { version: '1.0.0', apiVersion: 1 })
 
     await expect(fetchKyberVersion()).resolves.toEqual({ version: '1.0.0', apiVersion: 1 })
   })
@@ -42,7 +31,7 @@ describe('fetchKyberVersion', () => {
     ['the 0.0.0 placeholder with a trailing space', { version: '0.0.0 ', apiVersion: 1 }],
     ['a null body', null],
   ])('rejects a 2xx answer that is %s, rather than passing it through as a version', async (_label, body) => {
-    stubFetch(200, body)
+    stubJsonFetch(200, body)
 
     await expect(fetchKyberVersion()).rejects.toBeInstanceOf(KyberApiError)
   })
@@ -51,7 +40,7 @@ describe('fetchKyberVersion', () => {
     ['a real version padded with spaces on both sides', ' 1.2.3 ', '1.2.3'],
     ['a real version with a trailing space', '1.2.3 ', '1.2.3'],
   ])('resolves %s rather than rejecting a usable version', async (_label, version, expected) => {
-    stubFetch(200, { version, apiVersion: 1 })
+    stubJsonFetch(200, { version, apiVersion: 1 })
 
     // The client returns the trimmed version: the route, the drawer and the tray all show it bare.
     const answer = await fetchKyberVersion()

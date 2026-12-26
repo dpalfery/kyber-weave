@@ -6,6 +6,7 @@ using KyberWeave.Core.Squad.Parsing;
 using KyberWeave.Core.Squad.Rendering;
 using Xunit;
 using YamlDotNet.RepresentationModel;
+using static KyberWeave.Tests.Fakes.SquadRenderedOutput;
 
 namespace KyberWeave.Tests;
 
@@ -243,22 +244,6 @@ public sealed class SquadRenderingContractTests
         Assert.Contains(".github/agents/architect.agent.md", exception.Message, StringComparison.Ordinal);
     }
 
-    private static (YamlMappingNode Frontmatter, string Body) SplitFrontmatter(string text)
-    {
-        const string delimiter = "---\n";
-        Assert.StartsWith(delimiter, text, StringComparison.Ordinal);
-        int end = text.IndexOf("\n---\n", delimiter.Length, StringComparison.Ordinal);
-        Assert.True(end > 0, "Expected a closing '---' frontmatter delimiter.");
-
-        string yaml = text[delimiter.Length..(end + 1)];
-        string body = text[(end + 5)..];
-
-        YamlStream stream = new();
-        stream.Load(new StringReader(yaml));
-        YamlMappingNode root = Assert.IsType<YamlMappingNode>(stream.Documents[0].RootNode);
-        return (root, body);
-    }
-
     private static IReadOnlyList<string> RequireSequence(YamlMappingNode node, string key)
     {
         YamlNode value = node.Children[new YamlScalarNode(key)];
@@ -267,19 +252,6 @@ public sealed class SquadRenderingContractTests
             .Select(child => Assert.IsType<YamlScalarNode>(child).Value
                 ?? throw new InvalidOperationException($"Key '{key}' has a null sequence entry."))
             .ToArray();
-    }
-
-    private static YamlMappingNode ReadFrontmatter(SquadDeploymentFile file) =>
-        SplitFrontmatter(System.Text.Encoding.UTF8.GetString(file.Content.Span)).Frontmatter;
-
-    private static string ReadBody(SquadDeploymentFile file) =>
-        SplitFrontmatter(System.Text.Encoding.UTF8.GetString(file.Content.Span)).Body;
-
-    private static string RequireScalar(YamlMappingNode node, string key)
-    {
-        YamlNode value = node.Children[new YamlScalarNode(key)];
-        return Assert.IsType<YamlScalarNode>(value).Value
-            ?? throw new InvalidOperationException($"Key '{key}' has a null scalar value.");
     }
 
     /// <summary>

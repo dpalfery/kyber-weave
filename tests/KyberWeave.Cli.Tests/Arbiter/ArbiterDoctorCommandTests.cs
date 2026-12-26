@@ -1,5 +1,4 @@
 using KyberWeave.Contracts.Repositories;
-using System.Text.RegularExpressions;
 using KyberWeave.Cli.Commands.Arbiter;
 using Xunit;
 
@@ -36,9 +35,9 @@ public sealed class ArbiterDoctorCommandTests : IDisposable
         Assert.DoesNotContain("project overrides global", execution.Output, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("no project hooks installed", execution.Output, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("ungated by design", execution.Output, StringComparison.OrdinalIgnoreCase);
-        AssertHarnessLine(execution.Output, "OpenCode", "ungated", "kyber-weave arbiter install --project --target opencode");
-        AssertHarnessLine(execution.Output, "Pi", "ungated", "kyber-weave arbiter install --project --target pi");
-        AssertHarnessLine(execution.Output, "Warp", "fallback-only");
+        ArbiterCommandRuns.AssertHarnessLine(execution.Output, "OpenCode", "ungated", "kyber-weave arbiter install --project --target opencode");
+        ArbiterCommandRuns.AssertHarnessLine(execution.Output, "Pi", "ungated", "kyber-weave arbiter install --project --target pi");
+        ArbiterCommandRuns.AssertHarnessLine(execution.Output, "Warp", "fallback-only");
         Assert.Contains("Warp", execution.Output, StringComparison.Ordinal);
         Assert.Contains("fallback-only", execution.Output, StringComparison.Ordinal);
         Assert.Contains("OpenCode", execution.Output, StringComparison.Ordinal);
@@ -46,22 +45,8 @@ public sealed class ArbiterDoctorCommandTests : IDisposable
 
         // Command Code enforces through its mod, so the global tier no longer holds the
         // dispatch-unconfirmed classification and the ungated project row names its fix.
-        AssertHarnessLine(execution.Output, "CommandCode", "enforced-global");
-        AssertHarnessLine(execution.Output, "CommandCode", "ungated", "kyber-weave arbiter install --project --target commandcode");
-    }
-
-    /// <summary>
-    /// Asserts that one output line names <paramref name="harness"/> and carries every fragment, so a
-    /// per-harness gating line is checked as a unit rather than as separate words elsewhere in the output.
-    /// </summary>
-    private static void AssertHarnessLine(string output, string harness, params string[] fragments)
-    {
-        IEnumerable<string> named = output.Split('\n')
-            .Where(line => Regex.IsMatch(line, $@"\b{harness}\b"));
-        bool found = named.Any(line => fragments.All(fragment => line.Contains(fragment, StringComparison.Ordinal)));
-        Assert.True(
-            found,
-            $"Expected a line naming '{harness}' with [{string.Join(", ", fragments)}]. Output:\n{output}");
+        ArbiterCommandRuns.AssertHarnessLine(execution.Output, "CommandCode", "enforced-global");
+        ArbiterCommandRuns.AssertHarnessLine(execution.Output, "CommandCode", "ungated", "kyber-weave arbiter install --project --target commandcode");
     }
 
     private const string ShadowModelTargetingYaml =

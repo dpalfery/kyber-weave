@@ -1,4 +1,3 @@
-using KyberDash.Core.Exceptions;
 using System.Text.Json;
 using KyberDash.Application;
 using KyberDash.Application.Tests.Fakes;
@@ -7,6 +6,8 @@ using KyberDash.Data.Collector;
 using KyberDash.Data.Repositories;
 using KyberDash.Domain;
 using Xunit;
+using static KyberDash.Application.Tests.Fakes.ReadPathSeed;
+using static KyberDash.Application.Tests.Fakes.StoreSeed;
 
 namespace KyberDash.Application.Tests.Analytics;
 
@@ -20,7 +21,6 @@ namespace KyberDash.Application.Tests.Analytics;
 /// </summary>
 public sealed class AnalyticsReadPathTests
 {
-    private static readonly DateTimeOffset TurnBase = new(2026, 11, 19, 10, 0, 0, TimeSpan.Zero);
     private static readonly DateTimeOffset FixedTimestamp = new(2026, 11, 19, 12, 0, 0, TimeSpan.Zero);
 
     /// <summary>
@@ -145,8 +145,7 @@ public sealed class AnalyticsReadPathTests
             store,
             "sess-cost",
             [Turn("turn-c1", "sess-cost", 0, inputTokens: 400, outputTokens: 60, reportedCostUsd: 0.4)],
-            repo: "kyber-weave",
-            branch: "kw-task/T43");
+            workspace: Workspace("kyber-weave", "kw-task/T43"));
         _ = CreateProjection(store, pricing).ProjectAll();
         KyberBridgeEngine bridge = CreateBridge(store, pricing: pricing);
 
@@ -231,9 +230,8 @@ public sealed class AnalyticsReadPathTests
             store,
             "sess-list-content",
             [Turn("span-lc-1", "sess-list-content", 0, inputTokens: 400, outputTokens: 60, reportedCostUsd: 0.4,
-                parts: [TextPart(0, "user_prompt", "content-bearing prompt text")])],
-            repo: "kyber-weave",
-            branch: "kw-task/T2");
+                parts: [TextPart(0, ContentBucket.UserPrompt, "content-bearing prompt text")])],
+            workspace: Workspace("kyber-weave", "kw-task/T2"));
         _ = CreateProjection(store, pricing).ProjectAll();
 
         IReadOnlyList<SessionListFigure> figures = store.SessionListFigures();
@@ -292,9 +290,8 @@ public sealed class AnalyticsReadPathTests
             store,
             "sess-list-cc",
             [Turn("span-lcc-1", "sess-list-cc", 0, inputTokens: 400, outputTokens: 60,
-                parts: [TextPart(0, "user_prompt", "content-bearing prompt text")])],
-            repo: "kyber-weave",
-            branch: "kw-task/T2");
+                parts: [TextPart(0, ContentBucket.UserPrompt, "content-bearing prompt text")])],
+            workspace: Workspace("kyber-weave", "kw-task/T2"));
         WriteSession(
             store,
             "sess-list-cx",
@@ -379,7 +376,7 @@ public sealed class AnalyticsReadPathTests
                 outputTokens: 100 + i,
                 model: i % 2 == 0 ? "claude-sonnet-4-6" : "gpt-5.1-codex",
                 reportedCostUsd: 0.01,
-                parts: [TextPart(0, "user_prompt", new string('x', 8_192))]))]);
+                parts: [TextPart(0, ContentBucket.UserPrompt, new string('x', 8_192))]))]);
         _ = CreateProjection(store, pricing).ProjectAll();
 
         IModelPricingLookup lookup = pricing.LoadPricingTables();
@@ -443,7 +440,7 @@ public sealed class AnalyticsReadPathTests
                 cacheRead: 50 + i,
                 outputTokens: 40 + i,
                 reportedCostUsd: 0.02,
-                parts: [TextPart(0, "tool_result_content", new string('y', 8_192))]))]);
+                parts: [TextPart(0, ContentBucket.ToolResultContent, new string('y', 8_192))]))]);
         _ = CreateProjection(store, pricing).ProjectAll();
 
         IModelPricingLookup lookup = pricing.LoadPricingTables();
@@ -479,9 +476,9 @@ public sealed class AnalyticsReadPathTests
             store,
             sessionKey,
             [
-                Turn("turn-fig-0", sessionKey, 0, inputTokens: 100, outputTokens: 10, parts: [TextPart(0, "user_prompt", "first turn text")]),
-                Turn("turn-fig-1", sessionKey, 1, inputTokens: 200, outputTokens: 20, parts: [TextPart(0, "user_prompt", "second turn text")]),
-                Turn("turn-fig-2", sessionKey, 2, inputTokens: 300, outputTokens: 30, parts: [TextPart(0, "user_prompt", "third turn text")]),
+                Turn("turn-fig-0", sessionKey, 0, inputTokens: 100, outputTokens: 10, parts: [TextPart(0, ContentBucket.UserPrompt, "first turn text")]),
+                Turn("turn-fig-1", sessionKey, 1, inputTokens: 200, outputTokens: 20, parts: [TextPart(0, ContentBucket.UserPrompt, "second turn text")]),
+                Turn("turn-fig-2", sessionKey, 2, inputTokens: 300, outputTokens: 30, parts: [TextPart(0, ContentBucket.UserPrompt, "third turn text")]),
             ]);
         _ = CreateProjection(store, pricing).ProjectAll();
 
@@ -525,7 +522,7 @@ public sealed class AnalyticsReadPathTests
                 outputTokens: 100 + i,
                 model: i % 2 == 0 ? "claude-sonnet-4-6" : "gpt-5.1-codex",
                 reportedCostUsd: 0.01,
-                parts: [TextPart(0, "user_prompt", new string('x', 8_192))])),
+                parts: [TextPart(0, ContentBucket.UserPrompt, new string('x', 8_192))])),
         ];
         turns[0] = WithToolCall(turns[0]);
         WriteSession(store, sessionKey, turns);
@@ -700,8 +697,8 @@ public sealed class AnalyticsReadPathTests
                     outputTokens: 60,
                     parts:
                     [
-                        TextPart(0, "user_prompt", new string('a', 80)),
-                        TextPart(1, "tool_result_content", "hi"),
+                        TextPart(0, ContentBucket.UserPrompt, new string('a', 80)),
+                        TextPart(1, ContentBucket.ToolResultContent, "hi"),
                     ]),
             ]);
         _ = CreateProjection(store, pricing).ProjectAll();
@@ -750,8 +747,8 @@ public sealed class AnalyticsReadPathTests
                     1,
                     parts:
                     [
-                        TextPart(0, "user_prompt", "hello", reportedTokens: 3),
-                        TextPart(1, "tool_result_content", "hi"),
+                        TextPart(0, ContentBucket.UserPrompt, "hello", reportedTokens: 3),
+                        TextPart(1, ContentBucket.ToolResultContent, "hi"),
                     ]),
             ]);
         _ = CreateProjection(store, pricing).ProjectAll();
@@ -813,7 +810,7 @@ public sealed class AnalyticsReadPathTests
         WriteSession(store, sessionKey,
             [
                 WithToolText(
-                    Turn("span-tool", sessionKey, 0, inputTokens: 100, parts: [TextPart(0, "user_prompt", "hello")]),
+                    Turn("span-tool", sessionKey, 0, inputTokens: 100, parts: [TextPart(0, ContentBucket.UserPrompt, "hello")]),
                     input: "the tool input",
                     result: "the tool result",
                     resultTruncatedAtBytes: 4_096),
@@ -849,7 +846,7 @@ public sealed class AnalyticsReadPathTests
                         sessionKey,
                         0,
                         inputTokens: 100,
-                        parts: [TextPart(0, "tool_result_content", "the captured result")]),
+                        parts: [TextPart(0, ContentBucket.ToolResultContent, "the captured result")]),
                     result: "the stored result"),
             ]);
         _ = CreateProjection(store, pricing).ProjectAll();
@@ -875,7 +872,7 @@ public sealed class AnalyticsReadPathTests
         WriteSession(store, sessionKey,
             [
                 WithToolText(
-                    Turn("span-tool", sessionKey, 0, inputTokens: 100, parts: [TextPart(0, "user_prompt", "hello")]),
+                    Turn("span-tool", sessionKey, 0, inputTokens: 100, parts: [TextPart(0, ContentBucket.UserPrompt, "hello")]),
                     input: "the tool input",
                     result: "the tool result"),
             ]);
@@ -911,7 +908,7 @@ public sealed class AnalyticsReadPathTests
         WriteSession(store, sessionKey,
             [
                 WithToolText(
-                    Turn("span-tool", sessionKey, 0, inputTokens: 400, parts: [TextPart(0, "user_prompt", "hello")]),
+                    Turn("span-tool", sessionKey, 0, inputTokens: 400, parts: [TextPart(0, ContentBucket.UserPrompt, "hello")]),
                     input: "the tool input",
                     result: "the tool result"),
             ]);
@@ -954,7 +951,7 @@ public sealed class AnalyticsReadPathTests
             store,
             sessionKey,
             [
-                Turn("span-one", sessionKey, 0, inputTokens: 100, parts: [TextPart(0, "user_prompt", "first turn prompt")]),
+                Turn("span-one", sessionKey, 0, inputTokens: 100, parts: [TextPart(0, ContentBucket.UserPrompt, "first turn prompt")]),
                 Turn(
                     "span-two",
                     sessionKey,
@@ -962,10 +959,10 @@ public sealed class AnalyticsReadPathTests
                     inputTokens: 200,
                     parts:
                     [
-                        TextPart(0, "user_prompt", "second turn prompt"),
-                        TextPart(1, "tool_result_content", "second turn tool result"),
+                        TextPart(0, ContentBucket.UserPrompt, "second turn prompt"),
+                        TextPart(1, ContentBucket.ToolResultContent, "second turn tool result"),
                     ]),
-                Turn("span-three", sessionKey, 2, inputTokens: 300, parts: [TextPart(0, "user_prompt", "third turn prompt")]),
+                Turn("span-three", sessionKey, 2, inputTokens: 300, parts: [TextPart(0, ContentBucket.UserPrompt, "third turn prompt")]),
             ]);
         _ = CreateProjection(store, pricing).ProjectAll();
         KyberBridgeEngine bridge = CreateBridge(store, pricing: pricing);
@@ -1041,7 +1038,7 @@ public sealed class AnalyticsReadPathTests
                     cacheRead: 100,
                     outputTokens: 60,
                     reportedCostUsd: 0.01,
-                    parts: [TextPart(0, "user_prompt", new string('p', 4_096))],
+                    parts: [TextPart(0, ContentBucket.UserPrompt, new string('p', 4_096))],
                     declaredContextWindow: 2_000),
                 Turn(
                     "span-sweep-2",
@@ -1049,11 +1046,10 @@ public sealed class AnalyticsReadPathTests
                     1,
                     inputTokens: 1_800,
                     outputTokens: 120,
-                    parts: [TextPart(0, "tool_result_content", new string('r', 4_096))],
+                    parts: [TextPart(0, ContentBucket.ToolResultContent, new string('r', 4_096))],
                     declaredContextWindow: 2_000),
             ],
-            repo: "kyber-weave",
-            branch: "kw-task/T4",
+            workspace: Workspace("kyber-weave", "kw-task/T4"),
             title: "sweep session");
         WriteSession(
             store,
@@ -1064,7 +1060,7 @@ public sealed class AnalyticsReadPathTests
                     "sess-sweep-droid",
                     0,
                     harnessId: "droid",
-                    parts: [WithheldPart(0, "user_prompt")]),
+                    parts: [WithheldPart(0, ContentBucket.UserPrompt)]),
             ],
             harnessId: "droid");
         _ = CreateProjection(store, pricing).ProjectAll();
@@ -1163,11 +1159,11 @@ public sealed class AnalyticsReadPathTests
                 inputTokens: 400,
                 cacheRead: 100,
                 outputTokens: 60,
-                parts: [TextPart(0, "user_prompt", new string('a', 4_096))],
+                parts: [TextPart(0, ContentBucket.UserPrompt, new string('a', 4_096))],
                 declaredContextWindow: 2_000),
         ];
         runTurns[0] = WithToolCall(runTurns[0]);
-        WriteSession(store, "sess-run-a", runTurns, repo: "kyber-weave", branch: "kw-task/T6");
+        WriteSession(store, "sess-run-a", runTurns, workspace: Workspace("kyber-weave", "kw-task/T6"));
         WriteSession(
             store,
             "sess-run-b",
@@ -1178,7 +1174,7 @@ public sealed class AnalyticsReadPathTests
                     1,
                     inputTokens: 1_800,
                     outputTokens: 120,
-                    parts: [TextPart(0, "tool_result_content", new string('b', 4_096))],
+                    parts: [TextPart(0, ContentBucket.ToolResultContent, new string('b', 4_096))],
                     declaredContextWindow: 2_000),
             ]);
         _ = CreateProjection(store, pricing).ProjectAll();
@@ -1240,13 +1236,13 @@ public sealed class AnalyticsReadPathTests
                     0,
                     inputTokens: 400,
                     outputTokens: 60,
-                    parts: [TextPart(0, "user_prompt", new string('p', 4_096))],
+                    parts: [TextPart(0, ContentBucket.UserPrompt, new string('p', 4_096))],
                     declaredContextWindow: 2_000),
             ]);
         WriteSession(
             store,
             "sess-span-b",
-            [Turn("span-b1", "sess-span-b", 0, inputTokens: 100, parts: [TextPart(0, "user_prompt", "other session text")])]);
+            [Turn("span-b1", "sess-span-b", 0, inputTokens: 100, parts: [TextPart(0, ContentBucket.UserPrompt, "other session text")])]);
         _ = CreateProjection(store, pricing).ProjectAll();
         KyberBridgeEngine bridge = CreateBridge(store, pricing: pricing);
         bridge.EnsureProjected();
@@ -1290,22 +1286,22 @@ public sealed class AnalyticsReadPathTests
                     harnessId: "droid",
                     parts:
                     [
-                        TextPart(0, "tool_result_content", "tool noise"),
-                        TextPart(1, "user_prompt", "   "),
-                        TextPart(2, "user_message", "hello droid"),
+                        TextPart(0, ContentBucket.ToolResultContent, "tool noise"),
+                        TextPart(1, ContentBucket.UserPrompt, "   "),
+                        TextPart(2, ContentBucket.UserMessage, "hello droid"),
                     ]),
                 Turn(
                     "span-droid-off",
                     "sess-droid",
                     1,
                     harnessId: "droid",
-                    parts: [WithheldPart(0, "user_prompt")]),
+                    parts: [WithheldPart(0, ContentBucket.UserPrompt)]),
             ],
             harnessId: "droid");
         WriteSession(
             store,
             "sess-other",
-            [Turn("span-other-1", "sess-other", 0, parts: [TextPart(0, "user_prompt", "other harness prompt")])]);
+            [Turn("span-other-1", "sess-other", 0, parts: [TextPart(0, ContentBucket.UserPrompt, "other harness prompt")])]);
         _ = CreateProjection(store, pricing).ProjectAll();
         KyberBridgeEngine bridge = CreateBridge(store, pricing: pricing);
         bridge.EnsureProjected();
@@ -1357,7 +1353,7 @@ public sealed class AnalyticsReadPathTests
                     sessionKey,
                     0,
                     inputTokens: 400,
-                    parts: [TextPart(0, "user_prompt", new string('p', 4_096))],
+                    parts: [TextPart(0, ContentBucket.UserPrompt, new string('p', 4_096))],
                     declaredContextWindow: 2_000),
                 Turn(
                     "span-tl-2",
@@ -1365,7 +1361,7 @@ public sealed class AnalyticsReadPathTests
                     1,
                     inputTokens: 1_800,
                     outputTokens: 120,
-                    parts: [TextPart(0, "tool_result_content", new string('r', 4_096))],
+                    parts: [TextPart(0, ContentBucket.ToolResultContent, new string('r', 4_096))],
                     declaredContextWindow: 2_000),
             ]);
         WriteSession(store, "sess-timeline-other", [Turn("span-tl-3", "sess-timeline-other", 0, inputTokens: 50)]);
@@ -1404,12 +1400,12 @@ public sealed class AnalyticsReadPathTests
         WriteSession(
             store,
             "sess-fields-a",
-            [Turn("span-fa", "sess-fields-a", 0, parts: [TextPart(0, "user_prompt", "alpha conversation text")])],
+            [Turn("span-fa", "sess-fields-a", 0, parts: [TextPart(0, ContentBucket.UserPrompt, "alpha conversation text")])],
             title: "alpha session");
         WriteSession(
             store,
             "sess-fields-b",
-            [Turn("span-fb", "sess-fields-b", 0, parts: [TextPart(0, "user_prompt", "beta conversation text")])],
+            [Turn("span-fb", "sess-fields-b", 0, parts: [TextPart(0, ContentBucket.UserPrompt, "beta conversation text")])],
             title: "beta session");
         _ = CreateProjection(store, pricing).ProjectAll();
         KyberBridgeEngine bridge = CreateBridge(store, pricing: pricing);
@@ -1465,12 +1461,12 @@ public sealed class AnalyticsReadPathTests
         WriteSession(
             store,
             "sess-fields-a",
-            [Turn("span-fa", "sess-fields-a", 0, parts: [TextPart(0, "user_prompt", "alpha conversation text")])],
+            [Turn("span-fa", "sess-fields-a", 0, parts: [TextPart(0, ContentBucket.UserPrompt, "alpha conversation text")])],
             title: "alpha session");
         WriteSession(
             store,
             "sess-fields-b",
-            [Turn("span-fb", "sess-fields-b", 0, parts: [TextPart(0, "user_prompt", "beta conversation text")])],
+            [Turn("span-fb", "sess-fields-b", 0, parts: [TextPart(0, ContentBucket.UserPrompt, "beta conversation text")])],
             title: "beta session");
         _ = CreateProjection(store, pricing).ProjectAll();
         KyberBridgeEngine bridge = CreateBridge(store, pricing: pricing);
@@ -1515,7 +1511,7 @@ public sealed class AnalyticsReadPathTests
                 $"span-page-{i:D2}",
                 "sess-fields-pages",
                 i,
-                parts: [TextPart(0, "user_prompt", $"page text {i}")]))]);
+                parts: [TextPart(0, ContentBucket.UserPrompt, $"page text {i}")]))]);
         _ = CreateProjection(store, pricing).ProjectAll();
         KyberBridgeEngine bridge = CreateBridge(store, pricing: pricing);
         bridge.EnsureProjected();
@@ -2105,14 +2101,6 @@ public sealed class AnalyticsReadPathTests
         Assert.Null(bridge.GetSessionSummary("nonexistent-pi-session"));
     }
 
-    private static CanonProjectionService CreateProjection(InMemoryRelationalStore store, FakePricingRepository pricing) =>
-        new(
-            store,
-            store,
-            store,
-            new CanonSessionProjectorEngine(store, store, store, pricing, new FakeTextTokenizer()),
-            new CanonRollupsEngine(store, store, pricing));
-
     private static KyberBridgeEngine CreateBridge(
         InMemoryRelationalStore store,
         IRelationalStoreReader? readerOverride = null,
@@ -2130,110 +2118,13 @@ public sealed class AnalyticsReadPathTests
             instanceId: "test-instance");
     }
 
-    private static void WriteSession(
-        InMemoryRelationalStore store,
-        string sessionKey,
-        IReadOnlyList<CollectedRecord> records,
-        string harnessId = "claude-code",
-        string? repo = null,
-        string? branch = null,
-        string? title = null)
-    {
-        store.WriteBatch(new CollectedBatch(
-            Source: new CollectedSource(harnessId, SourceKind.Otlp, "otlp:" + harnessId),
-            Sessions:
-            [
-                new CollectedSession(
-                    SessionKey: sessionKey,
-                    HarnessId: harnessId,
-                    NativeSessionId: sessionKey,
-                    Workspace: repo is null && branch is null
-                        ? null
-                        : new CollectedWorkspace("/tmp/working-directory", repo, branch),
-                    Title: title,
-                    ReportedUsage: []),
-            ],
-            Records: records,
-            Problems: []));
-    }
-
-    private static CollectedRecord Turn(
-        string spanId,
-        string sessionKey,
-        int minuteOffset,
-        long inputTokens = 0,
-        long cacheRead = 0,
-        long outputTokens = 0,
-        string? model = "claude-sonnet-4-6",
-        double? reportedCostUsd = null,
-        IReadOnlyList<CollectedContentPart>? parts = null,
-        long? declaredContextWindow = null,
-        string harnessId = "claude-code",
-        IReadOnlyList<CollectedTokenCount>? tokenCounts = null,
-        long? reportedInputTokens = null,
-        long? reportedOutputTokens = null)
-    {
-        // An explicit tokenCounts list overrides the default per-class rows, so a test can seed
-        // a token-less turn (no rows at all) or an exact class breakdown; the reported totals
-        // then default to absent instead of the derived checksum.
-        List<CollectedTokenCount> tokens = tokenCounts is null
-            ?
-            [
-                new CollectedTokenCount(TokenClass.Input, inputTokens),
-                new CollectedTokenCount(TokenClass.CacheRead, cacheRead),
-                new CollectedTokenCount(TokenClass.CacheWrite, 0),
-                new CollectedTokenCount(TokenClass.Output, outputTokens),
-            ]
-            : [.. tokenCounts];
-
-        return new CollectedRecord(
-            RecordId: spanId,
-            HarnessId: harnessId,
-            Op: RecordOp.LlmInvoke,
-            Kind: RecordKind.Client,
-            Name: "chat.turn",
-            StartedAt: TurnBase.AddMinutes(minuteOffset),
-            Status: RecordStatus.Ok,
-            SessionKey: sessionKey,
-            ParentRecordId: null,
-            TraceId: null,
-            Model: model,
-            EndedAt: null,
-            ReportedDurationMs: 1_000,
-            Tokens: tokens,
-            ReportedCost: reportedCostUsd.HasValue
-                ? new CollectedCost(reportedCostUsd.Value, "USD")
-                : null,
-            Parts: parts ?? [],
-            Tool: null,
-            Agent: null,
-            SkillsInvoked: [],
-            AgentInstanceId: null,
-            ToolDefinitions: [],
-            Signals: new CollectedRecordSignals(ErrorMessage: null, EditFailures: null, CorrectionRule: null, DeclaredContextWindow: declaredContextWindow),
-            ReportedInputTokens: reportedInputTokens ?? (tokenCounts is null ? inputTokens + cacheRead : null),
-            ReportedOutputTokens: reportedOutputTokens ?? (tokenCounts is null ? outputTokens : null));
-    }
-
-    private static CollectedContentPart TextPart(int position, string bucket, string text, long? reportedTokens = null) =>
-        new(
-            Position: position,
-            Bucket: PromptBucket(bucket),
-            PlainText: text,
-            Withheld: null,
-            ReportedTokens: reportedTokens,
-            Server: null,
-            Role: null,
-            Resident: null,
-            OriginalUtf8BytesWhenTruncated: null);
-
     /// <summary>A consent-withheld prompt part: metrics only, no text, so the inspector must carry no prompt.</summary>
     /// <param name="position">Zero-based part position.</param>
-    /// <param name="bucket">Canonical part bucket name.</param>
-    private static CollectedContentPart WithheldPart(int position, string bucket) =>
+    /// <param name="bucket">Content bucket.</param>
+    private static CollectedContentPart WithheldPart(int position, ContentBucket bucket) =>
         new(
             Position: position,
-            Bucket: PromptBucket(bucket),
+            Bucket: bucket,
             PlainText: null,
             Withheld: new CollectedWithheldText(Utf8Bytes: 12, Characters: 12, MeasuredTokens: 3),
             ReportedTokens: null,
@@ -2241,16 +2132,6 @@ public sealed class AnalyticsReadPathTests
             Role: null,
             Resident: null,
             OriginalUtf8BytesWhenTruncated: null);
-
-    private static ContentBucket PromptBucket(string bucket) =>
-        bucket switch
-        {
-            "user_prompt" => ContentBucket.UserPrompt,
-            "user_message" => ContentBucket.UserMessage,
-            "conversation_history" => ContentBucket.ConversationHistory,
-            "tool_result_content" => ContentBucket.ToolResultContent,
-            _ => throw new ArgumentException($"Unexpected bucket '{bucket}'.", nameof(bucket)),
-        };
 
     private static JsonElement Json(object value) => JsonSerializer.SerializeToElement(value);
 
@@ -2279,220 +2160,4 @@ public sealed class AnalyticsReadPathTests
                 ["service.name"] = Json(serviceName),
             },
             Scope: new OtlpScope("test-scope", "1.0.0"));
-
-    /// <summary>
-    /// Reader decorator that fails every aggregate read for one session key, standing in for a
-    /// store whose projection of that session is broken beyond recovery. The batched
-    /// sessions-list read faults when it would cover that session, so the bridge's per-session
-    /// degradation is what isolates it.
-    /// </summary>
-    private sealed class FaultingSessionReader(InMemoryRelationalStore inner, string failingSessionKey) : IRelationalStoreReader
-    {
-        public IReadOnlyList<string> Harnesses() => inner.Harnesses();
-
-        public IReadOnlyList<StoredSource> Sources(string? harnessId = null) => inner.Sources(harnessId);
-
-        public int CountRecords(string? harnessId = null) => inner.CountRecords(harnessId);
-
-        /// <inheritdoc />
-        public IReadOnlyList<StoredSourceCount> SourceRecordCounts() => inner.SourceRecordCounts();
-
-        public IReadOnlyList<string> SessionKeysWithRecordSource(string harnessId, string sourceName, int limit) =>
-            inner.SessionKeysWithRecordSource(harnessId, sourceName, limit);
-
-        public CollectedRecord? RecordContentFree(string spanId) => inner.RecordContentFree(spanId);
-
-        public string? SpanPromptText(string spanId) => inner.SpanPromptText(spanId);
-
-        public IReadOnlyList<StoredSessionAttribution> SessionAttributions() => inner.SessionAttributions();
-
-        public IReadOnlyList<CollectedRecord> SessionRecordsForRebuild(string sessionKey) => inner.SessionRecordsForRebuild(sessionKey);
-
-        public IReadOnlyList<CollectedRecord> AllSessionRecordsForMaintenance() => inner.AllSessionRecordsForMaintenance();
-
-        public IReadOnlyList<StoredTokenCount> TokenCounts(string? spanId = null, string? sessionKey = null) => inner.TokenCounts(spanId, sessionKey);
-
-        public IReadOnlyList<StoredReportedTotal> ReportedTotals(string? spanId = null, string? sessionKey = null) => inner.ReportedTotals(spanId, sessionKey);
-
-        public IReadOnlyList<StoredReportedCost> ReportedCosts(string? spanId = null, string? sessionKey = null) => inner.ReportedCosts(spanId, sessionKey);
-
-        public IReadOnlyList<StoredSkillInvocation> SkillsInvoked(string? spanId = null, string? sessionKey = null) => inner.SkillsInvoked(spanId, sessionKey);
-
-        public IReadOnlyList<StoredToolCall> ToolCalls(string? spanId = null, string? sessionKey = null) => inner.ToolCalls(spanId, sessionKey);
-
-        public IReadOnlyList<StoredContentPart> TurnContentParts(
-            string sessionKey,
-            int? turnIndex = null,
-            string? spanId = null,
-            string? part = null,
-            int budget = 0,
-            bool full = false) =>
-            inner.TurnContentParts(sessionKey, turnIndex, spanId, part, budget, full);
-
-        public int TurnContentPartCount(
-            string sessionKey,
-            int? turnIndex = null,
-            string? spanId = null,
-            string? part = null) =>
-            inner.TurnContentPartCount(sessionKey, turnIndex, spanId, part);
-
-        public IReadOnlyList<StoredToolDefinition> ToolDefinitions(string? spanId = null, string? sessionKey = null) => inner.ToolDefinitions(spanId, sessionKey);
-
-        public IReadOnlyList<StoredAgentInvocation> AgentInvocations(string? spanId = null, string? sessionKey = null) => inner.AgentInvocations(spanId, sessionKey);
-
-        public IReadOnlyList<StoredRecordSignals> RecordSignals(string? spanId = null, string? sessionKey = null) => inner.RecordSignals(spanId, sessionKey);
-
-        public CollectedSession? GetSession(string sessionKey) => inner.GetSession(sessionKey);
-
-        public IReadOnlyList<CollectedSession> Sessions(string? harnessId = null) => inner.Sessions(harnessId);
-
-        public IReadOnlyList<StoredSessionModelUsage> SessionModelUsages(string? sessionKey = null) => inner.SessionModelUsages(sessionKey);
-
-        public StoredFieldsInventoryView StoredFieldsInventory(string sessionKey) => inner.StoredFieldsInventory(sessionKey);
-
-        public StoredTableRows? StoredFieldsRows(string sessionKey, string table, int page, int limit) => inner.StoredFieldsRows(sessionKey, table, page, limit);
-
-        public IReadOnlyList<SessionListFigure> SessionListFigures(string? harnessId = null, IModelPricingLookup? pricing = null)
-        {
-            IReadOnlyList<SessionListFigure> figures = inner.SessionListFigures(harnessId, pricing);
-            if (figures.Any(figure => string.Equals(figure.SessionKey, failingSessionKey, StringComparison.Ordinal)))
-            {
-                throw new StoredDataException("projection exploded");
-            }
-
-            return figures;
-        }
-
-        public IReadOnlyList<SessionListFigure> SessionListFigures(IReadOnlyCollection<string> sessionKeys, IModelPricingLookup? pricing = null)
-        {
-            IReadOnlyList<SessionListFigure> figures = inner.SessionListFigures(sessionKeys, pricing);
-            if (figures.Any(figure => string.Equals(figure.SessionKey, failingSessionKey, StringComparison.Ordinal)))
-            {
-                throw new StoredDataException("projection exploded");
-            }
-
-            return figures;
-        }
-
-        public SessionSummaryFigure? SessionSummaryFigures(string sessionKey, IModelPricingLookup? pricing = null)
-        {
-            if (string.Equals(sessionKey, failingSessionKey, StringComparison.Ordinal))
-            {
-                throw new StoredDataException("projection exploded");
-            }
-
-            return inner.SessionSummaryFigures(sessionKey, pricing);
-        }
-
-        public IReadOnlyList<SessionReportFigure> SessionReportFigures(IReadOnlyCollection<string> sessionKeys, IModelPricingLookup? pricing = null)
-        {
-            IReadOnlyList<SessionReportFigure> figures = inner.SessionReportFigures(sessionKeys, pricing);
-            if (figures.Any(figure => string.Equals(figure.SessionKey, failingSessionKey, StringComparison.Ordinal)))
-            {
-                throw new StoredDataException("projection exploded");
-            }
-
-            return figures;
-        }
-
-        public ReadTimeTurnSummary? TurnFigures(string sessionKey, int turnIndex, IModelPricingLookup? pricing = null)
-        {
-            if (string.Equals(sessionKey, failingSessionKey, StringComparison.Ordinal))
-            {
-                throw new StoredDataException("projection exploded");
-            }
-
-            return inner.TurnFigures(sessionKey, turnIndex, pricing);
-        }
-
-        public SessionTurnFigureSet? SessionTurnFigures(string sessionKey, IModelPricingLookup? pricing = null)
-        {
-            if (string.Equals(sessionKey, failingSessionKey, StringComparison.Ordinal))
-            {
-                throw new StoredDataException("projection exploded");
-            }
-
-            return inner.SessionTurnFigures(sessionKey, pricing);
-        }
-
-        public SessionRequestFigurePageResult SessionRequestFigures(string sessionKey, int page, int limit, string order = "desc")
-        {
-            if (string.Equals(sessionKey, failingSessionKey, StringComparison.Ordinal))
-            {
-                throw new StoredDataException("projection exploded");
-            }
-
-            return inner.SessionRequestFigures(sessionKey, page, limit, order);
-        }
-
-        public SessionReconciliationFigurePageResult SessionReconciliationFigures(string sessionKey, int page, int limit, string order = "desc")
-        {
-            if (string.Equals(sessionKey, failingSessionKey, StringComparison.Ordinal))
-            {
-                throw new StoredDataException("projection exploded");
-            }
-
-            return inner.SessionReconciliationFigures(sessionKey, page, limit, order);
-        }
-
-        public SessionProblemPageResult SessionProblems(string sessionKey, int page, int limit, string order = "desc")
-        {
-            if (string.Equals(sessionKey, failingSessionKey, StringComparison.Ordinal))
-            {
-                throw new StoredDataException("projection exploded");
-            }
-
-            return inner.SessionProblems(sessionKey, page, limit, order);
-        }
-
-        public IReadOnlyList<StoredRequestPromptPreview> RequestPromptPreviews(string sessionKey, IReadOnlyCollection<string> requestSpanIds) =>
-            inner.RequestPromptPreviews(sessionKey, requestSpanIds);
-
-        public IReadOnlyList<CollectedRecord> SessionRecordsContentFree(string sessionKey)
-        {
-            if (string.Equals(sessionKey, failingSessionKey, StringComparison.Ordinal))
-            {
-                throw new StoredDataException("projection exploded");
-            }
-
-            return inner.SessionRecordsContentFree(sessionKey);
-        }
-
-        public SessionToolFigureSet SessionToolFigures(string sessionKey, IModelPricingLookup? pricing = null)
-        {
-            if (string.Equals(sessionKey, failingSessionKey, StringComparison.Ordinal))
-            {
-                throw new StoredDataException("projection exploded");
-            }
-
-            return inner.SessionToolFigures(sessionKey, pricing);
-        }
-
-        public IReadOnlyList<StoredSkillInvocation> SessionSkillFigures(string sessionKey)
-        {
-            if (string.Equals(sessionKey, failingSessionKey, StringComparison.Ordinal))
-            {
-                throw new StoredDataException("projection exploded");
-            }
-
-            return inner.SessionSkillFigures(sessionKey);
-        }
-
-        public IReadOnlyList<StoredSkillListing> SessionSkillListings(string sessionKey) => inner.SessionSkillListings(sessionKey);
-
-        public TurnSkillFigure? SessionTurnSkillFigure(string sessionKey, int turnIndex) => inner.SessionTurnSkillFigure(sessionKey, turnIndex);
-
-        public SessionKwSkillLoadPageResult SessionKwSkillLoads(string sessionKey, int page, int limit, string order = "desc") =>
-            inner.SessionKwSkillLoads(sessionKey, page, limit, order);
-
-        public IReadOnlyList<CollectedRecord> SessionTimelineRecords(string sessionKey)
-        {
-            if (string.Equals(sessionKey, failingSessionKey, StringComparison.Ordinal))
-            {
-                throw new StoredDataException("projection exploded");
-            }
-
-            return inner.SessionTimelineRecords(sessionKey);
-        }
-    }
 }

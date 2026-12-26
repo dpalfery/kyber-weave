@@ -6,6 +6,7 @@ using KyberDash.Contracts.Repositories;
 using KyberDash.Data.Collector;
 using KyberDash.Domain;
 using Xunit;
+using static KyberDash.Application.Tests.Fakes.ReadPathSeed;
 
 namespace KyberDash.Application.Tests.Sessions;
 
@@ -18,8 +19,6 @@ namespace KyberDash.Application.Tests.Sessions;
 /// </summary>
 public sealed class SessionKwSkillLoadsTests
 {
-    private static readonly DateTimeOffset TurnBase = new(2026, 11, 19, 10, 0, 0, TimeSpan.Zero);
-
     private const string SessionKey = "sess-kw";
     private const string AgentName = "kw-dev";
 
@@ -422,40 +421,6 @@ public sealed class SessionKwSkillLoadsTests
         ((IProjectionStore)store).ReplaceSessionProjection(existing with { AgentName = agentName });
     }
 
-    private static KyberBridgeEngine CreateBridge(InMemoryRelationalStore store, FakePricingRepository pricing) =>
-        new(
-            store,
-            store,
-            store,
-            pricing,
-            new CanonSessionProjectorEngine(store, store, store, pricing, new FakeTextTokenizer()),
-            new CanonRollupsEngine(store, store, pricing),
-            clock: () => TurnBase.AddHours(2),
-            instanceId: "test-instance");
-
-    private static CanonProjectionService CreateProjection(InMemoryRelationalStore store, FakePricingRepository pricing) =>
-        new(
-            store,
-            store,
-            store,
-            new CanonSessionProjectorEngine(store, store, store, pricing, new FakeTextTokenizer()),
-            new CanonRollupsEngine(store, store, pricing));
-
-    private static void WriteSession(InMemoryRelationalStore store, string sessionKey, IReadOnlyList<CollectedRecord> records)
-    {
-        store.WriteBatch(new CollectedBatch(
-            Source: new CollectedSource("claude-code", SourceKind.Otlp, "otlp:claude-code"),
-            Sessions:
-            [
-                new CollectedSession(
-                    SessionKey: sessionKey,
-                    HarnessId: "claude-code",
-                    NativeSessionId: sessionKey,
-                    Workspace: null,
-                    Title: "kw loads session",
-                    ReportedUsage: []),
-            ],
-            Records: records,
-            Problems: []));
-    }
+    private static void WriteSession(InMemoryRelationalStore store, string sessionKey, IReadOnlyList<CollectedRecord> records) =>
+        StoreSeed.WriteSession(store, sessionKey, records, title: "kw loads session");
 }

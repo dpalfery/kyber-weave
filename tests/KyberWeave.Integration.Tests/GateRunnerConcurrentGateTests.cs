@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Globalization;
 using KyberWeave.Core.Configuration;
 using KyberWeave.Core.Review;
+using KyberWeave.Tests.Processes;
 using Xunit;
 
 namespace KyberWeave.Tests;
@@ -87,7 +88,7 @@ public sealed class GateRunnerConcurrentGateTests : IDisposable
         Assert.True(
             Stopwatch.GetElapsedTime(start) < TimeSpan.FromSeconds(25),
             "The run must not wait for the stopped gate's own 30 second sleep.");
-        Assert.False(IsRunning(ReadRecordedPid()), "The stopped gate's process must not outlive the run.");
+        Assert.False(ProcessLiveness.IsAlive(ReadRecordedPid()), "The stopped gate's process must not outlive the run.");
     }
 
     /// <summary>
@@ -183,17 +184,4 @@ public sealed class GateRunnerConcurrentGateTests : IDisposable
 
     private int ReadRecordedPid() =>
         int.Parse(File.ReadAllText(Path.Combine(_root.Path, "pid")).Trim(), CultureInfo.InvariantCulture);
-
-    private static bool IsRunning(int pid)
-    {
-        try
-        {
-            using Process process = Process.GetProcessById(pid);
-            return !process.HasExited;
-        }
-        catch (ArgumentException)
-        {
-            return false;
-        }
-    }
 }

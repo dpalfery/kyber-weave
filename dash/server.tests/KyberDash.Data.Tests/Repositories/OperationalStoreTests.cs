@@ -769,7 +769,7 @@ public class OperationalStoreTests : IDisposable
             ToolDefinitions: [],
             Signals: new CollectedRecordSignals(null, null, null, null));
 
-    private class SeamSqliteRelationalStore : SqliteRelationalStore
+    private class SeamSqliteRelationalStore : FreelistSqliteRelationalStore
     {
         private readonly List<string> executedSql = [];
 
@@ -781,16 +781,6 @@ public class OperationalStoreTests : IDisposable
         public IReadOnlyList<string> ExecutedSql => executedSql;
 
         public void ClearRecordedSql() => executedSql.Clear();
-
-        /// <summary>Reads <c>PRAGMA freelist_count</c>, the pages a delete leaves that only a vacuum reclaims.</summary>
-        public long FreelistPageCount()
-        {
-            IReadOnlyList<long> rows = QueryRows<long>(
-                "PRAGMA freelist_count;\n",
-                new Dictionary<string, object?>(StringComparer.Ordinal),
-                static reader => reader.GetInt64(reader.GetOrdinal("freelist_count")));
-            return rows.Count == 0 ? 0L : rows[0];
-        }
 
         protected override IReadOnlyList<T> QueryRows<T>(
             string sql,

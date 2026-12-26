@@ -1,3 +1,4 @@
+using KyberWeave.Core.FileSystem;
 namespace KyberWeave.Domain.StatusLine;
 
 /// <summary>
@@ -128,24 +129,7 @@ public static class StatusLineTargetRootsExtensions
         string? overrideValue = roots.GetEnvironmentVariable(overrideVariableName);
         return string.IsNullOrEmpty(overrideValue)
             ? Path.Combine(roots.HomeDirectory, defaultRelativePath)
-            : RequireFullyQualified(overrideValue, overrideVariableName);
-    }
-
-    /// <summary>
-    /// The same guard <see cref="StatusLineTargetRoots"/> applies to its home directory, applied to an
-    /// override value read from the environment.
-    /// </summary>
-    private static string RequireFullyQualified(string path, string paramName)
-    {
-        if (!Path.IsPathFullyQualified(path))
-        {
-            throw new ArgumentException(
-                "A status-line root must be fully qualified so it cannot resolve against the " +
-                "process working directory.",
-                paramName);
-        }
-
-        return path;
+            : FullyQualifiedPath.Require(overrideValue, StatusLineTargetRoots.RootSubject, overrideVariableName);
     }
 
     private static void RequireDefinedTarget(StatusLineTarget target)

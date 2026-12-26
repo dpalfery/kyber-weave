@@ -1,6 +1,5 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using System.Text.RegularExpressions;
 using KyberWeave.Contracts.Paths;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Contracts.Services;
@@ -44,8 +43,6 @@ public sealed class ArbiterHarnessGating : IArbiterHarnessGating
         SquadTarget.Pi,
         SquadTarget.CommandCode,
     };
-
-    private static readonly TimeSpan MatchTimeout = TimeSpan.FromMilliseconds(100);
 
     private readonly ISquadStateStore _store;
     private readonly ISquadGlobalRootResolver _roots;
@@ -342,7 +339,7 @@ public sealed class ArbiterHarnessGating : IArbiterHarnessGating
 
             foreach (JsonNode? node in groups)
             {
-                if (node is not JsonObject group || !Matches(Text(group["matcher"]), AgentToolName))
+                if (node is not JsonObject group || !HookMatcher.Matches(Text(group["matcher"]), AgentToolName))
                 {
                     continue;
                 }
@@ -366,23 +363,6 @@ public sealed class ArbiterHarnessGating : IArbiterHarnessGating
             return false;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
-        {
-            return false;
-        }
-    }
-
-    private static bool Matches(string? matcher, string toolName)
-    {
-        try
-        {
-            return Regex.IsMatch(toolName, matcher ?? string.Empty, RegexOptions.CultureInvariant, MatchTimeout);
-        }
-        catch (ArgumentException)
-        {
-            // A matcher that does not compile matches nothing.
-            return false;
-        }
-        catch (RegexMatchTimeoutException)
         {
             return false;
         }

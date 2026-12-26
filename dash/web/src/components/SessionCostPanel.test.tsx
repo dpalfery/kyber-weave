@@ -12,47 +12,10 @@ import {
   type CostBlock,
   type CostStatus,
 } from './SessionCostPanel.js'
+import { findAllElements } from '../test-utils/elementTree.js'
+import { clearHooks, installHookDispatcher } from '../test-utils/hookDispatcher.js'
 
-// ---------------------------------------------------------------------------
-// Set up React 19 test hook dispatcher matching SessionSpendCharts.test.tsx
-// ---------------------------------------------------------------------------
-
-let hookStates: unknown[] = []
-let hookIndex = 0
-
-function clearHooks() {
-  hookStates = []
-  hookIndex = 0
-}
-
-const reactInternals = (
-  React as unknown as {
-    __CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE?: {
-      H?: unknown
-    }
-  }
-).__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE
-
-if (reactInternals) {
-  reactInternals.H = {
-    useState: <T,>(v: T | (() => T)): [T, (val: T | ((prev: T) => T)) => void] => {
-      const idx = hookIndex++
-      if (idx >= hookStates.length) {
-        hookStates.push(typeof v === 'function' ? (v as () => T)() : v)
-      }
-      const setter = (next: T | ((prev: T) => T)) => {
-        hookStates[idx] = typeof next === 'function' ? (next as (prev: T) => T)(hookStates[idx] as T) : next
-      }
-      return [hookStates[idx] as T, setter]
-    },
-    useMemo: <T,>(fn: () => T) => fn(),
-    useCallback: <T,>(fn: T) => fn,
-    useRef: <T,>(v: T) => ({ current: v }),
-    useEffect: () => {},
-    useLayoutEffect: () => {},
-    useId: () => 'test-id',
-  }
-}
+installHookDispatcher()
 
 beforeEach(() => {
   clearHooks()
@@ -60,40 +23,6 @@ beforeEach(() => {
 
 function renderHtml(element: React.ReactElement): string {
   return renderToStaticMarkup(element)
-}
-
-function findAllElements(
-  node: unknown,
-  predicate: (el: React.ReactElement<Record<string, unknown>>) => boolean,
-): Array<React.ReactElement<Record<string, unknown>>> {
-  const results: Array<React.ReactElement<Record<string, unknown>>> = []
-  const walk = (curr: unknown) => {
-    if (!curr || typeof curr !== 'object') return
-    if (Array.isArray(curr)) {
-      curr.forEach(walk)
-      return
-    }
-    if (React.isValidElement(curr)) {
-      const el = curr as React.ReactElement<Record<string, unknown>>
-      if (predicate(el)) results.push(el)
-
-      const type = el.type as unknown
-      if (typeof type === 'function') {
-        try {
-          hookIndex = 0
-          const rendered = (type as (p: unknown) => unknown)(el.props)
-          walk(rendered)
-        } catch {
-          // ignore hook/state issues in plain walk
-        }
-      }
-      if (el.props && 'children' in el.props) {
-        walk(el.props.children)
-      }
-    }
-  }
-  walk(node)
-  return results
 }
 
 function findByTestId(element: React.ReactElement, id: string): React.ReactElement<Record<string, unknown>> | undefined {

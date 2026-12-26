@@ -7,6 +7,7 @@ using KyberDash.Contracts.Services;
 using KyberDash.Data.Collector;
 using KyberDash.Domain;
 using Xunit;
+using static KyberDash.Application.Tests.Fakes.StoreSeed;
 
 namespace KyberDash.Domain.Tests;
 
@@ -623,14 +624,14 @@ public class CanonAnalysisTests
     public void SessionProjection_RebuildsDirtySessionsPrunesStaleOnesAndPersistsFindings()
     {
         InMemoryRelationalStore store = new();
-        CanonSessionProjectorEngine projector = new(store, store, store, new FakePricingRepository(), new FakeTextTokenizer());
+        FakePricingRepository pricing = InstallEmptyPricing();
+        CanonSessionProjectorEngine projector = new(store, store, store, pricing, new FakeTextTokenizer());
 
         Assert.True(projector.IsProjectionCurrent());
 
         WriteSession(
             store,
             "sess-a",
-            "claude-code",
             [
                 Turn(
                     "span-a-1",
@@ -646,11 +647,11 @@ public class CanonAnalysisTests
                     ],
                     model: "claude-sonnet-4-6",
                     declaredContextWindow: 200_000),
-            ]);
+            ],
+            "claude-code");
         WriteSession(
             store,
             "sess-b",
-            "codex",
             [
                 Turn(
                     "span-b-1",
@@ -662,7 +663,8 @@ public class CanonAnalysisTests
                     parts: [TextPart(0, ContentBucket.UserPrompt, "Build feature B")],
                     model: "gpt-5.3-codex",
                     declaredContextWindow: 200_000),
-            ]);
+            ],
+            "codex");
         Assert.False(projector.IsProjectionCurrent());
 
         ProjectionPassReport firstPass = projector.ProjectIncremental();
@@ -682,7 +684,6 @@ public class CanonAnalysisTests
         WriteSession(
             store,
             "sess-b",
-            "codex",
             [
                 Turn(
                     "span-b-tool",
@@ -695,7 +696,8 @@ public class CanonAnalysisTests
                     parts: [new CollectedContentPart(0, ContentBucket.ToolResultContent, new string('z', 15_000), null, 3_750, null, null, null, null)],
                     model: "gpt-5.3-codex",
                     declaredContextWindow: 200_000),
-            ]);
+            ],
+            "codex");
         ProjectionStateView? watermark = store.GetProjectionState();
         Assert.NotNull(watermark);
         store.SetProjectionDirtyState(new DirtyProjectionState(
@@ -714,7 +716,7 @@ public class CanonAnalysisTests
         Assert.Contains(sessionBFindings, static finding => finding.DetectorId == "oversized-tool-result");
 
         // A stale projection with no live records is pruned on the next pass.
-        WriteSession(store, "sess-gone", "codex", []);
+        WriteSession(store, "sess-gone", [], "codex");
         ((IProjectionStore)store).ReplaceSessionProjection(new StoredSessionProjection(
             SessionId: "sess-gone",
             Label: "gone",
@@ -737,11 +739,11 @@ public class CanonAnalysisTests
     public void RunAndHarnessRollups_GroupSessionsPerHarnessAndStoreExecutions()
     {
         InMemoryRelationalStore store = new();
-        FakePricingRepository pricing = new();
+        FakePricingRepository pricing = InstallEmptyPricing();
 
-        WriteSession(store, "s1", "claude-code", [Turn("span-s1", "s1", "claude-code", inputTokens: 100, outputTokens: 10)]);
-        WriteSession(store, "s2", "claude-code", [Turn("span-s2", "s2", "claude-code", minuteOffset: 120, inputTokens: 100, outputTokens: 10)]);
-        WriteSession(store, "s3", "codex", [Turn("span-s3", "s3", "codex", minuteOffset: 1_500, inputTokens: 100, outputTokens: 10)]);
+        WriteSession(store, "s1", [Turn("span-s1", "s1", "claude-code", inputTokens: 100, outputTokens: 10)], "claude-code");
+        WriteSession(store, "s2", [Turn("span-s2", "s2", "claude-code", minuteOffset: 120, inputTokens: 100, outputTokens: 10)], "claude-code");
+        WriteSession(store, "s3", [Turn("span-s3", "s3", "codex", minuteOffset: 1_500, inputTokens: 100, outputTokens: 10)], "codex");
 
         CanonSessionProjectorEngine projector = new(store, store, store, pricing, new FakeTextTokenizer());
         ProjectionPassReport pass = projector.ProjectIncremental();
@@ -768,26 +770,6 @@ public class CanonAnalysisTests
         Assert.Equal(2, CanonRollupsEngine.ComputeMedian([1.0, 3.0]));
         Assert.Equal(3.0, CanonRollupsEngine.ComputeP95([1.0, 2.0, 3.0]));
     }
-
-    private static void WriteSession(
-        InMemoryRelationalStore store,
-        string sessionKey,
-        string harnessId,
-        IReadOnlyList<CollectedRecord> records) =>
-        store.WriteBatch(new CollectedBatch(
-            Source: new CollectedSource(harnessId, SourceKind.Otlp, "otlp:" + harnessId),
-            Sessions:
-            [
-                new CollectedSession(
-                    SessionKey: sessionKey,
-                    HarnessId: harnessId,
-                    NativeSessionId: sessionKey,
-                    Workspace: null,
-                    Title: null,
-                    ReportedUsage: []),
-            ],
-            Records: records,
-            Problems: []));
 
     private static CollectedRecord Turn(
         string spanId,
@@ -834,18 +816,6 @@ public class CanonAnalysisTests
             Signals: new CollectedRecordSignals(ErrorMessage: null, EditFailures: null, CorrectionRule: null, DeclaredContextWindow: declaredContextWindow),
             ReportedInputTokens: inputTokens + cacheRead,
             ReportedOutputTokens: outputTokens);
-
-    private static CollectedContentPart TextPart(int position, ContentBucket bucket, string text) =>
-        new(
-            Position: position,
-            Bucket: bucket,
-            PlainText: text,
-            Withheld: null,
-            ReportedTokens: null,
-            Server: null,
-            Role: null,
-            Resident: null,
-            OriginalUtf8BytesWhenTruncated: null);
 
     private static readonly DateTimeOffset TurnBase = new(2026, 11, 14, 23, 0, 0, TimeSpan.Zero);
 
@@ -925,6 +895,14 @@ public class CanonAnalysisTests
             Cost = cost ?? new CostBlock(CostBasis.Published, CostStatus.NoRate),
             Raw = raw,
         };
+    }
+
+    /// <summary>Makes an empty rate table the process-wide pricing provider, so these tests price nothing.</summary>
+    private static FakePricingRepository InstallEmptyPricing()
+    {
+        FakePricingRepository pricing = new();
+        CanonPricing.ConfigurePricingProvider(pricing.LoadPricingTables);
+        return pricing;
     }
 
     private static JsonElement Element(object value) => JsonSerializer.SerializeToElement(value);

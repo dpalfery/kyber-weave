@@ -7,6 +7,7 @@ using KyberDash.Data.Collector;
 using KyberDash.Data.Repositories;
 using KyberDash.Domain;
 using Xunit;
+using static KyberDash.Application.Tests.Fakes.StoreSeed;
 
 namespace KyberDash.Application.Tests.Projection;
 
@@ -41,20 +42,20 @@ public class ProjectionReadPathTests
         WriteSession(
             store,
             "sess-a",
-            "claude-code",
-            [Turn("span-a-1", "sess-a", 0, harnessId: "claude-code", inputTokens: 400, outputTokens: 40, parts: [TextPart(0, alphaText)])]);
+            [Turn("span-a-1", "sess-a", 0, harnessId: "claude-code", inputTokens: 400, outputTokens: 40, parts: [TextPart(0, alphaText)])],
+            "claude-code");
         WriteSession(
             store,
             "sess-b",
-            "codex",
-            [Turn("span-b-1", "sess-b", 0, harnessId: "codex", inputTokens: 300, outputTokens: 30, parts: [TextPart(0, betaFirstText)])]);
+            [Turn("span-b-1", "sess-b", 0, harnessId: "codex", inputTokens: 300, outputTokens: 30, parts: [TextPart(0, betaFirstText)])],
+            "codex");
         _ = engine.ProjectIncremental();
 
         WriteSession(
             store,
             "sess-b",
-            "codex",
-            [Turn("span-b-2", "sess-b", 1, harnessId: "codex", inputTokens: 200, outputTokens: 20, parts: [TextPart(0, betaSecondText)])]);
+            [Turn("span-b-2", "sess-b", 1, harnessId: "codex", inputTokens: 200, outputTokens: 20, parts: [TextPart(0, betaSecondText)])],
+            "codex");
         MarkSessionsDirty(store, "sess-b");
         store.ClearReadLog();
 
@@ -91,19 +92,19 @@ public class ProjectionReadPathTests
         InMemoryRelationalStore store = new();
         CanonSessionProjectorEngine engine = NewEngine(store);
 
-        WriteSession(store, "alpha", "claude-code", [Turn("span-alpha-1", "alpha", 0, harnessId: "claude-code", inputTokens: 100, outputTokens: 10)]);
-        WriteSession(store, "codex:shared", "codex", [Turn("span-codex-shared-1", "codex:shared", 0, harnessId: "codex", inputTokens: 100, outputTokens: 10)]);
-        WriteSession(store, "claude-code:shared", "claude-code", []);
-        WriteSession(store, "codex:codex:shared", "codex", []);
+        WriteSession(store, "alpha", [Turn("span-alpha-1", "alpha", 0, harnessId: "claude-code", inputTokens: 100, outputTokens: 10)], "claude-code");
+        WriteSession(store, "codex:shared", [Turn("span-codex-shared-1", "codex:shared", 0, harnessId: "codex", inputTokens: 100, outputTokens: 10)], "codex");
+        WriteSession(store, "claude-code:shared", [], "claude-code");
+        WriteSession(store, "codex:codex:shared", [], "codex");
         WriteSession(
             store,
             "shared",
-            "claude-code",
             [
                 Turn("span-shared-1", "shared", 0, harnessId: "claude-code", inputTokens: 100, outputTokens: 10),
                 Turn("span-shared-2", "shared", 1, harnessId: "claude-code", inputTokens: 100, outputTokens: 10),
                 Turn("span-shared-3", "shared", 2, harnessId: "codex", inputTokens: 100, outputTokens: 10),
-            ]);
+            ],
+            "claude-code");
 
         Assert.Equal(
             new StoredSessionAttribution[]
@@ -150,21 +151,21 @@ public class ProjectionReadPathTests
             new FakeTextTokenizer(),
             readPathSessionRecordBudget: ReadPathBudget);
 
-        WriteSession(store, "sess-small", "claude-code", [Turn("span-small-1", "sess-small", 0, harnessId: "claude-code", inputTokens: 100, outputTokens: 10)]);
+        WriteSession(store, "sess-small", [Turn("span-small-1", "sess-small", 0, harnessId: "claude-code", inputTokens: 100, outputTokens: 10)], "claude-code");
         WriteSession(
             store,
             "sess-big",
-            "codex",
             [
                 Turn("span-big-1", "sess-big", 0, harnessId: "codex", inputTokens: 100, outputTokens: 10),
                 Turn("span-big-2", "sess-big", 1, harnessId: "codex", inputTokens: 100, outputTokens: 10),
                 Turn("span-big-3", "sess-big", 2, harnessId: "codex", inputTokens: 100, outputTokens: 10),
-            ]);
+            ],
+            "codex");
         ProjectionPassReport full = engine.ProjectIncremental();
         Assert.Equal(2, full.Built);
 
-        WriteSession(store, "sess-small", "claude-code", [Turn("span-small-2", "sess-small", 1, harnessId: "claude-code", inputTokens: 100, outputTokens: 10)]);
-        WriteSession(store, "sess-big", "codex", [Turn("span-big-4", "sess-big", 3, harnessId: "codex", inputTokens: 100, outputTokens: 10)]);
+        WriteSession(store, "sess-small", [Turn("span-small-2", "sess-small", 1, harnessId: "claude-code", inputTokens: 100, outputTokens: 10)], "claude-code");
+        WriteSession(store, "sess-big", [Turn("span-big-4", "sess-big", 3, harnessId: "codex", inputTokens: 100, outputTokens: 10)], "codex");
         MarkSessionsDirty(store, "sess-small", "sess-big");
 
         StoredSessionProjection? bigBefore = store.GetSessionProjection("sess-big");
@@ -204,10 +205,10 @@ public class ProjectionReadPathTests
             new FakeTextTokenizer(),
             readPathPassRecordBudget: 6);
 
-        WriteSession(store, "sess-a", "claude-code", [Turn("span-a-1", "sess-a", 0), Turn("span-a-2", "sess-a", 1)]);
-        WriteSession(store, "sess-b", "claude-code", [Turn("span-b-1", "sess-b", 0), Turn("span-b-2", "sess-b", 1)]);
-        WriteSession(store, "sess-c", "claude-code", [Turn("span-c-1", "sess-c", 0), Turn("span-c-2", "sess-c", 1)]);
-        WriteSession(store, "sess-d", "claude-code", [Turn("span-d-1", "sess-d", 0), Turn("span-d-2", "sess-d", 1)]);
+        WriteSession(store, "sess-a", [Turn("span-a-1", "sess-a", 0), Turn("span-a-2", "sess-a", 1)], "claude-code");
+        WriteSession(store, "sess-b", [Turn("span-b-1", "sess-b", 0), Turn("span-b-2", "sess-b", 1)], "claude-code");
+        WriteSession(store, "sess-c", [Turn("span-c-1", "sess-c", 0), Turn("span-c-2", "sess-c", 1)], "claude-code");
+        WriteSession(store, "sess-d", [Turn("span-d-1", "sess-d", 0), Turn("span-d-2", "sess-d", 1)], "claude-code");
 
         ProjectionPassReport firstPass = engine.ProjectIncrementalForReads();
 
@@ -244,9 +245,9 @@ public class ProjectionReadPathTests
             new FakeTextTokenizer(),
             readPathPassRecordBudget: 1);
 
-        WriteSession(store, "sess-a", "claude-code", [Turn("span-a-1", "sess-a", 0), Turn("span-a-2", "sess-a", 1)]);
-        WriteSession(store, "sess-b", "claude-code", [Turn("span-b-1", "sess-b", 0), Turn("span-b-2", "sess-b", 1)]);
-        WriteSession(store, "sess-c", "claude-code", [Turn("span-c-1", "sess-c", 0), Turn("span-c-2", "sess-c", 1)]);
+        WriteSession(store, "sess-a", [Turn("span-a-1", "sess-a", 0), Turn("span-a-2", "sess-a", 1)], "claude-code");
+        WriteSession(store, "sess-b", [Turn("span-b-1", "sess-b", 0), Turn("span-b-2", "sess-b", 1)], "claude-code");
+        WriteSession(store, "sess-c", [Turn("span-c-1", "sess-c", 0), Turn("span-c-2", "sess-c", 1)], "claude-code");
 
         ProjectionPassReport firstPass = engine.ProjectIncrementalForReads();
         Assert.Equal(["sess-a"], firstPass.RebuiltKeys);
@@ -275,11 +276,11 @@ public class ProjectionReadPathTests
         InMemoryRelationalStore store = new();
         FakePricingRepository pricing = new();
 
-        WriteSession(store, "sess-a", "claude-code", [Turn("span-a-1", "sess-a", 0, harnessId: "claude-code", inputTokens: 100, outputTokens: 10)]);
-        WriteSession(store, "sess-b", "codex", [Turn("span-b-1", "sess-b", 0, harnessId: "codex", inputTokens: 100, outputTokens: 10)]);
+        WriteSession(store, "sess-a", [Turn("span-a-1", "sess-a", 0, harnessId: "claude-code", inputTokens: 100, outputTokens: 10)], "claude-code");
+        WriteSession(store, "sess-b", [Turn("span-b-1", "sess-b", 0, harnessId: "codex", inputTokens: 100, outputTokens: 10)], "codex");
         _ = NewEngine(store).ProjectIncremental();
 
-        WriteSession(store, "sess-b", "codex", [Turn("span-b-2", "sess-b", 1, harnessId: "codex", inputTokens: 100, outputTokens: 10)]);
+        WriteSession(store, "sess-b", [Turn("span-b-2", "sess-b", 1, harnessId: "codex", inputTokens: 100, outputTokens: 10)], "codex");
         MarkSessionsDirty(store, "sess-b");
 
         using GateReader reader = new(store);
@@ -303,7 +304,7 @@ public class ProjectionReadPathTests
 
         await AwaitForCompletion(firstPass);
 
-        WriteSession(store, "sess-a", "claude-code", [Turn("span-a-2", "sess-a", 1, harnessId: "claude-code", inputTokens: 100, outputTokens: 10)]);
+        WriteSession(store, "sess-a", [Turn("span-a-2", "sess-a", 1, harnessId: "claude-code", inputTokens: 100, outputTokens: 10)], "claude-code");
         MarkSessionsDirty(store, "sess-a");
         bridge.EnsureProjected();
         Assert.Null(store.GetProjectionDirtyState());
@@ -328,16 +329,16 @@ public class ProjectionReadPathTests
             readPathSessionRecordBudget: ReadPathBudget);
         KyberBridgeEngine bridge = new(store, store, store, pricing, projector, new CanonRollupsEngine(store, store, pricing));
 
-        WriteSession(store, "sess-small", "claude-code", [Turn("span-small-1", "sess-small", 0, harnessId: "claude-code", inputTokens: 100, outputTokens: 10)]);
+        WriteSession(store, "sess-small", [Turn("span-small-1", "sess-small", 0, harnessId: "claude-code", inputTokens: 100, outputTokens: 10)], "claude-code");
         WriteSession(
             store,
             "sess-big",
-            "codex",
             [
                 Turn("span-big-1", "sess-big", 0, harnessId: "codex", inputTokens: 100, outputTokens: 10),
                 Turn("span-big-2", "sess-big", 1, harnessId: "codex", inputTokens: 100, outputTokens: 10),
                 Turn("span-big-3", "sess-big", 2, harnessId: "codex", inputTokens: 100, outputTokens: 10),
-            ]);
+            ],
+            "codex");
 
         JsonElement coverage = bridge.GetCoverage();
 
@@ -359,7 +360,7 @@ public class ProjectionReadPathTests
     public void AFaultedProjectionPassReleasesTheSingleFlightSlot()
     {
         InMemoryRelationalStore store = new();
-        WriteSession(store, "sess-a", "claude-code", [Turn("span-a-1", "sess-a", 0, harnessId: "claude-code", inputTokens: 100, outputTokens: 10)]);
+        WriteSession(store, "sess-a", [Turn("span-a-1", "sess-a", 0, harnessId: "claude-code", inputTokens: 100, outputTokens: 10)], "claude-code");
 
         FaultingAttributionReader reader = new(store);
         CanonSessionProjectorEngine engine = new(reader, store, store, new FakePricingRepository(), new FakeTextTokenizer());
@@ -390,20 +391,20 @@ public class ProjectionReadPathTests
             new FakeTextTokenizer(),
             readPathSessionRecordBudget: ReadPathBudget);
 
-        WriteSession(store, "sess-small", "claude-code", [Turn("span-small-1", "sess-small", 0, harnessId: "claude-code", inputTokens: 100, outputTokens: 10)]);
+        WriteSession(store, "sess-small", [Turn("span-small-1", "sess-small", 0, harnessId: "claude-code", inputTokens: 100, outputTokens: 10)], "claude-code");
         WriteSession(
             store,
             "sess-big",
-            "codex",
             [
                 Turn("span-big-1", "sess-big", 0, harnessId: "codex", inputTokens: 100, outputTokens: 10),
                 Turn("span-big-2", "sess-big", 1, harnessId: "codex", inputTokens: 100, outputTokens: 10),
                 Turn("span-big-3", "sess-big", 2, harnessId: "codex", inputTokens: 100, outputTokens: 10),
-            ]);
+            ],
+            "codex");
         _ = maintenanceEngine.ProjectIncremental();
 
-        WriteSession(store, "sess-small", "claude-code", [Turn("span-small-2", "sess-small", 1, harnessId: "claude-code", inputTokens: 100, outputTokens: 10)]);
-        WriteSession(store, "sess-big", "codex", [Turn("span-big-4", "sess-big", 3, harnessId: "codex", inputTokens: 100, outputTokens: 10)]);
+        WriteSession(store, "sess-small", [Turn("span-small-2", "sess-small", 1, harnessId: "claude-code", inputTokens: 100, outputTokens: 10)], "claude-code");
+        WriteSession(store, "sess-big", [Turn("span-big-4", "sess-big", 3, harnessId: "codex", inputTokens: 100, outputTokens: 10)], "codex");
         MarkSessionsDirty(store, "sess-small", "sess-big");
 
         CollectedRecord midPassSpan = Turn("span-small-3", "sess-small", 2, harnessId: "claude-code", inputTokens: 100, outputTokens: 10);
@@ -438,7 +439,7 @@ public class ProjectionReadPathTests
     {
         InMemoryRelationalStore store = new();
         FakePricingRepository pricing = new();
-        WriteSession(store, "sess-a", "claude-code", [Turn("span-a-1", "sess-a", 0, harnessId: "claude-code", inputTokens: 400, outputTokens: 40)]);
+        WriteSession(store, "sess-a", [Turn("span-a-1", "sess-a", 0, harnessId: "claude-code", inputTokens: 400, outputTokens: 40)], "claude-code");
         _ = NewEngine(store).ProjectIncremental();
 
         FaultingBatchFiguresReader reader = new(store);
@@ -488,17 +489,17 @@ public class ProjectionReadPathTests
             readPathPassRecordBudget: 1);
         CanonProjectionService maintenance = NewService(store, engine);
 
-        WriteSession(store, "sess-a", "claude-code", [Turn("span-a-1", "sess-a", 0)]);
-        WriteSession(store, "sess-b", "claude-code", [Turn("span-b-1", "sess-b", 0)]);
-        WriteSession(store, "sess-c", "claude-code", [Turn("span-c-1", "sess-c", 0)]);
+        WriteSession(store, "sess-a", [Turn("span-a-1", "sess-a", 0)], "claude-code");
+        WriteSession(store, "sess-b", [Turn("span-b-1", "sess-b", 0)], "claude-code");
+        WriteSession(store, "sess-c", [Turn("span-c-1", "sess-c", 0)], "claude-code");
         Assert.Equal(3, maintenance.ProjectIncremental().Built);
         Assert.Equal(SqliteRelationalStore.DetectorVersion, store.GetStoreState()?.DetectorVersion);
 
         int staleDetector = SqliteRelationalStore.DetectorVersion - 1;
         store.SetStoreState(new StoreStateView(SqliteRelationalStore.SchemaVersion, staleDetector));
-        WriteSession(store, "sess-a", "claude-code", [Turn("span-a-2", "sess-a", 1)]);
-        WriteSession(store, "sess-b", "claude-code", [Turn("span-b-2", "sess-b", 1)]);
-        WriteSession(store, "sess-c", "claude-code", [Turn("span-c-2", "sess-c", 1)]);
+        WriteSession(store, "sess-a", [Turn("span-a-2", "sess-a", 1)], "claude-code");
+        WriteSession(store, "sess-b", [Turn("span-b-2", "sess-b", 1)], "claude-code");
+        WriteSession(store, "sess-c", [Turn("span-c-2", "sess-c", 1)], "claude-code");
 
         ProjectionPassReport firstRead = engine.ProjectIncrementalForReads();
         Assert.Equal(["sess-a"], firstRead.RebuiltKeys);
@@ -539,8 +540,8 @@ public class ProjectionReadPathTests
             new FakeTextTokenizer(),
             readPathPassRecordBudget: 1);
 
-        WriteSession(store, "sess-a", "claude-code", [Turn("span-a-1", "sess-a", 0)]);
-        WriteSession(store, "sess-b", "claude-code", [Turn("span-b-1", "sess-b", 0)]);
+        WriteSession(store, "sess-a", [Turn("span-a-1", "sess-a", 0)], "claude-code");
+        WriteSession(store, "sess-b", [Turn("span-b-1", "sess-b", 0)], "claude-code");
         Assert.Equal(2, NewService(store, engine).ProjectIncremental().Built);
 
         int staleDetector = SqliteRelationalStore.DetectorVersion - 1;
@@ -569,8 +570,8 @@ public class ProjectionReadPathTests
             new FakeTextTokenizer(),
             readPathPassRecordBudget: 1);
 
-        WriteSession(store, "sess-a", "claude-code", [Turn("span-a-1", "sess-a", 0)]);
-        WriteSession(store, "sess-b", "claude-code", [Turn("span-b-1", "sess-b", 0)]);
+        WriteSession(store, "sess-a", [Turn("span-a-1", "sess-a", 0)], "claude-code");
+        WriteSession(store, "sess-b", [Turn("span-b-1", "sess-b", 0)], "claude-code");
         store.SetStoreState(new StoreStateView(SqliteRelationalStore.SchemaVersion, SqliteRelationalStore.DetectorVersion));
 
         ProjectionPassReport readPass = engine.ProjectIncrementalForReads();
@@ -601,8 +602,8 @@ public class ProjectionReadPathTests
             new FakeTextTokenizer(),
             readPathPassRecordBudget: 1);
 
-        WriteSession(store, "sess-a", "claude-code", [Turn("span-a-1", "sess-a", 0)]);
-        WriteSession(store, "sess-b", "claude-code", [Turn("span-b-1", "sess-b", 0)]);
+        WriteSession(store, "sess-a", [Turn("span-a-1", "sess-a", 0)], "claude-code");
+        WriteSession(store, "sess-b", [Turn("span-b-1", "sess-b", 0)], "claude-code");
         store.SetStoreState(new StoreStateView(SqliteRelationalStore.SchemaVersion, SqliteRelationalStore.DetectorVersion));
         store.ClearProjectionDirtyState();
 
@@ -642,7 +643,7 @@ public class ProjectionReadPathTests
             engine,
             new CanonRollupsEngine(store, store, pricing));
 
-        WriteSession(store, "sess-a", "claude-code", [Turn("span-a-1", "sess-a", 0)]);
+        WriteSession(store, "sess-a", [Turn("span-a-1", "sess-a", 0)], "claude-code");
         Assert.Equal(1, NewService(store, engine).ProjectIncremental().Built);
 
         int staleDetector = SqliteRelationalStore.DetectorVersion - 1;
@@ -655,7 +656,7 @@ public class ProjectionReadPathTests
         bridge.EnsureProjected();
         Assert.DoesNotContain(nameof(InMemoryRelationalStore.SessionAttributions), store.ReadLog);
 
-        WriteSession(store, "sess-a", "claude-code", [Turn("span-a-2", "sess-a", 1)]);
+        WriteSession(store, "sess-a", [Turn("span-a-2", "sess-a", 1)], "claude-code");
         Assert.False(engine.IsProjectionCurrentForReads());
 
         store.ClearReadLog();
@@ -703,28 +704,6 @@ public class ProjectionReadPathTests
 
     private static string Serialize(StoredSessionProjection? projection) =>
         JsonSerializer.Serialize(projection);
-
-    private static void WriteSession(
-        InMemoryRelationalStore store,
-        string sessionKey,
-        string harnessId,
-        IReadOnlyList<CollectedRecord> records)
-    {
-        store.WriteBatch(new CollectedBatch(
-            Source: new CollectedSource(harnessId, SourceKind.Otlp, "otlp:" + harnessId),
-            Sessions:
-            [
-                new CollectedSession(
-                    SessionKey: sessionKey,
-                    HarnessId: harnessId,
-                    NativeSessionId: sessionKey,
-                    Workspace: null,
-                    Title: null,
-                    ReportedUsage: []),
-            ],
-            Records: records,
-            Problems: []));
-    }
 
     private static CollectedRecord Turn(
         string spanId,
@@ -842,7 +821,7 @@ public class ProjectionReadPathTests
             IReadOnlyList<CollectedRecord> records = innerStore.SessionRecordsForRebuild(key);
             if (string.Equals(key, sessionKey, StringComparison.Ordinal))
             {
-                WriteSession(innerStore, sessionKey, "claude-code", [midPassRecord]);
+                WriteSession(innerStore, sessionKey, [midPassRecord], "claude-code");
             }
 
             return records;

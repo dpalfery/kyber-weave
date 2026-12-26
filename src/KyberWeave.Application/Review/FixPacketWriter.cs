@@ -558,7 +558,7 @@ internal static class FixPacketWriter
         {
             text.Append("### ").Append(finding.Id).Append('\n');
             Field(text, "lens", finding.Lens);
-            Field(text, "severity", SeverityWord(finding.Severity));
+            Field(text, "severity", SeverityOverrideRules.SeverityName(finding.Severity));
             Field(text, "kind", finding.Kind is { } kind ? KindWord(kind) : null);
             Field(text, "basis", finding.Basis);
             Field(text, "file", $"{finding.File}:{finding.Line.ToString(CultureInfo.InvariantCulture)}");
@@ -614,7 +614,7 @@ internal static class FixPacketWriter
                 lines.Add((
                     entry.Cycle.Number,
                     $"cycle {entry.Cycle.Number.ToString(CultureInfo.InvariantCulture)} · {finding.Id} " +
-                    $"({SeverityWord(finding.Severity)}) {where}{claim}"));
+                    $"({SeverityOverrideRules.SeverityName(finding.Severity)}) {where}{claim}"));
             }
         }
 
@@ -725,14 +725,6 @@ internal static class FixPacketWriter
         block.Append("--- end ---");
         return block.ToString();
     }
-
-    private static string SeverityWord(ReviewSeverity severity) => severity switch
-    {
-        ReviewSeverity.Critical => "critical",
-        ReviewSeverity.Major => "major",
-        ReviewSeverity.Nitpick => "nitpick",
-        _ => "minor"
-    };
 
     private static string KindWord(FindingKind kind) => kind switch
     {

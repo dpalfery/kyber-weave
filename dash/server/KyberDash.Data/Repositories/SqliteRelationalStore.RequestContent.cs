@@ -25,8 +25,8 @@ public partial class SqliteRelationalStore : IRequestContentStore
         string harness = Bind(parameters, ClaudeCodeHarnessId);
         string op = Bind(parameters, FormatRecordOp(RecordOp.LlmInvoke));
         string kind = Bind(parameters, "otlp");
-        string from = Bind(parameters, FormatTimestamp(startedFrom));
-        string to = Bind(parameters, FormatTimestamp(startedTo));
+        string from = Bind(parameters, StoredTimestamp.Format(startedFrom));
+        string to = Bind(parameters, StoredTimestamp.Format(startedTo));
         string scope = byTrace
             ? $"rt.trace_id = {Bind(parameters, traceId)}"
             : $"sl.session_key = {Bind(parameters, sessionKey)}";

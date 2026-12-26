@@ -36,14 +36,7 @@ public sealed class CopilotBackgroundReturnTests : IAsyncLifetime
     private readonly TempDirectory _home = new();
     private readonly RecordingProvider _provider = new();
 
-    public async ValueTask InitializeAsync()
-    {
-        _probe = await RunStartProbe.CreateAsync();
-        Directory.CreateDirectory(Path.Combine(_probe.Root, ".kyber-weave"));
-        await File.WriteAllTextAsync(
-            Path.Combine(_probe.Root, ".kyber-weave", "kyber-weave.yml"),
-            "ontology:\n  docs-root: docs\narbiter:\n  enabled: true\n  provider:\n    kind: none\n");
-    }
+    public async ValueTask InitializeAsync() => _probe = await RunStartProbe.CreateWithArbiterAsync();
 
     public ValueTask DisposeAsync()
     {

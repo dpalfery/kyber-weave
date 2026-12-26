@@ -10,6 +10,7 @@ using KyberWeave.Core.Arbiter.Rules;
 using KyberWeave.Core.Configuration;
 using Xunit;
 using KyberWeave.Tests.Arbiter;
+using static KyberWeave.Tests.Arbiter.ArbiterEvaluatorFixtures;
 
 namespace KyberWeave.Application.Tests.Arbiter;
 
@@ -22,7 +23,6 @@ namespace KyberWeave.Application.Tests.Arbiter;
 /// </summary>
 public sealed class ArbiterSecondaryTriggerTests
 {
-    private const string Prompt = "KYBER-ARBITER: true\nPLAN_FILE: docs/plans/plan.md\nTASK: T3\n\nImplement.";
     private const string PrimaryTrigger = "delegate";
     private const string SecondaryTrigger = "delegate.model";
     private const string PrimaryRuleId = "KW-ARB-ASK-001";
@@ -79,27 +79,6 @@ public sealed class ArbiterSecondaryTriggerTests
     private static IReadOnlyList<string> SecondaryFor(string primaryTrigger, ArbiterEvent ev) =>
         string.Equals(primaryTrigger, PrimaryTrigger, StringComparison.Ordinal) ? [SecondaryTrigger] : [];
 
-    /// <remarks>
-    /// The docs root is <c>docs</c>, matching the planning paths the prompt names.
-    /// </remarks>
-    private static KyberWeaveConfig ConfigWith(IReadOnlyList<ArbiterRule> rules) =>
-        new()
-        {
-            Arbiter = new ArbiterConfig { Enabled = true, Rules = rules },
-            Ontology = OntologyConfig.ProductDefaults.WithDocsRoot("docs"),
-        };
-
-    private static ArbiterEvent DelegateEvent() =>
-        new()
-        {
-            Harness = "claude",
-            Phase = "pre",
-            Target = "dev-medium",
-            Prompt = Prompt,
-            HarnessCaller = "conductor",
-            IsDispatch = true,
-        };
-
     private static ArbiterRule Step0Rule(string id, string trigger, string answer, string effect) =>
         new(
             id,
@@ -108,29 +87,6 @@ public sealed class ArbiterSecondaryTriggerTests
             [answer],
             new Dictionary<string, string>(StringComparer.Ordinal) { [answer] = effect },
             [new RuleDecideClause(RulePredicate.Exists("caller", true), answer)]);
-
-    private static ArbiterRule AskRule(string id, string trigger, string answer, string effect, bool shadow = false) =>
-        new ArbiterRule(
-            id,
-            trigger,
-            "Step-1 question.",
-            [answer, "other"],
-            new Dictionary<string, string>(StringComparer.Ordinal)
-            {
-                [answer] = effect,
-                ["other"] = effect,
-            },
-            null,
-            new RuleAsk(
-                "choice",
-                new Dictionary<string, string>(StringComparer.Ordinal) { ["task"] = "delegation.task" },
-                Criteria: new Dictionary<string, string>(StringComparer.Ordinal)
-                {
-                    [answer] = "criterion",
-                    ["other"] = "other criterion",
-                }))
-        with
-        { Shadow = shadow };
 
     private ArbiterEvaluator CreateEvaluator(IArbiterProvider provider) =>
         _arbiter.Evaluator(provider, secondaryTriggers: SecondaryFor);

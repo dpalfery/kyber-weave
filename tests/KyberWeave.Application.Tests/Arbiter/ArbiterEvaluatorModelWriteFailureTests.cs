@@ -30,25 +30,6 @@ public sealed class ArbiterEvaluatorModelWriteFailureTests
 
     private readonly InMemoryArbiterState _arbiter = new();
 
-    /// <summary>
-    /// The plan facts the evaluator reads. Under the one remaining roster the difficulty rule takes the recorded
-    /// rating as its answer and makes no model call, so the fake states the hard rating these tests retarget on.
-    /// </summary>
-    private sealed class PlanFacts : IArbiterPlanReader
-    {
-        public ArbiterFactSet Enrich(ArbiterFactSet facts, TriggerClassification classification) =>
-            facts
-                .With("plan.exists", true, ArbiterFactLabel.Derived)
-                .With("plan.task.difficulty", "hard", ArbiterFactLabel.Derived)
-                .With("plan.tasks.count", 3, ArbiterFactLabel.Derived)
-                .With("plan.development-mode", "standard", ArbiterFactLabel.Derived)
-                .With("plan.task", "T2", ArbiterFactLabel.Derived)
-                .With("plan.task.skills", new List<string> { "dev-medium" }, ArbiterFactLabel.Derived)
-                .With("plan.task.files", new List<string> { "src/A.cs" }, ArbiterFactLabel.Derived)
-                .With("plan.task.depends-on", new List<string>(), ArbiterFactLabel.Derived)
-                .With("plan.test-contract.row", "A failing test", ArbiterFactLabel.Derived);
-    }
-
     private sealed class NoGitFacts : IArbiterGitFacts
     {
         public ArbiterFactSet Enrich(ArbiterFactSet facts, TriggerClassification classification, ArbiterEvent ev) => facts;
@@ -82,7 +63,7 @@ public sealed class ArbiterEvaluatorModelWriteFailureTests
         _arbiter.LedgerStore,
         _arbiter.DecisionLog,
         new NoGitFacts(),
-        new PlanFacts(),
+        new RecordedTaskPlan("hard"),
         new FileArbiterModelTargetsReader(_arbiter.Files),
             _arbiter.GateReports(),
             _arbiter.State,

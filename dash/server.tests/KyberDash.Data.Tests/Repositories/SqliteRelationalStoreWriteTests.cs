@@ -13,7 +13,6 @@ using KyberDash.Data.Collector;
 using KyberDash.Data.Repositories;
 using KyberDash.Domain;
 using KyberDash.Domain.Schema;
-using Microsoft.Data.Sqlite;
 using Xunit;
 
 namespace KyberDash.Data.Tests.Repositories;
@@ -815,15 +814,10 @@ public class SqliteRelationalStoreWriteTests
             TimelineSubagentSpanIds: null,
             TimelineAuxiliarySpanIds: null);
 
-    private class RecordingSqliteRelationalStore : SqliteRelationalStore
+    private class RecordingSqliteRelationalStore : ScriptRecordingSqliteRelationalStore
     {
-        public IReadOnlyList<SqlStatement> PragmasPerConnection => ConnectionPragmas;
-
-        private readonly List<string> executedSql = [];
-        private readonly Queue<string> queuedResponses = new();
-
-        public RecordingSqliteRelationalStore(string databasePath, ICircuitBreaker circuitBreaker)
-            : base(databasePath, circuitBreaker, PhysicalRelationalStoreFileSystem.Instance)
+        public RecordingSqliteRelationalStore(string databasePath, ICircuitBreaker circuitBreaker, bool initialize = true)
+            : base(databasePath, circuitBreaker, initialize, PhysicalRelationalStoreFileSystem.Instance)
         {
         }
 
@@ -832,87 +826,7 @@ public class SqliteRelationalStoreWriteTests
         {
         }
 
-        public RecordingSqliteRelationalStore(string databasePath, ICircuitBreaker circuitBreaker, bool initialize)
-            : base(databasePath, circuitBreaker, initialize, PhysicalRelationalStoreFileSystem.Instance)
-        {
-        }
-
-        public IReadOnlyList<string> ExecutedSql => executedSql;
-
-        public void EnqueueResponse(string response) => queuedResponses.Enqueue(response);
-
-        public void ClearRecordedSql() => executedSql.Clear();
-
-        protected override IReadOnlyList<T> QueryRows<T>(
-            string sql,
-            IReadOnlyDictionary<string, object?> parameters,
-            Func<SqliteDataReader, T> map)
-        {
-            executedSql.Add(sql);
-            if (sql.Contains("PRAGMA", StringComparison.OrdinalIgnoreCase))
-            {
-                return [];
-            }
-
-            if (queuedResponses.Count > 0)
-            {
-                string response = queuedResponses.Dequeue();
-                if (typeof(T) == typeof(string))
-                {
-                    return response.Length == 0
-                        ? []
-                        : (IReadOnlyList<T>)(object)new List<string> { response };
-                }
-            }
-
-            return [];
-        }
-
-        protected override void ExecuteStatements(IReadOnlyList<SqlStatement> statements)
-        {
-            StringBuilder script = new();
-            script.Append("PRAGMA foreign_keys = ON;\nBEGIN IMMEDIATE;\n");
-            foreach (SqlStatement statement in statements)
-            {
-                script.Append(RenderStatement(statement));
-            }
-
-            script.Append("COMMIT;\n");
-            executedSql.Add(script.ToString());
-        }
-
-        protected override void ExecuteStatementsWithoutTransaction(IReadOnlyList<SqlStatement> statements)
-        {
-            StringBuilder script = new();
-            foreach (SqlStatement statement in statements)
-            {
-                script.Append(RenderStatement(statement));
-            }
-
-            executedSql.Add(script.ToString());
-        }
-
-        private static string RenderStatement(SqlStatement statement)
-        {
-            string sql = statement.Sql;
-            string[] names = [.. statement.Parameters.Keys];
-            Array.Sort(names, static (left, right) => right.Length.CompareTo(left.Length));
-            foreach (string name in names)
-            {
-                sql = sql.Replace(name, RenderParameterLiteral(statement.Parameters[name]), StringComparison.Ordinal);
-            }
-
-            return sql;
-        }
-
-        private static string RenderParameterLiteral(object? value) => value switch
-        {
-            null => "NULL",
-            string text => $"X'{Convert.ToHexString(Encoding.UTF8.GetBytes(text))}' || ''",
-            byte[] bytes => $"X'{Convert.ToHexString(bytes)}'",
-            double real => real.ToString("G17", CultureInfo.InvariantCulture),
-            IFormattable formattable => formattable.ToString(null, CultureInfo.InvariantCulture),
-            _ => value.ToString() ?? "NULL",
-        };
+        protected override void ExecuteStatements(IReadOnlyList<SqlStatement> statements) =>
+            RecordScript("PRAGMA foreign_keys = ON;\nBEGIN IMMEDIATE;\n", statements, "COMMIT;\n");
     }
 }

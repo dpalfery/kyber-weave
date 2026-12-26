@@ -209,12 +209,6 @@ public sealed class PiRendererContractTests : IDisposable
         return raw.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
     }
 
-    private static string CollapseToSingleLine(string value) =>
-        string.Join(
-            ' ',
-            value.Replace("\r\n", "\n", StringComparison.Ordinal)
-                .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
-
     private static string NormalizeBody(string body)
     {
         string normalized = body.Replace("\r\n", "\n", StringComparison.Ordinal);
@@ -279,7 +273,7 @@ public sealed class PiRendererContractTests : IDisposable
             Assert.Equal(agent.Name, emittedName);
             Assert.DoesNotContain(':', emittedName);
 
-            string expectedDescription = CollapseToSingleLine(agent.Description);
+            string expectedDescription = SquadRenderedOutput.CollapseToSingleLine(agent.Description);
             Assert.True(
                 string.Equals(expectedDescription, RequireScalar(frontmatter, "description", agent.Name), StringComparison.Ordinal),
                 $"Agent '{agent.Name}' description mismatch.");
@@ -708,7 +702,7 @@ public sealed class PiRendererContractTests : IDisposable
                 Assert.Equal(agent.Name, RequireScalar(frontmatter, "name", agent.Name));
                 Assert.True(
                     string.Equals(
-                        CollapseToSingleLine(TestSquadCorpus.ExpectedRenderText(SquadTarget.Pi, agent.Description)),
+                        SquadRenderedOutput.CollapseToSingleLine(TestSquadCorpus.ExpectedRenderText(SquadTarget.Pi, agent.Description)),
                         RequireScalar(frontmatter, "description", agent.Name),
                         StringComparison.Ordinal),
                     $"Lowered primary agent '{agent.Name}' description mismatch.");

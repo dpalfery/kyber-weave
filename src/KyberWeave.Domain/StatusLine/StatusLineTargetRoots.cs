@@ -1,3 +1,5 @@
+using KyberWeave.Core.FileSystem;
+
 namespace KyberWeave.Domain.StatusLine;
 
 /// <summary>
@@ -35,6 +37,9 @@ public sealed class StatusLineTargetRoots
     /// </summary>
     public const string AgyConfigDirectoryVariable = "AGY_CONFIG_DIR";
 
+    /// <summary>What a status-line root is called when a relative one is refused.</summary>
+    internal const string RootSubject = "A status-line root";
+
     private readonly Func<string, string?> _getEnvironmentVariable;
     private readonly string _homeDirectory;
 
@@ -45,7 +50,7 @@ public sealed class StatusLineTargetRoots
         ArgumentNullException.ThrowIfNull(getEnvironmentVariable);
         ArgumentException.ThrowIfNullOrWhiteSpace(homeDirectory);
         _getEnvironmentVariable = getEnvironmentVariable;
-        _homeDirectory = RequireFullyQualified(homeDirectory, nameof(homeDirectory));
+        _homeDirectory = FullyQualifiedPath.Require(homeDirectory, RootSubject, nameof(homeDirectory));
     }
 
     /// <summary>The override lookup the resolver reads before any harness default.</summary>
@@ -53,22 +58,4 @@ public sealed class StatusLineTargetRoots
 
     /// <summary>The fully qualified per-user home directory the resolver completes defaults against.</summary>
     public string HomeDirectory => _homeDirectory;
-
-    /// <summary>
-    /// A relative root or override would be completed against the process working directory by
-    /// <c>SquadPathPolicy.ResolveFile</c>, so a deployment could write outside the home tree it
-    /// claims to own. Reject it rather than resolve it.
-    /// </summary>
-    private static string RequireFullyQualified(string path, string paramName)
-    {
-        if (!Path.IsPathFullyQualified(path))
-        {
-            throw new ArgumentException(
-                "A status-line root must be fully qualified so it cannot resolve against the " +
-                "process working directory.",
-                paramName);
-        }
-
-        return path;
-    }
 }

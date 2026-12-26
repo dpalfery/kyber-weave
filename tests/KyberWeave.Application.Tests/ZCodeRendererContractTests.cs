@@ -285,14 +285,6 @@ public sealed class ZCodeRendererContractTests
         return Encoding.UTF8.GetString(file.Content.Span);
     }
 
-    private static string CollapseToSingleLine(string value)
-    {
-        return string.Join(
-            ' ',
-            value.Replace("\r\n", "\n", StringComparison.Ordinal)
-                .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
-    }
-
     /// <summary>
     /// An agent or command description as ZCode will actually hold it after reading a rendered
     /// file.

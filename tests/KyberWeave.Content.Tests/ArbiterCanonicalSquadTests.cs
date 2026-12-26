@@ -1,5 +1,4 @@
 using KyberWeave.Testing.Squad;
-using System.Reflection;
 using System.Text.Json;
 using KyberWeave.Arbiter.Mcp;
 using KyberWeave.Core.Squad.Model;
@@ -94,17 +93,9 @@ public sealed class ArbiterCanonicalSquadTests
     {
         SquadSource source = CanonicalSquadTree.SharedSource;
 
-        string[] declared = DeclaredArbiterToolNames();
+        string[] declared = McpToolTypes.DeclaredNames(typeof(ArbiterTools));
         string[] pinned = [.. source.Toolchain.RequiredMcpTools[ArbiterServer].Order(StringComparer.Ordinal)];
 
         Assert.Equal(declared, pinned);
     }
-
-    private static string[] DeclaredArbiterToolNames() =>
-        [.. typeof(ArbiterTools)
-            .GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static)
-            .Select(method => method.GetCustomAttribute<McpServerToolAttribute>())
-            .Where(attribute => attribute is not null)
-            .Select(attribute => attribute!.Name!)
-            .Order(StringComparer.Ordinal)];
 }

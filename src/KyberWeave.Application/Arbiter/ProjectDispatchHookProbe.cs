@@ -167,7 +167,7 @@ public sealed class ProjectDispatchHookProbe(IFileSystem files) : IProjectDispat
 
             // Cursor treats an entry with no matcher as matching every tool.
             string? matcher = Text(entry["matcher"]);
-            if (matcher is not null && !Matches(CursorDispatchTool, matcher))
+            if (matcher is not null && !HookMatcher.Matches(matcher, CursorDispatchTool))
             {
                 continue;
             }
@@ -308,7 +308,7 @@ public sealed class ProjectDispatchHookProbe(IFileSystem files) : IProjectDispat
         {
             if (node is not JsonObject entry
                 || Text(entry["matcher"]) is not { } matcher
-                || !Matches(dispatchTool, matcher)
+                || !HookMatcher.Matches(matcher, dispatchTool)
                 || entry["hooks"] is not JsonArray actions)
             {
                 continue;
@@ -326,23 +326,6 @@ public sealed class ProjectDispatchHookProbe(IFileSystem files) : IProjectDispat
         }
 
         return false;
-    }
-
-    private static bool Matches(string dispatchTool, string matcher)
-    {
-        try
-        {
-            return Regex.IsMatch(dispatchTool, matcher, RegexOptions.CultureInvariant, MatchTimeout);
-        }
-        catch (ArgumentException)
-        {
-            // A matcher that does not compile matches nothing.
-            return false;
-        }
-        catch (RegexMatchTimeoutException)
-        {
-            return false;
-        }
     }
 
     private static bool IsProjectHook(string command, string commandMarker) =>

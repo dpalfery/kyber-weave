@@ -4,6 +4,8 @@ using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text.Json;
 using KyberWeave.Core.Processes;
+using KyberWeave.Tests.FileSystem;
+using KyberWeave.Tests.Processes;
 using Xunit;
 using KyberWeave.Tests.Corpus;
 
@@ -896,25 +898,10 @@ public sealed class UtilitiesStatusLineArtifactTests : IDisposable
 
     private static string RequireRuntime(string command)
     {
-        string path = FindOnPath(command) ?? string.Empty;
+        string path = HostPath.Find(command) ?? string.Empty;
         if (path.Length == 0)
             Assert.Skip($"The '{command}' runtime is not available, so this artifact case is skipped.");
         return path;
-    }
-
-    private static string? FindOnPath(string command)
-    {
-        string pathVariable = Environment.GetEnvironmentVariable("PATH") ?? string.Empty;
-        foreach (string directory in pathVariable.Split(Path.PathSeparator))
-        {
-            if (directory.Length == 0)
-                continue;
-            string candidate = Path.Combine(directory, command);
-            if (File.Exists(candidate))
-                return candidate;
-        }
-
-        return null;
     }
 
     private static string FixtureText(string fixtureFileName)
@@ -1414,13 +1401,7 @@ public sealed class UtilitiesStatusLineArtifactTests : IDisposable
         private static void WriteStub(string path, string content)
         {
             File.WriteAllText(path, content);
-            if (OperatingSystem.IsWindows())
-                return;
-            File.SetUnixFileMode(
-                path,
-                UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute |
-                UnixFileMode.GroupRead | UnixFileMode.GroupExecute |
-                UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
+            ExecutableFile.Mark(path);
         }
 
         /// <summary>
@@ -1440,7 +1421,7 @@ public sealed class UtilitiesStatusLineArtifactTests : IDisposable
             Directory.CreateDirectory(directory);
             foreach (string command in RuntimeCommands)
             {
-                string? resolved = FindOnPath(command);
+                string? resolved = HostPath.Find(command);
                 if (resolved is null)
                     continue;
 

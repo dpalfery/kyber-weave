@@ -1,8 +1,7 @@
-using System.Diagnostics;
 using System.Text;
-using KyberWeave.Core.Processes;
 using KyberWeave.Core.Review.Catalogue;
 using KyberWeave.Tests;
+using KyberWeave.Tests.Fakes;
 using Xunit;
 
 namespace KyberWeave.Integration.Tests;
@@ -39,7 +38,7 @@ public sealed class ProjectRootDetectorGitAndSymlinkTests : IDisposable
     public async Task AGitIgnoredDirectoryIsNeverARoot()
     {
         string repo = _fixture.Path;
-        await Git(repo, "init", "-q");
+        await TestGit.RunAsync(repo, "init", "-q");
         await File.WriteAllTextAsync(Path.Combine(repo, ".gitignore"), "scratch/\n", new UTF8Encoding(false));
         Touch(repo, "scratch/go.mod");
         Touch(repo, "app/go.mod");
@@ -57,11 +56,11 @@ public sealed class ProjectRootDetectorGitAndSymlinkTests : IDisposable
     public async Task ACommittedVendorDirectoryIsNeverARoot()
     {
         string repo = _fixture.Path;
-        await Git(repo, "init", "-q");
+        await TestGit.RunAsync(repo, "init", "-q");
         Touch(repo, "vendor/go.mod");
         Touch(repo, "app/go.mod");
-        await Git(repo, "add", "-A");
-        await Git(
+        await TestGit.RunAsync(repo, "add", "-A");
+        await TestGit.RunAsync(
             repo,
             "-c", "user.name=kyber-weave-tests",
             "-c", "user.email=tests@example.invalid",
@@ -98,10 +97,10 @@ public sealed class ProjectRootDetectorGitAndSymlinkTests : IDisposable
     public async Task ADeletedButTrackedMarkerIsNeverARoot()
     {
         string repo = _fixture.Path;
-        await Git(repo, "init", "-q");
+        await TestGit.RunAsync(repo, "init", "-q");
         Touch(repo, "app/go.mod");
-        await Git(repo, "add", "-A");
-        await Git(
+        await TestGit.RunAsync(repo, "add", "-A");
+        await TestGit.RunAsync(
             repo,
             "-c", "user.name=kyber-weave-tests",
             "-c", "user.email=tests@example.invalid",
@@ -122,26 +121,5 @@ public sealed class ProjectRootDetectorGitAndSymlinkTests : IDisposable
             Directory.CreateDirectory(directory);
 
         File.WriteAllText(path, string.Empty, new UTF8Encoding(false));
-    }
-
-    private static async Task Git(string repo, params string[] arguments)
-    {
-        ProcessStartInfo startInfo = new("git")
-        {
-            WorkingDirectory = repo,
-            UseShellExecute = false,
-            RedirectStandardInput = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            CreateNoWindow = true
-        };
-
-        foreach (string argument in arguments)
-            startInfo.ArgumentList.Add(argument);
-
-        ProcessResult result = await ProcessRunner.RunAsync(startInfo, string.Empty, TimeSpan.FromSeconds(60));
-        Assert.True(
-            result.ExitCode == 0,
-            $"git {string.Join(' ', arguments)} exited with {result.ExitCode}: {result.StandardError.Trim()}");
     }
 }

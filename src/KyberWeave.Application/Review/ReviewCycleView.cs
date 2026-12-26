@@ -189,7 +189,7 @@ public static class ReviewCycleView
         yield return $"prior-head: {prior.Head ?? "unknown"}";
         yield return $"findings: {prior.FindingsPath}";
         foreach (ReviewFinding finding in recheck)
-            yield return $"recheck: {finding.Id} ({SeverityName(finding.Severity)}) {finding.File}:{finding.Line}";
+            yield return $"recheck: {finding.Id} ({SeverityOverrideRules.SeverityName(finding.Severity)}) {finding.File}:{finding.Line}";
 
         if (recheck.Count == 0)
             yield return "recheck: none (the prior cycle left no finding for a fix round)";
@@ -242,12 +242,4 @@ public static class ReviewCycleView
     /// <summary>A path relative to the repository root, with forward slashes.</summary>
     public static string Relative(string root, string path) =>
         Path.GetRelativePath(root, path).Replace('\\', '/');
-
-    private static string SeverityName(ReviewSeverity severity) => severity switch
-    {
-        ReviewSeverity.Critical => "critical",
-        ReviewSeverity.Major => "major",
-        ReviewSeverity.Nitpick => "nitpick",
-        _ => "minor"
-    };
 }

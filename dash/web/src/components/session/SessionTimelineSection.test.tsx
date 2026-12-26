@@ -4,28 +4,16 @@
 // the top level; deeper levels page on expand in T11–T13.
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClientProvider } from '@tanstack/react-query'
 import type { ReactElement } from 'react'
 
 import { SessionTimelineSection } from './SessionTimelineSection.js'
 import type { OpenInspectorRequest } from './types.js'
 import type { KyberSessionSummarySection } from '../../lib/kyberApi.js'
+import { createTestQueryClient } from '../../test-utils/queryClient.js'
+import { jsonResponse, stubFetchHandler } from '../../test-utils/stubFetch.js'
 
 const SESSION_ID = 'sess-abc-123'
-
-function queryClient() {
-  return new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
-}
-
-function jsonResponse(body: unknown, status = 200): Response {
-  return { ok: status >= 200 && status < 300, status, json: async () => body } as unknown as Response
-}
-
-function stubFetch(handler: () => Response): ReturnType<typeof vi.fn> {
-  const fetchMock = vi.fn(() => Promise.resolve(handler()))
-  vi.stubGlobal('fetch', fetchMock)
-  return fetchMock
-}
 
 const SUMMARY: KyberSessionSummarySection = {
   session_id: SESSION_ID,
@@ -51,7 +39,7 @@ function mount(
   overrides: { initialTab?: 'tree' | 'bars'; summary?: KyberSessionSummarySection | null } = {},
 ): ReturnType<typeof render> {
   const element = (
-    <QueryClientProvider client={queryClient()}>
+    <QueryClientProvider client={createTestQueryClient()}>
       <SessionTimelineSection
         sessionId={SESSION_ID}
         summary={overrides.summary === undefined ? SUMMARY : overrides.summary}
@@ -101,7 +89,7 @@ function timelinePage(nodes: unknown[], endMs: number) {
 
 describe('SessionTimelineSection states', () => {
   it('shows its loading state while the level is in flight', () => {
-    stubFetch(() => jsonResponse(timelinePage([ROOT_NODE], 38400)))
+    stubFetchHandler(() => jsonResponse(timelinePage([ROOT_NODE], 38400)))
     mount(() => {})
     const loading = screen.getByTestId('session-timeline-loading')
     expect(loading.getAttribute('role')).toBe('status')
@@ -109,7 +97,7 @@ describe('SessionTimelineSection states', () => {
   })
 
   it('states the failure plainly and retries on press', async () => {
-    const fetchMock = stubFetch(() => jsonResponse({}, 500))
+    const fetchMock = stubFetchHandler(() => jsonResponse({}, 500))
     mount(() => {})
     const error = await screen.findByTestId('section-error-timeline')
     expect(error.textContent).toContain('Request failed (500)')
@@ -118,7 +106,7 @@ describe('SessionTimelineSection states', () => {
   })
 
   it('states a faulted projection as the section error, never as an empty tree', async () => {
-    stubFetch(() => jsonResponse({ ...timelinePage([ROOT_NODE], 38400), projection_status: 'PROJECTION_FAILED' }))
+    stubFetchHandler(() => jsonResponse({ ...timelinePage([ROOT_NODE], 38400), projection_status: 'PROJECTION_FAILED' }))
     mount(() => {})
     const error = await screen.findByTestId('section-error-timeline')
     expect(error.textContent).toContain('PROJECTION_FAILED')
@@ -127,7 +115,7 @@ describe('SessionTimelineSection states', () => {
   })
 
   it('renders the top-level nodes in the call tree', async () => {
-    stubFetch(() => jsonResponse(timelinePage([ROOT_NODE], 38400)))
+    stubFetchHandler(() => jsonResponse(timelinePage([ROOT_NODE], 38400)))
     mount(() => {})
     const section = await screen.findByTestId('execution-timeline-section')
     const tree = within(section).getByTestId('timeline-tree-view')
@@ -136,7 +124,7 @@ describe('SessionTimelineSection states', () => {
   })
 
   it('renders the duration bars under the bars tab', async () => {
-    stubFetch(() => jsonResponse(timelinePage([ROOT_NODE], 38400)))
+    stubFetchHandler(() => jsonResponse(timelinePage([ROOT_NODE], 38400)))
     mount(() => {})
     const section = await screen.findByTestId('execution-timeline-section')
     fireEvent.click(within(section).getByTestId('timeline-tab-bars'))
@@ -145,14 +133,14 @@ describe('SessionTimelineSection states', () => {
   })
 
   it('honours an initial bars tab without a press', async () => {
-    stubFetch(() => jsonResponse(timelinePage([ROOT_NODE], 38400)))
+    stubFetchHandler(() => jsonResponse(timelinePage([ROOT_NODE], 38400)))
     mount(() => {}, { initialTab: 'bars' })
     const section = await screen.findByTestId('execution-timeline-section')
     expect(within(section).getByTestId('timeline-bars-view')).toBeTruthy()
   })
 
   it('states the empty level honestly', async () => {
-    stubFetch(() => jsonResponse(timelinePage([], 0)))
+    stubFetchHandler(() => jsonResponse(timelinePage([], 0)))
     mount(() => {})
     const empty = await screen.findByTestId('timeline-empty')
     expect(empty.textContent).toMatch(/no timeline spans recorded/i)
@@ -187,7 +175,7 @@ describe('SessionTimelineSection states', () => {
   it('styles status badges by their failure and success classes', async () => {
     const failing = { ...ROOT_NODE, spanId: 'span-bad', name: 'Read', status: 'error' }
     const succeeding = { ...ROOT_NODE, spanId: 'span-good', name: 'Bash', status: 'ok' }
-    stubFetch(() => jsonResponse(timelinePage([failing, succeeding], 38400)))
+    stubFetchHandler(() => jsonResponse(timelinePage([failing, succeeding], 38400)))
     mount(() => {})
     const section = await screen.findByTestId('execution-timeline-section')
     const badges = within(section).getAllByTestId('status-badge')
@@ -198,7 +186,7 @@ describe('SessionTimelineSection states', () => {
 
   it('scales a bar by the level bounds the route answered', async () => {
     const lone = { ...ROOT_NODE, spanId: 'span-kind-only', kind: 'tool', name: 'kind_span', durationMs: 500, status: null }
-    stubFetch(() => jsonResponse(timelinePage([lone], 500)))
+    stubFetchHandler(() => jsonResponse(timelinePage([lone], 500)))
     mount(() => {}, { initialTab: 'bars' })
     const section = await screen.findByTestId('execution-timeline-section')
     const bar = within(section).getByTestId('timeline-bar-span-kind-only')
@@ -209,7 +197,7 @@ describe('SessionTimelineSection states', () => {
   it('colours a bar by the node operation, and draws a node without one grey', async () => {
     const tool = { ...ROOT_NODE, spanId: 'span-tool-op', kind: 'internal', op: 'tool.invoke', name: 'execute_tool', durationMs: 1000 }
     const synthetic = { ...ROOT_NODE, spanId: 'span-kind-only', kind: 'synthetic', op: null, name: 'session', durationMs: 1000 }
-    stubFetch(() => jsonResponse(timelinePage([tool, synthetic], 1000)))
+    stubFetchHandler(() => jsonResponse(timelinePage([tool, synthetic], 1000)))
     mount(() => {}, { initialTab: 'bars' })
     const section = await screen.findByTestId('execution-timeline-section')
     const toolColor = within(section).getByTestId('timeline-bar-span-tool-op').style.backgroundColor.replace(/\s/g, '')
@@ -219,7 +207,7 @@ describe('SessionTimelineSection states', () => {
   })
 
   it('lists the operations the server serves in the legend, without dead aliases', async () => {
-    stubFetch(() => jsonResponse(timelinePage([ROOT_NODE], 38400)))
+    stubFetchHandler(() => jsonResponse(timelinePage([ROOT_NODE], 38400)))
     mount(() => {})
     const section = await screen.findByTestId('execution-timeline-section')
     for (const op of ['agent.invoke', 'llm.invoke', 'tool.invoke', 'unspecified']) {
@@ -232,7 +220,7 @@ describe('SessionTimelineSection states', () => {
 
 describe('SessionTimelineSection inspector wiring', () => {
   it('opens the span inspector for the clicked bar row', async () => {
-    stubFetch(() => jsonResponse(timelinePage([ROOT_NODE], 38400)))
+    stubFetchHandler(() => jsonResponse(timelinePage([ROOT_NODE], 38400)))
     const openInspector = vi.fn()
     mount(openInspector, { initialTab: 'bars' })
     const section = await screen.findByTestId('execution-timeline-section')
@@ -244,7 +232,7 @@ describe('SessionTimelineSection inspector wiring', () => {
   })
 
   it('opens the span inspector for a clicked tree node', async () => {
-    stubFetch(() => jsonResponse(timelinePage([ROOT_NODE], 38400)))
+    stubFetchHandler(() => jsonResponse(timelinePage([ROOT_NODE], 38400)))
     const openInspector = vi.fn()
     mount(openInspector)
     const section = await screen.findByTestId('execution-timeline-section')
@@ -402,7 +390,7 @@ describe('SessionTimelineSection: levels load on expand and page', () => {
         ? levelPage(laterRows, { total: 30, page: 2 })
         : levelPage(topRows, { total: 30 })
     })
-    const client = queryClient()
+    const client = createTestQueryClient()
     const view = render(
       <QueryClientProvider client={client}>
         <SessionTimelineSection
@@ -445,7 +433,7 @@ describe('SessionTimelineSection: levels load on expand and page', () => {
       if (url.includes(SESSION_B)) return levelPage([{ ...nested, spanId: 'b-root' }])
       return url.includes('parent=span%2Fone') ? levelPage([CHILD_NODE], { parent: 'span/one' }) : levelPage([nested])
     })
-    const client = queryClient()
+    const client = createTestQueryClient()
     const view = render(
       <QueryClientProvider client={client}>
         <SessionTimelineSection
@@ -556,7 +544,7 @@ describe('SessionTimelineSection shared pager, child propagation, and state rese
   }
 
   it('shows limit and order controls on a single non-empty page and hides pager when empty', async () => {
-    stubFetch(() => jsonResponse(timelinePage([ROOT_NODE], 38400)))
+    stubFetchHandler(() => jsonResponse(timelinePage([ROOT_NODE], 38400)))
     const view = mount(() => {})
     const section = await screen.findByTestId('execution-timeline-section')
     const pager = within(section).getByTestId('list-pager')
@@ -568,7 +556,7 @@ describe('SessionTimelineSection shared pager, child propagation, and state rese
     expect(within(section).getByTestId('list-pager')).toBeTruthy()
 
     view.unmount()
-    stubFetch(() => jsonResponse(timelinePage([], 0)))
+    stubFetchHandler(() => jsonResponse(timelinePage([], 0)))
     mount(() => {})
     await screen.findByTestId('timeline-empty')
     expect(screen.queryByTestId('list-pager')).toBeNull()

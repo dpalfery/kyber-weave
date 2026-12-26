@@ -1,4 +1,3 @@
-using System.Text;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using KyberWeave.Arbiter.Hooks;
@@ -122,12 +121,12 @@ internal sealed class ArbiterGlobalHookScenario : IDisposable
     /// <summary>A PreToolUse Agent dispatch. A null agent type is the main thread.</summary>
     public static string Dispatch(string root, string toolUseId, string? agentType, string subagentType, string prompt) =>
         Fixture(root, "claude/pre-agent-dispatch.json", payload =>
-            ApplyDispatch(payload, toolUseId, agentType, subagentType, prompt));
+            GlobalHookDocuments.ApplyDispatch(payload, toolUseId, agentType, subagentType, prompt));
 
     /// <summary>The PostToolUse completion of a dispatch. Pass the same tool use id as the pre event.</summary>
     public static string PostDispatch(string root, string toolUseId, string? agentType, string subagentType, string prompt) =>
         Fixture(root, "claude/post-completed.json", payload =>
-            ApplyDispatch(payload, toolUseId, agentType, subagentType, prompt));
+            GlobalHookDocuments.ApplyDispatch(payload, toolUseId, agentType, subagentType, prompt));
 
     public static string ReadPayload(string root, string toolUseId) =>
         Fixture(root, "claude/pre-read-allowed.json", payload =>
@@ -151,30 +150,6 @@ internal sealed class ArbiterGlobalHookScenario : IDisposable
             payload["agent_type"] = "architect";
             payload["tool_input"] = new JsonObject { ["command"] = command };
         });
-
-    /// <summary>An agent or skill file whose frontmatter carries the given hook entries.</summary>
-    public static string HookDocument(string name, string command, params (string Event, string Matcher)[] entries)
-    {
-        StringBuilder document = new();
-        document.Append("---\n");
-        document.Append("name: ").Append(name).Append('\n');
-        document.Append("description: Fixture for the user-level Arbiter hook.\n");
-        document.Append("hooks:\n");
-        foreach (IGrouping<string, (string Event, string Matcher)> group in entries.GroupBy(entry => entry.Event, StringComparer.Ordinal))
-        {
-            document.Append("  ").Append(group.Key).Append(":\n");
-            foreach ((string Event, string Matcher) entry in group)
-            {
-                document.Append("    - matcher: \"").Append(entry.Matcher).Append("\"\n");
-                document.Append("      hooks:\n");
-                document.Append("        - type: command\n");
-                document.Append("          command: \"").Append(command).Append("\"\n");
-            }
-        }
-
-        document.Append("---\n\nFixture body.\n");
-        return document.ToString();
-    }
 
     /// <summary>A skill file with frontmatter and no hooks.</summary>
     public static string PlainSkillDocument(string name) =>
@@ -202,32 +177,11 @@ internal sealed class ArbiterGlobalHookScenario : IDisposable
         return new HookRun(exit, stdout.ToString(), stderr.ToString());
     }
 
-    internal static string Fixture(string root, string relativeFixture, Action<JsonObject> edit)
-    {
-        JsonObject payload = JsonNode.Parse(
-            EmbeddedFixtureText.Read(typeof(ArbiterGlobalHookScenario).Assembly, $"arbiter-hooks/{relativeFixture}"))!.AsObject();
-        payload["cwd"] = root;
-        payload["transcript_path"] = Path.Combine(root, "transcript.jsonl");
-        edit(payload);
-        return payload.ToJsonString();
-    }
-
-    private static void ApplyDispatch(JsonObject payload, string toolUseId, string? agentType, string subagentType, string prompt)
-    {
-        if (agentType is null)
-        {
-            payload.Remove("agent_type");
-        }
-        else
-        {
-            payload["agent_type"] = agentType;
-        }
-
-        payload["tool_use_id"] = toolUseId;
-        JsonObject toolInput = payload["tool_input"]!.AsObject();
-        toolInput["subagent_type"] = subagentType;
-        toolInput["prompt"] = prompt;
-    }
+    internal static string Fixture(string root, string relativeFixture, Action<JsonObject> edit) =>
+        GlobalHookDocuments.Payload(
+            EmbeddedFixtureText.Read(typeof(ArbiterGlobalHookScenario).Assembly, $"arbiter-hooks/{relativeFixture}"),
+            root,
+            edit);
 }
 
 /// <summary>The captured result of one hook invocation.</summary>

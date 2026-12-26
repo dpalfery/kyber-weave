@@ -10,6 +10,8 @@ using KyberWeave.Tests.Fakes;
 using KyberWeave.Tests.FileSystem;
 using Xunit;
 using KyberWeave.Tests.Corpus;
+using static KyberWeave.Testing.Squad.SquadLockSamples;
+using static KyberWeave.Testing.Squad.ArbiterHookBlockSamples;
 
 namespace KyberWeave.Application.Tests.Squad;
 
@@ -72,7 +74,7 @@ public sealed class SquadOwnedBlockLifecycleTests
         SquadDeploymentPlan plan = _state.Planner.CreateInstall(
             root,
             SquadDeploymentScope.Project,
-            Lock(),
+            CursorLock(),
             [],
             [],
             adopt: false,
@@ -124,7 +126,7 @@ public sealed class SquadOwnedBlockLifecycleTests
         SquadDeploymentPlan plan = _state.Planner.CreateInstall(
             root,
             SquadDeploymentScope.Project,
-            Lock(),
+            CursorLock(),
             [],
             [],
             adopt: false,
@@ -162,7 +164,7 @@ public sealed class SquadOwnedBlockLifecycleTests
         SquadDeploymentPlan existingPlan = _state.Planner.CreateInstall(
             root,
             SquadDeploymentScope.Project,
-            Lock(),
+            CursorLock(),
             [],
             [],
             adopt: false,
@@ -177,7 +179,7 @@ public sealed class SquadOwnedBlockLifecycleTests
         SquadDeploymentPlan absentPlan = _state.Planner.CreateInstall(
             absent,
             SquadDeploymentScope.Project,
-            Lock(),
+            CursorLock(),
             [],
             [],
             adopt: false,
@@ -244,7 +246,7 @@ public sealed class SquadOwnedBlockLifecycleTests
         SquadDeploymentPlan plan = _state.Planner.CreateInstall(
             root,
             SquadDeploymentScope.Project,
-            Lock(),
+            CursorLock(),
             [],
             [],
             adopt: false,
@@ -284,7 +286,7 @@ public sealed class SquadOwnedBlockLifecycleTests
         SquadDeploymentPlan plan = _state.Planner.CreateInstall(
             root,
             SquadDeploymentScope.Project,
-            Lock(),
+            CursorLock(),
             [],
             [],
             adopt: false,
@@ -311,7 +313,7 @@ public sealed class SquadOwnedBlockLifecycleTests
         SquadDeploymentPlan install = _state.Planner.CreateInstall(
             root,
             SquadDeploymentScope.Project,
-            Lock(),
+            CursorLock(),
             [],
             [],
             adopt: false,
@@ -324,7 +326,7 @@ public sealed class SquadOwnedBlockLifecycleTests
         SquadDeploymentPlan update = _state.Planner.CreateUpdate(
             root,
             SquadDeploymentScope.Project,
-            Lock(),
+            CursorLock(),
             [],
             previous,
             [],
@@ -351,7 +353,7 @@ public sealed class SquadOwnedBlockLifecycleTests
         SquadDeploymentPlan install = _state.Planner.CreateInstall(
             root,
             SquadDeploymentScope.Project,
-            Lock(),
+            CursorLock(),
             [],
             [],
             adopt: false,
@@ -366,7 +368,7 @@ public sealed class SquadOwnedBlockLifecycleTests
         SquadDeploymentPlan preserved = _state.Planner.CreateUpdate(
             root,
             SquadDeploymentScope.Project,
-            Lock(),
+            CursorLock(),
             [],
             previous,
             [],
@@ -382,7 +384,7 @@ public sealed class SquadOwnedBlockLifecycleTests
         SquadDeploymentPlan replaced = _state.Planner.CreateUpdate(
             root,
             SquadDeploymentScope.Project,
-            Lock(),
+            CursorLock(),
             [],
             Assert.IsType<SquadReceipt>(store.ReadReceipt(root, SquadDeploymentScope.Project)),
             [],
@@ -419,7 +421,7 @@ public sealed class SquadOwnedBlockLifecycleTests
         SquadDeploymentPlan install = _state.Planner.CreateInstall(
             root,
             SquadDeploymentScope.Project,
-            Lock(),
+            CursorLock(),
             [],
             [],
             adopt: false,
@@ -449,7 +451,7 @@ public sealed class SquadOwnedBlockLifecycleTests
         SquadDeploymentPlan install = _state.Planner.CreateInstall(
             root,
             SquadDeploymentScope.Project,
-            Lock(),
+            CursorLock(),
             [],
             [],
             adopt: false,
@@ -610,7 +612,7 @@ public sealed class SquadOwnedBlockLifecycleTests
         SquadDeploymentPlan update = _state.Planner.CreateUpdate(
             installed.Home,
             SquadDeploymentScope.Global,
-            Lock(),
+            CursorLock(),
             [],
             previous,
             [],
@@ -666,7 +668,7 @@ public sealed class SquadOwnedBlockLifecycleTests
         SquadDeploymentPlan update = _state.Planner.CreateUpdate(
             home,
             SquadDeploymentScope.Global,
-            Lock(),
+            CursorLock(),
             [],
             previous,
             [],
@@ -825,7 +827,7 @@ public sealed class SquadOwnedBlockLifecycleTests
         _state.Transaction().Execute(_state.Planner.CreateInstall(
             root,
             SquadDeploymentScope.Project,
-            Lock(),
+            CursorLock(),
             [],
             [],
             adopt: false,
@@ -843,42 +845,6 @@ public sealed class SquadOwnedBlockLifecycleTests
             receipt,
             onlyTarget: target));
     }
-
-    private static SquadRenderedBlock CursorBlock(string marker) =>
-        new(
-            "cursor",
-            ".cursor/hooks.json",
-            SquadHookBlockFormat.Cursor,
-            [new SquadRenderedBlockEntry("preToolUse", CursorEntry("kyber-weave-arbiter hook --harness cursor", $"probe-{marker}"))]);
-
-    private static SquadRenderedBlock CodexBlock(string marker) =>
-        new(
-            "codex",
-            ".codex/hooks.json",
-            SquadHookBlockFormat.Codex,
-            [new SquadRenderedBlockEntry("PreToolUse", MatcherGroup("kyber-weave-arbiter hook --harness codex", $"probe-{marker}"))]);
-
-    private static JsonObject CursorEntry(string command, string matcher = "Task") =>
-        new()
-        {
-            ["command"] = command,
-            ["matcher"] = matcher,
-            ["timeout"] = 5,
-            ["failClosed"] = true,
-        };
-
-    private static JsonObject MatcherGroup(string command, string matcher = "pre-matcher") =>
-        new()
-        {
-            ["matcher"] = matcher,
-            ["hooks"] = new JsonArray(
-                new JsonObject
-                {
-                    ["type"] = "command",
-                    ["command"] = command,
-                    ["timeout"] = 5,
-                }),
-        };
 
     /// <summary>
     /// One global block. The marker rides the matcher, never the command: the command is the
@@ -930,7 +896,7 @@ public sealed class SquadOwnedBlockLifecycleTests
         SquadDeploymentPlan plan = state.Planner.CreateInstall(
             home,
             SquadDeploymentScope.Global,
-            Lock(),
+            CursorLock(),
             [],
             [],
             adopt: false,
@@ -1122,20 +1088,6 @@ public sealed class SquadOwnedBlockLifecycleTests
         _state.Files.CreateDirectory(path);
         return path;
     }
-
-    private static SquadLock Lock(string version = "1.2.3") =>
-        new(
-            "kyber-squad.lock/v1",
-            version,
-            version,
-            version,
-            "full",
-            ["cursor"],
-            [],
-            "best-effort",
-            Digest("bundle"),
-            Digest("asset"),
-            new SquadApmIdentity(version, "0123456789abcdef", Digest("apm")));
 
     private static string Digest(string content) =>
         Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(content)));

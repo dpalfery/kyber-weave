@@ -1,6 +1,5 @@
 import { describe, it, expect } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 import {
   Scorecard,
@@ -22,24 +21,7 @@ import type {
   KyberFinding,
   KyberRunDetail,
 } from '../../lib/kyberApi.js'
-
-function createTestQueryClient() {
-  return new QueryClient({
-    defaultOptions: {
-      queries: {
-        retry: false,
-        gcTime: 0,
-      },
-    },
-  })
-}
-
-function renderWithQuery(ui: React.ReactElement) {
-  const queryClient = createTestQueryClient()
-  return renderToStaticMarkup(
-    <QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>,
-  )
-}
+import { renderStaticWithQuery } from '../../test-utils/queryClient.js'
 
 describe('Scorecard Component (Decision D3 & D9 Compliance)', () => {
   const mockScorecardData: ScorecardData = {
@@ -441,7 +423,7 @@ describe('FindingList (Decision D6 Ranking & D8 Recommendations)', () => {
 
 describe('Pages Smoke Rendering: Context Doctor, HarnessDetail, RunDetail', () => {
   it('renders Context Doctor page (Level 1)', () => {
-    const html = renderWithQuery(
+    const html = renderStaticWithQuery(
       <ContextDoctor
         initialFindings={{ findings: [], total: 0, offset: 0, detectorCounts: {}, unknownWindowSessions: 0 }}
       />,
@@ -461,7 +443,7 @@ describe('Pages Smoke Rendering: Context Doctor, HarnessDetail, RunDetail', () =
   })
 
   it('renders HarnessDetail page (Level 2)', () => {
-    const html = renderWithQuery(
+    const html = renderStaticWithQuery(
       <HarnessDetail
         harnessId="copilot"
         initialHarness={{
@@ -554,7 +536,7 @@ describe('Pages Smoke Rendering: Context Doctor, HarnessDetail, RunDetail', () =
       ],
     }
 
-    const html = renderWithQuery(<RunDetail runId="run-999" initialRun={mockRunDetail} />)
+    const html = renderStaticWithQuery(<RunDetail runId="run-999" initialRun={mockRunDetail} />)
 
     expect(html).toContain('Level 3: Run')
     expect(html).toContain('Run run-999')

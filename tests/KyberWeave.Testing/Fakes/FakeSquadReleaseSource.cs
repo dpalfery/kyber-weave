@@ -1,5 +1,6 @@
 using System.IO.Compression;
 using System.Security.Cryptography;
+using KyberWeave.Application.Squad.Release;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.Squad.Release;
 using KyberWeave.Data.Hooks;
@@ -201,7 +202,7 @@ public sealed class FakeSquadReleaseSource : ISquadReleaseSource
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            if (IsSymbolicLink(entry))
+            if (GitHubSquadReleaseSource.IsSymbolicLink(entry))
             {
                 throw new InvalidDataException(
                     $"The Squad archive contains a symbolic link entry: '{entry.FullName}'.");
@@ -240,16 +241,6 @@ public sealed class FakeSquadReleaseSource : ISquadReleaseSource
             source.CopyTo(buffer);
             Files.WriteAllBytes(path, buffer.ToArray());
         }
-    }
-
-    private static bool IsSymbolicLink(ZipArchiveEntry entry)
-    {
-        const uint UnixFileTypeMask = 0xF000;
-        const uint UnixSymbolicLink = 0xA000;
-        uint unixMode = ((uint)entry.ExternalAttributes >> 16) & UnixFileTypeMask;
-        bool windowsReparsePoint =
-            (entry.ExternalAttributes & (int)FileAttributes.ReparsePoint) != 0;
-        return unixMode == UnixSymbolicLink || windowsReparsePoint;
     }
 
     private static void ValidateArchiveHierarchy(

@@ -70,7 +70,7 @@ public sealed class SquadDeploymentStateTransactionTests : InMemoryDeploymentSta
     {
         TransactionFixture fixture = TransactionFixture.Create(this);
         string fixturePath = fixture.Path;
-        using BlockingObserver blocker = new(SquadTransactionStepKind.IntentWritten);
+        using BlockingTransactionObserver blocker = new(SquadTransactionStepKind.IntentWritten);
         SquadTransaction activeTransaction = TransactionAt(fixturePath, blocker);
         SquadDeploymentPlan plan = fixture.CreateUpdatePlan();
         Task execution = BlockedTransaction.Start(() => activeTransaction.Execute(plan));
@@ -471,7 +471,7 @@ public sealed class SquadDeploymentStateTransactionTests : InMemoryDeploymentSta
             [],
             false,
             new FixedTimeProvider(InstalledAt));
-        using BlockingObserver blocker = new(SquadTransactionStepKind.IntentWritten);
+        using BlockingTransactionObserver blocker = new(SquadTransactionStepKind.IntentWritten);
         SquadTransaction activeTransaction = TransactionAt(applicationData, blocker);
         Task activeExecution = BlockedTransaction.Start(() =>
             activeTransaction.Execute(activePlan));

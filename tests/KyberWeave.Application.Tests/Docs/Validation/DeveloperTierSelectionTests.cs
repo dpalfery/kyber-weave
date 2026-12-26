@@ -1,4 +1,3 @@
-using KyberWeave.Contracts.Repositories;
 using KyberWeave.Contracts.Services;
 using KyberWeave.Core.Arbiter;
 using KyberWeave.Core.Arbiter.Facts;
@@ -7,7 +6,6 @@ using KyberWeave.Core.Arbiter.Rules;
 using KyberWeave.Core.Configuration;
 using KyberWeave.Core.Docs.Validation;
 using KyberWeave.Tests.Fakes;
-using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace KyberWeave.Tests;
@@ -142,18 +140,6 @@ public sealed class DeveloperTierSelectionTests
         Acceptance criteria: the contract change passes its tests.
         """;
 
-    private static TaskPromptService Service(DocFixture fixture, KyberWeaveConfig config)
-    {
-        IServiceProvider provider = DocsMemoryServicesD.Services(fixture);
-        return new TaskPromptService(
-            provider.GetRequiredService<IPlanTaskService>(),
-            provider.GetRequiredService<IPacketHostFacts>(),
-            provider.GetRequiredService<IWritableFileSystem>(),
-            _ => null,
-            provider.GetRequiredService<IProcessEnvironment>(),
-            FixedKwSkillCatalog.Empty);
-    }
-
     /// <summary>
     /// The prompt the service builds. The config is the roster of the dispatch: for a task the task file's own
     /// recorded roster wins, and the config is what a dispatch with no task reads.
@@ -165,7 +151,7 @@ public sealed class DeveloperTierSelectionTests
         int failedAttempts = 0,
         string? agent = null,
         string? technology = null) =>
-        Service(fixture, config).Build(
+        DocsTaskPromptFixture.ServiceWithoutStandards(fixture).Build(
             new TaskPromptRequest(
                 fixture.Root,
                 TaskId: taskId,

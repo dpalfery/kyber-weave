@@ -38,7 +38,7 @@ public sealed class WorkerRuleRefusedFolderTests
     {
         string baseline = Corpus.ReadText(BaselinePath);
 
-        Assert.Equal(1, CountOccurrences(baseline, "**A refused folder is a stop.**"));
+        Assert.Equal(1, TextOccurrences.Count(baseline, "**A refused folder is a stop.**"));
     }
 
     /// <summary>
@@ -113,18 +113,5 @@ public sealed class WorkerRuleRefusedFolderTests
         string doctorChecks = Corpus.ReadText(DoctorChecksReference);
 
         Assert.Contains("`codegraph.nested-worktrees`", doctorChecks, StringComparison.Ordinal);
-    }
-
-    private static int CountOccurrences(string text, string token)
-    {
-        int count = 0;
-        int index = 0;
-        while ((index = text.IndexOf(token, index, StringComparison.Ordinal)) >= 0)
-        {
-            count++;
-            index += token.Length;
-        }
-
-        return count;
     }
 }

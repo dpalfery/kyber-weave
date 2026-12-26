@@ -678,19 +678,7 @@ public sealed class RunIntegrateServiceTests : IDisposable
     [InlineData("invalid-operation")]
     public async Task ALaunchFailureAtThePostApplyHeadReadStillReportsTheLandedCommits(string failureKind)
     {
-        Exception failure = LaunchFailure(failureKind);
-        _gitLaunchFailure = failure;
-        _headReadThrows = true;
-
-        RunIntegrateOutcome outcome = await Integrate(Request());
-
-        Assert.Equal(RunIntegrateStatus.Failed, outcome.Status);
-        Assert.Contains(
-            "the task commits are on the run branch, but reading its head failed",
-            outcome.Message!,
-            StringComparison.Ordinal);
-        Assert.Contains(failure.Message, outcome.Message!, StringComparison.Ordinal);
-        Assert.DoesNotContain("could not be integrated", outcome.Message!, StringComparison.Ordinal);
+        await AssertAFailedHeadReadReportsTheLandedCommits(failureKind);
     }
 
     [Theory]
@@ -698,17 +686,9 @@ public sealed class RunIntegrateServiceTests : IDisposable
     [InlineData("invalid-operation")]
     public async Task ALaunchFailureRemovingTheWorktreeStillReportsTheIntegrationItAlreadyMade(string failureKind)
     {
-        Exception failure = LaunchFailure(failureKind);
-        _gitLaunchFailure = failure;
         _worktreeRemoveThrows = true;
 
-        RunIntegrateOutcome outcome = await Integrate(Request());
-
-        Assert.Equal(RunIntegrateStatus.Failed, outcome.Status);
-        Assert.Contains("the task is integrated at " + AfterHead, outcome.Message!, StringComparison.Ordinal);
-        Assert.Contains("removing the task worktree", outcome.Message!, StringComparison.Ordinal);
-        Assert.Contains(failure.Message, outcome.Message!, StringComparison.Ordinal);
-        Assert.DoesNotContain("could not be integrated", outcome.Message!, StringComparison.Ordinal);
+        await AssertAFailedCleanupReportsTheIntegration(failureKind, "removing the task worktree");
     }
 
     [Theory]
@@ -716,17 +696,9 @@ public sealed class RunIntegrateServiceTests : IDisposable
     [InlineData("invalid-operation")]
     public async Task ALaunchFailureDeletingTheTaskBranchStillReportsTheIntegrationItAlreadyMade(string failureKind)
     {
-        Exception failure = LaunchFailure(failureKind);
-        _gitLaunchFailure = failure;
         _branchDeleteThrows = true;
 
-        RunIntegrateOutcome outcome = await Integrate(Request());
-
-        Assert.Equal(RunIntegrateStatus.Failed, outcome.Status);
-        Assert.Contains("the task is integrated at " + AfterHead, outcome.Message!, StringComparison.Ordinal);
-        Assert.Contains("deleting the task branch", outcome.Message!, StringComparison.Ordinal);
-        Assert.Contains(failure.Message, outcome.Message!, StringComparison.Ordinal);
-        Assert.DoesNotContain("could not be integrated", outcome.Message!, StringComparison.Ordinal);
+        await AssertAFailedCleanupReportsTheIntegration(failureKind, "deleting the task branch");
     }
 
     [Theory]
@@ -757,19 +729,7 @@ public sealed class RunIntegrateServiceTests : IDisposable
     [InlineData("output-limit")]
     public async Task AProcessFailureAtThePostApplyHeadReadStillReportsTheLandedCommits(string failureKind)
     {
-        Exception failure = LaunchFailure(failureKind);
-        _gitLaunchFailure = failure;
-        _headReadThrows = true;
-
-        RunIntegrateOutcome outcome = await Integrate(Request());
-
-        Assert.Equal(RunIntegrateStatus.Failed, outcome.Status);
-        Assert.Contains(
-            "the task commits are on the run branch, but reading its head failed",
-            outcome.Message!,
-            StringComparison.Ordinal);
-        Assert.Contains(failure.Message, outcome.Message!, StringComparison.Ordinal);
-        Assert.DoesNotContain("could not be integrated", outcome.Message!, StringComparison.Ordinal);
+        await AssertAFailedHeadReadReportsTheLandedCommits(failureKind);
     }
 
     [Theory]
@@ -778,17 +738,9 @@ public sealed class RunIntegrateServiceTests : IDisposable
     [InlineData("output-limit")]
     public async Task AProcessFailureRemovingTheWorktreeStillReportsTheIntegrationItAlreadyMade(string failureKind)
     {
-        Exception failure = LaunchFailure(failureKind);
-        _gitLaunchFailure = failure;
         _worktreeRemoveThrows = true;
 
-        RunIntegrateOutcome outcome = await Integrate(Request());
-
-        Assert.Equal(RunIntegrateStatus.Failed, outcome.Status);
-        Assert.Contains("the task is integrated at " + AfterHead, outcome.Message!, StringComparison.Ordinal);
-        Assert.Contains("removing the task worktree", outcome.Message!, StringComparison.Ordinal);
-        Assert.Contains(failure.Message, outcome.Message!, StringComparison.Ordinal);
-        Assert.DoesNotContain("could not be integrated", outcome.Message!, StringComparison.Ordinal);
+        await AssertAFailedCleanupReportsTheIntegration(failureKind, "removing the task worktree");
     }
 
     [Theory]
@@ -797,17 +749,9 @@ public sealed class RunIntegrateServiceTests : IDisposable
     [InlineData("output-limit")]
     public async Task AProcessFailureDeletingTheTaskBranchStillReportsTheIntegrationItAlreadyMade(string failureKind)
     {
-        Exception failure = LaunchFailure(failureKind);
-        _gitLaunchFailure = failure;
         _branchDeleteThrows = true;
 
-        RunIntegrateOutcome outcome = await Integrate(Request());
-
-        Assert.Equal(RunIntegrateStatus.Failed, outcome.Status);
-        Assert.Contains("the task is integrated at " + AfterHead, outcome.Message!, StringComparison.Ordinal);
-        Assert.Contains("deleting the task branch", outcome.Message!, StringComparison.Ordinal);
-        Assert.Contains(failure.Message, outcome.Message!, StringComparison.Ordinal);
-        Assert.DoesNotContain("could not be integrated", outcome.Message!, StringComparison.Ordinal);
+        await AssertAFailedCleanupReportsTheIntegration(failureKind, "deleting the task branch");
     }
 
     [Theory]
@@ -816,8 +760,15 @@ public sealed class RunIntegrateServiceTests : IDisposable
     [InlineData("output-limit")]
     public async Task ARetryHeadReadProcessFailureStillReportsTheLandedCommits(string failureKind)
     {
-        Exception failure = LaunchFailure(failureKind);
         _commitsAhead = 0;
+
+        await AssertAFailedHeadReadReportsTheLandedCommits(failureKind);
+    }
+
+    /// <summary>Fails the head read that follows the apply, and checks the outcome still says the commits landed.</summary>
+    private async Task AssertAFailedHeadReadReportsTheLandedCommits(string failureKind)
+    {
+        Exception failure = LaunchFailure(failureKind);
         _gitLaunchFailure = failure;
         _headReadThrows = true;
 
@@ -828,6 +779,21 @@ public sealed class RunIntegrateServiceTests : IDisposable
             "the task commits are on the run branch, but reading its head failed",
             outcome.Message!,
             StringComparison.Ordinal);
+        Assert.Contains(failure.Message, outcome.Message!, StringComparison.Ordinal);
+        Assert.DoesNotContain("could not be integrated", outcome.Message!, StringComparison.Ordinal);
+    }
+
+    /// <summary>Runs with the cleanup step the caller made throw, and checks the outcome still says the task is integrated.</summary>
+    private async Task AssertAFailedCleanupReportsTheIntegration(string failureKind, string step)
+    {
+        Exception failure = LaunchFailure(failureKind);
+        _gitLaunchFailure = failure;
+
+        RunIntegrateOutcome outcome = await Integrate(Request());
+
+        Assert.Equal(RunIntegrateStatus.Failed, outcome.Status);
+        Assert.Contains("the task is integrated at " + AfterHead, outcome.Message!, StringComparison.Ordinal);
+        Assert.Contains(step, outcome.Message!, StringComparison.Ordinal);
         Assert.Contains(failure.Message, outcome.Message!, StringComparison.Ordinal);
         Assert.DoesNotContain("could not be integrated", outcome.Message!, StringComparison.Ordinal);
     }

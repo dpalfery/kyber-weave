@@ -1,6 +1,4 @@
 import { expect, test, type Page } from '@playwright/test'
-import { mkdirSync, writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
 
 import {
   COPILOT_BASELINE_CONTRACT,
@@ -9,7 +7,6 @@ import {
   buildAllHarnessOtlpFixtures,
   buildCopilotBaselineFixture,
   buildDroidSessionFiles,
-  type DroidSessionFilePair,
   type HarnessExpectationContract,
   type OtlpExportLogsServiceRequest,
   type OtlpExportTraceServiceRequest,
@@ -21,7 +18,7 @@ import {
 } from './file-harness-contracts.js'
 import { buildClaudeParityFixture, buildCopilotCliParityFixture, buildDroidParityFixture } from './file-harness-jsonl.js'
 import { buildUnreadableSqliteFixtures } from './file-harness-sqlite.js'
-import { postImportHistory, writeHarnessFiles } from './file-harness-world.js'
+import { postImportHistory, writeDroidSessionFiles, writeHarnessFiles } from './file-harness-world.js'
 import {
   SESSION_PAGE_LIMIT,
   SECTION_PAGE_LIMIT,
@@ -76,14 +73,6 @@ const PARITY_FIXTURES: readonly FileHarnessFixture[] = [
 
 /** Every file fixture server #1 writes, parity fixtures included. */
 const ALL_FILE_FIXTURES: readonly FileHarnessFixture[] = [...HEALTHY_FILE_FIXTURES, ...PARITY_FIXTURES]
-
-/** Writes a paired Droid session's transcript and companion under the server's isolated home. */
-function writeDroidSessionFiles(homeDir: string, files: DroidSessionFilePair): void {
-  const transcriptPath = join(homeDir, files.transcriptPath)
-  mkdirSync(dirname(transcriptPath), { recursive: true })
-  writeFileSync(transcriptPath, files.transcript)
-  writeFileSync(join(homeDir, files.companionPath), files.companion)
-}
 
 /** One unclaimed OTLP span: no supported namespace votes for it, so it lands in quarantine. */
 function unclaimedSpanPayload(): OtlpExportTraceServiceRequest {

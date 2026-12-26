@@ -4,6 +4,7 @@ using KyberWeave.Core.Docs.Validation;
 using Xunit;
 
 using KyberWeave.Tests;
+using static KyberWeave.Tests.GovernedDocumentSamples;
 
 namespace KyberWeave.Application.Tests.Docs.Validation;
 
@@ -15,59 +16,13 @@ namespace KyberWeave.Application.Tests.Docs.Validation;
 /// </summary>
 public class StandardsFolderShapeTests
 {
-    private const string SixHeadings = """
-        ## Naming and layout
-
-        ## Coding standards
-
-        ## Testing
-
-        ## Commands
-
-        ## Security and data handling
-
-        ## Done checklist
-        """;
-
     private static readonly OntologyConfig DotnetDeclared =
         new() { Technologies = ["dotnet"], Roles = ["reviewer"] };
 
-    private static string Standard(string scope, string headings = SixHeadings) =>
-        $"""
-        ---
-        id: standards/{scope}
-        title: {scope} standard
-        doc-type: coding-standard
-        status: current
-        technology: {scope}
-        owner: Maintainers
-        last-reviewed: 2026-07-21
-        ---
-
-        # {scope}
-
-        {headings}
-        """;
-
-    private static string Rules(string scope) =>
-        $"""
-        ---
-        id: standards/{scope}/rules
-        title: {scope} rules
-        doc-type: rule
-        status: current
-        technology: {scope}
-        owner: Maintainers
-        last-reviewed: 2026-07-21
-        ---
-
-        # {scope} rules
-        """;
-
     private static DocFixture CompleteFolder(string scope) =>
         DocFixture.CreateInMemory().WithCatalog()
-            .Write($"6-Docs/standards/{scope}/{scope}.standards.md", Standard(scope))
-            .Write($"6-Docs/standards/{scope}/{scope}.rules.md", Rules(scope))
+            .Write($"6-Docs/standards/{scope}/{scope}.standards.md", TechnologyStandard(scope))
+            .Write($"6-Docs/standards/{scope}/{scope}.rules.md", TechnologyRules(scope))
             .Write($"6-Docs/standards/{scope}/{scope}.skills.yml", "[]\n")
             .Write($"6-Docs/standards/{scope}/{scope}.arbiter-rules.yml", "rules: []\n");
 
@@ -87,7 +42,7 @@ public class StandardsFolderShapeTests
     public void ALegacyReadmeWarnsOnceAndRaisesNoErrors()
     {
         using DocFixture fixture = DocFixture.CreateInMemory().WithCatalog()
-            .Write("6-Docs/standards/dotnet/README.md", Standard("dotnet"));
+            .Write("6-Docs/standards/dotnet/README.md", TechnologyStandard("dotnet"));
 
         DiagnosticReport report = fixture.Validate(DotnetDeclared);
 
@@ -114,8 +69,8 @@ public class StandardsFolderShapeTests
             ## Commands
             """;
         using DocFixture fixture = DocFixture.CreateInMemory().WithCatalog()
-            .Write("6-Docs/standards/dotnet/dotnet.standards.md", Standard("dotnet", OwnHeadings))
-            .Write("6-Docs/standards/dotnet/dotnet.rules.md", Rules("dotnet"))
+            .Write("6-Docs/standards/dotnet/dotnet.standards.md", TechnologyStandard("dotnet", OwnHeadings))
+            .Write("6-Docs/standards/dotnet/dotnet.rules.md", TechnologyRules("dotnet"))
             .Write("6-Docs/standards/dotnet/dotnet.skills.yml", "[]\n")
             .Write("6-Docs/standards/dotnet/dotnet.arbiter-rules.yml", "rules: []\n");
 
@@ -132,7 +87,7 @@ public class StandardsFolderShapeTests
     public void AMissingRulesFileIsAnErrorNamingTheFile()
     {
         using DocFixture fixture = DocFixture.CreateInMemory().WithCatalog()
-            .Write("6-Docs/standards/dotnet/dotnet.standards.md", Standard("dotnet"))
+            .Write("6-Docs/standards/dotnet/dotnet.standards.md", TechnologyStandard("dotnet"))
             .Write("6-Docs/standards/dotnet/dotnet.skills.yml", "[]\n")
             .Write("6-Docs/standards/dotnet/dotnet.arbiter-rules.yml", "rules: []\n");
 
@@ -168,8 +123,8 @@ public class StandardsFolderShapeTests
             ## Done checklist
             """;
         using DocFixture fixture = DocFixture.CreateInMemory().WithCatalog()
-            .Write("6-Docs/standards/dotnet/dotnet.standards.md", Standard("dotnet", MissingTesting))
-            .Write("6-Docs/standards/dotnet/dotnet.rules.md", Rules("dotnet"))
+            .Write("6-Docs/standards/dotnet/dotnet.standards.md", TechnologyStandard("dotnet", MissingTesting))
+            .Write("6-Docs/standards/dotnet/dotnet.rules.md", TechnologyRules("dotnet"))
             .Write("6-Docs/standards/dotnet/dotnet.skills.yml", "[]\n")
             .Write("6-Docs/standards/dotnet/dotnet.arbiter-rules.yml", "rules: []\n");
 
@@ -197,8 +152,8 @@ public class StandardsFolderShapeTests
             ## Done checklist
             """;
         using DocFixture fixture = DocFixture.CreateInMemory().WithCatalog()
-            .Write("6-Docs/standards/dotnet/dotnet.standards.md", Standard("dotnet", Reversed))
-            .Write("6-Docs/standards/dotnet/dotnet.rules.md", Rules("dotnet"))
+            .Write("6-Docs/standards/dotnet/dotnet.standards.md", TechnologyStandard("dotnet", Reversed))
+            .Write("6-Docs/standards/dotnet/dotnet.rules.md", TechnologyRules("dotnet"))
             .Write("6-Docs/standards/dotnet/dotnet.skills.yml", "[]\n")
             .Write("6-Docs/standards/dotnet/dotnet.arbiter-rules.yml", "rules: []\n");
 
@@ -221,8 +176,8 @@ public class StandardsFolderShapeTests
             ## Commands
             """;
         using DocFixture fixture = DocFixture.CreateInMemory()
-            .Write("standards/dotnet/dotnet.standards.md", Standard("dotnet", OwnHeadings))
-            .Write("standards/dotnet/dotnet.rules.md", Rules("dotnet"))
+            .Write("standards/dotnet/dotnet.standards.md", TechnologyStandard("dotnet", OwnHeadings))
+            .Write("standards/dotnet/dotnet.rules.md", TechnologyRules("dotnet"))
             .Write("standards/dotnet/dotnet.skills.yml", "[]\n")
             .Write("standards/dotnet/dotnet.arbiter-rules.yml", "rules: []\n");
         OntologyConfig ontology = new() { DocsRoots = ["."], Technologies = ["dotnet"] };
@@ -242,10 +197,10 @@ public class StandardsFolderShapeTests
     public void AFileBehindASymlinkIsNotCountedAsPresent()
     {
         using DocFixture fixture = DocFixture.CreateInMemory().WithCatalog()
-            .Write("6-Docs/standards/dotnet/dotnet.standards.md", Standard("dotnet"))
+            .Write("6-Docs/standards/dotnet/dotnet.standards.md", TechnologyStandard("dotnet"))
             .Write("6-Docs/standards/dotnet/dotnet.skills.yml", "[]\n")
             .Write("6-Docs/standards/dotnet/dotnet.arbiter-rules.yml", "rules: []\n")
-            .Write("outside/dotnet.rules.md", Rules("dotnet"));
+            .Write("outside/dotnet.rules.md", TechnologyRules("dotnet"));
         fixture.Memory!.CreateFileLink(
             Path.Combine(fixture.Root, "6-Docs", "standards", "dotnet", "dotnet.rules.md"),
             Path.Combine(fixture.Root, "outside", "dotnet.rules.md"));
@@ -266,8 +221,8 @@ public class StandardsFolderShapeTests
     public void AStandardsFolderBehindASymlinkIsReportedRatherThanSkipped()
     {
         using DocFixture fixture = DocFixture.CreateInMemory().WithCatalog()
-            .Write("outside/dotnet/dotnet.standards.md", Standard("dotnet"))
-            .Write("outside/dotnet/dotnet.rules.md", Rules("dotnet"))
+            .Write("outside/dotnet/dotnet.standards.md", TechnologyStandard("dotnet"))
+            .Write("outside/dotnet/dotnet.rules.md", TechnologyRules("dotnet"))
             .Write("outside/dotnet/dotnet.skills.yml", "[]\n")
             .Write("outside/dotnet/dotnet.arbiter-rules.yml", "rules: []\n");
         fixture.Memory!.CreateDirectory(Path.Combine(fixture.Root, "6-Docs", "standards"));
@@ -313,11 +268,11 @@ public class StandardsFolderShapeTests
     }
 
     /// <summary>A rules file whose frontmatter carries no <c>technology</c> line.</summary>
-    private static string RulesWithoutTechnology(string scope) => Rules(scope).Replace(
+    private static string RulesWithoutTechnology(string scope) => TechnologyRules(scope).Replace(
         $"technology: {scope}\n", string.Empty, StringComparison.Ordinal);
 
     /// <summary>A rules file that names a technology other than its folder's.</summary>
-    private static string RulesNamingAnotherTechnology(string scope, string claimed) => Rules(scope).Replace(
+    private static string RulesNamingAnotherTechnology(string scope, string claimed) => TechnologyRules(scope).Replace(
         $"technology: {scope}\n", $"technology: {claimed}\n", StringComparison.Ordinal);
 
     /// <summary>
@@ -330,7 +285,7 @@ public class StandardsFolderShapeTests
     public void ARulesFileWithoutItsTechnologyLineIsAnErrorNamingWhatToSet()
     {
         using DocFixture fixture = DocFixture.CreateInMemory().WithCatalog()
-            .Write("6-Docs/standards/dotnet/dotnet.standards.md", Standard("dotnet"))
+            .Write("6-Docs/standards/dotnet/dotnet.standards.md", TechnologyStandard("dotnet"))
             .Write("6-Docs/standards/dotnet/dotnet.rules.md", RulesWithoutTechnology("dotnet"))
             .Write("6-Docs/standards/dotnet/dotnet.skills.yml", "[]\n")
             .Write("6-Docs/standards/dotnet/dotnet.arbiter-rules.yml", "rules: []\n");
@@ -357,7 +312,7 @@ public class StandardsFolderShapeTests
     public void ARulesFileNamingAnotherTechnologyIsAnErrorNamingTheValueItHas()
     {
         using DocFixture fixture = DocFixture.CreateInMemory().WithCatalog()
-            .Write("6-Docs/standards/dotnet/dotnet.standards.md", Standard("dotnet"))
+            .Write("6-Docs/standards/dotnet/dotnet.standards.md", TechnologyStandard("dotnet"))
             .Write("6-Docs/standards/dotnet/dotnet.rules.md", RulesNamingAnotherTechnology("dotnet", "react"))
             .Write("6-Docs/standards/dotnet/dotnet.skills.yml", "[]\n")
             .Write("6-Docs/standards/dotnet/dotnet.arbiter-rules.yml", "rules: []\n");
@@ -381,8 +336,8 @@ public class StandardsFolderShapeTests
     public void ASkillsYmlIsNotCheckedForFrontmatter()
     {
         using DocFixture fixture = DocFixture.CreateInMemory().WithCatalog()
-            .Write("6-Docs/standards/dotnet/dotnet.standards.md", Standard("dotnet"))
-            .Write("6-Docs/standards/dotnet/dotnet.rules.md", Rules("dotnet"))
+            .Write("6-Docs/standards/dotnet/dotnet.standards.md", TechnologyStandard("dotnet"))
+            .Write("6-Docs/standards/dotnet/dotnet.rules.md", TechnologyRules("dotnet"))
             .Write("6-Docs/standards/dotnet/dotnet.skills.yml", "[]\n")
             .Write("6-Docs/standards/dotnet/dotnet.arbiter-rules.yml", "rules: []\n");
 
@@ -396,8 +351,8 @@ public class StandardsFolderShapeTests
     public void AFolderWithSkillsYmlHasAllFourFiles()
     {
         using DocFixture fixture = DocFixture.CreateInMemory().WithCatalog()
-            .Write("6-Docs/standards/dotnet/dotnet.standards.md", Standard("dotnet"))
-            .Write("6-Docs/standards/dotnet/dotnet.rules.md", Rules("dotnet"))
+            .Write("6-Docs/standards/dotnet/dotnet.standards.md", TechnologyStandard("dotnet"))
+            .Write("6-Docs/standards/dotnet/dotnet.rules.md", TechnologyRules("dotnet"))
             .Write("6-Docs/standards/dotnet/dotnet.skills.yml", "[]\n")
             .Write("6-Docs/standards/dotnet/dotnet.arbiter-rules.yml", "rules: []\n");
 
@@ -411,8 +366,8 @@ public class StandardsFolderShapeTests
     public void AFolderMissingSkillsYmlIsKwDocSpec012()
     {
         using DocFixture fixture = DocFixture.CreateInMemory().WithCatalog()
-            .Write("6-Docs/standards/dotnet/dotnet.standards.md", Standard("dotnet"))
-            .Write("6-Docs/standards/dotnet/dotnet.rules.md", Rules("dotnet"))
+            .Write("6-Docs/standards/dotnet/dotnet.standards.md", TechnologyStandard("dotnet"))
+            .Write("6-Docs/standards/dotnet/dotnet.rules.md", TechnologyRules("dotnet"))
             .Write("6-Docs/standards/dotnet/dotnet.arbiter-rules.yml", "rules: []\n");
 
         DiagnosticReport report = fixture.Validate(DotnetDeclared);
@@ -453,7 +408,7 @@ public class StandardsFolderShapeTests
         Assert.False(report.HasErrors);
     }
 
-    private static string RoleRules(string scope) => Rules(scope).Replace(
+    private static string RoleRules(string scope) => TechnologyRules(scope).Replace(
         "technology: " + scope, "role: " + scope, StringComparison.Ordinal);
 
     private static string RoleStandard(string scope) =>

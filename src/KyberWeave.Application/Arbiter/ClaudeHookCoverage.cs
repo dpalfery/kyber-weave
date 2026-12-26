@@ -30,9 +30,6 @@ public sealed class ClaudeHookCoverage(IFileSystem files) : IClaudeHookCoverage
     /// <summary>The flag of the user-level hook. A command that carries it does not cover a dispatch.</summary>
     public const string GlobalScopeFlag = "--scope global";
 
-    // A matcher is a .NET regex in this check. A pattern that stalls must not stall the dispatch.
-    private static readonly TimeSpan MatchTimeout = TimeSpan.FromMilliseconds(100);
-
     // A hook source is a settings file or a short agent or skill file. One larger than this is not read.
     private const long MaxSourceBytes = 1024 * 1024;
     private const int MaxAgentTypeLength = 128;
@@ -270,7 +267,10 @@ public sealed class ClaudeHookCoverage(IFileSystem files) : IClaudeHookCoverage
             IReadOnlyList<HookGroup> groups = string.Equals(Path.GetExtension(path), ".md", StringComparison.OrdinalIgnoreCase)
                 ? FrontmatterGroups(path, eventName, read)
                 : JsonGroups(path, eventName, read);
-            return groups.Any(group => Matches(group.Matcher, toolName) && group.Commands.Any(IsArbiterClaudeHook));
+            // An absent matcher matches every tool, as Claude Code treats it. The cost of a false match is a
+            // bounded wait for a claim that never comes, so it errs toward waiting rather than toward a
+            // double evaluation.
+            return groups.Any(group => HookMatcher.Matches(group.Matcher, toolName) && group.Commands.Any(IsArbiterClaudeHook));
         }
         catch (Exception ex) when (FileFailure.Is(ex) || ex is JsonException or YamlException or InvalidDataException)
         {
@@ -356,26 +356,6 @@ public sealed class ClaudeHookCoverage(IFileSystem files) : IClaudeHookCoverage
         }
 
         return groups;
-    }
-
-    // An absent matcher matches every tool, as Claude Code treats it. The cost of a false match is a
-    // bounded wait for a claim that never comes, so it errs toward waiting rather than toward a
-    // double evaluation.
-    private static bool Matches(string? matcher, string toolName)
-    {
-        try
-        {
-            return Regex.IsMatch(toolName, matcher ?? string.Empty, RegexOptions.CultureInvariant, MatchTimeout);
-        }
-        catch (ArgumentException)
-        {
-            // A matcher that does not compile matches nothing.
-            return false;
-        }
-        catch (RegexMatchTimeoutException)
-        {
-            return false;
-        }
     }
 
     private static bool IsArbiterClaudeHook(string command) =>

@@ -9,6 +9,7 @@ using KyberDash.Data.Harnesses.Cursor;
 using KyberDash.Data.Tokenization;
 using KyberDash.Domain.Schema;
 using Xunit;
+using static KyberDash.Data.Tests.Collector.FieldRegisterLocation;
 
 namespace KyberDash.Data.Tests.Harnesses;
 
@@ -623,22 +624,5 @@ public class CursorMapperTests
             RawText: rawText,
             SizeBytes: sizeBytes,
             LastWriteUtc: BaselineUtc);
-    }
-
-    private static string ResolveFieldRegisterPath()
-    {
-        DirectoryInfo? current = new(AppContext.BaseDirectory);
-        while (current is not null)
-        {
-            string candidate = Path.Combine(current.FullName, "docs", "dash", "field-register.md");
-            if (File.Exists(candidate))
-            {
-                return candidate;
-            }
-
-            current = current.Parent;
-        }
-
-        throw new FileNotFoundException("Could not locate docs/dash/field-register.md.");
     }
 }

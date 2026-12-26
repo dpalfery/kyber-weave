@@ -47,7 +47,7 @@ internal static class WorkerGuardEventReader
             return null;
         }
 
-        string? cwd = Text(root, "cwd");
+        string? cwd = HookEventFields.RequireObjectText(root, "cwd");
         if (string.Equals(harness, FactoryHarness, StringComparison.Ordinal))
         {
             return ReadFactory(root, cwd, sessions, home, log);
@@ -56,10 +56,10 @@ internal static class WorkerGuardEventReader
         if (string.Equals(harness, CopilotCliHarness, StringComparison.Ordinal))
         {
             // A subagent's call carries the runtime's subagent fields at the top level; a root call carries none.
-            string? agentId = Text(root, "agentId") ?? Text(root, "agent_id");
-            string? parent = Text(root, "parentAgentId") ?? Text(root, "parent_agent_id");
-            string? type = Text(root, "agentType") ?? Text(root, "agent_type");
-            string? tool = Text(root, "toolName");
+            string? agentId = HookEventFields.RequireObjectText(root, "agentId") ?? HookEventFields.RequireObjectText(root, "agent_id");
+            string? parent = HookEventFields.RequireObjectText(root, "parentAgentId") ?? HookEventFields.RequireObjectText(root, "parent_agent_id");
+            string? type = HookEventFields.RequireObjectText(root, "agentType") ?? HookEventFields.RequireObjectText(root, "agent_type");
+            string? tool = HookEventFields.RequireObjectText(root, "toolName");
             if (agentId is null || parent is null || SquadAgentOf(type) is not { } agent || tool is null)
             {
                 return null;
@@ -74,15 +74,15 @@ internal static class WorkerGuardEventReader
             // command itself: a hung test shows up as a wait that never returns.
             bool startedProcess = tool is "bash" or "read_bash" or "powershell" or "read_powershell";
             return new WorkerGuardRules.ToolCall(
-                harness, agentId, agent, cwd, path, command, startedProcess, Text(root, "sessionId"), readPath);
+                harness, agentId, agent, cwd, path, command, startedProcess, HookEventFields.RequireObjectText(root, "sessionId"), readPath);
         }
 
         if (string.Equals(harness, ClaudeHarness, StringComparison.Ordinal))
         {
             // Claude adds agent_id and agent_type only to a call made inside a subagent.
-            string? agentId = Text(root, "agent_id");
-            string? tool = Text(root, "tool_name");
-            if (agentId is null || SquadAgentOf(Text(root, "agent_type")) is not { } agent || tool is null)
+            string? agentId = HookEventFields.RequireObjectText(root, "agent_id");
+            string? tool = HookEventFields.RequireObjectText(root, "tool_name");
+            if (agentId is null || SquadAgentOf(HookEventFields.RequireObjectText(root, "agent_type")) is not { } agent || tool is null)
             {
                 return null;
             }
@@ -109,7 +109,7 @@ internal static class WorkerGuardEventReader
             // BashOutput waits on a shell that is still running, so it is judged like the Bash call that started it.
             bool startedProcess = tool is "Bash" or "BashOutput";
             return new WorkerGuardRules.ToolCall(
-                harness, agentId, agent, cwd, path, command, startedProcess, Text(root, "session_id"), readPath);
+                harness, agentId, agent, cwd, path, command, startedProcess, HookEventFields.RequireObjectText(root, "session_id"), readPath);
         }
 
         return null;
@@ -129,13 +129,13 @@ internal static class WorkerGuardEventReader
     {
         if (sessions is null
             || string.IsNullOrWhiteSpace(home)
-            || !string.Equals(Text(root, "hook_event_name"), "PreToolUse", StringComparison.Ordinal))
+            || !string.Equals(HookEventFields.RequireObjectText(root, "hook_event_name"), "PreToolUse", StringComparison.Ordinal))
         {
             return null;
         }
 
-        string? tool = Text(root, "tool_name");
-        string? sessionId = Text(root, "session_id");
+        string? tool = HookEventFields.RequireObjectText(root, "tool_name");
+        string? sessionId = HookEventFields.RequireObjectText(root, "session_id");
         if (tool is null || sessionId is null)
         {
             return null;
@@ -241,9 +241,9 @@ internal static class WorkerGuardEventReader
         using JsonDocument document = JsonDocument.Parse(stdin);
         JsonElement root = document.RootElement;
         return root.ValueKind == JsonValueKind.Object
-            && Text(root, "toolName") is null
-            && Text(root, "stopReason") is not null
-                ? Text(root, "agentId")
+            && HookEventFields.RequireObjectText(root, "toolName") is null
+            && HookEventFields.RequireObjectText(root, "stopReason") is not null
+                ? HookEventFields.RequireObjectText(root, "agentId")
                 : null;
     }
 
@@ -276,12 +276,6 @@ internal static class WorkerGuardEventReader
             return null;
         }
     }
-
-    private static string? Text(JsonElement element, string name) =>
-        element.TryGetProperty(name, out JsonElement value) && value.ValueKind == JsonValueKind.String
-        && value.GetString() is { Length: > 0 } text
-            ? text
-            : null;
 
     private static string? NodeText(JsonObject node, string name) =>
         node.TryGetPropertyValue(name, out JsonNode? value) && value is JsonValue scalar

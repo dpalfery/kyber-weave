@@ -1,15 +1,6 @@
 import { cn } from '../lib/utils.js'
 import type { KyberTurnSkillsEntry } from '../lib/kyberApi.js'
-
-/** True when a served value is a not-measurable verdict rather than a measured value. */
-function unmeasured(value: unknown): value is { availability: 'not_measurable'; reason: string } {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    !Array.isArray(value) &&
-    (value as { availability?: unknown }).availability === 'not_measurable'
-  )
-}
+import { unmeasured } from './SkillsPanel.js'
 
 /** The served reason, shown verbatim; a fixed fallback only when the engine omitted it. */
 function reasonOf(value: { reason: string }): string {

@@ -1329,29 +1329,14 @@ mod tests {
                 .lock()
                 .expect("launches lock")
                 .push(program.to_string());
-            Ok(Box::new(AnnouncingProcess {
+            Ok(Box::new(supervisor::fakes::FakeProcess {
                 lines: vec![
                     r#"{"event":"kyberdash.web.listening","url":"http://127.0.0.1:4748","pid":4242,"version":"9.8.7","apiVersion":1}"#
                         .to_string(),
                 ],
+                ..Default::default()
             }))
         }
-    }
-
-    struct AnnouncingProcess {
-        lines: Vec<String>,
-    }
-
-    impl supervisor::ServerProcess for AnnouncingProcess {
-        fn next_line(&mut self, _within: Duration) -> Option<String> {
-            if self.lines.is_empty() {
-                None
-            } else {
-                Some(self.lines.remove(0))
-            }
-        }
-
-        fn kill_tree(&mut self) {}
     }
 
     /// The engine the tray attached to has died (its `server.json` may linger).

@@ -6,32 +6,20 @@
 // and the tile logic ported from the payload era.
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClientProvider } from '@tanstack/react-query'
 import type { ReactElement } from 'react'
 
 import { SessionSummarySection, formatCredits } from './SessionSummarySection.js'
 import type { SessionSummaryPayload } from './types.js'
+import { createTestQueryClient } from '../../test-utils/queryClient.js'
+import { jsonResponse, stubFetchHandler } from '../../test-utils/stubFetch.js'
 
 const SESSION_ID = 'sess-abc-123'
 const ROUTE = `/api/kyber/session/${SESSION_ID}/summary`
 
-function queryClient() {
-  return new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
-}
-
-function jsonResponse(body: unknown, status = 200): Response {
-  return { ok: status >= 200 && status < 300, status, json: async () => body } as unknown as Response
-}
-
-function stubFetch(handler: () => Response): ReturnType<typeof vi.fn> {
-  const fetchMock = vi.fn(() => Promise.resolve(handler()))
-  vi.stubGlobal('fetch', fetchMock)
-  return fetchMock
-}
-
 function mount(onSelectSession?: (sessionId: string) => void): ReturnType<typeof render> {
   const element = (
-    <QueryClientProvider client={queryClient()}>
+    <QueryClientProvider client={createTestQueryClient()}>
       <SessionSummarySection sessionId={SESSION_ID} onSelectSession={onSelectSession} />
     </QueryClientProvider>
   ) as ReactElement
@@ -100,7 +88,7 @@ function summaryBody(record: Partial<SessionSummaryPayload> = {}): Record<string
 
 describe('SessionSummarySection header and banners', () => {
   it('renders the harness badge, label, agent, repo and the span count', async () => {
-    stubFetch(() => jsonResponse(summaryBody()))
+    stubFetchHandler(() => jsonResponse(summaryBody()))
     mount()
     expect((await screen.findByTestId('session-harness-badge')).textContent).toBe('copilot')
     expect(screen.getByTestId('session-label').textContent).toBe('Fix parser AST recursion')
@@ -110,13 +98,13 @@ describe('SessionSummarySection header and banners', () => {
   })
 
   it('falls back to the session id when no label was stored', async () => {
-    stubFetch(() => jsonResponse({ ...summaryBody(), label: null }))
+    stubFetchHandler(() => jsonResponse({ ...summaryBody(), label: null }))
     mount()
     expect((await screen.findByTestId('session-label')).textContent).toBe(SESSION_ID)
   })
 
   it('renders the reconciliation OK badge from the summary counts', async () => {
-    stubFetch(() => jsonResponse(summaryBody()))
+    stubFetchHandler(() => jsonResponse(summaryBody()))
     mount()
     const badge = await screen.findByTestId('reconciliation-ok')
     expect(badge.textContent).toContain('Reconciliation OK')
@@ -124,7 +112,7 @@ describe('SessionSummarySection header and banners', () => {
   })
 
   it('renders the MISMATCH badge with the served counts when any request mismatched', async () => {
-    stubFetch(() => jsonResponse({ ...summaryBody(), reconciliation: { total: 2, mismatched: 1 } }))
+    stubFetchHandler(() => jsonResponse({ ...summaryBody(), reconciliation: { total: 2, mismatched: 1 } }))
     mount()
     const badge = await screen.findByTestId('reconciliation-mismatch')
     expect(badge.textContent).toContain('Reconciliation MISMATCH')
@@ -132,7 +120,7 @@ describe('SessionSummarySection header and banners', () => {
   })
 
   it('renders no reconciliation badge while no request was measurable', async () => {
-    stubFetch(() => jsonResponse({ ...summaryBody(), reconciliation: { total: 0, mismatched: 0 } }))
+    stubFetchHandler(() => jsonResponse({ ...summaryBody(), reconciliation: { total: 0, mismatched: 0 } }))
     mount()
     await screen.findByTestId('session-harness-badge')
     expect(screen.queryByTestId('reconciliation-ok')).toBeNull()
@@ -140,7 +128,7 @@ describe('SessionSummarySection header and banners', () => {
   })
 
   it('renders the harness notes banner verbatim', async () => {
-    stubFetch(() => jsonResponse(summaryBody()))
+    stubFetchHandler(() => jsonResponse(summaryBody()))
     mount()
     const notes = await screen.findByTestId('harness-notes')
     expect(notes.textContent).toContain('What copilot does not export:')
@@ -148,7 +136,7 @@ describe('SessionSummarySection header and banners', () => {
   })
 
   it('renders the auxiliary calls banner from the served figures', async () => {
-    stubFetch(() => jsonResponse(summaryBody()))
+    stubFetchHandler(() => jsonResponse(summaryBody()))
     mount()
     const banner = await screen.findByTestId('aux-calls-banner')
     expect(banner.textContent).toContain('2 auxiliary gpt-4o-mini call(s)')
@@ -157,7 +145,7 @@ describe('SessionSummarySection header and banners', () => {
 
   it('renders the subagent notice with the parent session link and reports the selection', async () => {
     const onSelectSession = vi.fn()
-    stubFetch(() =>
+    stubFetchHandler(() =>
       jsonResponse({
         ...summaryBody(),
         is_subagent: true,
@@ -176,7 +164,7 @@ describe('SessionSummarySection header and banners', () => {
 
 describe('SessionSummarySection overview tiles', () => {
   it('renders every measured figure from the summary record and the section counts', async () => {
-    stubFetch(() => jsonResponse(summaryBody()))
+    stubFetchHandler(() => jsonResponse(summaryBody()))
     mount()
     const strip = await screen.findByTestId('overview-strip-section')
     const text = strip.textContent ?? ''
@@ -195,7 +183,7 @@ describe('SessionSummarySection overview tiles', () => {
   })
 
   it('marks an unreported tool-call counter unavailable instead of rendering zero', async () => {
-    stubFetch(() => jsonResponse(summaryBody({ tool_calls: undefined, tools_invoked: undefined })))
+    stubFetchHandler(() => jsonResponse(summaryBody({ tool_calls: undefined, tools_invoked: undefined })))
     mount()
     const tile = await screen.findByTestId('metric-tool-calls')
     expect(tile.getAttribute('data-measured')).toBe('false')
@@ -205,7 +193,7 @@ describe('SessionSummarySection overview tiles', () => {
   })
 
   it('preserves a recorded zero tool-call counter as measured', async () => {
-    stubFetch(() => jsonResponse(summaryBody({ tool_calls: 0 })))
+    stubFetchHandler(() => jsonResponse(summaryBody({ tool_calls: 0 })))
     mount()
     const tile = await screen.findByTestId('metric-tool-calls')
     expect(tile.getAttribute('data-measured')).toBe('true')
@@ -213,14 +201,14 @@ describe('SessionSummarySection overview tiles', () => {
   })
 
   it('counts distinct invoked tools from the served invocation list', async () => {
-    stubFetch(() => jsonResponse(summaryBody({ tool_calls: 5, tools_invoked: ['a', 'b', 'c'] })))
+    stubFetchHandler(() => jsonResponse(summaryBody({ tool_calls: 5, tools_invoked: ['a', 'b', 'c'] })))
     mount()
     const tile = await screen.findByTestId('metric-tool-calls')
     expect(tile.textContent).toContain('3 distinct invoked')
   })
 
   it('renders an unreported turn count as absent, not as zero', async () => {
-    stubFetch(() => jsonResponse(summaryBody({ turn_count: null })))
+    stubFetchHandler(() => jsonResponse(summaryBody({ turn_count: null })))
     mount()
     const strip = await screen.findByTestId('overview-strip-section')
     expect(strip.textContent).toContain('Turns')
@@ -230,7 +218,7 @@ describe('SessionSummarySection overview tiles', () => {
   })
 
   it('never prints "on 0 turns" when cache creation coverage was not reported', async () => {
-    stubFetch(() => jsonResponse(summaryBody({ total_cache_creation: 10800000, cache_creation_coverage: undefined })))
+    stubFetchHandler(() => jsonResponse(summaryBody({ total_cache_creation: 10800000, cache_creation_coverage: undefined })))
     mount()
     const strip = await screen.findByTestId('overview-strip-section')
     expect(strip.textContent).toContain('Cache Creation')
@@ -238,7 +226,7 @@ describe('SessionSummarySection overview tiles', () => {
   })
 
   it.each(['harness', 'harness_reported'])('labels cost basis %s as reported by the harness', async (basis) => {
-    stubFetch(() => jsonResponse(summaryBody({ cost: { usd: 0.85, basis, status: 'ok' }, cost_reported: undefined })))
+    stubFetchHandler(() => jsonResponse(summaryBody({ cost: { usd: 0.85, basis, status: 'ok' }, cost_reported: undefined })))
     mount()
     const tile = await screen.findByTestId('metric-cost')
     expect(tile.textContent).toContain('$0.85')
@@ -247,7 +235,7 @@ describe('SessionSummarySection overview tiles', () => {
   })
 
   it('shows a harness-reported zero instead of an unpriced published block', async () => {
-    stubFetch(() =>
+    stubFetchHandler(() =>
       jsonResponse(
         summaryBody({
           cost: { basis: 'published', status: 'out_of_scope' },
@@ -263,7 +251,7 @@ describe('SessionSummarySection overview tiles', () => {
   })
 
   it('labels a published cost basis as calculated from published rates', async () => {
-    stubFetch(() => jsonResponse(summaryBody({ cost: { usd: 0.85, basis: 'published', status: 'ok' }, cost_reported: undefined })))
+    stubFetchHandler(() => jsonResponse(summaryBody({ cost: { usd: 0.85, basis: 'published', status: 'ok' }, cost_reported: undefined })))
     mount()
     const tile = await screen.findByTestId('metric-cost')
     expect(tile.textContent).toContain('$0.85')
@@ -275,14 +263,14 @@ describe('SessionSummarySection overview tiles', () => {
 
 describe('SessionSummarySection states', () => {
   it('shows its loading skeleton while the summary is in flight', () => {
-    stubFetch(() => jsonResponse(summaryBody()))
+    stubFetchHandler(() => jsonResponse(summaryBody()))
     mount()
     const loading = screen.getByTestId('session-summary-loading')
     expect(loading.getAttribute('role')).toBe('status')
   })
 
   it('states the failure plainly and retries on press', async () => {
-    const fetchMock = stubFetch(() => jsonResponse({}, 500))
+    const fetchMock = stubFetchHandler(() => jsonResponse({}, 500))
     mount()
     const error = await screen.findByTestId('session-summary-error')
     expect(error.textContent).toContain('Request failed (500)')
@@ -292,7 +280,7 @@ describe('SessionSummarySection states', () => {
   })
 
   it('states a faulted projection as the section error, never as zero tiles', async () => {
-    stubFetch(() => jsonResponse({ ...summaryBody(), projection_status: 'PROJECTION_FAILED' }))
+    stubFetchHandler(() => jsonResponse({ ...summaryBody(), projection_status: 'PROJECTION_FAILED' }))
     mount()
     const error = await screen.findByTestId('session-summary-error')
     expect(error.textContent).toContain('PROJECTION_FAILED')

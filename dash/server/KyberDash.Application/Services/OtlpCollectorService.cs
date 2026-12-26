@@ -457,24 +457,13 @@ public class OtlpCollectorService : IOtlpCollectorService, IDisposable
     }
 
     private static bool IsJsonContentType(string? contentType) =>
-        string.Equals(MediaType(contentType), "application/json", StringComparison.OrdinalIgnoreCase);
+        string.Equals(OtlpMediaType.Parse(contentType), "application/json", StringComparison.OrdinalIgnoreCase);
 
     private static bool IsProtobufContentType(string? contentType)
     {
-        string? mediaType = MediaType(contentType);
+        string? mediaType = OtlpMediaType.Parse(contentType);
         return string.Equals(mediaType, "application/x-protobuf", StringComparison.OrdinalIgnoreCase)
             || string.Equals(mediaType, "application/protobuf", StringComparison.OrdinalIgnoreCase);
-    }
-
-    private static string? MediaType(string? contentType)
-    {
-        if (string.IsNullOrWhiteSpace(contentType))
-        {
-            return null;
-        }
-
-        int semicolon = contentType.IndexOf(';', StringComparison.Ordinal);
-        return (semicolon >= 0 ? contentType[..semicolon] : contentType).Trim();
     }
 
     /// <summary>

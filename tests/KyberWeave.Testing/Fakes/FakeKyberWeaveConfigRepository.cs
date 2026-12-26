@@ -1,6 +1,7 @@
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.Configuration;
 using KyberWeave.Core.Review;
+using KyberWeave.Data.Configuration;
 using YamlDotNet.Core;
 
 namespace KyberWeave.Tests.Fakes;
@@ -159,7 +160,7 @@ public sealed class FakeKyberWeaveConfigRepository : IKyberWeaveConfigRepository
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(homeDirectory);
         string root = Path.GetFullPath(homeDirectory);
-        string? path = ResolveUserConfigPath(root, configPath);
+        string? path = FileKyberWeaveConfigRepository.ResolveUserConfigPath(root, configPath);
         if (path is null)
             return KyberWeaveConfigDefaults.Product;
 
@@ -183,7 +184,7 @@ public sealed class FakeKyberWeaveConfigRepository : IKyberWeaveConfigRepository
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(homeDirectory);
         string root = Path.GetFullPath(homeDirectory);
-        string? path = ResolveUserConfigPath(root, configPath);
+        string? path = FileKyberWeaveConfigRepository.ResolveUserConfigPath(root, configPath);
         if (path is null)
             return KyberWeaveConfigLoadResultFactory.Ok(KyberWeaveConfigDefaults.Product, path);
 
@@ -224,18 +225,6 @@ public sealed class FakeKyberWeaveConfigRepository : IKyberWeaveConfigRepository
         }
 
         return explicitPath;
-    }
-
-    private static string? ResolveUserConfigPath(string homeDirectory, string? configPath)
-    {
-        if (!string.IsNullOrWhiteSpace(configPath))
-        {
-            return Path.IsPathRooted(configPath)
-                ? configPath
-                : Path.Combine(homeDirectory, configPath);
-        }
-
-        return UserHostConfigPath.Of(homeDirectory);
     }
 
     private KyberWeaveConfig FromFile(string path)

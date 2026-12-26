@@ -6,6 +6,7 @@ using KyberDash.Data.Collector;
 using KyberDash.Data.Repositories;
 using KyberDash.Domain;
 using Xunit;
+using static KyberDash.Application.Tests.Fakes.StoreSeed;
 
 namespace KyberDash.Data.Tests.Repositories;
 
@@ -267,30 +268,6 @@ public sealed class StoreWriteMarkerParityTests : IDisposable
         Sessions: [.. sessions.Select(key => new CollectedSession(key, harnessId, key, Workspace: null, Title: null, ReportedUsage: []))],
         Records: records,
         Problems: []);
-
-    private static CollectedRecord Record(string spanId, string? sessionKey) => new(
-        RecordId: spanId,
-        HarnessId: "claude-code",
-        Op: RecordOp.LlmInvoke,
-        Kind: RecordKind.Client,
-        Name: "llm.invoke",
-        StartedAt: new DateTimeOffset(2026, 11, 14, 10, 0, 0, TimeSpan.Zero),
-        Status: RecordStatus.Ok,
-        SessionKey: sessionKey,
-        ParentRecordId: null,
-        TraceId: null,
-        Model: null,
-        EndedAt: null,
-        ReportedDurationMs: 100,
-        Tokens: [new CollectedTokenCount(TokenClass.Input, 10)],
-        ReportedCost: null,
-        Parts: [],
-        Tool: null,
-        Agent: null,
-        SkillsInvoked: [],
-        AgentInstanceId: null,
-        ToolDefinitions: [],
-        Signals: new CollectedRecordSignals(ErrorMessage: null, EditFailures: null, CorrectionRule: null, DeclaredContextWindow: null));
 
     private sealed record StoreUnderTest(
         IRelationalStoreWriter Writer,

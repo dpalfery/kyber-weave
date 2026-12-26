@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
+using KyberWeave.Core.Docs.Parsing;
 using KyberWeave.Core.Review;
 
 namespace KyberWeave.Core.Docs.Delivery;
@@ -138,13 +139,7 @@ public static partial class RunEvidence
         string[] parts = [.. findings
             .GroupBy(finding => finding.Severity)
             .OrderByDescending(group => group.Key)
-            .Select(group => $"{group.Count().ToString(CultureInfo.InvariantCulture)} {group.Key switch
-            {
-                ReviewSeverity.Critical => "critical",
-                ReviewSeverity.Major => "major",
-                ReviewSeverity.Nitpick => "nitpick",
-                _ => "minor"
-            }}")];
+            .Select(group => $"{group.Count().ToString(CultureInfo.InvariantCulture)} {SeverityOverrideRules.SeverityName(group.Key)}")];
         string joined = parts.Length == 1 ? parts[0] : string.Join(", ", parts[..^1]) + " and " + parts[^1];
         return joined + (findings.Count == 1 ? " finding" : " findings");
     }
@@ -161,14 +156,14 @@ public static partial class RunEvidence
         if (header < 0)
             return (lowConfidence, accepted);
 
-        string[] columns = Cells(lines[header]);
+        string[] columns = MarkdownTableRow.Cells(lines[header]);
         int question = Array.FindIndex(columns, cell => cell.Contains("question", StringComparison.OrdinalIgnoreCase));
         if (question < 0)
             question = 1;
         int answer = Array.FindIndex(columns, cell => cell.Contains("answer", StringComparison.OrdinalIgnoreCase) || cell.Contains("decision", StringComparison.OrdinalIgnoreCase));
         for (int index = header + 2; index < lines.Length && lines[index].TrimStart().StartsWith('|'); index++)
         {
-            string[] cells = Cells(lines[index]);
+            string[] cells = MarkdownTableRow.Cells(lines[index]);
             if (cells.Length < 2 || cells[0].StartsWith("AP", StringComparison.OrdinalIgnoreCase))
                 continue;
 
@@ -198,16 +193,6 @@ public static partial class RunEvidence
     /// <summary>Markdown links and code spans reduced to their text, and escaped pipes restored.</summary>
     private static string Plain(string text) =>
         MarkdownLink().Replace(text, "$1").Replace("\\|", "|", StringComparison.Ordinal).Replace("**", string.Empty, StringComparison.Ordinal).Trim();
-
-    private static string[] Cells(string row)
-    {
-        string trimmed = row.Trim();
-        if (trimmed.StartsWith('|'))
-            trimmed = trimmed[1..];
-        if (trimmed.EndsWith('|') && !trimmed.EndsWith("\\|", StringComparison.Ordinal))
-            trimmed = trimmed[..^1];
-        return [.. CellSeparator().Split(trimmed).Select(cell => cell.Trim())];
-    }
 
     private static string? Frontmatter(string text, string key)
     {
@@ -257,7 +242,4 @@ public static partial class RunEvidence
 
     [GeneratedRegex(@"\[([^\]]+)\]\([^)]*\)", RegexOptions.CultureInvariant)]
     private static partial Regex MarkdownLink();
-
-    [GeneratedRegex(@"(?<!\\)\|", RegexOptions.CultureInvariant)]
-    private static partial Regex CellSeparator();
 }

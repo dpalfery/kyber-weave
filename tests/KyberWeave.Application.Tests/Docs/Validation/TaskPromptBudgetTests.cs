@@ -94,42 +94,25 @@ public sealed class TaskPromptBudgetTests
 
     private static void Standards(DocFixture fixture)
     {
-        fixture.Write("6-Docs/standards/shared-rules.md", Document(
+        fixture.Write("6-Docs/standards/shared-rules.md", DocsTaskPromptFixture.Document(
             "standards/shared-rules", "Shared rules", "rule",
             "# Shared rules\n\nSHARED-RULES-MARKER: these hold for every technology.",
             null));
-        fixture.Write("6-Docs/standards/csharp/csharp.rules.md", Document(
+        fixture.Write("6-Docs/standards/csharp/csharp.rules.md", DocsTaskPromptFixture.Document(
             "standards/csharp/rules", "csharp rules", "rule",
             "# csharp rules\n\nCSHARP-RULES-MARKER: nullable is on.",
             "csharp"));
-        fixture.Write("6-Docs/standards/csharp/csharp.skills.md", Document(
+        fixture.Write("6-Docs/standards/csharp/csharp.skills.md", DocsTaskPromptFixture.Document(
             "standards/csharp/skills", "csharp skills", "skill",
             "# csharp skills\n\nCSHARP-SKILLS-MARKER: run dotnet format.\n\n" + Filler(1200),
             "csharp"));
-        fixture.Write("6-Docs/standards/csharp/csharp.standards.md", Document(
+        fixture.Write("6-Docs/standards/csharp/csharp.standards.md", DocsTaskPromptFixture.Document(
             "standards/csharp", "C# coding standard", "coding-standard",
             "# C# coding standard\n\n"
             + "## Naming and layout\n\nSTANDARD-NAMING-MARKER: names use PascalCase.\n\n"
             + "## Testing\n\nSTANDARD-TESTING-MARKER: " + Filler(2000) + "\n\n"
             + "## Security and data handling\n\nSTANDARD-SECURITY-MARKER: " + Filler(2000),
             "csharp"));
-    }
-
-    private static string Document(string id, string title, string docType, string body, string? technology)
-    {
-        string technologyLine = technology is null ? string.Empty : $"technology: {technology}\n";
-        return $"""
-            ---
-            id: {id}
-            title: {title}
-            doc-type: {docType}
-            status: current
-            {technologyLine}owner: Maintainers
-            last-reviewed: 2026-11-16
-            ---
-
-            {body}
-            """;
     }
 
     /// <summary>The csharp list the budget cuts: three skills whose descriptions are long enough to matter to the budget.</summary>

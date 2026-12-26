@@ -425,7 +425,7 @@ public static class CanonIngestPipeline
 
             if (!string.IsNullOrWhiteSpace(collected.SessionKey))
             {
-                string? sessionLabel = ExtractSafeAttributeString(record.Raw, [CanonSynth.SessionLabelKey]);
+                string? sessionLabel = SafeAttributeText.ReadFirst(record.Raw, [CanonSynth.SessionLabelKey]);
                 if (!bucket.Sessions.TryGetValue(collected.SessionKey, out CollectedSession? existing))
                 {
                     bucket.Sessions[collected.SessionKey] = new CollectedSession(
@@ -510,8 +510,8 @@ public static class CanonIngestPipeline
 
         CollectedCost? cost = OtlpLogMapper.ExtractReportedCost(record.Cost, record.Raw);
 
-        string? model = ExtractSafeAttributeString(record.Raw, ModelKeys);
-        string? errorMessage = ExtractSafeAttributeString(record.Raw, ["error.message"]);
+        string? model = SafeAttributeText.ReadFirst(record.Raw, ModelKeys);
+        string? errorMessage = SafeAttributeText.ReadFirst(record.Raw, ["error.message"]);
         string? sessionKey = string.IsNullOrWhiteSpace(record.SessionId) ? null : record.SessionId;
         string? parentRecordId = string.IsNullOrWhiteSpace(record.ParentSpanId) ? null : record.ParentSpanId;
         string? traceId = string.IsNullOrWhiteSpace(record.TraceId) ? null : record.TraceId;
@@ -597,7 +597,7 @@ public static class CanonIngestPipeline
             return null;
         }
 
-        string? toolName = ExtractSafeAttributeString(record.Raw, ToolNameKeys);
+        string? toolName = SafeAttributeText.ReadFirst(record.Raw, ToolNameKeys);
         if (string.IsNullOrWhiteSpace(toolName)
             && !string.IsNullOrWhiteSpace(record.Name)
             && !string.Equals(record.Name, record.Op, StringComparison.Ordinal)
@@ -611,7 +611,7 @@ public static class CanonIngestPipeline
             return null;
         }
 
-        string? callId = ExtractSafeAttributeString(record.Raw, ToolCallIdKeys);
+        string? callId = SafeAttributeText.ReadFirst(record.Raw, ToolCallIdKeys);
         bool? succeeded = record.Status switch
         {
             "ok" => true,
@@ -956,30 +956,6 @@ public static class CanonIngestPipeline
             Name: SafeOptionalText(raw.Name),
             TimestampUtc: SafeOptionalText(otlpSpan.Timestamp),
             HarnessId: SafeOptionalText(harness)));
-    }
-
-    private static string? ExtractSafeAttributeString(
-        IReadOnlyDictionary<string, JsonElement>? attributes,
-        IReadOnlyList<string> keys)
-    {
-        if (attributes is null)
-        {
-            return null;
-        }
-
-        foreach (string key in keys)
-        {
-            if (attributes.TryGetValue(key, out JsonElement el) && el.ValueKind == JsonValueKind.String)
-            {
-                string? text = el.GetString();
-                if (!string.IsNullOrWhiteSpace(text) && !JsonDocumentText.IsDocument(text))
-                {
-                    return text;
-                }
-            }
-        }
-
-        return null;
     }
 
     private static string? SafeOptionalText(string? value) =>

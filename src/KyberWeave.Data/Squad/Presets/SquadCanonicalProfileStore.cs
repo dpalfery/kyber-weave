@@ -1,7 +1,6 @@
 using KyberWeave.Core.FileSystem;
 using KyberWeave.Contracts.Repositories;
 using System.Text;
-using System.Text.Json;
 using KyberWeave.Core.Squad.Deployment;
 using KyberWeave.Data.Hooks;
 using YamlDotNet.Core;
@@ -187,7 +186,7 @@ public sealed class SquadCanonicalProfileStore : ISquadCanonicalProfileStore
             foreach (string category in snapshot.Profiles.Profiles.Keys.OrderBy(key => key, StringComparer.Ordinal))
             {
                 SquadModelProfile profile = snapshot.Profiles.Profiles[category];
-                yaml.Append("  ").Append(ToYamlScalar(category)).Append(":\n");
+                yaml.Append("  ").Append(SquadYamlScalar.Format(category)).Append(":\n");
                 // Validate refuses a category without a default, so this only guards a caller that skipped it.
                 AppendScalar(
                     yaml,
@@ -390,26 +389,10 @@ public sealed class SquadCanonicalProfileStore : ISquadCanonicalProfileStore
     private static void AppendScalar(StringBuilder yaml, string name, string value, int indentation)
     {
         yaml.Append(' ', indentation);
-        yaml.Append(ToYamlScalar(name));
+        yaml.Append(SquadYamlScalar.Format(name));
         yaml.Append(": ");
-        yaml.Append(ToYamlScalar(value));
+        yaml.Append(SquadYamlScalar.Format(value));
         yaml.Append('\n');
-    }
-
-    private static string ToYamlScalar(string value)
-    {
-        ArgumentNullException.ThrowIfNull(value);
-        if (value.Length > 0 &&
-            value.All(character => char.IsAsciiLetterOrDigit(character) || character is '-' or '_' or '.' or '/') &&
-            value is not "null" and not "Null" and not "NULL" and
-                not "true" and not "True" and not "TRUE" and
-                not "false" and not "False" and not "FALSE" and not "~")
-            return value;
-
-        // A JSON double-quoted string is also a valid YAML double-quoted scalar, so values with
-        // spaces, brackets, or parentheses stay exact without a hand-rolled quoting rule. This is
-        // the same plain-scalar rule SquadStateStore applies to lock values.
-        return JsonSerializer.Serialize(value);
     }
 
     private static bool IsSnapshotVersion(string version)

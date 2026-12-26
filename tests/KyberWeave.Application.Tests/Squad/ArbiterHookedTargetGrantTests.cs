@@ -1,10 +1,8 @@
-using System.Reflection;
 using System.Text;
 using KyberWeave.Arbiter.Mcp;
 using KyberWeave.Core.Squad.Deployment;
 using KyberWeave.Core.Squad.Rendering;
 using KyberWeave.Testing.Squad;
-using ModelContextProtocol.Server;
 using Xunit;
 
 namespace KyberWeave.Tests;
@@ -20,7 +18,7 @@ public sealed class ArbiterHookedTargetGrantTests
     [Fact]
     public async Task NoHookedTargetGrantsTheArbiterServer()
     {
-        string[] qualifiedTools = DeclaredArbiterToolNames()
+        string[] qualifiedTools = McpToolTypes.DeclaredNames(typeof(ArbiterTools))
             .Select(tool => $"mcp__{ArbiterServer}__{tool}")
             .ToArray();
 
@@ -47,12 +45,4 @@ public sealed class ArbiterHookedTargetGrantTests
             }
         }
     }
-
-    private static string[] DeclaredArbiterToolNames() =>
-        [.. typeof(ArbiterTools)
-            .GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static)
-            .Select(method => method.GetCustomAttribute<McpServerToolAttribute>())
-            .Where(attribute => attribute is not null)
-            .Select(attribute => attribute!.Name!)
-            .Order(StringComparer.Ordinal)];
 }

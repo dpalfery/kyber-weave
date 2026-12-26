@@ -1,8 +1,8 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
-using System.Text;
 using System.Text.RegularExpressions;
 using KyberWeave.Core.Docs.Model;
+using KyberWeave.Core.Docs.Parsing;
 using KyberWeave.Core.Text;
 
 namespace KyberWeave.Core.Docs.Graph;
@@ -397,7 +397,7 @@ public sealed class DocumentSectionGraph
 
     private static string SectionNodeId(DocumentModel document, string heading)
     {
-        return string.Create(CultureInfo.InvariantCulture, $"section:{document.Subject}:{Slugify(heading)}");
+        return string.Create(CultureInfo.InvariantCulture, $"section:{document.Subject}:{DocumentMarkdown.SlugifyHeading(heading)}");
     }
 
     private static string SectionNodeIdForLinkSource(DocumentModel document, int line)
@@ -476,7 +476,7 @@ public sealed class DocumentSectionGraph
         }
 
         DocumentSection? section = document.Sections.FirstOrDefault(candidate =>
-            string.Equals(Slugify(candidate.Heading), fragment, StringComparison.OrdinalIgnoreCase));
+            string.Equals(DocumentMarkdown.SlugifyHeading(candidate.Heading), fragment, StringComparison.OrdinalIgnoreCase));
         if (section is null && document.Sections.Count > 0)
         {
             section = document.Sections[0];
@@ -488,27 +488,6 @@ public sealed class DocumentSectionGraph
         }
 
         AddSectionNode(nodes, nodeIds, id, document, section);
-    }
-
-    private static string Slugify(string heading)
-    {
-        StringBuilder builder = new();
-        bool lastDash = false;
-        foreach (char ch in heading.Normalize(NormalizationForm.FormKD))
-        {
-            if (char.IsLetterOrDigit(ch))
-            {
-                builder.Append(char.ToLowerInvariant(ch));
-                lastDash = false;
-            }
-            else if (!lastDash)
-            {
-                builder.Append('-');
-                lastDash = true;
-            }
-        }
-
-        return builder.ToString().Trim('-');
     }
 }
 

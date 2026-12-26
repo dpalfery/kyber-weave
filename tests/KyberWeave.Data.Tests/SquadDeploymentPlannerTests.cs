@@ -1,10 +1,10 @@
 using System.Security.Cryptography;
 using System.Text;
-using System.Text.Json.Nodes;
 using KyberWeave.Core.Squad.Deployment;
-using KyberWeave.Core.Squad.Rendering;
 using KyberWeave.Testing.Squad;
 using Xunit;
+using static KyberWeave.Testing.Squad.SquadLockSamples;
+using static KyberWeave.Testing.Squad.ArbiterHookBlockSamples;
 
 namespace KyberWeave.Tests;
 
@@ -31,7 +31,7 @@ public sealed class SquadDeploymentPlannerTests
         SquadDeploymentPlan plan = Planner.CreateInstall(
             root,
             SquadDeploymentScope.Project,
-            Lock("1.2.4"),
+            CodexLock("1.2.4"),
             [Rendered(ConductorPath, "installed body")],
             [],
             adopt: false,
@@ -56,7 +56,7 @@ public sealed class SquadDeploymentPlannerTests
             Planner.CreateInstall(
                 root,
                 SquadDeploymentScope.Project,
-                Lock("1.2.4"),
+                CodexLock("1.2.4"),
                 [Rendered(ConductorPath, "installed body")],
                 [],
                 adopt: false,
@@ -74,7 +74,7 @@ public sealed class SquadDeploymentPlannerTests
         SquadDeploymentPlan plan = Planner.CreateInstall(
             root,
             SquadDeploymentScope.Project,
-            Lock("1.2.4"),
+            CodexLock("1.2.4"),
             [Rendered(ConductorPath, "installed body")],
             [],
             adopt: true,
@@ -94,7 +94,7 @@ public sealed class SquadDeploymentPlannerTests
         SquadDeploymentPlan plan = Planner.CreateUpdate(
             root,
             SquadDeploymentScope.Project,
-            Lock("1.2.5"),
+            CodexLock("1.2.5"),
             [Rendered(ConductorPath, "release body")],
             Receipt((ConductorPath, "installed body", false)),
             [],
@@ -114,7 +114,7 @@ public sealed class SquadDeploymentPlannerTests
         SquadDeploymentPlan plan = Planner.CreateUpdate(
             root,
             SquadDeploymentScope.Project,
-            Lock("1.2.5"),
+            CodexLock("1.2.5"),
             [Rendered(ConductorPath, "release body")],
             Receipt((ConductorPath, "installed body", false)),
             [],
@@ -190,7 +190,7 @@ public sealed class SquadDeploymentPlannerTests
         SquadDeploymentPlan plan = Planner.CreateInstall(
             root,
             SquadDeploymentScope.Project,
-            Lock("1.2.4"),
+            CodexLock("1.2.4"),
             [],
             [],
             adopt: false,
@@ -220,7 +220,7 @@ public sealed class SquadDeploymentPlannerTests
         SquadDeploymentPlan plan = Planner.CreateInstall(
             root,
             SquadDeploymentScope.Project,
-            Lock("1.2.4"),
+            CodexLock("1.2.4"),
             [],
             [],
             adopt: false,
@@ -242,7 +242,7 @@ public sealed class SquadDeploymentPlannerTests
         SquadDeploymentPlan install = Planner.CreateInstall(
             root,
             SquadDeploymentScope.Project,
-            Lock("1.2.4"),
+            CodexLock("1.2.4"),
             [],
             [],
             adopt: false,
@@ -257,7 +257,7 @@ public sealed class SquadDeploymentPlannerTests
         SquadDeploymentPlan update = Planner.CreateUpdate(
             root,
             SquadDeploymentScope.Project,
-            Lock("1.2.5"),
+            CodexLock("1.2.5"),
             [],
             install.Receipt,
             [],
@@ -276,7 +276,7 @@ public sealed class SquadDeploymentPlannerTests
         SquadDeploymentPlan install = Planner.CreateInstall(
             root,
             SquadDeploymentScope.Project,
-            Lock("1.2.4"),
+            CodexLock("1.2.4"),
             [],
             [],
             adopt: false,
@@ -291,7 +291,7 @@ public sealed class SquadDeploymentPlannerTests
         SquadDeploymentPlan update = Planner.CreateUpdate(
             root,
             SquadDeploymentScope.Project,
-            Lock("1.2.5"),
+            CodexLock("1.2.5"),
             [],
             install.Receipt,
             [],
@@ -310,7 +310,7 @@ public sealed class SquadDeploymentPlannerTests
         SquadDeploymentPlan install = Planner.CreateInstall(
             root,
             SquadDeploymentScope.Project,
-            Lock("1.2.4"),
+            CodexLock("1.2.4"),
             [],
             [],
             adopt: false,
@@ -338,7 +338,7 @@ public sealed class SquadDeploymentPlannerTests
         SquadDeploymentPlan install = Planner.CreateInstall(
             root,
             SquadDeploymentScope.Project,
-            Lock("1.2.4"),
+            CodexLock("1.2.4"),
             [],
             [],
             adopt: false,
@@ -368,26 +368,6 @@ public sealed class SquadDeploymentPlannerTests
         _state.Files.CreateDirectory(Path.GetDirectoryName(fullPath)!);
     }
 
-    private static SquadRenderedBlock CodexBlock(string marker) =>
-        new(
-            "codex",
-            CodexHookPath,
-            SquadHookBlockFormat.Codex,
-            [new SquadRenderedBlockEntry("PreToolUse", MatcherGroup("kyber-weave-arbiter hook --harness codex", $"probe-{marker}"))]);
-
-    private static JsonObject MatcherGroup(string command, string matcher) =>
-        new()
-        {
-            ["matcher"] = matcher,
-            ["hooks"] = new JsonArray(
-                new JsonObject
-                {
-                    ["type"] = "command",
-                    ["command"] = command,
-                    ["timeout"] = 5
-                })
-        };
-
     private static SquadDeploymentFile Rendered(string relativePath, string content) =>
         new(relativePath, Encoding.UTF8.GetBytes(content), "codex");
 
@@ -399,20 +379,6 @@ public sealed class SquadDeploymentPlannerTests
             InMemorySquadState.Start,
             [],
             [.. files.Select(file => new SquadOwnedFile(file.RelativePath, Digest(file.Content), "codex", file.Adopted))]);
-
-    private static SquadLock Lock(string version) =>
-        new(
-            "kyber-squad.lock/v1",
-            version,
-            version,
-            version,
-            "full",
-            ["codex"],
-            [],
-            "best-effort",
-            Digest("bundle"),
-            Digest("asset"),
-            new SquadApmIdentity(version, "0123456789abcdef", Digest("apm")));
 
     private static string Digest(string content) =>
         Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(content)));

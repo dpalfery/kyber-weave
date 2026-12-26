@@ -22,32 +22,6 @@ public sealed class ArbiterReadGuardTests
 
     private static readonly IReadOnlyList<string> ProtectedDirs = ["docs/plans", "docs/specs", "docs/todo"];
 
-    private sealed class AllowEngine : IHookDecisionEngine
-    {
-        public HookOutcome DecidePreDispatch(string caller, string? target, string prompt, KyberWeaveConfig config) =>
-            new(HookOutcomeKind.Allow);
-
-        public HookOutcome DecidePostDispatch(string caller, string? target, string toolOutput, KyberWeaveConfig config) =>
-            new(HookOutcomeKind.Allow);
-        /// <inheritdoc/>
-        public Task<HookOutcome> DecidePreDispatchAsync(
-            string caller,
-            string? target,
-            string prompt,
-            KyberWeaveConfig config,
-            CancellationToken cancellationToken = default) =>
-            Task.FromResult(DecidePreDispatch(caller, target, prompt, config));
-
-        /// <inheritdoc/>
-        public Task<HookOutcome> DecidePostDispatchAsync(
-            string caller,
-            string? target,
-            string toolOutput,
-            KyberWeaveConfig config,
-            CancellationToken cancellationToken = default) =>
-            Task.FromResult(DecidePostDispatch(caller, target, toolOutput, config));
-    }
-
     private static JsonElement ToolInput(string json)
     {
         JsonDocument doc = JsonDocument.Parse(json);
@@ -90,7 +64,7 @@ public sealed class ArbiterReadGuardTests
                 TaskFileExists: false,
                 HookRunContextSource.EventWorktree,
                 Notes: []));
-        IHarnessHookAdapter adapter = new ClaudeHookAdapter(new AllowEngine());
+        IHarnessHookAdapter adapter = new ClaudeHookAdapter(new ScriptedHookDecisionEngine());
 
         string output = await adapter.HandleAsync(ToolInput(payload), payload, "conductor", ReadGuardConfig(), context);
 
@@ -129,7 +103,7 @@ public sealed class ArbiterReadGuardTests
                 TaskFileExists: false,
                 HookRunContextSource.EventWorktree,
                 Notes: []));
-        IHarnessHookAdapter adapter = new CopilotHookAdapter(new AllowEngine(), CopilotHookAdapter.VsCodeToken);
+        IHarnessHookAdapter adapter = new CopilotHookAdapter(new ScriptedHookDecisionEngine(), CopilotHookAdapter.VsCodeToken);
 
         string output = await adapter.HandleAsync(ToolInput(payload), payload, null, ReadGuardConfig(), context);
 
@@ -409,7 +383,7 @@ public sealed class ArbiterReadGuardTests
         int loads = 0;
         KyberWeaveConfig config = new() { Arbiter = new ArbiterConfig { Enabled = true } };
         HookCommand command = ArbiterTestServices.Command(
-            ArbiterTestServices.Registry(new AllowEngine()),
+            ArbiterTestServices.Registry(new ScriptedHookDecisionEngine()),
             root => { loads++; return config; },
             () => "decision-test-1");
         using StringWriter stdout = new();

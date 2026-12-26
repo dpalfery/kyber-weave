@@ -1,8 +1,6 @@
 using System.Text.Json.Nodes;
-using KyberWeave.Tests.Fakes;
 using KyberWeave.Core.Squad.Deployment;
 using KyberWeave.Core.Squad.Rendering;
-using KyberWeave.Tests.FileSystem;
 using KyberWeave.Tests.Fixtures;
 using Xunit;
 
@@ -18,23 +16,12 @@ namespace KyberWeave.Tests;
 /// so post-dispatch outcomes are never delivered back; and nothing renders when disabled
 /// or under Global scope (Req 6.3, 8.1, 8.2, 22.2).
 /// </summary>
-public sealed class ArbiterDevinRenderingTests : IDisposable
+public sealed class ArbiterDevinRenderingTests() : ArbiterBlockRenderingTestBase(new DevinRenderer(), SquadTarget.Devin, "devin", BlockPath)
 {
     private const string BlockPath = ".devin/hooks.v1.json";
     private const string Matcher = "^run_subagent$";
     private const string Command = "kyber-weave-arbiter hook --harness devin";
     private const int HookTimeoutSeconds = 30;
-
-    private readonly InMemoryFileSystem _files = new();
-    private readonly ArbiterSquadFixture _fixture;
-
-    public ArbiterDevinRenderingTests()
-    {
-        _fixture = ArbiterSquadFixture.CreateInMemory(_files);
-    }
-
-    public void Dispose() => _fixture.Dispose();
-
     [Fact]
     public async Task RenderAsync_EnabledAtProjectScope_ReturnsDevinBlock()
     {
@@ -62,18 +49,6 @@ public sealed class ArbiterDevinRenderingTests : IDisposable
             Assert.Equal(Command, hook["command"]!.GetValue<string>());
             Assert.Equal(HookTimeoutSeconds, hook["timeout"]!.GetValue<int>());
         }
-    }
-
-    [Fact]
-    public async Task RenderAsync_EnabledAtProjectScope_EmitsNoWholeFile()
-    {
-        SquadRenderResult result = await RenderAsync(
-            new SquadArbiterWiring(Enabled: true, HookTimeoutSeconds: HookTimeoutSeconds),
-            SquadDeploymentScope.Project);
-
-        Assert.NotNull(result.Blocks);
-        Assert.NotEmpty(result.Blocks);
-        Assert.DoesNotContain(result.Files, f => f.RelativePath == BlockPath);
     }
 
     [Fact]
@@ -154,43 +129,5 @@ public sealed class ArbiterDevinRenderingTests : IDisposable
         Assert.True(result.Blocks is null || result.Blocks.Count == 0, "Expected no owned blocks when the Arbiter block is not rendered.");
         Assert.DoesNotContain(result.Files, f => f.RelativePath == BlockPath);
         Assert.DoesNotContain(result.Degradations, d => d.Code == "arbiter-not-enforced");
-    }
-
-    [Fact]
-    public async Task RenderAsync_EnabledArbiter_LeavesFilesByteForByte()
-    {
-        SquadRenderResult omitted = await RenderAsync(null, SquadDeploymentScope.Project);
-        SquadRenderResult enabled = await RenderAsync(
-            new SquadArbiterWiring(Enabled: true, HookTimeoutSeconds: HookTimeoutSeconds),
-            SquadDeploymentScope.Project);
-
-        // The Arbiter adds exactly one file: its model targets table. Every other owned file must match byte for byte.
-        const string table = "artifacts/arbiter/model-targets.devin.json";
-        Assert.Equal(
-            omitted.Files.Select(f => (f.Target, f.RelativePath)).Append(("devin", table)).Order().ToList(),
-            enabled.Files.Select(f => (f.Target, f.RelativePath)).Order().ToList());
-        foreach ((SquadDeploymentFile expected, SquadDeploymentFile actual) in omitted.Files
-            .OrderBy(f => f.Target, StringComparer.Ordinal)
-            .ThenBy(f => f.RelativePath, StringComparer.Ordinal)
-            .Zip(enabled.Files.Where(f => f.RelativePath != table)
-                .OrderBy(f => f.Target, StringComparer.Ordinal)
-                .ThenBy(f => f.RelativePath, StringComparer.Ordinal)))
-        {
-            Assert.True(
-                expected.Content.Span.SequenceEqual(actual.Content.Span),
-                $"Rendered bytes differ for {actual.Target}/{actual.RelativePath} when the Arbiter block is added.");
-        }
-    }
-
-    private async Task<SquadRenderResult> RenderAsync(SquadArbiterWiring? arbiter, SquadDeploymentScope scope)
-    {
-        SquadRendererRegistry registry = _fixture.Registry([new DevinRenderer()]);
-        SquadRenderResult result = await registry.RenderAsync(new SquadRenderRequest(
-            SourceDirectory: _fixture.Path,
-            Targets: [SquadTarget.Devin],
-            Scope: scope,
-            Arbiter: arbiter).Prepared(_fixture));
-        Assert.True(result.Success, string.Join("; ", result.Errors));
-        return result;
     }
 }

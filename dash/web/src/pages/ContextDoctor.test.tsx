@@ -7,30 +7,13 @@ import { renderToStaticMarkup } from 'react-dom/server'
 // Aliased, because the module-scope `render` below is the static-markup helper
 // and a plain `render` import would be shadowed by it at every call site.
 import { render as renderDom, screen, fireEvent, cleanup, within, waitFor } from '@testing-library/react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClientProvider } from '@tanstack/react-query'
 import { useState } from 'react'
 
 import { ContextDoctor, browserRows, nextAccumulated, retainedEnvelope, servedOffset, FindingsBrowserView, nextBrowserOffset, currentBrowserPage, shouldKeepPreviousData, type AccumulatedPage } from './ContextDoctor.js'
 import { CoverageIngestPanel } from '../components/maintenance/CoverageIngestPanel.js'
 import { fetchCoverage, type FindingsPage, type KyberCoverageRefresh, type KyberFinding, type KyberHarnessSummary, type KyberCoverage } from '../lib/kyberApi.js'
-
-function createTestQueryClient() {
-  return new QueryClient({
-    defaultOptions: {
-      queries: {
-        retry: false,
-        gcTime: 0,
-      },
-    },
-  })
-}
-
-function renderWithQuery(ui: React.ReactElement) {
-  const queryClient = createTestQueryClient()
-  return renderToStaticMarkup(
-    <QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>,
-  )
-}
+import { createTestQueryClient, renderStaticWithQuery } from '../test-utils/queryClient.js'
 
 function finding(id: string, detectorId: string, harness: string): KyberFinding {
   return {
@@ -76,7 +59,7 @@ const page: FindingsPage = {
 }
 
 function render(): string {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
+  const client = createTestQueryClient()
   return renderToStaticMarkup(
     <QueryClientProvider client={client}>
       <ContextDoctor initialFindings={page} />
@@ -140,7 +123,7 @@ const emptyCoverage: KyberCoverage = {
 }
 
 function renderDoctor(initial: FindingsPage): void {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
+  const client = createTestQueryClient()
   renderDom(
     <QueryClientProvider client={client}>
       <ContextDoctor initialFindings={initial} />
@@ -269,30 +252,35 @@ describe('ContextDoctor findings browser (issue #191)', () => {
   })
 })
 
-describe('browserRows — paging accumulates instead of replacing (issue #191)', () => {
-  const scope = '|'
-  const other = 'duplicate-tool-call|'
-  const rows = (prefix: string, n: number) =>
-    Array.from({ length: n }, (_, i) => finding(`${prefix}-${i + 1}`, 'duplicate-tool-call', 'cursor'))
-  /** A stored page, envelope included — what the accumulate effect writes. */
-  const page = (scope: string, offset: number, prefix: string, n: number): AccumulatedPage => ({
+function duplicateCallRows(prefix: string, n: number): KyberFinding[] {
+  return Array.from({ length: n }, (_, i) => finding(`${prefix}-${i + 1}`, 'duplicate-tool-call', 'cursor'))
+}
+
+/** A stored page, envelope included — what the accumulate effect writes. */
+function storedPage(scope: string, offset: number, prefix: string, n: number): AccumulatedPage {
+  return {
     scope,
     offset,
     total: 115,
     detectorCounts: {},
     unknownWindowSessions: 0,
-    rows: rows(prefix, n),
-  })
+    rows: duplicateCallRows(prefix, n),
+  }
+}
+
+describe('browserRows — paging accumulates instead of replacing (issue #191)', () => {
+  const scope = '|'
+  const other = 'duplicate-tool-call|'
 
   it('renders page one before the effect has stored it (static render)', () => {
     // Only the first page exists at this point; nothing has been accumulated.
-    expect(browserRows([], scope, 0, rows('p0', 25)).map((r) => r.id)).toEqual(
-      rows('p0', 25).map((r) => r.id),
+    expect(browserRows([], scope, 0, duplicateCallRows('p0', 25)).map((r) => r.id)).toEqual(
+      duplicateCallRows('p0', 25).map((r) => r.id),
     )
   })
 
   it('extends the list with page two rather than replacing page one', () => {
-    const stored = [page(scope, 0, 'p0', 25), page(scope, 25, 'p1', 25)]
+    const stored = [storedPage(scope, 0, 'p0', 25), storedPage(scope, 25, 'p1', 25)]
     const ids = browserRows(stored, scope, 25, undefined).map((r) => r.id)
     expect(ids).toHaveLength(50)
     expect(ids).toContain('p0-1')
@@ -300,7 +288,7 @@ describe('browserRows — paging accumulates instead of replacing (issue #191)',
   })
 
   it('orders pages by offset regardless of arrival order', () => {
-    const stored = [page(scope, 50, 'p2', 25), page(scope, 0, 'p0', 25), page(scope, 25, 'p1', 25)]
+    const stored = [storedPage(scope, 50, 'p2', 25), storedPage(scope, 0, 'p0', 25), storedPage(scope, 25, 'p1', 25)]
     const ids = browserRows(stored, scope, 50, undefined).map((r) => r.id)
     expect(ids[0]).toBe('p0-1')
     expect(ids[25]).toBe('p1-1')
@@ -308,7 +296,7 @@ describe('browserRows — paging accumulates instead of replacing (issue #191)',
   })
 
   it('never re-appends a page fetched under a previous filter scope', () => {
-    const stored = [page(other, 0, 'narrowed', 25), page(scope, 0, 'p0', 25)]
+    const stored = [storedPage(other, 0, 'narrowed', 25), storedPage(scope, 0, 'p0', 25)]
     const ids = browserRows(stored, scope, 0, undefined).map((r) => r.id)
     expect(ids).toHaveLength(25)
     expect(ids.some((id) => id.startsWith('narrowed'))).toBe(false)
@@ -352,23 +340,21 @@ describe("nextAccumulated — the first page must be stored (issue #191)", () =>
 
 describe("nextAccumulated — a moved total invalidates the scope (F4)", () => {
   const scope = "|"
-  const rows = (prefix: string, n: number) =>
-    Array.from({ length: n }, (_, i) => finding(`${prefix}-${i + 1}`, "duplicate-tool-call", "cursor"))
 
   it("stores only the new page when the server's total moves", () => {
     // A rebuild deleted or re-ranked rows inside the window page one covers.
     // Its rows were ranked under a ranking that no longer exists, so they are
     // dropped rather than left on screen for the life of the mount (F4).
-    const stored = nextAccumulated([], scope, findingsPage(rows("stale", 25), 0, 115))
-    const rebuilt = nextAccumulated(stored, scope, findingsPage(rows("fresh", 25), 25, 90))
+    const stored = nextAccumulated([], scope, findingsPage(duplicateCallRows("stale", 25), 0, 115))
+    const rebuilt = nextAccumulated(stored, scope, findingsPage(duplicateCallRows("fresh", 25), 25, 90))
     const ids = browserRows(rebuilt, scope, 25, undefined).map((r) => r.id)
-    expect(ids).toEqual(rows("fresh", 25).map((r) => r.id))
+    expect(ids).toEqual(duplicateCallRows("fresh", 25).map((r) => r.id))
     expect(ids.some((id) => id.startsWith("stale"))).toBe(false)
   })
 
   it("keeps the scope when the total is unchanged", () => {
-    const stored = nextAccumulated([], scope, findingsPage(rows("a", 25), 0, 115))
-    const grown = nextAccumulated(stored, scope, findingsPage(rows("b", 25), 25, 115))
+    const stored = nextAccumulated([], scope, findingsPage(duplicateCallRows("a", 25), 0, 115))
+    const grown = nextAccumulated(stored, scope, findingsPage(duplicateCallRows("b", 25), 25, 115))
     expect(browserRows(grown, scope, 25, undefined)).toHaveLength(50)
   })
 })
@@ -400,24 +386,13 @@ describe("retainedEnvelope — the last envelope the rows were served under (F2)
 
 describe("servedOffset — the extent the server served, not the rows painted (F3)", () => {
   const scope = "|"
-  const rows = (prefix: string, n: number) =>
-    Array.from({ length: n }, (_, i) => finding(`${prefix}-${i + 1}`, "duplicate-tool-call", "cursor"))
-  /** A stored page, envelope included — what the accumulate effect writes. */
-  const page = (scope: string, offset: number, prefix: string, n: number): AccumulatedPage => ({
-    scope,
-    offset,
-    total: 115,
-    detectorCounts: {},
-    unknownWindowSessions: 0,
-    rows: rows(prefix, n),
-  })
 
   it("is the contiguous run from offset zero, not the highest offset plus its rows", () => {
     // Page two repeats page one's last row (a rebuild shifted the window).
     // `browserRows` dedupes it, so the painted count is 5 while the server
     // extent is 6 — paging from the painted count re-requests a served row.
-    const p0 = rows("s", 3)
-    const shifted = [p0[2]!, ...rows("n", 2)]
+    const p0 = duplicateCallRows("s", 3)
+    const shifted = [p0[2]!, ...duplicateCallRows("n", 2)]
     const stored = nextAccumulated(
       nextAccumulated([], scope, findingsPage(p0, 0, 115)),
       scope,
@@ -433,7 +408,7 @@ describe("servedOffset — the extent the server served, not the rows painted (F
     // at (offset 25), then resets the offset to 0. Reporting 25 as the served
     // extent hands `onLoadMore` the offset it is already sitting on, so every
     // click refetches the page already in the list (F3).
-    const stranded = nextAccumulated([], scope, findingsPage(rows("late", 25), 25, 115))
+    const stranded = nextAccumulated([], scope, findingsPage(duplicateCallRows("late", 25), 25, 115))
     expect(servedOffset(stranded, scope)).toBe(0)
   })
 
@@ -443,9 +418,9 @@ describe("servedOffset — the extent the server served, not the rows painted (F
     // never returns for it, and reports 25 — with p25's own rows unfetched and
     // everything past 50 unreachable.
     const stored = nextAccumulated(
-      nextAccumulated([], scope, findingsPage(rows("late", 25), 25, 115)),
+      nextAccumulated([], scope, findingsPage(duplicateCallRows("late", 25), 25, 115)),
       scope,
-      findingsPage(rows("head", 25), 0, 115),
+      findingsPage(duplicateCallRows("head", 25), 0, 115),
     )
     expect(stored.map((p) => p.offset)).toEqual([25, 0])
     expect(servedOffset(stored, scope)).toBe(50)
@@ -453,14 +428,14 @@ describe("servedOffset — the extent the server served, not the rows painted (F
   })
 
   it("stops at a hole rather than counting the pages stored beyond it", () => {
-    const stored = [page(scope, 0, "p0", 25), page(scope, 50, "p2", 25)]
+    const stored = [storedPage(scope, 0, "p0", 25), storedPage(scope, 50, "p2", 25)]
     expect(servedOffset(stored, scope)).toBe(25)
   })
 
   it("ends the run at a page that serves zero rows", () => {
     // A page that serves nothing advances no extent, so the run ends there and
     // the page stored beyond it is not counted.
-    const stored = [page(scope, 0, "p0", 25), page(scope, 25, "empty", 0), page(scope, 50, "p2", 25)]
+    const stored = [storedPage(scope, 0, "p0", 25), storedPage(scope, 25, "empty", 0), storedPage(scope, 50, "p2", 25)]
     expect(servedOffset(stored, scope)).toBe(25)
   })
 
@@ -469,7 +444,7 @@ describe("servedOffset — the extent the server served, not the rows painted (F
   })
 
   it("counts only the requested scope", () => {
-    const stored = nextAccumulated([], "duplicate-tool-call|", findingsPage(rows("n", 3), 0, 115))
+    const stored = nextAccumulated([], "duplicate-tool-call|", findingsPage(duplicateCallRows("n", 3), 0, 115))
     expect(servedOffset(stored, scope)).toBe(0)
   })
 })
@@ -564,7 +539,7 @@ describe('Coverage window wording (issues #189/#199, T10)', () => {
   })
 
   it('states a two-week tracked window', () => {
-    const html = renderWithQuery(
+    const html = renderStaticWithQuery(
       <CoverageIngestPanel
         coverage={coverageFromRefresh({
           lastSuccessAt: '2026-09-30T00:00:00.000Z',
@@ -580,7 +555,7 @@ describe('Coverage window wording (issues #189/#199, T10)', () => {
   })
 
   it('states an unknown window honestly instead of defaulting to 2', () => {
-    const html = renderWithQuery(
+    const html = renderStaticWithQuery(
       <CoverageIngestPanel
         coverage={coverageFromRefresh({
           lastSuccessAt: null,
@@ -692,7 +667,7 @@ describe('Ingest coverage panel (issues #189/#198/#199, T9)', () => {
   })
 
   it('renders last-received, per-source display names, and the partial-checkpoint line', () => {
-    const html = renderWithQuery(<CoverageIngestPanel coverage={KNOWN_COVERAGE} />)
+    const html = renderStaticWithQuery(<CoverageIngestPanel coverage={KNOWN_COVERAGE} />)
     // Last-received line carries the timestamp and a relative age, never a liveness claim.
     expect(html).toContain('last received 2026-09-30T20:00:00.000Z')
     expect(html).toContain('ago')
@@ -729,7 +704,7 @@ describe('Ingest coverage panel (issues #189/#198/#199, T9)', () => {
         unit('d', null, 4),
       ],
     }
-    const html = renderWithQuery(<CoverageIngestPanel coverage={coverage} />)
+    const html = renderStaticWithQuery(<CoverageIngestPanel coverage={coverage} />)
     expect(html).toContain('data-testid="coverage-zero-record"')
     expect(html).toContain('3 sources discovered but not ingested')
     expect(html).toContain('window_filtered')
@@ -739,12 +714,12 @@ describe('Ingest coverage panel (issues #189/#198/#199, T9)', () => {
   })
 
   it('renders no zero-record section when every ok checkpoint has records', () => {
-    const html = renderWithQuery(<CoverageIngestPanel coverage={UNKNOWN_COVERAGE} />)
+    const html = renderStaticWithQuery(<CoverageIngestPanel coverage={UNKNOWN_COVERAGE} />)
     expect(html).not.toContain('data-testid="coverage-zero-record"')
   })
 
   it('renders unknown receiver status without inventing zeros', () => {
-    const html = renderWithQuery(<CoverageIngestPanel coverage={UNKNOWN_COVERAGE} />)
+    const html = renderStaticWithQuery(<CoverageIngestPanel coverage={UNKNOWN_COVERAGE} />)
     expect(html).toContain(
       'no receiver activity recorded — receiver status is not observable from this page',
     )
@@ -762,19 +737,19 @@ describe('Ingest coverage panel (issues #189/#198/#199, T9)', () => {
       ...UNKNOWN_COVERAGE,
       checkpoints: null,
     } as unknown as KyberCoverage
-    const html = renderWithQuery(<CoverageIngestPanel coverage={nullCoverage} />)
+    const html = renderStaticWithQuery(<CoverageIngestPanel coverage={nullCoverage} />)
     expect(html).toContain('data-testid="coverage-checkpoints-unknown"')
     expect(html).toContain('checkpoint status not observable from this page')
   })
 
   it('renders no partial section for an empty checkpoint list (genuine zero)', () => {
-    const html = renderWithQuery(<CoverageIngestPanel coverage={UNKNOWN_COVERAGE} />)
+    const html = renderStaticWithQuery(<CoverageIngestPanel coverage={UNKNOWN_COVERAGE} />)
     expect(html).not.toContain('data-testid="coverage-checkpoints-unknown"')
     expect(html).not.toContain('data-testid="coverage-partial"')
   })
 
   it('renders an unknown coverage window when the run predates window tracking', () => {
-    const html = renderWithQuery(<CoverageIngestPanel coverage={UNKNOWN_COVERAGE} />)
+    const html = renderStaticWithQuery(<CoverageIngestPanel coverage={UNKNOWN_COVERAGE} />)
     expect(html).toContain('Coverage window unknown')
     expect(html).not.toContain('last 0 weeks')
   })
@@ -782,14 +757,14 @@ describe('Ingest coverage panel (issues #189/#198/#199, T9)', () => {
   it('states a fresh store distinctly from a legacy tracked run', () => {
     // Review PR #230 (copilot numso): historyWeeks null on a fresh store
     // (lastSuccessAt null) must not read as a run recorded before tracking.
-    const fresh = renderWithQuery(<CoverageIngestPanel coverage={UNKNOWN_COVERAGE} />)
+    const fresh = renderStaticWithQuery(<CoverageIngestPanel coverage={UNKNOWN_COVERAGE} />)
     expect(fresh).toContain('no successful refresh recorded')
 
     const legacyCoverage: KyberCoverage = {
       ...UNKNOWN_COVERAGE,
       refresh: { ...UNKNOWN_COVERAGE.refresh, lastSuccessAt: '2026-09-19T11:00:00.000Z' },
     }
-    const legacy = renderWithQuery(<CoverageIngestPanel coverage={legacyCoverage} />)
+    const legacy = renderStaticWithQuery(<CoverageIngestPanel coverage={legacyCoverage} />)
     expect(legacy).toContain('recorded before window tracking')
     expect(legacy).not.toContain('no successful refresh recorded')
   })
@@ -797,7 +772,7 @@ describe('Ingest coverage panel (issues #189/#198/#199, T9)', () => {
   it('keeps the raw stored source out of user-visible tooltips', () => {
     // Review PR #230 (copilot nums8): the audit-only data attribute stays,
     // but the browser tooltip must not leak the raw codeburn/ namespace.
-    const html = renderWithQuery(<CoverageIngestPanel coverage={KNOWN_COVERAGE} />)
+    const html = renderStaticWithQuery(<CoverageIngestPanel coverage={KNOWN_COVERAGE} />)
     expect(html).toContain('data-raw-source="codeburn/pi"')
     expect(html).not.toContain('title="stored source:')
   })
@@ -815,7 +790,7 @@ describe('Ingest coverage panel (issues #189/#198/#199, T9)', () => {
         coveredThrough: '2026-09-30T20:52:54.000Z',
       },
     }
-    const html = renderWithQuery(<CoverageIngestPanel coverage={oneWeek} />)
+    const html = renderStaticWithQuery(<CoverageIngestPanel coverage={oneWeek} />)
     expect(html).toContain('last 1 week (2026-09-23 → 2026-09-30)')
     expect(html).not.toContain('last 1 weeks')
     expect(html).not.toContain('2026-09-23T20:52:54.000Z → 2026-09-30T20:52:54.000Z')
@@ -970,14 +945,11 @@ describe('FindingsBrowserView query errors (council review)', () => {
 })
 
 describe('browserRows staleness and overlap (review)', () => {
-  const rows = (prefix: string, n: number, from = 1): import('../lib/kyberApi.js').KyberFinding[] =>
-    Array.from({ length: n }, (_, i) => finding(`${prefix}-${from + i}`, 'duplicate-tool-call', 'cursor'))
-
   it('dedupes a shifted page by id instead of double-rendering', () => {
     // A rebuild inserts one higher-ranked finding: the whole window shifts
     // by one and page 2's first row repeats page 1's last row.
-    const p0 = rows('s', 25)
-    const shifted = [p0[24]!, ...rows('n', 24)]
+    const p0 = duplicateCallRows('s', 25)
+    const shifted = [p0[24]!, ...duplicateCallRows('n', 24)]
     const stored = nextAccumulated(
       nextAccumulated([], '|', findingsPage(p0, 0, 115)),
       '|',
@@ -990,10 +962,10 @@ describe('browserRows staleness and overlap (review)', () => {
   })
 
   it('replaces a stored page whose rows changed instead of keeping stale rows', () => {
-    const first = nextAccumulated([], '|', findingsPage(rows('a', 25), 0, 115))
-    const second = nextAccumulated(first, '|', findingsPage(rows('b', 25), 0, 115))
+    const first = nextAccumulated([], '|', findingsPage(duplicateCallRows('a', 25), 0, 115))
+    const second = nextAccumulated(first, '|', findingsPage(duplicateCallRows('b', 25), 0, 115))
     const flat = browserRows(second, '|', 0, undefined)
-    expect(flat.map((r) => r.id)).toEqual(rows('b', 25).map((r) => r.id))
+    expect(flat.map((r) => r.id)).toEqual(duplicateCallRows('b', 25).map((r) => r.id))
   })
 })
 
@@ -1064,7 +1036,7 @@ describe('ContextDoctor filter change — rendered (must-fix-1)', () => {
     })
     // The harness scope is owned above the page: Context Doctor receives it
     // as `activeHarness` rather than selecting a harness of its own.
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
+    const client = createTestQueryClient()
     const utils = renderDom(
       <QueryClientProvider client={client}>
         <ContextDoctor initialFindings={initial} />
@@ -1382,7 +1354,7 @@ describe('ContextDoctor scope: harness and session', () => {
         />
       )
     }
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
+    const client = createTestQueryClient()
     return renderDom(
       <QueryClientProvider client={client}>
         <Owner />
@@ -1396,7 +1368,7 @@ describe('ContextDoctor scope: harness and session', () => {
     sessionId?: string
     onSessionChange?: (sessionId: string | undefined) => void
   }) {
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
+    const client = createTestQueryClient()
     // `in` rather than `??`: an override may CLEAR the session by passing an
     // explicit undefined, which a nullish fallback would swallow — the very
     // case the controlled-selection tests are about.
@@ -1736,7 +1708,7 @@ describe('ContextDoctor scope: harness and session', () => {
   })
 
   it('shows the scope the browser is showing, and no duplicate harness selector', () => {
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
+    const client = createTestQueryClient()
     // Static markup runs no effect, so the picker's page data is seeded — the
     // scope note then names the harness rather than the reading state.
     client.setQueryData(['kyber-sessions', 'all', '', 1], sessionsPageEnvelope([]))
@@ -1753,7 +1725,7 @@ describe('ContextDoctor scope: harness and session', () => {
   })
 
   it('renders findings only: no maintenance, ingest coverage or scorecard matrix', () => {
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
+    const client = createTestQueryClient()
     client.setQueryData(['kyber-sessions', 'all', '', 1], sessionsPageEnvelope([]))
     const html = renderToStaticMarkup(
       <QueryClientProvider client={client}>

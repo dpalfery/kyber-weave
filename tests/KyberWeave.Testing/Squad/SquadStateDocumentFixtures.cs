@@ -232,21 +232,7 @@ public abstract class SquadStateDocumentFixtures
         return $"{json[..start]}\"homeFiles\": {homeFilesJson}\n{json[rootClose..]}";
     }
 
-    internal static SquadLock Lock(string version = "1.2.3")
-    {
-        return new SquadLock(
-            "kyber-squad.lock/v1",
-            version,
-            version,
-            version,
-            "full",
-            ["codex", "warp"],
-            ["cursor"],
-            "best-effort",
-            Digest("bundle"),
-            Digest("asset"),
-            new SquadApmIdentity(version, "0123456789abcdef", Digest("apm")));
-    }
+    internal static SquadLock Lock(string version = "1.2.3") => SquadLockSamples.CodexAndWarpLock(version);
 
     internal static SquadReceipt Receipt(params SquadOwnedFile[] files)
     {
@@ -308,6 +294,25 @@ public abstract class SquadStateDocumentFixtures
     internal static string Digest(byte[] content)
     {
         return Convert.ToHexStringLower(SHA256.HashData(content));
+    }
+
+    /// <summary>Asserts every prepared artifact in a journal names who owns it and where it is in its life.</summary>
+    internal static void AssertPreparedArtifactAuthority(JsonArray artifacts)
+    {
+        foreach (JsonNode? node in artifacts)
+        {
+            JsonObject artifact = Assert.IsType<JsonObject>(node);
+            Assert.False(string.IsNullOrWhiteSpace(
+                Assert.IsAssignableFrom<JsonValue>(artifact["transactionId"]).GetValue<string>()));
+            Assert.False(string.IsNullOrWhiteSpace(
+                Assert.IsAssignableFrom<JsonValue>(artifact["area"]).GetValue<string>()));
+            Assert.False(string.IsNullOrWhiteSpace(
+                Assert.IsAssignableFrom<JsonValue>(artifact["role"]).GetValue<string>()));
+            Assert.False(string.IsNullOrWhiteSpace(
+                Assert.IsAssignableFrom<JsonValue>(artifact["nodeKind"]).GetValue<string>()));
+            Assert.False(string.IsNullOrWhiteSpace(
+                Assert.IsAssignableFrom<JsonValue>(artifact["lifecycleState"]).GetValue<string>()));
+        }
     }
 
     internal static void AssertLockEqual(SquadLock expected, SquadLock actual)

@@ -1,7 +1,6 @@
 using System.Text.Json;
 using KyberWeave.Contracts.Paths;
 using KyberWeave.Contracts.Repositories;
-using KyberWeave.Core.FileSystem;
 
 namespace KyberWeave.Core.Squad.Deployment;
 
@@ -60,7 +59,7 @@ public sealed class ZCodeMcpConfiguration(
 
         foreach (string path in CandidatePaths(zcodeStorageRoot, workingDirectory))
         {
-            string? text = ReadFileTextOrNull(path);
+            string? text = HarnessConfigText.ReadOrNull(files, path);
             if (string.IsNullOrWhiteSpace(text))
             {
                 continue;
@@ -120,19 +119,6 @@ public sealed class ZCodeMcpConfiguration(
             }
 
             current = parent;
-        }
-    }
-
-    /// <summary>Reads a file's text, or null when it is absent or unreadable: an unreadable tier declares nothing.</summary>
-    private string? ReadFileTextOrNull(string path)
-    {
-        try
-        {
-            return files.FileExists(path) ? files.ReadAllText(path) : null;
-        }
-        catch (Exception ex) when (FileFailure.Is(ex))
-        {
-            return null;
         }
     }
 

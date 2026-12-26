@@ -1,9 +1,8 @@
-using System.Diagnostics;
 using System.Text.Json;
 using KyberWeave.Arbiter.Hooks;
 using KyberWeave.Contracts.Services;
-using KyberWeave.Core.Processes;
 using KyberWeave.Tests.Arbiter;
+using KyberWeave.Tests.Fakes;
 using Xunit;
 
 namespace KyberWeave.Integration.Tests.Arbiter;
@@ -46,10 +45,10 @@ public sealed class ConductorGuardRealFileSystemTests
         string other = Path.Combine(parent.Path, "other");
         Directory.CreateDirectory(repo);
         Directory.CreateDirectory(Path.Combine(other, "docs", "plans"));
-        await Git(repo, "init", "-q", "-b", "main");
-        await Git(repo, "-c", "user.email=a@example.com", "-c", "user.name=A", "commit", "-q", "--allow-empty", "-m", "initial");
+        await TestGit.RunAsync(repo, "init", "-q", "-b", "main");
+        await TestGit.RunAsync(repo, "-c", "user.email=a@example.com", "-c", "user.name=A", "commit", "-q", "--allow-empty", "-m", "initial");
         string worktree = Path.Combine(parent.Path, "repo.worktrees", "run");
-        await Git(repo, "worktree", "add", "-q", "-b", "claude/feat/run", worktree);
+        await TestGit.RunAsync(repo, "worktree", "add", "-q", "-b", "claude/feat/run", worktree);
         string root = GitRoot(worktree);
         Directory.CreateDirectory(Path.Combine(root, "docs", "plans"));
 
@@ -61,23 +60,6 @@ public sealed class ConductorGuardRealFileSystemTests
 
     private static string GitRoot(string directory) =>
         RealGitFacts.Create().GetRoot(directory) ?? throw new InvalidOperationException("no git root");
-
-    private static async Task Git(string directory, params string[] arguments)
-    {
-        ProcessStartInfo startInfo = new("git")
-        {
-            WorkingDirectory = directory,
-            UseShellExecute = false,
-            RedirectStandardInput = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            CreateNoWindow = true,
-        };
-        foreach (string argument in arguments) startInfo.ArgumentList.Add(argument);
-
-        ProcessResult result = await ProcessRunner.RunAsync(startInfo, string.Empty, TimeSpan.FromSeconds(60));
-        Assert.True(result.ExitCode == 0, $"git {string.Join(' ', arguments)} failed: {result.StandardError}");
-    }
 
     private static string RunIn(string cwd, string path, string? home = null)
     {

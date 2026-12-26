@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import * as React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClientProvider } from '@tanstack/react-query'
 
 import {
   ContextInspector,
@@ -12,38 +12,10 @@ import {
   copyToClipboard,
 } from './ContextInspector.js'
 import type { KyberTurnContentResult, KyberTurnContentPart } from '../lib/kyberApi.js'
+import { createTestQueryClient } from '../test-utils/queryClient.js'
+import { installHookDispatcher } from '../test-utils/hookDispatcher.js'
 
-function createTestQueryClient() {
-  return new QueryClient({
-    defaultOptions: {
-      queries: {
-        retry: false,
-        gcTime: 0,
-      },
-    },
-  })
-}
-
-// Set up React 19 test hook dispatcher for static markup and node test runs
-const reactInternals = (
-  React as unknown as {
-    __CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE?: {
-      H?: Record<string, unknown>
-    }
-  }
-).__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE
-
-if (reactInternals) {
-  reactInternals.H = {
-    useState: <T,>(v: T | (() => T)) => [typeof v === 'function' ? (v as () => T)() : v, () => {}],
-    useMemo: <T,>(fn: () => T) => fn(),
-    useCallback: <T,>(fn: T) => fn,
-    useRef: <T,>(v: T) => ({ current: v }),
-    useEffect: () => {},
-    useLayoutEffect: () => {},
-    useId: () => 'test-context-inspector-id',
-  }
-}
+installHookDispatcher()
 
 function renderHtml(element: React.ReactElement | null | undefined, qc = createTestQueryClient()): string {
   if (element == null) return ''

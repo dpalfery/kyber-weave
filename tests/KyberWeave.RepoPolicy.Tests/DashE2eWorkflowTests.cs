@@ -1,6 +1,7 @@
-using KyberWeave.Tests.Corpus;
 using Xunit;
 using YamlDotNet.RepresentationModel;
+using static KyberWeave.Tests.WorkflowFile;
+using static KyberWeave.Tests.RepositoryYaml;
 
 namespace KyberWeave.Tests;
 
@@ -28,8 +29,6 @@ namespace KyberWeave.Tests;
 /// </remarks>
 public sealed class DashE2eWorkflowTests
 {
-    private static readonly ICorpusSource Corpus = CheckoutCorpusSource.Checkout;
-
     private const string CiWorkflowPath = ".github/workflows/ci.yml";
 
     private const string DashE2eJob = "dash-e2e";
@@ -107,7 +106,7 @@ public sealed class DashE2eWorkflowTests
 
         Assert.Contains(IsolatedConfigPath, command, StringComparison.Ordinal);
 
-        List<Step> steps = Steps(Job(CiWorkflowPath, DashE2eJob));
+        List<WorkflowStep> steps = Steps(Job(CiWorkflowPath, DashE2eJob));
         int collectionIndex = steps.FindIndex(step => Names(step, CollectionSpecPath));
         int parityIndex = steps.FindIndex(step => Names(step, ParitySpecPath));
 
@@ -135,10 +134,10 @@ public sealed class DashE2eWorkflowTests
         Assert.Contains(DashE2eJob, needs);
     }
 
-    private static bool Names(Step step, string path) =>
+    private static bool Names(WorkflowStep step, string path) =>
         step.Run is not null && step.Run.Contains(path, StringComparison.Ordinal);
 
-    private static string Describe(IEnumerable<Step> steps) =>
+    private static string Describe(IEnumerable<WorkflowStep> steps) =>
         string.Join(" | ", steps.Select(step => step.Name ?? step.Run ?? "(unnamed)"));
 
     /// <summary>The run commands of the job's steps whose script names <paramref name="path" />.</summary>
@@ -149,59 +148,4 @@ public sealed class DashE2eWorkflowTests
             .Select(step => step.Run!)
             .ToList();
     }
-
-    /// <summary>The <c>needs</c> of a job, in either the scalar or sequence form.</summary>
-    private static IReadOnlyList<string> NeedsOf(YamlMappingNode job)
-    {
-        return Child(job, "needs") switch
-        {
-            YamlSequenceNode sequence => sequence.Children
-                .OfType<YamlScalarNode>()
-                .Select(node => node.Value ?? string.Empty)
-                .ToList(),
-            YamlScalarNode scalar when scalar.Value is not null => [scalar.Value],
-            _ => []
-        };
-    }
-
-    private static YamlMappingNode Job(string relativePath, string jobName)
-    {
-        return Child(Root(relativePath), "jobs") is YamlMappingNode jobs && Child(jobs, jobName) is YamlMappingNode job
-            ? job
-            : throw new InvalidOperationException($"{relativePath} has no job named '{jobName}'.");
-    }
-
-    private static List<Step> Steps(YamlMappingNode job)
-    {
-        if (Child(job, "steps") is not YamlSequenceNode steps) return [];
-
-        return steps.Children
-            .OfType<YamlMappingNode>()
-            .Select(step => new Step(
-                (Child(step, "name") as YamlScalarNode)?.Value,
-                (Child(step, "run") as YamlScalarNode)?.Value))
-            .ToList();
-    }
-
-    private static YamlMappingNode Root(string relativePath)
-    {
-        Assert.True(Corpus.Exists(relativePath), $"The workflow is missing at '{relativePath}'.");
-
-        using StringReader reader = new(Corpus.ReadText(relativePath));
-        YamlStream stream = new();
-        stream.Load(reader);
-
-        return (YamlMappingNode)stream.Documents[0].RootNode;
-    }
-
-    private static YamlNode? Child(YamlMappingNode map, string key)
-    {
-        foreach (KeyValuePair<YamlNode, YamlNode> pair in map.Children)
-            if (pair.Key is YamlScalarNode scalar && scalar.Value == key)
-                return pair.Value;
-
-        return null;
-    }
-
-    private sealed record Step(string? Name, string? Run);
 }

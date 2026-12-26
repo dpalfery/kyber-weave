@@ -1,7 +1,5 @@
 using System.Text.Json;
 using KyberWeave.Core.Arbiter.Facts;
-using KyberWeave.Cli.Commands.Arbiter;
-using Spectre.Console.Cli;
 using Xunit;
 
 namespace KyberWeave.Tests.Arbiter;
@@ -126,14 +124,6 @@ public sealed class ArbiterTuneCommandTests : IDisposable
             5);
     }
 
-    private ArbiterCommandRun RunTune(string repo, params string[] extra)
-    {
-        string[] arguments = ["arbiter", "tune", repo, .. extra];
-        CommandApp app = _host.App(config =>
-            config.AddBranch("arbiter", arbiter => arbiter.AddCommand<ArbiterTuneCommand>("tune")));
-        return _host.Run(() => app.Run(arguments));
-    }
-
     private static JsonElement RuleWithId(JsonElement report, string id)
     {
         foreach (JsonElement rule in report.GetProperty("rules").EnumerateArray())
@@ -156,7 +146,7 @@ public sealed class ArbiterTuneCommandTests : IDisposable
     {
         await WriteStandardFixtureAsync();
 
-        ArbiterCommandRun execution = RunTune(_host.WorkingDirectory, "--thresholds", Thresholds, "--json");
+        ArbiterCommandRun execution = _host.RunTune(_host.WorkingDirectory, "--thresholds", Thresholds, "--json");
 
         Assert.Equal(0, execution.ExitCode);
         using JsonDocument document = JsonDocument.Parse(execution.Output);
@@ -184,7 +174,7 @@ public sealed class ArbiterTuneCommandTests : IDisposable
     {
         await WriteStandardFixtureAsync();
 
-        ArbiterCommandRun execution = RunTune(_host.WorkingDirectory, "--json");
+        ArbiterCommandRun execution = _host.RunTune(_host.WorkingDirectory, "--json");
 
         Assert.Equal(0, execution.ExitCode);
         using JsonDocument document = JsonDocument.Parse(execution.Output);
@@ -201,7 +191,7 @@ public sealed class ArbiterTuneCommandTests : IDisposable
     {
         await WriteStandardFixtureAsync();
 
-        ArbiterCommandRun execution = RunTune(_host.WorkingDirectory, "--rule", LensRule, "--json");
+        ArbiterCommandRun execution = _host.RunTune(_host.WorkingDirectory, "--rule", LensRule, "--json");
 
         Assert.Equal(0, execution.ExitCode);
         using JsonDocument document = JsonDocument.Parse(execution.Output);
@@ -216,7 +206,7 @@ public sealed class ArbiterTuneCommandTests : IDisposable
     {
         await WriteStandardFixtureAsync();
 
-        ArbiterCommandRun execution = RunTune(_host.WorkingDirectory);
+        ArbiterCommandRun execution = _host.RunTune(_host.WorkingDirectory);
 
         Assert.Equal(0, execution.ExitCode);
         Assert.Contains(LensRule, execution.Output, StringComparison.Ordinal);
@@ -311,7 +301,7 @@ public sealed class ArbiterTuneCommandTests : IDisposable
     {
         await WriteDelegateModelFixtureAsync();
 
-        ArbiterCommandRun execution = RunTune(_host.WorkingDirectory);
+        ArbiterCommandRun execution = _host.RunTune(_host.WorkingDirectory);
 
         Assert.Equal(0, execution.ExitCode);
         string[] lines = execution.Output.Split('\n');
@@ -332,7 +322,7 @@ public sealed class ArbiterTuneCommandTests : IDisposable
     {
         await WriteDelegateModelFixtureAsync();
 
-        ArbiterCommandRun execution = RunTune(_host.WorkingDirectory, "--json");
+        ArbiterCommandRun execution = _host.RunTune(_host.WorkingDirectory, "--json");
 
         Assert.Equal(0, execution.ExitCode);
         JsonElement rule = RuleWithId(JsonDocument.Parse(execution.Output).RootElement, "KW-ARB-DIFFICULTY-001");
@@ -357,7 +347,7 @@ public sealed class ArbiterTuneCommandTests : IDisposable
     [Fact]
     public void Tune_WithNoLogsSaysNoScoredAnswersOnOneLineAndExitsZero()
     {
-        ArbiterCommandRun execution = RunTune(_host.WorkingDirectory);
+        ArbiterCommandRun execution = _host.RunTune(_host.WorkingDirectory);
 
         Assert.Equal(0, execution.ExitCode);
         string[] lines = execution.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries);
@@ -373,7 +363,7 @@ public sealed class ArbiterTuneCommandTests : IDisposable
         DecisionLog decisions = _host.State.Decisions(ArbiterDirectory);
         await decisions.AppendAsync(Decision("d-7", "ledger-7", ScopeRule, 0, null, shadow: false));
 
-        ArbiterCommandRun execution = RunTune(_host.WorkingDirectory);
+        ArbiterCommandRun execution = _host.RunTune(_host.WorkingDirectory);
 
         Assert.Equal(0, execution.ExitCode);
         string[] lines = execution.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries);
@@ -394,8 +384,8 @@ public sealed class ArbiterTuneCommandTests : IDisposable
         int appends = _host.State.Log.AppendCount;
         int entries = _host.Files.EnumerateEntries(_host.WorkingDirectory).Count();
 
-        ArbiterCommandRun text = RunTune(_host.WorkingDirectory);
-        ArbiterCommandRun json = RunTune(_host.WorkingDirectory, "--json");
+        ArbiterCommandRun text = _host.RunTune(_host.WorkingDirectory);
+        ArbiterCommandRun json = _host.RunTune(_host.WorkingDirectory, "--json");
 
         Assert.Equal(0, text.ExitCode);
         Assert.Equal(0, json.ExitCode);

@@ -197,7 +197,10 @@ public sealed class FileKyberWeaveConfigRepository(
         return explicitPath;
     }
 
-    private static string? ResolveUserConfigPath(string homeDirectory, string? configPath)
+    /// <summary>The user configuration file: the given path, taken from the home directory when relative, else the standard one.</summary>
+    /// <param name="homeDirectory">The home directory.</param>
+    /// <param name="configPath">The path asked for, or null.</param>
+    internal static string? ResolveUserConfigPath(string homeDirectory, string? configPath)
     {
         if (!string.IsNullOrWhiteSpace(configPath))
         {

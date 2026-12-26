@@ -2,6 +2,7 @@ using System.Collections;
 using System.Diagnostics;
 using KyberWeave.Core.Processes;
 using KyberWeave.Tests.Corpus;
+using KyberWeave.Tests.FileSystem;
 using Xunit;
 using Xunit.Sdk;
 
@@ -582,7 +583,7 @@ public sealed class FastLoopScriptTests
             string fastLoopDest = Path.Combine(Root, "scripts", "fast-loop.sh");
             Directory.CreateDirectory(Path.GetDirectoryName(fastLoopDest)!);
             await File.WriteAllTextAsync(fastLoopDest, Corpus.ReadText("scripts/fast-loop.sh").ReplaceLineEndings("\n"));
-            MakeExecutable(fastLoopDest);
+            ExecutableFile.Mark(fastLoopDest);
 
             string cliBinDir = Path.Combine(Root, "src", "KyberWeave.Cli", "bin", "Release", "net10.0");
             Directory.CreateDirectory(cliBinDir);
@@ -621,19 +622,7 @@ public sealed class FastLoopScriptTests
         private static void WriteExecutableStub(string path, string script)
         {
             File.WriteAllText(path, script.Replace("\r\n", "\n", StringComparison.Ordinal));
-            MakeExecutable(path);
-        }
-
-        private static void MakeExecutable(string path)
-        {
-            if (!OperatingSystem.IsWindows())
-            {
-                File.SetUnixFileMode(
-                    path,
-                    UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute |
-                    UnixFileMode.GroupRead | UnixFileMode.GroupExecute |
-                    UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
-            }
+            ExecutableFile.Mark(path);
         }
 
         private static async Task RunGitAsync(string repoDir, params string[] arguments)

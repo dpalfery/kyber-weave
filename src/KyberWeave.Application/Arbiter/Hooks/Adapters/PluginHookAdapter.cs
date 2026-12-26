@@ -155,12 +155,12 @@ public sealed class PluginHookAdapter : IHarnessHookAdapter
             return null;
         }
 
-        string prompt = ArgString(envelope.Args, _promptArgument) ?? string.Empty;
+        string prompt = HookEventFields.GetString(envelope.Args, _promptArgument) ?? string.Empty;
         DispatchInsertion insertion = DispatchPromptInsertion.Expand(prompt, context, TargetOf(envelope));
         return insertion.Kind switch
         {
-            DispatchInsertionKind.Inserted => RenderAllowWithArgs(envelope.Args, _promptArgument, insertion.Text),
-            DispatchInsertionKind.Stopped => RenderBlock(insertion.StopReason),
+            DispatchInsertionKind.Inserted => RenderAllowWithArgs(UpdatedArgs(envelope.Args, _promptArgument, insertion.Text)),
+            DispatchInsertionKind.Stopped => HookDecisionDocuments.Block(insertion.StopReason),
             _ => null,
         };
     }
@@ -173,54 +173,54 @@ public sealed class PluginHookAdapter : IHarnessHookAdapter
         HookContext context,
         CancellationToken cancellationToken)
     {
-        string? prompt = ArgString(envelope.Args, _promptArgument);
+        string? prompt = HookEventFields.GetString(envelope.Args, _promptArgument);
         if (prompt is null)
         {
             throw new InvalidOperationException(
                 $"Malformed plugin hook event: args carry no '{_promptArgument}'.");
         }
 
-        HookOutcome outcome = await DecidePreAsync(
-            envelope, caller, target, prompt, config, context, cancellationToken).ConfigureAwait(false);
+        HookOutcome outcome = await _engine.DecidePreAsync(
+            DispatchOf(envelope, caller, target, prompt), config, context, cancellationToken: cancellationToken).ConfigureAwait(false);
 
         // The rules judge the short dispatch first; the prompt is inserted only for a dispatch they allowed.
         DispatchInsertion insertion = DispatchPromptInsertion.Expand(prompt, context, target);
         if (outcome.Kind == HookOutcomeKind.Deny)
         {
-            return RenderBlock(
+            return HookDecisionDocuments.Block(
                 outcome.Reason ?? throw new InvalidOperationException(
                     "Hook engine denied without a reason."));
         }
 
         if (insertion.Kind == DispatchInsertionKind.Stopped)
         {
-            return RenderBlock(insertion.StopReason);
+            return HookDecisionDocuments.Block(insertion.StopReason);
         }
 
         bool inserted = insertion.Kind == DispatchInsertionKind.Inserted;
         return outcome.Kind switch
         {
             HookOutcomeKind.PassThrough => inserted
-                ? RenderAllowWithArgs(envelope.Args, _promptArgument, insertion.Text)
+                ? RenderAllowWithArgs(UpdatedArgs(envelope.Args, _promptArgument, insertion.Text))
                 : string.Empty,
             HookOutcomeKind.Allow => inserted
-                ? RenderAllowWithArgs(envelope.Args, _promptArgument, insertion.Text)
+                ? RenderAllowWithArgs(UpdatedArgs(envelope.Args, _promptArgument, insertion.Text))
                 : ReadGuard.IsImplementationSpecialist(target)
                     && !string.Equals(HeaderBlock.Strip(prompt), prompt, StringComparison.Ordinal)
-                        ? RenderAllowWithArgs(envelope.Args, _promptArgument, HeaderBlock.Strip(prompt))
+                        ? RenderAllowWithArgs(UpdatedArgs(envelope.Args, _promptArgument, HeaderBlock.Strip(prompt)))
                         : RenderAllow(),
-            HookOutcomeKind.AllowWithRewrite => RenderAllowWithRewritten(
+            HookOutcomeKind.AllowWithRewrite => RenderAllowWithArgs(HookToolInput.FromRewrite(
                 outcome.RewrittenInputJson ?? throw new InvalidOperationException(
                     "Hook engine returned allow-with-rewrite without rewritten input."),
-                _promptArgument,
-                inserted ? insertion.Text : null),
+                inserted ? insertion.Text : null,
+                _promptArgument)),
             HookOutcomeKind.AllowWithNote => RenderAllowNote(
                 envelope.Args,
                 _promptArgument,
                 inserted ? insertion.Text : null,
                 outcome.Reason ?? throw new InvalidOperationException(
                     "Hook engine allowed with a note but wrote none.")),
-            HookOutcomeKind.Deny => RenderBlock(
+            HookOutcomeKind.Deny => HookDecisionDocuments.Block(
                 outcome.Reason ?? throw new InvalidOperationException(
                     "Hook engine denied without a reason.")),
             _ => throw new InvalidOperationException(
@@ -243,20 +243,20 @@ public sealed class PluginHookAdapter : IHarnessHookAdapter
             : envelope.Args.ValueKind == JsonValueKind.Object
                 ? envelope.Args.GetRawText()
                 : string.Empty;
-        string prompt = ArgString(envelope.Args, _promptArgument) ?? string.Empty;
-        HookOutcome outcome = await DecidePostAsync(
-            envelope, caller, target, prompt, toolOutput, config, context, cancellationToken).ConfigureAwait(false);
+        string prompt = HookEventFields.GetString(envelope.Args, _promptArgument) ?? string.Empty;
+        HookOutcome outcome = await _engine.DecidePostAsync(
+            DispatchOf(envelope, caller, target, prompt), toolOutput, config, context, cancellationToken).ConfigureAwait(false);
         return outcome.Kind switch
         {
             HookOutcomeKind.PassThrough => string.Empty,
             HookOutcomeKind.Allow => RenderAllow(),
-            HookOutcomeKind.Deny => RenderBlock(
+            HookOutcomeKind.Deny => HookDecisionDocuments.Block(
                 outcome.Reason ?? throw new InvalidOperationException(
                     "Hook engine denied without a reason.")),
-            HookOutcomeKind.PostBlock => RenderBlock(
+            HookOutcomeKind.PostBlock => HookDecisionDocuments.Block(
                 outcome.Reason ?? throw new InvalidOperationException(
                     "Hook engine blocked without a reason.")),
-            HookOutcomeKind.PostAnnotation => RenderBlock(
+            HookOutcomeKind.PostAnnotation => HookDecisionDocuments.Block(
                 outcome.Reason ?? throw new InvalidOperationException(
                     "Hook engine annotated without a note.")),
             HookOutcomeKind.AllowWithNote => LogNoteAndAllow(outcome, context),
@@ -265,59 +265,14 @@ public sealed class PluginHookAdapter : IHarnessHookAdapter
         };
     }
 
-    private async Task<HookOutcome> DecidePreAsync(
-        PluginEnvelope envelope,
-        string caller,
-        string target,
-        string prompt,
-        KyberWeaveConfig config,
-        HookContext context,
-        CancellationToken cancellationToken)
-    {
-        if (_engine is IContextualHookDecisionEngine contextual)
-        {
-            return await contextual.DecidePreDispatchAsync(
-                _harnessToken, caller, target, prompt, config, context, envelope.CallId, envelope.Session,
-                cancellationToken).ConfigureAwait(false);
-        }
-
-        return await _engine.DecidePreDispatchAsync(
-            caller, target, prompt, config, cancellationToken).ConfigureAwait(false);
-    }
-
-    private async Task<HookOutcome> DecidePostAsync(
-        PluginEnvelope envelope,
-        string caller,
-        string? target,
-        string prompt,
-        string toolOutput,
-        KyberWeaveConfig config,
-        HookContext context,
-        CancellationToken cancellationToken)
-    {
-        if (_engine is IContextualHookDecisionEngine contextual)
-        {
-            return await contextual.DecidePostDispatchAsync(
-                _harnessToken, caller, target, prompt, toolOutput, config, context, envelope.CallId, envelope.Session,
-                cancellationToken).ConfigureAwait(false);
-        }
-
-        return await _engine.DecidePostDispatchAsync(
-            caller, target, toolOutput, config, cancellationToken).ConfigureAwait(false);
-    }
+    private HookDispatch DispatchOf(PluginEnvelope envelope, string caller, string? target, string prompt) =>
+        new(_harnessToken, caller, target, prompt, envelope.CallId, envelope.Session);
 
     private bool IsDispatchTool(string? tool) =>
         _dispatchTools.Any(candidate => string.Equals(tool, candidate, StringComparison.OrdinalIgnoreCase));
 
     private string? TargetOf(PluginEnvelope envelope) =>
-        _targetArguments.Select(name => ArgString(envelope.Args, name)).FirstOrDefault(value => !string.IsNullOrWhiteSpace(value));
-
-    private static string? ArgString(JsonElement args, string name) =>
-        args.ValueKind == JsonValueKind.Object
-        && args.TryGetProperty(name, out JsonElement value)
-        && value.ValueKind == JsonValueKind.String
-            ? value.GetString()
-            : null;
+        _targetArguments.Select(name => HookEventFields.GetString(envelope.Args, name)).FirstOrDefault(value => !string.IsNullOrWhiteSpace(value));
 
     private static string RenderAllowNote(
         JsonElement args,
@@ -332,11 +287,7 @@ public sealed class PluginHookAdapter : IHarnessHookAdapter
         };
         if (insertedPrompt is not null)
         {
-            JsonObject updated = JsonNode.Parse(args.GetRawText()) as JsonObject
-                ?? throw new InvalidOperationException(
-                    "Malformed plugin hook event: args is not a JSON object.");
-            updated[promptArgument] = insertedPrompt;
-            output["args"] = updated;
+            output["args"] = UpdatedArgs(args, promptArgument, insertedPrompt);
         }
 
         return output.ToJsonString();
@@ -358,55 +309,19 @@ public sealed class PluginHookAdapter : IHarnessHookAdapter
             ["decision"] = "allow",
         }.ToJsonString();
 
-    private static string RenderBlock(string reason) =>
-        new JsonObject
-        {
-            ["decision"] = "block",
-            ["reason"] = reason,
-        }.ToJsonString();
-
-    private static string RenderAllowWithArgs(JsonElement args, string promptArgument, string strippedPrompt)
+    private static JsonObject UpdatedArgs(JsonElement args, string promptArgument, string prompt)
     {
-        JsonObject node = JsonNode.Parse(args.GetRawText()) as JsonObject
+        JsonObject updated = JsonNode.Parse(args.GetRawText()) as JsonObject
             ?? throw new InvalidOperationException(
                 "Malformed plugin hook event: args is not a JSON object.");
-        node[promptArgument] = strippedPrompt;
-        return new JsonObject
-        {
-            ["decision"] = "allow",
-            ["args"] = node,
-        }.ToJsonString();
+        updated[promptArgument] = prompt;
+        return updated;
     }
 
-    private static string RenderAllowWithRewritten(string rewrittenInputJson, string promptArgument, string? insertedPrompt)
-    {
-        JsonNode rewritten;
-        try
-        {
-            rewritten = JsonNode.Parse(rewrittenInputJson)
-                ?? throw new InvalidOperationException("Rewritten input parsed to null.");
-        }
-        catch (JsonException ex)
-        {
-            throw new InvalidOperationException(
-                $"Hook engine returned invalid rewritten input JSON: {ex.Message}", ex);
-        }
-
-        if (rewritten is not JsonObject updated)
-        {
-            throw new InvalidOperationException(
-                "Hook engine rewritten input must be a JSON object.");
-        }
-
-        if (insertedPrompt is not null)
-        {
-            updated[promptArgument] = insertedPrompt;
-        }
-
-        return new JsonObject
+    private static string RenderAllowWithArgs(JsonObject args) =>
+        new JsonObject
         {
             ["decision"] = "allow",
-            ["args"] = updated,
+            ["args"] = args,
         }.ToJsonString();
-    }
 }

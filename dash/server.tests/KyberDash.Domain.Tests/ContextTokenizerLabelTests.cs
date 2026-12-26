@@ -1,3 +1,4 @@
+using KyberDash.Application.Tests.Fakes;
 using KyberDash.Domain;
 using Xunit;
 
@@ -19,7 +20,7 @@ public class ContextTokenizerLabelTests
         ContextAnalysis context = CanonContextAnalysis.AnalyzeContext(
             [Turn(new ContextPart("system_prompt", "one two three", Model: "gpt-4o"))],
             Options,
-            CountByModel);
+            new ModelChoosingTokenizer().Count);
 
         TokenizerLabel label = Assert.Single(context.Turns[0].Tokenizers);
         Assert.Equal(new TokenizerLabel("o200k_base", true), label);
@@ -35,7 +36,7 @@ public class ContextTokenizerLabelTests
                 new ContextPart("system_prompt", "one two", Model: "gpt-4o"),
                 new ContextPart("conversation_history", "three four five", Model: "claude-sonnet-4"))],
             Options,
-            CountByModel);
+            new ModelChoosingTokenizer().Count);
 
         Assert.Equal(
             [new TokenizerLabel("claude-standin", false), new TokenizerLabel("o200k_base", true)],
@@ -53,7 +54,7 @@ public class ContextTokenizerLabelTests
                 Turn(new ContextPart("system_prompt", "one two", Model: "claude-sonnet-4")),
             ],
             Options,
-            CountByModel);
+            new ModelChoosingTokenizer().Count);
 
         Assert.Equal([new TokenizerLabel("o200k_base", true)], context.Turns[0].Tokenizers);
         Assert.Equal([new TokenizerLabel("claude-standin", false)], context.Turns[1].Tokenizers);
@@ -71,7 +72,7 @@ public class ContextTokenizerLabelTests
                 new ContextPart("system_prompt", string.Empty, Tokens: 40),
                 new ContextPart("tool_definitions", string.Empty, Tokens: 12, Tokenizer: "cl100k_base", TokenizerIsModelOwn: false))],
             Options,
-            CountByModel);
+            new ModelChoosingTokenizer().Count);
 
         Assert.Equal([new TokenizerLabel("cl100k_base", false)], context.Turns[0].Tokenizers);
     }
@@ -82,7 +83,7 @@ public class ContextTokenizerLabelTests
     {
         IReadOnlyList<ContextPart> reduced = CanonContextAnalysis.ReduceContextParts(
             [new ContextPart("conversation_history", "a b <system-reminder>c d</system-reminder>", Model: "gpt-4o")],
-            CountByModel);
+            new ModelChoosingTokenizer().Count);
 
         ContextPart part = Assert.Single(reduced);
         Assert.Equal("o200k_base", part.Tokenizer);
@@ -90,12 +91,4 @@ public class ContextTokenizerLabelTests
     }
 
     private static ContextTurn Turn(params ContextPart[] parts) => new(parts, InputTokens: 1_000, FreshInput: 1_000);
-
-    private static TokenCount CountByModel(string text, string? model)
-    {
-        long words = text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).LongLength;
-        return model is not null && model.StartsWith("gpt", StringComparison.Ordinal)
-            ? new TokenCount(words, "o200k_base", true)
-            : new TokenCount(words, "claude-standin", false);
-    }
 }

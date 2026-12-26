@@ -10,6 +10,7 @@ using KyberWeave.Core.Configuration;
 using KyberWeave.Tests.Fakes;
 using Xunit;
 using KyberWeave.Tests.Arbiter;
+using static KyberWeave.Tests.Arbiter.ArbiterEvaluatorFixtures;
 
 namespace KyberWeave.Application.Tests.Arbiter;
 
@@ -25,7 +26,6 @@ namespace KyberWeave.Application.Tests.Arbiter;
 /// </remarks>
 public sealed class ArbiterPrimaryShadowTests
 {
-    private const string Prompt = "KYBER-ARBITER: true\nPLAN_FILE: docs/plans/plan.md\nTASK: T3\n\nImplement.";
     private const string LensPrompt = "KYBER-ARBITER: true\nLENS: correctness\n\nApply the lens to the change.";
     private const string DelegateTrigger = "delegate";
     private const string ChoiceRuleId = "KW-ARB-ASK-001";
@@ -43,57 +43,10 @@ public sealed class ArbiterPrimaryShadowTests
                 .With("review.no-code-change-paths", MarkdownPaths, ArbiterFactLabel.Asserted);
     }
 
-    private sealed class PassThroughGitFacts : IArbiterGitFacts
-    {
-        public ArbiterFactSet Enrich(ArbiterFactSet facts, TriggerClassification classification, ArbiterEvent ev) => facts;
-    }
-
-    private sealed class PassThroughPlanReader : IArbiterPlanReader
-    {
-        public ArbiterFactSet Enrich(ArbiterFactSet facts, TriggerClassification classification) => facts;
-    }
-
-    private sealed class FixedClock(DateTimeOffset now) : TimeProvider
-    {
-        public override DateTimeOffset GetUtcNow() => now;
-    }
-
-    private ArbiterEvaluator CreateEvaluator(IArbiterProvider provider, IArbiterGitFacts gitFacts)
-    {
-        DateTimeOffset fixedNow = new(2025, 10, 1, 12, 0, 0, TimeSpan.Zero);
-        return new ArbiterEvaluator(
-            provider,
-            (_, _) => Task.FromResult<string?>(null),
-            _arbiter.LedgerStore,
-            _arbiter.DecisionLog,
-            gitFacts,
-            new PassThroughPlanReader(),
-            new FileArbiterModelTargetsReader(_arbiter.Files),
-            _arbiter.GateReports(),
-            _arbiter.State,
-            new FixedClock(fixedNow),
-            new FakeIdGenerator());
-    }
+    private ArbiterEvaluator CreateEvaluator(IArbiterProvider provider, IArbiterGitFacts gitFacts) =>
+        _arbiter.Evaluator(provider, gitFacts: gitFacts);
 
     private IReadOnlyList<ArbiterDecisionRecord> Records() => _arbiter.Records;
-
-    private static KyberWeaveConfig ConfigWith(IReadOnlyList<ArbiterRule> rules) =>
-        new()
-        {
-            Arbiter = new ArbiterConfig { Enabled = true, Rules = rules },
-            Ontology = OntologyConfig.ProductDefaults.WithDocsRoot("docs"),
-        };
-
-    private static ArbiterEvent DelegateEvent() =>
-        new()
-        {
-            Harness = "claude",
-            Phase = "pre",
-            Target = "dev-medium",
-            Prompt = Prompt,
-            HarnessCaller = "conductor",
-            IsDispatch = true,
-        };
 
     private static ArbiterEvent LensEvent() =>
         new()

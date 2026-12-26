@@ -6,7 +6,7 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest'
 import * as React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClientProvider } from '@tanstack/react-query'
 // Aliased: the static-markup suites above render with react-dom/server, so the
 // DOM `render` is named `renderDom` to keep the two apart at every call site.
 import { render as renderDom, screen, fireEvent, cleanup, waitFor, within } from '@testing-library/react'
@@ -18,6 +18,7 @@ import {
   type KyberSessionTurnRow,
   type KyberTurnContentResult,
 } from '../lib/kyberApi.js'
+import { createTestQueryClient } from '../test-utils/queryClient.js'
 
 // The turn surface asked the content route for a run id. Every derived run is
 // keyed `derived:<harness>:<session>` — 1,455 of 1,455 on the measured corpus —
@@ -119,9 +120,7 @@ describe('turnRowFigures', () => {
 // Issue #184: transport is 0-based `turnIndex`; the human-facing header is 1-based.
 describe('TurnDetail header numbering', () => {
   it('renders a 1-based Turn heading for a 0-based turnIndex', () => {
-    const qc = new QueryClient({
-      defaultOptions: { queries: { retry: false, gcTime: 0 } },
-    })
+    const qc = createTestQueryClient()
     const html = renderToStaticMarkup(
       React.createElement(
         QueryClientProvider,
@@ -353,7 +352,7 @@ function turnContent(over: TurnPacketPointers = {}): KyberTurnContentResult & Tu
 /** The turn page, mounted with the query client the page's own tests use. */
 function renderTurn() {
   renderDom(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })}>
+    <QueryClientProvider client={createTestQueryClient()}>
       <TurnDetail runId="run-raw-packet" turnIndex={0} />
     </QueryClientProvider>,
   )
@@ -427,7 +426,7 @@ describe('TurnDetail raw packet disclosure (B7)', () => {
     // the page must not ask for /api/kyber/run/undefined.
     rawPacketApi.fetchTurnContent.mockResolvedValue(turnContent())
     renderDom(
-      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })}>
+      <QueryClientProvider client={createTestQueryClient()}>
         <TurnDetail executionId="sess-raw-packet" turnIndex={0} />
       </QueryClientProvider>,
     )

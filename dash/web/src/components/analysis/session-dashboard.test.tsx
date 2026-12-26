@@ -1,45 +1,14 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import * as React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClientProvider } from '@tanstack/react-query'
 
 import { AgentSessionRow, ContextExplorer, scopeOf } from '../ContextExplorer.js'
 import { KYBER_SESSIONS_PAGE_LIMIT, type KyberPage, type KyberSessionSummary } from '../../lib/kyberApi.js'
-
-const hookStates: unknown[] = []
-let hookIndex = 0
-
-const reactInternals = (
-  React as unknown as {
-    __CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE?: { H?: Record<string, unknown> }
-  }
-).__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE
-
-if (reactInternals) {
-  reactInternals.H = {
-    useState: <T,>(value: T | (() => T)): [T, (next: T | ((previous: T) => T)) => void] => {
-      const index = hookIndex++
-      if (index >= hookStates.length) {
-        hookStates.push(typeof value === 'function' ? (value as () => T)() : value)
-      }
-      return [hookStates[index] as T, () => {}]
-    },
-    useMemo: <T,>(factory: () => T) => factory(),
-    useCallback: <T,>(callback: T) => callback,
-    useRef: <T,>(value: T) => ({ current: value }),
-    useEffect: () => {},
-    useLayoutEffect: () => {},
-    useId: () => 'test-id',
-  }
-}
+import { createTestQueryClient } from '../../test-utils/queryClient.js'
 
 function renderHtml(element: React.ReactElement): string {
-  hookIndex = 0
   return renderToStaticMarkup(element)
-}
-
-function createQueryClient() {
-  return new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
 }
 
 /** One page as `GET /api/kyber/sessions` answers it: the rows plus their window. */
@@ -57,15 +26,10 @@ const claudeSession: KyberSessionSummary = {
 }
 
 describe('ContextExplorer Claude Code canonical-session integration', () => {
-  beforeEach(() => {
-    hookStates.length = 0
-    hookIndex = 0
-  })
-
   // `all` is the shell's unscoped spelling; `agent-all` is the legacy one. Both
   // reach the same inventory, because the harness scope lives in the shell now.
   it.each(['all', 'agent-all', 'claude-code'])('renders Claude Code in %s and expands AgentSessionDashboard', (activeHarness) => {
-    const queryClient = createQueryClient()
+    const queryClient = createTestQueryClient()
     // The explorer reads the paged route, keyed by the resolved harness scope
     // (`agent-all` and `all` both resolve to `all`), the committed search text
     // and the page.

@@ -91,8 +91,8 @@ public sealed class ReviewGateWorkflowTemplateTests
         Assert.NotEmpty(checkouts);
         foreach (YamlMappingNode checkout in checkouts)
         {
-            YamlMappingNode with = Assert.IsType<YamlMappingNode>(Required(checkout, "with", "A checkout step"));
-            Assert.Equal("0", ScalarValue(Required(with, "fetch-depth", "A checkout step's with block")));
+            YamlMappingNode with = Assert.IsType<YamlMappingNode>(RepositoryYaml.Required(checkout, "with", "A checkout step"));
+            Assert.Equal("0", ScalarValue(RepositoryYaml.Required(with, "fetch-depth", "A checkout step's with block")));
         }
     }
 
@@ -189,7 +189,7 @@ public sealed class ReviewGateWorkflowTemplateTests
 
     private static void AssertContentsReadOnly(YamlMappingNode scope, string where)
     {
-        YamlMappingNode permissions = Assert.IsType<YamlMappingNode>(Required(scope, "permissions", where));
+        YamlMappingNode permissions = Assert.IsType<YamlMappingNode>(RepositoryYaml.Required(scope, "permissions", where));
         string[] granted = permissions.Children
             .Select(entry => $"{ScalarValue(entry.Key)}: {ScalarValue(entry.Value)}")
             .Order(StringComparer.Ordinal)
@@ -202,7 +202,7 @@ public sealed class ReviewGateWorkflowTemplateTests
 
     private static (string Name, YamlMappingNode Job)[] JobsOf(YamlMappingNode template)
     {
-        return Assert.IsType<YamlMappingNode>(Required(template, "jobs", "The template"))
+        return Assert.IsType<YamlMappingNode>(RepositoryYaml.Required(template, "jobs", "The template"))
             .Children
             .Select(entry => (Name: ScalarValue(entry.Key), Job: Assert.IsType<YamlMappingNode>(entry.Value)))
             .ToArray();
@@ -212,7 +212,7 @@ public sealed class ReviewGateWorkflowTemplateTests
     {
         return JobsOf(template)
             .SelectMany(job =>
-                Assert.IsType<YamlSequenceNode>(Required(job.Job, "steps", $"Job '{job.Name}'")).Children)
+                Assert.IsType<YamlSequenceNode>(RepositoryYaml.Required(job.Job, "steps", $"Job '{job.Name}'")).Children)
             .Select(step => Assert.IsType<YamlMappingNode>(step))
             .ToArray();
     }
@@ -276,14 +276,6 @@ public sealed class ReviewGateWorkflowTemplateTests
                 }
             }
         }
-    }
-
-    private static YamlNode Required(YamlMappingNode node, string key, string where)
-    {
-        Assert.True(
-            node.Children.TryGetValue(new YamlScalarNode(key), out YamlNode? value),
-            $"{where} has no '{key}' key.");
-        return value!;
     }
 
     private static string? OptionalScalar(YamlMappingNode node, string key)

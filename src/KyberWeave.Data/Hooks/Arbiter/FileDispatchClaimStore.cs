@@ -20,11 +20,9 @@ public sealed class FileDispatchClaimStore(IWritableFileSystem files, TimeProvid
     internal static readonly TimeSpan WaitWindow = TimeSpan.FromMilliseconds(1500);
 
     private const int MaxSafeIdLength = 128;
-    private const string PruneMarker = ".last-prune";
 
     private static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(50);
     private static readonly TimeSpan StaleAge = TimeSpan.FromHours(24);
-    private static readonly TimeSpan PruneInterval = TimeSpan.FromHours(1);
 
     private static readonly Regex SafeIdPattern = new(
         "^[A-Za-z0-9_-]{1,128}$",
@@ -39,7 +37,7 @@ public sealed class FileDispatchClaimStore(IWritableFileSystem files, TimeProvid
         string directory = Path.GetDirectoryName(path)
             ?? throw new InvalidOperationException("The dispatch claim path must have a directory.");
         files.CreateDirectory(directory);
-        PruneStale(directory);
+        StaleFilePruner.Prune(files, time, directory, StaleAge);
         string temp = Path.Combine(directory, $".{ids.NewGuid():N}.tmp");
         try
         {
@@ -110,41 +108,5 @@ public sealed class FileDispatchClaimStore(IWritableFileSystem files, TimeProvid
             ? key.ToolUseId
             : Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(key.ToolUseId)));
         return Path.Combine(ArbiterStateDirectory.ClaimsDirectory(ArbiterStateDirectory.ForProject(projectRoot)), $"{id}.{key.Phase}");
-    }
-
-    // Pruning is housekeeping: a file that cannot be deleted now is retried on the next claim, and it
-    // must not stop the dispatch that is being claimed.
-    private void PruneStale(string directory)
-    {
-        string marker = Path.Combine(directory, PruneMarker);
-        try
-        {
-            if (files.FileExists(marker) && time.GetUtcNow().UtcDateTime - files.GetLastWriteTimeUtc(marker) < PruneInterval)
-            {
-                return;
-            }
-
-            files.WriteAllText(marker, string.Empty);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            return;
-        }
-
-        DateTime cutoff = time.GetUtcNow().UtcDateTime - StaleAge;
-        foreach (string file in files.EnumerateFiles(directory, "*", recursive: false))
-        {
-            try
-            {
-                if (files.GetLastWriteTimeUtc(file) < cutoff)
-                {
-                    files.DeleteFile(file);
-                }
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                // Retried on the next claim; a claim that cannot be pruned is harmless.
-            }
-        }
     }
 }

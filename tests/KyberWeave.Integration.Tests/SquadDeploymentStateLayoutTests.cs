@@ -77,7 +77,7 @@ public sealed class SquadDeploymentStateLayoutTests : SquadDeploymentStateTestBa
             store.ResolveTransactionDirectory(lowerRoot, SquadDeploymentScope.Project));
         Assert.Equal(upperIdentity, symlinkIdentity);
 
-        using BlockingObserver blocker = new(SquadTransactionStepKind.IntentWritten);
+        using BlockingTransactionObserver blocker = new(SquadTransactionStepKind.IntentWritten);
         SquadDeploymentPlan activePlan = RealSquadDeployment.Planner.CreateInstall(
             upperRoot,
             SquadDeploymentScope.Project,
@@ -151,7 +151,7 @@ public sealed class SquadDeploymentStateLayoutTests : SquadDeploymentStateTestBa
             store.ResolveReceiptPath(actualRoot, SquadDeploymentScope.Global),
             store.ResolveReceiptPath(caseAlias, SquadDeploymentScope.Global));
 
-        using BlockingObserver blocker = new(SquadTransactionStepKind.IntentWritten);
+        using BlockingTransactionObserver blocker = new(SquadTransactionStepKind.IntentWritten);
         SquadDeploymentPlan activePlan = RealSquadDeployment.Planner.CreateInstall(
             actualRoot,
             SquadDeploymentScope.Project,

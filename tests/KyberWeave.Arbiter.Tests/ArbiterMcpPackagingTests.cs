@@ -1,6 +1,5 @@
 using KyberWeave.Core.Arbiter.Facts;
 using KyberWeave.Data.Arbiter;
-using System.ComponentModel;
 using System.Reflection;
 using KyberWeave.Arbiter.Hooks;
 using KyberWeave.Arbiter.Mcp;
@@ -8,7 +7,6 @@ using KyberWeave.Core.Arbiter;
 using KyberWeave.Core.Arbiter.Providers;
 using KyberWeave.Core.Arbiter.Rules;
 using KyberWeave.Core.Configuration;
-using KyberWeave.Core.Skills.Model;
 using KyberWeave.Core.Skills.Validation;
 using ModelContextProtocol.Server;
 using Xunit;
@@ -235,11 +233,7 @@ public sealed class ArbiterMcpPackagingTests : IDisposable
     [InlineData("arbiter_check_configuration_and_key_readiness")]
     public void ToolDescriptionsScoreAsRoutingMetadata(string toolName)
     {
-        DescriptionScore score = ScoreDescription(toolName);
-
-        Assert.Equal(35, score.Components.Single(c => c.Name == "Trigger clause").Points);
-        Assert.Equal(15, score.Components.Single(c => c.Name == "Specific opening").Points);
-        Assert.Equal(15, score.Components.Single(c => c.Name == "Trigger keywords").Points);
+        ToolRoutingMetadata.AssertRoutes(ScoreDescription(toolName));
     }
 
     [Fact]
@@ -564,24 +558,6 @@ public sealed class ArbiterMcpPackagingTests : IDisposable
         return method!;
     }
 
-    private static DescriptionScore ScoreDescription(string toolName)
-    {
-        DescriptionAttribute? description = ToolMethod(toolName).GetCustomAttribute<DescriptionAttribute>();
-        Assert.True(
-            description is not null,
-            $"The '{toolName}' tool must carry a [Description] written as routing metadata.");
-
-        return DescriptionScorer.Score(new Skill
-        {
-            SkillFilePath = $"/tmp/{toolName}/SKILL.md",
-            DirectoryPath = $"/tmp/{toolName}",
-            Frontmatter = new SkillFrontmatter
-            {
-                Name = toolName,
-                Description = description!.Description
-            },
-            RawFrontmatter = $"name: {toolName}\ndescription: {description!.Description}",
-            InstructionsBody = "# Instructions\nEvaluate and read Arbiter decisions."
-        });
-    }
+    private static DescriptionScore ScoreDescription(string toolName) =>
+        ToolRoutingMetadata.Score(toolName, ToolMethod(toolName), "Evaluate and read Arbiter decisions.");
 }

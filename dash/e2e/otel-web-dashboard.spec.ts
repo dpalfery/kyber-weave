@@ -1,6 +1,4 @@
 import { expect, test, type Page } from '@playwright/test'
-import { mkdirSync, writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
 
 import {
   USER_CANON,
@@ -12,12 +10,12 @@ import {
   waitForPairedDroidSession,
   type IsolatedServerHandle,
 } from './harness-collection-world.js'
+import { writeDroidSessionFiles } from './file-harness-world.js'
 import {
   GEMINI_EXCLUDED_SESSION_ID,
   STORED_OTLP_HARNESS_CONTRACTS,
   buildAllHarnessOtlpFixtures,
   buildDroidSessionFiles,
-  type DroidSessionFilePair,
   type HarnessExpectationContract,
 } from './otel-harness-payloads.js'
 import {
@@ -41,14 +39,6 @@ for (const contract of STORED_OTLP_HARNESS_CONTRACTS) {
   const group = CONTRACTS_BY_HARNESS.get(contract.harness) ?? []
   group.push(contract)
   CONTRACTS_BY_HARNESS.set(contract.harness, group)
-}
-
-/** Writes a paired Droid session's transcript and companion under the server's isolated home. */
-function writeDroidSessionFiles(homeDir: string, files: DroidSessionFilePair): void {
-  const transcriptPath = join(homeDir, files.transcriptPath)
-  mkdirSync(dirname(transcriptPath), { recursive: true })
-  writeFileSync(transcriptPath, files.transcript)
-  writeFileSync(join(homeDir, files.companionPath), files.companion)
 }
 
 test.beforeAll(async () => {

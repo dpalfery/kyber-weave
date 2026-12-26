@@ -4,7 +4,7 @@ namespace KyberDash.Application.Tests.Fakes;
 
 /// <summary>
 /// Empty in-memory <see cref="IHarnessFileSystem"/>: no directories or files exist. Sufficient for
-/// ingestion call sites that never run discovery; tests that seed local sources use a local fake.
+/// ingestion call sites that never run discovery; tests that seed local sources use <see cref="InMemoryHarnessFileSystem"/>.
 /// </summary>
 public sealed class FakeHarnessFileSystem : IHarnessFileSystem
 {

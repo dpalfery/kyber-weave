@@ -280,13 +280,6 @@ public sealed class SquadGlobalRoots : ISquadGlobalRootResolver
     ///     the root. A relative value would therefore resolve against the process working directory
     ///     and a <c>--global</c> install could write outside the intended home tree.
     /// </summary>
-    private static string RequireFullyQualified(string path, string paramName)
-    {
-        if (!Path.IsPathFullyQualified(path))
-            throw new ArgumentException(
-                "A Squad global root must be fully qualified so it cannot resolve against the process working directory.",
-                paramName);
-
-        return path;
-    }
+    private static string RequireFullyQualified(string path, string paramName) =>
+        FullyQualifiedPath.Require(path, "A Squad global root", paramName);
 }

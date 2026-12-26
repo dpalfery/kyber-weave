@@ -3,6 +3,7 @@ using KyberWeave.Core.Docs.Validation;
 using KyberWeave.Tests.Fakes;
 using Spectre.Console.Testing;
 using Xunit;
+using static KyberWeave.Tests.GovernedDocumentSamples;
 
 namespace KyberWeave.Tests;
 
@@ -31,37 +32,6 @@ public sealed class DocsValidateMergeGateTests
         int exit = DocsTestCommands.Validate(DocsMemoryServicesD.Services(fixture), console).Execute(null!, settings);
         return new Ran(exit, console.Output);
     }
-
-    private static string Index(string id) =>
-        $"""
-        ---
-        id: {id}
-        title: {id}
-        doc-type: index
-        status: current
-        owner: Maintainers
-        last-reviewed: 2026-09-24
-        ---
-
-        # {id}
-
-        None.
-        """;
-
-    private static string Work(string id, string docType) =>
-        $"""
-        ---
-        id: {id}
-        title: {id}
-        doc-type: {docType}
-        status: draft
-        component: MotorcycleRAG API
-        owner: API maintainers
-        last-reviewed: 2026-09-24
-        ---
-
-        # {id}
-        """;
 
     private static string TodoIndexDoc(string body) =>
         $"""
@@ -118,7 +88,7 @@ public sealed class DocsValidateMergeGateTests
 
                 - [Kilo](2026-09-14-kilo.md)
                 """)
-            .Write("6-Docs/plans/2026-09-14-kilo.md", Work("plans/2026-09-14-kilo", "plan"));
+            .Write("6-Docs/plans/2026-09-14-kilo.md", DraftWork("plans/2026-09-14-kilo", "plan"));
         DocsValidateSettings settings = new DocsValidateSettings
         {
             Path = fixture.Root,
@@ -161,7 +131,7 @@ public sealed class DocsValidateMergeGateTests
 
                 - [Kilo](2026-09-14-kilo.md)
                 """)
-            .Write("6-Docs/plans/2026-09-14-kilo.md", Work("plans/2026-09-14-kilo", "plan"))
+            .Write("6-Docs/plans/2026-09-14-kilo.md", DraftWork("plans/2026-09-14-kilo", "plan"))
             .Write(
                 "6-Docs/plans/2026-09-14-kilo.tasks.yml",
                 """{ "schema-version": 1, "plan": "6-Docs/plans/2026-09-14-kilo.md", "tasks": [] }""");

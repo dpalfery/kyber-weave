@@ -8,6 +8,7 @@ using KyberDash.Domain;
 using KyberDash.Mcp;
 using Moq;
 using Xunit;
+using static KyberDash.Application.Tests.Fakes.StoreSeed;
 
 namespace KyberDash.Application.Tests;
 
@@ -230,16 +231,4 @@ public class AnalyticsServiceOperationsTests
         Signals: new CollectedRecordSignals(ErrorMessage: null, EditFailures: null, CorrectionRule: null, DeclaredContextWindow: null),
         ReportedInputTokens: null,
         ReportedOutputTokens: null);
-
-    private static CollectedContentPart TextPart(int position, ContentBucket bucket, string text) =>
-        new(
-            Position: position,
-            Bucket: bucket,
-            PlainText: text,
-            Withheld: null,
-            ReportedTokens: null,
-            Server: null,
-            Role: null,
-            Resident: null,
-            OriginalUtf8BytesWhenTruncated: null);
 }

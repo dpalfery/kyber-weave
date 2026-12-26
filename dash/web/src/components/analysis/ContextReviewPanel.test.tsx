@@ -4,36 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { ContextReviewPanel } from './ContextReviewPanel.js'
 import type { KyberReviewResult } from '../../lib/kyberApi.js'
 
-let hookStates: unknown[] = []
-let hookIndex = 0
-
-const reactInternals = (
-  React as unknown as {
-    __CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE?: { H?: Record<string, unknown> }
-  }
-).__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE
-
-if (reactInternals) {
-  reactInternals.H = {
-    useState: <T,>(value: T | (() => T)): [T, (next: T | ((previous: T) => T)) => void] => {
-      const index = hookIndex++
-      if (index >= hookStates.length) {
-        hookStates.push(typeof value === 'function' ? (value as () => T)() : value)
-      }
-      return [hookStates[index] as T, () => {}]
-    },
-    useMemo: <T,>(factory: () => T) => factory(),
-    useCallback: <T,>(callback: T) => callback,
-    useRef: <T,>(value: T) => ({ current: value }),
-    useEffect: () => {},
-    useLayoutEffect: () => {},
-    useId: () => `test-id-${hookIndex++}`,
-  }
-}
-
 function renderHtml(element: React.ReactElement): string {
-  hookIndex = 0
-  hookStates = []
   return renderToStaticMarkup(element)
 }
 

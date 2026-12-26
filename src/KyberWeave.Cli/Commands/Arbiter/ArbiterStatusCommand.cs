@@ -1,3 +1,4 @@
+using KyberWeave.Application.Arbiter;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Contracts.Services;
 using KyberWeave.Core.Arbiter;
@@ -5,7 +6,6 @@ using KyberWeave.Core.Arbiter.Credentials;
 using KyberWeave.Core.Configuration;
 using KyberWeave.Core.Diagnostics;
 using KyberWeave.Core.Squad.Deployment;
-using KyberWeave.Core.Squad.Rendering;
 using Spectre.Console;
 using Spectre.Console.Cli;
 
@@ -139,8 +139,8 @@ public sealed class ArbiterStatusCommand(
 
         foreach (string token in targets)
         {
-            string reason = GlobalReason(token);
-            string label = TargetDisplayName(token);
+            string reason = ArbiterDoctorService.GlobalReason(token);
+            string label = ArbiterDoctorService.TargetDisplayName(token);
             console.MarkupLine($"  {Markup.Escape(label)}: {Markup.Escape(reason)}");
         }
     }
@@ -148,46 +148,7 @@ public sealed class ArbiterStatusCommand(
     private void WriteProjectScope(HarnessGatingReport gating)
     {
         console.MarkupLine("[bold]PROJECT scope[/]");
-        ArbiterGatingConsole.WriteRows(console, gating, TargetDisplayName);
-    }
-
-    private static string GlobalReason(string token)
-    {
-        if (!SquadTargetCatalog.TryResolve(token, out SquadTarget target))
-        {
-            return "enforced-global";
-        }
-
-        IReadOnlyList<SquadDegradationRecord> records = ArbiterHookWiring.TargetDegradations(
-            [target],
-            SquadDeploymentScope.Global);
-        return records.Count == 0 ? "enforced-global" : (records[0].Details ?? "enforced-global");
-    }
-
-    private static string TargetDisplayName(string token)
-    {
-        if (!SquadTargetCatalog.TryResolve(token, out SquadTarget target))
-        {
-            return token;
-        }
-
-        return target switch
-        {
-            SquadTarget.Claude => "Claude",
-            SquadTarget.Codex => "Codex",
-            SquadTarget.Copilot => "Copilot",
-            SquadTarget.Cursor => "Cursor",
-            SquadTarget.OpenCode => "OpenCode",
-            SquadTarget.Pi => "Pi",
-            SquadTarget.Warp => "Warp",
-            SquadTarget.ZCode => "ZCode",
-            SquadTarget.Kilo => "Kilo",
-            SquadTarget.Antigravity => "Antigravity",
-            SquadTarget.Factory => "Factory",
-            SquadTarget.Devin => "Devin",
-            SquadTarget.CommandCode => "CommandCode",
-            _ => token,
-        };
+        ArbiterGatingConsole.WriteRows(console, gating, ArbiterDoctorService.TargetDisplayName);
     }
 
     private static string KindName(ArbiterProviderKind kind) =>

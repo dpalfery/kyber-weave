@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using KyberWeave.Core.Arbiter.Facts;
 using KyberWeave.Core.Arbiter;
 using KyberWeave.Core.Configuration;
 
@@ -71,7 +72,7 @@ public static partial class ReadGuard
                      Find(ConfigRegConfig.TodoIndexProperty),
                  })
         {
-            string directory = DirectoryOf(path);
+            string directory = TriggerFactBuilder.DirectoryOf(path);
             if (directory.Length > 0 && !dirs.Contains(directory, StringComparer.Ordinal))
             {
                 dirs.Add(directory);
@@ -115,7 +116,7 @@ public static partial class ReadGuard
         if (string.Equals(toolName, "Bash", StringComparison.Ordinal)
             || string.Equals(toolName, "PowerShell", StringComparison.Ordinal))
         {
-            string? command = GetString(toolInput, "command");
+            string? command = HookEventFields.GetString(toolInput, "command");
             if (string.IsNullOrEmpty(command))
             {
                 return ReadGuardResult.Allow;
@@ -141,10 +142,10 @@ public static partial class ReadGuard
         }
 
         if (string.Equals(toolName, "Glob", StringComparison.Ordinal)
-            && GetString(toolInput, "path") is null)
+            && HookEventFields.GetString(toolInput, "path") is null)
         {
             // A bare pattern with no path is checked against its literal prefix alone.
-            string? pattern = GetString(toolInput, "pattern");
+            string? pattern = HookEventFields.GetString(toolInput, "pattern");
             if (string.IsNullOrEmpty(pattern))
             {
                 return ReadGuardResult.Allow;
@@ -169,9 +170,9 @@ public static partial class ReadGuard
 
         string? value = toolName switch
         {
-            "Read" => GetString(toolInput, "file_path"),
-            "Grep" => GetString(toolInput, "path"),
-            "Glob" => GetString(toolInput, "path"),
+            "Read" => HookEventFields.GetString(toolInput, "file_path"),
+            "Grep" => HookEventFields.GetString(toolInput, "path"),
+            "Glob" => HookEventFields.GetString(toolInput, "path"),
             _ => null,
         };
 
@@ -214,13 +215,6 @@ public static partial class ReadGuard
             $"Kyber-Weave Arbiter Read guard denied this {toolName} call: '{value}' " +
             $"resolves inside protected planning directory '{dir}' (Req 25.2, Req 25.4).");
 
-    private static string? GetString(JsonElement element, string name) =>
-        element.ValueKind == JsonValueKind.Object
-        && element.TryGetProperty(name, out JsonElement value)
-        && value.ValueKind == JsonValueKind.String
-            ? value.GetString()
-            : null;
-
     private static string LiteralPrefix(string pattern)
     {
         int glob = pattern.IndexOfAny(GlobCharacters);
@@ -228,7 +222,11 @@ public static partial class ReadGuard
         return NormalizeLexically(literal) ?? string.Empty;
     }
 
-    private static string? ToRepoRelative(string value, string repoRoot, IReadOnlyList<string>? repositoryRoots)
+    /// <summary>
+    /// The path relative to the first root that contains it, <c>.</c> and <c>..</c> resolved lexically, or null when it
+    /// lies outside every root. A relative path is taken as repository relative.
+    /// </summary>
+    internal static string? ToRepoRelative(string value, string repoRoot, IReadOnlyList<string>? repositoryRoots)
     {
         string forward = value.Replace('\\', '/');
         if (!Path.IsPathFullyQualified(forward))
@@ -327,18 +325,6 @@ public static partial class ReadGuard
         // directory, so it has to read as a parent of them all.
         || dir.Length == 0
         || path.StartsWith(dir + "/", StringComparison.Ordinal);
-
-    private static string DirectoryOf(string? path)
-    {
-        if (string.IsNullOrEmpty(path))
-        {
-            return string.Empty;
-        }
-
-        string normalized = path.Replace('\\', '/');
-        int slash = normalized.LastIndexOf('/');
-        return slash < 0 ? string.Empty : normalized.Substring(0, slash);
-    }
 }
 
 /// <summary>One Read guard verdict.</summary>

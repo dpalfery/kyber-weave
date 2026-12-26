@@ -4,6 +4,7 @@ using KyberDash.Contracts.Repositories;
 using KyberDash.Data.Collector;
 using KyberDash.Domain;
 using Xunit;
+using static KyberDash.Application.Tests.Fakes.StoreSeed;
 
 namespace KyberDash.Application.Tests.Sessions;
 
@@ -185,18 +186,6 @@ public sealed class ContextTurnTokenizerLabelTests
         return charts.GetProperty("context");
     }
 
-    /// <summary>Counts under the model's own tokenizer for <c>gpt*</c> models, a labelled stand-in otherwise.</summary>
-    private sealed class ModelChoosingTokenizer : ITextTokenizer
-    {
-        public TokenCount Count(string text, string? model)
-        {
-            long words = text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).LongLength;
-            return model is not null && model.StartsWith("gpt", StringComparison.Ordinal)
-                ? new TokenCount(words, "o200k_base", true)
-                : new TokenCount(words, "claude-standin", false);
-        }
-    }
-
     private static CollectedContentPart Prompt(string text) =>
         new(
             Position: 0,
@@ -270,20 +259,4 @@ public sealed class ContextTurnTokenizerLabelTests
             Signals: new CollectedRecordSignals(ErrorMessage: null, EditFailures: null, CorrectionRule: null, DeclaredContextWindow: null),
             ReportedInputTokens: 1_000,
             ReportedOutputTokens: 10);
-
-    private static void WriteSession(InMemoryRelationalStore store, string sessionKey, IReadOnlyList<CollectedRecord> records) =>
-        store.WriteBatch(new CollectedBatch(
-            Source: new CollectedSource("claude-code", SourceKind.Otlp, "otlp:claude-code"),
-            Sessions:
-            [
-                new CollectedSession(
-                    SessionKey: sessionKey,
-                    HarnessId: "claude-code",
-                    NativeSessionId: sessionKey,
-                    Workspace: null,
-                    Title: null,
-                    ReportedUsage: []),
-            ],
-            Records: records,
-            Problems: []));
 }

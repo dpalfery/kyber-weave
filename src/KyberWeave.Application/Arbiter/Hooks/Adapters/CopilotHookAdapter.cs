@@ -89,7 +89,7 @@ public sealed partial class CopilotHookAdapter : IHarnessHookAdapter
         {
             // A stop event can close a dispatch whose return hook was lost, and closing it needs the ledger and the
             // decision log: never pass a stop through. A start event carries no stop reason and has nothing to record.
-            return string.IsNullOrWhiteSpace(GetString(payload, "stopReason"));
+            return string.IsNullOrWhiteSpace(HookEventFields.GetString(payload, "stopReason"));
         }
 
         CopilotSchema schema;
@@ -147,14 +147,14 @@ public sealed partial class CopilotHookAdapter : IHarnessHookAdapter
         CopilotSchema schema = DetectSchema(payload);
         if (schema == CopilotSchema.Local)
         {
-            if (!string.Equals(GetString(payload, "hook_event_name"), "PreToolUse", StringComparison.Ordinal)
-                || !IsLocalDispatchTool(GetString(payload, "tool_name")))
+            if (!string.Equals(HookEventFields.GetString(payload, "hook_event_name"), "PreToolUse", StringComparison.Ordinal)
+                || !IsLocalDispatchTool(HookEventFields.GetString(payload, "tool_name")))
             {
                 return null;
             }
 
-            JsonElement toolInput = RequireToolInput(payload);
-            string prompt = GetString(toolInput, "prompt") ?? string.Empty;
+            JsonElement toolInput = HookToolInput.Require(payload, "Copilot");
+            string prompt = HookEventFields.GetString(toolInput, "prompt") ?? string.Empty;
             // The Local target story is HandleLocalPre's: an absent agentName makes the caller the
             // target, so the insertion-only answer expands the dispatch the evaluated path expands.
             string caller = string.IsNullOrWhiteSpace(renderedCaller) ? "unidentified" : renderedCaller;
@@ -162,8 +162,8 @@ public sealed partial class CopilotHookAdapter : IHarnessHookAdapter
                 prompt, context, LocalTargetOf(toolInput, caller));
             return insertion.Kind switch
             {
-                DispatchInsertionKind.Inserted => RenderLocalPreAllowPrompt(toolInput, insertion.Text),
-                DispatchInsertionKind.Stopped => RenderLocalPreDeny(insertion.StopReason),
+                DispatchInsertionKind.Inserted => HookDecisionDocuments.PreToolUseAllow(UpdatedInput(toolInput, insertion.Text)),
+                DispatchInsertionKind.Stopped => HookDecisionDocuments.PreToolUsePermissionDeny(insertion.StopReason),
                 _ => null,
             };
         }
@@ -202,56 +202,14 @@ public sealed partial class CopilotHookAdapter : IHarnessHookAdapter
         DispatchInsertion cliInsertion = DispatchPromptInsertion.Expand(cliPrompt, context, GetNodeString(args, "agent_type"));
         return cliInsertion.Kind switch
         {
-            DispatchInsertionKind.Inserted => RenderCliAllowPrompt(args, cliInsertion.Text),
-            DispatchInsertionKind.Stopped => RenderCliDeny(cliInsertion.StopReason),
+            DispatchInsertionKind.Inserted => RenderCliAllow(PromptArgs(args, cliInsertion.Text)),
+            DispatchInsertionKind.Stopped => HookDecisionDocuments.PermissionDeny(cliInsertion.StopReason),
             _ => null,
         };
     }
 
-    private async Task<HookOutcome> DecidePreAsync(
-        string harness,
-        JsonElement payload,
-        string caller,
-        string? target,
-        string prompt,
-        KyberWeaveConfig config,
-        HookContext context,
-        string? deliveredPrompt = null,
-        CancellationToken cancellationToken = default)
-    {
-        if (_engine is IContextualHookDecisionEngine contextual)
-        {
-            return await contextual.DecidePreDispatchAsync(
-                harness, caller, target, prompt, config, context,
-                CliCallId(payload), sessionId: GetString(payload, "sessionId"), dispatchModel: null,
-                deliveredPrompt: deliveredPrompt, cancellationToken).ConfigureAwait(false);
-        }
-
-        return await _engine.DecidePreDispatchAsync(
-            caller, target, prompt, config, cancellationToken).ConfigureAwait(false);
-    }
-
-    private async Task<HookOutcome> DecidePostAsync(
-        string harness,
-        JsonElement payload,
-        string caller,
-        string? target,
-        string prompt,
-        string toolOutput,
-        KyberWeaveConfig config,
-        HookContext context,
-        CancellationToken cancellationToken)
-    {
-        if (_engine is IContextualHookDecisionEngine contextual)
-        {
-            return await contextual.DecidePostDispatchAsync(
-                harness, caller, target, prompt, toolOutput, config, context,
-                CliCallId(payload), sessionId: GetString(payload, "sessionId"), cancellationToken).ConfigureAwait(false);
-        }
-
-        return await _engine.DecidePostDispatchAsync(
-            caller, target, toolOutput, config, cancellationToken).ConfigureAwait(false);
-    }
+    private HookDispatch DispatchOf(JsonElement payload, string caller, string? target, string prompt) =>
+        new(_harnessToken, caller, target, prompt, CliCallId(payload), HookEventFields.GetString(payload, "sessionId"));
 
     /// <summary>
     /// A CLI <c>subagentStart</c> or <c>subagentStop</c> event: it names an agent and no tool. A tool event from
@@ -262,7 +220,7 @@ public sealed partial class CopilotHookAdapter : IHarnessHookAdapter
         && !payload.TryGetProperty("toolName", out _)
         && !payload.TryGetProperty("hook_event_name", out _)
         && !payload.TryGetProperty("toolCalls", out _)
-        && !string.IsNullOrWhiteSpace(GetString(payload, "agentId"));
+        && !string.IsNullOrWhiteSpace(HookEventFields.GetString(payload, "agentId"));
 
     private async Task<string> HandleSubagentStopAsync(
         JsonElement payload,
@@ -270,8 +228,8 @@ public sealed partial class CopilotHookAdapter : IHarnessHookAdapter
         HookContext context,
         CancellationToken cancellationToken)
     {
-        string? sessionId = GetString(payload, "sessionId");
-        string? response = GetString(payload, "response");
+        string? sessionId = HookEventFields.GetString(payload, "sessionId");
+        string? response = HookEventFields.GetString(payload, "response");
         HookOutcome? outcome = null;
 
         // A remembered background turn is recorded first. Its own post claims the dispatch's pre event, so the
@@ -279,7 +237,7 @@ public sealed partial class CopilotHookAdapter : IHarnessHookAdapter
         if (_engine is IBackgroundDispatchEngine background
             && !string.IsNullOrEmpty(response)
             && !string.IsNullOrEmpty(sessionId)
-            && GetString(payload, "agentId") is { Length: > 0 } agentId)
+            && HookEventFields.GetString(payload, "agentId") is { Length: > 0 } agentId)
         {
             outcome = await background.DecideBackgroundReturnAsync(
                 CliToken, sessionId, agentId, response, config, context, cancellationToken).ConfigureAwait(false);
@@ -290,7 +248,7 @@ public sealed partial class CopilotHookAdapter : IHarnessHookAdapter
         if (_engine is ILostReturnRecovery recovery)
         {
             await recovery.RecoverLostReturnAsync(
-                CliToken, sessionId, AgentNamesOf(payload), context, GetString(payload, "agentId"),
+                CliToken, sessionId, AgentNamesOf(payload), context, HookEventFields.GetString(payload, "agentId"),
                 cancellationToken: cancellationToken).ConfigureAwait(false);
         }
 
@@ -307,7 +265,7 @@ public sealed partial class CopilotHookAdapter : IHarnessHookAdapter
     /// <summary>Every name the payload gives the stopped agent, in the order the payload names them.</summary>
     private static IReadOnlyList<string> AgentNamesOf(JsonElement payload) =>
         [.. AgentNameFields
-            .Select(name => GetString(payload, name))
+            .Select(name => HookEventFields.GetString(payload, name))
             .OfType<string>()
             .Where(name => !string.IsNullOrWhiteSpace(name))
             .Distinct(StringComparer.OrdinalIgnoreCase)];
@@ -319,14 +277,14 @@ public sealed partial class CopilotHookAdapter : IHarnessHookAdapter
     /// </summary>
     private static string? BackgroundAgentIdOf(JsonElement result)
     {
-        string? text = GetString(result, "textResultForLlm");
+        string? text = HookEventFields.GetString(result, "textResultForLlm");
         Match named = text is null ? Match.Empty : BackgroundStartRegex().Match(text);
         JsonElement telemetry = result.TryGetProperty("toolTelemetry", out JsonElement found) ? found : default;
         JsonElement properties = telemetry.ValueKind == JsonValueKind.Object
             && telemetry.TryGetProperty("properties", out JsonElement foundProperties) ? foundProperties : default;
         bool background = named.Success
-            || string.Equals(GetString(properties, "execution_mode"), "background", StringComparison.Ordinal)
-            || !string.IsNullOrWhiteSpace(GetString(properties, "promotion_trigger"));
+            || string.Equals(HookEventFields.GetString(properties, "execution_mode"), "background", StringComparison.Ordinal)
+            || !string.IsNullOrWhiteSpace(HookEventFields.GetString(properties, "promotion_trigger"));
         if (!background)
         {
             return null;
@@ -334,7 +292,7 @@ public sealed partial class CopilotHookAdapter : IHarnessHookAdapter
 
         JsonElement restricted = telemetry.ValueKind == JsonValueKind.Object
             && telemetry.TryGetProperty("restrictedProperties", out JsonElement foundRestricted) ? foundRestricted : default;
-        return named.Success ? named.Groups[1].Value : GetString(restricted, "agent_id") ?? string.Empty;
+        return named.Success ? named.Groups[1].Value : HookEventFields.GetString(restricted, "agent_id") ?? string.Empty;
     }
 
     [GeneratedRegex(
@@ -343,7 +301,7 @@ public sealed partial class CopilotHookAdapter : IHarnessHookAdapter
     private static partial Regex BackgroundStartRegex();
 
     private string PendingNotes(JsonElement payload, string caller, HookContext context) =>
-        _engine is IBackgroundDispatchEngine background && GetString(payload, "sessionId") is { Length: > 0 } sessionId
+        _engine is IBackgroundDispatchEngine background && HookEventFields.GetString(payload, "sessionId") is { Length: > 0 } sessionId
             ? string.Join("\n\n", background.TakePendingNotes(sessionId, caller, context))
             : string.Empty;
 
@@ -365,8 +323,8 @@ public sealed partial class CopilotHookAdapter : IHarnessHookAdapter
         HookContext context,
         CancellationToken cancellationToken)
     {
-        string? eventName = GetString(payload, "hook_event_name");
-        string? tool = GetString(payload, "tool_name");
+        string? eventName = HookEventFields.GetString(payload, "hook_event_name");
+        string? tool = HookEventFields.GetString(payload, "tool_name");
         string caller = string.IsNullOrWhiteSpace(renderedCaller) ? "unidentified" : renderedCaller;
 
         if (string.Equals(eventName, "PreToolUse", StringComparison.Ordinal))
@@ -396,10 +354,10 @@ public sealed partial class CopilotHookAdapter : IHarnessHookAdapter
     {
         if (IsLocalDispatchTool(tool))
         {
-            string? toolUseId = GetString(payload, "tool_use_id");
-            JsonElement toolInput = RequireToolInput(payload);
+            string? toolUseId = HookEventFields.GetString(payload, "tool_use_id");
+            JsonElement toolInput = HookToolInput.Require(payload, "Copilot");
             string? target = LocalTargetOf(toolInput, caller);
-            string prompt = GetString(toolInput, "prompt")
+            string prompt = HookEventFields.GetString(toolInput, "prompt")
                 ?? throw new InvalidOperationException(
                     "Malformed Copilot hook event: runSubagent input carries no prompt.");
 
@@ -407,11 +365,11 @@ public sealed partial class CopilotHookAdapter : IHarnessHookAdapter
             // project-wide re-fire repeats the same tool_use_id and payload; a different
             // payload under a reused id must be evaluated, not answered from the cache.
             string promptDigest = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(prompt)));
-            string? cwd = GetString(payload, "cwd");
+            string? cwd = HookEventFields.GetString(payload, "cwd");
             TrustedDecisionKey? key = string.IsNullOrWhiteSpace(toolUseId)
                 ? null
                 : new TrustedDecisionKey(
-                    toolUseId, GetString(toolInput, "agentName"), promptDigest, tool ?? string.Empty, cwd);
+                    toolUseId, HookEventFields.GetString(toolInput, "agentName"), promptDigest, tool ?? string.Empty, cwd);
             if (key is not null && TrustedDecisions.TryGetValue(key.Value, out string? stored))
             {
                 await context.Log.WriteLineAsync(
@@ -419,47 +377,47 @@ public sealed partial class CopilotHookAdapter : IHarnessHookAdapter
                 return stored;
             }
 
-            HookOutcome outcome = await DecidePreAsync(
-                _harnessToken, payload, caller, target, prompt, config, context,
+            HookOutcome outcome = await _engine.DecidePreAsync(
+                DispatchOf(payload, caller, target, prompt), config, context,
                 cancellationToken: cancellationToken).ConfigureAwait(false);
 
             // The rules judge the short dispatch first; the prompt is inserted only for a dispatch they allowed.
             DispatchInsertion insertion = DispatchPromptInsertion.Expand(prompt, context, target);
             if (outcome.Kind == HookOutcomeKind.Deny)
             {
-                return RenderLocalPreDeny(
+                return HookDecisionDocuments.PreToolUsePermissionDeny(
                     outcome.Reason ?? throw new InvalidOperationException(
                         "Hook engine denied without a reason."));
             }
 
             if (insertion.Kind == DispatchInsertionKind.Stopped)
             {
-                return RenderLocalPreDeny(insertion.StopReason);
+                return HookDecisionDocuments.PreToolUsePermissionDeny(insertion.StopReason);
             }
 
             bool inserted = insertion.Kind == DispatchInsertionKind.Inserted;
             string output = outcome.Kind switch
             {
                 HookOutcomeKind.PassThrough => inserted
-                    ? RenderLocalPreAllowPrompt(toolInput, insertion.Text)
+                    ? HookDecisionDocuments.PreToolUseAllow(UpdatedInput(toolInput, insertion.Text))
                     : string.Empty,
                 HookOutcomeKind.Allow => inserted
-                    ? RenderLocalPreAllowPrompt(toolInput, insertion.Text)
+                    ? HookDecisionDocuments.PreToolUseAllow(UpdatedInput(toolInput, insertion.Text))
                     : ReadGuard.IsImplementationSpecialist(target)
-                        ? RenderLocalPreAllowStrip(toolInput, prompt)
+                        ? HookDecisionDocuments.PreToolUseAllow(UpdatedInput(toolInput, HeaderBlock.Strip(prompt)))
                         : string.Empty,
-                HookOutcomeKind.AllowWithRewrite => RenderLocalPreAllowRaw(
+                HookOutcomeKind.AllowWithRewrite => HookDecisionDocuments.PreToolUseAllow(HookToolInput.FromRewrite(
                     outcome.RewrittenInputJson ?? throw new InvalidOperationException(
                         "Hook engine returned allow-with-rewrite without rewritten input."),
-                    inserted ? insertion.Text : null),
-                HookOutcomeKind.Deny => RenderLocalPreDeny(
+                    inserted ? insertion.Text : null,
+                    "prompt")),
+                HookOutcomeKind.Deny => HookDecisionDocuments.PreToolUsePermissionDeny(
                     outcome.Reason ?? throw new InvalidOperationException(
                         "Hook engine denied without a reason.")),
-                HookOutcomeKind.AllowWithNote => RenderLocalPreAllowNote(
-                    toolInput,
-                    inserted ? insertion.Text : null,
+                HookOutcomeKind.AllowWithNote => HookDecisionDocuments.PreToolUseAllowNote(
                     outcome.Reason ?? throw new InvalidOperationException(
-                        "Hook engine allowed with a note but wrote none.")),
+                        "Hook engine allowed with a note but wrote none."),
+                    inserted ? UpdatedInput(toolInput, insertion.Text) : null),
                 _ => throw new InvalidOperationException(
                     $"Hook engine returned post-dispatch outcome '{outcome.Kind}' for a pre-dispatch event."),
             };
@@ -476,13 +434,13 @@ public sealed partial class CopilotHookAdapter : IHarnessHookAdapter
 
         // VS Code ignores matchers, so every tool reaches the hook: the guard keys
         // on the input content, not on the undocumented tool name.
-        JsonElement input = RequireToolInput(payload);
+        JsonElement input = HookToolInput.Require(payload, "Copilot");
         IReadOnlyList<string> dirs = ReadGuard.ProtectedDirectories(config);
         string? toolName = tool ?? "<unknown>";
         ContentGuardResult verdict = CheckContent(toolName, input, GuardRoot(payload, context), dirs, context.RunContext?.Worktrees);
         return verdict.Allowed
             ? string.Empty
-            : RenderLocalPreDeny(verdict.Reason ?? "Denied by the Read guard (Req 25.2, Req 25.4).");
+            : HookDecisionDocuments.PreToolUsePermissionDeny(verdict.Reason ?? "Denied by the Read guard (Req 25.2, Req 25.4).");
     }
 
     private async Task<string> HandleLocalPostAsync(
@@ -511,26 +469,26 @@ public sealed partial class CopilotHookAdapter : IHarnessHookAdapter
             && toolInput.ValueKind == JsonValueKind.Object)
         {
             target = LocalTargetOf(toolInput, caller);
-            prompt = GetString(toolInput, "prompt") ?? string.Empty;
+            prompt = HookEventFields.GetString(toolInput, "prompt") ?? string.Empty;
         }
 
-        HookOutcome outcome = await DecidePostAsync(
-            _harnessToken, payload, caller, target, prompt, response.GetRawText(), config, context, cancellationToken)
+        HookOutcome outcome = await _engine.DecidePostAsync(
+            DispatchOf(payload, caller, target, prompt), response.GetRawText(), config, context, cancellationToken)
             .ConfigureAwait(false);
         return outcome.Kind switch
         {
             HookOutcomeKind.PassThrough => string.Empty,
             HookOutcomeKind.Allow => string.Empty,
-            HookOutcomeKind.Deny => RenderLocalPostBlock(
+            HookOutcomeKind.Deny => HookDecisionDocuments.Block(
                 outcome.Reason ?? throw new InvalidOperationException(
                     "Hook engine denied without a reason.")),
-            HookOutcomeKind.PostBlock => RenderLocalPostBlock(
+            HookOutcomeKind.PostBlock => HookDecisionDocuments.Block(
                 outcome.Reason ?? throw new InvalidOperationException(
                     "Hook engine blocked without a reason.")),
-            HookOutcomeKind.PostAnnotation => RenderLocalPostAnnotation(
+            HookOutcomeKind.PostAnnotation => HookDecisionDocuments.PostToolUseContext(
                 outcome.Reason ?? throw new InvalidOperationException(
                     "Hook engine annotated without a note.")),
-            HookOutcomeKind.AllowWithNote => RenderLocalPostAnnotation(
+            HookOutcomeKind.AllowWithNote => HookDecisionDocuments.PostToolUseContext(
                 outcome.Reason ?? throw new InvalidOperationException(
                     "Hook engine allowed with a note but wrote none.")),
             _ => throw new InvalidOperationException(
@@ -550,8 +508,8 @@ public sealed partial class CopilotHookAdapter : IHarnessHookAdapter
         // arguments cannot reach; a root agent's call carries no caller, and stays unidentified.
         string caller = !string.IsNullOrWhiteSpace(renderedCaller)
             ? renderedCaller
-            : GetString(payload, "agentType") is { Length: > 0 } camel ? camel
-            : GetString(payload, "agent_type") is { Length: > 0 } snake ? snake
+            : HookEventFields.GetString(payload, "agentType") is { Length: > 0 } camel ? camel
+            : HookEventFields.GetString(payload, "agent_type") is { Length: > 0 } snake ? snake
             : "unidentified";
 
         // One hook event can carry several calls (a turn that started parallel workers, or a review council's lens
@@ -624,47 +582,44 @@ public sealed partial class CopilotHookAdapter : IHarnessHookAdapter
         // The rules judge the short dispatch; the insertion is computed first because the ledger pairs the return
         // with the prompt the worker runs, and an inserted packet replaces the dispatch the post event carries.
         DispatchInsertion insertion = DispatchPromptInsertion.Expand(prompt, context, target);
-        HookOutcome outcome = await DecidePreAsync(
-            _harnessToken,
-            payload,
-            caller,
-            target,
-            prompt,
+        HookOutcome outcome = await _engine.DecidePreAsync(
+            DispatchOf(payload, caller, target, prompt),
             config,
             context,
-            insertion.Kind == DispatchInsertionKind.Inserted ? insertion.Text : null,
-            cancellationToken).ConfigureAwait(false);
+            deliveredPrompt: insertion.Kind == DispatchInsertionKind.Inserted ? insertion.Text : null,
+            cancellationToken: cancellationToken).ConfigureAwait(false);
 
         // The prompt is inserted only for a dispatch the rules allowed.
         if (outcome.Kind == HookOutcomeKind.Deny)
         {
-            return RenderCliDeny(
+            return HookDecisionDocuments.PermissionDeny(
                 outcome.Reason ?? throw new InvalidOperationException(
                     "Hook engine denied without a reason."));
         }
 
         if (insertion.Kind == DispatchInsertionKind.Stopped)
         {
-            return RenderCliDeny(insertion.StopReason);
+            return HookDecisionDocuments.PermissionDeny(insertion.StopReason);
         }
 
         bool inserted = insertion.Kind == DispatchInsertionKind.Inserted;
         return outcome.Kind switch
         {
             HookOutcomeKind.PassThrough => inserted
-                ? RenderCliAllowPrompt(args, insertion.Text)
+                ? RenderCliAllow(PromptArgs(args, insertion.Text))
                 : string.Empty,
             HookOutcomeKind.Allow => inserted
-                ? RenderCliAllowPrompt(args, insertion.Text)
+                ? RenderCliAllow(PromptArgs(args, insertion.Text))
                 : ReadGuard.IsImplementationSpecialist(target)
                     && !string.Equals(HeaderBlock.Strip(prompt), prompt, StringComparison.Ordinal)
-                        ? RenderCliAllowStrip(args, prompt)
+                        ? RenderCliAllow(PromptArgs(args, HeaderBlock.Strip(prompt)))
                         : string.Empty,
-            HookOutcomeKind.AllowWithRewrite => RenderCliAllowRewritten(
+            HookOutcomeKind.AllowWithRewrite => RenderCliAllow(HookToolInput.FromRewrite(
                 outcome.RewrittenInputJson ?? throw new InvalidOperationException(
                     "Hook engine returned allow-with-rewrite without rewritten input."),
-                inserted ? insertion.Text : null),
-            HookOutcomeKind.Deny => RenderCliDeny(
+                inserted ? insertion.Text : null,
+                "prompt")),
+            HookOutcomeKind.Deny => HookDecisionDocuments.PermissionDeny(
                 outcome.Reason ?? throw new InvalidOperationException(
                     "Hook engine denied without a reason.")),
             HookOutcomeKind.AllowWithNote => RenderCliAllowNote(
@@ -700,7 +655,7 @@ public sealed partial class CopilotHookAdapter : IHarnessHookAdapter
             // each turn the agent finishes arrives later as a subagentStop event.
             if (_engine is IBackgroundDispatchEngine background
                 && agentId.Length > 0
-                && GetString(payload, "sessionId") is { Length: > 0 } sessionId)
+                && HookEventFields.GetString(payload, "sessionId") is { Length: > 0 } sessionId)
             {
                 background.TrackBackgroundDispatch(
                     new BackgroundDispatch(
@@ -717,8 +672,8 @@ public sealed partial class CopilotHookAdapter : IHarnessHookAdapter
             return pending.Length > 0 ? RenderCliPostAnnotation(pending) : string.Empty;
         }
 
-        HookOutcome postOutcome = await DecidePostAsync(
-            _harnessToken, payload, caller, target, prompt, result.GetRawText(), config, context, cancellationToken)
+        HookOutcome postOutcome = await _engine.DecidePostAsync(
+            DispatchOf(payload, caller, target, prompt), result.GetRawText(), config, context, cancellationToken)
             .ConfigureAwait(false);
         string? note = PostCallNote(postOutcome);
         string combined = string.Join("\n\n", new[] { note, pending }.Where(text => !string.IsNullOrEmpty(text)));
@@ -744,8 +699,8 @@ public sealed partial class CopilotHookAdapter : IHarnessHookAdapter
 
     private static bool IsLocalPassThrough(JsonElement payload, string? renderedCaller)
     {
-        string? eventName = GetString(payload, "hook_event_name");
-        string? tool = GetString(payload, "tool_name");
+        string? eventName = HookEventFields.GetString(payload, "hook_event_name");
+        string? tool = HookEventFields.GetString(payload, "tool_name");
 
         if (string.Equals(eventName, "PostToolUse", StringComparison.Ordinal))
         {
@@ -847,6 +802,9 @@ public sealed partial class CopilotHookAdapter : IHarnessHookAdapter
             "Malformed Copilot hook event: neither hook_event_name (Local schema) nor toolName or toolCalls (CLI schema) is present.");
     }
 
+    private static JsonObject UpdatedInput(JsonElement toolInput, string prompt) =>
+        HookToolInput.With(toolInput, "Copilot", "prompt", prompt);
+
     private static bool IsLocalDispatchTool(string? tool) =>
         string.Equals(tool, "runSubagent", StringComparison.Ordinal);
 
@@ -857,7 +815,7 @@ public sealed partial class CopilotHookAdapter : IHarnessHookAdapter
     /// </summary>
     private static string? LocalTargetOf(JsonElement toolInput, string caller)
     {
-        string? agentName = GetString(toolInput, "agentName");
+        string? agentName = HookEventFields.GetString(toolInput, "agentName");
         return !string.IsNullOrWhiteSpace(agentName)
             ? agentName
             : string.Equals(caller, "unidentified", StringComparison.Ordinal) ? null : caller;
@@ -892,10 +850,10 @@ public sealed partial class CopilotHookAdapter : IHarnessHookAdapter
     {
         JsonObject single = new()
         {
-            ["sessionId"] = GetString(payload, "sessionId"),
-            ["cwd"] = GetString(payload, "cwd"),
-            ["toolName"] = GetString(call, "name"),
-            ["toolCallId"] = GetString(call, "id") ?? GetString(payload, "toolCallId"),
+            ["sessionId"] = HookEventFields.GetString(payload, "sessionId"),
+            ["cwd"] = HookEventFields.GetString(payload, "cwd"),
+            ["toolName"] = HookEventFields.GetString(call, "name"),
+            ["toolCallId"] = HookEventFields.GetString(call, "id") ?? HookEventFields.GetString(payload, "toolCallId"),
         };
         if (call.TryGetProperty("args", out JsonElement args))
         {
@@ -917,9 +875,9 @@ public sealed partial class CopilotHookAdapter : IHarnessHookAdapter
     /// batch, and <c>tool_use_id</c> on the VS Code schema. It is the exact half of the pair key.
     /// </summary>
     private static string? CliCallId(JsonElement payload) =>
-        GetString(payload, "toolCallId")
-        ?? GetString(payload, "tool_use_id")
-        ?? (FirstCliCall(payload) is { } call ? GetString(call, "id") : null);
+        HookEventFields.GetString(payload, "toolCallId")
+        ?? HookEventFields.GetString(payload, "tool_use_id")
+        ?? (FirstCliCall(payload) is { } call ? HookEventFields.GetString(call, "id") : null);
 
     /// <summary>The first call of a CLI <c>toolCalls</c> batch, or null for the older single-call shape.</summary>
     private static JsonElement? FirstCliCall(JsonElement payload)
@@ -938,38 +896,8 @@ public sealed partial class CopilotHookAdapter : IHarnessHookAdapter
 
     /// <summary>The tool name of a CLI event, whether it carries one call or a batch.</summary>
     private static string? CliToolName(JsonElement payload) =>
-        GetString(payload, "toolName")
-        ?? (FirstCliCall(payload) is { } call ? GetString(call, "name") : null);
-
-    private static JsonElement RequireToolInput(JsonElement payload)
-    {
-        if (payload.TryGetProperty("tool_input", out JsonElement toolInput)
-            && toolInput.ValueKind == JsonValueKind.Object)
-        {
-            return toolInput;
-        }
-
-        throw new InvalidOperationException(
-            "Malformed Copilot hook event: the tool event carries no tool_input object.");
-    }
-
-    private static string RepoRootOf(JsonElement payload, string processDirectory)
-    {
-        string? cwd = GetString(payload, "cwd");
-        if (!string.IsNullOrWhiteSpace(cwd))
-        {
-            return cwd;
-        }
-
-        return processDirectory;
-    }
-
-    private static string? GetString(JsonElement element, string name) =>
-        element.ValueKind == JsonValueKind.Object
-        && element.TryGetProperty(name, out JsonElement value)
-        && value.ValueKind == JsonValueKind.String
-            ? value.GetString()
-            : null;
+        HookEventFields.GetString(payload, "toolName")
+        ?? (FirstCliCall(payload) is { } call ? HookEventFields.GetString(call, "name") : null);
 
     private static string? GetNodeString(JsonObject node, string name) =>
         node.TryGetPropertyValue(name, out JsonNode? value)
@@ -1036,7 +964,7 @@ public sealed partial class CopilotHookAdapter : IHarnessHookAdapter
     /// resolved one, so a worker's read in the run worktree is judged there rather than in the session's checkout.
     /// </summary>
     private static string GuardRoot(JsonElement payload, HookContext context) =>
-        context.RunContext?.Worktree ?? RepoRootOf(payload, context.RepoRoot);
+        context.RunContext?.Worktree ?? HookEventFields.RepoRootOf(payload, context.RepoRoot);
 
     private static ContentGuardResult CheckContent(
         string toolName,
@@ -1113,85 +1041,11 @@ public sealed partial class CopilotHookAdapter : IHarnessHookAdapter
         IReadOnlyList<string>? repositoryRoots,
         string dir)
     {
-        string? relative = Path.IsPathFullyQualified(forward)
-            ? ToRepoRelative(forward, repoRoot, repositoryRoots)
-            : NormalizeLexically(forward);
+        string? relative = ReadGuard.ToRepoRelative(forward, repoRoot, repositoryRoots);
         return relative is not null
             && (string.Equals(relative, dir, StringComparison.Ordinal)
                 || relative.StartsWith(dir + "/", StringComparison.Ordinal));
     }
-
-    private static string? ToRepoRelative(string forward, string repoRoot, IReadOnlyList<string>? repositoryRoots)
-    {
-        foreach (string root in new[] { repoRoot }.Concat(repositoryRoots ?? []))
-        {
-            string relative = Path.GetRelativePath(root, forward).Replace('\\', '/');
-            if (!relative.StartsWith("..", StringComparison.Ordinal))
-            {
-                return NormalizeLexically(relative);
-            }
-        }
-
-        return null;
-    }
-
-    private static string? NormalizeLexically(string path)
-    {
-        List<string> parts = [];
-        foreach (string segment in path.Split('/'))
-        {
-            if (segment.Length == 0 || string.Equals(segment, ".", StringComparison.Ordinal))
-            {
-                continue;
-            }
-
-            if (string.Equals(segment, "..", StringComparison.Ordinal))
-            {
-                if (parts.Count == 0)
-                {
-                    return null;
-                }
-
-                parts.RemoveAt(parts.Count - 1);
-                continue;
-            }
-
-            parts.Add(segment);
-        }
-
-        return string.Join("/", parts);
-    }
-
-    private static string RenderLocalPreAllowNote(JsonElement toolInput, string? insertedPrompt, string note)
-    {
-        JsonObject output = new()
-        {
-            ["hookEventName"] = "PreToolUse",
-            ["permissionDecision"] = "allow",
-            ["permissionDecisionReason"] = note,
-        };
-        if (insertedPrompt is not null)
-        {
-            JsonObject updated = JsonNode.Parse(toolInput.GetRawText()) as JsonObject
-                ?? throw new InvalidOperationException(
-                    "Malformed Copilot hook event: tool_input is not a JSON object.");
-            updated["prompt"] = insertedPrompt;
-            output["updatedInput"] = updated;
-        }
-
-        return new JsonObject { ["hookSpecificOutput"] = output }.ToJsonString();
-    }
-
-    private static string RenderLocalPreDeny(string reason) =>
-        new JsonObject
-        {
-            ["hookSpecificOutput"] = new JsonObject
-            {
-                ["hookEventName"] = "PreToolUse",
-                ["permissionDecision"] = "deny",
-                ["permissionDecisionReason"] = reason,
-            },
-        }.ToJsonString();
 
     internal readonly record struct TrustedDecisionKey(
         string ToolUseId,
@@ -1199,82 +1053,6 @@ public sealed partial class CopilotHookAdapter : IHarnessHookAdapter
         string PromptDigest,
         string Tool,
         string? Cwd);
-
-    private static string RenderLocalPreAllowStrip(JsonElement toolInput, string prompt) =>
-        RenderLocalPreAllow(JsonNode.Parse(toolInput.GetRawText()) as JsonObject
-            ?? throw new InvalidOperationException(
-                "Malformed Copilot hook event: tool_input is not a JSON object."),
-            node => node["prompt"] = HeaderBlock.Strip(prompt));
-
-    /// <summary>The local allow that writes the prompt in place of the dispatch's identity line.</summary>
-    private static string RenderLocalPreAllowPrompt(JsonElement toolInput, string prompt) =>
-        RenderLocalPreAllow(JsonNode.Parse(toolInput.GetRawText()) as JsonObject
-            ?? throw new InvalidOperationException(
-                "Malformed Copilot hook event: tool_input is not a JSON object."),
-            node => node["prompt"] = prompt);
-
-    private static string RenderLocalPreAllowRaw(string rewrittenInputJson, string? insertedPrompt)
-    {
-        JsonNode rewritten;
-        try
-        {
-            rewritten = JsonNode.Parse(rewrittenInputJson)
-                ?? throw new InvalidOperationException("Rewritten input parsed to null.");
-        }
-        catch (JsonException ex)
-        {
-            throw new InvalidOperationException(
-                $"Hook engine returned invalid rewritten input JSON: {ex.Message}", ex);
-        }
-
-        return RenderLocalPreAllow(rewritten, node =>
-        {
-            if (insertedPrompt is not null)
-            {
-                node["prompt"] = insertedPrompt;
-            }
-        });
-    }
-
-    private static string RenderLocalPreAllow(JsonNode updatedInput, Action<JsonObject> mutate)
-    {
-        if (updatedInput is JsonObject updated)
-        {
-            mutate(updated);
-        }
-        else
-        {
-            throw new InvalidOperationException(
-                "Hook engine rewritten input must be a JSON object.");
-        }
-
-        return new JsonObject
-        {
-            ["hookSpecificOutput"] = new JsonObject
-            {
-                ["hookEventName"] = "PreToolUse",
-                ["permissionDecision"] = "allow",
-                ["updatedInput"] = updated,
-            },
-        }.ToJsonString();
-    }
-
-    private static string RenderLocalPostBlock(string reason) =>
-        new JsonObject
-        {
-            ["decision"] = "block",
-            ["reason"] = reason,
-        }.ToJsonString();
-
-    private static string RenderLocalPostAnnotation(string note) =>
-        new JsonObject
-        {
-            ["hookSpecificOutput"] = new JsonObject
-            {
-                ["hookEventName"] = "PostToolUse",
-                ["additionalContext"] = note,
-            },
-        }.ToJsonString();
 
     private static string RenderCliAllowNote(JsonObject args, string? insertedPrompt, string note)
     {
@@ -1300,71 +1078,12 @@ public sealed partial class CopilotHookAdapter : IHarnessHookAdapter
         return node;
     }
 
-    private static string RenderCliDeny(string reason) =>
+    private static string RenderCliAllow(JsonObject modifiedArgs) =>
         new JsonObject
         {
-            ["permissionDecision"] = "deny",
-            ["permissionDecisionReason"] = reason,
-        }.ToJsonString();
-
-    private static string RenderCliAllowStrip(JsonObject args, string prompt)
-    {
-        JsonObject node = JsonNode.Parse(args.ToJsonString()) as JsonObject
-            ?? throw new InvalidOperationException(
-                "Malformed Copilot CLI hook event: toolArgs is not a JSON object.");
-        node["prompt"] = HeaderBlock.Strip(prompt);
-        return new JsonObject
-        {
             ["permissionDecision"] = "allow",
-            ["modifiedArgs"] = node,
+            ["modifiedArgs"] = modifiedArgs,
         }.ToJsonString();
-    }
-
-    /// <summary>The CLI allow that writes the prompt in place of the dispatch's identity line.</summary>
-    private static string RenderCliAllowPrompt(JsonObject args, string prompt)
-    {
-        JsonObject node = JsonNode.Parse(args.ToJsonString()) as JsonObject
-            ?? throw new InvalidOperationException(
-                "Malformed Copilot CLI hook event: toolArgs is not a JSON object.");
-        node["prompt"] = prompt;
-        return new JsonObject
-        {
-            ["permissionDecision"] = "allow",
-            ["modifiedArgs"] = node,
-        }.ToJsonString();
-    }
-
-    private static string RenderCliAllowRewritten(string rewrittenInputJson, string? insertedPrompt)
-    {
-        JsonNode rewritten;
-        try
-        {
-            rewritten = JsonNode.Parse(rewrittenInputJson)
-                ?? throw new InvalidOperationException("Rewritten input parsed to null.");
-        }
-        catch (JsonException ex)
-        {
-            throw new InvalidOperationException(
-                $"Hook engine returned invalid rewritten input JSON: {ex.Message}", ex);
-        }
-
-        if (rewritten is not JsonObject updated)
-        {
-            throw new InvalidOperationException(
-                "Hook engine rewritten input must be a JSON object.");
-        }
-
-        if (insertedPrompt is not null)
-        {
-            updated["prompt"] = insertedPrompt;
-        }
-
-        return new JsonObject
-        {
-            ["permissionDecision"] = "allow",
-            ["modifiedArgs"] = updated,
-        }.ToJsonString();
-    }
 
     private static string RenderCliPostAnnotation(string note) =>
         new JsonObject

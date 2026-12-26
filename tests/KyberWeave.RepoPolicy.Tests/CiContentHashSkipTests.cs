@@ -163,11 +163,11 @@ public sealed class CiContentHashSkipTests
     public void TheReceiptCeilingIsOneWorkflowVariable()
     {
         YamlMappingNode workflow = LoadWorkflow();
-        YamlMappingNode environment = Assert.IsType<YamlMappingNode>(Required(workflow, "env", "ci.yml"));
+        YamlMappingNode environment = Assert.IsType<YamlMappingNode>(RepositoryYaml.Required(workflow, "env", "ci.yml"));
 
         Assert.Equal(
             ReceiptMaxAgeSeconds,
-            ScalarValue(Required(environment, "RECEIPT_MAX_AGE_SECONDS", "ci.yml's env")));
+            ScalarValue(RepositoryYaml.Required(environment, "RECEIPT_MAX_AGE_SECONDS", "ci.yml's env")));
 
         List<string> overrides = [];
         foreach (EligibleJob job in EligibleJobs)
@@ -354,7 +354,7 @@ public sealed class CiContentHashSkipTests
         {
             foreach (Step step in StepsOf(jobs[job.Job]).Where(IsCacheRead))
             {
-                YamlMappingNode with = Assert.IsType<YamlMappingNode>(Required(step.Node, "with", step.Name));
+                YamlMappingNode with = Assert.IsType<YamlMappingNode>(RepositoryYaml.Required(step.Node, "with", step.Name));
                 if (with.Children.ContainsKey(new YamlScalarNode("restore-keys")))
                     prefixes.Add($"{job.Job}: '{step.Name}' declares restore-keys.");
             }
@@ -646,7 +646,7 @@ public sealed class CiContentHashSkipTests
                 problems.Add($"{name}: 'contents' is not the read floor every job keeps.");
             }
 
-            string comment = CommentAbove(Required(node, "permissions", $"{name}'s job"), lines);
+            string comment = CommentAbove(RepositoryYaml.Required(node, "permissions", $"{name}'s job"), lines);
             if (!comment.Contains("id-token", StringComparison.Ordinal) ||
                 !comment.Contains("Sigstore", StringComparison.Ordinal))
             {
@@ -812,18 +812,18 @@ public sealed class CiContentHashSkipTests
             if (!string.Equals(receipt.Id, "receipt", StringComparison.Ordinal))
                 problems.Add($"{job.Job}: the receipt lookup step has id '{receipt.Id}', not 'receipt'.");
 
-            YamlMappingNode with = Assert.IsType<YamlMappingNode>(Required(receipt.Node, "with", receipt.Name));
-            if (!string.Equals(ScalarValue(Required(with, "path", receipt.Name)), ".receipt", StringComparison.Ordinal))
+            YamlMappingNode with = Assert.IsType<YamlMappingNode>(RepositoryYaml.Required(receipt.Node, "with", receipt.Name));
+            if (!string.Equals(ScalarValue(RepositoryYaml.Required(with, "path", receipt.Name)), ".receipt", StringComparison.Ordinal))
                 problems.Add($"{job.Job}: the receipt lookup does not restore the '.receipt' path.");
 
             string expected = ExpectedKey(job);
-            if (!string.Equals(ScalarValue(Required(with, "key", receipt.Name)), expected, StringComparison.Ordinal))
+            if (!string.Equals(ScalarValue(RepositoryYaml.Required(with, "key", receipt.Name)), expected, StringComparison.Ordinal))
                 problems.Add($"{job.Job}: the receipt key is not '{expected}'.");
         }
 
         foreach (Step write in steps.Where(IsCacheWrite))
         {
-            YamlMappingNode with = Assert.IsType<YamlMappingNode>(Required(write.Node, "with", write.Name));
+            YamlMappingNode with = Assert.IsType<YamlMappingNode>(RepositoryYaml.Required(write.Node, "with", write.Name));
             if (with.Children.TryGetValue(new YamlScalarNode("key"), out YamlNode? key) &&
                 !string.Equals(ScalarValue(key), ExpectedKey(job), StringComparison.Ordinal))
             {
@@ -877,7 +877,7 @@ public sealed class CiContentHashSkipTests
         }
 
         Step step = attestations[0];
-        YamlMappingNode with = Assert.IsType<YamlMappingNode>(Required(step.Node, "with", step.Name));
+        YamlMappingNode with = Assert.IsType<YamlMappingNode>(RepositoryYaml.Required(step.Node, "with", step.Name));
 
         if (with.Children.ContainsKey(new YamlScalarNode("sbom-path")))
             problems.Add($"{job}: 'sbom-path' makes this an SBOM attestation, not build provenance.");
@@ -944,8 +944,8 @@ public sealed class CiContentHashSkipTests
             throw new InvalidOperationException($"'{name}' has no 'id: fp' step, so it has no fingerprint.");
 
         YamlMappingNode environment =
-            Assert.IsType<YamlMappingNode>(Required(fingerprint.Node, "env", fingerprint.Name));
-        string expression = ScalarValue(Required(environment, "INPUT_HASH", fingerprint.Name));
+            Assert.IsType<YamlMappingNode>(RepositoryYaml.Required(fingerprint.Node, "env", fingerprint.Name));
+        string expression = ScalarValue(RepositoryYaml.Required(environment, "INPUT_HASH", fingerprint.Name));
 
         Match match = Regex.Match(
             expression,
@@ -1102,7 +1102,7 @@ public sealed class CiContentHashSkipTests
 
     private static IReadOnlyList<Step> StepsOf(YamlMappingNode job)
     {
-        YamlSequenceNode steps = Assert.IsType<YamlSequenceNode>(Required(job, "steps", "A job"));
+        YamlSequenceNode steps = Assert.IsType<YamlSequenceNode>(RepositoryYaml.Required(job, "steps", "A job"));
         return
         [
             .. steps.Children.Select(node =>
@@ -1131,7 +1131,7 @@ public sealed class CiContentHashSkipTests
 
     private static Dictionary<string, YamlMappingNode> JobsOf(YamlMappingNode workflow)
     {
-        YamlMappingNode jobs = Assert.IsType<YamlMappingNode>(Required(workflow, "jobs", "ci.yml"));
+        YamlMappingNode jobs = Assert.IsType<YamlMappingNode>(RepositoryYaml.Required(workflow, "jobs", "ci.yml"));
         return jobs.Children.ToDictionary(
             entry => ScalarValue(entry.Key),
             entry => Assert.IsType<YamlMappingNode>(entry.Value),
@@ -1150,14 +1150,6 @@ public sealed class CiContentHashSkipTests
         step.Node.Children.TryGetValue(new YamlScalarNode("run"), out YamlNode? run)
             ? ScalarValue(run)
             : string.Empty;
-
-    private static YamlNode Required(YamlMappingNode node, string key, string where)
-    {
-        Assert.True(
-            node.Children.TryGetValue(new YamlScalarNode(key), out YamlNode? value),
-            $"{where} has no '{key}' key.");
-        return value!;
-    }
 
     private static string? Scalar(YamlMappingNode node, string key) =>
         node.Children.TryGetValue(new YamlScalarNode(key), out YamlNode? value) ? ScalarValue(value) : null;

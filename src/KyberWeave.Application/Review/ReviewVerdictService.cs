@@ -1425,16 +1425,8 @@ public sealed partial class ReviewVerdictService(
                 },
                 Subject));
 
-            static string SeverityWord(ReviewSeverity severity) => severity switch
-            {
-                ReviewSeverity.Critical => "critical",
-                ReviewSeverity.Major => "major",
-                ReviewSeverity.Nitpick => "nitpick",
-                _ => "minor"
-            };
-
             static string Line(ReviewFinding finding) =>
-                $"{finding.Id} ({SeverityWord(finding.Severity)}) {finding.File}:{finding.Line.ToString(CultureInfo.InvariantCulture)}";
+                $"{finding.Id} ({ReviewVerdictRules.SeverityName(finding.Severity)}) {finding.File}:{finding.Line.ToString(CultureInfo.InvariantCulture)}";
 
             static string? FollowUpReason(string dropReason) =>
                 FollowUpReasons.FirstOrDefault(reason => dropReason.StartsWith(reason, StringComparison.OrdinalIgnoreCase));

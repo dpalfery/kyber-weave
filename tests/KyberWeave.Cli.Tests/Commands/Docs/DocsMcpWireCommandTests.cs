@@ -4,8 +4,6 @@ using System.Text.Json.Nodes;
 using KyberWeave.Cli.Commands;
 using KyberWeave.Cli.Commands.Docs;
 using KyberWeave.Core.Docs.Mcp;
-using KyberWeave.Contracts.Repositories;
-using KyberWeave.Contracts.Services;
 using KyberWeave.Tests;
 using Microsoft.Extensions.DependencyInjection;
 using Spectre.Console.Testing;
@@ -105,8 +103,6 @@ public sealed class DocsMcpWireCommandTests
     private IServiceProvider Container => _container ??= _host.Services();
 
     private string Repo => _host.Repo;
-
-    private IMcpWiringService Wiring => Container.GetRequiredService<IMcpWiringService>();
 
     private IMcpWiringReceipts Receipts => Container.GetRequiredService<IMcpWiringReceipts>();
 
@@ -980,33 +976,10 @@ public sealed class DocsMcpWireCommandTests
     }
 
     private CapturedConsoleExecution<int> Wire(string targets, bool dryRun = false) =>
-        Run(console => new DocsMcpWireCommand(
-            Wiring,
-            Container.GetRequiredService<IKyberWeaveConfigRepository>(),
-            _host.Files,
-            _host.Paths,
-            _host.Environment,
-            console).Execute(
-            null!,
-            new DocsMcpWireSettings { Path = Repo, Target = targets, DryRun = dryRun }));
+        DocsMcpWiringVerbs.Wire(_host, Container, targets, dryRun);
 
     private CapturedConsoleExecution<int> Unwire(string targets) =>
-        Run(console => new DocsMcpUnwireCommand(
-            Wiring,
-            Receipts,
-            _host.Paths,
-            _host.Environment,
-            console).Execute(
-            null!,
-            new DocsMcpUnwireSettings { Path = Repo, Target = targets }));
-
-    /// <summary>Runs the command over a test console and returns what the operator read.</summary>
-    private static CapturedConsoleExecution<int> Run(Func<TestConsole, int> execute)
-    {
-        TestConsole console = new() { EmitAnsiSequences = false };
-        int exit = execute(console);
-        return new CapturedConsoleExecution<int>(exit, console.Output);
-    }
+        DocsMcpWiringVerbs.Unwire(_host, Container, targets);
 
     /// <summary>
     /// Writes the <c>mcp:</c> declaration in the shape <c>docs init</c> scaffolds, with the command

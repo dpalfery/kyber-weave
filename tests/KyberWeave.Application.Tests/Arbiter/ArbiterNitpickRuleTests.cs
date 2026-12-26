@@ -1,5 +1,3 @@
-using KyberWeave.Tests.Fakes;
-using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.Arbiter.Plans;
 using KyberWeave.Data.Arbiter;
 using KyberWeave.Data.Hooks;
@@ -12,6 +10,7 @@ using KyberWeave.Core.Configuration;
 using Xunit;
 using Microsoft.Extensions.Time.Testing;
 using KyberWeave.Tests.Arbiter;
+using static KyberWeave.Tests.Arbiter.ArbiterEvaluatorFixtures;
 
 namespace KyberWeave.Application.Tests.Arbiter;
 
@@ -107,28 +106,6 @@ public sealed class ArbiterNitpickRuleTests
         }
     }
 
-    private sealed class PassThroughGitFacts : IArbiterGitFacts
-    {
-        public ArbiterFactSet Enrich(ArbiterFactSet facts, TriggerClassification classification, ArbiterEvent ev) => facts;
-    }
-
-    private sealed class PassThroughPlanReader : IArbiterPlanReader
-    {
-        public ArbiterFactSet Enrich(ArbiterFactSet facts, TriggerClassification classification) => facts;
-    }
-
-    private sealed class FixedClock(DateTimeOffset now) : TimeProvider
-    {
-        public override DateTimeOffset GetUtcNow() => now;
-    }
-
-    private static KyberWeaveConfig ConfigWith(IReadOnlyList<ArbiterRule> rules) =>
-        new()
-        {
-            Arbiter = new ArbiterConfig { Enabled = true, Rules = rules },
-            Ontology = OntologyConfig.ProductDefaults.WithDocsRoot("docs"),
-        };
-
     private static ArbiterRule Shipped(string id) =>
         HookAskedRules.AsHookAsked(Raw(id));
 
@@ -162,19 +139,7 @@ public sealed class ArbiterNitpickRuleTests
             .With("finding.gate-corroborated", gateCorroborated, ArbiterFactLabel.Asserted);
 
     private ArbiterEvaluator Evaluator(IArbiterProvider provider) =>
-        new(
-            provider,
-            (_, _) => Task.FromResult<string?>(null),
-            _arbiter.LedgerStore,
-            _arbiter.DecisionLog,
-            new PassThroughGitFacts(),
-            new PassThroughPlanReader(),
-            new FileArbiterModelTargetsReader(_arbiter.Files),
-            _arbiter.GateReports(),
-            _arbiter.State,
-            new FixedClock(Now),
-            new FakeIdGenerator(),
-            (_, _) => []);
+        _arbiter.Evaluator(provider, secondaryTriggers: (_, _) => [], clock: new Clock(Now));
 
 
     // ---- Shipped shape (acceptance: trigger, shadow, answers and effects) ----

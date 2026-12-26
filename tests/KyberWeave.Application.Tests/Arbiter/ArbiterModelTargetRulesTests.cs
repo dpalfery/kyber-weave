@@ -91,30 +91,6 @@ public sealed class ArbiterModelTargetRulesTests
         }
     }
 
-    /// <summary>
-    /// The plan stands in for a free T2 owned by a developer tier with one implementation file, and carries the
-    /// rating the task file records. Under the one remaining roster the difficulty rule takes that rating as its
-    /// answer and asks no model.
-    /// </summary>
-    private sealed class PlanFacts(string? difficulty) : IArbiterPlanReader
-    {
-        public ArbiterFactSet Enrich(ArbiterFactSet facts, TriggerClassification classification)
-        {
-            facts = facts
-                .With("plan.exists", true, ArbiterFactLabel.Derived)
-                .With("plan.tasks.count", 3, ArbiterFactLabel.Derived)
-                .With("plan.development-mode", "standard", ArbiterFactLabel.Derived)
-                .With("plan.task", "T2", ArbiterFactLabel.Derived)
-                .With("plan.task.skills", new List<string> { "dev-medium" }, ArbiterFactLabel.Derived)
-                .With("plan.task.files", new List<string> { "src/A.cs" }, ArbiterFactLabel.Derived)
-                .With("plan.task.depends-on", new List<string>(), ArbiterFactLabel.Derived)
-                .With("plan.test-contract.row", "A failing test", ArbiterFactLabel.Derived);
-            return difficulty is null
-                ? facts
-                : facts.With("plan.task.difficulty", difficulty, ArbiterFactLabel.Derived);
-        }
-    }
-
     private sealed class NoGitFacts : IArbiterGitFacts
     {
         public ArbiterFactSet Enrich(ArbiterFactSet facts, TriggerClassification classification, ArbiterEvent ev) => facts;
@@ -147,7 +123,7 @@ public sealed class ArbiterModelTargetRulesTests
         _arbiter.LedgerStore,
         _arbiter.DecisionLog,
         new NoGitFacts(),
-        new PlanFacts(_recordedDifficulty),
+        new RecordedTaskPlan(_recordedDifficulty),
         new FileArbiterModelTargetsReader(_arbiter.Files),
             _arbiter.GateReports(),
             _arbiter.State,

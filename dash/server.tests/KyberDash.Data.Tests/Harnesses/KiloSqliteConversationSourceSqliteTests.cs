@@ -166,14 +166,6 @@ public sealed class KiloSqliteConversationSourceSqliteTests : IDisposable
         return [.. new KiloSqliteConversationSource().ListConversations(context)];
     }
 
-    private static string Export(IHarnessSqliteDatabase database, string conversationId)
-    {
-        using MemoryStream stream = new();
-        using (Utf8JsonWriter writer = new(stream))
-        {
-            new KiloSqliteConversationSource().WriteExport(database, conversationId, writer);
-        }
-
-        return Encoding.UTF8.GetString(stream.ToArray());
-    }
+    private static string Export(IHarnessSqliteDatabase database, string conversationId) =>
+        SqliteConversationExport.ReadText(new KiloSqliteConversationSource(), database, conversationId);
 }

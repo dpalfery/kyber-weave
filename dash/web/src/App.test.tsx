@@ -1,7 +1,7 @@
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect } from 'vitest'
 import * as React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClientProvider } from '@tanstack/react-query'
 
 // No DashboardTools mock: PI's panels are mounted for real, because this suite
 // asserts where the operator tools sit in the shell. It renders its two
@@ -18,6 +18,7 @@ import {
   type KyberPage,
 } from './App.js'
 import type { KyberHarnessSummary } from '@/lib/kyberApi'
+import { createTestQueryClient } from './test-utils/queryClient.js'
 
 // Ensure minimal browser environment shims in Node
 if (typeof (globalThis as { window?: unknown }).window === 'undefined') {
@@ -48,66 +49,12 @@ if (typeof (globalThis as { document?: unknown }).document === 'undefined') {
   }
 }
 
-// React 19 Test Dispatcher
-let hookStates: unknown[] = []
-let hookIndex = 0
-
-function clearHooks() {
-  hookStates = []
-  hookIndex = 0
-}
-
-const reactInternals = (
-  React as unknown as {
-    __CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE?: {
-      H?: Record<string, unknown>
-    }
-  }
-).__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE
-
-if (reactInternals) {
-  reactInternals.H = {
-    useState: <T,>(v: T | (() => T)): [T, (val: T | ((prev: T) => T)) => void] => {
-      const idx = hookIndex++
-      if (idx >= hookStates.length) {
-        hookStates.push(typeof v === 'function' ? (v as () => T)() : v)
-      }
-      const setter = (next: T | ((prev: T) => T)) => {
-        hookStates[idx] = typeof next === 'function' ? (next as (prev: T) => T)(hookStates[idx] as T) : next
-      }
-      return [hookStates[idx] as T, setter]
-    },
-    useMemo: <T,>(fn: () => T) => fn(),
-    useCallback: <T,>(fn: T) => fn,
-    useRef: <T,>(v: T) => ({ current: v }),
-    useEffect: () => {},
-    useLayoutEffect: () => {},
-    useId: () => 'test-id',
-  }
-}
-
 function renderHtml(element: React.ReactElement | null | undefined): string {
   if (element == null) return ''
-  hookIndex = 0
   return renderToStaticMarkup(element)
 }
 
-function createTestQueryClient() {
-  return new QueryClient({
-    defaultOptions: {
-      queries: {
-        retry: false,
-        gcTime: 0,
-      },
-    },
-  })
-}
-
 describe('App: Top Navigation Refactoring', () => {
-  beforeEach(() => {
-    clearHooks()
-  })
-
   it('exports exactly the header navigation tabs in NAV_TABS (requirement 2.9)', () => {
     expect(NAV_TABS).toHaveLength(5)
     const keys = NAV_TABS.map((t) => t.key)
@@ -246,7 +193,6 @@ describe('App: Top Navigation Refactoring', () => {
   it('applies active styling to the currently active page tab and inactive to others', () => {
     const qc = createTestQueryClient()
 
-    clearHooks()
     const quarantineHtml = renderHtml(
       <QueryClientProvider client={qc}>
         <App initialPage="quarantine" />
@@ -264,7 +210,6 @@ describe('App: Top Navigation Refactoring', () => {
     const pages: KyberPage[] = ['context-doctor', 'sessions', 'quarantine', 'problems']
 
     for (const page of pages) {
-      clearHooks()
       const html = renderHtml(
         <QueryClientProvider client={qc}>
           <App initialPage={page} />
@@ -278,16 +223,11 @@ describe('App: Top Navigation Refactoring', () => {
 })
 
 describe('App: Settings header button', () => {
-  beforeEach(() => {
-    clearHooks()
-  })
-
   const PAGES: KyberPage[] = ['context-doctor', 'sessions', 'compare', 'quarantine', 'problems']
 
   it('renders the Settings button on every page with dialog semantics and a collapsed state', () => {
     const qc = createTestQueryClient()
     for (const page of PAGES) {
-      clearHooks()
       const html = renderHtml(
         <QueryClientProvider client={qc}>
           <App initialPage={page} />
@@ -377,10 +317,6 @@ describe('App: Harness selector storage filters', () => {
 })
 
 describe('App: Page Switching & Title Rendering', () => {
-  beforeEach(() => {
-    clearHooks()
-  })
-
   it('does not repeat Context Doctor as the page title on a harness view (issue #194)', () => {
     const qc = createTestQueryClient()
     const html = renderHtml(
@@ -446,7 +382,6 @@ describe('App: Page Switching & Title Rendering', () => {
   it('shows no Share or device controls on any page (requirement 2.9)', () => {
     const qc = createTestQueryClient()
     for (const page of ['context-doctor', 'sessions', 'compare', 'quarantine', 'problems'] as KyberPage[]) {
-      clearHooks()
       const html = renderHtml(
         <QueryClientProvider client={qc}>
           <App initialPage={page} />
@@ -509,10 +444,6 @@ describe('App: Page Switching & Title Rendering', () => {
 })
 
 describe('KyberQuarantinePanel', () => {
-  beforeEach(() => {
-    clearHooks()
-  })
-
   it('renders live quarantined entries mapping span_id and array namespaces', () => {
     const qc = createTestQueryClient()
     qc.setQueryData(['kyber-quarantine'], {
@@ -615,10 +546,6 @@ describe('KyberQuarantinePanel', () => {
 })
 
 describe('KyberProblemsPanel', () => {
-  beforeEach(() => {
-    clearHooks()
-  })
-
   it('renders live problems mapping span_id, severity, and location/harness', () => {
     const qc = createTestQueryClient()
     qc.setQueryData(['kyber-problems'], {

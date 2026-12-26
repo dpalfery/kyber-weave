@@ -157,7 +157,7 @@ public sealed class DevinRendererContractTests : IDisposable
 
             Assert.Equal(agent.Name, RequireScalar(frontmatter, "name", agent.Name));
             Assert.Equal(
-                CollapseToSingleLine(TestSquadCorpus.ExpectedRenderText(SquadTarget.Devin, agent.Description)),
+                SquadRenderedOutput.CollapseToSingleLine(TestSquadCorpus.ExpectedRenderText(SquadTarget.Devin, agent.Description)),
                 RequireScalar(frontmatter, "description", agent.Name));
 
             // Every subagent's profile pins a Devin model: an unpinned custom subagent runs on
@@ -603,14 +603,6 @@ public sealed class DevinRendererContractTests : IDisposable
     {
         return profile.Permissions.TryGetValue(capability, out SquadPermissionDecision decision) &&
                decision == SquadPermissionDecision.Allow;
-    }
-
-    private static string CollapseToSingleLine(string value)
-    {
-        return string.Join(
-            ' ',
-            value.Replace("\r\n", "\n", StringComparison.Ordinal)
-                .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
     }
 
     private static string NormalizeBody(string body)

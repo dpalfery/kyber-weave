@@ -124,7 +124,7 @@ public sealed class DocsInitReviewGatesReportTests
     public void AnExistingReviewSectionListsMissingCatalogueGatesAsInformation()
     {
         NewFixtureRepo("go", ["go"]);
-        _host.WriteInRepo(ConfigRelativePath, HandOwnedConfigWithReview());
+        _host.WriteInRepo(ConfigRelativePath, DocsInitFixtureSeed.HandOwnedConfigWithReview());
 
         int exit = RunDocsInit(["docs", "init", _host.Repo, "--no-skill"]);
 
@@ -150,30 +150,5 @@ public sealed class DocsInitReviewGatesReportTests
                 return string.Join("\n", lines, index, lines.Length - index) + "\n";
 
         return string.Empty;
-    }
-
-    /// <summary>
-    ///     A hand-owned host configuration: operator comments, the go stack, and a review
-    ///     block with ids the catalogue never emits, so every catalogue gate for go is missing
-    ///     from it.
-    /// </summary>
-    private static string HandOwnedConfigWithReview()
-    {
-        return """
-               # Ours, not the tool's.
-               ontology:
-                 docs-root: docs
-                 technologies:
-                   - go
-               review:
-                 gates:
-                   - id: hand-owned-council
-                     run: [git, --version]
-                 task-gates:
-                   go-dev:
-                     - id: hand-owned-task
-                       include: ["**/*.go"]
-                       run: [git, --version]
-               """;
     }
 }

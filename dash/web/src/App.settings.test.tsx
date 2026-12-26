@@ -6,10 +6,11 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClientProvider } from '@tanstack/react-query'
 
 import statusMixed from './fixtures/capture-api/status-mixed.json'
 import { App } from './App.js'
+import { createTestQueryClient } from './test-utils/queryClient.js'
 
 function stubFetch(): { urls: string[] } {
   const urls: string[] = []
@@ -30,7 +31,7 @@ afterEach(() => {
 })
 
 function renderApp() {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
+  const queryClient = createTestQueryClient()
   return render(
     <QueryClientProvider client={queryClient}>
       <App initialPage="quarantine" />

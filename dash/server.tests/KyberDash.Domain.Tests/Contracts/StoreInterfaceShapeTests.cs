@@ -1,4 +1,3 @@
-using System.Collections;
 using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -9,6 +8,7 @@ using KyberDash.Data.Collector;
 using KyberDash.Domain;
 using KyberDash.Domain.Schema;
 using Xunit;
+using static KyberDash.Domain.Tests.Contracts.DictionaryTypes;
 
 namespace KyberDash.Domain.Tests.Contracts;
 
@@ -489,23 +489,5 @@ public class StoreInterfaceShapeTests
 
             CollectReachableTypes(property.PropertyType, visited);
         }
-    }
-
-    private static bool IsDictionaryType(Type type)
-    {
-        if (typeof(IDictionary).IsAssignableFrom(type))
-            return true;
-
-        if (type.IsGenericType)
-        {
-            Type genericDefinition = type.GetGenericTypeDefinition();
-            if (genericDefinition == typeof(IDictionary<,>) || genericDefinition == typeof(IReadOnlyDictionary<,>))
-                return true;
-        }
-
-        return type.GetInterfaces().Any(static iface =>
-            iface.IsGenericType
-            && (iface.GetGenericTypeDefinition() == typeof(IDictionary<,>)
-                || iface.GetGenericTypeDefinition() == typeof(IReadOnlyDictionary<,>)));
     }
 }

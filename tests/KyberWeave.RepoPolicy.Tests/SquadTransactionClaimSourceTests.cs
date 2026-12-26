@@ -26,8 +26,8 @@ public sealed class SquadTransactionClaimSourceTests
         Assert.Contains("VerifyAfterImage", liveApplySource, StringComparison.Ordinal);
         Assert.DoesNotContain("overwrite: true", liveApplySource, StringComparison.Ordinal);
         Assert.DoesNotContain("DeleteEntry(targetPath", liveApplySource, StringComparison.Ordinal);
-        Assert.DoesNotContain("Notify(", ExtractMethod(source, "ClaimExistingNoOverwrite"), StringComparison.Ordinal);
-        Assert.DoesNotContain("Notify(", ExtractMethod(source, "PublishStageNoOverwrite"), StringComparison.Ordinal);
+        Assert.DoesNotContain("Notify(", CSharpSourceText.ExtractPrivateMethod(source, "ClaimExistingNoOverwrite"), StringComparison.Ordinal);
+        Assert.DoesNotContain("Notify(", CSharpSourceText.ExtractPrivateMethod(source, "PublishStageNoOverwrite"), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -35,7 +35,7 @@ public sealed class SquadTransactionClaimSourceTests
     {
         string source = Corpus.ReadText("src/KyberWeave.Application/Squad/Deployment/SquadTransaction.cs");
         string declaration = ExtractMethodDeclaration(source, "PublishStageNoOverwrite");
-        string method = ExtractMethod(source, "PublishStageNoOverwrite");
+        string method = CSharpSourceText.ExtractPrivateMethod(source, "PublishStageNoOverwrite");
 
         Assert.Contains("IntentDocument", declaration, StringComparison.Ordinal);
         Assert.Contains("ArtifactArea", declaration, StringComparison.Ordinal);
@@ -73,40 +73,6 @@ public sealed class SquadTransactionClaimSourceTests
             string declaration = source[declarationStart..bodyStart];
             if (declaration.Contains(methodName, StringComparison.Ordinal))
                 return declaration;
-
-            searchFrom = methodNameIndex + methodName.Length;
-        }
-    }
-
-    private static string ExtractMethod(string source, string methodName)
-    {
-        int searchFrom = 0;
-        while (true)
-        {
-            int methodNameIndex = source.IndexOf(
-                $"{methodName}(",
-                searchFrom,
-                StringComparison.Ordinal);
-            Assert.True(methodNameIndex >= 0, $"Method '{methodName}' was not found.");
-            int lineStart = source.LastIndexOf('\n', methodNameIndex) + 1;
-            string declarationPrefix = source[lineStart..methodNameIndex];
-            if (declarationPrefix.Contains("private", StringComparison.Ordinal))
-            {
-                int bodyStart = source.IndexOf('{', methodNameIndex);
-                Assert.True(bodyStart >= 0);
-                int depth = 0;
-                for (int index = bodyStart; index < source.Length; index++)
-                {
-                    depth += source[index] switch
-                    {
-                        '{' => 1,
-                        '}' => -1,
-                        _ => 0
-                    };
-                    if (depth == 0)
-                        return source[bodyStart..(index + 1)];
-                }
-            }
 
             searchFrom = methodNameIndex + methodName.Length;
         }

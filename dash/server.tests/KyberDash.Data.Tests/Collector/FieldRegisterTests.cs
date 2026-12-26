@@ -4,6 +4,7 @@ using KyberDash.Data.Repositories;
 using KyberDash.Domain;
 using KyberDash.Domain.Schema;
 using Xunit;
+using static KyberDash.Data.Tests.Collector.FieldRegisterLocation;
 
 namespace KyberDash.Data.Tests.Collector;
 
@@ -268,25 +269,6 @@ public partial class FieldRegisterTests
                 property.GetMethod is not null
                 && !string.Equals(property.Name, "EqualityContract", StringComparison.Ordinal))
             .ToArray();
-
-    private static string ResolveFieldRegisterPath()
-    {
-        DirectoryInfo? current = new(AppContext.BaseDirectory);
-        while (current is not null)
-        {
-            string slnCandidate = Path.Combine(current.FullName, "dash", "server", "KyberDash.sln");
-            string docsCandidate = Path.Combine(current.FullName, "docs");
-            if (File.Exists(slnCandidate) && Directory.Exists(docsCandidate))
-            {
-                return Path.Combine(docsCandidate, "dash", "field-register.md");
-            }
-
-            current = current.Parent;
-        }
-
-        throw new DirectoryNotFoundException(
-            $"Could not locate repository root containing 'dash/server/KyberDash.sln' from '{AppContext.BaseDirectory}'.");
-    }
 
     private static IReadOnlyDictionary<string, string> ParseFrontmatterScalars(string markdown)
     {

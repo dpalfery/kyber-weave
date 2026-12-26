@@ -484,7 +484,8 @@ public sealed partial class DocumentMarkdown
 
     private static string LinkPlainText(LinkInline link) => PlainText(link);
 
-    private static string SlugifyHeading(string heading)
+    /// <summary>The GitHub-style fragment slug of a heading's text.</summary>
+    internal static string SlugifyHeading(string heading)
     {
         StringBuilder builder = new();
         bool lastWasDash = false;

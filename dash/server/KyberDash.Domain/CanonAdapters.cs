@@ -881,6 +881,38 @@ public static class CanonAdapters
     private static Problem? ValidateRecordTokens(CanonicalRecord record) =>
         CanonValidation.ValidateTokens(record.Tokens, record.SpanId, record.Measurability);
 
+    private static double ScoreVendorAndUsage(RawSpan span, IReadOnlyList<string> vendorNamespaces)
+    {
+        double score = 0;
+        if (HasNamespace(span.Attributes, vendorNamespaces))
+            score += VendorEvidence;
+        if (HasAnyKey(span.Attributes, InputTokenKeys))
+            score += UsageEvidence;
+        return Math.Min(1.0, score);
+    }
+
+    private static CanonicalRecord NormalizeWithThoughtTokens(
+        IHarnessAdapter adapter,
+        IReadOnlyList<string> unexportedMetrics,
+        RawSpan raw)
+    {
+        CanonicalRecord record = BaseRecord(adapter, unexportedMetrics, raw);
+        UsageCounters counters = ReadUsageCounters(raw.Attributes);
+        long thoughts = counters.Reasoning != 0
+            ? counters.Reasoning
+            : ReadCounter(raw.Attributes, ThoughtKeys);
+
+        TokenUsage tokens = ConvertInclusiveCounts(
+            counters.Input,
+            counters.CacheRead,
+            cacheCreation: 0,
+            counters.Output,
+            counters.InputPresent,
+            thoughts != 0 ? thoughts : null);
+
+        return record with { Tokens = tokens };
+    }
+
     private static UsageCounters ReadUsageCounters(IReadOnlyDictionary<string, JsonElement> attributes)
     {
         long? input = ReadOptionalCounter(attributes, InputTokenKeys);
@@ -910,15 +942,7 @@ public static class CanonAdapters
         public string Name => "pi";
         public IReadOnlyList<string> Namespaces { get; } = ["gen_ai", "pi"];
 
-        public double Detect(RawSpan span)
-        {
-            double score = 0;
-            if (HasNamespace(span.Attributes, VendorNamespaces))
-                score += VendorEvidence;
-            if (HasAnyKey(span.Attributes, InputTokenKeys))
-                score += UsageEvidence;
-            return Math.Min(1.0, score);
-        }
+        public double Detect(RawSpan span) => ScoreVendorAndUsage(span, VendorNamespaces);
 
         public CanonicalRecord Normalize(RawSpan raw)
         {
@@ -989,12 +1013,7 @@ public static class CanonAdapters
                 }
             }
 
-            double score = 0;
-            if (HasNamespace(span.Attributes, VendorNamespaces))
-                score += VendorEvidence;
-            if (HasAnyKey(span.Attributes, InputTokenKeys))
-                score += UsageEvidence;
-            return Math.Min(1.0, score);
+            return ScoreVendorAndUsage(span, VendorNamespaces);
         }
 
         public CanonicalRecord Normalize(RawSpan raw)
@@ -1046,24 +1065,7 @@ public static class CanonAdapters
             return Math.Min(1.0, score);
         }
 
-        public CanonicalRecord Normalize(RawSpan raw)
-        {
-            CanonicalRecord record = BaseRecord(this, Unexported, raw);
-            UsageCounters counters = ReadUsageCounters(raw.Attributes);
-            long thoughts = counters.Reasoning != 0
-                ? counters.Reasoning
-                : ReadCounter(raw.Attributes, ThoughtKeys);
-
-            TokenUsage tokens = ConvertInclusiveCounts(
-                counters.Input,
-                counters.CacheRead,
-                cacheCreation: 0,
-                counters.Output,
-                counters.InputPresent,
-                thoughts != 0 ? thoughts : null);
-
-            return record with { Tokens = tokens };
-        }
+        public CanonicalRecord Normalize(RawSpan raw) => NormalizeWithThoughtTokens(this, Unexported, raw);
 
         public Problem? Validate(CanonicalRecord record) => ValidateRecordTokens(record);
     }
@@ -1102,24 +1104,7 @@ public static class CanonAdapters
             return Math.Min(1.0, score);
         }
 
-        public CanonicalRecord Normalize(RawSpan raw)
-        {
-            CanonicalRecord record = BaseRecord(this, Unexported, raw);
-            UsageCounters counters = ReadUsageCounters(raw.Attributes);
-            long thoughts = counters.Reasoning != 0
-                ? counters.Reasoning
-                : ReadCounter(raw.Attributes, ThoughtKeys);
-
-            TokenUsage tokens = ConvertInclusiveCounts(
-                counters.Input,
-                counters.CacheRead,
-                cacheCreation: 0,
-                counters.Output,
-                counters.InputPresent,
-                thoughts != 0 ? thoughts : null);
-
-            return record with { Tokens = tokens };
-        }
+        public CanonicalRecord Normalize(RawSpan raw) => NormalizeWithThoughtTokens(this, Unexported, raw);
 
         public Problem? Validate(CanonicalRecord record) => ValidateRecordTokens(record);
     }
@@ -1140,15 +1125,7 @@ public static class CanonAdapters
         public string Name => "claude-code";
         public IReadOnlyList<string> Namespaces { get; } = ["gen_ai", "claude", "claude_code"];
 
-        public double Detect(RawSpan span)
-        {
-            double score = 0;
-            if (HasNamespace(span.Attributes, VendorNamespaces))
-                score += VendorEvidence;
-            if (HasAnyKey(span.Attributes, InputTokenKeys))
-                score += UsageEvidence;
-            return Math.Min(1.0, score);
-        }
+        public double Detect(RawSpan span) => ScoreVendorAndUsage(span, VendorNamespaces);
 
         public CanonicalRecord Normalize(RawSpan raw)
         {
@@ -1197,15 +1174,7 @@ public static class CanonAdapters
         public string Name => "codex";
         public IReadOnlyList<string> Namespaces { get; } = ["gen_ai", "codex"];
 
-        public double Detect(RawSpan span)
-        {
-            double score = 0;
-            if (HasNamespace(span.Attributes, VendorNamespaces))
-                score += VendorEvidence;
-            if (HasAnyKey(span.Attributes, InputTokenKeys))
-                score += UsageEvidence;
-            return Math.Min(1.0, score);
-        }
+        public double Detect(RawSpan span) => ScoreVendorAndUsage(span, VendorNamespaces);
 
         public CanonicalRecord Normalize(RawSpan raw)
         {

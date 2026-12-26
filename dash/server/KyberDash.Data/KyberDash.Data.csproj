@@ -18,7 +18,9 @@
   </ItemGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="KyberDash.Application.Tests" />
     <InternalsVisibleTo Include="KyberDash.Data.Tests" />
+    <InternalsVisibleTo Include="KyberDash.Domain.Tests" />
   </ItemGroup>
 
   <ItemGroup>

@@ -62,8 +62,8 @@ public sealed class DevinHookAdapter : IHarnessHookAdapter
     public bool IsPassThrough(JsonElement payload, string? renderedCaller)
     {
         _ = renderedCaller;
-        string? eventName = GetString(payload, "hook_event_name");
-        string? tool = GetString(payload, "tool_name");
+        string? eventName = HookEventFields.GetString(payload, "hook_event_name");
+        string? tool = HookEventFields.GetString(payload, "tool_name");
 
         if (string.Equals(eventName, "PostToolUse", StringComparison.Ordinal))
         {
@@ -90,15 +90,15 @@ public sealed class DevinHookAdapter : IHarnessHookAdapter
         ArgumentNullException.ThrowIfNull(context);
         _ = renderedCaller;
 
-        if (!string.Equals(GetString(payload, "hook_event_name"), "PreToolUse", StringComparison.Ordinal)
-            || !IsDispatchTool(GetString(payload, "tool_name")))
+        if (!string.Equals(HookEventFields.GetString(payload, "hook_event_name"), "PreToolUse", StringComparison.Ordinal)
+            || !IsDispatchTool(HookEventFields.GetString(payload, "tool_name")))
         {
             return null;
         }
 
-        JsonElement toolInput = RequireToolInput(payload);
-        string prompt = GetString(toolInput, "prompt") ?? string.Empty;
-        DispatchInsertion insertion = DispatchPromptInsertion.Expand(prompt, context, GetString(toolInput, "profile"));
+        JsonElement toolInput = HookToolInput.Require(payload, "Devin");
+        string prompt = HookEventFields.GetString(toolInput, "prompt") ?? string.Empty;
+        DispatchInsertion insertion = DispatchPromptInsertion.Expand(prompt, context, HookEventFields.GetString(toolInput, "profile"));
         return insertion.Kind switch
         {
             DispatchInsertionKind.Inserted => RenderMergePrompt(insertion.Text),
@@ -120,8 +120,8 @@ public sealed class DevinHookAdapter : IHarnessHookAdapter
         ArgumentNullException.ThrowIfNull(context);
         _ = rawJson;
 
-        string? eventName = GetString(payload, "hook_event_name");
-        string? tool = GetString(payload, "tool_name");
+        string? eventName = HookEventFields.GetString(payload, "hook_event_name");
+        string? tool = HookEventFields.GetString(payload, "tool_name");
         string caller = string.IsNullOrWhiteSpace(renderedCaller) ? "unidentified" : renderedCaller;
 
         if (string.Equals(eventName, "PreToolUse", StringComparison.Ordinal))
@@ -153,8 +153,8 @@ public sealed class DevinHookAdapter : IHarnessHookAdapter
             return string.Empty;
         }
 
-        JsonElement toolInput = RequireToolInput(payload);
-        string? target = GetString(toolInput, "profile");
+        JsonElement toolInput = HookToolInput.Require(payload, "Devin");
+        string? target = HookEventFields.GetString(toolInput, "profile");
         bool hasPrompt = toolInput.TryGetProperty("prompt", out JsonElement promptElement)
             && promptElement.ValueKind == JsonValueKind.String;
         string prompt = hasPrompt ? promptElement.GetString() ?? string.Empty : string.Empty;
@@ -171,8 +171,8 @@ public sealed class DevinHookAdapter : IHarnessHookAdapter
                 + "; treated as unmarked and recorded for audit.").ConfigureAwait(false);
         }
 
-        HookOutcome outcome = await DecidePreAsync(
-            payload, caller, target, prompt, config, context, cancellationToken).ConfigureAwait(false);
+        HookOutcome outcome = await _engine.DecidePreAsync(
+            DispatchOf(payload, caller, target, prompt), config, context, cancellationToken: cancellationToken).ConfigureAwait(false);
 
         // The rule's denial is the decision: a prompt that also could not be built must not hide it.
         if (outcome.Kind == HookOutcomeKind.Deny)
@@ -249,15 +249,15 @@ public sealed class DevinHookAdapter : IHarnessHookAdapter
         if (payload.TryGetProperty("tool_input", out JsonElement toolInput)
             && toolInput.ValueKind == JsonValueKind.Object)
         {
-            target = GetString(toolInput, "profile");
+            target = HookEventFields.GetString(toolInput, "profile");
             // The return classifies to its dispatch's trigger family, so the
             // original prompt rides along best effort; without it the engine
             // classifies from caller and target alone.
-            prompt = GetString(toolInput, "prompt") ?? string.Empty;
+            prompt = HookEventFields.GetString(toolInput, "prompt") ?? string.Empty;
         }
 
-        HookOutcome outcome = await DecidePostAsync(
-            payload, caller, target, prompt, toolOutput, config, context, cancellationToken)
+        HookOutcome outcome = await _engine.DecidePostAsync(
+            DispatchOf(payload, caller, target, prompt), toolOutput, config, context, cancellationToken)
             .ConfigureAwait(false);
         switch (outcome.Kind)
         {
@@ -280,95 +280,26 @@ public sealed class DevinHookAdapter : IHarnessHookAdapter
         return string.Empty;
     }
 
-    private async Task<HookOutcome> DecidePreAsync(
-        JsonElement payload,
-        string caller,
-        string? target,
-        string prompt,
-        KyberWeaveConfig config,
-        HookContext context,
-        CancellationToken cancellationToken)
-    {
-        if (_engine is IContextualHookDecisionEngine contextual)
-        {
-            // Devin documents no call id ([F12]): null keeps pairing on
-            // pair-digest at the ledger layer, with session_id for scoping.
-            return await contextual.DecidePreDispatchAsync(
-                Token, caller, target, prompt, config, context,
-                toolCallId: null, GetString(payload, "session_id"), cancellationToken).ConfigureAwait(false);
-        }
-
-        return await _engine.DecidePreDispatchAsync(
-            caller, target, prompt, config, cancellationToken).ConfigureAwait(false);
-    }
-
-    private async Task<HookOutcome> DecidePostAsync(
-        JsonElement payload,
-        string caller,
-        string? target,
-        string prompt,
-        string toolOutput,
-        KyberWeaveConfig config,
-        HookContext context,
-        CancellationToken cancellationToken)
-    {
-        if (_engine is IContextualHookDecisionEngine contextual)
-        {
-            return await contextual.DecidePostDispatchAsync(
-                Token, caller, target, prompt, toolOutput, config, context,
-                toolCallId: null, GetString(payload, "session_id"), cancellationToken).ConfigureAwait(false);
-        }
-
-        return await _engine.DecidePostDispatchAsync(
-            caller, target, toolOutput, config, cancellationToken).ConfigureAwait(false);
-    }
-
-    private static string RewrittenPromptOf(string rewrittenInputJson)
-    {
-        JsonNode rewritten;
-        try
-        {
-            rewritten = JsonNode.Parse(rewrittenInputJson)
-                ?? throw new InvalidOperationException("Rewritten input parsed to null.");
-        }
-        catch (JsonException ex)
-        {
-            throw new InvalidOperationException(
-                $"Hook engine returned invalid rewritten input JSON: {ex.Message}", ex);
-        }
-
-        return rewritten is JsonObject updated
-            ? updated.TryGetPropertyValue("prompt", out JsonNode? prompt)
-                && prompt is JsonValue value
-                && value.TryGetValue<string>(out string? text)
-                    ? text
-                    : throw new InvalidOperationException(
-                        "Hook engine rewritten input carries no prompt to merge.")
+    private static string RewrittenPromptOf(string rewrittenInputJson) =>
+        HookToolInput.FromRewrite(rewrittenInputJson, insertedPrompt: null, "prompt")
+            .TryGetPropertyValue("prompt", out JsonNode? prompt)
+        && prompt is JsonValue value
+        && value.TryGetValue<string>(out string? text)
+            ? text
             : throw new InvalidOperationException(
-                "Hook engine rewritten input must be a JSON object.");
-    }
+                "Hook engine rewritten input carries no prompt to merge.");
 
-    private static JsonElement RequireToolInput(JsonElement payload)
-    {
-        if (payload.TryGetProperty("tool_input", out JsonElement toolInput)
-            && toolInput.ValueKind == JsonValueKind.Object)
-        {
-            return toolInput;
-        }
-
-        throw new InvalidOperationException(
-            "Malformed Devin hook event: the tool event carries no tool_input object.");
-    }
-
-    private static string? GetString(JsonElement element, string name) =>
-        element.ValueKind == JsonValueKind.Object
-        && element.TryGetProperty(name, out JsonElement value)
-        && value.ValueKind == JsonValueKind.String
-            ? value.GetString()
-            : null;
+    // Devin documents no call id ([F12]): null keeps pairing on
+    // pair-digest at the ledger layer, with session_id for scoping.
+    private static HookDispatch DispatchOf(JsonElement payload, string caller, string? target, string prompt) =>
+        new(Token, caller, target, prompt, ToolCallId: null, HookEventFields.GetString(payload, "session_id"));
 
     private static bool IsDispatchTool(string? tool) =>
         string.Equals(tool, DispatchTool, StringComparison.Ordinal);
+
+    // [F12]: the top-level decision block is the only deny shape Devin
+    // documents; permissionDecision is not documented for it.
+    private static string RenderPreDeny(string reason) => HookDecisionDocuments.Block(reason);
 
     private static string RenderPreAllowNote(string? insertedPrompt, string note)
     {
@@ -388,15 +319,6 @@ public sealed class DevinHookAdapter : IHarnessHookAdapter
 
         return output.ToJsonString();
     }
-
-    private static string RenderPreDeny(string reason) =>
-        new JsonObject
-        {
-            // [F12]: the top-level decision block is the only deny shape Devin
-            // documents; permissionDecision is not documented for it.
-            ["decision"] = "block",
-            ["reason"] = reason,
-        }.ToJsonString();
 
     /// <summary>The merge that writes <paramref name="prompt"/> into the tool call, every other field left as Devin has it.</summary>
     private static string RenderMergePrompt(string prompt) =>

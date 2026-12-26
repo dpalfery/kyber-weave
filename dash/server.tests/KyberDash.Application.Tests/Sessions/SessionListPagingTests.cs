@@ -6,6 +6,8 @@ using KyberDash.Contracts.Repositories;
 using KyberDash.Data.Collector;
 using KyberDash.Domain;
 using Xunit;
+using static KyberDash.Application.Tests.Fakes.ReadPathSeed;
+using static KyberDash.Application.Tests.Fakes.StoreSeed;
 
 namespace KyberDash.Application.Tests.Sessions;
 
@@ -17,8 +19,6 @@ namespace KyberDash.Application.Tests.Sessions;
 /// </summary>
 public sealed class SessionListPagingTests
 {
-    private static readonly DateTimeOffset TurnBase = new(2026, 11, 19, 10, 0, 0, TimeSpan.Zero);
-
     /// <summary>
     /// Page 2 of 250 roots answers exactly its 100 rows in started-descending order with the
     /// filtered root total, prices only the page's keys through the keyed figures read, and issues
@@ -247,25 +247,6 @@ public sealed class SessionListPagingTests
         Assert.Equal("sess-root-240", rows[9].GetProperty("session_id").GetString());
     }
 
-    private static KyberBridgeEngine CreateBridge(InMemoryRelationalStore store, FakePricingRepository pricing) =>
-        new(
-            store,
-            store,
-            store,
-            pricing,
-            new CanonSessionProjectorEngine(store, store, store, pricing, new FakeTextTokenizer()),
-            new CanonRollupsEngine(store, store, pricing),
-            clock: () => TurnBase.AddHours(2),
-            instanceId: "test-instance");
-
-    private static CanonProjectionService CreateProjection(InMemoryRelationalStore store, FakePricingRepository pricing) =>
-        new(
-            store,
-            store,
-            store,
-            new CanonSessionProjectorEngine(store, store, store, pricing, new FakeTextTokenizer()),
-            new CanonRollupsEngine(store, store, pricing));
-
     private static void SeedRoots(InMemoryRelationalStore store, int rootCount)
     {
         for (int i = 0; i < rootCount; i++)
@@ -338,59 +319,5 @@ public sealed class SessionListPagingTests
                 AgentName = "worker",
             });
         }
-    }
-
-    private static void WriteSession(
-        InMemoryRelationalStore store,
-        string sessionKey,
-        IReadOnlyList<CollectedRecord> records,
-        string harnessId = "claude-code")
-    {
-        store.WriteBatch(new CollectedBatch(
-            Source: new CollectedSource(harnessId, SourceKind.Otlp, "otlp:" + harnessId),
-            Sessions: [new CollectedSession(sessionKey, harnessId, sessionKey, null, null, [])],
-            Records: records,
-            Problems: []));
-    }
-
-    private static CollectedRecord Turn(
-        string spanId,
-        string sessionKey,
-        int minuteOffset,
-        long inputTokens = 0,
-        long outputTokens = 0,
-        string harnessId = "claude-code")
-    {
-        return new CollectedRecord(
-            RecordId: spanId,
-            HarnessId: harnessId,
-            Op: RecordOp.LlmInvoke,
-            Kind: RecordKind.Client,
-            Name: "chat.turn",
-            StartedAt: TurnBase.AddMinutes(minuteOffset),
-            Status: RecordStatus.Ok,
-            SessionKey: sessionKey,
-            ParentRecordId: null,
-            TraceId: null,
-            Model: "claude-sonnet-4-6",
-            EndedAt: null,
-            ReportedDurationMs: 1_000,
-            Tokens:
-            [
-                new CollectedTokenCount(TokenClass.Input, inputTokens),
-                new CollectedTokenCount(TokenClass.CacheRead, 0),
-                new CollectedTokenCount(TokenClass.CacheWrite, 0),
-                new CollectedTokenCount(TokenClass.Output, outputTokens),
-            ],
-            ReportedCost: null,
-            Parts: [],
-            Tool: null,
-            Agent: null,
-            SkillsInvoked: [],
-            AgentInstanceId: null,
-            ToolDefinitions: [],
-            Signals: new CollectedRecordSignals(ErrorMessage: null, EditFailures: null, CorrectionRule: null, DeclaredContextWindow: null),
-            ReportedInputTokens: inputTokens,
-            ReportedOutputTokens: outputTokens);
     }
 }

@@ -395,7 +395,8 @@ internal static class PlanTaskFileProbe
     private static string Backticked(IEnumerable<string> paths) =>
         string.Join(", ", paths.Select(path => "`" + path + "`"));
 
-    private static Dictionary<string, object?> Row(
+    /// <summary>One task row of a task file, as the serializer reads it.</summary>
+    internal static Dictionary<string, object?> Row(
         string id,
         string role,
         IReadOnlyList<string> files,
@@ -610,8 +611,8 @@ internal static class SpecTaskFileProbe
     {
         List<Dictionary<string, object?>> tasks =
         [
-            Row(FirstTask, "test-dev", [FirstTaskFile], [], Prompt(FirstTask)),
-            Row(SecondTask, "csharp-dev", [SecondTaskFile], [FirstTask], Prompt(SecondTask))
+            PlanTaskFileProbe.Row(FirstTask, "test-dev", [FirstTaskFile], [], Prompt(FirstTask)),
+            PlanTaskFileProbe.Row(SecondTask, "csharp-dev", [SecondTaskFile], [FirstTask], Prompt(SecondTask))
         ];
 
         edit?.Invoke(tasks);
@@ -706,21 +707,4 @@ internal static class SpecTaskFileProbe
 
         {body}
         """;
-
-    private static Dictionary<string, object?> Row(
-        string id,
-        string role,
-        IReadOnlyList<string> files,
-        IReadOnlyList<string> dependsOn,
-        string prompt) =>
-        new(StringComparer.Ordinal)
-        {
-            ["id"] = id,
-            ["role"] = role,
-            ["depends-on"] = dependsOn,
-            ["files"] = files,
-            ["session"] = id,
-            ["prompt"] = prompt,
-            ["technology"] = "csharp"
-        };
 }

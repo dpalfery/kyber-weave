@@ -51,8 +51,8 @@ public sealed class CursorHookAdapter : IHarnessHookAdapter
     public bool IsPassThrough(JsonElement payload, string? renderedCaller)
     {
         _ = renderedCaller;
-        string? eventName = GetString(payload, "hook_event_name");
-        string? tool = GetString(payload, "tool_name");
+        string? eventName = HookEventFields.GetString(payload, "hook_event_name");
+        string? tool = HookEventFields.GetString(payload, "tool_name");
 
         if (IsPostEvent(eventName))
         {
@@ -84,8 +84,8 @@ public sealed class CursorHookAdapter : IHarnessHookAdapter
         ArgumentNullException.ThrowIfNull(context);
         _ = rawJson;
 
-        string? eventName = GetString(payload, "hook_event_name");
-        string? tool = GetString(payload, "tool_name");
+        string? eventName = HookEventFields.GetString(payload, "hook_event_name");
+        string? tool = HookEventFields.GetString(payload, "tool_name");
         string caller = string.IsNullOrWhiteSpace(renderedCaller) ? "unidentified" : renderedCaller;
 
         if (IsPreEvent(eventName))
@@ -110,18 +110,18 @@ public sealed class CursorHookAdapter : IHarnessHookAdapter
         ArgumentNullException.ThrowIfNull(context);
         _ = renderedCaller;
 
-        if (!IsPreEvent(GetString(payload, "hook_event_name"))
-            || !IsDispatchTool(GetString(payload, "tool_name")))
+        if (!IsPreEvent(HookEventFields.GetString(payload, "hook_event_name"))
+            || !IsDispatchTool(HookEventFields.GetString(payload, "tool_name")))
         {
             return null;
         }
 
-        JsonElement toolInput = RequireToolInput(payload);
-        string prompt = GetString(toolInput, "prompt") ?? string.Empty;
-        DispatchInsertion insertion = DispatchPromptInsertion.Expand(prompt, context, GetString(toolInput, "subagent_type"));
+        JsonElement toolInput = HookToolInput.Require(payload, "Cursor");
+        string prompt = HookEventFields.GetString(toolInput, "prompt") ?? string.Empty;
+        DispatchInsertion insertion = DispatchPromptInsertion.Expand(prompt, context, HookEventFields.GetString(toolInput, "subagent_type"));
         return insertion.Kind switch
         {
-            DispatchInsertionKind.Inserted => RenderPreAllowPrompt(toolInput, insertion.Text),
+            DispatchInsertionKind.Inserted => RenderPreAllowWithInput(UpdatedInput(toolInput, insertion.Text)),
             DispatchInsertionKind.Stopped => RenderPreDenyFor(insertion.Reason),
             _ => null,
         };
@@ -140,13 +140,13 @@ public sealed class CursorHookAdapter : IHarnessHookAdapter
             return string.Empty;
         }
 
-        JsonElement toolInput = RequireToolInput(payload);
-        string? target = GetString(toolInput, "subagent_type");
-        string prompt = GetString(toolInput, "prompt")
+        JsonElement toolInput = HookToolInput.Require(payload, "Cursor");
+        string? target = HookEventFields.GetString(toolInput, "subagent_type");
+        string prompt = HookEventFields.GetString(toolInput, "prompt")
             ?? throw new InvalidOperationException(
                 "Malformed Cursor hook event: Task input carries no prompt.");
-        HookOutcome outcome = await DecidePreAsync(
-            payload, caller, target, prompt, config, context, cancellationToken).ConfigureAwait(false);
+        HookOutcome outcome = await _engine.DecidePreAsync(
+            DispatchOf(payload, caller, target, prompt), config, context, cancellationToken: cancellationToken).ConfigureAwait(false);
 
         // The rules judge the short dispatch first; the prompt is inserted only for a dispatch they allowed.
         DispatchInsertion insertion = DispatchPromptInsertion.Expand(prompt, context, target);
@@ -164,17 +164,18 @@ public sealed class CursorHookAdapter : IHarnessHookAdapter
         return outcome.Kind switch
         {
             HookOutcomeKind.PassThrough => inserted
-                ? RenderPreAllowPrompt(toolInput, insertion.Text)
+                ? RenderPreAllowWithInput(UpdatedInput(toolInput, insertion.Text))
                 : RenderPreAllow(),
             HookOutcomeKind.Allow => inserted
-                ? RenderPreAllowPrompt(toolInput, insertion.Text)
+                ? RenderPreAllowWithInput(UpdatedInput(toolInput, insertion.Text))
                 : ReadGuard.IsImplementationSpecialist(target)
-                    ? RenderPreAllowStrip(toolInput, prompt)
+                    ? RenderPreAllowWithInput(UpdatedInput(toolInput, HeaderBlock.Strip(prompt)))
                     : RenderPreAllow(),
-            HookOutcomeKind.AllowWithRewrite => RenderPreAllowRaw(
+            HookOutcomeKind.AllowWithRewrite => RenderPreAllowWithInput(HookToolInput.FromRewrite(
                 outcome.RewrittenInputJson ?? throw new InvalidOperationException(
                     "Hook engine returned allow-with-rewrite without rewritten input."),
-                inserted ? insertion.Text : null),
+                inserted ? insertion.Text : null,
+                "prompt")),
             HookOutcomeKind.AllowWithNote => RenderPreAllowNote(
                 toolInput,
                 inserted ? insertion.Text : null,
@@ -223,15 +224,15 @@ public sealed class CursorHookAdapter : IHarnessHookAdapter
         if (payload.TryGetProperty("tool_input", out JsonElement toolInput)
             && toolInput.ValueKind == JsonValueKind.Object)
         {
-            target = GetString(toolInput, "subagent_type");
+            target = HookEventFields.GetString(toolInput, "subagent_type");
             // The return classifies to its dispatch's trigger family, so the
             // original prompt rides along best effort; without it the engine
             // classifies from caller and target alone.
-            prompt = GetString(toolInput, "prompt") ?? string.Empty;
+            prompt = HookEventFields.GetString(toolInput, "prompt") ?? string.Empty;
         }
 
-        HookOutcome outcome = await DecidePostAsync(
-            payload, caller, target, prompt, toolOutput, config, context, cancellationToken)
+        HookOutcome outcome = await _engine.DecidePostAsync(
+            DispatchOf(payload, caller, target, prompt), toolOutput, config, context, cancellationToken)
             .ConfigureAwait(false);
         return outcome.Kind switch
         {
@@ -254,70 +255,11 @@ public sealed class CursorHookAdapter : IHarnessHookAdapter
         };
     }
 
-    private async Task<HookOutcome> DecidePreAsync(
-        JsonElement payload,
-        string caller,
-        string? target,
-        string prompt,
-        KyberWeaveConfig config,
-        HookContext context,
-        CancellationToken cancellationToken)
-    {
-        if (_engine is IContextualHookDecisionEngine contextual)
-        {
-            return await contextual.DecidePreDispatchAsync(
-                Token, caller, target, prompt, config, context,
-                GetString(payload, "tool_use_id"), SessionOf(payload),
-                cancellationToken).ConfigureAwait(false);
-        }
-
-        return await _engine.DecidePreDispatchAsync(
-            caller, target, prompt, config, cancellationToken).ConfigureAwait(false);
-    }
-
-    private async Task<HookOutcome> DecidePostAsync(
-        JsonElement payload,
-        string caller,
-        string? target,
-        string prompt,
-        string toolOutput,
-        KyberWeaveConfig config,
-        HookContext context,
-        CancellationToken cancellationToken)
-    {
-        if (_engine is IContextualHookDecisionEngine contextual)
-        {
-            return await contextual.DecidePostDispatchAsync(
-                Token, caller, target, prompt, toolOutput, config, context,
-                GetString(payload, "tool_use_id"), SessionOf(payload),
-                cancellationToken).ConfigureAwait(false);
-        }
-
-        return await _engine.DecidePostDispatchAsync(
-            caller, target, toolOutput, config, cancellationToken).ConfigureAwait(false);
-    }
-
-    private static JsonElement RequireToolInput(JsonElement payload)
-    {
-        if (payload.TryGetProperty("tool_input", out JsonElement toolInput)
-            && toolInput.ValueKind == JsonValueKind.Object)
-        {
-            return toolInput;
-        }
-
-        throw new InvalidOperationException(
-            "Malformed Cursor hook event: the tool event carries no tool_input object.");
-    }
+    private static HookDispatch DispatchOf(JsonElement payload, string caller, string? target, string prompt) =>
+        new(Token, caller, target, prompt, HookEventFields.GetString(payload, "tool_use_id"), SessionOf(payload));
 
     private static string? SessionOf(JsonElement payload) =>
-        GetString(payload, "session_id") ?? GetString(payload, "conversation_id");
-
-    private static string? GetString(JsonElement element, string name) =>
-        element.ValueKind == JsonValueKind.Object
-        && element.TryGetProperty(name, out JsonElement value)
-        && value.ValueKind == JsonValueKind.String
-            ? value.GetString()
-            : null;
+        HookEventFields.GetString(payload, "session_id") ?? HookEventFields.GetString(payload, "conversation_id");
 
     private static bool IsDispatchTool(string? tool) =>
         string.Equals(tool, "Task", StringComparison.Ordinal);
@@ -363,14 +305,8 @@ public sealed class CursorHookAdapter : IHarnessHookAdapter
         return output.ToJsonString();
     }
 
-    private static JsonObject UpdatedInput(JsonElement toolInput, string prompt)
-    {
-        JsonObject updated = JsonNode.Parse(toolInput.GetRawText()) as JsonObject
-            ?? throw new InvalidOperationException(
-                "Malformed Cursor hook event: tool_input is not a JSON object.");
-        updated["prompt"] = prompt;
-        return updated;
-    }
+    private static JsonObject UpdatedInput(JsonElement toolInput, string prompt) =>
+        HookToolInput.With(toolInput, "Cursor", "prompt", prompt);
 
     private static string RenderPreDeny(string agentMessage, string userMessage) =>
         new JsonObject
@@ -386,57 +322,12 @@ public sealed class CursorHookAdapter : IHarnessHookAdapter
             ["permission"] = "allow",
         }.ToJsonString();
 
-    private static string RenderPreAllowStrip(JsonElement toolInput, string prompt) =>
-        RenderPreAllowWithInput(JsonNode.Parse(toolInput.GetRawText()) as JsonObject
-            ?? throw new InvalidOperationException(
-                "Malformed Cursor hook event: tool_input is not a JSON object."),
-            node => node["prompt"] = HeaderBlock.Strip(prompt));
-
-    /// <summary>The allow that writes the prompt in place of the dispatch's identity line, every other field kept.</summary>
-    private static string RenderPreAllowPrompt(JsonElement toolInput, string prompt) =>
-        RenderPreAllowWithInput(JsonNode.Parse(toolInput.GetRawText()) as JsonObject
-            ?? throw new InvalidOperationException(
-                "Malformed Cursor hook event: tool_input is not a JSON object."),
-            node => node["prompt"] = prompt);
-
-    private static string RenderPreAllowRaw(string rewrittenInputJson, string? insertedPrompt)
-    {
-        JsonNode rewritten;
-        try
-        {
-            rewritten = JsonNode.Parse(rewrittenInputJson)
-                ?? throw new InvalidOperationException("Rewritten input parsed to null.");
-        }
-        catch (JsonException ex)
-        {
-            throw new InvalidOperationException(
-                $"Hook engine returned invalid rewritten input JSON: {ex.Message}", ex);
-        }
-
-        if (rewritten is not JsonObject updated)
-        {
-            throw new InvalidOperationException(
-                "Hook engine rewritten input must be a JSON object.");
-        }
-
-        return RenderPreAllowWithInput(updated, node =>
-        {
-            if (insertedPrompt is not null)
-            {
-                node["prompt"] = insertedPrompt;
-            }
-        });
-    }
-
-    private static string RenderPreAllowWithInput(JsonObject updatedInput, Action<JsonObject> mutate)
-    {
-        mutate(updatedInput);
-        return new JsonObject
+    private static string RenderPreAllowWithInput(JsonObject updatedInput) =>
+        new JsonObject
         {
             ["permission"] = "allow",
             ["updated_input"] = updatedInput,
         }.ToJsonString();
-    }
 
     private static string RenderPostAnnotation(string note) =>
         new JsonObject

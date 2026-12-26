@@ -62,18 +62,6 @@
       "bound": "Started by the Run at line 236: ProcessRunner timeout 10 min kills the tree. Runs `npm ci` only, in a temp copy of a typescript gate-catalogue fixture. Its package.json declares no preinstall, install, postinstall or prepare hook, so no dashboard, vitest, playwright or tsx starts."
     },
     {
-      "file": "tests/KyberWeave.Integration.Tests/GateCatalogueToolchainTests.cs",
-      "text": "ProcessStartInfo startInfo = new(\"git\")",
-      "count": 1,
-      "bound": "Started by the Run at line 429: ProcessRunner timeout 60 s kills the child tree on expiry; git argv only, in a temp or fixture repository."
-    },
-    {
-      "file": "tests/KyberWeave.Integration.Tests/GateRunnerOutcomeTests.cs",
-      "text": "ProcessStartInfo startInfo = new(\"git\")",
-      "count": 1,
-      "bound": "ProcessRunner timeout 60 s kills the child tree on expiry; git argv only, in a temp or fixture repository."
-    },
-    {
       "file": "tests/KyberWeave.Integration.Tests/McpRepositoryRootTests.cs",
       "text": "ProcessStartInfo startInfo = new(\"dotnet\")",
       "count": 1,
@@ -114,12 +102,6 @@
       "text": "return Process.Start(startInfo)",
       "count": 1,
       "bound": "Raw start by design (ReadToEnd is the subject under test). CaptureWithinTimeout (30 s) kills the tree if the drain does not return. The child is a fixed /bin/sh script that exits."
-    },
-    {
-      "file": "tests/KyberWeave.Integration.Tests/ProjectRootDetectorGitAndSymlinkTests.cs",
-      "text": "ProcessStartInfo startInfo = new(\"git\")",
-      "count": 1,
-      "bound": "ProcessRunner timeout 60 s kills the child tree on expiry; git argv only, in a temp or fixture repository."
     },
     {
       "file": "tests/KyberWeave.RepoPolicy.Tests/ReleaseNotesTests.cs",
@@ -180,30 +162,6 @@
       "text": "ProcessStartInfo verifyShasumPresent = new(\"/bin/bash\")",
       "count": 1,
       "bound": "Each start's ProcessRunner.Run (same lines, 60 s) runs verify-release-checksums.sh over sandbox files; the timeout kills the tree on expiry."
-    },
-    {
-      "file": "tests/KyberWeave.Integration.Tests/ReviewCatalogueCommandTests.cs",
-      "text": "ProcessStartInfo startInfo = new(\"git\")",
-      "count": 1,
-      "bound": "Started by the Run at line 230: ProcessRunner timeout 60 s kills the child tree on expiry; git argv only, in a temp or fixture repository."
-    },
-    {
-      "file": "tests/KyberWeave.Integration.Tests/ReviewGatesAgentCommandTests.cs",
-      "text": "ProcessStartInfo startInfo = new(\"git\")",
-      "count": 1,
-      "bound": "Started by the Run at line 882: ProcessRunner timeout 60 s kills the child tree on expiry; git argv only, in a temp or fixture repository."
-    },
-    {
-      "file": "tests/KyberWeave.Integration.Tests/ReviewGatesCouncilCommandTests.cs",
-      "text": "ProcessStartInfo startInfo = new(\"git\")",
-      "count": 1,
-      "bound": "Started by the Run at line 517: ProcessRunner timeout 60 s kills the child tree on expiry; git argv only, in a temp or fixture repository."
-    },
-    {
-      "file": "tests/KyberWeave.Integration.Tests/ReviewGatesTechnologyGateTests.cs",
-      "text": "ProcessStartInfo start = new(\"git\")",
-      "count": 1,
-      "bound": "Started by the Run in the Git helper at line 199: ProcessRunner timeout 60 s kills the child tree on expiry. git argv only (init, add, commit, worktree add) in a temp fixture repository; the test needs a real worktree to prove the plan is found outside this checkout."
     },
     {
       "file": "tests/KyberWeave.RepoPolicy.Tests/SbomTests.cs",
@@ -476,48 +434,6 @@
       "bound": "ProcessRunner timeout kills the child tree on expiry; started by Run below with a 60 s timeout; program is git or dotnet with fixed argv in a temp repository."
     },
     {
-      "file": "tests/KyberWeave.Integration.Tests/Arbiter/ArbiterParallelDispatchAttributionTests.cs",
-      "text": "ProcessStartInfo startInfo = new(\"git\")",
-      "count": 1,
-      "bound": "ProcessRunner timeout kills the child tree on expiry; started by the Run below with a 60 s timeout; git argv only, in a temp repository."
-    },
-    {
-      "file": "tests/KyberWeave.Integration.Tests/McpPlanLifecycleToolsTests.cs",
-      "text": "ProcessStartInfo startInfo = new(\"git\")",
-      "count": 1,
-      "bound": "ProcessRunner timeout kills the child tree on expiry; started by the Run below with a 60 s timeout; git argv only, in a temp repository."
-    },
-    {
-      "file": "tests/KyberWeave.Integration.Tests/McpToolingCheckToolTests.cs",
-      "text": "ProcessStartInfo startInfo = new(\"git\")",
-      "count": 1,
-      "bound": "ProcessRunner timeout kills the child tree on expiry; started by the Run below with a 60 s timeout; git argv only, in a temp repository."
-    },
-    {
-      "file": "tests/KyberWeave.Integration.Tests/Arbiter/ConductorGuardRealFileSystemTests.cs",
-      "text": "ProcessStartInfo startInfo = new(\"git\")",
-      "count": 1,
-      "bound": "ProcessRunner timeout kills the child tree on expiry; started by the Run below with a 60 s timeout; git argv only, in a temp repository."
-    },
-    {
-      "file": "tests/KyberWeave.Integration.Tests/McpProjectPathTests.cs",
-      "text": "ProcessStartInfo startInfo = new(\"git\")",
-      "count": 1,
-      "bound": "ProcessRunner timeout kills the child tree on expiry; started by the Run below with a 60 s timeout; git argv only, in a temp repository."
-    },
-    {
-      "file": "tests/KyberWeave.Integration.Tests/ReviewCycleTests.cs",
-      "text": "ProcessStartInfo startInfo = new(\"git\")",
-      "count": 1,
-      "bound": "Builds only; started by the ProcessRunner.Run below. git argv only, in a temporary repository."
-    },
-    {
-      "file": "tests/KyberWeave.Integration.Tests/DocsCloseoutRealFileSystemTests.cs",
-      "text": "ProcessStartInfo startInfo = new(\"git\")",
-      "count": 1,
-      "bound": "Builds only; started by the ProcessRunner.Run below. git argv only, in a temporary repository."
-    },
-    {
       "file": "src/KyberWeave.Application/Docs/Closeout/ActivePlanFiles.cs",
       "text": "ProcessStartInfo startInfo = new(\"git\")",
       "count": 1,
@@ -534,12 +450,6 @@
       "text": "ProcessStartInfo startInfo = new(\"git\")",
       "count": 1,
       "bound": "Started by the Run below: ProcessRunner timeout 60 s kills the child tree on expiry; git argv only, in a temporary repository whose push URL is a local bare repository."
-    },
-    {
-      "file": "tests/KyberWeave.Integration.Tests/ReviewGatesCycleTests.cs",
-      "text": "ProcessStartInfo startInfo = new(\"git\")",
-      "count": 1,
-      "bound": "ProcessRunner timeout 60 s kills the child tree on expiry; git argv only, in a temp repository the fixture created."
     },
     {
       "file": "src/KyberWeave.Data/Hooks/KernelProcessRunner.cs",
@@ -740,18 +650,6 @@
       "bound": "ProcessRunner.RunAsync with the caller's timeout: the child's tree is killed on expiry, both pipes are drained before the wait, and the awaited call surfaces a start failure."
     },
     {
-      "file": "tests/KyberWeave.Integration.Tests/Arbiter/ArbiterParallelDispatchAttributionTests.cs",
-      "text": "ProcessResult result = await ProcessRunner.RunAsync(startInfo, string.Empty, TimeSpan.FromSeconds(60));",
-      "count": 1,
-      "bound": "ProcessRunner.RunAsync with the caller's timeout: the child's tree is killed on expiry, both pipes are drained before the wait, and the awaited call surfaces a start failure."
-    },
-    {
-      "file": "tests/KyberWeave.Integration.Tests/Arbiter/ConductorGuardRealFileSystemTests.cs",
-      "text": "ProcessResult result = await ProcessRunner.RunAsync(startInfo, string.Empty, TimeSpan.FromSeconds(60));",
-      "count": 1,
-      "bound": "ProcessRunner.RunAsync with the caller's timeout: the child's tree is killed on expiry, both pipes are drained before the wait, and the awaited call surfaces a start failure."
-    },
-    {
       "file": "tests/KyberWeave.Integration.Tests/Arbiter/CopilotBackgroundReturnHookProcessTests.cs",
       "text": "ProcessResult result = await ProcessRunner.RunAsync(startInfo, stdin, TimeSpan.FromSeconds(60));",
       "count": 1,
@@ -800,12 +698,6 @@
       "bound": "ProcessRunner.RunAsync with a 60 s timeout: the child's tree is killed on expiry, both pipes are drained before the wait, and the awaited call surfaces a start failure."
     },
     {
-      "file": "tests/KyberWeave.Integration.Tests/DocsCloseoutRealFileSystemTests.cs",
-      "text": "ProcessResult result = await ProcessRunner.RunAsync(startInfo, string.Empty, TimeSpan.FromSeconds(60));",
-      "count": 1,
-      "bound": "ProcessRunner.RunAsync with a 60 s timeout: the child's tree is killed on expiry, both pipes are drained before the wait, and the awaited call surfaces a start failure."
-    },
-    {
       "file": "tests/KyberWeave.Integration.Tests/Fakes/TestGitRepositoryTemplate.cs",
       "text": "ProcessResult result = await ProcessRunner.RunAsync(startInfo, string.Empty, TimeSpan.FromSeconds(60));",
       "count": 1,
@@ -818,32 +710,8 @@
       "bound": "ProcessRunner.RunAsync with the caller's timeout: the child's tree is killed on expiry, both pipes are drained before the wait, and the awaited call surfaces a start failure."
     },
     {
-      "file": "tests/KyberWeave.Integration.Tests/GateCatalogueToolchainTests.cs",
-      "text": "ProcessResult result = await ProcessRunner.RunAsync(startInfo, string.Empty, TimeSpan.FromSeconds(60));",
-      "count": 1,
-      "bound": "ProcessRunner.RunAsync with the caller's timeout: the child's tree is killed on expiry, both pipes are drained before the wait, and the awaited call surfaces a start failure."
-    },
-    {
-      "file": "tests/KyberWeave.Integration.Tests/GateRunnerOutcomeTests.cs",
-      "text": "ProcessResult result = await ProcessRunner.RunAsync(startInfo, string.Empty, TimeSpan.FromSeconds(60));",
-      "count": 1,
-      "bound": "ProcessRunner.RunAsync with a 60 s timeout: the child's tree is killed on expiry, both pipes are drained before the wait, and the awaited call surfaces a start failure."
-    },
-    {
       "file": "tests/KyberWeave.Integration.Tests/McpDocsServerExecutableTests.cs",
       "text": "ProcessResult result = await ProcessRunner.RunAsync(startInfo, Requests, TimeSpan.FromSeconds(60));",
-      "count": 1,
-      "bound": "ProcessRunner.RunAsync with a 60 s timeout: the child's tree is killed on expiry, both pipes are drained before the wait, and the awaited call surfaces a start failure."
-    },
-    {
-      "file": "tests/KyberWeave.Integration.Tests/McpPlanLifecycleToolsTests.cs",
-      "text": "ProcessResult result = await ProcessRunner.RunAsync(startInfo, string.Empty, TimeSpan.FromSeconds(60));",
-      "count": 1,
-      "bound": "ProcessRunner.RunAsync with a 60 s timeout: the child's tree is killed on expiry, both pipes are drained before the wait, and the awaited call surfaces a start failure."
-    },
-    {
-      "file": "tests/KyberWeave.Integration.Tests/McpProjectPathTests.cs",
-      "text": "ProcessResult result = await ProcessRunner.RunAsync(startInfo, string.Empty, TimeSpan.FromSeconds(60));",
       "count": 1,
       "bound": "ProcessRunner.RunAsync with a 60 s timeout: the child's tree is killed on expiry, both pipes are drained before the wait, and the awaited call surfaces a start failure."
     },
@@ -858,12 +726,6 @@
       "text": "ProcessResult result = await ProcessRunner.RunAsync(startInfo, ExecutableRequests, TimeSpan.FromSeconds(30));",
       "count": 1,
       "bound": "ProcessRunner.RunAsync with a 30 s timeout: the child's tree is killed on expiry, both pipes are drained before the wait, and the awaited call surfaces a start failure."
-    },
-    {
-      "file": "tests/KyberWeave.Integration.Tests/McpToolingCheckToolTests.cs",
-      "text": "ProcessResult result = await ProcessRunner.RunAsync(startInfo, string.Empty, TimeSpan.FromSeconds(60));",
-      "count": 1,
-      "bound": "ProcessRunner.RunAsync with a 60 s timeout: the child's tree is killed on expiry, both pipes are drained before the wait, and the awaited call surfaces a start failure."
     },
     {
       "file": "tests/KyberWeave.Integration.Tests/ProcessRunnerInputTests.cs",
@@ -926,50 +788,8 @@
       "bound": "ProcessRunner.RunAsync with the caller's timeout: the child's tree is killed on expiry, both pipes are drained before the wait, and the awaited call surfaces a start failure."
     },
     {
-      "file": "tests/KyberWeave.Integration.Tests/ProjectRootDetectorGitAndSymlinkTests.cs",
-      "text": "ProcessResult result = await ProcessRunner.RunAsync(startInfo, string.Empty, TimeSpan.FromSeconds(60));",
-      "count": 1,
-      "bound": "ProcessRunner.RunAsync with a 60 s timeout: the child's tree is killed on expiry, both pipes are drained before the wait, and the awaited call surfaces a start failure."
-    },
-    {
-      "file": "tests/KyberWeave.Integration.Tests/ReviewCatalogueCommandTests.cs",
-      "text": "ProcessResult result = await ProcessRunner.RunAsync(startInfo, string.Empty, TimeSpan.FromSeconds(60));",
-      "count": 1,
-      "bound": "ProcessRunner.RunAsync with a 60 s timeout: the child's tree is killed on expiry, both pipes are drained before the wait, and the awaited call surfaces a start failure."
-    },
-    {
-      "file": "tests/KyberWeave.Integration.Tests/ReviewCycleTests.cs",
-      "text": "ProcessResult result = await ProcessRunner.RunAsync(startInfo, string.Empty, TimeSpan.FromSeconds(60));",
-      "count": 1,
-      "bound": "ProcessRunner.RunAsync with a 60 s timeout: the child's tree is killed on expiry, both pipes are drained before the wait, and the awaited call surfaces a start failure."
-    },
-    {
-      "file": "tests/KyberWeave.Integration.Tests/ReviewGatesAgentCommandTests.cs",
-      "text": "ProcessResult result = await ProcessRunner.RunAsync(startInfo, string.Empty, TimeSpan.FromSeconds(60));",
-      "count": 1,
-      "bound": "ProcessRunner.RunAsync with the caller's timeout: the child's tree is killed on expiry, both pipes are drained before the wait, and the awaited call surfaces a start failure."
-    },
-    {
-      "file": "tests/KyberWeave.Integration.Tests/ReviewGatesCouncilCommandTests.cs",
-      "text": "ProcessResult result = await ProcessRunner.RunAsync(startInfo, string.Empty, TimeSpan.FromSeconds(60));",
-      "count": 1,
-      "bound": "ProcessRunner.RunAsync with the caller's timeout: the child's tree is killed on expiry, both pipes are drained before the wait, and the awaited call surfaces a start failure."
-    },
-    {
-      "file": "tests/KyberWeave.Integration.Tests/ReviewGatesCycleTests.cs",
-      "text": "ProcessResult result = await ProcessRunner.RunAsync(startInfo, string.Empty, TimeSpan.FromSeconds(60));",
-      "count": 1,
-      "bound": "ProcessRunner.RunAsync with the caller's timeout: the child's tree is killed on expiry, both pipes are drained before the wait, and the awaited call surfaces a start failure."
-    },
-    {
       "file": "tests/KyberWeave.Integration.Tests/ReviewGatesRealRustToolchainTests.cs",
       "text": "return (await ProcessRunner.RunAsync(startInfo, string.Empty, TimeSpan.FromSeconds(30))).ExitCode == 0;",
-      "count": 1,
-      "bound": "ProcessRunner.RunAsync with the caller's timeout: the child's tree is killed on expiry, both pipes are drained before the wait, and the awaited call surfaces a start failure."
-    },
-    {
-      "file": "tests/KyberWeave.Integration.Tests/ReviewGatesTechnologyGateTests.cs",
-      "text": "ProcessResult result = await ProcessRunner.RunAsync(start, string.Empty, TimeSpan.FromSeconds(60));",
       "count": 1,
       "bound": "ProcessRunner.RunAsync with the caller's timeout: the child's tree is killed on expiry, both pipes are drained before the wait, and the awaited call surfaces a start failure."
     },
@@ -1306,6 +1126,18 @@
     {
       "file": "tests/KyberWeave.RepoPolicy.Tests/UpstreamSeveranceTests.cs",
       "text": "ProcessResult result = await ProcessRunner.RunAsync(start, string.Empty, TimeSpan.FromSeconds(60));",
+      "count": 1,
+      "bound": "ProcessRunner.RunAsync with a 60 s timeout: the child's tree is killed on expiry, both pipes are drained before the wait, and the awaited call surfaces a start failure."
+    },
+    {
+      "file": "tests/KyberWeave.Integration.Tests/Fakes/TestGit.cs",
+      "text": "ProcessStartInfo startInfo = new(\"git\")",
+      "count": 1,
+      "bound": "Builds only; started by the ProcessRunner.RunAsync below with a 60 s timeout, which kills the child tree on expiry; git argv only, in a temporary repository the calling test created."
+    },
+    {
+      "file": "tests/KyberWeave.Integration.Tests/Fakes/TestGit.cs",
+      "text": "return await ProcessRunner.RunAsync(startInfo, string.Empty, TimeSpan.FromSeconds(60));",
       "count": 1,
       "bound": "ProcessRunner.RunAsync with a 60 s timeout: the child's tree is killed on expiry, both pipes are drained before the wait, and the awaited call surfaces a start failure."
     }

@@ -1,0 +1,50 @@
+using KyberDash.Data.Repositories;
+
+namespace KyberDash.Application.Tests.Fakes;
+
+/// <summary>
+/// In-memory <see cref="IRelationalStoreFileSystem"/> that records what a store creates and deletes
+/// without touching disk.
+/// </summary>
+public class FakeRelationalStoreFileSystem : IRelationalStoreFileSystem
+{
+    private readonly HashSet<string> existingFiles = new(StringComparer.Ordinal);
+    private readonly List<string> createdDirectories = [];
+    private readonly List<string> deletedFiles = [];
+
+    /// <summary>Full paths of the directories created, in order.</summary>
+    public IReadOnlyList<string> CreatedDirectories => createdDirectories;
+
+    /// <summary>Full paths of the files deleted, in order.</summary>
+    public IReadOnlyList<string> DeletedFiles => deletedFiles;
+
+    /// <summary>Creates a file system holding a database file and its write-ahead log and shared-memory files.</summary>
+    /// <param name="databasePath">Database file path.</param>
+    /// <returns>The seeded file system.</returns>
+    public static FakeRelationalStoreFileSystem WithDatabaseSet(string databasePath)
+    {
+        FakeRelationalStoreFileSystem fileSystem = new();
+        fileSystem.AddExistingFile(databasePath);
+        fileSystem.AddExistingFile(databasePath + "-wal");
+        fileSystem.AddExistingFile(databasePath + "-shm");
+        return fileSystem;
+    }
+
+    /// <summary>Makes a file exist.</summary>
+    /// <param name="path">File path.</param>
+    public void AddExistingFile(string path) => existingFiles.Add(Path.GetFullPath(path));
+
+    /// <inheritdoc />
+    public bool FileExists(string path) => existingFiles.Contains(Path.GetFullPath(path));
+
+    /// <inheritdoc />
+    public void CreateDirectory(string path) => createdDirectories.Add(Path.GetFullPath(path));
+
+    /// <inheritdoc />
+    public void DeleteFile(string path)
+    {
+        string fullPath = Path.GetFullPath(path);
+        deletedFiles.Add(fullPath);
+        existingFiles.Remove(fullPath);
+    }
+}

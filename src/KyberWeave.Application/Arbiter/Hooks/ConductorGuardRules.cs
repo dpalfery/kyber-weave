@@ -120,7 +120,7 @@ internal static partial class ConductorGuardRules
         {
             answer = hookEvent.TransformedPrompt is { } prompt
                 ? new JsonObject { ["modifiedTransformedPrompt"] = $"{prompt}\n\n{WorkflowReminder}" }.ToJsonString()
-                : Deny("The conductor guard found no tool name in this event, so it was denied.");
+                : HookDecisionDocuments.PermissionDeny("The conductor guard found no tool name in this event, so it was denied.");
             return true;
         }
 
@@ -138,7 +138,7 @@ internal static partial class ConductorGuardRules
 
             if (!call.HasArguments)
             {
-                answer = Deny($"{DenyReason} Blocked tool: {call.Name}.");
+                answer = HookDecisionDocuments.PermissionDeny($"{DenyReason} Blocked tool: {call.Name}.");
                 return true;
             }
 
@@ -155,7 +155,7 @@ internal static partial class ConductorGuardRules
                     break;
             }
 
-            answer = Deny($"{DenyReason} Blocked tool: {call.Name}.");
+            answer = HookDecisionDocuments.PermissionDeny($"{DenyReason} Blocked tool: {call.Name}.");
             return true;
         }
 
@@ -172,13 +172,6 @@ internal static partial class ConductorGuardRules
 
     internal static string OneLine(string message) =>
         message.Replace("\r\n", " ", StringComparison.Ordinal).Replace('\n', ' ').Replace('\r', ' ');
-
-    internal static string Deny(string reason) =>
-        new JsonObject
-        {
-            ["permissionDecision"] = "deny",
-            ["permissionDecisionReason"] = reason,
-        }.ToJsonString();
 
     // The conductor's whole shell: four kyber-weave commands, one per call, nothing chained, piped or redirected.
     // Each value has its own token shape: names and slugs are lowercase tokens, a version has no slash, a resume

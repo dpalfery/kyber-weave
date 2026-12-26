@@ -559,29 +559,10 @@ public sealed class SquadCapturePluginStepTests
     }
 
     /// <summary>The harness the verb names, or an empty string when it names none.</summary>
-    private static string HarnessOf(ProcessStartInfo call)
-    {
-        return HarnessOf(call.ArgumentList);
-    }
-
-    private static string HarnessOf(IReadOnlyList<string> arguments)
-    {
-        for (int index = 0; index + 1 < arguments.Count; index++)
-            if (arguments[index] == "--harness")
-                return arguments[index + 1];
-
-        return string.Empty;
-    }
+    private static string HarnessOf(ProcessStartInfo call) => CommandLineArguments.ValueOf(call.ArgumentList, "--harness");
 
     /// <summary>The root the verb was given, or an empty string when it was given none.</summary>
-    private static string ConfigDirOf(ProcessStartInfo call)
-    {
-        for (int index = 0; index + 1 < call.ArgumentList.Count; index++)
-            if (call.ArgumentList[index] == "--config-dir")
-                return call.ArgumentList[index + 1];
-
-        return string.Empty;
-    }
+    private static string ConfigDirOf(ProcessStartInfo call) => CommandLineArguments.ValueOf(call.ArgumentList, "--config-dir");
 
     // ---- fixtures ----
 

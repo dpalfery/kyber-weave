@@ -552,20 +552,17 @@ pub fn system_command(exe: &str) -> Command {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
+pub(crate) mod fakes {
     use std::sync::{Arc, Mutex};
+    use std::time::Duration;
 
-    fn listening_line(port: u16) -> String {
-        format!(
-            r#"{{"event":"kyberdash.web.listening","url":"http://127.0.0.1:{port}","pid":4242,"version":"0.9.23","apiVersion":1}}"#
-        )
-    }
+    use super::ServerProcess;
 
+    /// A server process that hands out scripted stdout lines and records its kill.
     #[derive(Default)]
-    struct FakeProcess {
-        lines: Vec<String>,
-        killed: Arc<Mutex<bool>>,
+    pub(crate) struct FakeProcess {
+        pub(crate) lines: Vec<String>,
+        pub(crate) killed: Arc<Mutex<bool>>,
     }
 
     impl ServerProcess for FakeProcess {
@@ -580,6 +577,19 @@ mod tests {
         fn kill_tree(&mut self) {
             *self.killed.lock().unwrap() = true;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::fakes::FakeProcess;
+    use super::*;
+    use std::sync::{Arc, Mutex};
+
+    fn listening_line(port: u16) -> String {
+        format!(
+            r#"{{"event":"kyberdash.web.listening","url":"http://127.0.0.1:{port}","pid":4242,"version":"0.9.23","apiVersion":1}}"#
+        )
     }
 
     /// Hands out a scripted process per spawn and records what it was asked for.

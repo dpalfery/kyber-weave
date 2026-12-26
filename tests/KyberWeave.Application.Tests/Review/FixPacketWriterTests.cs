@@ -47,7 +47,7 @@ public sealed class FixPacketWriterTests : IDisposable
                 files:
                   - src/Review/
             """);
-        ScriptChange(Plan, "src/Core/A.cs", "src/Review/B.cs", "docs/guide.md", "src/Other/C.cs");
+        _services.ScriptChange(Plan, "src/Core/A.cs", "src/Review/B.cs", "docs/guide.md", "src/Other/C.cs");
 
         FixPacketOutcome outcome = await WriteAsync(
             [
@@ -74,7 +74,7 @@ public sealed class FixPacketWriterTests : IDisposable
     [Fact]
     public async Task EveryPacketCarriesTheFixedHeaderRules()
     {
-        ScriptChange();
+        _services.ScriptChange();
 
         _ = await WriteAsync([Finding("correctness/a", "src/Core/A.cs")], []);
 
@@ -92,7 +92,7 @@ public sealed class FixPacketWriterTests : IDisposable
     {
         WriteEarlierCycle(1, head: "aaaaaaa", Finding("correctness/first", "src/Core/A.cs", line: 4, claim: "The first defect."));
         WriteEarlierCycle(2, head: "bbbbbbb", Finding("correctness/second", "src/Core/A.cs", line: 9, claim: "The second defect."));
-        ScriptChange("src/Core/A.cs");
+        _services.ScriptChange("src/Core/A.cs");
         ScriptLog("aaaaaaa..HEAD", "ccccccc later fix");
 
         FixPacketOutcome outcome = await WriteAsync([Finding("correctness/third", "src/Core/A.cs")], [], prior: Path.Combine(_review, "cycle-2"));
@@ -108,7 +108,7 @@ public sealed class FixPacketWriterTests : IDisposable
     public async Task AHistoryWithNoEarlierFindingSaysNone()
     {
         WriteEarlierCycle(1, head: null, Finding("correctness/first", "src/Core/A.cs"));
-        ScriptChange();
+        _services.ScriptChange();
 
         _ = await WriteAsync([Finding("correctness/other", "src/Other/C.cs")], [], prior: Path.Combine(_review, "cycle-1"));
 
@@ -120,7 +120,7 @@ public sealed class FixPacketWriterTests : IDisposable
     public async Task TheCommitsOnThePacketsFilesSinceCycleOneAreListed()
     {
         WriteEarlierCycle(1, head: "aaaaaaa", Finding("correctness/first", "src/Core/A.cs"));
-        ScriptChange("src/Core/A.cs");
+        _services.ScriptChange("src/Core/A.cs");
         ScriptLog("aaaaaaa..HEAD", "ccccccc first fix", "ddddddd second fix");
 
         _ = await WriteAsync([Finding("correctness/third", "src/Core/A.cs")], [], prior: Path.Combine(_review, "cycle-1"));
@@ -135,7 +135,7 @@ public sealed class FixPacketWriterTests : IDisposable
     public async Task ACycleOneWithNoHeadOmitsTheCommitsSectionAndSaysWhy()
     {
         WriteEarlierCycle(1, head: null, Finding("correctness/first", "src/Core/A.cs"));
-        ScriptChange();
+        _services.ScriptChange();
 
         _ = await WriteAsync([Finding("correctness/third", "src/Core/A.cs")], [], prior: Path.Combine(_review, "cycle-1"));
 
@@ -149,7 +149,7 @@ public sealed class FixPacketWriterTests : IDisposable
     public async Task AGitFailureOmitsTheCommitsSectionAndSaysWhy()
     {
         WriteEarlierCycle(1, head: "aaaaaaa", Finding("correctness/first", "src/Core/A.cs"));
-        ScriptChange();
+        _services.ScriptChange();
         _services.Processes.Script(
             "git",
             new ProcessRunResult(128, string.Empty, false) { StandardError = "fatal: bad revision in /abs/path/src/Core/A.cs\n" },
@@ -183,7 +183,7 @@ public sealed class FixPacketWriterTests : IDisposable
                 files:
                   - src/Core/A.cs
             """);
-        ScriptChange(Plan, "src/Core/A.cs");
+        _services.ScriptChange(Plan, "src/Core/A.cs");
 
         FixPacketOutcome outcome = await WriteAsync([Finding("correctness/a", "src/Core/A.cs")], []);
 
@@ -197,7 +197,7 @@ public sealed class FixPacketWriterTests : IDisposable
     [Fact]
     public async Task TheDocumentationAndUnassignedBlocksNameTheirOwner()
     {
-        ScriptChange();
+        _services.ScriptChange();
 
         FixPacketOutcome outcome = await WriteAsync(
             [Finding("documentation-accuracy/guide", "docs/guide.md"), Finding("correctness/other", "src/Other/C.cs")],
@@ -229,7 +229,7 @@ public sealed class FixPacketWriterTests : IDisposable
                 files:
                   - src/Core/A.cs
             """);
-        ScriptChange(Plan, "src/Core/A.cs", "docs/guide.md");
+        _services.ScriptChange(Plan, "src/Core/A.cs", "docs/guide.md");
 
         FixPacketOutcome outcome = await WriteAsync(
             [Finding("correctness/a", "src/Core/A.cs"), Finding("documentation-accuracy/guide", "docs/guide.md")],
@@ -247,7 +247,7 @@ public sealed class FixPacketWriterTests : IDisposable
     [Fact]
     public async Task ADocumentationOnlyRoundHasNoAfterLine()
     {
-        ScriptChange("docs/guide.md");
+        _services.ScriptChange("docs/guide.md");
 
         FixPacketOutcome outcome = await WriteAsync([Finding("documentation-accuracy/guide", "docs/guide.md")], []);
 
@@ -278,7 +278,7 @@ public sealed class FixPacketWriterTests : IDisposable
                 files:
                   - src/Core/C.cs
             """);
-        ScriptChange(Plan, "src/Core/A.cs", "src/Core/B.cs", "src/Core/C.cs", "docs/guide.md");
+        _services.ScriptChange(Plan, "src/Core/A.cs", "src/Core/B.cs", "src/Core/C.cs", "docs/guide.md");
 
         FixPacketOutcome outcome = await WriteAsync(
             [
@@ -305,7 +305,7 @@ public sealed class FixPacketWriterTests : IDisposable
         _services.Files.CreateDirectory(Path.Combine(_cycle, "fix-packets"));
         _services.Files.WriteAllText(Path.Combine(_cycle, "fix-packets", "old-group.md"), "an earlier round's packet");
         _services.Files.WriteAllText(Path.Combine(_cycle, "fix-packets", "notes.txt"), "not a packet");
-        ScriptChange();
+        _services.ScriptChange();
 
         _ = await WriteAsync([Finding("correctness/a", "src/Core/A.cs")], []);
 
@@ -329,7 +329,7 @@ public sealed class FixPacketWriterTests : IDisposable
                 files:
                   - src/Core/A.cs
             """);
-        ScriptChange(Plan, "src/Core/A.cs");
+        _services.ScriptChange(Plan, "src/Core/A.cs");
 
         FixPacketOutcome outcome = await WriteAsync([Finding("correctness/a", "src/Core/A.cs")], []);
 
@@ -359,7 +359,7 @@ public sealed class FixPacketWriterTests : IDisposable
                 files:
                   - src/Http/OrdersController.cs
             """);
-        ScriptChange(Plan, "src/Contract/OrderDto.cs", "src/Http/OrdersController.cs");
+        _services.ScriptChange(Plan, "src/Contract/OrderDto.cs", "src/Http/OrdersController.cs");
 
         FixPacketOutcome outcome = await WriteAsync(
             [
@@ -401,7 +401,7 @@ public sealed class FixPacketWriterTests : IDisposable
                 files:
                   - src/Http/OrdersController.cs
             """);
-        ScriptChange(Plan, "src/Contract/OrderDto.cs");
+        _services.ScriptChange(Plan, "src/Contract/OrderDto.cs");
         string padding = string.Concat(Enumerable.Repeat("# ", ReviewSeatInput.MaxTextCharacters / 2));
 
         FixPacketOutcome outcome = await WriteAsync(
@@ -440,7 +440,7 @@ public sealed class FixPacketWriterTests : IDisposable
             1,
             head: "aaaaaaa",
             Finding("http/earlier", "src/Http/OrdersController.cs", line: 40, claim: "The controller drops the page."));
-        ScriptChange(Plan, "src/Contract/OrderDto.cs", "src/Http/OrdersController.cs");
+        _services.ScriptChange(Plan, "src/Contract/OrderDto.cs", "src/Http/OrdersController.cs");
         _services.Processes.Script(
             "git",
             new ProcessRunResult(0, "ccccccc fix the controller\n", false),
@@ -486,7 +486,7 @@ public sealed class FixPacketWriterTests : IDisposable
                 files:
                   - src/Http/OrdersController.cs
             """);
-        ScriptChange(Plan, "src/Contract/OrderDto.cs", "src/Http/OrdersController.cs");
+        _services.ScriptChange(Plan, "src/Contract/OrderDto.cs", "src/Http/OrdersController.cs");
 
         FixPacketOutcome outcome = await WriteAsync(
             [
@@ -521,7 +521,7 @@ public sealed class FixPacketWriterTests : IDisposable
                 files:
                   - src/Core/B.cs
             """);
-        ScriptChange(Plan, "src/Core/A.cs", "src/Core/B.cs");
+        _services.ScriptChange(Plan, "src/Core/A.cs", "src/Core/B.cs");
         _services.Files.FailWhen(
             operation => operation.Name == "WriteAllText"
                          && operation.Path is { } path
@@ -573,11 +573,11 @@ public sealed class FixPacketWriterTests : IDisposable
         if (several)
         {
             Write("repo/docs/plans/other.md", "---\nid: other\ntitle: Other\ndoc-type: plan\nstatus: Ready\n---\n\n# Other\n");
-            ScriptChange(Plan, "docs/plans/other.md", "src/Core/A.cs");
+            _services.ScriptChange(Plan, "docs/plans/other.md", "src/Core/A.cs");
         }
         else
         {
-            ScriptChange("src/Core/A.cs");
+            _services.ScriptChange("src/Core/A.cs");
         }
 
         FixPacketOutcome outcome = await WriteAsync([Finding("correctness/a", "src/Core/A.cs")], []);
@@ -591,7 +591,7 @@ public sealed class FixPacketWriterTests : IDisposable
     public async Task AMissingTaskFileIsReportedAsANote()
     {
         Write("repo/" + Plan, "---\nid: demo\ntitle: Demo\ndoc-type: plan\nstatus: Ready\n---\n\n# Demo\n");
-        ScriptChange(Plan, "src/Core/A.cs");
+        _services.ScriptChange(Plan, "src/Core/A.cs");
 
         FixPacketOutcome outcome = await WriteAsync([Finding("correctness/a", "src/Core/A.cs")], []);
 
@@ -606,7 +606,7 @@ public sealed class FixPacketWriterTests : IDisposable
     {
         Write("repo/" + Plan, "---\nid: demo\ntitle: Demo\ndoc-type: plan\nstatus: Ready\n---\n\n# Demo\n");
         Write("repo/docs/plans/demo.tasks.yml", "tasks: [unclosed\n: : :\n");
-        ScriptChange(Plan, "src/Core/A.cs");
+        _services.ScriptChange(Plan, "src/Core/A.cs");
 
         FixPacketOutcome outcome = await WriteAsync([Finding("correctness/a", "src/Core/A.cs")], []);
 
@@ -631,7 +631,7 @@ public sealed class FixPacketWriterTests : IDisposable
             operation => operation.Name == "ReadAllText"
                          && string.Equals(operation.Path, head, StringComparison.Ordinal),
             new IOException("the cycle record cannot be read"));
-        ScriptChange("src/Core/A.cs");
+        _services.ScriptChange("src/Core/A.cs");
         ScriptLog("bbbbbbb..HEAD", "ccccccc fix");
 
         FixPacketOutcome outcome = await WriteAsync(
@@ -662,7 +662,7 @@ public sealed class FixPacketWriterTests : IDisposable
                 files:
                   - src/Http
             """);
-        ScriptChange(Plan, "src/Core/A.cs", "src/Http/OrdersController.cs");
+        _services.ScriptChange(Plan, "src/Core/A.cs", "src/Http/OrdersController.cs");
 
         FixPacketOutcome outcome = await WriteAsync(
             [
@@ -694,7 +694,7 @@ public sealed class FixPacketWriterTests : IDisposable
                 files:
                   - src/Http
             """);
-        ScriptChange(Plan, "src/Core/A.cs", "src/Http/OrdersController.cs");
+        _services.ScriptChange(Plan, "src/Core/A.cs", "src/Http/OrdersController.cs");
 
         FixPacketOutcome outcome = await WriteAsync(
             [
@@ -762,15 +762,6 @@ public sealed class FixPacketWriterTests : IDisposable
         _services.Files.WriteAllText(
             Path.Combine(folder, "findings.json"),
             ReviewJson.Write(new FindingsReport(FindingsReport.CurrentSchema, [finding], [], 0)));
-    }
-
-    private void ScriptChange(params string[] paths)
-    {
-        string status = string.Concat(paths.Select(path => $"M\0{path}\0"));
-        _ = _services.Processes
-            .Script("git", new ProcessRunResult(0, "base123\n", false), "merge-base", "origin/HEAD", "HEAD")
-            .Script("git", new ProcessRunResult(0, status, false), "diff", "-z", "--name-status", "-M", "--relative", "base123", "--")
-            .Script("git", new ProcessRunResult(0, string.Empty, false), "ls-files", "-z", "--others", "--exclude-standard", "--");
     }
 
     private void ScriptLog(string range, params string[] lines) =>
