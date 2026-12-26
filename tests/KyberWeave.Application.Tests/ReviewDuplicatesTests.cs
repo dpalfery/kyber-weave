@@ -450,6 +450,25 @@ public sealed class ReviewDuplicatesTests : IDisposable
     }
 
     [Theory]
+    [InlineData("$@\"{\n", "\n}\"", true)]
+    [InlineData("$\"\"\"\n{\n", "\n}\n\"\"\"", true)]
+    [InlineData("$@\"{/*\n", "\n*/first}\"", true)]
+    [InlineData("$@\"{First(@\"\n", "\n\")}\"", false)]
+    [InlineData("$\"\"\"\n", "\n{first}\n\"\"\"", false)]
+    public void ABlankLineInAnInterpolatedStringCountsOnlyAsText(string open, string close, bool clusters)
+    {
+        string source = "private static string Text()\n{\none = 1;\ntwo = 2;\nreturn " + open + "first" + close + ";\n}";
+        Write("A.cs", source);
+        Write("B.cs", source.Replace("\nfirst", "\n\nfirst", StringComparison.Ordinal));
+
+        DuplicateReport report = Detect(
+            [Method("Text", "A.cs", 1, LineCount("A.cs")), Method("Text", "B.cs", 1, LineCount("B.cs"))]);
+
+        Assert.Equal(2, report.SymbolsConsidered);
+        Assert.Equal(clusters ? 1 : 0, report.Clusters.Count);
+    }
+
+    [Theory]
     [InlineData("private void Range\n(int value) { First();")]
     [InlineData("private void Range<\nT>(int value) { First();")]
     [InlineData("private void Range\n(int value)\n{\nFirst();")]
@@ -599,6 +618,8 @@ public sealed class ReviewDuplicatesTests : IDisposable
     [InlineData("Reader (", ": this(")]
     [InlineData("Reader(", ":\nbase(")]
     [InlineData("Reader(", ": base\n(")]
+    [InlineData("Reader\n(", ": base(")]
+    [InlineData("Reader // name\n(", ":\nbase(")]
     public void ForwardingConstructorsAreRecognizedWhateverTheirSpacing(string declaration, string initializer)
     {
         string forwarding = $"""

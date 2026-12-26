@@ -35,16 +35,17 @@ internal static class CSharpCodeText
         string text = string.Join('\n', lines);
         char[] masked = text.ToCharArray();
         bool[] startsInLiteral = new bool[lines.Count];
+        HashSet<int> holeBreaks = [];
         int line = 0;
 
         for (int i = 0; i < text.Length;)
         {
-            int end = TokenEnd(text, i);
+            int end = TokenEnd(text, i, holeBreaks);
             char fill = text[i] == '/' ? ' ' : IsInterpolated(text, i) ? '$' : '_';
             int next = Math.Max(end, i + 1);
             for (int at = i; at < next; at++)
             {
-                if (text[at] == '\n') startsInLiteral[++line] = end > i && fill != ' ';
+                if (text[at] == '\n') startsInLiteral[++line] = end > i && fill != ' ' && !holeBreaks.Contains(at);
                 else if (at < end) masked[at] = fill;
             }
 
@@ -59,13 +60,16 @@ internal static class CSharpCodeText
         text[start] == '$' || text.AsSpan(start).StartsWith("@$");
 
     /// <summary>The end of the literal or comment that starts at <paramref name="start"/>, or <paramref name="start"/> when none does.</summary>
-    private static int TokenEnd(string text, int start)
+    /// <param name="text">The source.</param>
+    /// <param name="start">Where to look.</param>
+    /// <param name="holeBreaks">Collects the line breaks inside interpolation holes, which are code rather than text.</param>
+    private static int TokenEnd(string text, int start, HashSet<int> holeBreaks)
     {
         ReadOnlySpan<char> rest = text.AsSpan(start);
         if (rest.StartsWith("//")) return IndexOrEnd(text, "\n", start);
         if (rest.StartsWith("/*")) return Math.Min(text.Length, IndexOrEnd(text, "*/", start + 2) + 2);
         if (rest[0] == '\'') return CharacterEnd(text, start);
-        return rest[0] is '"' or '$' or '@' ? StringEnd(text, start) : start;
+        return rest[0] is '"' or '$' or '@' ? StringEnd(text, start, holeBreaks) : start;
     }
 
     /// <summary>The end of a character literal, or <paramref name="start"/> for an apostrophe that opens none.</summary>
@@ -78,7 +82,7 @@ internal static class CSharpCodeText
         return close < 0 ? start : close + 1;
     }
 
-    private static int StringEnd(string text, int start)
+    private static int StringEnd(string text, int start, HashSet<int> holeBreaks)
     {
         int quote = start;
         while (quote < text.Length && text[quote] is '$' or '@') quote++;
@@ -89,12 +93,13 @@ internal static class CSharpCodeText
         int dollars = prefix.Count('$');
         bool verbatim = prefix.Contains('@');
         return quotes >= 3 && !verbatim
-            ? RawStringEnd(text, quote + quotes, quotes, dollars)
-            : QuotedStringEnd(text, quote + 1, verbatim, dollars > 0);
+            ? RawStringEnd(text, quote + quotes, quotes, dollars, holeBreaks)
+            : QuotedStringEnd(text, quote + 1, verbatim, dollars > 0, holeBreaks);
     }
 
     /// <summary>The end of a one-quote string whose content starts at <paramref name="index"/>.</summary>
-    private static int QuotedStringEnd(string text, int index, bool verbatim, bool interpolated)
+    private static int QuotedStringEnd(
+        string text, int index, bool verbatim, bool interpolated, HashSet<int> holeBreaks)
     {
         while (index < text.Length)
         {
@@ -103,7 +108,7 @@ internal static class CSharpCodeText
             if (c == '\n' && !verbatim) return index;
             if (c == '"' && !(verbatim && doubled)) return index + 1;
 
-            if (c == '{' && interpolated && !doubled) index = HoleEnd(text, index + 1);
+            if (c == '{' && interpolated && !doubled) index = HoleEnd(text, index + 1, holeBreaks);
             else index += c == '"' || (c == '\\' && !verbatim) || (c == '{' && interpolated) ? 2 : 1;
         }
 
@@ -114,7 +119,7 @@ internal static class CSharpCodeText
     /// The end of a raw string whose content starts at <paramref name="index"/>: as many quotes as opened it.
     /// An interpolated one opens a hole with as many braces as it has dollar signs.
     /// </summary>
-    private static int RawStringEnd(string text, int index, int quotes, int dollars)
+    private static int RawStringEnd(string text, int index, int quotes, int dollars, HashSet<int> holeBreaks)
     {
         while (index < text.Length)
         {
@@ -123,26 +128,29 @@ internal static class CSharpCodeText
 
             index += run;
             if (dollars > 0 && text[index - 1] == '{' && run >= dollars)
-                index = Math.Min(text.Length, HoleEnd(text, index) + dollars - 1);
+                index = Math.Min(text.Length, HoleEnd(text, index, holeBreaks) + dollars - 1);
         }
 
         return text.Length;
     }
 
     /// <summary>The position after the brace that closes an interpolation hole whose code starts at <paramref name="index"/>.</summary>
-    private static int HoleEnd(string text, int index)
+    private static int HoleEnd(string text, int index, HashSet<int> holeBreaks)
     {
         int depth = 0;
         while (index < text.Length)
         {
-            int end = TokenEnd(text, index);
+            int end = TokenEnd(text, index, holeBreaks);
             if (end > index)
             {
+                if (text[index] == '/')
+                    holeBreaks.UnionWith(Enumerable.Range(index, end - index).Where(at => text[at] == '\n'));
                 index = end;
                 continue;
             }
 
             char c = text[index];
+            if (c == '\n') holeBreaks.Add(index);
             if (depth == 0 && c == '}') return index + 1;
             if (depth == 0 && c == ':')
             {
