@@ -1,4 +1,5 @@
 using KyberWeave.Contracts.Repositories;
+using KyberWeave.Core.FileSystem;
 
 namespace KyberWeave.Data.Hooks.Arbiter;
 
@@ -24,6 +25,7 @@ internal static class StaleFilePruner
     internal static void Prune(IWritableFileSystem files, TimeProvider time, string directory, TimeSpan staleAge)
     {
         string marker = Path.Combine(directory, PruneMarker);
+        List<string> stored;
         try
         {
             if (files.FileExists(marker) && time.GetUtcNow().UtcDateTime - files.GetLastWriteTimeUtc(marker) < PruneInterval)
@@ -31,24 +33,16 @@ internal static class StaleFilePruner
                 return;
             }
 
+            // Listed before the marker is written, so a folder that cannot be listed now is tried again on the next save.
+            stored = [.. files.EnumerateFiles(directory, "*", recursive: false)];
             files.WriteAllText(marker, string.Empty);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (FileFailure.Is(ex))
         {
             return;
         }
 
         DateTime cutoff = time.GetUtcNow().UtcDateTime - staleAge;
-        List<string> stored;
-        try
-        {
-            stored = [.. files.EnumerateFiles(directory, "*", recursive: false)];
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            return;
-        }
-
         foreach (string file in stored)
         {
             try
@@ -58,7 +52,7 @@ internal static class StaleFilePruner
                     files.DeleteFile(file);
                 }
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            catch (Exception ex) when (FileFailure.Is(ex))
             {
                 // Retried on a later call; a stale file that cannot be pruned is harmless.
             }
