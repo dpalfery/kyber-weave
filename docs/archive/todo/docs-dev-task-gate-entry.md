@@ -15,13 +15,6 @@ impact-components: [ReviewCouncil]
 Closed 2026-12-26. This repository's `docs-dev` task gates run validation and drift for
 documentation Markdown and the root instruction files. The task report records both checks.
 
-> [!NOTE]
-> **Narrowed 2026-11-08, still open.** `docs-dev` now declares one task gate, `review-config`
-> (`kyber-weave review catalogue .`), and its `include` is `.kyber-weave/kyber-weave.yml` alone. So
-> a `docs-dev` task that edits the configuration is checked, and its digest reports an executed
-> gate; a task that edits only governed Markdown still selects nothing and still reports
-> `NONE_APPLICABLE`. The documentation check this todo asks for is unchanged and unbuilt.
-
 When this todo was filed, `review.task-gates` in `.kyber-weave/kyber-weave.yml` declared entries for
 the development agents — the three developer tiers and `devops` — and for none of the documentation,
 review or planning roles. `docs-dev` is the one that
@@ -32,24 +25,14 @@ plan or a specification. `kyber-weave review gates --agent docs-dev` then report
 `TASK_GATE: NONE_DECLARED` and is indistinguishable, to a reader of a completion digest, from a
 change that was checked and passed.
 
-**What closed:** the configuration-only half. A task that edits `.kyber-weave/kyber-weave.yml` is a
-`docs-dev` task in this repository, and it now selects `review-config`. That is a configuration load
-check, not a documentation check: it proves the file the gates are declared in still loads, and says
-nothing about a governed document.
+**What closed first:** the configuration-only half, on 2026-11-08. A task that edited
+`.kyber-weave/kyber-weave.yml` selected `review-config`, a configuration load check that said nothing
+about a governed document. A task that edited only governed Markdown still selected nothing and
+reported `NONE_APPLICABLE`.
 
-**What remains open:** a task gate that runs the checks covering a documentation change over
-`{changed}` documents — the docs gates (`kyber-weave docs validate .` and `docs drift .`) are cheap
-relative to a build, and the repository-policy project owns the prose and frontmatter checks. Two
-questions come with it, and neither is decided:
-
-- Should the gate run those checks over `{changed}` documents, or over the corpus?
-- What should a docs change that touches nothing but `docs/archive/` do? An archive move has no
-  schema findings to produce, so a gate that runs nothing must still report that it ran nothing
-  rather than reading as a pass.
-
-**This todo is complete when** a `docs-dev` task gate runs the checks that cover a documentation
-change, and a documentation-only change's digest reports the executed gate count instead of
-`NONE_APPLICABLE`.
+**What closed last:** the documentation half. A documentation change now selects `docs-validate` and
+`docs-drift`, and its digest reports the executed gate count. The two questions this todo left open,
+which documents select the gates and what corpus they check, are answered by D1 and D2 below.
 
 Related: the [review council architecture](../../code-review/architecture.md#task-gates) records
 the current gates.
