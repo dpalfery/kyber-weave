@@ -542,6 +542,17 @@ internal sealed class RunStartProbe : IDisposable
         return probe;
     }
 
+    /// <summary>As <see cref="CreateAsync" />, in a repository whose Arbiter is on and asks no model.</summary>
+    public static async Task<RunStartProbe> CreateWithArbiterAsync()
+    {
+        RunStartProbe probe = await CreateAsync();
+        Directory.CreateDirectory(Path.Combine(probe.Root, ".kyber-weave"));
+        await File.WriteAllTextAsync(
+            Path.Combine(probe.Root, ".kyber-weave", "kyber-weave.yml"),
+            "ontology:\n  docs-root: docs\narbiter:\n  enabled: true\n  provider:\n    kind: none\n");
+        return probe;
+    }
+
     /// <summary>Runs <c>kyber-weave run start</c> in the working clone with the CodeGraph stub on PATH.</summary>
     public ProbeResult RunStart(params string[] arguments)
     {

@@ -224,34 +224,15 @@ public sealed class DocsCloseoutRealFileSystemTests
     {
         using DocFixture fixture = Repository();
         Directory.Delete(Path.Combine(fixture.Root, ".git"));
-        await Git(fixture, "init", "--quiet");
-        await Git(fixture, "add", "-A");
-        await Git(fixture, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", "commit", "--quiet", "-m", "start");
+        await TestGit.RunAsync(fixture.Root, "init", "--quiet");
+        await TestGit.RunAsync(fixture.Root, "add", "-A");
+        await TestGit.RunAsync(fixture.Root, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", "commit", "--quiet", "-m", "start");
 
         (int exit, string output) = await RunAsync(fixture, archive: true);
 
         Assert.True(exit == 0, output);
-        string status = await Git(fixture, "status", "--porcelain");
+        string status = await TestGit.RunAsync(fixture.Root, "status", "--porcelain");
         Assert.DoesNotContain("??", status, StringComparison.Ordinal);
         Assert.Contains("6-Docs/archive/plans/2026-10-20-widget.md", status, StringComparison.Ordinal);
-    }
-
-    private static async Task<string> Git(DocFixture fixture, params string[] arguments)
-    {
-        ProcessStartInfo startInfo = new("git")
-        {
-            WorkingDirectory = fixture.Root,
-            UseShellExecute = false,
-            RedirectStandardInput = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            CreateNoWindow = true
-        };
-        foreach (string argument in arguments)
-            startInfo.ArgumentList.Add(argument);
-
-        ProcessResult result = await ProcessRunner.RunAsync(startInfo, string.Empty, TimeSpan.FromSeconds(60));
-        Assert.True(result.ExitCode == 0, $"git {string.Join(' ', arguments)}: {result.StandardError}");
-        return result.StandardOutput;
     }
 }

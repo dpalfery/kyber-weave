@@ -341,13 +341,7 @@ public sealed class ReviewCycleTests : IDisposable
 
     private async Task<string> HeadAsync() => (await Git("rev-parse", "HEAD")).Trim();
 
-    private async Task Commit(string message)
-    {
-        await Git("add", "-A");
-        await Git(
-            "-c", "user.name=cycle", "-c", "user.email=cycle@example.invalid", "-c", "commit.gpgsign=false",
-            "commit", "--quiet", "-m", message);
-    }
+    private Task Commit(string message) => TestGit.CommitAllAsync(_repo, message);
 
     private void Write(string relativePath, string content)
     {
@@ -356,24 +350,7 @@ public sealed class ReviewCycleTests : IDisposable
         File.WriteAllText(path, content);
     }
 
-    private async Task<string> Git(params string[] arguments)
-    {
-        ProcessStartInfo startInfo = new("git")
-        {
-            WorkingDirectory = _repo,
-            UseShellExecute = false,
-            RedirectStandardInput = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            CreateNoWindow = true
-        };
-        foreach (string argument in arguments)
-            startInfo.ArgumentList.Add(argument);
-
-        ProcessResult result = await ProcessRunner.RunAsync(startInfo, string.Empty, TimeSpan.FromSeconds(60));
-        Assert.True(result.ExitCode == 0, $"git {string.Join(' ', arguments)} failed: {result.StandardError}");
-        return result.StandardOutput;
-    }
+    private Task<string> Git(params string[] arguments) => TestGit.RunAsync(_repo, arguments);
 
     private static CommandApp CreateApp()
     {

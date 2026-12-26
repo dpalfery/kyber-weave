@@ -22,7 +22,7 @@ public sealed class McpToolingCheckToolTests : IAsyncLifetime
 
     public async ValueTask InitializeAsync()
     {
-        await GitAsync(_fixture.Root, "init", "-q", "-b", "main");
+        await TestGit.RunWithoutUserConfigAsync(_fixture.Root, "init", "-q", "-b", "main");
         Directory.CreateDirectory(Path.Combine(_fixture.Root, ".codegraph"));
     }
 
@@ -147,24 +147,5 @@ public sealed class McpToolingCheckToolTests : IAsyncLifetime
 
         Assert.Contains("projectPath was refused", response, StringComparison.Ordinal);
         Assert.DoesNotContain("EXIT:", response, StringComparison.Ordinal);
-    }
-
-    private static async Task GitAsync(string directory, params string[] arguments)
-    {
-        ProcessStartInfo startInfo = new("git")
-        {
-            WorkingDirectory = directory,
-            UseShellExecute = false,
-            RedirectStandardInput = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            CreateNoWindow = true,
-        };
-        startInfo.Environment["GIT_CONFIG_NOSYSTEM"] = "1";
-        startInfo.Environment["GIT_CONFIG_GLOBAL"] = Path.Combine(directory, ".no-global-gitconfig");
-        foreach (string argument in arguments) startInfo.ArgumentList.Add(argument);
-
-        ProcessResult result = await ProcessRunner.RunAsync(startInfo, string.Empty, TimeSpan.FromSeconds(60));
-        Assert.True(result.ExitCode == 0, $"git {string.Join(' ', arguments)} failed: {result.StandardError}");
     }
 }

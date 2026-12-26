@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Globalization;
 using KyberWeave.Core.Configuration;
 using KyberWeave.Core.Review;
+using KyberWeave.Tests.Processes;
 using Xunit;
 
 namespace KyberWeave.Tests;
@@ -53,7 +54,7 @@ public sealed class GateRunnerConcurrentDeadlineTests : IDisposable
         Assert.Equal(GateOutcome.DeadlinePassed, report.Gates[0].Outcome);
         Assert.False(report.Gates[0].Passed);
         Assert.True(report.Gates[1].Passed, report.Gates[1].Summary);
-        Assert.False(IsRunning(ReadRecordedPid()), "The cut gate's process must not outlive the run.");
+        Assert.False(ProcessLiveness.IsAlive(ReadRecordedPid()), "The cut gate's process must not outlive the run.");
     }
 
     /// <summary>
@@ -82,7 +83,7 @@ public sealed class GateRunnerConcurrentDeadlineTests : IDisposable
         Assert.Equal(GateOutcome.DeadlinePassed, report.Gates[0].Outcome);
         Assert.Equal(GateOutcome.DeadlinePassed, report.Gates[1].Outcome);
         Assert.Equal(GateOutcome.DeadlinePassed, report.Gates[2].Outcome);
-        Assert.False(IsRunning(ReadRecordedPid()), "The cut gate's process must not outlive the run.");
+        Assert.False(ProcessLiveness.IsAlive(ReadRecordedPid()), "The cut gate's process must not outlive the run.");
     }
 
     /// <summary>
@@ -143,17 +144,4 @@ public sealed class GateRunnerConcurrentDeadlineTests : IDisposable
 
     private int ReadRecordedPid() =>
         int.Parse(File.ReadAllText(Path.Combine(_root.Path, PidFile)).Trim(), CultureInfo.InvariantCulture);
-
-    private static bool IsRunning(int pid)
-    {
-        try
-        {
-            using Process process = Process.GetProcessById(pid);
-            return !process.HasExited;
-        }
-        catch (ArgumentException)
-        {
-            return false;
-        }
-    }
 }

@@ -66,7 +66,7 @@ public sealed class McpProjectPathTests : IDisposable
         string repo = await CreateRepositoryAsync();
         string foreign = Path.Combine(_temp.Path, "foreign");
         Directory.CreateDirectory(foreign);
-        await Git(foreign, "init", "-q");
+        await TestGit.RunWithoutUserConfigAsync(foreign, "init", "-q");
         DocsTools tools = ServerTools(repo);
 
         string response = await tools.ExploreAsync("ontology", projectPath: foreign);
@@ -122,36 +122,17 @@ public sealed class McpProjectPathTests : IDisposable
     {
         string repo = Path.Combine(_temp.Path, "repo");
         Directory.CreateDirectory(repo);
-        await Git(repo, "init", "-q", "-b", "main");
+        await TestGit.RunWithoutUserConfigAsync(repo, "init", "-q", "-b", "main");
         await DocsTestCommands.Scaffolding.ScaffoldAsync(repo);
-        await Git(repo, "add", "-A");
-        await Git(repo, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-m", "init");
+        await TestGit.RunWithoutUserConfigAsync(repo, "add", "-A");
+        await TestGit.RunWithoutUserConfigAsync(repo, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-m", "init");
         return repo;
     }
 
     private async Task<string> AddWorktree(string repo, string name)
     {
         string path = Path.Combine(_temp.Path, name);
-        await Git(repo, "worktree", "add", "-q", "-b", name, path);
+        await TestGit.RunWithoutUserConfigAsync(repo, "worktree", "add", "-q", "-b", name, path);
         return path;
-    }
-
-    private static async Task Git(string directory, params string[] arguments)
-    {
-        ProcessStartInfo startInfo = new("git")
-        {
-            WorkingDirectory = directory,
-            UseShellExecute = false,
-            RedirectStandardInput = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            CreateNoWindow = true,
-        };
-        startInfo.Environment["GIT_CONFIG_NOSYSTEM"] = "1";
-        startInfo.Environment["GIT_CONFIG_GLOBAL"] = Path.Combine(directory, ".no-global-gitconfig");
-        foreach (string argument in arguments) startInfo.ArgumentList.Add(argument);
-
-        ProcessResult result = await ProcessRunner.RunAsync(startInfo, string.Empty, TimeSpan.FromSeconds(60));
-        Assert.True(result.ExitCode == 0, $"git {string.Join(' ', arguments)} failed: {result.StandardError}");
     }
 }

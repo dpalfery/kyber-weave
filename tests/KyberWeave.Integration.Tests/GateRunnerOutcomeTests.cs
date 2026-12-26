@@ -2,6 +2,7 @@ using System.Diagnostics;
 using KyberWeave.Core.Configuration;
 using KyberWeave.Core.Processes;
 using KyberWeave.Core.Review;
+using KyberWeave.Tests.Fakes;
 using Xunit;
 
 namespace KyberWeave.Integration.Tests;
@@ -88,7 +89,7 @@ public sealed class GateRunnerOutcomeTests : IDisposable
     [Fact]
     public async Task AFailOnOutputGatePassesWhenACommandExitsZeroAndPrintsNothing()
     {
-        await RunGit(_root.Path, "init", "-q");
+        await TestGit.RunAsync(_root.Path, "init", "-q");
         PlannedTaskGate gate = new("silent", true, 30, [], ["git", "status", "--porcelain"]) { FailOnOutput = true };
 
         TaskGateRun run = await ReviewTestServices.Gates.RunTaskGatesAsync([gate], _root.Path, fix: false);
@@ -100,7 +101,7 @@ public sealed class GateRunnerOutcomeTests : IDisposable
     [Fact]
     public async Task AFailOnOutputGatePassesWhenTheOnlyOutputIsWhitespace()
     {
-        await RunGit(_root.Path, "init", "-q");
+        await TestGit.RunAsync(_root.Path, "init", "-q");
         PlannedTaskGate gate = new("blank", true, 30, [], ["git", "rev-parse", "--show-prefix"]) { FailOnOutput = true };
 
         TaskGateRun run = await ReviewTestServices.Gates.RunTaskGatesAsync([gate], _root.Path, fix: false);
@@ -158,8 +159,8 @@ public sealed class GateRunnerOutcomeTests : IDisposable
         string web = Path.Combine(_root.Path, "web");
         Directory.CreateDirectory(web);
         await File.WriteAllTextAsync(Path.Combine(web, "marker.txt"), "marker");
-        await RunGit(_root.Path, "init", "-q");
-        await RunGit(_root.Path, "add", "web/marker.txt");
+        await TestGit.RunAsync(_root.Path, "init", "-q");
+        await TestGit.RunAsync(_root.Path, "add", "web/marker.txt");
 
         string[] probe = ["git", "ls-files", "--error-unmatch", "marker.txt"];
         PlannedTaskGate inWeb = new("probe-in-web", true, 30, [], probe, WorkingDirectory: "web");
@@ -169,23 +170,5 @@ public sealed class GateRunnerOutcomeTests : IDisposable
 
         Assert.True(run.Report.Gates[0].Passed, run.Report.Gates[0].Summary);
         Assert.False(run.Report.Gates[1].Passed, "The same probe at the repository root must not find web/marker.txt.");
-    }
-
-    private static async Task RunGit(string workingDirectory, params string[] arguments)
-    {
-        ProcessStartInfo startInfo = new("git")
-        {
-            WorkingDirectory = workingDirectory,
-            UseShellExecute = false,
-            RedirectStandardInput = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            CreateNoWindow = true
-        };
-        foreach (string argument in arguments)
-            startInfo.ArgumentList.Add(argument);
-
-        ProcessResult result = await ProcessRunner.RunAsync(startInfo, string.Empty, TimeSpan.FromSeconds(60));
-        Assert.Equal(0, result.ExitCode);
     }
 }

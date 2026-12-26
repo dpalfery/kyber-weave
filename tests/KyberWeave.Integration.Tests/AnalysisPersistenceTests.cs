@@ -6,6 +6,7 @@ using KyberWeave.Core.Docs.Analysis.Persistence;
 using KyberWeave.Core.Processes;
 using Xunit;
 using Xunit.Sdk;
+using static KyberWeave.Integration.Tests.Docs.AnalysisPersistenceSamples;
 
 namespace KyberWeave.Integration.Tests;
 
@@ -541,65 +542,14 @@ public sealed class AnalysisPersistenceTests
             || name.Contains("header", StringComparison.OrdinalIgnoreCase));
     }
 
-    private static TempDirectory SafeRepository(bool createCache = false)
-    {
-        TempDirectory repository = new TempDirectory();
-        string stateDirectory = Path.Combine(repository.Path, ".kyber-weave");
-        Directory.CreateDirectory(stateDirectory);
-        File.WriteAllText(Path.Combine(stateDirectory, ".gitignore"), "cache/\n");
-        if (createCache) Directory.CreateDirectory(Path.Combine(stateDirectory, "cache"));
-        return repository;
-    }
-
-    private static string DatabasePath(string repositoryRoot) =>
-        Path.Combine(repositoryRoot, ".kyber-weave", "cache", "docs-analysis.sqlite3");
-
     private static string Blob(string value) => Blob(System.Text.Encoding.UTF8.GetBytes(value));
 
     private static string Blob(byte[] value) => $"X'{Convert.ToHexString(value)}'";
-
-    private static PersistedClaim Claim(
-        string id,
-        string filePath = "docs/reference.md",
-        int startLine = 7,
-        string text = "The processor retains approved reviewer verdicts.") =>
-        new(
-            id,
-            "shared-content-hash",
-            "context-" + id,
-            "reference/runtime",
-            filePath,
-            startLine,
-            startLine + 1,
-            text);
-
-    private static PersistedCandidateFingerprint Candidate(string id) =>
-        new(
-            id,
-            AnalysisRuleKind.Conflict,
-            "loop",
-            "candidate-set-v1",
-            DocumentationAnalyzer.AnalyzerVersion,
-            DocumentationAnalyzer.RubricVersion,
-            ["shared-content-hash", "other-content-hash"]);
 
     private static AnalysisVerdict Verdict(
         string candidateId,
         string rationale = "The scopes are intentionally compatible.") =>
         new(candidateId, AnalysisVerdictLabel.Benign, 0.95, rationale, ["claim-left", "claim-right"]);
-
-    private static void AssertCandidateEqual(
-        PersistedCandidateFingerprint expected,
-        PersistedCandidateFingerprint actual)
-    {
-        Assert.Equal(expected.CandidateId, actual.CandidateId);
-        Assert.Equal(expected.Kind, actual.Kind);
-        Assert.Equal(expected.NormalizedTerm, actual.NormalizedTerm);
-        Assert.Equal(expected.CandidateSetHash, actual.CandidateSetHash);
-        Assert.Equal(expected.AnalyzerVersion, actual.AnalyzerVersion);
-        Assert.Equal(expected.RubricVersion, actual.RubricVersion);
-        Assert.Equal(expected.ClaimContentHashes, actual.ClaimContentHashes);
-    }
 
     private static EmbeddingCacheKey Key(
         string context,

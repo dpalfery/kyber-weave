@@ -52,26 +52,10 @@ public sealed class ArbiterServeStdioTransportTests
 
         ProcessResult result = await ProcessRunner.RunAsync(startInfo, Requests, TimeSpan.FromSeconds(30));
 
-        List<long> answered = AnsweredIds(result.StandardOutput);
+        List<long> answered = JsonRpcOutput.AnsweredIds(result.StandardOutput);
         Assert.True(
             result.ExitCode == 0 && answered.Order().SequenceEqual([1L, 2L, 3L]),
             $"Expected exit 0 and responses for ids 1, 2 and 3; got exit {result.ExitCode} and " +
             $"[{string.Join(", ", answered)}]. stdout was:\n{result.StandardOutput}\nstderr was:\n{result.StandardError}");
-    }
-
-    private static List<long> AnsweredIds(string written)
-    {
-        List<long> ids = [];
-        foreach (string line in written.Split('\n', StringSplitOptions.RemoveEmptyEntries))
-        {
-            using JsonDocument message = JsonDocument.Parse(line);
-            JsonElement root = message.RootElement;
-            if (root.TryGetProperty("result", out _) && root.TryGetProperty("id", out JsonElement id))
-            {
-                ids.Add(id.GetInt64());
-            }
-        }
-
-        return ids;
     }
 }
