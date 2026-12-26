@@ -68,7 +68,9 @@ its `tasks.yml` is caught rather than carried as dead weight.
 
 ## Active Plans
 
-No plans are open.
+| Plan | Status | Component | Goal |
+| --- | --- | --- | --- |
+| [Run documentation checks on Markdown-only tasks](2026-12-26-docs-dev-markdown-task-gate.md) | Review required | ReviewCouncil | Give docs-dev executed gate evidence for governed Markdown changes. |
 
 ## Archived Plans
 
