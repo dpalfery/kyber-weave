@@ -51,7 +51,6 @@ if (typeof (globalThis as { document?: unknown }).document === 'undefined') {
 
 function renderHtml(element: React.ReactElement | null | undefined): string {
   if (element === null || element === undefined) return ''
-  hookIndex = 0
   return renderToStaticMarkup(element)
 }
 

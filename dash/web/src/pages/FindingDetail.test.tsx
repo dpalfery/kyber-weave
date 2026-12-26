@@ -12,7 +12,6 @@ import { createTestQueryClient } from '../test-utils/queryClient.js'
 
 function renderHtml(element: React.ReactElement | null | undefined, qc = createTestQueryClient()): string {
   if (element === null || element === undefined) return ''
-  hookIndex = 0
   return renderToStaticMarkup(
     React.createElement(QueryClientProvider, { client: qc }, element),
   )
