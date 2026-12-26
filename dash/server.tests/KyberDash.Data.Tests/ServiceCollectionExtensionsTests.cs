@@ -239,6 +239,22 @@ public sealed class ServiceCollectionExtensionsTests : IDisposable
         Assert.Equal(DashCircuitState.Open, breaker.State);
     }
 
+    [Fact]
+    public void ResolveHomeDirectory_ReturnsAnAbsolutePathForARelativeHome()
+    {
+        string? originalHome = Environment.GetEnvironmentVariable("HOME");
+        try
+        {
+            Environment.SetEnvironmentVariable("HOME", ".");
+
+            Assert.True(Path.IsPathFullyQualified(ServerStateRepository.ResolveHomeDirectory()));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("HOME", originalHome);
+        }
+    }
+
     private static void SealDirectoryOrSkip(string path)
     {
         if (OperatingSystem.IsWindows())
