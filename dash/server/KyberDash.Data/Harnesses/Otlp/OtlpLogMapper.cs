@@ -174,7 +174,7 @@ public static class OtlpLogMapper
 
             DateTimeOffset startedAtUtc = parsedTimestamp.ToUniversalTime();
             string timestampUtc = startedAtUtc.UtcDateTime.ToString(IsoTimestampFormat, CultureInfo.InvariantCulture);
-            string? eventName = ExtractSafeAttributeString(log.Attributes, EventNameKeys);
+            string? eventName = SafeAttributeText.ReadFirst(log.Attributes, EventNameKeys);
             string spanName = eventName ?? SafeOptionalText(log.Scope.Name) ?? "otlp.log";
 
             RawSpan rawSpan = new(
@@ -354,7 +354,7 @@ public static class OtlpLogMapper
     /// </summary>
     private static bool IsClaudeRequestBodyLog(OtlpLog log)
     {
-        string? eventName = ExtractSafeAttributeString(log.Attributes, EventNameKeys);
+        string? eventName = SafeAttributeText.ReadFirst(log.Attributes, EventNameKeys);
         return eventName is ClaudeRequestBodyEventName or ClaudeRequestBodyEventNamePrefixed
             || string.Equals(log.Body, ClaudeRequestBodyLogBody, StringComparison.Ordinal);
     }
@@ -442,7 +442,7 @@ public static class OtlpLogMapper
         HashSet<string> usedProblemKeys)
     {
         OtlpLog log = item.Log;
-        string? model = ExtractSafeAttributeString(log.Attributes, ModelKeys);
+        string? model = SafeAttributeText.ReadFirst(log.Attributes, ModelKeys);
         string? failure = ClassifyClaudeBody(log);
         ClaudeApiRequestBody parsed = failure is null
             ? ClaudeApiRequestBodyParser.Parse(ReadClaudeBody(log), model)
@@ -458,7 +458,7 @@ public static class OtlpLogMapper
                 SessionKey: SafeOptionalText(item.SessionKey),
                 Model: model,
                 Timestamp: item.TimestampUtc,
-                RequestBodyId: ExtractSafeAttributeString(log.Attributes, ["request_body_id"]),
+                RequestBodyId: SafeAttributeText.ReadFirst(log.Attributes, ["request_body_id"]),
                 Parts: parsed.Parts,
                 ToolDefinitions: parsed.ToolDefinitions));
             return;
@@ -497,7 +497,7 @@ public static class OtlpLogMapper
             return null;
         }
 
-        string? reference = ExtractSafeAttributeString(log.Attributes, ["body_ref"]);
+        string? reference = SafeAttributeText.ReadFirst(log.Attributes, ["body_ref"]);
         if (reference is not null)
         {
             return "The Claude Code request body arrived as a file reference (body_ref), which this receiver does not read.";
@@ -619,8 +619,8 @@ public static class OtlpLogMapper
     {
         OtlpLog log = item.Log;
         RecordOp op = ResolveLogOp(normalized.Op, item.EventName, log.Attributes, normalized.Tokens);
-        string? model = ExtractSafeAttributeString(log.Attributes, ModelKeys);
-        string? errorMessage = ExtractSafeAttributeString(log.Attributes, ErrorMessageKeys);
+        string? model = SafeAttributeText.ReadFirst(log.Attributes, ModelKeys);
+        string? errorMessage = SafeAttributeText.ReadFirst(log.Attributes, ErrorMessageKeys);
         RecordStatus status = errorMessage is not null
             ? RecordStatus.Error
             : CanonRecordVocabulary.ParseRecordStatus(normalized.Status);
@@ -703,7 +703,7 @@ public static class OtlpLogMapper
                     || eventName.Contains("llm", StringComparison.OrdinalIgnoreCase)))
             || tokens.ReportedInput > 0
             || tokens.ReportedOutput > 0
-            || ExtractSafeAttributeString(attributes, ModelKeys) is not null)
+            || SafeAttributeText.ReadFirst(attributes, ModelKeys) is not null)
         {
             return RecordOp.LlmInvoke;
         }
@@ -978,25 +978,6 @@ public static class OtlpLogMapper
         }
 
         return [.. namespaces.Order(StringComparer.Ordinal)];
-    }
-
-    private static string? ExtractSafeAttributeString(
-        IReadOnlyDictionary<string, JsonElement> attributes,
-        IReadOnlyList<string> keys)
-    {
-        foreach (string key in keys)
-        {
-            if (attributes.TryGetValue(key, out JsonElement el) && el.ValueKind == JsonValueKind.String)
-            {
-                string? text = el.GetString();
-                if (!string.IsNullOrWhiteSpace(text) && !JsonDocumentText.IsDocument(text))
-                {
-                    return text;
-                }
-            }
-        }
-
-        return null;
     }
 
     private static long? ExtractOptionalNonNegLong(

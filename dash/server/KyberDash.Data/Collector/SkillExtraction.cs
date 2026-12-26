@@ -70,37 +70,13 @@ public static class SkillExtraction
 
         string? toolName = !string.IsNullOrWhiteSpace(resolvedToolName)
             ? resolvedToolName
-            : ExtractSafeAttributeString(attributes, ToolNameKeys);
+            : SafeAttributeText.ReadFirst(attributes, ToolNameKeys);
         if (string.Equals(toolName, "Skill", StringComparison.OrdinalIgnoreCase))
         {
             ExtractSkillFromToolArguments(attributes, skills, seen);
         }
 
         return skills;
-    }
-
-    private static string? ExtractSafeAttributeString(
-        IReadOnlyDictionary<string, JsonElement>? attributes,
-        IReadOnlyList<string> keys)
-    {
-        if (attributes is null)
-        {
-            return null;
-        }
-
-        foreach (string key in keys)
-        {
-            if (attributes.TryGetValue(key, out JsonElement el) && el.ValueKind == JsonValueKind.String)
-            {
-                string? text = el.GetString();
-                if (!string.IsNullOrWhiteSpace(text) && !JsonDocumentText.IsDocument(text))
-                {
-                    return text;
-                }
-            }
-        }
-
-        return null;
     }
 
     private static void AddSkillsFromElement(JsonElement element, List<string> skills, HashSet<string> seen)

@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using KyberDash.Application;
 using KyberDash.Contracts.Services;
 using KyberDash.Core.Exceptions;
 using KyberDash.Domain;
@@ -90,7 +91,7 @@ public static class OtlpEndpointMappings
                 new Dictionary<string, string>(StringComparer.Ordinal) { ["Retry-After"] = "5" });
         }
 
-        string? mediaType = ParseMediaType(context.Request.ContentType);
+        string? mediaType = OtlpMediaType.Parse(context.Request.ContentType);
         bool isJson = string.Equals(mediaType, "application/json", StringComparison.OrdinalIgnoreCase);
         bool isProtobuf = string.Equals(mediaType, "application/x-protobuf", StringComparison.OrdinalIgnoreCase)
             || string.Equals(mediaType, "application/protobuf", StringComparison.OrdinalIgnoreCase);
@@ -172,14 +173,5 @@ public static class OtlpEndpointMappings
             await buffer.WriteAsync(chunk.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
         }
         return buffer.ToArray();
-    }
-
-    private static string? ParseMediaType(string? contentType)
-    {
-        if (string.IsNullOrWhiteSpace(contentType))
-            return null;
-
-        int semicolon = contentType.IndexOf(';', StringComparison.Ordinal);
-        return (semicolon >= 0 ? contentType[..semicolon] : contentType).Trim();
     }
 }
