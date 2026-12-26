@@ -30,6 +30,8 @@
 
   <ItemGroup>
     <Compile Include="..\KyberDash.Application.Tests\Fakes\InMemoryRelationalStore.cs" Link="Fakes\InMemoryRelationalStore.cs" />
+    <Compile Include="..\KyberDash.Application.Tests\Fakes\FakeHarnessFileSystem.cs" Link="Fakes\FakeHarnessFileSystem.cs" />
+    <Compile Include="..\KyberDash.Application.Tests\Fakes\InMemoryHarnessFileSystem.cs" Link="Fakes\InMemoryHarnessFileSystem.cs" />
   </ItemGroup>
 
 </Project>

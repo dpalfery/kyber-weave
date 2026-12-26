@@ -1,5 +1,6 @@
 using System.Text;
 using KyberDash.Application;
+using KyberDash.Application.Tests.Fakes;
 using KyberDash.Data.Collector.Sources;
 using KyberDash.Data.Repositories;
 using KyberDash.Domain;
@@ -131,9 +132,9 @@ public class ParserContractVersionTests
         UnitCount: 1,
         RecordCount: 1);
 
-    private static MemoryHarnessFileSystem FilesForEveryRegistration()
+    private static InMemoryHarnessFileSystem FilesForEveryRegistration()
     {
-        MemoryHarnessFileSystem fs = new();
+        InMemoryHarnessFileSystem fs = new();
         string[] homeFiles =
         [
             ".claude/projects/repo/session-1.jsonl",
@@ -161,96 +162,10 @@ public class ParserContractVersionTests
 
         foreach (string relative in homeFiles)
         {
-            fs.AddFile(Path.Combine(HomeRoot, relative), BaselineUtc);
+            fs.AddFile(Path.Combine(HomeRoot, relative), "{}", BaselineUtc);
         }
 
-        fs.AddFile(Path.Combine(StateRoot, SettingsRepository.AntigravityStatusLineRelativePath), BaselineUtc);
+        fs.AddFile(Path.Combine(StateRoot, SettingsRepository.AntigravityStatusLineRelativePath), "{}", BaselineUtc);
         return fs;
-    }
-
-    /// <summary>In-memory <see cref="IHarnessFileSystem"/> holding empty JSON files at fixed write times.</summary>
-    private sealed class MemoryHarnessFileSystem : IHarnessFileSystem
-    {
-        private readonly Dictionary<string, DateTimeOffset> files = new(StringComparer.Ordinal);
-        private readonly HashSet<string> directories = new(StringComparer.Ordinal);
-
-        public void AddFile(string path, DateTimeOffset lastWriteUtc)
-        {
-            string normalized = Normalize(path);
-            files[normalized] = lastWriteUtc;
-            for (string? dir = Path.GetDirectoryName(normalized); !string.IsNullOrEmpty(dir); dir = Path.GetDirectoryName(dir))
-            {
-                _ = directories.Add(dir);
-            }
-        }
-
-        public bool DirectoryExists(string path) => directories.Contains(Normalize(path));
-
-        public bool FileExists(string path) => files.ContainsKey(Normalize(path));
-
-        public IEnumerable<string> EnumerateFiles(string directoryPath, string searchPattern, bool recursive)
-        {
-            string root = Normalize(directoryPath);
-            return files.Keys
-                .Where(file => IsUnder(file, root, recursive) && Matches(Path.GetFileName(file), searchPattern))
-                .OrderBy(static file => file, StringComparer.Ordinal)
-                .ToList();
-        }
-
-        public IEnumerable<string> EnumerateDirectories(string directoryPath)
-        {
-            string root = Normalize(directoryPath);
-            return directories
-                .Where(dir => string.Equals(Path.GetDirectoryName(dir), root, StringComparison.Ordinal))
-                .OrderBy(static dir => dir, StringComparer.Ordinal)
-                .ToList();
-        }
-
-        public bool TryGetFileStats(string filePath, out long lengthBytes, out DateTimeOffset lastWriteUtc)
-        {
-            if (files.TryGetValue(Normalize(filePath), out lastWriteUtc))
-            {
-                lengthBytes = Encoding.UTF8.GetByteCount("{}");
-                return true;
-            }
-
-            lengthBytes = 0;
-            return false;
-        }
-
-        public string ReadAllText(string filePath) =>
-            files.ContainsKey(Normalize(filePath))
-                ? "{}"
-                : throw new FileNotFoundException("Memory file not found.", filePath);
-
-        public string ReadAllText(string filePath, long maxBytes)
-        {
-            string text = ReadAllText(filePath);
-            return System.Text.Encoding.UTF8.GetByteCount(text) <= maxBytes
-                ? text
-                : throw new InvalidDataException($"'{filePath}' holds more than {maxBytes} bytes.");
-        }
-
-        public string GetFullPath(string path) => Normalize(path);
-
-        private static string Normalize(string path) =>
-            Path.GetFullPath(path.Replace('/', Path.DirectorySeparatorChar));
-
-        private static bool IsUnder(string file, string root, bool recursive)
-        {
-            string? parent = Path.GetDirectoryName(file);
-            if (parent is null)
-            {
-                return false;
-            }
-
-            return string.Equals(parent, root, StringComparison.Ordinal)
-                || (recursive && parent.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.Ordinal));
-        }
-
-        private static bool Matches(string fileName, string pattern) =>
-            pattern.StartsWith("*.", StringComparison.Ordinal)
-                ? fileName.EndsWith(pattern[1..], StringComparison.OrdinalIgnoreCase)
-                : string.Equals(fileName, pattern, StringComparison.OrdinalIgnoreCase);
     }
 }

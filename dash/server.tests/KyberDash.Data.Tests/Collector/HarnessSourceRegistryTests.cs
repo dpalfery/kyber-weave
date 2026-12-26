@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using KyberDash.Application.Tests.Fakes;
 using KyberDash.Data.Collector;
 using KyberDash.Data.Collector.Sources;
 using KyberDash.Data.Harnesses.Cursor;
@@ -101,7 +102,7 @@ public class HarnessSourceRegistryTests
     [Fact]
     public void DiscoverAll_FindsClaudeCodexCopilotCliAntigravityAndStatusLineViaFakeFs()
     {
-        FakeHarnessFileSystem fs = new();
+        InMemoryHarnessFileSystem fs = new();
         fs.AddFile(Combine(HomeRoot, ".claude/projects/repo/session-1.jsonl"), "{}", BaselineUtc);
         fs.AddFile(Combine(HomeRoot, ".codex/sessions/2026/11/15/rollout-1.jsonl"), "{}", BaselineUtc);
         fs.AddFile(Combine(HomeRoot, ".copilot/session-state/sess-1/events.jsonl"), "{}", BaselineUtc);
@@ -127,7 +128,7 @@ public class HarnessSourceRegistryTests
     [Fact]
     public void Read_LocalCompanionLargerThanTheExportCap_IsRefusedWithoutReadingIt()
     {
-        FakeHarnessFileSystem fs = new();
+        InMemoryHarnessFileSystem fs = new();
         string transcript = Combine(HomeRoot, ".factory/sessions/proj/droid-1.jsonl");
         string companion = Combine(HomeRoot, ".factory/sessions/proj/droid-1.settings.json");
         fs.AddFile(transcript, "{}", BaselineUtc);
@@ -146,7 +147,7 @@ public class HarnessSourceRegistryTests
     [Fact]
     public void DiscoverAll_FindsAllEvidencedTypeScriptPortRootsViaFakeFs()
     {
-        FakeHarnessFileSystem fs = new();
+        InMemoryHarnessFileSystem fs = new();
         fs.AddFile(Combine(HomeRoot, ".commandcode/projects/my-repo/cc-1.jsonl"), "{}", BaselineUtc);
         fs.AddFile(Combine(HomeRoot, "Library/Application Support/Code/User/globalStorage/kilocode.kilo-code/tasks/k1/ui_messages.json"), "[]", BaselineUtc);
         fs.AddFile(Combine(HomeRoot, ".local/share/devin/cli/transcripts/devin-1.json"), "{}", BaselineUtc);
@@ -185,7 +186,7 @@ public class HarnessSourceRegistryTests
     [Fact]
     public void DiscoverAll_AppliesOptionalSinceUtcFilterWhenSetAndReturnsAllWhenUnset()
     {
-        FakeHarnessFileSystem fs = new();
+        InMemoryHarnessFileSystem fs = new();
         DateTimeOffset olderUtc = BaselineUtc.AddDays(-10);
         DateTimeOffset newerUtc = BaselineUtc.AddDays(-1);
         DateTimeOffset cutoffUtc = BaselineUtc.AddDays(-5);
@@ -215,7 +216,7 @@ public class HarnessSourceRegistryTests
         Assert.Equal("claude-code", HarnessSourceRegistry.NormalizeHarnessId("claude-desktop"));
         Assert.Equal("cursor", HarnessSourceRegistry.NormalizeHarnessId("cursor-agent"));
 
-        FakeHarnessFileSystem fs = new();
+        InMemoryHarnessFileSystem fs = new();
         fs.AddFile(Combine(HomeRoot, ".claude/projects/repo/s1.jsonl"), "{}", BaselineUtc);
         fs.AddFile(Combine(HomeRoot, ".cursor/projects/repo/agent-transcripts/c1.jsonl"), "{}", BaselineUtc);
 
@@ -234,7 +235,7 @@ public class HarnessSourceRegistryTests
     [InlineData("copilot-agent")]
     public void DiscoverForHarness_OtlpOnlyIdsReportNoLocalFilesAndNoProblems(string harnessId)
     {
-        FakeHarnessFileSystem fs = new();
+        InMemoryHarnessFileSystem fs = new();
         HarnessSourceRegistry registry = new(new InMemoryHarnessSqliteSource());
 
         Assert.True(registry.IsOtlpOnly(harnessId));
@@ -252,7 +253,7 @@ public class HarnessSourceRegistryTests
     [InlineData("unknown-custom-harness")]
     public void DiscoverForHarness_UnevidencedZcodeOrUnknownIdEmitsSourceFormatUnevidencedProblem(string harnessId)
     {
-        FakeHarnessFileSystem fs = new();
+        InMemoryHarnessFileSystem fs = new();
         HarnessSourceRegistry registry = new(new InMemoryHarnessSqliteSource());
 
         Assert.Null(registry.GetReader(harnessId));
@@ -268,7 +269,7 @@ public class HarnessSourceRegistryTests
     [Fact]
     public void DiscoverAll_WhenZcodeDatabaseExistsOnDisk_EmitsSourceFormatUnevidencedProblem()
     {
-        FakeHarnessFileSystem fs = new();
+        InMemoryHarnessFileSystem fs = new();
         fs.AddFile(Combine(HomeRoot, ".zcode/cli/db/db.sqlite"), "sqlite", BaselineUtc);
 
         HarnessSourceRegistry registry = new(new InMemoryHarnessSqliteSource());
@@ -287,7 +288,7 @@ public class HarnessSourceRegistryTests
     [InlineData("aider")]
     public void Registry_ExcludesBl3IdsWithZeroDiscoveriesAndZeroReaders(string harnessId)
     {
-        FakeHarnessFileSystem fs = new();
+        InMemoryHarnessFileSystem fs = new();
         fs.AddFile(Combine(HomeRoot, ".windsurf/sessions/w1.jsonl"), "{}", BaselineUtc);
         fs.AddFile(Combine(HomeRoot, ".aider.chat.history.md"), "# history", BaselineUtc);
 
@@ -308,7 +309,7 @@ public class HarnessSourceRegistryTests
     [Fact]
     public void TranscriptReaderRepository_DelegatesDiscoverLocalSourcesToHarnessSourceRegistry()
     {
-        FakeHarnessFileSystem fs = new();
+        InMemoryHarnessFileSystem fs = new();
         fs.AddFile(
             Combine(HomeRoot, ".claude/projects/repo/session-1.jsonl"),
             "{\"type\":\"assistant\",\"sessionId\":\"session-a\",\"timestamp\":\"2026-01-01T00:00:01Z\",\"message\":{\"id\":\"msg-1\",\"role\":\"assistant\",\"model\":\"claude-opus-5\",\"content\":[{\"type\":\"text\",\"text\":\"hi\"}],\"usage\":{\"input_tokens\":10,\"output_tokens\":5,\"cache_read_input_tokens\":3,\"cache_creation_input_tokens\":1}}}",
@@ -326,7 +327,7 @@ public class HarnessSourceRegistryTests
     [Fact]
     public void ReaderAndMapperContracts_SupportPureInMemoryReadAndMapWithoutClockOrDisk()
     {
-        FakeHarnessFileSystem fs = new();
+        InMemoryHarnessFileSystem fs = new();
         string path = Combine(HomeRoot, ".commandcode/projects/repo/s1.jsonl");
         fs.AddFile(path, "{\"type\":\"turn\"}\n", BaselineUtc);
 
@@ -450,7 +451,7 @@ public class HarnessSourceRegistryTests
     public void DiscoverAll_UnreadableWarpDatabase_YieldsOneUnreadableProblem()
     {
         string relative = "Library/Group Containers/2BBY89MBSN.dev.warp/Library/Application Support/dev.warp.Warp-Stable/warp.sqlite";
-        FakeHarnessFileSystem fs = new();
+        InMemoryHarnessFileSystem fs = new();
         string path = Combine(HomeRoot, relative);
         fs.AddFile(path, "sqlite", BaselineUtc);
         InMemoryHarnessSqliteSource sqlite = new();
@@ -475,7 +476,7 @@ public class HarnessSourceRegistryTests
         public SqliteRig(string relativePath, ISqliteConversationSource source)
         {
             databasePath = Combine(HomeRoot, relativePath);
-            Files = new FakeHarnessFileSystem();
+            Files = new InMemoryHarnessFileSystem();
             Files.AddFile(databasePath, "sqlite", BaselineUtc);
             Sqlite = new InMemoryHarnessSqliteSource();
             Database = Sqlite.AddDatabase(databasePath);
@@ -487,7 +488,7 @@ public class HarnessSourceRegistryTests
             Registry = new HarnessSourceRegistry(Sqlite);
         }
 
-        public FakeHarnessFileSystem Files { get; }
+        public InMemoryHarnessFileSystem Files { get; }
 
         public InMemoryHarnessSqliteSource Sqlite { get; }
 
@@ -537,141 +538,5 @@ public class HarnessSourceRegistryTests
                 Sessions: [],
                 Records: [],
                 Problems: []);
-    }
-
-    private sealed class FakeHarnessFileSystem : IHarnessFileSystem
-    {
-        private readonly Dictionary<string, FakeFileEntry> files = new(StringComparer.Ordinal);
-        private readonly HashSet<string> directories = new(StringComparer.Ordinal);
-
-        public void AddFile(string path, string content, DateTimeOffset lastWriteUtc)
-        {
-            string normalized = NormalizePath(path);
-            byte[] bytes = Encoding.UTF8.GetBytes(content);
-            files[normalized] = new FakeFileEntry(content, bytes.LongLength, lastWriteUtc);
-
-            string? dir = Path.GetDirectoryName(normalized);
-            while (!string.IsNullOrEmpty(dir))
-            {
-                _ = directories.Add(dir);
-                dir = Path.GetDirectoryName(dir);
-            }
-        }
-
-        public List<string> ReadPaths { get; } = [];
-
-        /// <summary>Makes the file report <paramref name="lengthBytes"/> as its size while its content stays the same.</summary>
-        public void ReportLength(string path, long lengthBytes)
-        {
-            string normalized = NormalizePath(path);
-            files[normalized] = files[normalized] with { LengthBytes = lengthBytes };
-        }
-
-        public bool DirectoryExists(string path) =>
-            directories.Contains(NormalizePath(path));
-
-        public bool FileExists(string path) =>
-            files.ContainsKey(NormalizePath(path));
-
-        public IEnumerable<string> EnumerateFiles(string directoryPath, string searchPattern, bool recursive)
-        {
-            string normalizedRoot = NormalizePath(directoryPath);
-            if (!directories.Contains(normalizedRoot))
-            {
-                return [];
-            }
-
-            List<string> matches = [];
-            foreach (string filePath in files.Keys.OrderBy(static k => k, StringComparer.Ordinal))
-            {
-                string? parent = Path.GetDirectoryName(filePath);
-                if (parent is null)
-                {
-                    continue;
-                }
-
-                bool inScope = recursive
-                    ? string.Equals(parent, normalizedRoot, StringComparison.Ordinal)
-                      || parent.StartsWith(normalizedRoot + Path.DirectorySeparatorChar, StringComparison.Ordinal)
-                    : string.Equals(parent, normalizedRoot, StringComparison.Ordinal);
-
-                if (inScope && MatchesPattern(Path.GetFileName(filePath), searchPattern))
-                {
-                    matches.Add(filePath);
-                }
-            }
-
-            return matches;
-        }
-
-        public IEnumerable<string> EnumerateDirectories(string directoryPath)
-        {
-            string normalizedRoot = NormalizePath(directoryPath);
-            if (!directories.Contains(normalizedRoot))
-            {
-                return [];
-            }
-
-            return directories
-                .Where(d => string.Equals(Path.GetDirectoryName(d), normalizedRoot, StringComparison.Ordinal))
-                .OrderBy(static d => d, StringComparer.Ordinal)
-                .ToList();
-        }
-
-        public bool TryGetFileStats(string filePath, out long lengthBytes, out DateTimeOffset lastWriteUtc)
-        {
-            if (files.TryGetValue(NormalizePath(filePath), out FakeFileEntry? entry))
-            {
-                lengthBytes = entry.LengthBytes;
-                lastWriteUtc = entry.LastWriteUtc;
-                return true;
-            }
-
-            lengthBytes = 0;
-            lastWriteUtc = default;
-            return false;
-        }
-
-        public string ReadAllText(string filePath)
-        {
-            string normalized = NormalizePath(filePath);
-            ReadPaths.Add(normalized);
-            if (!files.TryGetValue(normalized, out FakeFileEntry? entry))
-            {
-                throw new FileNotFoundException("Fake file not found.", normalized);
-            }
-
-            return entry.Content;
-        }
-
-        public string ReadAllText(string filePath, long maxBytes)
-        {
-            string text = ReadAllText(filePath);
-            return System.Text.Encoding.UTF8.GetByteCount(text) <= maxBytes
-                ? text
-                : throw new InvalidDataException($"'{filePath}' holds more than {maxBytes} bytes.");
-        }
-
-        public string GetFullPath(string path) => NormalizePath(path);
-
-        private static string NormalizePath(string path) =>
-            Path.GetFullPath(path.Replace('/', Path.DirectorySeparatorChar));
-
-        private static bool MatchesPattern(string fileName, string pattern)
-        {
-            if (string.Equals(pattern, "*", StringComparison.Ordinal))
-            {
-                return true;
-            }
-
-            if (pattern.StartsWith("*.", StringComparison.Ordinal))
-            {
-                return fileName.EndsWith(pattern[1..], StringComparison.OrdinalIgnoreCase);
-            }
-
-            return string.Equals(fileName, pattern, StringComparison.OrdinalIgnoreCase);
-        }
-
-        private sealed record FakeFileEntry(string Content, long LengthBytes, DateTimeOffset LastWriteUtc);
     }
 }

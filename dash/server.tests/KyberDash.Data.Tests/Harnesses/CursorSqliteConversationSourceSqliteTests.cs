@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using KyberDash.Application.Tests.Fakes;
 using KyberDash.Data.Collector;
 using KyberDash.Data.Collector.Sources;
 using KyberDash.Data.Harnesses.Cursor;
@@ -168,7 +169,7 @@ public sealed class CursorSqliteConversationSourceSqliteTests : IDisposable
                 HarnessId: "cursor",
                 SinceUtc: null,
                 HomeDirectory: Path.GetDirectoryName(path) ?? string.Empty,
-                FileSystem: new NoFiles(),
+                FileSystem: new FakeHarnessFileSystem(),
                 Sqlite: sqlite,
                 Problems: new List<CollectedProblem>());
         }
@@ -176,35 +177,5 @@ public sealed class CursorSqliteConversationSourceSqliteTests : IDisposable
         public SqliteConversationContext Context { get; }
 
         public void Dispose() => database.Dispose();
-    }
-
-    private sealed class NoFiles : IHarnessFileSystem
-    {
-        public bool DirectoryExists(string path) => false;
-
-        public bool FileExists(string path) => false;
-
-        public IEnumerable<string> EnumerateFiles(string directoryPath, string searchPattern, bool recursive) => [];
-
-        public IEnumerable<string> EnumerateDirectories(string directoryPath) => [];
-
-        public bool TryGetFileStats(string filePath, out long lengthBytes, out DateTimeOffset lastWriteUtc)
-        {
-            lengthBytes = 0;
-            lastWriteUtc = default;
-            return false;
-        }
-
-        public string ReadAllText(string filePath) => string.Empty;
-
-        public string ReadAllText(string filePath, long maxBytes)
-        {
-            string text = ReadAllText(filePath);
-            return System.Text.Encoding.UTF8.GetByteCount(text) <= maxBytes
-                ? text
-                : throw new InvalidDataException($"'{filePath}' holds more than {maxBytes} bytes.");
-        }
-
-        public string GetFullPath(string path) => path;
     }
 }

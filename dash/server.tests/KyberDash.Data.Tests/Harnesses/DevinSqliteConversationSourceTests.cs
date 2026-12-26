@@ -243,35 +243,7 @@ public class DevinSqliteConversationSourceTests
         "devin",
         since,
         "/home/u",
-        new NoFiles(),
+        new ForbiddenHarnessFileSystem(),
         new InMemoryHarnessSqliteSource(),
         problems);
-
-    /// <summary>The source never reads sibling files, so every file call here is a test defect.</summary>
-    private sealed class NoFiles : IHarnessFileSystem
-    {
-        public bool DirectoryExists(string path) => throw new NotSupportedException();
-
-        public bool FileExists(string path) => throw new NotSupportedException();
-
-        public IEnumerable<string> EnumerateFiles(string directoryPath, string searchPattern, bool recursive) =>
-            throw new NotSupportedException();
-
-        public IEnumerable<string> EnumerateDirectories(string directoryPath) => throw new NotSupportedException();
-
-        public bool TryGetFileStats(string filePath, out long lengthBytes, out DateTimeOffset lastWriteUtc) =>
-            throw new NotSupportedException();
-
-        public string ReadAllText(string filePath) => throw new NotSupportedException();
-
-        public string ReadAllText(string filePath, long maxBytes)
-        {
-            string text = ReadAllText(filePath);
-            return System.Text.Encoding.UTF8.GetByteCount(text) <= maxBytes
-                ? text
-                : throw new InvalidDataException($"'{filePath}' holds more than {maxBytes} bytes.");
-        }
-
-        public string GetFullPath(string path) => throw new NotSupportedException();
-    }
 }

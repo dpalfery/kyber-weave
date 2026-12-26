@@ -383,7 +383,7 @@ public class NoEstimateRereadTests
     {
         public Harness(IHarnessSqliteSource? sqlite = null)
         {
-            FileSystem = new FakeHarnessFileSystem();
+            FileSystem = new InMemoryHarnessFileSystem();
             Writer = new SpyRelationalStoreWriter(Store);
             Ingestion = new TranscriptIngestionService(
                 Writer,
@@ -415,7 +415,7 @@ public class NoEstimateRereadTests
 
         public Mock<ICanonProjectionService> Projection { get; } = new();
 
-        public FakeHarnessFileSystem FileSystem { get; }
+        public InMemoryHarnessFileSystem FileSystem { get; }
 
         public TranscriptIngestionService Ingestion { get; }
 
@@ -701,127 +701,6 @@ public class NoEstimateRereadTests
             public void Dispose()
             {
             }
-        }
-    }
-
-    private sealed class FakeHarnessFileSystem : IHarnessFileSystem
-    {
-        private readonly Dictionary<string, (string Content, long LengthBytes, DateTimeOffset LastWriteUtc)> files = new(StringComparer.Ordinal);
-        private readonly HashSet<string> directories = new(StringComparer.Ordinal);
-        private readonly HashSet<string> unreadable = new(StringComparer.Ordinal);
-
-        /// <summary>
-        /// Makes <see cref="TryGetFileStats"/> and <see cref="ReadAllText"/> fail for <paramref name="path"/>
-        /// while the file stays listed, as for a file removed or locked after it was enumerated.
-        /// </summary>
-        public void MakeUnreadable(string path) => _ = unreadable.Add(Path.GetFullPath(path));
-
-        public void AddFile(string path, string content, DateTimeOffset lastWriteUtc)
-        {
-            string normalized = Path.GetFullPath(path);
-            files[normalized] = (content, Encoding.UTF8.GetByteCount(content), lastWriteUtc);
-
-            string? dir = Path.GetDirectoryName(normalized);
-            while (!string.IsNullOrEmpty(dir))
-            {
-                _ = directories.Add(dir);
-                dir = Path.GetDirectoryName(dir);
-            }
-        }
-
-        public bool DirectoryExists(string path) =>
-            directories.Contains(Path.GetFullPath(path));
-
-        public bool FileExists(string path) =>
-            files.ContainsKey(Path.GetFullPath(path));
-
-        public IEnumerable<string> EnumerateFiles(string directoryPath, string searchPattern, bool recursive)
-        {
-            string normalizedRoot = Path.GetFullPath(directoryPath);
-            if (!directories.Contains(normalizedRoot))
-            {
-                return [];
-            }
-
-            List<string> matches = [];
-            foreach (string filePath in files.Keys.OrderBy(static key => key, StringComparer.Ordinal))
-            {
-                string? parent = Path.GetDirectoryName(filePath);
-                if (parent is null)
-                {
-                    continue;
-                }
-
-                bool inScope = recursive
-                    ? string.Equals(parent, normalizedRoot, StringComparison.Ordinal)
-                      || parent.StartsWith(normalizedRoot + Path.DirectorySeparatorChar, StringComparison.Ordinal)
-                    : string.Equals(parent, normalizedRoot, StringComparison.Ordinal);
-
-                if (inScope && MatchesPattern(Path.GetFileName(filePath), searchPattern))
-                {
-                    matches.Add(filePath);
-                }
-            }
-
-            return matches;
-        }
-
-        public IEnumerable<string> EnumerateDirectories(string directoryPath)
-        {
-            string normalizedRoot = Path.GetFullPath(directoryPath);
-            if (!directories.Contains(normalizedRoot))
-            {
-                return [];
-            }
-
-            return directories
-                .Where(directory => string.Equals(Path.GetDirectoryName(directory), normalizedRoot, StringComparison.Ordinal))
-                .OrderBy(static directory => directory, StringComparer.Ordinal)
-                .ToList();
-        }
-
-        public bool TryGetFileStats(string filePath, out long lengthBytes, out DateTimeOffset lastWriteUtc)
-        {
-            if (!unreadable.Contains(Path.GetFullPath(filePath)) && files.TryGetValue(Path.GetFullPath(filePath), out (string Content, long LengthBytes, DateTimeOffset LastWriteUtc) entry))
-            {
-                lengthBytes = entry.LengthBytes;
-                lastWriteUtc = entry.LastWriteUtc;
-                return true;
-            }
-
-            lengthBytes = 0;
-            lastWriteUtc = default;
-            return false;
-        }
-
-        public string ReadAllText(string filePath) =>
-            unreadable.Contains(Path.GetFullPath(filePath))
-                ? throw new IOException("simulated unreadable file")
-                : files[Path.GetFullPath(filePath)].Content;
-
-        public string ReadAllText(string filePath, long maxBytes)
-        {
-            string text = ReadAllText(filePath);
-            return System.Text.Encoding.UTF8.GetByteCount(text) <= maxBytes
-                ? text
-                : throw new InvalidDataException($"'{filePath}' holds more than {maxBytes} bytes.");
-        }
-
-        public string GetFullPath(string path) => Path.GetFullPath(path);
-
-        private static bool MatchesPattern(string fileName, string pattern)
-        {
-            if (string.Equals(pattern, "*", StringComparison.Ordinal))
-            {
-                return true;
-            }
-
-            if (pattern.StartsWith("*.", StringComparison.Ordinal))
-            {
-                return fileName.EndsWith(pattern[1..], StringComparison.OrdinalIgnoreCase);
-            }
-
-            return string.Equals(fileName, pattern, StringComparison.OrdinalIgnoreCase);
         }
     }
 }
