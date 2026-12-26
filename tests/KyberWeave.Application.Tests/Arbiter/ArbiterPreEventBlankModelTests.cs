@@ -27,20 +27,6 @@ public sealed class ArbiterPreEventBlankModelTests
 
     private readonly InMemoryArbiterState _state = new();
 
-    private sealed class PlanFacts : IArbiterPlanReader
-    {
-        public ArbiterFactSet Enrich(ArbiterFactSet facts, TriggerClassification classification) =>
-            facts
-                .With("plan.exists", true, ArbiterFactLabel.Derived)
-                .With("plan.tasks.count", 3, ArbiterFactLabel.Derived)
-                .With("plan.development-mode", "standard", ArbiterFactLabel.Derived)
-                .With("plan.task", "T2", ArbiterFactLabel.Derived)
-                .With("plan.task.skills", new List<string> { "dev-medium" }, ArbiterFactLabel.Derived)
-                .With("plan.task.files", new List<string> { "src/A.cs" }, ArbiterFactLabel.Derived)
-                .With("plan.task.depends-on", new List<string>(), ArbiterFactLabel.Derived)
-                .With("plan.test-contract.row", "A failing test", ArbiterFactLabel.Derived);
-    }
-
     private sealed class NoGitFacts : IArbiterGitFacts
     {
         public ArbiterFactSet Enrich(ArbiterFactSet facts, TriggerClassification classification, ArbiterEvent ev) => facts;
@@ -55,7 +41,7 @@ public sealed class ArbiterPreEventBlankModelTests
     private ArbiterEvaluator Evaluator() =>
         _state.Evaluator(
             FakeArbiterProvider.AnsweringByRule((ScopeRule, "within-task")),
-            planReader: new PlanFacts(),
+            planReader: new RecordedTaskPlan(),
             gitFacts: new NoGitFacts());
 
     private ArbiterEvent Dispatch(string? model) => new()

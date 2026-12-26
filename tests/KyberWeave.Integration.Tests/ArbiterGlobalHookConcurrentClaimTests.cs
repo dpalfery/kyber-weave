@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using KyberWeave.Arbiter;
+using KyberWeave.Tests.Arbiter;
 using KyberWeave.Tests.Corpus;
 using Xunit;
 
@@ -79,7 +80,7 @@ public sealed class ArbiterGlobalHookConcurrentClaimTests
     }
 
     private static string ConductorSkillWithDispatchHook() =>
-        ArbiterGlobalHookScenario.HookDocument(
+        GlobalHookDocuments.HookDocument(
             "conductor",
             ArbiterGlobalHookScenario.ConductorCommand,
             ("PreToolUse", ArbiterGlobalHookScenario.DispatchMatcher),

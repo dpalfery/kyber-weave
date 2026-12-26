@@ -35,87 +35,16 @@ public sealed class ArbiterModelDeliveryTests : IDisposable
     private const string ScopeRule = "KW-ARB-SCOPE-002";
     private const string ModelTrigger = "delegate.model";
 
-    private static readonly ModelOverrideCapability ClaudeOverride = new(
-        true,
-        "model",
-        new HashSet<string>(StringComparer.Ordinal) { "sonnet", "opus", "haiku", "fable" },
-        "https://code.claude.com/docs/en/sub-agents");
-
     private readonly InMemoryArbiterHost _host = InMemoryArbiterHost.Create();
 
     public void Dispose() => _host.Dispose();
 
     private string ArbiterDirectory => _host.ArbiterDirectory;
 
-    /// <summary>
-    /// The plan stands in for a free T2 owned by a developer tier, standard mode, so the primary allows. It
-    /// records the hard rating the difficulty rule reads: under the one remaining roster there is no second call.
-    /// </summary>
-    private sealed class PlanStub : IArbiterPlanReader
-    {
-        public ArbiterFactSet Enrich(ArbiterFactSet facts, TriggerClassification classification) =>
-            facts
-                .With("plan.exists", true, ArbiterFactLabel.Derived)
-                .With("plan.task.difficulty", "hard", ArbiterFactLabel.Derived)
-                .With("plan.tasks.count", 3, ArbiterFactLabel.Derived)
-                .With("plan.development-mode", "standard", ArbiterFactLabel.Derived)
-                .With("plan.task", "T2", ArbiterFactLabel.Derived)
-                .With("plan.task.skills", new List<string> { "dev-medium" }, ArbiterFactLabel.Derived)
-                .With("plan.task.files", new List<string> { "src/A.cs" }, ArbiterFactLabel.Derived)
-                .With("plan.task.depends-on", new List<string>(), ArbiterFactLabel.Derived)
-                .With("plan.test-contract.row", "A failing test", ArbiterFactLabel.Derived);
-    }
-
-    private static KyberWeaveConfig Config(string mode) => new()
-    {
-        Arbiter = ArbiterConfigDefaults.Product with
-        {
-            Enabled = true,
-            ModelTargeting = new ArbiterModelTargetingConfig(
-                mode,
-                new Dictionary<string, string>(StringComparer.Ordinal)
-                {
-                    ["easy"] = "fast",
-                    ["standard"] = "general",
-                    ["hard"] = "dev-hard",
-                },
-                ["fast", "general", "dev-hard"]),
-        },
-        Ontology = OntologyConfig.ProductDefaults.WithDocsRoot("docs"),
-    };
-
     private ArbiterHookDecisionEngine Engine(IArbiterProvider provider) => _host.Engine(
         providerFactory: _ => provider,
-        planReaderFactory: _ => new PlanStub(),
+        planReaderFactory: _ => new RecordedTaskPlan("hard"),
         homeDirectory: () => _host.RepoRoot);
-
-    private HookContext Context() => new(
-        _host.RepoRoot,
-        () => "decision-27",
-        TextWriter.Null,
-        ModelOverride: ClaudeOverride);
-
-    private void WriteTable(string deepToken = "opus")
-    {
-        ArbiterModelTargets table = new(
-            ArbiterModelTargets.SchemaName,
-            "claude",
-            new ArbiterModelTargetsPreset("work", "d"),
-            "b",
-            new Dictionary<string, string?>(StringComparer.Ordinal)
-            {
-                ["fast"] = "haiku",
-                ["general"] = "sonnet",
-                ["dev-hard"] = deepToken,
-            },
-            new Dictionary<string, ArbiterModelTargetsAgent>(StringComparer.Ordinal)
-            {
-                ["dev-medium"] = new("general", "sonnet"),
-            });
-        _ = _host.Write(
-            Path.Combine(ArbiterDirectory, "model-targets.claude.json"),
-            System.Text.Json.JsonSerializer.Serialize(table));
-    }
 
     private async Task<HookOutcome> Decide(IArbiterProvider provider, string mode, string? dispatchModel = null) =>
         await Engine(provider).DecidePreDispatchAsync(
@@ -123,8 +52,8 @@ public sealed class ArbiterModelDeliveryTests : IDisposable
             "conductor",
             "dev-medium",
             Prompt,
-            Config(mode),
-            Context(),
+            ClaudeModelTargeting.Config(ClaudeModelTargeting.Section(mode)),
+            ClaudeModelTargeting.Context(_host),
             toolCallId: "tool-27",
             sessionId: "s1",
             dispatchModel: dispatchModel);
@@ -135,7 +64,7 @@ public sealed class ArbiterModelDeliveryTests : IDisposable
     [Fact]
     public async Task EnforceWithADeliveringResolver_CarriesTheResolvedTokenOnAllow()
     {
-        WriteTable();
+        ClaudeModelTargeting.WriteTable(_host);
 
         HookOutcome outcome = await Decide(
             new FakeArbiterProvider
@@ -152,7 +81,7 @@ public sealed class ArbiterModelDeliveryTests : IDisposable
     [Fact]
     public async Task CallerNamedModel_IsHandedToTheDecisionAsDispatchModel_AndTheTokenIsNotDelivered()
     {
-        WriteTable();
+        ClaudeModelTargeting.WriteTable(_host);
 
         HookOutcome outcome = await Decide(
             new FakeArbiterProvider
@@ -172,7 +101,7 @@ public sealed class ArbiterModelDeliveryTests : IDisposable
     [Fact]
     public async Task ModeShadow_HookOutcomeCarriesNoToken_ButTheDecisionStillHoldsTheModelBlock()
     {
-        WriteTable();
+        ClaudeModelTargeting.WriteTable(_host);
 
         HookOutcome outcome = await Decide(
             new FakeArbiterProvider
@@ -196,7 +125,7 @@ public sealed class ArbiterModelDeliveryTests : IDisposable
     public async Task ATokenTheHarnessDoesNotAccept_IsNotRecordedDelivered()
     {
         // t-deep is not an alias the Agent tool accepts, so no adapter writes it. The decision must not claim it was delivered.
-        WriteTable("t-deep");
+        ClaudeModelTargeting.WriteTable(_host, "t-deep");
 
         HookOutcome outcome = await Decide(
             new FakeArbiterProvider
@@ -215,7 +144,7 @@ public sealed class ArbiterModelDeliveryTests : IDisposable
     [Fact]
     public async Task AnAcceptedAlias_UnderEnforce_IsRecordedDelivered()
     {
-        WriteTable("haiku");
+        ClaudeModelTargeting.WriteTable(_host, "haiku");
 
         HookOutcome outcome = await Decide(
             new FakeArbiterProvider
@@ -236,7 +165,7 @@ public sealed class ArbiterModelDeliveryTests : IDisposable
     {
         // The engine decides before the adapter writes. When the adapter's write fails the dispatch runs without
         // the model, so the decision must not say the model was delivered.
-        WriteTable("haiku");
+        ClaudeModelTargeting.WriteTable(_host, "haiku");
         ClaudeHookAdapter adapter = new(Engine(
             new FakeArbiterProvider
             {
@@ -249,7 +178,7 @@ public sealed class ArbiterModelDeliveryTests : IDisposable
         string raw = AgentDispatchPayload();
         using JsonDocument doc = JsonDocument.Parse(raw);
 
-        _ = await adapter.HandleAsync(doc.RootElement, raw, "conductor", Config("enforce"), Context());
+        _ = await adapter.HandleAsync(doc.RootElement, raw, "conductor", ClaudeModelTargeting.Config(ClaudeModelTargeting.Section("enforce")), ClaudeModelTargeting.Context(_host));
 
         ArbiterModelBlock block = Assert.IsType<ArbiterModelBlock>(DelegateModelRecord().Model);
         Assert.False(block.Delivered);

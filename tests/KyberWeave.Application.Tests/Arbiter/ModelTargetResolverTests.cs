@@ -80,57 +80,13 @@ public sealed class ModelTargetResolverTests
         }
     }
 
-    /// <summary>
-    /// The plan facts the evaluator reads. The recorded difficulty is the rating the dispatch runs under: under
-    /// the one remaining roster the difficulty rule takes it as its answer and makes no model call, so this
-    /// fake supplies whatever rating the provider would otherwise have answered.
-    /// </summary>
-    private sealed class PlanFacts(string? difficulty) : IArbiterPlanReader
-    {
-        public ArbiterFactSet Enrich(ArbiterFactSet facts, TriggerClassification classification)
-        {
-            facts = facts
-                .With("plan.exists", true, ArbiterFactLabel.Derived);
-            facts = facts
-                .With("plan.tasks.count", 3, ArbiterFactLabel.Derived)
-                .With("plan.development-mode", "standard", ArbiterFactLabel.Derived)
-                .With("plan.task", "T2", ArbiterFactLabel.Derived)
-                .With("plan.task.skills", new List<string> { "dev-medium" }, ArbiterFactLabel.Derived)
-                .With("plan.task.files", new List<string> { "src/A.cs" }, ArbiterFactLabel.Derived)
-                .With("plan.task.depends-on", new List<string>(), ArbiterFactLabel.Derived)
-                .With("plan.test-contract.row", "A failing test", ArbiterFactLabel.Derived);
-            return difficulty is null
-                ? facts
-                : facts.With("plan.task.difficulty", difficulty, ArbiterFactLabel.Derived);
-        }
-    }
-
     private sealed class NoGitFacts : IArbiterGitFacts
     {
         public ArbiterFactSet Enrich(ArbiterFactSet facts, TriggerClassification classification, ArbiterEvent ev) => facts;
     }
 
-    private static KyberWeaveConfig Config(string mode = "enforce", ArbiterModelTargetingConfig? targeting = null)
-    {
-        ArbiterModelTargetingConfig modelTargeting = targeting ?? new ArbiterModelTargetingConfig(
-            mode,
-            new Dictionary<string, string>(StringComparer.Ordinal)
-            {
-                ["easy"] = "fast",
-                ["standard"] = "general",
-                ["hard"] = "dev-hard",
-            },
-            ["fast", "general", "dev-hard"]);
-        return new()
-        {
-            Arbiter = ArbiterConfigDefaults.Product with
-            {
-                Enabled = true,
-                ModelTargeting = modelTargeting,
-            },
-            Ontology = OntologyConfig.ProductDefaults.WithDocsRoot("docs"),
-        };
-    }
+    private static KyberWeaveConfig Config(string mode = "enforce", ArbiterModelTargetingConfig? targeting = null) =>
+        ClaudeModelTargeting.Config(targeting ?? ClaudeModelTargeting.Section(mode));
 
     private ArbiterEvaluator Evaluator(IArbiterProvider provider) => new(
         provider,
@@ -138,7 +94,7 @@ public sealed class ModelTargetResolverTests
         _state.Ledger(ArbiterDirectory),
         _state.Decisions(ArbiterDirectory),
         new NoGitFacts(),
-        new PlanFacts(provider is HardProvider { Hard: false } ? null : provider is HardProvider hard ? hard.Difficulty : "hard"),
+        new RecordedTaskPlan(provider is HardProvider { Hard: false } ? null : provider is HardProvider hard ? hard.Difficulty : "hard"),
         new FileArbiterModelTargetsReader(_files),
             _state.GateReports(),
             _state.Factory(),

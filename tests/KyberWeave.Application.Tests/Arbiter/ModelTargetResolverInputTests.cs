@@ -40,47 +40,13 @@ public sealed class ModelTargetResolverInputTests
 
     private string ArbiterDirectory => Path.Combine(_repoPath, "artifacts", "arbiter");
 
-    /// <summary>
-    /// The plan facts the evaluator reads. Under the one remaining roster the difficulty rule takes the recorded
-    /// rating as its answer and makes no model call, so the fake supplies the hard rating these tests exercise.
-    /// </summary>
-    private sealed class PlanFacts : IArbiterPlanReader
-    {
-        public ArbiterFactSet Enrich(ArbiterFactSet facts, TriggerClassification classification) =>
-            facts
-                .With("plan.exists", true, ArbiterFactLabel.Derived)
-                .With("plan.task.difficulty", "hard", ArbiterFactLabel.Derived)
-                .With("plan.tasks.count", 3, ArbiterFactLabel.Derived)
-                .With("plan.development-mode", "standard", ArbiterFactLabel.Derived)
-                .With("plan.task", "T2", ArbiterFactLabel.Derived)
-                .With("plan.task.skills", new List<string> { "dev-medium" }, ArbiterFactLabel.Derived)
-                .With("plan.task.files", new List<string> { "src/A.cs" }, ArbiterFactLabel.Derived)
-                .With("plan.task.depends-on", new List<string>(), ArbiterFactLabel.Derived)
-                .With("plan.test-contract.row", "A failing test", ArbiterFactLabel.Derived);
-    }
-
     private sealed class NoGitFacts : IArbiterGitFacts
     {
         public ArbiterFactSet Enrich(ArbiterFactSet facts, TriggerClassification classification, ArbiterEvent ev) => facts;
     }
 
-    private static KyberWeaveConfig Config(string mode = "enforce") => new()
-    {
-        Arbiter = ArbiterConfigDefaults.Product with
-        {
-            Enabled = true,
-            ModelTargeting = new ArbiterModelTargetingConfig(
-                mode,
-                new Dictionary<string, string>(StringComparer.Ordinal)
-                {
-                    ["easy"] = "fast",
-                    ["standard"] = "general",
-                    ["hard"] = "dev-hard",
-                },
-                ["fast", "general", "dev-hard"]),
-        },
-        Ontology = OntologyConfig.ProductDefaults.WithDocsRoot("docs"),
-    };
+    private static KyberWeaveConfig Config(string mode = "enforce") =>
+        ClaudeModelTargeting.Config(ClaudeModelTargeting.Section(mode));
 
     private ArbiterEvaluator Evaluator(IArbiterProvider provider) => new(
         provider,
@@ -88,7 +54,7 @@ public sealed class ModelTargetResolverInputTests
         _state.Ledger(ArbiterDirectory),
         _state.Decisions(ArbiterDirectory),
         new NoGitFacts(),
-        new PlanFacts(),
+        new RecordedTaskPlan("hard"),
         new FileArbiterModelTargetsReader(_files),
             _state.GateReports(),
             _state.Factory(),

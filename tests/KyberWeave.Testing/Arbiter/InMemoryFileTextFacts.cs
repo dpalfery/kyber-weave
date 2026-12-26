@@ -16,4 +16,18 @@ internal static class InMemoryFileTextFacts
             new FakeProcessEnvironment(
                 currentDirectory: ArbiterTestRoots.Under("work"),
                 isFileSystemCaseInsensitive: !files.CaseSensitive));
+
+    /// <summary>Writes a repository file, creating its directory.</summary>
+    /// <param name="files">The in-memory file system the repository lives in.</param>
+    /// <param name="root">The repository root.</param>
+    /// <param name="relativePath">The file's path under <paramref name="root"/>.</param>
+    /// <param name="content">The file's text.</param>
+    /// <returns><paramref name="relativePath"/>, the form a review comment cites.</returns>
+    internal static string WriteRepoFile(InMemoryFileSystem files, string root, string relativePath, string content)
+    {
+        string full = Path.Combine(root, relativePath);
+        files.CreateDirectory(Path.GetDirectoryName(full)!);
+        files.WriteAllText(full, content);
+        return relativePath;
+    }
 }

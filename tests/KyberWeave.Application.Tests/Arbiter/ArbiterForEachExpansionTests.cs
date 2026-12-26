@@ -10,6 +10,7 @@ using KyberWeave.Core.Configuration;
 using KyberWeave.Tests.Fakes;
 using Xunit;
 using KyberWeave.Tests.Arbiter;
+using static KyberWeave.Tests.Arbiter.ArbiterEvaluatorFixtures;
 
 namespace KyberWeave.Application.Tests.Arbiter;
 
@@ -19,7 +20,6 @@ namespace KyberWeave.Application.Tests.Arbiter;
 /// </summary>
 public sealed class ArbiterForEachExpansionTests
 {
-    private const string Prompt = "KYBER-ARBITER: true\nPLAN_FILE: docs/plans/plan.md\nTASK: T3\n\nImplement.";
     private const string RuleId = "KW-ARB-ASK-010";
     private static readonly string[] Files = ["src/a.cs", "src/b.cs", "src/c.cs"];
 
@@ -32,29 +32,6 @@ public sealed class ArbiterForEachExpansionTests
             facts.With("plan.task.files", Files, ArbiterFactLabel.Derived);
     }
 
-
-    private sealed class FixedClock(DateTimeOffset now) : TimeProvider
-    {
-        public override DateTimeOffset GetUtcNow() => now;
-    }
-
-    private static KyberWeaveConfig ConfigWith(IReadOnlyList<ArbiterRule> rules) =>
-        new()
-        {
-            Arbiter = new ArbiterConfig { Enabled = true, Rules = rules },
-            Ontology = OntologyConfig.ProductDefaults.WithDocsRoot("docs"),
-        };
-
-    private static ArbiterEvent DelegateEvent() =>
-        new()
-        {
-            Harness = "claude",
-            Phase = "pre",
-            Target = "dev-medium",
-            Prompt = Prompt,
-            HarnessCaller = "conductor",
-            IsDispatch = true,
-        };
 
     /// <summary>A step-1 rule that asks once per item of <c>plan.task.files</c>, binding each item to <c>candidate.file</c>.</summary>
     private static ArbiterRule ForEachRule() =>
@@ -90,8 +67,7 @@ public sealed class ArbiterForEachExpansionTests
         FakeArbiterProvider provider = Recording();
         ArbiterEvaluator evaluator = _arbiter.Evaluator(
             provider,
-            planReader: new FileListPlanReader(),
-            clock: new FixedClock(new DateTimeOffset(2025, 10, 1, 12, 0, 0, TimeSpan.Zero)));
+            planReader: new FileListPlanReader());
 
         await evaluator.EvaluateAsync(DelegateEvent(), ConfigWith([ForEachRule()]));
 
@@ -104,8 +80,7 @@ public sealed class ArbiterForEachExpansionTests
     {
         ArbiterEvaluator evaluator = _arbiter.Evaluator(
             Recording(),
-            planReader: new FileListPlanReader(),
-            clock: new FixedClock(new DateTimeOffset(2025, 10, 1, 12, 0, 0, TimeSpan.Zero)));
+            planReader: new FileListPlanReader());
 
         await evaluator.EvaluateAsync(DelegateEvent(), ConfigWith([ForEachRule()]));
 
@@ -125,8 +100,7 @@ public sealed class ArbiterForEachExpansionTests
         FakeArbiterProvider provider = Recording();
         ArbiterEvaluator evaluator = _arbiter.Evaluator(
             provider,
-            planReader: new FileListPlanReader(),
-            clock: new FixedClock(new DateTimeOffset(2025, 10, 1, 12, 0, 0, TimeSpan.Zero)));
+            planReader: new FileListPlanReader());
 
         await evaluator.EvaluateAsync(DelegateEvent(), ConfigWith([ForEachRule()]));
 

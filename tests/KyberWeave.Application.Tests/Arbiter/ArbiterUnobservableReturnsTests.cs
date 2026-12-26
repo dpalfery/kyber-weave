@@ -35,17 +35,6 @@ public sealed class ArbiterUnobservableReturnsTests : IDisposable
     private static readonly string[] SrcA = ["src/a.cs"];
     private static readonly string[] TaskT1 = ["T1"];
 
-    private static ArbiterFactSet Facts(params (string Name, object? Value)[] entries)
-    {
-        ArbiterFactSet set = new();
-        foreach ((string name, object? value) in entries)
-        {
-            set = set.With(name, value, ArbiterFactLabel.Derived);
-        }
-
-        return set;
-    }
-
     private static ArbiterRule Shipped(string id) =>
         ArbiterConfigDefaults.Product.Rules.Single(rule => rule.Id == id);
 
@@ -74,7 +63,7 @@ public sealed class ArbiterUnobservableReturnsTests : IDisposable
     public void Ready001_WhenReturnsUnobservable_DependencyNotComplete_Allows()
     {
         ArbiterRule ready = Shipped("KW-ARB-READY-001");
-        ArbiterFactSet facts = Facts(
+        ArbiterFactSet facts = ArbiterEvaluatorFixtures.DerivedFacts(
             ("plan.task", "T2"),
             ("plan.task.files", SrcA),
             ("plan.task.depends-on", TaskT1),
@@ -92,7 +81,7 @@ public sealed class ArbiterUnobservableReturnsTests : IDisposable
     public void Ready001_WhenReturnsUnobservable_StillEscalatesInFlightOverlap()
     {
         ArbiterRule ready = Shipped("KW-ARB-READY-001");
-        ArbiterFactSet facts = Facts(
+        ArbiterFactSet facts = ArbiterEvaluatorFixtures.DerivedFacts(
             ("plan.task", "T2"),
             ("plan.task.files", SrcA),
             ("plan.task.depends-on", TaskT1),
@@ -107,7 +96,7 @@ public sealed class ArbiterUnobservableReturnsTests : IDisposable
     public void Ready001_WhenReturnsObserved_DependencyNotComplete_AsksTheModel()
     {
         ArbiterRule ready = Shipped("KW-ARB-READY-001");
-        ArbiterFactSet facts = Facts(
+        ArbiterFactSet facts = ArbiterEvaluatorFixtures.DerivedFacts(
             ("plan.task", "T2"),
             ("plan.task.files", SrcA),
             ("plan.task.depends-on", TaskT1),
