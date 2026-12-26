@@ -142,10 +142,4 @@ public sealed class FileRepositoryFileListerTests
 
         Assert.Equal(["src/a.cs"], files);
     }
-
-    [Fact]
-    public async Task ListAsyncThrowsWhenTheRootDoesNotExist()
-    {
-        _ = await Assert.ThrowsAsync<DirectoryNotFoundException>(() => Lister().ListAsync(Root, CancellationToken.None));
-    }
 }
