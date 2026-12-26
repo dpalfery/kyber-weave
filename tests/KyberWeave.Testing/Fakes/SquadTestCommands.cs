@@ -519,7 +519,6 @@ internal static class SquadTestCommands
         return new SquadPresetClearCommand(
             store,
             globalRoots ?? SquadHostDefaults.ResolveGlobalRoots(),
-            new SquadModelPresetStore(store.UserPaths, new PhysicalFileSystem()),
             RealSquadSelectionStore.Create(store.UserPaths),
             Profiles(store, canonicalProfileResolver),
             RealSquadDeployment.Planner,
@@ -611,7 +610,6 @@ internal static class SquadTestCommands
     /// <summary>The clear verb over the stores, roots, file system and console a test supplies; it never starts a transaction unless the test supplies the factory one would run through.</summary>
     public static SquadPresetClearCommand PresetClearOver(
         ISquadStateStore stateStore,
-        ISquadModelPresetStore presets,
         ISquadModelPresetSelectionStore selections,
         Func<string?, SquadCanonicalProfiles?> canonicalProfileResolver,
         SquadCommandRoots roots,
@@ -622,7 +620,6 @@ internal static class SquadTestCommands
         new(
             stateStore,
             SquadHostDefaults.ResolveGlobalRoots(_ => null),
-            presets,
             selections,
             new FuncProfileResolver(canonicalProfileResolver),
             planner ?? RealSquadDeployment.Planner,

@@ -2563,20 +2563,6 @@ public sealed class SquadTransaction : ISquadTransaction
         return false;
     }
 
-    private void RemoveEmptyDirectoriesUpTo(string directory, string boundary)
-    {
-        string? current = directory;
-        while (current is not null &&
-               !_semantics.AreSame(current, boundary) &&
-               _semantics.IsWithin(boundary, current))
-        {
-            DeleteEmptyDirectory(current);
-            if (_files.DirectoryExists(current))
-                break;
-            current = Path.GetDirectoryName(current);
-        }
-    }
-
     private void WriteNewFile(string path, ReadOnlySpan<byte> content)
     {
         using Stream stream = _files.OpenWriteNew(path);
