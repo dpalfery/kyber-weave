@@ -316,19 +316,15 @@ public static partial class ReadGuard
         Stack<string> pending = new([pattern]);
         while (pending.TryPop(out string? next))
         {
-            // The innermost pair holds no other brace, so its commas are its own.
-            int close = next.IndexOf('}', StringComparison.Ordinal);
-            int open = close < 0 ? -1 : next.LastIndexOf('{', close);
-            if (open < 0)
+            List<int> cuts = InnermostAlternatives(next);
+            if (cuts.Count == 0)
             {
                 done.Add(next);
             }
-            else
+
+            for (int index = 1; index < cuts.Count; index++)
             {
-                foreach (string choice in next[(open + 1)..close].Split(','))
-                {
-                    pending.Push(next[..open] + choice + next[(close + 1)..]);
-                }
+                pending.Push(next[..cuts[0]] + next[(cuts[index - 1] + 1)..cuts[index]] + next[(cuts[^1] + 1)..]);
             }
 
             if (done.Count + pending.Count > MaxAlternatives)
@@ -338,6 +334,60 @@ public static partial class ReadGuard
         }
 
         return done;
+    }
+
+    /// <summary>
+    /// Where the first innermost <c>{a,b}</c> opens, separates and closes, or nothing when there is none. A brace or comma
+    /// in a character set is one of the set's characters.
+    /// </summary>
+    private static List<int> InnermostAlternatives(string pattern)
+    {
+        List<int> cuts = [];
+        for (int index = 0; index < pattern.Length; index++)
+        {
+            switch (pattern[index])
+            {
+                case '[':
+                    index = Math.Max(index, SetEnd(pattern, index));
+                    break;
+                case '{':
+                    cuts = [index];
+                    break;
+                case ',' when cuts.Count > 0:
+                    cuts.Add(index);
+                    break;
+                case '}' when cuts.Count > 0:
+                    cuts.Add(index);
+                    return cuts;
+                default:
+                    break;
+            }
+        }
+
+        return [];
+    }
+
+    /// <summary>
+    /// Where the character set opened at <paramref name="open"/> closes, or -1 when it does not close within its folder
+    /// name. A <c>]</c> that comes first, after any negation, is one of the set's characters.
+    /// </summary>
+    private static int SetEnd(string pattern, int open)
+    {
+        int first = open + 1;
+        if (first < pattern.Length && pattern[first] is '!' or '^')
+        {
+            first++;
+        }
+
+        for (int index = first + 1; index < pattern.Length && pattern[index] != '/'; index++)
+        {
+            if (pattern[index] == ']')
+            {
+                return index;
+            }
+        }
+
+        return -1;
     }
 
     /// <summary>
@@ -375,13 +425,15 @@ public static partial class ReadGuard
         StringBuilder expression = new(@"\A");
         for (int index = 0; index < pattern.Length; index++)
         {
-            int close = pattern[index] == '[' && index + 2 < pattern.Length ? pattern.IndexOf(']', index + 2) : -1;
+            int close = pattern[index] == '[' ? SetEnd(pattern, index) : -1;
             if (close > 0)
             {
                 string set = pattern[(index + 1)..close];
                 bool negated = set[0] is '!' or '^';
                 _ = expression.Append(negated ? "[^" : "[")
-                    .Append((negated ? set[1..] : set).Replace("[", @"\[", StringComparison.Ordinal))
+                    .Append((negated ? set[1..] : set)
+                        .Replace("[", @"\[", StringComparison.Ordinal)
+                        .Replace("]", @"\]", StringComparison.Ordinal))
                     .Append(']');
                 index = close;
                 continue;
@@ -448,14 +500,19 @@ public static partial class ReadGuard
 
     /// <summary>
     /// The path relative to the first root that contains it, <c>.</c> and <c>..</c> resolved lexically, or null when it
-    /// lies outside every root. A relative path is taken as repository relative.
+    /// lies outside every root. A relative path starts at the repository root, and may climb out of it and back in.
     /// </summary>
     internal static string? ToRepoRelative(string value, string repoRoot, IReadOnlyList<string>? repositoryRoots)
     {
         string forward = value.Replace('\\', '/');
         if (!Path.IsPathFullyQualified(forward))
         {
-            return NormalizeLexically(forward);
+            if (NormalizeLexically(forward) is { } inside)
+            {
+                return inside;
+            }
+
+            forward = $"{repoRoot}/{forward}";
         }
 
         foreach (string root in Roots(repoRoot, repositoryRoots))
@@ -508,9 +565,9 @@ public static partial class ReadGuard
         {
             string forward = token.Replace('\\', '/');
 
-            // A token that climbs above the working directory has no lexical form to
-            // match on, so it keeps its text and is left to the substring check.
-            tokens.Add(NormalizeLexically(forward) ?? forward);
+            // A token that climbs above the working directory may come back down into it, so it is matched both
+            // as written and with the climb taken out.
+            tokens.Add(NormalizeLexically(forward) ?? $"{forward} {NormalizeRooted(forward)}");
         }
 
         return string.Join(' ', tokens);

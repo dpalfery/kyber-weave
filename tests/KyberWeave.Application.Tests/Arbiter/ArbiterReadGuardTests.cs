@@ -342,6 +342,11 @@ public sealed class ArbiterReadGuardTests
     [InlineData("Glob", """{"pattern": "{src/a,docs/{adr,specs}}/*.md"}""")]
     [InlineData("Read", """{"file_path": "../../repo/docs/plans/plan.md"}""")]
     [InlineData("Read", """{"file_path": "/../../repo/docs/plans/plan.md"}""")]
+    [InlineData("Bash", """{"command": "cat ../../repo/docs/./plans/plan.md"}""")]
+    [InlineData("Glob", """{"pattern": "[d}]ocs/{plans,adr}/*.md"}""")]
+    [InlineData("Glob", """{"pattern": "{[d}]ocs,src}/plans/*.md"}""")]
+    [InlineData("Glob", """{"pattern": "{[d,]ocs,src}/plans/*.md"}""")]
+    [InlineData("Glob", """{"pattern": "[]d]ocs/plans/*.md"}""")]
     [InlineData("Read", """{"file_path": "..\\..\\repo\\docs\\plans\\plan.md"}""")]
     [InlineData("Grep", """{"path": "/", "pattern": "KW-ARB"}""")]
     [InlineData("Grep", """{"path": "..", "pattern": "KW-ARB"}""")]
@@ -362,6 +367,8 @@ public sealed class ArbiterReadGuardTests
     [InlineData("Glob", """{"pattern": "{src,tests}/**/*.cs"}""")]
     [InlineData("Glob", """{"pattern": "docs/{adr,runbooks}/*.md"}""")]
     [InlineData("Glob", """{"pattern": "[a-c]*/**"}""")]
+    [InlineData("Glob", """{"pattern": "[!]d]ocs/plans/*.md"}""")]
+    [InlineData("Bash", """{"command": "cat ../../other/readme.md"}""")]
     [InlineData("Glob", """{"pattern": "*/*.md"}""")]
     [InlineData("Glob", """{"pattern": "**/*.cs"}""")]
     [InlineData("Glob", """{"pattern": "/repo/src/**"}""")]
@@ -386,6 +393,7 @@ public sealed class ArbiterReadGuardTests
     [InlineData("grep", """{"pattern": "KW-ARB", "glob": "docs/**/*.md"}""")]
     [InlineData("grep", """{"pattern": "KW-ARB", "glob": "docs/pl*/*.md"}""")]
     [InlineData("grep", """{"path": "/", "pattern": "KW-ARB"}""")]
+    [InlineData("read_file", """{"filePath": "../../repo/docs/./plans/plan.md"}""")]
     public async Task LocalGuard_DeniesASearchRootedAboveAProtectedDirectory(string tool, string input)
     {
         string output = await LocalGuardAnswer(tool, input);
