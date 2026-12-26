@@ -81,6 +81,21 @@ public sealed class FileDispatchClaimStoreTests : IDisposable
         Assert.Null(_store.ReadOwner(Project, old));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AFolderThatCannotBeListedForPruningDoesNotStopTheClaim(bool denied)
+    {
+        DispatchClaimKey key = new("toolu_1", "pre");
+        _files.FailWhen(
+            operation => operation.Name == nameof(InMemoryFileSystem.EnumerateFiles),
+            denied ? new UnauthorizedAccessException() : new IOException());
+
+        Assert.True(_store.TryClaim(Project, key, "owner"));
+
+        Assert.Equal("owner", _store.ReadOwner(Project, key));
+    }
+
     [Fact]
     public async Task ADispatchWithoutAClaimStopsWaitingAfterTheWaitWindow()
     {

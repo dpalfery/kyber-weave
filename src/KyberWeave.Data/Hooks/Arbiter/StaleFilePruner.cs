@@ -14,7 +14,8 @@ internal static class StaleFilePruner
 
     /// <summary>
     /// Deletes the files of <paramref name="directory"/> last written longer than <paramref name="staleAge"/> ago.
-    /// Pruning is housekeeping: a file that cannot be deleted now is retried on a later call, and it must not stop the
+    /// Pruning is housekeeping: a folder that cannot be listed or a file that cannot be deleted
+    /// now is retried on a later call, and it must not stop the
     /// save it runs beside.
     /// </summary>
     /// <param name="files">The file system.</param>
@@ -39,7 +40,17 @@ internal static class StaleFilePruner
         }
 
         DateTime cutoff = time.GetUtcNow().UtcDateTime - staleAge;
-        foreach (string file in files.EnumerateFiles(directory, "*", recursive: false))
+        List<string> stored;
+        try
+        {
+            stored = [.. files.EnumerateFiles(directory, "*", recursive: false)];
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return;
+        }
+
+        foreach (string file in stored)
         {
             try
             {
