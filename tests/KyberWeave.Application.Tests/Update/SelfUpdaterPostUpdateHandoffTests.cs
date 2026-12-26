@@ -4,6 +4,7 @@ using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.Processes;
 using KyberWeave.Core.Squad.Deployment;
 using KyberWeave.Data.Configuration;
+using KyberWeave.Domain.CopilotPrompt;
 using KyberWeave.Domain.Update;
 using KyberWeave.Testing.Update;
 using KyberWeave.Tests.Fakes;
@@ -382,6 +383,36 @@ public sealed class SelfUpdaterPostUpdateHandoffTests : IDisposable
         {
             Assert.Contains("arbiter hooks are checked", record.Log);
         }
+    }
+
+    /// <summary>An installed Copilot prompt is refreshed on both post-update paths even though KyberDash failed.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task EngineFailureStillRefreshesTheInstalledCopilotPrompt(bool finishUpdate)
+    {
+        const string shipped = "systemPrompt: |\n  Text this binary ships.\n";
+        InstallKyberDash();
+        string promptPath = CopilotPromptFile.InstalledPath(_world.Install);
+        _world.Files.CreateDirectory(Path.GetDirectoryName(promptPath)!);
+        _world.Files.WriteAllText(promptPath, "systemPrompt: |\n  Stale text from an older binary.\n");
+        using ReleaseMapHandler handler = new();
+        HandOffRecord record = new();
+
+        SelfUpdateOutcome outcome = await RunUpdateAsync(
+            handler,
+            CreateHost("0.2.0"),
+            new SelfUpdateOptions("0.2.0", false, false, FinishUpdate: finishUpdate),
+            record,
+            captureResult: () => new ProcessResult(2, string.Empty, "engine did not answer"),
+            copilotPrompt: new CopilotPromptRefresher(
+                _world.Files,
+                new FakeEmbeddedResources().Add("CopilotPrompt.system-prompt.yaml", shipped)));
+
+        Assert.Equal(1, outcome.ExitCode);
+        Assert.Contains("engine did not answer", outcome.Message, StringComparison.Ordinal);
+        Assert.Equal(shipped, _world.Files.ReadAllText(promptPath));
+        Assert.Contains("refreshed the installed Copilot system prompt", record.Log);
     }
 
     /// <summary>The old binary returns the failed hand-off while the child reports the engine and refresh outcomes.</summary>
@@ -768,6 +799,7 @@ public sealed class SelfUpdaterPostUpdateHandoffTests : IDisposable
         Func<string, string?>? environment = null,
         IArbiterHookRefresher? refresher = null,
         Func<ProcessResult>? captureResult = null,
+        CopilotPromptRefresher? copilotPrompt = null,
         CancellationToken cancellationToken = default)
     {
         Func<string, string?> readEnvironment = environment ?? HomeAndAppData(_world.Install);
@@ -804,7 +836,8 @@ public sealed class SelfUpdaterPostUpdateHandoffTests : IDisposable
             captureProcess: capture,
             arbiterHookRefresher: arbiter,
             arbiterTargets: _world.Targets(readEnvironment),
-            finishingProcess: probe.Invoke);
+            finishingProcess: probe.Invoke,
+            copilotPrompt: copilotPrompt);
         return await updater.RunAsync(options, cancellationToken).ConfigureAwait(false);
     }
 
