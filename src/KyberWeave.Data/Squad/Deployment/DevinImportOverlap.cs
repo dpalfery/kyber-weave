@@ -157,7 +157,7 @@ public sealed class DevinImportOverlap(
     {
         foreach (string path in configPaths)
         {
-            bool? declared = ReadImportSetting(ReadFileTextOrNull(path), setting);
+            bool? declared = ReadImportSetting(HarnessConfigText.ReadOrNull(files, path), setting);
             if (declared is not null)
             {
                 return declared == false;
@@ -165,19 +165,6 @@ public sealed class DevinImportOverlap(
         }
 
         return false;
-    }
-
-    /// <summary>Reads a file's text, or null when it is absent or unreadable: an unreadable setting declares nothing.</summary>
-    private string? ReadFileTextOrNull(string path)
-    {
-        try
-        {
-            return files.FileExists(path) ? files.ReadAllText(path) : null;
-        }
-        catch (Exception ex) when (FileFailure.Is(ex))
-        {
-            return null;
-        }
     }
 
     /// <summary>

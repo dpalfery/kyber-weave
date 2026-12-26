@@ -985,7 +985,7 @@ public sealed class SquadStateStore : ISquadStateStore
         yaml.Append(' ', indentation);
         yaml.Append(name);
         yaml.Append(": ");
-        yaml.Append(ToYamlScalar(value));
+        yaml.Append(SquadYamlScalar.Format(value));
         yaml.Append('\n');
     }
 
@@ -1006,22 +1006,9 @@ public sealed class SquadStateStore : ISquadStateStore
         foreach (string value in values)
         {
             yaml.Append("  - ");
-            yaml.Append(ToYamlScalar(value));
+            yaml.Append(SquadYamlScalar.Format(value));
             yaml.Append('\n');
         }
-    }
-
-    private static string ToYamlScalar(string value)
-    {
-        ArgumentNullException.ThrowIfNull(value);
-        if (value.Length > 0 &&
-            value.All(character => char.IsAsciiLetterOrDigit(character) || character is '-' or '_' or '.' or '/') &&
-            value is not "null" and not "Null" and not "NULL" and
-                not "true" and not "True" and not "TRUE" and
-                not "false" and not "False" and not "FALSE" and not "~")
-            return value;
-
-        return JsonSerializer.Serialize(value);
     }
 
     private static JsonSerializerOptions CreateJsonOptions()
@@ -1536,7 +1523,7 @@ internal static class SquadStateValidation
         if (degradations.ValueKind != JsonValueKind.Array)
             throw new InvalidDataException("Squad receipt degradations must be an array.");
         foreach (JsonElement degradation in degradations.EnumerateArray())
-            RequireExactJsonFields(
+            SquadJsonFields.RequireExact(
                 degradation,
                 ["target", "subject", "code"],
                 "receipt degradation");
@@ -1545,7 +1532,7 @@ internal static class SquadStateValidation
         if (files.ValueKind != JsonValueKind.Array)
             throw new InvalidDataException("Squad receipt files must be an array.");
         foreach (JsonElement file in files.EnumerateArray())
-            RequireExactJsonFields(
+            SquadJsonFields.RequireExact(
                 file,
                 ["relativePath", "sha256", "target", "adopted"],
                 "receipt file");
@@ -1558,7 +1545,7 @@ internal static class SquadStateValidation
             if (homeFiles.ValueKind != JsonValueKind.Array)
                 throw new InvalidDataException("Squad receipt homeFiles must be an array.");
             foreach (JsonElement homeFile in homeFiles.EnumerateArray())
-                RequireExactJsonFields(
+                SquadJsonFields.RequireExact(
                     homeFile,
                     ["relativePath", "sha256"],
                     "receipt home file");
@@ -1571,7 +1558,7 @@ internal static class SquadStateValidation
                 throw new InvalidDataException("Squad receipt blocks must be an array.");
             foreach (JsonElement block in blocks.EnumerateArray())
             {
-                RequireExactJsonFields(
+                SquadJsonFields.RequireExact(
                     block,
                     ["relativePath", "target", "createdFile", "entries"],
                     "receipt block");
@@ -1581,7 +1568,7 @@ internal static class SquadStateValidation
                     throw new InvalidDataException("Squad receipt block entries must be an array.");
                 foreach (JsonElement entry in entries.EnumerateArray())
                 {
-                    RequireExactJsonFields(
+                    SquadJsonFields.RequireExact(
                         entry,
                         ["container", "sha256"],
                         "receipt block entry");
@@ -1592,16 +1579,16 @@ internal static class SquadStateValidation
 
     private static void ValidateReceiptJsonShapeV1(JsonElement root)
     {
-        RequireExactJsonFields(
+        SquadJsonFields.RequireExact(
             root,
             ["schema", "scope", "targetRoot", "installedAtUtc", "degradations", "files"],
             "receipt");
-        RequireCanonicalJsonEnum(root, "scope", ["project", "global", "instance"], "receipt");
+        SquadJsonFields.RequireCanonicalEnum(root, "scope", ["project", "global", "instance"], "receipt");
     }
 
     private static void ValidateReceiptJsonShapeV3(JsonElement root)
     {
-        RequireExactJsonFields(
+        SquadJsonFields.RequireExact(
             root,
             ["schema", "scope", "targetRoot", "installedAtUtc", "degradations", "files", "blocks"],
             "receipt",
@@ -1625,7 +1612,7 @@ internal static class SquadStateValidation
 
     private static void ValidateReceiptJsonShapeV2(JsonElement root)
     {
-        RequireExactJsonFields(
+        SquadJsonFields.RequireExact(
             root,
             ["schema", "layout", "targetRoot", "installedAtUtc", "degradations", "files"],
             "receipt",
@@ -1647,50 +1634,6 @@ internal static class SquadStateValidation
                     $"scope '{scopeToken ?? "null"}'. Write a project receipt on schema " +
                     $"'{ReceiptSchemaV1}' instead.");
         }
-    }
-
-    private static void RequireExactJsonFields(
-        JsonElement element,
-        IReadOnlyCollection<string> expected,
-        string subject,
-        IReadOnlyCollection<string>? optional = null)
-    {
-        if (element.ValueKind != JsonValueKind.Object)
-            throw new InvalidDataException($"Squad {subject} must be an object.");
-
-        HashSet<string> actual = new(StringComparer.Ordinal);
-        foreach (JsonProperty property in element.EnumerateObject())
-        {
-            if (!actual.Add(property.Name))
-                throw new InvalidDataException($"Squad {subject} contains duplicate field '{property.Name}'.");
-            if (property.Value.ValueKind == JsonValueKind.Null)
-                throw new InvalidDataException($"Squad {subject} field '{property.Name}' cannot be null.");
-        }
-
-        HashSet<string> allowed = new(expected, StringComparer.Ordinal);
-        if (optional is not null)
-            allowed.UnionWith(optional);
-
-        string[] missing = expected.Where(field => !actual.Contains(field)).ToArray();
-        string[] unknown = actual.Where(field => !allowed.Contains(field)).ToArray();
-        if (missing.Length > 0 || unknown.Length > 0)
-            throw new InvalidDataException(
-                $"Squad {subject} has missing or unknown fields. " +
-                $"Missing: {string.Join(", ", missing)}; unknown: {string.Join(", ", unknown)}.");
-    }
-
-    private static void RequireCanonicalJsonEnum(
-        JsonElement element,
-        string propertyName,
-        IReadOnlyCollection<string> allowedValues,
-        string subject)
-    {
-        JsonElement value = element.GetProperty(propertyName);
-        if (value.ValueKind != JsonValueKind.String ||
-            value.GetString() is not { } token ||
-            !allowedValues.Contains(token))
-            throw new InvalidDataException(
-                $"Squad {subject} field '{propertyName}' must use its canonical enum token.");
     }
 
 

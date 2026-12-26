@@ -3567,7 +3567,7 @@ public sealed class SquadTransaction : ISquadTransaction
         internal static void ValidateIntentJsonShape(string json)
         {
             using JsonDocument document = JsonDocument.Parse(json);
-            RequireExactJsonFields(
+            SquadJsonFields.RequireExact(
                 document.RootElement,
                 [
                     "schema",
@@ -3586,7 +3586,7 @@ public sealed class SquadTransaction : ISquadTransaction
                     "activeTransitions"
                 ],
                 "transaction intent");
-            RequireCanonicalJsonEnum(
+            SquadJsonFields.RequireCanonicalEnum(
                 document.RootElement,
                 "phase",
                 ["preparing", "prepared", "committed"],
@@ -3601,7 +3601,7 @@ public sealed class SquadTransaction : ISquadTransaction
                 throw new InvalidDataException("Squad transaction intent files must be an array.");
             foreach (JsonElement file in files.EnumerateArray())
             {
-                RequireExactJsonFields(
+                SquadJsonFields.RequireExact(
                     file,
                     [
                         "relativePath",
@@ -3624,11 +3624,11 @@ public sealed class SquadTransaction : ISquadTransaction
 
             foreach (JsonElement directory in createdDirectories.EnumerateArray())
             {
-                RequireExactJsonFields(
+                SquadJsonFields.RequireExact(
                     directory,
                     ["area", "path"],
                     "transaction created directory");
-                RequireCanonicalJsonEnum(
+                SquadJsonFields.RequireCanonicalEnum(
                     directory,
                     "area",
                     ["target", "state", "home"],
@@ -3640,7 +3640,7 @@ public sealed class SquadTransaction : ISquadTransaction
                 throw new InvalidDataException("Squad transaction artifacts must be an array.");
             foreach (JsonElement artifact in artifacts.EnumerateArray())
             {
-                RequireExactJsonFields(
+                SquadJsonFields.RequireExact(
                     artifact,
                     [
                         "transactionId",
@@ -3654,12 +3654,12 @@ public sealed class SquadTransaction : ISquadTransaction
                         "lifecycleState"
                     ],
                     "transaction artifact");
-                RequireCanonicalJsonEnum(
+                SquadJsonFields.RequireCanonicalEnum(
                     artifact,
                     "area",
                     ["journal", "work"],
                     "transaction artifact");
-                RequireCanonicalJsonEnum(
+                SquadJsonFields.RequireCanonicalEnum(
                     artifact,
                     "role",
                     [
@@ -3674,7 +3674,7 @@ public sealed class SquadTransaction : ISquadTransaction
                     ],
                     "transaction artifact");
                 RequireCanonicalNodeKind(artifact, "nodeKind", "transaction artifact");
-                RequireCanonicalJsonEnum(
+                SquadJsonFields.RequireCanonicalEnum(
                     artifact,
                     "lifecycleState",
                     ["pre-operation", "active-transition", "post-operation"],
@@ -3686,11 +3686,11 @@ public sealed class SquadTransaction : ISquadTransaction
                 throw new InvalidDataException("Squad transaction active transitions must be an array.");
             foreach (JsonElement transition in activeTransitions.EnumerateArray())
             {
-                RequireExactJsonFields(
+                SquadJsonFields.RequireExact(
                     transition,
                     ["artifactIdentity", "allowedState"],
                     "transaction active transition");
-                RequireCanonicalJsonEnum(
+                SquadJsonFields.RequireCanonicalEnum(
                     transition,
                     "allowedState",
                     ["pre-operation", "active-transition", "post-operation"],
@@ -3703,53 +3703,11 @@ public sealed class SquadTransaction : ISquadTransaction
             string propertyName,
             string subject)
         {
-            RequireCanonicalJsonEnum(
+            SquadJsonFields.RequireCanonicalEnum(
                 element,
                 propertyName,
                 ["missing", "file", "directory", "fileSymbolicLink", "directorySymbolicLink"],
                 subject);
-        }
-
-        private static void RequireCanonicalJsonEnum(
-            JsonElement element,
-            string propertyName,
-            IReadOnlyCollection<string> allowedValues,
-            string subject)
-        {
-            JsonElement value = element.GetProperty(propertyName);
-            if (value.ValueKind != JsonValueKind.String ||
-                value.GetString() is not { } token ||
-                !allowedValues.Contains(token))
-                throw new InvalidDataException(
-                    $"Squad {subject} field '{propertyName}' must use its canonical enum token.");
-        }
-
-        private static void RequireExactJsonFields(
-            JsonElement element,
-            IReadOnlyCollection<string> expected,
-            string subject)
-        {
-            if (element.ValueKind != JsonValueKind.Object)
-                throw new InvalidDataException($"Squad {subject} must be an object.");
-
-            HashSet<string> actual = new(StringComparer.Ordinal);
-            foreach (JsonProperty property in element.EnumerateObject())
-            {
-                if (!actual.Add(property.Name))
-                    throw new InvalidDataException(
-                        $"Squad {subject} contains duplicate field '{property.Name}'.");
-
-                if (property.Value.ValueKind == JsonValueKind.Null)
-                    throw new InvalidDataException(
-                        $"Squad {subject} field '{property.Name}' cannot be null.");
-            }
-
-            string[] missing = expected.Where(field => !actual.Contains(field)).ToArray();
-            string[] unknown = actual.Where(field => !expected.Contains(field)).ToArray();
-            if (missing.Length > 0 || unknown.Length > 0)
-                throw new InvalidDataException(
-                    $"Squad {subject} has missing or unknown fields. " +
-                    $"Missing: {string.Join(", ", missing)}; unknown: {string.Join(", ", unknown)}.");
         }
 
 
