@@ -57,33 +57,6 @@ public sealed class ModelOverrideCapabilityTests
 
     }
 
-    /// <summary>A decision engine that always allows, so the Claude allow document is what the test reads.</summary>
-    private sealed class AllowEngine : IHookDecisionEngine
-    {
-        public HookOutcome DecidePreDispatch(string caller, string? target, string prompt, KyberWeaveConfig config) =>
-            new(HookOutcomeKind.Allow);
-
-        public HookOutcome DecidePostDispatch(string caller, string? target, string toolOutput, KyberWeaveConfig config) =>
-            new(HookOutcomeKind.Allow);
-        /// <inheritdoc/>
-        public Task<HookOutcome> DecidePreDispatchAsync(
-            string caller,
-            string? target,
-            string prompt,
-            KyberWeaveConfig config,
-            CancellationToken cancellationToken = default) =>
-            Task.FromResult(DecidePreDispatch(caller, target, prompt, config));
-
-        /// <inheritdoc/>
-        public Task<HookOutcome> DecidePostDispatchAsync(
-            string caller,
-            string? target,
-            string toolOutput,
-            KyberWeaveConfig config,
-            CancellationToken cancellationToken = default) =>
-            Task.FromResult(DecidePostDispatch(caller, target, toolOutput, config));
-    }
-
     public static IEnumerable<object[]> NonClaudeHarnessTokens()
     {
         return AllAdapters()
@@ -99,7 +72,7 @@ public sealed class ModelOverrideCapabilityTests
     [Fact]
     public void ClaudeDeclaresModelOverrideFromTheSubAgentsDocs()
     {
-        ModelOverrideCapability capability = new ClaudeHookAdapter(new AllowEngine()).ModelOverride;
+        ModelOverrideCapability capability = new ClaudeHookAdapter(new ScriptedHookDecisionEngine()).ModelOverride;
 
         Assert.True(capability.Supported, "Claude sub-agents accept a model override.");
         Assert.Equal("model", capability.Field);
@@ -188,7 +161,7 @@ public sealed class ModelOverrideCapabilityTests
     public async Task ANullModelTokenLeavesClaudesAllowDocumentUnchanged()
     {
         HookCommand command = ArbiterTestServices.Command(
-            ArbiterTestServices.Registry(new AllowEngine()),
+            ArbiterTestServices.Registry(new ScriptedHookDecisionEngine()),
             _ => EnabledConfig(),
             () => "decision-model-2");
         using StringWriter stdout = new();

@@ -115,43 +115,6 @@ public sealed class DispatchPromptInsertionTests
             Task.FromResult(Build(request, config));
     }
 
-    /// <summary>The decision engine every adapter is built over; it allows and records the prompt it judged.</summary>
-    private sealed class RecordingEngine : IHookDecisionEngine
-    {
-        public string? SeenPrompt { get; private set; }
-
-        public string? SeenTarget { get; private set; }
-
-        public HookOutcome PreResult { get; init; } = new(HookOutcomeKind.Allow);
-
-        public HookOutcome DecidePreDispatch(string caller, string? target, string prompt, KyberWeaveConfig config)
-        {
-            SeenPrompt = prompt;
-            SeenTarget = target;
-            return PreResult;
-        }
-
-        public HookOutcome DecidePostDispatch(string caller, string? target, string toolOutput, KyberWeaveConfig config) =>
-            new(HookOutcomeKind.Allow);
-        /// <inheritdoc/>
-        public Task<HookOutcome> DecidePreDispatchAsync(
-            string caller,
-            string? target,
-            string prompt,
-            KyberWeaveConfig config,
-            CancellationToken cancellationToken = default) =>
-            Task.FromResult(DecidePreDispatch(caller, target, prompt, config));
-
-        /// <inheritdoc/>
-        public Task<HookOutcome> DecidePostDispatchAsync(
-            string caller,
-            string? target,
-            string toolOutput,
-            KyberWeaveConfig config,
-            CancellationToken cancellationToken = default) =>
-            Task.FromResult(DecidePostDispatch(caller, target, toolOutput, config));
-    }
-
     /// <summary>An engine that asks the adapter to write a model, as the model-targeting path does.</summary>
     private sealed class ModelAskingEngine : IContextualHookDecisionEngine
     {
@@ -434,7 +397,7 @@ public sealed class DispatchPromptInsertionTests
     [Fact]
     public async Task EveryRecordedRewriteHarnessIsServedByAnAdapterThatInsertsThePrompt()
     {
-        HarnessAdapterRegistry registry = ArbiterTestServices.Registry(new RecordingEngine());
+        HarnessAdapterRegistry registry = ArbiterTestServices.Registry(new ScriptedHookDecisionEngine());
         string expected = TaskPrompt + "\n\nImplement the plan parser.";
 
         foreach (string token in DispatchPromptInsertion.RewriteHarnessTokens)
@@ -452,7 +415,7 @@ public sealed class DispatchPromptInsertionTests
     [Fact]
     public void TheAdapterRosterAndTheRegistryAgreeInBothDirections()
     {
-        HarnessAdapterRegistry registry = ArbiterTestServices.Registry(new RecordingEngine());
+        HarnessAdapterRegistry registry = ArbiterTestServices.Registry(new ScriptedHookDecisionEngine());
 
         foreach (HarnessDescriptor row in HarnessRegistry.Rows)
         {
@@ -475,7 +438,7 @@ public sealed class DispatchPromptInsertionTests
     [Fact]
     public async Task EveryServedHarnessEitherRewritesTheDispatchOrTakesThePromptFile()
     {
-        HarnessAdapterRegistry registry = ArbiterTestServices.Registry(new RecordingEngine());
+        HarnessAdapterRegistry registry = ArbiterTestServices.Registry(new ScriptedHookDecisionEngine());
         string expected = TaskPrompt + "\n\nImplement the plan parser.";
 
         foreach (string token in registry.Tokens.Order(StringComparer.Ordinal))
@@ -498,7 +461,7 @@ public sealed class DispatchPromptInsertionTests
     [MemberData(nameof(RewriteHarnesses))]
     public async Task EachRewriteHarnessCarriesTheFullPromptInTheFieldItDocuments(string harness)
     {
-        RecordingEngine engine = new();
+        ScriptedHookDecisionEngine engine = new();
         IHarnessHookAdapter adapter = Adapter(engine, harness);
         string payload = Payload(harness, TaskDispatch);
 
@@ -511,7 +474,7 @@ public sealed class DispatchPromptInsertionTests
     public async Task ARoleDispatchWithNoHeadersGetsItsRoleSkillsInserted()
     {
         ScriptedPrompts prompts = new() { Prompt = RolePrompt };
-        IHarnessHookAdapter adapter = Adapter(new RecordingEngine(), ClaudeHookAdapter.Token);
+        IHarnessHookAdapter adapter = Adapter(new ScriptedHookDecisionEngine(), ClaudeHookAdapter.Token);
         string payload = Payload("claude", RoleDispatch).Replace("csharp-dev", "architect", StringComparison.Ordinal);
 
         string stdout = await adapter.HandleAsync(json(payload), payload, "conductor", EnabledConfig(), Context(prompts));
@@ -589,7 +552,7 @@ public sealed class DispatchPromptInsertionTests
     public async Task TheTargetReachesThePromptQueryOnEveryRewritingHarness(string harness)
     {
         ScriptedPrompts prompts = new() { Prompt = RolePrompt };
-        IHarnessHookAdapter adapter = Adapter(new RecordingEngine(), harness);
+        IHarnessHookAdapter adapter = Adapter(new ScriptedHookDecisionEngine(), harness);
 
         // Antigravity's hook only reads a dispatch carrying the Arbiter marker, so its role dispatch carries it.
         string dispatch = harness == "antigravity" ? "KYBER-ARBITER: true\n\n" + RoleDispatch : RoleDispatch;
@@ -605,7 +568,7 @@ public sealed class DispatchPromptInsertionTests
     public async Task ATaskDispatchStillExpandsAsBefore()
     {
         ScriptedPrompts prompts = new();
-        IHarnessHookAdapter adapter = Adapter(new RecordingEngine(), ClaudeHookAdapter.Token);
+        IHarnessHookAdapter adapter = Adapter(new ScriptedHookDecisionEngine(), ClaudeHookAdapter.Token);
         string payload = Payload("claude", TaskDispatch);
 
         string stdout = await adapter.HandleAsync(json(payload), payload, "conductor", EnabledConfig(), Context(prompts));
@@ -627,7 +590,7 @@ public sealed class DispatchPromptInsertionTests
     [InlineData("devin")]
     public async Task ARuleDenialOutranksAPromptThatCannotBeBuilt(string harness)
     {
-        RecordingEngine engine = new()
+        ScriptedHookDecisionEngine engine = new()
         {
             PreResult = new HookOutcome(HookOutcomeKind.Deny, "denied by the roster rule"),
         };
@@ -712,7 +675,7 @@ public sealed class DispatchPromptInsertionTests
     [InlineData("devin", HookOutcomeKind.PassThrough)]
     public async Task EveryAllowPathDeliversTheInsertedPrompt(string harness, HookOutcomeKind kind)
     {
-        RecordingEngine engine = new()
+        ScriptedHookDecisionEngine engine = new()
         {
             PreResult = new HookOutcome(kind, Reason: "note from the rule", RewrittenInputJson: "{\"marker\":\"kept\"}"),
         };
@@ -731,7 +694,7 @@ public sealed class DispatchPromptInsertionTests
             "KYBER-ARBITER: true\nPLAN_FILE: docs/plans/plan.md\nTASK: T3\nFAILED_ATTEMPTS: 2\nPRIOR_RESULTS: results.md\n\n" +
             "## Failure from attempt 2\n\nThe gate failed on `dotnet build`.";
         ScriptedPrompts prompts = new();
-        IHarnessHookAdapter adapter = Adapter(new RecordingEngine(), ClaudeHookAdapter.Token);
+        IHarnessHookAdapter adapter = Adapter(new ScriptedHookDecisionEngine(), ClaudeHookAdapter.Token);
 
         string stdout = await adapter.HandleAsync(json(Payload("claude", dispatch)), Payload("claude", dispatch), "conductor",
             EnabledConfig(), Context(prompts));
@@ -752,7 +715,7 @@ public sealed class DispatchPromptInsertionTests
     {
         const string dispatch = "TECHNOLOGY: csharp\n\nResearch the caching options for the new endpoint.";
         ScriptedPrompts prompts = new();
-        IHarnessHookAdapter adapter = Adapter(new RecordingEngine(), ClaudeHookAdapter.Token);
+        IHarnessHookAdapter adapter = Adapter(new ScriptedHookDecisionEngine(), ClaudeHookAdapter.Token);
 
         string stdout = await adapter.HandleAsync(json(Payload("claude", dispatch)), Payload("claude", dispatch), "conductor",
             EnabledConfig(), Context(prompts));
@@ -767,7 +730,7 @@ public sealed class DispatchPromptInsertionTests
     public async Task AnExpandedPromptIsNotExpandedASecondTime()
     {
         ScriptedPrompts prompts = new();
-        RecordingEngine engine = new();
+        ScriptedHookDecisionEngine engine = new();
         IHarnessHookAdapter adapter = Adapter(engine, ClaudeHookAdapter.Token);
         string payload = Payload("claude", TaskPrompt);
 
@@ -824,7 +787,7 @@ public sealed class DispatchPromptInsertionTests
     {
         ScriptedPrompts prompts = new();
         (int exit, string stdout) = await Run(
-            Host(new RecordingEngine(), DisabledConfig(), prompts), ClaudeHookAdapter.Token, Payload("claude", TaskDispatch));
+            Host(new ScriptedHookDecisionEngine(), DisabledConfig(), prompts), ClaudeHookAdapter.Token, Payload("claude", TaskDispatch));
 
         Assert.Equal(0, exit);
         Assert.Equal(TaskPrompt + "\n\nImplement the plan parser.", InsertedPrompt("claude", stdout));
@@ -843,7 +806,7 @@ public sealed class DispatchPromptInsertionTests
         ScriptedPrompts prompts = new();
 
         (int exit, string stdout) = await Run(
-            Host(new RecordingEngine(), DisabledConfig(), prompts, new FixedRunContexts(worktree)),
+            Host(new ScriptedHookDecisionEngine(), DisabledConfig(), prompts, new FixedRunContexts(worktree)),
             "copilot-cli",
             Payload("copilot-cli", TaskDispatch));
 
@@ -879,7 +842,7 @@ public sealed class DispatchPromptInsertionTests
 
         (int exit, string stdout) = await RunGlobal(
             Host(
-                new RecordingEngine(),
+                new ScriptedHookDecisionEngine(),
                 repository,
                 new HostFactsPrompts(new InMemoryFileSystem()),
                 hostConfig: new TwoScopeConfigs(repository, user)),
@@ -903,7 +866,7 @@ public sealed class DispatchPromptInsertionTests
         string dispatch = $"KYBER-ARBITER: true\nPLAN_FILE: docs/plans/plan.md\nTASK: T3\n\nRun worktree: /repo.worktrees/run";
 
         _ = await Run(
-            Host(new RecordingEngine(), DisabledConfig(), new ScriptedPrompts(), runContexts),
+            Host(new ScriptedHookDecisionEngine(), DisabledConfig(), new ScriptedPrompts(), runContexts),
             "copilot-cli",
             Payload("copilot-cli", dispatch));
 
@@ -923,7 +886,7 @@ public sealed class DispatchPromptInsertionTests
         ScriptedPrompts prompts = new();
 
         _ = await Run(
-            Host(new RecordingEngine(), DisabledConfig(), prompts, new FixedRunContexts("/repo")),
+            Host(new ScriptedHookDecisionEngine(), DisabledConfig(), prompts, new FixedRunContexts("/repo")),
             "copilot-cli",
             Payload("copilot-cli", TaskDispatch));
 
@@ -933,14 +896,14 @@ public sealed class DispatchPromptInsertionTests
     [Fact]
     public async Task WithTheArbiterOnTheRulesJudgeTheShortDispatchBeforeThePromptIsInserted()
     {
-        RecordingEngine engine = new();
+        ScriptedHookDecisionEngine engine = new();
         ScriptedPrompts prompts = new();
 
         (int exit, string stdout) = await Run(
             Host(engine, EnabledConfig(), prompts), ClaudeHookAdapter.Token, Payload("claude", TaskDispatch));
 
         Assert.Equal(0, exit);
-        Assert.Equal(TaskDispatch, engine.SeenPrompt);
+        Assert.Equal(TaskDispatch, engine.SeenPrePrompt);
         Assert.StartsWith(TaskPrompt, InsertedPrompt("claude", stdout), StringComparison.Ordinal);
     }
 
@@ -957,7 +920,7 @@ public sealed class DispatchPromptInsertionTests
         ScriptedPrompts prompts = new() { Refusal = refusal };
 
         (int exit, string stdout) = await Run(
-            Host(new RecordingEngine(), DisabledConfig(), prompts), ClaudeHookAdapter.Token, Payload("claude", TaskDispatch));
+            Host(new ScriptedHookDecisionEngine(), DisabledConfig(), prompts), ClaudeHookAdapter.Token, Payload("claude", TaskDispatch));
 
         Assert.Equal(0, exit);
         Assert.DoesNotContain("permissionDecision", stdout, StringComparison.Ordinal);
@@ -973,7 +936,7 @@ public sealed class DispatchPromptInsertionTests
         ScriptedPrompts prompts = new() { Refusal = refusal, RefusalKind = TaskPromptRefusalKind.Finding };
 
         (int exit, string stdout) = await Run(
-            Host(new RecordingEngine(), DisabledConfig(), prompts), ClaudeHookAdapter.Token, Payload("claude", TaskDispatch));
+            Host(new ScriptedHookDecisionEngine(), DisabledConfig(), prompts), ClaudeHookAdapter.Token, Payload("claude", TaskDispatch));
 
         Assert.Equal(0, exit);
         using JsonDocument document = JsonDocument.Parse(stdout);
@@ -997,7 +960,7 @@ public sealed class DispatchPromptInsertionTests
         ScriptedPrompts prompts = new() { Refusal = "no skills for this role" };
 
         (int exit, string stdout) = await Run(
-            Host(new RecordingEngine(), DisabledConfig(), prompts), ClaudeHookAdapter.Token, Payload("claude", dispatch));
+            Host(new ScriptedHookDecisionEngine(), DisabledConfig(), prompts), ClaudeHookAdapter.Token, Payload("claude", dispatch));
 
         Assert.Equal(0, exit);
         Assert.Equal(string.Empty, stdout);
@@ -1015,7 +978,7 @@ public sealed class DispatchPromptInsertionTests
         ScriptedPrompts prompts = new();
 
         (int exit, string stdout) = await Run(
-            Host(new RecordingEngine(), DisabledConfig(), prompts), ClaudeHookAdapter.Token, Payload("claude", dispatch));
+            Host(new ScriptedHookDecisionEngine(), DisabledConfig(), prompts), ClaudeHookAdapter.Token, Payload("claude", dispatch));
 
         Assert.Equal(0, exit);
         TaskPromptRequest request = Assert.Single(prompts.Requests);

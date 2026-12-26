@@ -61,7 +61,7 @@ public sealed class ArbiterUnobservableReturnsTests : IDisposable
     [Fact]
     public void Antigravity_DeclaresReturnsUnobservable_AndClaudeObservesThem()
     {
-        IHookDecisionEngine engine = new NullEngine();
+        IHookDecisionEngine engine = new ScriptedHookDecisionEngine();
 
         IHarnessHookAdapter antigravity = new AntigravityHookAdapter(engine);
         IHarnessHookAdapter claude = new ClaudeHookAdapter(engine);
@@ -127,32 +127,6 @@ public sealed class ArbiterUnobservableReturnsTests : IDisposable
 
         Assert.DoesNotContain(diagnostics, d => d.Severity == KyberWeave.Core.Diagnostics.Severity.Error);
         Assert.Contains(ArbiterConfigDefaults.Product.Rules, rule => rule.Id == "KW-ARB-READY-001");
-    }
-
-    private sealed class NullEngine : IHookDecisionEngine
-    {
-        public HookOutcome DecidePreDispatch(string caller, string? target, string prompt, KyberWeaveConfig config) =>
-            new(HookOutcomeKind.Allow);
-
-        public HookOutcome DecidePostDispatch(string caller, string? target, string toolOutput, KyberWeaveConfig config) =>
-            new(HookOutcomeKind.Allow);
-        /// <inheritdoc/>
-        public Task<HookOutcome> DecidePreDispatchAsync(
-            string caller,
-            string? target,
-            string prompt,
-            KyberWeaveConfig config,
-            CancellationToken cancellationToken = default) =>
-            Task.FromResult(DecidePreDispatch(caller, target, prompt, config));
-
-        /// <inheritdoc/>
-        public Task<HookOutcome> DecidePostDispatchAsync(
-            string caller,
-            string? target,
-            string toolOutput,
-            KyberWeaveConfig config,
-            CancellationToken cancellationToken = default) =>
-            Task.FromResult(DecidePostDispatch(caller, target, toolOutput, config));
     }
 
     // ---------------------------------------------------------------------

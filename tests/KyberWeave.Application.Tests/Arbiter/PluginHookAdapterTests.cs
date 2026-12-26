@@ -17,121 +17,24 @@ namespace KyberWeave.Tests.Arbiter;
 /// carrying <c>KW-ARB-HOOK-001</c> with the harness token recorded.
 /// RED: <c>PluginEnvelope</c> and <c>PluginHookAdapter</c> do not exist yet.
 /// </summary>
-public sealed class PluginHookAdapterTests
+public sealed class PluginHookAdapterTests() : PluginEnvelopeAdapterTestBase("opencode", "task", "Implement T4")
 {
-    private static readonly string Cwd = Path.GetFullPath(Path.Combine(Path.GetPathRoot(Path.GetTempPath())!, "repo"));
-
-    private sealed class ScriptedEngine : IHookDecisionEngine
-    {
-        public string? SeenPreCaller;
-
-        public string? SeenPreTarget;
-
-        public string? SeenPostCaller;
-
-        public HookOutcome PreResult { get; set; } = new(HookOutcomeKind.Allow);
-
-        public HookOutcome PostResult { get; set; } = new(HookOutcomeKind.Allow);
-
-        public HookOutcome DecidePreDispatch(string caller, string? target, string prompt, KyberWeaveConfig config)
-        {
-            SeenPreCaller = caller;
-            SeenPreTarget = target;
-            return PreResult;
-        }
-
-        public HookOutcome DecidePostDispatch(string caller, string? target, string toolOutput, KyberWeaveConfig config)
-        {
-            SeenPostCaller = caller;
-            return PostResult;
-        }
-        /// <inheritdoc/>
-        public Task<HookOutcome> DecidePreDispatchAsync(
-            string caller,
-            string? target,
-            string prompt,
-            KyberWeaveConfig config,
-            CancellationToken cancellationToken = default) =>
-            Task.FromResult(DecidePreDispatch(caller, target, prompt, config));
-
-        /// <inheritdoc/>
-        public Task<HookOutcome> DecidePostDispatchAsync(
-            string caller,
-            string? target,
-            string toolOutput,
-            KyberWeaveConfig config,
-            CancellationToken cancellationToken = default) =>
-            Task.FromResult(DecidePostDispatch(caller, target, toolOutput, config));
-    }
-
     private static KyberWeaveConfig EnabledConfig() =>
         new() { Arbiter = new ArbiterConfig { Enabled = true } };
 
-    private static string Envelope(
-        string phase,
-        string tool,
-        JsonObject args,
-        JsonNode? result = null,
-        string schema = PluginEnvelope.SchemaV1,
-        string harness = "opencode")
+    private static async Task<(int Exit, string Stdout)> RunProduction(
+        string harness, string stdin, ScriptedHookDecisionEngine engine)
     {
-        JsonObject envelope = new()
-        {
-            ["schema"] = schema,
-            ["harness"] = harness,
-            ["phase"] = phase,
-            ["tool"] = tool,
-            ["call-id"] = "call-1",
-            ["session"] = "sess-1",
-            ["cwd"] = Cwd,
-            ["args"] = args,
-        };
-        if (result is not null)
-        {
-            envelope["result"] = result;
-        }
-
-        return envelope.ToJsonString();
-    }
-
-    private static JsonObject TaskArgs(string target, string prompt) => new()
-    {
-        ["description"] = "Implement T4",
-        ["prompt"] = prompt,
-        ["subagent_type"] = target,
-    };
-
-    private static async Task<(int Exit, string Stdout)> Run(
-        string stdin, string? caller, ScriptedEngine engine)
-    {
-        PluginHookAdapter adapter = new("opencode", "task", "subagent_type", "prompt", engine);
-        HookCommand command = ArbiterTestServices.Command(
-            new HarnessAdapterRegistry([adapter]),
-            _ => EnabledConfig(),
-            () => "decision-test-1");
-        using StringWriter stdout = new();
-        using StringWriter log = new();
-        int exit = await command.RunAsync("opencode", caller, stdin, stdout, log);
-        return (exit, stdout.ToString());
-    }
-
-    private static async Task<(int Exit, string Stdout)> RunProduction(string harness, string stdin, ScriptedEngine engine)
-    {
-        HookCommand command = ArbiterTestServices.Command(
-            new HarnessAdapterRegistry(PluginHookAdapters.All(engine)),
-            _ => EnabledConfig(),
-            () => "decision-test-1");
-        using StringWriter stdout = new();
-        using StringWriter log = new();
-        int exit = await command.RunAsync(harness, "conductor", stdin, stdout, log);
-        return (exit, stdout.ToString());
+        (int exit, string stdout, _) = await HarnessHookRun.RunAsync(
+            harness, new HarnessAdapterRegistry(PluginHookAdapters.All(engine)), "conductor", stdin);
+        return (exit, stdout);
     }
 
     /// <summary>OpenCode 2.2.5 dispatches with tool <c>subagent</c> and <c>args.agent</c>; the Arbiter must gate it.</summary>
     [Fact]
     public async Task OpenCode225SubagentShapeIsGatedAndItsHeaderBlockStripped()
     {
-        ScriptedEngine engine = new();
+        ScriptedHookDecisionEngine engine = new();
         JsonObject args = new()
         {
             ["description"] = "Implement T4",
@@ -152,7 +55,7 @@ public sealed class PluginHookAdapterTests
     [Fact]
     public async Task OpenCode225SubagentShapeIsBlockedWhenTheEngineDenies()
     {
-        ScriptedEngine engine = new() { PreResult = new HookOutcome(HookOutcomeKind.Deny, Reason: "not in plan") };
+        ScriptedHookDecisionEngine engine = new() { PreResult = new HookOutcome(HookOutcomeKind.Deny, Reason: "not in plan") };
         JsonObject args = new() { ["prompt"] = "Do it.", ["agent"] = "dev-medium" };
 
         (_, string stdout) = await RunProduction("opencode", Envelope("before", "subagent", args), engine);
@@ -164,12 +67,12 @@ public sealed class PluginHookAdapterTests
     [Fact]
     public async Task OpenCodeStillGatesTheOlderTaskShapeAndKiloKeepsItsOwn()
     {
-        ScriptedEngine engine = new();
-        await RunProduction("opencode", Envelope("before", "task", TaskArgs("dev-medium", "Do it.")), engine);
+        ScriptedHookDecisionEngine engine = new();
+        await RunProduction("opencode", Envelope("before", "task", DispatchArgs("dev-medium", "Do it.")), engine);
         Assert.Equal("dev-medium", engine.SeenPreTarget);
 
-        ScriptedEngine kilo = new();
-        await RunProduction("kilo", Envelope("before", "subagent", new JsonObject { ["prompt"] = "Do it.", ["agent"] = "dev-medium" }, harness: "kilo"), kilo);
+        ScriptedHookDecisionEngine kilo = new();
+        await RunProduction("kilo", Envelope("before", "subagent", new JsonObject { ["prompt"] = "Do it.", ["agent"] = "dev-medium" }, sentBy: "kilo"), kilo);
         Assert.Null(kilo.SeenPreTarget);
     }
 
@@ -179,7 +82,7 @@ public sealed class PluginHookAdapterTests
         const string body = "Implement the plan parser.";
         string prompt = "KYBER-ARBITER: true\nPLAN_FILE: docs/plans/x.md\nTASK: 4.3\n\n" + body;
         (int exit, string stdout) = await Run(
-            Envelope("before", "task", TaskArgs("dev-medium", prompt)), "conductor", new ScriptedEngine());
+            Envelope("before", "task", DispatchArgs("dev-medium", prompt)), "conductor", new ScriptedHookDecisionEngine());
 
         Assert.Equal(0, exit);
         using JsonDocument doc = JsonDocument.Parse(stdout);
@@ -197,9 +100,9 @@ public sealed class PluginHookAdapterTests
     public async Task Before_Allow_NonSpecialistTarget_WritesAllowWithoutArgs()
     {
         (int exit, string stdout) = await Run(
-            Envelope("before", "task", TaskArgs("docs-dev", "Write the docs.")),
+            Envelope("before", "task", DispatchArgs("docs-dev", "Write the docs.")),
             "conductor",
-            new ScriptedEngine());
+            new ScriptedHookDecisionEngine());
 
         Assert.Equal(0, exit);
         using JsonDocument doc = JsonDocument.Parse(stdout);
@@ -208,81 +111,10 @@ public sealed class PluginHookAdapterTests
     }
 
     [Fact]
-    public async Task Before_Deny_WritesBlockWithReason()
-    {
-        const string envelope =
-            "STATUS: ARBITER_ESCALATION\nTRIGGER: delegate\nANSWER: adds-work (step 0)";
-        ScriptedEngine engine = new() { PreResult = new HookOutcome(HookOutcomeKind.Deny, envelope) };
-
-        (int exit, string stdout) = await Run(
-            Envelope("before", "task", TaskArgs("dev-medium", "Implement the parser.")),
-            "conductor",
-            engine);
-
-        Assert.Equal(0, exit);
-        using JsonDocument doc = JsonDocument.Parse(stdout);
-        Assert.Equal("block", doc.RootElement.GetProperty("decision").GetString());
-        Assert.Equal(envelope, doc.RootElement.GetProperty("reason").GetString());
-        Assert.Equal("dev-medium", engine.SeenPreTarget);
-    }
-
-    [Fact]
-    public async Task After_Allow_WritesAllow()
-    {
-        JsonObject args = TaskArgs("dev-medium", "Implement the parser.");
-        (int exit, string stdout) = await Run(
-            Envelope("after", "task", args, new JsonObject { ["output"] = "done" }),
-            "conductor",
-            new ScriptedEngine());
-
-        Assert.Equal(0, exit);
-        using JsonDocument doc = JsonDocument.Parse(stdout);
-        Assert.Equal("allow", doc.RootElement.GetProperty("decision").GetString());
-        Assert.False(doc.RootElement.TryGetProperty("reason", out _), "Allow must carry no reason.");
-    }
-
-    [Fact]
-    public async Task After_NonAllow_WritesBlockWithEnvelopeAsReason()
-    {
-        const string envelope =
-            "STATUS: ARBITER_ESCALATION\nTRIGGER: delegate.returned\nANSWER: adds-work (step 0)";
-        ScriptedEngine engine = new() { PostResult = new HookOutcome(HookOutcomeKind.PostBlock, envelope) };
-        JsonObject args = TaskArgs("dev-medium", "Implement the parser.");
-
-        (int exit, string stdout) = await Run(
-            Envelope("after", "task", args, new JsonObject { ["output"] = "done" }),
-            "conductor",
-            engine);
-
-        Assert.Equal(0, exit);
-        using JsonDocument doc = JsonDocument.Parse(stdout);
-        Assert.Equal("block", doc.RootElement.GetProperty("decision").GetString());
-        Assert.Equal(envelope, doc.RootElement.GetProperty("reason").GetString());
-    }
-
-    [Fact]
-    public async Task After_Annotation_WritesBlockWithNoteAsReason()
-    {
-        const string note = "STATUS: ARBITER_ANNOTATION\nFINDING: correctness/null-plan-task";
-        ScriptedEngine engine = new() { PostResult = new HookOutcome(HookOutcomeKind.PostAnnotation, note) };
-        JsonObject args = TaskArgs("dev-medium", "Implement the parser.");
-
-        (int exit, string stdout) = await Run(
-            Envelope("after", "task", args, new JsonObject { ["output"] = "done" }),
-            "code-reviewer",
-            engine);
-
-        Assert.Equal(0, exit);
-        using JsonDocument doc = JsonDocument.Parse(stdout);
-        Assert.Equal("block", doc.RootElement.GetProperty("decision").GetString());
-        Assert.Equal(note, doc.RootElement.GetProperty("reason").GetString());
-    }
-
-    [Fact]
     public async Task Before_NonDispatchTool_PassesThroughWithoutLoadingConfig()
     {
         int loads = 0;
-        ScriptedEngine engine = new();
+        ScriptedHookDecisionEngine engine = new();
         PluginHookAdapter adapter = new("opencode", "task", "subagent_type", "prompt", engine);
         HookCommand command = ArbiterTestServices.Command(
             new HarnessAdapterRegistry([adapter]),
@@ -307,7 +139,7 @@ public sealed class PluginHookAdapterTests
     public async Task Before_DispatchWithoutTarget_PassesThroughWithoutLoadingConfig()
     {
         int loads = 0;
-        ScriptedEngine engine = new();
+        ScriptedHookDecisionEngine engine = new();
         PluginHookAdapter adapter = new("opencode", "task", "subagent_type", "prompt", engine);
         HookCommand command = ArbiterTestServices.Command(
             new HarnessAdapterRegistry([adapter]),
@@ -336,7 +168,7 @@ public sealed class PluginHookAdapterTests
     [InlineData("{\"schema\":\"kyber-arbiter.plugin-event/v1\",\"harness\":\"opencode\",\"phase\":\"middle\",\"tool\":\"task\"}")]
     public async Task MalformedEnvelope_AllowsAndLogsWithHarnessToken(string stdin)
     {
-        (int exit, string stdout) = await Run(stdin, "conductor", new ScriptedEngine());
+        (int exit, string stdout) = await Run(stdin, "conductor", new ScriptedHookDecisionEngine());
 
         // ADR 0072: an envelope the host cannot read allows, with the code and the harness in the log.
         Assert.Equal(0, exit);
@@ -346,7 +178,7 @@ public sealed class PluginHookAdapterTests
     [Fact]
     public void OpencodeAdapter_IsRegisteredWithDispatchShape()
     {
-        ScriptedEngine engine = new();
+        ScriptedHookDecisionEngine engine = new();
         IReadOnlyList<IHarnessHookAdapter> adapters = PluginHookAdapters.All(engine);
 
         IHarnessHookAdapter adapter = Assert.Single(adapters, a =>
@@ -362,7 +194,7 @@ public sealed class PluginHookAdapterTests
     [Fact]
     public async Task CommandCodeAgentDispatchIsGatedAndItsHeaderBlockStripped()
     {
-        ScriptedEngine engine = new();
+        ScriptedHookDecisionEngine engine = new();
         JsonObject args = new()
         {
             ["description"] = "Implement T2",
@@ -371,7 +203,7 @@ public sealed class PluginHookAdapterTests
         };
 
         (int exit, string stdout) = await RunProduction(
-            "commandcode", Envelope("before", "agent", args, harness: "commandcode"), engine);
+            "commandcode", Envelope("before", "agent", args, sentBy: "commandcode"), engine);
 
         Assert.Equal(0, exit);
         Assert.Equal("dev-medium", engine.SeenPreTarget);
@@ -385,11 +217,11 @@ public sealed class PluginHookAdapterTests
     [Fact]
     public async Task CommandCodeAgentDispatchIsBlockedWhenTheEngineDenies()
     {
-        ScriptedEngine engine = new() { PreResult = new HookOutcome(HookOutcomeKind.Deny, Reason: "not in plan") };
+        ScriptedHookDecisionEngine engine = new() { PreResult = new HookOutcome(HookOutcomeKind.Deny, Reason: "not in plan") };
         JsonObject args = new() { ["prompt"] = "Do it.", ["subagent_type"] = "dev-medium" };
 
         (_, string stdout) = await RunProduction(
-            "commandcode", Envelope("before", "agent", args, harness: "commandcode"), engine);
+            "commandcode", Envelope("before", "agent", args, sentBy: "commandcode"), engine);
 
         using JsonDocument doc = JsonDocument.Parse(stdout);
         Assert.Equal("block", doc.RootElement.GetProperty("decision").GetString());
@@ -399,7 +231,7 @@ public sealed class PluginHookAdapterTests
     [Fact]
     public void CommandCodeAdapter_IsRegisteredWithDispatchShape()
     {
-        ScriptedEngine engine = new();
+        ScriptedHookDecisionEngine engine = new();
         IReadOnlyList<IHarnessHookAdapter> adapters = PluginHookAdapters.All(engine);
 
         IHarnessHookAdapter adapter = Assert.Single(adapters, a =>

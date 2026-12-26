@@ -22,45 +22,6 @@ namespace KyberWeave.Tests.Arbiter;
 public sealed class ArbiterHookHostTests
 {
 
-    private sealed class ScriptedEngine : IHookDecisionEngine
-    {
-        public HookOutcome PreResult { get; set; } = new(HookOutcomeKind.Allow);
-
-        public HookOutcome PostResult { get; set; } = new(HookOutcomeKind.Allow);
-
-        public bool ThrowOnPost { get; set; }
-
-        public HookOutcome DecidePreDispatch(string caller, string? target, string prompt, KyberWeaveConfig config) =>
-            PreResult;
-
-        public HookOutcome DecidePostDispatch(string caller, string? target, string toolOutput, KyberWeaveConfig config)
-        {
-            if (ThrowOnPost)
-            {
-                throw new InvalidOperationException("provider is down");
-            }
-
-            return PostResult;
-        }
-        /// <inheritdoc/>
-        public Task<HookOutcome> DecidePreDispatchAsync(
-            string caller,
-            string? target,
-            string prompt,
-            KyberWeaveConfig config,
-            CancellationToken cancellationToken = default) =>
-            Task.FromResult(DecidePreDispatch(caller, target, prompt, config));
-
-        /// <inheritdoc/>
-        public Task<HookOutcome> DecidePostDispatchAsync(
-            string caller,
-            string? target,
-            string toolOutput,
-            KyberWeaveConfig config,
-            CancellationToken cancellationToken = default) =>
-            Task.FromResult(DecidePostDispatch(caller, target, toolOutput, config));
-    }
-
     private static KyberWeaveConfig EnabledConfig() =>
         new() { Arbiter = new ArbiterConfig { Enabled = true } };
 
@@ -78,7 +39,7 @@ public sealed class ArbiterHookHostTests
         EmbeddedFixtureText.Read(typeof(ArbiterHookHostTests).Assembly, $"arbiter-hooks/claude/{name}");
 
     private static HookCommand CreateCommand(
-        ScriptedEngine engine,
+        ScriptedHookDecisionEngine engine,
         Func<string, KyberWeaveConfig>? loader = null,
         Func<string>? ids = null) =>
         ArbiterTestServices.Command(
@@ -100,7 +61,7 @@ public sealed class ArbiterHookHostTests
     {
         int loads = 0;
         HookCommand command = CreateCommand(
-            new ScriptedEngine(),
+            new ScriptedHookDecisionEngine(),
             root => { loads++; return EnabledConfig(); });
 
         (int exit, string stdout, _) = await Run(command, "dev-medium", Fixture("pre-edit-passthrough.json"));
@@ -115,7 +76,7 @@ public sealed class ArbiterHookHostTests
     {
         int loads = 0;
         HookCommand command = CreateCommand(
-            new ScriptedEngine(),
+            new ScriptedHookDecisionEngine(),
             root => { loads++; return EnabledConfig(); });
 
         (int exit, string stdout, _) = await Run(command, "conductor", Fixture("pre-agent-no-subagent.json"));
@@ -143,7 +104,7 @@ public sealed class ArbiterHookHostTests
     public async Task Hook_FailedHost_NamesTheDecisionIdFromTheIdentifierSeam()
     {
         HookCommand command = ArbiterTestServices.Command(
-            ArbiterTestServices.Registry(new ScriptedEngine()),
+            ArbiterTestServices.Registry(new ScriptedHookDecisionEngine()),
             _ => EnabledConfig(),
             ids: new FakeIdGenerator());
 
@@ -161,7 +122,7 @@ public sealed class ArbiterHookHostTests
     [InlineData("")]
     public async Task Hook_MalformedStdin_AllowsAndLogsTheHookError(string stdin)
     {
-        HookCommand command = CreateCommand(new ScriptedEngine());
+        HookCommand command = CreateCommand(new ScriptedHookDecisionEngine());
 
         (int exit, string stdout, string log) = await Run(command, "conductor", stdin);
 
@@ -175,7 +136,7 @@ public sealed class ArbiterHookHostTests
     public async Task Hook_MissingConfigOnClassifiedEvent_AllowsAndLogs()
     {
         HookCommand command = CreateCommand(
-            new ScriptedEngine(),
+            new ScriptedHookDecisionEngine(),
             _ => throw new InvalidOperationException(
                 $"{HookCommand.FailClosedCode}: no .kyber-weave/kyber-weave.yml found."));
 
@@ -189,7 +150,7 @@ public sealed class ArbiterHookHostTests
     [Fact]
     public async Task Hook_EngineCrashOnReturnEvent_AllowsAndLogs()
     {
-        ScriptedEngine engine = new() { ThrowOnPost = true };
+        ScriptedHookDecisionEngine engine = new() { ThrowOnPost = true };
         HookCommand command = CreateCommand(engine);
 
         (int exit, string stdout, string log) = await Run(command, "conductor", Fixture("post-completed.json"));
@@ -203,7 +164,7 @@ public sealed class ArbiterHookHostTests
     public async Task Hook_DisabledArbiter_AllowsAndLogs()
     {
         HookCommand command = CreateCommand(
-            new ScriptedEngine(), _ => DisabledConfig());
+            new ScriptedHookDecisionEngine(), _ => DisabledConfig());
 
         (int exit, string stdout, string log) =
             await Run(command, "conductor", Fixture("pre-agent-dispatch.json"));
@@ -218,7 +179,7 @@ public sealed class ArbiterHookHostTests
     {
         // The fixture repo keeps planning documents under docs/, so the host config
         // declares that docs root: the read then denies and stdout carries the block.
-        HookCommand command = CreateCommand(new ScriptedEngine(), _ => DocsRootConfig());
+        HookCommand command = CreateCommand(new ScriptedHookDecisionEngine(), _ => DocsRootConfig());
 
         (int exit, string stdout, string log) =
             await Run(command, null, Fixture("pre-read-denied.json"));
