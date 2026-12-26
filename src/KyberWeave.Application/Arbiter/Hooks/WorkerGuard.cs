@@ -2,7 +2,6 @@ using KyberWeave.Contracts.Repositories;
 using KyberWeave.Contracts.Services;
 using KyberWeave.Core.Arbiter;
 using KyberWeave.Core.Arbiter.Facts;
-using KyberWeave.Core.Configuration;
 
 namespace KyberWeave.Arbiter.Hooks;
 

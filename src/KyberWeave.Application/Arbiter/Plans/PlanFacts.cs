@@ -1,5 +1,5 @@
-using KyberWeave.Contracts.Repositories;
 using System.Text.RegularExpressions;
+using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.Arbiter.Facts;
 using KyberWeave.Core.Arbiter.Rules;
 using KyberWeave.Core.Docs.Model;

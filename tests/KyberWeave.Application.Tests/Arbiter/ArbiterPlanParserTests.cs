@@ -1,6 +1,6 @@
 using KyberWeave.Core.Arbiter.Plans;
-using Xunit;
 using KyberWeave.Tests.Corpus;
+using Xunit;
 
 namespace KyberWeave.Tests.Arbiter;
 

@@ -3,7 +3,6 @@ using System.Text;
 using System.Text.Json;
 using KyberDash.Contracts.Repositories;
 using KyberDash.Contracts.Services;
-using KyberDash.Domain;
 
 namespace KyberDash.Application;
 

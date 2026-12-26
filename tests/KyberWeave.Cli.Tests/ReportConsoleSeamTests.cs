@@ -12,8 +12,6 @@ using KyberWeave.Core.Review;
 using KyberWeave.Core.Skills.Model;
 using KyberWeave.Core.Skills.Routing;
 using KyberWeave.Tests.FileSystem;
-using Spectre.Console;
-using Spectre.Console.Cli;
 using Spectre.Console.Testing;
 using Xunit;
 

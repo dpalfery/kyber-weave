@@ -1,5 +1,4 @@
 using System.Reflection;
-
 using KyberWeave.Application;
 using KyberWeave.Data.Configuration;
 using KyberWeave.Data.Hooks;
@@ -7,8 +6,8 @@ using KyberWeave.Data.Host;
 using KyberWeave.Data.Paths;
 using KyberWeave.Data.Review;
 using KyberWeave.Mcp;
-using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;

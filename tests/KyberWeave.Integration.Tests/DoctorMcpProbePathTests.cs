@@ -1,5 +1,4 @@
 using KyberWeave.Domain.Doctor;
-using KyberWeave.Tests.Fakes;
 using Xunit;
 
 namespace KyberWeave.Integration.Tests;

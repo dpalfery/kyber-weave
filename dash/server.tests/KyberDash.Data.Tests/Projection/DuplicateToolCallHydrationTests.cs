@@ -5,7 +5,6 @@ using KyberDash.Contracts.Repositories;
 using KyberDash.Core.Resilience;
 using KyberDash.Data.Collector;
 using KyberDash.Data.Repositories;
-using KyberDash.Domain;
 using Xunit;
 
 namespace KyberDash.Data.Tests.Projection;

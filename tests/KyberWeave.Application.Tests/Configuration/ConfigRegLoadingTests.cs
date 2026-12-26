@@ -1,10 +1,6 @@
 using KyberWeave.Core.Configuration;
-using KyberWeave.Core.Diagnostics;
-using KyberWeave.Core.Docs.Scaffolding;
-using KyberWeave.Core.Docs.Validation;
 using Xunit;
 using YamlDotNet.Core;
-using KyberWeave.Tests;
 
 namespace KyberWeave.Application.Tests.Configuration;
 

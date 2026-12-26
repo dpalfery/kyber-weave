@@ -1,6 +1,5 @@
 using KyberWeave.Core.Configuration;
 using KyberWeave.Core.Diagnostics;
-using KyberWeave.Core.Docs.Analysis.Model;
 
 namespace KyberWeave.Core.Docs.Analysis.Embeddings;
 

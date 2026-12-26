@@ -2,12 +2,11 @@ using System.IO.Compression;
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
-using KyberWeave.Cli.Commands.Squad.Infrastructure;
+using KyberWeave.Application.Squad.Release;
 using KyberWeave.Core.Squad.Release;
 using KyberWeave.Tests.Fakes;
 using KyberWeave.Tests.FileSystem;
 using Xunit;
-using KyberWeave.Application.Squad.Release;
 
 namespace KyberWeave.Tests.Squad;
 

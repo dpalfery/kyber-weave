@@ -1,5 +1,4 @@
 using KyberWeave.Testing.Update;
-using KyberWeave.Tests;
 
 namespace KyberWeave.Integration.Tests.Update;
 

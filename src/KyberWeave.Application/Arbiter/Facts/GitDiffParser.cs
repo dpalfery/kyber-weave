@@ -1,5 +1,3 @@
-using System.Text;
-
 namespace KyberWeave.Core.Arbiter.Facts;
 
 /// <summary>Parses git's output into the Arbiter's change facts. Holds no I/O: the adapter that runs git feeds it text.</summary>

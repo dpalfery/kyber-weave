@@ -1,6 +1,6 @@
+using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.Arbiter;
 using KyberWeave.Core.Arbiter.Facts;
-using KyberWeave.Contracts.Repositories;
 
 namespace KyberWeave.Tests.Arbiter;
 

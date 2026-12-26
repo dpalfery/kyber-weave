@@ -4,7 +4,6 @@ using KyberDash.Contracts.Repositories;
 using KyberDash.Data.Collector;
 using KyberDash.Data.Collector.Sources;
 using KyberDash.Data.Harnesses.CopilotCli;
-using KyberDash.Domain;
 using Xunit;
 using static KyberDash.Data.Tests.Harnesses.CopilotCliSourceUnits;
 

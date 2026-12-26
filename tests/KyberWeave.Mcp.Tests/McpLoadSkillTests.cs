@@ -5,7 +5,6 @@ using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.Configuration;
 using KyberWeave.Core.Docs.Search;
 using KyberWeave.Tests;
-using KyberWeave.Tests.Fakes;
 using ModelContextProtocol.Server;
 using Xunit;
 

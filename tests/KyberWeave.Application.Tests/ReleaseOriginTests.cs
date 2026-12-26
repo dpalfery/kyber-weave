@@ -1,6 +1,6 @@
-using Xunit;
 using KyberWeave.Application.Update;
 using KyberWeave.Domain.Update;
+using Xunit;
 
 namespace KyberWeave.Tests;
 

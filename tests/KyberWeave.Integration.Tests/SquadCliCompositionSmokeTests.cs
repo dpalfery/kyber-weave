@@ -1,5 +1,4 @@
 using KyberWeave.Cli.Commands.Squad;
-using KyberWeave.Tests.Fakes;
 using Xunit;
 
 namespace KyberWeave.Integration.Tests;

@@ -1,6 +1,5 @@
 using KyberWeave.Contracts.Services;
 using KyberWeave.Core.Configuration;
-using KyberWeave.Core.Docs.Validation;
 using Xunit;
 
 namespace KyberWeave.Tests;

@@ -1,13 +1,9 @@
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.Configuration;
-using KyberWeave.Core.Docs.Parsing;
 using KyberWeave.Core.Docs.Search;
 using KyberWeave.Core.Docs.Validation;
-using KyberWeave.Domain.CodeGraph;
 using KyberWeave.Mcp;
-using KyberWeave.Tests;
 using KyberWeave.Tests.Configuration;
-using KyberWeave.Tests.Fakes;
 using Xunit;
 using Xunit.Sdk;
 using static KyberWeave.Tests.McpGateToolInvoker;

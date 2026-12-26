@@ -6,9 +6,6 @@ using KyberDash.Application;
 using KyberDash.Contracts.Services;
 using KyberDash.Core.Exceptions;
 using KyberDash.Domain;
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Routing;
 
 namespace KyberDash.Api.Endpoints;
 

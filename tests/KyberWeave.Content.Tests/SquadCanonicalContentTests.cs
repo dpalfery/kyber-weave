@@ -1,13 +1,13 @@
-using KyberWeave.Testing.Squad;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using KyberWeave.Core.Squad.Model;
 using KyberWeave.Core.Squad.Parsing;
+using KyberWeave.Testing.Squad;
+using KyberWeave.Tests.Corpus;
 using KyberWeave.Tests.Fakes;
 using Xunit;
 using YamlDotNet.RepresentationModel;
-using KyberWeave.Tests.Corpus;
 
 namespace KyberWeave.Tests;
 

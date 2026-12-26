@@ -456,8 +456,8 @@ public sealed class SquadHookJsonBlockTests
     public void MixedMatcherGroupIsKeptAsUserContent()
     {
         string path = HookFile(SquadHookBlockFormat.Codex);
-        var mixed = MatcherGroup("codex", "mixed", "kyber-weave-arbiter hook --harness codex", "user-tool");
-        var root = new JsonObject
+        JsonObject mixed = MatcherGroup("codex", "mixed", "kyber-weave-arbiter hook --harness codex", "user-tool");
+        JsonObject root = new JsonObject
         {
             ["hooks"] = new JsonObject
             {
@@ -472,7 +472,7 @@ public sealed class SquadHookJsonBlockTests
         Hooks.SpliceFile(SquadHookBlockFormat.Codex, path, pre, post);
 
         JsonNode after = JsonNode.Parse(_files.ReadAllText(path))!;
-        var array = (JsonArray)after["hooks"]!["PreToolUse"]!;
+        JsonArray array = (JsonArray)after["hooks"]!["PreToolUse"]!;
         Assert.Equal(2, array.Count);
         Assert.True(JsonNode.DeepEquals(mixed, array[0]));
     }
@@ -531,7 +531,7 @@ public sealed class SquadHookJsonBlockTests
         string path = HookFile(format);
         (IReadOnlyList<JsonNode> pre, IReadOnlyList<JsonNode> post) = ManagedEntries(format);
         IReadOnlyList<SquadHookOwnedEntry> owned = Hooks.SpliceFile(format, path, pre, post);
-        var record = owned.ToDictionary(e => e.Location, e => e.Digest, StringComparer.Ordinal);
+        Dictionary<string, string> record = owned.ToDictionary(e => e.Location, e => e.Digest, StringComparer.Ordinal);
 
         Assert.Empty(SquadHookJsonBlock.FindDrift(format, _files.ReadAllText(path), record));
 

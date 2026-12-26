@@ -1,6 +1,5 @@
 using System.ComponentModel;
 using KyberWeave.Contracts.Services;
-using KyberWeave.Arbiter.Mcp;
 using ModelContextProtocol.Server;
 
 namespace KyberWeave.Arbiter.Mcp;

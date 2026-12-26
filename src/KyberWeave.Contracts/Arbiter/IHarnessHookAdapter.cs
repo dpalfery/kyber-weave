@@ -1,5 +1,4 @@
 using System.Text.Json;
-using KyberWeave.Core.Arbiter.Facts;
 using KyberWeave.Core.Configuration;
 
 namespace KyberWeave.Arbiter.Hooks;

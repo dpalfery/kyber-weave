@@ -1,4 +1,3 @@
-using KyberWeave.Testing.Squad;
 using System.Text;
 using System.Text.Json;
 using KyberWeave.Core.Arbiter.ModelTargets;
@@ -6,8 +5,8 @@ using KyberWeave.Core.Squad.Deployment;
 using KyberWeave.Core.Squad.Model;
 using KyberWeave.Core.Squad.Parsing;
 using KyberWeave.Core.Squad.Rendering;
+using KyberWeave.Testing.Squad;
 using KyberWeave.Tests.Fakes;
-using KyberWeave.Tests.Corpus;
 using Xunit;
 using YamlDotNet.RepresentationModel;
 using static KyberWeave.Tests.Fakes.SquadRenderedOutput;

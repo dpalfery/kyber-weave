@@ -1,7 +1,6 @@
-using KyberWeave.Core.Squad.Deployment;
-using KyberWeave.Testing.Squad;
-using KyberWeave.Tests.Fakes;
 using System.Text.Json.Nodes;
+using KyberWeave.Core.Squad.Deployment;
+using KyberWeave.Tests.Fakes;
 using Xunit;
 
 namespace KyberWeave.Application.Tests.Squad.Deployment;

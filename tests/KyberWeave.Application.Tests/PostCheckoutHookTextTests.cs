@@ -1,4 +1,3 @@
-using KyberWeave.Core.Doctor;
 using KyberWeave.Domain.Doctor;
 using Xunit;
 

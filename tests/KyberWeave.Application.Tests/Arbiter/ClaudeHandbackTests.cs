@@ -1,10 +1,9 @@
 using System.Text.Json;
 using KyberWeave.Arbiter.Hooks;
-using KyberWeave.Arbiter.Hooks.Adapters;
 using KyberWeave.Core.Arbiter;
 using KyberWeave.Core.Configuration;
-using Xunit;
 using KyberWeave.Tests.Corpus;
+using Xunit;
 
 namespace KyberWeave.Tests.Arbiter;
 

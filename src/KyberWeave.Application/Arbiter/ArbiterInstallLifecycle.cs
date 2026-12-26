@@ -1,6 +1,5 @@
 using KyberWeave.Contracts.Services;
 using KyberWeave.Core.Squad.Deployment;
-using KyberWeave.Core.Squad.Model;
 using KyberWeave.Core.Squad.Rendering;
 
 namespace KyberWeave.Core.Arbiter;

@@ -30,13 +30,11 @@ indent_size = 2
 [*.swift]
 indent_size = 4
 
-# Keep Style/Naming/Formatting/Documentation off at *build* time so
-# TreatWarningsAsErrors stays focused on CA quality rules. Individual IDE
-# severities below still drive `dotnet format style --severity warn`.
+# C# style rules. Style stays off at build time, so TreatWarningsAsErrors covers the CA quality rules; the IDE
+# severities below drive `dotnet format style --severity warn`. No CA severity belongs here: AnalysisMode=all and
+# analyzers/ set those, and a line here would override them.
+[*.{cs,csx}]
 dotnet_analyzer_diagnostic.category-Style.severity = none
-dotnet_analyzer_diagnostic.category-Naming.severity = none
-dotnet_analyzer_diagnostic.category-Formatting.severity = none
-dotnet_analyzer_diagnostic.category-Documentation.severity = none
 
 # --- Curated style pack (matches existing codebase conventions) ---
 
@@ -66,62 +64,6 @@ csharp_new_line_before_open_brace = all
 csharp_new_line_before_else = true
 csharp_new_line_before_catch = true
 csharp_new_line_before_finally = true
-
-# Explicitly silence common Sonar / style rule IDs considered noise
-# (vestigial from parent-tree history; SonarAnalyzer is not referenced here).
-dotnet_diagnostic.S103.severity = none
-dotnet_diagnostic.S3059.severity = none
-dotnet_diagnostic.S1227.severity = none
-dotnet_diagnostic.S2302.severity = none
-dotnet_diagnostic.S1172.severity = none
-dotnet_diagnostic.S2360.severity = none
-dotnet_diagnostic.S1200.severity = none
-dotnet_diagnostic.S4487.severity = none
-dotnet_diagnostic.S3776.severity = none
-
-# Naming Rules (CA1700-1799) - TREAT AS SUGGESTION
-dotnet_diagnostic.CA1700.severity = suggestion
-dotnet_diagnostic.CA1701.severity = suggestion
-dotnet_diagnostic.CA1702.severity = suggestion
-dotnet_diagnostic.CA1703.severity = suggestion
-dotnet_diagnostic.CA1704.severity = suggestion
-dotnet_diagnostic.CA1707.severity = suggestion
-dotnet_diagnostic.CA1708.severity = suggestion
-dotnet_diagnostic.CA1709.severity = suggestion
-dotnet_diagnostic.CA1710.severity = suggestion
-dotnet_diagnostic.CA1711.severity = suggestion
-dotnet_diagnostic.CA1712.severity = suggestion
-dotnet_diagnostic.CA1713.severity = suggestion
-dotnet_diagnostic.CA1714.severity = suggestion
-dotnet_diagnostic.CA1715.severity = suggestion
-dotnet_diagnostic.CA1716.severity = suggestion
-dotnet_diagnostic.CA1717.severity = suggestion
-dotnet_diagnostic.CA1718.severity = suggestion
-dotnet_diagnostic.CA1719.severity = suggestion
-dotnet_diagnostic.CA1720.severity = suggestion
-dotnet_diagnostic.CA1721.severity = suggestion
-dotnet_diagnostic.CA1724.severity = suggestion
-dotnet_diagnostic.CA1725.severity = suggestion
-dotnet_diagnostic.CA1726.severity = suggestion
-
-# Documentation Rules (CA1200-1299) - TREAT AS SUGGESTION
-dotnet_diagnostic.CA1200.severity = suggestion
-dotnet_diagnostic.CA1201.severity = suggestion
-dotnet_diagnostic.CA1202.severity = suggestion
-dotnet_diagnostic.CA1203.severity = suggestion
-dotnet_diagnostic.CA1204.severity = suggestion
-
-# Globalization Rules (CA1300-1399) - TREAT AS SUGGESTION
-# CA1304, CA1305, CA1307, CA1309, CA1310 and CA1311 are not here: they enforce the explicit string
-# comparison and culture rule (KW-STD-CS-009), and the codebase was clean of them on 2026-11-26.
-dotnet_diagnostic.CA1300.severity = suggestion
-dotnet_diagnostic.CA1301.severity = suggestion
-dotnet_diagnostic.CA1302.severity = suggestion
-dotnet_diagnostic.CA1303.severity = suggestion
-dotnet_diagnostic.CA1306.severity = suggestion
-dotnet_diagnostic.CA1308.severity = suggestion
-dotnet_diagnostic.CA1312.severity = suggestion
-dotnet_diagnostic.CA1313.severity = suggestion
 
 # Test methods are invoked by the test runner, never by a caller that could pass null, so the
 # public-argument guard of KW-STD-CS-004 (CA1062) does not apply to test code.

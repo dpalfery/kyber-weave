@@ -1,12 +1,11 @@
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
-using KyberWeave.Contracts.Repositories;
+using KyberWeave.Application.Update;
+using KyberWeave.Domain.Update;
 using KyberWeave.Tests.Fakes;
 using KyberWeave.Tests.FileSystem;
 using Xunit;
-using KyberWeave.Application.Update;
-using KyberWeave.Domain.Update;
 
 namespace KyberWeave.Application.Tests.Update;
 

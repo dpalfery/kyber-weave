@@ -1,13 +1,13 @@
 using KyberWeave.Application;
+using KyberWeave.Cli.Commands.Arbiter;
+using KyberWeave.Cli.Commands.Docs;
+using KyberWeave.Cli.Commands.Review;
 using KyberWeave.Cli.Composition;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.Docs.Mcp;
 using KyberWeave.Core.Doctor;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using KyberWeave.Cli.Commands.Arbiter;
-using KyberWeave.Cli.Commands.Docs;
-using KyberWeave.Cli.Commands.Review;
 using Spectre.Console;
 using Spectre.Console.Cli;
 

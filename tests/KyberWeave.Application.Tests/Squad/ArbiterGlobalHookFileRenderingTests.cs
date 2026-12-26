@@ -3,8 +3,8 @@ using KyberWeave.Core.Squad.Deployment;
 using KyberWeave.Core.Squad.Rendering;
 using KyberWeave.Testing.Squad;
 using Xunit;
-using static KyberWeave.Testing.Squad.SquadLockSamples;
 using static KyberWeave.Testing.Squad.ArbiterHookBlockSamples;
+using static KyberWeave.Testing.Squad.SquadLockSamples;
 
 namespace KyberWeave.Application.Tests.Squad;
 

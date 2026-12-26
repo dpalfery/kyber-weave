@@ -3,7 +3,6 @@ using KyberWeave.Contracts.Services;
 using KyberWeave.Core.Arbiter;
 using KyberWeave.Core.Docs.Code;
 using KyberWeave.Data.CodeGraph;
-using KyberWeave.Tests;
 using Xunit;
 
 namespace KyberWeave.Integration.Tests;

@@ -1,4 +1,3 @@
-using System.Text;
 using System.Text.RegularExpressions;
 using KyberWeave.Core.Squad.Model;
 using KyberWeave.Core.Squad.Rendering;

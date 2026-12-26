@@ -5,11 +5,11 @@ using KyberDash.Contracts.Services;
 using KyberDash.Core.Exceptions;
 using KyberDash.Data.Collector;
 using KyberDash.Data.Collector.Sources;
+using KyberDash.Data.Tests.Collector;
 using KyberDash.Domain;
 using Microsoft.Extensions.DependencyInjection;
 using Moq;
 using Xunit;
-using KyberDash.Data.Tests.Collector;
 
 namespace KyberDash.Application.Tests;
 

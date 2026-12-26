@@ -1,8 +1,8 @@
 using KyberWeave.Core.Configuration;
-using KyberWeave.Tests;
-using KyberWeave.Tests.Fakes;
 using KyberWeave.Core.Diagnostics;
 using KyberWeave.Core.Docs.Mcp;
+using KyberWeave.Tests;
+using KyberWeave.Tests.Fakes;
 using Xunit;
 
 namespace KyberWeave.Application.Tests.Docs.Mcp;

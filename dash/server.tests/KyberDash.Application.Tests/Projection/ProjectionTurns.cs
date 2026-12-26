@@ -1,5 +1,4 @@
 using KyberDash.Data.Collector;
-using KyberDash.Domain;
 
 namespace KyberDash.Application.Tests.Projection;
 

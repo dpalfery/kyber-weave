@@ -1,10 +1,9 @@
-using KyberWeave.Testing.Squad;
 using KyberWeave.Core.Agents.Roster;
 using KyberWeave.Core.Arbiter;
 using KyberWeave.Core.Squad.Model;
-using KyberWeave.Core.Squad.Parsing;
-using Xunit;
+using KyberWeave.Testing.Squad;
 using KyberWeave.Tests.Corpus;
+using Xunit;
 
 namespace KyberWeave.Tests.Arbiter;
 
@@ -105,7 +104,7 @@ public sealed class ArbiterSquadCatalogTests
         ArbiterSquadCatalog catalog = ArbiterSquadCatalog.LoadEmbedded();
 
         Assert.Equal(source.Agents.Count, catalog.Agents.Count);
-        foreach (var agent in source.Agents)
+        foreach (SquadAgent agent in source.Agents)
         {
             Assert.True(catalog.Agents.TryGetValue(agent.Name, out ArbiterSquadAgent? entry), $"Missing agent '{agent.Name}'.");
             Assert.Equal(agent.Description, entry.Description);

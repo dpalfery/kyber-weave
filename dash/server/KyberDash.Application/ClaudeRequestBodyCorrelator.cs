@@ -3,7 +3,6 @@ using KyberDash.Contracts.Repositories;
 using KyberDash.Data.Collector;
 using KyberDash.Data.Harnesses.Claude;
 using KyberDash.Data.Harnesses.Otlp;
-using KyberDash.Domain;
 
 namespace KyberDash.Application;
 

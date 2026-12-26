@@ -1,7 +1,6 @@
 using System.Text;
 using KyberWeave.Core.Docs.Validation;
 using KyberWeave.Core.Squad.Deployment;
-using KyberWeave.Testing.Fakes;
 using KyberWeave.Testing.Squad;
 using KyberWeave.Tests.Fakes;
 using Xunit;

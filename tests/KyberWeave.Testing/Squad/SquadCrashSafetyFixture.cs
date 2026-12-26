@@ -2,8 +2,8 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using KyberWeave.Core.Squad.Deployment;
-using KyberWeave.Tests.Fakes;
 using KyberWeave.Tests;
+using KyberWeave.Tests.Fakes;
 using static KyberWeave.Testing.Squad.SquadLockSamples;
 
 namespace KyberWeave.Testing.Squad;

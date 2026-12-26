@@ -4,7 +4,6 @@ using KyberWeave.Core.Arbiter;
 using KyberWeave.Core.Arbiter.Facts;
 using KyberWeave.Core.Arbiter.Rules;
 using KyberWeave.Core.Configuration;
-using KyberWeave.Tests.Arbiter;
 using Xunit;
 
 namespace KyberWeave.Integration.Tests.Arbiter;

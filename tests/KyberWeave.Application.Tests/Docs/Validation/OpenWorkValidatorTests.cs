@@ -1,9 +1,8 @@
+using KyberWeave.Core.Arbiter;
 using KyberWeave.Core.Configuration;
 using KyberWeave.Core.Diagnostics;
 using KyberWeave.Core.Docs.Validation;
 using Xunit;
-
-using KyberWeave.Core.Arbiter;
 using static KyberWeave.Tests.GovernedDocumentSamples;
 namespace KyberWeave.Tests;
 

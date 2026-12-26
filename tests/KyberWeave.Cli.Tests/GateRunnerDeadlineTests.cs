@@ -1,7 +1,6 @@
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.Configuration;
 using KyberWeave.Core.Review;
-using Spectre.Console.Cli;
 using Xunit;
 using static KyberWeave.Tests.ReviewDiagnosticAssert;
 

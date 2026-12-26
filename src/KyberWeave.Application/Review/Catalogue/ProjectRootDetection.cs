@@ -1,8 +1,7 @@
-using KyberWeave.Core;
-using KyberWeave.Core.FileSystem;
 using System.IO.Enumeration;
 using System.Text;
 using KyberWeave.Core.Configuration;
+using KyberWeave.Core.FileSystem;
 
 namespace KyberWeave.Core.Review.Catalogue;
 

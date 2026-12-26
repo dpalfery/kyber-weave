@@ -1,7 +1,7 @@
 using System.Reflection;
 using KyberWeave.Core.Docs.Validation;
-using Xunit;
 using KyberWeave.Tests.Corpus;
+using Xunit;
 
 namespace KyberWeave.Tests;
 

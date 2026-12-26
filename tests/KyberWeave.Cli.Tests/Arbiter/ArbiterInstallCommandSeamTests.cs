@@ -1,4 +1,3 @@
-using KyberWeave.Cli;
 using KyberWeave.Cli.Commands.Arbiter;
 using KyberWeave.Cli.Commands.Squad;
 using KyberWeave.Contracts.Host;

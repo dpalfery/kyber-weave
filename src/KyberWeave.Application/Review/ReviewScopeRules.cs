@@ -1,4 +1,3 @@
-using KyberWeave.Core;
 namespace KyberWeave.Core.Review;
 
 /// <summary>Counts the changed lines of a review scope that count toward its size, and names the paths that do not.</summary>

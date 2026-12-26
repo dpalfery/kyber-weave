@@ -1,8 +1,7 @@
-using KyberWeave.Testing.Squad;
 using System.Text;
 using System.Text.RegularExpressions;
 using KyberWeave.Core.Squad.Deployment;
-using KyberWeave.Tests.Fakes;
+using KyberWeave.Testing.Squad;
 using Xunit;
 using static KyberWeave.Testing.Squad.SquadLockSamples;
 

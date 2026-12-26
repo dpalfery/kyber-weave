@@ -1,4 +1,3 @@
-using KyberDash.Application;
 using KyberDash.Contracts.Repositories;
 using Xunit;
 

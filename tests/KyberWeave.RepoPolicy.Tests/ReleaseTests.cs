@@ -2054,8 +2054,8 @@ public sealed class ReleaseTests
 
         // Resolve absolute paths for tools under the ambient PATH.
         // These are external commands the script runs on the shasum-fallback success path (usage-error paths, which call basename, are not exercised).
-        var toolsToResolve = new[] { "rm", "mktemp", "chmod", "mv", "shasum" };
-        var toolPaths = new Dictionary<string, string>();
+        string[] toolsToResolve = new[] { "rm", "mktemp", "chmod", "mv", "shasum" };
+        Dictionary<string, string> toolPaths = new Dictionary<string, string>();
 
         foreach (string tool in toolsToResolve)
         {
@@ -2110,7 +2110,7 @@ public sealed class ReleaseTests
         string hermBinDir = Directory.CreateTempSubdirectory("kyber-weave-fallback-test-bin-").FullName;
         try
         {
-            foreach (var kvp in toolPaths)
+            foreach (KeyValuePair<string, string> kvp in toolPaths)
             {
                 string tool = kvp.Key;
                 string toolPath = kvp.Value;

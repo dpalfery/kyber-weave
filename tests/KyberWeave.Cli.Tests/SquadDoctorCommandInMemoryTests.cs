@@ -3,10 +3,9 @@ using System.Text;
 using KyberWeave.Cli.Commands.Squad;
 using KyberWeave.Cli.Commands.Squad.Infrastructure;
 using KyberWeave.Core.Squad.Deployment;
-using KyberWeave.Core.Squad.Model;
 using KyberWeave.Core.Squad.Rendering;
-using KyberWeave.Tests.Fakes;
 using KyberWeave.Testing.Squad;
+using KyberWeave.Tests.Fakes;
 using Spectre.Console.Testing;
 using Xunit;
 

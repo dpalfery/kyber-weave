@@ -3,17 +3,15 @@ using System.Text.Json;
 using KyberDash.Application.Tests.Fakes;
 using KyberDash.Contracts.Repositories;
 using KyberDash.Contracts.Services;
-using KyberDash.Core;
 using KyberDash.Core.Exceptions;
-using KyberDash.Core.Repositories;
 using KyberDash.Core.Resilience;
 using KyberDash.Data.Collector;
 using KyberDash.Data.Repositories;
+using KyberDash.Data.Tests.Collector;
 using KyberDash.Domain;
 using Microsoft.Extensions.DependencyInjection;
 using Moq;
 using Xunit;
-using KyberDash.Data.Tests.Collector;
 using static KyberDash.Application.Tests.Fakes.StoreSeed;
 
 namespace KyberDash.Application.Tests;

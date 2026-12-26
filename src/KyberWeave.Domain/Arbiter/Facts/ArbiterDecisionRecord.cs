@@ -1,5 +1,4 @@
 using System.Text.Json.Serialization;
-using KyberWeave.Core.Arbiter.Rules;
 
 namespace KyberWeave.Core.Arbiter.Facts;
 

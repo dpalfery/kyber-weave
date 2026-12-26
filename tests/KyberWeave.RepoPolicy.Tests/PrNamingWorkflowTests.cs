@@ -1,8 +1,8 @@
 using KyberWeave.Tests.Corpus;
 using Xunit;
 using YamlDotNet.RepresentationModel;
-using static KyberWeave.Tests.WorkflowFile;
 using static KyberWeave.Tests.RepositoryYaml;
+using static KyberWeave.Tests.WorkflowFile;
 
 namespace KyberWeave.Tests;
 

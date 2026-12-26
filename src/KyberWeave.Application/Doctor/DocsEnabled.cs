@@ -1,6 +1,5 @@
 using KyberWeave.Core.FileSystem;
 using KyberWeave.Domain.FileSystem;
-using KyberWeave.Domain.Doctor;
 using YamlDotNet.Core;
 using YamlDotNet.Serialization;
 

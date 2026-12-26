@@ -1,7 +1,6 @@
-using KyberWeave.Testing.Squad;
 using System.Text.RegularExpressions;
 using KyberWeave.Core.Squad.Model;
-using KyberWeave.Core.Squad.Parsing;
+using KyberWeave.Testing.Squad;
 using Xunit;
 
 namespace KyberWeave.Tests;

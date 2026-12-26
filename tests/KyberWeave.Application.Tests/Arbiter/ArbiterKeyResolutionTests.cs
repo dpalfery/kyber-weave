@@ -1,11 +1,9 @@
-using KyberWeave.Application.Arbiter;
 using KyberWeave.Core.Arbiter;
 using KyberWeave.Core.Arbiter.Credentials;
 using KyberWeave.Core.Arbiter.Rules;
 using KyberWeave.Core.Configuration;
 using KyberWeave.Core.Diagnostics;
 using KyberWeave.Data.Arbiter;
-using KyberWeave.Data.Arbiter.Credentials;
 using KyberWeave.Tests.Fakes;
 using Xunit;
 

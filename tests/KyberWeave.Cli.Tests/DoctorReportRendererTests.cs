@@ -1,8 +1,7 @@
 using System.Text.Json;
-using Xunit;
 using KyberWeave.Cli.Commands.Doctor;
-using KyberWeave.Core.Doctor;
 using KyberWeave.Domain.Doctor;
+using Xunit;
 
 namespace KyberWeave.Tests;
 

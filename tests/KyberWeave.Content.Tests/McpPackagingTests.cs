@@ -4,9 +4,9 @@ using System.Text.Json;
 using System.Xml.Linq;
 using KyberWeave.Core.Skills.Validation;
 using KyberWeave.Mcp;
+using KyberWeave.Tests.Corpus;
 using ModelContextProtocol.Server;
 using Xunit;
-using KyberWeave.Tests.Corpus;
 
 namespace KyberWeave.Tests;
 

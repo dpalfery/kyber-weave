@@ -1,6 +1,5 @@
 using System.Text;
 using System.Text.Json;
-using KyberDash.Application.Tests;
 using KyberDash.Application.Tests.Fakes;
 using KyberDash.Contracts.Repositories;
 using KyberDash.Data.Collector;

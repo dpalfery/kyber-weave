@@ -1,12 +1,8 @@
 using System.Security.Cryptography;
 using System.Text;
-using KyberWeave.Cli.Commands.Squad;
-using KyberWeave.Cli.Commands.Squad.Infrastructure;
 using KyberWeave.Core.Squad.Deployment;
-using KyberWeave.Core.Squad.Rendering;
-using KyberWeave.Tests.Fakes;
-using Harness = KyberWeave.Tests.Fakes.SquadHomeHarness;
 using Xunit;
+using Harness = KyberWeave.Tests.Fakes.SquadHomeHarness;
 
 namespace KyberWeave.Integration.Tests;
 

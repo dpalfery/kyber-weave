@@ -99,7 +99,7 @@ public sealed class ArbiterFactBuilderTests
             "harness",
             DocsConfig());
 
-        var paths = Assert.IsAssignableFrom<IReadOnlyList<string>>(facts.Facts["delegation.paths"].Value);
+        IReadOnlyList<string> paths = Assert.IsAssignableFrom<IReadOnlyList<string>>(facts.Facts["delegation.paths"].Value);
         Assert.Contains("src/a.cs", paths);
         Assert.Contains("docs/plans/plan.md", paths);
     }

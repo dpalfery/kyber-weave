@@ -1,7 +1,7 @@
 using System.Text.RegularExpressions;
+using KyberWeave.Tests.Corpus;
 using KyberWeave.Tests.ProseRules;
 using Xunit;
-using KyberWeave.Tests.Corpus;
 
 namespace KyberWeave.Tests;
 

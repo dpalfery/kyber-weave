@@ -1,9 +1,8 @@
 using System.Diagnostics;
 using KyberWeave.Cli;
 using KyberWeave.Cli.Commands.Squad;
-using KyberWeave.Cli.Commands.Squad.Infrastructure;
-using KyberWeave.Core.Processes;
 using KyberWeave.Contracts.Repositories;
+using KyberWeave.Core.Processes;
 
 namespace KyberWeave.Tests.Fakes;
 

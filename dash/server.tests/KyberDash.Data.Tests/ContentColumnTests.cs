@@ -1,11 +1,9 @@
 using System.Globalization;
 using System.Text;
 using KyberDash.Application.Tests.Fakes;
-using KyberDash.Contracts.Repositories;
 using KyberDash.Data.Collector;
 using KyberDash.Data.Collector.Sources;
 using KyberDash.Data.Harnesses.Kilo;
-using KyberDash.Domain;
 using Xunit;
 
 namespace KyberDash.Data.Tests;

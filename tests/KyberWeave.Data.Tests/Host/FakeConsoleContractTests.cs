@@ -1,6 +1,5 @@
 using KyberWeave.Contracts.Host;
 using KyberWeave.Tests.Fakes;
-using Xunit;
 
 namespace KyberWeave.Tests.ConsoleSeam;
 

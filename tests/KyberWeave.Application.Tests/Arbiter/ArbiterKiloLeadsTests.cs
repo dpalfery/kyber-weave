@@ -1,24 +1,16 @@
-using KyberWeave.Application.Arbiter;
-using KyberWeave.Contracts.Repositories;
-using KyberWeave.Contracts.Services;
-using KyberWeave.Tests.Arbiter;
-using KyberWeave.Data.Arbiter;
-using KyberWeave.Data.Hooks;
-using KyberWeave.Data.Review;
-using KyberWeave.Core.Arbiter.Plans;
 using System.Text.Json;
-using KyberWeave.Arbiter;
 using KyberWeave.Arbiter.Hooks;
 using KyberWeave.Arbiter.Mcp;
+using KyberWeave.Contracts.Repositories;
+using KyberWeave.Contracts.Services;
 using KyberWeave.Core.Arbiter;
 using KyberWeave.Core.Arbiter.Facts;
 using KyberWeave.Core.Arbiter.Providers;
-using KyberWeave.Core.Arbiter.Rules;
 using KyberWeave.Core.Arbiter.Sections;
 using KyberWeave.Core.Arbiter.Stores;
 using KyberWeave.Tests.Fakes;
-using Xunit;
 using Microsoft.Extensions.Time.Testing;
+using Xunit;
 
 namespace KyberWeave.Tests.Arbiter;
 

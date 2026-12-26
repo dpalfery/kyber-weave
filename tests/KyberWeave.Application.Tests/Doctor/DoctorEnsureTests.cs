@@ -1,9 +1,8 @@
 using System.Diagnostics;
 using System.Reflection;
 using KyberWeave.Cli.Commands.Doctor;
-using KyberWeave.Core.Doctor;
-using KyberWeave.Domain.Doctor;
 using KyberWeave.Core.Processes;
+using KyberWeave.Domain.Doctor;
 using KyberWeave.Tests;
 using KyberWeave.Tests.Doctor;
 using KyberWeave.Tests.Fakes;

@@ -1,10 +1,10 @@
+using KyberWeave.Application.StatusLine;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Contracts.Services;
 using KyberWeave.Core.Squad.Deployment;
 using KyberWeave.Domain.StatusLine;
 using Spectre.Console;
 using Spectre.Console.Cli;
-using KyberWeave.Application.StatusLine;
 
 namespace KyberWeave.Cli.Commands.Utilities;
 

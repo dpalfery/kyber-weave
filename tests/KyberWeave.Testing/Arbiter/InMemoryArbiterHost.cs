@@ -1,19 +1,18 @@
 using KyberWeave.Application;
 using KyberWeave.Arbiter;
-using KyberWeave.Cli.Commands.Squad.Infrastructure;
 using KyberWeave.Cli.Composition;
-using KyberWeave.Core.Docs.Mcp;
 using KyberWeave.Contracts.Host;
 using KyberWeave.Contracts.Paths;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.Arbiter.Credentials;
+using KyberWeave.Core.Docs.Mcp;
 using KyberWeave.Tests.Fakes;
 using KyberWeave.Tests.FileSystem;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using Spectre.Console.Cli;
 using Microsoft.Extensions.Time.Testing;
 using Spectre.Console;
+using Spectre.Console.Cli;
 using Spectre.Console.Testing;
 
 namespace KyberWeave.Tests.Arbiter;

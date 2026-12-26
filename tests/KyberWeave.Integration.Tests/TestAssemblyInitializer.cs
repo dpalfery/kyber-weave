@@ -1,5 +1,4 @@
 using System.Runtime.CompilerServices;
-using KyberWeave.Tests;
 
 namespace KyberWeave.Integration.Tests;
 

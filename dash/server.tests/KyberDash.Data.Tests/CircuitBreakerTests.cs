@@ -1,7 +1,7 @@
-using Xunit;
 using KyberDash.Core.Exceptions;
 using KyberDash.Core.Resilience;
 using KyberDash.Data.Repositories;
+using Xunit;
 
 namespace KyberDash.Data.Tests;
 

@@ -3,8 +3,6 @@ using KyberWeave.Core.Squad.Deployment;
 using KyberWeave.Data.Hooks;
 using KyberWeave.Data.Paths;
 using KyberWeave.Testing.Squad;
-using KyberWeave.Tests;
-using KyberWeave.Tests.Fakes;
 using Xunit;
 
 namespace KyberWeave.Integration.Tests;

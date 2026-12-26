@@ -2,7 +2,6 @@ using System.Diagnostics;
 using System.Text.Json;
 using KyberWeave.Core.Processes;
 using KyberWeave.Mcp;
-using KyberWeave.Tests.Fakes;
 using Xunit;
 
 namespace KyberWeave.Integration.Tests;

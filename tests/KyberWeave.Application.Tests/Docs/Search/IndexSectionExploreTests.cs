@@ -1,5 +1,5 @@
-using KyberWeave.Tests;
 using KyberWeave.Core.Docs.Search;
+using KyberWeave.Tests;
 using Xunit;
 
 namespace KyberWeave.Application.Tests.Docs.Search;

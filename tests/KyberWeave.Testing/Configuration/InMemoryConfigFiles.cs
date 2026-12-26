@@ -1,6 +1,6 @@
-using KyberWeave.Data.Configuration;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.Configuration;
+using KyberWeave.Data.Configuration;
 using KyberWeave.Data.Review;
 using KyberWeave.Tests.Fakes;
 using KyberWeave.Tests.FileSystem;

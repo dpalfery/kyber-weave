@@ -1,27 +1,21 @@
-using KyberWeave.Testing.Squad;
-using KyberWeave.Contracts.Services;
-using KyberWeave.Tests;
-using Microsoft.Extensions.DependencyInjection;
-using static KyberWeave.Tests.McpGateToolInvoker;
-
 using System.Globalization;
 using System.Reflection;
 using System.Text.RegularExpressions;
-
 using KyberWeave.Contracts.Repositories;
+using KyberWeave.Contracts.Services;
 using KyberWeave.Core.Configuration;
 using KyberWeave.Core.Docs.Parsing;
-using KyberWeave.Core.Docs.Scaffolding;
 using KyberWeave.Core.Docs.Search;
 using KyberWeave.Core.Docs.Validation;
 using KyberWeave.Core.Squad.Model;
-using KyberWeave.Core.Squad.Parsing;
 using KyberWeave.Domain.CodeGraph;
-using KyberWeave.Mcp;
+using KyberWeave.Testing.Squad;
+using KyberWeave.Tests;
+using KyberWeave.Tests.Corpus;
+using Microsoft.Extensions.DependencyInjection;
 using ModelContextProtocol.Server;
 using Xunit;
-using KyberWeave.Tests.Fakes;
-using KyberWeave.Tests.Corpus;
+using static KyberWeave.Tests.McpGateToolInvoker;
 
 namespace KyberWeave.Mcp.Tests;
 

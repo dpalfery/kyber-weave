@@ -4,9 +4,8 @@ using KyberDash.Contracts.Services;
 using KyberDash.Data.Collector;
 using KyberDash.Data.Collector.Sources;
 using KyberDash.Data.Harnesses.Otlp;
-using KyberDash.Domain;
-using Xunit;
 using KyberDash.Data.Tests.Collector;
+using Xunit;
 
 namespace KyberDash.Application.Tests.Otlp;
 

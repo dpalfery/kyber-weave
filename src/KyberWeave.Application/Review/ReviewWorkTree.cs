@@ -1,4 +1,3 @@
-using KyberWeave.Core;
 namespace KyberWeave.Core.Review;
 
 /// <summary>Where a review's state lives, from names alone: the default base ref and the scratchpad folder of a work tree.</summary>

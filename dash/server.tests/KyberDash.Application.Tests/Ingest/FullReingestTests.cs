@@ -5,10 +5,9 @@ using KyberDash.Contracts.Repositories;
 using KyberDash.Contracts.Services;
 using KyberDash.Data.Collector;
 using KyberDash.Data.Collector.Sources;
-using KyberDash.Domain;
+using KyberDash.Data.Tests.Collector;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
-using KyberDash.Data.Tests.Collector;
 
 namespace KyberDash.Application.Tests.Ingest;
 

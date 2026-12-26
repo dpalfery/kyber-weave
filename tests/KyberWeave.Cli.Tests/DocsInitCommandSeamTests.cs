@@ -1,14 +1,12 @@
-using System.Diagnostics;
 using KyberWeave.Cli.Commands.Docs;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Contracts.Services;
 using KyberWeave.Core.Configuration;
 using KyberWeave.Core.Docs.Mcp;
 using KyberWeave.Core.Docs.Scaffolding;
-using KyberWeave.Core.Processes;
 using KyberWeave.Data.Configuration;
-using KyberWeave.Domain.Doctor;
 using KyberWeave.Data.Review;
+using KyberWeave.Domain.Doctor;
 using KyberWeave.Tests.Fakes;
 using KyberWeave.Tests.FileSystem;
 using Spectre.Console.Testing;

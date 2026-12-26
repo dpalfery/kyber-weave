@@ -2,16 +2,14 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 using KyberWeave.Cli.Commands.Squad.Infrastructure;
+using KyberWeave.Contracts.Host;
 using KyberWeave.Contracts.Paths;
 using KyberWeave.Contracts.Repositories;
-using KyberWeave.Contracts.Host;
 using KyberWeave.Core.Docs.Mcp;
-using KyberWeave.Core.FileSystem;
 using KyberWeave.Domain.CopilotPrompt;
 using KyberWeave.Kernel.FileSystem;
 using Spectre.Console;
 using Spectre.Console.Cli;
-using KyberWeave.Application.Arbiter;
 
 namespace KyberWeave.Cli.Commands.Squad;
 

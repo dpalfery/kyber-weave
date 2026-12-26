@@ -1,11 +1,10 @@
-using KyberWeave.Testing.Squad;
 using System.Text;
-using KyberWeave.Tests.Fakes;
 using System.Text.Json;
 using KyberWeave.Core.Diagnostics;
 using KyberWeave.Core.Squad.Model;
 using KyberWeave.Core.Squad.Parsing;
 using KyberWeave.Core.Squad.Validation;
+using KyberWeave.Testing.Squad;
 using Xunit;
 
 namespace KyberWeave.Tests;

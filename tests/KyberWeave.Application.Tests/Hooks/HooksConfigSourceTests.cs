@@ -1,8 +1,7 @@
-using KyberWeave.Contracts.Repositories;
-using KyberWeave.Tests.Fakes;
 using KyberWeave.Data.Hooks;
-using KyberWeave.Tests.FileSystem;
 using KyberWeave.Domain.Hooks;
+using KyberWeave.Tests.Fakes;
+using KyberWeave.Tests.FileSystem;
 using Xunit;
 
 namespace KyberWeave.Application.Tests.Hooks;

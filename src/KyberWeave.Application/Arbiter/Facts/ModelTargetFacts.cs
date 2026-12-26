@@ -1,5 +1,5 @@
-using KyberWeave.Core.Arbiter.ModelTargets;
 using KyberWeave.Contracts.Repositories;
+using KyberWeave.Core.Arbiter.ModelTargets;
 using KyberWeave.Core.Review;
 
 namespace KyberWeave.Core.Arbiter.Facts;

@@ -1,11 +1,13 @@
-using KyberWeave.Testing.Squad;
 using System.Text;
 using KyberWeave.Cli;
-using KyberWeave.Core.Arbiter;
-using KyberWeave.Data.Configuration;
 using KyberWeave.Cli.Commands.Squad;
+using KyberWeave.Cli.Commands.Squad.Infrastructure;
+using KyberWeave.Core.Arbiter;
 using KyberWeave.Core.Squad.Deployment;
+using KyberWeave.Core.Squad.Release;
 using KyberWeave.Core.Squad.Rendering;
+using KyberWeave.Data.Configuration;
+using KyberWeave.Testing.Squad;
 using KyberWeave.Tests.Fakes;
 using KyberWeave.Tests.Fixtures;
 using Xunit;
@@ -159,9 +161,9 @@ public sealed class SquadArbiterCliTests
     {
         FakeProcessExecutor executor = new FakeProcessExecutor()
             .WithProbeOutput("kyber-weave-arbiter", "kyber-weave-arbiter 1.2.3\n");
-        var probe = SquadCommandComposition.ResolveArbiterProbe(executor, new FakeProcessEnvironment());
+        ArbiterProcessProbe probe = SquadCommandComposition.ResolveArbiterProbe(executor, new FakeProcessEnvironment());
 
-        var result = await probe.ProbeAsync();
+        ToolProbeResult result = await probe.ProbeAsync();
 
         Assert.True(result.IsAvailable);
         Assert.Equal("1.2.3", result.Version);
@@ -172,9 +174,9 @@ public sealed class SquadArbiterCliTests
     {
         FakeProcessExecutor executor = new FakeProcessExecutor()
             .WithFailure("kyber-weave-arbiter", "missing");
-        var probe = SquadCommandComposition.ResolveArbiterProbe(executor, new FakeProcessEnvironment());
+        ArbiterProcessProbe probe = SquadCommandComposition.ResolveArbiterProbe(executor, new FakeProcessEnvironment());
 
-        var result = await probe.ProbeAsync();
+        ToolProbeResult result = await probe.ProbeAsync();
 
         Assert.False(result.IsAvailable);
         Assert.Null(result.Version);

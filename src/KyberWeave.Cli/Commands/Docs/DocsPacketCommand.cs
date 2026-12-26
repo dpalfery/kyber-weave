@@ -1,23 +1,20 @@
 using KyberWeave.Application.Review;
+using KyberWeave.Cli.Commands.Arbiter;
+using KyberWeave.Cli.Rendering;
 using KyberWeave.Contracts.Host;
 using KyberWeave.Contracts.Paths;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Contracts.Services;
-using KyberWeave.Cli.Commands.Arbiter;
-using KyberWeave.Cli.Rendering;
 using KyberWeave.Core;
-using KyberWeave.Core.Arbiter.Facts;
-using KyberWeave.Core.Arbiter.Plans;
 using KyberWeave.Core.CodeGraph;
 using KyberWeave.Core.Configuration;
 using KyberWeave.Core.Diagnostics;
 using KyberWeave.Core.Docs.Model;
-using KyberWeave.Core.Docs.Parsing;
 using KyberWeave.Core.Docs.Search;
 using KyberWeave.Core.Docs.Validation;
+using KyberWeave.Core.FileSystem;
 using Spectre.Console;
 using Spectre.Console.Cli;
-using KyberWeave.Core.FileSystem;
 
 namespace KyberWeave.Cli.Commands.Docs;
 

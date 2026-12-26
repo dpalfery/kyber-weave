@@ -2,9 +2,9 @@ using System.Globalization;
 using KyberWeave.Core.Squad.Deployment;
 using KyberWeave.Core.Squad.Model;
 using KyberWeave.Core.Squad.Rendering;
+using KyberWeave.Testing.Squad;
 using KyberWeave.Tests.Fakes;
 using Xunit;
-using KyberWeave.Testing.Squad;
 
 namespace KyberWeave.Tests;
 

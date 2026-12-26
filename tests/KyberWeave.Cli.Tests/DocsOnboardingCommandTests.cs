@@ -1,5 +1,5 @@
-using KyberWeave.Data.Configuration;
 using KyberWeave.Cli.Commands.Docs;
+using KyberWeave.Data.Configuration;
 using KyberWeave.Data.Review;
 using KyberWeave.Tests.Fakes;
 using KyberWeave.Tests.FileSystem;

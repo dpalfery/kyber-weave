@@ -1,4 +1,3 @@
-using KyberWeave.Contracts.Paths;
 using KyberWeave.Data.Paths;
 using KyberWeave.Tests.FileSystem;
 
