@@ -185,9 +185,10 @@ internal static class SessionFigureMath
         IReadOnlyList<(int Position, CollectedRecord Record)> turnEntries)
     {
         List<ReadTimeSessionRequestSummary> summaries = new(requestSpanIds.Count);
+        Dictionary<string, List<string>> childrenByParent = ChildSpanIdsByParent(records);
         foreach (string requestSpanId in requestSpanIds)
         {
-            HashSet<string> subtree = CollectDescendantSpanIds(requestSpanId, records);
+            HashSet<string> subtree = CollectDescendantSpanIds(requestSpanId, childrenByParent);
             List<CollectedRecord> ownedTurns = [];
             foreach ((int _, CollectedRecord turnRecord) in turnEntries)
             {
@@ -228,7 +229,10 @@ internal static class SessionFigureMath
     }
 
     /// <summary>Returns <paramref name="rootSpanId"/> and every span id below it.</summary>
-    internal static HashSet<string> CollectDescendantSpanIds(string rootSpanId, IReadOnlyList<CollectedRecord> records)
+    internal static HashSet<string> CollectDescendantSpanIds(string rootSpanId, IReadOnlyList<CollectedRecord> records) =>
+        CollectDescendantSpanIds(rootSpanId, ChildSpanIdsByParent(records));
+
+    private static Dictionary<string, List<string>> ChildSpanIdsByParent(IReadOnlyList<CollectedRecord> records)
     {
         Dictionary<string, List<string>> childrenByParent = new(StringComparer.Ordinal);
         foreach (CollectedRecord record in records)
@@ -247,6 +251,13 @@ internal static class SessionFigureMath
             children.Add(record.RecordId);
         }
 
+        return childrenByParent;
+    }
+
+    private static HashSet<string> CollectDescendantSpanIds(
+        string rootSpanId,
+        Dictionary<string, List<string>> childrenByParent)
+    {
         HashSet<string> visited = new(StringComparer.Ordinal) { rootSpanId };
         Queue<string> pending = new();
         pending.Enqueue(rootSpanId);
