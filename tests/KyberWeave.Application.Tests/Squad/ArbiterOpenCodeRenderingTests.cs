@@ -20,7 +20,7 @@ namespace KyberWeave.Tests;
 public sealed class ArbiterOpenCodeRenderingTests() : ArbiterBunShimRenderingTestBase(new OpenCodeRenderer(), SquadTarget.OpenCode, ShimFilePath)
 {
     private const string ShimFilePath = ".opencode/plugins/kyber-arbiter.ts";
-    private const int HookTimeoutSeconds = 30;
+
     [Theory]
     [InlineData("opencode")]
     [InlineData("kilo")]
@@ -166,22 +166,5 @@ public sealed class ArbiterOpenCodeRenderingTests() : ArbiterBunShimRenderingTes
         Assert.Contains("\"kilo\"", kilo, StringComparison.Ordinal);
         Assert.Contains("kyber-arbiter.plugin-event/v1", kilo, StringComparison.Ordinal);
         Assert.DoesNotContain("\"opencode\"", kilo, StringComparison.Ordinal);
-    }
-
-    [Theory]
-    [InlineData("null")]
-    public async Task RenderAsync_WhenNotRendered_EmitsNoShim(string mode)
-    {
-        SquadArbiterWiring? wiring = mode switch
-        {
-            "disabled" => new SquadArbiterWiring(Enabled: false, HookTimeoutSeconds: HookTimeoutSeconds),
-            _ => null,
-        };
-        SquadDeploymentScope scope = SquadDeploymentScope.Project;
-
-        SquadRenderResult result = await RenderAsync(wiring, scope);
-
-        Assert.DoesNotContain(result.Files, f => f.RelativePath == ShimFilePath);
-        Assert.DoesNotContain(result.Files, f => f.RelativePath.EndsWith("kyber-arbiter.ts", StringComparison.Ordinal));
     }
 }

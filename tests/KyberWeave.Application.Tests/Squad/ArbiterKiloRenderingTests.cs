@@ -19,7 +19,7 @@ namespace KyberWeave.Tests;
 public sealed class ArbiterKiloRenderingTests() : ArbiterBunShimRenderingTestBase(new KiloRenderer(), SquadTarget.Kilo, ShimFilePath)
 {
     private const string ShimFilePath = ".kilo/plugin/kyber-arbiter.ts";
-    private const int HookTimeoutSeconds = 30;
+
     [Fact]
     public async Task RenderAsync_EnabledAtProjectScope_EmitsOwnedShimFromGenerator()
     {
@@ -155,22 +155,5 @@ public sealed class ArbiterKiloRenderingTests() : ArbiterBunShimRenderingTestBas
         Assert.True(
             rootGuard >= 0 && spawn > rootGuard,
             "shim must resolve the repository root before spawning the hook so an unresolvable root blocks");
-    }
-
-    [Theory]
-    [InlineData("null")]
-    public async Task RenderAsync_WhenNotRendered_EmitsNoShim(string mode)
-    {
-        SquadArbiterWiring? wiring = mode switch
-        {
-            "disabled" => new SquadArbiterWiring(Enabled: false, HookTimeoutSeconds: HookTimeoutSeconds),
-            _ => null,
-        };
-        SquadDeploymentScope scope = SquadDeploymentScope.Project;
-
-        SquadRenderResult result = await RenderAsync(wiring, scope);
-
-        Assert.DoesNotContain(result.Files, f => f.RelativePath == ShimFilePath);
-        Assert.DoesNotContain(result.Files, f => f.RelativePath.EndsWith("kyber-arbiter.ts", StringComparison.Ordinal));
     }
 }

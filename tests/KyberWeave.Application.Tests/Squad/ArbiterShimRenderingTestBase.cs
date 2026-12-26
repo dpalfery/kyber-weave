@@ -10,12 +10,14 @@ namespace KyberWeave.Tests;
 /// <summary>What every harness that loads the Arbiter as an owned TypeScript file owes, whatever that harness's plugin API is.</summary>
 public abstract class ArbiterShimRenderingTestBase : ArbiterRenderingTestBase
 {
-    private const int HookTimeoutSeconds = 30;
+    /// <summary>The hook timeout every rendered wiring carries.</summary>
+    private protected const int HookTimeoutSeconds = 30;
 
-    private readonly string _shimPath;
+    /// <summary>Where the harness loads the shim from, relative to its root.</summary>
+    private protected string ShimPath { get; }
 
     private protected ArbiterShimRenderingTestBase(ISquadRenderer renderer, SquadTarget target, string shimPath)
-        : base(renderer, target) => _shimPath = shimPath;
+        : base(renderer, target) => ShimPath = shimPath;
 
     /// <summary>With the Arbiter off, the shim is the only file the wiring adds.</summary>
     [Fact]
@@ -58,7 +60,7 @@ public abstract class ArbiterShimRenderingTestBase : ArbiterRenderingTestBase
         SquadRenderResult result = await RenderAsync(
             new SquadArbiterWiring(Enabled: true, HookTimeoutSeconds: HookTimeoutSeconds),
             SquadDeploymentScope.Project);
-        SquadDeploymentFile shim = Assert.Single(result.Files, f => f.RelativePath == _shimPath);
+        SquadDeploymentFile shim = Assert.Single(result.Files, f => f.RelativePath == ShimPath);
         return Encoding.UTF8.GetString(shim.Content.Span);
     }
 }

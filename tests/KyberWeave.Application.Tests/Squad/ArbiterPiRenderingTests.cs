@@ -18,7 +18,6 @@ namespace KyberWeave.Tests;
 public sealed class ArbiterPiRenderingTests() : ArbiterShimRenderingTestBase(new PiRenderer(), SquadTarget.Pi, ExtensionFilePath)
 {
     private const string ExtensionFilePath = ".pi/extensions/kyber-arbiter.ts";
-    private const int HookTimeoutSeconds = 30;
     [Fact]
     public async Task RenderAsync_EnabledAtProjectScope_EmitsOwnedExtension()
     {

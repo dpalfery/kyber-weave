@@ -57,4 +57,22 @@ public abstract class ArbiterBunShimRenderingTestBase : ArbiterShimRenderingTest
         Assert.True(parse > emptyCheck, "the empty-stdout check must precede parsing the decision");
         Assert.Contains("{ decision: \"allow\" }", content, StringComparison.Ordinal);
     }
+
+    /// <summary>Without an Arbiter wiring there is no shim, under its own path or any other.</summary>
+    [Theory]
+    [InlineData("null")]
+    public async Task RenderAsync_WhenNotRendered_EmitsNoShim(string mode)
+    {
+        SquadArbiterWiring? wiring = mode switch
+        {
+            "disabled" => new SquadArbiterWiring(Enabled: false, HookTimeoutSeconds: HookTimeoutSeconds),
+            _ => null,
+        };
+        SquadDeploymentScope scope = SquadDeploymentScope.Project;
+
+        SquadRenderResult result = await RenderAsync(wiring, scope);
+
+        Assert.DoesNotContain(result.Files, f => f.RelativePath == ShimPath);
+        Assert.DoesNotContain(result.Files, f => f.RelativePath.EndsWith("kyber-arbiter.ts", StringComparison.Ordinal));
+    }
 }
