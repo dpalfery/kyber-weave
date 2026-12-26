@@ -335,6 +335,14 @@ public sealed class ArbiterReadGuardTests
     [InlineData("Glob", """{"pattern": "docs/pl*/*.md"}""")]
     [InlineData("Glob", """{"pattern": "docs/{plans,adr}/*.md"}""")]
     [InlineData("Glob", """{"pattern": "/repo/docs/**"}""")]
+    [InlineData("Glob", """{"pattern": "[d]ocs/plans/*.md"}""")]
+    [InlineData("Glob", """{"pattern": "?ocs/pl[!x]ns/*.md"}""")]
+    [InlineData("Glob", """{"pattern": "*/plans/*.md"}""")]
+    [InlineData("Glob", """{"pattern": "{docs,src}/plans/*.md"}""")]
+    [InlineData("Glob", """{"pattern": "{src/a,docs/{adr,specs}}/*.md"}""")]
+    [InlineData("Read", """{"file_path": "../../repo/docs/plans/plan.md"}""")]
+    [InlineData("Read", """{"file_path": "/../../repo/docs/plans/plan.md"}""")]
+    [InlineData("Read", """{"file_path": "..\\..\\repo\\docs\\plans\\plan.md"}""")]
     [InlineData("Grep", """{"path": "/", "pattern": "KW-ARB"}""")]
     [InlineData("Grep", """{"path": "..", "pattern": "KW-ARB"}""")]
     public void Check_SearchRootedAboveAProtectedDirectory_Denies(string tool, string input)
@@ -351,6 +359,11 @@ public sealed class ArbiterReadGuardTests
     [InlineData("Glob", """{"pattern": "docs/*.md"}""")]
     [InlineData("Glob", """{"pattern": "docs/p*.md"}""")]
     [InlineData("Glob", """{"pattern": "d*.json"}""")]
+    [InlineData("Glob", """{"pattern": "{src,tests}/**/*.cs"}""")]
+    [InlineData("Glob", """{"pattern": "docs/{adr,runbooks}/*.md"}""")]
+    [InlineData("Glob", """{"pattern": "[a-c]*/**"}""")]
+    [InlineData("Glob", """{"pattern": "*/*.md"}""")]
+    [InlineData("Glob", """{"pattern": "**/*.cs"}""")]
     [InlineData("Glob", """{"pattern": "/repo/src/**"}""")]
     [InlineData("Read", """{"file_path": "docs/[slug].md"}""")]
     [InlineData("Grep", """{"path": "../other", "pattern": "KW-ARB"}""")]
@@ -393,6 +406,16 @@ public sealed class ArbiterReadGuardTests
     [InlineData("edit", """{"path": "src/a.cs", "old_str": "docs", "new_str": "."}""")]
     public async Task LocalGuard_AllowsACallThatSweepsNoProtectedDirectory(string tool, string input) =>
         Assert.Equal(string.Empty, await LocalGuardAnswer(tool, input));
+
+    [Theory]
+    [InlineData("Read", """{"file_path": "DOCS/PLANS/plan.md"}""")]
+    [InlineData("Grep", """{"path": "DOCS", "pattern": "KW-ARB"}""")]
+    [InlineData("Glob", """{"pattern": "DOCS/PL*/*.md"}""")]
+    [InlineData("Bash", """{"command": "cat DOCS/PLANS/plan.md"}""")]
+    public void Check_AnotherSpellingInCase_IsDeniedWhereTheHostIgnoresCase(string tool, string input) =>
+        Assert.Equal(
+            !OperatingSystem.IsWindows(),
+            ReadGuard.Check(tool, ToolInput(input), "/repo", ProtectedDirs).Allowed);
 
     [Theory]
     // A known limit: these can reach the planning folders, but denying them would deny a worker's ordinary searches.

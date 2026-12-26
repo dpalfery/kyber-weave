@@ -1,9 +1,10 @@
-using System.IO.Enumeration;
+using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using KyberWeave.Core.Arbiter;
 using KyberWeave.Core.Arbiter.Facts;
 using KyberWeave.Core.Configuration;
+using KyberWeave.Domain.FileSystem;
 
 namespace KyberWeave.Arbiter.Hooks;
 
@@ -26,7 +27,15 @@ public static partial class ReadGuard
         "publishing-worker",
     };
 
-    private static readonly char[] GlobCharacters = ['*', '?', '[', '{'];
+    private const int MaxAlternatives = 256;
+
+    private static readonly char[] GlobCharacters = ['*', '?', '['];
+
+    /// <summary>How two paths compare on this host: Windows ignores case.</summary>
+    internal static StringComparison PathComparison =>
+        ReferenceEquals(DocsRootPath.PathComparer, StringComparer.OrdinalIgnoreCase)
+            ? StringComparison.OrdinalIgnoreCase
+            : StringComparison.Ordinal;
 
     /// <summary>Whether <paramref name="name"/> is an implementation specialist subject to the guard.</summary>
     public static bool IsImplementationSpecialist(string? name)
@@ -133,7 +142,7 @@ public static partial class ReadGuard
             string normalized = NormalizeCommand(command);
             foreach (string dir in protectedDirs)
             {
-                if (normalized.Contains(dir, StringComparison.Ordinal))
+                if (normalized.Contains(dir, PathComparison))
                 {
                     return Deny(toolName, command, dir);
                 }
@@ -257,7 +266,7 @@ public static partial class ReadGuard
 
     /// <summary>
     /// Whether a path or glob pattern names <paramref name="dir"/>, something in it, or a folder above it, compared folder
-    /// by folder in every root. A pattern that starts with a wildcard at a root (<c>**/*.cs</c>) is left alone, because
+    /// by folder in every root. A pattern that starts with <c>**</c> at a root (<c>**/*.cs</c>) is left alone, because
     /// denying it would deny ordinary searches.
     /// </summary>
     private static bool Reaches(
@@ -268,22 +277,67 @@ public static partial class ReadGuard
         string dir)
     {
         string forward = value.Replace('\\', '/');
-        bool rooted = forward.StartsWith('/') || Path.IsPathFullyQualified(forward);
-        if (NormalizeLexically(rooted ? forward : $"{repoRoot}/{forward}") is not { } full)
+        List<string>? spellings = isPattern ? Alternatives(forward) : [forward];
+        if (spellings is null)
         {
-            return false;
+            return true;
         }
 
-        string[] parts = Segments(full);
         List<string[]> roots = [.. Roots(repoRoot, repositoryRoots).Select(root => Segments(root.Replace('\\', '/')))];
+        return spellings.Any(spelling => SpellingReaches(spelling, isPattern, repoRoot, roots, dir));
+    }
+
+    private static bool SpellingReaches(
+        string spelling,
+        bool isPattern,
+        string repoRoot,
+        List<string[]> roots,
+        string dir)
+    {
+        bool rooted = spelling.StartsWith('/') || Path.IsPathFullyQualified(spelling);
+        string[] parts = Segments(NormalizeRooted(rooted ? spelling : $"{repoRoot}/{spelling}"));
         if (isPattern && roots.Any(root => parts.Length > root.Length
-            && parts.AsSpan(0, root.Length).SequenceEqual(root)
-            && Array.IndexOf(GlobCharacters, parts[root.Length][0]) >= 0))
+            && parts.AsSpan(0, root.Length).SequenceEqual(root, DocsRootPath.PathComparer)
+            && string.Equals(parts[root.Length], "**", StringComparison.Ordinal)))
         {
             return false;
         }
 
         return roots.Any(root => Meets(parts, isPattern, [.. root, .. Segments(dir)]));
+    }
+
+    /// <summary>
+    /// The patterns that <c>{a,b}</c> alternatives stand for, or null when there are more than
+    /// <see cref="MaxAlternatives"/>. A brace with no partner is kept as text.
+    /// </summary>
+    private static List<string>? Alternatives(string pattern)
+    {
+        List<string> done = [];
+        Stack<string> pending = new([pattern]);
+        while (pending.TryPop(out string? next))
+        {
+            // The innermost pair holds no other brace, so its commas are its own.
+            int close = next.IndexOf('}', StringComparison.Ordinal);
+            int open = close < 0 ? -1 : next.LastIndexOf('{', close);
+            if (open < 0)
+            {
+                done.Add(next);
+            }
+            else
+            {
+                foreach (string choice in next[(open + 1)..close].Split(','))
+                {
+                    pending.Push(next[..open] + choice + next[(close + 1)..]);
+                }
+            }
+
+            if (done.Count + pending.Count > MaxAlternatives)
+            {
+                return null;
+            }
+        }
+
+        return done;
     }
 
     /// <summary>
@@ -300,36 +354,80 @@ public static partial class ReadGuard
             }
 
             string part = parts[index];
-            int glob = isPattern ? part.IndexOfAny(GlobCharacters) : -1;
-            if (glob < 0)
-            {
-                if (!string.Equals(part, target[index], StringComparison.Ordinal))
-                {
-                    return false;
-                }
-
-                continue;
-            }
-
-            if (string.Equals(part, "**", StringComparison.Ordinal))
+            if (isPattern && string.Equals(part, "**", StringComparison.Ordinal))
             {
                 return true;
             }
 
-            // Alternatives and character sets are not read, and alternatives may span folders: the text before them decides.
-            int set = part.IndexOfAny(['[', '{']);
-            if (set >= 0)
-            {
-                return FileSystemName.MatchesSimpleExpression(part[..set] + "*", target[index], ignoreCase: false);
-            }
-
-            if (!FileSystemName.MatchesSimpleExpression(part, target[index], ignoreCase: false))
+            if (!DocsRootPath.PathComparer.Equals(part, target[index])
+                && !(isPattern && part.IndexOfAny(GlobCharacters) >= 0 && NameMatches(part, target[index])))
             {
                 return false;
             }
         }
 
         return true;
+    }
+
+    /// <summary>Whether a folder name matches one pattern segment: <c>*</c>, <c>?</c> and <c>[a-z]</c> or <c>[!a-z]</c>.</summary>
+    private static bool NameMatches(string pattern, string name)
+    {
+        StringBuilder expression = new(@"\A");
+        for (int index = 0; index < pattern.Length; index++)
+        {
+            int close = pattern[index] == '[' && index + 2 < pattern.Length ? pattern.IndexOf(']', index + 2) : -1;
+            if (close > 0)
+            {
+                string set = pattern[(index + 1)..close];
+                bool negated = set[0] is '!' or '^';
+                _ = expression.Append(negated ? "[^" : "[")
+                    .Append((negated ? set[1..] : set).Replace("[", @"\[", StringComparison.Ordinal))
+                    .Append(']');
+                index = close;
+                continue;
+            }
+
+            _ = expression.Append(pattern[index] switch
+            {
+                '*' => ".*",
+                '?' => ".",
+                char other => Regex.Escape(other.ToString()),
+            });
+        }
+
+        RegexOptions options = RegexOptions.CultureInvariant | RegexOptions.NonBacktracking
+            | (PathComparison == StringComparison.OrdinalIgnoreCase ? RegexOptions.IgnoreCase : RegexOptions.None);
+        try
+        {
+            return Regex.IsMatch(name, expression.Append(@"\z").ToString(), options);
+        }
+        catch (ArgumentException)
+        {
+            // A set no search tool accepts either, such as [z-a]: the guard cannot rule the folder out.
+            return true;
+        }
+    }
+
+    /// <summary>Resolves <c>.</c> and <c>..</c> in an absolute path; as in a file system, <c>..</c> at the top stays there.</summary>
+    private static string NormalizeRooted(string path)
+    {
+        List<string> parts = [];
+        foreach (string segment in Segments(path))
+        {
+            if (string.Equals(segment, "..", StringComparison.Ordinal))
+            {
+                if (parts.Count > 0)
+                {
+                    parts.RemoveAt(parts.Count - 1);
+                }
+            }
+            else if (!string.Equals(segment, ".", StringComparison.Ordinal))
+            {
+                parts.Add(segment);
+            }
+        }
+
+        return string.Join('/', parts);
     }
 
     private static string[] Segments(string path) =>

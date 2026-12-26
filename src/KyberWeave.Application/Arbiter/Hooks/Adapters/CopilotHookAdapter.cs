@@ -995,7 +995,7 @@ public sealed partial class CopilotHookAdapter : IHarnessHookAdapter
             {
                 // Shell commands match by substring; path-valued inputs resolve
                 // after normalisation relative to the repository root.
-                if (forward.Contains(dir, StringComparison.Ordinal)
+                if (forward.Contains(dir, ReadGuard.PathComparison)
                     || ResolvesInside(forward, repoRoot, repositoryRoots, dir))
                 {
                     return new ContentGuardResult(
@@ -1053,8 +1053,8 @@ public sealed partial class CopilotHookAdapter : IHarnessHookAdapter
     {
         string? relative = ReadGuard.ToRepoRelative(forward, repoRoot, repositoryRoots);
         return relative is not null
-            && (string.Equals(relative, dir, StringComparison.Ordinal)
-                || relative.StartsWith(dir + "/", StringComparison.Ordinal));
+            && (string.Equals(relative, dir, ReadGuard.PathComparison)
+                || relative.StartsWith(dir + "/", ReadGuard.PathComparison));
     }
 
     internal readonly record struct TrustedDecisionKey(
