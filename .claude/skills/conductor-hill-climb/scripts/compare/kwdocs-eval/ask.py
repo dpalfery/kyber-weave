@@ -1,12 +1,11 @@
 #!/usr/bin/env python3
 """Ask kw-docs questions over MCP stdio. Usage: ask.py <repo-root> <questions.txt> [server-binary]
 One question per line; prints confidence, source and answer length per question."""
-import json, subprocess, sys, re
-from mcp_stdio import rpc_client
+import json, sys, re
+from mcp_stdio import start_server
 root, qfile = sys.argv[1], sys.argv[2]
 binary = sys.argv[3] if len(sys.argv) > 3 else (__import__('shutil').which('kyber-weave-mcp') or 'kyber-weave-mcp')
-p = subprocess.Popen([binary, '--repo-root', root], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=(None if __import__('os').environ.get('KW_EXPLORE_DEBUG') else subprocess.DEVNULL), text=True, cwd=root)
-rpc = rpc_client(p)
+p, rpc = start_server(binary, root)
 rpc('initialize', {'protocolVersion': '2025-06-18', 'capabilities': {}, 'clientInfo': {'name': 'eval', 'version': '1'}})
 rpc('notifications/initialized', notify=True)
 verbose = '-v' in sys.argv
