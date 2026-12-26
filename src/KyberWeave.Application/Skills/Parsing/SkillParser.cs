@@ -1,4 +1,5 @@
 using KyberWeave.Contracts.Paths;
+using KyberWeave.Core.Parsing;
 using KyberWeave.Core.Skills.Model;
 using Markdig;
 using Markdig.Extensions.Yaml;
@@ -61,7 +62,7 @@ public static class SkillParser
         YamlFrontMatterBlock yamlBlock = document.Descendants<YamlFrontMatterBlock>().FirstOrDefault()
             ?? throw new SkillParseException("No YAML front matter found. A SKILL.md must begin with a '---' fenced YAML block.");
 
-        string rawYaml = ExtractYamlText(content, yamlBlock);
+        string rawYaml = MarkdownFrontmatterReader.ExtractYaml(content, yamlBlock);
 
         SkillFrontmatter frontmatter;
         try
@@ -87,16 +88,6 @@ public static class SkillParser
             ReferenceLinks = links,
             Resources = resources
         };
-    }
-
-    private static string ExtractYamlText(string content, YamlFrontMatterBlock block)
-    {
-        // The block span includes the --- fences; strip leading/trailing fence lines.
-        string slice = content.Substring(block.Span.Start, block.Span.Length);
-        List<string> lines = slice.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n').ToList();
-        if (lines.Count > 0 && lines[0].TrimStart().StartsWith("---", StringComparison.Ordinal)) lines.RemoveAt(0);
-        if (lines.Count > 0 && lines[^1].TrimStart().StartsWith("---", StringComparison.Ordinal)) lines.RemoveAt(lines.Count - 1);
-        return string.Join("\n", lines);
     }
 
     private static string ExtractBody(string content, YamlFrontMatterBlock block)

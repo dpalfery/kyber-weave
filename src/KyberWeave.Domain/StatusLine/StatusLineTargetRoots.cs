@@ -59,7 +59,7 @@ public sealed class StatusLineTargetRoots
     /// <c>SquadPathPolicy.ResolveFile</c>, so a deployment could write outside the home tree it
     /// claims to own. Reject it rather than resolve it.
     /// </summary>
-    private static string RequireFullyQualified(string path, string paramName)
+    internal static string RequireFullyQualified(string path, string paramName)
     {
         if (!Path.IsPathFullyQualified(path))
         {
