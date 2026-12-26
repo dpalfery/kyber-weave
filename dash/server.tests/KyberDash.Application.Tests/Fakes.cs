@@ -14,39 +14,6 @@ internal static class JsonDefaults
     public static JsonSerializerOptions Options { get; } = new(JsonSerializerDefaults.Web);
 }
 
-/// <summary>In-memory <see cref="IPricingRepository"/> holding a hand-built rate table.</summary>
-public class FakePricingRepository : IPricingRepository
-{
-    private readonly PricingTables tables;
-    private readonly JsonElement catalog;
-
-    /// <summary>Initializes a repository over the table built by <see cref="CanonPricing.BuildPricingTables"/>.</summary>
-    /// <param name="snapshot">Published model rates.</param>
-    /// <param name="fallback">Fallback model rates.</param>
-    public FakePricingRepository(
-        IReadOnlyDictionary<string, ModelCosts>? snapshot = null,
-        IReadOnlyDictionary<string, ModelCosts>? fallback = null)
-    {
-        tables = CanonPricing.BuildPricingTables(
-            snapshot ?? new Dictionary<string, ModelCosts>(StringComparer.Ordinal),
-            fallback ?? new Dictionary<string, ModelCosts>(StringComparer.Ordinal));
-        catalog = JsonSerializer.SerializeToElement(new { source = "fake", models = tables.SortedKeys.Count });
-    }
-
-    /// <summary>Number of times the tables were asked for.</summary>
-    public int LoadCalls { get; private set; }
-
-    /// <inheritdoc />
-    public PricingTables LoadPricingTables()
-    {
-        LoadCalls++;
-        return tables;
-    }
-
-    /// <inheritdoc />
-    public JsonElement GetModelCatalogSnapshot() => catalog;
-}
-
 /// <summary>In-memory <see cref="ISettingsRepository"/> with the production decoding and bounds.</summary>
 public class FakeSettingsRepository : ISettingsRepository
 {
@@ -226,77 +193,5 @@ public class FakeServerStateRepository : IServerStateRepository
             Released = true;
             GC.SuppressFinalize(this);
         }
-    }
-}
-
-/// <summary><see cref="ITranscriptReaderRepository"/> returning prepared sources and envelopes.</summary>
-public class FakeTranscriptReaderRepository : ITranscriptReaderRepository
-{
-    /// <summary>Sources returned by <see cref="DiscoverLocalSources"/>.</summary>
-    public IReadOnlyList<RefreshSourceInput> Sources { get; set; } = [];
-
-    /// <summary>Envelope lookbacks requested by the caller.</summary>
-    public List<DateTimeOffset?> DiscoverCalls { get; } = [];
-
-    /// <inheritdoc />
-    public IReadOnlyList<ClaudeTurnGroup> ReadClaudeTurns(
-        string filePath,
-        DateTimeOffset? windowStart = null,
-        DateTimeOffset? windowEnd = null)
-    {
-        _ = filePath;
-        _ = windowStart;
-        _ = windowEnd;
-        return [];
-    }
-
-    /// <inheritdoc />
-    public IReadOnlyList<SourceRecordEnvelope> ReadClaudeEnvelopes(
-        string filePath,
-        string? sourceKey = null,
-        string? sourceRevision = null,
-        string? importedAt = null,
-        DateTimeOffset? windowStart = null,
-        DateTimeOffset? windowEnd = null)
-    {
-        _ = filePath;
-        _ = sourceKey;
-        _ = sourceRevision;
-        _ = importedAt;
-        _ = windowStart;
-        _ = windowEnd;
-        return [];
-    }
-
-    /// <inheritdoc />
-    public IReadOnlyList<ReaderTurn> ReadCodexTurns(string filePath)
-    {
-        _ = filePath;
-        return [];
-    }
-
-    /// <inheritdoc />
-    public IReadOnlyList<SourceRecordEnvelope> ReadCodexEnvelopes(
-        string filePath,
-        string? sourceKey = null,
-        string? sourceRevision = null,
-        string? importedAt = null,
-        DateTimeOffset? windowStart = null,
-        DateTimeOffset? windowEnd = null)
-    {
-        _ = filePath;
-        _ = sourceKey;
-        _ = sourceRevision;
-        _ = importedAt;
-        _ = windowStart;
-        _ = windowEnd;
-        return [];
-    }
-
-    /// <inheritdoc />
-    public IReadOnlyList<RefreshSourceInput> DiscoverLocalSources(DateTimeOffset? sinceUtc = null)
-    {
-        DiscoverCalls.Add(sinceUtc);
-        return Sources;
     }
 }

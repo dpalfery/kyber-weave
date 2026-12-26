@@ -31,6 +31,8 @@
     <Compile Include="..\KyberDash.Application.Tests\Fakes\FakeTextTokenizer.cs" Link="Fakes\FakeTextTokenizer.cs" />
     <Compile Include="..\KyberDash.Application.Tests\Fakes\StoreSeed.cs" Link="Fakes\StoreSeed.cs" />
     <Compile Include="..\KyberDash.Application.Tests\Fakes\ModelChoosingTokenizer.cs" Link="Fakes\ModelChoosingTokenizer.cs" />
+    <Compile Include="..\KyberDash.Application.Tests\Fakes\FakePricingRepository.cs" Link="Fakes\FakePricingRepository.cs" />
+    <Compile Include="..\KyberDash.Application.Tests\Fakes\PricingFixture.cs" Link="Fakes\PricingFixture.cs" />
   </ItemGroup>
 
 </Project>
