@@ -296,6 +296,25 @@ public abstract class SquadStateDocumentFixtures
         return Convert.ToHexStringLower(SHA256.HashData(content));
     }
 
+    /// <summary>Asserts every prepared artifact in a journal names who owns it and where it is in its life.</summary>
+    internal static void AssertPreparedArtifactAuthority(JsonArray artifacts)
+    {
+        foreach (JsonNode? node in artifacts)
+        {
+            JsonObject artifact = Assert.IsType<JsonObject>(node);
+            Assert.False(string.IsNullOrWhiteSpace(
+                Assert.IsAssignableFrom<JsonValue>(artifact["transactionId"]).GetValue<string>()));
+            Assert.False(string.IsNullOrWhiteSpace(
+                Assert.IsAssignableFrom<JsonValue>(artifact["area"]).GetValue<string>()));
+            Assert.False(string.IsNullOrWhiteSpace(
+                Assert.IsAssignableFrom<JsonValue>(artifact["role"]).GetValue<string>()));
+            Assert.False(string.IsNullOrWhiteSpace(
+                Assert.IsAssignableFrom<JsonValue>(artifact["nodeKind"]).GetValue<string>()));
+            Assert.False(string.IsNullOrWhiteSpace(
+                Assert.IsAssignableFrom<JsonValue>(artifact["lifecycleState"]).GetValue<string>()));
+        }
+    }
+
     internal static void AssertLockEqual(SquadLock expected, SquadLock actual)
     {
         Assert.Equal(expected.Schema, actual.Schema);

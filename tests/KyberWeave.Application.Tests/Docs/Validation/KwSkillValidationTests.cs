@@ -6,6 +6,7 @@ using KyberWeave.Core.Docs.Validation;
 using KyberWeave.Tests;
 using KyberWeave.Tests.Fakes;
 using Xunit;
+using static KyberWeave.Tests.GovernedDocumentSamples;
 
 namespace KyberWeave.Application.Tests.Docs.Validation;
 
@@ -30,53 +31,7 @@ public sealed class KwSkillValidationTests
               - SKILL.md
         """;
 
-    private const string SixHeadings = """
-        ## Naming and layout
-
-        ## Coding standards
-
-        ## Testing
-
-        ## Commands
-
-        ## Security and data handling
-
-        ## Done checklist
-        """;
-
     private static readonly OntologyConfig Dotnet = new() { Technologies = ["dotnet"] };
-
-    private static string Standard(string scope) =>
-        $"""
-        ---
-        id: standards/{scope}
-        title: {scope} standard
-        doc-type: coding-standard
-        status: current
-        technology: {scope}
-        owner: Maintainers
-        last-reviewed: 2026-07-21
-        ---
-
-        # {scope}
-
-        {SixHeadings}
-        """;
-
-    private static string Rules(string scope) =>
-        $"""
-        ---
-        id: standards/{scope}/rules
-        title: {scope} rules
-        doc-type: rule
-        status: current
-        technology: {scope}
-        owner: Maintainers
-        last-reviewed: 2026-07-21
-        ---
-
-        # {scope} rules
-        """;
 
     private static string LegacySkills(string scope) =>
         $"""
@@ -96,8 +51,8 @@ public sealed class KwSkillValidationTests
     /// <summary>A dotnet folder that holds every file it needs except a list written as <paramref name="skillsYml"/>.</summary>
     private static DocFixture Scope(string skillsYml) =>
         DocFixture.CreateInMemory().WithCatalog()
-            .Write("6-Docs/standards/dotnet/dotnet.standards.md", Standard("dotnet"))
-            .Write("6-Docs/standards/dotnet/dotnet.rules.md", Rules("dotnet"))
+            .Write("6-Docs/standards/dotnet/dotnet.standards.md", TechnologyStandard("dotnet"))
+            .Write("6-Docs/standards/dotnet/dotnet.rules.md", TechnologyRules("dotnet"))
             .Write("6-Docs/standards/dotnet/dotnet.arbiter-rules.yml", "rules: []\n")
             .Write("6-Docs/standards/dotnet/dotnet.skills.yml", skillsYml);
 

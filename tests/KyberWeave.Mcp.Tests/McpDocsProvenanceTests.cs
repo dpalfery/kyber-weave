@@ -127,7 +127,7 @@ public sealed class McpDocsProvenanceTests
     [Fact]
     public void DocsStatusIsAPublicReadOnlyClosedWorldToolWithOnlyTheOptionalProjectPath()
     {
-        MethodInfo status = FindMcpTool("docs_get_source_repository_and_revision");
+        MethodInfo status = McpGateToolInvoker.FindMcpTool("docs_get_source_repository_and_revision");
         McpServerToolAttribute attribute = status.GetCustomAttribute<McpServerToolAttribute>()!;
 
         Assert.Equal(typeof(Task<string>), status.ReturnType);
@@ -141,7 +141,7 @@ public sealed class McpDocsProvenanceTests
     {
         (string rootA, _) = await CreateTwoCorporaAsync();
         DocsTools tools = CreateTools(rootA);
-        MethodInfo status = FindMcpTool("docs_get_source_repository_and_revision");
+        MethodInfo status = McpGateToolInvoker.FindMcpTool("docs_get_source_repository_and_revision");
 
         string expected = ParseProvenance(await tools.ExploreAsync("documentation")).Raw;
         Task<string> invoked = (Task<string>)status.Invoke(tools, [null, CancellationToken.None])!;
@@ -212,16 +212,6 @@ public sealed class McpDocsProvenanceTests
             _host.Environment,
             config.Ontology.DocsRoots,
             config.Ontology.ResolvedCatalogPath);
-    }
-
-    private static MethodInfo FindMcpTool(string toolName)
-    {
-        MethodInfo? method = typeof(DocsTools)
-            .GetMethods(BindingFlags.Public | BindingFlags.Instance)
-            .SingleOrDefault(candidate =>
-                candidate.GetCustomAttribute<McpServerToolAttribute>()?.Name == toolName);
-        Assert.True(method is not null, $"DocsTools must expose an MCP tool named '{toolName}'.");
-        return method!;
     }
 
     private static ProvenanceLine ParseProvenance(string response)

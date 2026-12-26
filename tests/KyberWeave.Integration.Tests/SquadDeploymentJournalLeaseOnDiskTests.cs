@@ -15,7 +15,7 @@ public sealed class SquadDeploymentJournalLeaseOnDiskTests : SquadDeploymentStat
     public async Task ExecuteActiveTransactionHoldsItsJournalWithAnExclusiveOperatingSystemFileShare()
     {
         using TransactionFixture fixture = TransactionFixture.Create();
-        using BlockingObserver blocker = new(SquadTransactionStepKind.IntentWritten);
+        using BlockingTransactionObserver blocker = new(SquadTransactionStepKind.IntentWritten);
         SquadTransaction transaction = Transaction(fixture.Path, blocker);
         SquadDeploymentPlan plan = fixture.CreateUpdatePlan();
         Task execution = BlockedTransaction.Start(() => transaction.Execute(plan));

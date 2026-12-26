@@ -251,24 +251,6 @@ public abstract class SquadDeploymentStateTestBase : SquadStateDocumentFixtures
             new UTF8Encoding(false));
     }
 
-    internal static void AssertPreparedArtifactAuthority(JsonArray artifacts)
-    {
-        foreach (JsonNode? node in artifacts)
-        {
-            JsonObject artifact = Assert.IsType<JsonObject>(node);
-            Assert.False(string.IsNullOrWhiteSpace(
-                Assert.IsAssignableFrom<JsonValue>(artifact["transactionId"]).GetValue<string>()));
-            Assert.False(string.IsNullOrWhiteSpace(
-                Assert.IsAssignableFrom<JsonValue>(artifact["area"]).GetValue<string>()));
-            Assert.False(string.IsNullOrWhiteSpace(
-                Assert.IsAssignableFrom<JsonValue>(artifact["role"]).GetValue<string>()));
-            Assert.False(string.IsNullOrWhiteSpace(
-                Assert.IsAssignableFrom<JsonValue>(artifact["nodeKind"]).GetValue<string>()));
-            Assert.False(string.IsNullOrWhiteSpace(
-                Assert.IsAssignableFrom<JsonValue>(artifact["lifecycleState"]).GetValue<string>()));
-        }
-    }
-
     internal static string ReplaceJsonStringPropertyWithNumber(
         string json,
         string propertyName,
@@ -711,30 +693,6 @@ public abstract class SquadDeploymentStateTestBase : SquadStateDocumentFixtures
         public override DateTimeOffset GetUtcNow()
         {
             return value;
-        }
-    }
-
-    internal sealed class BlockingObserver(SquadTransactionStepKind blockedStep) :
-        ISquadTransactionObserver,
-        IDisposable
-    {
-        public ManualResetEventSlim Reached { get; } = new(false);
-
-        public ManualResetEventSlim Release { get; } = new(false);
-
-        public void Dispose()
-        {
-            Reached.Dispose();
-            Release.Dispose();
-        }
-
-        public void AfterStep(SquadTransactionStep step)
-        {
-            if (step.Kind != blockedStep)
-                return;
-
-            Reached.Set();
-            Release.Wait();
         }
     }
 

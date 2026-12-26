@@ -70,7 +70,7 @@ internal static class DocsTaskPromptFixture
             "# csharp skills\n\nCSHARP-SKILLS-MARKER: run dotnet format.", "csharp"));
     }
 
-    private static string Document(string id, string title, string docType, string body, string? technology)
+    internal static string Document(string id, string title, string docType, string body, string? technology)
     {
         string technologyLine = technology is null ? string.Empty : $"technology: {technology}\n";
         return $"""

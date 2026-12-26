@@ -1,5 +1,6 @@
 using KyberWeave.Contracts.Paths;
 using KyberWeave.Contracts.Repositories;
+using KyberWeave.Tests.FileSystem;
 using Xunit;
 
 namespace KyberWeave.Tests.Paths;
@@ -16,7 +17,7 @@ namespace KyberWeave.Tests.Paths;
 /// </remarks>
 public abstract class PathResolverContractTests : IDisposable
 {
-    private readonly List<(IWritableFileSystem Files, string Path)> _scratch = [];
+    private readonly ScratchDirectories _scratch = new();
 
     /// <summary>Creates the file system the resolver answers from.</summary>
     /// <returns>A writable file system, with the case rule <see cref="CaseSensitive" /> reports.</returns>
@@ -38,14 +39,14 @@ public abstract class PathResolverContractTests : IDisposable
     {
         files = CreateFileSystem();
         resolver = CreateResolver(files);
-        root = NewScratch(files, "kw-path-contract-");
+        root = _scratch.Create(files, "kw-path-contract-");
     }
 
     /// <summary>Creates a second empty scratch directory, outside the tree the test asserts containment for.</summary>
     /// <param name="files">The file system under test.</param>
     /// <param name="prefix">The directory-name prefix.</param>
     /// <returns>The new directory.</returns>
-    protected string AnotherDirectory(IWritableFileSystem files, string prefix) => NewScratch(files, prefix);
+    protected string AnotherDirectory(IWritableFileSystem files, string prefix) => _scratch.Create(files, prefix);
 
     /// <summary>Removes every scratch directory the test created.</summary>
     public void Dispose()
@@ -60,17 +61,7 @@ public abstract class PathResolverContractTests : IDisposable
     {
         if (disposing)
         {
-            foreach ((IWritableFileSystem files, string path) in _scratch)
-            {
-                try
-                {
-                    files.DeleteTreeNoFollow(path);
-                }
-                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-                {
-                    // Best effort: a leftover sits under the system temporary directory.
-                }
-            }
+            _scratch.Dispose();
         }
     }
 
@@ -317,12 +308,5 @@ public abstract class PathResolverContractTests : IDisposable
         _ = Assert.Throws<DirectoryNotFoundException>(
             () => resolver.ResolvePhysicalRoot(Path.Combine(root, "leaf.md")));
         _ = Assert.Throws<ArgumentException>(() => resolver.ResolvePhysicalRoot("relative"));
-    }
-
-    private string NewScratch(IWritableFileSystem files, string prefix)
-    {
-        string path = files.CreateTemporaryDirectory(prefix);
-        _scratch.Add((files, path));
-        return path;
     }
 }

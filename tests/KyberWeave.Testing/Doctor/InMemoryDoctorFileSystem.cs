@@ -35,12 +35,6 @@ public sealed class InMemoryDoctorFileSystem(IFileSystem files) : IDoctorFileSys
             : [];
 
     /// <inheritdoc />
-    public string ReadTail(string path, long maxBytes, out bool firstLineIsPartial)
-    {
-        byte[] bytes = ReadAllBytes(path);
-        bool cut = bytes.Length > maxBytes;
-        int start = cut ? (int)(bytes.Length - maxBytes) : 0;
-        firstLineIsPartial = cut && bytes[start - 1] != (byte)'\n';
-        return Encoding.UTF8.GetString(bytes, start, bytes.Length - start);
-    }
+    public string ReadTail(string path, long maxBytes, out bool firstLineIsPartial) =>
+        DoctorFileTail.Read(ReadAllBytes(path), maxBytes, out firstLineIsPartial);
 }
