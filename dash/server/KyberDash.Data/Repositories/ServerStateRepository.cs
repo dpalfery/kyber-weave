@@ -77,7 +77,7 @@ public class ServerStateRepository : IServerStateRepository, IEngineDescriptorPu
     {
         string fromFolder = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         if (!string.IsNullOrWhiteSpace(fromFolder))
-            return fromFolder;
+            return Path.GetFullPath(fromFolder);
 
         string? fromEnvironment = OperatingSystem.IsWindows()
             ? Environment.GetEnvironmentVariable("USERPROFILE")

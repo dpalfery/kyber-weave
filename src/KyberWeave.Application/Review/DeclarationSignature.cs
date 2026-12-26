@@ -53,10 +53,11 @@ internal static partial class DeclarationSignature
 
     /// <summary>
     /// The body from <paramref name="rest"/>, the text after the parameter list on line
-    /// <paramref name="index"/>. Constraint clauses may run over the lines that follow it.
+    /// <paramref name="index"/>. A constraint clause runs until the body starts, wherever it wraps.
     /// </summary>
     private static IReadOnlyList<string> BodyAfter(IReadOnlyList<string> lines, int index, string rest)
     {
+        bool inConstraints = false;
         while (true)
         {
             int start = BodyStart(rest);
@@ -68,10 +69,9 @@ internal static partial class DeclarationSignature
                     : [.. lines.Skip(index + 1)];
             }
 
-            bool clauseContinues = rest.EndsWith(',');
             index++;
-            if (index >= lines.Count
-                || !(clauseContinues || lines[index].StartsWith("where ", StringComparison.Ordinal)))
+            inConstraints |= StartsConstraint(rest) || (index < lines.Count && StartsConstraint(lines[index]));
+            if (index >= lines.Count || !inConstraints)
             {
                 return [.. lines.Skip(index)];
             }
@@ -79,6 +79,8 @@ internal static partial class DeclarationSignature
             rest = lines[index];
         }
     }
+
+    private static bool StartsConstraint(string text) => text.StartsWith("where ", StringComparison.Ordinal);
 
     private static int BodyStart(string text)
     {
