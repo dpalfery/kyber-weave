@@ -427,6 +427,46 @@ public sealed class ReviewDuplicatesTests : IDisposable
     }
 
     [Fact]
+    public void ABlankLineInsideALiteralKeepsBodiesApart()
+    {
+        const string source = """
+            private static string Text()
+            {
+                return @"one
+
+                two
+                three
+                four";
+            }
+            """;
+        Write("A.cs", source);
+        Write("B.cs", source.Replace("one\n\n", "one\n", StringComparison.Ordinal));
+
+        DuplicateReport report = Detect(
+            [Method("Text", "A.cs", 1, LineCount("A.cs")), Method("Text", "B.cs", 1, LineCount("B.cs"))]);
+
+        Assert.Empty(report.Clusters);
+        Assert.Equal(2, report.SymbolsConsidered);
+    }
+
+    [Theory]
+    [InlineData("private void Range\n(int value) { First();")]
+    [InlineData("private void Range<\nT>(int value) { First();")]
+    [InlineData("private void Range\n(int value)\n{\nFirst();")]
+    public void ARecursiveCallIsNotTakenForAWrappedSignature(string start)
+    {
+        string source = start + "\nif (value > 0) Range(value - 1);\none = 1;\ntwo = 2;\nthree = 3;\nfour = 4;\n}";
+        Write("A.cs", source);
+        Write("B.cs", source.Replace("First", "Other", StringComparison.Ordinal));
+        int end = LineCount("A.cs");
+
+        DuplicateReport report = Detect([Method("Range", "A.cs", 1, end), Method("Range", "B.cs", 1, end)]);
+
+        Assert.Empty(report.Clusters);
+        Assert.Equal(2, report.SymbolsConsidered);
+    }
+
+    [Fact]
     public void LiteralLinesThatLookLikeCommentsOrBracesKeepBodiesApart()
     {
         const string source = """
@@ -454,6 +494,8 @@ public sealed class ReviewDuplicatesTests : IDisposable
     [InlineData("path, Clock.System, \"a (b\", -1", 0)]
     [InlineData("- 1, +1, 1e-3, .5f", 0)]
     [InlineData("0xFF, 1_000L, 'a', default", 0)]
+    [InlineData("path!.Length, log.@event, global::App.Defaults.Path, -0x1F", 0)]
+    [InlineData("0x1e-3, log, 1, 2", 2)]
     [InlineData("-count, log, 1, 2", 2)]
     [InlineData("- path.Length, log, 1, 2", 2)]
     [InlineData("$\"{Validate(path)}\", log, 1, 2", 2)]
@@ -555,6 +597,8 @@ public sealed class ReviewDuplicatesTests : IDisposable
     [InlineData("Reader(", ":base(")]
     [InlineData("Reader(", ": base (")]
     [InlineData("Reader (", ": this(")]
+    [InlineData("Reader(", ":\nbase(")]
+    [InlineData("Reader(", ": base\n(")]
     public void ForwardingConstructorsAreRecognizedWhateverTheirSpacing(string declaration, string initializer)
     {
         string forwarding = $"""
@@ -567,10 +611,17 @@ public sealed class ReviewDuplicatesTests : IDisposable
                     1,
                     2)
             """ + "\n{\n}";
-        Write("A.cs", forwarding);
-        Write("B.cs", forwarding);
+        AssertForwarding(forwarding);
+        AssertForwarding(forwarding.Replace("log)\n    :", "log) :", StringComparison.Ordinal));
+    }
 
-        DuplicateReport report = Detect([Method("Reader", "A.cs", 1, 10), Method("Reader", "B.cs", 1, 10)]);
+    private void AssertForwarding(string source)
+    {
+        Write("A.cs", source);
+        Write("B.cs", source);
+        int end = LineCount("A.cs");
+
+        DuplicateReport report = Detect([Method("Reader", "A.cs", 1, end), Method("Reader", "B.cs", 1, end)]);
 
         Assert.Equal(0, report.SymbolsConsidered);
     }

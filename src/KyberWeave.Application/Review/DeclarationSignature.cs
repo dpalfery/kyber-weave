@@ -57,12 +57,17 @@ internal static partial class DeclarationSignature
     /// a sign, because negating a name computes something.
     /// </summary>
     [GeneratedRegex(
-        @"^(?:@?\w+ *: *)?(?:(?:ref|out|in) +)?(?:@?\w+(?:\.\w+)*!?|[+-]? *(?:\d[\w.]*(?:(?<=[eE])[+-]\d+)?|\.\d\w*(?:(?<=[eE])[+-]\d+)?)[fFdDmM]?)$",
+        @"^(?:@?\w+ *: *)?(?:(?:ref|out|in) +)?(?:@?\w+!?(?:(?:\.|::)@?\w+!?)*"
+        + @"|[+-]? *(?:0[xXbB]\w+|(?=\.?\d)[\d_]*\.?[\d_]*(?:[eE][+-]?\d+)?[a-zA-Z]{0,2}))$",
         RegexOptions.CultureInvariant)]
     private static partial Regex PassedOnArgument();
 
     [GeneratedRegex(@"^: *(?:base|this) *\(", RegexOptions.CultureInvariant)]
     private static partial Regex ConstructorInitializer();
+
+    /// <summary>What is left of a constructor initializer on a line that wraps before its arguments.</summary>
+    [GeneratedRegex(@"^: *(?:base|this)? *$", RegexOptions.CultureInvariant)]
+    private static partial Regex WrappedConstructorInitializer();
 
     /// <summary>
     /// The body after the parameter list, which ends before <paramref name="column"/> on line
@@ -98,7 +103,8 @@ internal static partial class DeclarationSignature
     private static int BodyStart(string code)
     {
         int column = SkipSpace(code, 0);
-        if (ConstructorInitializer().IsMatch(code[column..])) return column;
+        string rest = code[column..];
+        if (ConstructorInitializer().IsMatch(rest) || WrappedConstructorInitializer().IsMatch(rest)) return column;
 
         int arrow = code.IndexOf("=>", StringComparison.Ordinal);
         int brace = code.IndexOf('{', StringComparison.Ordinal);
@@ -116,8 +122,9 @@ internal static partial class DeclarationSignature
         {
             string code = lines[line].Code;
             int open = ParameterListStart(code, column, name);
-            if (open >= 0) return (line, open);
-            if (code.TrimEnd().EndsWith('{') || code.Contains("=>", StringComparison.Ordinal)) break;
+            int body = BodyStart(code[column..]);
+            if (open >= 0 && (body < 0 || open < column + body)) return (line, open);
+            if (body >= 0) break;
         }
 
         return (0, -1);

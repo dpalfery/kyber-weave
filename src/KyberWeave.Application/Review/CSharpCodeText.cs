@@ -3,10 +3,14 @@ namespace KyberWeave.Application.Review;
 /// <summary>One source line beside a same-length copy that shows only its code.</summary>
 /// <param name="Text">The line as written.</param>
 /// <param name="Code">The line with literals and comments overwritten; a column means the same in both.</param>
-internal readonly record struct CSharpLine(string Text, string Code)
+/// <param name="StartsInLiteral">Whether the line continues a literal, where even a blank line is content.</param>
+internal readonly record struct CSharpLine(string Text, string Code, bool StartsInLiteral)
 {
+    /// <summary>Whether the line is more than blank space, a comment or a preprocessor directive.</summary>
+    internal bool HasContent => StartsInLiteral || (!string.IsNullOrWhiteSpace(Code) && !Code.StartsWith('#'));
+
     /// <summary>The rest of the line from <paramref name="column"/>.</summary>
-    internal CSharpLine From(int column) => new(Text[column..], Code[column..]);
+    internal CSharpLine From(int column) => this with { Text = Text[column..], Code = Code[column..] };
 
     /// <summary>The line without a block-opening brace at its end. A brace inside a literal is content and stays.</summary>
     internal CSharpLine WithoutOpeningBrace()
@@ -14,7 +18,7 @@ internal readonly record struct CSharpLine(string Text, string Code)
         if (!Code.AsSpan().TrimEnd(' ').EndsWith("{")) return this;
 
         int length = Code.AsSpan().TrimEnd("{ ").Length;
-        return new(Text[..length], Code[..length]);
+        return this with { Text = Text[..length], Code = Code[..length] };
     }
 }
 
@@ -30,20 +34,25 @@ internal static class CSharpCodeText
     {
         string text = string.Join('\n', lines);
         char[] masked = text.ToCharArray();
+        bool[] startsInLiteral = new bool[lines.Count];
+        int line = 0;
 
         for (int i = 0; i < text.Length;)
         {
             int end = TokenEnd(text, i);
             char fill = text[i] == '/' ? ' ' : IsInterpolated(text, i) ? '$' : '_';
-            for (int at = i; at < end; at++)
+            int next = Math.Max(end, i + 1);
+            for (int at = i; at < next; at++)
             {
-                if (masked[at] != '\n') masked[at] = fill;
+                if (text[at] == '\n') startsInLiteral[++line] = end > i && fill != ' ';
+                else if (at < end) masked[at] = fill;
             }
 
-            i = Math.Max(end, i + 1);
+            i = next;
         }
 
-        return [.. lines.Zip(new string(masked).Split('\n'), (line, code) => new CSharpLine(line, code))];
+        string[] code = new string(masked).Split('\n');
+        return [.. lines.Select((written, index) => new CSharpLine(written, code[index], startsInLiteral[index]))];
     }
 
     private static bool IsInterpolated(string text, int start) =>

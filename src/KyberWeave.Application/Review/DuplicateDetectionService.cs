@@ -162,13 +162,16 @@ public sealed class DuplicateDetectionService(IContainedFileReader files, IRepos
         List<string> declaration = [];
         for (int i = symbol.StartLine - 1; i < symbol.EndLine; i++)
         {
-            string line = fileLines[i].Trim();
-            if (line.Length > 0) declaration.Add(CollapseWhitespace(line));
+            declaration.Add(CollapseWhitespace(fileLines[i].Trim()));
         }
 
         return string.Equals(symbol.Language, "csharp", StringComparison.Ordinal)
             ? NormalizeCSharp(declaration, symbol.Name)
-            : [.. declaration.Where(line => !IsCommentLine(line)).Skip(1).Where(line => !IsBraceLine(line))];
+            : 
+            [
+                .. declaration.Where(line => line.Length > 0 && !IsCommentLine(line)).Skip(1)
+                    .Where(line => !IsBraceLine(line))
+            ];
     }
 
     /// <summary>
@@ -177,11 +180,7 @@ public sealed class DuplicateDetectionService(IContainedFileReader files, IRepos
     /// </summary>
     private static IReadOnlyList<string> NormalizeCSharp(IReadOnlyList<string> declaration, string name)
     {
-        CSharpLine[] lines =
-        [
-            .. CSharpCodeText.Read(declaration)
-                .Where(line => !string.IsNullOrWhiteSpace(line.Code) && !line.Code.StartsWith('#'))
-        ];
+        CSharpLine[] lines = [.. CSharpCodeText.Read(declaration).Where(line => line.HasContent)];
         CSharpLine[] body =
             [.. DeclarationSignature.Strip(lines, name).Where(line => !IsBraceLine(line.Code.Trim()))];
 
