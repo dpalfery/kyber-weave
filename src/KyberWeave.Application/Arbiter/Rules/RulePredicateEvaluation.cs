@@ -26,6 +26,23 @@ public static class RulePredicateEvaluation
         };
     }
 
+    /// <summary>Adds every fact the predicate reads, its children's and its operand's included, to <paramref name="facts"/>.</summary>
+    /// <param name="predicate">The predicate to walk.</param>
+    /// <param name="facts">Receives the fact names.</param>
+    public static void CollectFacts(this RulePredicate predicate, ISet<string> facts)
+    {
+        ArgumentNullException.ThrowIfNull(predicate);
+        ArgumentNullException.ThrowIfNull(facts);
+        foreach (RulePredicate child in predicate.Children)
+            child.CollectFacts(facts);
+
+        if (predicate.Fact is not null)
+            facts.Add(predicate.Fact);
+
+        if (predicate.Operand is { IsFactRef: true, FactName: not null })
+            facts.Add(predicate.Operand.FactName);
+    }
+
     private static bool EvaluateExists(RulePredicate predicate, ArbiterFactSet facts)
     {
         bool present = predicate.Fact is not null && facts.IsPresent(predicate.Fact);

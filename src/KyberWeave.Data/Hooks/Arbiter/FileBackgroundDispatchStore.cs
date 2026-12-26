@@ -18,11 +18,9 @@ public sealed class FileBackgroundDispatchStore(IWritableFileSystem files, TimeP
 {
     private const string FolderName = "background";
     private const string KeptFolderName = "background-kept";
-    private const string PruneMarker = ".last-prune";
     private const int SessionKeyLength = 16;
 
     private static readonly TimeSpan StaleAge = TimeSpan.FromDays(7);
-    private static readonly TimeSpan PruneInterval = TimeSpan.FromHours(1);
     /// <inheritdoc/>
     public void Save(string arbiterDirectory, BackgroundDispatchRecord record)
     {
@@ -30,7 +28,7 @@ public sealed class FileBackgroundDispatchStore(IWritableFileSystem files, TimeP
         ArgumentNullException.ThrowIfNull(record);
         string directory = Path.Combine(arbiterDirectory, FolderName);
         files.CreateDirectory(directory);
-        PruneStale(directory);
+        StaleFilePruner.Prune(files, time, directory, StaleAge);
         string path = Path.Combine(directory, FileNameOf(record.Dispatch.SessionId, record.Dispatch.AgentId));
         string temp = Path.Combine(directory, $".{ids.NewGuid():N}.tmp");
         files.WriteAllText(temp, JsonSerializer.Serialize(record));
@@ -78,7 +76,7 @@ public sealed class FileBackgroundDispatchStore(IWritableFileSystem files, TimeP
         ArgumentNullException.ThrowIfNull(message);
         string directory = Path.Combine(arbiterDirectory, KeptFolderName);
         files.CreateDirectory(directory);
-        PruneStale(directory);
+        StaleFilePruner.Prune(files, time, directory, StaleAge);
         string path = Path.Combine(directory, FileNameOf(sessionId, agentId));
         string temp = Path.Combine(directory, $".{ids.NewGuid():N}.tmp");
         files.WriteAllText(temp, JsonSerializer.Serialize(message));
@@ -140,40 +138,4 @@ public sealed class FileBackgroundDispatchStore(IWritableFileSystem files, TimeP
 
     private static string Digest(string text) =>
         Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
-
-    // Pruning is housekeeping: a file that cannot be deleted now is retried on a later save, and it must not stop
-    // the dispatch being recorded.
-    private void PruneStale(string directory)
-    {
-        string marker = Path.Combine(directory, PruneMarker);
-        try
-        {
-            if (files.FileExists(marker) && time.GetUtcNow().UtcDateTime - files.GetLastWriteTimeUtc(marker) < PruneInterval)
-            {
-                return;
-            }
-
-            files.WriteAllText(marker, string.Empty);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            return;
-        }
-
-        DateTime cutoff = time.GetUtcNow().UtcDateTime - StaleAge;
-        foreach (string file in files.EnumerateFiles(directory, "*", recursive: false))
-        {
-            try
-            {
-                if (files.GetLastWriteTimeUtc(file) < cutoff)
-                {
-                    files.DeleteFile(file);
-                }
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                // Retried on a later save; a stale record that cannot be pruned is harmless.
-            }
-        }
-    }
 }

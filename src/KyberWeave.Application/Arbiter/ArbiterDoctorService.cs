@@ -298,7 +298,10 @@ public sealed class ArbiterDoctorService(
         SquadTargetCatalog.TryResolve(token, out _)
         && string.Equals(GlobalReason(token), EnforcedGlobal, StringComparison.Ordinal);
 
-    private static string GlobalReason(string token)
+    /// <summary>How a globally deployed harness enforces the Arbiter, or why it cannot in full.</summary>
+    /// <param name="token">The harness token.</param>
+    /// <returns><c>enforced-global</c>, or the degradation the harness's global hook has.</returns>
+    public static string GlobalReason(string token)
     {
         if (!SquadTargetCatalog.TryResolve(token, out SquadTarget target))
         {

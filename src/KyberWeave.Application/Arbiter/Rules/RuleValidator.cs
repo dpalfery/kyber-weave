@@ -560,7 +560,7 @@ public static class RuleValidator
         if (rule.Decide is not null)
         {
             foreach (RuleDecideClause clause in rule.Decide)
-                CollectPredicateFacts(clause.When, facts);
+                clause.When.CollectFacts(facts);
         }
 
         if (rule.Ask is not null)
@@ -579,18 +579,6 @@ public static class RuleValidator
         }
 
         return facts;
-    }
-
-    private static void CollectPredicateFacts(RulePredicate predicate, HashSet<string> facts)
-    {
-        foreach (RulePredicate child in predicate.Children)
-            CollectPredicateFacts(child, facts);
-
-        if (predicate.Fact is not null)
-            facts.Add(predicate.Fact);
-
-        if (predicate.Operand is { IsFactRef: true, FactName: not null })
-            facts.Add(predicate.Operand.FactName);
     }
 
     private static string? NearestHint(string value, IEnumerable<string> candidates, string kind)

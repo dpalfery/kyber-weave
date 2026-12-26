@@ -124,7 +124,7 @@ public sealed class ArbiterRulesCommand(IArbiterConfigResolver configs, IAnsiCon
         if (rule.Decide is not null)
         {
             foreach (RuleDecideClause clause in rule.Decide)
-                CollectPredicateFacts(clause.When, facts);
+                clause.When.CollectFacts(facts);
         }
 
         if (rule.Ask is not null)
@@ -134,17 +134,5 @@ public sealed class ArbiterRulesCommand(IArbiterConfigResolver configs, IAnsiCon
         }
 
         return [.. facts.Order(StringComparer.Ordinal)];
-    }
-
-    private static void CollectPredicateFacts(RulePredicate predicate, HashSet<string> facts)
-    {
-        foreach (RulePredicate child in predicate.Children)
-            CollectPredicateFacts(child, facts);
-
-        if (predicate.Fact is not null)
-            facts.Add(predicate.Fact);
-
-        if (predicate.Operand is { IsFactRef: true, FactName: not null })
-            facts.Add(predicate.Operand.FactName);
     }
 }
