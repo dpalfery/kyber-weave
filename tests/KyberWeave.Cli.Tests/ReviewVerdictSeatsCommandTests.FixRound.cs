@@ -416,7 +416,7 @@ public sealed partial class ReviewVerdictSeatsCommandTests
         string cycle = OutCycleFolder(3);
         _services.Files.CreateDirectory(cycle);
         WriteSeat("security", FindingSeat(lens: "security", id: "security/key-in-argv", severity: "critical", kind: "hardening"));
-        ScriptChange();
+        _services.ScriptChange();
 
         CapturedConsoleExecution<int> run = Verdict(
             ["--seats", _seats, "--out", Path.Combine(cycle, "findings.json"), .. NotSeatedExcept("security")]);
@@ -503,7 +503,7 @@ public sealed partial class ReviewVerdictSeatsCommandTests
         WriteFile(
             "repo/docs/plans/demo.tasks.yml",
             "schema-version: 1\nplan: docs/plans/demo.md\ntasks:\n  - id: T1\n    files:\n      - src/Foo.cs\n");
-        ScriptChange("docs/plans/demo.md", "src/Foo.cs");
+        _services.ScriptChange("docs/plans/demo.md", "src/Foo.cs");
         WriteSeat("correctness", FindingSeat(severity: "major"));
 
         CapturedConsoleExecution<int> run = Verdict(
@@ -561,7 +561,7 @@ public sealed partial class ReviewVerdictSeatsCommandTests
         string cycle = OutCycleFolder(3);
         _services.Files.CreateDirectory(cycle);
         WriteSeat("correctness", FindingSeat(severity: "major"));
-        ScriptChange();
+        _services.ScriptChange();
 
         CapturedConsoleExecution<int> run = Verdict(
             ["--seats", _seats, "--out", Path.Combine(cycle, "findings.json"), .. NotSeatedExcept("correctness")]);
@@ -594,16 +594,6 @@ public sealed partial class ReviewVerdictSeatsCommandTests
         Assert.DoesNotContain(
             MessagesWithCode(run.Output, FixRound),
             line => line.StartsWith("--- fix ", StringComparison.Ordinal));
-    }
-
-    /// <summary>Scripts the change the packet writer reads: a merge base, the changed paths and no untracked file.</summary>
-    private void ScriptChange(params string[] paths)
-    {
-        string status = string.Concat(paths.Select(path => $"M\0{path}\0"));
-        _ = _services.Processes
-            .Script("git", new ProcessRunResult(0, "base123\n", false), "merge-base", "origin/HEAD", "HEAD")
-            .Script("git", new ProcessRunResult(0, status, false), "diff", "-z", "--name-status", "-M", "--relative", "base123", "--")
-            .Script("git", new ProcessRunResult(0, string.Empty, false), "ls-files", "-z", "--others", "--exclude-standard", "--");
     }
 
     private string CycleFolder(int number) => Path.Combine(_services.Root, "cycles", $"cycle-{number}");

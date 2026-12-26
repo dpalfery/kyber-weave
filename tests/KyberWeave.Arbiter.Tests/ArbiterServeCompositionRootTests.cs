@@ -31,23 +31,6 @@ public sealed class ArbiterServeCompositionRootTests
         services.AddArbiterServe(["--repo-root", _host.Repo], TextWriter.Null);
         using ServiceProvider provider = services.BuildServiceProvider();
 
-        AssertEveryToolTypeResolves(provider, typeof(ArbiterTools).Assembly);
-    }
-
-    /// <summary>Every advertised tool type in <paramref name="assembly"/> resolves, and there is at least one.</summary>
-    private static void AssertEveryToolTypeResolves(IServiceProvider provider, Assembly assembly)
-    {
-        Type[] toolTypes = assembly.GetTypes()
-            .Where(type => type.GetCustomAttribute<McpServerToolTypeAttribute>() is not null)
-            .OrderBy(type => type.FullName, StringComparer.Ordinal)
-            .ToArray();
-
-        Assert.NotEmpty(toolTypes);
-        foreach (Type toolType in toolTypes)
-        {
-            // The SDK's own construction path (`McpServerBuilderExtensions.CreateTarget`): resolving the type itself
-            // is not enough, because a tool type is never registered — it is built per call, from this container.
-            Assert.NotNull(ActivatorUtilities.CreateInstance(provider, toolType));
-        }
+        McpToolTypes.AssertEachResolves(provider, typeof(ArbiterTools).Assembly);
     }
 }

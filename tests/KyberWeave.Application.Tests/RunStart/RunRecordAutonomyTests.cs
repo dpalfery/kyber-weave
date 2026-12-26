@@ -3,6 +3,7 @@ using KyberWeave.Core.RunStart;
 using KyberWeave.Data.RunStart;
 using KyberWeave.Tests.Fakes;
 using KyberWeave.Tests.FileSystem;
+using KyberWeave.Tests.RunStart;
 using Xunit;
 
 namespace KyberWeave.Application.Tests.RunStart;
@@ -11,16 +12,12 @@ namespace KyberWeave.Application.Tests.RunStart;
 public sealed class RunRecordAutonomyTests
 {
     private readonly InMemoryFileSystem _files = new();
-    private readonly FileRunStateStore _state;
+    private readonly IRunStateStore _state;
     private readonly string _home;
 
     public RunRecordAutonomyTests()
     {
-        _state = new FileRunStateStore(
-            _files,
-            new FakeCheckedOutBranchReader(),
-            new FakePathResolver(_files),
-            new FakeProcessEnvironment());
+        _state = RunStartTestServices.RunStateStore(_files);
         _home = Path.Combine(_files.Root, "home");
     }
 

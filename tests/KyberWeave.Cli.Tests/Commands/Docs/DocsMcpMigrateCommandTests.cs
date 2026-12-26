@@ -1193,7 +1193,7 @@ public sealed class DocsMcpMigrateCommandTests
     {
         string home = Path.Combine(FakeAnchor, "home");
 
-        CapturedConsoleExecution<int> execution = Run(console =>
+        CapturedConsoleExecution<int> execution = DocsMcpWiringVerbs.Run(console =>
             new DocsMcpMigrateCommand(
                 Wiring,
                 FakePathResolver.OverEmptyFileSystem(),
@@ -1221,7 +1221,7 @@ public sealed class DocsMcpMigrateCommandTests
         paths.Files.CreateDirectory(home);
         paths.Files.CreateDirectoryLink(link, home);
 
-        CapturedConsoleExecution<int> execution = Run(console =>
+        CapturedConsoleExecution<int> execution = DocsMcpWiringVerbs.Run(console =>
             new DocsMcpMigrateCommand(
                 new UnreachedWiringService(),
                 paths,
@@ -1253,7 +1253,7 @@ public sealed class DocsMcpMigrateCommandTests
     {
         string home = Path.Combine(FakeAnchor, "home");
 
-        CapturedConsoleExecution<int> execution = Run(console =>
+        CapturedConsoleExecution<int> execution = DocsMcpWiringVerbs.Run(console =>
             new DocsMcpMigrateCommand(
                 new UnreachedWiringService(),
                 new UnresolvableCanonicalPathResolver(FakePathResolver.OverEmptyFileSystem()),
@@ -1387,7 +1387,7 @@ public sealed class DocsMcpMigrateCommandTests
     /// fake home, for the cases about which tree the operator pointed the command at.
     /// </summary>
     private CapturedConsoleExecution<int> MigrateAt(string root, string targets, bool dryRun = false) =>
-        Run(console => new DocsMcpMigrateCommand(
+        DocsMcpWiringVerbs.Run(console => new DocsMcpMigrateCommand(
             Wiring,
             FakePathResolver.OverEmptyFileSystem(),
             new FakeProcessEnvironment(() => FakeHome),
@@ -1397,34 +1397,11 @@ public sealed class DocsMcpMigrateCommandTests
 
     /// <summary>Runs the wire verb, to produce a receipt the migrate verb must rebase.</summary>
     private CapturedConsoleExecution<int> Wire(string targets) =>
-        Run(console => new DocsMcpWireCommand(
-            Wiring,
-            Container.GetRequiredService<IKyberWeaveConfigRepository>(),
-            _host.Files,
-            _host.Paths,
-            _host.Environment,
-            console).Execute(
-            null!,
-            new DocsMcpWireSettings { Path = Repo, Target = targets }));
+        DocsMcpWiringVerbs.Wire(_host, Container, targets);
 
     /// <summary>Runs the removal verb against the receipt the wire and migrate verbs wrote.</summary>
     private CapturedConsoleExecution<int> Unwire(string targets) =>
-        Run(console => new DocsMcpUnwireCommand(
-            Wiring,
-            Receipts,
-            _host.Paths,
-            _host.Environment,
-            console).Execute(
-            null!,
-            new DocsMcpUnwireSettings { Path = Repo, Target = targets }));
-
-    /// <summary>Runs the command over a test console and returns what the operator read.</summary>
-    private static CapturedConsoleExecution<int> Run(Func<TestConsole, int> execute)
-    {
-        TestConsole console = new() { EmitAnsiSequences = false };
-        int exit = execute(console);
-        return new CapturedConsoleExecution<int>(exit, console.Output);
-    }
+        DocsMcpWiringVerbs.Unwire(_host, Container, targets);
 
     /// <summary>The declaration <c>docs init</c> scaffolds, naming the shipped binary by absolute path.</summary>
     private void WriteDeclaration() =>

@@ -81,21 +81,13 @@ public sealed class ArbiterTuneUnreadableConfidenceTests : IDisposable
             5);
     }
 
-    private ArbiterCommandRun RunTune(string repo, params string[] extra)
-    {
-        string[] arguments = ["arbiter", "tune", repo, .. extra];
-        CommandApp app = _host.App(config =>
-            config.AddBranch("arbiter", arbiter => arbiter.AddCommand<ArbiterTuneCommand>("tune")));
-        return _host.Run(() => app.Run(arguments));
-    }
-
     /// <summary>Out-of-range scores are not tallied: only the valid 0.95 reaches the histogram and the count.</summary>
     [Fact]
     public async Task Tune_JsonSkipsOutOfRangeConfidencesAndCountsThemUnreadable()
     {
         await WriteFixtureAsync();
 
-        ArbiterCommandRun execution = RunTune(_host.WorkingDirectory, "--thresholds", Thresholds, "--json");
+        ArbiterCommandRun execution = _host.RunTune(_host.WorkingDirectory, "--thresholds", Thresholds, "--json");
 
         Assert.Equal(0, execution.ExitCode);
         using JsonDocument document = JsonDocument.Parse(execution.Output);
@@ -112,7 +104,7 @@ public sealed class ArbiterTuneUnreadableConfidenceTests : IDisposable
     {
         await WriteFixtureAsync();
 
-        ArbiterCommandRun execution = RunTune(_host.WorkingDirectory, "--thresholds", Thresholds);
+        ArbiterCommandRun execution = _host.RunTune(_host.WorkingDirectory, "--thresholds", Thresholds);
 
         Assert.Equal(0, execution.ExitCode);
         Assert.Contains("unreadable 2", execution.Output, StringComparison.Ordinal);

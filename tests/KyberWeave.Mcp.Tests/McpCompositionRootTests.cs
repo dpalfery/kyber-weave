@@ -51,7 +51,7 @@ public sealed class McpCompositionRootTests
         services.AddDocsHostServices(_host.Repo, codeGraphRefreshEnabled: false);
         using ServiceProvider provider = services.BuildServiceProvider();
 
-        AssertEveryToolTypeResolves(provider, typeof(DocsTools).Assembly);
+        McpToolTypes.AssertEachResolves(provider, typeof(DocsTools).Assembly);
     }
 
     /// <summary>
@@ -87,7 +87,7 @@ public sealed class McpCompositionRootTests
     {
         using ServiceProvider provider = AnyRepoContainer();
 
-        AssertEveryToolTypeResolves(provider, typeof(DocsTools).Assembly);
+        McpToolTypes.AssertEachResolves(provider, typeof(DocsTools).Assembly);
         DocsTools tools = ActivatorUtilities.CreateInstance<DocsTools>(provider);
         MethodInfo[] toolMethods = typeof(DocsTools)
             .GetMethods(BindingFlags.Public | BindingFlags.Instance)
@@ -176,22 +176,5 @@ public sealed class McpCompositionRootTests
     {
         public Task<GitWorktreeRoots> TryRootsAsync(string directory, CancellationToken cancellationToken = default) =>
             Task.FromResult(new GitWorktreeRoots(root, Path.Combine(root, ".git"), null));
-    }
-
-    /// <summary>Every advertised tool type in <paramref name="assembly"/> resolves, and there is at least one.</summary>
-    private static void AssertEveryToolTypeResolves(IServiceProvider provider, Assembly assembly)
-    {
-        Type[] toolTypes = assembly.GetTypes()
-            .Where(type => type.GetCustomAttribute<McpServerToolTypeAttribute>() is not null)
-            .OrderBy(type => type.FullName, StringComparer.Ordinal)
-            .ToArray();
-
-        Assert.NotEmpty(toolTypes);
-        foreach (Type toolType in toolTypes)
-        {
-            // The SDK's own construction path (`McpServerBuilderExtensions.CreateTarget`): resolving the type itself
-            // is not enough, because a tool type is never registered — it is built per call, from this container.
-            Assert.NotNull(ActivatorUtilities.CreateInstance(provider, toolType));
-        }
     }
 }

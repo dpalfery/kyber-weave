@@ -5,6 +5,7 @@ using KyberWeave.Core.RunStart;
 using KyberWeave.Data.RunStart;
 using KyberWeave.Tests.Fakes;
 using KyberWeave.Tests.FileSystem;
+using KyberWeave.Tests.RunStart;
 using Xunit;
 
 namespace KyberWeave.Application.Tests.Arbiter;
@@ -49,7 +50,7 @@ public sealed class WorkerGuardCanonicalCheckoutCommandTests
             isFileSystemCaseInsensitive: !_files.CaseSensitive);
         _checkout = new RunCheckoutGuard(
             _files,
-            new FileRunStateStore(_files, new FakeCheckedOutBranchReader(), new FakePathResolver(_files), _environment),
+            RunStartTestServices.RunStateStore(_files, _environment),
             _environment,
             new FakePathResolver(_files));
     }
@@ -436,7 +437,7 @@ public sealed class WorkerGuardCanonicalCheckoutCommandTests
     }
 
     private void StartRun() =>
-        new FileRunStateStore(_files, new FakeCheckedOutBranchReader(), new FakePathResolver(_files), _environment).Write(
+        RunStartTestServices.RunStateStore(_files, _environment).Write(
             _home,
             Branch,
             "origin/main",
@@ -453,7 +454,7 @@ public sealed class WorkerGuardCanonicalCheckoutCommandTests
             $"gitdir: {Path.Combine(_repo, ".git", "worktrees", "fix-other")}\n");
         _files.CreateDirectory(Path.Combine(_repo, ".git", "worktrees", "fix-other"));
         _files.WriteAllText(Path.Combine(_repo, ".git", "worktrees", "fix-other", "HEAD"), $"ref: refs/heads/{OtherBranch}\n");
-        new FileRunStateStore(_files, new FakeCheckedOutBranchReader(), new FakePathResolver(_files), _environment).Write(
+        RunStartTestServices.RunStateStore(_files, _environment).Write(
             _home,
             OtherBranch,
             "origin/main",

@@ -162,7 +162,7 @@ public sealed class DocsAnalysisCliCommandTests
     public async Task ReviewExportWritesTheCompleteBundleToTheRequestedPath()
     {
         string output = Path.Combine(_host.Repo, "review", "candidates.json");
-        RecordingCommandService service = new RecordingCommandService { ExportResult = ExportResult("{\"schema\":\"candidates/v1\"}") };
+        RecordingCommandService service = new RecordingCommandService { ExportResult = ReviewExchangeFixtures.ExportResult("{\"schema\":\"candidates/v1\"}") };
 
         CommandExecution execution = await CaptureAsync(() => new DocsReviewExportCommand(service, _host.Files, _host.Console).ExecuteAsync(
             null!,
@@ -357,18 +357,6 @@ public sealed class DocsAnalysisCliCommandTests
         report,
         new AnalysisMetrics(17, 3, 4, 0, 2, 2, 0, false));
 
-    private static ReviewExportResult ExportResult(string json) => new(
-        new ReviewCandidateBundle(
-            DocumentationReviewExchange.CandidateSchema,
-            DocumentationAnalyzer.AnalyzerVersion,
-            DocumentationAnalyzer.RubricVersion,
-            "set-hash",
-            new ReviewRubric([]),
-            []),
-        json,
-        json.Length,
-        Truncated: false);
-
     private async Task<CommandExecution> CaptureAsync(Func<Task<int>> execute)
     {
         int exit = await execute();
@@ -383,7 +371,7 @@ public sealed class DocsAnalysisCliCommandTests
             DocsAnalysisCliCommandTests.AnalysisResult(new DiagnosticReport());
         public Exception? AnalysisException { get; init; }
         public ReviewExportResult ExportResult { get; init; } =
-            DocsAnalysisCliCommandTests.ExportResult("{}");
+            ReviewExchangeFixtures.ExportResult("{}");
         public Exception? ExportException { get; init; }
         public ReviewImportResult ImportResult { get; init; } =
             new(true, 0, new DiagnosticReport());

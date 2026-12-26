@@ -116,6 +116,19 @@ internal static class DocsTaskPromptFixture
             skills ?? FixedKwSkillCatalog.Empty);
     }
 
+    /// <summary>The prompt service of a corpus whose dispatches find no coding standard and no skill.</summary>
+    internal static TaskPromptService ServiceWithoutStandards(DocFixture fixture)
+    {
+        IServiceProvider provider = Services(fixture);
+        return new TaskPromptService(
+            provider.GetRequiredService<IPlanTaskService>(),
+            provider.GetRequiredService<IPacketHostFacts>(),
+            provider.GetRequiredService<IWritableFileSystem>(),
+            _ => null,
+            provider.GetRequiredService<IProcessEnvironment>(),
+            FixedKwSkillCatalog.Empty);
+    }
+
     /// <summary>What <c>docs packet</c> prints for <paramref name="task"/>.</summary>
     internal static async Task<string> PacketAsync(DocFixture fixture, string task)
     {

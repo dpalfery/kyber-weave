@@ -4,6 +4,7 @@ using KyberWeave.Cli.Commands.Update;
 using KyberWeave.Core.Processes;
 using KyberWeave.Core.Squad.Deployment;
 using KyberWeave.Testing.Update;
+using KyberWeave.Tests;
 using KyberWeave.Tests.Fakes;
 using Xunit;
 using KyberWeave.Domain.Update;
@@ -186,14 +187,7 @@ public sealed class UpdateCommandTests : IDisposable
     }
 
     /// <summary>The harness a verb names, or an empty string when it names none.</summary>
-    private static string HarnessOf(IReadOnlyList<string> args)
-    {
-        for (int index = 0; index + 1 < args.Count; index++)
-            if (args[index] == "--harness")
-                return args[index + 1];
-
-        return string.Empty;
-    }
+    private static string HarnessOf(IReadOnlyList<string> args) => CommandLineArguments.ValueOf(args, "--harness");
 
     /// <summary>
     ///     The capture-plugin verb's stdout for one harness: a verdict line, two guidance lines, and chatter that is

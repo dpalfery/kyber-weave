@@ -102,7 +102,7 @@ public sealed class RemovedAgentResolutionTests
     {
         using DocFixture fixture = Ready(Tiered);
 
-        TaskPromptResult result = Service(fixture).Build(
+        TaskPromptResult result = DocsTaskPromptFixture.ServiceWithoutStandards(fixture).Build(
             new TaskPromptRequest(fixture.Root, TaskId: "T1", Plan: Plan, Agent: named),
             Tiered);
 
@@ -219,21 +219,9 @@ public sealed class RemovedAgentResolutionTests
         return fixture;
     }
 
-    private static TaskPromptService Service(DocFixture fixture)
-    {
-        IServiceProvider provider = DocsMemoryServicesD.Services(fixture);
-        return new TaskPromptService(
-            provider.GetRequiredService<IPlanTaskService>(),
-            provider.GetRequiredService<IPacketHostFacts>(),
-            provider.GetRequiredService<IWritableFileSystem>(),
-            _ => null,
-            provider.GetRequiredService<IProcessEnvironment>(),
-            FixedKwSkillCatalog.Empty);
-    }
-
     /// <summary>The prompt the service builds for the plan's one task, under the roster of <paramref name="config"/>.</summary>
     private static TaskPromptResult Prompt(DocFixture fixture, KyberWeaveConfig config) =>
-        Service(fixture).Build(new TaskPromptRequest(fixture.Root, TaskId: "T1", Plan: Plan), config);
+        DocsTaskPromptFixture.ServiceWithoutStandards(fixture).Build(new TaskPromptRequest(fixture.Root, TaskId: "T1", Plan: Plan), config);
 
     private static string PlanMarkdown(string role) => $$"""
         ---

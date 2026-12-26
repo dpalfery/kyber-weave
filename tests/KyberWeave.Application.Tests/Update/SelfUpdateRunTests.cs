@@ -5,6 +5,7 @@ using System.Text;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.Processes;
 using KyberWeave.Testing.Update;
+using KyberWeave.Tests;
 using KyberWeave.Tests.Fakes;
 using Xunit;
 using KyberWeave.Application.Update;
@@ -2026,14 +2027,7 @@ public sealed class SelfUpdateRunTests : IDisposable
     }
 
     /// <summary>The harness a verb names, or an empty string when it names none.</summary>
-    private static string HarnessOf(IReadOnlyList<string> args)
-    {
-        for (int index = 0; index + 1 < args.Count; index++)
-            if (args[index] == "--harness")
-                return args[index + 1];
-
-        return string.Empty;
-    }
+    private static string HarnessOf(IReadOnlyList<string> args) => CommandLineArguments.ValueOf(args, "--harness");
 
     /// <summary>
     ///     The self-updater installs the Kyber-owned Factory capture plugin with the same verb, but with

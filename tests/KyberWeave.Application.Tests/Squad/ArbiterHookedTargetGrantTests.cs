@@ -20,7 +20,7 @@ public sealed class ArbiterHookedTargetGrantTests
     [Fact]
     public async Task NoHookedTargetGrantsTheArbiterServer()
     {
-        string[] qualifiedTools = DeclaredArbiterToolNames()
+        string[] qualifiedTools = McpToolTypes.DeclaredNames(typeof(ArbiterTools))
             .Select(tool => $"mcp__{ArbiterServer}__{tool}")
             .ToArray();
 
@@ -47,12 +47,4 @@ public sealed class ArbiterHookedTargetGrantTests
             }
         }
     }
-
-    private static string[] DeclaredArbiterToolNames() =>
-        [.. typeof(ArbiterTools)
-            .GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static)
-            .Select(method => method.GetCustomAttribute<McpServerToolAttribute>())
-            .Where(attribute => attribute is not null)
-            .Select(attribute => attribute!.Name!)
-            .Order(StringComparer.Ordinal)];
 }
