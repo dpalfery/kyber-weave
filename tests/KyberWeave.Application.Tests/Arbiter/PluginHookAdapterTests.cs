@@ -171,8 +171,10 @@ public sealed class PluginHookAdapterTests() : PluginEnvelopeAdapterTestBase("op
         HarnessAdapterRegistry registry = new(PluginHookAdapters.All(new ScriptedHookDecisionEngine()));
 
         // ADR 0072: an envelope the host cannot read allows, with the code and the harness in the log.
-        HarnessHookRun.AssertFaultAllowedAndLogged(
-            await HarnessHookRun.RunAsync("opencode", registry, "conductor", stdin));
+        (int Exit, string Stdout, string Log) run =
+            await HarnessHookRun.RunAsync("opencode", registry, "conductor", stdin);
+        HarnessHookRun.AssertFaultAllowedAndLogged(run);
+        Assert.Contains("on 'opencode'", run.Log, StringComparison.Ordinal);
     }
 
     [Fact]
