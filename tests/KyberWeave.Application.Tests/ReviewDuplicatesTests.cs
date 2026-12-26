@@ -158,6 +158,155 @@ public sealed class ReviewDuplicatesTests : IDisposable
     }
 
     [Fact]
+    public void ParameterLinesOfAWrappedSignatureAreNotCountedAsBody()
+    {
+        const string forwarding = """
+            protected Reader(
+                string path,
+                IBreaker breaker,
+                IFiles files)
+                : base(path, breaker, files)
+            {
+            }
+            """;
+        Write("A.cs", forwarding);
+        Write("B.cs", forwarding);
+
+        DuplicateReport report = Detect([Method("Reader", "A.cs", 1, 7), Method("Reader", "B.cs", 1, 7)]);
+
+        Assert.Empty(report.Clusters);
+        Assert.Equal(0, report.SymbolsConsidered);
+    }
+
+    [Theory]
+    [InlineData("base", "")]
+    [InlineData("this", "")]
+    [InlineData("base", " { }")]
+    public void AConstructorThatOnlyForwardsItsArgumentsIsNotCompared(string target, string inlineBody)
+    {
+        string forwarding = $"""
+            protected Reader(string path, IBreaker breaker, IFiles files, ILog log)
+                : {target}(
+                    path,
+                    breaker,
+                    files,
+                    log){inlineBody}
+            """ + (inlineBody.Length == 0 ? "\n{\n}" : string.Empty);
+        Write("A.cs", forwarding);
+        Write("B.cs", forwarding);
+        int end = LineCount("A.cs");
+
+        DuplicateReport report = Detect([Method("Reader", "A.cs", 1, end), Method("Reader", "B.cs", 1, end)]);
+
+        Assert.Empty(report.Clusters);
+        Assert.Equal(0, report.SymbolsConsidered);
+    }
+
+    private const string WorkingConstructor = """
+        protected Reader(
+            string path)
+            : base(path)
+        {
+            one = 1;
+            two = 2;
+            three = 3;
+        }
+        """;
+
+    [Fact]
+    public void AForwardingConstructorThatAlsoDoesWorkIsStillCompared()
+    {
+        Write("A.cs", WorkingConstructor);
+        Write("B.cs", WorkingConstructor);
+
+        DuplicateReport report = Detect([Method("Reader", "A.cs", 1, 8), Method("Reader", "B.cs", 1, 8)]);
+
+        Assert.Equal(4, Assert.Single(report.Clusters).NormalizedLines);
+    }
+
+    [Fact]
+    public void ConstructorsPassingDifferentBaseArgumentsDoNotCluster()
+    {
+        Write("A.cs", WorkingConstructor);
+        Write("B.cs", WorkingConstructor.Replace("base(path)", "base(null)", StringComparison.Ordinal));
+
+        DuplicateReport report = Detect([Method("Reader", "A.cs", 1, 8), Method("Reader", "B.cs", 1, 8)]);
+
+        Assert.Empty(report.Clusters);
+    }
+
+    [Fact]
+    public void BaseArgumentsWrappedFromTheSignatureLineAreKept()
+    {
+        const string wrapped = """
+            protected Reader(string path) : base(
+                path,
+                1)
+            {
+                one = 1;
+                two = 2;
+            }
+            """;
+        Write("A.cs", wrapped);
+        Write("B.cs", wrapped.Replace("    1)", "    2)", StringComparison.Ordinal));
+
+        DuplicateReport report = Detect([Method("Reader", "A.cs", 1, 7), Method("Reader", "B.cs", 1, 7)]);
+
+        Assert.Empty(report.Clusters);
+        Assert.Equal(2, report.SymbolsConsidered);
+    }
+
+    [Theory]
+    [InlineData("int b")]
+    [InlineData("string b = \")\"")]
+    [InlineData("string b = \"(\"")]
+    [InlineData("char b = '('")]
+    [InlineData("(int X, int Y) b")]
+    public void AnExpressionStartingOnTheLastParameterLineIsKept(string lastParameter)
+    {
+        string source = $"""
+            private static (int Low, int High) Range(
+                int a,
+                {lastParameter}) => First(a)
+                .Then(1)
+                .Then(2)
+                .Then(3);
+            """;
+        Write("A.cs", source);
+        Write("B.cs", source);
+        Write("C.cs", source.Replace("First", "Other", StringComparison.Ordinal));
+
+        DuplicateReport report = Detect(
+            [Method("Range", "A.cs", 1, 6), Method("Range", "B.cs", 1, 6), Method("Range", "C.cs", 1, 6)]);
+
+        DuplicateCluster cluster = Assert.Single(report.Clusters);
+        Assert.Equal(["A.cs", "B.cs"], cluster.Members.Select(m => m.File));
+        Assert.Equal(4, cluster.NormalizedLines);
+    }
+
+    [Fact]
+    public void TheSameBodyUnderDifferentWrappedParametersStillClusters()
+    {
+        const string wrapped = """
+            public int Total<T>(
+                IReadOnlyList<int> values,
+                T first)
+            {
+                int sum = 0;
+                foreach (int value in values)
+                    sum += value;
+                return sum;
+            }
+            """;
+        Write("A.cs", wrapped);
+        Write("B.cs", Body);
+
+        DuplicateReport report = Detect([Method("Total", "A.cs", 1, 9), Method("Total", "B.cs", 1, 7)]);
+
+        Assert.Single(report.Clusters);
+    }
+
+    [Fact]
     public void BodiesBelowTheThresholdAreNotCompared()
     {
         // Normalize drops the signature and brace lines, so this counts as one statement
