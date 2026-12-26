@@ -108,4 +108,13 @@ internal static class SquadRenderedOutput
         throw new InvalidOperationException(
             $"'{identity}' frontmatter is missing required key '{key}'. Present keys: {presentKeys}.");
     }
+
+    /// <summary>A canonical description as a single-line YAML scalar holds it: its lines trimmed and joined by one space.</summary>
+    internal static string CollapseToSingleLine(string value)
+    {
+        return string.Join(
+            ' ',
+            value.Replace("\r\n", "\n", StringComparison.Ordinal)
+                .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+    }
 }

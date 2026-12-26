@@ -9,10 +9,26 @@ namespace KyberWeave.Tests;
 /// <summary>Assertions on the <c>hooks</c> frontmatter of rendered Claude files.</summary>
 internal static class ClaudeHookFrontmatter
 {
+    /// <summary>Asserts that a Claude render at project scope without an active Arbiter wiring declares no hook.</summary>
+    /// <param name="render">Renders the caller's source with a wiring.</param>
+    /// <param name="mode">How the Arbiter is wired: <c>disabled</c>, or anything else for no wiring at all.</param>
+    internal static async Task AssertNoneWhenNotRenderedAsync(
+        Func<SquadArbiterWiring?, Task<SquadRenderResult>> render,
+        string mode)
+    {
+        SquadArbiterWiring? wiring = mode switch
+        {
+            "disabled" => new SquadArbiterWiring(Enabled: false, HookTimeoutSeconds: 5),
+            _ => null
+        };
+
+        AssertNone(await render(wiring), mode);
+    }
+
     /// <summary>Asserts the render succeeded and none of its Markdown files declares a hook.</summary>
     /// <param name="result">The render to check.</param>
     /// <param name="mode">How the Arbiter was wired, named in a failure.</param>
-    internal static void AssertNone(SquadRenderResult result, string mode)
+    private static void AssertNone(SquadRenderResult result, string mode)
     {
         Assert.True(result.Success, string.Join("; ", result.Errors));
         Assert.NotEmpty(result.Files);

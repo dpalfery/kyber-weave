@@ -28,7 +28,6 @@ public sealed class ReviewGatesAgentCommandTests : ReviewGatesCommandTestBase
     private const string NoGatesForAgent = "KW-REVIEW-027";
     private const string InvalidInput = "KW-REVIEW-028";
     private const string FixFailed = "KW-REVIEW-029";
-    private const int ClientInputExitCode = 2;
     private const string StartedMarkerKey = "t2r.started";
     private const string FixedMarkerKey = "t2r.fixed";
     public ReviewGatesAgentCommandTests()
@@ -704,12 +703,7 @@ public sealed class ReviewGatesAgentCommandTests : ReviewGatesCommandTestBase
     [InlineData("--fix")]
     public void AnAgentOnlyFlagWithoutAgentIsAClientInputError(string flag)
     {
-        WriteConfiguration(RepositoryGateConfiguration);
-
-        CliRun run = Cli(GatesCommand(flag));
-
-        AssertExitCode(ClientInputExitCode, run);
-        Assert.Contains("agent", run.Output, StringComparison.OrdinalIgnoreCase);
+        AssertRefusedWithoutAgent(flag, RepositoryGateConfiguration);
     }
 
     // -----------------------------------------------------------------------------------------

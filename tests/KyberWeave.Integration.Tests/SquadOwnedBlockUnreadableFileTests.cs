@@ -1,6 +1,5 @@
 using KyberWeave.Testing.Squad;
 using System.Runtime.Versioning;
-using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using KyberWeave.Cli.Commands.Squad;

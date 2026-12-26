@@ -2,7 +2,6 @@ using System.ComponentModel;
 using System.Reflection;
 using System.Text.Json;
 using System.Xml.Linq;
-using KyberWeave.Core.Skills.Model;
 using KyberWeave.Core.Skills.Validation;
 using KyberWeave.Mcp;
 using ModelContextProtocol.Server;
@@ -84,11 +83,7 @@ public class McpPackagingTests
     [InlineData("docs_get_coding_standard_for_technology")]
     public void McpToolDescriptionsScoreAsRoutingMetadata(string toolName)
     {
-        DescriptionScore score = ScoreDescription(toolName);
-
-        Assert.Equal(35, score.Components.Single(c => c.Name == "Trigger clause").Points);
-        Assert.Equal(15, score.Components.Single(c => c.Name == "Specific opening").Points);
-        Assert.Equal(15, score.Components.Single(c => c.Name == "Trigger keywords").Points);
+        ToolRoutingMetadata.AssertRoutes(ScoreDescription(toolName));
     }
 
     /// <summary>
@@ -229,27 +224,8 @@ public class McpPackagingTests
         Assert.Equal(12_000, tool.GetParameters()[2].DefaultValue);
     }
 
-    private static DescriptionScore ScoreDescription(string toolName)
-    {
-        DescriptionAttribute? description = McpGateToolInvoker.FindMcpTool(toolName)
-            .GetCustomAttribute<DescriptionAttribute>();
-        Assert.True(
-            description is not null,
-            $"The '{toolName}' tool must carry a [Description] written as routing metadata.");
-
-        return DescriptionScorer.Score(new Skill
-        {
-            SkillFilePath = $"/tmp/{toolName}/SKILL.md",
-            DirectoryPath = $"/tmp/{toolName}",
-            Frontmatter = new SkillFrontmatter
-            {
-                Name = toolName,
-                Description = description!.Description
-            },
-            RawFrontmatter = $"name: {toolName}\ndescription: {description!.Description}",
-            InstructionsBody = "# Instructions\nQuery governed documentation."
-        });
-    }
+    private static DescriptionScore ScoreDescription(string toolName) =>
+        ToolRoutingMetadata.Score(toolName, McpGateToolInvoker.FindMcpTool(toolName), "Query governed documentation.");
 
     private static string PropertyValue(XDocument doc, XNamespace ns, string name) =>
         doc.Descendants(ns + "PropertyGroup")

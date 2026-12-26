@@ -158,18 +158,10 @@ public sealed class ArbiterClaudeHandbackRenderingTests : IDisposable
 
     [Theory]
     [InlineData("null")]
-    public async Task RenderAsync_WhenNotRendered_EmitsNoHooks(string mode)
-    {
-        SquadArbiterWiring? wiring = mode switch
-        {
-            "disabled" => new SquadArbiterWiring(Enabled: false, HookTimeoutSeconds: 5),
-            _ => null
-        };
-
-        SquadRenderResult result = await RenderClaudeAsync(_fixture.Path, SquadDeploymentScope.Project, wiring);
-
-        ClaudeHookFrontmatter.AssertNone(result, mode);
-    }
+    public Task RenderAsync_WhenNotRendered_EmitsNoHooks(string mode) =>
+        ClaudeHookFrontmatter.AssertNoneWhenNotRenderedAsync(
+            wiring => RenderClaudeAsync(_fixture.Path, SquadDeploymentScope.Project, wiring),
+            mode);
 
     private async Task<SquadRenderResult> RenderClaudeAsync(
         string sourceDirectory,

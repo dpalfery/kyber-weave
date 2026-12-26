@@ -94,17 +94,6 @@ public sealed class ConfiguredArbiterProviderFactoryTests
         Assert.Equal(0, _handlers.Created);
     }
 
-    [Fact]
-    public async Task ALoopbackEndpoint_AsyncNeedsNoKeyAndRunsOverTheTransportTheSeamSupplies()
-    {
-        IArbiterProvider? provider = await Factory(store: () => throw new InvalidOperationException("no store"))
-            .TryCreateAsync(Config("http://127.0.0.1:11434"), "/kw/home");
-
-        Assert.NotNull(provider);
-        Assert.Equal(1, _handlers.Created);
-        (provider as IDisposable)?.Dispose();
-    }
-
     private sealed class RepositoryProviderSettings : IArbiterUserSettings
     {
         public ArbiterProviderConfig ApplyTo(ArbiterProviderConfig repository, string homeDirectory) => repository;

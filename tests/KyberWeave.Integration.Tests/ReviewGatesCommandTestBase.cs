@@ -11,6 +11,9 @@ namespace KyberWeave.Integration.Tests;
 /// </summary>
 public abstract class ReviewGatesCommandTestBase : IDisposable
 {
+    /// <summary>The exit code of a run whose arguments or configuration were refused.</summary>
+    private protected const int ClientInputExitCode = 2;
+
     private protected ReviewGatesCommandTestBase(Action<string> createRepository)
     {
         Repo = Path.Combine(Temp.Path, "repo");
@@ -95,6 +98,17 @@ public abstract class ReviewGatesCommandTestBase : IDisposable
         Assert.True(
             run.Output.Contains(text, StringComparison.Ordinal),
             $"Expected '{text}' in the output. Output:{Environment.NewLine}{run.Output}");
+    }
+
+    /// <summary>Asserts that a flag only an agent's own gate run takes is refused, naming the agent option it needs.</summary>
+    private protected void AssertRefusedWithoutAgent(string flag, string configuration)
+    {
+        WriteConfiguration(configuration);
+
+        CliRun run = Cli(GatesCommand(flag));
+
+        AssertExitCode(ClientInputExitCode, run);
+        Assert.Contains("agent", run.Output, StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>Asserts a diagnostic with the given code and severity in the <c>--format json</c> payload.</summary>

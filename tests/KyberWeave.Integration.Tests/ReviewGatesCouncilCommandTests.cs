@@ -26,7 +26,6 @@ public sealed class ReviewGatesCouncilCommandTests : ReviewGatesCommandTestBase
     private const string GateFailed = "KW-REVIEW-022";
     private const string GateNotStarted = "KW-REVIEW-033";
     private const string ChangedSetUnknown = "KW-REVIEW-034";
-    private const int ClientInputExitCode = 2;
     private const string StartedMarkerKey = "council.started";
     private const string OtherStartedMarkerKey = "council.other-started";
     private const string MissingProgram = "kw-task3-no-such-program";
@@ -201,12 +200,7 @@ public sealed class ReviewGatesCouncilCommandTests : ReviewGatesCommandTestBase
     [InlineData("--fix")]
     public void TaskAndFixStillRequireAgent(string flag)
     {
-        WriteConfiguration(RepositoryGateConfiguration);
-
-        CliRun run = Cli(GatesCommand(flag));
-
-        AssertExitCode(ClientInputExitCode, run);
-        Assert.Contains("agent", run.Output, StringComparison.OrdinalIgnoreCase);
+        AssertRefusedWithoutAgent(flag, RepositoryGateConfiguration);
     }
 
     [Theory]

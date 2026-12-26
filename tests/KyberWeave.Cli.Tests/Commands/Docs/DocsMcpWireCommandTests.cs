@@ -4,7 +4,6 @@ using System.Text.Json.Nodes;
 using KyberWeave.Cli.Commands;
 using KyberWeave.Cli.Commands.Docs;
 using KyberWeave.Core.Docs.Mcp;
-using KyberWeave.Contracts.Services;
 using KyberWeave.Tests;
 using Microsoft.Extensions.DependencyInjection;
 using Spectre.Console.Testing;
