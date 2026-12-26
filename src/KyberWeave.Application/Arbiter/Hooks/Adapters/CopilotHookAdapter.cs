@@ -978,6 +978,17 @@ public sealed partial class CopilotHookAdapter : IHarnessHookAdapter
             return ContentGuardResult.Allow;
         }
 
+        foreach (string dir in protectedDirs)
+        {
+            if (ReadGuard.SearchCovers(toolName, toolInput, repoRoot, repositoryRoots, dir))
+            {
+                return new ContentGuardResult(
+                    false,
+                    $"Kyber-Weave Arbiter Read guard denied this {toolName} call: it searches protected planning " +
+                    $"directory '{dir}' from a folder above it; search a narrower folder (Req 25.2, Req 25.4).");
+            }
+        }
+
         foreach (string value in StringsOf(toolInput))
         {
             string forward = value.Replace('\\', '/');

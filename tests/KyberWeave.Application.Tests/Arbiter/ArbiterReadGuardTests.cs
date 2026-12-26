@@ -333,6 +333,7 @@ public sealed class ArbiterReadGuardTests
     [InlineData("Grep", """{"path": "docs", "pattern": "KW-ARB"}""")]
     [InlineData("Grep", """{"path": "./", "pattern": "KW-ARB"}""")]
     [InlineData("Glob", """{"path": "docs", "pattern": "plans/**"}""")]
+    [InlineData("Glob", """{"pattern": "docs/pl*/*.md"}""")]
     public void Check_SearchRootedAboveAProtectedDirectory_Denies(string tool, string input)
     {
         ReadGuardResult result = ReadGuard.Check(tool, ToolInput(input), "/repo", ProtectedDirs);
@@ -343,12 +344,54 @@ public sealed class ArbiterReadGuardTests
 
     [Theory]
     [InlineData("Grep", """{"path": "src", "pattern": "KW-ARB"}""")]
+    [InlineData("Glob", """{"pattern": "docs/ad*/*.md"}""")]
     [InlineData("Glob", """{"path": "src/KyberWeave.Core", "pattern": "*.cs"}""")]
     public void Check_SearchOutsideEveryProtectedDirectory_Allows(string tool, string input)
     {
         ReadGuardResult result = ReadGuard.Check(tool, ToolInput(input), "/repo", ProtectedDirs);
 
         Assert.True(result.Allowed);
+    }
+
+    [Theory]
+    [InlineData("grep", """{"path": ".", "pattern": "KW-ARB"}""")]
+    [InlineData("grep", """{"path": "docs", "pattern": "KW-ARB"}""")]
+    [InlineData("grep", """{"path": "/repo", "pattern": "KW-ARB"}""")]
+    [InlineData("grep", """{"paths": ["src", "docs/"], "pattern": "KW-ARB"}""")]
+    [InlineData("glob", """{"path": "docs", "pattern": "plans/**"}""")]
+    [InlineData("glob", """{"pattern": "docs/**/*.md"}""")]
+    [InlineData("grep_search", """{"query": "KW-ARB", "includePattern": "docs/**"}""")]
+    public async Task LocalGuard_DeniesASearchRootedAboveAProtectedDirectory(string tool, string input)
+    {
+        string output = await LocalGuardAnswer(tool, input);
+
+        Assert.Contains("\"permissionDecision\":\"deny\"", output, StringComparison.Ordinal);
+        Assert.Contains("Req 25", output, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("grep", """{"path": "src", "pattern": "docs"}""")]
+    [InlineData("grep", """{"pattern": "docs"}""")]
+    [InlineData("glob", """{"pattern": "**/*.cs"}""")]
+    [InlineData("glob", """{"pattern": "src/**"}""")]
+    [InlineData("grep_search", """{"query": "docs", "includePattern": "src/**"}""")]
+    [InlineData("list_dir", """{"path": "/repo"}""")]
+    [InlineData("edit", """{"path": "src/a.cs", "old_str": "docs", "new_str": "."}""")]
+    public async Task LocalGuard_AllowsACallThatSweepsNoProtectedDirectory(string tool, string input) =>
+        Assert.Equal(string.Empty, await LocalGuardAnswer(tool, input));
+
+    private static async Task<string> LocalGuardAnswer(string tool, string input)
+    {
+        string payload =
+            $$"""{"hook_event_name": "PreToolUse", "tool_name": "{{tool}}", "cwd": "/repo", "tool_input": {{input}}}""";
+        IHarnessHookAdapter adapter = new CopilotHookAdapter(new ScriptedHookDecisionEngine(), CopilotHookAdapter.VsCodeToken);
+
+        return await adapter.HandleAsync(
+            ToolInput(payload),
+            payload,
+            null,
+            ReadGuardConfig(),
+            new HookContext("/repo", () => "decision-test-1", TextWriter.Null));
     }
 
     [Fact]

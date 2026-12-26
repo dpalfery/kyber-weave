@@ -159,7 +159,7 @@ public static partial class ReadGuard
 
             foreach (string dir in protectedDirs)
             {
-                if (IsInside(literal, dir) || IsInside(dir, literal))
+                if (IsInside(literal, dir) || PatternReaches(pattern, repoRoot, repositoryRoots, dir))
                 {
                     return Deny(toolName, pattern, dir);
                 }
@@ -200,6 +200,99 @@ public static partial class ReadGuard
         }
 
         return ReadGuardResult.Allow;
+    }
+
+    /// <summary>
+    /// Whether a search call sweeps <paramref name="dir"/> on the way down from a folder above it. For a harness whose
+    /// tool names are not documented: a call is a search when it carries a <c>pattern</c> or a <c>query</c>, and only the
+    /// fields that say where it looks count, so a searched word that happens to be a folder name is left alone.
+    /// </summary>
+    internal static bool SearchCovers(
+        string toolName,
+        JsonElement toolInput,
+        string repoRoot,
+        IReadOnlyList<string>? repositoryRoots,
+        string dir)
+    {
+        if (toolInput.ValueKind != JsonValueKind.Object
+            || (HookEventFields.GetString(toolInput, "pattern") is null
+                && HookEventFields.GetString(toolInput, "query") is null))
+        {
+            return false;
+        }
+
+        List<string> roots = SearchRoots(toolInput);
+        foreach (string root in roots)
+        {
+            if (root.IndexOfAny(GlobCharacters) >= 0
+                ? PatternReaches(root, repoRoot, repositoryRoots, dir)
+                : ToRepoRelative(root, repoRoot, repositoryRoots) is { } relative && IsInside(dir, relative))
+            {
+                return true;
+            }
+        }
+
+        string? pattern = HookEventFields.GetString(toolInput, "includePattern");
+        if (pattern is null && roots.Count == 0)
+        {
+            pattern = toolName.ToUpperInvariant() switch
+            {
+                "GLOB" => HookEventFields.GetString(toolInput, "pattern"),
+                "FILE_SEARCH" => HookEventFields.GetString(toolInput, "query"),
+                _ => null,
+            };
+        }
+
+        return pattern is not null && PatternReaches(pattern, repoRoot, repositoryRoots, dir);
+    }
+
+    private static List<string> SearchRoots(JsonElement toolInput)
+    {
+        List<string> roots = [];
+        foreach (string name in new[] { "path", "paths" })
+        {
+            if (!toolInput.TryGetProperty(name, out JsonElement value))
+            {
+                continue;
+            }
+
+            if (value.ValueKind == JsonValueKind.Array)
+            {
+                roots.AddRange(value.EnumerateArray()
+                    .Where(item => item.ValueKind == JsonValueKind.String)
+                    .Select(item => item.GetString()!));
+            }
+            else if (value.ValueKind == JsonValueKind.String)
+            {
+                roots.Add(value.GetString()!);
+            }
+        }
+
+        roots.RemoveAll(string.IsNullOrEmpty);
+        return roots;
+    }
+
+    /// <summary>
+    /// Whether a glob pattern can match something in <paramref name="dir"/> from above it: its literal start is a parent
+    /// of the directory, or stops part way through the directory's own name (<c>docs/pl*</c>). A pattern with no
+    /// literal start is left alone.
+    /// </summary>
+    private static bool PatternReaches(
+        string pattern,
+        string repoRoot,
+        IReadOnlyList<string>? repositoryRoots,
+        string dir)
+    {
+        int glob = pattern.IndexOfAny(GlobCharacters);
+        string literal = glob < 0 ? pattern : pattern[..glob];
+        string? start = ToRepoRelative(literal, repoRoot, repositoryRoots);
+        if (string.IsNullOrEmpty(start))
+        {
+            return false;
+        }
+
+        bool stopsInsideAName = glob > 0 && literal[^1] is not ('/' or '\\');
+        return IsInside(dir, start) || (stopsInsideAName && dir.StartsWith(start, StringComparison.Ordinal));
     }
 
     // `kyber-weave docs packet <task> [--agent <name>] [--plan <plan>] [--prior-results <file>]` and nothing else: one
