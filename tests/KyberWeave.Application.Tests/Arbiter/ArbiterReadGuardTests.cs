@@ -432,6 +432,13 @@ public sealed class ArbiterReadGuardTests
     [InlineData("Read", """{"file_path": "/repo/docs/plans/plan.md"}""", false)]
     [InlineData("Glob", """{"pattern": "C:/repo/docs/pl*/*.md"}""", false)]
     [InlineData("Grep", """{"path": "C:/", "pattern": "KW-ARB"}""", false)]
+    [InlineData("Read", """{"file_path": "C:docs/plans/plan.md"}""", false)]
+    [InlineData("Read", """{"file_path": "c:../repo/docs/plans/plan.md"}""", false)]
+    [InlineData("Read", """{"file_path": "///repo/docs/plans/plan.md"}""", false)]
+    [InlineData("Grep", """{"path": "///repo/docs", "pattern": "KW-ARB"}""", false)]
+    [InlineData("Glob", """{"pattern": "///repo/docs/**"}""", false)]
+    [InlineData("Read", """{"file_path": "D:docs/plans/plan.md"}""", true)]
+    [InlineData("Read", """{"file_path": "//server/repo/docs/plans/plan.md"}""", true)]
     [InlineData("Read", """{"file_path": "D:/repo/docs/plans/plan.md"}""", true)]
     [InlineData("Read", """{"file_path": "C:/repo/src/a.cs"}""", true)]
     public void Check_ARepositoryOnADrive_IsJudgedWithinThatDrive(string tool, string input, bool allowed)
@@ -439,6 +446,15 @@ public sealed class ArbiterReadGuardTests
         Assert.Equal(allowed, ReadGuard.Check(tool, ToolInput(input), "C:/repo", ProtectedDirs).Allowed);
         Assert.Equal(allowed, ReadGuard.Check(tool, ToolInput(input), "C:\\repo", ProtectedDirs).Allowed);
     }
+
+    [Theory]
+    [InlineData("C:docs/./plans/plan.md")]
+    [InlineData("C:../repo/docs/plans/plan.md")]
+    [InlineData("/repo/docs/./plans/plan.md")]
+    [InlineData("///repo/docs/plans/plan.md")]
+    [InlineData("C:/repo/../../repo/docs/plans/plan.md")]
+    public void ToRepoRelative_ForARepositoryOnADrive_FindsThePathInIt(string path) =>
+        Assert.Equal("docs/plans/plan.md", ReadGuard.ToRepoRelative(path, "C:/repo", null));
 
     [Theory]
     // A known limit: these can reach the planning folders, but denying them would deny a worker's ordinary searches.

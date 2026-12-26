@@ -459,21 +459,29 @@ public static partial class ReadGuard
         }
     }
 
-    /// <summary>The path from the top: a relative one starts at the repository, and one without a drive uses the repository's.</summary>
+    /// <summary>
+    /// The path from the top, for a repository on a drive as Windows reads it: <c>C:docs</c> starts at the repository when
+    /// that is its drive, and <c>/docs</c> starts at the top of the repository's drive.
+    /// </summary>
     private static string Rooted(string path, string repoRoot)
     {
-        if (HasDrive(path))
+        if (HasDrive(path) || IsShare(path))
         {
             return path;
         }
 
-        if (!path.StartsWith('/'))
+        if (path.StartsWith('/'))
         {
-            return $"{repoRoot}/{path}";
+            return HasDrive(repoRoot) ? repoRoot[..2] + path : path;
         }
 
-        return HasDrive(repoRoot) && !path.StartsWith("//", StringComparison.Ordinal) ? repoRoot[..2] + path : path;
+        bool onRepositoryDrive = HasDrive(repoRoot) && path.StartsWith(repoRoot[..2], StringComparison.OrdinalIgnoreCase);
+        return $"{repoRoot}/{(onRepositoryDrive ? path[2..] : path)}";
     }
+
+    /// <summary>Whether the path starts at a network share: exactly two slashes, then a server name.</summary>
+    private static bool IsShare(string path) =>
+        path.Length > 2 && path.StartsWith("//", StringComparison.Ordinal) && path[2] != '/';
 
     private static bool HasDrive(string path) =>
         path.Length > 2 && char.IsAsciiLetter(path[0]) && path[1] == ':' && path[2] == '/';
@@ -484,7 +492,7 @@ public static partial class ReadGuard
     /// </summary>
     private static string NormalizeRooted(string path)
     {
-        int top = HasDrive(path) ? 1 : OperatingSystem.IsWindows() && path.StartsWith("//", StringComparison.Ordinal) ? 2 : 0;
+        int top = HasDrive(path) ? 1 : OperatingSystem.IsWindows() && IsShare(path) ? 2 : 0;
         List<string> parts = [];
         foreach (string segment in Segments(path))
         {
@@ -526,23 +534,13 @@ public static partial class ReadGuard
     /// </summary>
     internal static string? ToRepoRelative(string value, string repoRoot, IReadOnlyList<string>? repositoryRoots)
     {
-        string forward = value.Replace('\\', '/');
-        if (!Path.IsPathFullyQualified(forward))
-        {
-            if (!forward.StartsWith('/') && NormalizeLexically(forward) is { } inside)
-            {
-                return inside;
-            }
-
-            forward = Rooted(forward, repoRoot.Replace('\\', '/'));
-        }
-
+        string[] parts = Segments(NormalizeRooted(Rooted(value.Replace('\\', '/'), repoRoot.Replace('\\', '/'))));
         foreach (string root in Roots(repoRoot, repositoryRoots))
         {
-            string relative = Path.GetRelativePath(root, forward).Replace('\\', '/');
-            if (!relative.StartsWith("..", StringComparison.Ordinal))
+            string[] top = Segments(root.Replace('\\', '/'));
+            if (parts.Length >= top.Length && parts.AsSpan(0, top.Length).SequenceEqual(top, DocsRootPath.PathComparer))
             {
-                return NormalizeLexically(relative);
+                return string.Join('/', parts[top.Length..]);
             }
         }
 
