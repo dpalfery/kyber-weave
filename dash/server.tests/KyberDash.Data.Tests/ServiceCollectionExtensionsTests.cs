@@ -242,6 +242,12 @@ public sealed class ServiceCollectionExtensionsTests : IDisposable
     [Fact]
     public void ResolveHomeDirectory_ReturnsAnAbsolutePathForARelativeHome()
     {
+        if (OperatingSystem.IsWindows())
+        {
+            Assert.Skip("Windows does not read the user profile folder from HOME.");
+            return;
+        }
+
         string? originalHome = Environment.GetEnvironmentVariable("HOME");
         try
         {
