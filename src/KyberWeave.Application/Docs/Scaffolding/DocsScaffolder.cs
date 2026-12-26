@@ -40,6 +40,7 @@ public sealed class DocsScaffolder : IDocsScaffoldingService
     private readonly TimeProvider _time;
     private readonly IKyberStandardsTemplates _templates;
     private readonly ReviewBlockWriter _reviewBlock;
+    private readonly RepositoryWriter _writer;
 
     private const string AnalysisCacheIgnorePath = UserStatePaths.AnalysisCacheIgnoreRelativePath;
     private const string AnalysisCacheIgnoreEntry = "cache/";
@@ -88,6 +89,7 @@ public sealed class DocsScaffolder : IDocsScaffoldingService
         _time = time ?? throw new ArgumentNullException(nameof(time));
         _templates = templates ?? throw new ArgumentNullException(nameof(templates));
         _reviewBlock = new ReviewBlockWriter(files, lister, tree, paths, environment);
+        _writer = new RepositoryWriter(files, paths, environment);
     }
 
     /// <inheritdoc />
@@ -135,7 +137,7 @@ public sealed class DocsScaffolder : IDocsScaffoldingService
         // Checked before the first write, not only inside Write. The host config resolves
         // inside the root and would otherwise be created successfully and left behind,
         // pointing at a docs root that the very next write then rejects.
-        RequireContained(root, resolvedDocsRoot, nameof(docsRoot));
+        _writer.RequireContained(root, resolvedDocsRoot, nameof(docsRoot));
 
         // The registry publishes paths under the root being scaffolded into, which is not
         // necessarily the one the loaded configuration names — an operator moving the corpus
@@ -200,17 +202,17 @@ public sealed class DocsScaffolder : IDocsScaffoldingService
         [
             WriteHostConfig(root, resolvedDocsRoot, ontology, ReviewBlockFor(reviewPlan)),
             WriteLocalStateIgnore(root),
-            Write(root, DocsLayout.Ontology(resolvedDocsRoot),
+            _writer.Write(root, DocsLayout.Ontology(resolvedDocsRoot),
                 DocsScaffoldTemplates.OntologyReference(resolvedDocsRoot, resolvedOwner, Today), force),
-            Write(root, $"{resolvedDocsRoot}/catalog.md",
+            _writer.Write(root, $"{resolvedDocsRoot}/catalog.md",
                 DocsScaffoldTemplates.Catalog(resolvedOwner, Today), force),
-            Write(root, DocsLayout.Index(resolvedDocsRoot),
+            _writer.Write(root, DocsLayout.Index(resolvedDocsRoot),
                 DocsScaffoldTemplates.DocumentationIndex(resolvedDocsRoot, resolvedOwner, Today), force)
         ];
 
         foreach (string folder in DocsLayout.Folders)
         {
-            files.Add(Write(root, DocsLayout.FolderIndex(resolvedDocsRoot, folder),
+            files.Add(_writer.Write(root, DocsLayout.FolderIndex(resolvedDocsRoot, folder),
                 DocsScaffoldTemplates.FolderIndex(folder, resolvedOwner, Today), force));
         }
 
@@ -225,7 +227,7 @@ public sealed class DocsScaffolder : IDocsScaffoldingService
         if ((kyberStandards || standards is { Count: > 0 })
             && _templates.TryRenderSharedRules(resolvedOwner, Today, out string? sharedRules))
         {
-            files.Add(Write(
+            files.Add(_writer.Write(
                 root,
                 $"{resolvedDocsRoot}/{DocsLayout.Standards}/shared-rules.md",
                 sharedRules,
@@ -260,7 +262,7 @@ public sealed class DocsScaffolder : IDocsScaffoldingService
         string owner,
         OntologyConfig ontology,
         HashSet<string> templatedTechnologies,
-        bool force) => new StandardsFolderWriter(_files, _paths, _environment, _templates).WriteScopes(
+        bool force) => new StandardsFolderWriter(_files, _writer, _templates).WriteScopes(
         repoRoot,
         docsRoot,
         owner,
@@ -313,7 +315,7 @@ public sealed class DocsScaffolder : IDocsScaffoldingService
             }
 
             string folder = $"{docsRoot}/{DocsLayout.Standards}/skills/{name}";
-            if (_files.DirectoryExists(RequireContained(repoRoot, folder, nameof(docsRoot))))
+            if (_files.DirectoryExists(_writer.RequireContained(repoRoot, folder, nameof(docsRoot))))
             {
                 written.Add(new ScaffoldedFile(
                     $"{folder}/SKILL.md", ScaffoldOutcome.Skipped, "the repository already has this skill folder"));
@@ -323,8 +325,8 @@ public sealed class DocsScaffolder : IDocsScaffoldingService
             foreach (ShippedSkillFile file in skill)
             {
                 string relative = $"{folder}/{file.RelativePath}";
-                string absolute = RequireContained(repoRoot, relative, nameof(docsRoot));
-                _files.CreateDirectory(RequireDirectoryName(absolute));
+                string absolute = _writer.RequireContained(repoRoot, relative, nameof(docsRoot));
+                _files.CreateDirectory(RepositoryWriter.RequireDirectoryName(absolute));
                 // Atomic, as the home-folder cache writes the same bytes: a reader never sees a
                 // half-written file, and a link planted at the destination is replaced, not followed.
                 _files.WriteAllBytesAtomic(absolute, file.Bytes.ToArray());
@@ -536,37 +538,6 @@ public sealed class DocsScaffolder : IDocsScaffoldingService
     }
 
     /// <summary>
-    /// Resolves <paramref name="relativePath"/> under <paramref name="repoRoot"/>, refusing
-    /// anything that lands outside it.
-    /// </summary>
-    /// <remarks>
-    /// <see cref="Path.Combine(string, string)"/> returns its second argument outright when
-    /// that argument is rooted, and <c>..</c> segments walk upward, so an unchecked
-    /// operator-supplied docs root places files anywhere the process can reach.
-    /// </remarks>
-    private string RequireContained(string repoRoot, string relativePath, string parameterName)
-    {
-        string absolute = _paths.GetFullPath(
-            Path.Combine(repoRoot, relativePath.Replace('/', Path.DirectorySeparatorChar)),
-            repoRoot);
-
-        string boundary = RepositoryBoundary.For(repoRoot, Path.DirectorySeparatorChar);
-        if (!RepositoryBoundary.IsWithin(absolute, boundary, _environment.IsFileSystemCaseInsensitive))
-        {
-            throw new ArgumentException(
-                $"Refusing to write outside the repository root: '{relativePath}' resolves to '{absolute}'.",
-                parameterName);
-        }
-
-        return absolute;
-    }
-
-    /// <summary>The containing folder of a file path, refusing a path that names none.</summary>
-    private static string RequireDirectoryName(string absolutePath) =>
-        Path.GetDirectoryName(absolutePath)
-            ?? throw new InvalidOperationException($"The path '{absolutePath}' has no containing folder.");
-
-    /// <summary>
     /// Creates the host config when the repository has none — with the <c>mcp:</c> declaration
     /// and any rendered review block already in it — and otherwise rewrites only its
     /// <c>ontology.docs-root</c> while appending the sections it lacks.
@@ -614,7 +585,7 @@ public sealed class DocsScaffolder : IDocsScaffoldingService
                 created = finalText;
             }
 
-            return Write(
+            return _writer.Write(
                 repoRoot,
                 $"{KyberWeaveYamlParser.DefaultDirectoryName}/{KyberWeaveYamlParser.DefaultFileName}",
                 created,
@@ -703,7 +674,7 @@ public sealed class DocsScaffolder : IDocsScaffoldingService
         IReadOnlyList<ConfigRegEntry> entries,
         string? autonomy)
     {
-        string absolute = RequireContained(repoRoot, AgentsFilePath, nameof(repoRoot));
+        string absolute = _writer.RequireContained(repoRoot, AgentsFilePath, nameof(repoRoot));
         string block = ConfigRegMarkdown.Render(entries, autonomy);
 
         if (!_files.FileExists(absolute))
@@ -742,10 +713,10 @@ public sealed class DocsScaffolder : IDocsScaffoldingService
     /// </remarks>
     private ScaffoldedFile WriteLocalStateIgnore(string repoRoot)
     {
-        string absolute = RequireContained(repoRoot, AnalysisCacheIgnorePath, nameof(repoRoot));
+        string absolute = _writer.RequireContained(repoRoot, AnalysisCacheIgnorePath, nameof(repoRoot));
         if (!_files.FileExists(absolute))
         {
-            _files.CreateDirectory(RequireDirectoryName(absolute));
+            _files.CreateDirectory(RepositoryWriter.RequireDirectoryName(absolute));
             _files.WriteAllText(
                 absolute,
                 AnalysisCacheIgnoreEntry + "\n" + McpReceiptsIgnoreEntry + "\n");
@@ -886,22 +857,6 @@ public sealed class DocsScaffolder : IDocsScaffoldingService
     private bool EndsWithNewline(string content) =>
         content.EndsWith('\n') || content.EndsWith('\r');
 
-    private ScaffoldedFile Write(string repoRoot, string relativePath, string content, bool force)
-    {
-        // Enforced per write as well as up front, so the invariant holds for every path
-        // this type will ever emit, not only the ones routed through the docs root.
-        string absolute = RequireContained(repoRoot, relativePath, nameof(relativePath));
-
-        bool existed = _files.FileExists(absolute);
-        if (existed && !force)
-            return new ScaffoldedFile(relativePath, ScaffoldOutcome.Skipped);
-
-        _files.CreateDirectory(RequireDirectoryName(absolute));
-        _files.WriteAllText(absolute, content);
-        return new ScaffoldedFile(
-            relativePath, existed ? ScaffoldOutcome.Updated : ScaffoldOutcome.Created);
-    }
-
     private string Today =>
         _time.GetUtcNow().UtcDateTime.ToString(
             "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
@@ -914,19 +869,16 @@ public sealed class DocsScaffolder : IDocsScaffoldingService
     private sealed class StandardsFolderWriter
     {
         private readonly IRepositoryFileStore _files;
-        private readonly IPathResolver _paths;
-        private readonly IProcessEnvironment _environment;
+        private readonly RepositoryWriter _writer;
         private readonly IKyberStandardsTemplates _templates;
 
         public StandardsFolderWriter(
             IRepositoryFileStore files,
-            IPathResolver paths,
-            IProcessEnvironment environment,
+            RepositoryWriter writer,
             IKyberStandardsTemplates templates)
         {
             _files = files;
-            _paths = paths;
-            _environment = environment;
+            _writer = writer;
             _templates = templates;
         }
 
@@ -965,7 +917,7 @@ public sealed class DocsScaffolder : IDocsScaffoldingService
                             ? rendered
                             : TechnologyStub(technology, part, owner, today());
 
-                    written.Add(Write(repoRoot, path, content, force));
+                    written.Add(_writer.Write(repoRoot, path, content, force));
                 }
             }
 
@@ -988,7 +940,7 @@ public sealed class DocsScaffolder : IDocsScaffoldingService
                             ? rendered
                             : RoleStub(role, part, owner, today());
 
-                    written.Add(Write(repoRoot, path, content, force));
+                    written.Add(_writer.Write(repoRoot, path, content, force));
                 }
             }
 
@@ -1006,11 +958,11 @@ public sealed class DocsScaffolder : IDocsScaffoldingService
             string scope,
             string standardPath)
         {
-            if (_files.FileExists(RequireContained(repoRoot, standardPath, nameof(standardPath))))
+            if (_files.FileExists(_writer.RequireContained(repoRoot, standardPath, nameof(standardPath))))
                 return false;
 
             string legacy = $"{docsRoot}/{DocsLayout.Standards}/{scope}/README.md";
-            return _files.FileExists(RequireContained(repoRoot, legacy, nameof(scope)));
+            return _files.FileExists(_writer.RequireContained(repoRoot, legacy, nameof(scope)));
         }
 
         /// <summary>The stub written for a role part a shipped template does not supply.</summary>
@@ -1047,47 +999,5 @@ public sealed class DocsScaffolder : IDocsScaffoldingService
                     DocsScaffoldTemplates.TechnologyArbiterRules(technology),
                 _ => throw new ArgumentOutOfRangeException(nameof(part))
             };
-
-        /// <summary>
-        /// Resolves <paramref name="relativePath"/> under <paramref name="repoRoot"/>, refusing
-        /// anything that lands outside it.
-        /// </summary>
-        /// <remarks>
-        /// <see cref="Path.Combine(string, string)"/> returns its second argument outright when
-        /// that argument is rooted, and <c>..</c> segments walk upward, so an unchecked
-        /// operator-supplied path places files anywhere the process can reach.
-        /// </remarks>
-        private string RequireContained(string repoRoot, string relativePath, string parameterName)
-        {
-            string absolute = _paths.GetFullPath(
-                Path.Combine(repoRoot, relativePath.Replace('/', Path.DirectorySeparatorChar)),
-                repoRoot);
-
-            string boundary = RepositoryBoundary.For(repoRoot, Path.DirectorySeparatorChar);
-            if (!RepositoryBoundary.IsWithin(absolute, boundary, _environment.IsFileSystemCaseInsensitive))
-            {
-                throw new ArgumentException(
-                    $"Refusing to write outside the repository root: '{relativePath}' resolves to '{absolute}'.",
-                    parameterName);
-            }
-
-            return absolute;
-        }
-
-        private ScaffoldedFile Write(string repoRoot, string relativePath, string content, bool force)
-        {
-            // Enforced per write as well as up front, so the invariant holds for every path
-            // this type will ever emit, not only the ones routed through the docs root.
-            string absolute = RequireContained(repoRoot, relativePath, nameof(relativePath));
-
-            bool existed = _files.FileExists(absolute);
-            if (existed && !force)
-                return new ScaffoldedFile(relativePath, ScaffoldOutcome.Skipped);
-
-            _files.CreateDirectory(RequireDirectoryName(absolute));
-            _files.WriteAllText(absolute, content);
-            return new ScaffoldedFile(
-                relativePath, existed ? ScaffoldOutcome.Updated : ScaffoldOutcome.Created);
-        }
     }
 }

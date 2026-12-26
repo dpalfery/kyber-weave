@@ -575,7 +575,7 @@ public sealed partial class PlanFinalize
         int highest = 0;
         for (int index = header + 2; index <= last; index++)
         {
-            string[] cells = Cells(lines[index]);
+            string[] cells = MarkdownTableRow.Cells(lines[index]);
             if (cells.Length < 2)
                 continue;
 
@@ -604,14 +604,14 @@ public sealed partial class PlanFinalize
 
         foreach (int index in accepted)
         {
-            string[] cells = Cells(lines[index]);
+            string[] cells = MarkdownTableRow.Cells(lines[index]);
             cells[^1] = $"autonomous: recommendation accepted, {stamp}";
             lines[index] = "| " + string.Join(" | ", cells) + " |";
         }
 
         if (approvalRow >= 0)
         {
-            string[] cells = Cells(lines[approvalRow]);
+            string[] cells = MarkdownTableRow.Cells(lines[approvalRow]);
             cells[^1] = provenance;
             lines[approvalRow] = "| " + string.Join(" | ", cells) + " |";
         }
@@ -623,16 +623,6 @@ public sealed partial class PlanFinalize
         }
 
         return string.Join(newline, lines);
-    }
-
-    private static string[] Cells(string row)
-    {
-        string trimmed = row.Trim();
-        if (trimmed.StartsWith('|'))
-            trimmed = trimmed[1..];
-        if (trimmed.EndsWith('|') && !trimmed.EndsWith("\\|", StringComparison.Ordinal))
-            trimmed = trimmed[..^1];
-        return [.. CellSeparator().Split(trimmed).Select(cell => cell.Trim())];
     }
 
     private static string FrontmatterOf(string text)
@@ -671,8 +661,8 @@ public sealed partial class PlanFinalize
             int header = index;
             while (header > 0 && lines[header - 1].TrimStart().StartsWith('|'))
                 header--;
-            int column = Array.FindIndex(Cells(lines[header]), cell => string.Equals(cell, "Status", StringComparison.OrdinalIgnoreCase));
-            string[] cells = Cells(lines[index]);
+            int column = Array.FindIndex(MarkdownTableRow.Cells(lines[header]), cell => string.Equals(cell, "Status", StringComparison.OrdinalIgnoreCase));
+            string[] cells = MarkdownTableRow.Cells(lines[index]);
             if (column < 0 || column >= cells.Length || !cells[column].StartsWith(PlanStatus.Draft, StringComparison.OrdinalIgnoreCase))
                 continue;
 
@@ -827,7 +817,4 @@ public sealed partial class PlanFinalize
 
     [GeneratedRegex(@"\bapprove\s+(?:and|&)\s+execute\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex ApproveAndExecute();
-
-    [GeneratedRegex(@"(?<!\\)\|", RegexOptions.CultureInvariant)]
-    private static partial Regex CellSeparator();
 }

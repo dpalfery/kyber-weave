@@ -8,7 +8,7 @@ namespace KyberWeave.Domain.FileSystem;
 /// These paths reach <see cref="Path.Combine(string, string)"/>, which returns its second
 /// argument outright when that argument is rooted, and <c>..</c> segments walk upward.
 /// Unchecked, a docs root reads — and a catalog supplies vocabulary from — anywhere the
-/// process can reach. <c>DocsScaffolder.RequireContained</c> already guards the write side;
+/// process can reach. <c>RepositoryWriter.RequireContained</c> already guards the write side;
 /// this is the read side, shared by the config loader and the <c>--docs-root</c> option so
 /// that neither entry point is the lenient one. The file-system walk that uses these
 /// paths is <c>DocsRootWalk</c> in the Data layer.
@@ -126,14 +126,4 @@ internal static class DocsRootPath
 
         return roots;
     }
-
-    /// <summary>
-    /// The path segments of a repository-relative path, accepting either separator and
-    /// dropping <c>.</c>, so the repository root has none.
-    /// </summary>
-    private static string[] Segments(string relativePath) =>
-        relativePath
-            .Split(['/', '\\'], StringSplitOptions.RemoveEmptyEntries)
-            .Where(s => s != RepositoryRoot)
-            .ToArray();
 }

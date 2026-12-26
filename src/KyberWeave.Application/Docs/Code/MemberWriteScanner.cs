@@ -58,7 +58,7 @@ public static class MemberWriteScanner
 
         string[] originalLines = text.ReplaceLineEndings("\n").Split('\n');
         string masked = MaskBlockComments(string.Join('\n', originalLines));
-        string? simpleType = string.IsNullOrWhiteSpace(type) ? null : SimpleName(type);
+        string? simpleType = string.IsNullOrWhiteSpace(type) ? null : SimpleTypeName(type);
         HashSet<int> initializerLines = simpleType is null ? [] : InitializerEntryLines(member, masked, simpleType);
         HashSet<string> declaredClasses = simpleType is null ? [] : DeclaredClassNames(masked);
 
@@ -255,7 +255,8 @@ public static class MemberWriteScanner
         return names;
     }
 
-    private static string SimpleName(string type)
+    /// <summary>The last segment of a type name qualified with <c>.</c> or <c>::</c>.</summary>
+    internal static string SimpleTypeName(string type)
     {
         string trimmed = type.Trim();
         int separator = Math.Max(trimmed.LastIndexOf("::", StringComparison.Ordinal), trimmed.LastIndexOf('.'));
