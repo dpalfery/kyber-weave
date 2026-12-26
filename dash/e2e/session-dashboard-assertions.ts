@@ -541,8 +541,8 @@ async function readApiObject(page: ParityPageLike, url: string, label: string): 
   let parsed: unknown
   try {
     parsed = JSON.parse(text)
-  } catch {
-    throw new Error(`${label} answered a body that is not JSON`)
+  } catch (error) {
+    throw new Error(`${label} answered a body that is not JSON`, { cause: error })
   }
   if (!isRecord(parsed)) {
     throw new Error(`${label} answered a body that is not a JSON object`)
@@ -562,10 +562,6 @@ async function mustBeVisible(locator: ParityLocatorLike, label: string): Promise
   }
   if (await locator.isVisible()) return
   throw new Error(`${label} is not visible`)
-}
-
-async function countTestIdPrefix(scope: ParityLocatorScope, prefix: string): Promise<number> {
-  return scope.locator(`[data-testid^="${prefix}"]`).count()
 }
 
 /** Waits for any of `testIds` to appear, returning the first that does or `null` on timeout. */
@@ -767,13 +763,13 @@ async function inspectChartDrawer(
   if ((await exactBar.count()) > 0) {
     await exactBar.first().click()
     clicked = true
-  } else if ((await countTestIdPrefix(spend, 'turn-bar-')) > 0) {
+  } else if ((await spend.locator(`[data-testid^="turn-bar-"]`).count()) > 0) {
     const firstBar = spend.locator('[data-testid^="turn-bar-"]').first()
     const parsed = Number((await firstBar.getAttribute('data-testid'))?.slice('turn-bar-'.length) ?? NaN)
     if (Number.isInteger(parsed) && parsed >= 0) inspectedTurn = parsed
     await firstBar.click()
     clicked = true
-  } else if ((await countTestIdPrefix(spend, 'context-turn-')) > 0) {
+  } else if ((await spend.locator(`[data-testid^="context-turn-"]`).count()) > 0) {
     // `context-turn-<n>` carries the 1-based composition index, and its click handler lives on
     // the inner `[role="button"]` header span (`SessionSpendCharts.tsx:1718-1730`).
     const exactRow = spend.getByTestId(`context-turn-${preferredTurnIndex + 1}`)
@@ -1091,7 +1087,7 @@ async function inspectTimelineSpans(
   await mustBeVisible(section, 'execution timeline section')
   const treeTab = section.getByTestId('timeline-tab-tree')
   if ((await treeTab.count()) > 0) await treeTab.click()
-  if (nestedRoots.length > 0 && (await countTestIdPrefix(section, 'timeline-node-expand')) === 0) {
+  if (nestedRoots.length > 0 && (await section.locator(`[data-testid^="timeline-node-expand"]`).count()) === 0) {
     throw new Error(`timeline of ${sessionId} holds nested nodes but rendered no timeline-node-expand control`)
   }
 
@@ -1268,7 +1264,7 @@ async function assertSessionRequests(
 
   if (total === 0) {
     await mustBeVisible(page.getByTestId('requests-empty'), 'empty user-requests note')
-    if ((await countTestIdPrefix(page, 'request-row-')) !== 0) {
+    if ((await page.locator(`[data-testid^="request-row-"]`).count()) !== 0) {
       throw new Error(`session ${sessionId} rendered request rows while the route served none`)
     }
     record({
@@ -1377,7 +1373,7 @@ async function assertStoredFields(
     // waited for before the count is read; a count taken on the click's own tick reads zero.
     const tableRows = page.getByTestId('stored-fields-table-tool_call')
     await mustBeVisible(tableRows.getByTestId('stored-field-row-tool_call-0'), 'first stored tool_call row')
-    const rows = await countTestIdPrefix(tableRows, 'stored-field-row-tool_call-')
+    const rows = await tableRows.locator(`[data-testid^="stored-field-row-tool_call-"]`).count()
     if (rows === 0) {
       throw new Error(`session ${sessionId} stored ${toolCallRows} tool_call row(s) but rendered none`)
     }
@@ -1454,8 +1450,8 @@ export async function assertHarnessFullContentParity(
 
   const spend = page.getByTestId('spend-composition-section')
   await mustBeVisible(spend, 'spend composition section')
-  const turnBars = await countTestIdPrefix(spend, 'turn-bar-')
-  const contextTurns = await countTestIdPrefix(spend, 'context-turn-')
+  const turnBars = await spend.locator(`[data-testid^="turn-bar-"]`).count()
+  const contextTurns = await spend.locator(`[data-testid^="context-turn-"]`).count()
 
   const recordUnreachableDrawer = (detail: string): void => {
     record({
