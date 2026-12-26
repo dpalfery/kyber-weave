@@ -1,33 +1,49 @@
 """JSON-RPC calls to an MCP server over its stdin and stdout."""
-import json, os, subprocess, tempfile
+import json, os, subprocess, threading
 
 STDERR_TAIL = 2000
 
 
 def start_server(binary, root):
     """Start `binary` on `root` and return (process, rpc). KW_EXPLORE_DEBUG shows the server's stderr as it runs."""
-    # A file, not a pipe: nothing reads stderr while the server runs, and a full pipe would block it.
-    errors = None if os.environ.get('KW_EXPLORE_DEBUG') else tempfile.TemporaryFile(mode='w+', errors='replace')
     process = subprocess.Popen([binary, '--repo-root', root], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-        stderr=errors, text=True, cwd=root)
-    return process, rpc_client(process, errors)
+        stderr=None if os.environ.get('KW_EXPLORE_DEBUG') else subprocess.PIPE, text=True, cwd=root)
+    return process, rpc_client(process)
 
 
-def rpc_client(process, errors=None):
+def keep_tail(stream):
+    """Drain `stream` as it is written, so the writer never blocks, and return a function that gives its last STDERR_TAIL bytes."""
+    tail = bytearray()
+
+    def drain():
+        with stream:
+            while chunk := stream.buffer.read1(4096):
+                tail.extend(chunk)
+                del tail[:-STDERR_TAIL]
+
+    reader = threading.Thread(target=drain, daemon=True)
+    reader.start()
+
+    def read():
+        reader.join(timeout=1)
+        return bytes(tail).decode(errors='replace').strip()
+
+    return read
+
+
+def rpc_client(process):
     """Return rpc(method, params=None, notify=False), which writes to `process` and waits for the matching reply.
 
-    `errors` is the file that receives the server's stderr; its end is quoted when the server stops answering."""
+    When the server's stderr is a pipe, its end is quoted if the server stops answering."""
     n = 0
+    last_messages = keep_tail(process.stderr) if process.stderr else str
 
     def closed(method):
         try:
             state = f'exit code {process.wait(timeout=5)}'
         except subprocess.TimeoutExpired:
             state = 'still running'
-        tail = ''
-        if errors is not None:
-            errors.seek(0)
-            tail = errors.read()[-STDERR_TAIL:].strip()
+        tail = last_messages()
         return RuntimeError(f'the MCP server closed its output before answering {method} ({state})'
             + (f'; its last messages:\n{tail}' if tail else ''))
 
