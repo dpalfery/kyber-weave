@@ -6,9 +6,10 @@ using KyberDash.Domain;
 namespace KyberDash.Application.Tests.Fakes;
 
 /// <summary>
-/// Reader decorator that fails every aggregate and turn read for one session key, standing in for a
-/// store whose projection of that session is broken beyond recovery. A batched read faults when it
-/// would cover that session.
+/// Reader decorator that fails the overridden figure, turn, problem, and record reads for one session
+/// key, standing in for a store whose projection of that session is broken beyond recovery. A batched
+/// read faults when it would cover that session. Turn-skill, skill-load, and skill-listing reads pass
+/// through to the inner reader.
 /// </summary>
 /// <param name="innerReader">Reader answering for every other session.</param>
 /// <param name="failingSessionKey">Session key whose reads fail.</param>

@@ -5,8 +5,9 @@ using KyberDash.Domain;
 namespace KyberDash.Data.Repositories;
 
 /// <summary>
-/// Session, turn, request, and cost figures computed from collected records. Every relational store
-/// calls these, so the figures cannot differ between stores.
+/// Session, turn, request, and cost figures computed from collected records. The relational stores share
+/// this arithmetic, but each reads its own inputs, so a change to what one store loads can still make
+/// its figures differ.
 /// </summary>
 internal static class SessionFigureMath
 {

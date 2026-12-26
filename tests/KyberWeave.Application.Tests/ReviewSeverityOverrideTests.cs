@@ -50,6 +50,15 @@ public sealed class ReviewSeverityOverrideTests : IDisposable
     }
 
     [Fact]
+    public void AnEscapedPipeIsReadAsPartOfItsCell()
+    {
+        SeverityOverrides overrides = SeverityOverrideRules.Parse(
+            Table.Replace("Style only", @"Style \| taste", StringComparison.Ordinal));
+
+        Assert.Equal("Style | taste", overrides.Rows[1].Why);
+    }
+
+    [Fact]
     public void EachRowIsReadWithItsIdSeverityScopeAndReason()
     {
         SeverityOverrides overrides = SeverityOverrideRules.Parse(Table);

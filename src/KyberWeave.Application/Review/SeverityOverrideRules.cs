@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using KyberWeave.Core.Arbiter;
 using KyberWeave.Core.Diagnostics;
+using KyberWeave.Core.Docs.Parsing;
 using static KyberWeave.Core.Review.SeverityOverrides;
 
 namespace KyberWeave.Core.Review;
@@ -480,25 +481,14 @@ public static partial class SeverityOverrideRules
             .Where(token => token.Length > 0 && token is not ("-" or "—" or "any" or "all"));
 
     /// <summary>The cells of one table row; an escaped <c>\|</c> stays inside its cell.</summary>
-    private static string[] Cells(string line)
-    {
-        string body = line.Trim();
-        if (body.StartsWith('|'))
-            body = body[1..];
-        if (body.EndsWith('|') && !body.EndsWith("\\|", StringComparison.Ordinal))
-            body = body[..^1];
-
-        return [.. CellSplit().Split(body).Select(cell => cell.Replace("\\|", "|", StringComparison.Ordinal).Trim())];
-    }
+    private static string[] Cells(string line) =>
+        [.. MarkdownTableRow.Cells(line).Select(cell => cell.Replace("\\|", "|", StringComparison.Ordinal))];
 
     private static Diagnostic Problem(string code, Severity severity, string file, int line, string message, string hint) =>
         new(code, severity, message, Subject, file, hint, line);
 
     [GeneratedRegex(@"^(?<hashes>#{1,6})[ \t]+(?<title>.+?)[ \t#]*$", RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture)]
     private static partial Regex Heading();
-
-    [GeneratedRegex(@"(?<!\\)\|", RegexOptions.CultureInvariant)]
-    private static partial Regex CellSplit();
 
     [GeneratedRegex(@"`(?<glob>[^`]+)`", RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture)]
     private static partial Regex BacktickPattern();

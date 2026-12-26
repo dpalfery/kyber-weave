@@ -5,7 +5,8 @@ namespace KyberDash.Data.Repositories;
 
 /// <summary>
 /// Tool and tool-server figures computed from a session's schema projection and its invocation counts.
-/// Every relational store calls these, so the figures cannot differ between stores.
+/// The relational stores share this arithmetic, but each reads its own inputs, so a change to what one
+/// store loads can still make its figures differ.
 /// </summary>
 internal static class ToolFigureMath
 {

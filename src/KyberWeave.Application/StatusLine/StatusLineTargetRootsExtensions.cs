@@ -1,3 +1,4 @@
+using KyberWeave.Core.FileSystem;
 namespace KyberWeave.Domain.StatusLine;
 
 /// <summary>
@@ -128,7 +129,7 @@ public static class StatusLineTargetRootsExtensions
         string? overrideValue = roots.GetEnvironmentVariable(overrideVariableName);
         return string.IsNullOrEmpty(overrideValue)
             ? Path.Combine(roots.HomeDirectory, defaultRelativePath)
-            : StatusLineTargetRoots.RequireFullyQualified(overrideValue, overrideVariableName);
+            : FullyQualifiedPath.Require(overrideValue, StatusLineTargetRoots.RootSubject, overrideVariableName);
     }
 
     private static void RequireDefinedTarget(StatusLineTarget target)
