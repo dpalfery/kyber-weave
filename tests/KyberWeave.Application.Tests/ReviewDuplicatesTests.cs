@@ -285,6 +285,104 @@ public sealed class ReviewDuplicatesTests : IDisposable
     }
 
     [Fact]
+    public void AClosingParenthesisInsideAStringDoesNotEndTheParameterList()
+    {
+        const string source = """
+            private int Range(
+                string open = ")",
+                int first = 0)
+            {
+                one = 1;
+                two = 2;
+                three = 3;
+                four = 4;
+            }
+            """;
+        Write("A.cs", source);
+        Write("B.cs", source.Replace("first", "other", StringComparison.Ordinal));
+
+        DuplicateReport report = Detect([Method("Range", "A.cs", 1, 9), Method("Range", "B.cs", 1, 9)]);
+
+        Assert.Equal(4, Assert.Single(report.Clusters).NormalizedLines);
+    }
+
+    [Fact]
+    public void AnExpressionStartingOnASingleLineSignatureIsKept()
+    {
+        const string source = """
+            private static Chain Range(int a) => First(a)
+                .Then(1)
+                .Then(2)
+                .Then(3)
+                .Then(4);
+            """;
+        Write("A.cs", source);
+        Write("B.cs", source.Replace("First", "Other", StringComparison.Ordinal));
+
+        DuplicateReport report = Detect([Method("Range", "A.cs", 1, 5), Method("Range", "B.cs", 1, 5)]);
+
+        Assert.Empty(report.Clusters);
+        Assert.Equal(2, report.SymbolsConsidered);
+    }
+
+    [Theory]
+    [InlineData("T first) where T : struct")]
+    [InlineData("T first)\n    where T : struct,\n    IComparable<T>")]
+    [InlineData("T first)\n    where T : new()\n    where TOther : class")]
+    public void GenericConstraintsAreNotCountedAsBody(string signatureEnd)
+    {
+        string constrained = "public int Total<T>(\n    IReadOnlyList<int> values,\n    " + signatureEnd +
+            Body[Body.IndexOf('\n', StringComparison.Ordinal)..];
+        Write("A.cs", constrained);
+        Write("B.cs", Body);
+
+        DuplicateReport report = Detect(
+            [Method("Total", "A.cs", 1, LineCount("A.cs")), Method("Total", "B.cs", 1, 7)]);
+
+        Assert.Equal(4, Assert.Single(report.Clusters).NormalizedLines);
+    }
+
+    [Theory]
+    [InlineData("Reader(", ":base(")]
+    [InlineData("Reader(", ": base (")]
+    [InlineData("Reader (", ": this(")]
+    public void ForwardingConstructorsAreRecognizedWhateverTheirSpacing(string declaration, string initializer)
+    {
+        string forwarding = $"""
+            protected {declaration}
+                string path,
+                ILog log)
+                {initializer}
+                    path,
+                    log,
+                    1,
+                    2)
+            """ + "\n{\n}";
+        Write("A.cs", forwarding);
+        Write("B.cs", forwarding);
+
+        DuplicateReport report = Detect([Method("Reader", "A.cs", 1, 10), Method("Reader", "B.cs", 1, 10)]);
+
+        Assert.Equal(0, report.SymbolsConsidered);
+    }
+
+    [Theory]
+    [InlineData("[Obsolete]\nprotected Reader(")]
+    [InlineData("[Obsolete(\"Reader(\")] protected Reader(")]
+    [InlineData("[Obsolete(\n\"gone\")]\n[Used]\nprotected\nReader(")]
+    public void SignaturesThatStartBelowTheFirstLineAreStillFound(string start)
+    {
+        string forwarding = start + "\nstring path,\nIBreaker breaker,\nIFiles files,\nILog log)\n: base(path)\n{\n}";
+        Write("A.cs", forwarding);
+        Write("B.cs", forwarding);
+        int end = LineCount("A.cs");
+
+        DuplicateReport report = Detect([Method("Reader", "A.cs", 1, end), Method("Reader", "B.cs", 1, end)]);
+
+        Assert.Equal(0, report.SymbolsConsidered);
+    }
+
+    [Fact]
     public void TheSameBodyUnderDifferentWrappedParametersStillClusters()
     {
         const string wrapped = """

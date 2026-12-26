@@ -28,6 +28,12 @@ public sealed class TranscriptReaderRepositoryTests : IDisposable
     }
 
     [Fact]
+    public void Constructor_RejectsANullSourceRegistry()
+    {
+        _ = Assert.Throws<ArgumentNullException>(() => new TranscriptReaderRepository(null!, directory.Path));
+    }
+
+    [Fact]
     public void ReadClaudeTurns_ParsesUsageAndContentParts()
     {
         string file = WriteTranscript("abc.jsonl",

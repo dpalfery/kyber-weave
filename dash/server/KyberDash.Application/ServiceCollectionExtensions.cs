@@ -42,10 +42,9 @@ public static class ServiceCollectionExtensions
 
         _ = Data.ServiceCollectionExtensions.AddDashDataServices(services, resolvedOptions);
 
-        string homeDirectory = ServerStateRepository.ResolveHomeDirectory();
         RegisterHarnessMapperAliases(services);
-        RegisterEngines(services, resolvedOptions, homeDirectory);
-        RegisterServices(services, homeDirectory);
+        RegisterEngines(services, resolvedOptions);
+        RegisterServices(services);
 
         return services;
     }
@@ -53,7 +52,7 @@ public static class ServiceCollectionExtensions
     /// <summary>Registers the domain-facing engines and support components.</summary>
     /// <param name="services">Service collection to populate.</param>
     /// <param name="options">Composition options.</param>
-    private static void RegisterEngines(IServiceCollection services, DashOptions options, string homeDirectory)
+    private static void RegisterEngines(IServiceCollection services, DashOptions options)
     {
         services.TryAddSingleton(provider =>
         {
@@ -80,13 +79,13 @@ public static class ServiceCollectionExtensions
             provider.GetRequiredService<IOperationalStore>(),
             provider.GetRequiredService<IHarnessSourceRegistry>(),
             provider.GetRequiredService<IHarnessFileSystem>(),
-            homeDirectory,
+            DiscoveryRoot(provider),
             provider.GetRequiredService<TimeProvider>(),
             mappers: [.. provider.GetServices<IHarnessMapper>()],
             projector: provider.GetRequiredService<CanonSessionProjectorEngine>(),
             rollups: provider.GetRequiredService<CanonRollupsEngine>(),
             options: provider.GetService<DashOptions>(),
-            stateDirectory: ServerStateRepository.ResolveStateDirectory(provider.GetService<DashOptions>()?.StateDirectory)));
+            stateDirectory: StateDirectory(provider)));
 
         services.TryAddSingleton<IOtlpListenerState, OtlpListenerState>();
 
@@ -128,12 +127,12 @@ public static class ServiceCollectionExtensions
 
     /// <summary>Registers every <c>KyberDash.Contracts.Services</c> implementation.</summary>
     /// <param name="services">Service collection to populate.</param>
-    private static void RegisterServices(IServiceCollection services, string homeDirectory)
+    private static void RegisterServices(IServiceCollection services)
     {
         RegisterProjectionServices(services);
-        RegisterIngestionServices(services, homeDirectory);
+        RegisterIngestionServices(services);
         RegisterQueryServices(services);
-        RegisterOperatorServices(services, homeDirectory);
+        RegisterOperatorServices(services);
     }
 
     /// <summary>Registers projection, harness-source, and file-system support.</summary>
@@ -152,18 +151,18 @@ public static class ServiceCollectionExtensions
 
     /// <summary>Registers transcript ingestion and the live collector.</summary>
     /// <param name="services">Service collection to populate.</param>
-    private static void RegisterIngestionServices(IServiceCollection services, string homeDirectory)
+    private static void RegisterIngestionServices(IServiceCollection services)
     {
         services.TryAddSingleton<TranscriptIngestionService>(provider => new TranscriptIngestionService(
             provider.GetRequiredService<IRelationalStoreWriter>(),
             provider.GetRequiredService<IOperationalStore>(),
             provider.GetRequiredService<IHarnessSourceRegistry>(),
             provider.GetRequiredService<IHarnessFileSystem>(),
-            homeDirectory,
+            DiscoveryRoot(provider),
             provider.GetRequiredService<TimeProvider>(),
             mappers: [.. provider.GetServices<IHarnessMapper>()],
             options: provider.GetService<DashOptions>(),
-            stateDirectory: ServerStateRepository.ResolveStateDirectory(provider.GetService<DashOptions>()?.StateDirectory)));
+            stateDirectory: StateDirectory(provider)));
         services.TryAddSingleton<ITranscriptIngestionService>(provider => provider.GetRequiredService<TranscriptIngestionService>());
 
         services.TryAddSingleton<IBoundedIngestWriter>(provider =>
@@ -211,18 +210,22 @@ public static class ServiceCollectionExtensions
 
     /// <summary>Registers settings, capture, scheduling, diagnostics, and operational services.</summary>
     /// <param name="services">Service collection to populate.</param>
-    private static void RegisterOperatorServices(IServiceCollection services, string homeDirectory)
+    private static void RegisterOperatorServices(IServiceCollection services)
     {
         services.TryAddSingleton<ISettingsService>(provider =>
             new SettingsService(provider.GetRequiredService<ISettingsRepository>()));
 
-        services.TryAddSingleton<ICaptureService>(provider => new CaptureService(
-            provider.GetRequiredService<ISettingsRepository>(),
-            provider.GetRequiredService<IOperationalStore>(),
-            provider.GetRequiredService<IServerStateRepository>(),
-            provider.GetRequiredService<IHarnessFileSystem>(),
-            () => homeDirectory,
-            provider.GetRequiredService<TimeProvider>()));
+        services.TryAddSingleton<ICaptureService>(provider =>
+        {
+            string homeDirectory = DiscoveryRoot(provider);
+            return new CaptureService(
+                provider.GetRequiredService<ISettingsRepository>(),
+                provider.GetRequiredService<IOperationalStore>(),
+                provider.GetRequiredService<IServerStateRepository>(),
+                provider.GetRequiredService<IHarnessFileSystem>(),
+                () => homeDirectory,
+                provider.GetRequiredService<TimeProvider>());
+        });
 
         services.TryAddSingleton<IJobSchedulerService>(provider => new JobSchedulerService(
             provider.GetRequiredService<IRelationalStoreReader>(),
@@ -260,4 +263,10 @@ public static class ServiceCollectionExtensions
             provider.GetRequiredService<IWebAssetRepository>(),
             provider.GetRequiredService<DashOptions>()));
     }
+
+    private static string StateDirectory(IServiceProvider provider) =>
+        ServerStateRepository.ResolveStateDirectory(provider.GetService<DashOptions>()?.StateDirectory);
+
+    private static string DiscoveryRoot(IServiceProvider provider) =>
+        ServerStateRepository.DiscoveryRoot(ServerStateRepository.ResolveHomeDirectory(), StateDirectory(provider));
 }

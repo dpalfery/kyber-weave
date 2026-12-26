@@ -666,7 +666,7 @@ public abstract class SqliteRelationalStoreWriteBase : SqliteRelationalStoreRead
     /// <summary>Initializes the write-side helpers over <paramref name="databasePath"/>.</summary>
     /// <param name="databasePath">Path to the SQLite database file.</param>
     /// <param name="circuitBreaker">Circuit breaker guarding every <c>sqlite3</c> invocation.</param>
-    /// <param name="fileSystem">Filesystem seam; defaults to <see cref="PhysicalRelationalStoreFileSystem.Instance"/> when <see langword="null"/>.</param>
+    /// <param name="fileSystem">Filesystem seam.</param>
     /// <param name="onRebuiltFromOlderSchema">Optional callback invoked after an older schema is rebuilt.</param>
     /// <param name="log">Optional diagnostic logger; defaults to <c>Console.Error.WriteLine</c> when <see langword="null"/>.</param>
     protected SqliteRelationalStoreWriteBase(
