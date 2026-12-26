@@ -611,7 +611,9 @@ public sealed partial class GitHubSquadReleaseSource : ISquadReleaseSource
         return new ValidatedArchiveEntry(relativePath, isDirectory);
     }
 
-    private static bool IsSymbolicLink(ZipArchiveEntry entry)
+    /// <summary>Whether an archive entry is a link: a Unix symbolic link or a Windows reparse point.</summary>
+    /// <param name="entry">The archive entry.</param>
+    internal static bool IsSymbolicLink(ZipArchiveEntry entry)
     {
         const uint UnixFileTypeMask = 0xF000;
         const uint UnixSymbolicLink = 0xA000;

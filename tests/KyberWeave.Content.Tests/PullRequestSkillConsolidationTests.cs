@@ -199,7 +199,7 @@ public sealed class PullRequestSkillConsolidationTests
         SquadDeploymentScope scope)
     {
         using TempDirectory userScope = new();
-        SquadRendererRegistry registry = SquadTestRegistry.Create(AllRenderers());
+        SquadRendererRegistry registry = SquadTestRegistry.Create(SquadHostDefaults.CreateRenderers());
         SquadRenderRequest request = new SquadRenderRequest(
             SourceDirectory: ProductRoot,
             Targets: [target],
@@ -375,23 +375,6 @@ public sealed class PullRequestSkillConsolidationTests
         ReviewSkill => ReviewSkillResources,
         _ => throw new ArgumentOutOfRangeException(nameof(skillName), skillName, "Not a provider-aware skill.")
     };
-
-    private static ISquadRenderer[] AllRenderers() =>
-    [
-        new CopilotRenderer(),
-        new CursorRenderer(),
-        new ClaudeRenderer(),
-        new AntigravityRenderer(),
-        new CodexRenderer(),
-        new OpenCodeRenderer(),
-        new KiloRenderer(),
-        new PiRenderer(),
-        new FactoryRenderer(),
-        new WarpRenderer(),
-        new ZCodeRenderer(),
-        new DevinRenderer(),
-        new CommandCodeRenderer()
-    ];
 
     private static void AssertSectionStates(Section[] sections, string heading)
     {
