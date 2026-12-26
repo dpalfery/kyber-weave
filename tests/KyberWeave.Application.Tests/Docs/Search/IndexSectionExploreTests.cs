@@ -65,6 +65,44 @@ public sealed class IndexSectionExploreTests
         Assert.DoesNotContain(InventoryNoise, answer.Prose, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("The `quokka-sync` command")]
+    [InlineData("The **quokka-sync** command")]
+    [InlineData("The [quokka-sync](https://example.com) command")]
+    public void ASectionWhoseHeadingHoldsMarkupAnswersUnderItsOwnHeading(string heading)
+    {
+        using DocFixture fixture = DocFixture.CreateInMemory().WithCatalog()
+            .Write("6-Docs/quokka.md", $"""
+                                        ---
+                                        id: guides/quokka
+                                        title: Marsupial tooling
+                                        doc-type: guide
+                                        status: current
+                                        owner: Maintainers
+                                        last-reviewed: 2026-10-31
+                                        ---
+
+                                        # Marsupial tooling
+
+                                        General notes about marsupials.
+
+                                        ## Unrelated topic
+
+                                        Wombats dig burrows.
+
+                                        ## {heading}
+
+                                        {TargetMarker}
+                                        """);
+
+        ExploreAnswer answer = DocumentIndex.Build(fixture.Load(), FakeCodeGraphResolver.WithSymbols())
+            .Explore("quokka-sync command");
+
+        Assert.False(answer.IsMiss);
+        Assert.Equal("The quokka-sync command", answer.SourceHeading);
+        Assert.Contains(TargetMarker, answer.Prose, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void AMatchingIndexRowDoesNotAnswerFromATargetBelowTheDocumentFloor()
     {
