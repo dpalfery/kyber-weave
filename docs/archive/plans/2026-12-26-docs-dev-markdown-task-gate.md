@@ -2,7 +2,7 @@
 id: plans/2026-12-26-docs-dev-markdown-task-gate
 title: Run documentation checks on Markdown-only tasks
 doc-type: plan
-status: current
+status: archived
 component: ReviewCouncil
 owner: dpalfery
 last-reviewed: 2026-12-26
@@ -13,7 +13,7 @@ impact-components: [ReviewCouncil]
 
 # Run documentation checks on Markdown-only tasks
 
-Status: Review required
+Status: Completed
 Date: 2026-12-26
 Goal: Give docs-dev a report with executed gates when a task changes governed Markdown.
 
@@ -39,7 +39,7 @@ Goal: Give docs-dev a report with executed gates when a task changes governed Ma
 
 - Add a repository-policy regression in `tests/KyberWeave.RepoPolicy.Tests/TaskGatesRepositoryConfigTests.cs`.
 - Declare the Markdown gates in `.kyber-weave/kyber-weave.yml` and prove selection through the CLI.
-- Update the task-gate architecture, close the [todo](../archive/todo/docs-dev-task-gate-entry.md) and archive this plan.
+- Update the task-gate architecture, close the [todo](../todo/docs-dev-task-gate-entry.md) and archive this plan.
 
 ## Test plan
 
@@ -49,7 +49,7 @@ Goal: Give docs-dev a report with executed gates when a task changes governed Ma
 
 ## Documentation to update
 
-- [Review council architecture](../code-review/architecture.md#task-gates).
+- [Review council architecture](../../code-review/architecture.md#task-gates).
 
 ## Risks
 
@@ -67,6 +67,6 @@ The repository's docs-dev task gates now run corpus validation and drift on gove
 
 | ID | Destination | Documentation impact | Impact components | Last reviewed | Status | ADR disposition |
 | --- | --- | --- | --- | --- | --- | --- |
-| D1 | [Task gates](../code-review/architecture.md#task-gates) | extends-component | ReviewCouncil | 2026-12-26 | Documented | no ADR — ADR waiver: repository-local gate selection refines existing configuration. |
-| D2 | [Task gates](../code-review/architecture.md#task-gates) | extends-component | ReviewCouncil | 2026-12-26 | Documented | no ADR — ADR waiver: the existing corpus checks are reused. |
-| H1 | [Task gates](../code-review/architecture.md#task-gates) | extends-component | ReviewCouncil | 2026-12-26 | Documented | no ADR — ADR waiver: the behavior extends the existing task-gate contract. |
+| D1 | [Task gates](../../code-review/architecture.md#task-gates) | extends-component | ReviewCouncil | 2026-12-26 | Documented | no ADR — ADR waiver: repository-local gate selection refines existing configuration. |
+| D2 | [Task gates](../../code-review/architecture.md#task-gates) | extends-component | ReviewCouncil | 2026-12-26 | Documented | no ADR — ADR waiver: the existing corpus checks are reused. |
+| H1 | [Task gates](../../code-review/architecture.md#task-gates) | extends-component | ReviewCouncil | 2026-12-26 | Documented | no ADR — ADR waiver: the behavior extends the existing task-gate contract. |
