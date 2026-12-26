@@ -11,18 +11,9 @@ import type { ReactElement } from 'react'
 import { SessionChartsSection } from './SessionChartsSection.js'
 import type { OpenInspectorRequest } from './types.js'
 import { createTestQueryClient } from '../../test-utils/queryClient.js'
+import { jsonResponse, stubFetchHandler } from '../../test-utils/stubFetch.js'
 
 const SESSION_ID = 'sess-abc-123'
-
-function jsonResponse(body: unknown, status = 200): Response {
-  return { ok: status >= 200 && status < 300, status, json: async () => body } as unknown as Response
-}
-
-function stubFetch(handler: (url: string) => Response): ReturnType<typeof vi.fn> {
-  const fetchMock = vi.fn((input: unknown) => Promise.resolve(handler(String(input))))
-  vi.stubGlobal('fetch', fetchMock)
-  return fetchMock
-}
 
 function mount(openInspector: (request: OpenInspectorRequest) => void): ReturnType<typeof render> {
   const element = (
@@ -96,7 +87,7 @@ const CHARTS_BODY = {
 
 describe('SessionChartsSection states', () => {
   it('shows its loading state while the section is in flight', () => {
-    stubFetch(() => jsonResponse(CHARTS_BODY))
+    stubFetchHandler(() => jsonResponse(CHARTS_BODY))
     mount(() => {})
     const loading = screen.getByTestId('session-charts-loading')
     expect(loading.getAttribute('role')).toBe('status')
@@ -104,7 +95,7 @@ describe('SessionChartsSection states', () => {
   })
 
   it('states the failure plainly and retries on press', async () => {
-    const fetchMock = stubFetch(() => jsonResponse({}, 500))
+    const fetchMock = stubFetchHandler(() => jsonResponse({}, 500))
     mount(() => {})
     const error = await screen.findByTestId('section-error-charts')
     expect(error.textContent).toContain('Request failed (500)')
@@ -113,7 +104,7 @@ describe('SessionChartsSection states', () => {
   })
 
   it('states a faulted projection as the section error, never as charts', async () => {
-    stubFetch(() => jsonResponse({ ...CHARTS_BODY, projection_status: 'PROJECTION_FAILED' }))
+    stubFetchHandler(() => jsonResponse({ ...CHARTS_BODY, projection_status: 'PROJECTION_FAILED' }))
     mount(() => {})
     const error = await screen.findByTestId('section-error-charts')
     expect(error.textContent).toContain('PROJECTION_FAILED')
@@ -121,7 +112,7 @@ describe('SessionChartsSection states', () => {
   })
 
   it('renders the spend charts from the section turns and context', async () => {
-    stubFetch(() => jsonResponse(CHARTS_BODY))
+    stubFetchHandler(() => jsonResponse(CHARTS_BODY))
     mount(() => {})
     const section = await screen.findByTestId('spend-composition-section')
     expect(within(section).getByTestId('session-spend-charts')).toBeTruthy()
@@ -133,7 +124,7 @@ describe('SessionChartsSection states', () => {
 
   it('renders the honest not-measurable context banner when the engine sent one', async () => {
     const reason = 'The harness records tool invocations, not a measurable context composition.'
-    stubFetch(() =>
+    stubFetchHandler(() =>
       jsonResponse({ ...CHARTS_BODY, context: { measurable: false, reason } }),
     )
     mount(() => {})
@@ -143,7 +134,7 @@ describe('SessionChartsSection states', () => {
   })
 
   it('renders the not-measurable turn state, with no turn bars, for a charts response with no token fields', async () => {
-    stubFetch(() =>
+    stubFetchHandler(() =>
       jsonResponse({
         ...CHARTS_BODY,
         turns: [
@@ -160,7 +151,7 @@ describe('SessionChartsSection states', () => {
   })
 
   it('shows limit and order controls on a single non-empty page in both Stacked Bars and Heatmap Matrix and hides page buttons', async () => {
-    stubFetch(() => jsonResponse(CHARTS_BODY))
+    stubFetchHandler(() => jsonResponse(CHARTS_BODY))
     mount(() => {})
     const section = await screen.findByTestId('spend-composition-section')
     const pager = within(section).getByTestId('list-pager')
@@ -178,7 +169,7 @@ describe('SessionChartsSection states', () => {
   })
 
   it('hides the pager when total is 0 and context is empty', async () => {
-    stubFetch(() =>
+    stubFetchHandler(() =>
       jsonResponse({
         sessionId: SESSION_ID,
         total: 0,
@@ -262,7 +253,7 @@ describe('SessionChartsSection paging and sorting', () => {
   }
 
   it('pages and sorts Context Composition in Stacked Bars and Heatmap Matrix views, resetting to page 1 on limit/order changes', async () => {
-    const fetchMock = stubFetch((url) => jsonResponse(pagedChartsResponse(url)))
+    const fetchMock = stubFetchHandler((url) => jsonResponse(pagedChartsResponse(url)))
     mount(() => {})
     let section = await screen.findByTestId('spend-composition-section')
     expect(within(section).getByTestId('context-stacked-bars')).toBeTruthy()
@@ -322,7 +313,7 @@ describe('SessionChartsSection paging and sorting', () => {
   })
 
   it('preserves whole-session legend, residual %, and honest omission copy across pages without heavyDrift warning', async () => {
-    stubFetch((url) => jsonResponse(pagedChartsResponse(url)))
+    stubFetchHandler((url) => jsonResponse(pagedChartsResponse(url)))
     mount(() => {})
     const section = await screen.findByTestId('spend-composition-section')
 
@@ -345,7 +336,7 @@ describe('SessionChartsSection paging and sorting', () => {
 
 describe('SessionChartsSection inspector wiring', () => {
   it('opens the whole-turn lossless request when a turn band is clicked', async () => {
-    stubFetch(() => jsonResponse(CHARTS_BODY))
+    stubFetchHandler(() => jsonResponse(CHARTS_BODY))
     const openInspector = vi.fn()
     mount(openInspector)
     const section = await screen.findByTestId('spend-composition-section')
@@ -359,7 +350,7 @@ describe('SessionChartsSection inspector wiring', () => {
   })
 
   it('opens the keyed bucket request when a context segment is clicked', async () => {
-    stubFetch(() => jsonResponse(CHARTS_BODY))
+    stubFetchHandler(() => jsonResponse(CHARTS_BODY))
     const openInspector = vi.fn()
     mount(openInspector)
     const section = await screen.findByTestId('spend-composition-section')
@@ -378,7 +369,7 @@ describe('SessionChartsSection inspector wiring', () => {
   })
 
   it('keys the system-prompt bucket to its turn, for the drawer to keep off any span', async () => {
-    stubFetch(() => jsonResponse(CHARTS_BODY))
+    stubFetchHandler(() => jsonResponse(CHARTS_BODY))
     const openInspector = vi.fn()
     mount(openInspector)
     const section = await screen.findByTestId('spend-composition-section')

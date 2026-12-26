@@ -8,18 +8,9 @@ import { QueryClientProvider } from '@tanstack/react-query'
 
 import { SessionKwSkillsSection } from './SessionKwSkillsSection.js'
 import { createTestQueryClient } from '../../test-utils/queryClient.js'
+import { jsonResponse, stubFetchHandler } from '../../test-utils/stubFetch.js'
 
 const SESSION_ID = 'sess-abc-123'
-
-function jsonResponse(body: unknown, status = 200): Response {
-  return { ok: status >= 200 && status < 300, status, json: async () => body } as unknown as Response
-}
-
-function stubFetch(handler: (url: string) => Response): ReturnType<typeof vi.fn> {
-  const fetchMock = vi.fn((url: string) => Promise.resolve(handler(url)))
-  vi.stubGlobal('fetch', fetchMock)
-  return fetchMock
-}
 
 function mount(): ReturnType<typeof render> {
   return render(
@@ -53,7 +44,7 @@ const KW_PAGE = {
 
 describe('SessionKwSkillsSection states', () => {
   it('shows its loading state while the page is in flight', () => {
-    stubFetch(() => jsonResponse(KW_PAGE))
+    stubFetchHandler(() => jsonResponse(KW_PAGE))
     mount()
     const loading = screen.getByTestId('session-kw-skills-loading')
     expect(loading.getAttribute('role')).toBe('status')
@@ -61,7 +52,7 @@ describe('SessionKwSkillsSection states', () => {
   })
 
   it('states the failure plainly and retries on press', async () => {
-    const fetchMock = stubFetch(() => jsonResponse({}, 500))
+    const fetchMock = stubFetchHandler(() => jsonResponse({}, 500))
     mount()
     const error = await screen.findByTestId('section-error-kw-skills')
     expect(error.textContent).toContain('KW skills could not be loaded.')
@@ -71,7 +62,7 @@ describe('SessionKwSkillsSection states', () => {
   })
 
   it('states the empty page in words, with no rows', async () => {
-    stubFetch(() => jsonResponse({ rows: [], total: 0, limit: 25, offset: 0, page: 1 }))
+    stubFetchHandler(() => jsonResponse({ rows: [], total: 0, limit: 25, offset: 0, page: 1 }))
     mount()
     const section = await screen.findByTestId('kw-skills-section')
     expect(within(section).getByTestId('kw-skills-empty').textContent).toBe(
@@ -81,7 +72,7 @@ describe('SessionKwSkillsSection states', () => {
   })
 
   it('renders each row with skill, agent, session and time columns', async () => {
-    stubFetch(() => jsonResponse(KW_PAGE))
+    stubFetchHandler(() => jsonResponse(KW_PAGE))
     mount()
     const section = await screen.findByTestId('kw-skills-section')
     const row = within(section).getByTestId('kw-skill-row-1')
@@ -92,7 +83,7 @@ describe('SessionKwSkillsSection states', () => {
   })
 
   it('says a skill was not recorded when the row carries no name', async () => {
-    stubFetch(() =>
+    stubFetchHandler(() =>
       jsonResponse({
         ...KW_PAGE,
         rows: [{ ...KW_ROW, skill: null, agent: null, loaded_at: null }],
@@ -106,7 +97,7 @@ describe('SessionKwSkillsSection states', () => {
   })
 
   it('says a skill was not recorded when the row carries an empty name', async () => {
-    stubFetch(() =>
+    stubFetchHandler(() =>
       jsonResponse({
         ...KW_PAGE,
         rows: [{ ...KW_ROW, skill: '', agent: '', loaded_at: '' }],
@@ -120,7 +111,7 @@ describe('SessionKwSkillsSection states', () => {
   })
 
   it('heads the section KW skills, with no section number', async () => {
-    stubFetch(() => jsonResponse(KW_PAGE))
+    stubFetchHandler(() => jsonResponse(KW_PAGE))
     mount()
     const section = await screen.findByTestId('kw-skills-section')
     const heading = within(section).getByRole('heading', { name: 'KW skills' })
@@ -130,7 +121,7 @@ describe('SessionKwSkillsSection states', () => {
 
 describe('SessionKwSkillsSection paging', () => {
   it('shows the shared pager past 25 rows and requests page two only on press', async () => {
-    const fetchMock = stubFetch(() => jsonResponse({ ...KW_PAGE, total: 30 }))
+    const fetchMock = stubFetchHandler(() => jsonResponse({ ...KW_PAGE, total: 30 }))
     mount()
     const section = await screen.findByTestId('kw-skills-section')
     const pager = within(section).getByTestId('list-pager')
@@ -148,7 +139,7 @@ describe('SessionKwSkillsSection paging', () => {
   })
 
   it('shows limit and order controls on a single non-empty page and hides the pager when total is 0', async () => {
-    stubFetch(() => jsonResponse(KW_PAGE))
+    stubFetchHandler(() => jsonResponse(KW_PAGE))
     const { unmount } = mount()
     const section = await screen.findByTestId('kw-skills-section')
     const pager = within(section).getByTestId('list-pager')
@@ -158,14 +149,14 @@ describe('SessionKwSkillsSection paging', () => {
     expect(within(pager).queryByTestId('pager-next')).toBeNull()
     unmount()
 
-    stubFetch(() => jsonResponse({ rows: [], total: 0, limit: 25, offset: 0, page: 1 }))
+    stubFetchHandler(() => jsonResponse({ rows: [], total: 0, limit: 25, offset: 0, page: 1 }))
     mount()
     const emptySection = await screen.findByTestId('kw-skills-section')
     expect(within(emptySection).queryByTestId('list-pager')).toBeNull()
   })
 
   it('changes page size (25 -> 50 -> 100), persists per section, toggles sort order, and resets to page 1', async () => {
-    const fetchMock = stubFetch((url) => {
+    const fetchMock = stubFetchHandler((url) => {
       const parsed = new URL(url, 'http://localhost')
       const page = Number(parsed.searchParams.get('page') ?? '1')
       const limit = Number(parsed.searchParams.get('limit') ?? '25')

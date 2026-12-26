@@ -20,6 +20,7 @@ import type * as React from 'react'
 
 import { CleanDatabaseControl } from '../components/maintenance/CleanDatabaseControl.js'
 import type { KyberHarnessSummary } from '../lib/kyberApi.js'
+import { createTestQueryClient } from '../test-utils/queryClient.js'
 
 const HARNESSES: KyberHarnessSummary[] = [
   { harness: 'pi', name: 'Pi', sampleCount: 12 },
@@ -27,9 +28,7 @@ const HARNESSES: KyberHarnessSummary[] = [
 ] as KyberHarnessSummary[]
 
 function renderWithQuery(ui: React.ReactElement) {
-  const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false, gcTime: 0 } },
-  })
+  const queryClient = createTestQueryClient()
   return renderDom(<QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>)
 }
 

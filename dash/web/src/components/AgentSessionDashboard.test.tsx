@@ -17,6 +17,7 @@ import { AgentSessionDashboard } from './AgentSessionDashboard.js'
 import { findContextTurn, findTurnByTransport, fetchKyberSessionSummary } from '../lib/kyberApi.js'
 import { formatDuration } from '../lib/labels.js'
 import { createTestQueryClient } from '../test-utils/queryClient.js'
+import { jsonResponse } from '../test-utils/stubFetch.js'
 
 const SESSION_ID = 'sess-abc-123'
 
@@ -45,10 +46,6 @@ const PAGE_ORDER = [
   PROBLEMS_ROUTE,
   STORED_FIELDS_ROUTE,
 ]
-
-function jsonResponse(body: unknown, status = 200): Response {
-  return { ok: status >= 200 && status < 300, status, json: async () => body } as unknown as Response
-}
 
 type Held = { resolve: (response: Response) => void }
 

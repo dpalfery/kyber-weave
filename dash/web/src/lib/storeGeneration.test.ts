@@ -21,9 +21,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { render as renderDom, cleanup, waitFor } from '@testing-library/react'
 import { act, createElement } from 'react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClientProvider, type QueryClient } from '@tanstack/react-query'
 
 import { useStoreGeneration } from './storeGeneration.js'
+import { createTestQueryClient } from '../test-utils/queryClient.js'
 
 const POLL_MS = 10_000
 
@@ -81,9 +82,7 @@ function stubJobsFetch(state: { generation: number; status?: number }) {
 }
 
 function mount(): { queryClient: QueryClient; invalidate: ReturnType<typeof vi.spyOn> } {
-  const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false, gcTime: 0 } },
-  })
+  const queryClient = createTestQueryClient()
   const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
   mountProbe(queryClient)
   return { queryClient, invalidate }
@@ -188,7 +187,7 @@ describe('useStoreGeneration', () => {
   it('stops polling once unmounted', async () => {
     const calls = stubJobsFetch({ generation: 7 })
     const { unmount } = mountProbe(
-      new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } }),
+      createTestQueryClient(),
     )
     await waitFor(() => expect(calls.length).toBe(1))
     await tick(0)

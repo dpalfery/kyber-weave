@@ -12,11 +12,12 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { render as renderDom, screen, fireEvent, cleanup, waitFor } from '@testing-library/react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClientProvider } from '@tanstack/react-query'
 
 import { MaintenancePanel } from '../components/maintenance/MaintenancePanel.js'
 import { CleanDatabaseControl } from '../components/maintenance/CleanDatabaseControl.js'
 import type { KyberHarnessSummary } from '../lib/kyberApi.js'
+import { createTestQueryClient } from '../test-utils/queryClient.js'
 
 const HARNESSES: KyberHarnessSummary[] = [
   { harness: 'pi', name: 'Pi', sampleCount: 12 },
@@ -87,9 +88,7 @@ function stubFetch(options: {
 }
 
 function renderPanel() {
-  const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false, gcTime: 0 } },
-  })
+  const queryClient = createTestQueryClient()
   const utils = renderDom(
     <QueryClientProvider client={queryClient}>
       <MaintenancePanel harnesses={HARNESSES} />
@@ -320,7 +319,7 @@ describe('Issue #319: pause only stops scheduled jobs', () => {
     })
     renderDom(
       <QueryClientProvider
-        client={new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })}
+        client={createTestQueryClient()}
       >
         <>
           <MaintenancePanel harnesses={HARNESSES} />

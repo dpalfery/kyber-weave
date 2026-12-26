@@ -10,20 +10,11 @@ import type { ReactElement } from 'react'
 
 import { SessionReconciliationSection } from './SessionReconciliationSection.js'
 import { createTestQueryClient } from '../../test-utils/queryClient.js'
+import { jsonResponse, stubFetchHandler } from '../../test-utils/stubFetch.js'
 
 const SESSION_ID = 'sess-1'
 const ROUTE_PAGE_1 = `/api/kyber/session/${SESSION_ID}/reconciliation?page=1&limit=25&order=desc`
 const ROUTE_PAGE_2 = `/api/kyber/session/${SESSION_ID}/reconciliation?page=2&limit=25&order=desc`
-
-function jsonResponse(body: unknown, status = 200): Response {
-  return { ok: status >= 200 && status < 300, status, json: async () => body } as unknown as Response
-}
-
-function stubFetch(handler: (url: string) => Response): ReturnType<typeof vi.fn> {
-  const fetchMock = vi.fn((url: string) => Promise.resolve(handler(url)))
-  vi.stubGlobal('fetch', fetchMock)
-  return fetchMock
-}
 
 function mount(): ReturnType<typeof render> {
   const element = (
@@ -71,7 +62,7 @@ const FIRST_PAGE = {
 
 describe('SessionReconciliationSection states', () => {
   it('shows its loading state while the page is in flight', () => {
-    stubFetch(() => jsonResponse(FIRST_PAGE))
+    stubFetchHandler(() => jsonResponse(FIRST_PAGE))
     mount()
     const loading = screen.getByTestId('session-reconciliation-loading')
     expect(loading.getAttribute('role')).toBe('status')
@@ -79,7 +70,7 @@ describe('SessionReconciliationSection states', () => {
   })
 
   it('states the failure plainly and retries on press', async () => {
-    const fetchMock = stubFetch(() => jsonResponse({}, 500))
+    const fetchMock = stubFetchHandler(() => jsonResponse({}, 500))
     mount()
     const error = await screen.findByTestId('section-error-reconciliation')
     expect(error.textContent).toContain('Request failed (500)')
@@ -89,7 +80,7 @@ describe('SessionReconciliationSection states', () => {
   })
 
   it('lists each row by its position with both input sums and marks the mismatched one', async () => {
-    stubFetch(() => jsonResponse(FIRST_PAGE))
+    stubFetchHandler(() => jsonResponse(FIRST_PAGE))
     mount()
     const section = await screen.findByTestId('reconciliation-section')
     const okRow = within(section).getByTestId('reconciliation-row-1')
@@ -104,7 +95,7 @@ describe('SessionReconciliationSection states', () => {
   })
 
   it('never shows a raw span id as a row label', async () => {
-    stubFetch(() => jsonResponse(FIRST_PAGE))
+    stubFetchHandler(() => jsonResponse(FIRST_PAGE))
     mount()
     const section = await screen.findByTestId('reconciliation-section')
     expect(section.textContent).not.toContain('span-r1')
@@ -113,7 +104,7 @@ describe('SessionReconciliationSection states', () => {
 
   it('renders an unmeasured sum as absent, not as zero', async () => {
     const row = { ...MATCHING_ROW, root_input: null, sum_chat_input: null }
-    stubFetch(() => jsonResponse({ reconciliation: [row], data: [row], total: 1, limit: 25, offset: 0, page: 1 }))
+    stubFetchHandler(() => jsonResponse({ reconciliation: [row], data: [row], total: 1, limit: 25, offset: 0, page: 1 }))
     mount()
     const firstRow = await screen.findByTestId('reconciliation-row-1')
     expect(firstRow.textContent).toContain('—')
@@ -121,7 +112,7 @@ describe('SessionReconciliationSection states', () => {
   })
 
   it('states the empty list honestly and hides the pager when total is 0', async () => {
-    stubFetch(() => jsonResponse({ reconciliation: [], data: [], total: 0, limit: 25, offset: 0, page: 1 }))
+    stubFetchHandler(() => jsonResponse({ reconciliation: [], data: [], total: 0, limit: 25, offset: 0, page: 1 }))
     mount()
     const empty = await screen.findByTestId('reconciliation-empty')
     expect(empty.textContent).toMatch(/no measurable reconciliation rows/i)
@@ -129,7 +120,7 @@ describe('SessionReconciliationSection states', () => {
   })
 
   it('shows limit and order controls on a single non-empty page and hides page buttons', async () => {
-    stubFetch(() =>
+    stubFetchHandler(() =>
       jsonResponse({ reconciliation: [MATCHING_ROW], data: [MATCHING_ROW], total: 1, limit: 25, offset: 0, page: 1 }),
     )
     mount()
@@ -145,7 +136,7 @@ describe('SessionReconciliationSection states', () => {
 describe('SessionReconciliationSection paging', () => {
   it('shows the shared pager past 25 rows and requests page two only on press', async () => {
     const pageTwoRow = { ...MATCHING_ROW, request: 'span-r26' }
-    const fetchMock = stubFetch((url: string) =>
+    const fetchMock = stubFetchHandler((url: string) =>
       jsonResponse(
         url.includes('page=2')
           ? { reconciliation: [pageTwoRow], data: [pageTwoRow], total: 40, limit: 25, offset: 25, page: 2 }
@@ -166,7 +157,7 @@ describe('SessionReconciliationSection paging', () => {
   it("holds the previous page's rows on screen while the next page is in flight, then replaces them", async () => {
     let resolveSecond: (value: Response) => void = () => {}
     const pageTwoRow = { ...MATCHING_ROW, request: 'span-r26' }
-    const fetchMock = stubFetch((url: string) => {
+    const fetchMock = stubFetchHandler((url: string) => {
       if (url.includes('page=2')) {
         return new Promise<Response>((resolve) => {
           resolveSecond = resolve
@@ -193,7 +184,7 @@ describe('SessionReconciliationSection paging', () => {
   })
 
   it('changes page size (25 -> 50 -> 100), persists per section, toggles sort order, and resets to page 1', async () => {
-    const fetchMock = stubFetch((url: string) => {
+    const fetchMock = stubFetchHandler((url: string) => {
       const parsed = new URL(url, 'http://localhost')
       const page = Number(parsed.searchParams.get('page') ?? '1')
       const limit = Number(parsed.searchParams.get('limit') ?? '25')

@@ -11,18 +11,9 @@ import type { ReactElement } from 'react'
 import { SessionSkillsSection } from './SessionSkillsSection.js'
 import type { OpenInspectorRequest } from './types.js'
 import { createTestQueryClient } from '../../test-utils/queryClient.js'
+import { jsonResponse, stubFetchHandler } from '../../test-utils/stubFetch.js'
 
 const SESSION_ID = 'sess-abc-123'
-
-function jsonResponse(body: unknown, status = 200): Response {
-  return { ok: status >= 200 && status < 300, status, json: async () => body } as unknown as Response
-}
-
-function stubFetch(handler: (url: string) => Response): ReturnType<typeof vi.fn> {
-  const fetchMock = vi.fn((url: string) => Promise.resolve(handler(url)))
-  vi.stubGlobal('fetch', fetchMock)
-  return fetchMock
-}
 
 function mount(openInspector: (request: OpenInspectorRequest) => void): ReturnType<typeof render> {
   const element = (
@@ -59,7 +50,7 @@ const SKILLS_PAGE = {
 
 describe('SessionSkillsSection states', () => {
   it('shows its loading state while the page is in flight', () => {
-    stubFetch(() => jsonResponse(SKILLS_PAGE))
+    stubFetchHandler(() => jsonResponse(SKILLS_PAGE))
     mount(() => {})
     const loading = screen.getByTestId('session-skills-loading')
     expect(loading.getAttribute('role')).toBe('status')
@@ -67,7 +58,7 @@ describe('SessionSkillsSection states', () => {
   })
 
   it('states the failure plainly and retries on press', async () => {
-    const fetchMock = stubFetch(() => jsonResponse({}, 500))
+    const fetchMock = stubFetchHandler(() => jsonResponse({}, 500))
     mount(() => {})
     const error = await screen.findByTestId('section-error-skills')
     expect(error.textContent).toContain('Request failed (500)')
@@ -76,7 +67,7 @@ describe('SessionSkillsSection states', () => {
   })
 
   it('renders the measured rows through the skills panel and numbers the section 4', async () => {
-    stubFetch(() => jsonResponse(SKILLS_PAGE))
+    stubFetchHandler(() => jsonResponse(SKILLS_PAGE))
     mount(() => {})
     const section = await screen.findByTestId('skills-section')
     expect(within(section).getByTestId('skills-panel')).toBeTruthy()
@@ -86,7 +77,7 @@ describe('SessionSkillsSection states', () => {
 
   it('states the whole-block not-measurable verdict with its reason', async () => {
     const reason = 'Skill listings were not exported; only invoked skills are shown.'
-    stubFetch(() =>
+    stubFetchHandler(() =>
       jsonResponse({ availability: 'not_measurable', reason, rows: [], total: 0, limit: 25, offset: 0, page: 1 }),
     )
     mount(() => {})
@@ -97,7 +88,7 @@ describe('SessionSkillsSection states', () => {
   })
 
   it('states the served headline pair honestly when the section carries none', async () => {
-    stubFetch(() => jsonResponse(SKILLS_PAGE))
+    stubFetchHandler(() => jsonResponse(SKILLS_PAGE))
     mount(() => {})
     const section = await screen.findByTestId('skills-section')
     const headline = within(section).getByTestId('skills-headline')
@@ -106,7 +97,7 @@ describe('SessionSkillsSection states', () => {
   })
 
   it('states the served whole-list listed counts in the headline', async () => {
-    stubFetch(() => jsonResponse({ ...SKILLS_PAGE, listed_count: 7, listed_uninvoked_count: 4 }))
+    stubFetchHandler(() => jsonResponse({ ...SKILLS_PAGE, listed_count: 7, listed_uninvoked_count: 4 }))
     mount(() => {})
     const section = await screen.findByTestId('skills-section')
     const headline = within(section).getByTestId('skills-headline')
@@ -116,7 +107,7 @@ describe('SessionSkillsSection states', () => {
 
 describe('SessionSkillsSection inspector wiring', () => {
   it('opens the lossless turn content for the first turn that listed the skill', async () => {
-    stubFetch(() => jsonResponse(SKILLS_PAGE))
+    stubFetchHandler(() => jsonResponse(SKILLS_PAGE))
     const openInspector = vi.fn()
     mount(openInspector)
     const section = await screen.findByTestId('skills-section')
@@ -128,7 +119,7 @@ describe('SessionSkillsSection inspector wiring', () => {
   })
 
   it('issues no content request for a skill no turn listed', async () => {
-    stubFetch(() =>
+    stubFetchHandler(() =>
       jsonResponse({
         measurable: true,
         rows: [{ ...SKILL_ROW, name: 'unlisted', turns_listed: [] }],
@@ -148,7 +139,7 @@ describe('SessionSkillsSection inspector wiring', () => {
   })
 
   it('pages the skill list at 25 and fetches page two only on press', async () => {
-    const fetchMock = stubFetch(() => jsonResponse({ ...SKILLS_PAGE, total: 30 }))
+    const fetchMock = stubFetchHandler(() => jsonResponse({ ...SKILLS_PAGE, total: 30 }))
     mount(() => {})
     const section = await screen.findByTestId('skills-section')
     const pager = within(section).getByTestId('list-pager')
@@ -161,7 +152,7 @@ describe('SessionSkillsSection inspector wiring', () => {
   })
 
   it('shows limit and order controls on a single non-empty page and hides the pager when total is 0', async () => {
-    stubFetch(() => jsonResponse(SKILLS_PAGE))
+    stubFetchHandler(() => jsonResponse(SKILLS_PAGE))
     const { unmount } = mount(() => {})
     const section = await screen.findByTestId('skills-section')
     const pager = within(section).getByTestId('list-pager')
@@ -171,14 +162,14 @@ describe('SessionSkillsSection inspector wiring', () => {
     expect(within(pager).queryByTestId('pager-next')).toBeNull()
     unmount()
 
-    stubFetch(() => jsonResponse({ measurable: true, rows: [], total: 0, limit: 25, offset: 0, page: 1 }))
+    stubFetchHandler(() => jsonResponse({ measurable: true, rows: [], total: 0, limit: 25, offset: 0, page: 1 }))
     mount(() => {})
     const emptySection = await screen.findByTestId('skills-section')
     expect(within(emptySection).queryByTestId('list-pager')).toBeNull()
   })
 
   it('changes page size (25 -> 50 -> 100), persists per section, toggles sort order, and resets to page 1', async () => {
-    const fetchMock = stubFetch((url) => {
+    const fetchMock = stubFetchHandler((url) => {
       const parsed = new URL(url, 'http://localhost')
       const page = Number(parsed.searchParams.get('page') ?? '1')
       const limit = Number(parsed.searchParams.get('limit') ?? '25')
@@ -241,7 +232,7 @@ describe('SessionSkillsSection names the session model', () => {
   const STAND_IN_ROW = { ...SKILL_ROW, tokenizer: 'o200k_base', tokenizerIsModelOwn: false }
 
   function mountWithModels(models: string[] | undefined): ReturnType<typeof render> {
-    stubFetch(() => jsonResponse({ ...SKILLS_PAGE, rows: [STAND_IN_ROW] }))
+    stubFetchHandler(() => jsonResponse({ ...SKILLS_PAGE, rows: [STAND_IN_ROW] }))
     const element = (
       <QueryClientProvider client={createTestQueryClient()}>
         <SessionSkillsSection

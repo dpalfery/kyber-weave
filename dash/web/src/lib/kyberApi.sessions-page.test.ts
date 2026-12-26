@@ -9,6 +9,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import * as kyberApi from './kyberApi.js'
 import type { KyberSessionSummary } from './kyberApi.js'
+import { jsonResponse } from '../test-utils/stubFetch.js'
 
 const { fetchKyberSessionPage, fetchKyberSubagentPage, KYBER_SESSIONS_PAGE_LIMIT, KYBER_SUBAGENTS_PAGE_LIMIT } =
   kyberApi
@@ -26,10 +27,6 @@ function envelope(rows: KyberSessionSummary[], extra: { total?: number; page?: n
     page: extra.page ?? 1,
     limit: extra.limit ?? 100,
   }
-}
-
-function jsonResponse(payload: unknown, status = 200): Response {
-  return { ok: status >= 200 && status < 300, status, json: async () => payload } as unknown as Response
 }
 
 afterEach(() => {

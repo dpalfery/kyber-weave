@@ -7,13 +7,13 @@ import { renderToStaticMarkup } from 'react-dom/server'
 // Aliased, because the module-scope `render` below is the static-markup helper
 // and a plain `render` import would be shadowed by it at every call site.
 import { render as renderDom, screen, fireEvent, cleanup, within, waitFor } from '@testing-library/react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClientProvider } from '@tanstack/react-query'
 import { useState } from 'react'
 
 import { ContextDoctor, browserRows, nextAccumulated, retainedEnvelope, servedOffset, FindingsBrowserView, nextBrowserOffset, currentBrowserPage, shouldKeepPreviousData, type AccumulatedPage } from './ContextDoctor.js'
 import { CoverageIngestPanel } from '../components/maintenance/CoverageIngestPanel.js'
 import { fetchCoverage, type FindingsPage, type KyberCoverageRefresh, type KyberFinding, type KyberHarnessSummary, type KyberCoverage } from '../lib/kyberApi.js'
-import { renderStaticWithQuery } from '../test-utils/queryClient.js'
+import { createTestQueryClient, renderStaticWithQuery } from '../test-utils/queryClient.js'
 
 function finding(id: string, detectorId: string, harness: string): KyberFinding {
   return {
@@ -59,7 +59,7 @@ const page: FindingsPage = {
 }
 
 function render(): string {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
+  const client = createTestQueryClient()
   return renderToStaticMarkup(
     <QueryClientProvider client={client}>
       <ContextDoctor initialFindings={page} />
@@ -123,7 +123,7 @@ const emptyCoverage: KyberCoverage = {
 }
 
 function renderDoctor(initial: FindingsPage): void {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
+  const client = createTestQueryClient()
   renderDom(
     <QueryClientProvider client={client}>
       <ContextDoctor initialFindings={initial} />
@@ -1036,7 +1036,7 @@ describe('ContextDoctor filter change — rendered (must-fix-1)', () => {
     })
     // The harness scope is owned above the page: Context Doctor receives it
     // as `activeHarness` rather than selecting a harness of its own.
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
+    const client = createTestQueryClient()
     const utils = renderDom(
       <QueryClientProvider client={client}>
         <ContextDoctor initialFindings={initial} />
@@ -1354,7 +1354,7 @@ describe('ContextDoctor scope: harness and session', () => {
         />
       )
     }
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
+    const client = createTestQueryClient()
     return renderDom(
       <QueryClientProvider client={client}>
         <Owner />
@@ -1368,7 +1368,7 @@ describe('ContextDoctor scope: harness and session', () => {
     sessionId?: string
     onSessionChange?: (sessionId: string | undefined) => void
   }) {
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
+    const client = createTestQueryClient()
     // `in` rather than `??`: an override may CLEAR the session by passing an
     // explicit undefined, which a nullish fallback would swallow — the very
     // case the controlled-selection tests are about.
@@ -1708,7 +1708,7 @@ describe('ContextDoctor scope: harness and session', () => {
   })
 
   it('shows the scope the browser is showing, and no duplicate harness selector', () => {
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
+    const client = createTestQueryClient()
     // Static markup runs no effect, so the picker's page data is seeded — the
     // scope note then names the harness rather than the reading state.
     client.setQueryData(['kyber-sessions', 'all', '', 1], sessionsPageEnvelope([]))
@@ -1725,7 +1725,7 @@ describe('ContextDoctor scope: harness and session', () => {
   })
 
   it('renders findings only: no maintenance, ingest coverage or scorecard matrix', () => {
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
+    const client = createTestQueryClient()
     client.setQueryData(['kyber-sessions', 'all', '', 1], sessionsPageEnvelope([]))
     const html = renderToStaticMarkup(
       <QueryClientProvider client={client}>
