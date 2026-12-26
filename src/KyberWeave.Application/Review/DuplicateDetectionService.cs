@@ -167,7 +167,7 @@ public sealed class DuplicateDetectionService(IContainedFileReader files, IRepos
 
         return string.Equals(symbol.Language, "csharp", StringComparison.Ordinal)
             ? NormalizeCSharp(declaration, symbol.Name)
-            : 
+            :
             [
                 .. declaration.Where(line => line.Length > 0 && !IsCommentLine(line)).Skip(1)
                     .Where(line => !IsBraceLine(line))
