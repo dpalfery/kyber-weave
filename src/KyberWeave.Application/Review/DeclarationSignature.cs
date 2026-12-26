@@ -14,22 +14,21 @@ internal static partial class DeclarationSignature
     /// body or a block that shares a line with the end of the signature is kept; return types and generic
     /// constraints are not.
     /// </summary>
-    /// <param name="lines">The declaration's trimmed lines, without blank or comment lines.</param>
+    /// <param name="lines">The declaration's trimmed lines, without lines that hold no code.</param>
     /// <param name="name">The declared symbol's bare name, which its parameter list follows.</param>
-    internal static IReadOnlyList<string> Strip(IReadOnlyList<string> lines, string name)
+    internal static IReadOnlyList<CSharpLine> Strip(IReadOnlyList<CSharpLine> lines, string name)
     {
         if (lines.Count == 0) return [];
 
-        string[] afterFirstLine = [.. lines.Skip(1)];
-        IReadOnlyList<string> code = CSharpCodeText.Mask(lines);
-        (int first, int open) = ParameterList(code, name);
+        CSharpLine[] afterFirstLine = [.. lines.Skip(1)];
+        (int first, int open) = ParameterList(lines, name);
         if (open < 0) return afterFirstLine;
 
         int depth = 0;
-        for (int i = first; i < code.Count && code[i].Trim() != "{"; i++)
+        for (int i = first; i < lines.Count && lines[i].Code.Trim() != "{"; i++)
         {
-            int close = Closing(code[i], i == first ? open : 0, '(', ')', ref depth);
-            if (close >= 0) return BodyAfter(lines, code, i, close + 1);
+            int close = Closing(lines[i].Code, i == first ? open : 0, '(', ')', ref depth);
+            if (close >= 0) return BodyAfter(lines, i, close + 1);
         }
 
         return afterFirstLine;
@@ -40,9 +39,9 @@ internal static partial class DeclarationSignature
     /// unchanged: every class in an inheritance chain has to repeat one, so there is no shared home it
     /// could move to. An argument that calls, creates or combines something is work worth comparing.
     /// </summary>
-    internal static bool IsForwardingOnly(IReadOnlyList<string> body)
+    internal static bool IsForwardingOnly(IReadOnlyList<CSharpLine> body)
     {
-        string code = string.Join(' ', CSharpCodeText.Mask(body));
+        string code = string.Join(' ', body.Select(line => line.Code));
         if (!ConstructorInitializer().IsMatch(code)) return false;
 
         int depth = 0;
@@ -53,37 +52,40 @@ internal static partial class DeclarationSignature
         return string.IsNullOrWhiteSpace(arguments) || arguments.Split(',').All(a => PassedOnArgument().IsMatch(a.Trim()));
     }
 
-    /// <summary>A name, member or literal, with an optional argument name and passing mode.</summary>
-    [GeneratedRegex(@"^(?:@?\w+ ?: ?)?(?:(?:ref|out|in) )?-?@?\w+(?:\.\w+)*!?$", RegexOptions.CultureInvariant)]
+    /// <summary>
+    /// A name, member or literal, with an optional argument name and passing mode. Only a number may carry
+    /// a sign, because negating a name computes something.
+    /// </summary>
+    [GeneratedRegex(
+        @"^(?:@?\w+ *: *)?(?:(?:ref|out|in) +)?(?:@?\w+(?:\.\w+)*!?|[+-]? *(?:\d[\w.]*(?:(?<=[eE])[+-]\d+)?|\.\d\w*(?:(?<=[eE])[+-]\d+)?)[fFdDmM]?)$",
+        RegexOptions.CultureInvariant)]
     private static partial Regex PassedOnArgument();
 
-    [GeneratedRegex(@"^: ?(?:base|this) ?\(", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^: *(?:base|this) *\(", RegexOptions.CultureInvariant)]
     private static partial Regex ConstructorInitializer();
 
     /// <summary>
     /// The body after the parameter list, which ends before <paramref name="column"/> on line
     /// <paramref name="index"/>. A constraint clause runs until the body starts, wherever it wraps.
     /// </summary>
-    private static IReadOnlyList<string> BodyAfter(
-        IReadOnlyList<string> lines,
-        IReadOnlyList<string> code,
-        int index,
-        int column)
+    private static IReadOnlyList<CSharpLine> BodyAfter(IReadOnlyList<CSharpLine> lines, int index, int column)
     {
         bool inConstraints = false;
-        for (; index < code.Count; index++, column = 0)
+        for (; index < lines.Count; index++, column = 0)
         {
-            int start = BodyStart(code[index], column);
+            CSharpLine rest = lines[index].From(column);
+            int start = BodyStart(rest.Code);
             if (start >= 0)
             {
-                bool hasCode = code[index][start..].Any(c => c is not ('{' or '}' or ' ' or '=' or '>'));
+                CSharpLine body = rest.From(start);
+                bool hasCode = body.Code.Any(c => c is not ('{' or '}' or ' ' or '=' or '>'));
                 return hasCode
-                    ? [lines[index][start..].TrimEnd('{', ' '), .. lines.Skip(index + 1)]
+                    ? [body.WithoutOpeningBrace(), .. lines.Skip(index + 1)]
                     : [.. lines.Skip(index + 1)];
             }
 
-            inConstraints |= ConstraintClause().IsMatch(code[index][column..].Trim())
-                || (index + 1 < code.Count && ConstraintClause().IsMatch(code[index + 1]));
+            inConstraints |= ConstraintClause().IsMatch(rest.Code.Trim())
+                || (index + 1 < lines.Count && ConstraintClause().IsMatch(lines[index + 1].Code.Trim()));
             if (!inConstraints) return [.. lines.Skip(index + 1)];
         }
 
@@ -93,13 +95,13 @@ internal static partial class DeclarationSignature
     [GeneratedRegex(@"^where(?:\s|$)", RegexOptions.CultureInvariant)]
     private static partial Regex ConstraintClause();
 
-    private static int BodyStart(string code, int column)
+    private static int BodyStart(string code)
     {
-        column = SkipSpace(code, column);
+        int column = SkipSpace(code, 0);
         if (ConstructorInitializer().IsMatch(code[column..])) return column;
 
-        int arrow = code.IndexOf("=>", column, StringComparison.Ordinal);
-        int brace = code.IndexOf('{', column);
+        int arrow = code.IndexOf("=>", StringComparison.Ordinal);
+        int brace = code.IndexOf('{', StringComparison.Ordinal);
         return arrow < 0 || (brace >= 0 && brace < arrow) ? brace : arrow;
     }
 
@@ -107,36 +109,37 @@ internal static partial class DeclarationSignature
     /// The line and column where the parameter list opens, or a negative column when it is not found
     /// before the body. Leading attributes and a return type on its own line come first.
     /// </summary>
-    private static (int Line, int Column) ParameterList(IReadOnlyList<string> lines, string name)
+    private static (int Line, int Column) ParameterList(IReadOnlyList<CSharpLine> lines, string name)
     {
         (int line, int column) = AfterAttributes(lines);
         for (; line < lines.Count; line++, column = 0)
         {
-            int open = ParameterListStart(lines[line], column, name);
+            string code = lines[line].Code;
+            int open = ParameterListStart(code, column, name);
             if (open >= 0) return (line, open);
-            if (lines[line].TrimEnd().EndsWith('{') || lines[line].Contains("=>", StringComparison.Ordinal)) break;
+            if (code.TrimEnd().EndsWith('{') || code.Contains("=>", StringComparison.Ordinal)) break;
         }
 
         return (0, -1);
     }
 
-    private static (int Line, int Column) AfterAttributes(IReadOnlyList<string> lines)
+    private static (int Line, int Column) AfterAttributes(IReadOnlyList<CSharpLine> lines)
     {
         int line = 0;
-        int column = 0;
-        while (line < lines.Count && lines[line][column] == '[')
+        int column = SkipSpace(lines[0].Code, 0);
+        while (line < lines.Count && lines[line].Code[column] == '[')
         {
             int depth = 0;
-            int close = Closing(lines[line], column, '[', ']', ref depth);
+            int close = Closing(lines[line].Code, column, '[', ']', ref depth);
             while (close < 0 && ++line < lines.Count)
-                close = Closing(lines[line], 0, '[', ']', ref depth);
+                close = Closing(lines[line].Code, 0, '[', ']', ref depth);
             if (close < 0) return (0, 0);
 
-            column = SkipSpace(lines[line], close + 1);
-            if (column < lines[line].Length) continue;
+            column = SkipSpace(lines[line].Code, close + 1);
+            if (column < lines[line].Code.Length) continue;
 
             line++;
-            column = 0;
+            column = line < lines.Count ? SkipSpace(lines[line].Code, 0) : 0;
         }
 
         return (line, column);
@@ -159,8 +162,11 @@ internal static partial class DeclarationSignature
         return -1;
     }
 
-    private static int SkipSpace(string line, int index) =>
-        index < line.Length && line[index] == ' ' ? index + 1 : index;
+    private static int SkipSpace(string line, int index)
+    {
+        while (index < line.Length && line[index] == ' ') index++;
+        return index;
+    }
 
     private static int SkipTypeParameters(string line, int index)
     {
