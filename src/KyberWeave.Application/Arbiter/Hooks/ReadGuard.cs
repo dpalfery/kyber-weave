@@ -294,7 +294,8 @@ public static partial class ReadGuard
         List<string[]> roots,
         string dir)
     {
-        string[] parts = Segments(NormalizeRooted(Rooted(spelling, repoRoot.Replace('\\', '/'))));
+        string start = repoRoot.Replace('\\', '/');
+        string[] parts = Segments(NormalizeRooted(Rooted(spelling, start), IsShare(start)));
         if (isPattern && roots.Any(root => parts.Length > root.Length
             && parts.AsSpan(0, root.Length).SequenceEqual(root, DocsRootPath.PathComparer)
             && string.Equals(parts[root.Length], "**", StringComparison.Ordinal)))
@@ -461,7 +462,7 @@ public static partial class ReadGuard
 
     /// <summary>
     /// The path from the top, for a repository on a drive as Windows reads it: <c>C:docs</c> starts at the repository when
-    /// that is its drive, and <c>/docs</c> starts at the top of the repository's drive.
+    /// that is its drive, and <c>/docs</c> starts at the top of the repository's drive or network share.
     /// </summary>
     private static string Rooted(string path, string repoRoot)
     {
@@ -472,12 +473,16 @@ public static partial class ReadGuard
 
         if (path.StartsWith('/'))
         {
-            return HasDrive(repoRoot) ? repoRoot[..2] + path : path;
+            return TopOf(repoRoot) + path;
         }
 
         bool onRepositoryDrive = HasDrive(repoRoot) && path.StartsWith(repoRoot[..2], StringComparison.OrdinalIgnoreCase);
         return $"{repoRoot}/{(onRepositoryDrive ? path[2..] : path)}";
     }
+
+    /// <summary>The drive (<c>C:</c>) or network share (<c>//server/share</c>) an absolute path is on, or nothing.</summary>
+    private static string TopOf(string path) =>
+        HasDrive(path) ? path[..2] : IsShare(path) ? "//" + string.Join('/', Segments(path).Take(2)) : string.Empty;
 
     /// <summary>Whether the path starts at a network share: exactly two slashes, then a server name.</summary>
     private static bool IsShare(string path) =>
@@ -488,11 +493,12 @@ public static partial class ReadGuard
 
     /// <summary>
     /// Resolves <c>.</c> and <c>..</c> in an absolute path; as in a file system, <c>..</c> at the top stays there. The top
-    /// is the drive or the network share where the path has one.
+    /// is the drive where the path has one, and the network share when <paramref name="onShares"/>: two leading slashes name
+    /// a share only on Windows, so the caller says whether the repository is on one.
     /// </summary>
-    private static string NormalizeRooted(string path)
+    private static string NormalizeRooted(string path, bool onShares)
     {
-        int top = HasDrive(path) ? 1 : OperatingSystem.IsWindows() && IsShare(path) ? 2 : 0;
+        int top = HasDrive(path) ? 1 : onShares && IsShare(path) ? 2 : 0;
         List<string> parts = [];
         foreach (string segment in Segments(path))
         {
@@ -534,7 +540,8 @@ public static partial class ReadGuard
     /// </summary>
     internal static string? ToRepoRelative(string value, string repoRoot, IReadOnlyList<string>? repositoryRoots)
     {
-        string[] parts = Segments(NormalizeRooted(Rooted(value.Replace('\\', '/'), repoRoot.Replace('\\', '/'))));
+        string start = repoRoot.Replace('\\', '/');
+        string[] parts = Segments(NormalizeRooted(Rooted(value.Replace('\\', '/'), start), IsShare(start)));
         foreach (string root in Roots(repoRoot, repositoryRoots))
         {
             string[] top = Segments(root.Replace('\\', '/'));
@@ -587,7 +594,7 @@ public static partial class ReadGuard
 
             // A token that climbs above the working directory may come back down into it, so it is matched both
             // as written and with the climb taken out.
-            tokens.Add(NormalizeLexically(forward) ?? $"{forward} {NormalizeRooted(forward)}");
+            tokens.Add(NormalizeLexically(forward) ?? $"{forward} {NormalizeRooted(forward, onShares: false)}");
         }
 
         return string.Join(' ', tokens);

@@ -448,6 +448,30 @@ public sealed class ArbiterReadGuardTests
     }
 
     [Theory]
+    [InlineData("Read", """{"file_path": "/repo/docs/plans/plan.md"}""", false)]
+    [InlineData("Read", """{"file_path": "///repo/docs/plans/plan.md"}""", false)]
+    [InlineData("Read", """{"file_path": "\\\\server\\share\\repo\\docs\\plans\\plan.md"}""", false)]
+    [InlineData("Read", """{"file_path": "//server/share/repo/../../../repo/docs/plans/plan.md"}""", false)]
+    [InlineData("Read", """{"file_path": "../../../repo/docs/plans/plan.md"}""", false)]
+    [InlineData("Grep", """{"path": "/repo/docs", "pattern": "KW-ARB"}""", false)]
+    [InlineData("Glob", """{"pattern": "/repo/docs/pl*/*.md"}""", false)]
+    [InlineData("Read", """{"file_path": "//server/other/repo/docs/plans/plan.md"}""", true)]
+    [InlineData("Read", """{"file_path": "C:/repo/docs/plans/plan.md"}""", true)]
+    [InlineData("Read", """{"file_path": "/repo/src/a.cs"}""", true)]
+    public void Check_ARepositoryOnANetworkShare_IsJudgedWithinThatShare(string tool, string input, bool allowed)
+    {
+        Assert.Equal(allowed, ReadGuard.Check(tool, ToolInput(input), "//server/share/repo", ProtectedDirs).Allowed);
+        Assert.Equal(allowed, ReadGuard.Check(tool, ToolInput(input), @"\\server\share\repo", ProtectedDirs).Allowed);
+    }
+
+    [Theory]
+    [InlineData("/repo/docs/./plans/plan.md")]
+    [InlineData("///repo/docs/plans/plan.md")]
+    [InlineData("../../../repo/docs/plans/plan.md")]
+    public void ToRepoRelative_ForARepositoryOnANetworkShare_FindsThePathInIt(string path) =>
+        Assert.Equal("docs/plans/plan.md", ReadGuard.ToRepoRelative(path, "//server/share/repo", null));
+
+    [Theory]
     [InlineData("C:docs/./plans/plan.md")]
     [InlineData("C:../repo/docs/plans/plan.md")]
     [InlineData("/repo/docs/./plans/plan.md")]
