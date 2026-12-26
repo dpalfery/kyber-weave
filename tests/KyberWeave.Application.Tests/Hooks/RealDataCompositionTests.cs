@@ -1,7 +1,7 @@
 using KyberWeave.Contracts.Repositories;
-using KyberWeave.Tests.Fakes;
 using KyberWeave.Contracts.Services;
 using KyberWeave.Domain.Hooks;
+using KyberWeave.Tests.Fakes;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 

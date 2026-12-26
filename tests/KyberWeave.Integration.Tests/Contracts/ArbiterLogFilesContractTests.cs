@@ -1,7 +1,5 @@
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.Arbiter.Facts;
-using KyberWeave.Tests.Arbiter;
-using Xunit;
 
 namespace KyberWeave.Integration.Tests.Contracts;
 

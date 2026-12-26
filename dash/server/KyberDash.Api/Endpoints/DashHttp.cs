@@ -3,9 +3,6 @@ using System.Net;
 using System.Text.Json;
 using KyberDash.Contracts.Repositories;
 using KyberDash.Domain;
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Routing;
 
 namespace KyberDash.Api.Endpoints;
 

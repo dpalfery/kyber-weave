@@ -1,5 +1,3 @@
-using KyberWeave.Core.Squad.Release;
-
 namespace KyberWeave.Core.Squad.Release;
 
 /// <summary>Downloads and extracts a release only after its transport and identity are verified.</summary>

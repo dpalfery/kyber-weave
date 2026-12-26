@@ -1,6 +1,4 @@
-using KyberWeave.Testing.Squad;
 using System.Text;
-using KyberWeave.Tests.Fakes;
 using System.Text.RegularExpressions;
 using KyberWeave.Core.Agents.Model;
 using KyberWeave.Core.Docs.Validation;
@@ -9,10 +7,11 @@ using KyberWeave.Core.Skills.Review;
 using KyberWeave.Core.Skills.Validation;
 using KyberWeave.Core.Squad.Deployment;
 using KyberWeave.Core.Squad.Model;
-using KyberWeave.Core.Squad.Parsing;
 using KyberWeave.Core.Squad.Rendering;
-using Xunit;
+using KyberWeave.Testing.Squad;
 using KyberWeave.Tests.Corpus;
+using KyberWeave.Tests.Fakes;
+using Xunit;
 
 namespace KyberWeave.Tests;
 

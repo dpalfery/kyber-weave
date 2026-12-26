@@ -1,12 +1,10 @@
-using KyberWeave.Testing.Squad;
 using System.Text;
-using KyberWeave.Tests.Fakes;
 using KyberWeave.Core.Squad.Deployment;
 using KyberWeave.Core.Squad.Model;
-using KyberWeave.Core.Squad.Parsing;
 using KyberWeave.Core.Squad.Rendering;
 using KyberWeave.Core.Squad.Validation;
-using KyberWeave.Tests.Corpus;
+using KyberWeave.Testing.Squad;
+using KyberWeave.Tests.Fakes;
 using Xunit;
 using YamlDotNet.RepresentationModel;
 using static KyberWeave.Tests.Fakes.SquadRenderedOutput;
@@ -638,7 +636,7 @@ public sealed class ClaudeRendererContractTests : IDisposable
         }
 
         // At most one record per (Target, CanonicalIdentity, Code).
-        var recordKeys = result.Degradations
+        List<(string Target, string CanonicalIdentity, string Code)> recordKeys = result.Degradations
             .Select(d => (d.Target, d.CanonicalIdentity, d.Code))
             .ToList();
         Assert.Equal(recordKeys.Count, recordKeys.Distinct().Count());
@@ -716,7 +714,7 @@ public sealed class ClaudeRendererContractTests : IDisposable
 
         // Render with omit mode.
         {
-            var omitFixture = ClaudeNoPrimaryAgentFixture.Create("omit");
+            ClaudeNoPrimaryAgentFixture omitFixture = ClaudeNoPrimaryAgentFixture.Create("omit");
             SquadRenderRequest omitRequest = new SquadRenderRequest(
                 SourceDirectory: omitFixture.ProductRoot,
                 Targets: [SquadTarget.Claude],
@@ -794,7 +792,7 @@ public sealed class ClaudeRendererContractTests : IDisposable
             a => a.Name == "conductor");
 
         {
-            var collisionFixture = PiPrimaryIdentityCollisionFixture.Create(primaryAgent.Name);
+            PiPrimaryIdentityCollisionFixture collisionFixture = PiPrimaryIdentityCollisionFixture.Create(primaryAgent.Name);
             ClaudeRenderer renderer = new();
             SquadRenderRequest request = new SquadRenderRequest(
                 SourceDirectory: collisionFixture.ProductRoot,
@@ -816,7 +814,7 @@ public sealed class ClaudeRendererContractTests : IDisposable
     public async Task RenderAsync_Claude_FailsClosedOnAnUnsupportedNoPrimaryAgentValue()
     {
         {
-            var renameFixture = ClaudeNoPrimaryAgentFixture.Create("rename");
+            ClaudeNoPrimaryAgentFixture renameFixture = ClaudeNoPrimaryAgentFixture.Create("rename");
             ClaudeRenderer renderer = new();
             SquadRenderRequest request = new SquadRenderRequest(
                 SourceDirectory: renameFixture.ProductRoot,

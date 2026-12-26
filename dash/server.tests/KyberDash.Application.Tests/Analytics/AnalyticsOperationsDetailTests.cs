@@ -1,5 +1,4 @@
 using System.Text.Json;
-using KyberDash.Application;
 using KyberDash.Application.Tests.Fakes;
 using KyberDash.Contracts.Repositories;
 using KyberDash.Core.Exceptions;
@@ -7,8 +6,8 @@ using KyberDash.Data.Collector;
 using KyberDash.Domain;
 using Moq;
 using Xunit;
-using static KyberDash.Application.Tests.Fakes.ReadPathSeed;
 using static KyberDash.Application.Tests.Analytics.ContractV1Assertions;
+using static KyberDash.Application.Tests.Fakes.ReadPathSeed;
 
 namespace KyberDash.Application.Tests.Analytics;
 
@@ -116,14 +115,14 @@ public sealed class AnalyticsOperationsDetailTests
         (int inspectStatus, JsonElement inspectEnvelope) = bridge.ExecuteAnalytics(
             "inspect",
             Json(new { sessionId = HealthySessionKey }));
-        var serviceInspect = service.Execute("inspect", Json(new { sessionId = HealthySessionKey }));
+        AnalyticsExecutionResult serviceInspect = service.Execute("inspect", Json(new { sessionId = HealthySessionKey }));
         Assert.Equal(inspectStatus, serviceInspect.StatusCode);
         Assert.Equal(inspectEnvelope.GetRawText(), serviceInspect.Envelope.GetRawText());
 
         foreach (string operation in new[] { "findings", "compare", "outcomes" })
         {
             (int bridgeStatus, JsonElement bridgeEnvelope) = bridge.ExecuteAnalytics(operation, null);
-            var serviceResult = service.Execute(operation, null);
+            AnalyticsExecutionResult serviceResult = service.Execute(operation, null);
             Assert.Equal(200, bridgeStatus);
             Assert.Equal(bridgeStatus, serviceResult.StatusCode);
             Assert.Equal(bridgeEnvelope.GetRawText(), serviceResult.Envelope.GetRawText());

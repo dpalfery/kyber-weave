@@ -1,8 +1,8 @@
 using KyberWeave.Cli.Commands.Squad;
 using KyberWeave.Cli.Commands.Squad.Infrastructure;
 using KyberWeave.Core.Squad.Deployment;
-using KyberWeave.Tests.FileSystem;
 using KyberWeave.Tests.Fakes;
+using KyberWeave.Tests.FileSystem;
 using Spectre.Console.Testing;
 using Xunit;
 

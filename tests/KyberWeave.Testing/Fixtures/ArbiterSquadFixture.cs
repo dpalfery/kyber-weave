@@ -1,8 +1,8 @@
 using KyberWeave.Core.Squad.Rendering;
-using KyberWeave.Tests.Fakes;
-using KyberWeave.Tests.Arbiter;
-using KyberWeave.Tests.FileSystem;
 using KyberWeave.Testing.Squad;
+using KyberWeave.Tests.Arbiter;
+using KyberWeave.Tests.Fakes;
+using KyberWeave.Tests.FileSystem;
 
 namespace KyberWeave.Tests.Fixtures;
 

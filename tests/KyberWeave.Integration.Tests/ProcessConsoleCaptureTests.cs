@@ -1,4 +1,3 @@
-using KyberWeave.Cli.Rendering;
 using Spectre.Console;
 using Xunit;
 

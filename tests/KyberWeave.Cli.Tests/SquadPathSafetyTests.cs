@@ -1,17 +1,14 @@
-using KyberWeave.Testing.Squad;
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
 using KyberWeave.Cli.Commands.Squad;
-using KyberWeave.Cli.Commands.Squad.Infrastructure;
-using KyberWeave.Cli.Rendering;
 using KyberWeave.Core.Squad.Deployment;
+using KyberWeave.Testing.Squad;
 using KyberWeave.Tests.Fakes;
 using Spectre.Console;
 using Spectre.Console.Cli;
 using Xunit;
-using KyberWeave.Data.Squad.Packaging;
 
 namespace KyberWeave.Tests;
 

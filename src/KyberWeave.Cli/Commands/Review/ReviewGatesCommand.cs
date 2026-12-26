@@ -1,14 +1,11 @@
-using System.ComponentModel;
-
 using KyberWeave.Cli.Rendering;
 using KyberWeave.Contracts.Host;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Contracts.Services;
-using KyberWeave.Core.Doctor;
-using KyberWeave.Domain.Doctor;
 using KyberWeave.Core.Review;
-using Spectre.Console.Cli;
+using KyberWeave.Domain.Doctor;
 using Spectre.Console;
+using Spectre.Console.Cli;
 
 namespace KyberWeave.Cli.Commands.Review;
 

@@ -2,7 +2,6 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using KyberDash.Application;
-using KyberDash.Domain;
 using Xunit;
 
 namespace KyberDash.Domain.Tests;

@@ -1,9 +1,8 @@
-using KyberWeave.Testing.Squad;
 using System.Security.Cryptography;
 using KyberWeave.Core.Squad.Deployment;
 using KyberWeave.Core.Squad.Model;
-using KyberWeave.Core.Squad.Release;
 using KyberWeave.Core.Squad.Validation;
+using KyberWeave.Testing.Squad;
 using KyberWeave.Tests.Fakes;
 using Xunit;
 

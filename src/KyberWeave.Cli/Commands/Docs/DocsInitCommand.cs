@@ -1,15 +1,14 @@
+using System.Diagnostics;
+using KyberWeave.Cli.Commands.Doctor;
 using KyberWeave.Contracts.Paths;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Contracts.Services;
-using System.Diagnostics;
-using KyberWeave.Cli.Commands.Doctor;
-using KyberWeave.Cli.Commands.Squad.Infrastructure;
 using KyberWeave.Core.Configuration;
 using KyberWeave.Core.Diagnostics;
-using KyberWeave.Domain.Doctor;
 using KyberWeave.Core.Docs.Mcp;
 using KyberWeave.Core.Docs.Scaffolding;
 using KyberWeave.Core.Processes;
+using KyberWeave.Domain.Doctor;
 using Spectre.Console;
 using Spectre.Console.Cli;
 

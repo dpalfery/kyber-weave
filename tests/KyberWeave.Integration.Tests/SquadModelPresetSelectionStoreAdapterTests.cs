@@ -1,7 +1,5 @@
-using KyberWeave.Testing.Squad;
 using KyberWeave.Core.Squad.Deployment;
 using KyberWeave.Core.Squad.Model;
-using KyberWeave.Tests.Fakes;
 using Xunit;
 
 namespace KyberWeave.Integration.Tests;

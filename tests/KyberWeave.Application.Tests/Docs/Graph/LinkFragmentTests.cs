@@ -1,8 +1,8 @@
-using KyberWeave.Tests;
 using System.Text;
 using KyberWeave.Core.Docs.Graph;
 using KyberWeave.Core.Docs.Model;
 using KyberWeave.Core.Docs.Parsing;
+using KyberWeave.Tests;
 using Markdig;
 using Markdig.Syntax;
 using Markdig.Syntax.Inlines;

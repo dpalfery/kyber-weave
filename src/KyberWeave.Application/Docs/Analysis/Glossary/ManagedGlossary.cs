@@ -7,7 +7,6 @@ using KyberWeave.Contracts.Services;
 using KyberWeave.Core.Configuration;
 using KyberWeave.Core.Diagnostics;
 using KyberWeave.Core.Docs.Analysis.Model;
-using KyberWeave.Core.FileSystem;
 using KyberWeave.Core.Parsing;
 using Markdig;
 using Markdig.Syntax;

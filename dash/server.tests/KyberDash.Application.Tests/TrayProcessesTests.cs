@@ -1,4 +1,3 @@
-using KyberDash.Application;
 using Xunit;
 
 namespace KyberDash.Application.Tests;

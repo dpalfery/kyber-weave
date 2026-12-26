@@ -1,10 +1,7 @@
-using System.Diagnostics;
 using KyberWeave.Application.RunStart;
-using KyberWeave.Cli.Commands.Squad.Infrastructure;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Contracts.Services;
 using KyberWeave.Core.Configuration;
-using KyberWeave.Core.Processes;
 using KyberWeave.Core.RunStart;
 using KyberWeave.Domain.Doctor;
 using KyberWeave.Tests.Fakes;

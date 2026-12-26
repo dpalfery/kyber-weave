@@ -8,9 +8,7 @@ using KyberWeave.Core.Docs.Analysis.Glossary;
 using KyberWeave.Core.Docs.Analysis.Model;
 using KyberWeave.Core.Docs.Model;
 using KyberWeave.Core.Docs.Search;
-using KyberWeave.Mcp;
 using KyberWeave.Tests;
-using KyberWeave.Tests.Fakes;
 using ModelContextProtocol.Server;
 using Xunit;
 

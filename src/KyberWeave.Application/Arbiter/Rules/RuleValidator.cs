@@ -1,9 +1,9 @@
-using KyberWeave.Core.Arbiter.Providers;
 using KyberWeave.Core.Arbiter;
+using KyberWeave.Core.Arbiter.Providers;
 using KyberWeave.Core.Configuration;
 using KyberWeave.Core.Diagnostics;
-using KyberWeave.Core.Text;
 using KyberWeave.Core.Networking;
+using KyberWeave.Core.Text;
 
 namespace KyberWeave.Core.Arbiter.Rules;
 

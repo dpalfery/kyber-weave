@@ -1,5 +1,3 @@
-using KyberWeave.Core.Arbiter;
-
 namespace KyberWeave.Core.Arbiter.Rules;
 
 /// <summary>

@@ -4,9 +4,9 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using KyberWeave.Core.Arbiter.Credentials;
+using KyberWeave.Tests.Corpus;
 using KyberWeave.Tests.ProseRules;
 using Xunit;
-using KyberWeave.Tests.Corpus;
 
 namespace KyberWeave.Tests;
 

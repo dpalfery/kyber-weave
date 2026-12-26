@@ -2,6 +2,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
+using KyberWeave.Core.Docs.Parsing;
 
 namespace KyberWeave.Core.Docs.Validation;
 
@@ -194,29 +195,13 @@ internal sealed partial class PlanPacketContext
 
             if (run.Count >= 2 && SeparatorRegex().IsMatch(run[1]))
             {
-                tables.Add(new PlanTable(run[0], run[1], [.. run.Skip(2).Select(row => new PlanTableRow(row, SplitCells(row)))]));
+                tables.Add(new PlanTable(run[0], run[1], [.. run.Skip(2).Select(row => new PlanTableRow(row, MarkdownTableRow.Cells(row)))]));
             }
 
             run.Clear();
         }
 
         return tables;
-    }
-
-    private static List<string> SplitCells(string row)
-    {
-        string trimmed = row.Trim();
-        if (trimmed.StartsWith('|'))
-        {
-            trimmed = trimmed[1..];
-        }
-
-        if (trimmed.EndsWith('|'))
-        {
-            trimmed = trimmed[..^1];
-        }
-
-        return [.. trimmed.Split('|').Select(cell => cell.Trim())];
     }
 
     private static void Add(List<string> ids, string id)

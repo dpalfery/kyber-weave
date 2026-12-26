@@ -4,7 +4,6 @@ using KyberDash.Application;
 using KyberDash.Contracts.Services;
 using KyberDash.Core;
 using KyberDash.Core.Exceptions;
-using KyberDash.Domain;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace KyberDash.Mcp;

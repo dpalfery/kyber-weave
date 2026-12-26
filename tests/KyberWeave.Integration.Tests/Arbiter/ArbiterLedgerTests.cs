@@ -1,4 +1,3 @@
-using KyberWeave.Tests.Fakes;
 using System.Diagnostics;
 using System.Globalization;
 using System.Security.Cryptography;
@@ -115,9 +114,9 @@ public sealed class ArbiterLedgerTests : IDisposable
     [Fact]
     public async Task LedgerSchema_FieldsExactlyAsDesigned()
     {
-        var ledger = RealArbiterState.Ledger(ArbiterDirectory);
+        InFlightLedger ledger = RealArbiterState.Ledger(ArbiterDirectory);
         DateTimeOffset at = At(0);
-        var ev = new ArbiterLedgerEvent(
+        ArbiterLedgerEvent ev = new ArbiterLedgerEvent(
             Ids.NewSortableId(at), at, ArbiterSources.Hook, "pi", "session-1", ArbiterLedgerPhases.Pre)
         {
             CallId = "call-1",
@@ -171,16 +170,16 @@ public sealed class ArbiterLedgerTests : IDisposable
     [Fact]
     public async Task DecisionSchema_FieldsExactlyAsDesigned()
     {
-        var decisions = RealArbiterState.Decisions(ArbiterDirectory);
+        DecisionLog decisions = RealArbiterState.Decisions(ArbiterDirectory);
         DateTimeOffset at = At(0);
-        var rule = new ArbiterDecisionRule(
+        ArbiterDecisionRule rule = new ArbiterDecisionRule(
             "KW-ARB-SCOPE-002", 1, "beyond-files", [0.86], 0.91, 0.6, RuleEffects.Escalate,
             [new ArbiterRuleFactRef("plan.task.files", "derived")],
             "delegation asks to refactor GateRunner");
-        var provider = new ArbiterProviderRecord(
+        ArbiterProviderRecord provider = new ArbiterProviderRecord(
             "model", "https://api.example.com", "jev-1.13.0",
             new ArbiterProviderUsage(512, 64), 812, ArbiterProviderStatuses.Answered);
-        var decision = new ArbiterDecisionRecord(
+        ArbiterDecisionRecord decision = new ArbiterDecisionRecord(
             Ids.NewSortableId(at), at, ArbiterSources.Hook, "pi", "session-1",
             "ledger-1", "delegate", "conductor", ArbiterCallerSources.Harness,
             "dev-medium", "docs/plans/plan.md", "plan-digest", "T3",
@@ -215,15 +214,15 @@ public sealed class ArbiterLedgerTests : IDisposable
     [Fact]
     public async Task Append_WritesCompleteLines_WithSortableUniqueIds()
     {
-        var ledger = RealArbiterState.Ledger(ArbiterDirectory);
-        var first = NewEvent(At(0), ArbiterLedgerPhases.Pre);
-        var second = NewEvent(At(1), ArbiterLedgerPhases.Post);
+        InFlightLedger ledger = RealArbiterState.Ledger(ArbiterDirectory);
+        ArbiterLedgerEvent first = NewEvent(At(0), ArbiterLedgerPhases.Pre);
+        ArbiterLedgerEvent second = NewEvent(At(1), ArbiterLedgerPhases.Post);
 
         await ledger.AppendAsync(first);
         await ledger.AppendAsync(second);
 
         Assert.Equal(2, (await File.ReadAllLinesAsync(ledger.FilePath)).Length);
-        var events = ledger.ReadAll();
+        IReadOnlyList<ArbiterLedgerEvent> events = ledger.ReadAll();
         Assert.Equal(2, events.Count);
         Assert.Equal(first.Id, events[0].Id);
         Assert.Equal(second.Id, events[1].Id);
@@ -238,7 +237,7 @@ public sealed class ArbiterLedgerTests : IDisposable
     [Fact]
     public async Task Append_WhenLockUnavailable_FailsClosedAndWritesNothing()
     {
-        var ledger = RealArbiterState.Ledger(ArbiterDirectory);
+        InFlightLedger ledger = RealArbiterState.Ledger(ArbiterDirectory);
         Directory.CreateDirectory(ArbiterDirectory);
 
         // Another process (or handle) holding .lock with FileShare.None is the
@@ -278,7 +277,7 @@ public sealed class ArbiterLedgerTests : IDisposable
             // One InFlightLedger instance per writer: the mutual exclusion under
             // test is the OS-level lock on .lock (FileShare.None), not any shared
             // in-process state, exactly as it would be between hook processes.
-            var ledger = RealArbiterState.Ledger(ArbiterDirectory);
+            InFlightLedger ledger = RealArbiterState.Ledger(ArbiterDirectory);
             string harness = $"harness-{writer}";
             writers.Add(Task.Run(async () =>
             {
@@ -295,7 +294,7 @@ public sealed class ArbiterLedgerTests : IDisposable
 
         await Task.WhenAll(writers);
 
-        var events = RealArbiterState.Ledger(ArbiterDirectory).ReadAll();
+        IReadOnlyList<ArbiterLedgerEvent> events = RealArbiterState.Ledger(ArbiterDirectory).ReadAll();
         Assert.Equal(Writers * AppendsPerWriter, events.Count);
         Assert.Equal(Writers * AppendsPerWriter, events.Select(e => e.Id).Distinct().Count());
         Assert.All(events, e =>
@@ -375,7 +374,7 @@ public sealed class ArbiterLedgerTests : IDisposable
     [Fact]
     public async Task Read_IgnoresFinalLineWithoutNewline()
     {
-        var ledger = RealArbiterState.Ledger(ArbiterDirectory);
+        InFlightLedger ledger = RealArbiterState.Ledger(ArbiterDirectory);
         await ledger.AppendAsync(NewEvent(At(0), ArbiterLedgerPhases.Pre));
         await ledger.AppendAsync(NewEvent(At(1), ArbiterLedgerPhases.Post));
 
@@ -422,13 +421,13 @@ public sealed class ArbiterLedgerTests : IDisposable
     [Fact]
     public async Task Pairing_ByCallId()
     {
-        var ledger = RealArbiterState.Ledger(ArbiterDirectory);
-        var pre = NewEvent(At(0), ArbiterLedgerPhases.Pre, callId: "call-1", pairDigest: "digest-a");
+        InFlightLedger ledger = RealArbiterState.Ledger(ArbiterDirectory);
+        ArbiterLedgerEvent pre = NewEvent(At(0), ArbiterLedgerPhases.Pre, callId: "call-1", pairDigest: "digest-a");
         await ledger.AppendAsync(pre);
-        var post = NewEvent(At(1), ArbiterLedgerPhases.Post, callId: "call-1", pairDigest: "digest-b");
+        ArbiterLedgerEvent post = NewEvent(At(1), ArbiterLedgerPhases.Post, callId: "call-1", pairDigest: "digest-b");
         await ledger.AppendAsync(post);
 
-        var events = ledger.ReadAll();
+        IReadOnlyList<ArbiterLedgerEvent> events = ledger.ReadAll();
         Assert.Equal(pre.Id, events[1].PreId);
         Assert.Equal(pre.Id, ledger.MatchPre(post));
     }
@@ -436,22 +435,22 @@ public sealed class ArbiterLedgerTests : IDisposable
     [Fact]
     public async Task Pairing_ByDigest_OldestUnpairedFirst_CallIdWinsWhenPresent()
     {
-        var ledger = RealArbiterState.Ledger(ArbiterDirectory);
-        var pre1 = NewEvent(At(0), ArbiterLedgerPhases.Pre, pairDigest: "digest-same");
-        var pre2 = NewEvent(At(1), ArbiterLedgerPhases.Pre, pairDigest: "digest-same");
-        var pre3 = NewEvent(At(2), ArbiterLedgerPhases.Pre, callId: "call-9", pairDigest: "digest-x");
+        InFlightLedger ledger = RealArbiterState.Ledger(ArbiterDirectory);
+        ArbiterLedgerEvent pre1 = NewEvent(At(0), ArbiterLedgerPhases.Pre, pairDigest: "digest-same");
+        ArbiterLedgerEvent pre2 = NewEvent(At(1), ArbiterLedgerPhases.Pre, pairDigest: "digest-same");
+        ArbiterLedgerEvent pre3 = NewEvent(At(2), ArbiterLedgerPhases.Pre, callId: "call-9", pairDigest: "digest-x");
         await ledger.AppendAsync(pre1);
         await ledger.AppendAsync(pre2);
         await ledger.AppendAsync(pre3);
 
-        var post1 = NewEvent(At(3), ArbiterLedgerPhases.Post, pairDigest: "digest-same");
+        ArbiterLedgerEvent post1 = NewEvent(At(3), ArbiterLedgerPhases.Post, pairDigest: "digest-same");
         await ledger.AppendAsync(post1);
-        var post2 = NewEvent(At(4), ArbiterLedgerPhases.Post, pairDigest: "digest-same");
+        ArbiterLedgerEvent post2 = NewEvent(At(4), ArbiterLedgerPhases.Post, pairDigest: "digest-same");
         await ledger.AppendAsync(post2);
-        var post3 = NewEvent(At(5), ArbiterLedgerPhases.Post, callId: "call-9", pairDigest: "digest-other");
+        ArbiterLedgerEvent post3 = NewEvent(At(5), ArbiterLedgerPhases.Post, callId: "call-9", pairDigest: "digest-other");
         await ledger.AppendAsync(post3);
 
-        var events = ledger.ReadAll();
+        IReadOnlyList<ArbiterLedgerEvent> events = ledger.ReadAll();
         Assert.Equal(pre1.Id, events[3].PreId);
         Assert.Equal(pre2.Id, events[4].PreId);
         Assert.Equal(pre3.Id, events[5].PreId);
@@ -464,11 +463,11 @@ public sealed class ArbiterLedgerTests : IDisposable
     [Fact]
     public async Task InFlightPaths_ReturnsTaskFilesOfOtherUnpairedDelegatePreEvents()
     {
-        var ledger = RealArbiterState.Ledger(ArbiterDirectory);
-        var a = NewEvent(At(0), ArbiterLedgerPhases.Pre, trigger: "delegate", taskFiles: ["docs/plans/a.md"]);
-        var b = NewEvent(At(1), ArbiterLedgerPhases.Pre, trigger: "delegate", taskFiles: ["docs/plans/b.md"]);
-        var c = NewEvent(At(2), ArbiterLedgerPhases.Pre, callId: "call-c", trigger: "delegate", taskFiles: ["docs/plans/c.md"]);
-        var lens = NewEvent(At(3), ArbiterLedgerPhases.Pre, trigger: "lens.spawn", taskFiles: ["docs/plans/lens.md"]);
+        InFlightLedger ledger = RealArbiterState.Ledger(ArbiterDirectory);
+        ArbiterLedgerEvent a = NewEvent(At(0), ArbiterLedgerPhases.Pre, trigger: "delegate", taskFiles: ["docs/plans/a.md"]);
+        ArbiterLedgerEvent b = NewEvent(At(1), ArbiterLedgerPhases.Pre, trigger: "delegate", taskFiles: ["docs/plans/b.md"]);
+        ArbiterLedgerEvent c = NewEvent(At(2), ArbiterLedgerPhases.Pre, callId: "call-c", trigger: "delegate", taskFiles: ["docs/plans/c.md"]);
+        ArbiterLedgerEvent lens = NewEvent(At(3), ArbiterLedgerPhases.Pre, trigger: "lens.spawn", taskFiles: ["docs/plans/lens.md"]);
         await ledger.AppendAsync(a);
         await ledger.AppendAsync(b);
         await ledger.AppendAsync(c);
@@ -491,15 +490,15 @@ public sealed class ArbiterLedgerTests : IDisposable
     [Fact]
     public async Task InFlightPaths_DoesNotCountAnEarlierServedAttemptAtTheSameTask()
     {
-        var ledger = RealArbiterState.Ledger(ArbiterDirectory);
+        InFlightLedger ledger = RealArbiterState.Ledger(ArbiterDirectory);
         const string plan = "docs/plans/2026-11-17-slug-and-shape-helpers.md";
         ArbiterLedgerHeaders task12 = new(plan, "1.2");
         ArbiterLedgerHeaders task13 = new(plan, "1.3");
-        var firstAttempt = NewEvent(At(0), ArbiterLedgerPhases.Pre,
+        ArbiterLedgerEvent firstAttempt = NewEvent(At(0), ArbiterLedgerPhases.Pre,
             trigger: "delegate", taskFiles: ["src/WordCount.cs"], headers: task12, harness: "serve");
-        var otherTask = NewEvent(At(1), ArbiterLedgerPhases.Pre,
+        ArbiterLedgerEvent otherTask = NewEvent(At(1), ArbiterLedgerPhases.Pre,
             trigger: "delegate", taskFiles: ["src/Truncate.cs"], headers: task13, harness: "serve");
-        var retry = NewEvent(At(2), ArbiterLedgerPhases.Pre,
+        ArbiterLedgerEvent retry = NewEvent(At(2), ArbiterLedgerPhases.Pre,
             trigger: "delegate", taskFiles: ["src/WordCount.cs"], headers: task12, harness: "serve");
         await ledger.AppendAsync(firstAttempt);
         await ledger.AppendAsync(otherTask);
@@ -518,12 +517,12 @@ public sealed class ArbiterLedgerTests : IDisposable
     [Fact]
     public async Task InFlightPaths_AHookDispatchOfTheSameTaskStillHoldsItsFiles()
     {
-        var ledger = RealArbiterState.Ledger(ArbiterDirectory);
+        InFlightLedger ledger = RealArbiterState.Ledger(ArbiterDirectory);
         const string plan = "docs/plans/2026-11-17-slug-and-shape-helpers.md";
         ArbiterLedgerHeaders task12 = new(plan, "1.2");
-        var dispatch = NewEvent(At(0), ArbiterLedgerPhases.Pre,
+        ArbiterLedgerEvent dispatch = NewEvent(At(0), ArbiterLedgerPhases.Pre,
             trigger: "delegate", taskFiles: ["src/WordCount.cs"], headers: task12, harness: "copilot-cli");
-        var retry = NewEvent(At(1), ArbiterLedgerPhases.Pre,
+        ArbiterLedgerEvent retry = NewEvent(At(1), ArbiterLedgerPhases.Pre,
             trigger: "delegate", taskFiles: ["src/WordCount.cs"], headers: task12, harness: "copilot-cli");
         await ledger.AppendAsync(dispatch);
         await ledger.AppendAsync(retry);
@@ -539,12 +538,12 @@ public sealed class ArbiterLedgerTests : IDisposable
     [Fact]
     public async Task InFlightPaths_AServedRetryStillSeesAHookDispatchOfTheSameTask()
     {
-        var ledger = RealArbiterState.Ledger(ArbiterDirectory);
+        InFlightLedger ledger = RealArbiterState.Ledger(ArbiterDirectory);
         const string plan = "docs/plans/2026-11-17-slug-and-shape-helpers.md";
         ArbiterLedgerHeaders task12 = new(plan, "1.2");
-        var dispatch = NewEvent(At(0), ArbiterLedgerPhases.Pre,
+        ArbiterLedgerEvent dispatch = NewEvent(At(0), ArbiterLedgerPhases.Pre,
             trigger: "delegate", taskFiles: ["src/WordCount.cs"], headers: task12, harness: "copilot-cli");
-        var retry = NewEvent(At(1), ArbiterLedgerPhases.Pre,
+        ArbiterLedgerEvent retry = NewEvent(At(1), ArbiterLedgerPhases.Pre,
             trigger: "delegate", taskFiles: ["src/WordCount.cs"], headers: task12, harness: "serve");
         await ledger.AppendAsync(dispatch);
         await ledger.AppendAsync(retry);
@@ -560,12 +559,12 @@ public sealed class ArbiterLedgerTests : IDisposable
     [Fact]
     public async Task InFlightPaths_AServedEvaluationDoesNotHoldAFileAgainstAHookRetryOfTheSameTask()
     {
-        var ledger = RealArbiterState.Ledger(ArbiterDirectory);
+        InFlightLedger ledger = RealArbiterState.Ledger(ArbiterDirectory);
         const string plan = "docs/plans/2026-11-17-slug-and-shape-helpers.md";
         ArbiterLedgerHeaders task12 = new(plan, "1.2");
-        var ghost = NewEvent(At(0), ArbiterLedgerPhases.Pre,
+        ArbiterLedgerEvent ghost = NewEvent(At(0), ArbiterLedgerPhases.Pre,
             trigger: "delegate", taskFiles: ["src/WordCount.cs"], headers: task12, harness: "serve");
-        var retry = NewEvent(At(1), ArbiterLedgerPhases.Pre,
+        ArbiterLedgerEvent retry = NewEvent(At(1), ArbiterLedgerPhases.Pre,
             trigger: "delegate", taskFiles: ["src/WordCount.cs"], headers: task12, harness: "copilot-cli");
         await ledger.AppendAsync(ghost);
         await ledger.AppendAsync(retry);
@@ -576,12 +575,12 @@ public sealed class ArbiterLedgerTests : IDisposable
     [Fact]
     public async Task ConcurrentWriters_ReturnsTaskFilesOfOverlappingWriterDispatches()
     {
-        var ledger = RealArbiterState.Ledger(ArbiterDirectory);
-        var pre1 = NewEvent(At(0), ArbiterLedgerPhases.Pre, callId: "c1", trigger: "delegate", taskFiles: ["src/f1.cs"]);
-        var pre2 = NewEvent(At(1), ArbiterLedgerPhases.Pre, callId: "c2", trigger: "delegate", taskFiles: ["src/f2.cs"]);
-        var pre3 = NewEvent(At(5), ArbiterLedgerPhases.Pre, callId: "c3", trigger: "delegate", taskFiles: ["src/f3.cs"]);
-        var pre4 = NewEvent(At(1), ArbiterLedgerPhases.Pre, callId: "c4", trigger: "delegate", taskFiles: ["src/f4.cs"]);
-        var explore = NewEvent(At(1), ArbiterLedgerPhases.Pre, callId: "c5", trigger: "investigate");
+        InFlightLedger ledger = RealArbiterState.Ledger(ArbiterDirectory);
+        ArbiterLedgerEvent pre1 = NewEvent(At(0), ArbiterLedgerPhases.Pre, callId: "c1", trigger: "delegate", taskFiles: ["src/f1.cs"]);
+        ArbiterLedgerEvent pre2 = NewEvent(At(1), ArbiterLedgerPhases.Pre, callId: "c2", trigger: "delegate", taskFiles: ["src/f2.cs"]);
+        ArbiterLedgerEvent pre3 = NewEvent(At(5), ArbiterLedgerPhases.Pre, callId: "c3", trigger: "delegate", taskFiles: ["src/f3.cs"]);
+        ArbiterLedgerEvent pre4 = NewEvent(At(1), ArbiterLedgerPhases.Pre, callId: "c4", trigger: "delegate", taskFiles: ["src/f4.cs"]);
+        ArbiterLedgerEvent explore = NewEvent(At(1), ArbiterLedgerPhases.Pre, callId: "c5", trigger: "investigate");
         await ledger.AppendAsync(pre1);
         await ledger.AppendAsync(pre2);
         await ledger.AppendAsync(pre3);
@@ -605,10 +604,10 @@ public sealed class ArbiterLedgerTests : IDisposable
     [Fact]
     public async Task ConcurrentWriters_FlagsASiblingWithNoFiles_AndSkipsRefusedAndStaleDispatches()
     {
-        var ledger = RealArbiterState.Ledger(ArbiterDirectory);
-        var stale = NewEvent(At(-5 * 3600), ArbiterLedgerPhases.Pre, callId: "old", trigger: "delegate");
-        var refused = NewEvent(At(0), ArbiterLedgerPhases.Pre, callId: "r", trigger: "delegate");
-        var mine = NewEvent(At(1), ArbiterLedgerPhases.Pre, callId: "m", trigger: "delegate", taskFiles: ["src/m.cs"]);
+        InFlightLedger ledger = RealArbiterState.Ledger(ArbiterDirectory);
+        ArbiterLedgerEvent stale = NewEvent(At(-5 * 3600), ArbiterLedgerPhases.Pre, callId: "old", trigger: "delegate");
+        ArbiterLedgerEvent refused = NewEvent(At(0), ArbiterLedgerPhases.Pre, callId: "r", trigger: "delegate");
+        ArbiterLedgerEvent mine = NewEvent(At(1), ArbiterLedgerPhases.Pre, callId: "m", trigger: "delegate", taskFiles: ["src/m.cs"]);
         await ledger.AppendAsync(stale);
         await ledger.AppendAsync(refused);
         await ledger.AppendAsync(mine);
@@ -627,7 +626,7 @@ public sealed class ArbiterLedgerTests : IDisposable
     [Fact]
     public async Task CompletedTasks_CountsPassResultsAndCompleteAttestations()
     {
-        var ledger = RealArbiterState.Ledger(ArbiterDirectory);
+        InFlightLedger ledger = RealArbiterState.Ledger(ArbiterDirectory);
         await ledger.AppendAsync(NewEvent(
             At(0), ArbiterLedgerPhases.Post,
             headers: new ArbiterLedgerHeaders(Task: "T3"),
@@ -661,7 +660,7 @@ public sealed class ArbiterLedgerTests : IDisposable
         Assert.Contains("red-evidence", old, StringComparison.Ordinal);
         File.WriteAllText(Path.Combine(ArbiterDirectory, InFlightLedger.FileName), old + "\n");
 
-        var ledger = RealArbiterState.Ledger(ArbiterDirectory);
+        InFlightLedger ledger = RealArbiterState.Ledger(ArbiterDirectory);
 
         Assert.Single(ledger.ReadAll());
         Assert.Equal(["T2"], ledger.CompletedTasks());
@@ -675,7 +674,7 @@ public sealed class ArbiterLedgerTests : IDisposable
             Path.Combine(ArbiterDirectory, DecisionLog.FileName),
             "null\ninvalid-json{\n[]\n" + ArbiterJson.Serialize(Decision(At(0), RuleEffects.Escalate, ["KW-ARB-TEST-001"])) + "\n");
 
-        var log = RealArbiterState.Decisions(ArbiterDirectory);
+        DecisionLog log = RealArbiterState.Decisions(ArbiterDirectory);
 
         Assert.Single(log.ReadAll());
         Assert.Equal(2, log.Repeat("KW-ARB-TEST-001", "docs/plans/plan.md", "plan-digest-1", "T3"));
@@ -689,7 +688,7 @@ public sealed class ArbiterLedgerTests : IDisposable
             Path.Combine(ArbiterDirectory, InFlightLedger.FileName),
             "null\ninvalid-json{\n[]\n" + ArbiterJson.Serialize(NewEvent(At(0), ArbiterLedgerPhases.Pre)) + "\n");
 
-        var ledger = RealArbiterState.Ledger(ArbiterDirectory);
+        InFlightLedger ledger = RealArbiterState.Ledger(ArbiterDirectory);
 
         Assert.Single(ledger.ReadAll());
         Assert.Empty(ledger.InFlightPaths());
@@ -699,7 +698,7 @@ public sealed class ArbiterLedgerTests : IDisposable
     [Fact]
     public async Task DecisionLog_Repeat_CountsPriorEscalationsMatchingRuleAndPlanKey()
     {
-        var decisions = RealArbiterState.Decisions(ArbiterDirectory);
+        DecisionLog decisions = RealArbiterState.Decisions(ArbiterDirectory);
         const string rule = "KW-ARB-SCOPE-002";
 
         Assert.Equal(1, decisions.Repeat(rule, "docs/plans/plan.md", "plan-digest-1", "T3"));
@@ -737,9 +736,9 @@ public sealed class ArbiterLedgerTests : IDisposable
         string promptBody = $"PLAN_FILE header\nTASK body mentioning {secret}\ncode: var x = \"{secret}\";";
         string digest = Sha256Hex(promptBody);
 
-        var ledger = RealArbiterState.Ledger(ArbiterDirectory);
-        var decisions = RealArbiterState.Decisions(ArbiterDirectory);
-        var pre = NewEvent(At(0), ArbiterLedgerPhases.Pre, trigger: "delegate", target: "dev-medium", pairDigest: digest);
+        InFlightLedger ledger = RealArbiterState.Ledger(ArbiterDirectory);
+        DecisionLog decisions = RealArbiterState.Decisions(ArbiterDirectory);
+        ArbiterLedgerEvent pre = NewEvent(At(0), ArbiterLedgerPhases.Pre, trigger: "delegate", target: "dev-medium", pairDigest: digest);
         await ledger.AppendAsync(pre);
 
         ArbiterDecisionRecord decision = Decision(

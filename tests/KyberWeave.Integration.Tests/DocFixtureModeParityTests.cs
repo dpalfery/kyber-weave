@@ -1,4 +1,3 @@
-using KyberWeave.Core.Diagnostics;
 using Xunit;
 
 namespace KyberWeave.Tests;

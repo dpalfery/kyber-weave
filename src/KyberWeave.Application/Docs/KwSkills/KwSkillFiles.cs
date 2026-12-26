@@ -1,6 +1,6 @@
+using System.Diagnostics.CodeAnalysis;
 using KyberWeave.Core.Skills.Model;
 using KyberWeave.Core.Skills.Parsing;
-using System.Diagnostics.CodeAnalysis;
 using YamlDotNet.Core;
 using YamlDotNet.RepresentationModel;
 

@@ -3,7 +3,6 @@ using System.Runtime.InteropServices;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Data.Host;
 using KyberWeave.Tests.Host;
-using Xunit;
 
 namespace KyberWeave.Integration.Tests.Contracts;
 

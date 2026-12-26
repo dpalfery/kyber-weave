@@ -1,6 +1,4 @@
-using KyberWeave.Application.Review;
-using KyberWeave.Contracts.Docs;
-using KyberWeave.Contracts.Host;
+using System.ComponentModel;
 using KyberWeave.Contracts.Paths;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Contracts.Services;
@@ -9,7 +7,6 @@ using KyberWeave.Data.Configuration;
 using KyberWeave.Data.Review;
 using KyberWeave.Tests.Fakes;
 using KyberWeave.Tests.FileSystem;
-using System.ComponentModel;
 
 namespace KyberWeave.Tests;
 

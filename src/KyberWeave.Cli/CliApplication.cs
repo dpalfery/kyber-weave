@@ -1,12 +1,9 @@
 using System.Reflection;
-using KyberWeave.Contracts.Repositories;
-using KyberWeave.Core.Agents.Roster;
-using KyberWeave.Core.Docs.Mcp;
-using Microsoft.Extensions.DependencyInjection.Extensions;
+using KyberWeave.Application;
 using KyberWeave.Cli.Commands.Agents;
 using KyberWeave.Cli.Commands.Arbiter;
-using KyberWeave.Cli.Commands.Doctor;
 using KyberWeave.Cli.Commands.Docs;
+using KyberWeave.Cli.Commands.Doctor;
 using KyberWeave.Cli.Commands.Review;
 using KyberWeave.Cli.Commands.Run;
 using KyberWeave.Cli.Commands.Skills;
@@ -14,9 +11,12 @@ using KyberWeave.Cli.Commands.Squad;
 using KyberWeave.Cli.Commands.Squad.Brief;
 using KyberWeave.Cli.Commands.Update;
 using KyberWeave.Cli.Commands.Utilities;
-using KyberWeave.Application;
 using KyberWeave.Cli.Composition;
+using KyberWeave.Contracts.Repositories;
+using KyberWeave.Core.Agents.Roster;
+using KyberWeave.Core.Docs.Mcp;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Spectre.Console.Cli;
 
 namespace KyberWeave.Cli;

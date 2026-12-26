@@ -4,9 +4,8 @@ using System.Text.Json.Nodes;
 using KyberWeave.Cli.Commands.Squad;
 using KyberWeave.Cli.Commands.Squad.Infrastructure;
 using KyberWeave.Core.Squad.Deployment;
-using KyberWeave.Core.Squad.Model;
-using KyberWeave.Tests.Fakes;
 using KyberWeave.Testing.Squad;
+using KyberWeave.Tests.Fakes;
 using Spectre.Console.Testing;
 using Xunit;
 

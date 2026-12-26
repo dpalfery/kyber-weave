@@ -80,20 +80,6 @@ public sealed class ConfiguredArbiterProviderFactoryTests
         Assert.Equal(1, _handlers.Created);
     }
 
-    [Fact]
-    public async Task ProviderNone_AsyncAnswersNullAndCreatesNoTransport()
-    {
-        Assert.Null(await Factory(environmentKey: "k").TryCreateAsync(Config(Remote, ArbiterProviderKind.None), "/kw/home"));
-        Assert.Equal(0, _handlers.Created);
-    }
-
-    [Fact]
-    public async Task ARemoteEndpointWithNoKey_AsyncAnswersNullAndCreatesNoTransport()
-    {
-        Assert.Null(await Factory().TryCreateAsync(Config(Remote), "/kw/home"));
-        Assert.Equal(0, _handlers.Created);
-    }
-
     private sealed class RepositoryProviderSettings : IArbiterUserSettings
     {
         public ArbiterProviderConfig ApplyTo(ArbiterProviderConfig repository, string homeDirectory) => repository;

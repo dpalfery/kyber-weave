@@ -5,7 +5,6 @@ using KyberWeave.Contracts.Services;
 using KyberWeave.Core.Arbiter;
 using KyberWeave.Core.FileSystem;
 using KyberWeave.Core.Squad.Deployment;
-using KyberWeave.Core.Squad.Rendering;
 
 namespace KyberWeave.Application.Arbiter;
 

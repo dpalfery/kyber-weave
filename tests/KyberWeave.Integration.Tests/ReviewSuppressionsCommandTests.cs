@@ -1,7 +1,5 @@
 using KyberWeave.Cli.Commands.Review;
-using KyberWeave.Tests.Fakes;
 using Spectre.Console.Cli;
-using Spectre.Console.Cli.Unsafe;
 using Xunit;
 
 namespace KyberWeave.Integration.Tests;

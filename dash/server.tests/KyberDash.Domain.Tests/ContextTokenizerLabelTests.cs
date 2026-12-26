@@ -1,5 +1,4 @@
 using KyberDash.Application.Tests.Fakes;
-using KyberDash.Domain;
 using Xunit;
 
 namespace KyberDash.Domain.Tests;

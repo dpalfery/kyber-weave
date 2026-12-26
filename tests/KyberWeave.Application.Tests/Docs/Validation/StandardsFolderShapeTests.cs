@@ -1,9 +1,8 @@
 using KyberWeave.Core.Configuration;
 using KyberWeave.Core.Diagnostics;
 using KyberWeave.Core.Docs.Validation;
-using Xunit;
-
 using KyberWeave.Tests;
+using Xunit;
 using static KyberWeave.Tests.GovernedDocumentSamples;
 
 namespace KyberWeave.Application.Tests.Docs.Validation;

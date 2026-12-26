@@ -1,5 +1,4 @@
 using KyberWeave.Core.Squad.Model;
-using KyberWeave.Core.Squad.Rendering;
 
 namespace KyberWeave.Core.Squad.Deployment;
 

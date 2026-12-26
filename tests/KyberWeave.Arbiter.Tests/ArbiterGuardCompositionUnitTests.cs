@@ -5,7 +5,6 @@ using KyberWeave.Contracts.Repositories;
 using KyberWeave.Contracts.Services;
 using KyberWeave.Core.Arbiter;
 using KyberWeave.Core.Arbiter.Facts;
-using KyberWeave.Data.Arbiter;
 using KyberWeave.Data.Review;
 using KyberWeave.Tests.Fakes;
 using KyberWeave.Tests.FileSystem;

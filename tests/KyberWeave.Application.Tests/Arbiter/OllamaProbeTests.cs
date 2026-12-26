@@ -1,8 +1,8 @@
 using System.Net;
 using System.Text;
-using KyberWeave.Core.Arbiter;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Contracts.Services;
+using KyberWeave.Core.Arbiter;
 using Xunit;
 
 namespace KyberWeave.Application.Tests.Arbiter;

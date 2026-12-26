@@ -1,5 +1,5 @@
-using KyberWeave.Core.Arbiter.Rules;
 using KyberWeave.Core.Arbiter.Providers;
+using KyberWeave.Core.Arbiter.Rules;
 using KyberWeave.Core.Configuration;
 
 namespace KyberWeave.Contracts.Services;

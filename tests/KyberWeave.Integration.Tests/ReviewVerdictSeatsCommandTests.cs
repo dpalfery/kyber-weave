@@ -1,6 +1,5 @@
 using System.Runtime.Versioning;
 using KyberWeave.Cli.Commands.Review;
-using KyberWeave.Tests.Fakes;
 using Spectre.Console.Cli;
 using Xunit;
 using static KyberWeave.Tests.ReviewDiagnosticAssert;

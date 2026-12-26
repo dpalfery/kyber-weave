@@ -4,7 +4,6 @@ using KyberWeave.Cli.Commands.Squad;
 using KyberWeave.Contracts.Host;
 using KyberWeave.Contracts.Paths;
 using KyberWeave.Contracts.Repositories;
-using KyberWeave.Contracts.Services;
 using KyberWeave.Core.Arbiter.Credentials;
 using KyberWeave.Core.Squad.Deployment;
 using KyberWeave.Data.Configuration;

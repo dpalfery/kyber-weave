@@ -1,9 +1,7 @@
 using System.Text;
 using KyberWeave.Core.Docs.Scaffolding;
-using KyberWeave.Tests.Fakes;
-using KyberWeave.Core.Processes;
-using Xunit;
 using KyberWeave.Tests.Corpus;
+using Xunit;
 
 namespace KyberWeave.Integration.Tests;
 

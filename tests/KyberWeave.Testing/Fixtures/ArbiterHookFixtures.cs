@@ -1,5 +1,3 @@
-using System.Reflection;
-
 namespace KyberWeave.Tests.Fixtures;
 
 /// <summary>The Arbiter hook payloads compiled into this assembly, so a unit test reads them from memory.</summary>

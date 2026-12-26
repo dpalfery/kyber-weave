@@ -1,7 +1,7 @@
-using KyberWeave.Testing.Squad;
 using System.Diagnostics;
 using KyberWeave.Core.Processes;
 using KyberWeave.Core.Squad.Rendering;
+using KyberWeave.Testing.Squad;
 using Xunit;
 
 namespace KyberWeave.Integration.Tests.Squad;

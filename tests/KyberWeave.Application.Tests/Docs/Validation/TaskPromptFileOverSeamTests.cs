@@ -1,5 +1,5 @@
-using KyberWeave.Core;
 using KyberWeave.Contracts.Services;
+using KyberWeave.Core;
 using KyberWeave.Core.Configuration;
 using KyberWeave.Core.Docs.Validation;
 using KyberWeave.Tests;

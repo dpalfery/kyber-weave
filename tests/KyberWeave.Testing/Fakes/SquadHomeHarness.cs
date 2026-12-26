@@ -1,9 +1,7 @@
-using KyberWeave.Testing.Squad;
-using KyberWeave.Core.Squad.Deployment;
-using KyberWeave.Cli.Commands.Squad;
-using KyberWeave.Core.Squad.Rendering;
 using System.Runtime.Versioning;
-using Xunit;
+using KyberWeave.Core.Squad.Deployment;
+using KyberWeave.Core.Squad.Rendering;
+using KyberWeave.Testing.Squad;
 using Xunit.Sdk;
 
 namespace KyberWeave.Tests.Fakes;

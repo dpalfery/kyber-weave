@@ -1,6 +1,5 @@
 using KyberWeave.Core.Agents.Roster;
 using KyberWeave.Core.Arbiter.ModelTargets;
-using KyberWeave.Core.Configuration;
 
 namespace KyberWeave.Core.Arbiter.Rules;
 

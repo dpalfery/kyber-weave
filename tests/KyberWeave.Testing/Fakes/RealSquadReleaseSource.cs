@@ -1,9 +1,8 @@
-using KyberWeave.Cli.Commands.Squad.Infrastructure;
-using KyberWeave.Data.Host;
+using KyberWeave.Application.Squad.Release;
 using KyberWeave.Data.Hooks;
+using KyberWeave.Data.Host;
 using KyberWeave.Data.Paths;
 using KyberWeave.Testing.Squad;
-using KyberWeave.Application.Squad.Release;
 
 namespace KyberWeave.Tests.Fakes;
 

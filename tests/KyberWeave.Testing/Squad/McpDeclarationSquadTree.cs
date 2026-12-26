@@ -1,6 +1,6 @@
-using KyberWeave.Tests.Fakes;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using KyberWeave.Tests.Fakes;
 
 namespace KyberWeave.Testing.Squad;
 

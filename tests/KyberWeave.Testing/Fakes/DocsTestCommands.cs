@@ -1,3 +1,4 @@
+using KyberWeave.Application;
 using KyberWeave.Cli.Commands;
 using KyberWeave.Cli.Commands.Arbiter;
 using KyberWeave.Cli.Commands.Docs;
@@ -11,9 +12,7 @@ using KyberWeave.Core.Docs.Delivery;
 using KyberWeave.Core.Docs.Search;
 using KyberWeave.Core.Docs.Validation;
 using KyberWeave.Mcp;
-using KyberWeave.Cli.Commands.Squad.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
-using KyberWeave.Application;
 using Spectre.Console;
 
 namespace KyberWeave.Tests.Fakes;

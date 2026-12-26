@@ -1,16 +1,12 @@
-using KyberWeave.Application;
 using KyberWeave.Cli.Commands.Update;
-using KyberWeave.Cli.Composition;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Contracts.Services;
-using KyberWeave.Core.Docs.Mcp;
 using KyberWeave.Core.Processes;
-using KyberWeave.Testing.Update;
-using Spectre.Console.Testing;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.DependencyInjection.Extensions;
-using Spectre.Console;
 using KyberWeave.Domain.Update;
+using KyberWeave.Testing.Update;
+using Microsoft.Extensions.DependencyInjection;
+using Spectre.Console;
+using Spectre.Console.Testing;
 
 namespace KyberWeave.Tests.Fakes;
 

@@ -1,12 +1,8 @@
-using KyberWeave.Tests.Configuration;
-
 using System.Text.RegularExpressions;
 using KyberWeave.Core.Configuration;
-using KyberWeave.Core.Docs.Parsing;
-using KyberWeave.Core.Docs.Scaffolding;
 using KyberWeave.Core.Docs.Search;
 using KyberWeave.Mcp;
-using KyberWeave.Tests.Fakes;
+using KyberWeave.Tests.Configuration;
 using Xunit;
 
 namespace KyberWeave.Integration.Tests;

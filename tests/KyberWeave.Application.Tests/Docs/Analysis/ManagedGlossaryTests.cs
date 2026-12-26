@@ -1,17 +1,15 @@
+using KyberWeave.Contracts.Paths;
+using KyberWeave.Contracts.Repositories;
+using KyberWeave.Core.Arbiter;
 using KyberWeave.Core.Configuration;
 using KyberWeave.Core.Diagnostics;
 using KyberWeave.Core.Docs.Analysis.Glossary;
 using KyberWeave.Core.Docs.Analysis.Model;
 using KyberWeave.Core.Docs.Model;
 using KyberWeave.Core.Docs.Parsing;
-using Xunit;
-
 using KyberWeave.Tests.Fakes;
-using KyberWeave.Core.Arbiter;
-using KyberWeave.Contracts.Repositories;
-using KyberWeave.Contracts.Paths;
-using KyberWeave.Tests;
 using KyberWeave.Tests.FileSystem;
+using Xunit;
 namespace KyberWeave.Application.Tests.Docs.Analysis;
 
 /// <summary>

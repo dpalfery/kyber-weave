@@ -2,10 +2,9 @@ using KyberWeave.Core.Arbiter;
 using KyberWeave.Core.Configuration;
 using KyberWeave.Core.Diagnostics;
 using KyberWeave.Core.Docs.Validation;
-using KyberWeave.Tests.Fakes;
+using KyberWeave.Tests.Corpus;
 using Xunit;
 using YamlDotNet.Core;
-using KyberWeave.Tests.Corpus;
 
 namespace KyberWeave.Tests;
 

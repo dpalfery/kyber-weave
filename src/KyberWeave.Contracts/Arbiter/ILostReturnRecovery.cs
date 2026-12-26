@@ -1,5 +1,3 @@
-using KyberWeave.Core.Configuration;
-
 namespace KyberWeave.Arbiter.Hooks;
 
 /// <summary>

@@ -1,15 +1,14 @@
 using KyberWeave.Cli.Commands.Review;
-using KyberWeave.Cli.Commands.Squad.Infrastructure;
+using KyberWeave.Contracts.Repositories;
 using KyberWeave.Contracts.Services;
+using KyberWeave.Core.Arbiter.Providers;
 using KyberWeave.Core.Arbiter.Rules;
 using KyberWeave.Core.Configuration;
-using KyberWeave.Core.Arbiter.Providers;
 using KyberWeave.Core.Diagnostics;
 using KyberWeave.Core.Review;
 using KyberWeave.Tests.Fakes;
 using Spectre.Console.Testing;
 using Xunit;
-using KyberWeave.Contracts.Repositories;
 
 namespace KyberWeave.Tests;
 

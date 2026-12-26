@@ -1,6 +1,5 @@
 using System.Text.Json;
 using KyberDash.Application.Tests.Fakes;
-using KyberDash.Contracts.Repositories;
 using KyberDash.Data.Collector;
 using KyberDash.Data.Harnesses.Otlp;
 using KyberDash.Data.Tokenization;

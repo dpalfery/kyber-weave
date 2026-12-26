@@ -1,16 +1,14 @@
-using KyberWeave.Tests.FileSystem;
-using KyberWeave.Testing.Squad;
 using System.Text;
-using KyberWeave.Tests.Fakes;
 using System.Text.RegularExpressions;
 using KyberWeave.Core.Squad.Deployment;
 using KyberWeave.Core.Squad.Model;
-using KyberWeave.Core.Squad.Parsing;
 using KyberWeave.Core.Squad.Rendering;
+using KyberWeave.Testing.Squad;
+using KyberWeave.Tests.Fakes;
+using KyberWeave.Tests.FileSystem;
 using Xunit;
 using YamlDotNet.RepresentationModel;
 using static KyberWeave.Tests.Fakes.SquadRenderedOutput;
-using KyberWeave.Tests.Corpus;
 
 namespace KyberWeave.Tests;
 

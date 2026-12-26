@@ -1,13 +1,10 @@
-using KyberWeave.Testing.Squad;
-using KyberWeave.Tests.Configuration;
 using KyberWeave.Application.Squad;
-using KyberWeave.Cli.Commands.Squad;
 using KyberWeave.Contracts.Services;
 using KyberWeave.Core.Arbiter;
 using KyberWeave.Core.Squad.Deployment;
 using KyberWeave.Core.Squad.Rendering;
-using KyberWeave.Data.Configuration;
-using KyberWeave.Tests.Fakes;
+using KyberWeave.Testing.Squad;
+using KyberWeave.Tests.Configuration;
 
 namespace KyberWeave.Integration.Tests.Arbiter;
 

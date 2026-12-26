@@ -2,7 +2,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Reflection;
 using System.Runtime.Versioning;
-using KyberWeave.Cli.Commands.Squad.Infrastructure;
+using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.Configuration;
 using KyberWeave.Core.Diagnostics;
 using KyberWeave.Core.Docs.Closeout;
@@ -11,13 +11,10 @@ using KyberWeave.Core.Processes;
 using KyberWeave.Core.Review;
 using KyberWeave.Core.RunStart;
 using KyberWeave.Mcp;
-using KyberWeave.Tests.Fakes;
-using ModelContextProtocol.Server;
-using Xunit;
 using KyberWeave.Tests.Corpus;
 using KyberWeave.Tests.RunStart;
-using KyberWeave.Application.Arbiter;
-using KyberWeave.Contracts.Repositories;
+using ModelContextProtocol.Server;
+using Xunit;
 
 namespace KyberWeave.Integration.Tests;
 
@@ -328,7 +325,7 @@ public sealed class RunDeliveryTests : IClassFixture<RunDeliveryRepositoryTempla
         DeliveryOutcome outcome = await Deliver(gh, new DeliveryRequest("S."));
 
         Assert.False(outcome.Delivered);
-        var refusal = Assert.Single(outcome.Report.Items, item => item.Code == RunDelivery.PullRequestFailed);
+        Diagnostic refusal = Assert.Single(outcome.Report.Items, item => item.Code == RunDelivery.PullRequestFailed);
         Assert.Contains($"Branch '{Branch}' is already pushed", refusal.Message, StringComparison.Ordinal);
     }
 
@@ -357,7 +354,7 @@ public sealed class RunDeliveryTests : IClassFixture<RunDeliveryRepositoryTempla
         DeliveryOutcome outcome = await Deliver(gh, new DeliveryRequest("S."));
 
         Assert.False(outcome.Delivered);
-        var refusal = Assert.Single(outcome.Report.Items, item => item.Code == RunDelivery.PullRequestFailed);
+        Diagnostic refusal = Assert.Single(outcome.Report.Items, item => item.Code == RunDelivery.PullRequestFailed);
         Assert.Contains($"Branch '{Branch}' is already pushed", refusal.Message, StringComparison.Ordinal);
     }
 
@@ -369,7 +366,7 @@ public sealed class RunDeliveryTests : IClassFixture<RunDeliveryRepositoryTempla
 
         DeliveryOutcome outcome = await Deliver(gh, new DeliveryRequest("S."));
 
-        var refusal = Assert.Single(outcome.Report.Items, item => item.Code == RunDelivery.PullRequestFailed);
+        Diagnostic refusal = Assert.Single(outcome.Report.Items, item => item.Code == RunDelivery.PullRequestFailed);
         Assert.Contains("'baseRefName' is empty", refusal.Message, StringComparison.Ordinal);
         Assert.DoesNotContain("open into ''", refusal.Message, StringComparison.Ordinal);
     }

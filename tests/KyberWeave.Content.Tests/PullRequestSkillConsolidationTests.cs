@@ -1,18 +1,16 @@
 using System.IO.Compression;
-using KyberWeave.Tests.Fakes;
 using System.Text;
 using System.Text.RegularExpressions;
 using KyberWeave.Core.Squad.Deployment;
 using KyberWeave.Core.Squad.Model;
-using KyberWeave.Core.Squad.Packaging;
-using KyberWeave.Core.Squad.Parsing;
 using KyberWeave.Core.Squad.Rendering;
+using KyberWeave.Testing.Squad;
+using KyberWeave.Tests.Corpus;
+using KyberWeave.Tests.Fakes;
 using Markdig;
 using Markdig.Syntax;
 using Markdig.Syntax.Inlines;
 using Xunit;
-using KyberWeave.Tests.Corpus;
-using KyberWeave.Testing.Squad;
 
 namespace KyberWeave.Tests;
 

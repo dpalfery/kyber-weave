@@ -465,7 +465,7 @@ public static class SquadHookJsonBlock
             root.Remove(AntigravityGroupKey);
             if (preToolUse.Count > 0 || postToolUse.Count > 0)
             {
-                var group = new JsonObject
+                JsonObject group = new JsonObject
                 {
                     ["PreToolUse"] = ProjectedArray(format, preToolUse),
                     ["PostToolUse"] = ProjectedArray(format, postToolUse),
@@ -493,7 +493,7 @@ public static class SquadHookJsonBlock
                 RemoveSquadFromLegacyClaudeContainers(root, dropEmptied: true);
             }
 
-            var containers = OwnedArrays(format, root, create: true);
+            List<(string Pointer, JsonArray Array)> containers = OwnedArrays(format, root, create: true);
             // Positional with the containers OwnedArrays returns: create: true yields every
             // container the format holds, in the order listed in RootContainerNames (or the
             // Claude containers for that shape).
@@ -795,7 +795,7 @@ public static class SquadHookJsonBlock
             throw new InvalidOperationException($"Hook section '{name}' must be a JSON object.");
         }
 
-        var created = new JsonObject();
+        JsonObject created = new JsonObject();
         parent[name] = created;
         return created;
     }
@@ -851,7 +851,7 @@ public static class SquadHookJsonBlock
             return projected;
         }
 
-        var group = new JsonObject();
+        JsonObject group = new JsonObject();
         if (obj["matcher"] is JsonNode matcher)
         {
             group["matcher"] = matcher.DeepClone();
@@ -859,7 +859,7 @@ public static class SquadHookJsonBlock
 
         if (obj["hooks"] is JsonArray hooks)
         {
-            var projectedHooks = new JsonArray();
+            JsonArray projectedHooks = new JsonArray();
             foreach (JsonNode? hook in hooks)
             {
                 if (hook is not JsonObject hookObj)
@@ -867,7 +867,7 @@ public static class SquadHookJsonBlock
                     throw new InvalidOperationException("A managed hook entry must hold JSON objects.");
                 }
 
-                var projectedHook = new JsonObject();
+                JsonObject projectedHook = new JsonObject();
                 foreach (string field in new[] { "type", "command", "timeout" })
                 {
                     if (hookObj[field] is JsonNode value)
@@ -891,7 +891,7 @@ public static class SquadHookJsonBlock
 
     private static JsonArray ProjectedArray(SquadHookBlockFormat format, IReadOnlyList<JsonNode> entries)
     {
-        var array = new JsonArray();
+        JsonArray array = new JsonArray();
         foreach (JsonNode entry in entries)
         {
             array.Add(ProjectEntry(format, entry));
