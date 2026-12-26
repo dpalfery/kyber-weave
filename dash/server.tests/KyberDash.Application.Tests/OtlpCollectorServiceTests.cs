@@ -8,7 +8,6 @@ using KyberDash.Data.Collector.Sources;
 using KyberDash.Data.Tests.Collector;
 using KyberDash.Domain;
 using Microsoft.Extensions.DependencyInjection;
-using Moq;
 using Xunit;
 
 namespace KyberDash.Application.Tests;
@@ -526,7 +525,6 @@ public class OtlpCollectorServiceTests
     public async Task OtlpConstructorRejectsNullDependencies()
     {
         InMemoryRelationalStore store = new();
-        Mock<ITranscriptIngestionService> ingestion = new();
 
         Assert.Throws<ArgumentNullException>(() => new OtlpCollectorService(null!, store, new BoundedIngestWriter(), new DashOptions()));
         Assert.Throws<ArgumentNullException>(() => new OtlpCollectorService(store, null!, new BoundedIngestWriter(), new DashOptions()));
