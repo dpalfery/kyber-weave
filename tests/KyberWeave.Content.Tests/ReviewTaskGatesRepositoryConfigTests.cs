@@ -49,11 +49,6 @@ public sealed class ReviewTaskGatesRepositoryConfigTests
             "dev-hard",
             "sql-database-architect",
             "test-dev",
-
-            // docs-dev joined this set when the conductor run-speed programme gave it its first
-            // gate (that programme's D60): a config-only edit in this repository is a docs-dev
-            // edit, so the one role that most often touches the file deciding every other gate was
-            // the one role with nothing checking it. Its single gate is `review-config`.
             "docs-dev"
         ];
 
@@ -63,7 +58,7 @@ public sealed class ReviewTaskGatesRepositoryConfigTests
         Assert.All(roles, role => Assert.NotEmpty(taskGates[role]));
         Assert.Equal(["dash-typecheck", "dash-lint"], technologyGates["typescript"].Select(gate => gate.Id));
         Assert.Equal(["cargo-fmt", "cargo-clippy"], technologyGates["rust"].Select(gate => gate.Id));
-        Assert.Equal(["review-config"], taskGates["docs-dev"].Select(gate => gate.Id));
+        Assert.Equal(["review-config", "docs-validate", "docs-drift"], taskGates["docs-dev"].Select(gate => gate.Id));
     }
 
     /// <summary>
