@@ -72,7 +72,7 @@ public sealed class InMemoryHarnessFileSystem : IHarnessFileSystem
     {
         string root = Path.GetFullPath(directoryPath);
         return files.Keys
-            .Where(file => IsUnder(file, root, recursive) && MatchesPattern(Path.GetFileName(file), searchPattern))
+            .Where(file => IsUnder(file, root, recursive) && PhysicalHarnessFileSystem.MatchesPattern(Path.GetFileName(file), searchPattern))
             .OrderBy(static file => file, StringComparer.Ordinal)
             .ToList();
     }
@@ -141,20 +141,5 @@ public sealed class InMemoryHarnessFileSystem : IHarnessFileSystem
         return parent is not null
             && (string.Equals(parent, root, StringComparison.Ordinal)
                 || (recursive && parent.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.Ordinal)));
-    }
-
-    private static bool MatchesPattern(string fileName, string pattern)
-    {
-        if (string.Equals(pattern, "*", StringComparison.Ordinal))
-        {
-            return true;
-        }
-
-        if (pattern.StartsWith("*.", StringComparison.Ordinal))
-        {
-            return fileName.EndsWith(pattern[1..], StringComparison.OrdinalIgnoreCase);
-        }
-
-        return string.Equals(fileName, pattern, StringComparison.OrdinalIgnoreCase);
     }
 }
