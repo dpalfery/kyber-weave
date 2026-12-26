@@ -16,6 +16,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { Maintenance } from './Maintenance'
+import { typeInto } from '../test-utils/typeInto'
 import type { ViewState } from '../viewState'
 
 ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -74,16 +75,6 @@ function byId<T extends HTMLElement = HTMLElement>(testId: string): T | null {
 async function click(testId: string): Promise<void> {
   await act(async () => {
     byId(testId)?.click()
-  })
-}
-
-/** React tracks the native value setter, so a plain `.value =` is swallowed. */
-async function typeInto(testId: string, value: string): Promise<void> {
-  const input = byId<HTMLInputElement>(testId)!
-  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
-  await act(async () => {
-    setter.call(input, value)
-    input.dispatchEvent(new Event('input', { bubbles: true }))
   })
 }
 
@@ -164,7 +155,7 @@ describe('Maintenance import folder history', () => {
   it('scopes the import to the selected harness', async () => {
     const onImportFolderHistory = vi.fn()
     await mount({ jobs: JOBS, harness: 'cursor', onImportFolderHistory })
-    await typeInto('import-weeks', '4')
+    await typeInto(byId<HTMLInputElement>('import-weeks')!, '4')
     await click('import-folder-history')
 
     expect(onImportFolderHistory).toHaveBeenCalledWith({ weeks: 4, harness: 'cursor' })
@@ -173,7 +164,7 @@ describe('Maintenance import folder history', () => {
   it.each(['1', '52'])('accepts the boundary of %s weeks', async (weeks) => {
     const onImportFolderHistory = vi.fn()
     await mount({ jobs: JOBS, onImportFolderHistory })
-    await typeInto('import-weeks', weeks)
+    await typeInto(byId<HTMLInputElement>('import-weeks')!, weeks)
     await click('import-folder-history')
 
     expect(onImportFolderHistory).toHaveBeenCalledWith({ weeks: Number(weeks) })
@@ -184,7 +175,7 @@ describe('Maintenance import folder history', () => {
     async (weeks) => {
       const onImportFolderHistory = vi.fn()
       await mount({ jobs: JOBS, onImportFolderHistory })
-      await typeInto('import-weeks', weeks)
+      await typeInto(byId<HTMLInputElement>('import-weeks')!, weeks)
       await click('import-folder-history')
 
       expect(onImportFolderHistory).not.toHaveBeenCalled()

@@ -24,6 +24,8 @@ import { Actions } from './components/Actions'
 import { CleanDatabase } from './components/CleanDatabase'
 import { HarnessSelector } from './components/HarnessSelector'
 import { SettingsView } from './components/SettingsView'
+import { rejectedInvoke } from './test-utils/rejectedInvoke'
+import { typeInto } from './test-utils/typeInto'
 import type { CleanDatabaseScope, RefreshInfo, TraySettings, ViewState } from './viewState'
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }))
@@ -245,7 +247,7 @@ describe('SettingsView shared settings (display of the core-owned document)', ()
         onBack={() => {}}
       />,
     )
-    await typeInto('shared-refresh-cadence', '30')
+    await typeInto(byId<HTMLInputElement>('shared-refresh-cadence')!, '30')
     await click('shared-refresh-cadence-apply')
 
     expect(onSharedChange).toHaveBeenCalledWith({ refreshCadenceMinutes: 30 })
@@ -266,9 +268,9 @@ describe('SettingsView shared settings (display of the core-owned document)', ()
       />,
     )
 
-    await typeInto('shared-refresh-cadence', '1')
-    await typeInto('shared-refresh-cadence', '15')
-    await typeInto('shared-refresh-cadence', '')
+    await typeInto(byId<HTMLInputElement>('shared-refresh-cadence')!, '1')
+    await typeInto(byId<HTMLInputElement>('shared-refresh-cadence')!, '15')
+    await typeInto(byId<HTMLInputElement>('shared-refresh-cadence')!, '')
 
     expect(onSharedChange).not.toHaveBeenCalled()
     expect((byId('shared-refresh-cadence-apply') as HTMLButtonElement).disabled).toBe(true)
@@ -287,11 +289,11 @@ describe('SettingsView shared settings (display of the core-owned document)', ()
       />,
     )
 
-    await typeInto('shared-refresh-cadence', '')
+    await typeInto(byId<HTMLInputElement>('shared-refresh-cadence')!, '')
     expect(byId<HTMLInputElement>('shared-refresh-cadence')?.placeholder).toBe('15')
 
     for (const invalid of ['0', '1441', '15.5']) {
-      await typeInto('shared-refresh-cadence', invalid)
+      await typeInto(byId<HTMLInputElement>('shared-refresh-cadence')!, invalid)
       expect((byId('shared-refresh-cadence-apply') as HTMLButtonElement).disabled).toBe(true)
     }
     expect(onSharedChange).not.toHaveBeenCalled()
@@ -309,7 +311,7 @@ describe('SettingsView shared settings (display of the core-owned document)', ()
       />,
     )
 
-    await typeInto('shared-refresh-cadence', '45')
+    await typeInto(byId<HTMLInputElement>('shared-refresh-cadence')!, '45')
     await act(async () => {
       byId('shared-refresh-cadence')?.dispatchEvent(
         new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }),
@@ -376,7 +378,7 @@ describe('CleanDatabase confirm dialog: opt-in folder history import', () => {
     const onCleanDatabase = vi.fn()
     await armed(onCleanDatabase).mount()
     await click('clean-database-import')
-    await typeInto('clean-database-import-weeks', '3')
+    await typeInto(byId<HTMLInputElement>('clean-database-import-weeks')!, '3')
     await click('clean-database-confirm')
 
     expect(onCleanDatabase).toHaveBeenCalledWith('all', 3)
@@ -386,7 +388,7 @@ describe('CleanDatabase confirm dialog: opt-in folder history import', () => {
     const onCleanDatabase = vi.fn()
     await armed(onCleanDatabase).mount()
     await click('clean-database-import')
-    await typeInto('clean-database-import-weeks', '3')
+    await typeInto(byId<HTMLInputElement>('clean-database-import-weeks')!, '3')
     await click('clean-database-import')
     await click('clean-database-confirm')
 
@@ -397,7 +399,7 @@ describe('CleanDatabase confirm dialog: opt-in folder history import', () => {
     const onCleanDatabase = vi.fn()
     await armed(onCleanDatabase).mount()
     await click('clean-database-import')
-    await typeInto('clean-database-import-weeks', weeks)
+    await typeInto(byId<HTMLInputElement>('clean-database-import-weeks')!, weeks)
     await click('clean-database-confirm')
 
     expect(onCleanDatabase).not.toHaveBeenCalled()
@@ -463,7 +465,7 @@ describe('App command wiring to the Rust IPC contract', () => {
   it('invokes import_folder_history with weeks and the selected harness', async () => {
     serve(appState({ jobs: JOBS, settings: { ...SETTINGS, harness: 'cursor' } }))
     await mountComponent(<App />)
-    await typeInto('import-weeks', '6')
+    await typeInto(byId<HTMLInputElement>('import-weeks')!, '6')
     await click('import-folder-history')
 
     expect(invoked).toEqual([
@@ -497,7 +499,7 @@ describe('App command wiring to the Rust IPC contract', () => {
     await mountComponent(<App />)
     await click('clean-database-arm')
     await click('clean-database-import')
-    await typeInto('clean-database-import-weeks', '2')
+    await typeInto(byId<HTMLInputElement>('clean-database-import-weeks')!, '2')
     await click('clean-database-confirm')
 
     expect(invoked).toEqual([
@@ -520,7 +522,7 @@ describe('App command wiring to the Rust IPC contract', () => {
     serve(appState({ jobs: JOBS, sharedSettings: SHARED }))
     await mountComponent(<App />)
     await click('open-settings')
-    await typeInto('shared-refresh-cadence', '30')
+    await typeInto(byId<HTMLInputElement>('shared-refresh-cadence')!, '30')
 
     expect(invoked, 'typing must not PUT on every keystroke').toEqual([])
 
@@ -628,29 +630,6 @@ async function click(testId: string): Promise<void> {
     await Promise.resolve()
     await Promise.resolve()
   })
-}
-
-/** React tracks the native value setter, so a plain `.value =` is swallowed. */
-async function typeInto(testId: string, value: string): Promise<void> {
-  const input = byId<HTMLInputElement>(testId)!
-  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
-  await act(async () => {
-    setter.call(input, value)
-    input.dispatchEvent(new Event('input', { bubbles: true }))
-  })
-}
-
-/** A real rejected promise whose chain is pre-handled, as in App.test.tsx. */
-function rejectedInvoke<T>(error: Error): Promise<T> {
-  const promise = Promise.reject<T>(error)
-  const originalThen = promise.then.bind(promise)
-  void originalThen(undefined, () => undefined)
-  promise.then = ((onFulfilled, onRejected) => {
-    const chained = originalThen(onFulfilled, onRejected)
-    void chained.catch(() => undefined)
-    return chained
-  }) as typeof promise.then
-  return promise
 }
 
 /** Direct children of an element, as an array. */
