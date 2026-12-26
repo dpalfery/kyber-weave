@@ -18,8 +18,10 @@ impact-components:
 
 ## Request
 
-The task, verbatim. This plan covers chain 1; [the bridge plan](2026-12-26-dash-bridge-composition.md) covers chain 2.
+The background and task, verbatim. This plan covers chain 1; [the bridge plan](2026-12-26-dash-bridge-composition.md) covers chain 2.
 
+> Background (from the session that started this one): Pull request https://github.com/dpalfery/kyber-weave/pull/796 (dependency-injection cleanup of KyberDash) got a duplicate-code finding on four identical pass-through constructors in the relational store. Investigation showed that the finding was a false positive in the duplicate checker, which is being fixed separately in `src/KyberWeave.Application/Review/`; do not touch that. The underlying problem is that commit `ebc81b58` ("remediation wave D, complexity and coupling", 2026-11-27) split one large class into an inheritance chain to get under the CA1506 class-coupling limit of 96. That satisfies the metric without reducing coupling, because the runtime object is still one object. The same was done to the bridge engine. An earlier agent reported that merging all five store read classes gives a coupling of 178, and merging the three middle ones gives 158; those numbers were not independently re-measured, and merging back is not wanted. The owner asked for the base problem to be addressed in a new worktree, with a plan first. This worktree is cut from the pull request's branch because that branch changes the same constructors. The original checkout holds uncommitted edits on that branch that are not in this worktree, so list any overlap as a sequencing risk. The owner wants short, plain-language messages that lead with the takeaway.
+>
 > Write an implementation plan (no product code changes yet) that replaces two artificial inheritance chains in KyberDash with real, separately owned components using composition. Stop when the plan is written and ask the owner to approve it.
 >
 > Chain 1, the relational store, in `dash/server/KyberDash.Data/Repositories/`: `BaseSqliteRepository` -> `SqliteRelationalStoreReadBase` -> `SqliteRelationalStoreReadQueryBase` -> `SqliteRelationalStoreReadCore` -> `SqliteRelationalStoreReadFigureBase` -> `SqliteRelationalStoreReaderBase` (all in `SqliteRelationalStore.Reader.cs`, about 5,900 lines) -> `SqliteRelationalStoreWriteBase` -> `SqliteRelationalStore` (in `SqliteRelationalStore.cs`, with partials `.Operational.cs`, `.RequestContent.cs`, `.Version.cs`).
@@ -67,6 +69,8 @@ The goal is a set of classes that each own one job and receive what they need th
 | No suppression of CA1506 or CA1502, no `NoWarn`, no threshold change | Acceptance line of every code task; Verification gates | The build passes with both rules on |
 | Follow `AGENTS.md`, `dash/AGENTS.md` and the C# rules | Decisions; Verification gates | Role-sized interfaces and injected helpers (KW-STD-CS-008) |
 | Governed plan, registered, Draft, docs checks pass | This file; the plan index; the `--merge-ready` decision | Results of both docs commands |
+| Do not touch the duplicate checker; do not merge the classes back | Out-of-scope boundaries; Target components | No file under `src/` is in any task |
+| List overlap with the original checkout's edits as a sequencing risk | Risks | Overlapping files are named |
 | Do not implement, push or open a pull request | Status: Draft | The commit holds plan files and the index only |
 
 ## Scale
@@ -78,10 +82,10 @@ The goal is a set of classes that each own one job and receive what they need th
 | ID | Question | Answer / decision | Mitigating and supporting information | Status / approval provenance |
 |---|---|---|---|---|
 | D1 | One plan or two? | Recommend two plans and two pull requests, store first, then the bridge stacked on it. | They share only the registration file, two constants and the architecture document. One pull request would rewrite about 12,000 lines. Each task is its own commit; if the owner wants smaller pull requests, the store plan divides after T5 (writes) and becomes two plans, because one plan never spans several pull requests. | RECOMMENDED: owner to decide |
-| D2 | Delete the old class at the end, or keep it as a front door? | Recommend deleting `SqliteRelationalStore`. | Keeping it leaves one type that reaches everything, and new code would keep using it. About 25 test files construct or name it and move to a small test helper. | RECOMMENDED: owner to decide |
+| D2 | Delete the old class at the end, or keep it as a front door? | Recommend deleting `SqliteRelationalStore`, and `KyberBridgeEngine` in the bridge plan. | Keeping it leaves one type that reaches everything, and new code would keep using it. About 25 test files construct or name it and move to a small test helper. | RECOMMENDED: owner to decide |
 | D3 | Split the 42-method read contract? | Recommend yes, by addition: six role-sized interfaces, with `IRelationalStoreReader` as their sum. Existing callers do not change. | The bridge uses 29 of the 42 methods and every other caller at most 4. KW-STD-CS-008 asks for role-sized interfaces. The bridge plan's new classes take the small ones. | RECOMMENDED: owner to decide |
 | D4 | Which data does the speed comparison use? | Recommend a local copy of the owner's real store (about 1.4 GB), deleted after the run. | The test standard says a small fixture cannot prove read latency. The alternative is a seeded store, which holds no private data but is far smaller. The live file is only read. | RECOMMENDED: owner to decide |
-| D5 | How does the change stay green while classes move? | One component moves per step. The old class forwards to it from the same level the method lived on, and the chain is deleted last. | Simulated coupling after each step stays within the limit in this order; calling the new helpers directly from every level does not. | ANSWERED: measured |
+| D5 | How does the change stay green while classes move? | One component moves per step. The old class forwards to it from the same level the method lived on, and the chain is deleted last. | Simulated coupling after each step stays within the limit in this order; calling the new helpers directly from every level does not. The simulation is an estimate; the build is the check. | ANSWERED: estimate from measured members |
 | D6 | What counts as "no slower"? | For each route, p50 within 10% and p95 within 15% of the base, ignoring differences under 2 ms. A miss is fixed before the pull request is opened. | The same statements run over the same connections, so the only added cost is one interface call per store call. | ANSWERED: planning choice |
 | D7 | Is the store initialized lazily after the split? | No. Resolving any store contract still opens, creates or rebuilds the store at once. | Reads never initialize today. Readers receive a database only from an opened lifecycle. | ANSWERED: keeps behaviour |
 | D8 | Do components get interfaces of their own? | Only at a real seam: the database, the write transaction, maintenance, and the narrow reads one component needs from another. | Everything else is reached through the existing contracts. | ANSWERED: KW-STD-CS-008 |
@@ -113,7 +117,7 @@ The goal is a set of classes that each own one job and receive what they need th
 | `SqliteRelationalStoreWriteBase` | 75 |
 | `SqliteRelationalStore` | 92 |
 
-Merging the five read classes gives 178, which confirms the earlier report. Merging the middle three gives 141; the earlier 158 did not reproduce. The measuring tool compiled the project without its generated regular-expression code, which none of these classes use.
+Merging the five read classes gives 178, which confirms the earlier report. Merging the middle three gives 141; the earlier 158 did not reproduce. The measuring tool compiled the project without its generated regular-expression code; a search finds no generated regular expression in the store or bridge files.
 
 **Consumers.** `IRelationalStoreReader` has 42 methods: the bridge uses 29, the projector 4, refresh 4, doctor 3, clean 3, rollups 2, the scheduler 1. Nine have no product caller. `IProjectionStore` has 32 methods, all about precomputed tables. `IOperationalStore` has 42 across settings, checkpoints, refresh history, quarantine and caches: broad, but its callers and tables are cohesive enough to leave. `IRelationalStoreWriter` (6) and `IRequestContentStore` (2) are fine.
 
@@ -135,17 +139,17 @@ Coupling here is an **estimate**: the measured types of the members that move, p
 | `RequestContentStore` | Match and store captured request content | database, transactions | `IRequestContentStore` | 30 |
 | `ProjectionStore` | Own the precomputed tables | database, transactions | `IProjectionStore`, `ISessionProjectionReads` | 63 |
 | `OperationalStore` | Own settings, checkpoints, history, quarantine, caches | database, transactions | `IOperationalStore` | 47 |
-| `SessionRecordReader` | Load sessions and records | database | `ISessionRecordReader`, `ISessionRecordBatches` | 55 |
-| `RecordDetailReader` | Read one kind of record detail | database, `ISessionRecordReader`, `ISessionProjectionReads` | `IRecordDetailReader` | 47 |
+| `SessionRecordReader` | Load sessions and records | database | `ISessionRecordReader`, `ISessionRecordBatches` | 50 |
+| `RecordDetailReader` | Read one kind of record detail | database, `ISessionRecordReader`, `ISessionProjectionReads` | `IRecordDetailReader` | 48 |
 | `StoredFieldsReader` | Show raw stored rows | database | `IStoredFieldsReader` | 32 |
-| `SessionSectionReader` | Read one page of a session section | database | `ISessionSectionReader` | 42 |
-| `SessionToolReader` | Read tool and skill use | database, `ISessionRecordReader`, `ISessionProjectionReads` | `ISessionToolReader` | 63 |
+| `SessionSectionReader` | Read one page of a session section | database | `ISessionSectionReader` | 41 |
+| `SessionToolReader` | Read tool and skill use | database, `ISessionRecordReader`, `ISessionProjectionReads` | `ISessionToolReader` | 62 |
 | `SessionFigureReader` | Read list, summary, report and turn figures | database, `ISessionRecordReader`, `ISessionRecordBatches`, `ISessionProjectionReads`, `IRecordDetailReader`, `ISessionToolReader` | `ISessionFigureReader` | 44 |
 | `RelationalStoreReader` | Forward the wide read contract | the six readers | `IRelationalStoreReader` | 41 |
 | `SessionFigureMath`, `ToolFigureMath` | Figure arithmetic | nothing, static | not registered | 80, 32 |
-| `SqlText`, `StoredVocabulary`, `RecordColumnSql`, `RecordContentSql`, `WriteMarkerSql`, `ProjectionWriteSql` | SQL text and row parsing | nothing, static | not registered | 30 or less each |
+| `SqlText`, `StoredVocabulary`, `RecordColumnSql`, `RecordContentSql`, `WriteMarkerSql`, `ProjectionWriteSql` | SQL text and row parsing | nothing, static | not registered | 31 or less each |
 
-Every registration is a singleton through `TryAddSingleton`, as today, so a host or test that registers its own implementation first keeps it.
+Registration is split between `RegisterStoreCore` and `RegisterStoreReaders`, both in the data layer's `ServiceCollectionExtensions`, which goes from 40 to about 75 coupled types (estimate). Every registration is a singleton through `TryAddSingleton`, as today, so a host or test that registers its own implementation first keeps it.
 
 This is separation rather than relocation: only `StoreLifecycle` can write or rebuild, only `SqliteStoreDatabase` can open the file, readers have no way to write, and each reader sees another only through an interface with the few methods it needs.
 
@@ -178,7 +182,7 @@ This is separation rather than relocation: only `StoreLifecycle` can write or re
 - **Depends on:** none
 - **Files:**
   - `dash/server/KyberDash.Data/Repositories/IStoreDatabase.cs`: `IStoreDatabase`, new public interface with `DatabasePath`, `QueryRows<T>`, `ExecuteStatements` and `ExecuteStatementsWithoutTransaction`, the three operations tests override today
-  - `dash/server/KyberDash.Data/Repositories/SqliteStoreDatabase.cs`: `SqliteStoreDatabase`, new class taking over the body of `BaseSqliteRepository` plus `EnsureDatabaseDirectoryIfMissing`, with today's settings (120 s batch timeout, 5000 ms busy timeout, 3 attempts, no pooling, WAL pragmas per connection)
+  - `dash/server/KyberDash.Data/Repositories/SqliteStoreDatabase.cs`: `SqliteStoreDatabase`, new class taking over the body of `BaseSqliteRepository` plus `EnsureDatabaseDirectoryIfMissing`, with today's settings (120 s batch timeout, 5000 ms busy timeout, 3 attempts, no pooling, WAL pragmas per connection). Takes over: BusyAttempts, BusyTimeoutMilliseconds, ConnectionPragmas, EnsureDatabaseDirectory, EnsureDatabaseDirectoryIfMissing, ExecuteStatements, ExecuteStatementsWithoutTransaction, FileSystem, QueryRows, WalSizeLimitBytes, fileSystem
   - `dash/server/KyberDash.Core/Repositories/BaseSqliteRepository.cs`: `BaseSqliteRepository`, delete; `SqlStatement` stays, in its own file `SqlStatement.cs`
   - `dash/server/KyberDash.Data/Repositories/SqliteRelationalStore.Reader.cs`: `SqliteRelationalStoreReadBase`, hold an `IStoreDatabase` and keep protected `QueryRows` as a one-line forward so no other level changes
   - `dash/server/KyberDash.Data/Repositories/SqliteRelationalStore.cs`: `SqliteRelationalStore`, add a constructor that takes an `IStoreDatabase`
@@ -204,7 +208,7 @@ This is separation rather than relocation: only `StoreLifecycle` can write or re
 - **Session:** `store`
 - **Depends on:** T1 (`IStoreDatabase`)
 - **Files:**
-  - `dash/server/KyberDash.Data/Repositories/StoreLifecycle.cs`: `StoreLifecycle`, new, from the chain's `Initialize`, `EnsureInitialized`, `ExecuteTransaction`, `Vacuum` and the version, rebuild and re-ingest members
+  - `dash/server/KyberDash.Data/Repositories/StoreLifecycle.cs`: `StoreLifecycle`, new, from the chain's `Initialize`, `EnsureInitialized`, `ExecuteTransaction`, `Vacuum` and the version, rebuild and re-ingest members. Takes over: ApplyFullSchemaAndStampState, ApplyWalPragmasAndStoreState, ConsumeRebuildCallback, DetectorVersion, EmptyParameters, EnsureInitialized, ExecuteSchemaBody, ExecuteTransaction, FormatSchemaVersionRefusal, HasPendingRebuildReingest, Initialize, InvalidateCheckpointsWhenSpanClaimsAreNew, LastRebuildInfo, ProbeExistingDatabaseSchemaVersion, ReadLegacyMetadataSchemaVersion, ReadNameRows, ReadSchemaVersionRows, ReadStoredSchemaVersion, ReadValueRows, RebuildOlderStoreUnread, RebuiltFromOlderSchema, RebuiltFromSchemaVersion, ResolveDatabasePath, SchemaVersion, ThrowWhenInvalidOrNewerSchemaVersion, TryTakePendingRebuildReingest, Vacuum, ValidateDatabasePath, ValidateExistingSchemaVersion, initialized, log, onRebuiltFromOlderSchema, pendingRebuildReingest, writeGate
   - `dash/server/KyberDash.Data/Repositories/IStoreTransactions.cs`: `IStoreTransactions`, new internal interface with one method, run these statements as one write
   - `dash/server/KyberDash.Data/Repositories/IStoreMaintenance.cs`: `IStoreMaintenance`, new public interface: `DatabasePath`, `LastRebuildInfo`, `TryTakePendingRebuildReingest`, `Vacuum`
   - `dash/server/KyberDash.Data/Repositories/RelationalStoreVersions.cs`: `RelationalStoreVersions`, new home of `SchemaVersion` and `DetectorVersion`; the old constants read from it until T11
@@ -212,7 +216,7 @@ This is separation rather than relocation: only `StoreLifecycle` can write or re
   - `dash/server/KyberDash.Application/Services/DoctorService.cs`: `RunDiagnostics` and `RunVacuum`, take an optional `IStoreMaintenance` instead of the downcast; with none, vacuum still answers `false`
   - `dash/server/KyberDash.Application/Services/JobSchedulerService.cs`: `Start`, same replacement
   - `dash/server/KyberDash.Application/ServiceCollectionExtensions.cs`: `RegisterOperatorServices`, pass it. That method measures 39 of an allowed 40 coupled types, so move the doctor registration to its own method
-  - `dash/server/KyberDash.Data/ServiceCollectionExtensions.cs`: move the store registrations out of `AddDashDataServices` (39 of 40) into a private `RegisterRelationalStore`
+  - `dash/server/KyberDash.Data/ServiceCollectionExtensions.cs`: move the store registrations out of `AddDashDataServices` (39 of 40) into two private methods, `RegisterStoreCore` (database, lifecycle, writers and stores) and `RegisterStoreReaders`. One method for both would hold about 37 types plus framework types, too close to 40
   - `dash/server.tests/KyberDash.Data.Tests/Repositories/StoreCompositionTests.cs`: `StoreCompositionTests`, add its row
 - **Failure mode:** Two writers initialize or rebuild at once, or the rebuild callback runs while the write lock is held and deadlocks.
 - **Mitigation:**
@@ -239,12 +243,12 @@ This is separation rather than relocation: only `StoreLifecycle` can write or re
 - **Session:** `store`
 - **Depends on:** T2
 - **Files:**
-  - `dash/server/KyberDash.Data/Repositories/SqlText.cs`: `SqlText` and `SqlBatch`, new: binding, guards, cell parsing, paging, sort order, key chunks
-  - `dash/server/KyberDash.Data/Repositories/StoredVocabulary.cs`: `StoredVocabulary`, new: enum to stored word, both ways, in one place
-  - `dash/server/KyberDash.Data/Repositories/RecordColumnSql.cs`: `RecordColumnSql`, new: the column lists and row readers for tool calls, content parts and agent invocations that two readers share
-  - `dash/server/KyberDash.Data/Repositories/WriteMarkerSql.cs`: `WriteMarkerSql`, new
-  - `dash/server/KyberDash.Data/Repositories/RecordContentSql.cs`: `RecordContentSql`, new
-  - `dash/server/KyberDash.Data/Repositories/SqliteRelationalStore.Reader.cs`: `SqliteRelationalStoreReadBase`, keep protected one-line forwards for callers still in the chain. They go at this level only: calling the new classes directly from the level at 94 would push it past the limit
+  - `dash/server/KyberDash.Data/Repositories/SqlText.cs`: `SqlText` and `SqlBatch`, new: binding, guards, cell parsing, paging, sort order, key chunks. Takes over: AddParameter, AppendLimitOffset, AppendOptionalLongChild, AppendOptionalNonEmptyTextChild, AppendOptionalTextChild, Bind, BoolSql, CellText, ConstraintViolatedCode, FormatTimestamp, GetOrCreateList, GuardedNonEmptyText, GuardedText, GuardedTextValue, IntSql, JsonTextRefusedCode, LongSql, MaxKeysPerStatement, MergeKeyChunks, NewParameters, NormalizeSortOrderSql, ParseBoolFlag, ParseInt32Required, ParseTimestampRequired, ReadNullableDouble, ReadNullableInt64, ReadNullableString, RealSql, RequireFiniteReal, RequireMatchedPair, RequireNonNegative, RequirePositiveInt, RequireRangeInt, SessionKeyListFilter, SqlBatch
+  - `dash/server/KyberDash.Data/Repositories/StoredVocabulary.cs`: `StoredVocabulary`, new: enum to stored word, both ways, in one place. Takes over: FormatContentBucket, FormatRecordKind, FormatRecordOp, FormatRecordStatus, FormatSourceKind, FormatTokenClass, ParseContentBucket, ParseProblemSeverityValue, ParseRecordKind, ParseRecordOp, ParseRecordStatus, ParseReportedDirection, ParseSourceKind, ParseTokenClass
+  - `dash/server/KyberDash.Data/Repositories/RecordColumnSql.cs`: `RecordColumnSql`, new: the column lists and row readers for tool calls, content parts and agent invocations that two readers share. Takes over: BuildAgentInvocationColumns, BuildContentPartColumns, BuildToolCallColumns, BuildToolCallMetadataColumns, ReadAgentInvocationColumns, ReadContentPartColumns, ReadToolCallColumns
+  - `dash/server/KyberDash.Data/Repositories/WriteMarkerSql.cs`: `WriteMarkerSql`, new. Takes over: AppendWriteMarkerAdvance, DirtySessionKeysOf
+  - `dash/server/KyberDash.Data/Repositories/RecordContentSql.cs`: `RecordContentSql`, new. Takes over: AppendContentParts, AppendToolDefinitions
+  - `dash/server/KyberDash.Data/Repositories/SqliteRelationalStore.Reader.cs`: `SqliteRelationalStoreReadBase`, keep protected one-line forwards for callers still in the chain. Each forward stays on the level the helper lives on today: calling the new classes directly from the level at 94 would push it past the limit
   - `dash/server.tests/KyberDash.Data.Tests/Repositories/StoreCompositionTests.cs`: `StoreCompositionTests`, add its rows
 - **Commands:**
   - `dotnet test dash/server.tests/KyberDash.Data.Tests/KyberDash.Data.Tests.csproj -c Release --filter "FullyQualifiedName~KyberDash.Data.Tests.Repositories.StoreCompositionTests|FullyQualifiedName~KyberDash.Data.Tests.Repositories.SqliteRelationalStoreReadTests|FullyQualifiedName~KyberDash.Data.Tests.Repositories.SqliteRelationalStoreWriteTests|FullyQualifiedName~KyberDash.Data.Tests.Repositories.StoreWriteMarkerParityTests|FullyQualifiedName~KyberDash.Data.Tests.Repositories.RecordJoinIdTests"`
@@ -263,8 +267,8 @@ This is separation rather than relocation: only `StoreLifecycle` can write or re
 - **Session:** `store`
 - **Depends on:** T3
 - **Files:**
-  - `dash/server/KyberDash.Data/Repositories/RecordWriter.cs`: `RecordWriter`, new, implements `IRelationalStoreWriter`
-  - `dash/server/KyberDash.Data/Repositories/RequestContentStore.cs`: `RequestContentStore`, new, implements `IRequestContentStore`
+  - `dash/server/KyberDash.Data/Repositories/RecordWriter.cs`: `RecordWriter`, new, implements `IRelationalStoreWriter`. Takes over: AppendHarnessInsert, AppendProblemOptionalChild, AppendProblemUpsert, AppendRecordAgentInvocation, AppendRecordInsert, AppendRecordParts, AppendRecordToolCall, AppendRecordToolDefinitions, AppendSessionIdDelete, AppendSessionUpsert, AppendSourceDelete, AppendSourceInsert, AppendSourceSpanTokenDelete, AppendToolContent, ClearEstimatedRecordTokens, DeleteProblem, DeleteSource, ProblemChildTables, ReplaceSource, SourceIdOf, WriteBatch, WriteBatchCore, WriteProblem
+  - `dash/server/KyberDash.Data/Repositories/RequestContentStore.cs`: `RequestContentStore`, new, implements `IRequestContentStore`. Takes over: ClaudeCodeHarnessId, ModelCallCandidates, ReplaceRequestContent
   - `dash/server/KyberDash.Data/Repositories/SqliteRelationalStore.cs`: `SqliteRelationalStore`, forward the six write methods
   - `dash/server/KyberDash.Data/Repositories/SqliteRelationalStore.RequestContent.cs`: delete, forwards move to the main file
   - `dash/server.tests/KyberDash.Data.Tests/Repositories/StoreCompositionTests.cs`: `StoreCompositionTests`, add their rows
@@ -285,7 +289,7 @@ This is separation rather than relocation: only `StoreLifecycle` can write or re
 - **Session:** `store`
 - **Depends on:** T4
 - **Files:**
-  - `dash/server/KyberDash.Data/Repositories/OperationalStore.cs`: `OperationalStore`, new, implements `IOperationalStore`
+  - `dash/server/KyberDash.Data/Repositories/OperationalStore.cs`: `OperationalStore`, new, implements `IOperationalStore`. Takes over every member of `SqliteRelationalStore.Operational.cs`
   - `dash/server/KyberDash.Data/Repositories/SqliteRelationalStore.Operational.cs`: `SqliteRelationalStore`, forward only
   - `dash/server.tests/KyberDash.Data.Tests/Repositories/StoreCompositionTests.cs`: `StoreCompositionTests`, add its row
 - **Commands:**
@@ -304,8 +308,8 @@ This is separation rather than relocation: only `StoreLifecycle` can write or re
 - **Session:** `store`
 - **Depends on:** T3
 - **Files:**
-  - `dash/server/KyberDash.Data/Repositories/SessionFigureMath.cs`: `SessionFigureMath`, new static class
-  - `dash/server/KyberDash.Data/Repositories/ToolFigureMath.cs`: `ToolFigureMath`, new static class
+  - `dash/server/KyberDash.Data/Repositories/SessionFigureMath.cs`: `SessionFigureMath`, new static class. Takes over: AccumulateSessionTurns, AggregateReaderCostBlocks, AggregateSessionTools, BuildContentFreeTurnSummaries, BuildReaderAuxiliarySummary, BuildReaderContextBucketSummary, BuildReaderRequestSummaries, BuildReaderSubagentSummaries, BuildReaderTurnSummary, BuildReportedRecordBlocks, BuildSessionContextBuckets, BuildSessionCoverage, BuildSessionFigures, BuildSessionListFigure, CollectReaderDescendantSpanIds, ComputeReaderDurationMs, ComputeSessionDuration, CountReconciliation, ExtractReaderPromptFromParts, ExtractReaderPromptPreview, HasReaderPromptParts, IsReaderAuxiliaryRecord, PriceReportedTokens, ResolveSessionCostBasisMismatch, ResolveSessionPublishedCost, ResolveSessionReportedCost, ResolveSessionRootRecords, ResolveSessionTurnEntriesForReader, SessionFigureSet, SessionToolAggregation, SessionTurnAccumulation, ToReaderCostSummary, TruncateReaderSurrogateSafe, TryFindReaderTokenCount
+  - `dash/server/KyberDash.Data/Repositories/ToolFigureMath.cs`: `ToolFigureMath`, new static class. Takes over: BuildReaderServerSummaries, BuildReaderToolSummaries, ResolveCopilotUnusedRange, ResolvePublishedUnusedRange, ResolveReaderUnusedRange
   - `dash/server/KyberDash.Data/Repositories/SqliteRelationalStore.Reader.cs`: `SqliteRelationalStoreReadBase` and `SqliteRelationalStoreReadCore`, remove the moved methods, keep forwards still in use
   - `dash/server.tests/KyberDash.Data.Tests/Repositories/StoreCompositionTests.cs`: `StoreCompositionTests`, add their rows
 - **Commands:**
@@ -325,8 +329,8 @@ This is separation rather than relocation: only `StoreLifecycle` can write or re
 - **Depends on:** T6
 - **Files:**
   - `dash/server/KyberDash.Contracts/Repositories/IRelationalStoreReader.cs`: `IRelationalStoreReader`, inherit the new `ISessionSectionReader` and `IStoredFieldsReader`; the moved method declarations keep their signatures
-  - `dash/server/KyberDash.Data/Repositories/SessionSectionReader.cs`: `SessionSectionReader`, new
-  - `dash/server/KyberDash.Data/Repositories/StoredFieldsReader.cs`: `StoredFieldsReader`, new
+  - `dash/server/KyberDash.Data/Repositories/SessionSectionReader.cs`: `SessionSectionReader`, new. Takes over: AppendSessionProblemAttachment, AppendSessionSectionCtes, ExtractReaderPreview, ExtractRequestPreviewFromRows, ReadSessionSectionTotal, RequestPromptPreviews, SessionProblems, SessionReconciliationFigures, SessionRequestFigures
+  - `dash/server/KyberDash.Data/Repositories/StoredFieldsReader.cs`: `StoredFieldsReader`, new. Takes over: BuildStoredFieldsScopeWhere, ComputeStoredFieldsMissingParentKeys, FormatStoredCellValue, FormatStoredRowKey, ReadStoredFieldCell, ReadStoredFieldRow, ResolveColumnIndices, StoredFieldsInventory, StoredFieldsKeyColumns, StoredFieldsRows
   - `dash/server/KyberDash.Data/Repositories/SqliteRelationalStore.Reader.cs`: `SqliteRelationalStoreReadFigureBase` and `SqliteRelationalStoreReaderBase`, forward
   - `dash/server.tests/KyberDash.Domain.Tests/Contracts/StoreInterfaceShapeTests.cs`: `StoreInterfaces` and `AssertHasMethods`, include inherited interfaces. .NET does not list inherited interface methods, so without this the test would check less than today
   - `dash/server.tests/KyberDash.Data.Tests/Repositories/StoreCompositionTests.cs`: `StoreCompositionTests`, add their rows
@@ -349,7 +353,7 @@ This is separation rather than relocation: only `StoreLifecycle` can write or re
 - **Depends on:** T7
 - **Files:**
   - `dash/server/KyberDash.Contracts/Repositories/IRelationalStoreReader.cs`: `IRelationalStoreReader`, inherit the new `ISessionRecordReader`
-  - `dash/server/KyberDash.Data/Repositories/SessionRecordReader.cs`: `SessionRecordReader`, new; it also implements the internal `ISessionRecordBatches`, the many-sessions-at-once loads the figure reader uses
+  - `dash/server/KyberDash.Data/Repositories/SessionRecordReader.cs`: `SessionRecordReader`, new; it also implements the internal `ISessionRecordBatches`, the many-sessions-at-once loads the figure reader uses. Takes over: AllSessionRecordsForMaintenance, GetSession, QueryContentFreeRecordsBySession, QueryContentFreeRecordsBySessionChunk, QueryRecords, QuerySessionChunk, QuerySessionIngestProblems, QuerySessionIngestProblemsBySession, QuerySessionIngestProblemsBySessionChunk, QuerySessionTurnsBySession, QuerySessionTurnsBySessionChunk, QuerySessions, QuerySessionsByKeys, RawRecordHeader, RawSessionHeader, ReadRawRecordHeader, ReadRecordSourceName, RecordContentFree, RecordJoinIdJoin, RecordReadColumns, RecordReadFrom, RecordSessionLinkPredicate, RecordSourceJoin, SessionModelUsages, SessionRecordsContentFree, SessionRecordsForRebuild, SessionTimelineRecords, Sessions
   - `dash/server/KyberDash.Data/Repositories/SqliteRelationalStore.Reader.cs`: `SqliteRelationalStoreReadQueryBase` and `SqliteRelationalStoreReadFigureBase`, forward
   - `dash/server.tests/KyberDash.Presentation.Tests/ArchitectureBoundaryTests.cs`: `RequestPathsCannotReachMaintenanceReads`, add the new file to the allowed list because the whole-store read moves there
   - `dash/server.tests/KyberDash.Data.Tests/Repositories/StoreCompositionTests.cs`: `StoreCompositionTests`, add its row
@@ -372,8 +376,8 @@ This is separation rather than relocation: only `StoreLifecycle` can write or re
 - **Session:** `store`
 - **Depends on:** T8
 - **Files:**
-  - `dash/server/KyberDash.Data/Repositories/ProjectionStore.cs`: `ProjectionStore`, new, implements `IProjectionStore`
-  - `dash/server/KyberDash.Data/Repositories/ProjectionWriteSql.cs`: `ProjectionWriteSql`, new stateless SQL builder
+  - `dash/server/KyberDash.Data/Repositories/ProjectionStore.cs`: `ProjectionStore`, new, implements `IProjectionStore`. Takes over: AppendSessionAttachPredicate, AppendSessionRootRule, BuildSessionProjections, CyclicSessionSet, DeleteExecutionsForRun, DeleteFindingsForSession, DeleteHarnessRollup, DeletePrediction, DeleteRun, DeleteSessionProjection, EscapeLikePattern, GetExecution, GetFinding, GetHarnessRollup, GetPrediction, GetRun, GetSessionProjection, GetSessionTurns, ListExecutionsByHarness, ListExecutionsForRun, ListFindings, ListHarnessRollups, ListPredictions, ListRuns, ListSessionProjections, QueryExecutions, QueryFindings, QueryHarnessRollups, QueryPredictions, QueryRuns, QuerySessionProjections, RawContextHeader, RawContextTurnHeader, RawFindingHeader, ReadSessionHeader, ReadSessionHeaderPage, ReplaceExecutions, ReplaceFindings, ReplaceHarnessRollups, ReplacePrediction, ReplaceRuns, ReplaceSessionProjection, ReplaceSessionProjections, ReplaceSessionTurns, SessionChildHeaderPage, SessionChildPreview, SessionHeaderPage, SessionHeadersByKeys, SessionProjectionHeaderColumns, SessionProjectionHeaderJoins, SessionProjectionRowSets
+  - `dash/server/KyberDash.Data/Repositories/ProjectionWriteSql.cs`: `ProjectionWriteSql`, new stateless SQL builder. Takes over: AppendFindingReplace, AppendHarnessRollupReplace, AppendPredictionReplace, AppendRunUpsert, AppendSessionContext, AppendSessionContextTurn, AppendSessionProjectionReplace, AppendSessionSchema
   - `dash/server/KyberDash.Data/Repositories/ISessionProjectionReads.cs`: `ISessionProjectionReads`, new internal interface with only `GetSessionProjection`, `GetSessionTurns` and `ListSessionProjections`; readers get this, not the 32-method store
   - `dash/server/KyberDash.Data/Repositories/SqliteRelationalStore.Reader.cs`: `SqliteRelationalStoreReaderBase` and `SqliteRelationalStoreReadQueryBase`, forward
   - `dash/server/KyberDash.Data/Repositories/SqliteRelationalStore.cs`: `SqliteRelationalStoreWriteBase` and `SqliteRelationalStore`, forward
@@ -397,9 +401,9 @@ This is separation rather than relocation: only `StoreLifecycle` can write or re
 - **Depends on:** T9
 - **Files:**
   - `dash/server/KyberDash.Contracts/Repositories/IRelationalStoreReader.cs`: `IRelationalStoreReader`, inherit the three new interfaces; it now declares no method of its own
-  - `dash/server/KyberDash.Data/Repositories/SessionToolReader.cs`: `SessionToolReader`, new
-  - `dash/server/KyberDash.Data/Repositories/RecordDetailReader.cs`: `RecordDetailReader`, new
-  - `dash/server/KyberDash.Data/Repositories/SessionFigureReader.cs`: `SessionFigureReader`, new
+  - `dash/server/KyberDash.Data/Repositories/SessionToolReader.cs`: `SessionToolReader`, new. Takes over: AppendDroidToolSourcePredicate, AppendKwSkillLoadCondition, AppendPairedToolCallPredicate, AppendSessionKwLoadPredicate, BuildSessionSchemaProjection, BuildSessionToolServerTokens, CountsAsDroidToolCall, KwSkillLoadToolNames, QuerySingleNullableString, ReadSessionSchema, ReadSessionSchemaRankedTools, ReadSessionSchemaServers, ReadSessionToolCalls, ReadSessionToolDefinitions, ResolveDroidFileSourceOnly, SessionKwSkillLoads, SessionSkillFigures, SessionSkillListings, SessionToolCallAggregate, SessionToolDefinitionAggregate, SessionToolFigures, SessionTurnSkillFigure, SummarizeSessionTools
+  - `dash/server/KyberDash.Data/Repositories/RecordDetailReader.cs`: `RecordDetailReader`, new. Takes over: AgentInvocations, BuildAgentInvocationSelect, BuildBudgetedContentPartSelect, BuildContentPartFrom, BuildContentPartSelect, BuildSpanFilterWhere, BuildToolCallSelect, CountRecords, Harnesses, RecordSignals, ReportedCosts, ReportedTotals, ResolveTurnContentSpan, SessionAttributions, SessionKeysWithRecordSource, SkillsInvoked, SourceRecordCounts, Sources, SpanPromptText, TokenCounts, ToolCalls, ToolDefinitions, TurnContentPartCount, TurnContentParts
+  - `dash/server/KyberDash.Data/Repositories/SessionFigureReader.cs`: `SessionFigureReader`, new. Takes over: BuildSessionListFigures, BuildSessionReportFigure, DistinctListingNames, QuerySessionListProjectionShapes, SessionListFigures, SessionListProjectionShape, SessionReportFigures, SessionSummaryFigures, SessionTurnFigures, TurnFigures
   - `dash/server/KyberDash.Data/Repositories/SqliteRelationalStore.Reader.cs`: all five read levels, forward
   - `dash/server.tests/KyberDash.Data.Tests/Repositories/StoreCompositionTests.cs`: `StoreCompositionTests`, add their rows
 - **Commands:**
@@ -420,7 +424,7 @@ This is separation rather than relocation: only `StoreLifecycle` can write or re
 - **Session:** `store`
 - **Depends on:** T4, T5, T10 (every component)
 - **Files:**
-  - `dash/server/KyberDash.Data/ServiceCollectionExtensions.cs`: `RegisterRelationalStore`, register the components; `IStoreDatabase` resolves through `StoreLifecycle` so nothing can get an unopened store
+  - `dash/server/KyberDash.Data/ServiceCollectionExtensions.cs`: `RegisterStoreCore` and `RegisterStoreReaders`, register the components; `IStoreDatabase` resolves through `StoreLifecycle` so nothing can get an unopened store
   - `dash/server/KyberDash.Data/Repositories/RelationalStoreReader.cs`: `RelationalStoreReader`, new, implements `IRelationalStoreReader` by one-line forwards to the six readers, for callers that still take the wide contract
   - `dash/server/KyberDash.Data/Repositories/SqliteRelationalStore.Reader.cs`, `dash/server/KyberDash.Data/Repositories/SqliteRelationalStore.cs`, `dash/server/KyberDash.Data/Repositories/SqliteRelationalStore.Operational.cs`, `dash/server/KyberDash.Data/Repositories/SqliteRelationalStore.Version.cs`: delete
   - `dash/server/KyberDash.Data/Repositories/StoreErrorCodes.cs`: `StoreErrorCodes`, new home of `ConstraintViolatedCode` and `JsonTextRefusedCode`
@@ -459,7 +463,8 @@ This is separation rather than relocation: only `StoreLifecycle` can write or re
   - Each build gets its own copy of the same store. The live file is only ever the source of a SQLite backup, and both copies are deleted afterwards.
   - Each route runs 5 warm-up and 50 measured calls, alternating builds: session page, session summary, charts, requests, tools, problems, timeline, turn content, runs, report.
   - The JSON answers of both builds are equal apart from timestamps and the instance id.
-  - The p50 and p95 of every route, for both builds, are written into this plan's completion summary.
+  - The p50 and p95 of every route, for both builds, are in the task report, and closeout copies them into the completion summary.
+  - This is one measurement run at the end of the work, not a test and not a CI gate.
 
 
 ## Dependency graph
@@ -489,7 +494,7 @@ T1 to T6 leave one or two points of room in `SqliteRelationalStoreReadFigureBase
 - **Slower reads.** Statement assertions stay unedited and T12 compares timings.
 - **An estimate is wrong and a component goes over the limit.** The largest estimate is 80; the build fails at once, and the fix is to split that component by responsibility.
 - **Rewritten tests stop proving anything.** T1 changes how tests observe SQL, not what they assert; review T1's test diff on its own.
-- **The base branch moves.** This plan was written on the head of [pull request 796](https://github.com/dpalfery/kyber-weave/pull/796) (`6cedd9be`), which changes the same constructors. Edits that were uncommitted when the request was made are now in that commit. Start after it merges, or stack on it.
+- **The base branch moves.** This plan was written on the head of [pull request 796](https://github.com/dpalfery/kyber-weave/pull/796) (`6cedd9be`), which changes the same constructors. The edits that were uncommitted in the original checkout when the request was made are now in that commit, and this branch contains it. Those that touch files this plan also edits: `dash/server/KyberDash.Application/ServiceCollectionExtensions.cs`, `CanonRefreshEngine.cs`, `SettingsCleanDoctorReportTests.cs`, `ApplicationParityTests.cs`, `E2eSeederWorldTests.cs` and `docs/dash/architecture.md`. The pull request is still open, so start after it merges, or stack on it.
 
 ## Out-of-scope boundaries
 

@@ -18,8 +18,10 @@ impact-components:
 
 ## Request
 
-The task, verbatim. This plan covers chain 2; [the store plan](2026-12-26-dash-store-composition.md) covers chain 1.
+The background and task, verbatim. This plan covers chain 2; [the store plan](2026-12-26-dash-store-composition.md) covers chain 1.
 
+> Background (from the session that started this one): Pull request https://github.com/dpalfery/kyber-weave/pull/796 (dependency-injection cleanup of KyberDash) got a duplicate-code finding on four identical pass-through constructors in the relational store. Investigation showed that the finding was a false positive in the duplicate checker, which is being fixed separately in `src/KyberWeave.Application/Review/`; do not touch that. The underlying problem is that commit `ebc81b58` ("remediation wave D, complexity and coupling", 2026-11-27) split one large class into an inheritance chain to get under the CA1506 class-coupling limit of 96. That satisfies the metric without reducing coupling, because the runtime object is still one object. The same was done to the bridge engine. An earlier agent reported that merging all five store read classes gives a coupling of 178, and merging the three middle ones gives 158; those numbers were not independently re-measured, and merging back is not wanted. The owner asked for the base problem to be addressed in a new worktree, with a plan first. This worktree is cut from the pull request's branch because that branch changes the same constructors. The original checkout holds uncommitted edits on that branch that are not in this worktree, so list any overlap as a sequencing risk. The owner wants short, plain-language messages that lead with the takeaway.
+>
 > Write an implementation plan (no product code changes yet) that replaces two artificial inheritance chains in KyberDash with real, separately owned components using composition. Stop when the plan is written and ask the owner to approve it.
 >
 > Chain 1, the relational store, in `dash/server/KyberDash.Data/Repositories/`: `BaseSqliteRepository` -> `SqliteRelationalStoreReadBase` -> `SqliteRelationalStoreReadQueryBase` -> `SqliteRelationalStoreReadCore` -> `SqliteRelationalStoreReadFigureBase` -> `SqliteRelationalStoreReaderBase` (all in `SqliteRelationalStore.Reader.cs`, about 5,900 lines) -> `SqliteRelationalStoreWriteBase` -> `SqliteRelationalStore` (in `SqliteRelationalStore.cs`, with partials `.Operational.cs`, `.RequestContent.cs`, `.Version.cs`).
@@ -57,7 +59,7 @@ The goal is one class per group of pages, each receiving only what it reads. Rou
 | Group methods by responsibility; find callers | Investigation findings; Target components | Every member is assigned to one class |
 | Interfaces consumers use, and whether they are too broad | Target components; the store plan's D3 | Each class takes the small read interfaces |
 | One owner for shared state | Target components; T2 | Singletons asserted in `DashboardCompositionTests` |
-| Test subclasses and fakes | Investigation findings; T1 | No test constructs the engine |
+| Test subclasses and fakes | Investigation findings; T1 | Only the shared test host builds the engine |
 | Coupling counts, estimates labelled | Investigation findings; Target components | Measured and estimated columns are named as such |
 | Components with dependencies and registration, not slices that share everything | Target components; T9 | `DashboardCompositionTests` pins each constructor |
 | Small shippable steps with proving tests | Tasks; Test contract; Dependency graph | Each task ends in a green build |
@@ -67,6 +69,8 @@ The goal is one class per group of pages, each receiving only what it reads. Rou
 | No suppression of CA1506 or CA1502, no `NoWarn`, no threshold change | Acceptance line of every code task; Verification gates | The build passes with both rules on |
 | Follow `AGENTS.md`, `dash/AGENTS.md` and the C# rules | Decisions; Verification gates | Role-sized interfaces and injected helpers (KW-STD-CS-008) |
 | Governed plan, registered, Draft, docs checks pass | This file; the plan index; the `--merge-ready` decision | Results of both docs commands |
+| Do not touch the duplicate checker; do not merge the classes back | Out-of-scope boundaries; Target components | No file under `src/` is in any task |
+| List overlap with the original checkout's edits as a sequencing risk | Risks | Overlapping files are named |
 | Do not implement, push or open a pull request | Status: Draft | The commit holds plan files and the index only |
 
 ## Scale
@@ -77,8 +81,8 @@ The goal is one class per group of pages, each receiving only what it reads. Rou
 
 | ID | Question | Answer / decision | Mitigating and supporting information | Status / approval provenance |
 |---|---|---|---|---|
-| D1 | When does this start? | Recommend after the store plan, on a branch stacked on it. | Both edit the registration file and the architecture document, and the new classes take the store plan's small read interfaces. This file moves to that branch and leaves the store branch before the store pull request opens, because a merge-ready check rejects any open plan. | RECOMMENDED: owner to decide with the store plan's D1 |
-| D2 | Delete the engine, or keep it as a front door? | Recommend deleting `KyberBridgeEngine`. | `DashboardQueryService` already forwards nearly every method to it and `AnalyticsService` calls one, so those services can call the new classes directly. | RECOMMENDED: owner to decide |
+| D1 | When does this start? | Recommend after the store plan, on a branch stacked on it. | Both edit the registration file and the architecture document, and the new classes take the store plan's small read interfaces. This file moves to that branch and leaves the store branch before the store pull request opens, because a merge-ready check rejects any open plan. | RECOMMENDED: covered by the owner's answer to the store plan's D1 |
+| D2 | Delete the engine, or keep it as a front door? | Recommend deleting `KyberBridgeEngine`. | `DashboardQueryService` already forwards nearly every method to it and `AnalyticsService` calls one, so those services can call the new classes directly. | RECOMMENDED: covered by the owner's answer to the store plan's D2 |
 | D3 | Do the query classes get interfaces? | No. | They have one caller inside one project, and tests go through the two public services. The previous KyberDash plan kept engines concrete for the same reason. | ANSWERED: existing pattern |
 | D4 | Do old methods forward during the move? | No. The service switches to the new class in the same step and the engine loses the method. | T1 moves the tests to the services first, so nothing else calls the engine. | ANSWERED: planning choice |
 | D5 | What counts as "no slower"? | For each route, p50 within 10% and p95 within 15% of the base, ignoring differences under 2 ms, on the data chosen in the store plan's D4. A miss is fixed before the pull request is opened. | Same limits as the store plan. The base is this branch's merge base, so the store change is not counted twice. | ANSWERED: planning choice |
@@ -142,7 +146,7 @@ Coupling here is an **estimate**: the measured types of the members that move, p
 
 `DashboardQueryService` goes from 8 to about 20 coupled types, because it receives the query classes instead of one engine.
 
-Every class is a singleton registered in a new `RegisterDashboardQueries` method, as the engine is today. The registered classes are public and not sealed, like the engines beside them, because a public service takes them in its constructor.
+Every class is a singleton, as the engine is today, registered in a new `DashboardQueryRegistration` class: about 45 coupled types (estimate), split into two methods if one nears 40. The existing registration class measures 75 of 95, so it cannot take them. The registered classes are public and not sealed, like the engines beside them, because a public service takes them in its constructor.
 
 This is separation rather than relocation: no class can reach the whole engine, only `ProjectionFreshness` can start a projection, only `ProjectionHealth` can touch the failure map, and no page class receives a store writer.
 
@@ -150,7 +154,7 @@ This is separation rather than relocation: no class can reach the whole engine, 
 
 | Task | Test project or file | Runner command | Observable behavior | RED evidence required | GREEN acceptance |
 |---|---|---|---|---|---|
-| T1 | `KyberDash.Application.Tests.Analytics.AnalyticsReadPathTests`, `KyberDash.Application.Tests.Analytics.AnalyticsOperationsDetailTests`, `KyberDash.Application.Tests.Analytics.AnalyticsOperationsReadTests`, `KyberDash.Application.Tests.Analytics.AnalyticsErrorEnvelopeTests`, `KyberDash.Application.Tests.Analytics.CanonRunComparisonTests`, `KyberDash.Application.Tests.ApplicationParityTests`, `KyberDash.Application.Tests.ReceiverCoverageTests`, `KyberDash.Application.Tests.SettingsCleanDoctorReportTests`, `KyberDash.Application.Tests.Sessions.SessionSectionEndpointsTests`, `KyberDash.Application.Tests.Sessions.SessionListPagingTests`, `KyberDash.Application.Tests.Sessions.SessionKwSkillLoadsTests`, `KyberDash.Application.Tests.Projection.ProjectionReadPathTests`, `KyberDash.Application.Tests.Projection.FindingPredictionProjectionTests`, `KyberDash.Application.Tests.DashboardCompositionTests` | `dotnet test dash/server.tests/KyberDash.Application.Tests/KyberDash.Application.Tests.csproj -c Release --filter "FullyQualifiedName~KyberDash.Application.Tests.Analytics.AnalyticsReadPathTests\|FullyQualifiedName~KyberDash.Application.Tests.Analytics.AnalyticsOperationsDetailTests\|FullyQualifiedName~KyberDash.Application.Tests.Analytics.AnalyticsOperationsReadTests\|FullyQualifiedName~KyberDash.Application.Tests.Analytics.AnalyticsErrorEnvelopeTests\|FullyQualifiedName~KyberDash.Application.Tests.Analytics.CanonRunComparisonTests\|FullyQualifiedName~KyberDash.Application.Tests.ApplicationParityTests\|FullyQualifiedName~KyberDash.Application.Tests.ReceiverCoverageTests\|FullyQualifiedName~KyberDash.Application.Tests.SettingsCleanDoctorReportTests\|FullyQualifiedName~KyberDash.Application.Tests.Sessions.SessionSectionEndpointsTests\|FullyQualifiedName~KyberDash.Application.Tests.Sessions.SessionListPagingTests\|FullyQualifiedName~KyberDash.Application.Tests.Sessions.SessionKwSkillLoadsTests\|FullyQualifiedName~KyberDash.Application.Tests.Projection.ProjectionReadPathTests\|FullyQualifiedName~KyberDash.Application.Tests.Projection.FindingPredictionProjectionTests\|FullyQualifiedName~KyberDash.Application.Tests.DashboardCompositionTests"` | The same requests give the same payloads through `IDashboardQueryService` and `IAnalyticsService`. | `DashboardCompositionTests.NoTestConstructsTheEngine` fails, naming the seven test files that do. | All listed classes pass with their payload assertions unedited. |
+| T1 | `KyberDash.Application.Tests.Analytics.AnalyticsReadPathTests`, `KyberDash.Application.Tests.Analytics.AnalyticsOperationsDetailTests`, `KyberDash.Application.Tests.Analytics.AnalyticsOperationsReadTests`, `KyberDash.Application.Tests.Analytics.AnalyticsErrorEnvelopeTests`, `KyberDash.Application.Tests.Analytics.CanonRunComparisonTests`, `KyberDash.Application.Tests.ApplicationParityTests`, `KyberDash.Application.Tests.ReceiverCoverageTests`, `KyberDash.Application.Tests.SettingsCleanDoctorReportTests`, `KyberDash.Application.Tests.Sessions.SessionSectionEndpointsTests`, `KyberDash.Application.Tests.Sessions.SessionListPagingTests`, `KyberDash.Application.Tests.Sessions.SessionKwSkillLoadsTests`, `KyberDash.Application.Tests.Projection.ProjectionReadPathTests`, `KyberDash.Application.Tests.Projection.FindingPredictionProjectionTests`, `KyberDash.Application.Tests.DashboardCompositionTests` | `dotnet test dash/server.tests/KyberDash.Application.Tests/KyberDash.Application.Tests.csproj -c Release --filter "FullyQualifiedName~KyberDash.Application.Tests.Analytics.AnalyticsReadPathTests\|FullyQualifiedName~KyberDash.Application.Tests.Analytics.AnalyticsOperationsDetailTests\|FullyQualifiedName~KyberDash.Application.Tests.Analytics.AnalyticsOperationsReadTests\|FullyQualifiedName~KyberDash.Application.Tests.Analytics.AnalyticsErrorEnvelopeTests\|FullyQualifiedName~KyberDash.Application.Tests.Analytics.CanonRunComparisonTests\|FullyQualifiedName~KyberDash.Application.Tests.ApplicationParityTests\|FullyQualifiedName~KyberDash.Application.Tests.ReceiverCoverageTests\|FullyQualifiedName~KyberDash.Application.Tests.SettingsCleanDoctorReportTests\|FullyQualifiedName~KyberDash.Application.Tests.Sessions.SessionSectionEndpointsTests\|FullyQualifiedName~KyberDash.Application.Tests.Sessions.SessionListPagingTests\|FullyQualifiedName~KyberDash.Application.Tests.Sessions.SessionKwSkillLoadsTests\|FullyQualifiedName~KyberDash.Application.Tests.Projection.ProjectionReadPathTests\|FullyQualifiedName~KyberDash.Application.Tests.Projection.FindingPredictionProjectionTests\|FullyQualifiedName~KyberDash.Application.Tests.DashboardCompositionTests"` | The same requests give the same payloads through `IDashboardQueryService` and `IAnalyticsService`. | `DashboardCompositionTests.OnlyTheTestHostConstructsTheEngine` fails, naming the seven test files that do. | All listed classes pass with their payload assertions unedited. |
 | T2 | `KyberDash.Application.Tests.DashboardCompositionTests`, `KyberDash.Application.Tests.Projection.ProjectionReadPathTests`, `KyberDash.Application.Tests.Sessions.SessionSectionEndpointsTests`, `KyberDash.Application.Tests.Analytics.AnalyticsReadPathTests`, `KyberDash.Application.Tests.Sessions.ContextTurnTokenizerLabelTests`, `KyberDash.Application.Tests.ReceiverCoverageTests` | `dotnet test dash/server.tests/KyberDash.Application.Tests/KyberDash.Application.Tests.csproj -c Release --filter "FullyQualifiedName~KyberDash.Application.Tests.DashboardCompositionTests\|FullyQualifiedName~KyberDash.Application.Tests.Projection.ProjectionReadPathTests\|FullyQualifiedName~KyberDash.Application.Tests.Sessions.SessionSectionEndpointsTests\|FullyQualifiedName~KyberDash.Application.Tests.Analytics.AnalyticsReadPathTests\|FullyQualifiedName~KyberDash.Application.Tests.Sessions.ContextTurnTokenizerLabelTests\|FullyQualifiedName~KyberDash.Application.Tests.ReceiverCoverageTests"` | A failed read of one session is still reported for that session only and still shows on the coverage page. | `DashboardCompositionTests` rows fail. | All listed classes pass. |
 | T3 | `KyberDash.Application.Tests.DashboardCompositionTests`, `KyberDash.Application.Tests.Projection.FindingPredictionProjectionTests`, `KyberDash.Application.Tests.Analytics.CanonRunComparisonTests`, `KyberDash.Application.Tests.ApplicationParityTests` | `dotnet test dash/server.tests/KyberDash.Application.Tests/KyberDash.Application.Tests.csproj -c Release --filter "FullyQualifiedName~KyberDash.Application.Tests.DashboardCompositionTests\|FullyQualifiedName~KyberDash.Application.Tests.Projection.FindingPredictionProjectionTests\|FullyQualifiedName~KyberDash.Application.Tests.Analytics.CanonRunComparisonTests\|FullyQualifiedName~KyberDash.Application.Tests.ApplicationParityTests"` | The moved routes answer from their own class. | `DashboardCompositionTests` rows for the new classes fail. | All listed classes pass. |
 | T4 | `KyberDash.Application.Tests.DashboardCompositionTests`, `KyberDash.Application.Tests.Sessions.SessionKwSkillLoadsTests`, `KyberDash.Application.Tests.Sessions.SessionSectionEndpointsTests`, `KyberDash.Application.Tests.ApplicationParityTests` | `dotnet test dash/server.tests/KyberDash.Application.Tests/KyberDash.Application.Tests.csproj -c Release --filter "FullyQualifiedName~KyberDash.Application.Tests.DashboardCompositionTests\|FullyQualifiedName~KyberDash.Application.Tests.Sessions.SessionKwSkillLoadsTests\|FullyQualifiedName~KyberDash.Application.Tests.Sessions.SessionSectionEndpointsTests\|FullyQualifiedName~KyberDash.Application.Tests.ApplicationParityTests"` | The moved routes answer from their own class. | `DashboardCompositionTests` rows for the new classes fail. | All listed classes pass. |
@@ -172,7 +176,7 @@ This is separation rather than relocation: no class can reach the whole engine, 
 - **Session:** `bridge`
 - **Depends on:** none
 - **Files:**
-  - `dash/server.tests/KyberDash.Application.Tests/Fakes/DashboardTestHost.cs`: `DashboardTestHost`, new: builds both services through `AddDashApplication` over supplied fakes, clock and instance id
+  - `dash/server.tests/KyberDash.Application.Tests/Fakes/DashboardTestHost.cs`: `DashboardTestHost`, new: builds both services over supplied fakes, clock and instance id. Until T2 it is the one place that constructs the engine, because the registration cannot pass a clock or an instance id yet
   - `dash/server.tests/KyberDash.Application.Tests/**/*.cs`: replace the eight `new KyberBridgeEngine(` calls and the variables typed to the engine
   - `dash/server.tests/KyberDash.Application.Tests/DashboardCompositionTests.cs`: `DashboardCompositionTests`, new
 - **Commands:**
@@ -191,15 +195,19 @@ This is separation rather than relocation: no class can reach the whole engine, 
 - **Session:** `bridge`
 - **Depends on:** T1
 - **Files:**
-  - `dash/server/KyberDash.Application/Queries/DashboardContract.cs`: `DashboardContract`, new public static class: page limits, contract version, paging, date format, JSON options
+  - `dash/server/KyberDash.Application/Queries/DashboardContract.cs`: `DashboardContract`, new public static class: page limits, contract version, paging, date format, JSON options. Takes over: ApiContractVersion, CamelCaseJsonOptions, CompareRecords, ContentResponseBudget, DefaultSectionPageLimit, DefaultSessionPageLimit, DefaultSubagentPageLimit, ExtractUsdCost, MixedTokenizer, NormalizeHarnessFilter, NormalizeSectionOrder, NormalizeSessionSearch, NotMeasurableBlock, PageOf, PageOffset, PagingEnvelope, ProjectionFailedStatus, ReportedTotalOnlyNote, SubagentPreviewLimit, TimestampFormat, ToTurnDto, TruncateUtf8
   - `dash/server/KyberDash.Application/Queries/DashboardInstance.cs`: `DashboardInstance`, new: version, instance id, store path
-  - `dash/server/KyberDash.Application/Queries/ProjectionHealth.cs`: `ProjectionHealth`, new: failure map, its lock, last-pass and last-batch faults
-  - `dash/server/KyberDash.Application/Queries/ProjectionFreshness.cs`: `ProjectionFreshness`, new: `EnsureProjected`, the only class here that holds the two projection engines, with one narrow member for the run rollups
-  - `dash/server/KyberDash.Application/Queries/SessionReads.cs`: `SessionReads`, new: the twelve near-identical guarded reads over one private helper
-  - `dash/server/KyberDash.Application/Queries/SkillPayload.cs`, `dash/server/KyberDash.Application/Queries/ContextPayload.cs`, `dash/server/KyberDash.Application/Queries/HarnessRollupMap.cs`: new stateless payload builders
+  - `dash/server/KyberDash.Application/Queries/ProjectionHealth.cs`: `ProjectionHealth`, new: failure map, its lock, last-pass and last-batch faults. Takes over: BuildProjectionHealth, ClearBatchedReadFault, IsSessionReadFault, IsTransientStoreFault, RecordBatchedReadFault, RecordProjectionFailure, lastBatchedReadFault, lastProjectionPassFault, projectionFailureLock, projectionFailures
+  - `dash/server/KyberDash.Application/Queries/ProjectionFreshness.cs`: `ProjectionFreshness`, new: `EnsureProjected`, the only class here that holds the two projection engines, with one narrow member for the run rollups. Takes over: EnsureProjected, projector
+  - `dash/server/KyberDash.Application/Queries/SessionReads.cs`: `SessionReads`, new: the twelve near-identical guarded reads over one private helper. Takes over: ReadSessionSummaryFigures, TrySessionKwSkillLoads, TrySessionProblems, TrySessionReconciliationFigures, TrySessionRequestFigures, TrySessionSkillFigures, TrySessionSkillListings, TrySessionTimelineTree, TrySessionToolFigures, TrySessionTurnFigures, TrySessionTurnSkillFigure, TryTurnFigures
+  - `dash/server/KyberDash.Application/Queries/SkillPayload.cs`: `SkillPayload`, new, stateless. Takes over: BuildSkillsPayload, BuildTurnSkillsEntry, CollectSkillCounts, InvokedSideForUnprojected, ListedSide, OfferedToolNames, ServedSkillNames
+  - `dash/server/KyberDash.Application/Queries/ContextPayload.cs`: `ContextPayload`, new, stateless. Takes over: AddTokenizerLabels, AddTranscriptOmissionTelemetry, BuildContextEdge, BuildContextPayload, BuildStoredContextTurn, IsGenericFallbackMeasurability
+  - `dash/server/KyberDash.Application/Queries/HarnessRollupMap.cs`: `HarnessRollupMap`, new, stateless. Takes over: ComputeFieldCoverageOf, MetricTagOf, ToHarnessRollupRow
   - `dash/server/KyberDash.Application/KyberBridgeEngine.cs`: `KyberBridgeEngineBase`, hold them and forward to them. Add nothing to `KyberBridgeEngineSessionSections`: it measures 95, the highest value that passes
   - `dash/server/KyberDash.Api/Endpoints/DashEndpointMappings.cs`: read the page limits from `DashboardContract`
-  - `dash/server/KyberDash.Application/ServiceCollectionExtensions.cs`: `RegisterDashboardQueries`, new method; adding these to `RegisterEngines` would pass the limit of 40 per method
+  - `dash/server/KyberDash.Application/Queries/DashboardQueryRegistration.cs`: `DashboardQueryRegistration`, new internal static class with `AddDashboardQueries`, using constructor injection so each registration names one type. The existing `ServiceCollectionExtensions` measures 75 of 95 and cannot take about 20 more classes
+  - `dash/server/KyberDash.Application/ServiceCollectionExtensions.cs`: `RegisterEngines`, call `AddDashboardQueries` and pass the engine its shared objects
+  - `dash/server.tests/KyberDash.Application.Tests/Fakes/DashboardTestHost.cs`: `DashboardTestHost`, build both services through `AddDashApplication` over the supplied fakes, now that the clock and `DashboardInstance` can be registered
   - `dash/server.tests/KyberDash.Application.Tests/DashboardCompositionTests.cs`: `DashboardCompositionTests`, add their rows
 - **Failure mode:** Two copies of the failure map exist, so a fault recorded by one page never reaches the coverage page.
 - **Mitigation:**
@@ -223,11 +231,11 @@ This is separation rather than relocation: no class can reach the whole engine, 
 - **Session:** `bridge`
 - **Depends on:** T2
 - **Files:**
-  - `dash/server/KyberDash.Application/Queries/FindingQueries.cs`: `FindingQueries`, new
-  - `dash/server/KyberDash.Application/Queries/RunQueries.cs`: `RunQueries`, new
+  - `dash/server/KyberDash.Application/Queries/FindingQueries.cs`: `FindingQueries`, new. Takes over: GetCalibration, GetFindingById, GetFindings, GetPredictions, ToFindingRow, ToPredictionRow, TryRecordPrediction
+  - `dash/server/KyberDash.Application/Queries/RunQueries.cs`: `RunQueries`, new. Takes over: BuildExecutionTree, BuildFigureIndex, BuildRunBySessionIndex, CollectTurnTools, CountFindingsByRun, ExecutionTreeNode, ExtractRunTurns, GetCompare, GetCompareRuns, GetRunById, GetRuns, IsExecutionAncestorOrSelf, ResolveComparisonRun, RunSessionFigures, SessionFiguresOf, SummarizeRunSessions, ToExecutionTreeDto
   - `dash/server/KyberDash.Application/KyberBridgeEngine.cs`: `KyberBridgeEngineHelpers`, `KyberBridgeEngineSessionSections` and `KyberBridgeEngineSections`, remove the moved methods
   - `dash/server/KyberDash.Application/Services/DashboardQueryService.cs`: `DashboardQueryService`, call the new classes for the moved routes
-  - `dash/server/KyberDash.Application/ServiceCollectionExtensions.cs`: `RegisterDashboardQueries`, register it
+  - `dash/server/KyberDash.Application/Queries/DashboardQueryRegistration.cs`: `AddDashboardQueries`, register it
   - `dash/server.tests/KyberDash.Application.Tests/DashboardCompositionTests.cs`: `DashboardCompositionTests`, add their rows
 - **Commands:**
   - `dotnet test dash/server.tests/KyberDash.Application.Tests/KyberDash.Application.Tests.csproj -c Release --filter "FullyQualifiedName~KyberDash.Application.Tests.DashboardCompositionTests|FullyQualifiedName~KyberDash.Application.Tests.Projection.FindingPredictionProjectionTests|FullyQualifiedName~KyberDash.Application.Tests.Analytics.CanonRunComparisonTests|FullyQualifiedName~KyberDash.Application.Tests.ApplicationParityTests"`
@@ -245,11 +253,11 @@ This is separation rather than relocation: no class can reach the whole engine, 
 - **Session:** `bridge`
 - **Depends on:** T3
 - **Files:**
-  - `dash/server/KyberDash.Application/Queries/ContentQueries.cs`: `ContentQueries`, new
-  - `dash/server/KyberDash.Application/Queries/SkillQueries.cs`: `SkillQueries`, new
+  - `dash/server/KyberDash.Application/Queries/ContentQueries.cs`: `ContentQueries`, new. Takes over: AddPartDetail, BuildContentChunks, BuildContentResponse, ContentSpanResolution, GetSessionContent, GetSpanAttributes, GetTurnContent, GroupContentPartsBySpan, GroupToolCallsBySpan, ProjectionFailedContentPayload, ProjectionFailedTurnPayload, ResolveContentSpan, ServesCapturedToolResult, ToContentEntry, ToToolContentEntry, ToTurnContentEntry, ToolCallEntries, ToolInputPartKey, ToolPartEntry, ToolResultPartKey
+  - `dash/server/KyberDash.Application/Queries/SkillQueries.cs`: `SkillQueries`, new. Takes over: GetSessionKwSkills, GetSessionSkills
   - `dash/server/KyberDash.Application/KyberBridgeEngine.cs`: `KyberBridgeEngineHelpers` and `KyberBridgeEngineSessionSections`, remove the moved methods
   - `dash/server/KyberDash.Application/Services/DashboardQueryService.cs`: `DashboardQueryService`, call the new classes for the moved routes
-  - `dash/server/KyberDash.Application/ServiceCollectionExtensions.cs`: `RegisterDashboardQueries`, register it
+  - `dash/server/KyberDash.Application/Queries/DashboardQueryRegistration.cs`: `AddDashboardQueries`, register it
   - `dash/server.tests/KyberDash.Application.Tests/DashboardCompositionTests.cs`: `DashboardCompositionTests`, add their rows
 - **Commands:**
   - `dotnet test dash/server.tests/KyberDash.Application.Tests/KyberDash.Application.Tests.csproj -c Release --filter "FullyQualifiedName~KyberDash.Application.Tests.DashboardCompositionTests|FullyQualifiedName~KyberDash.Application.Tests.Sessions.SessionKwSkillLoadsTests|FullyQualifiedName~KyberDash.Application.Tests.Sessions.SessionSectionEndpointsTests|FullyQualifiedName~KyberDash.Application.Tests.ApplicationParityTests"`
@@ -268,10 +276,10 @@ This is separation rather than relocation: no class can reach the whole engine, 
 - **Session:** `bridge`
 - **Depends on:** T4
 - **Files:**
-  - `dash/server/KyberDash.Application/Queries/SessionSectionQueries.cs`: `SessionSectionQueries`, new
+  - `dash/server/KyberDash.Application/Queries/SessionSectionQueries.cs`: `SessionSectionQueries`, new. Takes over: FindTimelineNode, GetSessionCharts, GetSessionProblems, GetSessionReconciliation, GetSessionRequests, GetSessionServers, GetSessionTimeline, GetSessionTools, GetTurnFigures, ReconciliationRows, RequestRows, ServerRows, TimelineRow, TimelineTreeBounds, ToolRows
   - `dash/server/KyberDash.Application/KyberBridgeEngine.cs`: `KyberBridgeEngineSessionSections`, remove the moved methods
   - `dash/server/KyberDash.Application/Services/DashboardQueryService.cs`: `DashboardQueryService`, call the new classes for the moved routes
-  - `dash/server/KyberDash.Application/ServiceCollectionExtensions.cs`: `RegisterDashboardQueries`, register it
+  - `dash/server/KyberDash.Application/Queries/DashboardQueryRegistration.cs`: `AddDashboardQueries`, register it
   - `dash/server.tests/KyberDash.Application.Tests/DashboardCompositionTests.cs`: `DashboardCompositionTests`, add their rows
 - **Commands:**
   - `dotnet test dash/server.tests/KyberDash.Application.Tests/KyberDash.Application.Tests.csproj -c Release --filter "FullyQualifiedName~KyberDash.Application.Tests.DashboardCompositionTests|FullyQualifiedName~KyberDash.Application.Tests.Sessions.SessionSectionEndpointsTests|FullyQualifiedName~KyberDash.Application.Tests.Sessions.ContextTurnTokenizerLabelTests|FullyQualifiedName~KyberDash.Application.Tests.Analytics.AnalyticsReadPathTests"`
@@ -290,11 +298,11 @@ This is separation rather than relocation: no class can reach the whole engine, 
 - **Session:** `bridge`
 - **Depends on:** T5
 - **Files:**
-  - `dash/server/KyberDash.Application/Queries/SessionPageQueries.cs`: `SessionPageQueries`, new
-  - `dash/server/KyberDash.Application/Queries/SessionSummaryQuery.cs`: `SessionSummaryQuery`, new
+  - `dash/server/KyberDash.Application/Queries/SessionPageQueries.cs`: `SessionPageQueries`, new. Takes over: GetSessionPage, GetSubagentPage, ReadSessionPageFigures, SessionNode, ToSessionDto, ToSessionNode, TokenFigure
+  - `dash/server/KyberDash.Application/Queries/SessionSummaryQuery.cs`: `SessionSummaryQuery`, new. Takes over: BuildCostBasisMismatchObject, BuildNotes, BuildSessionSummary, BuildSessionSummaryElement, BuildSessionSummaryPayload, CountUnusedTools, GetSessionSummary, ResolveContextLimitSource
   - `dash/server/KyberDash.Application/KyberBridgeEngine.cs`: `KyberBridgeEngineRowBuilders`, `KyberBridgeEngineHelpers` and `KyberBridgeEngine`, remove the moved methods
   - `dash/server/KyberDash.Application/Services/DashboardQueryService.cs`: `DashboardQueryService`, call the new classes for the moved routes
-  - `dash/server/KyberDash.Application/ServiceCollectionExtensions.cs`: `RegisterDashboardQueries`, register it
+  - `dash/server/KyberDash.Application/Queries/DashboardQueryRegistration.cs`: `AddDashboardQueries`, register it
   - `dash/server.tests/KyberDash.Application.Tests/DashboardCompositionTests.cs`: `DashboardCompositionTests`, add their rows
 - **Commands:**
   - `dotnet test dash/server.tests/KyberDash.Application.Tests/KyberDash.Application.Tests.csproj -c Release --filter "FullyQualifiedName~KyberDash.Application.Tests.DashboardCompositionTests|FullyQualifiedName~KyberDash.Application.Tests.Sessions.SessionListPagingTests|FullyQualifiedName~KyberDash.Application.Tests.Analytics.AnalyticsReadPathTests|FullyQualifiedName~KyberDash.Application.Tests.ApplicationParityTests"`
@@ -313,12 +321,12 @@ This is separation rather than relocation: no class can reach the whole engine, 
 - **Session:** `bridge`
 - **Depends on:** T6
 - **Files:**
-  - `dash/server/KyberDash.Application/Queries/HarnessQueries.cs`: `HarnessQueries`, new
-  - `dash/server/KyberDash.Application/Queries/CoverageQueries.cs`: `CoverageQueries`, new
-  - `dash/server/KyberDash.Application/Queries/StoreStatusQueries.cs`: `StoreStatusQueries`, new
+  - `dash/server/KyberDash.Application/Queries/HarnessQueries.cs`: `HarnessQueries`, new. Takes over: BuildCheckpointSummary, BuildHarnessAggregationContext, BuildHarnessSummaryDto, GetHarnessById, GetHarnesses, HarnessAggregationContext
+  - `dash/server/KyberDash.Application/Queries/CoverageQueries.cs`: `CoverageQueries`, new. Takes over: BuildIngestCoverage, BuildRefreshCoverage, BuildRefreshCoverageState, FormatSourceDisplay, GetCoverage, RefreshCoverageState
+  - `dash/server/KyberDash.Application/Queries/StoreStatusQueries.cs`: `StoreStatusQueries`, new. Takes over: GetMeta, GetModelCatalog, GetProblemDetail, GetProblemsPage, GetQuarantineDetail, GetQuarantinePage, GetStoredFieldRows, GetStoredFieldsInventory, GetTimeline, GetVersion, ToProblemDto
   - `dash/server/KyberDash.Application/KyberBridgeEngine.cs`: `KyberBridgeEngineHelpers` and `KyberBridgeEngineSections`, remove the moved methods
   - `dash/server/KyberDash.Application/Services/DashboardQueryService.cs`: `DashboardQueryService`, call the new classes for the moved routes
-  - `dash/server/KyberDash.Application/ServiceCollectionExtensions.cs`: `RegisterDashboardQueries`, register it
+  - `dash/server/KyberDash.Application/Queries/DashboardQueryRegistration.cs`: `AddDashboardQueries`, register it
   - `dash/server.tests/KyberDash.Application.Tests/DashboardCompositionTests.cs`: `DashboardCompositionTests`, add their rows
 - **Commands:**
   - `dotnet test dash/server.tests/KyberDash.Application.Tests/KyberDash.Application.Tests.csproj -c Release --filter "FullyQualifiedName~KyberDash.Application.Tests.DashboardCompositionTests|FullyQualifiedName~KyberDash.Application.Tests.ReceiverCoverageTests|FullyQualifiedName~KyberDash.Application.Tests.ApplicationParityTests|FullyQualifiedName~KyberDash.Application.Tests.SettingsCleanDoctorReportTests"`
@@ -336,11 +344,11 @@ This is separation rather than relocation: no class can reach the whole engine, 
 - **Session:** `bridge`
 - **Depends on:** T7
 - **Files:**
-  - `dash/server/KyberDash.Application/Queries/AnalyticsQueries.cs`: `AnalyticsQueries`, new
-  - `dash/server/KyberDash.Application/Queries/ReportQueries.cs`: `ReportQueries`, new
+  - `dash/server/KyberDash.Application/Queries/AnalyticsQueries.cs`: `AnalyticsQueries`, new. Takes over every member of `AnalyticsBridge` except its reference to the engine
+  - `dash/server/KyberDash.Application/Queries/ReportQueries.cs`: `ReportQueries`, new. Takes over every member of `ReportBuilder` except its reference to the engine
   - `dash/server/KyberDash.Application/KyberBridgeEngine.cs`: `AnalyticsBridge` and `ReportBuilder`, remove the moved methods
   - `dash/server/KyberDash.Application/Services/DashboardQueryService.cs`: `DashboardQueryService`, call the new classes for the moved routes
-  - `dash/server/KyberDash.Application/ServiceCollectionExtensions.cs`: `RegisterDashboardQueries`, register it
+  - `dash/server/KyberDash.Application/Queries/DashboardQueryRegistration.cs`: `AddDashboardQueries`, register it
   - `dash/server/KyberDash.Application/Services/AnalyticsService.cs`: `AnalyticsService`, call `AnalyticsQueries`
   - `dash/server.tests/KyberDash.Application.Tests/DashboardCompositionTests.cs`: `DashboardCompositionTests`, add their rows
 - **Commands:**
@@ -394,7 +402,8 @@ This is separation rather than relocation: no class can reach the whole engine, 
   - Each build gets its own copy of the same store. The live file is only ever the source of a SQLite backup, and both copies are deleted afterwards.
   - Each route runs 5 warm-up and 50 measured calls, alternating builds: session page, session summary, charts, requests, tools, problems, timeline, turn content, runs, report, coverage, and the analytics query operation.
   - The JSON answers of both builds are equal apart from timestamps and the instance id.
-  - The p50 and p95 of every route, for both builds, are written into this plan's completion summary.
+  - The p50 and p95 of every route, for both builds, are in the task report, and closeout copies them into the completion summary.
+  - This is one measurement run at the end of the work, not a test and not a CI gate.
 
 
 ## Dependency graph
@@ -412,7 +421,7 @@ The tasks edit the same file, so one worker runs them in order. The highest coup
 - **No room in one class until T3.** `KyberBridgeEngineSessionSections` is at the limit, so T2 adds nothing to it.
 - **A payload changes silently.** T1 keeps every payload assertion, and T10 compares the JSON of both builds.
 - **`ReportQueries` is the largest class (estimate 84).** If it measures over the limit, split building the report's scope from building its figures.
-- **The store plan changes the base.** Re-measure the engine classes before T2.
+- **The base moves.** [Pull request 796](https://github.com/dpalfery/kyber-weave/pull/796) and the store plan both edit `dash/server/KyberDash.Application/ServiceCollectionExtensions.cs`, `SettingsCleanDoctorReportTests.cs`, `ApplicationParityTests.cs` and `docs/dash/architecture.md`. Start from the finished store branch and re-measure the engine classes before T2.
 
 ## Out-of-scope boundaries
 
