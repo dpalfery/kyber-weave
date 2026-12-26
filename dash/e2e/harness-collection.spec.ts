@@ -13,6 +13,9 @@ import {
   SESSION_PAGE_LIMIT,
   USER_CANON,
   ZERO_RECORD_HARNESS,
+  isProcessGroupAlive,
+  signalProcessGroup,
+  stopProcessGroup,
 } from './harness-collection-world.js'
 import {
   FACTORY_CONTENT_OFF_SESSION_ID,
@@ -46,44 +49,11 @@ let dbPath = ''
 
 test.describe.configure({ mode: 'serial' })
 
-/** True while the process group led by `pid` still has a live member. */
-function bootGroupAlive(pid: number): boolean {
-  try {
-    process.kill(-pid, 0)
-    return true
-  } catch (error) {
-    return (error as NodeJS.ErrnoException).code !== 'ESRCH'
-  }
-}
-
-/**
- * Signals the boot's whole process group. The boot is spawned `detached`, so it leads its own
- * group and every process it forks shares that group id. Signalling only the leader let a forked
- * child outlive the run, reparented to PID 1. A group that is already gone (ESRCH) is success.
- */
-function signalBootGroup(pid: number, signal: NodeJS.Signals): void {
-  try {
-    process.kill(-pid, signal)
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error
-  }
-}
-
-/** SIGTERM the group, allow a bounded grace to exit, then SIGKILL whatever is still in it. */
-async function stopBootGroup(pid: number): Promise<void> {
-  signalBootGroup(pid, 'SIGTERM')
-  const deadline = Date.now() + 5_000
-  while (bootGroupAlive(pid) && Date.now() < deadline) {
-    await new Promise<void>((resolve) => setTimeout(resolve, 100))
-  }
-  if (bootGroupAlive(pid)) signalBootGroup(pid, 'SIGKILL')
-}
-
 /** Process 'exit' fallback: runs when the test process exits without reaching afterAll. */
 const killBootGroupOnExit = (): void => {
-  if (bootPid === undefined || !bootGroupAlive(bootPid)) return
+  if (bootPid === undefined || !isProcessGroupAlive(bootPid)) return
   try {
-    signalBootGroup(bootPid, 'SIGKILL')
+    signalProcessGroup(bootPid, 'SIGKILL')
   } catch {
     // The process is exiting; there is nothing left that could act on the error.
   }
@@ -213,7 +183,7 @@ test.afterAll(async () => {
   // SIGTERM is a request, not a completion: stop the whole boot process group and
   // wait for it to empty before deleting the store it was serving from.
   if (bootPid !== undefined) {
-    await stopBootGroup(bootPid)
+    await stopProcessGroup(bootPid)
     process.off('exit', killBootGroupOnExit)
   }
   // The boot script seeds a `mkdtemp` canon store; nothing else removes it, so
@@ -345,9 +315,9 @@ test.describe('the Factory (Droid) replay', () => {
 
   /** Process 'exit' fallback for the Factory boot, as the harness-matrix boot has. */
   const killFactoryBootGroupOnExit = (): void => {
-    if (factoryBootPid === undefined || !bootGroupAlive(factoryBootPid)) return
+    if (factoryBootPid === undefined || !isProcessGroupAlive(factoryBootPid)) return
     try {
-      signalBootGroup(factoryBootPid, 'SIGKILL')
+      signalProcessGroup(factoryBootPid, 'SIGKILL')
     } catch {
       // The process is exiting; there is nothing left that could act on the error.
     }
@@ -406,7 +376,7 @@ test.describe('the Factory (Droid) replay', () => {
     // SIGTERM is a request, not a completion: stop the whole boot process group and
     // wait for it to empty before deleting the store it was serving from.
     if (factoryBootPid !== undefined) {
-      await stopBootGroup(factoryBootPid)
+      await stopProcessGroup(factoryBootPid)
       process.off('exit', killFactoryBootGroupOnExit)
     }
     if (factoryDbPath !== '') {

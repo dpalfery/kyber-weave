@@ -3,6 +3,8 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, isAbsolute, join, resolve, sep } from 'node:path'
 
+import type { DroidSessionFilePair } from './otel-harness-payloads.js'
+
 export type HarnessFile = { readonly relativePath: string; readonly content: string | Uint8Array }
 
 /**
@@ -25,6 +27,14 @@ export function writeHarnessFiles(homeDir: string, files: readonly HarnessFile[]
     mkdirSync(dirname(target), { recursive: true })
     writeFileSync(target, content)
   }
+}
+
+/** Writes a paired Droid session's transcript and companion under the server's isolated home. */
+export function writeDroidSessionFiles(homeDir: string, files: DroidSessionFilePair): void {
+  const transcriptPath = join(homeDir, files.transcriptPath)
+  mkdirSync(dirname(transcriptPath), { recursive: true })
+  writeFileSync(transcriptPath, files.transcript)
+  writeFileSync(join(homeDir, files.companionPath), files.companion)
 }
 
 /**

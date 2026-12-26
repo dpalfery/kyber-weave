@@ -324,7 +324,8 @@ export type IsolatedServerHandle = {
   stop: () => Promise<void>
 }
 
-function isProcessGroupAlive(pid: number): boolean {
+/** True while the process group led by `pid` still has a live member. */
+export function isProcessGroupAlive(pid: number): boolean {
   try {
     process.kill(-pid, 0)
     return true
@@ -333,7 +334,12 @@ function isProcessGroupAlive(pid: number): boolean {
   }
 }
 
-function signalProcessGroup(pid: number, signal: NodeJS.Signals): void {
+/**
+ * Signals a whole process group. A boot is spawned `detached`, so it leads its own group and every
+ * process it forks shares that group id. Signalling only the leader let a forked child outlive the
+ * run, reparented to PID 1. A group that is already gone (ESRCH) is success.
+ */
+export function signalProcessGroup(pid: number, signal: NodeJS.Signals): void {
   try {
     process.kill(-pid, signal)
   } catch (error) {
@@ -343,7 +349,8 @@ function signalProcessGroup(pid: number, signal: NodeJS.Signals): void {
   }
 }
 
-async function stopProcessGroup(pid: number): Promise<void> {
+/** SIGTERM the group, allow a bounded grace to exit, then SIGKILL whatever is still in it. */
+export async function stopProcessGroup(pid: number): Promise<void> {
   signalProcessGroup(pid, 'SIGTERM')
   const deadline = Date.now() + 5_000
   while (isProcessGroupAlive(pid) && Date.now() < deadline) {
