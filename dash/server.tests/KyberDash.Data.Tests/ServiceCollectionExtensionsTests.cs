@@ -44,7 +44,7 @@ public sealed class ServiceCollectionExtensionsTests : IDisposable
         Assert.IsType<SqliteRelationalStore>(provider.GetRequiredService<IOperationalStore>());
         Assert.IsType<PhysicalRelationalStoreFileSystem>(provider.GetRequiredService<IRelationalStoreFileSystem>());
         Assert.IsType<PhysicalHarnessFileSystem>(provider.GetRequiredService<IHarnessFileSystem>());
-        Assert.NotNull(provider.GetRequiredService<IHarnessSqliteSource>());
+        Assert.IsType<MicrosoftDataSqliteHarnessSource>(provider.GetRequiredService<IHarnessSqliteSource>());
         Assert.IsType<HarnessSourceRegistry>(provider.GetRequiredService<IHarnessSourceRegistry>());
         Assert.IsType<TranscriptReaderRepository>(provider.GetRequiredService<ITranscriptReaderRepository>());
         Assert.IsType<PricingRepository>(provider.GetRequiredService<IPricingRepository>());

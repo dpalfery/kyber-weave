@@ -44,6 +44,12 @@ public sealed class PricingRepositoryTests : IDisposable
             ?? throw new InvalidOperationException($"CanonPricing.{name} is no longer a private static field.");
 
     [Fact]
+    public void Constructor_RejectsANullStore()
+    {
+        _ = Assert.Throws<ArgumentNullException>(() => new PricingRepository(null!));
+    }
+
+    [Fact]
     public void LoadPricingTables_ReadsEmbeddedSnapshotAndFallback()
     {
         PricingRepository repository = new(new InMemoryRelationalStore());

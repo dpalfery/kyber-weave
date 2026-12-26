@@ -340,10 +340,12 @@ back when their optional argument is omitted: `TranscriptReaderRepository` defau
 directory, file-system seam, and clock to the user profile, `PhysicalHarnessFileSystem.Instance`,
 and `TimeProvider.System`; `OtlpCollectorService` and `BoundedIngestWriter` default an omitted
 clock to `TimeProvider.System`; and `CaptureService.InstallPlugin` reads the real plugin path
-through `File.Exists`/`Directory.Exists` and `CaptureService.ResolvePluginFile`. Registrations
-use `TryAdd`, so a host or test that registers its own implementation first keeps it — except
-the three harness-mapper aliases, which use plain `AddSingleton` so `TryAddEnumerable` does not
-dedupe them by their shared wrapper type.
+through `File.Exists`/`Directory.Exists` and `CaptureService.ResolvePluginFile`. Service
+registrations use `TryAddSingleton`, so a host or test that registers its own implementation first
+replaces the built-in one. Harness mappers are a set, so they differ: the data layer registers them
+with `TryAddEnumerable`, which keeps a host's mapper alongside the built-ins, and the three
+harness-mapper aliases use plain `AddSingleton` so `TryAddEnumerable` does not dedupe them by their
+shared wrapper type.
 
 | Contract | Where | Who depends on it | Implementation |
 |---|---|---|---|
@@ -365,10 +367,14 @@ with no ingestion service is a supported buffering-only mode. It builds its
 
 **File-system, home and clock seams.** `CanonRefreshEngine`, `TranscriptIngestionService` and
 `CaptureService` require their `IHarnessFileSystem`, home directory and `TimeProvider` in the
-constructor; none of them falls back to `PhysicalHarnessFileSystem.Instance`,
-`Environment.GetFolderPath(UserProfile)` or `TimeProvider.System` internally.
-`AddDashApplication` resolves the home directory once and passes it to all three (as a value, or
-as a constant `Func<string>` for `CaptureService`), and registers `TimeProvider.System` with
+constructor, and none of the three constructors falls back to `PhysicalHarnessFileSystem.Instance`,
+`Environment.GetFolderPath(UserProfile)` or `TimeProvider.System`. The static
+`CaptureService.ResolvePluginFile` described above still reads the user profile itself.
+`AddDashApplication` resolves the home and state directories together when it creates each service
+and passes the home directory in (as a value, or as a constant `Func<string>` for `CaptureService`).
+A host with no home directory still starts when a state directory is configured, with harness
+discovery rooted there; with neither, resolving the state directory fails and names
+`KYBERDASH_STATE_DIR`. `AddDashApplication` registers `TimeProvider.System` with
 `TryAddSingleton` so a host that pre-registers a clock keeps it. `DashOptions` carries no
 home-directory field. `ServerStateRepository.ResolveStateDirectory` keeps its static resolution
 for the state directory.
@@ -382,8 +388,9 @@ parameterless `KyberDash.Application.Repositories.PricingRepository` was deleted
 
 **Orchestration engines stay concrete.** `CanonSessionProjectorEngine` and `CanonRollupsEngine`
 take interfaces in their constructors; `KyberBridgeEngine` takes those two engines as concrete
-types alongside interface dependencies. All three are consumed only inside
-`KyberDash.Application`, so they stay concrete types with no interface of their own.
+types alongside interface dependencies. All three are constructed and injected only inside
+`KyberDash.Application` (`KyberDash.Api` reads `KyberBridgeEngine`'s page-limit constants, never an
+instance), so they stay concrete types with no interface of their own.
 `MenubarService`'s direct file and process work and the `Guid.NewGuid()` run ids remain ambient
 in this slice; both are deferred rather than overlooked.
 

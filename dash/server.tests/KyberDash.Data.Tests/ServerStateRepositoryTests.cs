@@ -19,6 +19,32 @@ public sealed class ServerStateRepositoryTests : IDisposable
     }
 
     [Fact]
+    public void StateDirectoryUnder_ReturnsAnAbsolutePathForARelativeHome()
+    {
+        Assert.Equal(
+            Path.GetFullPath(Path.Combine("relative-home", ".kyberdash")),
+            ServerStateRepository.StateDirectoryUnder("relative-home"));
+    }
+
+    [Fact]
+    public void StateDirectoryUnder_WithNoHome_FailsAndNamesTheOverride()
+    {
+        InvalidOperationException error = Assert.Throws<InvalidOperationException>(
+            () => ServerStateRepository.StateDirectoryUnder(string.Empty));
+
+        Assert.Contains(ServerStateRepository.StateDirectoryEnvironmentVariable, error.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("home", "home")]
+    [InlineData("", "state")]
+    [InlineData(" ", "state")]
+    public void DiscoveryRoot_IsTheStateDirectoryOnlyWhenThereIsNoHome(string home, string expected)
+    {
+        Assert.Equal(expected, ServerStateRepository.DiscoveryRoot(home, "state"));
+    }
+
+    [Fact]
     public void DefaultStateDirectory_FollowsExplicitEnvironmentThenHomePrecedence()
     {
         ServerStateRepository explicitRepository = new(directory.Combine("explicit"));

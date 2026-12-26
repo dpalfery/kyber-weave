@@ -501,9 +501,8 @@ public class OtlpCollectorServiceTests
             writer,
             new DashOptions());
 
-        int flushed = collector.FlushPending();
-
-        Assert.Equal(1, flushed);
+        Assert.Equal(2, collector.FlushPending());
+        Assert.Equal(0, collector.FlushPending());
         Assert.Equal(1, writer.FlushCalls);
     }
 
@@ -601,7 +600,9 @@ public class OtlpCollectorServiceTests
             IOperationalStore operationalStore)
         {
             FlushCalls++;
-            return (new IngestOutcome(1, 0, 0), 0);
+            int drained = PendingItemsValue;
+            PendingItemsValue = 0;
+            return (new IngestOutcome(drained, 0, 0), 0);
         }
     }
 }

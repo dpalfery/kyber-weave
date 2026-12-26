@@ -21,6 +21,13 @@ namespace KyberDash.Data.Tests.Repositories;
 public class SchemaVersionTests
 {
     [Fact]
+    public void Constructor_RejectsANullFileSystem()
+    {
+        _ = Assert.Throws<ArgumentNullException>(
+            () => new SqliteRelationalStore("canon.db", new SqliteCircuitBreaker(), null!));
+    }
+
+    [Fact]
     public void SchemaConstantsAndFileSystemTypes_MatchContractAndRemainUnsealed()
     {
         Assert.True(SqliteRelationalStore.SchemaVersion > 24);

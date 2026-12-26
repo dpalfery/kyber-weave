@@ -72,7 +72,7 @@ public class ServerStateRepository : IServerStateRepository, IEngineDescriptorPu
     /// (<c>USERPROFILE</c> on Windows) variable when <c>GetFolderPath</c> returns empty,
     /// which .NET 10 does when the variable names a directory that does not exist yet.
     /// </summary>
-    /// <returns>The home directory, or an empty string when no source names one.</returns>
+    /// <returns>The absolute home directory, or an empty string when no source names one.</returns>
     public static string ResolveHomeDirectory()
     {
         string fromFolder = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
@@ -82,8 +82,19 @@ public class ServerStateRepository : IServerStateRepository, IEngineDescriptorPu
         string? fromEnvironment = OperatingSystem.IsWindows()
             ? Environment.GetEnvironmentVariable("USERPROFILE")
             : Environment.GetEnvironmentVariable("HOME");
-        return !string.IsNullOrWhiteSpace(fromEnvironment) ? fromEnvironment.Trim() : string.Empty;
+        return !string.IsNullOrWhiteSpace(fromEnvironment) ? Path.GetFullPath(fromEnvironment.Trim()) : string.Empty;
     }
+
+    /// <summary>
+    /// Picks the directory that roots local harness discovery. A host with no home directory, such as a
+    /// container running under an unlisted user, still starts: discovery is rooted in the state directory,
+    /// where no harness keeps files.
+    /// </summary>
+    /// <param name="homeDirectory">Resolved home directory; empty when the host has none.</param>
+    /// <param name="stateDirectory">Resolved absolute state directory.</param>
+    /// <returns>The home directory, or <paramref name="stateDirectory"/> when there is none.</returns>
+    public static string DiscoveryRoot(string homeDirectory, string stateDirectory) =>
+        string.IsNullOrWhiteSpace(homeDirectory) ? stateDirectory : homeDirectory;
 
     /// <summary>
     /// Resolves the state directory: explicit argument, then <c>KYBERDASH_STATE_DIR</c>, then
@@ -91,6 +102,7 @@ public class ServerStateRepository : IServerStateRepository, IEngineDescriptorPu
     /// </summary>
     /// <param name="explicitDirectory">Caller-supplied override.</param>
     /// <returns>The resolved absolute state directory.</returns>
+    /// <exception cref="InvalidOperationException">No override is set and the host has no home directory.</exception>
     public static string ResolveStateDirectory(string? explicitDirectory = null)
     {
         if (!string.IsNullOrWhiteSpace(explicitDirectory))
@@ -100,8 +112,18 @@ public class ServerStateRepository : IServerStateRepository, IEngineDescriptorPu
         if (!string.IsNullOrEmpty(fromEnvironment))
             return Path.GetFullPath(fromEnvironment);
 
-        return Path.Combine(ResolveHomeDirectory(), CanonDbPath.DefaultDirectoryName);
+        return StateDirectoryUnder(ResolveHomeDirectory());
     }
+
+    /// <summary>The default state directory under <paramref name="homeDirectory"/>.</summary>
+    /// <param name="homeDirectory">Resolved home directory; empty when the host has none.</param>
+    /// <returns>The absolute default state directory.</returns>
+    /// <exception cref="InvalidOperationException"><paramref name="homeDirectory"/> is empty.</exception>
+    internal static string StateDirectoryUnder(string homeDirectory) =>
+        string.IsNullOrWhiteSpace(homeDirectory)
+            ? throw new InvalidOperationException(
+                $"No home directory could be resolved. Set {StateDirectoryEnvironmentVariable} or pass a state directory.")
+            : Path.GetFullPath(Path.Combine(homeDirectory, CanonDbPath.DefaultDirectoryName));
 
     /// <summary>Path of the engine socket, moved to the temp directory when it would exceed the Unix socket path limit.</summary>
     /// <param name="stateDir">State directory.</param>

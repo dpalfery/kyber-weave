@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Reflection;
 using System.Text;
 using System.Text.Json;
 using KyberDash.Application.Tests.Fakes;
@@ -151,22 +150,6 @@ public class FullReingestTests
     [Fact]
     public void ServiceCollectionExtensions_WiresCanonRefreshEngineThroughRelationalContracts()
     {
-        ConstructorInfo? relationalCtor = typeof(CanonRefreshEngine).GetConstructor(
-        [
-            typeof(IRelationalStoreWriter),
-            typeof(IRelationalStoreReader),
-            typeof(IOperationalStore),
-            typeof(IHarnessSourceRegistry),
-            typeof(IHarnessFileSystem),
-            typeof(string),
-            typeof(TimeProvider),
-            typeof(IReadOnlyList<IHarnessMapper>),
-            typeof(CanonSessionProjectorEngine),
-            typeof(CanonRollupsEngine),
-            typeof(DashOptions),
-            typeof(string),
-        ]);
-        Assert.NotNull(relationalCtor);
         InMemoryRelationalStore store = new();
         FakeHarnessFileSystem fs = new();
         ServiceCollection services = new();

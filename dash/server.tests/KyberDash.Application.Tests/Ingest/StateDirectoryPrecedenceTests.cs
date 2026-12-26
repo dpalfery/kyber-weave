@@ -18,6 +18,7 @@ namespace KyberDash.Application.Tests.Ingest;
 /// <see cref="ServerStateRepository.ResolveStateDirectory"/>, so
 /// <c>KYBERDASH_STATE_DIR</c> applies in production.
 /// </summary>
+[Collection(StateDirectoryEnvironmentStatics.Name)]
 public sealed class StateDirectoryPrecedenceTests : IDisposable
 {
     private readonly TempDirectory directory = new();
@@ -106,6 +107,45 @@ public sealed class StateDirectoryPrecedenceTests : IDisposable
     }
 
     [Fact]
+    public void CanonRefreshEngine_OptionsStateDirectory_WinsOverHome()
+    {
+        CapturingRegistry registry = new();
+        CanonRefreshEngine engine = new(
+            new InMemoryRelationalStore(),
+            new InMemoryRelationalStore(),
+            new InMemoryRelationalStore(),
+            registry,
+            new FakeHarnessFileSystem(),
+            directory.Combine("home"),
+            new ManualTimeProvider(new DateTimeOffset(2026, 11, 20, 12, 0, 0, TimeSpan.Zero)),
+            options: new DashOptions { StateDirectory = directory.Combine("options-state") });
+
+        _ = engine.FullReingest();
+
+        Assert.Equal(Path.GetFullPath(directory.Combine("options-state")), registry.LastContext!.StateDirectory);
+    }
+
+    [Fact]
+    public void CanonRefreshEngine_HomeFallback_WhenNoStateDirectoryGiven()
+    {
+        CapturingRegistry registry = new();
+        CanonRefreshEngine engine = new(
+            new InMemoryRelationalStore(),
+            new InMemoryRelationalStore(),
+            new InMemoryRelationalStore(),
+            registry,
+            new FakeHarnessFileSystem(),
+            directory.Combine("home"),
+            new ManualTimeProvider(new DateTimeOffset(2026, 11, 20, 12, 0, 0, TimeSpan.Zero)));
+
+        _ = engine.FullReingest();
+
+        Assert.Equal(
+            Path.Combine(directory.Combine("home"), CanonDbPath.DefaultDirectoryName),
+            registry.LastContext!.StateDirectory);
+    }
+
+    [Fact]
     public void Composition_EnvironmentStateDirectoryOverride_ReachesBothServices()
     {
         string envState = directory.Combine("env-state");
@@ -153,4 +193,15 @@ public sealed class StateDirectoryPrecedenceTests : IDisposable
 
         public bool IsOtlpOnly(string harnessId) => false;
     }
+}
+
+/// <summary>
+/// The exclusive collection for tests that change the process-wide <c>KYBERDASH_STATE_DIR</c> variable: it
+/// runs alone, so no parallel class resolves its state directory mid-change.
+/// </summary>
+[CollectionDefinition(Name, DisableParallelization = true)]
+public static class StateDirectoryEnvironmentStatics
+{
+    /// <summary>The name tests use to join the exclusive collection.</summary>
+    public const string Name = "state-directory-environment-statics";
 }

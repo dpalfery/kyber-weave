@@ -40,6 +40,7 @@ public abstract class SqliteRelationalStoreReadBase : BaseSqliteRepository
             busyTimeoutMilliseconds: BusyTimeoutMilliseconds,
             busyAttempts: BusyAttempts)
     {
+        ArgumentNullException.ThrowIfNull(fileSystem);
         this.fileSystem = fileSystem;
     }
 
