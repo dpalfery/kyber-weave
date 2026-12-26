@@ -114,7 +114,8 @@ plugin install --harness factory --preserve --if-installed`. These steps also ru
 unchanged ("already on"). It then re-renders the arbiter hooks/scripts for global targets registered
 under `arbiter.global.targets` and each registered project with `arbiter.enabled`, using the Squad
 update path and this release's hook source. `--no-arbiter` or an absent arbiter skips that.
-If KyberDash reconciliation reports a failure, an eligible Arbiter hook refresh is still attempted.
+If KyberDash reconciliation reports a failure, an eligible Arbiter hook refresh is still attempted,
+and an installed Copilot system prompt is still refreshed.
 The update reports the KyberDash failure with exit 1 and reports the hook outcome separately.
 This also applies when the requested version is already installed. Cancellation stops the remaining
 work and the update opt-outs still apply. A reported hook refresh failure on its own is a warning with

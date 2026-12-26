@@ -34,7 +34,8 @@ kyber-weave as `kyber-weave update <version> --finish-update` and relays that pr
 code. The finishing process runs the KyberDash steps and the arbiter hook refresh in its own
 image, downloads nothing, and refuses to run unless its version equals the requested one. The
 updating process prints the one outcome line on success. A reported KyberDash reconciliation
-failure still permits an eligible Arbiter hook refresh. The update returns the KyberDash failure
+failure still permits an eligible Arbiter hook refresh and the refresh of an installed Copilot
+system prompt. The update returns the KyberDash failure
 with exit 1, and reports the hook refresh outcome separately. The same rule applies when the
 requested version is already installed. Cancellation stops the remaining work, and the owner's
 opt-outs continue to apply.

@@ -420,10 +420,10 @@ internal sealed class SelfUpdater : IDisposable
             throw;
         }
 
+        RefreshCopilotPrompt();
         if (kyberDashFailure is not null)
             return new SelfUpdateOutcome(1, kyberDashFailure.Message);
 
-        RefreshCopilotPrompt();
         return new SelfUpdateOutcome(0, releaseChanged ? string.Empty : $"already on {version}");
     }
 

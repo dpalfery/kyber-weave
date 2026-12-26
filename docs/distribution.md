@@ -576,7 +576,7 @@ steps run in the updating process itself.
 5. **Finish.** The new process runs the KyberDash steps as a changed release, then the arbiter hook
    refresh, in its own image. It downloads nothing and never starts another hand-off. On success it
    prints no outcome line. A reported KyberDash reconciliation failure still permits the
-   eligible Arbiter hook refresh. The update reports the KyberDash failure and exits 1, and the
+   eligible Arbiter hook refresh and the refresh of an installed Copilot system prompt. The update reports the KyberDash failure and exits 1, and the
    hook refresh reports its own outcome. This also applies on the already-installed path.
    If an unexpected hook error interrupts the command, the updater reports the earlier KyberDash
    failure before surfacing the hook error. Cancellation stops the remaining work and the update
