@@ -359,7 +359,7 @@ else
     fail "update exited ${UPDATE_CODE}"
     # The local server answers every path the updater asks for, so a 404 here means the
     # request never arrived — an older 'from' build ignoring the origin override.
-    if printf '%s' "$UPDATE_OUT" | grep -q "Does that release exist"; then
+    if grep -q "Does that release exist" <<< "$UPDATE_OUT"; then
         log "hint: the 'from' build appears to predate KYBER_WEAVE_RELEASE_ORIGIN and"
         log "      went to github.com instead. Use --from working, or a newer ref."
     fi
@@ -403,7 +403,7 @@ set +e
 DOCTOR_OUT="$("${BIN}/kyber-weave" squad doctor 2>&1)"
 DOCTOR_CODE=$?
 set -e
-if printf '%s' "$DOCTOR_OUT" | grep -q "Could not load file or assembly"; then
+if grep -q "Could not load file or assembly" <<< "$DOCTOR_OUT"; then
     fail "post-update binary cannot load a bundled assembly"
     printf '%s\n' "$DOCTOR_OUT" | sed 's/^/    /' >&2
 elif [ "$DOCTOR_CODE" -le 2 ]; then
@@ -500,7 +500,7 @@ expect_exit_zero() {
 }
 
 expect_logged() {
-    if printf '%s' "$CASE_OUT" | grep -qF -- "$1"; then
+    if grep -qF -- "$1" <<< "$CASE_OUT"; then
         pass "${CASE_NAME}: $2"
     else
         fail "${CASE_NAME}: $2 (the output has no '$1')"
@@ -711,7 +711,7 @@ else
     if [ -n "$CASE_READY" ]; then
         sed 's#"command": "kyber-weave-arbiter hook#"command": "/legacy/kyber-weave-arbiter hook#' \
             "$CASE_HOOKS" > "${CASE_HOOKS}.legacy"
-        mv "${CASE_HOOKS}.legacy" "$CASE_HOOKS"
+        cp "${CASE_HOOKS}.legacy" "$CASE_HOOKS"
         if grep -qF -- "/legacy/kyber-weave-arbiter hook --harness cursor --scope global" "$CASE_HOOKS"; then
             log "${CASE_NAME}: pointed the global cursor hook at /legacy/kyber-weave-arbiter"
         else
@@ -725,13 +725,13 @@ else
         expect_exit_zero
         for unwanted in "Could not load file or assembly" "kyber-weave: error:" \
             "could not be checked because the project registry"; do
-            if printf '%s' "$CASE_OUT" | grep -qF -- "$unwanted"; then
+            if grep -qF -- "$unwanted" <<< "$CASE_OUT"; then
                 fail "${CASE_NAME}: the output has '${unwanted}'"
             else
                 pass "${CASE_NAME}: the output has no '${unwanted}'"
             fi
         done
-        if printf '%s' "$CASE_OUT" | grep -qF -e "refreshed arbiter hooks for" -e "arbiter hooks are checked"; then
+        if grep -qF -e "refreshed arbiter hooks for" -e "arbiter hooks are checked" <<< "$CASE_OUT"; then
             pass "${CASE_NAME}: the update reports the arbiter hook refresh"
         else
             fail "${CASE_NAME}: the output reports no arbiter hook refresh (no 'refreshed arbiter hooks for' or 'arbiter hooks are checked')"
@@ -747,6 +747,27 @@ else
             fail "${CASE_NAME}: the global cursor hook has no 'kyber-weave-arbiter hook --harness cursor --scope global'"
         fi
         expect_reports kyber-weave "kyber-weave ${LAYOUT_VERSION}" "the update replaced the CLI"
+
+        # Retry the installed version with a failing engine check and a stale hook.
+        CASE_NAME=arbiter-hooks-after-engine-failure
+        cp "${CASE_HOOKS}.legacy" "$CASE_HOOKS"
+        printf '#!/bin/sh\necho "engine refused the request" >&2\nexit 2\n' > "${CASE_BIN}/kyberdash"
+        chmod 755 "${CASE_BIN}/kyberdash"
+
+        update_case "$LAYOUT_VERSION" --no-menubar
+        if [ "$CASE_CODE" -eq 1 ]; then
+            pass "${CASE_NAME}: update still reports failure"
+        else
+            fail "${CASE_NAME}: update exited ${CASE_CODE}, expected 1"
+        fi
+        expect_logged "engine refused the request" "the update reports the original engine failure"
+        expect_logged "refreshed arbiter hooks for" "the update reports the hook refresh despite the engine failure"
+        if [ -f "$CASE_HOOKS" ] && ! grep -qF -- "/legacy/kyber-weave-arbiter" "$CASE_HOOKS" &&
+            grep -qF -- '"command": "kyber-weave-arbiter hook --harness cursor --scope global' "$CASE_HOOKS"; then
+            pass "${CASE_NAME}: the global Cursor hook runs the current Arbiter command"
+        else
+            fail "${CASE_NAME}: the global Cursor hook was not restored to the current Arbiter command"
+        fi
     fi
 fi
 

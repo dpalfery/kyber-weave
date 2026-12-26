@@ -486,4 +486,4 @@ keep those nearest mappings, or record documentation waivers for these process-o
 
 **Out of scope, filed as todos:** [ReadGlobalTargets turns a YAML problem into no targets](../../todo/read-global-targets-yaml-failure-is-silent.md);
 [ResolveGlobalTimeout has a bare catch](../../todo/arbiter-hook-refresher-global-timeout-bare-catch.md);
-[a failed KyberDash engine step ends the update before the hook refresh](../../todo/kyberdash-engine-failure-skips-hook-refresh.md).
+[a failed KyberDash engine step ends the update before the hook refresh](../todo/kyberdash-engine-failure-skips-hook-refresh.md).
