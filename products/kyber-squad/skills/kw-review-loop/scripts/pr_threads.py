@@ -20,38 +20,40 @@ FOOTER = "_🤖 Addressed by an automated coding agent_"
 OUTCOMES = ("fixed", "answered", "open")
 SECURITY_LOGINS = ("github-advanced-security",)
 HISTORY_MARKER = "<!-- kilo-review-history"
+BOT_TRIGGER = re.compile(r"@[\w-]+ review")
 MAX_BODY = 6000
 SETTLE_SECONDS = 10
+GH_TIMEOUT_SECONDS = 60
 
 PULL_QUERY = """
 query($owner: String!, $name: String!, $pr: Int!) {
   repository(owner: $owner, name: $name) {
     pullRequest(number: $pr) {
       state isDraft headRefName headRefOid isCrossRepository maintainerCanModify
-      comments(last: 100) { nodes { author { login __typename } body url updatedAt } }
-      reviews(last: 100) { nodes { author { login __typename } body url updatedAt } }
     }
   }
 }
 """
 
-THREADS_QUERY = """
+# FIELD and NODE are filled from the two constants below, never from input.
+PAGE_QUERY = """
 query($owner: String!, $name: String!, $pr: Int!, $cursor: String) {
   repository(owner: $owner, name: $name) {
     pullRequest(number: $pr) {
-      reviewThreads(first: 100, after: $cursor) {
+      FIELD(first: 100, after: $cursor) {
         pageInfo { hasNextPage endCursor }
-        nodes {
-          id isResolved isOutdated path line
-          comments(first: 100) {
-            nodes { databaseId body viewerDidAuthor author { login __typename } }
-          }
-        }
+        nodes { NODE }
       }
     }
   }
 }
 """
+THREAD_NODE = """id isResolved isOutdated path line
+          comments(first: 100) {
+            pageInfo { hasNextPage }
+            nodes { databaseId body viewerDidAuthor author { login __typename } }
+          }"""
+COMMENT_NODE = "body url updatedAt viewerDidAuthor author { login __typename }"
 
 RESOLVE = "mutation($id:ID!){resolveReviewThread(input:{threadId:$id}){thread{isResolved}}}"
 
@@ -65,7 +67,11 @@ class GhError(Exception):
 
 
 def run_gh(*args):
-    result = subprocess.run(["gh", *args], capture_output=True, text=True, encoding="utf-8")
+    try:
+        result = subprocess.run(["gh", *args], capture_output=True, text=True, encoding="utf-8",
+                                timeout=GH_TIMEOUT_SECONDS)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        raise GhError(f"gh did not run: {str(error)[:200]}") from error
     if result.returncode != 0:
         raise GhError(result.stderr.strip()[:300] or f"gh exited {result.returncode}")
     return result.stdout
@@ -102,16 +108,19 @@ class PullRequest:
             raise InputError(f"pull request #{self.number} cannot be read in {self.repo}")
         return node
 
-    def threads(self):
-        found, cursor = [], None
+    def pages(self, field, node):
+        text, found, cursor = PAGE_QUERY.replace("FIELD", field).replace("NODE", node), [], None
         while True:
-            page = self.query(THREADS_QUERY, cursor)["reviewThreads"]
-            found += [thread for thread in page["nodes"] if thread["comments"]["nodes"]]
+            page = self.query(text, cursor)[field]
+            found += page["nodes"]
             if not page["pageInfo"]["hasNextPage"]:
                 return found
             cursor = page["pageInfo"]["endCursor"]
             if not cursor:
-                raise InputError("GitHub announced another page of threads but gave no cursor")
+                raise InputError(f"GitHub announced another page of {field} but gave no cursor")
+
+    def threads(self):
+        return [t for t in self.pages("reviewThreads", THREAD_NODE) if t["comments"]["nodes"]]
 
     def head(self):
         return read_json(self.gh, "api", f"repos/{self.repo}/pulls/{self.number}")["head"]["sha"]
@@ -120,8 +129,10 @@ class PullRequest:
         """Whether commit is part of the pull request's pushed history."""
         try:
             answer = read_json(self.gh, "api", f"repos/{self.repo}/compare/{commit}...{head}")
-        except GhError:
-            return False
+        except GhError as error:
+            if "HTTP 404" in str(error):
+                return False
+            raise  # an outage says nothing about the commit
         return answer.get("status") in ("ahead", "identical")
 
 
@@ -138,8 +149,10 @@ def is_ours(comment):
 
 
 def has_human(thread):
-    """A person took part. The account the agent uses counts too, unless the footer is there."""
-    return any(not is_bot(c) and not is_ours(c) for c in thread["comments"]["nodes"])
+    """A person took part. The account the agent uses counts too, unless the footer is there.
+    A thread too long to read whole counts as a person's, so it is never resolved on a guess."""
+    return thread["comments"]["pageInfo"]["hasNextPage"] or any(
+        not is_bot(c) and not is_ours(c) for c in thread["comments"]["nodes"])
 
 
 def is_security(thread):
@@ -151,12 +164,19 @@ def clip(text):
     return text if len(text) <= MAX_BODY else text[:MAX_BODY] + "\n[cut: open the url for the rest]"
 
 
-def summaries(pull):
-    """Every bot comment on the pull request, and the newest review text of each bot."""
-    comments = [c for c in pull["comments"]["nodes"] if is_bot(c)]
-    newest = {login(r): r for r in pull["reviews"]["nodes"] if is_bot(r) and r["body"].strip()}
-    return [{"author": login(c), "updated": c["updatedAt"], "url": c["url"], "body": clip(c["body"])}
-            for c in comments + list(newest.values())]
+def outside_threads(request):
+    """Text with no thread to answer in: bot summaries, people's comments, and our own answers."""
+    comments, reviews = request.pages("comments", COMMENT_NODE), request.pages("reviews", COMMENT_NODE)
+    # A bot restates its open findings in each review, so only its newest one counts.
+    newest = {login(r): r for r in reviews if is_bot(r) and r["body"].strip()}
+    others = [c for c in comments + reviews if not is_bot(c) and c["body"].strip()]
+    groups = {
+        "summaries": [c for c in comments if is_bot(c)] + list(newest.values()),
+        "human_comments": [c for c in others if not is_ours(c) and not BOT_TRIGGER.fullmatch(c["body"].strip())],
+        "our_comments": [c for c in others if is_ours(c)],
+    }
+    return {name: [{"author": login(c), "updated": c["updatedAt"], "url": c["url"], "body": clip(c["body"])}
+                   for c in group] for name, group in groups.items()}
 
 
 def inventory(request):
@@ -184,7 +204,7 @@ def inventory(request):
         "repo": request.repo, "pr": request.number, "state": pull["state"], "draft": pull["isDraft"],
         "branch": pull["headRefName"], "head": pull["headRefOid"], "fork": pull["isCrossRepository"],
         "maintainer_can_push": pull["maintainerCanModify"],
-        "open_threads": opened, "summaries": summaries(pull), "answered_before": answered,
+        "open_threads": opened, "answered_before": answered, **outside_threads(request),
     }
 
 
@@ -220,14 +240,31 @@ def load_outcomes(path):
     return items
 
 
+def commit_link(repo, item):
+    return f"[`{item['commit'][:9]}`](https://github.com/{repo}/commit/{item['commit']})"
+
+
 def reply_body(repo, item):
     text = " ".join(item["text"].split())
     if item["outcome"] == "fixed":
-        sha = item["commit"]
-        text = f"Fixed in [`{sha[:9]}`](https://github.com/{repo}/commit/{sha}): {text}"
+        text = f"Fixed in {commit_link(repo, item)}: {text}"
     elif item["outcome"] == "answered":
-        text = f"Not changed: {text}"
+        text = f"Already fixed in {commit_link(repo, item)}: {text}" if item["commit"] else f"Not changed: {text}"
     return f"{text}\n\n{FOOTER}"
+
+
+def already_said(thread, body):
+    """The same words are there, or our last word has the same outcome and nobody answered it."""
+    comments = thread["comments"]["nodes"]
+    if any(is_ours(c) and c["body"].strip() == body for c in comments):
+        return True
+    return is_ours(comments[-1]) and gist(comments[-1]["body"]) == gist(body)
+
+
+def gist(body):
+    """What a reply decided: its opening words with the commit, or nothing for a question left open."""
+    match = re.match(r"(?:Already fixed|Fixed) in \[`\w+`\]|Not changed: ", body)
+    return match.group(0) if match else ""
 
 
 def may_resolve(item, thread):
@@ -255,7 +292,7 @@ def reply(request, items, apply, out=print):
             out(f"SKIP {cid}: already resolved")
             continue
         body = reply_body(request.repo, item)
-        posted = any(is_ours(c) and c["body"].strip() == body for c in thread["comments"]["nodes"])
+        posted = already_said(thread, body)
         resolve = may_resolve(item, thread)
         if apply:
             try:
@@ -295,6 +332,8 @@ def reviewer_run(request, reviewer, sha, ignored):
 
 def wait(request, reviewer, sha, timeout, interval, ignored=(), clock=time.monotonic, sleep=time.sleep):
     """Wait for one review of one commit. 'finished' never means the review found nothing."""
+    if not re.fullmatch(r"[0-9a-f]{40}", sha):
+        raise InputError("--sha must be the full 40-character commit hash")
     reviewer = re.sub(r"\[bot\]$", "", reviewer)
     deadline, note = clock() + timeout, "the reviewer never started"
     while True:

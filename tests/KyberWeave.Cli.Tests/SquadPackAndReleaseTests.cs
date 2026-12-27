@@ -156,7 +156,7 @@ public sealed class SquadPackAndReleaseTests : IDisposable
             Assert.Contains(entryNames, name => name == $"agents/{agent}.md");
         }
 
-        // Presence of all 20 canonical skills
+        // Presence of every canonical skill
         Assert.Equal(18, CanonicalSkills.Length);
         foreach (string skill in CanonicalSkills)
         {
