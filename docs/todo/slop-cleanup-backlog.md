@@ -81,9 +81,14 @@ Measured on an Apple silicon Mac, before turning the scanners on.
 - **slopwatch and slop-scan now run as checks**, described in the
   [review architecture](../code-review/architecture.md#the-ai-slop-scanners). slop-scan 0.3.0 reports 9 findings where
   the earlier run, recorded as 0.4.0, reported 5.
-- **AI-SLOP-Detector was not turned on.** 647 of its 675 findings come from `js_god_function` and
+- **AI-SLOP-Detector was dropped** by the owner's decision on 2026-12-27. 647 of its 675 findings come from `js_god_function` and
   `js_empty_arrow`. Listing them under `patterns.disabled` changes nothing, and `--disable` rejects
   both as unknown. It missed an empty catch added on purpose, and it exits 0 whatever it finds.
+- **Its other 28 findings were checked against the code, and none is a shortcut.** slop-scan reports none of them.
+  - 20 `js_callback_hell`: a count of nested blocks, in ordinary components and tests; 12 are in test files.
+  - 6 `js_console_log`: deliberate error logs in `dash/e2e/otel-tray-bridge.ts`, a test helper.
+  - 1 `js_dead_code`: a hoisted function declared below a `return` in `dash/tray/ui/src/App.tsx`.
+  - 1 `js_double_equals`: a `== null` check in `dash/web/src/test-utils/elementTree.ts`.
 
 ## Priority batches
 
@@ -91,10 +96,7 @@ Work one batch per pull request. For each batch: fix, run the owning
 scanner. To keep a C# detection on purpose, put
 `// slopwatch-ignore: <rule> reason: <why>` beside the code; a test fails
 if slopwatch's baseline gains an entry. For slop-scan, run
-`npm --prefix dash run slop:baseline` and commit the file. For
-JS/TS batches, take an AI-SLOP-Detector `snapshot` before and `prove`
-after, so a finding that disappears by suppression or deletion is not
-mistaken for a fix.
+`npm --prefix dash run slop:baseline` and commit the file.
 
 ### Batch 1 — C# empty catch blocks (slopwatch SW003, 155 errors)
 
@@ -152,12 +154,15 @@ will surface the warnings as errors. Get a decision before touching this
 batch; it may belong with
 [csharp-standards-remediation.md](csharp-standards-remediation.md).
 
-### Deferred — AI-SLOP-Detector heuristics
+### Closed — AI-SLOP-Detector heuristics
 
+The tool was dropped, so these counts from the first run are a record, not work to do:
 `js_god_function` (436), `js_empty_arrow` (199), `js_double_equals`
 (37), `js_callback_hell` (19), `js_console_log` (6), `js_dead_code` (1).
-Revisit only file-by-file when a file is already being changed; do not
-run a blanket refactor. The single skipped test
+
+### Open — the skipped test
+
+The single skipped test
 (`tests/KyberWeave.Content.Tests/RetrievalSourceDocumentTests.cs:112`,
 slopwatch SW001) remains skipped and is suppressed with a justification
 at line 111, pending a ranking fix; it was not fixed.

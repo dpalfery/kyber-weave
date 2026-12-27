@@ -33,7 +33,7 @@ This is the second of three changes. [The first](2026-12-27-advisory-gates-and-s
 | D1 | Does slopwatch block on warnings? | Yes, with `--fail-on warning`. | Its default lets silenced warnings and test delays through. | Approved by the owner |
 | D2 | How are changed files passed? | As patterns, `-p {changed}`, not as files. | `-f` exits 2 on a deleted file. | Changed during the pilot |
 | D3 | Which slop-scan version? | 0.3.0, from npm, compared with a committed baseline. | 0.4.0 was never published, and `scan` always exits 0. | Approved by the owner |
-| D4 | Is AI-SLOP-Detector turned on? | No. | Its noisy rules cannot be turned off for TypeScript, and it missed a seeded empty catch. | Open: the owner decides whether to retire it |
+| D4 | Is AI-SLOP-Detector turned on? | No, it is dropped. | Its noisy rules cannot be turned off for TypeScript, it missed a seeded empty catch, and none of its other 28 findings was a shortcut. | Decided by the owner, 2026-12-27 |
 | D5 | Does CI run a scanner? | slopwatch only, on Linux and Windows, required by `CI Summary`. | CI is the only automatic second check while the review council is off. | Approved by the owner |
 
 ## Design harvest
@@ -78,7 +78,7 @@ Checked by running the real gates in a scratch clone:
 - With slop-scan missing, the finish check passed with a warning. With slopwatch not restored, it failed and named the command to run, and doctor did too.
 - `review suppressions --base` listed edits to both baselines. The finish check passes without showing them.
 
-AI-SLOP-Detector was measured and left out. The advisory scanner was not run on Windows.
+AI-SLOP-Detector was measured and dropped. The advisory scanner was not run on Windows.
 
 ## Closeout mapping
 

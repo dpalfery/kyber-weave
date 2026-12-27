@@ -839,8 +839,9 @@ no model tokens. Both run at developer finish and in the review list.
   suppressions . --base <merge base>`. It is a warning, so a developer's finish check passes without showing it.
 - **CI runs slopwatch only,** over the whole tree on Linux and Windows. `CI Summary` requires it.
 
-AI-SLOP-Detector was tried and left out. Its two noisy rules cannot be turned off for TypeScript, so it reports
-hundreds of existing items, and it missed an empty catch added on purpose. The measurements are in the
+AI-SLOP-Detector was tried and dropped. Its two noisy rules cannot be turned off for TypeScript, so it reports
+hundreds of existing items. It missed an empty catch added on purpose, and none of its other findings was a
+shortcut. The measurements are in the
 [slop backlog](../todo/slop-cleanup-backlog.md#pilot-2026-12-27). `SlopScannerPolicyTests` pins the setup.
 
 ### Council gates
