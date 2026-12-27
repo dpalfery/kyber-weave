@@ -20,7 +20,8 @@ FOOTER = "_🤖 Addressed by an automated coding agent_"
 OUTCOMES = ("fixed", "answered", "open")
 SECURITY_LOGINS = ("github-advanced-security",)
 HISTORY_MARKER = "<!-- kilo-review-history"
-BOT_TRIGGER = re.compile(r"@[\w-]+ review")
+# "@kilocode-bot review" and the like, posted by the agent's own account to ask for another review.
+BOT_TRIGGER = re.compile(r"[@/][\w-]+ (?:full )?review\s*(?:\n|$)")
 MAX_BODY = 6000
 SETTLE_SECONDS = 10
 GH_TIMEOUT_SECONDS = 60
@@ -159,6 +160,12 @@ def is_security(thread):
     return login(thread["comments"]["nodes"][0]) in SECURITY_LOGINS
 
 
+def left_open(thread):
+    """We spoke last and meant to leave it open. A reply whose resolve failed is not that."""
+    last = thread["comments"]["nodes"][-1]
+    return is_ours(last) and not may_resolve(gist(last["body"])[0], thread)
+
+
 def clip(text):
     text = text.split(HISTORY_MARKER)[0].strip()
     return text if len(text) <= MAX_BODY else text[:MAX_BODY] + "\n[cut: open the url for the rest]"
@@ -172,7 +179,8 @@ def outside_threads(request):
     others = [c for c in comments + reviews if not is_bot(c) and c["body"].strip()]
     groups = {
         "summaries": [c for c in comments if is_bot(c)] + list(newest.values()),
-        "human_comments": [c for c in others if not is_ours(c) and not BOT_TRIGGER.fullmatch(c["body"].strip())],
+        "human_comments": [c for c in others if not is_ours(c)
+                           and not (c["viewerDidAuthor"] and BOT_TRIGGER.match(c["body"].strip()))],
         "our_comments": [c for c in others if is_ours(c)],
     }
     return {name: [{"author": login(c), "updated": c["updatedAt"], "url": c["url"], "body": clip(c["body"])}
@@ -197,7 +205,7 @@ def inventory(request):
             "comment_id": first["databaseId"], "path": thread["path"], "line": thread["line"],
             "outdated": thread["isOutdated"], "author": login(first),
             "kind": "human" if has_human(thread) else "security" if is_security(thread) else "bot",
-            "left_open_by_us": is_ours(comments[-1]), "body": clip(first["body"]),
+            "left_open_by_us": left_open(thread), "body": clip(first["body"]),
             "replies": [{"author": login(c), "body": clip(c["body"])} for c in comments[1:]],
         })
     return {
@@ -258,20 +266,29 @@ def already_said(thread, body):
     comments = thread["comments"]["nodes"]
     if any(is_ours(c) and c["body"].strip() == body for c in comments):
         return True
-    return is_ours(comments[-1]) and gist(comments[-1]["body"]) == gist(body)
+    outcome, commit = gist(body)
+    if outcome == "open":  # a bot's "noted" does not answer a question put to a person
+        comments = [c for c in comments if not is_bot(c)]
+    if not comments or not is_ours(comments[-1]):
+        return False
+    before, cited = gist(comments[-1]["body"])
+    return before == outcome and bool(commit) == bool(cited) and (
+        commit.startswith(cited) or cited.startswith(commit))  # one commit, cited at two lengths
 
 
 def gist(body):
-    """What a reply decided: its opening words with the commit, or nothing for a question left open."""
-    match = re.match(r"(?:Already fixed|Fixed) in \[`\w+`\]|Not changed: ", body)
-    return match.group(0) if match else ""
+    """The outcome and commit one of our replies recorded."""
+    match = re.match(r"(Already fixed|Fixed) in \[`(\w+)`\]", body)
+    if match:
+        return ("fixed" if match.group(1) == "Fixed" else "answered"), match.group(2)
+    return ("answered" if body.startswith("Not changed: ") else "open"), ""
 
 
-def may_resolve(item, thread):
+def may_resolve(outcome, thread):
     """People resolve their own threads, and only a fix closes a security finding."""
-    if item["outcome"] == "open" or has_human(thread):
+    if outcome == "open" or has_human(thread):
         return False
-    return item["outcome"] == "fixed" or not is_security(thread)
+    return outcome == "fixed" or not is_security(thread)
 
 
 def reply(request, items, apply, out=print):
@@ -293,7 +310,7 @@ def reply(request, items, apply, out=print):
             continue
         body = reply_body(request.repo, item)
         posted = already_said(thread, body)
-        resolve = may_resolve(item, thread)
+        resolve = may_resolve(item["outcome"], thread)
         if apply:
             try:
                 if not posted:
@@ -335,6 +352,7 @@ def wait(request, reviewer, sha, timeout, interval, ignored=(), clock=time.monot
     if not re.fullmatch(r"[0-9a-f]{40}", sha):
         raise InputError("--sha must be the full 40-character commit hash")
     reviewer = re.sub(r"\[bot\]$", "", reviewer)
+    request.head()  # outside the loop: a missing gh or pull request is not worth waiting for
     deadline, note = clock() + timeout, "the reviewer never started"
     while True:
         try:

@@ -40,6 +40,7 @@ class FakeGh:
     def __init__(self, threads=(), page_size=100, runs=(), summary="**Status:** 12 Issues Found"):
         self.items, self.page_size, self.runs = list(threads), page_size, list(runs)
         self.notes, self.reviews = [note(summary, "kilo-code-bot", "Bot")], []
+        self.status = "ahead"
         self.head, self.on_pr, self.resolves, self.compare_error = HEAD, True, True, None
         self.thread_reads, self.replies, self.resolved, self.fail_replies = 0, [], [], set()
 
@@ -68,7 +69,7 @@ class FakeGh:
         if "/compare/" in args[1]:
             if self.compare_error:
                 raise pt.GhError(self.compare_error)
-            return json.dumps({"status": "ahead" if self.on_pr else "diverged"})
+            return json.dumps({"status": self.status if self.on_pr else "diverged"})
         if "/check-runs" in args[1]:
             if self.runs and isinstance(self.runs[0], list):  # each inner list is one page of one answer
                 number = int(args[1].rsplit("page=", 1)[1])
@@ -123,12 +124,14 @@ class ListTests(unittest.TestCase):
 
     def test_reports_people_bots_and_our_own_answers_outside_threads(self):
         gh = FakeGh(page_size=2)
-        gh.notes += [note("please also fix X"), note("@kilocode-bot review", "dev", mine=True),
+        gh.notes += [note("please also fix X"), note("@kilocode-bot review\n\nHead: abc", "dev", mine=True),
+                     note("@alice review"), note("@bob review this null check", "dev", mine=True),
                      note(f"Summary findings: 1 fixed\n\n{pt.FOOTER}", "dev", mine=True)]
         gh.reviews = [note("Changes requested: Y"), note(""), note("old", "copilot", "Bot"),
                       note("new", "copilot", "Bot")]
         found = pt.inventory(request(gh))
-        self.assertEqual(["please also fix X", "Changes requested: Y"],
+        self.assertEqual(["please also fix X", "@alice review", "@bob review this null check",
+                          "Changes requested: Y"],
                          [c["body"] for c in found["human_comments"]])
         self.assertEqual(["**Status:** 12 Issues Found", "new"], [c["body"] for c in found["summaries"]])
         self.assertEqual(1, len(found["our_comments"]))
@@ -137,6 +140,15 @@ class ListTests(unittest.TestCase):
         ours = comment(9, f"Which one?\n\n{pt.FOOTER}", "dev", "User", mine=True)
         gh = FakeGh([thread(1, ours), thread(2, ours, comment(10, "the first", "ann", "User"))])
         self.assertEqual([True, False],
+                         [t["left_open_by_us"] for t in pt.inventory(request(gh))["open_threads"]])
+
+    def test_a_failed_resolve_is_not_mistaken_for_a_thread_left_open(self):
+        def answered(cid, item, **first):
+            return thread(cid, comment(90 + cid, pt.reply_body("o/r", item), "dev", "User", mine=True), **first)
+        gh = FakeGh([answered(1, outcome(1)), answered(2, outcome(2, "answered")),
+                     answered(3, outcome(3), author="ann", kind="User"),
+                     answered(4, outcome(4, "answered"), author="github-advanced-security")])
+        self.assertEqual([False, False, True, True],
                          [t["left_open_by_us"] for t in pt.inventory(request(gh))["open_threads"]])
 
     def test_long_text_is_cut_and_the_history_block_dropped(self):
@@ -201,6 +213,20 @@ class ReplyTests(unittest.TestCase):
         self.send(gh, [new])
         self.assertEqual(1, len(gh.replies))
 
+    def test_a_bots_acknowledgement_does_not_reopen_our_question(self):
+        ours = comment(9, pt.reply_body("o/r", outcome(1, "open", "Which one?")), "dev", "User", mine=True)
+        gh = FakeGh([thread(1, ours, comment(10, "Thanks, noted"))])
+        self.send(gh, [outcome(1, "open", "Which do you want?")])
+        self.assertEqual([], gh.replies)
+
+    def test_only_a_second_commit_earns_a_second_fixed_reply(self):
+        ours = comment(9, pt.reply_body("o/r", outcome(1)), "dev", "User", mine=True)
+        for commit, posts in (("abc1234def", 0), ("def5678", 1)):
+            with self.subTest(commit=commit):
+                gh = FakeGh([thread(1, ours)])
+                self.send(gh, [outcome(1, text="reworded", commit=commit)])
+                self.assertEqual(posts, len(gh.replies))
+
     def test_an_already_fixed_finding_cites_its_commit(self):
         gh = FakeGh([thread(1)])
         self.send(gh, [{**outcome(1, "answered"), "commit": "abc1234"}])
@@ -244,9 +270,24 @@ class ReplyTests(unittest.TestCase):
     def test_refuses_a_commit_that_is_not_on_the_pull_request(self):
         gh = FakeGh([thread(1)])
         gh.on_pr = False
-        with self.assertRaises(pt.InputError):
-            self.send(gh, [outcome(1)])
+        for item in (outcome(1), {**outcome(1, "answered"), "commit": "abc1234"}):
+            with self.assertRaises(pt.InputError):
+                self.send(gh, [item])
         self.assertEqual([], gh.replies)
+
+    def test_accepts_the_head_commit_itself(self):
+        gh = FakeGh([thread(1)])
+        gh.status = "identical"
+        self.assertEqual(0, self.send(gh, [outcome(1)]))
+
+    def test_the_command_line_posts_only_with_apply(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = pathlib.Path(folder, "o.json")
+            path.write_text(json.dumps([outcome(1)]), encoding="utf-8")
+            for extra, posts in (([], 0), (["--apply"], 1)):
+                gh = FakeGh([thread(1)])
+                self.assertEqual(0, pt.main(["reply", "7", str(path), "--repo", "o/r", *extra], gh=gh))
+                self.assertEqual(posts, len(gh.replies))
 
     def test_one_failure_is_reported_and_the_rest_still_post(self):
         gh = FakeGh([thread(1), thread(2)])
@@ -293,6 +334,20 @@ class WaitTests(unittest.TestCase):
         code, answer = self.wait(FakeGh(runs=[check(slug="github-actions")]))
         self.assertEqual((4, "the reviewer never started"), (code, answer["note"]))
 
+    def test_matches_a_reviewer_by_check_name_when_the_app_is_shared(self):
+        self.assertEqual(0, self.wait(FakeGh(runs=[check(slug="github-actions")]), "Kilo Code Review")[0])
+
+    def test_an_unreadable_pull_request_ends_the_wait_at_once(self):
+        def gh(*_):
+            raise pt.GhError("gh: Not Found (HTTP 404)")
+        arguments = ["wait", "7", "--repo", "o/r", "--reviewer", "kilo-code-bot", "--sha", HEAD]
+        self.assertEqual(2, pt.main(arguments, gh=gh))
+
+    def test_the_command_line_passes_the_ignored_run(self):
+        arguments = ["wait", "7", "--repo", "o/r", "--reviewer", "kilo-code-bot", "--sha", HEAD,
+                     "--timeout", "0", "--ignore-run", "5"]
+        self.assertEqual(4, pt.main(arguments, gh=FakeGh(runs=[check(conclusion="failure", run=5)])))
+
     def test_newest_run_wins_across_pages(self):
         pages = [[check(conclusion="failure", run=5), check(run=1)], [check(run=9)]]
         code, answer = self.wait(FakeGh(runs=pages))
@@ -318,6 +373,12 @@ class GhTests(unittest.TestCase):
         for error in (FileNotFoundError("gh"), pt.subprocess.TimeoutExpired("gh", 60)):
             with self.subTest(error=error), unittest.mock.patch.object(pt.subprocess, "run", side_effect=error):
                 self.assertRaises(pt.GhError, pt.run_gh, "api")
+
+    def test_a_failed_gh_is_an_error_and_every_call_has_a_limit(self):
+        failed = pt.subprocess.CompletedProcess([], 1, stdout="{}", stderr="boom")
+        with unittest.mock.patch.object(pt.subprocess, "run", return_value=failed) as run:
+            self.assertRaisesRegex(pt.GhError, "boom", pt.run_gh, "api")
+        self.assertEqual(pt.GH_TIMEOUT_SECONDS, run.call_args.kwargs["timeout"])
 
 
 if __name__ == "__main__":

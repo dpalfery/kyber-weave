@@ -26,7 +26,7 @@ draft switch. It never covers merging.
 A bare number means the current repository. Choose the provider in this order:
 
 1. The provider the user named: `github` / `gh` / `azdo` / `ado` / `azure-devops`.
-2. The host in the link, else the git remote: `github.com`; `dev.azure.com` or `visualstudio.com` for Azure.
+2. The link's host, else the git remote's: `dev.azure.com` or `visualstudio.com` (Azure), or `github.com`.
 3. The one provider whose MCP server is connected.
 4. Otherwise ask the user and stop.
 
@@ -37,12 +37,13 @@ For GitHub, use `gh` and [scripts/pr_threads.py](scripts/pr_threads.py) in this 
 
 ## The loop
 
-**1. Set up.** Run `pr_threads.py list <n>`. Stop if the pull request is not open, or if it is a fork you
-cannot push to. If nothing is open and no summary or comment needs work, say so and stop. Otherwise set it to
-draft (`gh pr ready <n> --undo`). Fetch the branch and run
-`git worktree add --detach <new folder> <fetched head>` in a clone of that repository; `--detach` works even when the user has the branch checked out. Later
-rounds reuse this worktree. Never switch, stash or edit the user's checkout. When the repository has a
-`.kyber-weave` folder, run `kyber-weave doctor --ensure .` in the worktree and stop if it fails.
+**1. Set up.** Run `pr_threads.py list <n>`. Stop if the pull request is not open, or if `fork` is true: the
+push below would reach the wrong repository. If nothing is open and no summary or comment needs work, say so
+and stop. Otherwise set it to draft (`gh pr ready <n> --undo`). Fetch the branch and run
+`git worktree add --detach <new folder> <fetched head>` in a clone of that repository; `--detach` works even
+when the user has the branch checked out. Later rounds reuse this worktree. Never switch, stash or edit the
+user's checkout. If the repository has a `.kyber-weave` folder, run `kyber-weave doctor --ensure .` in the
+worktree and stop if it fails.
 
 **2. Decide.** Skip a thread with `left_open_by_us: true`: it waits for a person. Read the cited code for
 every other open thread, for each finding that appears only in a bot's summary, and for each entry in
@@ -79,19 +80,18 @@ commits in, never taking one side's whole file, and check again. Reread your dif
 
 ```json
 [{"comment_id": 123, "outcome": "fixed", "commit": "<pushed hash>", "text": "what changed"},
- {"comment_id": 124, "outcome": "answered", "text": "why not, with the evidence"}]
+ {"comment_id": 124, "outcome": "answered", "text": "why not, with the evidence"},
+ {"comment_id": 125, "outcome": "answered", "commit": "<hash that already fixed it>", "text": "how"}]
 ```
 
 Run `pr_threads.py reply <n> <file>` and read the dry run, then add `--apply`. It adds the commit links and
-the automated-agent line, resolves what may be resolved, and is safe to run again after a failure. A summary
+the automated-agent line, resolves what may be resolved, and is safe to run again: on exit 1, do so. A summary
 finding or a `human_comments` entry has no thread: post one pull request comment
 (`gh pr comment <n> --body-file <file>`) that lists each one with its outcome and ends with
 `_🤖 Addressed by an automated coding agent_`.
 
 **6. Wait.** Run `gh pr ready <n>`, then this in the background, once for each bot that reviews here:
-
 `pr_threads.py wait <n> --reviewer <bot login> --sha <full pushed hash>`
-
 It waits up to 20 minutes and costs nothing while it runs, so do not poll.
 
 | Exit | Meaning | Next |
