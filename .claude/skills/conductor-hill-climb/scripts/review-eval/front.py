@@ -179,8 +179,12 @@ def slopwatch(tree, files):
 
 
 def slop_scan(tree, files):
-    done = subprocess.run(["node", SLOP_SCAN, "scan", str(tree), "--json", "--ignore", "**/node_modules/**"], capture_output=True, text=True, timeout=300)
-    for hit in json.loads(done.stdout)["findings"]:
+    """Its report goes to a file: written to a pipe, slop-scan cuts it off at 64 KB."""
+    with tempfile.TemporaryFile("w+") as report:
+        subprocess.run(["node", SLOP_SCAN, "scan", str(tree), "--json", "--ignore", "**/node_modules/**"], stdout=report, stderr=subprocess.PIPE, text=True, timeout=300)
+        report.seek(0)
+        found = json.load(report)["findings"]
+    for hit in found:
         for place in hit.get("locations") or [{"path": hit.get("path"), "line": 1}]:
             yield (tree / place["path"]).resolve(), place.get("line", 1), hit["ruleId"], hit["severity"], f"{hit['message']}: {'; '.join(hit.get('evidence') or [])[:200]}"
 
