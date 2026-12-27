@@ -54,7 +54,7 @@ public sealed class ArbiterInstallService(
             return StopPrepared(context.ExitCode, events);
 
         (bool keyStop, string? keyToStore) = await ResolveKeyToStoreAsync(
-            request, context.NeedsKey, context.Endpoint, context.Origin, context.RepositoryConfig, context.EffectiveProvider,
+            request, context.NeedsKey, context.Endpoint, context.Origin, context.Effective,
             events, cancellationToken).ConfigureAwait(false);
         if (keyStop)
             return StopPrepared(2, events);
@@ -96,12 +96,11 @@ public sealed class ArbiterInstallService(
 
         KyberWeaveConfig repositoryConfig;
         ArbiterProviderKind existingKind;
-        ArbiterProviderConfig effectiveProvider;
-        bool endpointOverridden;
+        ArbiterUserProviderResolution effective;
         string? loadedConfigPath;
         try
         {
-            (repositoryConfig, existingKind, effectiveProvider, endpointOverridden, loadedConfigPath) =
+            (repositoryConfig, existingKind, effective, loadedConfigPath) =
                 ReadExistingProvider(root, request.ConfigOption, isProjectScope);
         }
         catch (YamlDotNet.Core.YamlException ex)
@@ -113,8 +112,8 @@ public sealed class ArbiterInstallService(
 
         if (!ArbiterUserSettings.TryResolveEndpointOrigin(
                 repositoryConfig.Arbiter.Provider,
-                effectiveProvider,
-                endpointOverridden,
+                effective.Provider,
+                effective.EndpointOverridden,
                 environment.HomeDirectory,
                 loadedConfigPath,
                 out string endpoint,
@@ -126,7 +125,7 @@ public sealed class ArbiterInstallService(
             return false;
         }
 
-        ArbiterProviderKind providerKind = ReportProviderChoice(request, existingKind, effectiveProvider.Kind, events);
+        ArbiterProviderKind providerKind = ReportProviderChoice(request, existingKind, effective.Provider.Kind, events);
         context = new InstallContext(
             0,
             root,
@@ -136,8 +135,7 @@ public sealed class ArbiterInstallService(
             endpoint,
             origin,
             providerKind == ArbiterProviderKind.Systemone && !IsLoopbackEndpoint(endpoint),
-            repositoryConfig,
-            effectiveProvider);
+            effective);
         return true;
     }
 
@@ -236,8 +234,7 @@ public sealed class ArbiterInstallService(
         bool needsKey,
         string endpoint,
         string origin,
-        KyberWeaveConfig repositoryConfig,
-        ArbiterProviderConfig effectiveProvider,
+        ArbiterUserProviderResolution effective,
         List<ArbiterInstallEvent> events,
         CancellationToken cancellationToken)
     {
@@ -249,7 +246,7 @@ public sealed class ArbiterInstallService(
             return (false, keyToStore);
 
         string? stored = await keys.TryResolveKeyAsync(
-            repositoryConfig, effectiveProvider, endpoint, cancellationToken).ConfigureAwait(false);
+            effective, endpoint, cancellationToken).ConfigureAwait(false);
         if (!string.IsNullOrEmpty(stored))
             return (false, null);
 
@@ -551,12 +548,12 @@ public sealed class ArbiterInstallService(
     /// is configured), and the provider in effect once the per-user override is applied over it.
     /// </summary>
     /// <remarks>
-    /// One read serves all three: the endpoint and its origin come from the effective provider,
-    /// while the un-merged repository configuration is what the key service needs to bind the
-    /// environment key to the override origin.
+    /// One read serves all three: the endpoint and its origin come from the effective provider, and
+    /// the resolution also says whether the override named that endpoint, which is what the key
+    /// service binds the environment key to.
     /// </remarks>
     /// <exception cref="YamlDotNet.Core.YamlException">Thrown when the per-user override is malformed.</exception>
-    private (KyberWeaveConfig Repository, ArbiterProviderKind Configured, ArbiterProviderConfig Effective, bool EndpointOverridden, string? ConfigPath) ReadExistingProvider(
+    private (KyberWeaveConfig Repository, ArbiterProviderKind Configured, ArbiterUserProviderResolution Effective, string? ConfigPath) ReadExistingProvider(
         string root, string? configOption, bool projectScope)
     {
         KyberWeaveConfigLoadResult loaded = configs.Load(root, configOption, projectScope);
@@ -565,7 +562,7 @@ public sealed class ArbiterInstallService(
             : KyberWeaveConfigDefaults.Product;
         ArbiterUserProviderResolution resolution =
             userSettings.Resolve(repository.Arbiter.Provider, environment.HomeDirectory);
-        return (repository, repository.Arbiter.Provider.Kind, resolution.Provider, resolution.EndpointOverridden, loaded.ConfigPath);
+        return (repository, repository.Arbiter.Provider.Kind, resolution, loaded.ConfigPath);
     }
 
     private static bool ParseProvider(string? raw, out ArbiterProviderKind kind)
@@ -746,14 +743,14 @@ public sealed class ArbiterInstallService(
 
         if (plan.NeedsKey)
         {
-            if (!TryResolveVerifiedProvider(loaded, plan, events, out ArbiterProviderConfig? provider, out string effectiveEndpoint)
-                || provider is null)
+            if (!TryResolveVerifiedProvider(loaded, plan, events, out ArbiterUserProviderResolution? effective, out string effectiveEndpoint)
+                || effective is null)
             {
                 return false;
             }
 
             string? key = await keys.TryResolveKeyAsync(
-                loaded.Config, provider, effectiveEndpoint, cancellationToken).ConfigureAwait(false);
+                effective, effectiveEndpoint, cancellationToken).ConfigureAwait(false);
             if (string.IsNullOrEmpty(key))
             {
                 events.Add(MissingVerifiedKeyError());
@@ -773,10 +770,10 @@ public sealed class ArbiterInstallService(
         KyberWeaveConfigLoadResult loaded,
         ArbiterInstallPlan plan,
         List<ArbiterInstallEvent> events,
-        out ArbiterProviderConfig? provider,
+        out ArbiterUserProviderResolution? effective,
         out string effectiveEndpoint)
     {
-        provider = null;
+        effective = null;
         effectiveEndpoint = string.Empty;
         if (loaded.Config is not { } config)
             return false;
@@ -784,10 +781,10 @@ public sealed class ArbiterInstallService(
         // Read and validate the override once here, then pass the merged provider to key
         // resolution so a file modified mid-verify cannot pass validation on one endpoint
         // and bind the environment key to another.
-        ArbiterUserProviderResolution effective;
+        ArbiterUserProviderResolution resolved;
         try
         {
-            effective = userSettings.Resolve(config.Arbiter.Provider, environment.HomeDirectory);
+            resolved = userSettings.Resolve(config.Arbiter.Provider, environment.HomeDirectory);
         }
         catch (YamlDotNet.Core.YamlException ex)
         {
@@ -797,8 +794,8 @@ public sealed class ArbiterInstallService(
 
         if (!ArbiterUserSettings.TryResolveEndpointOrigin(
                 config.Arbiter.Provider,
-                effective.Provider,
-                effective.EndpointOverridden,
+                resolved.Provider,
+                resolved.EndpointOverridden,
                 environment.HomeDirectory,
                 loaded.ConfigPath,
                 out effectiveEndpoint,
@@ -823,7 +820,7 @@ public sealed class ArbiterInstallService(
             return false;
         }
 
-        provider = effective.Provider;
+        effective = resolved;
         return true;
     }
 
@@ -919,8 +916,7 @@ public sealed class ArbiterInstallService(
     /// <param name="Endpoint">The provider endpoint in effect.</param>
     /// <param name="Origin">The origin the key is stored under.</param>
     /// <param name="NeedsKey">Whether the provider needs a key at all.</param>
-    /// <param name="RepositoryConfig">The repository configuration before the per-user override applied.</param>
-    /// <param name="EffectiveProvider">The provider in effect once the override applied.</param>
+    /// <param name="Effective">The provider in effect once the override applied, and whether the override named its endpoint.</param>
     private sealed record InstallContext(
         int ExitCode,
         string Root,
@@ -930,14 +926,13 @@ public sealed class ArbiterInstallService(
         string Endpoint,
         string Origin,
         bool NeedsKey,
-        KyberWeaveConfig RepositoryConfig,
-        ArbiterProviderConfig EffectiveProvider)
+        ArbiterUserProviderResolution Effective)
     {
         /// <summary>A context for a run that stops before it resolves a root, carrying only the exit code.</summary>
         /// <param name="exitCode">The code the host returns.</param>
         /// <returns>The context <see cref="TryBeginPreparation"/> hands back for a stopped run.</returns>
         internal static InstallContext Stopped(int exitCode) =>
             new(exitCode, string.Empty, SquadDeploymentScope.Project, true, string.Empty, string.Empty, string.Empty, false,
-                KyberWeaveConfigDefaults.Product, ArbiterProviderConfig.DefaultNone);
+                new ArbiterUserProviderResolution(ArbiterProviderConfig.DefaultNone, EndpointOverridden: false));
     }
 }

@@ -1052,13 +1052,15 @@ then the OS credential-store entry for the endpoint origin. Full shape and merge
 in [configuration](../configuration.md).
 
 **Environment-key origin binding.** The environment key serves only the TypeSafe origin or
-the per-user override's origin: the key service compares the merged provider endpoint
-against the repository's, and passes the override endpoint — or nothing, when they match —
-as the binding every key lookup uses. A repository-configured endpoint therefore never
-widens the binding: a repository that points elsewhere cannot obtain the user's
-`TYPESAFE_API_KEY`. Install resolves its keys through that service
-(`IArbiterKeyService.TryResolveKey`, passed the un-merged repository configuration), and
-validates the override explicitly first, so a file that broke between planning and
+the origin of an endpoint the per-user override itself names. Reading the override reports
+whether the file set `provider.endpoint`, and every key lookup — the hook, `status`,
+`doctor`, the dry run, the docs tools and the MCP server's status — binds to that answer
+rather than comparing endpoints, so the result is the same on a configuration the override
+was already merged into, and when the repository names the same endpoint. A
+repository-configured endpoint therefore never widens the binding: a repository that points
+elsewhere cannot obtain the user's `TYPESAFE_API_KEY`. Install resolves its keys through the
+key service (`IArbiterKeyService.TryResolveKeyAsync`, passed the override it already read),
+and validates the override explicitly first, so a file that broke between planning and
 verification fails closed with an error naming the override file instead of surfacing as
 a missing key. Uninstall never resolves a key: it derives the endpoint and origin from
 the effective provider (host configuration plus the per-user override) and deletes the

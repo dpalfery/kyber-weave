@@ -153,9 +153,7 @@ public sealed class ArbiterInstallServiceSeamsTests
     }
 
     /// <summary>
-    /// The environment key serves the override origin only because the key service receives the
-    /// un-merged repository configuration: the merged endpoint differs from the repository's, so the
-    /// override endpoint is the one the environment key is bound to.
+    /// The environment key serves the override origin because the override itself names the endpoint.
     /// </summary>
     [Fact]
     public async Task Prepare_OverrideEndpoint_ServesTheEnvironmentKeyForTheOverrideOriginOnly()
@@ -169,6 +167,25 @@ public sealed class ArbiterInstallServiceSeamsTests
         Assert.Equal(0, prepared.ExitCode);
         Assert.NotNull(prepared.Plan);
         Assert.Equal(OverrideEndpoint, prepared.Plan.Endpoint);
+        Assert.Equal(OverrideOrigin, prepared.Plan.Origin);
+    }
+
+    /// <summary>
+    /// The user naming an endpoint is what counts, so the environment key serves it even when the host
+    /// configuration names the same one.
+    /// </summary>
+    [Fact]
+    public async Task Prepare_OverrideNamesTheRepositorysEndpoint_ServesTheEnvironmentKey()
+    {
+        ArbiterInstallService service = Service(
+            new FakeArbiterUserSettings { EndpointOverridden = true },
+            configs: new RepositoryEndpointConfigs(OverrideEndpoint),
+            readVariable: name => string.Equals(name, ArbiterKeyResolver.EnvVarName, StringComparison.Ordinal) ? "env-key" : null);
+
+        ArbiterInstallPrepared prepared = await service.PrepareAsync(Request(pathOption: null, projectScope: true, providerOption: "systemone"));
+
+        Assert.Equal(0, prepared.ExitCode);
+        Assert.NotNull(prepared.Plan);
         Assert.Equal(OverrideOrigin, prepared.Plan.Origin);
     }
 

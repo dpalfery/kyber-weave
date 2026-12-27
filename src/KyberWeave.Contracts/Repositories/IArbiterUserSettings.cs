@@ -10,7 +10,15 @@ namespace KyberWeave.Contracts.Repositories;
 /// </param>
 public sealed record ArbiterUserProviderResolution(
     ArbiterProviderConfig Provider,
-    bool EndpointOverridden);
+    bool EndpointOverridden)
+{
+    /// <summary>
+    /// Gets the endpoint the per-user override named, or null when it named none. It is the only endpoint besides
+    /// TypeSafe's that the environment key may serve, and it answers the same whether the override was applied to the
+    /// repository's provider or to one it had already been merged into.
+    /// </summary>
+    public string? OverrideEndpoint => EndpointOverridden ? Provider.Endpoint : null;
+}
 
 /// <summary>Reads the per-user Arbiter provider override from the operator's home directory.</summary>
 public interface IArbiterUserSettings

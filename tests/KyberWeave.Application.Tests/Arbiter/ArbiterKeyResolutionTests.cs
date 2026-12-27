@@ -1,3 +1,4 @@
+using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.Arbiter;
 using KyberWeave.Core.Arbiter.Credentials;
 using KyberWeave.Core.Arbiter.Rules;
@@ -256,15 +257,16 @@ public sealed class ArbiterKeyResolutionTests
             homeDirectory: ArbiterTestRoots.Under("home"),
             readVariable: EnvReader(SentinelKey));
         ArbiterKeyService service = new(store, environment, userSettings);
-        KyberWeaveConfig config = KyberWeaveConfigDefaults.Product;
-        ArbiterProviderConfig effectiveProvider = config.Arbiter.Provider with
-        {
-            Kind = ArbiterProviderKind.Systemone,
-            Endpoint = "https://openrouter.ai/api/v1",
-        };
+        ArbiterUserProviderResolution effective = new(
+            KyberWeaveConfigDefaults.Product.Arbiter.Provider with
+            {
+                Kind = ArbiterProviderKind.Systemone,
+                Endpoint = "https://openrouter.ai/api/v1",
+            },
+            EndpointOverridden: true);
 
-        string? resolved = await service.ResolveKeyAsync(config, effectiveProvider, effectiveProvider.Endpoint, CancellationToken.None);
-        string? tryResolved = await service.TryResolveKeyAsync(config, effectiveProvider, effectiveProvider.Endpoint, CancellationToken.None);
+        string? resolved = await service.ResolveKeyAsync(effective, effective.Provider.Endpoint, CancellationToken.None);
+        string? tryResolved = await service.TryResolveKeyAsync(effective, effective.Provider.Endpoint, CancellationToken.None);
 
         Assert.Equal(SentinelKey, resolved);
         Assert.Equal(SentinelKey, tryResolved);
@@ -286,35 +288,29 @@ public sealed class ArbiterKeyResolutionTests
             readVariable: EnvReader(SentinelKey));
         ArbiterKeyService service = new(store, environment, userSettings);
         KyberWeaveConfig config = KyberWeaveConfigDefaults.Product;
-        ArbiterProviderConfig effective = userSettings.ApplyTo(config.Arbiter.Provider, home);
+        ArbiterUserProviderResolution effective = userSettings.Resolve(config.Arbiter.Provider, home);
 
         Assert.Equal(SentinelKey, await service.ResolveKeyAsync(config, "https://openrouter.ai/api/v1", CancellationToken.None));
-        Assert.Equal(SentinelKey, await service.ResolveKeyAsync(config, effective, "https://openrouter.ai/api/v1", CancellationToken.None));
-        Assert.Equal(SentinelKey, await service.TryResolveKeyAsync(config, effective, "https://openrouter.ai/api/v1", CancellationToken.None));
+        Assert.Equal(SentinelKey, await service.ResolveKeyAsync(effective, "https://openrouter.ai/api/v1", CancellationToken.None));
+        Assert.Equal(SentinelKey, await service.TryResolveKeyAsync(effective, "https://openrouter.ai/api/v1", CancellationToken.None));
 
         Func<Uri, CancellationToken, Task<string?>> resolver = service.CreateKeyResolverAsync(config);
         Assert.Equal(SentinelKey, await resolver(new Uri("https://openrouter.ai/api/v1"), CancellationToken.None));
     }
 
     [Fact]
-    public async Task KeyService_Async_OverrideDiffersOnlyByWhitespaceFromRepository_DoesNotHonorEnvKey()
+    public async Task KeyService_Async_EndpointTheOverrideDidNotName_DoesNotHonorEnvKey()
     {
         FakeCredentialStore store = new();
         FakeProcessEnvironment environment = new(
             homeDirectory: ArbiterTestRoots.Under("home"),
             readVariable: EnvReader(SentinelKey));
         ArbiterKeyService service = new(store, environment, new FakeArbiterUserSettings());
-        KyberWeaveConfig config = new()
-        {
-            Arbiter = new ArbiterConfig
-            {
-                Enabled = true,
-                Provider = new ArbiterProviderConfig(ArbiterProviderKind.Systemone, "https://repo.example.com/v1", "jev-1.14.0", 3000),
-            },
-        };
-        ArbiterProviderConfig effective = config.Arbiter.Provider with { Endpoint = " https://repo.example.com/v1 " };
+        ArbiterUserProviderResolution effective = new(
+            new ArbiterProviderConfig(ArbiterProviderKind.Systemone, " https://repo.example.com/v1 ", "jev-1.14.0", 3000),
+            EndpointOverridden: false);
 
-        string? resolved = await service.TryResolveKeyAsync(config, effective, "https://repo.example.com/v1", CancellationToken.None);
+        string? resolved = await service.TryResolveKeyAsync(effective, "https://repo.example.com/v1", CancellationToken.None);
 
         Assert.Null(resolved);
     }
