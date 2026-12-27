@@ -36,6 +36,7 @@ public sealed class CopilotMcpServerProbeTests : IDisposable
     private static async Task<bool> HasServerWithinDeadlineAsync(string root)
     {
         Task<bool> probe = Task.Run(() => RealSquadServices.CopilotProbe().HasServer(root, ServerName));
+        // slopwatch-ignore: SW004 WhenAny deadline guard fails the test if the MCP server probe blocks instead of returning within the deadline
         Task finished = await Task.WhenAny(probe, Task.Delay(ProbeDeadline));
         Assert.True(
             ReferenceEquals(finished, probe),

@@ -63,6 +63,7 @@ public abstract class DoctorFileSystemContractTests : IDisposable
             {
                 DeleteTree(Root);
             }
+            // slopwatch-ignore: SW003 Dispose best-effort cleanup of scratch directory under the system temporary directory
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
                 // Best effort: the fixture sits under the system temporary directory.

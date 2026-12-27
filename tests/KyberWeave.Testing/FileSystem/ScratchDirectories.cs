@@ -27,6 +27,7 @@ internal sealed class ScratchDirectories : IDisposable
             {
                 files.DeleteTreeNoFollow(path);
             }
+            // slopwatch-ignore: SW003 Best-effort test cleanup; a leftover sits under the system temp directory
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
                 // Best effort: a leftover sits under the system temporary directory.

@@ -48,6 +48,7 @@ public class JobsLease : IDisposable
                 File.Delete(lockPath);
             }
         }
+        // slopwatch-ignore: SW003 uncleanable lease is left for reclaim path on next start; Release is best effort
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
         {
             // A lease that cannot be cleaned up is left for the reclaim path on the next start.

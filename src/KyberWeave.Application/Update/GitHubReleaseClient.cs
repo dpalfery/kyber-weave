@@ -213,6 +213,7 @@ internal sealed class GitHubReleaseClient : IDisposable
         return await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
     }
 
+    // slopwatch-ignore: SW002 CA2000: SendAsync must keep the HttpRequestMessage alive while the ResponseHeadersRead response stream is read; disposing it early would close the download.
     [SuppressMessage(
         "Reliability",
         "CA2000:Dispose objects before losing scope",

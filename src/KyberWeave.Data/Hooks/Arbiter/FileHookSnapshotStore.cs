@@ -62,6 +62,7 @@ public sealed class FileHookSnapshotStore(IWritableFileSystem files, TimeProvide
                             {
                                 files.DeleteFile(tempPath);
                             }
+                            // slopwatch-ignore: SW003 finally cleanup of already-moved temp must not mask write or move result
                             catch (Exception ex) when (FileFailure.Is(ex))
                             {
                             }
@@ -72,6 +73,7 @@ public sealed class FileHookSnapshotStore(IWritableFileSystem files, TimeProvide
                 }
             }
         }
+        // slopwatch-ignore: SW003 snapshot persistence is best effort and the fact stays absent on failure
         catch (Exception ex) when (FileFailure.Is(ex) || ex is JsonException)
         {
             // Snapshot persistence is best-effort; on failure the fact stays absent so the
@@ -135,6 +137,7 @@ public sealed class FileHookSnapshotStore(IWritableFileSystem files, TimeProvide
                             {
                                 files.DeleteFile(tempPath);
                             }
+                            // slopwatch-ignore: SW003 finally cleanup of already-moved temp must not mask write or move result
                             catch (Exception ex) when (FileFailure.Is(ex))
                             {
                             }
@@ -145,6 +148,7 @@ public sealed class FileHookSnapshotStore(IWritableFileSystem files, TimeProvide
                 }
             }
         }
+        // slopwatch-ignore: SW003 snapshot persistence is best effort and the fact stays absent on failure
         catch (Exception ex) when (FileFailure.Is(ex) || ex is JsonException)
         {
             // Snapshot persistence is best-effort; on failure the fact stays absent so the
@@ -174,6 +178,7 @@ public sealed class FileHookSnapshotStore(IWritableFileSystem files, TimeProvide
             {
                 files.DeleteFile(temp);
             }
+            // slopwatch-ignore: SW003 unsweepable stale temp file is swept again on the next locked record
             catch (Exception ex) when (FileFailure.Is(ex))
             {
             }

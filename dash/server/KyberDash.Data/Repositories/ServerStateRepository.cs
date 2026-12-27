@@ -189,18 +189,19 @@ public class ServerStateRepository : IServerStateRepository, IEngineDescriptorPu
         ArgumentException.ThrowIfNullOrWhiteSpace(stateDir);
         string fullDir = Path.GetFullPath(stateDir);
         string path = Path.Combine(fullDir, ServerInfoFile);
-        if (!File.Exists(path))
-            return;
-
-        AtomicFile.RefuseSymlink(fullDir);
-        AtomicFile.RefuseSymlink(path);
+        // No File.Exists guard: a directory without search permission makes
+        // File.Exists return false for a present file, so the guard would
+        // silently report success. Attempt the delete and suppress only the
+        // absent-file cases; access failures must reach the caller.
         try
         {
+            AtomicFile.RefuseSymlink(fullDir);
+            AtomicFile.RefuseSymlink(path);
             File.Delete(path);
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        // slopwatch-ignore: SW003 only a genuinely absent file or directory is success; every other failure (including a symlink refusal from RefuseSymlink and an access failure from File.Delete) propagates
+        catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException)
         {
-            // Another process already removed it.
         }
     }
 
@@ -246,17 +247,18 @@ public class ServerStateRepository : IServerStateRepository, IEngineDescriptorPu
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(stateDir);
         string path = Path.Combine(Path.GetFullPath(stateDir), EngineDescriptorFile);
-        if (!File.Exists(path))
-            return;
-
-        AtomicFile.RefuseSymlink(path);
+        // No File.Exists guard: a directory without search permission makes
+        // File.Exists return false for a present descriptor, so the guard
+        // would silently report success. Attempt the delete and suppress
+        // only the absent-file cases; access failures must reach the caller.
         try
         {
+            AtomicFile.RefuseSymlink(path);
             File.Delete(path);
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        // slopwatch-ignore: SW003 only a genuinely absent file or directory is success; every other failure (including a symlink refusal from RefuseSymlink and an access failure from File.Delete) propagates
+        catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException)
         {
-            // Another process already removed it.
         }
     }
 

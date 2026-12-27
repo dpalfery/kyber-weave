@@ -963,6 +963,7 @@ public class CopilotVscodeMapper : IHarnessMapper
                     skills.Add(safeSkill);
                 }
             }
+            // slopwatch-ignore: SW003 non-JSON tool argument strings are ignored when collecting skill names
             catch (JsonException)
             {
                 // Ignore non-JSON argument strings.

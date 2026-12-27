@@ -371,7 +371,8 @@ public class CanonRefreshEngine
                     Summary: SafeProblemMessage(ex.Message, "Source re-ingest failed."),
                     HistoryWeeks: normalizedWeeks));
             }
-            catch (InvalidOperationException)
+            // slopwatch-ignore: SW003 any failure recording the failure run (DashException, which covers SqliteExecutionException and DashValidationException from UpsertRefreshRun, or IOException, UnauthorizedAccessException, InvalidOperationException or ArgumentException) is swallowed here so throw rethrows the original exception; the recording failure is secondary to the root cause
+            catch (Exception exception) when (exception is DashException or IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException)
             {
             }
 

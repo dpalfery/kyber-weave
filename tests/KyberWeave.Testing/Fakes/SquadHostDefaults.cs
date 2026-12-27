@@ -3,6 +3,8 @@ using KyberWeave.Application.Squad;
 using KyberWeave.Application.Squad.Release;
 using KyberWeave.Application.Update;
 using KyberWeave.Cli.Commands.Squad;
+using KyberWeave.Contracts.Repositories;
+using KyberWeave.Contracts.Services;
 using KyberWeave.Core.Squad.Deployment;
 using KyberWeave.Core.Squad.Model;
 using KyberWeave.Core.Squad.Release;
@@ -87,12 +89,19 @@ internal static class SquadHostDefaults
         ISquadTransactionObserver? observer = null) =>
         RealSquadDeployment.Transaction(stateStore ?? ResolveStateStore(userPaths), observer);
 
-    /// <summary>Creates a lifecycle service over the physical adapters, replacing whichever collaborators are given.</summary>
+    /// <summary>
+    /// Creates a lifecycle service over the physical adapters, replacing whichever collaborators are given.
+    /// </summary>
+    /// <remarks>
+    /// The returned service is disposable: disposing it disposes a release source this method created. A
+    /// caller-supplied <paramref name="releaseSource"/> stays the caller's to dispose.
+    /// </remarks>
+    // slopwatch-ignore: SW002 CA2000 suppressed because the internally created source transfers to the returned OwnedLifecycleService, which disposes it on Dispose; the analyzer cannot see the transfer through the intermediate CreateLifecycleService call
     [SuppressMessage(
         "Reliability",
         "CA2000:Dispose objects before losing scope",
-        Justification = "The lifecycle owns the release source for the run.")]
-    public static SquadLifecycleService CreateLifecycleService(
+        Justification = "The internally created source transfers to the returned OwnedLifecycleService, which disposes it on Dispose; the analyzer cannot see the transfer through the intermediate CreateLifecycleService call.")]
+    public static OwnedLifecycleService CreateLifecycleService(
         ISquadUserPaths? userPaths = null,
         SquadStateStore? stateStore = null,
         ISquadReleaseSource? releaseSource = null,
@@ -105,7 +114,7 @@ internal static class SquadHostDefaults
         SquadStateStore store = stateStore ?? ResolveStateStore(userPaths, environmentReader);
         ISquadReleaseSource source = releaseSource
                                      ?? CreateGitHubReleaseSource(environmentReader ?? Environment.GetEnvironmentVariable);
-        return CreateLifecycleService(
+        SquadLifecycleService service = CreateLifecycleService(
             source,
             renderer ?? ResolveRenderer(),
             store,
@@ -115,6 +124,7 @@ internal static class SquadHostDefaults
             presetStore: null,
             selectionStore: null,
             environmentReader);
+        return new OwnedLifecycleService(service, releaseSource is null ? source : null);
     }
 
     /// <summary>Creates a lifecycle service from explicit collaborators over the physical adapters.</summary>
@@ -149,12 +159,16 @@ internal static class SquadHostDefaults
             globalRoots,
             environmentReader);
 
-    /// <summary>Creates an instance service over the physical adapters, installing from a local checkout when one is found.</summary>
+    /// <summary>
+    /// Creates an instance service over the physical adapters, installing from a local checkout when one is found.
+    /// </summary>
+    /// <remarks>Disposing the returned service disposes the release source this method created.</remarks>
+    // slopwatch-ignore: SW002 CA2000 suppressed because the source created here transfers to the returned OwnedInstanceService, which disposes it on Dispose; the analyzer cannot see the transfer through the intermediate CreateLifecycleService call
     [SuppressMessage(
         "Reliability",
         "CA2000:Dispose objects before losing scope",
-        Justification = "The lifecycle owns the release source for the run.")]
-    public static SquadInstanceService CreateInstanceService(ISquadUserPaths? userPaths = null)
+        Justification = "The source created here transfers to the returned OwnedInstanceService, which disposes it on Dispose; the analyzer cannot see the transfer through the intermediate CreateLifecycleService call.")]
+    public static OwnedInstanceService CreateInstanceService(ISquadUserPaths? userPaths = null)
     {
         ISquadUserPaths resolvedPaths = userPaths ?? ResolveUserPaths();
         SquadStateStore stateStore = ResolveStateStore(resolvedPaths);
@@ -162,8 +176,8 @@ internal static class SquadHostDefaults
         ISquadReleaseSource releaseSource = local is not null
             ? SquadReleaseSources.LocalCheckout(local, RealSquadServices.CompanionSkills())
             : CreateGitHubReleaseSource(Environment.GetEnvironmentVariable);
-        SquadLifecycleService lifecycleService = CreateLifecycleService(resolvedPaths, stateStore, releaseSource);
-        return new SquadInstanceService(
+        ISquadLifecycleService lifecycleService = CreateLifecycleService(resolvedPaths, stateStore, releaseSource);
+        SquadInstanceService service = new(
             lifecycleService,
             new SquadModelPresetStore(resolvedPaths, new PhysicalFileSystem()),
             ResolveLinkFileSystem(),
@@ -173,12 +187,9 @@ internal static class SquadHostDefaults
             new PhysicalPathResolver(new PhysicalFileSystem()),
             new ProcessEnvironment(),
             stateStore);
+        return new OwnedInstanceService(service, releaseSource);
     }
 
-    [SuppressMessage(
-        "Reliability",
-        "CA2000:Dispose objects before losing scope",
-        Justification = "The caller owns the release source and disposes it with the run.")]
     private static ISquadReleaseSource CreateGitHubReleaseSource(Func<string, string?> readEnvironment)
     {
         PhysicalFileSystem files = new();
@@ -200,6 +211,86 @@ internal static class SquadHostDefaults
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             return null;
+        }
+    }
+
+    /// <summary>
+    /// A lifecycle service that owns the release source its factory created. <see cref="SquadLifecycleService"/>
+    /// is not disposable and never disposes the source it holds, so the factory returns this wrapper instead:
+    /// disposing it disposes the owned source. A caller-supplied source is passed as null and stays the
+    /// caller's to dispose.
+    /// </summary>
+    internal sealed class OwnedLifecycleService(
+        SquadLifecycleService inner,
+        ISquadReleaseSource? ownedReleaseSource) : ISquadLifecycleService, IDisposable
+    {
+        private bool _disposed;
+
+        /// <inheritdoc />
+        public ISquadStateStore StateStore => inner.StateStore;
+
+        /// <inheritdoc />
+        public IReadOnlyList<SquadTarget> EffectiveInstallTargets(SquadInstallRequest request) =>
+            inner.EffectiveInstallTargets(request);
+
+        /// <inheritdoc />
+        public Task<SquadLifecycleResult> InstallAsync(SquadInstallRequest request, CancellationToken cancellationToken = default) =>
+            inner.InstallAsync(request, cancellationToken);
+
+        /// <inheritdoc />
+        public Task<SquadLifecycleResult> UpdateAsync(SquadUpdateRequest request, CancellationToken cancellationToken = default) =>
+            inner.UpdateAsync(request, cancellationToken);
+
+        /// <inheritdoc />
+        public Task<SquadLifecycleResult> UninstallAsync(SquadUninstallRequest request, CancellationToken cancellationToken = default) =>
+            inner.UninstallAsync(request, cancellationToken);
+
+        /// <summary>Disposes the release source this factory created, if any.</summary>
+        public void Dispose()
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            _disposed = true;
+            ownedReleaseSource?.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// An instance service that owns the release source its factory created, whether that source came from a
+    /// local checkout or from GitHub. Disposing it disposes that source; <see cref="SquadLifecycleService"/>
+    /// is not disposable and never disposes the source it holds.
+    /// </summary>
+    internal sealed class OwnedInstanceService(
+        SquadInstanceService inner,
+        ISquadReleaseSource ownedReleaseSource) : ISquadInstanceService, IDisposable
+    {
+        private bool _disposed;
+
+        /// <inheritdoc />
+        public Task<SquadInstanceEnsureResult> EnsureAsync(SquadTarget target, string presetName, CancellationToken cancellationToken = default) =>
+            inner.EnsureAsync(target, presetName, cancellationToken);
+
+        /// <inheritdoc />
+        public Task RemoveAsync(SquadTarget target, string presetName, CancellationToken cancellationToken = default) =>
+            inner.RemoveAsync(target, presetName, cancellationToken);
+
+        /// <inheritdoc />
+        public Task RefreshAllAsync(CancellationToken cancellationToken = default) =>
+            inner.RefreshAllAsync(cancellationToken);
+
+        /// <summary>Disposes the release source this factory created.</summary>
+        public void Dispose()
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            _disposed = true;
+            ownedReleaseSource.Dispose();
         }
     }
 

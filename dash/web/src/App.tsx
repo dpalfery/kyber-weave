@@ -146,8 +146,9 @@ function ThemeToggle() {
     try {
       localStorage.setItem('kyberdash-theme', next ? 'dark' : 'light')
       localStorage.removeItem('codeburn-theme')
-    } catch {
+    } catch (error) {
       // storage disabled (some embeds/webviews): persist nothing, OS theme wins next load
+      void error
     }
   }
   return (
@@ -371,8 +372,9 @@ export function App({ initialPage = 'context-doctor', initialPath, initialNotFou
       let saved: string | null = null
       try {
         saved = localStorage.getItem('kyberdash-theme') ?? localStorage.getItem('codeburn-theme')
-      } catch {
+      } catch (error) {
         // storage disabled: OS theme only
+        void error
       }
       if (saved !== 'dark' && saved !== 'light') {
         document.documentElement.classList.toggle('dark', mql.matches)

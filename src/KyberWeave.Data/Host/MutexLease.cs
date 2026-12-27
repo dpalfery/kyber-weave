@@ -56,10 +56,11 @@ public sealed class MutexLease : ILease
     }
 
     /// <inheritdoc />
+    // slopwatch-ignore: SW002 CA2000: a returned HeldLease owns the OwnerThread and disposes it on Dispose, except OwnerThread.Dispose deliberately leaves the mutex and events undisposed when the owner thread does not join within 30 seconds; Acquire failure paths dispose an assigned owner, and a Thread-creation failure in the OwnerThread constructor disposes the mutex and events it already created.
     [SuppressMessage(
         "Reliability",
         "CA2000:Dispose objects before losing scope",
-        Justification = "A returned HeldLease owns the mutex and disposes it; every other path disposes it in the catch block.")]
+        Justification = "A returned HeldLease owns the OwnerThread; Dispose disposes the mutex and events unless the owner thread does not join within 30 seconds, when they are deliberately left undisposed. Acquire failure paths dispose an assigned owner, and a Thread-creation failure in the constructor disposes the mutex and events already created.")]
     public IDisposable Acquire(string name, TimeSpan timeout)
     {
         _ = LeaseNames.Validate(name);
@@ -138,11 +139,21 @@ public sealed class MutexLease : ILease
         {
             _timeout = timeout;
             _mutex = new Mutex(initiallyOwned: false, name);
-            _thread = new Thread(Hold)
+            try
             {
-                IsBackground = true,
-                Name = "kyber-weave lease owner"
-            };
+                _thread = new Thread(Hold)
+                {
+                    IsBackground = true,
+                    Name = "kyber-weave lease owner"
+                };
+            }
+            catch
+            {
+                _mutex.Dispose();
+                _taken.Dispose();
+                _released.Dispose();
+                throw;
+            }
         }
 
         /// <summary>Starts the owner thread and reports whether it took the mutex.</summary>

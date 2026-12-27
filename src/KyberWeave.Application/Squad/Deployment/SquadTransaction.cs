@@ -2284,6 +2284,7 @@ public sealed class SquadTransaction : ISquadTransaction
         {
             _files.DeleteEmptyDirectory(path);
         }
+        // slopwatch-ignore: SW003 folder filled by another tool is left alone so committed deployment is not reported failed
         catch (IOException) when (_files.DirectoryExists(path) && _files.EnumerateEntries(path).Any())
         {
             // Another tool wrote into the folder after it was found empty. The folder is theirs now: leave it, and
@@ -2329,6 +2330,7 @@ public sealed class SquadTransaction : ISquadTransaction
         _files.DeleteEmptyDirectory(path);
     }
 
+    // slopwatch-ignore: SW002 CA2000: AcquireLease returns a TransactionLease owning the acquired lease; a refused lease holds nothing and is converted to InvalidOperationException.
     [SuppressMessage(
         "Reliability",
         "CA2000:Dispose objects before losing scope",
@@ -2461,6 +2463,7 @@ public sealed class SquadTransaction : ISquadTransaction
         {
             MarkCleanupOnly(intentPath, intent);
         }
+        // slopwatch-ignore: SW003 cleanup-only marker I/O error must not replace the decided deployment outcome
         catch (Exception marking) when (marking is IOException or UnauthorizedAccessException)
         {
         }
@@ -3501,6 +3504,7 @@ public sealed class SquadTransaction : ISquadTransaction
         }
     }
 
+    // slopwatch-ignore: SW002 CA1032: LeafClaimConflictException is a private nested exception used only internally for transaction control flow, so standard exception constructors are unnecessary.
     [SuppressMessage("Design", "CA1032:Implement standard exception constructors",
         Justification = "Private nested exception used internally for transaction control flow.")]
     private sealed class LeafClaimConflictException(string message) : InvalidOperationException(message);

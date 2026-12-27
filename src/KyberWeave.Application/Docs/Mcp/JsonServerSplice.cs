@@ -87,6 +87,7 @@ public enum JsonInsertionPoint
 /// A collection interface in their place would copy at every access, in the one place where the
 /// guarantee is about which bytes exist.
 /// </remarks>
+// slopwatch-ignore: SW002 CA1819: JsonSplicePlan byte arrays are the operation result, read and written once, and a refusal must return the input bytes by identity.
 [SuppressMessage(
     "Performance",
     "CA1819:Properties should not return arrays",

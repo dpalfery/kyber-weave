@@ -161,10 +161,6 @@ function nanoAt(offsetMs: number): string {
   return (BASE_TIME_NS + BigInt(offsetMs) * 1_000_000n).toString()
 }
 
-function isoAt(offsetMs: number): string {
-  return new Date(BASE_TIME_MS + offsetMs).toISOString()
-}
-
 function wrapTraces(
   serviceName: string,
   scopeName: string,
@@ -1140,13 +1136,9 @@ function buildContractFixture(contract: HarnessExpectationContract): HarnessOtlp
   }
 }
 
-export function buildHarnessOtlpFixture(contract: HarnessExpectationContract): HarnessOtlpFixture {
-  return buildContractFixture(contract)
-}
-
 export function buildAllHarnessOtlpFixtures(): readonly HarnessOtlpFixture[] {
   return [
-    ...STORED_OTLP_HARNESS_CONTRACTS.map(buildHarnessOtlpFixture),
+    ...STORED_OTLP_HARNESS_CONTRACTS.map(buildContractFixture),
     buildGeminiExcludedFixture(),
   ]
 }
@@ -1177,7 +1169,7 @@ export function buildDroidSessionFiles(contract: HarnessExpectationContract): Dr
     JSON.stringify({
       type: 'message',
       id: 'droid-msg-1',
-      timestamp: isoAt(0),
+      timestamp: new Date(BASE_TIME_MS).toISOString(),
       message: {
         role: 'assistant',
         content: [
@@ -1189,7 +1181,7 @@ export function buildDroidSessionFiles(contract: HarnessExpectationContract): Dr
     }),
     JSON.stringify({
       type: 'message',
-      timestamp: isoAt(4_000),
+      timestamp: new Date(BASE_TIME_MS + 4_000).toISOString(),
       message: {
         role: 'user',
         content: [
@@ -1204,7 +1196,7 @@ export function buildDroidSessionFiles(contract: HarnessExpectationContract): Dr
     lines.push(JSON.stringify({
       type: 'message',
       id: `droid-msg-${turn + 1}`,
-      timestamp: isoAt(turn * 1_700 + 30),
+      timestamp: new Date(BASE_TIME_MS + turn * 1_700 + 30).toISOString(),
       message: {
         role: 'assistant',
         content: [{ type: 'text', text: `Turn ${turn + 1}: paired-session analysis complete.` }],

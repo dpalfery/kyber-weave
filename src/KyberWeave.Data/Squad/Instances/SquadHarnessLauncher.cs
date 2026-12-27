@@ -158,6 +158,7 @@ public sealed class SquadHarnessLauncher(IFileSystem files, IProcessEnvironment 
                 string candidate = Path.Combine(directory, executableName);
                 if (files.FileExists(candidate)) return candidate;
             }
+            // slopwatch-ignore: SW003 malformed PATH entry is skipped so the search continues to next entry
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
             {
                 // Skip unreadable or malformed directory entries

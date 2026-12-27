@@ -93,10 +93,9 @@ public class EngineOwner : IEngineOwnerLease
     {
         ArgumentNullException.ThrowIfNull(endpointUrl);
         lock (recordGate)
-        {
             record = record with { Url = endpointUrl };
-            WriteRecordLocked();
-        }
+
+        WriteRecord();
     }
 
     /// <summary>Descriptor currently published for this owner.</summary>
@@ -150,6 +149,7 @@ public class EngineOwner : IEngineOwnerLease
             {
                 await acceptLoop.ConfigureAwait(false);
             }
+            // slopwatch-ignore: SW003 accept loop ends by cancellation, the expected DisposeAsync shutdown path
             catch (OperationCanceledException)
             {
                 // Cancellation is the expected way the loop ends.
@@ -162,27 +162,60 @@ public class EngineOwner : IEngineOwnerLease
 
     private void WriteRecord()
     {
-        lock (recordGate)
-            WriteRecordLocked();
+        // Retry once with a short backoff, holding recordGate only for each write
+        // attempt (never while sleeping or logging), so probes that need the lock
+        // are not blocked behind a retry and the log write cannot deadlock them.
+        Exception? lastFailure = null;
+        for (int attempt = 0; attempt < 2; attempt++)
+        {
+            (bool Written, Exception? Failure) result;
+            lock (recordGate)
+                result = TryWriteRecordLocked();
+
+            if (result.Written)
+                return;
+
+            lastFailure = result.Failure;
+            if (attempt == 0)
+                Thread.Sleep(TimeSpan.FromMilliseconds(100));
+        }
+
+        if (lastFailure is not null)
+            LogWriteFailure(lastFailure);
     }
 
-    private void WriteRecordLocked()
+    private (bool Written, Exception? Failure) TryWriteRecordLocked()
     {
         try
         {
             if (publisher is null)
             {
                 AtomicFile.Write(recordFile, JsonSerializer.SerializeToUtf8Bytes(record, ServerStateRepository.EngineJsonOptions));
-                return;
+                return (true, null);
             }
 
             string stateDirectory = Path.GetDirectoryName(recordFile)
                 ?? throw new InvalidOperationException("A full record path must carry a directory part for the engine descriptor.");
             publisher.WriteEngineDescriptor(stateDirectory, record);
+            return (true, null);
         }
+        // slopwatch-ignore: SW003 descriptor write failures (IOException, UnauthorizedAccessException or ArgumentException from AtomicFile.Write or publisher.WriteEngineDescriptor) are returned for one retry with a backoff and, on a second failure, written to Console.Error so a missing or stale descriptor is diagnosable; the socket still owns the engine, so a later UpdateUrl call rewrites it, and rethrowing here would abort TryBind or the unguarded UpdateUrl call in the API host
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
         {
-            // The socket still owns the engine; a descriptor that cannot be written is retried on the next update.
+            return (false, exception);
+        }
+    }
+
+    private void LogWriteFailure(Exception failure)
+    {
+        try
+        {
+            Console.Error.WriteLine($"kyberdash: failed to write engine descriptor '{recordFile}': {failure}");
+        }
+        // slopwatch-ignore: SW003 best-effort error sink: a closed stderr fd surfaces as UnauthorizedAccessException (not IOException) on Unix, a broken pipe as IOException and a disposed error writer as ObjectDisposedException; none may throw, or the diagnostic would abort TryBindInternal and escape UpdateUrl. Descriptor publication is already nonfatal and the socket still owns the engine, so a later UpdateUrl call rewrites the descriptor
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ObjectDisposedException or InvalidOperationException)
+        {
+            // The diagnostic has nowhere to go; the descriptor failure was already swallowed by design.
         }
     }
 
@@ -236,6 +269,7 @@ public class EngineOwner : IEngineOwnerLease
                 if (op == "shutdown")
                     _ = Task.Run(onShutdownRequested, CancellationToken.None);
             }
+            // slopwatch-ignore: SW003 malformed client request or disconnect is ignored by the engine owner loop
             catch (Exception exception) when (exception is JsonException or SocketException or OperationCanceledException or ObjectDisposedException)
             {
                 // A client that sends a malformed request or disconnects is ignored.
