@@ -188,7 +188,7 @@ def inventory(request):
         ours = [c for c in comments if is_ours(c)]
         if thread["isResolved"]:
             # What was already argued, so a repeat of it is recognised instead of argued again.
-            if ours and ours[-1]["body"].startswith("Not changed: "):
+            if ours and ours[-1]["body"].startswith(("Not changed: ", "Already fixed in ")):
                 answered.append({"path": thread["path"], "line": thread["line"],
                                  "finding": " ".join(first["body"].split())[:200],
                                  "answer": ours[-1]["body"].replace(FOOTER, "").strip()})

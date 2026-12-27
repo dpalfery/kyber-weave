@@ -26,7 +26,7 @@ draft switch. It never covers merging.
 A bare number means the current repository. Choose the provider in this order:
 
 1. The provider the user named: `github` / `gh` / `azdo` / `ado` / `azure-devops`.
-2. The host in the link, or else the git remote: `dev.azure.com` or `visualstudio.com`, or `github.com`.
+2. The host in the link, else the git remote: `github.com`; `dev.azure.com` or `visualstudio.com` for Azure.
 3. The one provider whose MCP server is connected.
 4. Otherwise ask the user and stop.
 
@@ -92,7 +92,7 @@ finding or a `human_comments` entry has no thread: post one pull request comment
 
 `pr_threads.py wait <n> --reviewer <bot login> --sha <full pushed hash>`
 
-It waits up to 20 minutes and costs nothing while it runs, so do not poll as well.
+It waits up to 20 minutes and costs nothing while it runs, so do not poll.
 
 | Exit | Meaning | Next |
 |---|---|---|

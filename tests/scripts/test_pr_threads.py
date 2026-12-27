@@ -147,6 +147,11 @@ class ListTests(unittest.TestCase):
         ours = comment(9, f"Not changed: the caller checks it\n\n{pt.FOOTER}", "dev", "User", mine=True)
         found = pt.inventory(request(FakeGh([thread(1, ours, resolved=True)])))
         self.assertEqual("Not changed: the caller checks it", found["answered_before"][0]["answer"])
+        for item, count in ((outcome(1, "answered"), 1), ({**outcome(1, "answered"), "commit": "abc1234"}, 1),
+                            (outcome(1), 0)):  # a finding that comes back after our own fix is looked at again
+            ours = comment(9, pt.reply_body("o/r", item), "dev", "User", mine=True)
+            found = pt.inventory(request(FakeGh([thread(1, ours, resolved=True)])))
+            self.assertEqual(count, len(found["answered_before"]))
 
     def test_unreadable_pull_request_is_an_error_not_an_empty_list(self):
         def gh(*_):
