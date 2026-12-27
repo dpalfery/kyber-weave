@@ -331,7 +331,6 @@ public sealed class ArbiterGlobalHookInsertionTests
         return envelope.ToJsonString();
     }
 
-    /// <summary>The prompt service a test answers, and the requests it was asked for.</summary>
     /// <summary>The real prompt service over an in-memory corpus whose developer tiers have different gates.</summary>
     private sealed class RealPrompts(DocFixture docs) : ITaskPromptServiceFactory
     {
@@ -383,6 +382,7 @@ public sealed class ArbiterGlobalHookInsertionTests
         }
     }
 
+    /// <summary>The prompt service a test answers, and the requests it was asked for.</summary>
     private sealed class ScriptedPrompts : ITaskPromptServiceFactory, ITaskPromptService
     {
         public List<TaskPromptRequest> Requests { get; } = [];

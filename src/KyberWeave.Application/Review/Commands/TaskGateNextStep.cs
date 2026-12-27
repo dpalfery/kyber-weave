@@ -45,7 +45,7 @@ public static class TaskGateNextStep
                 NextPrefix + "the failing run is recorded; do not paste its lines into the digest. Implement the task, " +
                 "then run the passing run:",
                 "  " + (fromPlan && task is not null
-                    ? $"kyber-weave review gates . --agent {Quoted(agent)} --task {Slug(task)}"
+                    ? $"kyber-weave review gates . --agent {Quoted(agent)}{TechnologyOption(technology)} --task {Slug(task)}"
                     : Command(agent, paths, task, PassingReportPath(task ?? "<task-id>"), technology)),
             ]
             : [
@@ -133,8 +133,7 @@ public static class TaskGateNextStep
     {
         string files = paths.Count > 0 ? string.Join(' ', paths.Select(path => "--paths " + Quoted(path))) : "--paths <file>";
         string taskWord = task is null ? "<task-id>" : Slug(task);
-        string technologyOption = technology is null ? string.Empty : $" --technology {Quoted(technology)}";
-        return $"kyber-weave review gates . --agent {Quoted(agent)}{technologyOption} {files} --task {taskWord} --out {outPath}";
+        return $"kyber-weave review gates . --agent {Quoted(agent)}{TechnologyOption(technology)} {files} --task {taskWord} --out {outPath}";
     }
 
     /// <summary>The task's slug, which names its scratch folder. A value that leaves none is refused, never written to a guessed folder.</summary>
@@ -146,11 +145,14 @@ public static class TaskGateNextStep
             : throw new ArgumentException("A task id made only of punctuation cannot name a task folder.", nameof(task));
     }
 
+    private static string TechnologyOption(string? technology) =>
+        technology is null ? string.Empty : $" --technology {Quoted(technology)}";
+
     /// <summary>
     /// The path as a shell word: left bare when every character is plain, quoted otherwise, so a path carrying a
     /// separator or a space stays one argument when the line is pasted.
     /// </summary>
-    private static string Quoted(string path) =>
+    internal static string Quoted(string path) =>
         path.All(character => char.IsAsciiLetterOrDigit(character) || character is '/' or '.' or '-' or '_')
             ? path
             : ShellQuote.Quote(path);

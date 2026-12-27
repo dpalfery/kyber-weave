@@ -370,9 +370,10 @@ public sealed partial class DocsTools
         full prompt for the worker. A prompt that cannot be built is refused with the command that
         repairs its task file, so no worker starts with only a task id.
 
-        Name a technology instead of a task id for a dispatch that belongs to no task, such as a
-        research request. Rate that dispatch with a difficulty and the reply names the matching
-        developer agent; a failed attempt steps it up.
+        Name a technology instead of a task id for a dispatch that belongs to no task. Rate a coding
+        dispatch with a difficulty and the reply names the matching developer agent; a failed attempt
+        steps it up. For any other agent, such as a researcher, name it: its prompt then leaves out
+        the developer's gates and leave to commit.
 
         Do not name your harness: the tool reads it from the MCP client you are running in. Where that
         harness's hook cannot rewrite the dispatch, or the client is one this tool has not verified, the
@@ -390,6 +391,7 @@ public sealed partial class DocsTools
         [Description("A file holding the results earlier tasks reported, when this is a retry.")] string? priorResults = null,
         [Description("How many attempts at this task already failed; the retry's step-up reads it.")] int failedAttempts = 0,
         [Description("Your rating of a dispatch with no task: 'easy', 'medium' or 'hard'. Omit it for medium. Ignored when a task id is given.")] string? difficulty = null,
+        [Description("The agent a dispatch with no task goes to when it is not a developer, such as 'platform-researcher'. Ignored when a task id is given.")] string? agent = null,
         [Description("Absolute path of your worktree; omit for the server's checkout.")] string? projectPath = null,
         CancellationToken cancellationToken = default)
     {
@@ -402,6 +404,7 @@ public sealed partial class DocsTools
             priorResults,
             failedAttempts,
             difficulty,
+            agent,
             projectPath,
             cancellationToken).ConfigureAwait(false);
     }
@@ -417,6 +420,7 @@ public sealed partial class DocsTools
     /// <param name="priorResults">The file holding earlier tasks' reported results, when this is a retry.</param>
     /// <param name="failedAttempts">How many attempts at this task already failed; the retry's step-up reads it.</param>
     /// <param name="difficulty">The caller's rating of a dispatch that belongs to no task, or null for medium.</param>
+    /// <param name="agent">The non-developer agent a dispatch that belongs to no task goes to, or null for a developer.</param>
     /// <param name="projectPath">Another worktree of this repository to answer for, or null for the server's root.</param>
     internal async Task<string> BuildTaskPromptForClientAsync(
         string? clientName,
@@ -426,6 +430,7 @@ public sealed partial class DocsTools
         string? priorResults = null,
         int failedAttempts = 0,
         string? difficulty = null,
+        string? agent = null,
         string? projectPath = null,
         CancellationToken cancellationToken = default)
     {
@@ -439,6 +444,7 @@ public sealed partial class DocsTools
                     priorResults,
                     failedAttempts,
                     difficulty,
+                    agent,
                     cancellationToken: cancellationToken),
                 cancellationToken).ConfigureAwait(false) is { } redirected)
         {
@@ -459,6 +465,7 @@ public sealed partial class DocsTools
                 Bound.RepositoryRoot,
                 taskId,
                 plan,
+                Agent: string.IsNullOrWhiteSpace(taskId) ? agent : null,
                 PriorResultsPath: priorResults,
                 Technology: technology,
                 FailedAttempts: failedAttempts,

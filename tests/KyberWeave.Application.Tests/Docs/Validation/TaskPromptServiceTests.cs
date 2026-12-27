@@ -484,14 +484,16 @@ public sealed class TaskPromptServiceTests
     }
 
     /// <summary>Gate commands and leave to commit are for a developer; a read-only helper gets the technology's rules alone.</summary>
-    [Fact]
-    public async Task ATechnologyOnlyDispatchToANonDeveloperCarriesNoHostFacts()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ATechnologyOnlyDispatchToANonDeveloperCarriesNoHostFacts(bool namedByTheHook)
     {
         using DocFixture fixture = await ReadyAsync();
         KyberWeaveConfig config = Config(TieredGatesYaml);
 
         TaskPromptResult result = await Service(fixture, config, FixedKwSkillCatalog.Empty).BuildAsync(
-            new TaskPromptRequest(fixture.Root, Technology: "csharp", RoleAgent: "platform-researcher"), config, CancellationToken.None);
+            new TaskPromptRequest(fixture.Root, Technology: "csharp", Agent: namedByTheHook ? null : "platform-researcher", RoleAgent: namedByTheHook ? "platform-researcher" : null), config, CancellationToken.None);
 
         Assert.True(result.Built, result.Refusal);
         Assert.DoesNotContain("<host-facts>", result.Prompt, StringComparison.Ordinal);
