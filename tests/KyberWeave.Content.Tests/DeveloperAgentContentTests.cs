@@ -75,6 +75,7 @@ public sealed class DeveloperAgentContentTests
         "dp-code-reviewer",
         "github-cli",
         "kilo-review-loop",
+        "kw-bug-crusher",
         "lm-studio-cli",
         "pr-review-fix-comments",
         "product-owner",

@@ -5,7 +5,7 @@ doc-type: architecture
 component: KyberSquad
 source-root: src/KyberWeave.Domain/Squad
 owner: dpalfery
-last-reviewed: 2026-12-06
+last-reviewed: 2026-12-27
 status: current
 decided-by:
   - adr/0093-kw-skills-load-on-demand-through-kw-docs
@@ -2020,6 +2020,25 @@ The file has a shelf life of exactly one plan. `docs-dev` removes it with `git r
 that archives the plan, so it never reaches `main` — this repository squash merges, and nothing
 durable is lost because the archived plan keeps the decisions, tasks and test contract. A file left
 behind fails `docs validate --merge-ready`.
+
+### `kw-bug-crusher`: one bug in the lead agent's own session
+
+The `kw-bug-crusher` skill guides a lead agent through one bug: reproduce, find the cause, prove it with a
+failing test, fix, verify. It runs in the session that loads it and has no agent of its own. It writes no plan
+file and requires no other agent, because a hand-off makes a second agent read the same code again. It may start
+`bug-crusher-investigator` or a developer tier when that saves more than it costs. The loading agent owns
+run start, the tooling check, gates, the documentation-impact review and delivery.
+
+The skill ends with one result block:
+
+| Result | Meaning | What the lead agent does next |
+|---|---|---|
+| `FIXED` | The reproduction and the tests around the change pass, and the fix is committed | Gates, review and delivery |
+| `BLOCKED` | The bug did not reproduce, or a test conflicts with no written proof of which is right | Reports what is missing |
+| `TOO_LARGE` | The cause is still unknown, two fixes failed, or the fix changes security, a public API or stored data | Plans from the evidence in the block, without a second investigation |
+
+The number of files never makes a bug `TOO_LARGE`. The `bug-crusher` workflow is separate: it keeps its own
+investigator-first path and file-count tripwires.
 
 ## 10. Plan and specification lifecycle: documentation impact, design harvest, every-change review, closeout
 

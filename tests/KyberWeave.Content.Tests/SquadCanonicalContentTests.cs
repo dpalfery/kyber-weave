@@ -136,6 +136,7 @@ public sealed class SquadCanonicalContentTests
         "dp-code-reviewer",
         "github-cli",
         "kilo-review-loop",
+        "kw-bug-crusher",
         "lm-studio-cli",
         "pr-review-fix-comments",
         "product-owner",

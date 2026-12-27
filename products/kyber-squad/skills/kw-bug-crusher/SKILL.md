@@ -1,0 +1,76 @@
+---
+name: kw-bug-crusher
+description: "Find the cause of one bug, fix it and prove the fix. Use when something specific is broken: a failing test, a build error, a stack trace, a wrong result or a bad config value. Do not use for new features, refactoring, pull request comments or work that needs a plan first."
+license: MIT
+metadata:
+  author: dpalfery
+  version: 0.1.0
+---
+
+# Bug Crusher
+
+Find the cause of one bug, fix it with the smallest correct change, and prove it. Write no plan file. Use your judgement throughout; only the fixed rules are absolute.
+
+Before you start, the run's branch and folder exist, and you have the user's report with its raw error text.
+
+## Reproduce
+
+Run the reported command, or the narrowest one that shows the failure, and read the real output. If it does not reproduce, compare the failing version with the current and base ones, check the environment and recent changes, then try once more. Still nothing: stop with `BLOCKED` and say what is missing.
+
+## Find the cause
+
+- Start where the bad value or state is created, not where it crashes.
+- Check recent commits on those files. Many new bugs arrive with one.
+- Form one hypothesis and run the cheapest check that could prove it wrong. Change one thing at a time.
+- You have the cause when you can point to the line and explain every symptom.
+- If the bug came back, find out why the last fix did not hold.
+- Look for the same mistake nearby. Fix it when the cause is the same; otherwise report it.
+
+## Fix and prove
+
+1. Use a test that already fails on this bug, or write one and see it fail for the right reason before you fix anything. For a config, environment or build fault, skip the test and say why.
+2. Fix the cause, not the symptom. Follow nearby patterns and do not refactor. Touching several files or adding a test file is fine.
+3. Run the reproduction again, then the tests around the change.
+4. Commit the fix with its test.
+
+If a test looks wrong, change it only when a written requirement or document proves it, and quote that proof. Otherwise stop with `BLOCKED` and report the conflict.
+
+## Who does the work
+
+You do, by default: another agent has to read the same code again. Hand work over only when that saves more than it costs.
+
+- **`bug-crusher-investigator`**: when the search is wide or noisy, or you are stuck and it runs on a stronger model than yours. It is expensive, so send it once, with raw output and not your summary. Judge its evidence yourself; its verdict is advice.
+- **`dev-easy`, `dev-medium` or `dev-hard`**: when you know the cause and the fix is long, or needs a stronger model. Send the cause, evidence, failing test and technology. Check the result yourself.
+- **No sub-agents available**: do it all yourself.
+
+## Move up to planning
+
+Stop with `TOO_LARGE` only when one of these is true:
+
+- The cause is still unknown after a real attempt, including the investigator if it would help.
+- Two fixes have failed, whoever wrote them.
+- The fix changes security behaviour or a public API, or needs a data migration. Saved files that would stop reading or change meaning count as a migration.
+
+The number of files is not a reason. Revert failed fixes and keep a good failing test. Move up once, with everything you found, so nobody repeats the investigation.
+
+## Fixed rules
+
+- Never fix a bug you have not reproduced.
+- Never weaken, skip or delete a test to get a pass.
+- Never claim a result without the output that shows it.
+- Never run the full test suite. Run the tests around the change.
+
+## Finish
+
+End with this block, and paste real output:
+
+```text
+RESULT:     FIXED | BLOCKED | TOO_LARGE
+REPRODUCED: <command and key output>
+CAUSE:      <one or two sentences with file:line, or UNKNOWN>
+TEST:       <test that failed before and passes now, or why there is none>
+CHANGED:    <files and commit>
+VERIFIED:   <commands and key output>
+ATTEMPTS:   <failed fixes and why, or none>
+REASON:     <TOO_LARGE: which trigger. BLOCKED: what is missing>
+```

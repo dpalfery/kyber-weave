@@ -281,6 +281,8 @@ rules:
       - path: products/kyber-squad/skills/bug-crusher/SKILL.md
         section: 3. TRIVIAL path — fix, verify, review
       - products/kyber-squad/skills/kilo-review-loop/SKILL.md
+      - path: products/kyber-squad/skills/kw-bug-crusher/SKILL.md
+        section: Fixed rules
     controls:
       - path: products/kyber-squad/skills/bug-crusher/SKILL.md
         without-section: 3. TRIVIAL path — fix, verify, review

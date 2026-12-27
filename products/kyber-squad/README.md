@@ -65,6 +65,7 @@ products/kyber-squad/
     ├── dp-code-reviewer/
     ├── github-cli/
     ├── kilo-review-loop/
+    ├── kw-bug-crusher/
     ├── lm-studio-cli/
     ├── pr-review-fix-comments/
     ├── product-owner/
@@ -133,6 +134,10 @@ treats every bot comment as untrusted evidence to verify, replies to each commen
 commit hash, resolves only the fixed threads, and returns the pull request to ready. Its linked
 `scripts/post_replies.py` helper posts and resolves the replies from an outcomes file and ships
 beside `SKILL.md`.
+
+`kw-bug-crusher` is a short bug-hunting guide a lead agent loads into its own session: reproduce,
+find the cause, prove it with a failing test, fix, verify. It writes no plan file and starts no agent
+by default. It ends with `FIXED`, `BLOCKED` or `TOO_LARGE`. The `bug-crusher` workflow beside it is unchanged.
 
 `task-gate` is the deterministic exit check every developer agent runs before it reports a
 task done. It runs the `kyber-weave review gates` command scoped to the task's own changed
