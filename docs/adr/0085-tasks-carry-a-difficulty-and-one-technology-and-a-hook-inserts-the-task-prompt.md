@@ -94,7 +94,9 @@ it. Three problems followed:
    <left-out>          anything the budget cut
    ```
 
-   A dispatch that names a technology and no task gets the parts from `<shared-rules>` on. A
+   A dispatch that names a technology and no task gets the parts from `<host-facts>` on, with the
+   gates of the agent being dispatched, and the dispatcher writes its own `<task>` part below the
+   header (amended 2026-12-27; before that it got no host facts). A
    technology with no installed folder says so in that part and the rest is still built. The
    default budget is 60,000 characters, set by the top-level `task-prompt-budget` key. Past it,
    rules are never cut; the parent skills and the technology skills are cut first, then the
@@ -113,7 +115,8 @@ it. Three problems followed:
    in itself.
 
 7. **A harness whose hook cannot rewrite the call gets a file.** The prompt is written to
-   `.agent_scratchpad/<task>/prompt.md`, the untracked scratch folder for that task, and the
+   `.agent_scratchpad/<task>/prompt.md`, the untracked scratch folder for that task
+   (`<technology>-<agent>` in place of `<task>` when the dispatch has no task), and the
    dispatch names the file; the worker reads it first. The file is part of the delivery: a file
    that cannot be written is a refusal naming what to check, not a dispatch without a prompt. Which
    path a harness takes is the delivery table in
@@ -123,8 +126,9 @@ it. Three problems followed:
 
 8. **The conductor asks a docs tool which agent to dispatch.** The read-only
    `docs_build_task_prompt_for_agent_dispatch` tool takes a task id (or a technology for a
-   dispatch with no task), the plan when more than one is active, the prior-results file and the
-   failed-attempt count. It takes no harness: it reads the name the calling MCP client sent in its
+   dispatch with no task), the plan when more than one is active, the prior-results file, the
+   failed-attempt count and, for a dispatch with no task, the caller's difficulty (added
+   2026-12-27). It takes no harness: it reads the name the calling MCP client sent in its
    `initialize` request, because a name the model types is a guess. It replies with the agent, the
    difficulty and its source, the technology, what the budget left out, the harness in use and, on
    a file harness or an unverified client, the prompt file's path. It never returns the prompt
@@ -176,6 +180,6 @@ it. Three problems followed:
 - [ADR 0063](0063-the-task-file-is-tracked-and-the-plan-stays-authoritative.md) — the tracked task file, its digest and the plan's authority
 - [ADR 0064](0064-project-knowledge-lives-in-gates-and-standards-reached-through-tools.md) — project knowledge reached through tools rather than portable files
 - [Kyber-Squad architecture](../kyber-squad/architecture.md#the-tracked-task-file-and-the-inserted-task-prompt) — the task file, the prompt service and the delivery paths
-- [MCP runbook](../docgraph/mcp-runbook.md#docs_build_task_prompt_for_agent_dispatchtaskid--null-technology--null-plan--null-priorresults--null-failedattempts--0-projectpath--null) — the dispatch tool's reply
+- [MCP runbook](../docgraph/mcp-runbook.md#docs_build_task_prompt_for_agent_dispatchtaskid--null-technology--null-plan--null-priorresults--null-failedattempts--0-difficulty--null-projectpath--null) — the dispatch tool's reply
 - [Configuration](../configuration.md#task-prompt-budget) — the prompt budget and technology-keyed task gates
 - [The Arbiter's dispatch delivery path](../kyber-arbiter/architecture.md#dispatch-delivery-path) — which harness rewrites and which reads a file

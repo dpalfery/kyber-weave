@@ -40,6 +40,8 @@ public sealed partial class PacketHostFacts(IFileSystem files) : IPacketHostFact
     /// <summary>The most characters of host rules a packet carries, matching the plan-content budget of a task prompt.</summary>
     public const int RulesBudget = 6000;
 
+    private const string DispatchSlug = "<slug>";
+
     private static readonly (string Start, string End)[] GeneratedBlocks =
     [
         (ConfigRegMarkdown.StartMarker, ConfigRegMarkdown.EndMarker),
@@ -50,7 +52,7 @@ public sealed partial class PacketHostFacts(IFileSystem files) : IPacketHostFact
     /// <param name="repoRoot">The repository root, where the host <c>AGENTS.md</c> is read.</param>
     /// <param name="config">The effective configuration.</param>
     /// <param name="role">The agent working the task: the worker's own name, else the one the plan assigned; null when neither is known.</param>
-    /// <param name="taskId">The task id, for the scratchpad path.</param>
+    /// <param name="taskId">The task id, for the scratchpad path and the commit line; null when the dispatch belongs to no task.</param>
     /// <param name="diagnostics">Receives notes for the log, such as an empty rules section that was skipped; they are never part of the returned text.</param>
     /// <param name="technology">The one technology the task names, so its gates resolve by technology; null when it names none.</param>
     /// <returns>The section, starting with <see cref="Heading" />.</returns>
@@ -65,12 +67,17 @@ public sealed partial class PacketHostFacts(IFileSystem files) : IPacketHostFact
         ArgumentException.ThrowIfNullOrWhiteSpace(repoRoot);
         ArgumentNullException.ThrowIfNull(config);
 
+        string? task = string.IsNullOrWhiteSpace(taskId) ? null : taskId;
+        string folder = task is null ? DispatchSlug : TaskSlug.Normalise(task);
+
         StringBuilder text = new();
         text.AppendLine(Heading);
         text.AppendLine();
         text.AppendLine("Assembled from this repository's configuration and root AGENTS.md. Open AGENTS.md only for something this section does not answer.");
         text.AppendLine();
-        text.AppendLine(CultureInfo.InvariantCulture, $"- Scratchpad for this task: `{ScratchLayout.Root}/{(string.IsNullOrWhiteSpace(taskId) ? "<task-id>" : TaskSlug.Normalise(taskId))}/` (the task gate uses this same folder, so a build you run by hand with `--artifacts-path` here reuses its output)");
+        text.AppendLine(CultureInfo.InvariantCulture, $"- Scratchpad for this task: `{ScratchLayout.Root}/{folder}/` (the task gate uses this same folder, so a build you run by hand with `--artifacts-path` here reuses its output)");
+        if (task is null)
+            text.AppendLine(CultureInfo.InvariantCulture, $"- This dispatch belongs to no task file. `{DispatchSlug}` is the short slug your dispatch names; pass it as `--task` to the task gate.");
         foreach (ConfigRegEntry entry in config.ConfigReg.Resolve(config.Ontology))
         {
             if (entry.Kind == ConfigRegEntryKind.Path)
@@ -81,7 +88,7 @@ public sealed partial class PacketHostFacts(IFileSystem files) : IPacketHostFact
         AppendRules(text, repoRoot, config, diagnostics);
         text.AppendLine();
         text.AppendLine(CultureInfo.InvariantCulture,
-            $"Commit, for this run (it applies after the host rules above): when your task gate passes, run `git add <the task's files and its tests>` then `git commit -m \"<type>(<scope>): <summary>\" -m \"Task: {taskId ?? "<task-id>"}\" -- <the same paths>`, and return the sha as COMMIT. You work on this run's branch and the run approves commits there, so a host rule that asks for approval before committing, or grants it to autonomous runs, is met for this commit. That approval covers nothing else: never push, and never reset, restore, check out, clean or rebase.");
+            $"Commit, for this run (it applies after the host rules above): when your task gate passes, run `git add <the task's files and its tests>` then `git commit -m \"<type>(<scope>): <summary>\" -m \"Task: {task ?? DispatchSlug}\" -- <the same paths>`, and return the sha as COMMIT. You work on this run's branch and the run approves commits there, so a host rule that asks for approval before committing, or grants it to autonomous runs, is met for this commit. That approval covers nothing else: never push, and never reset, restore, check out, clean or rebase.");
         return text.ToString().TrimEnd();
     }
 

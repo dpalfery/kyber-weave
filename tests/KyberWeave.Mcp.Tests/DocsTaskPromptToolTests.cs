@@ -70,6 +70,20 @@ public sealed class DocsTaskPromptToolTests
     }
 
     [Fact]
+    public async Task TheCallersDifficultyChoosesTheAgentForADispatchThatBelongsToNoTask()
+    {
+        using DocFixture fixture = await DocsTaskPromptFixture.ReadyAsync();
+
+        string reply = await DocsTaskPromptFixture.Tools(fixture)
+            .BuildTaskPromptForClientAsync("claude-code", technology: "csharp", difficulty: "easy");
+
+        Assert.Contains("agent: dev-easy", reply, StringComparison.Ordinal);
+        Assert.Contains("difficulty: easy (source: caller)", reply, StringComparison.Ordinal);
+        Assert.Contains("`TECHNOLOGY: csharp`", reply, StringComparison.Ordinal);
+        Assert.DoesNotContain("docs packet", reply, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task AStaleTaskFileYieldsNoPromptAndTheRepairCommand()
     {
         using DocFixture fixture = await DocsTaskPromptFixture.ReadyAsync();

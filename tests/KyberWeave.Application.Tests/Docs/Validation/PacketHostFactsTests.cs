@@ -47,6 +47,17 @@ public sealed class PacketHostFactsTests
     }
 
     [Fact]
+    public void WithNoTaskIdTheSectionPointsAtTheSlugTheDispatchNames()
+    {
+        string facts = _hostFacts.Render(_root, Config(), "dev-easy", null, technology: "csharp");
+
+        Assert.DoesNotContain("<task-id>", facts, StringComparison.Ordinal);
+        Assert.Contains("`.agent_scratchpad/<slug>/`", facts, StringComparison.Ordinal);
+        Assert.Contains("-m \"Task: <slug>\"", facts, StringComparison.Ordinal);
+        Assert.Contains("`<slug>` is the short slug your dispatch names", facts, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void TheRolesDeclaredTaskGatesAreListedWithTheirCommands()
     {
         KyberWeaveConfig config = Config("""

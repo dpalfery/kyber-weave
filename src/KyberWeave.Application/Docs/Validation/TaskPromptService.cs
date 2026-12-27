@@ -43,6 +43,9 @@ public sealed class TaskPromptService(
     /// <summary>The prompt file's name inside the task's scratch folder.</summary>
     public const string PromptFileName = "prompt.md";
 
+    /// <summary>The difficulty source of a dispatch that belongs to no task and whose caller rated it.</summary>
+    public const string CallerDifficultySource = "caller";
+
     private const string KwSkillsUnit = "kw-skills";
     private const string StandardUnitPrefix = "standard:";
 
@@ -72,6 +75,7 @@ public sealed class TaskPromptService(
         string? requested,
         string? recorded,
         PlanTaskFileEntry? entry,
+        string? difficulty,
         string? technology,
         int failedAttempts,
         RemovedAgentResolution? removed)
@@ -79,7 +83,7 @@ public sealed class TaskPromptService(
         if (removed is not null)
             return removed.Resolved;
 
-        int tier = TierIndexOf(DeveloperTier(entry?.Difficulty, failedAttempts));
+        int tier = TierIndexOf(DeveloperTier(difficulty, failedAttempts));
         if ((requested ?? recorded) is not { } named)
             return entry is null || technology is not null ? DeveloperTiers.All[tier] : null;
 
@@ -115,7 +119,7 @@ public sealed class TaskPromptService(
     private static TaskPromptResult? RefusedTechnologyDeveloper(
         string? named,
         string? technology,
-        PlanTaskFileEntry? entry,
+        string? difficulty,
         int failedAttempts)
     {
         if (named is null || technology is null
@@ -126,7 +130,7 @@ public sealed class TaskPromptService(
         }
 
         return TaskPromptResult.NotBuilt(
-            "No prompt: " + PlanTaskAgentPick.TieredDeveloperRefusal(named, entry?.Difficulty, failedAttempts),
+            "No prompt: " + PlanTaskAgentPick.TieredDeveloperRefusal(named, difficulty, failedAttempts),
             TaskPromptRefusalKind.Finding);
     }
 
@@ -219,6 +223,14 @@ public sealed class TaskPromptService(
                 : RoleOnlyPrompt(roleAgent, config, reserve);
         }
 
+        Rating rating = RatingOf(request, entry);
+        if (rating.Refusal is not null)
+        {
+            return rating.Refusal;
+        }
+
+        string? difficulty = rating.Difficulty;
+
         string? priorResults;
         TaskPromptResult? priorRefusal = TryReadPriorResults(request, root, out priorResults);
         if (priorRefusal is not null)
@@ -231,26 +243,29 @@ public sealed class TaskPromptService(
 
         // Only an explicit dispatch names a worker that must be refused: a stale role in the task file is a
         // removed name, and resolves to the tier its difficulty selects rather than blocking the prompt.
-        if (RefusedTechnologyDeveloper(Clean(request.Agent), technology, entry, request.FailedAttempts) is { } refusal)
+        if (RefusedTechnologyDeveloper(Clean(request.Agent), technology, difficulty, request.FailedAttempts) is { } refusal)
         {
             return refusal;
         }
 
         RemovedAgentResolution? removed = PlanTaskAgentPick.ResolveRemovedAgent(
-            requested ?? recorded, entry?.Difficulty, request.FailedAttempts);
-        string? agent = TieredAgent(requested, recorded, entry, technology, request.FailedAttempts, removed);
-        (string? taskText, string? hostText) =
-            RenderTaskTexts(root, config, taskId, technology, agent, priorResults, entry, request.FailedAttempts);
+            requested ?? recorded, difficulty, request.FailedAttempts);
+        string? agent = TieredAgent(
+            requested, recorded, entry, difficulty, technology, request.FailedAttempts, removed);
+        // With no task to rate, the agent the harness is about to start is the one that runs the gates.
+        string? gateAgent = entry is null ? roleAgent ?? agent : agent;
+        (string? taskText, string hostText) =
+            RenderTaskTexts(root, config, taskId, technology, gateAgent, priorResults, entry, request.FailedAttempts);
 
         IReadOnlyList<KwSkillEntry> kwSkills = skills.SkillsFor(technology, roleAgent).Entries;
         PromptContent content = ContentOf(taskText, hostText, technology, config.Ontology, root, kwSkills);
         int budget = config.TaskPromptBudget > 0 ? config.TaskPromptBudget : KyberWeaveConfig.DefaultTaskPromptBudget;
         (string prompt, IReadOnlyList<string> leftOut) = Fit(content, budget, reserve);
 
-        // A dispatch that names only a technology gets a file too, keyed by that technology: on a fallback harness
+        // A dispatch that names only a technology gets a file too, keyed by that technology and the agent: on a fallback harness
         // it has no other way to reach the worker, and the tool's reply must not claim a hook inserts it.
         string? promptFile;
-        TaskPromptResult? unwritten = WritePromptFileIfNeeded(request, root, taskId, technology, prompt, out promptFile);
+        TaskPromptResult? unwritten = WritePromptFileIfNeeded(request, root, taskId, technology, gateAgent, prompt, out promptFile);
         if (unwritten is not null)
         {
             return unwritten;
@@ -260,14 +275,36 @@ public sealed class TaskPromptService(
             true,
             prompt,
             agent,
-            entry?.Difficulty,
-            entry?.DifficultySource,
+            difficulty,
+            rating.Source,
             technology,
             leftOut,
             null,
             promptFile,
             removed?.Report);
     }
+
+    /// <summary>
+    /// The rating in use: the task file's own for a task, else the caller's, or a refusal when the caller's word is
+    /// not a difficulty.
+    /// </summary>
+    private static Rating RatingOf(TaskPromptRequest request, PlanTaskFileEntry? entry)
+    {
+        if (entry is not null)
+            return new Rating(entry.Difficulty, entry.DifficultySource, null);
+
+        if (Clean(request.Difficulty) is not { } named)
+            return new Rating(null, null, null);
+
+        return DeveloperTiers.IsDifficulty(named)
+            ? new Rating(named, CallerDifficultySource, null)
+            : new Rating(null, null, TaskPromptResult.NotBuilt(
+                $"No prompt: '{named}' is not a difficulty. Name one of: {string.Join(", ", DeveloperTiers.Difficulties)}.",
+                TaskPromptRefusalKind.Finding));
+    }
+
+    /// <summary>A dispatch's difficulty and who rated it, or the refusal that stopped the prompt.</summary>
+    private sealed record Rating(string? Difficulty, string? Source, TaskPromptResult? Refusal);
 
     /// <summary>
     /// Resolves the request's task id to the checked task file's entry, or a refusal when the plan cannot be
@@ -399,7 +436,7 @@ public sealed class TaskPromptService(
     /// <summary>
     /// The task text with the retry's failed-attempt count re-joined, and the host facts for the resolved agent.
     /// </summary>
-    private (string? TaskText, string? HostText) RenderTaskTexts(
+    private (string? TaskText, string HostText) RenderTaskTexts(
         string root,
         KyberWeaveConfig config,
         string? taskId,
@@ -419,10 +456,7 @@ public sealed class TaskPromptService(
                 $"FAILED_ATTEMPTS: {failedAttempts}\n\n{taskText}");
         }
 
-        string? hostText = entry is null
-            ? null
-            : hostFacts.Render(root, config, agent, taskId, null, technology);
-        return (taskText, hostText);
+        return (taskText, hostFacts.Render(root, config, agent, taskId, null, technology));
     }
 
     /// <summary>
@@ -434,12 +468,13 @@ public sealed class TaskPromptService(
         string root,
         string? taskId,
         string? technology,
+        string? agent,
         string prompt,
         out string? promptFile)
     {
         promptFile = null;
         string? harness = Clean(request.Harness);
-        string? slugSource = taskId ?? technology;
+        string? slugSource = taskId ?? (technology is null ? null : $"{technology}-{agent}");
         if (slugSource is null || harness is null || DispatchPromptInsertion.CanRewriteDispatch(harness))
         {
             return null;

@@ -2605,7 +2605,7 @@ task without one — and `failed attempts` is how many attempts at that task alr
 A failed attempt moves the next attempt exactly one tier up and never down. A failure on `dev-hard`
 stays on `dev-hard`, where the existing circuit-breaker applies unchanged: the limit of three rework
 dispatches per failure cluster, and above it architect mediation. A dispatch that belongs to no task
-has no rating, so it starts on `dev-medium` and moves to `dev-hard` on its second attempt. A task
+has no rating unless the caller gives one, so it starts on `dev-medium` and moves to `dev-hard` on its second attempt. A task
 whose role is `docs-dev` or `devops` keeps that role and is never stepped up.
 
 One step up, never a jump to `dev-hard` on the third try, is the owner's choice of the existing

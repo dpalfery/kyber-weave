@@ -76,7 +76,7 @@ public sealed class TaskPromptFileFallbackTests : IAsyncLifetime
             Config);
 
         Assert.True(result.Built, result.Refusal);
-        string expected = $"{ScratchLayout.Root}/csharp/{TaskPromptService.PromptFileName}";
+        string expected = $"{ScratchLayout.Root}/csharp-dev-medium/{TaskPromptService.PromptFileName}";
         Assert.Equal(expected, result.PromptFile);
         Assert.Equal(result.Prompt, _fixture.ReadText(expected));
     }
@@ -88,7 +88,7 @@ public sealed class TaskPromptFileFallbackTests : IAsyncLifetime
             .BuildTaskPromptForClientAsync("warp", taskId: null, technology: "csharp");
 
         Assert.Contains(
-            $"prompt file: {ScratchLayout.Root}/csharp/{TaskPromptService.PromptFileName}",
+            $"prompt file: {ScratchLayout.Root}/csharp-dev-medium/{TaskPromptService.PromptFileName}",
             reply,
             StringComparison.Ordinal);
         Assert.Contains("read it first", reply, StringComparison.Ordinal);

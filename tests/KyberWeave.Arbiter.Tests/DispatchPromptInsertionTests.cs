@@ -390,6 +390,26 @@ public sealed class DispatchPromptInsertionTests
     /// The reverse of the registry check: every token the insertion records as rewriting must be served by an
     /// adapter that actually inserts the prompt, including the aliases no adapter serves.
     /// </summary>
+    /// <summary>
+    /// A conductor with no task file writes its own task part under a technology header. The header becomes the
+    /// built prompt, the task part survives below it, and the dispatched agent reaches the prompt service.
+    /// </summary>
+    [Fact]
+    public void ATechnologyHeaderWithAHandWrittenTaskPartKeepsThatPartBelowTheBuiltPrompt()
+    {
+        ScriptedPrompts prompts = new() { Prompt = "<host-facts>\ngates\n</host-facts>" };
+        const string task = "<task>\nAdd the flag.\n</task>";
+
+        DispatchInsertion insertion = DispatchPromptInsertion.Expand(
+            "TECHNOLOGY: csharp\n" + task, Context(prompts), "dev-easy");
+
+        Assert.Equal(DispatchInsertionKind.Inserted, insertion.Kind);
+        Assert.Equal(prompts.Prompt + "\n\n" + task, insertion.Text);
+        TaskPromptRequest request = Assert.Single(prompts.Requests);
+        Assert.Equal("csharp", request.Technology);
+        Assert.Equal("dev-easy", request.RoleAgent);
+    }
+
     [Fact]
     public async Task EveryRecordedRewriteHarnessIsServedByAnAdapterThatInsertsThePrompt()
     {
