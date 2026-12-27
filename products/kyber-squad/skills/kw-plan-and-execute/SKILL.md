@@ -1,12 +1,14 @@
 ---
 name: kw-plan-and-execute
-description: "Plans on one page, builds, checks and opens a draft pull request. Use when asked to deliver a user story, feature or unclear request, such as 'complete user story 414', or to run a finished spec. Do not use for a single bug, pull request comments or writing a spec."
+description: "Plans on one page, builds, checks and opens a draft pull request. Use when asked to deliver a user story, feature or unclear request, such as 'complete user story 414', or to run a finished spec. Do not use as the conductor or kw-conductor agent, which have their own plan rules, or for a single bug, pull request comments or writing a spec."
 license: MIT
 ---
 
 # Plan and Execute
 
 One agent plans on about one page, builds, checks and opens a draft pull request. The plan is a thinking tool, not a deliverable: it lives in this session and in the pull request description, never in a file under the plan folder.
+
+**Running as `conductor` or `kw-conductor`?** Stop here and follow your own instructions: they save a plan file, this skill does not.
 
 **Given a finished spec?** Read [run a spec](./references/run-a-spec.md) now. It replaces steps 2 and 3, because the spec is the plan.
 
@@ -30,7 +32,7 @@ Stop looking when you can write the plan.
 
 ## 3. Plan
 
-At most one page (4,000 characters). No code and no file-by-file steps.
+Post the plan as a message in this form before you change any file, however clear the work looks. A sentence on what you are about to do is not a plan. At most one page (4,000 characters), no code and no file-by-file steps.
 
 ```text
 Goal: <one sentence>
@@ -41,7 +43,7 @@ Assumptions: <choices you made for the user, or none>
 ```
 
 - **A person is here:** show the plan and wait for a yes. Use the harness's plan mode if it has one; otherwise post the plan in chat. Ask only questions whose answer changes the plan, each with your recommendation, in the same message.
-- **Unattended:** write the plan in the session and continue. Settle open questions with the safest reversible choice and list it under Assumptions.
+- **Unattended:** post the plan and continue. Settle open questions with the safest reversible choice and list it under Assumptions.
 
 If the work turns out to need several pull requests, plan the first one and say what is left.
 
@@ -67,5 +69,5 @@ Call `docs_find_documents_citing_code_symbol` for the main symbols you changed a
 ## 7. Review and deliver
 
 1. Read the whole diff once as a reviewer: correctness, missing cases, security, leftovers. Larger changes get the review the repository's rules name for their size. Fix real findings and rerun the gates.
-2. Commit, then call `docs_push_run_branch_and_open_draft_pull_request` with `projectPath`, a one-to-three-sentence `summary`, the final plan with its evidence per criterion as `notes`, and the `documentationImpact`. If it refuses, fix what it names and call it again. It opens pull requests on GitHub only: for another host, use the `create-pull-request` skill. Never merge.
+2. Commit, then call `docs_push_run_branch_and_open_draft_pull_request` with `projectPath`, a one-to-three-sentence `summary`, the plan as `notes` (goal, constraints, assumptions, and each acceptance criterion with its evidence), and the `documentationImpact`. If it refuses, fix what it names and call it again. It opens pull requests on GitHub only: for another host, use the `create-pull-request` skill. Never merge.
 3. Report the link, what you checked with its real result, your assumptions and anything left undone.
