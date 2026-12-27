@@ -77,14 +77,14 @@ public sealed partial class PacketHostFacts(IFileSystem files) : IPacketHostFact
         text.AppendLine();
         text.AppendLine(CultureInfo.InvariantCulture, $"- Scratchpad for this task: `{ScratchLayout.Root}/{folder}/` (the task gate uses this same folder, so a build you run by hand with `--artifacts-path` here reuses its output)");
         if (task is null)
-            text.AppendLine(CultureInfo.InvariantCulture, $"- This dispatch belongs to no task file. `{DispatchSlug}` is the short slug your dispatch names; pass it as `--task` to the task gate.");
+            text.AppendLine(CultureInfo.InvariantCulture, $"- This dispatch belongs to no task file. `{DispatchSlug}` is the short slug your dispatch names, or one you choose when it names none; pass it as `--task` to the task gate.");
         foreach (ConfigRegEntry entry in config.ConfigReg.Resolve(config.Ontology))
         {
             if (entry.Kind == ConfigRegEntryKind.Path)
                 text.AppendLine(CultureInfo.InvariantCulture, $"- <{entry.Name}>: `{entry.Path}`");
         }
 
-        AppendGates(text, repoRoot, config, role, technology, diagnostics);
+        AppendGates(text, repoRoot, config, role, task, technology, diagnostics);
         AppendRules(text, repoRoot, config, diagnostics);
         text.AppendLine();
         text.AppendLine(CultureInfo.InvariantCulture,
@@ -97,6 +97,7 @@ public sealed partial class PacketHostFacts(IFileSystem files) : IPacketHostFact
         string repoRoot,
         KyberWeaveConfig config,
         string? role,
+        string? task,
         string? technology,
         IList<string>? diagnostics)
     {
@@ -128,7 +129,12 @@ public sealed partial class PacketHostFacts(IFileSystem files) : IPacketHostFact
         string source = resolved.Source == TaskGateSource.Technology
             ? $"review.technology-gates.{resolved.EntryKey}"
             : $"review.task-gates.{resolved.EntryKey}";
-        string run = role is null ? string.Empty : $"; `review gates --agent {role}` runs them";
+        // With no task file the gate runner cannot look the technology up, so the command has to carry it.
+        string run = role is null
+            ? string.Empty
+            : task is null && !string.IsNullOrWhiteSpace(technology)
+                ? $"; `kyber-weave review gates . --agent {role} --technology {technology} --task {DispatchSlug} --paths <file>` runs them, one `--paths` per changed file"
+                : $"; `review gates --agent {role}` runs them";
         text.AppendLine(CultureInfo.InvariantCulture, $"- Task gates for {forWhom} ({source}{run}):");
         foreach (ReviewTaskGate gate in resolved.Gates)
             text.AppendLine(CultureInfo.InvariantCulture, $"  - `{gate.Id}`: `{string.Join(' ', gate.Run)}`");

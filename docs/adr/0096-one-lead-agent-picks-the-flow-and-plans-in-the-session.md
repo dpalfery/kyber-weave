@@ -22,7 +22,9 @@ Accepted, 2026-12-27. Ships as the experimental agent `kw-conductor-v4`. It chan
 ## Context
 
 On the benchmark feature the team `conductor` cost 435 and 610 billing units in the two saved full runs. The
-single-agent `kw-conductor` averaged about 165 on the same model over six runs. Most of the difference is
+single-agent `kw-conductor` averaged about 165 (108 to 216) on the same model, GPT-6.2 Sol, over six runs. The
+figures are the `aiUnits` in the `metrics.json` of runs `kyber`, `kyber-r3` and `kwconductor-r10` to `r15` of the
+`conductor-hill-climb` comparison; those run folders stay on the owner's machine. Most of the difference is
 handoffs: each one makes another agent read the same code again. `kw-conductor` still saves a full plan,
 harvests it into the documentation and archives it, whatever the size of the request, and it handles only
 features. A person also has to know which agent or skill fits a bug, a review comment or a spec.

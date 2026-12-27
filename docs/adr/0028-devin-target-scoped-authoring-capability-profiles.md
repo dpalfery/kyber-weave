@@ -93,7 +93,9 @@ routed them through read-only MCP tools on every target. The Devin-scoped profil
    `SquadSourceValidator`. It is optional: an agent that omits it renders exactly as before, which is
    what every non-authoring role does.
 
-2. **`architect` and `product-owner` are the only roles that name one.** `architect-devin` and
+2. **`architect` and `product-owner` are the only roles that name one.** (Amended 2026-12-27: only
+   `architect` does now. `product-owner` became a primary agent, and a primary agent cannot name a
+   Devin profile.) `architect-devin` and
    `product-planning-devin` mirror their shared profiles exactly except for
    `process.execute: allow`. The shared `product-planning` profile holds `deny`; the shared
    `architect` profile held `deny` until the 2026-11-09 amendment and now holds `allow`, so
@@ -190,6 +192,6 @@ routed them through read-only MCP tools on every target. The Devin-scoped profil
 - [`products/kyber-squad/profiles/capabilities.yml`](../../products/kyber-squad/profiles/capabilities.yml) — the `architect-copilot`, `architect-devin`, `product-planning-devin`, and shared `documentation` profiles
 - [`products/kyber-squad/agents/docs-dev.md`](../../products/kyber-squad/agents/docs-dev.md) — the single consumer of the `documentation` profile and its `## Commands you run` boundary
 - [`products/kyber-squad/agents/architect/references/plan-authoring.md`](../../products/kyber-squad/agents/architect/references/plan-authoring.md) — architect initialise-before-edit instruction
-- [`products/kyber-squad/skills/product-owner/references/spec-authoring.md`](../../products/kyber-squad/skills/product-owner/references/spec-authoring.md) — product-owner initialise-before-edit instruction
+- [`products/kyber-squad/skills/kw-spec/references/spec-authoring.md`](../../products/kyber-squad/skills/kw-spec/references/spec-authoring.md) — product-owner initialise-before-edit instruction
 - [Kyber-Squad onboarding](../kyber-squad/onboarding.md) — Devin notes for operators
 - [Kyber-Squad requirements](../kyber-squad/requirements.md) — KS-002 non-broadening contract

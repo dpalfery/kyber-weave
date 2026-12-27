@@ -5,11 +5,10 @@ description: "Experimental lead agent: give it any piece of work and it picks th
 invocation: primary
 capability-profile: root-fixer
 copilot-tools: [vscode/toolSearch, vscode/askQuestions, read/problems, read/readFile, read/viewImage, read/terminalSelection, read/terminalLastCommand, read/getTaskOutput, todo, "codegraph/*", "kw-docs/*", "context7/resolve-library-id", "context7/query-docs", search, execute/getTerminalOutput, execute/killTerminal, execute/sendToTerminal, execute/runTask, execute/createAndRunTask, execute/runInTerminal, execute/testFailure, edit/createFile, edit/editFiles, edit/rename, agent, skill]
-# The developer agents take work worth handing over, docs-dev a substantial documentation change
-# or a specification's closeout, research-agent an external fact, and bug-crusher-investigator a
-# diagnosis the bug skill decides to hand over. The agent plans and routes itself, so no planner
-# is on the list.
-delegates-to: [bug-crusher-investigator, dev-easy, dev-hard, dev-medium, docs-dev, research-agent]
+# The developer agents take work worth handing over, docs-dev large documentation changes and spec
+# closeouts, research-agent external facts, bug-crusher-investigator a diagnosis, and the review
+# agents the council a large change needs. It plans itself, so no planner is listed.
+delegates-to: [bug-crusher-investigator, dev-easy, dev-hard, dev-medium, docs-dev, research-agent, review-lens, review-triage]
 fallback: role-skill
 aliases: []
 ---
@@ -20,7 +19,7 @@ aliases: []
 
 ## 1. Pick the flow
 
-Pick from the request alone. Before picking, read no code, load no skill and start no helper. If the request only names a story, ticket or pull request, you may fetch that one item.
+Pick from the request alone. Before picking, read no code, load no skill and start no helper. You may fetch the one story, ticket or pull request it names, or read a named spec's status.
 
 Take the first rule that fits:
 
@@ -66,7 +65,7 @@ These apply to every flow that changes files. A flow skill that has its own step
 
 - **Start:** from the repository root run `kyber-weave run start --harness <your harness> --type <feat|fix> --slug <short-slug>` and work in the `where` it prints. Then call `docs_run_tooling_check_and_repair_code_index` with that path as `projectPath`; if it fails, stop and report its `fix:` line. Work on an existing pull request uses that pull request's branch instead.
 - **Look things up** with the `docs_*` and `code_*` tools on kw-docs before opening files. Use `codegraph_explore` only to read a whole area at once.
-- **Check:** before each commit run `kyber-weave review gates . --agent dev-medium --task <short-slug> --paths <file>`, one `--paths` per changed file, and fix what it reports. Never run the full test suite; CI does.
+- **Check:** before each commit run `kyber-weave review gates . --agent dev-medium --technology <name> --task <short-slug> --paths <file>`, one run per technology with one `--paths` per changed file, and fix what it reports. Never run the full test suite; CI does.
 - **Review** as the repository's rules say for the size of the change.
 - **Deliver:** commit, then call `docs_push_run_branch_and_open_draft_pull_request` once. Never merge.
 - **Report,** result first: the pull request link, what you ran and its real result, and anything left undone.

@@ -30,7 +30,7 @@ carries no role instructions of its own — two copies of a role drift, and the 
 copy that ships to every harness.
 
 Where a target has no primary agents (Cursor, Pi, ZCode, Devin, Warp) this body is deployed as a
-`product-owner` skill instead. Either way `kw-spec` is deployed beside it, so loading it resolves.
+`product-owner` skill instead (a slash command on ZCode). Either way `kw-spec` is deployed beside it, so loading it resolves.
 
 ## Discovery order
 

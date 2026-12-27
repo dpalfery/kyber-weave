@@ -258,7 +258,10 @@ public sealed class TaskPromptService(
             RenderTaskTexts(root, config, taskId, technology, gateAgent, priorResults, entry, request.FailedAttempts);
 
         IReadOnlyList<KwSkillEntry> kwSkills = skills.SkillsFor(technology, roleAgent).Entries;
-        PromptContent content = ContentOf(taskText, hostText, technology, config.Ontology, root, kwSkills);
+        // The host facts carry gate commands and leave to commit, which belong to a developer alone: a researcher or
+        // a reviewer asked about one technology gets that technology's rules and nothing to run.
+        bool forDeveloper = entry is not null || gateAgent is null || DeveloperTiers.All.Contains(gateAgent, StringComparer.Ordinal);
+        PromptContent content = ContentOf(taskText, forDeveloper ? hostText : null, technology, config.Ontology, root, kwSkills);
         int budget = config.TaskPromptBudget > 0 ? config.TaskPromptBudget : KyberWeaveConfig.DefaultTaskPromptBudget;
         (string prompt, IReadOnlyList<string> leftOut) = Fit(content, budget, reserve);
 

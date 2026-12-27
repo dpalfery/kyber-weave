@@ -46,6 +46,20 @@ public sealed class PacketHostFactsTests
         Assert.Contains("never push", facts, StringComparison.Ordinal);
     }
 
+    /// <summary>The gate runner reads a planned task's technology from its plan; with no task the command must carry it.</summary>
+    [Theory]
+    [InlineData(null, "kyber-weave review gates . --agent dev-easy --technology csharp --task <slug> --paths <file>")]
+    [InlineData("T1", "`review gates --agent dev-easy` runs them")]
+    public void TheGateCommandCarriesTheTechnologyOnlyWhenNoTaskNamesIt(string? taskId, string command)
+    {
+        KyberWeaveConfig config = KyberWeaveConfigAssembler.FromYaml(
+            "review:\n  technology-gates:\n    csharp:\n      - id: tests\n        run: [echo, tests]\n");
+
+        string facts = _hostFacts.Render(_root, config, "dev-easy", taskId, technology: "csharp");
+
+        Assert.Contains(command, facts, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void WithNoTaskIdTheSectionPointsAtTheSlugTheDispatchNames()
     {

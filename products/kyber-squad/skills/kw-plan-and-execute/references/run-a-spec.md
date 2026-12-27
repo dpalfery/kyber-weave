@@ -21,7 +21,7 @@ Read, in the spec's folder: `tasks.md`, then `requirements.md` for the text of e
 
 ## When the spec is wrong
 
-A missing or contradictory requirement, or a design that cannot work, goes back to `kw-spec` for that phase. It needs approval again before the affected tasks continue. Do not design around it in code, and do not start a second plan. Tasks it does not affect carry on.
+A missing or contradictory requirement, or a design that cannot work, goes back to `kw-spec` for that phase. It needs approval again before the affected tasks continue. Moving between a spec and its run does not count as switching flow. Do not design around it in code, and do not start a second plan. Tasks it does not affect carry on.
 
 ## Finish
 

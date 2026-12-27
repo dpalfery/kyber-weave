@@ -159,7 +159,7 @@ public sealed class SquadCanonicalContentTests
     /// <summary>
     /// The intersections whose agent and skill bodies differ AND are not declared shared
     /// identities, so a fallback target must project the agent to <c>role-&lt;name&gt;</c>.
-    /// The two primary shared identities are excluded: their canonical skill is the entry point,
+    /// The primary shared identity is excluded: its canonical skill is the entry point,
     /// so no role-prefixed duplicate is generated. The removal left no others.
     /// </summary>
     private static readonly string[] DistinctBodyAgentSkillCollisions = [];
@@ -543,11 +543,22 @@ public sealed class SquadCanonicalContentTests
 
         Assert.Single(source.Agents, agent => agent.Name == "conductor");
         Assert.DoesNotContain(source.Skills, skill => skill.Name == "conductor");
-        // conductor is unoccupied; the declared shared identities are the two root wrappers,
-        // each of which is a primary agent reusing its canonical skill as the entry point.
+        // conductor is unoccupied; the declared shared identity is the bug-crusher root
+        // wrapper, a primary agent reusing its canonical skill as the entry point.
         Assert.Equal(
             ExpectedSharedIdentities,
             source.FallbackProfiles.Profiles["role-skill"].SharedIdentities.Order(StringComparer.Ordinal));
+    }
+
+    /// <summary>The product-owner body carries no role instructions, so without this line it has none at all.</summary>
+    [Fact]
+    public void TheProductOwnerAgentLoadsTheSpecificationSkill()
+    {
+        SquadSource source = TestSquadCorpus.CanonicalSource;
+
+        SquadAgent agent = Assert.Single(source.Agents, candidate => candidate.Name == "product-owner");
+        Assert.Single(source.Skills, skill => skill.Name == "kw-spec");
+        Assert.Contains("Load the `kw-spec` skill", agent.InstructionBody, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -17,12 +17,6 @@
           "Microsoft.Extensions.DependencyInjection.Abstractions": "10.0.16"
         }
       },
-      "Microsoft.NET.ILLink.Tasks": {
-        "type": "Direct",
-        "requested": "[10.0.16, )",
-        "resolved": "10.0.16",
-        "contentHash": "Q9Ipt6b/cL2Kf6bxu432xjUUccvzBcsUq/4Ki8a+ZcDvs2Vz4U4jmVzt/iOKfFooEXmiLS4NQPgp/GmOny8y/Q=="
-      },
       "Spectre.Console": {
         "type": "Direct",
         "requested": "[0.57.2, )",
@@ -85,10 +79,10 @@
       "kyberweave.application": {
         "type": "Project",
         "dependencies": {
-          "KyberWeave.Contracts": "[0.1.8-rc.33.v4, )",
-          "KyberWeave.Data": "[0.1.8-rc.33.v4, )",
-          "KyberWeave.Domain": "[0.1.8-rc.33.v4, )",
-          "KyberWeave.Kernel": "[0.1.8-rc.33.v4, )",
+          "KyberWeave.Contracts": "[0.1.0, )",
+          "KyberWeave.Data": "[0.1.0, )",
+          "KyberWeave.Domain": "[0.1.0, )",
+          "KyberWeave.Kernel": "[0.1.0, )",
           "Markdig": "[1.6.0, )",
           "Microsoft.Extensions.DependencyInjection.Abstractions": "[10.0.16, )",
           "YamlDotNet": "[18.1.2, )"
@@ -97,16 +91,16 @@
       "kyberweave.contracts": {
         "type": "Project",
         "dependencies": {
-          "KyberWeave.Domain": "[0.1.8-rc.33.v4, )",
-          "KyberWeave.Kernel": "[0.1.8-rc.33.v4, )"
+          "KyberWeave.Domain": "[0.1.0, )",
+          "KyberWeave.Kernel": "[0.1.0, )"
         }
       },
       "kyberweave.data": {
         "type": "Project",
         "dependencies": {
-          "KyberWeave.Contracts": "[0.1.8-rc.33.v4, )",
-          "KyberWeave.Domain": "[0.1.8-rc.33.v4, )",
-          "KyberWeave.Kernel": "[0.1.8-rc.33.v4, )",
+          "KyberWeave.Contracts": "[0.1.0, )",
+          "KyberWeave.Domain": "[0.1.0, )",
+          "KyberWeave.Kernel": "[0.1.0, )",
           "Microsoft.Data.Sqlite.Core": "[11.0.1, )",
           "Microsoft.Extensions.DependencyInjection.Abstractions": "[10.0.16, )",
           "SQLitePCLRaw.provider.sqlite3": "[3.0.5, )",
@@ -116,7 +110,7 @@
       "kyberweave.domain": {
         "type": "Project",
         "dependencies": {
-          "KyberWeave.Kernel": "[0.1.8-rc.33.v4, )",
+          "KyberWeave.Kernel": "[0.1.0, )",
           "YamlDotNet": "[18.1.2, )"
         }
       },
@@ -127,7 +121,6 @@
           "YamlDotNet": "[18.1.2, )"
         }
       }
-    },
-    "net10.0/osx-arm64": {}
+    }
   }
 }

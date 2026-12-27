@@ -386,7 +386,7 @@ public sealed class ZCodeRendererContractTests
     {
         SquadSource source = CanonicalSource.Value;
         // The conductor is the primary agent that is NOT a declared shared identity, so it is the
-        // one lowered to a slash command; the two root wrappers reuse their canonical skills.
+        // one lowered to a slash command; the bug-crusher root wrapper reuses its canonical skill.
         SquadAgent primary = Assert.Single(
             source.Agents,
             agent => agent.Name == "conductor");

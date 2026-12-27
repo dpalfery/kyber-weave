@@ -1235,7 +1235,9 @@ and validates.
   `STATUS: PLAN_WRITE_ERROR` on a plan it had already drafted. Two grants produce that failure
   together — on Devin, `ask` narrows to withheld on subagents, and the shared profiles hold
   `process.execute: deny` (`architect`) or `deny` (`product-planning`). `architect-devin` and
-  `product-planning-devin` mirror their shared profiles with `process.execute: allow`. Both roles
+  `product-planning-devin` mirror their shared profiles with `process.execute: allow`; only `architect`
+  names one today, because `product-owner` became a primary agent, which Devin lowers to a skill with
+  no `allowed-tools`. Both roles
   carry the matching initialise-before-edit instruction: `architect` in its plan-authoring
   reference, and `product-owner` through the spec-authoring reference of the
   `kw-spec` skill it loads. Each tells the role to initialise a destination that
@@ -1247,8 +1249,8 @@ and validates.
   grants `process.execute: allow` on every target, for archival `git mv` and the two docs checks
   (ADR 0028, amended 2026-10-26), so on Devin it receives `exec` and its companions and records no
   `safety-narrowed`. On Antigravity it receives `run_command` beside `write_to_file` and records no
-  `capability-not-isolable` (ADR 0022). With `filesystem.write: allow` beside the shell, these three roles
-  (`architect`, `product-owner`, and `docs-dev`) also no longer raise `capability-not-isolable` on Devin. The conductor's `intake-path`, `plan-path`,
+  `capability-not-isolable` (ADR 0022). With `filesystem.write: allow` beside the shell, these two roles
+  (`architect` and `docs-dev`) also no longer raise `capability-not-isolable` on Devin. The conductor's `intake-path`, `plan-path`,
   and `spec-path` references pre-create an empty destination before dispatching, and again before
   redispatching a role that reported a write error on a nonexistent file — the harness-neutral
   fallback for any harness that withholds file creation from subagents.
@@ -2668,7 +2670,10 @@ the rule writes nothing.
 ### What a tiered dispatch carries
 
 The conductor dispatches the task id, the task's technology where the dispatch belongs to no task,
-and the failed-attempt count, plus the prior-results file when earlier reports matter. The dispatch
+and the failed-attempt count, plus the prior-results file when earlier reports matter. A dispatch that
+belongs to no task also carries a `<task>` part the dispatcher writes, and the dispatcher may name a
+`difficulty` to the dispatch tool to choose the tier. Its prompt prints the gate command with
+`--technology`, because the gate runner has no task file to read the technology from. The dispatch
 hook replaces the task id with the whole prompt before the worker starts, so the conductor never
 reads or retypes it, and every other line of the dispatch survives. The prompt's parts, its tags and
 the harness-by-harness delivery path are in
