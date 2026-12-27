@@ -301,7 +301,7 @@ export interface TurnIdentity {
  * Anything else is no identity — the row is only reachable positionally.
  */
 export function turnTransportIndex(row: TurnIdentity | null | undefined): number | undefined {
-  if (row == null) return undefined
+  if (row === null || row === undefined) return undefined
   if (typeof row.index === 'number' && Number.isFinite(row.index)) return row.index
   if (typeof row.turn === 'number' && Number.isFinite(row.turn)) return row.turn - 1
   return undefined
@@ -312,7 +312,7 @@ export function turnTransportIndex(row: TurnIdentity | null | undefined): number
  * wins, else the legacy 1-based `turn`. Anything else has no number.
  */
 export function contextTurnNumber(row: TurnIdentity | null | undefined): number | undefined {
-  if (row == null) return undefined
+  if (row === null || row === undefined) return undefined
   if (typeof row.index === 'number' && Number.isFinite(row.index)) return row.index
   if (typeof row.turn === 'number' && Number.isFinite(row.turn)) return row.turn
   return undefined
@@ -550,7 +550,7 @@ export function tokenizerLabel(
 
 /** A token figure with its label, or 'not measured' when it is absent. */
 export function fmtMeasuredTokens(n: number | null | undefined): string {
-  return n == null ? 'not measured' : fmtTokens(n)
+  return (n === null || n === undefined) ? 'not measured' : fmtTokens(n)
 }
 
 /** Context composition of one turn, or of the session payload's `first`/`last` edge. */
@@ -1393,7 +1393,7 @@ export async function recordFindingPrediction(finding: {
   errorBar?: { lower?: number; upper?: number } | null
 }): Promise<void> {
   if (!finding.id || !finding.runId) return
-  if (finding.estimatedWasteTokens == null) return
+  if (finding.estimatedWasteTokens === null || finding.estimatedWasteTokens === undefined) return
   await fetch('/api/kyber/predictions', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

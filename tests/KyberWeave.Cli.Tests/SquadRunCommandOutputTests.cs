@@ -15,7 +15,7 @@ public sealed class SquadRunCommandOutputTests
     public async Task Execute_NoHarness_PrintsTheClientErrorAndExitsTwo(string harness, string expected)
     {
         TestConsole ansi = new() { EmitAnsiSequences = false };
-        SquadRunCommand command = SquadTestCommands.Run(output: new SquadConsole(ansi, new FakeConsole()));
+        DisposableSquadCommand<SquadRunCommand, SquadRunSettings> command = SquadTestCommands.Run(output: new SquadConsole(ansi, new FakeConsole()));
 
         int exit = await command.ExecuteAsync(null!, new SquadRunSettings { Harness = harness }, CancellationToken.None);
 

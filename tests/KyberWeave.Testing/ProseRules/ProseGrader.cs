@@ -264,6 +264,7 @@ internal sealed class ProseGrader : IDisposable
                     }
                 }
             }
+            // slopwatch-ignore: SW003 Record only counts usage from readable JSON; a malformed body counts as no answer
             catch (JsonException)
             {
                 // The client reports the unreadable body as no answer; there is nothing to count.

@@ -7,6 +7,7 @@ namespace KyberWeave.Contracts.Host;
 /// Code above the data layer asks this instead of calling <see cref="System.Console"/>, so a unit test reads what was
 /// written and supplies the answers without a person at a terminal.
 /// </remarks>
+// slopwatch-ignore: SW002 CA1716: Error deliberately names the diagnostic stream as Console.Error does, and every caller reads it that way.
 [SuppressMessage(
     "Naming",
     "CA1716:Identifiers should not match keywords",

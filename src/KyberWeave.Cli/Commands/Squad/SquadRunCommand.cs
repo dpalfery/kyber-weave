@@ -130,6 +130,7 @@ internal sealed class SquadRunCommand : AsyncCommand<SquadRunSettings>
             {
                 preset = _presetStore.TryLoad(presetName);
             }
+            // slopwatch-ignore: SW003 invalid preset name falls through to the not-found error below
             catch (ArgumentException)
             {
             }

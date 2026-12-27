@@ -17,7 +17,7 @@ applyScheme(darkQuery.matches)
 darkQuery.addEventListener('change', (event) => applyScheme(event.matches))
 
 const root = document.getElementById('root')
-if (root == null) {
+if (root === null) {
   throw new Error('KyberDash tray UI is missing #root')
 }
 

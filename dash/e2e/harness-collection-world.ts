@@ -294,8 +294,9 @@ export async function bootIsolatedWorld(
           process.stdout.write(`${prefix}_DB ${dbPath}\n`)
           return
         }
-      } catch {
+      } catch (error) {
         // Ignore non-JSON lines.
+        void error
       }
       newlineAt = buffer.indexOf('\n')
     }
@@ -431,8 +432,9 @@ export async function startIsolatedServer(options?: {
       if (pid === undefined || !isProcessGroupAlive(pid)) return
       try {
         signalProcessGroup(pid, 'SIGKILL')
-      } catch {
+      } catch (error) {
         // Process is exiting; nothing left can act on the error.
+        void error
       }
     }
     process.once('exit', killOnExit)
@@ -482,8 +484,9 @@ export async function startIsolatedServer(options?: {
               resolveUrl(parsed.url)
               return
             }
-          } catch {
+          } catch (error) {
             // Ignore non-JSON log lines.
+            void error
           }
           newlineAt = stdoutBuffer.indexOf('\n')
         }

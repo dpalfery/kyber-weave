@@ -1484,12 +1484,14 @@ public sealed partial class ReviewVerdictService(
 
         /// <summary>
         /// The count of findings to fix after each earlier cycle of this change, oldest first, each recomputed from the
-        /// cycle's own findings and gates; empty without <c>--prior</c>. A cycle that cannot be read is left out.
+        /// cycle's own findings and gates; empty without <c>--prior</c>. A cycle that cannot be read keeps its slot as
+        /// null (unknown) rather than an invented count, so <c>ReviewLoop.Decide</c> still sees one entry per
+        /// earlier cycle for its cycle cap but no adjacency through the unreadable cycle can read as no progress.
         /// </summary>
-        private List<int> PriorFixCounts(
+        private List<int?> PriorFixCounts(
             string root, ReviewVerdictRequest request, KyberWeaveConfig config, string? currentFolder)
         {
-            List<int> counts = [];
+            List<int?> counts = [];
             if (request.Prior is null)
                 return counts;
 
@@ -1506,17 +1508,21 @@ public sealed partial class ReviewVerdictService(
 
             foreach (ReviewCycleRecord cycle in history)
             {
+                FindingsReport prior;
                 try
                 {
-                    FindingsReport prior = ReviewJson.ReadFindings(files.ReadAllText(cycle.FindingsPath));
-                    IReadOnlyList<GateResult> gates = cycle.Gates?.Gates ?? [];
-                    ReviewOutcome outcome = VerdictEngine.Evaluate(prior.Findings, gates, config.Review, DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime));
-                    counts.Add(FailedGates(gates).Count() + outcome.Accepted.Count(config.Review.Policy.FixRoundTakes));
+                    prior = ReviewJson.ReadFindings(files.ReadAllText(cycle.FindingsPath));
                 }
-                catch (Exception ex) when (FileFailure.Is(ex) || ex is JsonException or InvalidOperationException)
+                // slopwatch-ignore: SW003 only a read or parse failure of this cycle's findings is an unreadable cycle — including ArgumentException from ReadFindings on an empty or whitespace findings file — and it records null (unknown) in its slot, so ReviewLoop.Decide still counts one entry per earlier cycle toward the cap but invents no count that could manufacture a no-progress adjacency, and VerdictEngine.Evaluate below is outside this catch so its failures propagate instead of reading as an unreadable cycle
+                catch (Exception ex) when (FileFailure.Is(ex) || ex is JsonException or ArgumentException)
                 {
-                    // A cycle that cannot be read adds no count: the loop then counts fewer cycles, never more.
+                    counts.Add(null);
+                    continue;
                 }
+
+                IReadOnlyList<GateResult> gates = cycle.Gates?.Gates ?? [];
+                ReviewOutcome outcome = VerdictEngine.Evaluate(prior.Findings, gates, config.Review, DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime));
+                counts.Add(FailedGates(gates).Count() + outcome.Accepted.Count(config.Review.Policy.FixRoundTakes));
             }
 
             return counts;
@@ -1674,6 +1680,7 @@ public sealed partial class ReviewVerdictService(
             {
                 cycles.WriteIdentity(folder, identity);
             }
+            // slopwatch-ignore: SW003 unwritable cycle identity causes a full next cycle, the safe answer
             catch (Exception ex) when (FileFailure.Is(ex))
             {
                 // The findings were written; without the record the next cycle runs in full, which is the safe answer.

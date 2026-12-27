@@ -422,7 +422,7 @@ function tryParseJson(value: unknown): unknown {
 }
 
 function formatCredits(c?: number | null): string {
-  if (c == null || !isFinite(c)) return '—'
+  if ((c === null || c === undefined) || !isFinite(c)) return '—'
   return c >= 100 ? c.toFixed(0) : c.toFixed(2)
 }
 

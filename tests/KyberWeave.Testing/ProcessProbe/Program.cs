@@ -35,6 +35,7 @@ switch (args[0])
         return 0;
 
     case "sleep":
+        // slopwatch-ignore: SW004 the sleep probe deliberately delays by the argument so ProcessRunner tests exercise a slow child process
         await Task.Delay(int.Parse(args[1], CultureInfo.InvariantCulture)).ConfigureAwait(false);
         return 0;
 

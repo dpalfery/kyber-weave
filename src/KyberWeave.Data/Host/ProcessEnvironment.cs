@@ -113,6 +113,7 @@ public sealed class ProcessEnvironment : IProcessEnvironment
             {
                 File.Delete(probe);
             }
+            // slopwatch-ignore: SW003 probe-file cleanup failure leaves a fresh-named probe for next time
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
                 // The probe could not be cleaned up; a fresh name is used next time.

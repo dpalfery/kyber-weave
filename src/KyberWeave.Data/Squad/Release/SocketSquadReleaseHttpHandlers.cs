@@ -7,6 +7,7 @@ namespace KyberWeave.Data.Squad.Release;
 public sealed class SocketSquadReleaseHttpHandlers : ISquadReleaseHttpHandlers
 {
     /// <inheritdoc />
+    // slopwatch-ignore: SW002 CA2000: Create transfers handler lifetime to the caller, which disposes it together with the source that uses it.
     [SuppressMessage(
         "Reliability",
         "CA2000:Dispose objects before losing scope",

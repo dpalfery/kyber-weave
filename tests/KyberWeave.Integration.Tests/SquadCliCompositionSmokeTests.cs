@@ -15,9 +15,9 @@ public sealed class SquadCliCompositionSmokeTests
     [Fact]
     public void SquadCommandsDefaultCollaboratorsInstantiateOverTheRealHost()
     {
-        SquadInstallCommand install = SquadTestCommands.Install();
-        SquadUpdateCommand update = SquadTestCommands.Update();
-        SquadUninstallCommand uninstall = SquadTestCommands.Uninstall();
+        using DisposableSquadCommand<SquadInstallCommand, SquadInstallSettings> install = SquadTestCommands.Install();
+        using DisposableSquadCommand<SquadUpdateCommand, SquadUpdateSettings> update = SquadTestCommands.Update();
+        using DisposableSquadCommand<SquadUninstallCommand, SquadUninstallSettings> uninstall = SquadTestCommands.Uninstall();
         SquadStatusCommand status = SquadTestCommands.Status();
         SquadDoctorCommand doctor = SquadTestCommands.Doctor();
         SquadPackCommand pack = SquadTestCommands.Pack();

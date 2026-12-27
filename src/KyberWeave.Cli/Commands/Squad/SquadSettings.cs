@@ -24,6 +24,7 @@ public sealed class SquadInstallSettings : CommandSettings
     [CommandOption("-t|--target <TARGETS>")]
     [Description(
         "Harness target(s) to deploy: codex, cursor, claude, copilot, opencode, kilo, antigravity, warp, factory, pi, zcode, devin, commandcode, all.")]
+    // slopwatch-ignore: SW002 CA1819: Spectre.Console.Cli binds the repeated -t|--target option for squad install only to string[].
     [SuppressMessage(
         "Performance", "CA1819:Properties should not return arrays",
         Justification = "Spectre.Console.Cli binds repeated options to arrays.")]
@@ -32,6 +33,7 @@ public sealed class SquadInstallSettings : CommandSettings
     /// <summary>Target(s) to exclude from deployment.</summary>
     [CommandOption("-x|--exclude <TARGETS>")]
     [Description("Target(s) to exclude from deployment.")]
+    // slopwatch-ignore: SW002 CA1819: Spectre.Console.Cli binds the repeated -x|--exclude option for squad install only to string[].
     [SuppressMessage(
         "Performance", "CA1819:Properties should not return arrays",
         Justification = "Spectre.Console.Cli binds repeated options to arrays.")]
@@ -98,6 +100,7 @@ public sealed class SquadUpdateSettings : CommandSettings
     [CommandOption("-t|--target <TARGETS>")]
     [Description(
         "The complete desired update target set: codex, cursor, claude, copilot, opencode, kilo, antigravity, warp, factory, pi, zcode, devin, commandcode, all.")]
+    // slopwatch-ignore: SW002 CA1819: Spectre.Console.Cli binds the repeated -t|--target option for squad update only to string[].
     [SuppressMessage(
         "Performance", "CA1819:Properties should not return arrays",
         Justification = "Spectre.Console.Cli binds repeated options to arrays.")]
@@ -106,6 +109,7 @@ public sealed class SquadUpdateSettings : CommandSettings
     /// <summary>Target(s) to exclude from update.</summary>
     [CommandOption("-x|--exclude <TARGETS>")]
     [Description("Target(s) to exclude from update.")]
+    // slopwatch-ignore: SW002 CA1819: Spectre.Console.Cli binds the repeated -x|--exclude option for squad update only to string[].
     [SuppressMessage(
         "Performance", "CA1819:Properties should not return arrays",
         Justification = "Spectre.Console.Cli binds repeated options to arrays.")]
@@ -153,6 +157,7 @@ public sealed class SquadUpdateSettings : CommandSettings
     [Description(
         "With --global, which registered projects to update: all, none, or project path(s). Repeatable. " +
         "Omit it on an interactive console to be asked; without it, no project is updated.")]
+    // slopwatch-ignore: SW002 CA1819: Spectre.Console.Cli binds the repeatable --projects option for a global squad update only to string[].
     [SuppressMessage(
         "Performance", "CA1819:Properties should not return arrays",
         Justification = "Spectre.Console.Cli binds repeated options to arrays.")]
@@ -286,6 +291,7 @@ public sealed class SquadPresetUseSettings : CommandSettings
     [CommandOption("-t|--target <TARGETS>")]
     [Description(
         "Harness target(s) to apply the preset to: codex, cursor, claude, copilot, opencode, kilo, antigravity, warp, factory, pi, zcode, devin, commandcode, all.")]
+    // slopwatch-ignore: SW002 CA1819: Spectre.Console.Cli binds the repeated -t|--target option for squad preset use only to string[].
     [SuppressMessage(
         "Performance", "CA1819:Properties should not return arrays",
         Justification = "Spectre.Console.Cli binds repeated options to arrays.")]
@@ -322,6 +328,7 @@ public sealed class SquadPresetClearSettings : CommandSettings
     [CommandOption("-t|--target <TARGETS>")]
     [Description(
         "Harness target(s) to clear preset overrides for: codex, cursor, claude, copilot, opencode, kilo, antigravity, warp, factory, pi, zcode, devin, commandcode, all.")]
+    // slopwatch-ignore: SW002 CA1819: Spectre.Console.Cli binds the repeated -t|--target option for squad preset clear only to string[].
     [SuppressMessage(
         "Performance", "CA1819:Properties should not return arrays",
         Justification = "Spectre.Console.Cli binds repeated options to arrays.")]
@@ -381,6 +388,7 @@ public sealed class SquadRunSettings : CommandSettings
     /// <summary>Arguments passed through to the target harness.</summary>
     [CommandArgument(1, "[ARGS]")]
     [Description("Arguments passed through to the target harness.")]
+    // slopwatch-ignore: SW002 CA1819: Spectre.Console.Cli binds the remaining [ARGS] argument for squad run only to string[].
     [SuppressMessage(
         "Performance", "CA1819:Properties should not return arrays",
         Justification = "Spectre.Console.Cli binds remaining arguments to arrays.")]

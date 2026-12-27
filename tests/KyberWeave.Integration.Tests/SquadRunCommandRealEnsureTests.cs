@@ -44,7 +44,7 @@ public sealed class SquadRunCommandRealEnsureTests : IDisposable
 
         WritePreset("fast");
         _selectionStore.Set(_projectDir, SquadTarget.Claude, "fast");
-        SquadRunCommand command = CreateCommand(
+        DisposableSquadCommand<SquadRunCommand, SquadRunSettings> command = CreateCommand(
             _ => 0,
             name => $"/usr/bin/{name}");
 
@@ -81,7 +81,7 @@ public sealed class SquadRunCommandRealEnsureTests : IDisposable
         File.WriteAllText(presetPath, content, Encoding.UTF8);
     }
 
-    private SquadRunCommand CreateCommand(
+    private DisposableSquadCommand<SquadRunCommand, SquadRunSettings> CreateCommand(
         Func<ProcessStartInfo, int>? runner = null,
         Func<string, string?>? findOnPath = null)
     {

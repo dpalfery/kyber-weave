@@ -300,6 +300,7 @@ public sealed class ArbiterRunStore : IArbiterRunStore
                 SweepEntry(entry, keepDirectory, now, retain);
             }
         }
+        // slopwatch-ignore: SW003 unreadable stores directory defers sweep; appended item is still stored
         catch (Exception exception) when (FileFailure.Is(exception))
         {
             // The sweep is best effort: an unreadable stores directory is left for a later append, and the item
@@ -323,6 +324,7 @@ public sealed class ArbiterRunStore : IArbiterRunStore
                 _writes.DeleteTreeNoFollow(entry.Path);
             }
         }
+        // slopwatch-ignore: SW003 one unreadable or undeletable sibling is left for a later append
         catch (Exception exception) when (FileFailure.Is(exception))
         {
             // One unreadable or undeletable sibling is left for a later append; see the type remarks.

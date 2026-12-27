@@ -22,6 +22,7 @@ public sealed class ReviewGatesSettings : AnalysisSettings
     [CommandOption("--paths <PATH>")]
     [Description("Changed file to gate, relative to the repository root. Repeat for several. " +
                  "Defaults to the diff against --base plus untracked files.")]
+    // slopwatch-ignore: SW002 CA1819: Spectre.Console.Cli binds the repeated --paths option for review gates only to string[].
     [SuppressMessage(
         "Performance", "CA1819:Properties should not return arrays",
         Justification = "Spectre.Console.Cli binds repeated options to arrays.")]
@@ -55,6 +56,7 @@ public sealed class ReviewGatesSettings : AnalysisSettings
 
     [CommandOption("--gate <ID>")]
     [Description("Run only the repository gate with this id, in declaration order. Repeat to name several.")]
+    // slopwatch-ignore: SW002 CA1819: Spectre.Console.Cli binds the repeated --gate option for review gates only to string[].
     [SuppressMessage(
         "Performance", "CA1819:Properties should not return arrays",
         Justification = "Spectre.Console.Cli binds repeated options to arrays.")]
@@ -121,6 +123,7 @@ public sealed class ReviewVerdictSettings : AnalysisSettings
     [CommandOption("--drop <ID=REASON>")]
     [Description("Drop the finding with this id, giving the reason. Repeat for several.")]
     // reason: Spectre.Console.Cli binds repeated options to arrays.
+    // slopwatch-ignore: SW002 CA1819: Spectre.Console.Cli binds the repeated --drop option for review verdict only to string[].
     [SuppressMessage(
         "Performance", "CA1819:Properties should not return arrays",
         Justification = "Spectre.Console.Cli binds repeated options to arrays.")]
@@ -129,6 +132,7 @@ public sealed class ReviewVerdictSettings : AnalysisSettings
     [CommandOption("--not-seated <LENS=REASON>")]
     [Description("Record that this lens did not run, giving the reason. Repeat for several.")]
     // reason: Spectre.Console.Cli binds repeated options to arrays.
+    // slopwatch-ignore: SW002 CA1819: Spectre.Console.Cli binds the repeated --not-seated option for review verdict only to string[].
     [SuppressMessage(
         "Performance", "CA1819:Properties should not return arrays",
         Justification = "Spectre.Console.Cli binds repeated options to arrays.")]

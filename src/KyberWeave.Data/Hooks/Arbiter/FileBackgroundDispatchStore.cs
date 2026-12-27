@@ -110,6 +110,7 @@ public sealed class FileBackgroundDispatchStore(IWritableFileSystem files, TimeP
         {
             files.DeleteFile(path);
         }
+        // slopwatch-ignore: SW003 Deleting an unreadable report is best-effort and must not crash the hook
         catch (Exception ex) when (FileFailure.Is(ex))
         {
             // Removing an unreadable report is best-effort; permission-denied deletions must not crash the hook.

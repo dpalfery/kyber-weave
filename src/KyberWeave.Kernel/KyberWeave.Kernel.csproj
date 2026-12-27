@@ -6,6 +6,7 @@
     <Nullable>enable</Nullable>
     <LangVersion>latest</LangVersion>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <!-- slopwatch-ignore: SW005 CS1591 documentation comments are not required on internal library surface -->
     <NoWarn>$(NoWarn);CS1591</NoWarn>
     <RootNamespace>KyberWeave.Kernel</RootNamespace>
     <Authors>KyberWeave</Authors>

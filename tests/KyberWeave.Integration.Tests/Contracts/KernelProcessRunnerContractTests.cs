@@ -50,6 +50,7 @@ public sealed class KernelProcessRunnerContractTests : ProcessRunnerContractTest
             {
                 Directory.Delete(_workingDirectory, recursive: true);
             }
+            // slopwatch-ignore: SW003 Dispose cleanup: DirectoryNotFoundException means the working directory was already removed by the suite
             catch (DirectoryNotFoundException)
             {
                 // The suite never removed it; nothing is left to clean.

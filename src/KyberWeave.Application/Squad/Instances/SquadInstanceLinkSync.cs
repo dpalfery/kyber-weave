@@ -332,6 +332,7 @@ public sealed class SquadInstanceLinkSync(
         {
             if (files.FileExists(path)) files.DeleteFile(path);
         }
+        // slopwatch-ignore: SW003 leftover planned-links record is rechecked by the next sync before adoption
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             // A leftover record only lists links the next sync checks again before adopting any.
@@ -583,6 +584,7 @@ public sealed class SquadInstanceLinkSync(
             {
                 files.CreateDirectory(directoryPath);
             }
+            // slopwatch-ignore: SW003 pre-create failure surfaces in the following link creation or atomic write
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException
                                            or NotSupportedException)
             {

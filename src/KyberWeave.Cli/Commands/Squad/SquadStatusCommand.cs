@@ -492,6 +492,7 @@ internal sealed class SquadStatusCommand : Command<SquadStatusSettings>
                             version = squadLock.SquadVersion;
                         else if (!string.IsNullOrWhiteSpace(squadLock?.CliVersion)) version = squadLock.CliVersion;
                     }
+                    // slopwatch-ignore: SW003 unreadable lock falls back to unknown version for that instance
                     catch (Exception ex) when (FileFailure.Is(ex) || ex is InvalidDataException)
                     {
                         // Treat unreadable lock as unknown version
