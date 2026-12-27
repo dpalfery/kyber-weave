@@ -575,7 +575,12 @@ steps run in the updating process itself.
    killed. The updating process exits with the child's exit code.
 5. **Finish.** The new process runs the KyberDash steps as a changed release, then the arbiter hook
    refresh, in its own image. It downloads nothing and never starts another hand-off. On success it
-   prints no outcome line.
+   prints no outcome line. A reported KyberDash reconciliation failure still permits the
+   eligible Arbiter hook refresh and the refresh of an installed Copilot system prompt. The update reports the KyberDash failure and exits 1, and the
+   hook refresh reports its own outcome. This also applies on the already-installed path.
+   If an unexpected hook error interrupts the command, the updater reports the earlier KyberDash
+   failure before surfacing the hook error. Cancellation stops the remaining work and the update
+   opt-outs still apply.
 
 Finish mode refuses before doing any work, with these messages:
 
@@ -595,7 +600,8 @@ anything back, in one of these forms:
   did not finish: the new kyber-weave exited <code>, and its output above says why. The binaries are
   already updated. Run kyber-weave update <version> to finish them.` The exit code is the child's.
 
-A failed arbiter hook refresh is a warning with exit 0:
+A failed arbiter hook refresh is a warning. By itself it leaves exit 0. If KyberDash
+reconciliation also failed, the update returns exit 1 for that failure:
 `warning: arbiter hooks were not refreshed: <cause>. The binaries are already updated; run kyber-weave
 update <version> to retry.` The cause is `the project registry could not be read: <message>` when
 the registry could not be read, `a program component could not be loaded (<assembly>): <message>`

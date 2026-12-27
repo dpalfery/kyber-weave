@@ -456,15 +456,15 @@ body).
 | D1 | [ADR 0065, the rejected alternatives and the re-exec choice](../../adr/0065-the-self-updater-hands-everything-after-the-swap-to-the-new-binary.md); [distribution.md, the update sequence](../../distribution.md) | extends-component | Distribution, KyberArbiter | 2026-11-09 | archived |
 | D2 | [ADR 0065](../../adr/0065-the-self-updater-hands-everything-after-the-swap-to-the-new-binary.md); [distribution.md, the update sequence](../../distribution.md) | extends-component | Distribution | 2026-11-09 | archived |
 | D3 | [cli-command-surface.md, the hidden `update --finish-update` option and its refusal rules](../../cli-command-surface.md); [distribution.md, the hand-off contract](../../distribution.md) | extends-component | Distribution | 2026-11-09 | archived |
-| D4 | [distribution.md, the quiet rehearsal before the first commit](../../distribution.md); [standards/test, production process starts carry bounds](../../standards/test/README.md) | extends-component | Distribution | 2026-11-09 | archived |
+| D4 | [distribution.md, the quiet rehearsal before the first commit](../../distribution.md); [standards/test, production process starts carry bounds](../../standards/test/test.standards.md) | extends-component | Distribution | 2026-11-09 | archived |
 | D5 | [distribution.md, the hand-off runs on every real update](../../distribution.md) | extends-component | Distribution | 2026-11-09 | archived |
 | D6 | [install.md, Updating: the failure wording and the pinned retry](../../install.md); [distribution.md, the failure messages](../../distribution.md); [kyber-arbiter runbook, Hooks](../../kyber-arbiter/runbook.md) | extends-component | Distribution, KyberArbiter | 2026-11-09 | archived |
 | D7 | [install.md, Updating: steps after the install that did not finish](../../install.md); [distribution.md, the failure messages](../../distribution.md) | extends-component | Distribution | 2026-11-09 | archived |
-| D8 | [standards/test, RED is observed before the fix](../../standards/test/README.md). Nearest rule: the inert-declaration step is specific to this plan and is not described in the standard | extends-component | Distribution | 2026-11-09 | archived |
+| D8 | [standards/test, RED is observed before the fix](../../standards/test/test.standards.md). Nearest rule: the inert-declaration step is specific to this plan and is not described in the standard | extends-component | Distribution | 2026-11-09 | archived |
 | D9 | [distribution.md, the local loop and the `arbiter-hooks-after-swap` case](../../distribution.md) | extends-component | Distribution | 2026-11-09 | archived |
 | D10 | [ADR 0065](../../adr/0065-the-self-updater-hands-everything-after-the-swap-to-the-new-binary.md); [distribution.md](../../distribution.md); [kyber-arbiter runbook, Hooks](../../kyber-arbiter/runbook.md) | extends-component | Distribution, KyberArbiter | 2026-11-09 | archived |
 | D11 | [ADR 0065](../../adr/0065-the-self-updater-hands-everything-after-the-swap-to-the-new-binary.md) and its row in the [ADR index](../../adr/README.md) | extends-component | Distribution | 2026-11-09 | archived |
-| D12 | [distribution.md](../../distribution.md); [install.md](../../install.md); [cli-command-surface.md](../../cli-command-surface.md); [kyber-arbiter runbook](../../kyber-arbiter/runbook.md); [standards/test](../../standards/test/README.md); [ADR 0065](../../adr/0065-the-self-updater-hands-everything-after-the-swap-to-the-new-binary.md) and the [ADR index](../../adr/README.md) | extends-component | Distribution, KyberArbiter | 2026-11-09 | archived |
+| D12 | [distribution.md](../../distribution.md); [install.md](../../install.md); [cli-command-surface.md](../../cli-command-surface.md); [kyber-arbiter runbook](../../kyber-arbiter/runbook.md); [standards/test](../../standards/test/test.standards.md); [ADR 0065](../../adr/0065-the-self-updater-hands-everything-after-the-swap-to-the-new-binary.md) and the [ADR index](../../adr/README.md) | extends-component | Distribution, KyberArbiter | 2026-11-09 | archived |
 | D13 | [ADR 0060, runs start from the fetched remote and carry the harness name](../../adr/0060-runs-start-from-the-fetched-remote-and-carry-the-harness-name.md) (existing record, unchanged) | extends-component | Distribution | 2026-11-09 | archived |
 | D14 | [plans index, Plan Decisions and Closeout Policy](../../plans/README.md#plan-decisions-and-closeout-policy). Nearest rule on plan frontmatter and provenance; development mode and autonomy are not named there | extends-component | Distribution | 2026-11-09 | archived |
 | D15 | [install.md, Updating: the first update away from the old release](../../install.md); [distribution.md, a self-updater is always run by the old binary](../../distribution.md) | extends-component | Distribution | 2026-11-09 | archived |
@@ -478,7 +478,7 @@ body).
 | H2 | [distribution.md, the self-updater and local-loop sections](../../distribution.md) | extends-component | Distribution | 2026-11-09 | archived |
 | H3 | [cli-command-surface.md, the update section and row](../../cli-command-surface.md); [install.md, Updating](../../install.md) | extends-component | Distribution | 2026-11-09 | archived |
 | H4 | [kyber-arbiter runbook, Hooks](../../kyber-arbiter/runbook.md) | extends-component | KyberArbiter | 2026-11-09 | archived |
-| H5 | [standards/test, "Production .NET starts carry bounds too"](../../standards/test/README.md) | extends-component | Distribution | 2026-11-09 | archived |
+| H5 | [standards/test, "Production .NET starts carry bounds too"](../../standards/test/test.standards.md) | extends-component | Distribution | 2026-11-09 | archived |
 
 **Waivers.** The plan states no documentation waiver and no ADR waiver, so none is recorded here. D8, D14
 and AP1 map to the nearest live rule above, which does not describe them directly. Open owner decision:
@@ -486,4 +486,4 @@ keep those nearest mappings, or record documentation waivers for these process-o
 
 **Out of scope, filed as todos:** [ReadGlobalTargets turns a YAML problem into no targets](../../todo/read-global-targets-yaml-failure-is-silent.md);
 [ResolveGlobalTimeout has a bare catch](../../todo/arbiter-hook-refresher-global-timeout-bare-catch.md);
-[a failed KyberDash engine step ends the update before the hook refresh](../../todo/kyberdash-engine-failure-skips-hook-refresh.md).
+[a failed KyberDash engine step ends the update before the hook refresh](../todo/kyberdash-engine-failure-skips-hook-refresh.md).

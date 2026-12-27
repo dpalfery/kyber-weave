@@ -208,10 +208,7 @@ internal sealed class SelfUpdater : IDisposable
         {
             // Nothing to download, but a new kyberdash can still be running an old engine, a tray, or an
             // OpenCode plugin file. Reconciling here is what clears a stale engine with one command (C3).
-            await ReconcileKyberDashAsync(options, version, windows, false, cancellationToken).ConfigureAwait(false);
-            await RefreshArbiterHooksAsync(options, version, windows, cancellationToken).ConfigureAwait(false);
-            RefreshCopilotPrompt();
-            return new SelfUpdateOutcome(0, $"already on {version}");
+            return await RunPostUpdateAsync(options, version, windows, releaseChanged: false, cancellationToken).ConfigureAwait(false);
         }
 
         string tag = ReleaseVersion.Tag(version);
@@ -395,10 +392,42 @@ internal sealed class SelfUpdater : IDisposable
         }
 
         bool windows = _host.IsWindows || PlatformRid.IsWindowsRid(_host.Rid);
-        await ReconcileKyberDashAsync(options, version, windows, true, cancellationToken).ConfigureAwait(false);
-        await RefreshArbiterHooksAsync(options, version, windows, cancellationToken).ConfigureAwait(false);
+        return await RunPostUpdateAsync(options, version, windows, releaseChanged: true, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<SelfUpdateOutcome> RunPostUpdateAsync(
+        SelfUpdateOptions options,
+        string version,
+        bool windows,
+        bool releaseChanged,
+        CancellationToken cancellationToken)
+    {
+        SelfUpdateException? kyberDashFailure = null;
+        try
+        {
+            await ReconcileKyberDashAsync(options, version, windows, releaseChanged, cancellationToken).ConfigureAwait(false);
+        }
+        catch (SelfUpdateException ex)
+        {
+            kyberDashFailure = ex;
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        try
+        {
+            await RefreshArbiterHooksAsync(options, version, windows, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (kyberDashFailure is not null && ex is not OperationCanceledException)
+        {
+            _log($"warning: {kyberDashFailure.Message}");
+            throw;
+        }
+
         RefreshCopilotPrompt();
-        return new SelfUpdateOutcome(0, string.Empty);
+        if (kyberDashFailure is not null)
+            return new SelfUpdateOutcome(1, kyberDashFailure.Message);
+
+        return new SelfUpdateOutcome(0, releaseChanged ? string.Empty : $"already on {version}");
     }
 
     /// <summary>
