@@ -60,3 +60,20 @@ Copilot CLI 1.0.119-3. Rerun with `review_eval.py`; its header explains how.
 - Both tests together used 249.6 of the 250 units approved.
 
 **Across both tests, one cheap pass finds real bugs but misses most of the known ones.** The council has not been measured on these cases, so this does not show that it would do better.
+
+# Third test: list first, then check, 2026-12-27
+
+**Result: no-go.** Development test on three changes whose bugs the author already knew. The rule was committed before the runs and needed 7 of 14 bugs and 60% real serious findings from one reviewer.
+
+| | List then check, `gpt-6.1-terra` | Plain prompt, `claude-sonnet-5.6` | Plain prompt, `gpt-6.1-terra` (earlier) |
+|---|---|---|---|
+| Known bugs caught as critical or major | **5 of 14** | 2 of 7 (two changes only) | 1 of 14 |
+| Critical and major findings judged real | 16 of 27 (59%) | 2 of 2 | see the first two tests |
+| Units: kw-575, kw-723, kw-722 | 19.8, 23.8, 57.6 | 24.4, 49.7, not run | 9.1, 10.0, 19.9 |
+
+- **Listing helped, checking did not keep up.** At least three missed bugs were covered by a listed check that was then answered "holds": the invented minimum token count (C028), the single image object (C031) and the blanket catch (C001). Two more were answered "broken" but reported as a different problem (C020, C003 and C006). So stopping too early is only part of the cause; wrong answers are the other part.
+- **It overstates.** The judge rated 9 of its 16 real serious findings minor. On `kw-722` only 7 of 16 were real.
+- **Budget overrun.** The round cost 175.3 units against 150 approved. The guard held back 15 units for each running launch and one cost 49.7. The default is now 50. The stronger model was therefore not run on `kw-722`, and cannot be scored against the rule.
+- **Limits.** One run each; the author knew the bugs, which favours the new method; the judge was a fresh agent that saw neither reviewer nor severity. The CLI was 1.0.130-12, not the 1.0.119-3 used for the plain runs.
+
+All three tests used 424.9 units.

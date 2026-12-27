@@ -20,7 +20,7 @@ PROMPTS = pathlib.Path(os.environ.get("HC_COMPARE_RUNS", pathlib.Path.home() / "
 MODEL = os.environ.get("HC_TEST_MODEL", "gpt-6.1-terra")
 STRONG_MODEL = os.environ.get("KW_REVIEW_STRONG_MODEL", "claude-sonnet-5.6")
 BUDGET = float(os.environ.get("KW_REVIEW_BUDGET", "250"))
-RESERVE = float(os.environ.get("KW_REVIEW_RESERVE", "30"))  # held back for each launch still running
+RESERVE = float(os.environ.get("KW_REVIEW_RESERVE", "50"))  # held back for each launch still running; one has cost 49.7
 CASES = {c["id"]: c for c in json.loads((HERE / "cases.json").read_text())["cases"]}
 CHARTERS = HERE.parents[4] / "products/kyber-squad/skills/code-review/references/lenses"
 

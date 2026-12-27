@@ -1,4 +1,6 @@
-# Next reviewer design: list first, then check (draft, not approved)
+# Reviewer design: list first, then check (tested, no-go)
+
+It failed its development test on 2026-12-27: 5 of 14 known bugs, 7 needed. See the third test in [RESULTS.md](RESULTS.md). Step 1 (slop checks, callers) and the licensed checklists from other projects were not part of that test.
 
 ## Why the first two failed
 
