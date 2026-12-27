@@ -1443,7 +1443,7 @@ Arbiter is enabled, because a worker needs its task prompt either way. With the 
 - To turn the Arbiter on, run `kyber-weave arbiter install --target copilot`, which adds the worker guard and lists
   Copilot in `arbiter.global.targets`. `kyber-weave update` refreshes only the harnesses in that list, so setting
   `arbiter.enabled: true` by hand does not add the guard on the next update. The dispatch hook does start to evaluate
-  rules then, and `arbiter doctor` reports Copilot as missing from the list.
+  rules then, except in a project whose own configuration sets `arbiter.enabled`, and `arbiter doctor` reports Copilot as missing from the list.
 - `kyber-weave arbiter uninstall --target copilot` deletes the file, prompt insertion included. Run
   `kyber-weave squad update --global` to write it again.
 - The global Squad receipt owns the file, so `squad uninstall` removes it.

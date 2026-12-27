@@ -1307,9 +1307,10 @@ and validates.
 - **Arbiter hook wiring ([ADR 0053](../adr/0053-kyber-arbiter-three-step-decision-gates.md),
   [ADR 0054](../adr/0054-squad-owned-blocks-in-shared-hook-files.md))**:
   `ArbiterHookWiring` renders decision-gate hooks for the
-  [Kyber Arbiter](../kyber-arbiter/architecture.md) beside the agent deployment, in project
-  scope only and only when the project's `arbiter.enabled` is true. The architect shell guard
-  below is the one hook that renders at both scopes. Eleven targets are
+  [Kyber Arbiter](../kyber-arbiter/architecture.md) beside the agent deployment when
+  `arbiter.enabled` is true. Per-agent hooks render in project scope only, except two that render at both scopes: the
+  architect shell guard on `claude` and the conductor guard on `copilot`, both covered below. With the Arbiter off, the
+  only hook rendered is the one that inserts task prompts. Eleven targets are
   hooked: per-agent frontmatter hooks on `claude` (each dispatching agent plus the
   `/conductor` entry-point skill, with `--caller <agent>`, and a `^SubagentHandback$`
   pre-call hook on every agent a governed dispatcher can target, so a background return is

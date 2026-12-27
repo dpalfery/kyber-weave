@@ -154,6 +154,28 @@ public sealed class ArbiterHarnessGatingSeamsTests
         Assert.Contains("copilot", report.UnlistedGlobalTokens);
     }
 
+    /// <summary>
+    /// A user configuration that does not load cannot turn the Arbiter on, so the report treats a prompt-only file as no
+    /// gate, and an empty rule entry in it must not stop the report.
+    /// </summary>
+    [Theory]
+    [InlineData("arbiter: [unclosed")]
+    [InlineData("arbiter:\n  enabled: true\n  rules: [~]\n")]
+    public void Build_CallsAPromptOnlyCopilotHookNoGate_WhenTheUserConfigDoesNotLoad(string yaml)
+    {
+        _files.CreateDirectory("/kw/home/.copilot");
+        _files.CreateDirectory("/kw/home/.copilot/hooks");
+        _files.WriteAllText(
+            "/kw/home/.copilot/hooks/kyber-arbiter.json", "kyber-weave-arbiter hook --harness copilot-cli --scope global");
+        _configs.WriteUserConfig(Home, yaml);
+        FakeSquadStateStore store = StoreOwning("hooks/kyber-arbiter.json", "copilot");
+
+        HarnessGatingReport report = Gating(store).Build(Root, Home, KyberWeaveConfigDefaults.Product, ["copilot"]);
+
+        HarnessGatingRow row = Assert.Single(report.Rows, row => row.Token == "copilot");
+        Assert.DoesNotContain("gated by the global hook", row.State, StringComparison.Ordinal);
+    }
+
     /// <summary>Every seam the report reads through is required, so a missing one fails at construction, not on a read.</summary>
     [Fact]
     public void TheConstructorRefusesAMissingSeam()

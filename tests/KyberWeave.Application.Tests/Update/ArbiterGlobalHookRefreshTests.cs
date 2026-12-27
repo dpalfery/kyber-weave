@@ -139,7 +139,9 @@ public sealed class ArbiterGlobalHookRefreshTests
         ArbiterHookRefreshResult result = await refresher.RefreshAsync([]);
 
         Assert.Equal(1, result.Refreshed);
-        Assert.Contains(log, line => line.StartsWith("warning: could not read the user configuration", StringComparison.Ordinal));
+        const string Prefix = "warning: could not read the user configuration; refreshing global hooks with the defaults: ";
+        string warning = Assert.Single(log, line => line.StartsWith(Prefix, StringComparison.Ordinal));
+        Assert.NotEqual(Prefix, warning);
         Assert.DoesNotContain("worker-guard", _state.Files.ReadAllText(hookPath), StringComparison.Ordinal);
     }
 
