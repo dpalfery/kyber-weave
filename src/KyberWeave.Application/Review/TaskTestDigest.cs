@@ -88,11 +88,15 @@ public static partial class TaskTestDigest
             lines.Add($"{name}FAIL — {parsed.Findings.Count} finding{(parsed.Findings.Count == 1 ? string.Empty : "s")}:");
             lines.AddRange(parsed.Findings.Take(MaxItems).Select(Item));
             AddRemainder(lines, parsed.Findings.Count);
+
+            // Warnings alone may not be why the command failed, so its last lines stay visible.
+            if (!parsed.Findings.Any(IsError))
+                lines.AddRange(LastLines(output));
         }
         else if (!passed)
         {
             lines.Add($"{name}FAIL — no test summary or compile error in its output; its last lines:");
-            lines.AddRange(output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).TakeLast(3).Select(Item));
+            lines.AddRange(LastLines(output));
         }
         else
         {
@@ -118,7 +122,15 @@ public static partial class TaskTestDigest
     /// Scanners such as slopwatch print it too, followed by advice, so the last lines alone would lose the position.
     /// </summary>
     private static string[] SourceFindings(string output) =>
-        [.. output.Split('\n').Select(SourceFinding).OfType<string>().Distinct(StringComparer.Ordinal)];
+        [
+            .. output.Split('\n').Select(SourceFinding).OfType<string>().Distinct(StringComparer.Ordinal)
+                .OrderByDescending(IsError),
+        ];
+
+    private static bool IsError(string finding) => finding.Contains(": error ", StringComparison.Ordinal);
+
+    private static IEnumerable<string> LastLines(string output) =>
+        output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).TakeLast(3).Select(Item);
 
     private static string? SourceFinding(string outputLine)
     {

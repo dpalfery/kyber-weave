@@ -109,9 +109,7 @@ An id in brackets names the analyzer that enforces the rule. Until the codebase 
   is a change defect.
 - Do not add to `NoWarn` in `Directory.Build.props` without a reason you can state. A
   suppression is a claim that the analyzer is wrong here; say why in the change.
-- `slopwatch` fails the change on an empty catch, a skipped test, a silenced warning or a delay in a
-  test. Fix the code. If the finding is wrong, put `// slopwatch-ignore: <rule> reason: <why>` on the
-  line above it; that one comment also satisfies the suppression gate. Never add to its baseline.
+- Fix a `slopwatch` finding, or put `// slopwatch-ignore: <rule> reason: <why>` above the line.
 - Public APIs carry XML doc comments. A public type or member without one is incomplete.
 - The rule ids in this repository (`KW-*`) are permanent. Add a new id; never reuse or
   renumber one.

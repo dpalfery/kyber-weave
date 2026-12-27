@@ -41,7 +41,7 @@ This is the second of three changes. [The first](2026-12-27-advisory-gates-and-s
 | ID | Durable behaviour | Component |
 | --- | --- | --- |
 | H1 | slopwatch blocks and slop-scan advises, in the task gates and the review list. | ReviewCouncil |
-| H2 | slopwatch's baseline stays empty; slop-scan's holds the known findings and is watched by the suppression gate. | ReviewCouncil |
+| H2 | slopwatch's baseline stays empty; slop-scan's holds the known findings, and `review suppressions --base` lists an edit to either. | ReviewCouncil |
 
 ## Tasks
 
@@ -72,11 +72,11 @@ slopwatch now blocks and slop-scan now advises, at developer finish and in the r
 
 Checked by running the real gates in a scratch clone:
 
-- An empty catch in C# failed the finish check and named the line.
+- An empty catch, a skipped test and an unrestored `#pragma` in C# each failed the finish check and named the line.
 - An empty catch in TypeScript was a warning, and the finish check still passed.
 - A change naming a deleted C# file passed.
 - With slop-scan missing, the finish check passed with a warning. With slopwatch not restored, it failed and named the command to run, and doctor did too.
-- Edits to both baselines were listed for the reviewer.
+- `review suppressions --base` listed edits to both baselines. The finish check passes without showing them.
 
 AI-SLOP-Detector was measured and left out. The advisory scanner was not run on Windows.
 

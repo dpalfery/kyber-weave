@@ -56,7 +56,7 @@ public sealed class ReviewTaskGatesRepositoryConfigTests
         Assert.Equal(roles.Order(StringComparer.Ordinal), taskGates.Keys.Order(StringComparer.Ordinal));
         Assert.All(technologies, technology => Assert.NotEmpty(technologyGates[technology]));
         Assert.All(roles, role => Assert.NotEmpty(taskGates[role]));
-        Assert.Equal(["dash-typecheck", "dash-lint", "slop-scan", "suppressions"], technologyGates["typescript"].Select(gate => gate.Id));
+        Assert.Equal(["dash-typecheck", "dash-lint", "slop-scan"], technologyGates["typescript"].Select(gate => gate.Id));
         Assert.Equal(["cargo-fmt", "cargo-clippy"], technologyGates["rust"].Select(gate => gate.Id));
         Assert.Equal(["review-config", "docs-validate", "docs-drift"], taskGates["docs-dev"].Select(gate => gate.Id));
     }

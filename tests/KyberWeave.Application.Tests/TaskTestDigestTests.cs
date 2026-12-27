@@ -173,4 +173,24 @@ public sealed class TaskTestDigestTests
             ],
             lines);
     }
+
+    /// <summary>A warning may have nothing to do with the failure, so it must not replace the lines that explain it.</summary>
+    [Fact]
+    public void WarningsAloneKeepTheLastLines()
+    {
+        IReadOnlyList<string> lines = TaskTestDigest.Lines(
+            "publish", passed: false, "src/A.cs(3,5): warning CA1822: Member can be marked static\nThe disk is full", null);
+
+        Assert.Equal("publish: FAIL — 1 finding:", lines[0]);
+        Assert.Equal("  The disk is full", lines[^1]);
+    }
+
+    [Fact]
+    public void ErrorsAreListedBeforeWarnings()
+    {
+        IReadOnlyList<string> lines = TaskTestDigest.Lines(
+            "scan", passed: false, "a.cs(1,1): warning SW004: Delay\nb.cs(2,2): error SW003: Empty catch", null);
+
+        Assert.Equal(["scan: FAIL — 2 findings:", "  b.cs(2,2): error SW003: Empty catch", "  a.cs(1,1): warning SW004: Delay"], lines);
+    }
 }

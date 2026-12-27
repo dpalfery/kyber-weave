@@ -833,8 +833,8 @@ no model tokens. Both run at developer finish and in the review list.
   a reason, so the two run together.
 - **slop-scan compares with `dash/slop-scan.baseline.json`.** After fixing a finding, or accepting one on
   purpose, run `npm --prefix dash run slop:baseline`.
-- **An edit to either tool's baseline or settings is listed for the reviewer.** The suppression gate runs on
-  the dash task lists for this reason.
+- **An edit to either tool's baseline or settings is listed for the reviewer** by `kyber-weave review
+  suppressions . --base <merge base>`. It is a warning, so a developer's finish check passes without showing it.
 - **CI runs slopwatch only,** over the whole tree on Linux and Windows. `CI Summary` requires it.
 
 AI-SLOP-Detector was tried and left out. Its two noisy rules cannot be turned off for TypeScript, so it reports
