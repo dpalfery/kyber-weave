@@ -16,6 +16,7 @@ namespace KyberDash.Data.Repositories;
 public partial class SqliteRelationalStore : SqliteRelationalStoreWriteBase, IRelationalStoreWriter, IRequestContentStore, IProjectionStore, IStoreMaintenance
 {
     private readonly StoreLifecycle lifecycle;
+    private readonly OperationalStore operational;
     private readonly RecordWriter recordWriter;
     private readonly RequestContentStore requestContent;
 
@@ -94,6 +95,7 @@ public partial class SqliteRelationalStore : SqliteRelationalStoreWriteBase, IRe
         : base(lifecycle.Database)
     {
         this.lifecycle = lifecycle;
+        operational = new OperationalStore(lifecycle.Database, lifecycle);
         recordWriter = new RecordWriter(lifecycle);
         requestContent = new RequestContentStore(lifecycle.Database, lifecycle);
     }

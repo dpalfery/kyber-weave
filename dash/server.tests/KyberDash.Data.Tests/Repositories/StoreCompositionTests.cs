@@ -17,6 +17,7 @@ public sealed class StoreCompositionTests
         { typeof(StoreLifecycle), typeof(IStoreMaintenance) },
         { typeof(RecordWriter), typeof(IRelationalStoreWriter) },
         { typeof(RequestContentStore), typeof(IRequestContentStore) },
+        { typeof(OperationalStore), typeof(IOperationalStore) },
     };
 
     [Theory]

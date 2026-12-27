@@ -89,6 +89,7 @@ public sealed class ScriptedStoreDatabase(string databasePath, IRelationalStoreF
 
     private static T MapRow<T>(Action<SqliteCommand> selectRow, Func<SqliteDataReader, T> map)
     {
+        SqliteProvider.EnsureInitialized();
         using SqliteConnection connection = new("Data Source=:memory:");
         connection.Open();
         using SqliteCommand command = connection.CreateCommand();
