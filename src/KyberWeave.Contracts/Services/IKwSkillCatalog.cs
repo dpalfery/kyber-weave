@@ -43,7 +43,7 @@ public enum KwSkillLoadOutcome
 
 /// <summary>The result of loading one skill by name.</summary>
 /// <param name="Outcome">How the load ended; decides which other members carry a value.</param>
-/// <param name="Name">The trimmed name asked for.</param>
+/// <param name="Name">Found or malformed: the skill's current name. Unknown: the trimmed name asked for.</param>
 /// <param name="Body">Found: the <c>SKILL.md</c> text below its frontmatter.</param>
 /// <param name="Folder">Found: the absolute folder, or <c>(not materialized: reason)</c> when a shipped skill could not be written. Malformed: the folder the skill was read from.</param>
 /// <param name="Source">Found: the pool the skill resolved from.</param>
@@ -91,9 +91,14 @@ public interface IKwSkillCatalog
     /// <param name="roleAgent">The agent name, or null for none; mapped to a role folder.</param>
     KwSkillList SkillsFor(string? technology, string? roleAgent);
 
-    /// <summary>Loads one skill.</summary>
-    /// <param name="name">The skill name; trimmed before use.</param>
+    /// <summary>Loads one skill. A shipped skill also answers to its old name, without the <c>kw-</c> prefix.</summary>
+    /// <param name="name">The skill name; trimmed before use. The result carries the current name.</param>
     KwSkillLoadResult Load(string name);
+
+    /// <summary>Gets the name a skill goes by now: the name itself when a skill has it, the <c>kw-</c> name
+    /// when it is a shipped skill's old name, or null when no skill answers to it.</summary>
+    /// <param name="name">The name asked for.</param>
+    string? CurrentName(string name);
 
     /// <summary>Gets every skill name in either pool, in ordinal order.</summary>
     IReadOnlyList<string> Names();

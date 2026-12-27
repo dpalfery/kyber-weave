@@ -63,7 +63,18 @@ internal sealed class KwSkillRulesValidator(string repoRoot, IFileSystem files, 
         IReadOnlyList<string> known = catalog.Names();
         foreach (string name in names)
         {
-            if (KwSkillNames.IsValid(name) && known.Contains(name, StringComparer.Ordinal)) continue;
+            string? current = catalog.CurrentName(name);
+            if (current == name) continue;
+
+            if (current is not null)
+            {
+                report.Add(new Diagnostic(
+                    DocSpecValidator.SkillListOldName, Severity.Warning,
+                    $"'{name}' is listed in '{relativeFile}' under its old name; the skill is now '{current}'.",
+                    scope, relativeFile,
+                    $"Write '- {current}' instead. The old name stops working in a later release."));
+                continue;
+            }
 
             string hint = StringDistance.Nearest(name, known) is { } near
                 ? $"Closest skill: '{near}'."

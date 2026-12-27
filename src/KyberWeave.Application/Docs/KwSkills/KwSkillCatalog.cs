@@ -90,8 +90,16 @@ public sealed class KwSkillCatalog : IKwSkillCatalog
                 continue;
             }
 
-            foreach (string name in ReadList(scope, problems))
+            foreach (string listed in ReadList(scope, problems))
             {
+                string name = CurrentName(listed) ?? listed;
+                if (name != listed)
+                {
+                    problems.Add(new KwSkillProblem(
+                        $"the {scope} skills list",
+                        $"{DocSpecValidator.SkillListOldName}: '{listed}' is now '{name}'; write the new name."));
+                }
+
                 if (seen.Add(name))
                 {
                     Describe(name, scope, entries, problems);
@@ -105,16 +113,10 @@ public sealed class KwSkillCatalog : IKwSkillCatalog
     /// <inheritdoc />
     public KwSkillLoadResult Load(string name)
     {
-        string wanted = name?.Trim() ?? string.Empty;
-        if (!KwSkillNames.IsValid(wanted))
+        string asked = name?.Trim() ?? string.Empty;
+        if (CurrentName(asked) is not { } wanted)
         {
-            return KwSkillLoadResult.Unknown(wanted, Names());
-        }
-
-        IReadOnlyList<string> existing = Names();
-        if (!existing.Contains(wanted, StringComparer.Ordinal))
-        {
-            return KwSkillLoadResult.Unknown(wanted, existing);
+            return KwSkillLoadResult.Unknown(asked, Names());
         }
 
         string? folder = RepositoryFolder(wanted);
@@ -156,6 +158,26 @@ public sealed class KwSkillCatalog : IKwSkillCatalog
             return KwSkillLoadResult.Found(
                 wanted, shippedSkill.InstructionsBody, $"(not materialized: {reason})", KwSkillSource.Shipped, []);
         }
+    }
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// Only shipped skills have old names. The fallback goes two minor releases after the rename ships (ADR 0096).
+    /// </remarks>
+    public string? CurrentName(string name)
+    {
+        if (!KwSkillNames.IsValid(name))
+        {
+            return null;
+        }
+
+        if (Names().Contains(name, StringComparer.Ordinal))
+        {
+            return name;
+        }
+
+        string renamed = KwSkillNames.Prefix + name;
+        return _shipped.Contains(renamed) ? renamed : null;
     }
 
     /// <inheritdoc />
@@ -349,7 +371,7 @@ public sealed class KwSkillCatalog : IKwSkillCatalog
     private void Describe(string name, string scope, List<KwSkillEntry> entries, List<KwSkillProblem> problems)
     {
         string listFile = $"the {scope} skills list";
-        if (!KwSkillNames.IsValid(name) || !Names().Contains(name, StringComparer.Ordinal))
+        if (CurrentName(name) is null)
         {
             problems.Add(new KwSkillProblem(listFile, $"{DocSpecValidator.SkillListUnknownName}: '{name}' is not a skill in either pool."));
             return;

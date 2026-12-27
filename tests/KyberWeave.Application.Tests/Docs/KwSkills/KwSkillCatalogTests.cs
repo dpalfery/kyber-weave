@@ -267,6 +267,34 @@ public sealed class KwSkillCatalogTests
     }
 
     [Fact]
+    public void AShippedSkillAnswersToItsOldNameWithAWarningAndIsListedOnce()
+    {
+        Shipped("kw-go-gates", "Go gates.", "SHIPPED BODY");
+        Put("docs/standards/csharp/csharp.skills.yml", "- go-gates\n- kw-go-gates\n");
+
+        KwSkillList list = _catalog.SkillsFor("csharp", null);
+        KwSkillLoadResult loaded = _catalog.Load("go-gates");
+
+        Assert.Equal([new KwSkillEntry("kw-go-gates", "Go gates.", KwSkillSource.Shipped)], list.Entries);
+        KwSkillProblem problem = Assert.Single(list.Problems);
+        Assert.Contains(DocSpecValidator.SkillListOldName, problem.Message, StringComparison.Ordinal);
+        Assert.Equal(KwSkillLoadOutcome.Found, loaded.Outcome);
+        Assert.Equal("kw-go-gates", loaded.Name);
+        Assert.Equal("SHIPPED BODY", loaded.Body.Trim());
+    }
+
+    [Fact]
+    public void ARepositorySkillKeepsItsOwnNameAndGetsNoOldName()
+    {
+        Shipped("kw-go-gates", "Go gates.", "SHIPPED BODY");
+        Skill("go-gates", "Ours.", "OUR BODY");
+        Skill("kw-private", "Private.");
+
+        Assert.Equal("OUR BODY", _catalog.Load("go-gates").Body.Trim());
+        Assert.Equal(KwSkillLoadOutcome.Unknown, _catalog.Load("private").Outcome);
+    }
+
+    [Fact]
     public void LoadReturnsTheBodyBelowTheFrontmatterTheFolderAndReferencePathsSorted()
     {
         Skill("go-gates", "Run the Go gates.", "# Go gates\n\nRun them in order.");
@@ -552,7 +580,7 @@ public sealed class KwSkillCatalogTests
     {
         if (!ManifestAdded)
         {
-            _resources.Add("KwSkills/skills.manifest.yml", Manifest);
+            _resources.Add("KwSkills/skills.manifest.yml", Manifest.Replace("shipped-one", name, StringComparison.Ordinal));
             ManifestAdded = true;
         }
 
