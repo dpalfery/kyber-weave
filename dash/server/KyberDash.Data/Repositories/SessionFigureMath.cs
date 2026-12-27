@@ -391,4 +391,618 @@ internal static class SessionFigureMath
 
         return new ReadTimeContextBucketSummary(buckets, reportedInput);
     }
+
+    internal static IReadOnlyList<ReadTimeTurnSummary> BuildContentFreeTurnSummaries(
+        IReadOnlyList<StoredSessionTurn> projectedTurns,
+        IReadOnlyList<CollectedRecord> records,
+        string harnessId,
+        IModelPricingLookup? pricing)
+    {
+        List<(int Position, CollectedRecord Record)> turnEntries = ResolveTurnEntries(projectedTurns, records);
+        List<ReadTimeTurnSummary> summaries = new(turnEntries.Count);
+        foreach ((int position, CollectedRecord turnRecord) in turnEntries)
+        {
+            summaries.Add(BuildTurnSummary(turnRecord, position, harnessId, pricing, out _, out _));
+        }
+
+        return summaries;
+    }
+
+    /// <summary>
+    /// Derives one session's bounded summary figures, tool residency rows, and request metadata
+    /// from content-free record scalars, its stored projection, and ingest diagnostics: token
+    /// counts, reported costs, models, timestamps, projection metadata, and tool metadata, with
+    /// no content column read.
+    /// </summary>
+    internal static SessionFigureSet BuildSessionFigures(
+        CollectedSession session,
+        IReadOnlyList<CollectedRecord> records,
+        StoredSessionProjection? projection,
+        IReadOnlyList<StoredSessionTurn> projectedTurns,
+        IReadOnlyList<Problem> storedProblems,
+        IModelPricingLookup? pricing)
+    {
+        string sessionKey = session.SessionKey;
+        string harnessId = session.HarnessId;
+
+        HashSet<string> sessionSpanIds = new(StringComparer.Ordinal);
+        Dictionary<string, CollectedRecord> recordsBySpanId = new(records.Count, StringComparer.Ordinal);
+        foreach (CollectedRecord record in records)
+        {
+            _ = sessionSpanIds.Add(record.RecordId);
+            recordsBySpanId[record.RecordId] = record;
+        }
+
+        List<(int Position, CollectedRecord Record)> turnEntries = ResolveTurnEntries(projectedTurns, records);
+        SessionTurnAccumulation turns = AccumulateSessionTurns(turnEntries, harnessId, pricing);
+
+        List<CollectedRecord> rootRecords = ResolveSessionRootRecords(records, sessionSpanIds);
+        bool hasNesting = records.Any(r =>
+            r.ParentRecordId is not null &&
+            !string.Equals(r.ParentRecordId, r.RecordId, StringComparison.Ordinal) &&
+            sessionSpanIds.Contains(r.ParentRecordId));
+
+        IReadOnlyList<CollectedRecord> durationCandidates = hasNesting ? rootRecords : records;
+        (long totalDuration, bool hasDuration) = ComputeSessionDuration(durationCandidates);
+
+        List<Problem> extraProblems = [];
+        ReadTimeCostSummary? sessionReportedCost = ResolveSessionReportedCost(records, extraProblems);
+
+        // A session whose records carry no tokens is priced from the usage the harness reported
+        // for the whole session, per model; records with tokens keep pricing per turn.
+        ReportedUsageCost? reportedUsageCost = ReportedSessionUsage.Price(session, records, pricing);
+        if (reportedUsageCost is not null)
+        {
+            extraProblems.AddRange(reportedUsageCost.Problems);
+        }
+
+        ReadTimeCostSummary sessionPublishedCost = ResolveSessionPublishedCost(
+            reportedUsageCost,
+            turns.TurnPublishedBlocks,
+            extraProblems);
+        ReadTimeCostBasisMismatch? basisMismatch = ResolveSessionCostBasisMismatch(
+            turns.ValuedTurnHarnessBlocks,
+            turns.ValuedTurnPublishedBlocks,
+            extraProblems);
+
+        long? nullableTotalInput = turns.TotalInput;
+        long? nullableTotalOutput = turns.TotalOutput;
+        long? nullableTotalCacheRead = turns.TotalCacheRead;
+        long? nullableTotalCacheCreation = turns.TotalCacheCreation;
+
+        ReportedSessionUsageTotals? reportedUsageTotals = ReportedSessionUsage.Resolve(session, records);
+        if (reportedUsageTotals is not null)
+        {
+            nullableTotalInput = reportedUsageTotals.CombinedInput;
+            nullableTotalOutput = reportedUsageTotals.Output;
+            nullableTotalCacheRead = reportedUsageTotals.CacheRead;
+            nullableTotalCacheCreation = reportedUsageTotals.CacheWrite;
+        }
+
+        double? cacheHitRatio = nullableTotalInput is > 0 && nullableTotalCacheRead.HasValue
+            ? (double)nullableTotalCacheRead.Value / nullableTotalInput.Value
+            : null;
+
+        // Cache-creation coverage counts turns; reported session usage has no per-turn figures.
+        int? cacheCreationCoverage = reportedUsageTotals is null && nullableTotalInput is > 0 && nullableTotalCacheCreation.HasValue && turnEntries.Count > 0
+            ? turns.CacheCreationTurns
+            : null;
+
+        // Tool figures come from the metadata tables the content-free record read carries:
+        // tool names, servers, definition schema sizes, and outcomes are metadata, while the
+        // tool input and result text tables are never selected.
+        SessionToolAggregation toolAggregation = AggregateSessionTools(records);
+        int? toolCalls = toolAggregation.ToolCallTotal > 0 ? toolAggregation.ToolCallTotal : null;
+
+        List<ReadTimeSessionToolSummary> tools = ToolFigureMath.BuildToolSummaries(
+            projection,
+            turnEntries.Count,
+            toolAggregation.DefStats,
+            toolAggregation.ToolsInvoked,
+            toolAggregation.InvCounts,
+            toolAggregation.ErrCounts);
+        (int reconciliationTotal, int reconciliationMismatched) = CountReconciliation(turns.Reconciliation);
+
+        IReadOnlyList<string> requestSpanIds = projection is not null && projection.RequestSpanIds.Count > 0
+            ? projection.RequestSpanIds
+            : [.. rootRecords.Select(static r => r.RecordId)];
+        int requestCount = requestSpanIds.Count;
+        List<ReadTimeSessionRequestSummary> requests = BuildRequestSummaries(
+            requestSpanIds,
+            records,
+            recordsBySpanId,
+            turnEntries);
+
+        // Server rows, context buckets, and the unused-schema range all price the stored
+        // projection and the content-free tool metadata above, so no content column is read.
+        List<ReadTimeSessionServerSummary> servers = ToolFigureMath.BuildServerSummaries(projection, tools);
+        (ReadTimeContextBucketSummary? firstContextBucket, ReadTimeContextBucketSummary? lastContextBucket) =
+            BuildSessionContextBuckets(projection, turnEntries);
+        UnusedSchemaRange? unusedRange = ToolFigureMath.ResolveUnusedRange(projection, harnessId, turns.Models, pricing);
+
+        List<Problem> problems = [.. storedProblems, .. extraProblems];
+
+        return new SessionFigureSet(
+            new SessionSummaryFigure(
+                SessionKey: sessionKey,
+                HarnessId: harnessId,
+                TurnCount: turnEntries.Count,
+                RequestCount: requestCount,
+                TotalInput: nullableTotalInput,
+                TotalOutput: nullableTotalOutput,
+                TotalCacheRead: nullableTotalCacheRead,
+                TotalCacheCreation: nullableTotalCacheCreation,
+                DurationMs: hasDuration ? totalDuration : null,
+                Models: turns.Models,
+                CacheHitRatio: cacheHitRatio,
+                CacheCreationCoverage: cacheCreationCoverage,
+                ToolCalls: toolCalls,
+                ToolsInvoked: toolAggregation.ToolsInvoked,
+                HasToolDefinitions: toolAggregation.ToolDefinitionRowCount > 0,
+                ToolsOffered: toolAggregation.ToolsOffered,
+                ReportedCost: sessionReportedCost,
+                PublishedCost: sessionPublishedCost,
+                CostBasisMismatch: basisMismatch,
+                Coverage: BuildSessionCoverage(projection),
+                Problems: problems,
+                SkillInvocations: [],
+                ToolRowsCount: tools.Count,
+                UnmeasuredInputTurns: turns.UnmeasuredInputTurns,
+                ReconciliationTotal: reconciliationTotal,
+                ReconciliationMismatched: reconciliationMismatched,
+                ReportedTotalTokens: reportedUsageTotals?.Total),
+            tools,
+            requests,
+            servers,
+            turns.Reconciliation,
+            firstContextBucket,
+            lastContextBucket,
+            unusedRange);
+    }
+
+    private static SessionTurnAccumulation AccumulateSessionTurns(
+        IReadOnlyList<(int Position, CollectedRecord Record)> turnEntries,
+        string harnessId,
+        IModelPricingLookup? pricing)
+    {
+        List<CostBlock> turnPublishedBlocks = new(turnEntries.Count);
+        List<CostBlock> valuedTurnPublishedBlocks = [];
+        List<CostBlock> valuedTurnHarnessBlocks = [];
+        List<string> models = [];
+        HashSet<string> seenModels = new(StringComparer.Ordinal);
+        long totalInput = 0;
+        bool hasInput = false;
+        long totalOutput = 0;
+        bool hasOutput = false;
+        long totalCacheRead = 0;
+        bool hasCacheRead = false;
+        long totalCacheCreation = 0;
+        bool hasCacheCreation = false;
+        int cacheCreationTurns = 0;
+        List<ReadTimeTurnReconciliation> reconciliation = new(turnEntries.Count);
+        int unmeasuredInputTurns = 0;
+
+        foreach ((int position, CollectedRecord turnRecord) in turnEntries)
+        {
+            ReadTimeTurnSummary turnSummary = BuildTurnSummary(
+                turnRecord,
+                position,
+                harnessId,
+                pricing,
+                out CostBlock publishedBlock,
+                out CostBlock? harnessBlock);
+
+            if (!turnSummary.InputTokens.HasValue)
+            {
+                unmeasuredInputTurns++;
+            }
+
+            turnPublishedBlocks.Add(publishedBlock);
+            if (publishedBlock.Value is double publishedValue && double.IsFinite(publishedValue))
+            {
+                valuedTurnPublishedBlocks.Add(publishedBlock);
+            }
+
+            if (harnessBlock is not null && harnessBlock.Value is double harnessValue && double.IsFinite(harnessValue))
+            {
+                valuedTurnHarnessBlocks.Add(harnessBlock);
+            }
+
+            if (!string.IsNullOrEmpty(turnRecord.Model) && seenModels.Add(turnRecord.Model))
+            {
+                models.Add(turnRecord.Model);
+            }
+
+            if (turnSummary.InputTokens.HasValue)
+            {
+                totalInput += turnSummary.InputTokens.Value;
+                hasInput = true;
+            }
+
+            if (turnSummary.OutputTokens.HasValue)
+            {
+                totalOutput += turnSummary.OutputTokens.Value;
+                hasOutput = true;
+            }
+
+            if (turnSummary.CacheReadTokens.HasValue)
+            {
+                totalCacheRead += turnSummary.CacheReadTokens.Value;
+                hasCacheRead = true;
+            }
+
+            if (turnSummary.CacheCreationTokens.HasValue)
+            {
+                totalCacheCreation += turnSummary.CacheCreationTokens.Value;
+                hasCacheCreation = true;
+                if (turnSummary.CacheCreationTokens.Value > 0)
+                {
+                    cacheCreationTurns++;
+                }
+            }
+
+            bool? inputMatch = turnRecord.ReportedInputTokens.HasValue && turnSummary.InputTokens.HasValue
+                ? turnRecord.ReportedInputTokens.Value == turnSummary.InputTokens.Value
+                : null;
+            bool? outputMatch = turnRecord.ReportedOutputTokens.HasValue && turnSummary.OutputTokens.HasValue
+                ? turnRecord.ReportedOutputTokens.Value == turnSummary.OutputTokens.Value
+                : null;
+            reconciliation.Add(new ReadTimeTurnReconciliation(
+                turnRecord.RecordId,
+                turnRecord.ReportedInputTokens,
+                turnSummary.InputTokens,
+                inputMatch,
+                turnRecord.ReportedOutputTokens,
+                turnSummary.OutputTokens,
+                outputMatch));
+        }
+
+        return new SessionTurnAccumulation(
+            turnPublishedBlocks,
+            valuedTurnPublishedBlocks,
+            valuedTurnHarnessBlocks,
+            models,
+            hasInput ? totalInput : null,
+            hasOutput ? totalOutput : null,
+            hasCacheRead ? totalCacheRead : null,
+            hasCacheCreation ? totalCacheCreation : null,
+            cacheCreationTurns,
+            reconciliation,
+            unmeasuredInputTurns);
+    }
+
+    private static List<CollectedRecord> ResolveSessionRootRecords(
+        IReadOnlyList<CollectedRecord> records,
+        HashSet<string> sessionSpanIds)
+    {
+        return
+        [
+            .. records
+                .Where(r => r.ParentRecordId is null ||
+                            string.Equals(r.ParentRecordId, r.RecordId, StringComparison.Ordinal) ||
+                            !sessionSpanIds.Contains(r.ParentRecordId))
+                .OrderBy(static r => r.StartedAt)
+                .ThenBy(static r => r.RecordId, StringComparer.Ordinal),
+        ];
+    }
+
+    private static (long TotalDuration, bool HasDuration) ComputeSessionDuration(IReadOnlyList<CollectedRecord> durationCandidates)
+    {
+        long totalDuration = 0;
+        bool hasDuration = false;
+        foreach (CollectedRecord candidate in durationCandidates)
+        {
+            long? ms = ComputeDurationMs(candidate);
+            if (ms.HasValue)
+            {
+                totalDuration += ms.Value;
+                hasDuration = true;
+            }
+        }
+
+        return (totalDuration, hasDuration);
+    }
+
+    private static List<CostBlock> BuildReportedRecordBlocks(IReadOnlyList<CollectedRecord> records)
+    {
+        List<CostBlock> reportedRecordBlocks = [];
+        foreach (CollectedRecord record in records)
+        {
+            if (record.ReportedCost is null)
+            {
+                continue;
+            }
+
+            IReadOnlyDictionary<string, double>? byModel = !string.IsNullOrEmpty(record.Model)
+                ? new Dictionary<string, double>(StringComparer.Ordinal) { [record.Model] = record.ReportedCost.Amount }
+                : null;
+            reportedRecordBlocks.Add(new CostBlock(
+                CostBasis.Harness,
+                CostStatus.Priced,
+                record.ReportedCost.Amount,
+                record.ReportedCost.Currency,
+                byModel));
+        }
+
+        return reportedRecordBlocks;
+    }
+
+    private static ReadTimeCostSummary? ResolveSessionReportedCost(
+        IReadOnlyList<CollectedRecord> records,
+        List<Problem> extraProblems)
+    {
+        List<CostBlock> reportedRecordBlocks = BuildReportedRecordBlocks(records);
+        return reportedRecordBlocks.Count > 0
+            ? AggregateCostBlocks(reportedRecordBlocks, CostBasis.Harness, extraProblems)
+            : null;
+    }
+
+    private static ReadTimeCostSummary ResolveSessionPublishedCost(
+        ReportedUsageCost? reportedUsageCost,
+        List<CostBlock> turnPublishedBlocks,
+        List<Problem> extraProblems)
+    {
+        if (reportedUsageCost is not null)
+        {
+            return ToCostSummary(reportedUsageCost.Cost);
+        }
+
+        return turnPublishedBlocks.Count > 0
+            ? AggregateCostBlocks(turnPublishedBlocks, CostBasis.Published, extraProblems)
+            : new ReadTimeCostSummary(CostBasis.Unknown, CostStatus.NoRate, null, null, []);
+    }
+
+    private static ReadTimeCostBasisMismatch? ResolveSessionCostBasisMismatch(
+        List<CostBlock> valuedTurnHarnessBlocks,
+        List<CostBlock> valuedTurnPublishedBlocks,
+        List<Problem> extraProblems)
+    {
+        if (valuedTurnHarnessBlocks.Count == 0 || valuedTurnPublishedBlocks.Count == 0)
+        {
+            return null;
+        }
+
+        List<CostBlock> combined = [.. valuedTurnHarnessBlocks, .. valuedTurnPublishedBlocks];
+        CostTotalResult mismatchTotal = CanonPricing.SumCosts(combined);
+        CostBasisMismatch? domainMismatch = CanonPricing.CostBasisMismatchOf(combined, mismatchTotal);
+        ReadTimeCostBasisMismatch? basisMismatch = null;
+        if (domainMismatch is not null)
+        {
+            List<ReadTimeBasisTotal> totalsByBasis =
+            [
+                .. domainMismatch.TotalsByBasis
+                    .OrderBy(static kv => kv.Key, StringComparer.Ordinal)
+                    .Select(static kv => new ReadTimeBasisTotal(kv.Key, kv.Value)),
+            ];
+            basisMismatch = new ReadTimeCostBasisMismatch(
+                domainMismatch.Code,
+                domainMismatch.Message,
+                domainMismatch.Bases,
+                totalsByBasis);
+        }
+
+        if (mismatchTotal.Problem is not null)
+        {
+            extraProblems.Add(mismatchTotal.Problem);
+        }
+
+        return basisMismatch;
+    }
+
+    private static SessionToolAggregation AggregateSessionTools(IReadOnlyList<CollectedRecord> records)
+    {
+        int toolCallTotal = 0;
+        List<string> toolsInvoked = [];
+        HashSet<string> seenInvokedTools = new(StringComparer.Ordinal);
+        Dictionary<string, int> invCounts = new(StringComparer.Ordinal);
+        Dictionary<string, int> errCounts = new(StringComparer.Ordinal);
+        foreach (CollectedRecord record in ToolCallSourceRule.CountedToolCalls(records, preferFile: false))
+        {
+            toolCallTotal++;
+            string toolName = record.Tool!.ToolName;
+            if (seenInvokedTools.Add(toolName))
+            {
+                toolsInvoked.Add(toolName);
+            }
+
+            invCounts[toolName] = invCounts.GetValueOrDefault(toolName) + 1;
+            if (record.Status == RecordStatus.Error ||
+                record.Tool.Succeeded == false ||
+                record.Tool.Error is not null)
+            {
+                errCounts[toolName] = errCounts.GetValueOrDefault(toolName) + 1;
+            }
+        }
+
+        List<string> toolsOffered = [];
+        HashSet<string> seenOfferedTools = new(StringComparer.Ordinal);
+        Dictionary<string, (long SchemaTokens, string? Server, HashSet<string> SpanIds)> defStats = new(StringComparer.Ordinal);
+        int toolDefinitionRowCount = 0;
+        foreach (CollectedRecord record in records)
+        {
+            foreach (CollectedToolDefinition def in record.ToolDefinitions)
+            {
+                toolDefinitionRowCount++;
+                if (seenOfferedTools.Add(def.ToolName))
+                {
+                    toolsOffered.Add(def.ToolName);
+                }
+
+                if (!defStats.TryGetValue(def.ToolName, out (long SchemaTokens, string? Server, HashSet<string> SpanIds) existing))
+                {
+                    defStats[def.ToolName] = (
+                        def.SchemaTokens,
+                        def.Server,
+                        new HashSet<string>(StringComparer.Ordinal) { record.RecordId });
+                }
+                else
+                {
+                    _ = existing.SpanIds.Add(record.RecordId);
+                    defStats[def.ToolName] = (existing.SchemaTokens, existing.Server ?? def.Server, existing.SpanIds);
+                }
+            }
+        }
+
+        return new SessionToolAggregation(
+            toolCallTotal,
+            toolsInvoked,
+            invCounts,
+            errCounts,
+            toolsOffered,
+            defStats,
+            toolDefinitionRowCount);
+    }
+
+    private static (int Total, int Mismatched) CountReconciliation(
+        IReadOnlyList<ReadTimeTurnReconciliation> reconciliation)
+    {
+        int reconciliationTotal = 0;
+        int reconciliationMismatched = 0;
+        foreach (ReadTimeTurnReconciliation row in reconciliation)
+        {
+            if (!row.InputMatch.HasValue || !row.OutputMatch.HasValue)
+            {
+                continue;
+            }
+
+            reconciliationTotal++;
+            if (!row.InputMatch.Value || !row.OutputMatch.Value)
+            {
+                reconciliationMismatched++;
+            }
+        }
+
+        return (reconciliationTotal, reconciliationMismatched);
+    }
+
+    private static ReadTimeSessionCoverage BuildSessionCoverage(StoredSessionProjection? projection) =>
+        new(
+            SchemaMeasurable: projection?.Schema is not null,
+            ContextMeasurable: projection?.Context is not null);
+
+    private static (ReadTimeContextBucketSummary? First, ReadTimeContextBucketSummary? Last) BuildSessionContextBuckets(
+        StoredSessionProjection? projection,
+        IReadOnlyList<(int Position, CollectedRecord Record)> turnEntries)
+    {
+        if (projection?.Context?.Turns is not { Count: > 0 } contextTurns)
+        {
+            return (null, null);
+        }
+
+        List<StoredSessionContextTurn> orderedContext = [.. contextTurns.OrderBy(static t => t.Position)];
+        return (
+            BuildContextBucketSummary(orderedContext[0], turnEntries),
+            BuildContextBucketSummary(orderedContext[^1], turnEntries));
+    }
+
+    /// <summary>
+    /// Derives one session's sessions-list figures from its session row, content-free records,
+    /// stored projection, and ingest problems. The turn loop walks the same scalar columns the
+    /// retired session-aggregate read walked; the fields the sessions list renders are kept and
+    /// the content-bearing aggregate fields are deliberately absent.
+    /// </summary>
+    internal static SessionListFigure BuildSessionListFigure(
+        CollectedSession session,
+        IReadOnlyList<CollectedRecord> records,
+        int? projectionRequestCount,
+        IReadOnlyList<StoredSessionTurn> projectedTurns,
+        IReadOnlyList<Problem> storedProblems,
+        IModelPricingLookup? pricing)
+    {
+        string sessionKey = session.SessionKey;
+        string harnessId = session.HarnessId;
+
+        HashSet<string> sessionSpanIds = new(StringComparer.Ordinal);
+        foreach (CollectedRecord record in records)
+        {
+            _ = sessionSpanIds.Add(record.RecordId);
+        }
+
+        List<(int Position, CollectedRecord Record)> turnEntries = ResolveTurnEntries(projectedTurns, records);
+        SessionTurnAccumulation turns = AccumulateSessionTurns(turnEntries, harnessId, pricing);
+        List<CollectedRecord> rootRecords = ResolveSessionRootRecords(records, sessionSpanIds);
+
+        List<Problem> extraProblems = [];
+        List<CostBlock> reportedRecordBlocks = BuildReportedRecordBlocks(records);
+        ReadTimeCostSummary? sessionReportedCost = reportedRecordBlocks.Count > 0
+            ? AggregateCostBlocks(reportedRecordBlocks, CostBasis.Harness, extraProblems)
+            : null;
+
+        // A session whose records carry no tokens is priced from the usage the harness reported
+        // for the whole session, per model; records with tokens keep pricing per turn.
+        ReportedUsageCost? reportedUsageCost = ReportedSessionUsage.Price(session, records, pricing);
+        if (reportedUsageCost is not null)
+        {
+            extraProblems.AddRange(reportedUsageCost.Problems);
+        }
+
+        ReadTimeCostSummary sessionPublishedCost = ResolveSessionPublishedCost(
+            reportedUsageCost,
+            turns.TurnPublishedBlocks,
+            extraProblems);
+        ReadTimeCostBasisMismatch? basisMismatch = ResolveSessionCostBasisMismatch(
+            turns.ValuedTurnHarnessBlocks,
+            turns.ValuedTurnPublishedBlocks,
+            extraProblems);
+
+        int requestCount = projectionRequestCount is > 0 ? projectionRequestCount.Value : rootRecords.Count;
+
+        ReportedSessionUsageTotals? listUsageTotals = ReportedSessionUsage.Resolve(session, records);
+        return new SessionListFigure(
+            SessionKey: sessionKey,
+            HarnessId: harnessId,
+            Repo: session.Workspace?.Repository,
+            Branch: session.Workspace?.Branch,
+            TurnCount: turnEntries.Count,
+            RequestCount: requestCount,
+            TotalInput: listUsageTotals is not null ? listUsageTotals.CombinedInput : turns.TotalInput,
+            TotalOutput: listUsageTotals is not null ? listUsageTotals.Output : turns.TotalOutput,
+            ReportedCost: sessionReportedCost,
+            PublishedCost: sessionPublishedCost,
+            CostBasisMismatch: basisMismatch,
+            Models: turns.Models,
+            ProblemsCount: storedProblems.Count + extraProblems.Count,
+            ReportedTotalTokens: listUsageTotals?.Total);
+    }
 }
+
+/// <summary>
+/// What a session's list figure takes from its projection: the number of request spans, which
+/// a figure prefers over its record-derived request count, and the stored turn entries.
+/// </summary>
+internal record SessionListProjectionShape(
+    int RequestSpanCount,
+    IReadOnlyList<StoredSessionTurn> Turns);
+
+internal sealed record SessionTurnAccumulation(
+    List<CostBlock> TurnPublishedBlocks,
+    List<CostBlock> ValuedTurnPublishedBlocks,
+    List<CostBlock> ValuedTurnHarnessBlocks,
+    List<string> Models,
+    long? TotalInput,
+    long? TotalOutput,
+    long? TotalCacheRead,
+    long? TotalCacheCreation,
+    int CacheCreationTurns,
+    List<ReadTimeTurnReconciliation> Reconciliation,
+    int UnmeasuredInputTurns);
+
+internal sealed record SessionToolAggregation(
+    int ToolCallTotal,
+    List<string> ToolsInvoked,
+    Dictionary<string, int> InvCounts,
+    Dictionary<string, int> ErrCounts,
+    List<string> ToolsOffered,
+    Dictionary<string, (long SchemaTokens, string? Server, HashSet<string> SpanIds)> DefStats,
+    int ToolDefinitionRowCount);
+
+/// <summary>One session's content-free figures with the detail page's tool and request rows.</summary>
+internal sealed record SessionFigureSet(
+    SessionSummaryFigure Summary,
+    IReadOnlyList<ReadTimeSessionToolSummary> Tools,
+    IReadOnlyList<ReadTimeSessionRequestSummary> Requests,
+    IReadOnlyList<ReadTimeSessionServerSummary> Servers,
+    IReadOnlyList<ReadTimeTurnReconciliation> Reconciliation,
+    ReadTimeContextBucketSummary? FirstContextBucket,
+    ReadTimeContextBucketSummary? LastContextBucket,
+    UnusedSchemaRange? UnusedRange);

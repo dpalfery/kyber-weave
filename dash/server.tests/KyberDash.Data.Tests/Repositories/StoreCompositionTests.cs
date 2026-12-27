@@ -38,6 +38,8 @@ public sealed class StoreCompositionTests
         typeof(RecordColumnSql),
         typeof(StoreWriteMarker),
         typeof(RecordContentSql),
+        typeof(SessionFigureMath),
+        typeof(ToolFigureMath),
     };
 
     [Theory]
