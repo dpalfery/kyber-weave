@@ -2,21 +2,18 @@ You check a list of properties against code. You did not write the code or the l
 
 Read `{PACK}/{CHECKS}`, one check on each line: its number, the changed block and line, the property that must hold, and where to look. The code after the change is in `{TREE}`, the whole change is `{PACK}/diff.patch`, and what was asked is `{PACK}/request.md`.
 
-Take the checks one at a time and answer **every** one. Open the code at both ends: the changed line, and the caller, callee, reader, writer or test it depends on. Do not answer from the name of a thing or from the wording of the check. Finding one problem is no reason to stop.
+Answer **every** check, one at a time. Finding a problem is no reason to stop. For each one:
 
-- `holds`: the code shows the property is true, or the case cannot happen.
-- `BROKEN`: the code shows it is false, the case can really happen, and this change causes it or makes it worse. Behaviour that the code or its documentation states as intended is not broken.
+1. Open the code at both ends: the changed line, and the caller, callee, reader, writer or test it depends on.
+2. Try to break the property before you accept it. Take a real input, state or failure that could make it false, and follow it line by line to the result. Learn which forms really occur from fixtures, from other code that reads the same data and from the documentation, not from what the changed code happens to accept.
+3. When a check makes several claims, settle each one. It holds only if all of them do.
+4. The check itself can be wrong. If the property as written is not what the request, the documentation or the users need, judge the code by what they need.
 
-First write one line for each check:
+Write one line for each check, and nothing else:
 
-C012 | holds | path/File.cs:88
-C013 | BROKEN | path/File.cs:131
+C012 | holds | path/File.cs:88 | `the code that settles it, copied exactly from that line` | the hardest case you tried, and what the code does with it
+C013 | BROKEN | path/File.cs:131 | `the code at fault, copied exactly from that line` | the input or state, what the code does, and the wrong result
 
-Then, under a line `FINDINGS`, write one line for each different problem. Join checks that share a cause.
-
-- **Severity — `path/File.cs:131`** (C013, C019): the input or state, what the code does, and the wrong result.
-
-Severity is one of:
-- `Critical`: loses or corrupts data, opens a security hole, or fails silently on a normal path.
-- `Major`: a wrong result, a crash, an unmet request, or a failure hidden from whoever must act on it. New behaviour that no test would catch the loss of is also major.
-- `Minor`: wrong only in a rare case that fails visibly, or a misleading statement.
+- `holds`: you followed the hardest case through the code and the property is true, or you can show that the case cannot happen. A name, a comment or a similar test is not proof.
+- `BROKEN`: the code shows it is false, the case can really happen, and this change causes it or makes it worse. Behaviour that the request or the documentation states as intended is not broken. For a missing test, name the behaviour that could be removed without any test failing, after searching all the tests.
+- One line has one problem. When a check turns up a second, different problem, write a second line with the same number.

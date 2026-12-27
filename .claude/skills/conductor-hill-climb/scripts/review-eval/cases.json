@@ -17,6 +17,13 @@
    "arms": {"listcheck": "list.md then check.md on gpt-6.1-terra", "strong": "plain.md on claude-sonnet-5.6"},
    "go": ["at least one arm catches at least 7 of the 14 known bugs as critical or major", "at least 60% of that arm's critical and major findings are judged real"],
    "budget": "150 units on top of the 249.6 already used"
+  },
+  "round4": {
+   "written": "2026-12-27, before any round 4 run. A separate agent chose these changes; the author of the reviewer knew only their numbers, sizes and bug counts. Prompts, questions and scripts do not change once the first one has run.",
+   "cases": ["kw-425", "kw-473", "kw-561", "kw-795", "kw-667", "kw-741", "kw-668-clean", "kw-292-clean"],
+   "arms": {"listed": "the full reviewer on gpt-6.1-terra", "plain": "plain.md on gpt-6.1-terra"},
+   "go": ["listed catches at least 7 of the 13 known critical and major bugs as critical or major", "listed catches at least twice as many of them as plain", "at least 60% of its critical and major findings are judged real", "at most 2 critical or major findings judged false on each clean change"],
+   "budget": "no limit; cost is reported for each change"
   }
  },
  "cases": [
