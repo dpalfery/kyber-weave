@@ -24,7 +24,7 @@ Pick from the request alone. Before picking, read no code, load no skill and sta
 
 Take the first rule that fits:
 
-1. The user named a flow: use it. Exception: a bug sent to planning goes to `kw-bug-crusher`; say so.
+1. The user named a flow: use it, with one exception. When something is broken or wrong, "plan and execute" still means `kw-bug-crusher`; say so.
 2. "Fix the comments on PR N": `kw-review-loop`.
 3. Something specific is broken (a failing test, an error, wrong behaviour): `kw-bug-crusher`.
 4. The user asked for a spec, or named one that is still a draft: `kw-spec`. A spec marked Ready: `kw-plan-and-execute`.
