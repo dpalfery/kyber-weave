@@ -20,6 +20,8 @@ public sealed class StoreCompositionTests
         { typeof(OperationalStore), typeof(IOperationalStore) },
         { typeof(SessionSectionReader), typeof(ISessionSectionReader) },
         { typeof(StoredFieldsReader), typeof(IStoredFieldsReader) },
+        { typeof(SessionRecordReader), typeof(ISessionRecordReader) },
+        { typeof(SessionRecordReader), typeof(ISessionRecordBatches) },
     };
 
     [Theory]
