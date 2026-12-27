@@ -77,7 +77,9 @@ public sealed class StoreCompositionTests
         ];
 
         Assert.Contains(typeof(RecordWriter), storeClasses);
-        Assert.DoesNotContain(storeClasses, type => type.BaseType?.Assembly == product);
+        Assert.DoesNotContain(
+            storeClasses,
+            static type => type.BaseType?.Assembly.GetName().Name?.StartsWith("KyberDash.", StringComparison.Ordinal) is true);
     }
 
     [Fact]
