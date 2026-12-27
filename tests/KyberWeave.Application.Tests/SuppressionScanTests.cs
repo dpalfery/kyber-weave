@@ -165,6 +165,7 @@ public sealed class SuppressionScanTests
     [InlineData(".slopwatch/baseline.json", true)]
     [InlineData("nested/.slopwatch/config.json", true)]
     [InlineData("dash/slop-scan.config.json", true)]
+    [InlineData("dash/slop-scan.baseline.json", true)]
     [InlineData("dash/.slopconfig.yaml", true)]
     [InlineData("dash/other.config.json", false)]
     [InlineData("src/slopwatch/baseline.json", false)]

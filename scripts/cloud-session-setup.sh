@@ -82,6 +82,12 @@ SDK_VERSION="$(compatible_sdk_version || true)"
 DOTNET_NOTE="${SDK_VERSION:+.NET SDK $SDK_VERSION}"
 DOTNET_NOTE="${DOTNET_NOTE:-no compatible .NET SDK}"
 
+# The slopwatch gate is a repo-local .NET tool; unrestored it fails every C# task gate. The hook
+# runs from the clone, but the setup script can pipe this file in, where there is no manifest.
+if [ -n "$SDK_VERSION" ] && [ -f .config/dotnet-tools.json ]; then
+    dotnet tool restore || echo "dotnet tool restore failed"
+fi
+
 # The CodeGraph adapter and the analysis-persistence tests shell out to the sqlite3 CLI (the
 # deliberate trade in AGENTS.md); without it those tests fail here although CI passes them.
 if ! command -v sqlite3 >/dev/null 2>&1; then

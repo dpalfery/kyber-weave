@@ -213,7 +213,7 @@ public static partial class SuppressionScan
 
     /// <summary>The git pathspecs that select every scanner baseline and configuration file.</summary>
     internal static IReadOnlyList<string> ScannerConfigPathspecs { get; } =
-        [":(glob)**/.slopwatch/**", ":(glob)**/slop-scan.config.json", ":(glob)**/.slopconfig.yaml"];
+        [":(glob)**/.slopwatch/**", ":(glob)**/slop-scan.config.json", ":(glob)**/slop-scan.baseline.json", ":(glob)**/.slopconfig.yaml"];
 
     /// <summary>Whether a repository-relative path is a scanner's baseline or configuration, as <see cref="ScannerConfigPathspecs"/> selects them.</summary>
     /// <param name="path">The path, forward-slashed.</param>
@@ -222,7 +222,7 @@ public static partial class SuppressionScan
         ArgumentNullException.ThrowIfNull(path);
 
         string[] segments = path.Split('/');
-        return segments[^1] is "slop-scan.config.json" or ".slopconfig.yaml"
+        return segments[^1] is "slop-scan.config.json" or "slop-scan.baseline.json" or ".slopconfig.yaml"
                || segments.AsSpan(0, segments.Length - 1).Contains(".slopwatch");
     }
 

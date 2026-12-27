@@ -1,0 +1,83 @@
+---
+id: plans/2026-12-27-slop-scanners-as-checks
+title: Run the AI-slop scanners as checks
+doc-type: plan
+status: archived
+component: ReviewCouncil
+owner: dpalfery
+last-reviewed: 2026-12-27
+task-file: none
+documentation-impact: extends-component
+impact-components: [ReviewCouncil]
+---
+
+# Run the AI-slop scanners as checks
+
+Status: Completed
+Date: 2026-12-27
+Goal: Catch the shortcuts a model takes to get a check green, at developer finish, in review and in CI, with no model tokens.
+
+This is the second of three changes. [The first](2026-12-27-advisory-gates-and-scanner-ignores.md) made advisory checks advisory. The third offers the scanners during onboarding.
+
+## Request
+
+- R1. slopwatch blocks a C# change that adds an empty catch, a skipped test, an unrestored warning suppression or a delay in a test.
+- R2. slop-scan advises on the dash TypeScript, and shows only new findings.
+- R3. Versions are pinned in the repository. No check downloads anything or writes to the home directory.
+- R4. Measure each scanner before turning it on.
+
+## Decisions
+
+| ID | Question | Answer / decision | Supporting information | Status |
+| --- | --- | --- | --- | --- |
+| D1 | Does slopwatch block on warnings? | Yes, with `--fail-on warning`. | Its default lets silenced warnings and test delays through. | Approved by the owner |
+| D2 | How are changed files passed? | As patterns, `-p {changed}`, not as files. | `-f` exits 2 on a deleted file. | Changed during the pilot |
+| D3 | Which slop-scan version? | 0.3.0, from npm, compared with a committed baseline. | 0.4.0 was never published, and `scan` always exits 0. | Approved by the owner |
+| D4 | Is AI-SLOP-Detector turned on? | No. | Its noisy rules cannot be turned off for TypeScript, and it missed a seeded empty catch. | Open: the owner decides whether to retire it |
+| D5 | Does CI run a scanner? | slopwatch only, on Linux and Windows, required by `CI Summary`. | CI is the only automatic second check while the review council is off. | Approved by the owner |
+
+## Design harvest
+
+| ID | Durable behaviour | Component |
+| --- | --- | --- |
+| H1 | slopwatch blocks and slop-scan advises, in the task gates and the review list. | ReviewCouncil |
+| H2 | slopwatch's baseline stays empty; slop-scan's holds the known findings and is watched by the suppression gate. | ReviewCouncil |
+
+## Tasks
+
+- Measure the three scanners.
+- Pin slopwatch and slop-scan, and commit slop-scan's baseline with a script that rewrites it.
+- Add the gates, the CI job and the cloud setup step.
+- Pin the setup with repository-policy tests.
+
+## Test plan
+
+- Seed each shortcut, a deleted file and a missing tool, and run the real gates over them.
+- Run the repository-policy, content and suppression tests.
+
+## Documentation to update
+
+- [Review council architecture](../../code-review/architecture.md#the-ai-slop-scanners).
+- [CI runbook](../../ci-pipelines/workflows-runbook.md).
+- [C# rules](../../standards/csharp/csharp.rules.md).
+- [Slop backlog](../../todo/slop-cleanup-backlog.md).
+
+## Risks
+
+- A machine that has not run `dotnet tool restore` fails every C# task gate. The message names the command, and doctor does too.
+
+## Completion summary
+
+SUMMARY
+
+## Closeout mapping
+
+| ID | Destination | Documentation impact | Impact components | Last reviewed | Status | ADR disposition |
+| --- | --- | --- | --- | --- | --- | --- |
+| D1 | [The AI-slop scanners](../../code-review/architecture.md#the-ai-slop-scanners) | extends-component | ReviewCouncil | 2026-12-27 | Documented | no ADR — ADR waiver: a setting of one gate. |
+| D2 | [The AI-slop scanners](../../code-review/architecture.md#the-ai-slop-scanners) | extends-component | ReviewCouncil | 2026-12-27 | Documented | no ADR — ADR waiver: a setting of one gate. |
+| D3 | [The AI-slop scanners](../../code-review/architecture.md#the-ai-slop-scanners) | extends-component | ReviewCouncil | 2026-12-27 | Documented | no ADR — ADR waiver: a pinned tool version. |
+| D4 | [The AI-slop scanners](../../code-review/architecture.md#the-ai-slop-scanners) | extends-component | ReviewCouncil | 2026-12-27 | Documented | no ADR — ADR waiver: records a tool that was not adopted. |
+| D5 | [The AI-slop scanners](../../code-review/architecture.md#the-ai-slop-scanners) | extends-component | ReviewCouncil | 2026-12-27 | Documented | no ADR — ADR waiver: one more CI job under the existing path-filter rule. |
+| H1 | [The AI-slop scanners](../../code-review/architecture.md#the-ai-slop-scanners) | extends-component | ReviewCouncil | 2026-12-27 | Documented | no ADR — ADR waiver: uses the existing gate lists. |
+| H2 | [The AI-slop scanners](../../code-review/architecture.md#the-ai-slop-scanners) | extends-component | ReviewCouncil | 2026-12-27 | Documented | no ADR — ADR waiver: uses the existing suppression gate. |

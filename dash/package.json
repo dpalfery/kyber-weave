@@ -11,6 +11,7 @@
     "test": "vitest run tests scripts web/src",
     "test:related": "vitest related --run",
     "check:reachable": "node scripts/unreachable.mjs",
+    "slop:baseline": "node scripts/slop-baseline.mjs",
     "test:watch": "vitest tests scripts web/src",
     "typecheck": "tsc --noEmit && tsc --noEmit -p web/tsconfig.json && tsc --noEmit -p tsconfig.tests.json",
     "lint": "eslint ."
@@ -54,6 +55,7 @@
     "eslint": "^9.18.0",
     "happy-dom": "^21.0.4",
     "playwright": "^1.61.1",
+    "slop-scan": "0.3.0",
     "tsx": "^4.19.0",
     "typescript": "^5.8.0",
     "typescript-eslint": "^8.20.0",

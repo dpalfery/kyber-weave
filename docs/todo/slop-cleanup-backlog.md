@@ -5,7 +5,7 @@ doc-type: todo
 component: KyberDash
 status: draft
 owner: dpalfery
-last-reviewed: 2026-12-26
+last-reviewed: 2026-12-27
 ---
 
 > **Status 2026-12-26 (branch `slop-cleanup-all-batches`): batches 1–4
@@ -66,6 +66,23 @@ The AI-SLOP-Detector total is dominated by two heuristic rules that are
 not fixed. The actionable core is much smaller: about 250 slopwatch
 catch/suppression/warning findings, 30 slop-scan findings, and the
 non-heuristic AI-SLOP-Detector patterns.
+
+## Pilot, 2026-12-27
+
+Measured on an Apple silicon Mac, before turning the scanners on.
+
+| Scanner | Version | Whole scope | Changed files | Result |
+|---|---|---|---|---|
+| slopwatch | 0.5.0 | 12 to 16 s | About 1 s for 25 files | 0 findings |
+| slop-scan | 0.3.0, the newest on npm | 1 to 3 s | Not supported; compares with a baseline | 9 known findings |
+| AI-SLOP-Detector | 3.24.2 | About 2 s | Not supported | 675 findings |
+
+- **slopwatch and slop-scan now run as checks**, described in the
+  [review architecture](../code-review/architecture.md#the-ai-slop-scanners). slop-scan 0.3.0 reports 9 findings where
+  the earlier run, recorded as 0.4.0, reported 5.
+- **AI-SLOP-Detector was not turned on.** 647 of its 675 findings come from `js_god_function` and
+  `js_empty_arrow`. Listing them under `patterns.disabled` changes nothing, and `--disable` rejects
+  both as unknown. It missed an empty catch added on purpose, and it exits 0 whatever it finds.
 
 ## Priority batches
 

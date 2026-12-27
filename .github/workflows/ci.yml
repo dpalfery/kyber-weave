@@ -55,6 +55,7 @@ jobs:
       dotnet: ${{ steps.areas.outputs.dotnet }}
       codeql: ${{ steps.areas.outputs.codeql }}
       sbom: ${{ steps.areas.outputs.sbom }}
+      slopwatch: ${{ steps.areas.outputs.slopwatch }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -69,6 +70,7 @@ jobs:
           all() {
             {
               echo "dash=true"; echo "code=true"; echo "dotnet=true"; echo "sbom=true"
+              echo "slopwatch=true"
               echo 'codeql=["csharp","javascript-typescript"]'
             } >> "$GITHUB_OUTPUT"
             exit 0
@@ -87,6 +89,8 @@ jobs:
           code="$(nonempty "$(grep -Ev '^(docs/|[^/]+\.md$)' <<<"${files}" || true)")"
           dotnet="$(nonempty "$(grep -Ev '^(docs/|dash/|[^/]+\.md$)' <<<"${files}" || true)")"
           cs="$(has '(\.(cs|csproj|props|targets|sln|slnx|editorconfig)$|^global\.json$|(^|/)nuget\.config$|(^|/)packages\.lock\.json$)')"
+          # slopwatch reads the C# and project files of the whole tree, KyberDash's server included.
+          slopwatch="$(has '(\.(cs|csproj|props|targets)$|^\.slopwatch/|^\.config/dotnet-tools\.json$)')"
           js="$(has '\.(js|mjs|cjs|mts|cts|ts|tsx|jsx|json)$')"
           # The release builds and attests the SBOM every time; the PR only needs to prove
           # the generator still works when its inputs (dependency manifests, lockfiles,
@@ -98,7 +102,7 @@ jobs:
           codeql="[$(IFS=,; echo "${langs[*]:-}")]"
           {
             echo "dash=${dash}"; echo "code=${code}"; echo "dotnet=${dotnet}"
-            echo "codeql=${codeql}"; echo "sbom=${sbom}"
+            echo "codeql=${codeql}"; echo "sbom=${sbom}"; echo "slopwatch=${slopwatch}"
           } >> "$GITHUB_OUTPUT"
           cat "$GITHUB_OUTPUT"
 
@@ -189,7 +193,7 @@ jobs:
         id: fp
         shell: bash
         env:
-          INPUT_HASH: ${{ hashFiles('.agents/**', '.apm/**', '.claude/**', '.codex/**', '.commandcode/**', '.cursor/**', '.devin/**', '.factory/**', '.github/**', '.kilo/**', '.kyber-weave/**', '.opencode/**', '.pi/**', '.playwright-cli/**', '.slopwatch/**', '.vscode/**', 'analyzers/**', 'dash/**', 'docs/**', 'homebrew/**', 'npm/**', 'products/**', 'samples/**', 'scripts/**', 'src/**', 'templates/**', 'tests/**', '.editorconfig', '.gitattributes', '.gitignore', '.gitleaks.toml', '.mcp.json', 'AGENTS.md', 'CLAUDE.md', 'CODE_OF_CONDUCT.md', 'CONTRIBUTING.md', 'Directory.Build.props', 'HANDOVER-WAVE4.md', 'HANDOVER.md', 'KyberWeave.Unit.slnf', 'KyberWeave.sln', 'KyberWeave.sln.DotSettings', 'LICENSE', 'NOTICE', 'README.md', 'REFACTOR-LAYERS.md', 'REVIEW.md', 'SECURITY.md', 'apm.yml', 'global.json', 'kilo.json') }}
+          INPUT_HASH: ${{ hashFiles('.agents/**', '.apm/**', '.claude/**', '.codex/**', '.commandcode/**', '.config/**', '.cursor/**', '.devin/**', '.factory/**', '.github/**', '.kilo/**', '.kyber-weave/**', '.opencode/**', '.pi/**', '.playwright-cli/**', '.slopwatch/**', '.vscode/**', 'analyzers/**', 'dash/**', 'docs/**', 'homebrew/**', 'npm/**', 'products/**', 'samples/**', 'scripts/**', 'src/**', 'templates/**', 'tests/**', '.editorconfig', '.gitattributes', '.gitignore', '.gitleaks.toml', '.mcp.json', 'AGENTS.md', 'CLAUDE.md', 'CODE_OF_CONDUCT.md', 'CONTRIBUTING.md', 'Directory.Build.props', 'HANDOVER-WAVE4.md', 'HANDOVER.md', 'KyberWeave.Unit.slnf', 'KyberWeave.sln', 'KyberWeave.sln.DotSettings', 'LICENSE', 'NOTICE', 'README.md', 'REFACTOR-LAYERS.md', 'REVIEW.md', 'SECURITY.md', 'apm.yml', 'global.json', 'kilo.json') }}
         run: |
           set -euo pipefail
           hash="${INPUT_HASH:-}"
@@ -336,7 +340,7 @@ jobs:
           # failures say "has the following vulnerable packages".
           output="$(dotnet list KyberWeave.sln package --vulnerable --include-transitive 2>&1)"
           printf '%s\n' "$output"
-          if printf '%s\n' "$output" | grep -Eqi 'has the following vulnerable packages'; then
+          if grep -Eqi 'has the following vulnerable packages' <<<"$output"; then
             echo "::error::Vulnerable NuGet packages detected"
             exit 1
           fi
@@ -499,6 +503,37 @@ jobs:
           path: .receipt
           key: receipt-build-test-${{ runner.os }}-${{ steps.fp.outputs.hash }}
 
+  # The shortcuts a model takes to get C# green: empty catches, skipped tests, warnings silenced
+  # without a restore, delays in tests. The task gate runs the same tool on changed files; this scans
+  # the whole tree. It takes well under a minute, so it keeps no content-hash receipt: the path filter
+  # alone decides whether it runs. Windows is here because the tool has no other Windows coverage.
+  slopwatch:
+    name: slopwatch (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.slopwatch == 'true'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: Restore the pinned tool
+        run: dotnet tool restore
+
+      - name: slopwatch
+        run: dotnet slopwatch analyze --fail-on warning
+
   integration-test:
     # The safety net, in its own job and its own project: real Squad deployments, real child
     # programs, and file-system work beyond a test's own scratch folder. It is separated from
@@ -521,7 +556,7 @@ jobs:
         id: fp
         shell: bash
         env:
-          INPUT_HASH: ${{ hashFiles('.agents/**', '.apm/**', '.claude/**', '.codex/**', '.commandcode/**', '.cursor/**', '.devin/**', '.factory/**', '.github/**', '.kilo/**', '.kyber-weave/**', '.opencode/**', '.pi/**', '.playwright-cli/**', '.slopwatch/**', '.vscode/**', 'analyzers/**', 'dash/**', 'docs/**', 'homebrew/**', 'npm/**', 'products/**', 'samples/**', 'scripts/**', 'src/**', 'templates/**', 'tests/**', '.editorconfig', '.gitattributes', '.gitignore', '.gitleaks.toml', '.mcp.json', 'AGENTS.md', 'CLAUDE.md', 'CODE_OF_CONDUCT.md', 'CONTRIBUTING.md', 'Directory.Build.props', 'HANDOVER-WAVE4.md', 'HANDOVER.md', 'KyberWeave.Unit.slnf', 'KyberWeave.sln', 'KyberWeave.sln.DotSettings', 'LICENSE', 'NOTICE', 'README.md', 'REFACTOR-LAYERS.md', 'REVIEW.md', 'SECURITY.md', 'apm.yml', 'global.json', 'kilo.json') }}
+          INPUT_HASH: ${{ hashFiles('.agents/**', '.apm/**', '.claude/**', '.codex/**', '.commandcode/**', '.config/**', '.cursor/**', '.devin/**', '.factory/**', '.github/**', '.kilo/**', '.kyber-weave/**', '.opencode/**', '.pi/**', '.playwright-cli/**', '.slopwatch/**', '.vscode/**', 'analyzers/**', 'dash/**', 'docs/**', 'homebrew/**', 'npm/**', 'products/**', 'samples/**', 'scripts/**', 'src/**', 'templates/**', 'tests/**', '.editorconfig', '.gitattributes', '.gitignore', '.gitleaks.toml', '.mcp.json', 'AGENTS.md', 'CLAUDE.md', 'CODE_OF_CONDUCT.md', 'CONTRIBUTING.md', 'Directory.Build.props', 'HANDOVER-WAVE4.md', 'HANDOVER.md', 'KyberWeave.Unit.slnf', 'KyberWeave.sln', 'KyberWeave.sln.DotSettings', 'LICENSE', 'NOTICE', 'README.md', 'REFACTOR-LAYERS.md', 'REVIEW.md', 'SECURITY.md', 'apm.yml', 'global.json', 'kilo.json') }}
         run: |
           set -euo pipefail
           hash="${INPUT_HASH:-}"
@@ -1063,7 +1098,7 @@ jobs:
         id: fp
         shell: bash
         env:
-          INPUT_HASH: ${{ hashFiles('.agents/**', '.apm/**', '.claude/**', '.codex/**', '.commandcode/**', '.cursor/**', '.devin/**', '.factory/**', '.github/**', '.kilo/**', '.kyber-weave/**', '.opencode/**', '.pi/**', '.playwright-cli/**', '.slopwatch/**', '.vscode/**', 'analyzers/**', 'dash/**', 'docs/**', 'homebrew/**', 'npm/**', 'products/**', 'samples/**', 'scripts/**', 'src/**', 'templates/**', 'tests/**', '.editorconfig', '.gitattributes', '.gitignore', '.gitleaks.toml', '.mcp.json', 'AGENTS.md', 'CLAUDE.md', 'CODE_OF_CONDUCT.md', 'CONTRIBUTING.md', 'Directory.Build.props', 'HANDOVER-WAVE4.md', 'HANDOVER.md', 'KyberWeave.Unit.slnf', 'KyberWeave.sln', 'KyberWeave.sln.DotSettings', 'LICENSE', 'NOTICE', 'README.md', 'REFACTOR-LAYERS.md', 'REVIEW.md', 'SECURITY.md', 'apm.yml', 'global.json', 'kilo.json') }}
+          INPUT_HASH: ${{ hashFiles('.agents/**', '.apm/**', '.claude/**', '.codex/**', '.commandcode/**', '.config/**', '.cursor/**', '.devin/**', '.factory/**', '.github/**', '.kilo/**', '.kyber-weave/**', '.opencode/**', '.pi/**', '.playwright-cli/**', '.slopwatch/**', '.vscode/**', 'analyzers/**', 'dash/**', 'docs/**', 'homebrew/**', 'npm/**', 'products/**', 'samples/**', 'scripts/**', 'src/**', 'templates/**', 'tests/**', '.editorconfig', '.gitattributes', '.gitignore', '.gitleaks.toml', '.mcp.json', 'AGENTS.md', 'CLAUDE.md', 'CODE_OF_CONDUCT.md', 'CONTRIBUTING.md', 'Directory.Build.props', 'HANDOVER-WAVE4.md', 'HANDOVER.md', 'KyberWeave.Unit.slnf', 'KyberWeave.sln', 'KyberWeave.sln.DotSettings', 'LICENSE', 'NOTICE', 'README.md', 'REFACTOR-LAYERS.md', 'REVIEW.md', 'SECURITY.md', 'apm.yml', 'global.json', 'kilo.json') }}
         run: |
           set -euo pipefail
           hash="${INPUT_HASH:-}"
@@ -1273,7 +1308,7 @@ jobs:
         id: fp
         shell: bash
         env:
-          INPUT_HASH: ${{ hashFiles('.agents/**', '.apm/**', '.claude/**', '.codex/**', '.commandcode/**', '.cursor/**', '.devin/**', '.factory/**', '.github/**', '.kilo/**', '.kyber-weave/**', '.opencode/**', '.pi/**', '.playwright-cli/**', '.slopwatch/**', '.vscode/**', 'analyzers/**', 'dash/**', 'docs/**', 'homebrew/**', 'npm/**', 'products/**', 'samples/**', 'scripts/**', 'src/**', 'templates/**', 'tests/**', '.editorconfig', '.gitattributes', '.gitignore', '.gitleaks.toml', '.mcp.json', 'AGENTS.md', 'CLAUDE.md', 'CODE_OF_CONDUCT.md', 'CONTRIBUTING.md', 'Directory.Build.props', 'HANDOVER-WAVE4.md', 'HANDOVER.md', 'KyberWeave.Unit.slnf', 'KyberWeave.sln', 'KyberWeave.sln.DotSettings', 'LICENSE', 'NOTICE', 'README.md', 'REFACTOR-LAYERS.md', 'REVIEW.md', 'SECURITY.md', 'apm.yml', 'global.json', 'kilo.json') }}
+          INPUT_HASH: ${{ hashFiles('.agents/**', '.apm/**', '.claude/**', '.codex/**', '.commandcode/**', '.config/**', '.cursor/**', '.devin/**', '.factory/**', '.github/**', '.kilo/**', '.kyber-weave/**', '.opencode/**', '.pi/**', '.playwright-cli/**', '.slopwatch/**', '.vscode/**', 'analyzers/**', 'dash/**', 'docs/**', 'homebrew/**', 'npm/**', 'products/**', 'samples/**', 'scripts/**', 'src/**', 'templates/**', 'tests/**', '.editorconfig', '.gitattributes', '.gitignore', '.gitleaks.toml', '.mcp.json', 'AGENTS.md', 'CLAUDE.md', 'CODE_OF_CONDUCT.md', 'CONTRIBUTING.md', 'Directory.Build.props', 'HANDOVER-WAVE4.md', 'HANDOVER.md', 'KyberWeave.Unit.slnf', 'KyberWeave.sln', 'KyberWeave.sln.DotSettings', 'LICENSE', 'NOTICE', 'README.md', 'REFACTOR-LAYERS.md', 'REVIEW.md', 'SECURITY.md', 'apm.yml', 'global.json', 'kilo.json') }}
         run: |
           set -euo pipefail
           hash="${INPUT_HASH:-}"
@@ -1548,7 +1583,7 @@ jobs:
         id: fp
         shell: bash
         env:
-          INPUT_HASH: ${{ hashFiles('.agents/**', '.apm/**', '.claude/**', '.codex/**', '.commandcode/**', '.cursor/**', '.devin/**', '.factory/**', '.github/**', '.kilo/**', '.kyber-weave/**', '.opencode/**', '.pi/**', '.playwright-cli/**', '.slopwatch/**', '.vscode/**', 'analyzers/**', 'dash/**', 'docs/**', 'homebrew/**', 'npm/**', 'products/**', 'samples/**', 'scripts/**', 'src/**', 'templates/**', 'tests/**', '.editorconfig', '.gitattributes', '.gitignore', '.gitleaks.toml', '.mcp.json', 'AGENTS.md', 'CLAUDE.md', 'CODE_OF_CONDUCT.md', 'CONTRIBUTING.md', 'Directory.Build.props', 'HANDOVER-WAVE4.md', 'HANDOVER.md', 'KyberWeave.Unit.slnf', 'KyberWeave.sln', 'KyberWeave.sln.DotSettings', 'LICENSE', 'NOTICE', 'README.md', 'REFACTOR-LAYERS.md', 'REVIEW.md', 'SECURITY.md', 'apm.yml', 'global.json', 'kilo.json') }}
+          INPUT_HASH: ${{ hashFiles('.agents/**', '.apm/**', '.claude/**', '.codex/**', '.commandcode/**', '.config/**', '.cursor/**', '.devin/**', '.factory/**', '.github/**', '.kilo/**', '.kyber-weave/**', '.opencode/**', '.pi/**', '.playwright-cli/**', '.slopwatch/**', '.vscode/**', 'analyzers/**', 'dash/**', 'docs/**', 'homebrew/**', 'npm/**', 'products/**', 'samples/**', 'scripts/**', 'src/**', 'templates/**', 'tests/**', '.editorconfig', '.gitattributes', '.gitignore', '.gitleaks.toml', '.mcp.json', 'AGENTS.md', 'CLAUDE.md', 'CODE_OF_CONDUCT.md', 'CONTRIBUTING.md', 'Directory.Build.props', 'HANDOVER-WAVE4.md', 'HANDOVER.md', 'KyberWeave.Unit.slnf', 'KyberWeave.sln', 'KyberWeave.sln.DotSettings', 'LICENSE', 'NOTICE', 'README.md', 'REFACTOR-LAYERS.md', 'REVIEW.md', 'SECURITY.md', 'apm.yml', 'global.json', 'kilo.json') }}
         run: |
           set -euo pipefail
           hash="${INPUT_HASH:-}"
@@ -1765,7 +1800,7 @@ jobs:
         id: fp
         shell: bash
         env:
-          INPUT_HASH: ${{ hashFiles('.agents/**', '.apm/**', '.claude/**', '.codex/**', '.commandcode/**', '.cursor/**', '.devin/**', '.factory/**', '.github/**', '.kilo/**', '.kyber-weave/**', '.opencode/**', '.pi/**', '.playwright-cli/**', '.slopwatch/**', '.vscode/**', 'analyzers/**', 'dash/**', 'docs/**', 'homebrew/**', 'npm/**', 'products/**', 'samples/**', 'scripts/**', 'src/**', 'templates/**', 'tests/**', '.editorconfig', '.gitattributes', '.gitignore', '.gitleaks.toml', '.mcp.json', 'AGENTS.md', 'CLAUDE.md', 'CODE_OF_CONDUCT.md', 'CONTRIBUTING.md', 'Directory.Build.props', 'HANDOVER-WAVE4.md', 'HANDOVER.md', 'KyberWeave.Unit.slnf', 'KyberWeave.sln', 'KyberWeave.sln.DotSettings', 'LICENSE', 'NOTICE', 'README.md', 'REFACTOR-LAYERS.md', 'REVIEW.md', 'SECURITY.md', 'apm.yml', 'global.json', 'kilo.json') }}
+          INPUT_HASH: ${{ hashFiles('.agents/**', '.apm/**', '.claude/**', '.codex/**', '.commandcode/**', '.config/**', '.cursor/**', '.devin/**', '.factory/**', '.github/**', '.kilo/**', '.kyber-weave/**', '.opencode/**', '.pi/**', '.playwright-cli/**', '.slopwatch/**', '.vscode/**', 'analyzers/**', 'dash/**', 'docs/**', 'homebrew/**', 'npm/**', 'products/**', 'samples/**', 'scripts/**', 'src/**', 'templates/**', 'tests/**', '.editorconfig', '.gitattributes', '.gitignore', '.gitleaks.toml', '.mcp.json', 'AGENTS.md', 'CLAUDE.md', 'CODE_OF_CONDUCT.md', 'CONTRIBUTING.md', 'Directory.Build.props', 'HANDOVER-WAVE4.md', 'HANDOVER.md', 'KyberWeave.Unit.slnf', 'KyberWeave.sln', 'KyberWeave.sln.DotSettings', 'LICENSE', 'NOTICE', 'README.md', 'REFACTOR-LAYERS.md', 'REVIEW.md', 'SECURITY.md', 'apm.yml', 'global.json', 'kilo.json') }}
         run: |
           set -euo pipefail
           hash="${INPUT_HASH:-}"
@@ -1970,7 +2005,7 @@ jobs:
         id: fp
         shell: bash
         env:
-          INPUT_HASH: ${{ hashFiles('.agents/**', '.apm/**', '.claude/**', '.codex/**', '.commandcode/**', '.cursor/**', '.devin/**', '.factory/**', '.github/**', '.kilo/**', '.kyber-weave/**', '.opencode/**', '.pi/**', '.playwright-cli/**', '.slopwatch/**', '.vscode/**', 'analyzers/**', 'dash/**', 'docs/**', 'homebrew/**', 'npm/**', 'products/**', 'samples/**', 'scripts/**', 'src/**', 'templates/**', 'tests/**', '.editorconfig', '.gitattributes', '.gitignore', '.gitleaks.toml', '.mcp.json', 'AGENTS.md', 'CLAUDE.md', 'CODE_OF_CONDUCT.md', 'CONTRIBUTING.md', 'Directory.Build.props', 'HANDOVER-WAVE4.md', 'HANDOVER.md', 'KyberWeave.Unit.slnf', 'KyberWeave.sln', 'KyberWeave.sln.DotSettings', 'LICENSE', 'NOTICE', 'README.md', 'REFACTOR-LAYERS.md', 'REVIEW.md', 'SECURITY.md', 'apm.yml', 'global.json', 'kilo.json') }}
+          INPUT_HASH: ${{ hashFiles('.agents/**', '.apm/**', '.claude/**', '.codex/**', '.commandcode/**', '.config/**', '.cursor/**', '.devin/**', '.factory/**', '.github/**', '.kilo/**', '.kyber-weave/**', '.opencode/**', '.pi/**', '.playwright-cli/**', '.slopwatch/**', '.vscode/**', 'analyzers/**', 'dash/**', 'docs/**', 'homebrew/**', 'npm/**', 'products/**', 'samples/**', 'scripts/**', 'src/**', 'templates/**', 'tests/**', '.editorconfig', '.gitattributes', '.gitignore', '.gitleaks.toml', '.mcp.json', 'AGENTS.md', 'CLAUDE.md', 'CODE_OF_CONDUCT.md', 'CONTRIBUTING.md', 'Directory.Build.props', 'HANDOVER-WAVE4.md', 'HANDOVER.md', 'KyberWeave.Unit.slnf', 'KyberWeave.sln', 'KyberWeave.sln.DotSettings', 'LICENSE', 'NOTICE', 'README.md', 'REFACTOR-LAYERS.md', 'REVIEW.md', 'SECURITY.md', 'apm.yml', 'global.json', 'kilo.json') }}
         run: |
           set -euo pipefail
           hash="${INPUT_HASH:-}"
@@ -2198,7 +2233,7 @@ jobs:
         id: fp
         shell: bash
         env:
-          INPUT_HASH: ${{ hashFiles('.agents/**', '.apm/**', '.claude/**', '.codex/**', '.commandcode/**', '.cursor/**', '.devin/**', '.factory/**', '.github/**', '.kilo/**', '.kyber-weave/**', '.opencode/**', '.pi/**', '.playwright-cli/**', '.slopwatch/**', '.vscode/**', 'analyzers/**', 'dash/**', 'docs/**', 'homebrew/**', 'npm/**', 'products/**', 'samples/**', 'scripts/**', 'src/**', 'templates/**', 'tests/**', '.editorconfig', '.gitattributes', '.gitignore', '.gitleaks.toml', '.mcp.json', 'AGENTS.md', 'CLAUDE.md', 'CODE_OF_CONDUCT.md', 'CONTRIBUTING.md', 'Directory.Build.props', 'HANDOVER-WAVE4.md', 'HANDOVER.md', 'KyberWeave.Unit.slnf', 'KyberWeave.sln', 'KyberWeave.sln.DotSettings', 'LICENSE', 'NOTICE', 'README.md', 'REFACTOR-LAYERS.md', 'REVIEW.md', 'SECURITY.md', 'apm.yml', 'global.json', 'kilo.json') }}
+          INPUT_HASH: ${{ hashFiles('.agents/**', '.apm/**', '.claude/**', '.codex/**', '.commandcode/**', '.config/**', '.cursor/**', '.devin/**', '.factory/**', '.github/**', '.kilo/**', '.kyber-weave/**', '.opencode/**', '.pi/**', '.playwright-cli/**', '.slopwatch/**', '.vscode/**', 'analyzers/**', 'dash/**', 'docs/**', 'homebrew/**', 'npm/**', 'products/**', 'samples/**', 'scripts/**', 'src/**', 'templates/**', 'tests/**', '.editorconfig', '.gitattributes', '.gitignore', '.gitleaks.toml', '.mcp.json', 'AGENTS.md', 'CLAUDE.md', 'CODE_OF_CONDUCT.md', 'CONTRIBUTING.md', 'Directory.Build.props', 'HANDOVER-WAVE4.md', 'HANDOVER.md', 'KyberWeave.Unit.slnf', 'KyberWeave.sln', 'KyberWeave.sln.DotSettings', 'LICENSE', 'NOTICE', 'README.md', 'REFACTOR-LAYERS.md', 'REVIEW.md', 'SECURITY.md', 'apm.yml', 'global.json', 'kilo.json') }}
         run: |
           set -euo pipefail
           hash="${INPUT_HASH:-}"
@@ -2416,7 +2451,7 @@ jobs:
         id: fp
         shell: bash
         env:
-          INPUT_HASH: ${{ hashFiles('.agents/**', '.apm/**', '.claude/**', '.codex/**', '.commandcode/**', '.cursor/**', '.devin/**', '.factory/**', '.github/**', '.kilo/**', '.kyber-weave/**', '.opencode/**', '.pi/**', '.playwright-cli/**', '.slopwatch/**', '.vscode/**', 'analyzers/**', 'dash/**', 'docs/**', 'homebrew/**', 'npm/**', 'products/**', 'samples/**', 'scripts/**', 'src/**', 'templates/**', 'tests/**', '.editorconfig', '.gitattributes', '.gitignore', '.gitleaks.toml', '.mcp.json', 'AGENTS.md', 'CLAUDE.md', 'CODE_OF_CONDUCT.md', 'CONTRIBUTING.md', 'Directory.Build.props', 'HANDOVER-WAVE4.md', 'HANDOVER.md', 'KyberWeave.Unit.slnf', 'KyberWeave.sln', 'KyberWeave.sln.DotSettings', 'LICENSE', 'NOTICE', 'README.md', 'REFACTOR-LAYERS.md', 'REVIEW.md', 'SECURITY.md', 'apm.yml', 'global.json', 'kilo.json') }}
+          INPUT_HASH: ${{ hashFiles('.agents/**', '.apm/**', '.claude/**', '.codex/**', '.commandcode/**', '.config/**', '.cursor/**', '.devin/**', '.factory/**', '.github/**', '.kilo/**', '.kyber-weave/**', '.opencode/**', '.pi/**', '.playwright-cli/**', '.slopwatch/**', '.vscode/**', 'analyzers/**', 'dash/**', 'docs/**', 'homebrew/**', 'npm/**', 'products/**', 'samples/**', 'scripts/**', 'src/**', 'templates/**', 'tests/**', '.editorconfig', '.gitattributes', '.gitignore', '.gitleaks.toml', '.mcp.json', 'AGENTS.md', 'CLAUDE.md', 'CODE_OF_CONDUCT.md', 'CONTRIBUTING.md', 'Directory.Build.props', 'HANDOVER-WAVE4.md', 'HANDOVER.md', 'KyberWeave.Unit.slnf', 'KyberWeave.sln', 'KyberWeave.sln.DotSettings', 'LICENSE', 'NOTICE', 'README.md', 'REFACTOR-LAYERS.md', 'REVIEW.md', 'SECURITY.md', 'apm.yml', 'global.json', 'kilo.json') }}
         run: |
           set -euo pipefail
           hash="${INPUT_HASH:-}"
@@ -2613,7 +2648,7 @@ jobs:
         id: fp
         shell: bash
         env:
-          INPUT_HASH: ${{ hashFiles('.agents/**', '.apm/**', '.claude/**', '.codex/**', '.commandcode/**', '.cursor/**', '.devin/**', '.factory/**', '.github/**', '.kilo/**', '.kyber-weave/**', '.opencode/**', '.pi/**', '.playwright-cli/**', '.slopwatch/**', '.vscode/**', 'analyzers/**', 'dash/**', 'docs/**', 'homebrew/**', 'npm/**', 'products/**', 'samples/**', 'scripts/**', 'src/**', 'templates/**', 'tests/**', '.editorconfig', '.gitattributes', '.gitignore', '.gitleaks.toml', '.mcp.json', 'AGENTS.md', 'CLAUDE.md', 'CODE_OF_CONDUCT.md', 'CONTRIBUTING.md', 'Directory.Build.props', 'HANDOVER-WAVE4.md', 'HANDOVER.md', 'KyberWeave.Unit.slnf', 'KyberWeave.sln', 'KyberWeave.sln.DotSettings', 'LICENSE', 'NOTICE', 'README.md', 'REFACTOR-LAYERS.md', 'REVIEW.md', 'SECURITY.md', 'apm.yml', 'global.json', 'kilo.json') }}
+          INPUT_HASH: ${{ hashFiles('.agents/**', '.apm/**', '.claude/**', '.codex/**', '.commandcode/**', '.config/**', '.cursor/**', '.devin/**', '.factory/**', '.github/**', '.kilo/**', '.kyber-weave/**', '.opencode/**', '.pi/**', '.playwright-cli/**', '.slopwatch/**', '.vscode/**', 'analyzers/**', 'dash/**', 'docs/**', 'homebrew/**', 'npm/**', 'products/**', 'samples/**', 'scripts/**', 'src/**', 'templates/**', 'tests/**', '.editorconfig', '.gitattributes', '.gitignore', '.gitleaks.toml', '.mcp.json', 'AGENTS.md', 'CLAUDE.md', 'CODE_OF_CONDUCT.md', 'CONTRIBUTING.md', 'Directory.Build.props', 'HANDOVER-WAVE4.md', 'HANDOVER.md', 'KyberWeave.Unit.slnf', 'KyberWeave.sln', 'KyberWeave.sln.DotSettings', 'LICENSE', 'NOTICE', 'README.md', 'REFACTOR-LAYERS.md', 'REVIEW.md', 'SECURITY.md', 'apm.yml', 'global.json', 'kilo.json') }}
         run: |
           set -euo pipefail
           hash="${INPUT_HASH:-}"
@@ -3786,6 +3821,7 @@ jobs:
       - changes
       - pr-naming
       - build-test
+      - slopwatch
       - integration-test
       - squad-filesystem-contract
       - trivy
@@ -3815,6 +3851,7 @@ jobs:
           echo "| Detect changed areas | ${{ needs.changes.result }} |" >> results.md
           echo "| Pull request name | ${{ needs.pr-naming.result }} |" >> results.md
           echo "| Build and test | ${{ needs.build-test.result }} |" >> results.md
+          echo "| slopwatch | ${{ needs.slopwatch.result }} |" >> results.md
           echo "| Integration tests | ${{ needs.integration-test.result }} |" >> results.md
           echo "| Squad filesystem contract (macOS, Windows) | ${{ needs.squad-filesystem-contract.result }} |" >> results.md
           echo "| SBOM (CycloneDX 1.6) | ${{ needs.sbom.result }} |" >> results.md
@@ -3836,6 +3873,7 @@ jobs:
             "${{ needs.changes.result }}" \
             "${{ needs.pr-naming.result }}" \
             "${{ needs.build-test.result }}" \
+            "${{ needs.slopwatch.result }}" \
             "${{ needs.integration-test.result }}" \
             "${{ needs.squad-filesystem-contract.result }}" \
             "${{ needs.sbom.result }}" \

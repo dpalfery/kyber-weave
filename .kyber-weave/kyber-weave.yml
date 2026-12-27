@@ -283,6 +283,17 @@ review:
       run: [dotnet, run, --project, src/KyberWeave.Cli, -c, Release, --no-build, --, review, duplicates, ., --out, artifacts/duplicates.json]
       blocking: true
 
+    # slopwatch finds the C# shortcuts a model takes to get a build or test green: empty catches,
+    # skipped tests, unexplained warning suppressions, delays in tests. It is a repo-local tool pinned in
+    # .config/dotnet-tools.json, so a machine needs `dotnet tool restore` once. `--fail-on warning` matters:
+    # its default lets silenced warnings and test delays through. This list scans the whole tree, which
+    # also covers the KyberDash server; the task gates below scan only the changed files.
+    - id: slopwatch
+      include: ["**/*.cs", "**/*.csproj", "**/*.props", "**/*.targets", ".slopwatch/**", ".config/dotnet-tools.json"]
+      run: [dotnet, slopwatch, analyze, --fail-on, warning]
+      timeout-seconds: 180
+      blocking: true
+
     # Clean-Architecture C# KyberDash server and unit/integration tests live under dash/server{,.tests}/
     # in their own solution. Runs `dotnet` directly like every other gate.
     - id: dash-server-format-whitespace
@@ -395,6 +406,17 @@ review:
       full-suite: true
       blocking: true
 
+    # slop-scan reports structural smells in the dash TypeScript. It has no inline ignore and its rules
+    # are heuristics, so it advises and never blocks. `delta` against the committed baseline shows only
+    # new or worse findings; `npm run slop:baseline --prefix dash` rewrites that file. `scan` is not
+    # used because it exits 0 whatever it finds.
+    - id: slop-scan
+      include: ["dash/**/*.ts", "dash/**/*.tsx", "dash/**/*.js", "dash/**/*.jsx", "dash/**/*.mjs", "dash/slop-scan.*.json", "dash/package-lock.json"]
+      run: &slop-scan-run [node, dash/node_modules/slop-scan/bin/slop-scan.js, delta, --base-report, dash/slop-scan.baseline.json, --head, dash, --fail-on, "added,worsened"]
+      requires-paths: ["dash/node_modules"]
+      timeout-seconds: 120
+      blocking: false
+
   # Developer task gates. `kyber-weave review gates . --agent <name> --paths ... --task <slug>`
   # runs one developer agent's list against the change that agent just made, so the agent finds a
   # broken gate before a reviewer does. Keyed by agent slug; gates run in declaration order.
@@ -461,6 +483,14 @@ review:
       # The unit and content test projects, run whole: each is in-memory, so a developer agent may run it
       # (requirement 7.3). The integration project (tests/KyberWeave.Integration.Tests) is deliberately not
       # listed: CI runs it as its own required job. `--no-build` reuses the artifacts directory `dotnet-build` writes.
+      # The per-change form of the slopwatch review gate. It passes the files as patterns (-p) rather than
+      # as files (-f), because -f fails on a path that no longer exists and a task may name a deleted file.
+      - &slopwatch
+        id: slopwatch
+        include: ["**/*.cs", "**/*.csproj", "**/*.props", "**/*.targets"]
+        run: [dotnet, slopwatch, analyze, --fail-on, warning, -p, "{changed}"]
+        timeout: 120
+        blocking: true
       - &dotnet-unit-application
         id: unit-tests-application
         include: *net-paths
@@ -555,6 +585,7 @@ review:
       - *fmt-whitespace
       - *fmt-style
       - *dotnet-build
+      - *slopwatch
       - &workflow-lint
         id: workflow-lint
         include: [".github/workflows/*.yml", ".github/workflows/*.yaml", ".github/workflows/**/*.yml", ".github/workflows/**/*.yaml"]
@@ -584,6 +615,13 @@ review:
         id: dash-lint
         include: *dash-paths
         run: [npm, run, --prefix, dash, lint]
+      # Advisory: a finding or a missing tool is a warning, never a reason to fix or to stop.
+      - &slop-scan
+        id: slop-scan
+        include: ["dash/**/*.ts", "dash/**/*.tsx", "dash/**/*.js", "dash/**/*.jsx", "dash/**/*.mjs"]
+        run: *slop-scan-run
+        timeout: 120
+        blocking: false
       - &tray-ui-typecheck
         id: tray-ui-typecheck
         include: ["dash/tray/ui/**"]
@@ -605,6 +643,7 @@ review:
         run: [cargo, clippy, --manifest-path, dash/tray/src-tauri/Cargo.toml, --, -D, warnings]
       - *dash-typecheck
       - *dash-lint
+      - *slop-scan
       - *tray-ui-typecheck
 
     # TypeScript and Rust developers run the same gates as their siblings, aliased so the include
@@ -614,6 +653,7 @@ review:
     typescript:
       - *dash-typecheck
       - *dash-lint
+      - *slop-scan
 
     rust:
       - *cargo-fmt
@@ -632,6 +672,7 @@ review:
       - *fmt-style
       - *dotnet-build
       - *suppressions
+      - *slopwatch
       - *dotnet-unit-application
       - *dotnet-unit-cli
       - *dotnet-unit-data
@@ -649,6 +690,7 @@ review:
       - *dash-unit-domain
       - *dash-typecheck
       - *dash-lint
+      - *slop-scan
       - *tray-ui-typecheck
       - *cargo-fmt
       - *cargo-clippy
@@ -661,6 +703,7 @@ review:
       - *fmt-style
       - *dotnet-build
       - *suppressions
+      - *slopwatch
       - *dotnet-unit-application
       - *dotnet-unit-cli
       - *dotnet-unit-data
@@ -678,6 +721,7 @@ review:
       - *dash-unit-domain
       - *dash-typecheck
       - *dash-lint
+      - *slop-scan
       - *tray-ui-typecheck
       - *cargo-fmt
       - *cargo-clippy
@@ -690,6 +734,7 @@ review:
       - *fmt-style
       - *dotnet-build
       - *suppressions
+      - *slopwatch
       - *dotnet-unit-application
       - *dotnet-unit-cli
       - *dotnet-unit-data
@@ -707,6 +752,7 @@ review:
       - *dash-unit-domain
       - *dash-typecheck
       - *dash-lint
+      - *slop-scan
       - *tray-ui-typecheck
       - *cargo-fmt
       - *cargo-clippy
@@ -724,6 +770,7 @@ review:
       - *fmt-style
       - *dotnet-build
       - *suppressions
+      - *slopwatch
       # The migration and schema edits this role makes are frequently the ones a `dotnet build`
       # never touches: a `.sql` file that is not a compiled resource still reaches production.
       - &sql-format
@@ -739,6 +786,7 @@ review:
       - *fmt-style
       - *dotnet-build
       - *suppressions
+      - *slopwatch
       # Gate configuration and repository-policy tests are test-dev's subject, so test-dev runs the
       # policy project too; without this entry a policy-test change has no RED or GREEN gate. The gate
       # is defined once under the csharp technology so the two entries cannot drift.
@@ -760,6 +808,7 @@ review:
       - *dash-unit-domain
       - *dash-typecheck
       - *dash-lint
+      - *slop-scan
       - *cargo-fmt
       - *cargo-clippy
       # test-dev reads a failed workflow run, so it carries the workflow and shell checks too.

@@ -1,0 +1,480 @@
+{
+  "metadata": {
+    "schemaVersion": 2,
+    "tool": {
+      "name": "slop-scan",
+      "version": "0.3.0"
+    },
+    "configHash": "a5ae243593ac92f1",
+    "findingFingerprintVersion": 2,
+    "plugins": []
+  },
+  "rootDir": ".",
+  "config": {
+    "ignores": [
+      "**/node_modules/**",
+      "**/.git/**",
+      "**/dist/**",
+      "**/.next/**",
+      "**/coverage/**",
+      "**/*.generated.*"
+    ],
+    "rules": {},
+    "thresholds": {},
+    "overrides": [
+      {
+        "files": [
+          "web/src/components/SessionInspectorDrawer.tsx",
+          "web/src/components/ContentViewToolbar.tsx",
+          "web/src/components/ContextInspector.tsx"
+        ],
+        "rules": {
+          "defensive.error-obscuring": {
+            "enabled": false
+          }
+        }
+      },
+      {
+        "files": [
+          "web/src/components/SessionCostPanel.test.tsx",
+          "web/src/components/SessionSpendCharts.test.tsx",
+          "web/src/pages/TurnDetail.tsx"
+        ],
+        "rules": {
+          "structure.pass-through-wrappers": {
+            "enabled": false
+          }
+        }
+      },
+      {
+        "files": [
+          "e2e/file-harness-jsonl.ts",
+          "e2e/otel-harness-payloads.ts"
+        ],
+        "rules": {
+          "structure.pass-through-wrappers": {
+            "enabled": false
+          }
+        }
+      },
+      {
+        "files": [
+          "e2e/otel-tray-bridge.ts",
+          "tests/setup/network-guard.ts",
+          "e2e/harness-collection.spec.ts",
+          "e2e/session-dashboard-assertions.ts"
+        ],
+        "rules": {
+          "defensive.error-obscuring": {
+            "enabled": false
+          }
+        }
+      },
+      {
+        "files": [
+          "tests/e2e/session-dashboard-assertions.test.ts"
+        ],
+        "rules": {
+          "structure.pass-through-wrappers": {
+            "enabled": false
+          }
+        }
+      }
+    ]
+  },
+  "summary": {
+    "fileCount": 227,
+    "directoryCount": 20,
+    "findingCount": 9,
+    "repoScore": 21.14,
+    "physicalLineCount": 75428,
+    "logicalLineCount": 24603,
+    "functionCount": 1201,
+    "normalized": {
+      "scorePerFile": 0.09312775330396476,
+      "scorePerKloc": 0.8592448075437954,
+      "scorePerFunction": 0.017601998334721067,
+      "findingsPerFile": 0.039647577092511016,
+      "findingsPerKloc": 0.36580904767711253,
+      "findingsPerFunction": 0.00749375520399667
+    }
+  },
+  "files": [],
+  "directories": [],
+  "findings": [
+    {
+      "ruleId": "structure.pass-through-wrappers",
+      "family": "structure",
+      "severity": "strong",
+      "scope": "file",
+      "path": "web/src/components/analysis/ContextReviewPanel.test.tsx",
+      "message": "Found 1 pass-through wrapper",
+      "evidence": [
+        "renderHtml at line 7 -> renderToStaticMarkup"
+      ],
+      "score": 2,
+      "locations": [
+        {
+          "path": "web/src/components/analysis/ContextReviewPanel.test.tsx",
+          "line": 7
+        }
+      ],
+      "deltaIdentity": {
+        "fingerprintVersion": 2,
+        "occurrences": [
+          {
+            "fingerprint": "structure.pass-through-wrappers:occ:d8ff9f48d05c4f644b62",
+            "path": "web/src/components/analysis/ContextReviewPanel.test.tsx",
+            "line": 7
+          }
+        ]
+      }
+    },
+    {
+      "ruleId": "structure.barrel-density",
+      "family": "structure",
+      "severity": "medium",
+      "scope": "file",
+      "path": "web/src/components/analysis/index.ts",
+      "message": "File is primarily a barrel with 18 re-export statements",
+      "evidence": [
+        "topLevelStatementCount=18"
+      ],
+      "score": 3,
+      "locations": [
+        {
+          "path": "web/src/components/analysis/index.ts",
+          "line": 1
+        }
+      ],
+      "deltaIdentity": {
+        "fingerprintVersion": 2,
+        "occurrences": [
+          {
+            "fingerprint": "structure.barrel-density:occ:671a2a19030fd6dee385",
+            "path": "web/src/components/analysis/index.ts",
+            "line": 1
+          }
+        ]
+      }
+    },
+    {
+      "ruleId": "structure.pass-through-wrappers",
+      "family": "structure",
+      "severity": "strong",
+      "scope": "file",
+      "path": "web/src/components/analysis/session-dashboard.test.tsx",
+      "message": "Found 1 pass-through wrapper",
+      "evidence": [
+        "renderHtml at line 10 -> renderToStaticMarkup"
+      ],
+      "score": 2,
+      "locations": [
+        {
+          "path": "web/src/components/analysis/session-dashboard.test.tsx",
+          "line": 10
+        }
+      ],
+      "deltaIdentity": {
+        "fingerprintVersion": 2,
+        "occurrences": [
+          {
+            "fingerprint": "structure.pass-through-wrappers:occ:78a0dbe2ef03a3b39895",
+            "path": "web/src/components/analysis/session-dashboard.test.tsx",
+            "line": 10
+          }
+        ]
+      }
+    },
+    {
+      "ruleId": "tests.duplicate-mock-setup",
+      "family": "tests",
+      "severity": "medium",
+      "scope": "file",
+      "path": "tests/e2e/otel-tray-bridge.test.ts",
+      "message": "Found 1 duplicated test mock/setup pattern",
+      "evidence": [
+        "vi.spyOn | vi.spyOn.mockImplementation in 3 files (also: web/src/components/session/useSectionPage.test.tsx, web/src/components/settings/HarnessCollectionList.test.tsx)"
+      ],
+      "score": 1.5,
+      "locations": [
+        {
+          "path": "tests/e2e/otel-tray-bridge.test.ts",
+          "line": 115
+        },
+        {
+          "path": "tests/e2e/otel-tray-bridge.test.ts",
+          "line": 657
+        },
+        {
+          "path": "tests/e2e/otel-tray-bridge.test.ts",
+          "line": 941
+        },
+        {
+          "path": "tests/e2e/otel-tray-bridge.test.ts",
+          "line": 976
+        },
+        {
+          "path": "tests/e2e/otel-tray-bridge.test.ts",
+          "line": 1102
+        },
+        {
+          "path": "tests/e2e/otel-tray-bridge.test.ts",
+          "line": 1149
+        },
+        {
+          "path": "web/src/components/session/useSectionPage.test.tsx",
+          "line": 81
+        },
+        {
+          "path": "web/src/components/session/useSectionPage.test.tsx",
+          "line": 152
+        },
+        {
+          "path": "web/src/components/settings/HarnessCollectionList.test.tsx",
+          "line": 14
+        },
+        {
+          "path": "web/src/components/settings/HarnessCollectionList.test.tsx",
+          "line": 15
+        }
+      ],
+      "deltaIdentity": {
+        "fingerprintVersion": 2,
+        "occurrences": [
+          {
+            "fingerprint": "tests.duplicate-mock-setup:occ:68fdc8a7a2861c97c5c3",
+            "groupFingerprint": "tests.duplicate-mock-setup:group:0f5d5d5122084b63f336",
+            "path": "tests/e2e/otel-tray-bridge.test.ts",
+            "line": 115
+          }
+        ]
+      }
+    },
+    {
+      "ruleId": "tests.duplicate-mock-setup",
+      "family": "tests",
+      "severity": "medium",
+      "scope": "file",
+      "path": "web/src/components/session/useSectionPage.test.tsx",
+      "message": "Found 1 duplicated test mock/setup pattern",
+      "evidence": [
+        "vi.spyOn | vi.spyOn.mockImplementation in 3 files (also: tests/e2e/otel-tray-bridge.test.ts, web/src/components/settings/HarnessCollectionList.test.tsx)"
+      ],
+      "score": 1.5,
+      "locations": [
+        {
+          "path": "tests/e2e/otel-tray-bridge.test.ts",
+          "line": 115
+        },
+        {
+          "path": "tests/e2e/otel-tray-bridge.test.ts",
+          "line": 657
+        },
+        {
+          "path": "tests/e2e/otel-tray-bridge.test.ts",
+          "line": 941
+        },
+        {
+          "path": "tests/e2e/otel-tray-bridge.test.ts",
+          "line": 976
+        },
+        {
+          "path": "tests/e2e/otel-tray-bridge.test.ts",
+          "line": 1102
+        },
+        {
+          "path": "tests/e2e/otel-tray-bridge.test.ts",
+          "line": 1149
+        },
+        {
+          "path": "web/src/components/session/useSectionPage.test.tsx",
+          "line": 81
+        },
+        {
+          "path": "web/src/components/session/useSectionPage.test.tsx",
+          "line": 152
+        },
+        {
+          "path": "web/src/components/settings/HarnessCollectionList.test.tsx",
+          "line": 14
+        },
+        {
+          "path": "web/src/components/settings/HarnessCollectionList.test.tsx",
+          "line": 15
+        }
+      ],
+      "deltaIdentity": {
+        "fingerprintVersion": 2,
+        "occurrences": [
+          {
+            "fingerprint": "tests.duplicate-mock-setup:occ:2addcc7f92735981522d",
+            "groupFingerprint": "tests.duplicate-mock-setup:group:0f5d5d5122084b63f336",
+            "path": "web/src/components/session/useSectionPage.test.tsx",
+            "line": 81
+          }
+        ]
+      }
+    },
+    {
+      "ruleId": "tests.duplicate-mock-setup",
+      "family": "tests",
+      "severity": "medium",
+      "scope": "file",
+      "path": "web/src/components/settings/HarnessCollectionList.test.tsx",
+      "message": "Found 1 duplicated test mock/setup pattern",
+      "evidence": [
+        "vi.spyOn | vi.spyOn.mockImplementation in 3 files (also: tests/e2e/otel-tray-bridge.test.ts, web/src/components/session/useSectionPage.test.tsx)"
+      ],
+      "score": 1.5,
+      "locations": [
+        {
+          "path": "tests/e2e/otel-tray-bridge.test.ts",
+          "line": 115
+        },
+        {
+          "path": "tests/e2e/otel-tray-bridge.test.ts",
+          "line": 657
+        },
+        {
+          "path": "tests/e2e/otel-tray-bridge.test.ts",
+          "line": 941
+        },
+        {
+          "path": "tests/e2e/otel-tray-bridge.test.ts",
+          "line": 976
+        },
+        {
+          "path": "tests/e2e/otel-tray-bridge.test.ts",
+          "line": 1102
+        },
+        {
+          "path": "tests/e2e/otel-tray-bridge.test.ts",
+          "line": 1149
+        },
+        {
+          "path": "web/src/components/session/useSectionPage.test.tsx",
+          "line": 81
+        },
+        {
+          "path": "web/src/components/session/useSectionPage.test.tsx",
+          "line": 152
+        },
+        {
+          "path": "web/src/components/settings/HarnessCollectionList.test.tsx",
+          "line": 14
+        },
+        {
+          "path": "web/src/components/settings/HarnessCollectionList.test.tsx",
+          "line": 15
+        }
+      ],
+      "deltaIdentity": {
+        "fingerprintVersion": 2,
+        "occurrences": [
+          {
+            "fingerprint": "tests.duplicate-mock-setup:occ:95359c95457ead04a7dd",
+            "groupFingerprint": "tests.duplicate-mock-setup:group:0f5d5d5122084b63f336",
+            "path": "web/src/components/settings/HarnessCollectionList.test.tsx",
+            "line": 14
+          }
+        ]
+      }
+    },
+    {
+      "ruleId": "structure.directory-fanout-hotspot",
+      "family": "structure",
+      "severity": "medium",
+      "scope": "directory",
+      "path": "e2e",
+      "message": "Directory fan-out is a repo hotspot (21 files vs baseline 6.5)",
+      "evidence": [
+        "baseline=6.50",
+        "threshold=15",
+        "testFileRatio=0.38",
+        "fileCount=21"
+      ],
+      "score": 3.4,
+      "locations": [
+        {
+          "path": "e2e",
+          "line": 1
+        }
+      ],
+      "deltaIdentity": {
+        "fingerprintVersion": 2,
+        "occurrences": [
+          {
+            "fingerprint": "structure.directory-fanout-hotspot:occ:dbc1af45e25342b0be75",
+            "path": "e2e",
+            "line": 1
+          }
+        ]
+      }
+    },
+    {
+      "ruleId": "structure.directory-fanout-hotspot",
+      "family": "structure",
+      "severity": "medium",
+      "scope": "directory",
+      "path": "web/src/components/analysis",
+      "message": "Directory fan-out is a repo hotspot (29 files vs baseline 11.0)",
+      "evidence": [
+        "baseline=11.00",
+        "threshold=25",
+        "testFileRatio=0.34",
+        "fileCount=29"
+      ],
+      "score": 3.16,
+      "locations": [
+        {
+          "path": "web/src/components/analysis",
+          "line": 1
+        }
+      ],
+      "deltaIdentity": {
+        "fingerprintVersion": 2,
+        "occurrences": [
+          {
+            "fingerprint": "structure.directory-fanout-hotspot:occ:9ee64b1eaf5c61ca2431",
+            "path": "web/src/components/analysis",
+            "line": 1
+          }
+        ]
+      }
+    },
+    {
+      "ruleId": "structure.directory-fanout-hotspot",
+      "family": "structure",
+      "severity": "medium",
+      "scope": "directory",
+      "path": "web/src/components/session",
+      "message": "Directory fan-out is a repo hotspot (27 files vs baseline 11.0)",
+      "evidence": [
+        "baseline=11.00",
+        "threshold=25",
+        "testFileRatio=0.44",
+        "fileCount=27"
+      ],
+      "score": 3.08,
+      "locations": [
+        {
+          "path": "web/src/components/session",
+          "line": 1
+        }
+      ],
+      "deltaIdentity": {
+        "fingerprintVersion": 2,
+        "occurrences": [
+          {
+            "fingerprint": "structure.directory-fanout-hotspot:occ:2bf38fdce85491f2725c",
+            "path": "web/src/components/session",
+            "line": 1
+          }
+        ]
+      }
+    }
+  ],
+  "fileScores": [],
+  "directoryScores": []
+}
