@@ -1513,10 +1513,10 @@ public sealed partial class ReviewVerdictService(
                     ReviewOutcome outcome = VerdictEngine.Evaluate(prior.Findings, gates, config.Review, DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime));
                     counts.Add(FailedGates(gates).Count() + outcome.Accepted.Count(config.Review.Policy.FixRoundTakes));
                 }
-                // slopwatch-ignore: SW003 unreadable prior cycle adds no fix-round count
+                // slopwatch-ignore: SW003 FileFailure/JsonException/InvalidOperationException (read, parse, or VerdictEngine.Evaluate) omits this cycle, so ReviewLoop.Decide sees only readable prior counts plus the current one and its cap and no-progress checks run over that shortened list
                 catch (Exception ex) when (FileFailure.Is(ex) || ex is JsonException or InvalidOperationException)
                 {
-                    // A cycle that cannot be read adds no count: the loop then counts fewer cycles, never more.
+                    // Omitting the cycle shortens the counts Decide sees; an omitted cycle can delay the cycle cap or break a no-progress adjacency.
                 }
             }
 

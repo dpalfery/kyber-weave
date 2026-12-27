@@ -859,10 +859,10 @@ public static class GateCatalogueRenderer
                 return RunnerMtp;
             }
         }
-        // slopwatch-ignore: SW003 missing or unreadable global.json means the repository never opted into MTP
+        // slopwatch-ignore: SW003 IOException or UnauthorizedAccessException from reading global.json, or JsonException from parsing a present global.json, falls through to RunnerVstest, so a malformed file that opts into MTP is rendered as VSTest instead of being surfaced
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {
-            // A missing or unreadable global.json means the repository never opted into MTP.
+            // An unreadable or malformed global.json is treated as no MTP opt-in.
         }
 
         return RunnerVstest;

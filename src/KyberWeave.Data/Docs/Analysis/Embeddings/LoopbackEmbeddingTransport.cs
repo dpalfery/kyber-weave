@@ -28,11 +28,11 @@ public sealed class LoopbackEmbeddingTransport : IEmbeddingTransport
     /// <inheritdoc />
     public IReadOnlyList<IPAddress> ResolveHost(string host) => Dns.GetHostAddresses(host);
 
-    // slopwatch-ignore: SW002 CA2000: ConnectLoopback returns a NetworkStream owning its socket (ownsSocket: true); every failed socket is disposed in the catch block.
+    // slopwatch-ignore: SW002 CA2000: ConnectLoopback returns a NetworkStream owning its socket (ownsSocket: true); a SocketException disposes the socket and tries the next address, any other failure disposes the socket and is rethrown.
     [SuppressMessage(
         "Reliability",
         "CA2000:Dispose objects before losing scope",
-        Justification = "A successful NetworkStream takes socket ownership; every failed socket is disposed in the catch block.")]
+        Justification = "A successful NetworkStream takes socket ownership; a SocketException disposes the socket before the next address, and any other failure disposes the socket before rethrowing.")]
     private static async ValueTask<Stream> ConnectLoopback(
         SocketsHttpConnectionContext context,
         CancellationToken cancellationToken)
@@ -58,6 +58,11 @@ public sealed class LoopbackEmbeddingTransport : IEmbeddingTransport
             {
                 socket.Dispose();
                 lastFailure = ex;
+            }
+            catch (Exception)
+            {
+                socket.Dispose();
+                throw;
             }
         }
 

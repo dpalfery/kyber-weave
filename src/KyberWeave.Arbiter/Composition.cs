@@ -274,10 +274,10 @@ public static class Composition
                 ? HarnessAdapterRegistry.AllowDocumentOf(harness, payload)
                 : HarnessAdapterRegistry.DisabledAllowDocumentOf(harness);
         }
-        // slopwatch-ignore: SW003 missing adapter yields empty allow stdout which still allows the hook
+        // slopwatch-ignore: SW003 AllowDocumentOf and DisabledAllowDocumentOf return null without throwing when no adapter matches, so this catch only covers adapter.AllowDocument or registry construction faults under IsBoundaryFailure (every exception except OutOfMemoryException and OperationCanceledException); allow stays null and FailOpenAsync logs to stderr and returns 0
         catch (Exception ex) when (IsBoundaryFailure(ex))
         {
-            // Without an adapter there is no allow document; empty stdout allows on every command harness.
+            // A fault in the adapter or registry leaves allow null; the fail-open path still logs and returns 0.
         }
 
         try

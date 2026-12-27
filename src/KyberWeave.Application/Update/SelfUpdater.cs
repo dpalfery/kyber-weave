@@ -326,8 +326,8 @@ internal sealed class SelfUpdater : IDisposable
                 {
                     _files.DeleteTreeNoFollow(backupDir);
                 }
-                // slopwatch-ignore: SW003 finally cleanup of backup directory is best effort after binaries committed
-                catch (IOException)
+                // slopwatch-ignore: SW003 finally runs after commit or after rollback rethrow; only IOException or UnauthorizedAccessException from DeleteTreeNoFollow(backupDir) is swallowed, other cleanup failures propagate and can replace an in-flight commit or rollback exception
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {
                 }
             }
@@ -338,8 +338,8 @@ internal sealed class SelfUpdater : IDisposable
             {
                 _files.DeleteTreeNoFollow(work);
             }
-            // slopwatch-ignore: SW003 finally cleanup of work directory leaves harmless temp leftovers
-            catch (IOException)
+            // slopwatch-ignore: SW003 outer finally always runs; only IOException or UnauthorizedAccessException from DeleteTreeNoFollow(work) is swallowed, other cleanup failures propagate and can replace an in-flight exception
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 // Temp leftovers are harmless; the binaries are already in place.
             }
