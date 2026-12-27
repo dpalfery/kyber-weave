@@ -59,7 +59,9 @@ case "$MODE" in
     AGENT=kw-conductor; [ "$MODE" = kwv4 ] && AGENT=kw-conductor-v4
     BASE=${KW_BASE:-main}; WORKDIR=$DEMO
     branch_demo "copilot/compare/job-status-cards-$MODE-$ROUND" "$BASE"
+    # Both agents start their own branch; the slug keeps one round's branch from landing on another's.
     { story
+      printf '\nUse the slug job-status-%s-%s for this run.\n' "$MODE" "$ROUND"
       printf '\nWhen the work is done, push this branch and open a pull request against %s.\n' "$BASE"; } >"$RUN/prompt.md"
     ARGS=(--agent "$AGENT" --autopilot ${KW_EXTRA_ARGS:-})
     ENVV=(COPILOT_HOME="${KW_HOME:-$HC_COMPARE_HOME/kwdocs-home}") ;;
