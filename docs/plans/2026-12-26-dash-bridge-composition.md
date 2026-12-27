@@ -5,7 +5,7 @@ doc-type: plan
 status: draft
 component: KyberDash
 owner: dpalfery
-last-reviewed: 2026-12-26
+last-reviewed: 2026-12-27
 development-mode: test-first
 documentation-impact: extends-component
 impact-components:
@@ -81,8 +81,8 @@ The goal is one class per group of pages, each receiving only what it reads. Rou
 
 | ID | Question | Answer / decision | Mitigating and supporting information | Status / approval provenance |
 |---|---|---|---|---|
-| D1 | When does this start? | Recommend after the store plan, on a branch stacked on it. | Both edit the registration file and the architecture document, and the new classes take the store plan's small read interfaces. This file moves to that branch and leaves the store branch before the store pull request opens, because a merge-ready check rejects any open plan. | RECOMMENDED: covered by the owner's answer to the store plan's D1 |
-| D2 | Delete the engine, or keep it as a front door? | Recommend deleting `KyberBridgeEngine`. | `DashboardQueryService` already forwards nearly every method to it and `AnalyticsService` calls one, so those services can call the new classes directly. | RECOMMENDED: covered by the owner's answer to the store plan's D2 |
+| D1 | When does this start? | After the store plan, on a branch stacked on it. | Both edit the registration file and the architecture document, and the new classes take the store plan's small read interfaces. This file moves to that branch and leaves the store branch before the store pull request opens, because a merge-ready check rejects any open plan. | ANSWERED: owner approved the recommendation, 2026-12-27 |
+| D2 | Delete the engine, or keep it as a front door? | Delete `KyberBridgeEngine`. | `DashboardQueryService` already forwards nearly every method to it and `AnalyticsService` calls one, so those services can call the new classes directly. | ANSWERED: owner approved the recommendation, 2026-12-27 |
 | D3 | Do the query classes get interfaces? | No. | They have one caller inside one project, and tests go through the two public services. The previous KyberDash plan kept engines concrete for the same reason. | ANSWERED: existing pattern |
 | D4 | Do old methods forward during the move? | No. The service switches to the new class in the same step and the engine loses the method. | T1 moves the tests to the services first, so nothing else calls the engine. | ANSWERED: planning choice |
 | D5 | What counts as "no slower"? | For each route, p50 within 10% and p95 within 15% of the base, ignoring differences under 2 ms, on the data chosen in the store plan's D4. A miss is fixed before the pull request is opened. | Same limits as the store plan. The base is this branch's merge base, so the store change is not counted twice. | ANSWERED: planning choice |
@@ -421,7 +421,7 @@ The tasks edit the same file, so one worker runs them in order. The highest coup
 - **No room in one class until T3.** `KyberBridgeEngineSessionSections` is at the limit, so T2 adds nothing to it.
 - **A payload changes silently.** T1 keeps every payload assertion, and T10 compares the JSON of both builds.
 - **`ReportQueries` is the largest class (estimate 84).** If it measures over the limit, split building the report's scope from building its figures.
-- **The base moves.** [Pull request 796](https://github.com/dpalfery/kyber-weave/pull/796) and the store plan both edit `dash/server/KyberDash.Application/ServiceCollectionExtensions.cs`, `SettingsCleanDoctorReportTests.cs`, `ApplicationParityTests.cs` and `docs/dash/architecture.md`. Start from the finished store branch and re-measure the engine classes before T2.
+- **The base moves.** [Pull request 796](https://github.com/dpalfery/kyber-weave/pull/796) is merged, and the engine classes measure the same on `main` at `0e296f0e`. The store plan also edits `dash/server/KyberDash.Application/ServiceCollectionExtensions.cs`, `SettingsCleanDoctorReportTests.cs`, `ApplicationParityTests.cs` and `docs/dash/architecture.md`. Start from the finished store branch and re-measure the engine classes before T2.
 
 ## Out-of-scope boundaries
 
