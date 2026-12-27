@@ -2,7 +2,7 @@
 """Compare the draft cheap reviewer with a plain review prompt on past changes with known bugs.
 
 Usage: review_eval.py prepare [case-id ...]
-       review_eval.py run <v2|plain|strong|listed|replay|remerge> <case-id> [run-number]
+       review_eval.py run <v2|plain|strong|listed|replay|remerge|joined> <case-id> [run-number]
        review_eval.py report
 
 Set KW_REVIEW_EVAL to the work folder. Repositories come from HC_KW_REPO and HC_DEMO_REPO, saved
@@ -11,6 +11,7 @@ case are read from scans/<case-id>.json, written by front.py. All reviewers get 
 has a shell, so later commits stay out of reach. "strong" is the plain prompt on STRONG_MODEL;
 "listed" lists what must hold for every changed block, checks each entry in fresh context and has a
 second agent try to refute what is broken. "replay" repeats only the checking on a saved list, "remerge" only the last step.
+"joined" joins the findings of plain runs 1 to 3.
 """
 import concurrent.futures, fcntl, functools, json, os, pathlib, re, shutil, statistics, subprocess, sys, time
 
@@ -331,6 +332,10 @@ def run(kind, case_id, number="1"):
     if kind == "remerge":  # only the last step, on an earlier full run
         merge(out, tree, pack, [l for l in (WORK / f"runs/listed-{case_id}-1/review.md").read_text().splitlines() if l.startswith("- ")])
         return
+    if kind == "joined":
+        found = [re.match(r"\W*(critical|major|minor)\W+(.+?)`?\W*: (.+)", l, re.I) for n in "123" for l in (WORK / f"runs/plain-{case_id}-{n}/review.md").read_text().splitlines()]
+        merge(out, tree, pack, [f"- **{m[1].capitalize()} — `{m[2]}`** (F{n:03}): {m[3]}" for n, m in enumerate(filter(None, found), 1)])
+        return
     if kind == "replay":  # only the checking step, on the list an earlier run saved
         saved = "".join(p.read_text() for p in sorted((WORK / f"runs/listcheck-{case_id}-1/pack").glob("checks-*.md")))
         checking(out, tree, pack, saved.splitlines())
@@ -347,7 +352,7 @@ def report():
         steps = [log.stem for log in out.glob("*.jsonl")]
         replies = {step: (out / f"{step}.md").read_text() if (out / f"{step}.md").exists() else "" for step in steps}
         needs_verify = out.name.startswith("v2") and re.search(r"severity:\s*(critical|major)", replies.get("review", ""))
-        if out.name.startswith(("listcheck", "listed", "replay", "remerge")):
+        if out.name.startswith(("listcheck", "listed", "replay", "remerge", "joined")):
             replies["review"] = (out / "review.md").read_text() if (out / "review.md").exists() else ""
         if not replies.get("review") and not (out / "notes.md").exists() or (needs_verify and not replies.get("verify")):
             print(out.name, "INCOMPLETE, left out of the median")

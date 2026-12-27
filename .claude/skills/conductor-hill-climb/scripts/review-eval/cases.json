@@ -25,6 +25,13 @@
    "go": ["listed catches at least 7 of the 13 known critical and major bugs as critical or major", "listed catches at least twice as many of them as plain", "at least 60% of its critical and major findings are judged real", "at most 2 critical or major findings judged false on each clean change"],
    "budget": "no limit; cost is reported for each change",
    "amended": "2026-12-27, after the runs started but before any of their output was read. An audit of the older cases found 12 of 24 labels were not real defects, so the hidden labels are audited too, by an agent that does not see reviewer output. The catch rule now reads: listed catches at least half of the critical and major bugs the audit confirms, at the audited severity. The original count of 7 of 13 is reported beside it. The other three rules are unchanged."
+  },
+  "round5": {
+   "written": "2026-12-27, before the second and third plain runs. The changes are no longer hidden, but plain.md has not changed since round 1.",
+   "cases": "cases-round4.json",
+   "arms": {"joined": "three plain.md runs on gpt-6.1-terra, repeats joined by merge.md; scored after joining"},
+   "caught": "same failure and same file, applied evenly to every finding, reported as critical or major; the same-failure-any-file count is reported beside it",
+   "go": ["joined catches at least 6 of the 11 audited serious bugs (the full reviewer caught 7)", "at least 60% of its critical and major findings are judged real", "at most 2 critical or major findings judged false on each clean change", "median cost is at most 45 units"]
   }
  },
  "cases": [
