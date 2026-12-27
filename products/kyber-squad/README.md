@@ -198,7 +198,8 @@ expected. Like `conductor` it declares no `model-profile`.
 `kw-conductor-v4` is an experimental lead agent for any request. It picks one flow from the request alone
 (`kw-review-loop`, `kw-bug-crusher`, `kw-spec` or `kw-plan-and-execute`, or a tiny edit it makes itself), plans on
 about one page in the session, codes or delegates by its own judgement, and delivers a draft pull request
-whose description carries the plan. It writes no file under the plan folder. `kw-plan-and-execute` also
+whose description carries the plan. The declared gates are its only check: it starts no code review unless
+the user asks. It writes no file under the plan folder. `kw-plan-and-execute` also
 runs a finished spec, and `kw-spec` writes one. See
 [ADR 0096](../../docs/adr/0096-one-lead-agent-picks-the-flow-and-plans-in-the-session.md).
 

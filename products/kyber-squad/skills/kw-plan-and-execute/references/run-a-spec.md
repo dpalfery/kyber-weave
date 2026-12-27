@@ -25,4 +25,4 @@ A missing or contradictory requirement, or a design that cannot work, goes back 
 
 ## Finish
 
-The last task in the list is the closeout, which belongs to `docs-dev`. Run it after every other task is done and the review has passed. Do not add a separate documentation step. If it refuses, fix what it names. Then deliver, with the spec's path in the pull request notes in place of a plan.
+The last task in the list is the closeout, which belongs to `docs-dev`. Run it after every other task is done and the gates pass. Do not add a separate documentation step. If it refuses, fix what it names. Then deliver, with the spec's path in the pull request notes in place of a plan.

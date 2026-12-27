@@ -66,8 +66,10 @@ Never run the full test suite; CI does. Never claim a result without its output.
 
 Call `docs_find_documents_citing_code_symbol` for the main symbols you changed and update those documents. Use `docs-dev` only when the change is substantial: a new component, a new decision record, or several documents. Then run `docs_validate_governed_document_schema` and `docs_detect_drift_between_documents_and_code` and fix what your change caused.
 
-## 7. Review and deliver
+## 7. Deliver
 
-1. Read the whole diff once as a reviewer: correctness, missing cases, security, leftovers. Larger changes get the review the repository's rules name for their size. Fix real findings and rerun the gates.
+**No code review.** Step 5 is the only check. Start no review skill or agent unless the user asks, even if the repository's rules require one for a change this size.
+
+1. If you changed files since the gates last ran, run them again on those files.
 2. Commit, then call `docs_push_run_branch_and_open_draft_pull_request` with `projectPath`, a one-to-three-sentence `summary`, the plan as `notes` (goal, constraints, assumptions, and each acceptance criterion with its evidence), and the `documentationImpact`. If it refuses, fix what it names and call it again. It opens pull requests on GitHub only: for another host, use the `create-pull-request` skill. Never merge.
 3. Report the link, what you checked with its real result, your assumptions and anything left undone.
