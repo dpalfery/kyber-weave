@@ -1,10 +1,8 @@
 using KyberWeave.Application.Doctor;
 using KyberWeave.Contracts.Repositories;
-using KyberWeave.Core.Processes;
 using KyberWeave.Domain.Doctor;
 using KyberWeave.Tests;
 using KyberWeave.Tests.Doctor;
-using KyberWeave.Tests.Fakes;
 using Xunit;
 
 namespace KyberWeave.Application.Tests.Doctor;
@@ -91,11 +89,36 @@ public sealed class GateProgramsDoctorTests
     }
 
     [Fact]
-    public async Task ADotnetToolThatCannotBeStartedIsReported()
+    public async Task ADotnetToolThatDoesNotAnswerIsReportedWithoutTheRestoreCommand()
     {
         WriteManifest();
 
-        Assert.Single(await Run([Gate("slopwatch", "dotnet", "slopwatch")], _ => true, () => throw new TimeoutException("slow")));
+        DoctorCheck timedOut = Assert.Single(await Run([Gate("slopwatch", "dotnet", "slopwatch")], _ => true, () => new ProcessRunResult(-1, string.Empty, true)));
+        DoctorCheck unstartable = Assert.Single(await Run([Gate("slopwatch", "dotnet", "slopwatch")], _ => true, () => throw new IOException("denied")));
+
+        Assert.All([timedOut, unstartable], check =>
+        {
+            Assert.Contains("could not be checked: 'dotnet slopwatch' (slopwatch)", check.Reason, StringComparison.Ordinal);
+            Assert.DoesNotContain(GateProgramsProbe.RestoreCommand, check.Reason, StringComparison.Ordinal);
+            Assert.Null(check.Fix);
+        });
+    }
+
+    /// <summary>The .NET 10 SDK writes the manifest at the root, and <c>dotnet stryker</c> starts a command named <c>dotnet-stryker</c>.</summary>
+    [Fact]
+    public async Task ARootManifestAndAPrefixedCommandAreChecked()
+    {
+        _world.Files.CreateDirectory(_world.Root);
+        _world.Files.WriteAllText(
+            Path.Combine(_world.Root, "dotnet-tools.json"),
+            """{"version":1,"isRoot":true,"tools":{"dotnet-stryker":{"version":"4.8.1","commands":["dotnet-stryker"]}}}""");
+
+        DoctorCheck check = Assert.Single(await Run(
+            [Gate("mutation", "dotnet", "stryker")],
+            _ => true,
+            () => new ProcessRunResult(1, "Run \"dotnet tool restore\" to make the \"dotnet-stryker\" command available.", false)));
+
+        Assert.Contains("'dotnet dotnet-stryker' (mutation)", check.Reason, StringComparison.Ordinal);
     }
 
     [Theory]

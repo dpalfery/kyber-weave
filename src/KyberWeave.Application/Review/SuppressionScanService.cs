@@ -8,7 +8,7 @@ using KyberWeave.Core.Review;
 
 namespace KyberWeave.Application.Review;
 
-/// <summary>Requires every warning suppression a change adds to state a reason, judging added lines and never history.</summary>
+/// <summary>Requires every warning suppression a change adds to state a reason, judging added lines and never history, and lists added AI-slop scanner ignores and scanner configuration edits.</summary>
 /// <param name="programs">Starts git.</param>
 /// <param name="fileSystem">Probes the repository root.</param>
 /// <param name="files">Reads the untracked files whose every line is added.</param>

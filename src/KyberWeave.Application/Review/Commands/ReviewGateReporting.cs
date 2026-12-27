@@ -408,24 +408,30 @@ public static class ReviewGateReporting
         foreach (GateResult gate in ran.Gates)
         {
             PlannedTaskGate? plannedGate = planned.FirstOrDefault(candidate => string.Equals(candidate.Id, gate.Id, StringComparison.Ordinal));
+            if (plannedGate is null || !outputs.TryGetValue(gate.Id, out string? output))
+                continue;
 
-            // An advisory check's finding is not a verdict on the tests, so only an advisory test gate is judged.
-            if (plannedGate is not null && !gate.Blocking && !gate.Passed
-                && !RedClassifier.IsTestGate(gate.Id, string.Join(' ', plannedGate.Run)))
+            RedGateObservation observation = new(
+                gate.Id,
+                string.Join(' ', plannedGate.Run),
+                gate.ExitCode,
+                output,
+                plannedGate.WorkingDirectory,
+                repositoryRoot,
+                canonicalRepositoryRoot,
+                isFileSystemCaseInsensitive);
+
+            // An advisory check's finding is not a verdict on the tests, so it is left out. An advisory test gate is
+            // still judged, and so is an advisory build that failed on the new tests' missing symbols: the run skipped
+            // its test gates because of that build, so it is the only evidence left.
+            if (!gate.Blocking && !gate.Passed
+                && !RedClassifier.IsTestGate(gate.Id, observation.Command)
+                && RedClassifier.AcceptedMissingSymbols(observation, changed) is null)
             {
                 continue;
             }
 
-            if (plannedGate is not null && outputs.TryGetValue(gate.Id, out string? output))
-                observations.Add(new RedGateObservation(
-                    gate.Id,
-                    string.Join(' ', plannedGate.Run),
-                    gate.ExitCode,
-                    output,
-                    plannedGate.WorkingDirectory,
-                    repositoryRoot,
-                    canonicalRepositoryRoot,
-                    isFileSystemCaseInsensitive));
+            observations.Add(observation);
         }
 
         RedOutcome outcome = RedClassifier.Evaluate(

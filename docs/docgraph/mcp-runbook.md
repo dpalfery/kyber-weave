@@ -1981,14 +1981,15 @@ so a server that stops answering is killed rather than left behind. The rule and
 `copilot.large-output-limit` is an advisory check that always passes. It is described in
 [The Copilot CLI large-output limit](#the-copilot-cli-large-output-limit).
 
-`review.gate-programs` is an advisory check that always passes, in every mode. It appears only when this machine
+`review.gate-programs` is an advisory check that always passes, in every mode except `--post-checkout`. It appears only when this machine
 lacks something the gates in `.kyber-weave/kyber-weave.yml` start, and its reason names each program with the gates
 that need it. Gates declared for another operating system are left out.
 
 | Reason names | Meaning | Fix |
 |---|---|---|
 | A program | It is not on `PATH`, and is not a script inside the repository | Install it and put it on `PATH` |
-| `dotnet <tool>` | The repository's `.config/dotnet-tools.json` pins the tool, and `dotnet` cannot run it here | `dotnet tool restore`, from the repository root |
+| `dotnet <tool>`, not restored | The repository's `dotnet-tools.json`, at the root or under `.config/`, pins the tool, and `dotnet` refuses to run it here | `dotnet tool restore`, from the repository root |
+| `dotnet <tool>`, could not be checked | The pinned tool did not answer `--version` within 20 seconds, or did not start | Run the tool by hand to see its own error |
 
 To test a pinned tool, doctor runs `dotnet tool run <tool> --version`. `dotnet` refuses a tool that was not
 restored, so the check downloads nothing.
@@ -2132,7 +2133,7 @@ page. Setting it to `32000` keeps every CodeGraph answer inline.
 **The check: `copilot.large-output-limit`.** It is reported only when Copilot is in use: a Copilot CLI home exists
 (`$COPILOT_HOME`, else `~/.copilot`), or the repository holds the files the Squad Copilot target installs
 (`.github/agents/` or `.github/copilot-instructions.md`). It reads the variable from the environment `doctor` runs in.
-It is advisory: it always passes, in every mode, so it never changes the exit code and never stops a run. Doctor writes
+It is advisory: it always passes, in every mode except `--post-checkout`, which does not run it, so it never changes the exit code and never stops a run. Doctor writes
 nothing; it does not touch your shell profile.
 
 | Reason | Meaning | Fix |

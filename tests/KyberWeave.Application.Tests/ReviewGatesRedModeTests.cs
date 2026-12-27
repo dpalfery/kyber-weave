@@ -431,6 +431,48 @@ public sealed class ReviewGatesRedModeTests : IDisposable
         Assert.False(judged.Gates[1].Passed);
     }
 
+    /// <summary>The run skips its test gates after a build with missing symbols, so an advisory build is then the only evidence.</summary>
+    [Fact]
+    public void AnAdvisoryBuildThatFailsOnMissingSymbolsIsStillJudged()
+    {
+        DiagnosticReport report = new();
+
+        (_, RedOutcome outcome) = ReviewGateReporting.ApplyRed(
+            new GateReport(
+                GateReport.CurrentSchema,
+                [new GateResult("typecheck", false, 2, "ran"), new GateResult("tests", true, 0, "skipped", NotApplicableReason: "not run — RED build")]),
+            [
+                new PlannedTaskGate("typecheck", false, 60, [], ["npm", "run", "typecheck"]),
+                new PlannedTaskGate("tests", true, 60, [], ["npm", "test"]),
+            ],
+            new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["typecheck"] = "tests/foo.test.ts(3,10): error TS2305: Module '\"../src/x\"' has no exported member 'Gadget'.",
+            },
+            ["tests/foo.test.ts"],
+            _ => null,
+            report);
+
+        Assert.True(outcome.Passed, outcome.Reason);
+    }
+
+    /// <summary>A failing test in an advisory test gate is still the failing test a red run has to show.</summary>
+    [Fact]
+    public void AFailedAdvisoryTestGateIsStillJudged()
+    {
+        DiagnosticReport report = new();
+
+        (_, RedOutcome outcome) = ReviewGateReporting.ApplyRed(
+            new GateReport(GateReport.CurrentSchema, [new GateResult("tests", false, 2, "ran")]),
+            [new PlannedTaskGate("tests", false, 60, [], ["dotnet", "test", "A.csproj"])],
+            new Dictionary<string, string>(StringComparer.Ordinal) { ["tests"] = "Test run summary: Failed!\n  total: 1\n  failed: 1\n  succeeded: 0\n" },
+            ["tests/ATests.cs"],
+            _ => null,
+            report);
+
+        Assert.True(outcome.Passed, outcome.Reason);
+    }
+
     [Theory]
     [InlineData("dash/xtests/foo.test.ts", null, false)]
     [InlineData("dash/tests/foo.test.ts", null, false)]

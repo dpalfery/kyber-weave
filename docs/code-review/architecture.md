@@ -755,11 +755,11 @@ A task gate with `blocking: false` gives advice. When it fails, times out or can
 warning (`KW-REVIEW-022` or `KW-REVIEW-033`) and still ends with the passing digest: the worker is not told to
 fix it, it uses up no fix cycle, and `failed=` lists blocking gates only. The gate report records the real
 result, and the Arbiter accepts the `PASS` claim over it. Under `--red` a failed advisory gate that runs no
-tests is left out of the judgement. The pull request's check line names it as an advisory finding, and one that
+tests is left out of the judgement, unless it is a build that failed on the new tests' missing symbols. The pull request's check line names it as an advisory finding, and one that
 did not run to the end is listed as not verified.
 
 At least one gate must still pass. A run whose only result is an advisory failure reports `NONE_APPLICABLE`,
-never `PASS`.
+never `PASS`, and the Arbiter accepts that claim.
 
 ### The suppression gate
 

@@ -412,19 +412,22 @@ public sealed class GateReportFacts(
 
     private static bool Corroborates(string claimed, GateReport report)
     {
-        // A PASS claim is the only one that asserts a clean run, so it is the only one a
-        // report can back. "Clean" means at least one gate passed and no blocking gate failed: an
+        // A PASS claim is the only one that asserts a clean run. "Clean" means at least one gate passed and no blocking gate failed: an
         // advisory gate's failure is advice (TaskGateNextStep prints a PASS over it), a gate
         // recorded as not applicable is evidence neither way (KW-REVIEW-026), and a run
-        // that skipped every gate is the NONE_APPLICABLE case, which is not a pass.
-        if (!string.Equals(claimed, PassedStatus, StringComparison.Ordinal))
+        // that skipped every gate is the NONE_APPLICABLE case, which is not a pass and which no
+        // report backs. The one NONE_APPLICABLE claim a report does back is the digest of a run
+        // whose only results are advisory failures: escalating it would make the advice block.
+        if (report.Gates is null || report.Gates.Count == 0 || report.Gates.Any(gate => gate is null || gate.Blocks))
             return false;
 
-        if (report.Gates is null || report.Gates.Count == 0)
-            return false;
-
-        return report.Gates.Any(gate => gate is not null && gate.Passed)
-            && report.Gates.All(gate => gate is not null && !gate.Blocks);
+        bool anyPassed = report.Gates.Any(gate => gate.Passed);
+        return claimed switch
+        {
+            PassedStatus => anyPassed,
+            ReturnStatus.NoneApplicable => !anyPassed && report.Gates.Any(gate => !gate.NotApplicable),
+            _ => false,
+        };
     }
 
     /// <summary>

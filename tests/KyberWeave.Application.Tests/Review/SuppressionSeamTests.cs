@@ -75,6 +75,23 @@ public sealed class SuppressionSeamTests
     }
 
     [Fact]
+    public async Task AnAddedIgnoreAndAnUntrackedScannerConfigurationReachTheResult()
+    {
+        const string diff = "diff --git a/src/A.cs b/src/A.cs\n--- a/src/A.cs\n+++ b/src/A.cs\n@@ -0,0 +7 @@\n+// slopwatch-ignore: SW003 why\n";
+        _files.CreateDirectory("/work/repo");
+        ScriptedProcessRunner programs = new ScriptedProcessRunner()
+            .Script("git", new ProcessRunResult(0, diff, false), DiffArgv)
+            .Script("git", new ProcessRunResult(0, string.Empty, false), ConfigArgv)
+            .Script("git", new ProcessRunResult(0, ".slopwatch/baseline.json\0", false), UntrackedArgv);
+        SuppressionScanService scanner = new(programs, _files, new EmptyFileReader(), new FakePathResolver(_files), _environment);
+
+        SuppressionScanResult result = await scanner.ScanAsync("repo", "origin/main", CancellationToken.None);
+
+        Assert.Equal(("src/A.cs", 7), Assert.Single(result.ScannerIgnores.Select(ignore => (ignore.Path, ignore.Line))));
+        Assert.Equal([".slopwatch/baseline.json"], result.ScannerConfigChanges);
+    }
+
+    [Fact]
     public async Task ScannerIgnoresAndConfigurationEditsAreWarningsThatDoNotFailTheCommand()
     {
         _files.CreateDirectory("/work/repo");
@@ -128,6 +145,12 @@ public sealed class SuppressionSeamTests
     private sealed class NoFileReader : IBoundedFileReader
     {
         public byte[]? ReadBytes(string path, int maxBytes) => throw new InvalidOperationException("unexpected read");
+    }
+
+    /// <summary>A bounded reader that finds every file empty.</summary>
+    private sealed class EmptyFileReader : IBoundedFileReader
+    {
+        public byte[]? ReadBytes(string path, int maxBytes) => [];
     }
 
     /// <summary>A scan that records what it was asked and reports a change that adds no suppression.</summary>

@@ -1,7 +1,6 @@
 using System.ComponentModel;
 using System.Text.Json;
 using KyberWeave.Contracts.Repositories;
-using KyberWeave.Core.Processes;
 using KyberWeave.Domain.Doctor;
 using KyberWeave.Kernel.FileSystem;
 
@@ -57,25 +56,32 @@ public static class GateProgramsProbe
         ];
 
         HashSet<string> pinned = PinnedDotnetTools(repositoryRoot, files);
-        List<string> unrestored = [];
-        foreach (IGrouping<string, GateCommand> tool in applicable
-                     .Where(command => DotnetTool(command.Run) is { } name && pinned.Contains(name) && programs.FindOnPath("dotnet") is not null)
-                     .GroupBy(command => DotnetTool(command.Run)!, StringComparer.Ordinal))
-        {
-            if (!await StartsAsync(tool.Key, repositoryRoot, programs, cancellationToken).ConfigureAwait(false))
-                unrestored.Add(Describe("dotnet " + tool.Key, tool));
-        }
+        List<IGrouping<string, GateCommand>> tools = programs.FindOnPath("dotnet") is null
+            ? []
+            : [.. applicable
+                .Where(command => PinnedTool(command.Run, pinned) is not null)
+                .GroupBy(command => PinnedTool(command.Run, pinned)!, StringComparer.Ordinal)];
 
-        if (missing.Count == 0 && unrestored.Count == 0)
-            return [];
+        // Started together, so the whole check waits for one timeout at most however many tools are pinned.
+        ToolState[] states = await Task.WhenAll(
+            tools.Select(tool => StateAsync(tool.Key, repositoryRoot, programs, cancellationToken))).ConfigureAwait(false);
+        List<string> unrestored = Named(ToolState.NotRestored);
+        List<string> unknown = Named(ToolState.Unknown);
 
         List<string> problems = [];
         if (missing.Count > 0)
             problems.Add($"review gates start programs this machine does not have: {string.Join(", ", missing)}; install each and put it on PATH");
         if (unrestored.Count > 0)
-            problems.Add($"review gates start pinned .NET tools that do not run here: {string.Join(", ", unrestored)}; from the repository root, run: {RestoreCommand}");
+            problems.Add($"review gates start pinned .NET tools that are not restored here: {string.Join(", ", unrestored)}; from the repository root, run: {RestoreCommand}");
+        if (unknown.Count > 0)
+            problems.Add($"these pinned .NET tools did not answer --version, so they could not be checked: {string.Join(", ", unknown)}");
 
-        return [new DoctorCheck(CheckId, true, "warning: " + string.Join(". ", problems), unrestored.Count > 0 ? RestoreCommand : null)];
+        return problems.Count == 0
+            ? []
+            : [new DoctorCheck(CheckId, true, "warning: " + string.Join(". ", problems), unrestored.Count > 0 ? RestoreCommand : null)];
+
+        List<string> Named(ToolState state) =>
+            [.. tools.Where((_, index) => states[index] == state).Select(tool => Describe("dotnet " + tool.Key, tool))];
     }
 
     private static string Describe(string program, IEnumerable<GateCommand> gates) =>
@@ -89,18 +95,26 @@ public static class GateProgramsProbe
                    && files.FileExists(Path.Combine(repositoryRoot, command.WorkingDirectory ?? string.Empty, program)));
     }
 
-    /// <summary>The tool a <c>dotnet &lt;tool&gt;</c> or <c>dotnet tool run &lt;tool&gt;</c> command starts, or null for another program.</summary>
-    private static string? DotnetTool(IReadOnlyList<string> run) => run switch
+    /// <summary>
+    ///     The pinned command a <c>dotnet &lt;tool&gt;</c> or <c>dotnet tool run &lt;tool&gt;</c> gate starts, or null when it
+    ///     starts none. As dotnet does, the short form also finds a command named <c>dotnet-&lt;tool&gt;</c>.
+    /// </summary>
+    private static string? PinnedTool(IReadOnlyList<string> run, HashSet<string> pinned) => run switch
     {
-        ["dotnet", "tool", "run", var name, ..] => name,
-        ["dotnet", var name, ..] => name,
+        ["dotnet", "tool", "run", var name, ..] => pinned.Contains(name) ? name : null,
+        ["dotnet", var name, ..] => pinned.Contains("dotnet-" + name) ? "dotnet-" + name : pinned.Contains(name) ? name : null,
         _ => null,
     };
 
-    /// <summary>The commands the repository's .NET tool manifest pins; empty when it is missing or cannot be read.</summary>
-    private static HashSet<string> PinnedDotnetTools(string repositoryRoot, IDoctorFileSystem files)
+    /// <summary>The commands the repository's .NET tool manifests pin, in either place dotnet reads one; empty when there is none.</summary>
+    private static HashSet<string> PinnedDotnetTools(string repositoryRoot, IDoctorFileSystem files) =>
+    [
+        .. ManifestCommands(Path.Combine(repositoryRoot, ".config", "dotnet-tools.json"), files),
+        .. ManifestCommands(Path.Combine(repositoryRoot, "dotnet-tools.json"), files),
+    ];
+
+    private static HashSet<string> ManifestCommands(string manifest, IDoctorFileSystem files)
     {
-        string manifest = Path.Combine(repositoryRoot, ".config", "dotnet-tools.json");
         HashSet<string> names = new(StringComparer.Ordinal);
         if (!files.FileExists(manifest))
             return names;
@@ -139,10 +153,10 @@ public static class GateProgramsProbe
     }
 
     /// <summary>
-    ///     Whether the pinned tool runs here. Only dotnet's own refusal counts: a restored tool may reject
+    ///     Whether the pinned tool was restored. Only dotnet's own refusal counts against it: a restored tool may reject
     ///     <c>--version</c>. The refusal names the restore command in every language dotnet speaks.
     /// </summary>
-    private static async Task<bool> StartsAsync(
+    private static async Task<ToolState> StateAsync(
         string tool, string repositoryRoot, IProcessRunner programs, CancellationToken cancellationToken)
     {
         ProcessRunRequest request = new()
@@ -157,13 +171,23 @@ public static class GateProgramsProbe
         try
         {
             ProcessRunResult result = await programs.RunAsync(request, cancellationToken).ConfigureAwait(false);
-            return !result.TimedOut
-                   && (result.ExitCode == 0
-                       || !(result.StandardOutput + result.StandardError).Contains(RestoreCommand, StringComparison.Ordinal));
+            if (result.TimedOut)
+                return ToolState.Unknown;
+
+            return result.ExitCode != 0 && (result.StandardOutput + result.StandardError).Contains(RestoreCommand, StringComparison.Ordinal)
+                ? ToolState.NotRestored
+                : ToolState.Restored;
         }
         catch (Exception ex) when (ex is Win32Exception or IOException or InvalidOperationException or TimeoutException)
         {
-            return false;
+            return ToolState.Unknown;
         }
+    }
+
+    private enum ToolState
+    {
+        Restored,
+        NotRestored,
+        Unknown,
     }
 }

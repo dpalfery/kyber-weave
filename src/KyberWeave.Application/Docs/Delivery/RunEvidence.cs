@@ -121,13 +121,15 @@ public static partial class RunEvidence
 
         List<string> pending = [.. review.Outcome.Accepted.Select(finding =>
             $"{Capitalized(finding.Severity.ToString())}: {Plain(finding.Claim ?? finding.Id).TrimEnd('.')} ({finding.File}:{finding.Line.ToString(CultureInfo.InvariantCulture)}).")];
-        int failedGates = review.Gates.Count(gate => gate.Blocking && !gate.NotApplicable && !gate.Passed);
+        int failedGates = review.Gates.Count(gate => gate.Blocks);
+        List<string> advisory = [.. review.Gates.Where(gate => !gate.Blocking && !gate.NotApplicable && !gate.Passed).Select(gate => gate.Id)];
         int ranGates = review.Gates.Count(gate => !gate.NotApplicable);
         string rounds = review.Cycles == 1 ? "1 round" : $"{review.Cycles.ToString(CultureInfo.InvariantCulture)} rounds";
         string verdict = review.Outcome.Verdict == ReviewVerdict.Approve ? "approved" : "changes still requested";
         string gates = ranGates == 0 ? string.Empty
-            : failedGates == 0 ? $"; its {Count(ranGates, "check")} passed"
-            : $"; {failedGates.ToString(CultureInfo.InvariantCulture)} of its {Count(ranGates, "check")} failed";
+            : failedGates > 0 ? $"; {failedGates.ToString(CultureInfo.InvariantCulture)} of its {Count(ranGates, "check")} failed"
+            : advisory.Count > 0 ? $"; its blocking checks passed; advisory findings: {string.Join(", ", advisory)}"
+            : $"; its {Count(ranGates, "check")} passed";
         string findings = pending.Count == 0 ? "; no open findings"
             : review.Outcome.Verdict == ReviewVerdict.Approve ? $"; {BySeverity(review.Outcome.Accepted)} left for you, listed below"
             : $"; {Count(pending.Count, "finding")} open, listed below";
