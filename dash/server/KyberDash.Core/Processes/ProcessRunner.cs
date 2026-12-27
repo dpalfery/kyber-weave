@@ -234,24 +234,11 @@ public static class ProcessRunner
         }
         finally
         {
-            TryKillTree(process);
-            for (int attempt = 0; attempt < 2 && !process.HasExited; attempt++)
-            {
-                try
-                {
-                    using CancellationTokenSource waitTimeout = new(TimeSpan.FromSeconds(5));
-                    await process.WaitForExitAsync(waitTimeout.Token).ConfigureAwait(false);
-                }
-                // slopwatch-ignore: SW003 grace wait times out only from its own five-second token after TryKillTree; HasExited is rechecked after the loop, a second TryKillTree is issued when the first wait expires, and a still-running tree is escalated below instead of being disposed
-                catch (OperationCanceledException)
-                {
-                }
-
-                if (!process.HasExited && attempt == 0)
-                    TryKillTree(process);
-            }
-
-            killGraceTimedOut = !process.HasExited;
+            killGraceTimedOut = await KillAndReapAsync(
+                () => process.HasExited,
+                () => TryKillTree(process),
+                token => process.WaitForExitAsync(token),
+                TimeSpan.FromSeconds(5)).ConfigureAwait(false);
         }
 
         if (killGraceTimedOut)
@@ -270,6 +257,47 @@ public static class ProcessRunner
             System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(pendingException).Throw();
 
         return exitCode;
+    }
+
+    /// <summary>
+    /// Kills a still-running child tree, then waits up to <paramref name="grace"/> for it to exit,
+    /// issuing a second kill when the first wait expires. Returns <see langword="true"/> only when
+    /// the child is still running after both waits, so the caller can escalate instead of
+    /// disposing a live tree.
+    /// </summary>
+    /// <param name="hasExited">Reports whether the child has exited.</param>
+    /// <param name="killTree">Issues a tree kill; a refused kill is observable only through <paramref name="hasExited"/>.</param>
+    /// <param name="waitForExitAsync">Waits for exit, observing the token for the grace bound.</param>
+    /// <param name="grace">Maximum time each wait allows the child to exit after a kill.</param>
+    /// <returns><see langword="true"/> when the child is still running after both grace waits.</returns>
+    internal static async Task<bool> KillAndReapAsync(
+        Func<bool> hasExited,
+        Action killTree,
+        Func<CancellationToken, Task> waitForExitAsync,
+        TimeSpan grace)
+    {
+        ArgumentNullException.ThrowIfNull(hasExited);
+        ArgumentNullException.ThrowIfNull(killTree);
+        ArgumentNullException.ThrowIfNull(waitForExitAsync);
+
+        killTree();
+        for (int attempt = 0; attempt < 2 && !hasExited(); attempt++)
+        {
+            try
+            {
+                using CancellationTokenSource waitTimeout = new(grace);
+                await waitForExitAsync(waitTimeout.Token).ConfigureAwait(false);
+            }
+            // slopwatch-ignore: SW003 grace wait times out only from its own grace token after killTree; hasExited is rechecked after the loop, a second killTree is issued when the first wait expires, and a still-running tree is escalated by the caller instead of being disposed
+            catch (OperationCanceledException)
+            {
+            }
+
+            if (!hasExited() && attempt == 0)
+                killTree();
+        }
+
+        return !hasExited();
     }
 
     private static async Task WaitForExitUpToAsync(Process process, TimeSpan limit)

@@ -338,8 +338,8 @@ public static partial class Program
         {
             await Console.Error.WriteLineAsync(message).ConfigureAwait(false);
         }
-        // slopwatch-ignore: SW003 a closed error pipe such as a reader closing stderr is expected, not a shutdown failure; the caller has already decided its exit code and returns it after awaiting this call
-        catch (IOException)
+        // slopwatch-ignore: SW003 a broken error stream is expected, not a shutdown failure: a closed stderr fd surfaces as UnauthorizedAccessException on Unix, a broken pipe as IOException, and a disposed writer as ObjectDisposedException or InvalidOperationException; the caller has already decided its exit code and returns it after awaiting this call
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ObjectDisposedException or InvalidOperationException)
         {
             // The diagnostic has nowhere to go; the caller still returns its predetermined exit code.
         }

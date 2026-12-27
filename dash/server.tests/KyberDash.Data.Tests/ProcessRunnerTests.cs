@@ -150,11 +150,57 @@ public sealed class ProcessRunnerTests : IDisposable
         // slopwatch-ignore: SW004 15 second WhenAny guard bounds the cancellation wait so a hung run fails instead of hanging the suite
         Task finished = await Task.WhenAny(run, Task.Delay(TimeSpan.FromSeconds(15)));
         bool finishedInTime = finished == run;
+        Assert.True(finishedInTime, "RunInteractiveAsync did not finish within 15 seconds of cancellation.");
         int exitCode = await run;
 
-        Assert.True(finishedInTime, "RunInteractiveAsync did not finish within 15 seconds of cancellation.");
         Assert.NotNull(pidText);
         Assert.Equal(0, exitCode);
         Assert.Throws<ArgumentException>(() => Process.GetProcessById(pid));
+    }
+
+    [Fact]
+    public async Task KillAndReapAsync_RefusedKillEscalatesAndReportsStillRunning()
+    {
+        int killCount = 0;
+        int waitCount = 0;
+        // A fake child whose kill is refused: it never exits, so each grace
+        // wait expires on its own token, like a real refused Kill(true).
+        bool stillRunning = await ProcessRunner.KillAndReapAsync(
+            hasExited: () => false,
+            killTree: () => killCount++,
+            waitForExitAsync: token =>
+            {
+                waitCount++;
+                TaskCompletionSource completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
+                token.Register(() => completion.TrySetCanceled(token));
+                return completion.Task;
+            },
+            grace: TimeSpan.FromMilliseconds(25));
+
+        Assert.True(stillRunning);
+        Assert.Equal(2, killCount);
+        Assert.Equal(2, waitCount);
+    }
+
+    [Fact]
+    public async Task KillAndReapAsync_ExitAfterFirstKillNeedsNoSecondKill()
+    {
+        int killCount = 0;
+        int waitCount = 0;
+        bool exited = false;
+        bool stillRunning = await ProcessRunner.KillAndReapAsync(
+            hasExited: () => exited,
+            killTree: () => killCount++,
+            waitForExitAsync: token =>
+            {
+                waitCount++;
+                exited = true;
+                return Task.CompletedTask;
+            },
+            grace: TimeSpan.FromMilliseconds(25));
+
+        Assert.False(stillRunning);
+        Assert.Equal(1, killCount);
+        Assert.Equal(1, waitCount);
     }
 }
