@@ -1034,9 +1034,10 @@ public sealed class ReviewGatesService(
             if (refusals.Count > 0)
                 return new AgentPrepared(null, ReviewGatesService.RefuseInput(report, refusals));
 
+            string? technology = target?.Entry.Technology ?? request.Technology;
             List<string> unreadableStandards = [];
             string? parentTechnology = TaskGateResolver.ParentTechnologyOrNone(
-                files, repoRoot, config, target?.Entry.Technology, unreadableStandards);
+                files, repoRoot, config, technology, unreadableStandards);
             if (unreadableStandards.Count > 0)
             {
                 // The task's gates may be keyed on the parent technology, so a standard this process may not read
@@ -1052,7 +1053,7 @@ public sealed class ReviewGatesService(
             TaskGateResolution resolved = TaskGateResolver.Resolve(
                 config.Review,
                 agent,
-                target?.Entry.Technology,
+                technology,
                 parentTechnology);
 
             IReadOnlyList<ReviewTaskGate> agentGates = resolved.Gates;
@@ -1090,7 +1091,7 @@ public sealed class ReviewGatesService(
                 "gates for, and review.task-gates has no entry for the agent, so its change has no executed evidence behind it.",
                 "review",
                 Hint: "Declare gates under review.technology-gates for the task's technology, or its parent, or under " +
-                      "review.task-gates for the agent."));
+                      "review.task-gates for the agent. For a change that is in no plan, name its technology with --technology."));
             ReviewReportWriter.TryWrite(
                 files,
                 pathResolver,
@@ -1315,7 +1316,7 @@ public sealed class ReviewGatesService(
             if (redOutcome is not null)
             {
                 epilogue.AddRange(ReviewGateReporting.RedLines(redOutcome, setup.Agent, finalReport, outPath, plan.RunCount));
-                epilogue.AddRange(TaskGateNextStep.AfterFailingRun(redOutcome.Passed, setup.Agent, changed, setup.TaskSlug, fromPlan: setup.Target is not null));
+                epilogue.AddRange(TaskGateNextStep.AfterFailingRun(redOutcome.Passed, setup.Agent, changed, setup.TaskSlug, fromPlan: setup.Target is not null, technology: setup.Target is null ? request.Technology : null));
             }
             else
             {

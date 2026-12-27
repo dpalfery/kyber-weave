@@ -382,15 +382,6 @@ public sealed class DispatchPromptInsertionTests
     }
 
     /// <summary>
-    /// Every served harness has a path to the prompt: one listed as rewriting must insert it in its adapter, and one
-    /// not listed takes the prompt file instead. A harness listed without an insertion would leave the worker with
-    /// the short dispatch and no prompt at all.
-    /// </summary>
-    /// <summary>
-    /// The reverse of the registry check: every token the insertion records as rewriting must be served by an
-    /// adapter that actually inserts the prompt, including the aliases no adapter serves.
-    /// </summary>
-    /// <summary>
     /// A conductor with no task file writes its own task part under a technology header. The header becomes the
     /// built prompt, the task part survives below it, and the dispatched agent reaches the prompt service.
     /// </summary>
@@ -410,6 +401,15 @@ public sealed class DispatchPromptInsertionTests
         Assert.Equal("dev-easy", request.RoleAgent);
     }
 
+    /// <summary>
+    /// Every served harness has a path to the prompt: one listed as rewriting must insert it in its adapter, and one
+    /// not listed takes the prompt file instead. A harness listed without an insertion would leave the worker with
+    /// the short dispatch and no prompt at all.
+    /// </summary>
+    /// <summary>
+    /// The reverse of the registry check: every token the insertion records as rewriting must be served by an
+    /// adapter that actually inserts the prompt, including the aliases no adapter serves.
+    /// </summary>
     [Fact]
     public async Task EveryRecordedRewriteHarnessIsServedByAnAdapterThatInsertsThePrompt()
     {

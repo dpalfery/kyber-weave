@@ -21,7 +21,7 @@ Those outrank any habit you bring with you.
 ## What your task prompt contains
 
 It holds these parts, each inside its own tag. If instead it is one line that names a prompt file,
-read that file first; it holds the same parts.
+read that file first; it holds the same parts, except a `<task>` the dispatch carries itself.
 
 1. `<task>`: what to build, the files in scope, the tests the task must add or change. It may come
    last, and it may name a short slug instead of a task id; use that slug wherever a task id is asked for.

@@ -2668,7 +2668,10 @@ the rule writes nothing.
 ### What a tiered dispatch carries
 
 The conductor dispatches the task id, the task's technology where the dispatch belongs to no task,
-and the failed-attempt count, plus the prior-results file when earlier reports matter. The dispatch
+and the failed-attempt count, plus the prior-results file when earlier reports matter. A dispatch that
+belongs to no task also carries a `<task>` part the dispatcher writes, and the dispatcher may name a
+`difficulty` to the dispatch tool to choose the tier. Its prompt prints the gate command with
+`--technology`, because the gate runner has no task file to read the technology from. The dispatch
 hook replaces the task id with the whole prompt before the worker starts, so the conductor never
 reads or retypes it, and every other line of the dispatch survives. The prompt's parts, its tags and
 the harness-by-harness delivery path are in

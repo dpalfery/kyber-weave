@@ -483,6 +483,22 @@ public sealed class TaskPromptServiceTests
         Assert.DoesNotContain("medium-gate", facts, StringComparison.Ordinal);
     }
 
+    /// <summary>Gate commands and leave to commit are for a developer; a read-only helper gets the technology's rules alone.</summary>
+    [Fact]
+    public async Task ATechnologyOnlyDispatchToANonDeveloperCarriesNoHostFacts()
+    {
+        using DocFixture fixture = await ReadyAsync();
+        KyberWeaveConfig config = Config(TieredGatesYaml);
+
+        TaskPromptResult result = await Service(fixture, config, FixedKwSkillCatalog.Empty).BuildAsync(
+            new TaskPromptRequest(fixture.Root, Technology: "csharp", RoleAgent: "platform-researcher"), config, CancellationToken.None);
+
+        Assert.True(result.Built, result.Refusal);
+        Assert.DoesNotContain("<host-facts>", result.Prompt, StringComparison.Ordinal);
+        Assert.DoesNotContain("git commit", result.Prompt, StringComparison.Ordinal);
+        Assert.Contains("<technology-rules>", result.Prompt, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData(null, 0, "dev-medium")]
     [InlineData("easy", 0, "dev-easy")]
