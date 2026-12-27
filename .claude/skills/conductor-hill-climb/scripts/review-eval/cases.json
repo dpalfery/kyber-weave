@@ -23,7 +23,8 @@
    "cases": ["kw-425", "kw-473", "kw-561", "kw-795", "kw-667", "kw-741", "kw-668-clean", "kw-292-clean"],
    "arms": {"listed": "the full reviewer on gpt-6.1-terra", "plain": "plain.md on gpt-6.1-terra"},
    "go": ["listed catches at least 7 of the 13 known critical and major bugs as critical or major", "listed catches at least twice as many of them as plain", "at least 60% of its critical and major findings are judged real", "at most 2 critical or major findings judged false on each clean change"],
-   "budget": "no limit; cost is reported for each change"
+   "budget": "no limit; cost is reported for each change",
+   "amended": "2026-12-27, after the runs started but before any of their output was read. An audit of the older cases found 12 of 24 labels were not real defects, so the hidden labels are audited too, by an agent that does not see reviewer output. The catch rule now reads: listed catches at least half of the critical and major bugs the audit confirms, at the audited severity. The original count of 7 of 13 is reported beside it. The other three rules are unchanged."
   }
  },
  "cases": [
