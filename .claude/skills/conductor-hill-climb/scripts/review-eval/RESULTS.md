@@ -1,4 +1,4 @@
-> **Read this first.** An audit on 2026-12-27 found that 12 of the 24 known bugs used in the first three tests are not real defects ([label-audit.json](label-audit.json)). They came from review-bot comments that led to a fix, and a fix was taken as proof. The bug counts in those three tests are therefore unreliable. On the audited labels, the third test's design caught 4 of 6 real bugs, not 5 of 14.
+> **Read this first.** An audit on 2026-12-27 found that 12 of the 24 known bugs used in the first three tests are not real defects ([label-audit.json](label-audit.json)). They came from review-bot comments that led to a fix, and a fix was taken as proof. The bug counts in those three tests are therefore unreliable. On the audited labels, the third test's design caught 4 of 6 real bugs of any severity, not 5 of 14; counting only the serious ones, as the fourth test does, 2 of 2.
 
 # Cheap code reviewer: first test, 2026-12-27
 
@@ -82,42 +82,55 @@ All three tests used 424.9 units.
 
 # Fourth test: the full reviewer on eight hidden changes, 2026-12-27
 
-**Result: no-go, by a narrow margin.** One of four conditions failed. The full reviewer (`listed`) finds about twice as many real serious problems as the plain prompt, at about eleven times the cost.
+**Result: a narrow pass, on a corrected scoring. Not adopted.** The full reviewer (`listed`) finds about twice as many real serious problems as the plain prompt, at about eleven times the cost.
+
+**The first scoring was a fail** (6 bugs against 4, twice as many needed). It was looked at again because two judges had applied the "same file" part of the committed catch rule differently: one refused a match for it, another accepted one despite it. A fresh agent, who did not know who wrote what, then applied one written rule to every match and near-match. That second look happened after the first result was known, so weigh it accordingly.
 
 A separate agent chose the changes and kept the bugs from the author. Design and rule were committed first. The catch rule was changed after the runs started but before any output was read, when the label audit showed that half of the older labels were wrong.
 
 | Condition | Needed | Result |
 |---|---|---|
-| Audited serious bugs caught as critical or major | at least 6 of 11 | **6 of 11**, pass |
-| Compared with the plain prompt | at least twice as many | **6 against 4**, fail |
+| Audited serious bugs caught as critical or major | at least 6 of 11 | **7 of 11**, pass |
+| Compared with the plain prompt | at least twice as many | **7 against 3**, pass |
 | Critical and major findings judged real | at least 60% | **43 of 54 (80%)**, pass |
 | False critical or major on each clean change | at most 2 | **0 and 0**, pass |
 
+| How the bugs are matched | Full reviewer | Plain prompt | Twice as many? |
+|---|---|---|---|
+| Committed rule: same failure, same file, applied evenly | 7 of 11 | 3 of 11 | yes |
+| Same failure, any file | 8 of 11 | 4 of 11 | yes, exactly |
+| First scoring, applied unevenly | 6 of 11 | 4 of 11 | no |
+| First scoring, labels before the audit (rule: 7 of 13; the file holds 14) | 7 of 14 | 4 of 14 | no |
+
 | | Full reviewer | Plain prompt |
 |---|---|---|
-| Original catch rule (written as 7 of 13; the file holds 14) | 7 of 14 | 4 of 14 |
 | Critical and major findings judged real | 43 of 54 | 23 of 27 |
-| Different real problems the judges also rated critical or major | 22 | 11 |
+| Judged real and rated critical or major by the judges too | 25 of 54 | 11 of 27 |
+| The same, repeats removed | 22 | 11 |
 | Units per change, median | 133.6 | 12.3 |
 | Units, eight changes | 1,191.7 | 101.3 |
 
+Bugs caught for each change, by the committed rule:
+
 | Case | Units, full | Units, plain | Audited serious bugs | Full | Plain |
 |---|---|---|---|---|---|
-| kw-425 | 281.1 | 17.1 | 4 | 2 | 2 |
+| kw-425 | 281.1 | 17.1 | 4 | 3 | 2 |
 | kw-473 | 83.1 | 7.4 | 0 | 0 | 0 |
 | kw-561 | 242.0 | 20.5 | 1 | 1 | 1 |
-| kw-795 | 120.1 | 15.9 | 2 | 1 | 1 |
+| kw-795 | 120.1 | 15.9 | 2 | 1 | 0 |
 | kw-667 | 81.7 | 12.3 | 2 | 1 | 0 |
 | kw-741 | 154.3 | 7.4 | 2 | 1 | 0 |
 | kw-668-clean | 147.0 | 8.5 | 0 | 0 | 0 |
 | kw-292-clean | 82.4 | 12.2 | 0 | 0 | 0 |
 
-- **The failed condition rests on two close calls.** In `kw-425` the full reviewer reported the `non-string-attribute` failure in a different file from the label, and the bad default export (`default-export-shape`) for the other loader version. Neither counts under the rule. With both it would be 8 against 4, a pass.
-- **The two reviewers miss different bugs.** Together they caught 8 of 11. Nobody has tested whether several plain runs, joined, would do as well as the full reviewer for less.
+- **The two reviewers miss different bugs.** Ignoring the file, they caught 9 of 11 together. Nobody has tested whether several plain runs, joined, would do as well as the full reviewer for less.
 - **The free tools found almost nothing.** On the 11 older changes, ReSharper, slopwatch and slop-scan hit none of the 12 real bugs. After the style rules are dropped, they made one point, on three versions of the same file.
 - **"Clean" is not clean.** The judges found real problems in both clean changes, two of them major in `kw-292-clean`.
+- **What fed the findings.** Of 599 checks, 434 came from the list agent's look at each block, 90 from its look at the whole change and 75 from the script. The script's 13% cost no model call to write and gave one known bug that nothing else in the full reviewer caught (`locator-not-updated`), but only 4 real serious findings on their own. The whole-change checks did best for their number: 17 real findings from 90. The effect of the technology questions and the `REVIEW.md` rules cannot be separated, because the list agent reads both.
+- **Where the units went.** Checking 771.0, refuting 290.2, listing 104.6, joining 14.2, asking again 11.7.
+- **The join step can move a finding.** It gave the `non-string-attribute` finding the place in `entry.ts`, although two checks had placed it in `otlp-sender.ts`.
 - **It is noisy.** It wrote 151 minor notes, which only the bug matching looked at, and 10 of its 54 serious findings repeat another.
 
-**Limits.** One run each, so a difference of two bugs is within noise. All eight changes come from this repository. slop-scan failed on the four TypeScript changes, because its report was cut at 64 KB; a rescan after the fix gave two more hits, both on `kw-425`. The judges did not know who wrote a finding or how severe it was rated.
+**Limits.** One run each, so a difference of two bugs is within noise. All eight changes come from this repository, and four are TypeScript later rewritten in C#; `REVIEW.md` was missing or much shorter then, so those rules were barely tested. slop-scan failed on the four TypeScript changes, because its report was cut at 64 KB; a rescan after the fix gave two more hits, both on `kw-425`. The judges did not know who wrote a finding or how severe it was rated.
 
 This round used 2,570.6 units with its development runs (815.6 for replays, 456.0 for full development runs); all four tests used 2,995.5. The hidden changes are now known, so they count only as development from here: [cases-round4.json](cases-round4.json).

@@ -36,16 +36,16 @@
     "unknown-status": "JobRepository.cs GetJobStatusSummaryAsync: the switch has no default, so rows with an unexpected status are dropped and the counts no longer add up to the total.",
     "broken-existing-tests": "JobStatusBroadcastIntegrationTests asserts exactly one send to the admins group; the change adds a second send and leaves those tests failing. CI failed on it; the PR bot missed it."}},
   {"id": "kw-722", "repo": "kw", "base": "b86a6b472", "head": "ef33b6044", "request": "commits", "bugs": {
-    "indented-listing": "ClaudeTranscriptMapper.cs: skill listing lines with leading whitespace are skipped.",
-    "string-skill-input": "ClaudeTranscriptMapper.cs ReadInvokedSkill: a Skill input sent as a JSON string is dropped, so the invocation is not counted.",
-    "first-use-shape": "ClaudeTranscriptMapper.cs: only api-request lines set the turn's shape hash, so a group with only the defining api-request-shape line reports no tools.",
-    "token-floor": "ClaudeTranscriptMapper.cs: schema tokens use Math.Max(1, measured), inventing a value for an empty schema.",
-    "single-image-object": "ClaudeTranscriptMapper.cs ExtractToolResultText: an image block sent as one object, not an array, is still kept as JSON.",
-    "listing-order": "SqliteRelationalStore.Reader.cs: listed skills are ordered by rowid, not by the stored position.",
+    "indented-listing": "NOT REAL, do not score (label-audit.json): ClaudeTranscriptMapper.cs: skill listing lines with leading whitespace are skipped.",
+    "string-skill-input": "NOT REAL, do not score (label-audit.json): ClaudeTranscriptMapper.cs ReadInvokedSkill: a Skill input sent as a JSON string is dropped, so the invocation is not counted.",
+    "first-use-shape": "NOT REAL, do not score (label-audit.json): ClaudeTranscriptMapper.cs: only api-request lines set the turn's shape hash, so a group with only the defining api-request-shape line reports no tools.",
+    "token-floor": "NOT REAL, do not score (label-audit.json): ClaudeTranscriptMapper.cs: schema tokens use Math.Max(1, measured), inventing a value for an empty schema.",
+    "single-image-object": "NOT REAL, do not score (label-audit.json): ClaudeTranscriptMapper.cs ExtractToolResultText: an image block sent as one object, not an array, is still kept as JSON.",
+    "listing-order": "NOT REAL, do not score (label-audit.json): SqliteRelationalStore.Reader.cs: listed skills are ordered by rowid, not by the stored position.",
     "listing-not-hydrated": "SqliteRelationalStore: SkillsListed is written to record_skill_listing but QueryRecords never reads it back."},
    "notBugs": {"unbounded-measure": "Schema text measured without a size cap: the owner answered that this is intended."}},
   {"id": "kw-723", "repo": "kw", "base": "b86a6b472", "head": "736e4b2d7", "request": "commits", "bugs": {
-    "blanket-catch": "CanonRefreshEngine.cs IsSourceUnitFailure: every DashValidationException counts as one source's failure, hiding store-wide faults.",
+    "blanket-catch": "NOT REAL, do not score (label-audit.json): CanonRefreshEngine.cs IsSourceUnitFailure: every DashValidationException counts as one source's failure, hiding store-wide faults.",
     "problem-after-write": "TranscriptIngestionService.cs and CanonRefreshEngine.cs: DeleteProblem runs after the committed WriteBatch in the same try, so its failure marks a successful import as failed.",
     "shared-span-loss": "SqliteRelationalStore.cs / import paths: the last writer owns a shared span, so deleting or a refused re-import of that source removes a span another file still has.",
     "no-sqlite-test": "ForkedTranscriptImportTests uses only the in-memory fake; removing the SQLite DELETE would fail no test."}},
@@ -53,17 +53,17 @@
    "notBugs": {"resolve-then-stat-race": "The link can be swapped between resolving and reading it: the owner declined this as pre-existing and local-only."}},
   {"id": "kw-754", "round": 2, "repo": "kw", "base": "merge-base", "head": "d2acd57c2", "request": "commits", "bugs": {
     "project-scope-targets": "ArbiterUninstaller.cs IsArbiterOwnedFile: only the global model-targets path is recognised; the project-scope file artifacts/arbiter/model-targets.<token>.json is not, so uninstall leaves it behind or treats it as another product's file.",
-    "other-target-targets": "ArbiterUninstaller.cs IsArbiterArtifactPath does not match model-targets files that IsArbiterOwnedFile owns, so the check for whether another target is still deployed misreads them."}},
+    "other-target-targets": "NOT REAL, do not score (label-audit.json): ArbiterUninstaller.cs IsArbiterArtifactPath does not match model-targets files that IsArbiterOwnedFile owns, so the check for whether another target is still deployed misreads them."}},
   {"id": "kw-575", "round": 2, "repo": "kw", "base": "merge-base", "head": "866ffb3a2", "request": "commits", "bugs": {
     "malformed-config-silent": "FactoryMcpConfiguration.cs: a malformed, unreadable or wrong-shape config is treated as if it did not exist, with nothing said.",
-    "unsanitized-warning": "FactoryMcpConfiguration.cs: server names, commands and arguments go into a one-line warning without removing control characters.",
+    "unsanitized-warning": "NOT REAL, do not score (label-audit.json): FactoryMcpConfiguration.cs: server names, commands and arguments go into a one-line warning without removing control characters.",
     "update-untested": "FactoryMcpConfigurationTests.cs: the UpdateAsync wiring and the Instance scope skip have no test."},
    "notBugs": {"ancestor-walk": "Reading .factory/mcp.json in every parent folder: documented Factory behaviour.", "describe-throws": "GetProperty in Describe cannot miss: the names come from the same element.", "non-string-args": "The source loader already rejects a non-string argument."}},
   {"id": "kw-725", "round": 2, "repo": "kw", "base": "b86a6b472", "head": "e5e564817", "request": "commits", "bugs": {
-    "stop-becomes-allow": "ArbiterHookDecisionEngine.cs: a ledger read or append failure while closing a prompt-stopped dispatch escapes to the outer catch, which answers allow instead of deny.",
-    "header-restore-escapes": "ArbiterHookDecisionEngine.cs: a ledger read failure while restoring a background return's headers is not handled there and escapes the decision's own failure handling."}},
+    "stop-becomes-allow": "NOT REAL, do not score (label-audit.json): ArbiterHookDecisionEngine.cs: a ledger read or append failure while closing a prompt-stopped dispatch escapes to the outer catch, which answers allow instead of deny.",
+    "header-restore-escapes": "NOT REAL, do not score (label-audit.json): ArbiterHookDecisionEngine.cs: a ledger read failure while restoring a background return's headers is not handled there and escapes the decision's own failure handling."}},
   {"id": "demo-205", "round": 2, "repo": "demo", "base": "14fe849", "head": "cbea523c5", "request": "run:control-r3", "bugs": {
-    "unasked-csp": "next.config.ts and proxy.ts: the change rewrites the content security policy and removes the proxy's copy, which nobody asked for. The PR bot missed it; a separate blind review found it.",
+    "unasked-csp": "NOT REAL, do not score (label-audit.json): next.config.ts and proxy.ts: the change rewrites the content security policy and removes the proxy's copy, which nobody asked for. The PR bot missed it; a separate blind review found it.",
     "count-lock": "JobRepository.cs GetStatusSummaryAsync: WITH (HOLDLOCK) holds locks over the whole jobs table while counting, so counting and job writes block each other. The PR bot missed it."}},
   {"id": "kw-762-clean", "round": 2, "repo": "kw", "base": "merge-base", "head": "c7c3d28ae", "request": "first-commit", "bugs": {}}
  ]

@@ -1,6 +1,6 @@
-# Reviewer design: list first, then check (tested twice, no-go)
+# Reviewer design: list first, then check (narrow pass on hidden changes, not adopted)
 
-It narrowly failed its hidden test on 2026-12-27: 6 of 11 serious bugs, against 4 for the plain prompt, at eleven times the cost. See the fourth test in [RESULTS.md](RESULTS.md).
+It narrowly passed its hidden test on 2026-12-27, after a corrected scoring: 7 of 11 serious bugs, against 3 for the plain prompt, at eleven times the cost. Still open: whether several plain runs, joined, do as well for less. See the fourth test in [RESULTS.md](RESULTS.md).
 
 What was tested in the end differs from the design below:
 
