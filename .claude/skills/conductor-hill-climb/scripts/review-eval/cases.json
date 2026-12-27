@@ -32,6 +32,13 @@
    "arms": {"joined": "three plain.md runs on gpt-6.1-terra, repeats joined by merge.md; scored after joining"},
    "caught": "same failure and same file, applied evenly to every finding, reported as critical or major; the same-failure-any-file count is reported beside it",
    "go": ["joined catches at least 6 of the 11 audited serious bugs (the full reviewer caught 7)", "at least 60% of its critical and major findings are judged real", "at most 2 critical or major findings judged false on each clean change", "median cost is at most 45 units"]
+  },
+  "round6": {
+   "written": "2026-12-27, before any round 6 run and before the round 5 scores were read. Only the checking changes: the questions are the ones saved from round 4.",
+   "cases": "cases-round4.json",
+   "arms": {"single": "all saved questions of a change go to one checking agent instead of 12 to each; refuting and joining are unchanged"},
+   "caught": "as in round 5",
+   "go": ["single catches at least 6 of the 11 audited serious bugs (batches of 12 caught 7)", "at least 60% of its critical and major findings are judged real", "at most 2 critical or major findings judged false on each clean change", "the check step, repeats included, costs at most half of the 783 units it cost in batches"]
   }
  },
  "cases": [

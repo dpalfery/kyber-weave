@@ -2,7 +2,7 @@
 """Compare the draft cheap reviewer with a plain review prompt on past changes with known bugs.
 
 Usage: review_eval.py prepare [case-id ...]
-       review_eval.py run <v2|plain|strong|listed|replay|remerge|joined> <case-id> [run-number]
+       review_eval.py run <v2|plain|strong|listed|replay|remerge|joined|single> <case-id> [run-number]
        review_eval.py report
 
 Set KW_REVIEW_EVAL to the work folder. Repositories come from HC_KW_REPO and HC_DEMO_REPO, saved
@@ -12,6 +12,7 @@ has a shell, so later commits stay out of reach. "strong" is the plain prompt on
 "listed" lists what must hold for every changed block, checks each entry in fresh context and has a
 second agent try to refute what is broken. "replay" repeats only the checking on a saved list, "remerge" only the last step.
 "joined" joins the findings of plain runs 1 to 3.
+"single" gives all the checks of listed run 1 to one agent; the later steps are the same.
 """
 import concurrent.futures, fcntl, functools, json, os, pathlib, re, shutil, statistics, subprocess, sys, time
 
@@ -149,7 +150,7 @@ def launch(out, step, prompt, tree, pack, agent, model=MODEL):
     try:
         with open(log, "w") as stdout, open(out / f"{step}.err", "w") as stderr:
             code = subprocess.run(command, cwd=tree, env={**os.environ, "COPILOT_HOME": str(home)},
-                                  stdin=subprocess.DEVNULL, stdout=stdout, stderr=stderr, timeout=1200).returncode
+                                  stdin=subprocess.DEVNULL, stdout=stdout, stderr=stderr, timeout=3600).returncode
     finally:
         marker.unlink()
     replies = [e["data"]["content"] for e in events(log) if e.get("type") == "assistant.message" and (e.get("data") or {}).get("content")]
@@ -195,17 +196,17 @@ def blocks_of(diff):
     return blocks
 
 
-def in_batches(out, step, items, prompt, model):
+def in_batches(out, step, items, prompt, model, size=CHECK_BATCH):
     """Give each batch of numbered lines to its own fresh agent and return the replies joined."""
     tree, pack = prompt.keywords["TREE"], prompt.keywords["PACK"]
 
     def one(n):
-        name = f"{step}-{n // CHECK_BATCH + 1}.md"
-        (pack / name).write_text("\n".join(items[n:n + CHECK_BATCH]) + "\n")
+        name = f"{step}-{n // size + 1}.md"
+        (pack / name).write_text("\n".join(items[n:n + size]) + "\n")
         return launch(out, name[:-3], prompt(name), tree, pack, agent=False, model=model)
 
     with concurrent.futures.ThreadPoolExecutor(PARALLEL) as pool:
-        return "\n".join(pool.map(one, range(0, len(items), CHECK_BATCH)))
+        return "\n".join(pool.map(one, range(0, len(items), size)))
 
 
 def quoted(tree, place, code):
@@ -226,14 +227,14 @@ def answers(tree, reply):
             yield number, verdict, place.strip("` "), code, reason, quoted(tree, place, code)
 
 
-def checking(out, tree, pack, checks):
+def checking(out, tree, pack, checks, size=CHECK_BATCH):
     """Answer every check, then have a fresh agent try to refute what is reported broken."""
     ask = functools.partial(lambda name, PACK, TREE: (HERE / "check.md").read_text().format(PACK=PACK, TREE=TREE, CHECKS=name), PACK=pack, TREE=tree)
-    found = list(answers(tree, in_batches(out, "check", checks, ask, CHECK_MODEL)))
+    found = list(answers(tree, in_batches(out, "check", checks, ask, CHECK_MODEL, size)))
     settled = {a[0] for a in found if a[1] == "broken" or a[5]}
     again = [c for c in checks if c.split(" ")[0] not in settled]
     if again:  # no answer, or "holds" without code that exists
-        second = list(answers(tree, in_batches(out, "recheck", again, ask, CHECK_MODEL)))
+        second = list(answers(tree, in_batches(out, "recheck", again, ask, CHECK_MODEL, size)))
         found = [a for a in found if a[0] in settled] + second
     left = sorted({c.split(" ")[0] for c in checks} - {a[0] for a in found if a[1] == "broken" or a[5]})
     broken = [a for a in found if a[1] == "broken"]
@@ -332,6 +333,10 @@ def run(kind, case_id, number="1"):
     if kind == "remerge":  # only the last step, on an earlier full run
         merge(out, tree, pack, [l for l in (WORK / f"runs/listed-{case_id}-1/review.md").read_text().splitlines() if l.startswith("- ")])
         return
+    if kind == "single":
+        saved = [line for p in (WORK / f"runs/listed-{case_id}-1/pack").glob("check-*.md") for line in p.read_text().splitlines()]
+        checking(out, tree, pack, sorted(saved), size=len(saved))
+        return
     if kind == "joined":
         found = [re.match(r"\W*(critical|major|minor)\W+`([^`]+)`[\s:*]*(.+)", l, re.I) for n in "123" for l in (WORK / f"runs/plain-{case_id}-{n}/review.md").read_text().splitlines()]
         merge(out, tree, pack, [f"- **{m[1].capitalize()} — `{m[2]}`** (F{n:03}): {m[3]}" for n, m in enumerate(filter(None, found), 1)])
@@ -352,7 +357,7 @@ def report():
         steps = [log.stem for log in out.glob("*.jsonl")]
         replies = {step: (out / f"{step}.md").read_text() if (out / f"{step}.md").exists() else "" for step in steps}
         needs_verify = out.name.startswith("v2") and re.search(r"severity:\s*(critical|major)", replies.get("review", ""))
-        if out.name.startswith(("listcheck", "listed", "replay", "remerge", "joined")):
+        if out.name.startswith(("listcheck", "listed", "replay", "remerge", "joined", "single")):
             replies["review"] = (out / "review.md").read_text() if (out / "review.md").exists() else ""
         if not replies.get("review") and not (out / "notes.md").exists() or (needs_verify and not replies.get("verify")):
             print(out.name, "INCOMPLETE, left out of the median")
