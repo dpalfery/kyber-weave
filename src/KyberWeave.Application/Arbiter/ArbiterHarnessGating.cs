@@ -385,7 +385,7 @@ public sealed class ArbiterHarnessGating : IArbiterHarnessGating
             return true;
         }
 
-        if (!ShimTargets.Contains(target) || hookPath is null)
+        if (!ShimTargets.Contains(target) || hookPath is null || IsPromptOnlyCopilotHook(target, hookPath))
         {
             return false;
         }
@@ -402,6 +402,27 @@ public sealed class ArbiterHarnessGating : IArbiterHarnessGating
             && _paths.AreSame(
                 _paths.GetFullPath(Path.Combine(globalRoot, file.RelativePath), _environment.CurrentDirectory),
                 shim));
+    }
+
+    /// <summary>
+    /// Whether the user-level Copilot hook file was rendered with the Arbiter off. It then only inserts task prompts,
+    /// so it is not an Arbiter hook to list in the global targets.
+    /// </summary>
+    private bool IsPromptOnlyCopilotHook(SquadTarget target, string hookPath)
+    {
+        if (target != SquadTarget.Copilot)
+        {
+            return false;
+        }
+
+        try
+        {
+            return _files.FileExists(hookPath) && !CopilotRenderer.CarriesWorkerGuard(_files.ReadAllText(hookPath));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
     }
 
     private static string? ResolveGlobalRootOrNull(ISquadGlobalRootResolver roots, SquadTarget target)

@@ -91,6 +91,59 @@ public sealed class ArbiterGlobalHookRefreshTests
         Assert.NotEqual(oldSha, kiloFile.Sha256);
     }
 
+    /// <summary>
+    /// A hook file rendered with the Arbiter off only inserts prompts. The refresh keeps it that way, and adds the
+    /// worker guard once the user configuration enables the Arbiter.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ACopilotPromptOnlyHookGainsTheWorkerGuardOnlyWhenTheArbiterIsEnabled(bool enabled)
+    {
+        (string hookPath, ArbiterHookRefresher refresher) = CopilotRefresh(enabled);
+        Write(hookPath, "{\"version\": 1, \"hooks\": {}}");
+
+        ArbiterHookRefreshResult result = await refresher.RefreshAsync([]);
+
+        Assert.Equal(1, result.Refreshed);
+        string refreshed = _state.Files.ReadAllText(hookPath);
+        Assert.Contains("hook --harness copilot-cli --scope global", refreshed, StringComparison.Ordinal);
+        Assert.Equal(enabled, refreshed.Contains("worker-guard", StringComparison.Ordinal));
+    }
+
+    /// <summary>A refresh never takes the worker guard out of a file that already carries it.</summary>
+    [Fact]
+    public async Task ACopilotHookThatCarriesTheWorkerGuardKeepsIt()
+    {
+        (string hookPath, ArbiterHookRefresher refresher) = CopilotRefresh(enabled: false);
+        Write(hookPath, "{\"bash\": \"kyber-weave-arbiter worker-guard --harness copilot-cli\"}");
+
+        _ = await refresher.RefreshAsync([]);
+
+        string refreshed = _state.Files.ReadAllText(hookPath);
+        Assert.Contains("hook --harness copilot-cli --scope global", refreshed, StringComparison.Ordinal);
+        Assert.Contains("worker-guard", refreshed, StringComparison.Ordinal);
+    }
+
+    private (string HookPath, ArbiterHookRefresher Refresher) CopilotRefresh(bool enabled)
+    {
+        string home = _state.UserPaths.HomeDirectory;
+        FileUserHostConfigStore userConfig = new(_state.Files);
+        userConfig.WriteGlobalTargets(home, ["copilot"]);
+        FakeKyberWeaveConfigRepository configs = new();
+        configs.WriteUserConfig(home, enabled ? "arbiter:\n  enabled: true\n" : "arbiter:\n  enabled: false\n");
+        string hookPath = Path.Combine(
+            new SquadGlobalRoots(_ => null, home).ResolveGlobalRoot(SquadTarget.Copilot), "hooks", "kyber-arbiter.json");
+        return (hookPath, new ArbiterHookRefresher(
+            new FakeProcessEnvironment(homeDirectory: home, readVariable: name => name == "HOME" ? home : null),
+            userConfig,
+            configs,
+            new FakeSquadLifecycleService(_state.Store),
+            _state.Store,
+            _state.Files,
+            new FakeMcpWiringService()));
+    }
+
     private void Write(string path, string content)
     {
         _state.Files.CreateDirectory(Path.GetDirectoryName(path)!);

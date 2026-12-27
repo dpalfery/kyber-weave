@@ -92,6 +92,25 @@ public sealed class ArbiterHarnessGatingSeamsTests
         Assert.DoesNotContain(report.Rows, row => row.Token == "kilo");
     }
 
+    /// <summary>
+    /// A Copilot hook file rendered with the Arbiter off only inserts prompts, so it is not an Arbiter hook the
+    /// global targets forgot. Reporting it would tell the operator to turn the Arbiter on.
+    /// </summary>
+    [Theory]
+    [InlineData("kyber-weave-arbiter hook --harness copilot-cli --scope global", false)]
+    [InlineData("kyber-weave-arbiter hook --harness copilot-cli --scope global; kyber-weave-arbiter worker-guard --harness copilot-cli", true)]
+    public void Build_CountsACopilotHookOwned_OnlyWhenItWasRenderedWithTheArbiterOn(string content, bool owned)
+    {
+        _files.CreateDirectory("/kw/home/.copilot");
+        _files.CreateDirectory("/kw/home/.copilot/hooks");
+        _files.WriteAllText("/kw/home/.copilot/hooks/kyber-arbiter.json", content);
+        FakeSquadStateStore store = StoreOwning("hooks/kyber-arbiter.json", "copilot");
+
+        HarnessGatingReport report = Gating(store).Build(Root, Home, KyberWeaveConfigDefaults.Product, []);
+
+        Assert.Equal(owned, report.UnlistedGlobalTokens.Contains("copilot"));
+    }
+
     /// <summary>Every seam the report reads through is required, so a missing one fails at construction, not on a read.</summary>
     [Fact]
     public void TheConstructorRefusesAMissingSeam()
@@ -106,8 +125,8 @@ public sealed class ArbiterHarnessGatingSeamsTests
     private ArbiterHarnessGating Gating(FakeSquadStateStore store) =>
         new(store, new FakeSquadGlobalRootResolver(Home), new NoClaudeHooks(), _files, new NoDeployment(), _paths, _environment);
 
-    /// <summary>A global receipt that records one Kilo file at the spelling the test names.</summary>
-    private static FakeSquadStateStore StoreOwning(string relativePath)
+    /// <summary>A global receipt that records one file at the spelling the test names.</summary>
+    private static FakeSquadStateStore StoreOwning(string relativePath, string target = "kilo")
     {
         FakeSquadStateStore store = new(new FakeSquadUserPaths(Home));
         store.Add(new SquadReceipt(
@@ -116,7 +135,7 @@ public sealed class ArbiterHarnessGatingSeamsTests
             Home,
             DateTimeOffset.UnixEpoch,
             [],
-            [new SquadOwnedFile(relativePath, Digest, "kilo", Adopted: false)]));
+            [new SquadOwnedFile(relativePath, Digest, target, Adopted: false)]));
         return store;
     }
 

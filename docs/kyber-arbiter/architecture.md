@@ -1395,7 +1395,10 @@ On Claude and Copilot in VS Code the caller is trusted, so gating does not depen
 marker — though Squad agents still write `KYBER-ARBITER: true` on every hooked dispatch,
 and `audit` reports a missing one. Hooks render at user scope by default (recording installed
 targets in `arbiter.global.targets`), or at project scope when `--project` is passed and
-`arbiter.enabled: true`. At runtime the global hook's behaviour depends on the harness and the project's
+`arbiter.enabled: true`. The dispatch hook that inserts a worker's task prompt does not need the Arbiter: a
+project install writes it with the Arbiter off on every harness in the
+[delivery table](#dispatch-delivery-path) whose renderer supports that, and so does a global Copilot install
+([below](#a-global-copilot-install-with-the-arbiter-off)). At runtime the global hook's behaviour depends on the harness and the project's
 configuration, as set out in [the user-level Claude hook](#the-user-level-claude-hook) below. Trust gates
 (Claude's workspace dialog, VS Code's trusted workspace plus `chat.useHooks`) are surfaced at install
 time — see the [runbook](runbook.md) and [Squad onboarding](../kyber-squad/onboarding.md).
@@ -1425,6 +1428,22 @@ sets `modifiedResponse` to the agent's response with the note appended, which Co
 replacing the response the parent reads; this delivery has not been confirmed on a live run. The note is
 therefore also kept, and the dispatching agent's next `task` `postToolUse` in the same session carries
 it once as `additionalContext`.
+
+### A global Copilot install with the Arbiter off
+
+`kyber-weave squad install --global` for Copilot writes `~/.copilot/hooks/kyber-arbiter.json` whether or not the
+Arbiter is enabled, because a worker needs its task prompt either way. With the Arbiter off:
+
+- The file registers only `kyber-weave-arbiter hook --harness copilot-cli --scope global`, on `preToolUse`,
+  `postToolUse` and `subagentStop`. That command inserts the prompt and evaluates no rule.
+- The file leaves out the worker guard, and the conductor's agent file leaves out the conductor guard. Both are
+  Arbiter actions.
+- `kyber-weave update` keeps the file in this form until the user configuration enables the Arbiter, and
+  `arbiter doctor` does not report it as an Arbiter hook missing from `arbiter.global.targets`.
+- The global Squad receipt owns the file, so `squad uninstall` removes it.
+
+No other harness gets a user-level hook from a global install with the Arbiter off. A worker there starts with only
+the header lines and runs `docs packet` for its task.
 
 ### Dispatch delivery path
 

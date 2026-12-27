@@ -110,7 +110,7 @@ internal sealed class ArbiterHookRefresher(
             return (globalRefreshed, globalFailed);
         }
 
-        int globalTimeout = ResolveGlobalTimeout(home);
+        SquadArbiterWiring globalWiring = ResolveGlobalWiring(home);
         SquadReceipt? receipt = null;
         try
         {
@@ -135,7 +135,7 @@ internal sealed class ArbiterHookRefresher(
 
             try
             {
-                if (RefreshGlobalHook(hookPath, targetToken, globalTimeout, out string? newContent, out IReadOnlyList<SquadHookOwnedEntry>? newOwnedEntries))
+                if (RefreshGlobalHook(hookPath, targetToken, globalWiring, out string? newContent, out IReadOnlyList<SquadHookOwnedEntry>? newOwnedEntries))
                 {
                     globalRefreshed++;
 
@@ -225,14 +225,14 @@ internal sealed class ArbiterHookRefresher(
     private static SquadArbiterWiring Wiring(ArbiterConfig arbiter) =>
         new(arbiter.Enabled, ArbiterHookTimeout.SecondsFor(arbiter.Provider.TimeoutMs));
 
-    private int ResolveGlobalTimeout(string home)
+    private SquadArbiterWiring ResolveGlobalWiring(string home)
     {
         try
         {
             KyberWeaveConfigLoadResult userConfig = configs.TryLoadUserConfig(home);
             if (userConfig.Success && userConfig.Config?.Arbiter is { } arbiter)
             {
-                return Wiring(arbiter).HookTimeoutSeconds;
+                return Wiring(arbiter);
             }
         }
         // slopwatch-ignore: SW003 unreadable user config falls back to the default hook timeout
@@ -241,7 +241,7 @@ internal sealed class ArbiterHookRefresher(
             // Fall back to default.
         }
 
-        return Wiring(ArbiterConfigDefaults.Product).HookTimeoutSeconds;
+        return Wiring(ArbiterConfigDefaults.Product);
     }
 
     private IEnumerable<(string TargetToken, string HookPath, string? RelativePath)> ResolveGlobalHookTargets(string home)
@@ -320,12 +320,13 @@ internal sealed class ArbiterHookRefresher(
     private bool RefreshGlobalHook(
         string hookPath,
         string? targetToken,
-        int timeoutSeconds,
+        SquadArbiterWiring wiring,
         out string? newContent,
         out IReadOnlyList<SquadHookOwnedEntry>? newOwnedEntries)
     {
         newContent = null;
         newOwnedEntries = null;
+        int timeoutSeconds = wiring.HookTimeoutSeconds;
 
         if (string.IsNullOrWhiteSpace(targetToken))
             return false;
@@ -336,13 +337,18 @@ internal sealed class ArbiterHookRefresher(
         if (target is SquadTarget.Kilo or SquadTarget.OpenCode or SquadTarget.Pi or SquadTarget.Copilot
             or SquadTarget.CommandCode)
         {
+            string before = files.FileExists(hookPath) ? files.ReadAllText(hookPath) : string.Empty;
             string rendered = target switch
             {
                 SquadTarget.Kilo => ArbiterPluginShim.Render(HarnessRegistry.KiloToken, SquadDeploymentScope.Global),
                 SquadTarget.OpenCode => ArbiterPluginShim.Render(HarnessRegistry.OpenCodeToken, SquadDeploymentScope.Global),
                 SquadTarget.Pi => PiRenderer.RenderArbiterExtension(timeoutSeconds, SquadDeploymentScope.Global),
                 SquadTarget.Copilot => Encoding.UTF8.GetString(
-                    CopilotRenderer.RenderCliHooksFile(timeoutSeconds, SquadDeploymentScope.Global, "hooks/kyber-arbiter.json").Content.Span),
+                    CopilotRenderer.RenderCliHooksFile(
+                        timeoutSeconds,
+                        SquadDeploymentScope.Global,
+                        "hooks/kyber-arbiter.json",
+                        includeWorkerGuard: wiring.Enabled || CopilotRenderer.CarriesWorkerGuard(before)).Content.Span),
                 SquadTarget.CommandCode => CommandCodeRenderer.RenderArbiterMod(timeoutSeconds, SquadDeploymentScope.Global),
                 _ => string.Empty
             };
@@ -350,7 +356,6 @@ internal sealed class ArbiterHookRefresher(
             if (string.IsNullOrEmpty(rendered))
                 return false;
 
-            string before = files.FileExists(hookPath) ? files.ReadAllText(hookPath) : string.Empty;
             if (string.Equals(before, rendered, StringComparison.Ordinal))
                 return false;
 

@@ -475,7 +475,8 @@ dispatch climbs one rung, but only where the harness takes a per-dispatch model 
 conductor's prose carries the escalation.
 
 Copilot CLI, Claude and Factory run the worker guard: they are the harnesses whose user-level hooks see a
-subagent's own tool calls. Claude and Copilot name the subagent in the payload. Factory does not, so the guard
+subagent's own tool calls. The Copilot CLI hook file carries it only when the Arbiter was enabled at install; with
+the Arbiter off, that file [only inserts task prompts](architecture.md#a-global-copilot-install-with-the-arbiter-off). Claude and Copilot name the subagent in the payload. Factory does not, so the guard
 joins three events in a small session ledger under `~/.kyber-weave/arbiter/sessions/` (swept after two days):
 the root's `Task` dispatch names the type it started, the child's `SessionStart` names the parent through
 `calling_session_id`, and the dispatch's `PostToolUse` text names the child session and its type, which also
@@ -567,7 +568,8 @@ global Squad receipt, or has a project deployment. The lines are:
 Two diagnostics accompany them. `KW-ARB-PROJECT-001` (warning) is raised once per ungated harness while the
 project enables Arbiter. `KW-ARB-GLOBAL-001` (warning) is raised when the global Squad receipt owns a hook block,
 or a harness's own shim hook file, for a harness missing from `arbiter.global.targets`: `kyber-weave update` would
-never refresh it. Its hint is `kyber-weave arbiter install --target <token>`. Doctor no longer prints
+never refresh it. A Copilot hook file that only inserts task prompts, as an install with the Arbiter off writes,
+does not count. Its hint is `kyber-weave arbiter install --target <token>`. Doctor no longer prints
 `Project hooks: installed.`, and status no longer prints `project overrides global`.
 
 Read-only inspection:

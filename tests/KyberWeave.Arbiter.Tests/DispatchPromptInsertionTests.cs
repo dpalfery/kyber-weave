@@ -790,6 +790,18 @@ public sealed class DispatchPromptInsertionTests
         Assert.Single(prompts.Requests);
     }
 
+    [Fact]
+    public async Task WithTheArbiterOffTheUserLevelCopilotHookStillInsertsThePrompt()
+    {
+        ScriptedPrompts prompts = new();
+        (int exit, string stdout) = await RunGlobal(
+            Host(new ScriptedHookDecisionEngine(), DisabledConfig(), prompts), "copilot-cli", Payload("copilot-cli", TaskDispatch));
+
+        Assert.Equal(0, exit);
+        Assert.Equal(TaskPrompt + "\n\nImplement the plan parser.", InsertedPrompt("copilot-cli", stdout));
+        Assert.Single(prompts.Requests);
+    }
+
     /// <summary>
     /// A conductor run writes its plan and task file in its run worktree, while the Copilot CLI hook runs in the
     /// checkout the session started in. The prompt must be built from the worktree that holds the plan, or every

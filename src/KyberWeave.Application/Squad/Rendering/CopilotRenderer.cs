@@ -240,19 +240,19 @@ public sealed class CopilotRenderer : SquadHarnessRenderer
     private protected override void RenderArbiter(SquadHarnessRenderContext context)
     {
         CopilotPlan plan = context.GetOrCreateState(CopilotPlan.Create);
-        SquadArbiterWiring? arbiter = context.EnabledArbiter;
-        bool shouldRender = context.Scope == SquadDeploymentScope.Global
-            ? arbiter is not null
+        bool isGlobal = context.Scope == SquadDeploymentScope.Global;
+        bool shouldRender = isGlobal
+            ? context.Request.Arbiter is not null
             : plan.ArbiterHooks.Count > 0;
         if (shouldRender)
         {
-            string relativePath = context.Scope == SquadDeploymentScope.Global
-                ? "hooks/kyber-arbiter.json"
-                : CliHooksFileRelativePath;
+            // The CLI runs the project and the user file both, so the guard lives in the user file only: a call
+            // counted twice would spend the budget twice as fast.
             context.Files.Add(RenderCliHooksFile(
-                arbiter?.HookTimeoutSeconds ?? plan.ArbiterHooks[0].TimeoutSeconds,
+                context.DispatchHookTimeoutSeconds,
                 context.Scope,
-                relativePath));
+                isGlobal ? "hooks/kyber-arbiter.json" : CliHooksFileRelativePath,
+                includeWorkerGuard: isGlobal && context.EnabledArbiter is not null));
         }
     }
 
@@ -438,15 +438,19 @@ public sealed class CopilotRenderer : SquadHarnessRenderer
     /// numeric <c>version</c>, camelCase events, and per-shell command fields ([F3]). The
     /// dispatch matcher compiles to <c>^(?:task)$</c>, so only subagent dispatches reach the hook. The
     /// <c>subagentStop</c> entry has no matcher: it delivers the end of each subagent turn, which is the only
-    /// return a background dispatch has. The user-level
-    /// file also carries the worker guard, whose matcher admits every tool.
-    /// Every produced hook carries the same wiring timeout, so the first hook's value
-    /// stands for the file.
+    /// return a background dispatch has. With the Arbiter on, the user-level
+    /// file also carries the worker guard, whose matcher admits every tool. With it off, the file only
+    /// inserts task prompts.
     /// </remarks>
+    /// <param name="timeoutSeconds">The timeout every entry carries.</param>
+    /// <param name="scope">The scope the hook commands name.</param>
+    /// <param name="relativePath">The file's path relative to the deployment root.</param>
+    /// <param name="includeWorkerGuard">Adds the worker guard, an Arbiter action, to the file.</param>
     public static SquadDeploymentFile RenderCliHooksFile(
         int timeoutSeconds,
         SquadDeploymentScope scope,
-        string relativePath)
+        string relativePath,
+        bool includeWorkerGuard)
     {
         using MemoryStream stream = new();
         using (Utf8JsonWriter writer = new(stream))
@@ -456,10 +460,8 @@ public sealed class CopilotRenderer : SquadHarnessRenderer
             writer.WriteStartObject("hooks");
             writer.WriteStartArray("preToolUse");
             WriteCliHookEntry(writer, "task", ArbiterHookWiring.HookCommandLine(HarnessRegistry.CopilotCli.Token, scope), timeoutSeconds);
-            if (scope == SquadDeploymentScope.Global)
+            if (includeWorkerGuard)
             {
-                // The CLI runs the project and the user file both, so the guard lives in one of them: a call
-                // counted twice would spend the budget twice as fast.
                 WriteCliHookEntry(writer, WorkerGuardCliMatcher, ArbiterHookWiring.WorkerGuardCommandLine(HarnessRegistry.CopilotCli.Token), timeoutSeconds);
             }
 
@@ -472,7 +474,7 @@ public sealed class CopilotRenderer : SquadHarnessRenderer
             // of each of its turns. The event has no tool to match on.
             writer.WriteStartArray("subagentStop");
             WriteCliHookEntry(writer, matcher: null, ArbiterHookWiring.HookCommandLine(HarnessRegistry.CopilotCli.Token, scope), timeoutSeconds);
-            if (scope == SquadDeploymentScope.Global)
+            if (includeWorkerGuard)
             {
                 // The end of a turn closes the worker's budget window, so idle time and a later rework turn on the
                 // same agent are not charged to it.
@@ -485,6 +487,15 @@ public sealed class CopilotRenderer : SquadHarnessRenderer
         }
 
         return new SquadDeploymentFile(relativePath, stream.ToArray(), "copilot");
+    }
+
+    /// <summary>Whether a rendered Copilot CLI hook file carries the worker guard, so it was rendered with the Arbiter on.</summary>
+    /// <param name="content">The hook file's text.</param>
+    public static bool CarriesWorkerGuard(string content)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+        return content.Contains(
+            ArbiterHookWiring.WorkerGuardCommandLine(HarnessRegistry.CopilotCli.Token), StringComparison.Ordinal);
     }
 
     private static void WriteCliHookEntry(Utf8JsonWriter writer, string? matcher, string command, int timeoutSeconds)
@@ -527,8 +538,7 @@ public sealed class CopilotRenderer : SquadHarnessRenderer
             // A null Arbiter must render byte for byte as before the field existed, and
             // BuildHooks refuses a null wiring, so the guard lives here rather than in the
             // wiring. Only hooks addressed to this target are consumed; BuildHooks also returns
-            // empty for a disabled wiring or a Global scope, which is what keeps those renders
-            // free of every hook surface.
+            // empty for a Global scope, which keeps the agent files there free of dispatch hooks.
             List<SquadArbiterHook> arbiterHooks = request.Arbiter is null
                 ? []
                 : [.. ArbiterHookWiring.BuildHooks(source, request.Arbiter, request.Scope)
