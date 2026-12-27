@@ -1929,8 +1929,9 @@ expected <v>`, 4 `engine: unresponsive`, 2 for a usage error. Any other `engine`
 
 **Tray verbs.** `kyberdash menubar --quit` quits only the tray recorded in `~/.kyberdash/tray.json` and
 waits for it to exit before any forced kill, so launchd does not relaunch a killed tray as a second
-one; a tray that is not running is not an error. `--launch` starts the recorded tray. `--running`
-exits 0 only when exactly one `kyberdash-tray` process runs. With no install recorded, `--quit` and
+one. On macOS a tray still running after that wait gets SIGTERM, then SIGKILL if it outlives a short
+grace period; an install or update stops a running tray the same way. A tray that is not running is
+not an error. `--launch` starts the recorded tray. `--running` exits 0 only when exactly one `kyberdash-tray` process runs. With no install recorded, `--quit` and
 `--launch` exit 1 with `kyberdash: no tray install recorded`. `menubar` rejects unknown options with
 exit 2. `kyber-weave update` uses these to restart the tray so it owns the engine (see
 [Updating](../install.md#updating)).

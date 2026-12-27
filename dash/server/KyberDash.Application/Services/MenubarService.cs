@@ -51,7 +51,7 @@ public partial class MenubarService : IMenubarService
     private static readonly TimeSpan QuitTimeout = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan TrayPollInterval = TimeSpan.FromMilliseconds(150);
 
-    /// <summary>How long a force-killed tray may take to leave the process table before the kill counts as failed.</summary>
+    /// <summary>How long a tray may take to exit after each kill signal: SIGTERM first, then SIGKILL.</summary>
     private static readonly TimeSpan KillGrace = TimeSpan.FromMilliseconds(750);
     private const string WindowsTrayImage = "kyberdash-tray.exe";
     private const string PlatformRefusal = "kyberdash menubar: platform: the KyberDash tray ships for macOS and Windows only; see docs/todo for the Linux tray";
@@ -336,30 +336,23 @@ public partial class MenubarService : IMenubarService
         }
 
         ProcessResult kill;
+        bool gone;
         try
         {
-            kill = await runTool("/usr/bin/pkill", ["-f", pattern], QuitTimeout, cancellationToken).ConfigureAwait(false);
+            (gone, kill) = await KillTrayAsync(pattern, StillRunningAsync, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception exception) when (exception is Win32Exception or IOException or UnauthorizedAccessException or TimeoutException)
         {
             return new MenubarInstallOutcome(1, string.Create(CultureInfo.InvariantCulture, $"kyberdash menubar: quit: kill: {exception.Message}"));
         }
 
-        // pkill exits 0 when it signalled something and 1 when nothing matched (the tray left on its own, which
-        // the grace wait below confirms); any other code means pkill itself failed.
-        if (kill.ExitCode is not (0 or 1))
+        if (PkillFailed(kill))
         {
             return new MenubarInstallOutcome(
                 1,
                 FirstNonEmpty(kill.StandardError, string.Create(CultureInfo.InvariantCulture, $"kyberdash menubar: quit: kill: pkill exited {kill.ExitCode}")));
         }
 
-        bool gone = await TrayProcesses.WaitForTrayExitAsync(
-            StillRunningAsync,
-            delay,
-            TrayPollInterval,
-            KillGrace,
-            cancellationToken).ConfigureAwait(false);
         if (probeFailure is not null)
         {
             return ProbeFailure(probeFailure);
@@ -513,9 +506,37 @@ public partial class MenubarService : IMenubarService
         return new TrayProbe(TrayProcesses.CountTrayProcesses(listing.StandardOutput, windows), null);
     }
 
-    private static async Task<bool> PatternRunningAsync(string pattern, CancellationToken cancellationToken)
+    /// <summary>Sends SIGTERM, then SIGKILL if the tray outlives the grace wait, and waits again.</summary>
+    /// <returns>Whether the tray exited, and the last <c>pkill</c> result; a failed <c>pkill</c> ends the attempt.</returns>
+    private async Task<(bool Exited, ProcessResult Kill)> KillTrayAsync(
+        string pattern,
+        Func<CancellationToken, Task<bool>> isRunning,
+        CancellationToken cancellationToken)
     {
-        ProcessResult pgrep = await RunToolAsync("/usr/bin/pgrep", ["-f", pattern], QuitTimeout, cancellationToken).ConfigureAwait(false);
+        ProcessResult kill = await runTool("/usr/bin/pkill", ["-f", pattern], QuitTimeout, cancellationToken).ConfigureAwait(false);
+        if (PkillFailed(kill))
+        {
+            return (false, kill);
+        }
+
+        if (await TrayProcesses.WaitForTrayExitAsync(isRunning, delay, TrayPollInterval, KillGrace, cancellationToken).ConfigureAwait(false))
+        {
+            return (true, kill);
+        }
+
+        kill = await runTool("/usr/bin/pkill", ["-9", "-f", pattern], QuitTimeout, cancellationToken).ConfigureAwait(false);
+        bool exited = !PkillFailed(kill)
+            && await TrayProcesses.WaitForTrayExitAsync(isRunning, delay, TrayPollInterval, KillGrace, cancellationToken).ConfigureAwait(false);
+        return (exited, kill);
+    }
+
+    // pkill exits 0 when it signalled something and 1 when nothing matched (the tray left on its own, which the
+    // grace wait confirms); any other code means pkill itself failed.
+    private static bool PkillFailed(ProcessResult kill) => kill.ExitCode is not (0 or 1);
+
+    private async Task<bool> PatternRunningAsync(string pattern, CancellationToken cancellationToken)
+    {
+        ProcessResult pgrep = await runTool("/usr/bin/pgrep", ["-f", pattern], QuitTimeout, cancellationToken).ConfigureAwait(false);
         return pgrep.ExitCode == 0;
     }
 
@@ -737,7 +758,7 @@ public partial class MenubarService : IMenubarService
         return value is "not" or "not set" ? "none" : value;
     }
 
-    private static async Task QuitRunningTrayAsync(
+    internal async Task QuitRunningTrayAsync(
         string target,
         TrayRecord? existing,
         string home,
@@ -765,7 +786,7 @@ public partial class MenubarService : IMenubarService
 
             try
             {
-                _ = await RunToolAsync(bin, ["--quit"], QuitTimeout, cancellationToken).ConfigureAwait(false);
+                _ = await runTool(bin, ["--quit"], QuitTimeout, cancellationToken).ConfigureAwait(false);
             }
             // slopwatch-ignore: SW003 best-effort graceful quit before pkill fallback; timeout does not fail replacement
             catch (TimeoutException)
@@ -789,7 +810,7 @@ public partial class MenubarService : IMenubarService
             // Wait for a tray that is already quitting; kill it only if it is still there after the timeout.
             bool exited = await TrayProcesses.WaitForTrayExitAsync(
                 c => PatternRunningAsync(pattern, c),
-                (span, c) => Task.Delay(span, c),
+                delay,
                 TrayPollInterval,
                 QuitTimeout,
                 cancellationToken).ConfigureAwait(false);
@@ -798,8 +819,8 @@ public partial class MenubarService : IMenubarService
                 continue;
             }
 
-            _ = await RunToolAsync("/usr/bin/pkill", ["-f", pattern], QuitTimeout, cancellationToken).ConfigureAwait(false);
-            if (await PatternRunningAsync(pattern, cancellationToken).ConfigureAwait(false))
+            (bool killed, _) = await KillTrayAsync(pattern, c => PatternRunningAsync(pattern, c), cancellationToken).ConfigureAwait(false);
+            if (!killed)
             {
                 throw new TrayInstallException(
                     "quit",

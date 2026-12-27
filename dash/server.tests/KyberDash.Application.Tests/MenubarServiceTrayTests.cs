@@ -1,3 +1,4 @@
+using KyberDash.Core.Exceptions;
 using KyberDash.Core.Processes;
 using KyberDash.Domain;
 using Xunit;
@@ -14,10 +15,12 @@ public sealed class MenubarServiceTrayTests : IDisposable
     private readonly List<(string File, string[] Args)> calls = [];
     private bool trayRunning;
     private bool killStopsTray = true;
+    private bool onlySigkillStopsTray;
     private bool quitThrowsTimeout;
     private Exception? quitThrows;
     private int? probeExitCode;
     private int killTakesPolls;
+    private bool probeFailsAfterKill;
     private Exception? openThrows;
     private Action<string> startDetached = _ => { };
     private readonly List<string> started = [];
@@ -158,7 +161,7 @@ public sealed class MenubarServiceTrayTests : IDisposable
 
         _ = await service.QuitAsync();
 
-        string pattern = calls.Single(call => call.File == "/usr/bin/pkill").Args[1];
+        string pattern = Assert.Single(PkillArguments())[1];
         System.Text.RegularExpressions.Regex matcher = new(pattern);
         Assert.Matches(matcher, binary);
         Assert.Matches(matcher, binary + " --flag");
@@ -182,6 +185,86 @@ public sealed class MenubarServiceTrayTests : IDisposable
         // The tray only disappears on the third poll after the kill, so a grace wait must have polled again.
         Assert.True(PgrepCallsAfterKill() >= 3, "the kill must be followed by a grace wait that polls until the tray is gone");
         Assert.True(delayCalls > 0);
+        Assert.Equal([["-f", ExpectedPattern(@"KyberDash\.app")]], PkillArguments());
+    }
+
+    [Fact]
+    public async Task QuitSendsSigkillWhenTheTrayIgnoresSigterm()
+    {
+        _ = RecordInstall(TrayPlatform.MacOS);
+        trayRunning = true;
+        quitStopsTray = false;
+        onlySigkillStopsTray = true;
+        killTakesPolls = 2;
+        MenubarService service = Create(TrayPlatform.MacOS);
+
+        MenubarInstallOutcome outcome = await service.QuitAsync();
+
+        Assert.Equal(0, outcome.ExitCode);
+        string pattern = ExpectedPattern(@"KyberDash\.app");
+        Assert.Equal([["-f", pattern], ["-9", "-f", pattern]], PkillArguments());
+    }
+
+    [Fact]
+    public async Task QuitDoesNotSendSigkillWhenTheProbeFailsAfterSigterm()
+    {
+        _ = RecordInstall(TrayPlatform.MacOS);
+        trayRunning = true;
+        quitStopsTray = false;
+        killStopsTray = false;
+        probeFailsAfterKill = true;
+        MenubarService service = Create(TrayPlatform.MacOS);
+
+        MenubarInstallOutcome outcome = await service.QuitAsync();
+
+        Assert.Equal(1, outcome.ExitCode);
+        Assert.StartsWith("kyberdash menubar: could not probe for the tray:", outcome.Message, StringComparison.Ordinal);
+        _ = Assert.Single(PkillArguments());
+    }
+
+    [Fact]
+    public async Task InstallWaitsForATrayThatExitsShortlyAfterSigterm()
+    {
+        trayRunning = true;
+        quitStopsTray = false;
+        killTakesPolls = 3;
+        MenubarService service = Create(TrayPlatform.MacOS);
+
+        await QuitForInstallAsync(service);
+
+        Assert.False(trayRunning);
+        Assert.Equal([["-f", InstallPattern]], PkillArguments());
+    }
+
+    [Fact]
+    public async Task InstallSendsSigkillWhenTheTrayIgnoresSigterm()
+    {
+        trayRunning = true;
+        quitStopsTray = false;
+        onlySigkillStopsTray = true;
+        killTakesPolls = 2;
+        MenubarService service = Create(TrayPlatform.MacOS);
+
+        await QuitForInstallAsync(service);
+
+        Assert.False(trayRunning);
+        Assert.Equal([["-f", InstallPattern], ["-9", "-f", InstallPattern]], PkillArguments());
+    }
+
+    [Fact]
+    public async Task InstallFailsOnlyAfterTheTraySurvivesBothSignals()
+    {
+        trayRunning = true;
+        quitStopsTray = false;
+        killStopsTray = false;
+        MenubarService service = Create(TrayPlatform.MacOS);
+
+        TrayInstallException failure = await Assert.ThrowsAsync<TrayInstallException>(() => QuitForInstallAsync(service));
+
+        Assert.Equal("quit", failure.Step);
+        Assert.Contains("would not stop", failure.Message, StringComparison.Ordinal);
+        Assert.Equal([["-f", InstallPattern], ["-9", "-f", InstallPattern]], PkillArguments());
+        Assert.True(PgrepCallsAfterKill() > 2, "each signal must be followed by a grace wait");
     }
 
     [Fact]
@@ -483,13 +566,19 @@ public sealed class MenubarServiceTrayTests : IDisposable
 
         if (fileName == "/usr/bin/pkill")
         {
-            if (killStopsTray && killTakesPolls > 0)
+            bool stops = killStopsTray && (!onlySigkillStopsTray || arguments[0] == "-9");
+            if (stops && killTakesPolls > 0)
             {
                 pendingPolls = killTakesPolls;
             }
             else
             {
-                trayRunning = trayRunning && !killStopsTray;
+                trayRunning = trayRunning && !stops;
+            }
+
+            if (probeFailsAfterKill)
+            {
+                probeExitCode = 2;
             }
 
             return Task.FromResult(new ProcessResult(pkillExitCode, string.Empty, pkillExitCode > 1 ? "pkill broke" : string.Empty));
@@ -533,6 +622,15 @@ public sealed class MenubarServiceTrayTests : IDisposable
     /// <param name="escapedAppName">The bundle name under the state directory, already regex-escaped.</param>
     private string ExpectedPattern(string escapedAppName) =>
         "^" + System.Text.RegularExpressions.Regex.Escape(state.Path) + "/" + escapedAppName + "/Contents/MacOS/kyberdash-tray( |$)";
+
+    private const string InstallPattern = "Contents/MacOS/kyberdash-tray";
+
+    /// <summary>Runs the install's quit step against a target under the scratch directory.</summary>
+    private Task QuitForInstallAsync(MenubarService service) =>
+        service.QuitRunningTrayAsync(Path.Combine(state.Path, "KyberDash.app"), null, state.Path, CancellationToken.None);
+
+    private string[][] PkillArguments() =>
+        [.. calls.Where(call => call.File == "/usr/bin/pkill").Select(call => call.Args)];
 
     private int PgrepCallsAfterKill()
     {
