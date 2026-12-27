@@ -10,6 +10,13 @@
   "round2": {
    "written": "2026-12-27, before any round 2 run; plain prompt unchanged from round 1, one run per case, cases marked round 2",
    "go": ["catches at least 5 of the 9 known bugs", "at most one false critical or major on the clean case", "at least 75% of all critical and major findings are judged real", "median cost is at most 15 units"]
+  },
+  "round3": {
+   "written": "2026-12-27, before any round 3 run. Development only: these three changes and their bugs were known when the prompts were written.",
+   "cases": ["kw-722", "kw-723", "kw-575"],
+   "arms": {"listcheck": "list.md then check.md on gpt-6.1-terra", "strong": "plain.md on claude-sonnet-5.6"},
+   "go": ["at least one arm catches at least 7 of the 14 known bugs as critical or major", "at least 60% of that arm's critical and major findings are judged real"],
+   "budget": "150 units on top of the 249.6 already used"
   }
  },
  "cases": [

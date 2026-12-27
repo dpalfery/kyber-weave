@@ -2,14 +2,15 @@
 """Compare the draft cheap reviewer with a plain review prompt on past changes with known bugs.
 
 Usage: review_eval.py prepare [case-id ...]
-       review_eval.py run <v2|plain> <case-id> [run-number]
+       review_eval.py run <v2|plain|strong|listcheck> <case-id> [run-number]
        review_eval.py report
 
 Set KW_REVIEW_EVAL to the work folder. Repositories come from HC_KW_REPO and HC_DEMO_REPO, saved
-demo prompts from HC_COMPARE_RUNS. Both reviewers get the same model, tools and starting commit,
-and neither has a shell, so later commits stay out of reach.
+demo prompts from HC_COMPARE_RUNS. All reviewers get the same tools and starting commit, and none
+has a shell, so later commits stay out of reach. "strong" is the plain prompt on STRONG_MODEL;
+"listcheck" lists what must hold for every changed block, then checks each entry in fresh context.
 """
-import fcntl, json, os, pathlib, re, shutil, statistics, subprocess, sys, time
+import concurrent.futures, fcntl, json, math, os, pathlib, re, shutil, statistics, subprocess, sys, time
 
 HERE = pathlib.Path(__file__).resolve().parent
 WORK = pathlib.Path(os.environ["KW_REVIEW_EVAL"]).resolve()
@@ -17,6 +18,7 @@ REPOS = {"kw": pathlib.Path(os.environ.get("HC_KW_REPO", HERE.parents[4])),
          "demo": pathlib.Path(os.environ.get("HC_DEMO_REPO", pathlib.Path.home() / "git/personal/factory/hotshot-logistics-demo"))}
 PROMPTS = pathlib.Path(os.environ.get("HC_COMPARE_RUNS", pathlib.Path.home() / "git/personal/claude/hill-climb-compare/runs"))
 MODEL = os.environ.get("HC_TEST_MODEL", "gpt-6.1-terra")
+STRONG_MODEL = os.environ.get("KW_REVIEW_STRONG_MODEL", "claude-sonnet-5.6")
 BUDGET = float(os.environ.get("KW_REVIEW_BUDGET", "250"))
 RESERVE = float(os.environ.get("KW_REVIEW_RESERVE", "30"))  # held back for each launch still running
 CASES = {c["id"]: c for c in json.loads((HERE / "cases.json").read_text())["cases"]}
@@ -123,14 +125,14 @@ def reserve_budget(name):
     return marker
 
 
-def launch(out, step, prompt, tree, pack, agent):
+def launch(out, step, prompt, tree, pack, agent, model=MODEL):
     home = WORK / "home"
     (home / "agents").mkdir(parents=True, exist_ok=True)
     front = "---\nname: kw-reviewer\ndescription: Reviews one finished code change.\n---\n\n"
     (home / "agents/kw-reviewer.agent.md").write_text(front + (HERE / "kw-reviewer.md").read_text())
     log = out / f"{step}.jsonl"
     marker = reserve_budget(f"{out.name}-{step}")
-    command = ["copilot", "-p", prompt, *(["--agent", "kw-reviewer"] if agent else []), "--model", MODEL,
+    command = ["copilot", "-p", prompt, *(["--agent", "kw-reviewer"] if agent else []), "--model", model,
                "--available-tools", "view", "rg", "glob", "--allow-all-tools", "--add-dir", str(pack), "--no-ask-user",
                "--disable-builtin-mcps", "--disable-mcp-server", "kw-docs", "--disable-mcp-server", "codegraph",
                "--output-format", "json"]
@@ -148,13 +150,80 @@ def launch(out, step, prompt, tree, pack, agent):
     return reply
 
 
+BLOCK_LINES = 40  # changed lines in one block
+MAX_BATCHES = 3
+MIN_BATCH = 30
+NOT_LISTED = r"(^|/)[^/]*[Tt]ests?/|\.spec\.ts$|\.(md|json|lock)$"
+
+
+def blocks_of(diff):
+    """Changed code in order, cut into blocks of about BLOCK_LINES changed lines, each within one file."""
+    blocks = []
+    for part in re.split(r"(?m)^(?=diff --git )", diff):
+        name = re.search(r"(?m)^\+\+\+ b/(.+)$", part) or re.search(r"(?m)^--- a/(.+)$", part)
+        if not name or re.search(NOT_LISTED, name[1]):
+            continue
+        text, changed, start, line = [], 0, None, 0
+        for row in part.splitlines():
+            hunk = re.match(r"@@ -\S+ \+(\d+)", row)
+            if hunk:
+                line = int(hunk[1])
+            elif not line:
+                continue  # file header
+            elif text and changed >= BLOCK_LINES and not row.startswith(("+", "-")) or changed >= 2 * BLOCK_LINES:
+                blocks.append((name[1], start, text))
+                text, changed, start = [], 0, None
+            if start is None:
+                start = line
+            text.append(row if hunk else f"{line:5} {row}")
+            changed += row.startswith(("+", "-"))
+            line += not hunk and not row.startswith("-")
+        if changed:
+            blocks.append((name[1], start, text))
+    return blocks
+
+
+def listcheck(out, tree, pack):
+    blocks = blocks_of((pack / "diff.patch").read_text())
+    ids = [f"B{n:02}" for n in range(1, len(blocks) + 1)]
+    (pack / "blocks.md").write_text("\n\n".join(f"## {i} {name}:{start}\n" + "\n".join(text) for i, (name, start, text) in zip(ids, blocks)))
+    prompt = (HERE / "list.md").read_text().format(PACK=pack, TREE=tree)
+    entries = re.findall(r"(?m)^\W*(B\d+ \|.+)$", launch(out, "list", prompt, tree, pack, agent=False))
+    missing = sorted(set(ids) - {e.split(" ")[0] for e in entries})
+    if missing:
+        print(f"{out.name}: no checks for {missing}, asking again", flush=True)
+        entries += re.findall(r"(?m)^\W*(B\d+ \|.+)$", launch(out, "list2", f"{prompt}\nThis time write checks only for: {', '.join(missing)}.", tree, pack, agent=False))
+        missing = sorted(set(ids) - {e.split(" ")[0] for e in entries})
+    entries.sort(key=lambda e: e.split(" ")[0])  # stable: keeps blocks of one file together
+    checks = [f"C{n:03} | {e}" for n, e in enumerate(entries, 1)]
+    count = min(MAX_BATCHES, math.ceil(len(checks) / MIN_BATCH))
+    size = math.ceil(len(checks) / count)
+
+    def check(n):
+        batch = checks[n * size:(n + 1) * size]
+        (pack / f"checks-{n + 1}.md").write_text("\n".join(batch) + "\n")
+        reply = launch(out, f"check{n + 1}", (HERE / "check.md").read_text().format(PACK=pack, TREE=tree, CHECKS=f"checks-{n + 1}.md"), tree, pack, agent=False)
+        answered = set(re.findall(r"(?m)^\W*(C\d+) \| \W*(?:holds|BROKEN)", reply))
+        return reply.split("FINDINGS", 1)[-1] if "FINDINGS" in reply else "", [c[:4] for c in batch if c[:4] not in answered]
+
+    with concurrent.futures.ThreadPoolExecutor(count) as pool:
+        results = list(pool.map(check, range(count)))
+    (out / "review.md").write_text("\n".join(findings.strip() for findings, _ in results))
+    unanswered = [c for _, left in results for c in left]
+    print(f"{out.name}: {len(blocks)} blocks, {len(checks)} checks, blocks unlisted {missing or 'none'}, checks unanswered {unanswered or 'none'}")
+
+
 def run(kind, case_id, number="1"):
     case_dir, out = WORK / "cases" / case_id, WORK / "runs" / f"{kind}-{case_id}-{number}"
     out.mkdir(parents=True)
     tree, pack = case_dir / "tree", out / "pack"
     shutil.copytree(case_dir / "pack", pack)
-    if kind == "plain":
-        launch(out, "review", (HERE / "plain.md").read_text().format(PACK=pack, TREE=tree), tree, pack, agent=False)
+    if kind in ("plain", "strong"):
+        model = STRONG_MODEL if kind == "strong" else MODEL
+        launch(out, "review", (HERE / "plain.md").read_text().format(PACK=pack, TREE=tree), tree, pack, agent=False, model=model)
+        return
+    if kind == "listcheck":
+        listcheck(out, tree, pack)
         return
     reply = launch(out, "review", f"MODE: review\nTREE: {tree}\nPACK: {pack}", tree, pack, agent=True)
     if re.search(r"severity:\s*(critical|major)", reply):
@@ -168,6 +237,8 @@ def report():
         steps = [log.stem for log in out.glob("*.jsonl")]
         replies = {step: (out / f"{step}.md").read_text() if (out / f"{step}.md").exists() else "" for step in steps}
         needs_verify = out.name.startswith("v2") and re.search(r"severity:\s*(critical|major)", replies.get("review", ""))
+        if out.name.startswith("listcheck"):
+            replies["review"] = (out / "review.md").read_text() if (out / "review.md").exists() else ""
         if not replies.get("review") or (needs_verify and not replies.get("verify")):
             print(out.name, "INCOMPLETE, left out of the median")
             continue
