@@ -253,7 +253,7 @@ public sealed class TaskPromptService(
         string? agent = TieredAgent(
             requested, recorded, entry, difficulty, technology, request.FailedAttempts, removed);
         // With no task to rate, the agent the harness is about to start is the one that runs the gates.
-        string? gateAgent = entry is null ? roleAgent ?? agent : agent;
+        string? gateAgent = entry is null ? Clean(request.RoleAgent) ?? agent : agent;
         (string? taskText, string hostText) =
             RenderTaskTexts(root, config, taskId, technology, gateAgent, priorResults, entry, request.FailedAttempts);
 

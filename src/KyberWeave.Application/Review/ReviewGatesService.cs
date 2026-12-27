@@ -1316,7 +1316,7 @@ public sealed class ReviewGatesService(
             if (redOutcome is not null)
             {
                 epilogue.AddRange(ReviewGateReporting.RedLines(redOutcome, setup.Agent, finalReport, outPath, plan.RunCount));
-                epilogue.AddRange(TaskGateNextStep.AfterFailingRun(redOutcome.Passed, setup.Agent, changed, setup.TaskSlug, fromPlan: setup.Target is not null, technology: setup.Target is null ? request.Technology : null));
+                epilogue.AddRange(TaskGateNextStep.AfterFailingRun(redOutcome.Passed, setup.Agent, changed, setup.TaskSlug, fromPlan: setup.Target is not null, technology: setup.Target?.Entry.Technology is null ? request.Technology : null));
             }
             else
             {

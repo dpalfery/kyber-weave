@@ -144,8 +144,9 @@ profiles:
       delegate: allow
       decision.query: deny
   # Devin specification envelope: same reasoning as architect-devin, granting process.execute:
-  # allow so product-owner can initialize nonexistent spec phase files before editing and
-  # run documentation checks. Validation rejects assigning it as a shared profile.
+  # allow so a specification subagent can initialize nonexistent phase files before editing.
+  # No agent names it today: product-owner is primary, and Devin lowers a primary to a skill.
+  # Validation rejects assigning it as a shared profile.
   product-planning-devin:
     target: devin
     permissions:

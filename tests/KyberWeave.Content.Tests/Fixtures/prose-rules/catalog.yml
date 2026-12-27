@@ -2275,7 +2275,7 @@ rules:
       - products/kyber-squad/agents/conductor/references/autonomy.md
   # ---------------------------------------------------------------- kw-conductor-v4
   - id: lead-agent-routes-before-reading
-    statement: Before it picks a flow, the lead agent reads no code, loads no skill and starts no helper; at most it fetches the one story, ticket or pull request the request names.
+    statement: Before it picks a flow, the lead agent reads no code, loads no skill and starts no helper; at most it fetches the one story, ticket or pull request the request names, or reads the status of the spec it names.
     stated-in:
       - path: products/kyber-squad/agents/kw-conductor-v4.md
         section: 1. Pick the flow

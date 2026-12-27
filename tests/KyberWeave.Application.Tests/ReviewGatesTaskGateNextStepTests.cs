@@ -114,6 +114,17 @@ public sealed class ReviewGatesTaskGateNextStepTests
             lines[^1]);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AnAcceptedFailingRunRepeatsTheNamedTechnologySoThePassingRunResolvesTheSameGates(bool fromPlan)
+    {
+        IReadOnlyList<string> lines = TaskGateNextStep.AfterFailingRun(
+            accepted: true, "dev-easy", Paths, "add-flag", fromPlan, technology: "csharp");
+
+        Assert.Contains("--agent dev-easy --technology csharp ", lines[^1], StringComparison.Ordinal);
+    }
+
     [Fact]
     public void AnAcceptedFailingRunQuotesEachChangedPathSoTheCopiedLineRunsOneCommand()
     {

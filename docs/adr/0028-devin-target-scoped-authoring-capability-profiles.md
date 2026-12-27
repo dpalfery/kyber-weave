@@ -131,9 +131,8 @@ routed them through read-only MCP tools on every target. The Devin-scoped profil
 5. **Authoring guidance is harness-neutral, and both authoring roles carry it.** `architect`'s
    `plan-authoring` reference tells the role that where file editing requires an existing
    destination — Devin is the known case — it initialises the file through the shell before editing.
-   `product-owner` carries the same sentence in its agent body and in the skill's `spec-authoring`
-   reference (the role shares its name with a skill, so it cannot own an agent sidecar: ZCode would
-   have to project that closure into the skill's directory). The conductor pre-creation protocol
+   `product-owner` gets the same sentence from the `spec-authoring` reference of the `kw-spec` skill
+   it loads (amended 2026-12-27). The conductor pre-creation protocol
    (decision 4) remains the fallback if a write still fails on a nonexistent file.
 
 ## Alternatives rejected
@@ -160,20 +159,20 @@ routed them through read-only MCP tools on every target. The Devin-scoped profil
 
 ## Consequences
 
-- `architect` and `product-owner` receive `exec` and its three companions on Devin for file
-  creation and editing setup, and no longer record `safety-narrowed` for `process.execute`
-  there. The architect's schema and drift gates are MCP tools, not shell commands
+- `architect` receives `exec` and its three companions on Devin for file creation and editing
+  setup, and no longer records `safety-narrowed` for `process.execute` there. `product-owner` did
+  too while it was a subagent; as a primary agent it is a skill on Devin and runs with the
+  session's own tools (amended 2026-12-27). The architect's schema and drift gates are MCP tools, not shell commands
   (amended 2026-10-28). `docs-dev` also receives them through its shared `documentation`
   profile (amended 2026-10-26); `task-reviewer` still records `safety-narrowed`.
-- `capability-not-isolable` does not arise for these three roles (`architect`, `product-owner`, `docs-dev`) on Devin: with
+- `capability-not-isolable` does not arise for these two roles (`architect`, `docs-dev`) on Devin: with
   `filesystem.write: allow` alongside `process.execute: allow`, there is no withheld write-tool name
   to name. The record is still emitted for Devin roles that grant execution while withholding writes.
 - Devin authoring roles hold a shell. That is a real widening of what the deployed subagent can do,
   accepted because the alternative is a harness that cannot create the artifact the role exists to
-  write. `architect` and `product-owner` use the shell to initialise a missing destination before
-  editing; `docs-dev` uses it to archive and run its checks. The conductor pre-creation protocol stays as the fallback if a write
+  write. `architect` uses the shell to initialise a missing destination before editing; `docs-dev` uses it to archive and run its checks. The conductor pre-creation protocol stays as the fallback if a write
   still fails on a nonexistent file. The shared `product-planning` profile keeps
-  `process.execute: deny` on every target except Devin file-creation via `product-planning-devin`.
+  `process.execute: deny` on every target; no agent names `product-planning-devin` today.
   The shared `architect` profile no longer does: since 2026-11-09 it holds `allow` on every target,
   an accepted widening whose limits are the agent body's command list and the Arbiter's
   planning-only classification, not the lattice.

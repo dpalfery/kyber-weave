@@ -21,12 +21,13 @@ Your request names the one technology to inspect. Your task prompt carries that 
 and a list of skills, each inside its own tag:
 
 1. `<task>`: what to inspect and the question to answer.
-2. `<host-facts>`: paths, the read commands this repository allows, and the host's own rules.
+2. `<host-facts>`: paths, the read commands this repository allows, and the host's own rules. Present
+   only when the request names a planned task; without it, follow the repository's `AGENTS.md`.
 3. `<shared-rules>`: rules for every inspection.
 4. `<technology-rules>` and `<kw-skills>` for the technology your request names.
 5. `<left-out>`: anything the prompt had no room for.
 
-If instead the prompt is one line that names a prompt file, read that file first; it holds the same
+If instead the prompt names a prompt file, read that file first; it holds the same
 parts.
 
 ## The one technology
