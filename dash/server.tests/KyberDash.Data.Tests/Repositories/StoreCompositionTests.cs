@@ -25,6 +25,7 @@ public sealed class StoreCompositionTests
         { typeof(ProjectionStore), typeof(IProjectionStore) },
         { typeof(ProjectionStore), typeof(ISessionProjectionReads) },
         { typeof(SessionToolReader), typeof(ISessionToolReader) },
+        { typeof(RecordDetailReader), typeof(IRecordDetailReader) },
     };
 
     [Theory]
