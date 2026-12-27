@@ -48,7 +48,7 @@ public class CanonRefreshEngine
     /// <c>SOURCE_UNREADABLE</c> problem and the pass continues. Read, parse, and argument failures qualify, as does a
     /// store write rejected by a SQLite constraint (<see cref="SqliteExecutionException.ExitCode"/> 19) or refused by
     /// the store's own row validation (<see cref="DashValidationException"/> with
-    /// <see cref="SqliteRelationalStore.ConstraintViolatedCode"/> or <see cref="SqliteRelationalStore.JsonTextRefusedCode"/>),
+    /// <see cref="StoreErrorCodes.ConstraintViolatedCode"/> or <see cref="StoreErrorCodes.JsonTextRefusedCode"/>),
     /// which concern only that unit's rows; any other validation code is a defect and still fails the pass. Failures that mean the store itself is unusable (busy or locked database,
     /// corrupt or unopenable file, missing native library, open circuit breaker) do not qualify and still fail the pass.
     /// </summary>
@@ -61,7 +61,7 @@ public class CanonRefreshEngine
             || exception is SqliteExecutionException { ExitCode: SqliteConstraintResultCode }
             || exception is DashValidationException
             {
-                Code: SqliteRelationalStore.ConstraintViolatedCode or SqliteRelationalStore.JsonTextRefusedCode,
+                Code: StoreErrorCodes.ConstraintViolatedCode or StoreErrorCodes.JsonTextRefusedCode,
             };
     }
 

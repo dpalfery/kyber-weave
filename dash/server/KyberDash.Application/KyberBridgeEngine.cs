@@ -4038,8 +4038,8 @@ public abstract class KyberBridgeEngineSections : KyberBridgeEngineSessionSectio
         StoreStateView? storeState = operationalStore.GetStoreState();
         return JsonSerializer.SerializeToElement(new
         {
-            schemaVersion = storeState?.SchemaVersion ?? SqliteRelationalStore.SchemaVersion,
-            detectorVersion = storeState?.DetectorVersion ?? SqliteRelationalStore.DetectorVersion,
+            schemaVersion = storeState?.SchemaVersion ?? RelationalStoreVersions.SchemaVersion,
+            detectorVersion = storeState?.DetectorVersion ?? RelationalStoreVersions.DetectorVersion,
             storeGeneration = operationalStore.GetWriteMarker(),
             recordCount = reader.CountRecords(),
             sessionCount = reader.Sessions().Count,

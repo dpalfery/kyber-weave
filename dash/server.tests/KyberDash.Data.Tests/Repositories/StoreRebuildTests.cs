@@ -35,7 +35,7 @@ public class StoreRebuildTests
         bool rebuildCallbackInvoked = false;
 
         ScriptedStoreDatabase database = new(dbPath, fakeFs);
-        SqliteRelationalStore store = new(
+        TestStore store = new(
             database,
             fakeFs,
             onRebuiltFromOlderSchema: () => rebuildCallbackInvoked = true,
@@ -59,7 +59,7 @@ public class StoreRebuildTests
         Assert.NotNull(store.LastRebuildInfo);
         Assert.Equal(Path.GetFullPath(dbPath), store.LastRebuildInfo.DatabasePath);
         Assert.Equal(expectedOldVersion, store.LastRebuildInfo.OldSchemaVersion);
-        Assert.Equal(SqliteRelationalStore.SchemaVersion, store.LastRebuildInfo.NewSchemaVersion);
+        Assert.Equal(RelationalStoreVersions.SchemaVersion, store.LastRebuildInfo.NewSchemaVersion);
         Assert.True(store.LastRebuildInfo.SettingsResetToDefaults);
         Assert.Equal(["OTLP-only", "unevidenced (zcode)"], store.LastRebuildInfo.UnrecoverableHistoryClasses);
         Assert.True(store.LastRebuildInfo.ReingestTriggered);
@@ -71,7 +71,7 @@ public class StoreRebuildTests
         Assert.Single(logs);
         Assert.Contains(Path.GetFullPath(dbPath), logs[0], StringComparison.Ordinal);
         Assert.Contains($"schema version {expectedOldVersion.ToString(CultureInfo.InvariantCulture)}", logs[0], StringComparison.Ordinal);
-        Assert.Contains($"schema version {SqliteRelationalStore.SchemaVersion.ToString(CultureInfo.InvariantCulture)}", logs[0], StringComparison.Ordinal);
+        Assert.Contains($"schema version {RelationalStoreVersions.SchemaVersion.ToString(CultureInfo.InvariantCulture)}", logs[0], StringComparison.Ordinal);
         Assert.Contains("operator_setting", logs[0], StringComparison.Ordinal);
         Assert.Contains("reset to defaults", logs[0], StringComparison.OrdinalIgnoreCase);
         Assert.Contains("OTLP-only", logs[0], StringComparison.Ordinal);
@@ -87,7 +87,7 @@ public class StoreRebuildTests
         string ddlSql = NormalizeLineEndings(database.ExecutedSql[4]);
         Assert.Contains(NormalizeLineEndings(SchemaDdlGenerator.GenerateSchemaDdl()).Trim(), ddlSql, StringComparison.Ordinal);
         Assert.Contains(
-            $"INSERT OR IGNORE INTO store_state (singleton_id, schema_version, detector_version) VALUES (1, {SqliteRelationalStore.SchemaVersion.ToString(CultureInfo.InvariantCulture)}, {SqliteRelationalStore.DetectorVersion.ToString(CultureInfo.InvariantCulture)});",
+            $"INSERT OR IGNORE INTO store_state (singleton_id, schema_version, detector_version) VALUES (1, {RelationalStoreVersions.SchemaVersion.ToString(CultureInfo.InvariantCulture)}, {RelationalStoreVersions.DetectorVersion.ToString(CultureInfo.InvariantCulture)});",
             ddlSql,
             StringComparison.Ordinal);
     }
@@ -100,10 +100,10 @@ public class StoreRebuildTests
         FakeRelationalStoreFileSystem fakeFs = FakeRelationalStoreFileSystem.WithDatabaseSet(dbPath);
         List<string> logs = [];
         ScriptedStoreDatabase database = new(dbPath, fakeFs);
-        SqliteRelationalStore? store = null;
+        TestStore? store = null;
         bool callbackRan = false;
 
-        store = new SqliteRelationalStore(
+        store = new TestStore(
             database,
             fakeFs,
             onRebuiltFromOlderSchema: () =>
@@ -178,7 +178,7 @@ public class StoreRebuildTests
         List<string> logs = [];
 
         ScriptedStoreDatabase database = new(dbPath, fakeFs);
-        SqliteRelationalStore store = new(
+        TestStore store = new(
             database,
             fakeFs,
             log: logs.Add);
@@ -209,7 +209,7 @@ public class StoreRebuildTests
         bool rebuildCallbackInvoked = false;
 
         ScriptedStoreDatabase database = new(dbPath, fakeFs);
-        SqliteRelationalStore store = new(
+        TestStore store = new(
             database,
             fakeFs,
             onRebuiltFromOlderSchema: () => rebuildCallbackInvoked = true);
@@ -236,13 +236,13 @@ public class StoreRebuildTests
         bool rebuildCallbackInvoked = false;
 
         ScriptedStoreDatabase database = new(dbPath, fakeFs);
-        SqliteRelationalStore store = new(
+        TestStore store = new(
             database,
             fakeFs,
             onRebuiltFromOlderSchema: () => rebuildCallbackInvoked = true,
             log: logs.Add);
         database.EnqueueResponse("store_state");
-        database.EnqueueResponse($"{SqliteRelationalStore.SchemaVersion.ToString(CultureInfo.InvariantCulture)}\t{SqliteRelationalStore.DetectorVersion.ToString(CultureInfo.InvariantCulture)}");
+        database.EnqueueResponse($"{RelationalStoreVersions.SchemaVersion.ToString(CultureInfo.InvariantCulture)}\t{RelationalStoreVersions.DetectorVersion.ToString(CultureInfo.InvariantCulture)}");
         database.EnqueueResponse(string.Empty);
         database.EnqueueResponse(string.Empty);
 
@@ -272,7 +272,7 @@ public class StoreRebuildTests
         bool rebuildCallbackInvoked = false;
 
         ScriptedStoreDatabase database = new(dbPath, fakeFs);
-        SqliteRelationalStore store = new(
+        TestStore store = new(
             database,
             fakeFs,
             onRebuiltFromOlderSchema: () => rebuildCallbackInvoked = true);
@@ -305,7 +305,7 @@ public class StoreRebuildTests
         try
         {
             ScriptedStoreDatabase database = new(dbPath, fakeFs);
-            SqliteRelationalStore store = new(
+            TestStore store = new(
                 database,
                 fakeFs);
             database.EnqueueResponse("store_state");
@@ -326,7 +326,7 @@ public class StoreRebuildTests
         Assert.Contains("Deleted incompatible relational store", logged, StringComparison.Ordinal);
         Assert.Contains("schema version 24", logged, StringComparison.Ordinal);
         Assert.Contains(
-            $"schema version {SqliteRelationalStore.SchemaVersion.ToString(CultureInfo.InvariantCulture)}",
+            $"schema version {RelationalStoreVersions.SchemaVersion.ToString(CultureInfo.InvariantCulture)}",
             logged,
             StringComparison.Ordinal);
         Assert.Contains("re-ingest", logged, StringComparison.OrdinalIgnoreCase);

@@ -220,7 +220,7 @@ public class ArchitectureBoundaryTests
         [
             Path.Combine("KyberDash.Contracts", "Repositories", "ISessionRecordReader.cs"),
             Path.Combine("KyberDash.Data", "Repositories", "SessionRecordReader.cs"),
-            Path.Combine("KyberDash.Data", "Repositories", "SqliteRelationalStore.Reader.cs"),
+            Path.Combine("KyberDash.Data", "Repositories", "RelationalStoreReader.cs"),
             Path.Combine("KyberDash.Application", "CanonSessionProjectorEngine.cs"),
             Path.Combine("KyberDash.Cli", "Program.cs"),
             Path.Combine("KyberDash.Application", "Services", "DoctorService.cs"),

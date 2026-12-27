@@ -6,7 +6,7 @@ using Xunit;
 namespace KyberDash.Data.Tests.Repositories;
 
 /// <summary>
-/// Verifies that every <see cref="SqliteRelationalStore"/> read that returns records for
+/// Verifies that every <see cref="TestStore"/> read that returns records for
 /// projection fills <see cref="CollectedRecord.SourceName"/> from the record's stored
 /// <c>source</c> row: the OTLP locator for an OTLP batch, <c>codeburn/&lt;harness&gt;</c> for a
 /// file batch. Runs over a real <c>sqlite3</c> database, because the join itself is what is proved.
@@ -29,7 +29,7 @@ public sealed class RecordSourceNameTests : IDisposable
     [Fact]
     public void OtlpRecord_ReadsBackWithBatchLocator()
     {
-        SqliteRelationalStore store = Create();
+        TestStore store = Create();
         Write(store, SourceKind.Otlp, PluginLocator, "plug-1", minuteOffset: 0);
 
         AssertEveryReadNames(store, "plug-1", PluginLocator);
@@ -39,7 +39,7 @@ public sealed class RecordSourceNameTests : IDisposable
     [Fact]
     public void FileRecord_ReadsBackWithFileSourcePrefixAndHarness()
     {
-        SqliteRelationalStore store = Create();
+        TestStore store = Create();
         Write(store, SourceKind.File, FileLocator, "synth:droid:sess-src:a-1", minuteOffset: 0);
 
         AssertEveryReadNames(store, "synth:droid:sess-src:a-1", "codeburn/droid");
@@ -49,7 +49,7 @@ public sealed class RecordSourceNameTests : IDisposable
     [Fact]
     public void MixedSession_EachRecordKeepsItsOwnSource()
     {
-        SqliteRelationalStore store = Create();
+        TestStore store = Create();
         Write(store, SourceKind.Otlp, PluginLocator, "plug-1", minuteOffset: 0);
         Write(store, SourceKind.File, FileLocator, "synth:droid:sess-src:a-1", minuteOffset: 1);
 
@@ -64,7 +64,7 @@ public sealed class RecordSourceNameTests : IDisposable
     [Fact]
     public void RecordOfDeletedSource_IsGone()
     {
-        SqliteRelationalStore store = Create();
+        TestStore store = Create();
         Write(store, SourceKind.Otlp, PluginLocator, "plug-1", minuteOffset: 0);
 
         store.DeleteSource(store.Sources().Single().SourceId);
@@ -82,9 +82,9 @@ public sealed class RecordSourceNameTests : IDisposable
     /// </summary>
     [Fact]
     public void DetectorVersion_IsPastTheSourceNameAndSkillListingGenerations() =>
-        Assert.True(SqliteRelationalStore.DetectorVersion >= 8);
+        Assert.True(RelationalStoreVersions.DetectorVersion >= 8);
 
-    private static void AssertEveryReadNames(SqliteRelationalStore store, string spanId, string expected)
+    private static void AssertEveryReadNames(TestStore store, string spanId, string expected)
     {
         Assert.Equal(expected, store.RecordContentFree(spanId)!.SourceName);
         Assert.Equal(expected, Assert.Single(store.SessionRecordsForRebuild(SessionKey)).SourceName);
@@ -93,7 +93,7 @@ public sealed class RecordSourceNameTests : IDisposable
         Assert.Equal(expected, Assert.Single(store.SessionTimelineRecords(SessionKey)).SourceName);
     }
 
-    private static void Write(SqliteRelationalStore store, SourceKind kind, string locator, string spanId, int minuteOffset) =>
+    private static void Write(TestStore store, SourceKind kind, string locator, string spanId, int minuteOffset) =>
         store.WriteBatch(new CollectedBatch(
             Source: new CollectedSource("droid", kind, locator),
             Sessions: [new CollectedSession(SessionKey, "droid", SessionKey, Workspace: null, Title: null, ReportedUsage: [])],
@@ -124,6 +124,6 @@ public sealed class RecordSourceNameTests : IDisposable
         ToolDefinitions: [],
         Signals: new CollectedRecordSignals(ErrorMessage: null, EditFailures: null, CorrectionRule: null, DeclaredContextWindow: null));
 
-    private SqliteRelationalStore Create() =>
+    private TestStore Create() =>
         new(Path.Combine(directory.Path, $"source-name-{Guid.NewGuid():N}.db"), new SqliteCircuitBreaker(), PhysicalRelationalStoreFileSystem.Instance);
 }

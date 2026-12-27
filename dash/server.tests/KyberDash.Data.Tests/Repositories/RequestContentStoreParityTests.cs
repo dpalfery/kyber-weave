@@ -10,7 +10,7 @@ namespace KyberDash.Data.Tests.Repositories;
 
 /// <summary>
 /// Parity tests for <see cref="IRequestContentStore"/>: every case runs against
-/// <see cref="SqliteRelationalStore"/> over a real database and against <see cref="InMemoryRelationalStore"/>.
+/// <see cref="TestStore"/> over a real database and against <see cref="InMemoryRelationalStore"/>.
 /// </summary>
 public sealed class RequestContentStoreParityTests : IDisposable
 {
@@ -187,7 +187,7 @@ public sealed class RequestContentStoreParityTests : IDisposable
     {
         if (string.Equals(kind, "sqlite", StringComparison.Ordinal))
         {
-            SqliteRelationalStore sqlite = new(
+            TestStore sqlite = new(
                 Path.Combine(directory.Path, $"request-content-{Guid.NewGuid():N}.db"),
                 new SqliteCircuitBreaker(), PhysicalRelationalStoreFileSystem.Instance);
             return new StoreUnderTest(sqlite, sqlite, sqlite, sqlite);

@@ -16,7 +16,7 @@ using Xunit;
 namespace KyberDash.Data.Tests.Repositories;
 
 /// <summary>
-/// Verifies <see cref="SqliteRelationalStore"/> schema initialization, hex-encoded transactional
+/// Verifies <see cref="TestStore"/> schema initialization, hex-encoded transactional
 /// write SQL generation, and JSON/constraint write guards using a test subclass that intercepts
 /// <see cref="KyberDash.Core.Repositories.SqliteStoreDatabase.ExecuteSqliteCore"/> without
 /// opening or creating any SQLite database file on disk.
@@ -26,24 +26,16 @@ public class SqliteRelationalStoreWriteTests
     private const string DummySha256 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 
     [Fact]
-    public void SqliteRelationalStore_IsPublicUnsealedAndImplementsContracts()
+    public void StoreComponents_ContainNoSystemTextJsonSerializationOrDeserialization()
     {
-        Type storeType = typeof(SqliteRelationalStore);
+        Type[] storeTypes =
+        [
+            .. StoreCompositionTests.Components.Select(static row => row.Data.Item1),
+            .. StoreCompositionTests.Helpers.Select(static row => row.Data),
+        ];
+        Assert.Contains(typeof(RecordWriter), storeTypes);
 
-        Assert.True(storeType.IsPublic);
-        Assert.False(storeType.IsSealed);
-        Assert.True(typeof(IRelationalStoreWriter).IsAssignableFrom(storeType));
-        Assert.True(typeof(IRelationalStoreReader).IsAssignableFrom(storeType));
-        Assert.True(typeof(IProjectionStore).IsAssignableFrom(storeType));
-    }
-
-    [Fact]
-    public void SqliteRelationalStore_ContainsNoSystemTextJsonSerializationOrDeserialization()
-    {
-        Type storeType = typeof(SqliteRelationalStore);
-        List<Type> typesToInspect = [storeType, .. storeType.GetNestedTypes(BindingFlags.Public | BindingFlags.NonPublic)];
-
-        foreach (Type type in typesToInspect)
+        foreach (Type type in storeTypes.SelectMany(static type => type.GetNestedTypes(BindingFlags.Public | BindingFlags.NonPublic).Prepend(type)))
         {
             foreach (FieldInfo field in type.GetFields(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly))
             {
@@ -75,7 +67,7 @@ public class SqliteRelationalStoreWriteTests
 
         FakeRelationalStoreFileSystem files = new();
         ScriptedStoreDatabase database = new(dbPath, files);
-        SqliteRelationalStore store = new(database, files);
+        TestStore store = new(database, files);
         store.EnsureInitialized();
 
         Assert.False(Directory.Exists(rootDir));
@@ -87,7 +79,7 @@ public class SqliteRelationalStoreWriteTests
         // The per-connection settings run on every connection the store opens, not once here.
         string perConnection = string.Join("\n", SqliteStoreDatabase.ConnectionPragmas.Select(static pragma => pragma.Sql));
         Assert.Contains("PRAGMA synchronous = NORMAL;", perConnection, StringComparison.Ordinal);
-        Assert.Contains($"PRAGMA journal_size_limit = {SqliteRelationalStore.WalSizeLimitBytes.ToString(CultureInfo.InvariantCulture)};", perConnection, StringComparison.Ordinal);
+        Assert.Contains($"PRAGMA journal_size_limit = {SqliteStoreDatabase.WalSizeLimitBytes.ToString(CultureInfo.InvariantCulture)};", perConnection, StringComparison.Ordinal);
         string expectedStoreStateDdl = NormalizeLineEndings(SchemaDdlGenerator.GenerateTableDdl(RelationalSchemaCatalog.GetTable("store_state"))).Trim();
         Assert.Contains(expectedStoreStateDdl, NormalizeLineEndings(database.ExecutedSql[1]), StringComparison.Ordinal);
 
@@ -98,7 +90,7 @@ public class SqliteRelationalStoreWriteTests
         Assert.StartsWith("PRAGMA foreign_keys = ON;\nBEGIN IMMEDIATE;\n", ddlSql, StringComparison.Ordinal);
         Assert.Contains(NormalizeLineEndings(SchemaDdlGenerator.GenerateSchemaDdl()).Trim(), ddlSql, StringComparison.Ordinal);
         Assert.Contains(
-            $"INSERT OR IGNORE INTO store_state (singleton_id, schema_version, detector_version) VALUES (1, {SqliteRelationalStore.SchemaVersion.ToString(CultureInfo.InvariantCulture)}, {SqliteRelationalStore.DetectorVersion.ToString(CultureInfo.InvariantCulture)});",
+            $"INSERT OR IGNORE INTO store_state (singleton_id, schema_version, detector_version) VALUES (1, {RelationalStoreVersions.SchemaVersion.ToString(CultureInfo.InvariantCulture)}, {RelationalStoreVersions.DetectorVersion.ToString(CultureInfo.InvariantCulture)});",
             ddlSql,
             StringComparison.Ordinal);
         Assert.Contains("\nCOMMIT;", ddlSql, StringComparison.Ordinal);
@@ -110,17 +102,15 @@ public class SqliteRelationalStoreWriteTests
     }
 
     [Fact]
-    public void Constructor_WithDashOptions_ResolvesDatabasePathAndValidatesNullOptions()
+    public void Store_WithDashOptions_ResolvesDatabasePath()
     {
-        Assert.Throws<ArgumentNullException>(() => new SqliteRelationalStore((DashOptions)null!, new SqliteCircuitBreaker(), PhysicalRelationalStoreFileSystem.Instance));
-
         string rootDir = NewNonExistentRoot();
         string dbPath = Path.Combine(rootDir, "canon.db");
         DashOptions options = new() { DatabasePath = dbPath };
 
         FakeRelationalStoreFileSystem files = new();
         ScriptedStoreDatabase database = new(CanonDbPath.Resolve(options.DatabasePath, null, null), files);
-        SqliteRelationalStore store = new(database, files);
+        TestStore store = new(database, files);
         store.EnsureInitialized();
 
         Assert.Equal(dbPath, store.DatabasePath);
@@ -139,7 +129,7 @@ public class SqliteRelationalStoreWriteTests
 
         FakeRelationalStoreFileSystem files = new();
         ScriptedStoreDatabase database = new(dbPath, files);
-        SqliteRelationalStore store = new(database, files);
+        TestStore store = new(database, files);
         database.EnqueueResponse(storeStateResponse);
 
         Assert.Throws<InvalidOperationException>(() => store.EnsureInitialized());
@@ -155,8 +145,8 @@ public class SqliteRelationalStoreWriteTests
 
         FakeRelationalStoreFileSystem files = new();
         ScriptedStoreDatabase database = new(dbPath, files);
-        SqliteRelationalStore store = new(database, files);
-        database.EnqueueResponse($"{SqliteRelationalStore.SchemaVersion.ToString(CultureInfo.InvariantCulture)}\t1");
+        TestStore store = new(database, files);
+        database.EnqueueResponse($"{RelationalStoreVersions.SchemaVersion.ToString(CultureInfo.InvariantCulture)}\t1");
 
         store.EnsureInitialized();
 
@@ -164,7 +154,7 @@ public class SqliteRelationalStoreWriteTests
         string ddlSql = NormalizeLineEndings(database.ExecutedSql[3]);
         Assert.DoesNotContain("UPDATE store_state", ddlSql, StringComparison.Ordinal);
         Assert.Contains(
-            $"INSERT OR IGNORE INTO store_state (singleton_id, schema_version, detector_version) VALUES (1, {SqliteRelationalStore.SchemaVersion.ToString(CultureInfo.InvariantCulture)}, {SqliteRelationalStore.DetectorVersion.ToString(CultureInfo.InvariantCulture)});",
+            $"INSERT OR IGNORE INTO store_state (singleton_id, schema_version, detector_version) VALUES (1, {RelationalStoreVersions.SchemaVersion.ToString(CultureInfo.InvariantCulture)}, {RelationalStoreVersions.DetectorVersion.ToString(CultureInfo.InvariantCulture)});",
             ddlSql,
             StringComparison.Ordinal);
         Assert.False(Directory.Exists(rootDir));
@@ -177,7 +167,7 @@ public class SqliteRelationalStoreWriteTests
         string dbPath = Path.Combine(rootDir, "canon.db");
         FakeRelationalStoreFileSystem files = new();
         ScriptedStoreDatabase database = new(dbPath, files);
-        SqliteRelationalStore store = new(database, files);
+        TestStore store = new(database, files);
         store.EnsureInitialized();
         database.ClearRecordedSql();
 
@@ -282,7 +272,7 @@ public class SqliteRelationalStoreWriteTests
         string dbPath = Path.Combine(rootDir, "canon.db");
         FakeRelationalStoreFileSystem files = new();
         ScriptedStoreDatabase database = new(dbPath, files);
-        SqliteRelationalStore store = new(database, files);
+        TestStore store = new(database, files);
         store.EnsureInitialized();
         database.ClearRecordedSql();
 
@@ -338,7 +328,7 @@ public class SqliteRelationalStoreWriteTests
         string dbPath = Path.Combine(rootDir, "canon.db");
         FakeRelationalStoreFileSystem files = new();
         ScriptedStoreDatabase database = new(dbPath, files);
-        SqliteRelationalStore store = new(database, files);
+        TestStore store = new(database, files);
         store.EnsureInitialized();
         database.ClearRecordedSql();
 
@@ -459,7 +449,7 @@ public class SqliteRelationalStoreWriteTests
         string dbPath = Path.Combine(rootDir, "canon.db");
         FakeRelationalStoreFileSystem files = new();
         ScriptedStoreDatabase database = new(dbPath, files);
-        SqliteRelationalStore store = new(database, files);
+        TestStore store = new(database, files);
         store.EnsureInitialized();
         database.ClearRecordedSql();
 
@@ -521,7 +511,7 @@ public class SqliteRelationalStoreWriteTests
         string dbPath = Path.Combine(rootDir, "canon.db");
         FakeRelationalStoreFileSystem files = new();
         ScriptedStoreDatabase database = new(dbPath, files);
-        SqliteRelationalStore store = new(database, files);
+        TestStore store = new(database, files);
         store.EnsureInitialized();
         database.ClearRecordedSql();
 
@@ -603,7 +593,7 @@ public class SqliteRelationalStoreWriteTests
         string dbPath = Path.Combine(rootDir, "canon.db");
         FakeRelationalStoreFileSystem files = new();
         ScriptedStoreDatabase database = new(dbPath, files);
-        SqliteRelationalStore store = new(database, files);
+        TestStore store = new(database, files);
         store.EnsureInitialized();
         database.ClearRecordedSql();
 

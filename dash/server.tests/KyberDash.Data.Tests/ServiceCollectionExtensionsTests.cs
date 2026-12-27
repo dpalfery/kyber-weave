@@ -40,11 +40,19 @@ public sealed class ServiceCollectionExtensionsTests : IDisposable
 
         Assert.NotNull(provider.GetRequiredService<DashOptions>());
         Assert.IsType<SqliteCircuitBreaker>(provider.GetRequiredService<ICircuitBreaker>());
-        Assert.IsType<SqliteRelationalStore>(provider.GetRequiredService<SqliteRelationalStore>());
-        Assert.IsType<SqliteRelationalStore>(provider.GetRequiredService<IRelationalStoreWriter>());
-        Assert.IsType<SqliteRelationalStore>(provider.GetRequiredService<IRelationalStoreReader>());
-        Assert.IsType<SqliteRelationalStore>(provider.GetRequiredService<IProjectionStore>());
-        Assert.IsType<SqliteRelationalStore>(provider.GetRequiredService<IOperationalStore>());
+        Assert.IsType<SqliteStoreDatabase>(provider.GetRequiredService<IStoreDatabase>());
+        Assert.IsType<StoreLifecycle>(provider.GetRequiredService<IStoreMaintenance>());
+        Assert.IsType<RecordWriter>(provider.GetRequiredService<IRelationalStoreWriter>());
+        Assert.IsType<RequestContentStore>(provider.GetRequiredService<IRequestContentStore>());
+        Assert.IsType<RelationalStoreReader>(provider.GetRequiredService<IRelationalStoreReader>());
+        Assert.IsType<SessionRecordReader>(provider.GetRequiredService<ISessionRecordReader>());
+        Assert.IsType<RecordDetailReader>(provider.GetRequiredService<IRecordDetailReader>());
+        Assert.IsType<StoredFieldsReader>(provider.GetRequiredService<IStoredFieldsReader>());
+        Assert.IsType<SessionSectionReader>(provider.GetRequiredService<ISessionSectionReader>());
+        Assert.IsType<SessionToolReader>(provider.GetRequiredService<ISessionToolReader>());
+        Assert.IsType<SessionFigureReader>(provider.GetRequiredService<ISessionFigureReader>());
+        Assert.IsType<ProjectionStore>(provider.GetRequiredService<IProjectionStore>());
+        Assert.IsType<OperationalStore>(provider.GetRequiredService<IOperationalStore>());
         Assert.IsType<PhysicalRelationalStoreFileSystem>(provider.GetRequiredService<IRelationalStoreFileSystem>());
         Assert.IsType<PhysicalHarnessFileSystem>(provider.GetRequiredService<IHarnessFileSystem>());
         Assert.IsType<MicrosoftDataSqliteHarnessSource>(provider.GetRequiredService<IHarnessSqliteSource>());
@@ -110,12 +118,15 @@ public sealed class ServiceCollectionExtensionsTests : IDisposable
         DashOptions options = new() { DatabasePath = Path.Combine(directory.Path, "singletons.db") };
         using ServiceProvider provider = BuildProvider(options);
 
-        SqliteRelationalStore store = provider.GetRequiredService<SqliteRelationalStore>();
-        Assert.Same(store, provider.GetRequiredService<SqliteRelationalStore>());
-        Assert.Same(store, provider.GetRequiredService<IRelationalStoreWriter>());
-        Assert.Same(store, provider.GetRequiredService<IRelationalStoreReader>());
-        Assert.Same(store, provider.GetRequiredService<IProjectionStore>());
-        Assert.Same(store, provider.GetRequiredService<IOperationalStore>());
+        StoreLifecycle lifecycle = provider.GetRequiredService<StoreLifecycle>();
+        Assert.Same(lifecycle, provider.GetRequiredService<IStoreTransactions>());
+        Assert.Same(lifecycle, provider.GetRequiredService<IStoreMaintenance>());
+        Assert.Same(lifecycle.Database, provider.GetRequiredService<IStoreDatabase>());
+        Assert.Same(provider.GetRequiredService<IProjectionStore>(), provider.GetRequiredService<ISessionProjectionReads>());
+        Assert.Same(provider.GetRequiredService<ISessionRecordReader>(), provider.GetRequiredService<ISessionRecordBatches>());
+        Assert.Same(provider.GetRequiredService<IRelationalStoreWriter>(), provider.GetRequiredService<IRelationalStoreWriter>());
+        Assert.Same(provider.GetRequiredService<IRelationalStoreReader>(), provider.GetRequiredService<IRelationalStoreReader>());
+        Assert.Same(provider.GetRequiredService<IOperationalStore>(), provider.GetRequiredService<IOperationalStore>());
         Assert.Same(PhysicalRelationalStoreFileSystem.Instance, provider.GetRequiredService<IRelationalStoreFileSystem>());
         Assert.Same(provider.GetRequiredService<IPricingRepository>(), provider.GetRequiredService<IPricingRepository>());
         Assert.Same(provider.GetRequiredService<ISettingsRepository>(), provider.GetRequiredService<ISettingsRepository>());
@@ -127,10 +138,8 @@ public sealed class ServiceCollectionExtensionsTests : IDisposable
         DashOptions options = new() { DatabasePath = Path.Combine(directory.Path, "configured.db") };
         using ServiceProvider provider = BuildProvider(options);
 
-        SqliteRelationalStore store = provider.GetRequiredService<SqliteRelationalStore>();
-
-        Assert.Equal(Path.GetFullPath(options.DatabasePath), store.DatabasePath);
-        Assert.Equal(SqliteRelationalStore.SchemaVersion, store.GetStoreState()?.SchemaVersion);
+        Assert.Equal(Path.GetFullPath(options.DatabasePath), provider.GetRequiredService<IStoreMaintenance>().DatabasePath);
+        Assert.Equal(RelationalStoreVersions.SchemaVersion, provider.GetRequiredService<IOperationalStore>().GetStoreState()?.SchemaVersion);
         Assert.Equal(SettingsRepository.DefaultDashboardPort, provider.GetRequiredService<ISettingsRepository>().ReadSettings().DashboardPort);
     }
 

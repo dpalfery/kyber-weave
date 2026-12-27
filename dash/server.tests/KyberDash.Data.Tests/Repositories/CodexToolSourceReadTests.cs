@@ -45,7 +45,7 @@ public sealed class CodexToolSourceReadTests : IDisposable
     public void PairedCallsWithTheSameCallIdCountOnceFromTheOtlpRows()
     {
         InMemoryRelationalStore memory = new();
-        SqliteRelationalStore sqlite = NewStore("paired-same-ids");
+        TestStore sqlite = NewStore("paired-same-ids");
 
         WriteRecords(sqlite, memory, OtlpSource,
             Turn("otlp-turn", hasTokens: false, 0),
@@ -75,7 +75,7 @@ public sealed class CodexToolSourceReadTests : IDisposable
     public void CallsOnlyOneSourceSawAllCount()
     {
         InMemoryRelationalStore memory = new();
-        SqliteRelationalStore sqlite = NewStore("one-sided-calls");
+        TestStore sqlite = NewStore("one-sided-calls");
 
         WriteRecords(sqlite, memory, OtlpSource,
             Turn("otlp-turn", hasTokens: false, 0),
@@ -103,7 +103,7 @@ public sealed class CodexToolSourceReadTests : IDisposable
     public void PairedCallUsesTheOtlpOutcome()
     {
         InMemoryRelationalStore memory = new();
-        SqliteRelationalStore sqlite = NewStore("paired-outcome");
+        TestStore sqlite = NewStore("paired-outcome");
 
         WriteRecords(sqlite, memory, OtlpSource,
             Turn("otlp-turn", hasTokens: false, 0),
@@ -123,7 +123,7 @@ public sealed class CodexToolSourceReadTests : IDisposable
     public void PairedKwSkillLoadListsOnceWithTheFileReply()
     {
         InMemoryRelationalStore memory = new();
-        SqliteRelationalStore sqlite = NewStore("paired-kw-load");
+        TestStore sqlite = NewStore("paired-kw-load");
 
         WriteRecords(sqlite, memory, OtlpSource,
             Turn("otlp-turn", hasTokens: false, 0),
@@ -150,7 +150,7 @@ public sealed class CodexToolSourceReadTests : IDisposable
     public void PairedOtlpKwSkillLoadListsWhenTheFileRowIsNotALoad()
     {
         InMemoryRelationalStore memory = new();
-        SqliteRelationalStore sqlite = NewStore("paired-kw-load-not-file-load");
+        TestStore sqlite = NewStore("paired-kw-load-not-file-load");
 
         WriteRecords(sqlite, memory, OtlpSource,
             Turn("otlp-turn", hasTokens: false, 0),
@@ -167,11 +167,11 @@ public sealed class CodexToolSourceReadTests : IDisposable
         Assert.Equal("otlp-load", Assert.Single(memoryLoads.Items).SpanId);
     }
 
-    private SqliteRelationalStore NewStore(string name) =>
+    private TestStore NewStore(string name) =>
         new(Path.Combine(directory.Path, name, "canon.db"), new SqliteCircuitBreaker(), PhysicalRelationalStoreFileSystem.Instance);
 
     private static void WriteRecords(
-        SqliteRelationalStore sqlite,
+        TestStore sqlite,
         InMemoryRelationalStore memory,
         CollectedSource source,
         params CollectedRecord[] records)

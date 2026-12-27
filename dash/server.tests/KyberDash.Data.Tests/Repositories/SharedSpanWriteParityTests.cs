@@ -13,7 +13,7 @@ namespace KyberDash.Data.Tests.Repositories;
 /// <summary>
 /// Parity tests for a span written by more than one source, as a forked Claude Code transcript and its
 /// parent are, and for <see cref="IRelationalStoreWriter.DeleteProblem"/>: every case runs against
-/// <see cref="SqliteRelationalStore"/> over a real database and against <see cref="InMemoryRelationalStore"/>.
+/// <see cref="TestStore"/> over a real database and against <see cref="InMemoryRelationalStore"/>.
 /// </summary>
 public sealed class SharedSpanWriteParityTests : IDisposable
 {
@@ -70,7 +70,7 @@ public sealed class SharedSpanWriteParityTests : IDisposable
 
         DashValidationException refused = Assert.Throws<DashValidationException>(() => store.Writer.WriteBatch(duplicated));
 
-        Assert.Equal(SqliteRelationalStore.ConstraintViolatedCode, refused.Code);
+        Assert.Equal(StoreErrorCodes.ConstraintViolatedCode, refused.Code);
         AssertSingleRecordWithInputTokens(store, 10);
     }
 
@@ -169,18 +169,18 @@ public sealed class SharedSpanWriteParityTests : IDisposable
     {
         string dbPath = Path.Combine(directory.Path, $"upgrade-{Guid.NewGuid():N}.db");
         RecordingStoreDatabase database = new(dbPath);
-        SqliteRelationalStore first = database.OpenStore();
+        TestStore first = database.OpenStore();
         first.WriteBatch(Batch(ParentLocator, inputTokens: 10));
         first.UpsertSourceCheckpoint(Checkpoint(ParentLocator));
         database.ExecuteStatements([SqlStatement.Of("DROP TABLE record_source_claim;")]);
 
-        SqliteRelationalStore upgraded = new(dbPath, new SqliteCircuitBreaker(), PhysicalRelationalStoreFileSystem.Instance);
+        TestStore upgraded = new(dbPath, new SqliteCircuitBreaker(), PhysicalRelationalStoreFileSystem.Instance);
 
         Assert.Equal("invalidated", upgraded.GetSourceCheckpoint("claude-code", ParentLocator)?.LastStatus);
         Assert.Equal(1, upgraded.CountRecords("claude-code"));
 
         upgraded.UpsertSourceCheckpoint(Checkpoint(ParentLocator));
-        SqliteRelationalStore reopened = new(dbPath, new SqliteCircuitBreaker(), PhysicalRelationalStoreFileSystem.Instance);
+        TestStore reopened = new(dbPath, new SqliteCircuitBreaker(), PhysicalRelationalStoreFileSystem.Instance);
 
         Assert.Equal("ok", reopened.GetSourceCheckpoint("claude-code", ParentLocator)?.LastStatus);
     }
@@ -194,11 +194,11 @@ public sealed class SharedSpanWriteParityTests : IDisposable
     {
         string dbPath = Path.Combine(directory.Path, $"self-heal-{Guid.NewGuid():N}.db");
         RecordingStoreDatabase database = new(dbPath);
-        SqliteRelationalStore first = database.OpenStore();
+        TestStore first = database.OpenStore();
         first.WriteBatch(Batch(ParentLocator, inputTokens: 10));
         database.ExecuteStatements([SqlStatement.Of("DROP TABLE record_source_claim; DROP TABLE source_checkpoint;")]);
 
-        SqliteRelationalStore reopened = new(dbPath, new SqliteCircuitBreaker(), PhysicalRelationalStoreFileSystem.Instance);
+        TestStore reopened = new(dbPath, new SqliteCircuitBreaker(), PhysicalRelationalStoreFileSystem.Instance);
 
         Assert.Equal(1, reopened.CountRecords("claude-code"));
         reopened.UpsertSourceCheckpoint(Checkpoint(ParentLocator));
@@ -236,7 +236,7 @@ public sealed class SharedSpanWriteParityTests : IDisposable
     {
         if (string.Equals(kind, "sqlite", StringComparison.Ordinal))
         {
-            SqliteRelationalStore sqlite = new(
+            TestStore sqlite = new(
                 Path.Combine(directory.Path, $"shared-span-{Guid.NewGuid():N}.db"),
                 new SqliteCircuitBreaker(), PhysicalRelationalStoreFileSystem.Instance);
             return new StoreUnderTest(sqlite, sqlite, sqlite);

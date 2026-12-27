@@ -22,7 +22,7 @@ public sealed class TokenizerLabelStoreTests : IDisposable
     [Fact]
     public void BothStoresKeepTheTokenizerLabelAndLeaveAnUnlabelledCountUnlabelled()
     {
-        SqliteRelationalStore sqlite = new(Path.Combine(directory.Path, "label", "canon.db"), new SqliteCircuitBreaker(), PhysicalRelationalStoreFileSystem.Instance);
+        TestStore sqlite = new(Path.Combine(directory.Path, "label", "canon.db"), new SqliteCircuitBreaker(), PhysicalRelationalStoreFileSystem.Instance);
         InMemoryRelationalStore memory = new();
         CollectedRecord turn = Turn("span-label", "sess-label", 0, LabelledParts());
         WriteSession(sqlite, "sess-label", [turn]);

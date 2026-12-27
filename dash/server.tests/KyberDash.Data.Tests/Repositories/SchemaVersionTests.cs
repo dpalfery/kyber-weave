@@ -19,16 +19,16 @@ public class SchemaVersionTests
     public void Constructor_RejectsANullFileSystem()
     {
         _ = Assert.Throws<ArgumentNullException>(
-            () => new SqliteRelationalStore("canon.db", new SqliteCircuitBreaker(), null!));
+            () => new TestStore("canon.db", new SqliteCircuitBreaker(), null!));
     }
 
     [Fact]
     public void SchemaConstantsAndFileSystemTypes_MatchContractAndRemainUnsealed()
     {
-        Assert.True(SqliteRelationalStore.SchemaVersion > 24);
-        Assert.Equal(30, SqliteRelationalStore.SchemaVersion);
-        Assert.Equal(9, SqliteRelationalStore.DetectorVersion);
-        Assert.Equal(32 * 1024 * 1024, SqliteRelationalStore.WalSizeLimitBytes);
+        Assert.True(RelationalStoreVersions.SchemaVersion > 24);
+        Assert.Equal(30, RelationalStoreVersions.SchemaVersion);
+        Assert.Equal(9, RelationalStoreVersions.DetectorVersion);
+        Assert.Equal(32 * 1024 * 1024, SqliteStoreDatabase.WalSizeLimitBytes);
 
         Type fsType = typeof(PhysicalRelationalStoreFileSystem);
         Assert.True(fsType.IsPublic);
@@ -42,13 +42,13 @@ public class SchemaVersionTests
         StoreRebuildInfo info = new(
             "/tmp/canon.db",
             24,
-            SqliteRelationalStore.SchemaVersion,
+            RelationalStoreVersions.SchemaVersion,
             SettingsResetToDefaults: true,
             UnrecoverableHistoryClasses: ["records", "sessions"],
             ReingestTriggered: true);
         Assert.Equal("/tmp/canon.db", info.DatabasePath);
         Assert.Equal(24, info.OldSchemaVersion);
-        Assert.Equal(SqliteRelationalStore.SchemaVersion, info.NewSchemaVersion);
+        Assert.Equal(RelationalStoreVersions.SchemaVersion, info.NewSchemaVersion);
         Assert.True(info.SettingsResetToDefaults);
         Assert.Equal(["records", "sessions"], info.UnrecoverableHistoryClasses);
         Assert.True(info.ReingestTriggered);
@@ -57,12 +57,12 @@ public class SchemaVersionTests
     [Fact]
     public void FormatSchemaVersionRefusal_FormatsExpectedOperatorMessage()
     {
-        string message = SqliteRelationalStore.FormatSchemaVersionRefusal("/data/canon.db", 31);
+        string message = StoreLifecycle.FormatSchemaVersionRefusal("/data/canon.db", 31);
 
         Assert.Equal(
-            $"canon store at /data/canon.db was built with schema version 31, but this build understands version {SqliteRelationalStore.SchemaVersion.ToString(CultureInfo.InvariantCulture)}; upgrade KyberDash",
+            $"canon store at /data/canon.db was built with schema version 31, but this build understands version {RelationalStoreVersions.SchemaVersion.ToString(CultureInfo.InvariantCulture)}; upgrade KyberDash",
             message);
-        Assert.Throws<ArgumentException>(() => SqliteRelationalStore.FormatSchemaVersionRefusal(" ", 31));
+        Assert.Throws<ArgumentException>(() => StoreLifecycle.FormatSchemaVersionRefusal(" ", 31));
     }
 
     [Fact]
@@ -74,12 +74,12 @@ public class SchemaVersionTests
         bool rebuildCallbackInvoked = false;
 
         ScriptedStoreDatabase database = new(dbPath, fakeFs);
-        SqliteRelationalStore store = new(
+        TestStore store = new(
             database,
             fakeFs,
             onRebuiltFromOlderSchema: () => rebuildCallbackInvoked = true);
         database.EnqueueResponse("store_state");
-        database.EnqueueResponse($"{SqliteRelationalStore.SchemaVersion.ToString(CultureInfo.InvariantCulture)}\t1");
+        database.EnqueueResponse($"{RelationalStoreVersions.SchemaVersion.ToString(CultureInfo.InvariantCulture)}\t1");
         database.EnqueueResponse("source_checkpoint");
         database.EnqueueResponse(string.Empty);
         database.EnqueueResponse(string.Empty);
@@ -135,7 +135,7 @@ public class SchemaVersionTests
         bool rebuildCallbackInvoked = false;
 
         ScriptedStoreDatabase database = new(dbPath, fakeFs);
-        SqliteRelationalStore store = new(
+        TestStore store = new(
             database,
             fakeFs,
             onRebuiltFromOlderSchema: () => rebuildCallbackInvoked = true);
@@ -144,7 +144,7 @@ public class SchemaVersionTests
 
         InvalidOperationException ex = Assert.Throws<InvalidOperationException>(() => store.EnsureInitialized());
 
-        Assert.Equal(SqliteRelationalStore.FormatSchemaVersionRefusal(dbPath, newerVersion), ex.Message);
+        Assert.Equal(StoreLifecycle.FormatSchemaVersionRefusal(dbPath, newerVersion), ex.Message);
         AssertRefusedWithoutSideEffects(database, fakeFs, rootDir, dbPath, expectedQueryCount: 2, rebuildCallbackInvoked);
     }
 
@@ -166,7 +166,7 @@ public class SchemaVersionTests
         bool rebuildCallbackInvoked = false;
 
         ScriptedStoreDatabase database = new(dbPath, fakeFs);
-        SqliteRelationalStore store = new(
+        TestStore store = new(
             database,
             fakeFs,
             onRebuiltFromOlderSchema: () => rebuildCallbackInvoked = true);
@@ -193,7 +193,7 @@ public class SchemaVersionTests
         bool rebuildCallbackInvoked = false;
 
         ScriptedStoreDatabase database = new(dbPath, fakeFs);
-        SqliteRelationalStore store = new(
+        TestStore store = new(
             database,
             fakeFs,
             onRebuiltFromOlderSchema: () => rebuildCallbackInvoked = true);
@@ -211,7 +211,7 @@ public class SchemaVersionTests
         Assert.Equal(expectedOldVersion, store.RebuiltFromSchemaVersion);
         Assert.NotNull(store.LastRebuildInfo);
         Assert.Equal(expectedOldVersion, store.LastRebuildInfo.OldSchemaVersion);
-        Assert.Equal(SqliteRelationalStore.SchemaVersion, store.LastRebuildInfo.NewSchemaVersion);
+        Assert.Equal(RelationalStoreVersions.SchemaVersion, store.LastRebuildInfo.NewSchemaVersion);
         Assert.Equal(5, database.ExecutedSql.Count);
     }
 
@@ -223,7 +223,7 @@ public class SchemaVersionTests
         FakeRelationalStoreFileSystem fakeFs = new();
 
         ScriptedStoreDatabase database = new(dbPath, fakeFs);
-        SqliteRelationalStore store = new(database, fakeFs);
+        TestStore store = new(database, fakeFs);
         store.EnsureInitialized();
 
         Assert.False(Directory.Exists(rootDir));
@@ -236,13 +236,13 @@ public class SchemaVersionTests
         Assert.Contains("PRAGMA journal_mode = WAL;", pragmaSql, StringComparison.Ordinal);
         // The per-connection settings run on every connection the store opens, not once here.
         string perConnection = string.Join("\n", SqliteStoreDatabase.ConnectionPragmas.Select(static pragma => pragma.Sql));
-        Assert.Contains($"PRAGMA journal_size_limit = {SqliteRelationalStore.WalSizeLimitBytes.ToString(CultureInfo.InvariantCulture)};", perConnection, StringComparison.Ordinal);
+        Assert.Contains($"PRAGMA journal_size_limit = {SqliteStoreDatabase.WalSizeLimitBytes.ToString(CultureInfo.InvariantCulture)};", perConnection, StringComparison.Ordinal);
         string expectedStoreStateDdl = NormalizeLineEndings(SchemaDdlGenerator.GenerateTableDdl(RelationalSchemaCatalog.GetTable("store_state"))).Trim();
         Assert.Contains(expectedStoreStateDdl, NormalizeLineEndings(database.ExecutedSql[1]), StringComparison.Ordinal);
 
         string ddlSql = NormalizeLineEndings(database.ExecutedSql[3]);
         Assert.Contains(
-            $"INSERT OR IGNORE INTO store_state (singleton_id, schema_version, detector_version) VALUES (1, {SqliteRelationalStore.SchemaVersion.ToString(CultureInfo.InvariantCulture)}, {SqliteRelationalStore.DetectorVersion.ToString(CultureInfo.InvariantCulture)});",
+            $"INSERT OR IGNORE INTO store_state (singleton_id, schema_version, detector_version) VALUES (1, {RelationalStoreVersions.SchemaVersion.ToString(CultureInfo.InvariantCulture)}, {RelationalStoreVersions.DetectorVersion.ToString(CultureInfo.InvariantCulture)});",
             ddlSql,
             StringComparison.Ordinal);
     }
@@ -255,9 +255,9 @@ public class SchemaVersionTests
         FakeRelationalStoreFileSystem fakeFs = FakeRelationalStoreFileSystem.WithDatabaseSet(dbPath);
 
         ScriptedStoreDatabase database = new(dbPath, fakeFs);
-        SqliteRelationalStore store = new(database, fakeFs);
+        TestStore store = new(database, fakeFs);
         database.EnqueueResponse("store_state");
-        database.EnqueueResponse($"{SqliteRelationalStore.SchemaVersion.ToString(CultureInfo.InvariantCulture)}\t{SqliteRelationalStore.DetectorVersion.ToString(CultureInfo.InvariantCulture)}");
+        database.EnqueueResponse($"{RelationalStoreVersions.SchemaVersion.ToString(CultureInfo.InvariantCulture)}\t{RelationalStoreVersions.DetectorVersion.ToString(CultureInfo.InvariantCulture)}");
         database.EnqueueResponse(string.Empty);
         database.EnqueueResponse(string.Empty);
         database.EnqueueResponse(string.Empty);

@@ -15,7 +15,7 @@ using Xunit;
 namespace KyberDash.Data.Tests.Repositories;
 
 /// <summary>
-/// Parity and fail-closed read tests for <see cref="SqliteRelationalStore"/> (<c>SqliteRelationalStore.Reader.cs</c>)
+/// Parity and fail-closed read tests for <see cref="TestStore"/> (<c>SqliteRelationalStore.Reader.cs</c>)
 /// verifying identical behavior against <see cref="InMemoryRelationalStore"/> across empty, unfiltered, and
 /// filtered queries via the <see cref="KyberDash.Core.Repositories.SqliteStoreDatabase.ExecuteSqliteCore"/> seam.
 /// </summary>
@@ -40,7 +40,7 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
     }
 
     /// <summary>
-    /// Verifies an empty <see cref="SqliteRelationalStore"/> matches an empty
+    /// Verifies an empty <see cref="TestStore"/> matches an empty
     /// <see cref="InMemoryRelationalStore"/> across all 14 <see cref="IProjectionStore"/> reads,
     /// all 18 <see cref="IRelationalStoreReader"/> row queries, the stored-fields inventory and
     /// per-table rows, and <c>DD-13</c> read-time aggregates.
@@ -50,7 +50,7 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
     {
         string dbPath = Path.Combine(directory.Path, "empty", "canon.db");
         RecordingStoreDatabase database = new(dbPath);
-        SqliteRelationalStore sqlite = database.OpenStore();
+        TestStore sqlite = database.OpenStore();
         InMemoryRelationalStore memory = new();
 
         database.ClearRecordedSql();
@@ -71,11 +71,11 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
     public void SessionAttributionsMatchTheInMemoryStore()
     {
         string emptyPath = Path.Combine(directory.Path, "attributions-empty", "canon.db");
-        SqliteRelationalStore emptySqlite = new(emptyPath, new SqliteCircuitBreaker(), PhysicalRelationalStoreFileSystem.Instance);
+        TestStore emptySqlite = new(emptyPath, new SqliteCircuitBreaker(), PhysicalRelationalStoreFileSystem.Instance);
         Assert.Empty(emptySqlite.SessionAttributions());
 
         string dbPath = Path.Combine(directory.Path, "attributions", "canon.db");
-        SqliteRelationalStore sqlite = new(dbPath, new SqliteCircuitBreaker(), PhysicalRelationalStoreFileSystem.Instance);
+        TestStore sqlite = new(dbPath, new SqliteCircuitBreaker(), PhysicalRelationalStoreFileSystem.Instance);
         InMemoryRelationalStore memory = new();
 
         WriteAttributionTurn(sqlite, memory, "span-alpha-1", "alpha", "claude-code");
@@ -106,7 +106,7 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
     {
         string dbPath = Path.Combine(directory.Path, "span-content-free", "canon.db");
         RecordingStoreDatabase database = new(dbPath);
-        SqliteRelationalStore sqlite = database.OpenStore();
+        TestStore sqlite = database.OpenStore();
         InMemoryRelationalStore memory = new();
         WriteAttributionTurn(sqlite, memory, "span-alpha-1", "alpha", "claude-code");
         WriteAttributionTurn(sqlite, memory, "span-alpha-2", "alpha", "claude-code");
@@ -140,7 +140,7 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
     public void RecordReadsCarryTheSkillListingInPositionOrderMatchingInMemory()
     {
         string dbPath = Path.Combine(directory.Path, "skill-listing", "canon.db");
-        SqliteRelationalStore sqlite = new(dbPath, new SqliteCircuitBreaker(), PhysicalRelationalStoreFileSystem.Instance);
+        TestStore sqlite = new(dbPath, new SqliteCircuitBreaker(), PhysicalRelationalStoreFileSystem.Instance);
         InMemoryRelationalStore memory = new();
         string[] listed = ["zeta", "alpha", "plugin:skill", "quote\"d\tname"];
         WriteAttributionTurn(sqlite, memory, "span-listed", "sess-skills", "claude-code", skillsListed: listed, skillsInvoked: ["alpha"]);
@@ -169,7 +169,7 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
     public void TurnContentPartsBudgetCutKeepsTheCrossingRowAndMatchesTheInMemoryCut()
     {
         string dbPath = Path.Combine(directory.Path, "turn-content-budget", "canon.db");
-        SqliteRelationalStore sqlite = new(dbPath, new SqliteCircuitBreaker(), PhysicalRelationalStoreFileSystem.Instance);
+        TestStore sqlite = new(dbPath, new SqliteCircuitBreaker(), PhysicalRelationalStoreFileSystem.Instance);
         InMemoryRelationalStore memory = new();
         WriteBudgetedContentTurn(sqlite, memory);
 
@@ -194,7 +194,7 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
     {
         string dbPath = Path.Combine(directory.Path, "turn-content-cut", "canon.db");
         RecordingStoreDatabase database = new(dbPath);
-        SqliteRelationalStore sqlite = database.OpenStore();
+        TestStore sqlite = database.OpenStore();
         InMemoryRelationalStore memory = new();
         WriteBudgetedContentTurn(sqlite, memory);
         database.ClearRecordedSql();
@@ -227,7 +227,7 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
     {
         string dbPath = Path.Combine(directory.Path, "turn-content-count", "canon.db");
         RecordingStoreDatabase database = new(dbPath);
-        SqliteRelationalStore sqlite = database.OpenStore();
+        TestStore sqlite = database.OpenStore();
         InMemoryRelationalStore memory = new();
         WriteBudgetedContentTurn(sqlite, memory);
         database.ClearRecordedSql();
@@ -275,7 +275,7 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
         const double inputRate = 0.000003;
         const double outputRate = 0.000015;
         string dbPath = Path.Combine(directory.Path, "reported-only", "canon.db");
-        SqliteRelationalStore sqlite = new(dbPath, new SqliteCircuitBreaker(), PhysicalRelationalStoreFileSystem.Instance);
+        TestStore sqlite = new(dbPath, new SqliteCircuitBreaker(), PhysicalRelationalStoreFileSystem.Instance);
         InMemoryRelationalStore memory = new();
         IModelPricingLookup pricing = new OverridePricingLookup(
             "claude-sonnet-4-6",
@@ -368,7 +368,7 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
     }
 
     private static void WritePricedTurn(
-        SqliteRelationalStore sqlite,
+        TestStore sqlite,
         InMemoryRelationalStore memory,
         string sessionKey,
         IReadOnlyList<CollectedTokenCount> tokens,
@@ -410,7 +410,7 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
     }
 
     private static void WriteAttributionTurn(
-        SqliteRelationalStore sqlite,
+        TestStore sqlite,
         InMemoryRelationalStore memory,
         string spanId,
         string sessionKey,
@@ -459,7 +459,7 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
     /// 8-byte budget keeps the first two parts — the second crossing the budget — and cuts the
     /// last two.
     /// </summary>
-    private static void WriteBudgetedContentTurn(SqliteRelationalStore sqlite, InMemoryRelationalStore memory)
+    private static void WriteBudgetedContentTurn(TestStore sqlite, InMemoryRelationalStore memory)
     {
         CollectedRecord record = new(
             RecordId: "span-budget-1",
@@ -513,7 +513,7 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
         OriginalUtf8BytesWhenTruncated: null);
 
     private static void AssertPricedAlike(
-        SqliteRelationalStore sqlite,
+        TestStore sqlite,
         InMemoryRelationalStore memory,
         IModelPricingLookup pricing,
         string sessionKey,
@@ -540,7 +540,7 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
     }
 
     /// <summary>
-    /// Verifies complete parity between <see cref="SqliteRelationalStore"/> and
+    /// Verifies complete parity between <see cref="TestStore"/> and
     /// <see cref="InMemoryRelationalStore"/> across multi-harness batches, special characters,
     /// filtered and unfiltered queries, stored-fields inventory and per-table rows with parent-key
     /// diagnostics, and all <c>DD-13</c> / <c>OD-3</c> aggregate scenarios.
@@ -550,7 +550,7 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
     {
         string dbPath = Path.Combine(directory.Path, "populated", "canon.db");
         RecordingStoreDatabase database = new(dbPath);
-        SqliteRelationalStore sqlite = database.OpenStore();
+        TestStore sqlite = database.OpenStore();
         InMemoryRelationalStore memory = new();
 
         SeedPopulatedStores(sqlite, memory);
@@ -644,10 +644,10 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
     }
 
     /// <summary>
-    /// <see cref="SqliteRelationalStore.SessionListFigures"/> is one content-free pass: no
+    /// <see cref="ISessionFigureReader.SessionListFigures"/> is one content-free pass: no
     /// executed script touches a content-part, tool-call, tool-definition, agent-invocation, or
     /// skill table, and every figure equals the session's
-    /// <see cref="SqliteRelationalStore.SessionSummaryFigures"/> figures on a token-less, a
+    /// <see cref="ISessionFigureReader.SessionSummaryFigures"/> figures on a token-less, a
     /// zero-token, a multi-harness, an empty, and a content-bearing session — with absent token
     /// totals staying distinct from zero.
     /// </summary>
@@ -656,7 +656,7 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
     {
         string dbPath = Path.Combine(directory.Path, "list-figures", "canon.db");
         RecordingStoreDatabase database = new(dbPath);
-        SqliteRelationalStore sqlite = database.OpenStore();
+        TestStore sqlite = database.OpenStore();
         InMemoryRelationalStore memory = new();
         SeedPopulatedStores(sqlite, memory);
 
@@ -738,7 +738,7 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
     {
         string dbPath = Path.Combine(directory.Path, "tool-figures", "canon.db");
         RecordingStoreDatabase database = new(dbPath);
-        SqliteRelationalStore sqlite = database.OpenStore();
+        TestStore sqlite = database.OpenStore();
         InMemoryRelationalStore memory = new();
         SeedPopulatedStores(sqlite, memory);
 
@@ -760,7 +760,7 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
     {
         string dbPath = Path.Combine(directory.Path, "skill-figures", "canon.db");
         RecordingStoreDatabase database = new(dbPath);
-        SqliteRelationalStore sqlite = database.OpenStore();
+        TestStore sqlite = database.OpenStore();
         InMemoryRelationalStore memory = new();
         SeedPopulatedStores(sqlite, memory);
 
@@ -783,7 +783,7 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
     public void SessionSummaryAndSkillsReadsServeTheListedSkillsAndTheirCounts()
     {
         string dbPath = Path.Combine(directory.Path, "skill-listed-counts", "canon.db");
-        SqliteRelationalStore sqlite = new(dbPath, new SqliteCircuitBreaker(), PhysicalRelationalStoreFileSystem.Instance);
+        TestStore sqlite = new(dbPath, new SqliteCircuitBreaker(), PhysicalRelationalStoreFileSystem.Instance);
         InMemoryRelationalStore memory = new();
         WriteAttributionTurn(sqlite, memory, "span-lc-listed", "sess-lc", "claude-code", skillsListed: ["gamma", "alpha", "beta"]);
         WriteAttributionTurn(sqlite, memory, "span-lc-invoked", "sess-lc", "claude-code", skillsInvoked: ["alpha"]);
@@ -812,7 +812,7 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
     public void SessionTurnSkillFigureServesTheTurnsOwnSkillsAndTheOffTurnFacts()
     {
         string dbPath = Path.Combine(directory.Path, "turn-skill-figure", "canon.db");
-        SqliteRelationalStore sqlite = new(dbPath, new SqliteCircuitBreaker(), PhysicalRelationalStoreFileSystem.Instance);
+        TestStore sqlite = new(dbPath, new SqliteCircuitBreaker(), PhysicalRelationalStoreFileSystem.Instance);
         InMemoryRelationalStore memory = new();
         WriteAttributionTurn(sqlite, memory, "span-tf-turn", "sess-tf", "claude-code", skillsListed: ["alpha", "beta"], skillsInvoked: ["alpha"]);
         // An off-turn model call naming a skill no projected turn carries: it blocks the invoked side.
@@ -847,7 +847,7 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
     public void SessionTurnSkillFigureReportsAnUnprojectedListingAndARepeatedOffTurnInvocation()
     {
         string dbPath = Path.Combine(directory.Path, "turn-skill-offturn", "canon.db");
-        SqliteRelationalStore sqlite = new(dbPath, new SqliteCircuitBreaker(), PhysicalRelationalStoreFileSystem.Instance);
+        TestStore sqlite = new(dbPath, new SqliteCircuitBreaker(), PhysicalRelationalStoreFileSystem.Instance);
         InMemoryRelationalStore memory = new();
         // The listing arrives on a record the projection will not turn, and the projected turn
         // invokes the same skill a tool record repeats.
@@ -872,7 +872,7 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
     /// so a test can pin the turn skill read's off-turn rules against a projection it controls.
     /// </summary>
     private static void ReplaceProjectionTurns(
-        SqliteRelationalStore sqlite,
+        TestStore sqlite,
         InMemoryRelationalStore memory,
         string sessionKey,
         IReadOnlyList<string> turnSpanIds)
@@ -906,7 +906,7 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
     {
         string dbPath = Path.Combine(directory.Path, "kw-skill-loads", "canon.db");
         RecordingStoreDatabase database = new(dbPath);
-        SqliteRelationalStore sqlite = database.OpenStore();
+        TestStore sqlite = database.OpenStore();
         InMemoryRelationalStore memory = new();
         WriteKwLoadSession(sqlite, memory, "sess-kw-a",
         [
@@ -954,7 +954,7 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
     {
         string dbPath = Path.Combine(directory.Path, "section-desc-parity", "canon.db");
         RecordingStoreDatabase database = new(dbPath);
-        SqliteRelationalStore sqlite = database.OpenStore();
+        TestStore sqlite = database.OpenStore();
         InMemoryRelationalStore memory = new();
 
         DateTimeOffset t0 = new(2026, 11, 19, 10, 0, 0, TimeSpan.Zero);
@@ -1068,7 +1068,7 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
     public void SessionKwSkillLoadsReturnsAtMostTheReplysFirst1024Characters()
     {
         string dbPath = Path.Combine(directory.Path, "kw-skill-reply-head", "canon.db");
-        SqliteRelationalStore sqlite = new(dbPath, new SqliteCircuitBreaker(), PhysicalRelationalStoreFileSystem.Instance);
+        TestStore sqlite = new(dbPath, new SqliteCircuitBreaker(), PhysicalRelationalStoreFileSystem.Instance);
         InMemoryRelationalStore memory = new();
         string longReply = "skill: csharp-dev\n\n" + new string('x', 2000);
         WriteKwLoadSession(sqlite, memory, "sess-kw-long",
@@ -1135,7 +1135,7 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
         ReportedOutputTokens: null);
 
     private static void WriteKwLoadSession(
-        SqliteRelationalStore sqlite,
+        TestStore sqlite,
         InMemoryRelationalStore memory,
         string sessionKey,
         IReadOnlyList<CollectedRecord> records)
@@ -1162,7 +1162,7 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
     {
         string dbPath = Path.Combine(directory.Path, "timeline-records", "canon.db");
         RecordingStoreDatabase database = new(dbPath);
-        SqliteRelationalStore sqlite = database.OpenStore();
+        TestStore sqlite = database.OpenStore();
         InMemoryRelationalStore memory = new();
         SeedPopulatedStores(sqlite, memory);
 
@@ -1190,7 +1190,7 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
     {
         string dbPath = Path.Combine(directory.Path, "stored-fields-inventory", "canon.db");
         RecordingStoreDatabase database = new(dbPath);
-        SqliteRelationalStore sqlite = database.OpenStore();
+        TestStore sqlite = database.OpenStore();
         InMemoryRelationalStore memory = new();
         SeedPopulatedStores(sqlite, memory);
 
@@ -1220,7 +1220,7 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
     {
         string dbPath = Path.Combine(directory.Path, "stored-fields-rows", "canon.db");
         RecordingStoreDatabase database = new(dbPath);
-        SqliteRelationalStore sqlite = database.OpenStore();
+        TestStore sqlite = database.OpenStore();
         InMemoryRelationalStore memory = new();
         SeedPopulatedStores(sqlite, memory);
 
@@ -1242,7 +1242,7 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
     {
         string dbPath = Path.Combine(directory.Path, "stored-fields-unknown-table", "canon.db");
         RecordingStoreDatabase database = new(dbPath);
-        SqliteRelationalStore sqlite = database.OpenStore();
+        TestStore sqlite = database.OpenStore();
         database.ClearRecordedSql();
 
         Assert.Null(sqlite.StoredFieldsRows("sess-proj", "sqlite_master", 1, 25));
@@ -1260,7 +1260,7 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
     public void SessionHeaderPageMatchesTheTreeRule()
     {
         string dbPath = Path.Combine(directory.Path, "header-page-tree", "canon.db");
-        SqliteRelationalStore sqlite = new(dbPath, new SqliteCircuitBreaker(), PhysicalRelationalStoreFileSystem.Instance);
+        TestStore sqlite = new(dbPath, new SqliteCircuitBreaker(), PhysicalRelationalStoreFileSystem.Instance);
         InMemoryRelationalStore memory = new();
 
         WriteAttributionTurn(sqlite, memory, "span-orphan", "sess-orphan", "claude-code");
@@ -1317,7 +1317,7 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
     public void SessionHeaderPageSearchMatchesLiteralText()
     {
         string dbPath = Path.Combine(directory.Path, "header-page-search", "canon.db");
-        SqliteRelationalStore sqlite = new(dbPath, new SqliteCircuitBreaker(), PhysicalRelationalStoreFileSystem.Instance);
+        TestStore sqlite = new(dbPath, new SqliteCircuitBreaker(), PhysicalRelationalStoreFileSystem.Instance);
         InMemoryRelationalStore memory = new();
 
         WriteAttributionTurn(sqlite, memory, "span-pct", "sess-pct", "claude-code");
@@ -1356,7 +1356,7 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
     {
         string dbPath = Path.Combine(directory.Path, "header-page-keyed", "canon.db");
         RecordingStoreDatabase database = new(dbPath);
-        SqliteRelationalStore sqlite = database.OpenStore();
+        TestStore sqlite = database.OpenStore();
         InMemoryRelationalStore memory = new();
 
         WriteAttributionTurn(sqlite, memory, "span-r1", "sess-r1", "claude-code");
@@ -1422,7 +1422,7 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
     public void AChildOfACycleMemberAttachesWhileTheCycleMembersStayRoots()
     {
         string dbPath = Path.Combine(directory.Path, "header-page-cycle-child", "canon.db");
-        SqliteRelationalStore sqlite = new(dbPath, new SqliteCircuitBreaker(), PhysicalRelationalStoreFileSystem.Instance);
+        TestStore sqlite = new(dbPath, new SqliteCircuitBreaker(), PhysicalRelationalStoreFileSystem.Instance);
         InMemoryRelationalStore memory = new();
 
         WriteAttributionTurn(sqlite, memory, "span-cycle-x", "sess-cycle-x", "claude-code");
@@ -1467,7 +1467,7 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
     public void PagedHeaderReadsRefuseAPageOrLimitBelowOne(int page, int limit)
     {
         string dbPath = Path.Combine(directory.Path, "header-page-arguments", "canon.db");
-        SqliteRelationalStore sqlite = new(dbPath, new SqliteCircuitBreaker(), PhysicalRelationalStoreFileSystem.Instance);
+        TestStore sqlite = new(dbPath, new SqliteCircuitBreaker(), PhysicalRelationalStoreFileSystem.Instance);
         InMemoryRelationalStore memory = new();
 
         Assert.Throws<ArgumentOutOfRangeException>(() => sqlite.SessionHeaderPage(null, null, page, limit));
@@ -1495,7 +1495,7 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
     public void KeyedSessionListFiguresMatchTheUnkeyedReadOnTheNamedSeeds()
     {
         string dbPath = Path.Combine(directory.Path, "keyed-figures", "canon.db");
-        SqliteRelationalStore sqlite = new(dbPath, new SqliteCircuitBreaker(), PhysicalRelationalStoreFileSystem.Instance);
+        TestStore sqlite = new(dbPath, new SqliteCircuitBreaker(), PhysicalRelationalStoreFileSystem.Instance);
         InMemoryRelationalStore memory = new();
         SeedPopulatedStores(sqlite, memory);
 
@@ -1522,7 +1522,7 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
     public void KeyedSessionReportFiguresMatchThePerSessionSummaryReadOnTheNamedSeeds()
     {
         string dbPath = Path.Combine(directory.Path, "keyed-report-figures", "canon.db");
-        SqliteRelationalStore sqlite = new(dbPath, new SqliteCircuitBreaker(), PhysicalRelationalStoreFileSystem.Instance);
+        TestStore sqlite = new(dbPath, new SqliteCircuitBreaker(), PhysicalRelationalStoreFileSystem.Instance);
         InMemoryRelationalStore memory = new();
         SeedPopulatedStores(sqlite, memory);
 
@@ -1555,7 +1555,7 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
 
     /// <summary>Writes one projection row with a controlled tree shape onto both stores.</summary>
     private static void WriteProjection(
-        SqliteRelationalStore sqlite,
+        TestStore sqlite,
         InMemoryRelationalStore memory,
         string sessionKey,
         string label,
@@ -1586,7 +1586,7 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
 
     /// <summary>Asserts both stores answer the same header page, ids in order, with the total.</summary>
     private static void AssertHeaderPage(
-        SqliteRelationalStore sqlite,
+        TestStore sqlite,
         InMemoryRelationalStore memory,
         string? harnessId,
         string? search,
@@ -1602,7 +1602,7 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
     }
 
     /// <summary>
-    /// Verifies <see cref="SqliteRelationalStore"/> reader parsing fails closed with
+    /// Verifies <see cref="TestStore"/> reader parsing fails closed with
     /// <see cref="StoredDataException"/> when a stored enum carries an unrecognized wire token,
     /// even when a corrupt database bypasses the schema's check constraint.
     /// </summary>
@@ -1610,7 +1610,7 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
     public void StoreReads_FailClosedOnUnrecognizedEnumTokens()
     {
         string dbPath = Path.Combine(directory.Path, "corrupt-enums", "canon.db");
-        SqliteRelationalStore store = new(dbPath, new SqliteCircuitBreaker(), PhysicalRelationalStoreFileSystem.Instance);
+        TestStore store = new(dbPath, new SqliteCircuitBreaker(), PhysicalRelationalStoreFileSystem.Instance);
 
         using (SqliteConnection connection = new($"Data Source={dbPath};Pooling=False"))
         {
@@ -1928,7 +1928,7 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
         Assert.Equivalent(memoryReader.RecordSignals(spanId, sessionKey), sqliteReader.RecordSignals(spanId, sessionKey), strict: true);
     }
 
-    private static void SeedPopulatedStores(SqliteRelationalStore sqlite, InMemoryRelationalStore memory)
+    private static void SeedPopulatedStores(TestStore sqlite, InMemoryRelationalStore memory)
     {
         string longPrompt = new string('p', 198) + "🚀tail";
 

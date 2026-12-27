@@ -43,7 +43,7 @@ public sealed class DroidToolSourceReadTests : IDisposable
     public void PairedSessionWithFileToolRecordsCountsTheFileCallsOnce()
     {
         InMemoryRelationalStore memory = new();
-        SqliteRelationalStore sqlite = NewStore("paired-file-tools");
+        TestStore sqlite = NewStore("paired-file-tools");
 
         WriteRecords(sqlite, memory, DroidPluginSource,
             PluginTurn("plugin-turn"),
@@ -67,7 +67,7 @@ public sealed class DroidToolSourceReadTests : IDisposable
     public void PairedSessionWithoutFileToolRecordsCountsThePluginCallsOnce()
     {
         InMemoryRelationalStore memory = new();
-        SqliteRelationalStore sqlite = NewStore("paired-no-file-tools");
+        TestStore sqlite = NewStore("paired-no-file-tools");
 
         WriteRecords(sqlite, memory, DroidPluginSource,
             PluginTurn("plugin-turn"),
@@ -85,7 +85,7 @@ public sealed class DroidToolSourceReadTests : IDisposable
     public void PluginOnlySessionCountsItsOwnCalls()
     {
         InMemoryRelationalStore memory = new();
-        SqliteRelationalStore sqlite = NewStore("plugin-only");
+        TestStore sqlite = NewStore("plugin-only");
 
         WriteRecords(sqlite, memory, DroidPluginSource,
             PluginTurn("plugin-turn"),
@@ -102,7 +102,7 @@ public sealed class DroidToolSourceReadTests : IDisposable
     public void FileOnlySessionCountsItsOwnCalls()
     {
         InMemoryRelationalStore memory = new();
-        SqliteRelationalStore sqlite = NewStore("file-only");
+        TestStore sqlite = NewStore("file-only");
 
         WriteRecords(sqlite, memory, DroidFileSource,
             FileTurn("file-turn"),
@@ -122,7 +122,7 @@ public sealed class DroidToolSourceReadTests : IDisposable
     public void PairedSessionListsAKwSkillLoadOnceFromTheFile()
     {
         InMemoryRelationalStore memory = new();
-        SqliteRelationalStore sqlite = NewStore("paired-kw-load");
+        TestStore sqlite = NewStore("paired-kw-load");
 
         WriteRecords(sqlite, memory, DroidPluginSource,
             PluginTurn("plugin-turn"),
@@ -148,7 +148,7 @@ public sealed class DroidToolSourceReadTests : IDisposable
     public void PairedSessionWithSharedCallIdsCountsTheFileCallsOnce()
     {
         InMemoryRelationalStore memory = new();
-        SqliteRelationalStore sqlite = NewStore("paired-shared-call-ids");
+        TestStore sqlite = NewStore("paired-shared-call-ids");
 
         WriteRecords(sqlite, memory, DroidPluginSource,
             PluginTurn("plugin-turn"),
@@ -188,7 +188,7 @@ public sealed class DroidToolSourceReadTests : IDisposable
     public void PairedSessionIgnoresSourceChoiceExcludedRowsWhenPairingKwSkillLoads()
     {
         InMemoryRelationalStore memory = new();
-        SqliteRelationalStore sqlite = NewStore("paired-kw-load-excluded-row");
+        TestStore sqlite = NewStore("paired-kw-load-excluded-row");
 
         WriteRecords(sqlite, memory, DroidPluginSource,
             PluginTurn("plugin-turn"),
@@ -215,7 +215,7 @@ public sealed class DroidToolSourceReadTests : IDisposable
     public void AnotherHarnessCountsBothSourcesCalls()
     {
         InMemoryRelationalStore memory = new();
-        SqliteRelationalStore sqlite = NewStore("other-harness");
+        TestStore sqlite = NewStore("other-harness");
 
         WriteRecords(sqlite, memory, new CollectedSource("claude-code", SourceKind.Otlp, "otlp:claude-code"), "claude-code",
             PluginTurn("claude-turn", "claude-code"),
@@ -232,18 +232,18 @@ public sealed class DroidToolSourceReadTests : IDisposable
         AssertToolFigures(memory, SessionKey, expectedToolCalls: 6, expectedInvoked: ["read_file", "grep"], expectedInvocations: new() { ["read_file"] = 4, ["grep"] = 2 });
     }
 
-    private SqliteRelationalStore NewStore(string name) =>
+    private TestStore NewStore(string name) =>
         new(Path.Combine(directory.Path, name, "canon.db"), new SqliteCircuitBreaker(), PhysicalRelationalStoreFileSystem.Instance);
 
     private static void WriteRecords(
-        SqliteRelationalStore sqlite,
+        TestStore sqlite,
         InMemoryRelationalStore memory,
         CollectedSource source,
         params CollectedRecord[] records) =>
         WriteRecords(sqlite, memory, source, "droid", records);
 
     private static void WriteRecords(
-        SqliteRelationalStore sqlite,
+        TestStore sqlite,
         InMemoryRelationalStore memory,
         CollectedSource source,
         string harnessId,

@@ -8,7 +8,7 @@ using Xunit;
 namespace KyberDash.Data.Tests.Repositories;
 
 /// <summary>
-/// <see cref="SqliteRelationalStore.SessionListFigures"/> must batch its per-session reads:
+/// <see cref="ISessionFigureReader.SessionListFigures"/> must batch its per-session reads:
 /// one <c>sqlite3</c> batch for sessions, one for the content-free record scalars, one for all
 /// projections, and at most one fallback batch for turns of sessions without a projection,
 /// regardless of session count up to one chunk of 240 sessions; past that, each further chunk adds
@@ -38,7 +38,7 @@ public sealed class SqliteRelationalStoreListAggregatesTests : IDisposable
     {
         string dbPath = Path.Combine(directory.Path, "list-figures", "canon.db");
         RecordingStoreDatabase database = new(dbPath);
-        SqliteRelationalStore store = database.OpenStore();
+        TestStore store = database.OpenStore();
         SeedSessions(store);
 
         database.ClearRecordedSql();
@@ -103,7 +103,7 @@ public sealed class SqliteRelationalStoreListAggregatesTests : IDisposable
     {
         string dbPath = Path.Combine(directory.Path, "list-figures-keyed", "canon.db");
         RecordingStoreDatabase database = new(dbPath);
-        SqliteRelationalStore store = database.OpenStore();
+        TestStore store = database.OpenStore();
         SeedSessions(store, 300);
         IReadOnlyList<SessionListFigure> scoped = store.SessionListFigures(HarnessId);
 
@@ -116,14 +116,14 @@ public sealed class SqliteRelationalStoreListAggregatesTests : IDisposable
     {
         string dbPath = Path.Combine(directory.Path, $"list-figures-{sessionCount}", "canon.db");
         RecordingStoreDatabase database = new(dbPath);
-        SqliteRelationalStore store = database.OpenStore();
+        TestStore store = database.OpenStore();
         SeedSessions(store, sessionCount);
         database.ClearRecordedSql();
         Assert.Equal(sessionCount, store.SessionListFigures(HarnessId).Count);
         return database.ExecutedReads.Count;
     }
 
-    private static void SeedSessions(SqliteRelationalStore store, int sessionCount = 5)
+    private static void SeedSessions(TestStore store, int sessionCount = 5)
     {
         DateTimeOffset t0 = new(2026, 11, 19, 10, 0, 0, TimeSpan.Zero);
         List<CollectedSession> sessions = [];

@@ -32,9 +32,9 @@ public sealed class RecordingStoreDatabase(string databasePath) : IStoreDatabase
 
     /// <summary>Opens an initialized store over this database.</summary>
     /// <returns>The store.</returns>
-    public SqliteRelationalStore OpenStore()
+    public TestStore OpenStore()
     {
-        SqliteRelationalStore store = new(this, PhysicalRelationalStoreFileSystem.Instance);
+        TestStore store = new(this, PhysicalRelationalStoreFileSystem.Instance);
         store.EnsureInitialized();
         return store;
     }

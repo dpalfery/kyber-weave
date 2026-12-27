@@ -270,7 +270,7 @@ public sealed class SettingsRepositoryTests : IDisposable
         Assert.Equal("{}", Assert.Single(File.ReadAllLines(directory.Combine(SettingsRepository.AntigravityStatusLineRelativePath))));
     }
 
-    private static SqliteRelationalStore StoreOver(ScriptedStoreDatabase database) =>
+    private static TestStore StoreOver(ScriptedStoreDatabase database) =>
         new(database, new FakeRelationalStoreFileSystem());
 
     private static Action<SqliteCommand> SettingsRow(string row)

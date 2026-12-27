@@ -27,6 +27,7 @@ public sealed class StoreCompositionTests
         { typeof(SessionToolReader), typeof(ISessionToolReader) },
         { typeof(RecordDetailReader), typeof(IRecordDetailReader) },
         { typeof(SessionFigureReader), typeof(ISessionFigureReader) },
+        { typeof(RelationalStoreReader), typeof(IRelationalStoreReader) },
     };
 
     [Theory]
@@ -66,12 +67,26 @@ public sealed class StoreCompositionTests
     }
 
     [Fact]
+    public void NoStoreClassInheritsFromAnotherProductClass()
+    {
+        Assembly product = typeof(StoreLifecycle).Assembly;
+        Type[] storeClasses =
+        [
+            .. product.GetTypes().Where(static type =>
+                type.IsClass && string.Equals(type.Namespace, typeof(StoreLifecycle).Namespace, StringComparison.Ordinal)),
+        ];
+
+        Assert.Contains(typeof(RecordWriter), storeClasses);
+        Assert.DoesNotContain(storeClasses, type => type.BaseType?.Assembly == product);
+    }
+
+    [Fact]
     public void StoreRunsEveryStatementThroughTheInjectedDatabase()
     {
         string databasePath = Path.Combine(Path.GetTempPath(), "kyberdash-composition-" + Guid.NewGuid().ToString("N"), "canon.db");
         FakeRelationalStoreFileSystem files = new();
         ScriptedStoreDatabase database = new(databasePath, files);
-        SqliteRelationalStore store = new(database, files);
+        TestStore store = new(database, files);
         store.EnsureInitialized();
         database.ClearRecordedSql();
 

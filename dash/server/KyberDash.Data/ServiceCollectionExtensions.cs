@@ -120,17 +120,28 @@ public static class ServiceCollectionExtensions
             services.TryAddSingleton<IStoreMaintenance>(provider => provider.GetRequiredService<StoreLifecycle>());
         }
 
-        services.TryAddSingleton(provider => new SqliteRelationalStore(provider.GetRequiredService<StoreLifecycle>()));
-        services.TryAddSingleton<IRelationalStoreWriter>(provider => provider.GetRequiredService<SqliteRelationalStore>());
-        services.TryAddSingleton<IRequestContentStore>(provider => provider.GetRequiredService<SqliteRelationalStore>());
-        services.TryAddSingleton<IProjectionStore>(provider => provider.GetRequiredService<SqliteRelationalStore>());
-        services.TryAddSingleton<IOperationalStore>(provider => provider.GetRequiredService<SqliteRelationalStore>());
+        services.TryAddSingleton<IRelationalStoreWriter, RecordWriter>();
+        services.TryAddSingleton<IRequestContentStore, RequestContentStore>();
+        services.TryAddSingleton<ProjectionStore>();
+        services.TryAddSingleton<IProjectionStore>(provider => provider.GetRequiredService<ProjectionStore>());
+        services.TryAddSingleton<ISessionProjectionReads>(provider => provider.GetRequiredService<ProjectionStore>());
+        services.TryAddSingleton<IOperationalStore, OperationalStore>();
     }
 
-    /// <summary>Registers the contracts that only read the store.</summary>
+    /// <summary>Registers each reader of the store, and the wide contract that combines them.</summary>
     /// <param name="services">Service collection to populate.</param>
-    private static void RegisterStoreReaders(IServiceCollection services) =>
-        services.TryAddSingleton<IRelationalStoreReader>(provider => provider.GetRequiredService<SqliteRelationalStore>());
+    private static void RegisterStoreReaders(IServiceCollection services)
+    {
+        services.TryAddSingleton<SessionRecordReader>();
+        services.TryAddSingleton<ISessionRecordReader>(provider => provider.GetRequiredService<SessionRecordReader>());
+        services.TryAddSingleton<ISessionRecordBatches>(provider => provider.GetRequiredService<SessionRecordReader>());
+        services.TryAddSingleton<IRecordDetailReader, RecordDetailReader>();
+        services.TryAddSingleton<IStoredFieldsReader, StoredFieldsReader>();
+        services.TryAddSingleton<ISessionSectionReader, SessionSectionReader>();
+        services.TryAddSingleton<ISessionToolReader, SessionToolReader>();
+        services.TryAddSingleton<ISessionFigureReader, SessionFigureReader>();
+        services.TryAddSingleton<IRelationalStoreReader, RelationalStoreReader>();
+    }
 
     /// <summary>
     /// Registers every <see cref="IHarnessMapper"/> so the engines resolve mapper coverage for each

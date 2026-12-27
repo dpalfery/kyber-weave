@@ -581,7 +581,7 @@ public static class SettingsCleanDoctorReportTests
         public void DiagnosticsReportTheRealDatabasePathOfASqliteStore()
         {
             const string databasePath = "/kw/state/doctor.db";
-            SqliteRelationalStore store = ScriptedStore.Current(databasePath);
+            TestStore store = ScriptedStore.Current(databasePath);
             Mock<ICircuitBreaker> breaker = new();
 
             DoctorDiagnosticsReport report = new DoctorService(store, breaker.Object, store).RunDiagnostics();
@@ -597,7 +597,7 @@ public static class SettingsCleanDoctorReportTests
         public void DiagnosticsSurfaceTheLastRebuildOfARebuiltStore()
         {
             const string databasePath = "/kw/state/rebuilt-doctor.db";
-            SqliteRelationalStore store = ScriptedStore.Rebuilt(databasePath);
+            TestStore store = ScriptedStore.Rebuilt(databasePath);
             Mock<ICircuitBreaker> breaker = new();
             breaker.SetupGet(candidate => candidate.State).Returns(DashCircuitState.Closed);
 
@@ -606,7 +606,7 @@ public static class SettingsCleanDoctorReportTests
             Assert.NotNull(report.LastRebuild);
             Assert.Equal(Path.GetFullPath(databasePath), report.LastRebuild.DatabasePath);
             Assert.Equal(24, report.LastRebuild.OldSchemaVersion);
-            Assert.Equal(SqliteRelationalStore.SchemaVersion, report.LastRebuild.NewSchemaVersion);
+            Assert.Equal(RelationalStoreVersions.SchemaVersion, report.LastRebuild.NewSchemaVersion);
             Assert.True(report.LastRebuild.SettingsResetToDefaults);
             Assert.Equal(["OTLP-only", "unevidenced (zcode)"], report.LastRebuild.UnrecoverableHistoryClasses);
             Assert.False(report.LastRebuild.ReingestTriggered);
@@ -618,7 +618,7 @@ public static class SettingsCleanDoctorReportTests
         {
             FakeRelationalStoreFileSystem files = new();
             ScriptedStoreDatabase database = new("/kw/state/vacuum.db", files);
-            SqliteRelationalStore store = new(database, files);
+            TestStore store = new(database, files);
             Mock<ICircuitBreaker> breaker = new();
 
             Assert.True(new DoctorService(store, breaker.Object, store).RunVacuum());
@@ -808,7 +808,7 @@ public static class SettingsCleanDoctorReportTests
         [Fact]
         public void StartRunsImportHistoryOnceWhenTheStoreArmsARebuildReingest()
         {
-            SqliteRelationalStore store = ScriptedStore.Rebuilt("/kw/state/rebuild.db");
+            TestStore store = ScriptedStore.Rebuilt("/kw/state/rebuild.db");
             Assert.True(store.HasPendingRebuildReingest);
 
             Mock<ICanonProjectionService> projection = new();
@@ -827,7 +827,7 @@ public static class SettingsCleanDoctorReportTests
         [Fact]
         public void StartLogsTheRebuildReingestItTriggers()
         {
-            SqliteRelationalStore store = ScriptedStore.Rebuilt("/kw/state/rebuild-logged.db");
+            TestStore store = ScriptedStore.Rebuilt("/kw/state/rebuild-logged.db");
 
             Mock<ICanonProjectionService> projection = new();
             Mock<ITranscriptIngestionService> ingestion = new();
@@ -858,7 +858,7 @@ public static class SettingsCleanDoctorReportTests
         [Fact]
         public void StartLeavesImportHistoryAloneWhenNoRebuildIsPending()
         {
-            SqliteRelationalStore store = ScriptedStore.Current("/kw/state/quiet.db");
+            TestStore store = ScriptedStore.Current("/kw/state/quiet.db");
 
             Mock<ICanonProjectionService> projection = new();
             Mock<ITranscriptIngestionService> ingestion = new();

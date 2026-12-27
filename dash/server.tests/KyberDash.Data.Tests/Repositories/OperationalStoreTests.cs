@@ -15,7 +15,7 @@ namespace KyberDash.Data.Tests.Repositories;
 
 /// <summary>
 /// Parity, absent-row, default-value, and pre-SQLite validation guard tests for
-/// <see cref="IOperationalStore"/> across <see cref="SqliteRelationalStore"/> and
+/// <see cref="IOperationalStore"/> across <see cref="TestStore"/> and
 /// <see cref="InMemoryRelationalStore"/>.
 /// </summary>
 public class OperationalStoreTests : IDisposable
@@ -44,29 +44,18 @@ public class OperationalStoreTests : IDisposable
     }
 
     [Fact]
-    public void SqliteRelationalStore_IsPublicUnsealed_AndImplementsIOperationalStore()
-    {
-        Type storeType = typeof(SqliteRelationalStore);
-
-        Assert.True(storeType.IsPublic);
-        Assert.False(storeType.IsSealed);
-        Assert.True(typeof(IOperationalStore).IsAssignableFrom(storeType));
-        Assert.False(typeof(OperationalStoreTests).IsSealed);
-    }
-
-    [Fact]
     public void OperationalStore_EmptyDefaultsAndAbsentRowSemantics_MatchBetweenSqliteAndInMemory()
     {
         string dbPath = Path.Combine(directory.Path, "empty-ops", "canon.db");
         RecordingStoreDatabase database = new(dbPath);
-        SqliteRelationalStore sqlite = database.OpenStore();
+        TestStore sqlite = database.OpenStore();
         InMemoryRelationalStore memory = new();
 
         StoreStateView? initialSqliteState = sqlite.GetStoreState();
-        Assert.Equal(new StoreStateView(SqliteRelationalStore.SchemaVersion, SqliteRelationalStore.DetectorVersion), initialSqliteState);
+        Assert.Equal(new StoreStateView(RelationalStoreVersions.SchemaVersion, RelationalStoreVersions.DetectorVersion), initialSqliteState);
         Assert.Null(memory.GetStoreState());
 
-        SqliteRelationalStore scriptedAbsent = new(
+        TestStore scriptedAbsent = new(
             new ScriptedStoreDatabase(Path.Combine(directory.Path, "scripted-absent", "canon.db"), new FakeRelationalStoreFileSystem()),
             new FakeRelationalStoreFileSystem());
         Assert.Null(scriptedAbsent.GetStoreState());
@@ -140,7 +129,7 @@ public class OperationalStoreTests : IDisposable
     {
         string dbPath = Path.Combine(directory.Path, "singletons", "canon.db");
         RecordingStoreDatabase database = new(dbPath);
-        SqliteRelationalStore sqlite = database.OpenStore();
+        TestStore sqlite = database.OpenStore();
         InMemoryRelationalStore memory = new();
         database.ClearRecordedSql();
 
@@ -219,7 +208,7 @@ public class OperationalStoreTests : IDisposable
     {
         string dbPath = Path.Combine(directory.Path, "aliases-runs-checkpoints", "canon.db");
         RecordingStoreDatabase database = new(dbPath);
-        SqliteRelationalStore sqlite = database.OpenStore();
+        TestStore sqlite = database.OpenStore();
         InMemoryRelationalStore memory = new();
         database.ClearRecordedSql();
 
@@ -325,7 +314,7 @@ public class OperationalStoreTests : IDisposable
 
         string dbPath = Path.Combine(directory.Path, "problems-quarantine", "canon.db");
         RecordingStoreDatabase database = new(dbPath);
-        SqliteRelationalStore sqlite = database.OpenStore();
+        TestStore sqlite = database.OpenStore();
         InMemoryRelationalStore memory = new();
         database.ClearRecordedSql();
 
@@ -394,7 +383,7 @@ public class OperationalStoreTests : IDisposable
     {
         string dbPath = Path.Combine(directory.Path, "cache-catalog-metrics", "canon.db");
         RecordingStoreDatabase database = new(dbPath);
-        SqliteRelationalStore sqlite = database.OpenStore();
+        TestStore sqlite = database.OpenStore();
         InMemoryRelationalStore memory = new();
         database.ClearRecordedSql();
 
@@ -475,7 +464,7 @@ public class OperationalStoreTests : IDisposable
     {
         string dbPath = Path.Combine(directory.Path, "vacuum-compact", "canon.db");
         RecordingStoreDatabase database = new(dbPath);
-        SqliteRelationalStore sqlite = database.OpenStore();
+        TestStore sqlite = database.OpenStore();
         string filler = new('x', 2000);
 
         for (int batchIndex = 0; batchIndex < 80; batchIndex++)
@@ -521,12 +510,12 @@ public class OperationalStoreTests : IDisposable
     {
         string dbPath = Path.Combine(directory.Path, "vacuum-empty", "canon.db");
         RecordingStoreDatabase database = new(dbPath);
-        SqliteRelationalStore sqlite = database.OpenStore();
+        TestStore sqlite = database.OpenStore();
 
         sqlite.Vacuum();
 
         Assert.Equal(0, sqlite.CountRecords());
-        Assert.Equal(SqliteRelationalStore.SchemaVersion, sqlite.GetStoreState()?.SchemaVersion);
+        Assert.Equal(RelationalStoreVersions.SchemaVersion, sqlite.GetStoreState()?.SchemaVersion);
     }
 
     [Theory]
@@ -538,7 +527,7 @@ public class OperationalStoreTests : IDisposable
         string dbPath = Path.Combine(rootDir, "canon.db");
         FakeRelationalStoreFileSystem files = new();
         ScriptedStoreDatabase database = new(dbPath, files);
-        SqliteRelationalStore store = new(database, files);
+        TestStore store = new(database, files);
         store.EnsureInitialized();
         database.ClearRecordedSql();
 
@@ -569,7 +558,7 @@ public class OperationalStoreTests : IDisposable
         string dbPath = Path.Combine(rootDir, "canon.db");
         FakeRelationalStoreFileSystem files = new();
         ScriptedStoreDatabase database = new(dbPath, files);
-        SqliteRelationalStore store = new(database, files);
+        TestStore store = new(database, files);
         store.EnsureInitialized();
         database.ClearRecordedSql();
 
@@ -639,7 +628,7 @@ public class OperationalStoreTests : IDisposable
     }
 
     private static void ApplyBoth(
-        SqliteRelationalStore sqlite,
+        TestStore sqlite,
         InMemoryRelationalStore memory,
         Action<IOperationalStore> action)
     {
@@ -700,7 +689,7 @@ public class OperationalStoreTests : IDisposable
     private static void AssertRefusesJson(Action action, ScriptedStoreDatabase database)
     {
         DashValidationException ex = Assert.Throws<DashValidationException>(action);
-        Assert.Equal(SqliteRelationalStore.JsonTextRefusedCode, ex.Code);
+        Assert.Equal(StoreErrorCodes.JsonTextRefusedCode, ex.Code);
         Assert.Empty(database.ExecutedSql);
     }
 
@@ -710,7 +699,7 @@ public class OperationalStoreTests : IDisposable
         string dbPath = Path.Combine(directory.Path, "negative-counters", "canon.db");
         FakeRelationalStoreFileSystem files = new();
         ScriptedStoreDatabase database = new(dbPath, files);
-        SqliteRelationalStore store = new(database, files);
+        TestStore store = new(database, files);
         store.EnsureInitialized();
         database.ClearRecordedSql();
 
@@ -734,8 +723,8 @@ public class OperationalStoreTests : IDisposable
                 UnitCount: -1,
                 RecordCount: -1)));
 
-        Assert.Equal(SqliteRelationalStore.ConstraintViolatedCode, longError.Code);
-        Assert.Equal(SqliteRelationalStore.ConstraintViolatedCode, intError.Code);
+        Assert.Equal(StoreErrorCodes.ConstraintViolatedCode, longError.Code);
+        Assert.Equal(StoreErrorCodes.ConstraintViolatedCode, intError.Code);
         Assert.Equal(
             "INTEGER column 'store_write_marker.records_write_seq' cannot be negative.",
             longError.Message);
@@ -748,7 +737,7 @@ public class OperationalStoreTests : IDisposable
     private static void AssertConstraintViolated(Action action, ScriptedStoreDatabase database)
     {
         DashValidationException ex = Assert.Throws<DashValidationException>(action);
-        Assert.Equal(SqliteRelationalStore.ConstraintViolatedCode, ex.Code);
+        Assert.Equal(StoreErrorCodes.ConstraintViolatedCode, ex.Code);
         Assert.Empty(database.ExecutedSql);
     }
 
