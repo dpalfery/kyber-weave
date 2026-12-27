@@ -70,7 +70,6 @@ its `tasks.yml` is caught rather than carried as dead weight.
 
 | Plan | Status | Component | Goal |
 | --- | --- | --- | --- |
-| [2026-12-26-dash-bridge-composition](2026-12-26-dash-bridge-composition.md) | Ready | KyberDash | Replace the KyberDash dashboard engine's six-class inheritance chain with one query class per group of pages, with no change to routes or payloads. |
 
 ## Archived Plans
 
