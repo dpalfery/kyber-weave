@@ -453,7 +453,7 @@ public class TranscriptIngestionService : ITranscriptIngestionService
                     Summary: safeSummary,
                     HistoryWeeks: weeks));
             }
-            // slopwatch-ignore: SW003 best-effort failure-run recording; original exception is rethrown to caller
+            // slopwatch-ignore: SW003 only InvalidOperationException from UpsertRefreshRun is swallowed here so throw rethrows the original; SQLite or IO failures surface as SqliteExecutionException from ExecuteWithRetry and propagate instead, masking the original exception and making throw unreachable for those failures
             catch (InvalidOperationException)
             {
             }

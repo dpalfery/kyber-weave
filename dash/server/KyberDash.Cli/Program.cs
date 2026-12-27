@@ -200,10 +200,10 @@ public static partial class Program
         {
             await error.WriteLineAsync(message).ConfigureAwait(false);
         }
-        // slopwatch-ignore: SW003 broken error stream cannot change exit code already returned by caller
+        // slopwatch-ignore: SW003 a broken error stream is swallowed because the caller has already decided its exit code (2, 1 or 2) and returns it after awaiting this call; only IOException from WriteLineAsync is seen here
         catch (IOException)
         {
-            // The diagnostic has nowhere to go; the exit code still reports the failure.
+            // The diagnostic has nowhere to go; the caller still returns its predetermined exit code.
         }
     }
 

@@ -561,8 +561,8 @@ export function TurnSpendChart({
       )
       const reasoning = Math.max(0, t.reasoning ?? 0)
 
-      let fresh = t.fresh_input ?? t.fresh
-      if (fresh === undefined) {
+      let fresh: number | null | undefined = t.fresh_input ?? t.fresh
+      if (fresh === null || fresh === undefined) {
         fresh = Math.max(0, (t.input ?? 0) - cacheRead - cacheCreation)
       } else {
         fresh = Math.max(0, fresh)

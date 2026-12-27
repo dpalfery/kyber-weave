@@ -181,10 +181,10 @@ public class EngineOwner : IEngineOwnerLease
                 ?? throw new InvalidOperationException("A full record path must carry a directory part for the engine descriptor.");
             publisher.WriteEngineDescriptor(stateDirectory, record);
         }
-        // slopwatch-ignore: SW003 descriptor write is retried on next update; socket still owns the engine
+        // slopwatch-ignore: SW003 descriptor write failures (IOException, UnauthorizedAccessException or ArgumentException from AtomicFile.Write or publisher.WriteEngineDescriptor) are swallowed with no log and no retry: only a later UpdateUrl call rewrites it, and the initial TryBind write is never retried, while the socket still owns the engine
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
         {
-            // The socket still owns the engine; a descriptor that cannot be written is retried on the next update.
+            // The socket still owns the engine; the descriptor may stay absent or stale until a later UpdateUrl call.
         }
     }
 

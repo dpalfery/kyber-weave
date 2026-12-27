@@ -198,10 +198,10 @@ public class ServerStateRepository : IServerStateRepository, IEngineDescriptorPu
         {
             File.Delete(path);
         }
-        // slopwatch-ignore: SW003 another process may already have removed server info; delete is idempotent cleanup
+        // slopwatch-ignore: SW003 the File.Exists guard above already handles the absent case, so this catch only sees a present but undeletable file (IOException or UnauthorizedAccessException from File.Delete); the caller proceeds as if deleted while a stale server-info.json may remain
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            // Another process already removed it.
+            // Present but undeletable; no retry or log, and the caller proceeds as if deleted.
         }
     }
 
@@ -255,10 +255,10 @@ public class ServerStateRepository : IServerStateRepository, IEngineDescriptorPu
         {
             File.Delete(path);
         }
-        // slopwatch-ignore: SW003 another process may already have removed engine descriptor; delete is idempotent cleanup
+        // slopwatch-ignore: SW003 the File.Exists guard above already handles the absent case, so this catch only sees a present but undeletable descriptor (IOException or UnauthorizedAccessException from File.Delete); the caller proceeds as if deleted while the stale descriptor may remain
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            // Another process already removed it.
+            // Present but undeletable; no retry or log, and the caller proceeds as if deleted.
         }
     }
 

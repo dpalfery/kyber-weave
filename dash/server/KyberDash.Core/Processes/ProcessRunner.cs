@@ -49,6 +49,7 @@ public static class ProcessRunner
         Task inputWrite = WriteAndCloseAsync(process.StandardInput, standardInput);
 
         bool timedOut = false;
+        bool graceTimedOut = false;
         try
         {
             Task io = Task.WhenAll(inputWrite, standardOutput, standardError);
@@ -106,9 +107,10 @@ public static class ProcessRunner
                 {
                     await process.WaitForExitAsync(graceCts.Token).ConfigureAwait(false);
                 }
-                // slopwatch-ignore: SW003 five-second grace wait timeout is expected; finally proceeds to return process result
+                // slopwatch-ignore: SW003 grace wait only times out from its own five-second token; HasExited decides whether the check below throws TimeoutException instead of reading ExitCode
                 catch (OperationCanceledException)
                 {
+                    graceTimedOut = !process.HasExited;
                 }
             }
             else
@@ -116,6 +118,9 @@ public static class ProcessRunner
                 await process.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);
             }
         }
+
+        if (graceTimedOut || !process.HasExited)
+            throw new TimeoutException("The process did not exit within the grace period after its output completed.");
 
         return new ProcessResult(
             process.ExitCode,
@@ -187,7 +192,7 @@ public static class ProcessRunner
                     using CancellationTokenSource waitTimeout = new(TimeSpan.FromSeconds(5));
                     await process.WaitForExitAsync(waitTimeout.Token).ConfigureAwait(false);
                 }
-                // slopwatch-ignore: SW003 five-second grace wait timeout is expected after killing interactive child tree
+                // slopwatch-ignore: SW003 grace wait times out only from its own five-second token after TryKillTree; HasExited is not rechecked and the using Process is then disposed, so a child tree that ignores the kill can leak still running
                 catch (OperationCanceledException)
                 {
                 }
@@ -202,7 +207,7 @@ public static class ProcessRunner
             if (!process.HasExited)
                 process.Kill(true);
         }
-        // slopwatch-ignore: SW003 TryKillTree is best effort; already-exited child or refused kill is not a failure
+        // slopwatch-ignore: SW003 TryKillTree returns void, so InvalidOperationException (already exited) and Win32Exception from Kill(true) (including a refused kill of a still-running child) are swallowed indistinguishably; callers proceed to their wait without knowing whether the kill was refused
         catch (Exception ex) when (ex is InvalidOperationException or Win32Exception)
         {
         }

@@ -180,7 +180,7 @@ public static class DashEndpointMappings
         catch (OperationCanceledException)
         {
         }
-        // slopwatch-ignore: SW003 closed SSE update channel ends stream normally; finally unsubscribes store handler
+        // slopwatch-ignore: SW003 defensive only: this channel's writer is never completed in this method, so Reader.ReadAsync cannot currently throw ChannelClosedException; if writer completion were added, this catch would end the stream and finally would unsubscribe the store handler
         catch (ChannelClosedException)
         {
         }
