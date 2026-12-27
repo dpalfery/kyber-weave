@@ -1,5 +1,6 @@
 using System.Reflection;
 using KyberDash.Application.Tests.Fakes;
+using KyberDash.Contracts.Repositories;
 using KyberDash.Data.Repositories;
 using Xunit;
 
@@ -14,6 +15,8 @@ public sealed class StoreCompositionTests
         { typeof(SqliteStoreDatabase), typeof(IStoreDatabase) },
         { typeof(StoreLifecycle), typeof(IStoreTransactions) },
         { typeof(StoreLifecycle), typeof(IStoreMaintenance) },
+        { typeof(RecordWriter), typeof(IRelationalStoreWriter) },
+        { typeof(RequestContentStore), typeof(IRequestContentStore) },
     };
 
     [Theory]
