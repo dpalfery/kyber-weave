@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using KyberWeave.Application.Squad.Packaging;
 using KyberWeave.Cli.Commands.Squad;
 using KyberWeave.Cli.Commands.Squad.Infrastructure;
@@ -25,6 +26,11 @@ namespace KyberWeave.Tests.Fakes;
 /// </summary>
 internal static class SquadTestCommands
 {
+    // slopwatch-ignore: SW002 CA2000 suppressed because the OwnedLifecycleService transfers to the returned SquadInstallCommand, which takes the non-disposable ISquadLifecycleService and outlives this method; disposing it here would dispose the release source before ExecuteAsync runs
+    [SuppressMessage(
+        "Reliability",
+        "CA2000:Dispose objects before losing scope",
+        Justification = "The OwnedLifecycleService transfers to the returned SquadInstallCommand, which takes the non-disposable ISquadLifecycleService and outlives this method; disposing it here would dispose the release source before ExecuteAsync runs.")]
     public static SquadInstallCommand Install(
         ISquadUserPaths? userPaths = null,
         SquadStateStore? stateStore = null,
@@ -56,6 +62,11 @@ internal static class SquadTestCommands
             capturePluginStep);
     }
 
+    // slopwatch-ignore: SW002 CA2000 suppressed because the OwnedLifecycleService and the OwnedInstanceService created inside the LazyInstanceService transfer to the returned SquadUpdateCommand, which takes the non-disposable ISquadLifecycleService and ISquadInstanceService and outlives this method; disposing them here would dispose the release sources before ExecuteAsync runs
+    [SuppressMessage(
+        "Reliability",
+        "CA2000:Dispose objects before losing scope",
+        Justification = "The OwnedLifecycleService and the OwnedInstanceService created inside the LazyInstanceService transfer to the returned SquadUpdateCommand, which takes the non-disposable ISquadLifecycleService and ISquadInstanceService and outlives this method; disposing them here would dispose the release sources before ExecuteAsync runs.")]
     public static SquadUpdateCommand Update(
         ISquadUserPaths? userPaths = null,
         SquadStateStore? stateStore = null,
@@ -92,6 +103,11 @@ internal static class SquadTestCommands
             capturePluginStep);
     }
 
+    // slopwatch-ignore: SW002 CA2000 suppressed because the OwnedLifecycleService transfers to the returned SquadUninstallCommand, which takes the non-disposable ISquadLifecycleService and outlives this method; disposing it here would dispose the release source before ExecuteAsync runs
+    [SuppressMessage(
+        "Reliability",
+        "CA2000:Dispose objects before losing scope",
+        Justification = "The OwnedLifecycleService transfers to the returned SquadUninstallCommand, which takes the non-disposable ISquadLifecycleService and outlives this method; disposing it here would dispose the release source before ExecuteAsync runs.")]
     public static SquadUninstallCommand Uninstall(
         ISquadUserPaths? userPaths = null,
         SquadStateStore? stateStore = null,

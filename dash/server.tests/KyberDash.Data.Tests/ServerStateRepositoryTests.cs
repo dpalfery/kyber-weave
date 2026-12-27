@@ -205,6 +205,52 @@ public sealed class ServerStateRepositoryTests : IDisposable
     }
 
     [Fact]
+    public void DeleteServerInfo_SurfacesAPresentButUndeletableFile()
+    {
+        if (OperatingSystem.IsWindows())
+            return;
+
+        ServerInfo info = new(Port: 4747, Pid: Environment.ProcessId, StartedAt: "2026-01-01T00:00:00.000Z", Url: new Uri("http://127.0.0.1:4747/"), ApiVersion: 1);
+        repository.WriteServerInfo(directory.Path, info);
+        string path = directory.Combine(ServerStateRepository.ServerInfoFile);
+
+        try
+        {
+            File.SetUnixFileMode(directory.Path, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+            Exception exception = Assert.ThrowsAny<Exception>(() => repository.DeleteServerInfo(directory.Path));
+            Assert.True(exception is IOException or UnauthorizedAccessException, $"Unexpected exception type: {exception.GetType().FullName}");
+            Assert.True(File.Exists(path));
+        }
+        finally
+        {
+            File.SetUnixFileMode(directory.Path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+    }
+
+    [Fact]
+    public void DeleteEngineDescriptor_SurfacesAPresentButUndeletableFile()
+    {
+        if (OperatingSystem.IsWindows())
+            return;
+
+        EngineDescriptor descriptor = new(Environment.ProcessId, "/bin/kyberdash", "1.2.3", "2026-01-01T00:00:00.000Z", new Uri("http://127.0.0.1:4747/"));
+        repository.WriteEngineDescriptor(directory.Path, descriptor);
+        string path = directory.Combine(ServerStateRepository.EngineDescriptorFile);
+
+        try
+        {
+            File.SetUnixFileMode(directory.Path, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+            Exception exception = Assert.ThrowsAny<Exception>(() => repository.DeleteEngineDescriptor(directory.Path));
+            Assert.True(exception is IOException or UnauthorizedAccessException, $"Unexpected exception type: {exception.GetType().FullName}");
+            Assert.True(File.Exists(path));
+        }
+        finally
+        {
+            File.SetUnixFileMode(directory.Path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+    }
+
+    [Fact]
     public void EngineDescriptor_RoundTripsThroughEngineJson()
     {
         EngineDescriptor descriptor = new(Environment.ProcessId, "/bin/kyberdash", "1.2.3", "2026-01-01T00:00:00.000Z", new Uri("http://127.0.0.1:4747/"));

@@ -104,7 +104,7 @@ public sealed class StdioSession : IDisposable
     /// </summary>
     /// <remarks>
     ///     The drain publishes the line the moment it reads it, so this does not wait for stderr to close and never
-    ///     touches the drain task, which faults when <see cref="Dispose"/> closes the stream under it.
+    ///     touches the drain task, which ends on its own when <see cref="Dispose"/> closes the stream under it.
     /// </remarks>
     public string? FirstErrorLine => Volatile.Read(ref _firstErrorLineSeen);
 
@@ -131,11 +131,6 @@ public sealed class StdioSession : IDisposable
         catch (TimeoutException)
         {
             // Still draining: FirstErrorLine reports whatever was published so far.
-        }
-        // slopwatch-ignore: SW003 IOException or InvalidOperationException from the drain wait returns FirstErrorLine as published so far by DrainFirstErrorLineAsync, which may be a line read before the fault or null if none was published yet
-        catch (Exception ex) when (ex is IOException or InvalidOperationException)
-        {
-            // The drain may already have published a line before faulting; FirstErrorLine reports whatever was published.
         }
 
         return FirstErrorLine;

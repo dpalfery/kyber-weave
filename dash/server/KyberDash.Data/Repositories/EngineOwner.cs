@@ -169,22 +169,29 @@ public class EngineOwner : IEngineOwnerLease
 
     private void WriteRecordLocked()
     {
-        try
+        for (int attempt = 0; attempt < 2; attempt++)
         {
-            if (publisher is null)
+            try
             {
-                AtomicFile.Write(recordFile, JsonSerializer.SerializeToUtf8Bytes(record, ServerStateRepository.EngineJsonOptions));
+                if (publisher is null)
+                {
+                    AtomicFile.Write(recordFile, JsonSerializer.SerializeToUtf8Bytes(record, ServerStateRepository.EngineJsonOptions));
+                    return;
+                }
+
+                string stateDirectory = Path.GetDirectoryName(recordFile)
+                    ?? throw new InvalidOperationException("A full record path must carry a directory part for the engine descriptor.");
+                publisher.WriteEngineDescriptor(stateDirectory, record);
                 return;
             }
-
-            string stateDirectory = Path.GetDirectoryName(recordFile)
-                ?? throw new InvalidOperationException("A full record path must carry a directory part for the engine descriptor.");
-            publisher.WriteEngineDescriptor(stateDirectory, record);
-        }
-        // slopwatch-ignore: SW003 descriptor write failures (IOException, UnauthorizedAccessException or ArgumentException from AtomicFile.Write or publisher.WriteEngineDescriptor) are swallowed with no log and no retry: only a later UpdateUrl call rewrites it, and the initial TryBind write is never retried, while the socket still owns the engine
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
-        {
-            // The socket still owns the engine; the descriptor may stay absent or stale until a later UpdateUrl call.
+            // slopwatch-ignore: SW003 descriptor write failures (IOException, UnauthorizedAccessException or ArgumentException from AtomicFile.Write or publisher.WriteEngineDescriptor) are retried once and, on a second failure, written to Console.Error so a missing or stale descriptor is diagnosable; the socket still owns the engine, so a later UpdateUrl call rewrites it, and rethrowing here would abort TryBind or the unguarded UpdateUrl call in the API host
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
+            {
+                if (attempt == 1)
+                {
+                    Console.Error.WriteLine($"kyberdash: failed to write engine descriptor '{recordFile}': {exception}");
+                }
+            }
         }
     }
 

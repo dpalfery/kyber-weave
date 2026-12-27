@@ -82,42 +82,58 @@ public sealed class MutexLeaseContractTests : LeaseContractTests
         {
             IsBackground = true
         };
-        foreign.Start();
-
-        // The thread has reached the wait; a thread parked in a wait is the observable sign that it is queued.
-        Assert.True(foreignQueued.Wait(TimeSpan.FromSeconds(30)));
-        Assert.True(
-            // slopwatch-ignore: SW004 SpinUntil waits for the foreign thread to park in WaitSleepJoin, the observable sign it queued on the mutex
-            SpinWait.SpinUntil(
-                () => foreign.ThreadState.HasFlag(ThreadState.WaitSleepJoin),
-                TimeSpan.FromSeconds(30)),
-            "The foreign thread did not park in WaitSleepJoin within 30 seconds.");
-        Thread release = new(() =>
+        Thread? release = null;
+        bool foreignStarted = false;
+        try
         {
-            // slopwatch-ignore: SW004 600 ms delayed release holds the first lease so the contender's double wait is measured against its single timeout
-            Thread.Sleep(600);
-            first.Dispose();
-        });
-        System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew();
-        release.Start();
+            foreign.Start();
+            foreignStarted = true;
 
-        // The request queues behind the first holder inside the process, then meets a mutex the other owner holds:
-        // the two waits together must stay within the one timeout it was given. Which of two waiters the operating
-        // system wakes first is not defined (the Linux named-mutex emulation does not queue them in order), so the
-        // request may also win the mutex outright; what must never happen is waiting more than one timeout.
-        Exception? outcome = Record.Exception(() => lease.Acquire(name, timeout).Dispose());
+            // The thread has reached the wait; a thread parked in a wait is the observable sign that it is queued.
+            Assert.True(foreignQueued.Wait(TimeSpan.FromSeconds(30)));
+            Assert.True(
+                // slopwatch-ignore: SW004 SpinUntil waits for the foreign thread to park in WaitSleepJoin, the observable sign it queued on the mutex
+                SpinWait.SpinUntil(
+                    () => foreign.ThreadState.HasFlag(ThreadState.WaitSleepJoin),
+                    TimeSpan.FromSeconds(30)),
+                "The foreign thread did not park in WaitSleepJoin within 30 seconds.");
+            release = new Thread(() =>
+            {
+                // slopwatch-ignore: SW004 600 ms delayed release holds the first lease so the contender's double wait is measured against its single timeout
+                Thread.Sleep(600);
+                first.Dispose();
+            });
+            System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew();
+            release.Start();
 
-        clock.Stop();
-        if (outcome is not null)
-        {
-            _ = Assert.IsType<LeaseTimeoutException>(outcome);
+            // The request queues behind the first holder inside the process, then meets a mutex the other owner holds:
+            // the two waits together must stay within the one timeout it was given. Which of two waiters the operating
+            // system wakes first is not defined (the Linux named-mutex emulation does not queue them in order), so the
+            // request may also win the mutex outright; what must never happen is waiting more than one timeout.
+            Exception? outcome = Record.Exception(() => lease.Acquire(name, timeout).Dispose());
+
+            clock.Stop();
+            if (outcome is not null)
+            {
+                _ = Assert.IsType<LeaseTimeoutException>(outcome);
+            }
+
+            // One timeout is about 800 ms in total; the old double wait was about 1400 ms.
+            Assert.True(clock.Elapsed < TimeSpan.FromMilliseconds(1200), $"The request waited {clock.Elapsed}.");
         }
-
-        foreignRelease.Set();
-        release.Join();
-        foreign.Join();
-        // One timeout is about 800 ms in total; the old double wait was about 1400 ms.
-        Assert.True(clock.Elapsed < TimeSpan.FromMilliseconds(1200), $"The request waited {clock.Elapsed}.");
+        finally
+        {
+            // Release and join before the using events above are disposed: a failed assertion must not leave
+            // the foreign thread waiting on, or signalling, an event that has already been disposed. Disposing
+            // the first lease is idempotent, so this is safe whether or not the release thread already ran.
+            foreignRelease.Set();
+            first.Dispose();
+            release?.Join();
+            if (foreignStarted)
+            {
+                foreign.Join();
+            }
+        }
     }
 
     [Fact]

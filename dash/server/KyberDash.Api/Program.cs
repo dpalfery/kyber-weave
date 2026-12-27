@@ -296,8 +296,16 @@ public static partial class Program
             await otlpAtShutdown.StopAsync().ConfigureAwait(false);
 
         await jobs.StopAsync().ConfigureAwait(false);
-        lifecycle.ClearServerInfo(runtime.StateDirectory);
-        await app.DisposeAsync().ConfigureAwait(false);
+        try
+        {
+            lifecycle.ClearServerInfo(runtime.StateDirectory);
+        }
+        finally
+        {
+            // ClearServerInfo surfaces a present but undeletable server.json; dispose the app
+            // first so that failure still tears the host down, then let it propagate.
+            await app.DisposeAsync().ConfigureAwait(false);
+        }
         return 0;
     }
 

@@ -194,15 +194,9 @@ public class ServerStateRepository : IServerStateRepository, IEngineDescriptorPu
 
         AtomicFile.RefuseSymlink(fullDir);
         AtomicFile.RefuseSymlink(path);
-        try
-        {
-            File.Delete(path);
-        }
-        // slopwatch-ignore: SW003 the File.Exists guard above already handles the absent case, so this catch only sees a present but undeletable file (IOException or UnauthorizedAccessException from File.Delete); the caller proceeds as if deleted while a stale server-info.json may remain
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
-            // Present but undeletable; no retry or log, and the caller proceeds as if deleted.
-        }
+        // No catch: the File.Exists guard above handles the absent case, so a failure here means a
+        // present but undeletable file and must surface instead of reporting success.
+        File.Delete(path);
     }
 
     /// <inheritdoc />
@@ -251,15 +245,9 @@ public class ServerStateRepository : IServerStateRepository, IEngineDescriptorPu
             return;
 
         AtomicFile.RefuseSymlink(path);
-        try
-        {
-            File.Delete(path);
-        }
-        // slopwatch-ignore: SW003 the File.Exists guard above already handles the absent case, so this catch only sees a present but undeletable descriptor (IOException or UnauthorizedAccessException from File.Delete); the caller proceeds as if deleted while the stale descriptor may remain
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
-            // Present but undeletable; no retry or log, and the caller proceeds as if deleted.
-        }
+        // No catch: the File.Exists guard above handles the absent case, so a failure here means a
+        // present but undeletable descriptor and must surface instead of reporting success.
+        File.Delete(path);
     }
 
     /// <inheritdoc />
