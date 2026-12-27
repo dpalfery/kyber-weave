@@ -362,6 +362,7 @@ public sealed class SquadTransaction : ISquadTransaction
                 ref checkpointSequence,
                 _observer,
                 SquadTransactionCheckpointKind.Committed);
+            RemoveEmptiedSkillFolders(intent);
             CleanupOwnedArtifacts(journalDirectory, workDirectory, keepIntent: true);
             RecordProjectRegistration(plan, stateDirectory);
         }
@@ -476,6 +477,7 @@ public sealed class SquadTransaction : ISquadTransaction
                 // artifacts, so anything else in the folder belongs to someone else and is left alone.
                 VerifyCommittedJournalHoldsOnlyItsOwnArtifacts(journalDirectory);
                 createdDirectoriesToRemove = intent.CreatedDirectories;
+                RemoveEmptiedSkillFolders(intent);
                 CleanupOwnedArtifacts(journalDirectory, workDirectory);
                 recoveryCompleted = true;
                 return RecoveryOutcome.FinishedForward;
@@ -2271,6 +2273,44 @@ public sealed class SquadTransaction : ISquadTransaction
                 _ => stateAuthorityRoot
             };
             DeleteEmptyDirectory(SquadPathPolicy.ResolveFile(root, authority.Path, _semantics));
+        }
+    }
+
+    /// <summary>
+    ///     Removes the folders of deleted skill files, deepest first and only while each is empty, up to and
+    ///     including the skill's own folder. The <c>skills</c> folder and everything above it stay. The deployment
+    ///     is already committed, so a folder that cannot be removed is a warning, never a failure.
+    /// </summary>
+    private void RemoveEmptiedSkillFolders(IntentDocument intent)
+    {
+        foreach (IntentFile file in intent.Files)
+        {
+            if (file.AfterKind != OriginalEntryKind.Missing || file.OriginalKind == OriginalEntryKind.Missing)
+                continue;
+
+            string[] segments = file.RelativePath.Split('/');
+            if (SquadSkillPaths.SkillFolderDepth(segments) is not { } skillDepth)
+                continue;
+
+            for (int depth = segments.Length - 1; depth >= skillDepth; depth--)
+            {
+                string folder = SquadPathPolicy.ResolveFile(
+                    file.PhysicalRoot,
+                    string.Join('/', segments[..depth]),
+                    _semantics);
+                try
+                {
+                    DeleteEmptyDirectory(folder);
+                }
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+                {
+                    _warnings.Add($"The empty skill folder '{folder}' could not be removed ({exception.Message}). Delete it by hand.");
+                    break;
+                }
+
+                if (TransactionSupport.GetEntryKind(_files, folder) != OriginalEntryKind.Missing)
+                    break;
+            }
         }
     }
 

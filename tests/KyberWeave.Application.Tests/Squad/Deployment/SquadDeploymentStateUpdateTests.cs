@@ -2,6 +2,7 @@ using System.Text;
 using KyberWeave.Core.Squad.Deployment;
 using KyberWeave.Core.Squad.Rendering;
 using KyberWeave.Tests.Fakes;
+using KyberWeave.Tests.FileSystem;
 using Xunit;
 
 namespace KyberWeave.Application.Tests.Squad.Deployment;
@@ -51,6 +52,64 @@ public sealed class SquadDeploymentStateUpdateTests : InMemoryDeploymentStateTes
         SquadOwnedFile retained = Assert.Single(plan.Receipt.Files);
         Assert.Equal(Digest("installed body"), retained.Sha256);
         Assert.False(retained.Adopted);
+    }
+
+    /// <summary>An update that drops a skill deletes the folders it emptied, and keeps any that still hold a file.</summary>
+    [Fact]
+    public void AnUpdateThatDropsSkillsRemovesOnlyTheFoldersItEmptied()
+    {
+        string[] dropped =
+        [
+            ".codex/skills/gone/SKILL.md",
+            ".codex/skills/gone/references/deep/a.md",
+            ".codex/skills/shared/SKILL.md",
+            ".codex/agents/old/notes.md"
+        ];
+
+        ExecuteUpdateDropping(dropped, () => Write(Root, ".codex/skills/shared/mine.md", "the operator's"));
+
+        Assert.False(Files.DirectoryExists(ToPlatformPath(Root, ".codex/skills/gone")));
+        Assert.True(Files.DirectoryExists(ToPlatformPath(Root, ".codex/skills")));
+        Assert.Equal("the operator's", Read(Root, ".codex/skills/shared/mine.md"));
+        Assert.True(Files.DirectoryExists(ToPlatformPath(Root, ".codex/agents/old")));
+    }
+
+    /// <summary>The update is committed by then, so a folder that will not go is a warning, not a failure.</summary>
+    [Fact]
+    public void AnEmptiedSkillFolderThatCannotBeRemovedIsAWarning()
+    {
+        string folder = ToPlatformPath(Root, ".codex/skills/gone");
+
+        SquadTransaction transaction = ExecuteUpdateDropping(
+            [".codex/skills/gone/SKILL.md"],
+            () => Files.FailWhen(
+                operation => operation.Name == nameof(InMemoryFileSystem.DeleteEmptyDirectory) && operation.Path == folder,
+                new UnauthorizedAccessException("the folder is locked")));
+
+        Assert.Contains(transaction.Warnings, warning => warning.Contains("the folder is locked", StringComparison.Ordinal));
+        Assert.False(Files.FileExists(Path.Combine(folder, "SKILL.md")));
+    }
+
+    private SquadTransaction ExecuteUpdateDropping(string[] dropped, Action beforeExecute)
+    {
+        const string kept = ".codex/agents/conductor.toml";
+        foreach (string path in dropped.Append(kept))
+            Write(Root, path, "body");
+        SquadReceipt receipt = Receipt(
+            [.. dropped.Append(kept).Select(path => new SquadOwnedFile(path, Digest("body"), "codex", false))]);
+        SquadDeploymentPlan plan = Planner.CreateUpdate(
+            Root,
+            SquadDeploymentScope.Project,
+            Lock("1.2.4"),
+            [Rendered(kept, "body")],
+            receipt,
+            [],
+            false,
+            new FixedTimeProvider(InstalledAt.AddDays(1)));
+        beforeExecute();
+        SquadTransaction transaction = TransactionAt(Root);
+        transaction.Execute(plan);
+        return transaction;
     }
 
     /// <summary>

@@ -872,6 +872,7 @@ When an interrupted deployment or crash occurs, `SquadTransaction.Recover` resto
 - **Clean Reversibility**: Uncontended rollbacks restore the pre-transaction state, clean up empty directories created by the transaction, and restore application-data topologies.
 - **Owned Artifacts Only**: A committed journal is finished forward by removing only the entries the transaction wrote — its intent and unpublished temporaries, `backups/`, the staging folders, `state-originals/`, `state-staging/` and `claimed-*`. Any other entry in `.kyber-weave/.squad-transaction` stops recovery, which refuses naming the journal and removes nothing.
 - **Empty Tool Folder Removal**: A run that finds an empty `.kyber-weave` folder removes it, including one that existed before the run; it holds no state, and the next run recreates it.
+- **Emptied Skill Folders**: Once a transaction commits, it deletes each folder it emptied inside `skills/<name>`, and recovery of a committed journal does the same. A folder that still holds a file stays, and so does the `skills` folder. A folder that cannot be deleted is a warning, because the deployment is already committed.
 - **Automatic recovery before planning**: `squad install`, `squad update` and `squad uninstall` first recover an unfinished transaction, then plan. Recovery deletes only the entries the journal says the transaction wrote and refuses, changing nothing, on any other entry. A dry run reports a pending journal instead of recovering it.
 
 #### Crash-safety contract tests

@@ -114,6 +114,10 @@ public sealed class SquadRetiredSkillsTests
     [InlineData("skills/CSharp-Dev/SKILL.md", false)]
     [InlineData("skills\\csharp-dev\\SKILL.md", true)]
     [InlineData("skills/csharp-dev/SKILL.md\r", true)]
+    [InlineData(".claude/skills/csharp-dev/SKILL.md", true)]
+    [InlineData(".claude/agents/csharp-dev/references/x.md", false)]
+    [InlineData(".claude/skills/kw-setup/references/csharp-dev/x.md", false)]
+    [InlineData("csharp-dev/SKILL.md", false)]
     public void MalformedTechnologyPathMatchesOnlyWhenItStillNamesTheSkill(string path, bool retired)
     {
         Assert.Equal(retired, SquadRetiredSkills.IsRetiredSkillPath(path));
