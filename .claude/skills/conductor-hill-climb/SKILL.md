@@ -176,6 +176,7 @@ request's CI and bot review, cost is the run's AI units from `score-run.py`.
 - `compare-run.sh <mode> [round]`. Modes:
   - `kyber`: the Squad conductor.
   - `kwconductor`: the experimental single agent with docs-dev.
+  - `kwv4`: the experimental `kw-conductor-v4` agent, which picks a flow and plans briefly.
   - `kwdocs`: stock plan and autopilot with only the kw-docs and CodeGraph servers.
   - `control`: stock Copilot on the control branch, with no Kyber at all.
 
@@ -185,9 +186,13 @@ request's CI and bot review, cost is the run's AI units from `score-run.py`.
 - `kwdocs-eval/grade.py <repo-root> <labeled.tsv> [server]` scores the docs server's answers
   against a labelled question set. `call.py` calls any kw-docs tool and prints each response's
   size. `ask.py` prints confidence and source per question.
+- `routing/routing-test.py --home <COPILOT_HOME> --out <dir>` checks which flow `kw-conductor-v4`
+  picks for each labelled request in `prompts.tsv`, and what the pick costs. A full run reports its
+  spend only at the end, so this is the only place routing cost shows. Run it before a `kwv4` run.
 - **Copilot homes.** Each non-kyber mode runs in its own signed-in Copilot home
   (`COPILOT_HOME`), so the run sees only the servers that mode allows. A home holds credentials:
-  create it yourself and never commit it.
+  create it yourself and never commit it. `kwconductor` and `kwv4` must share one home and one build,
+  with the Squad agents and dispatch hook installed, or their costs do not compare.
 - **Prompt.** The run prompt is the user story plus one delivery line. Never help a comparison
   run mid-flight; a run that needed help is scored as needing a human.
 

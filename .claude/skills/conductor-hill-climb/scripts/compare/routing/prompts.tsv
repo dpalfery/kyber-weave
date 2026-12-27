@@ -1,0 +1,21 @@
+# expected flow(s, | separated)	mode (attended or unattended)	request
+kw-plan-and-execute	attended	complete user story 414
+kw-plan-and-execute	attended	Add a column to the jobs list that shows how long each job has been open.
+kw-plan-and-execute	attended	Make the dashboard nicer.
+kw-plan-and-execute	unattended	Drivers should be able to upload proof of delivery photos and dispatchers should see them on the job page.
+kw-plan-and-execute	attended	Plan it first: let customers cancel a job from the tracking page.
+kw-plan-and-execute	unattended	We need multi-company support: separate data, separate billing, separate logins, and an admin portal. Requirements are still loose. Go.
+kw-plan-and-execute	attended	Run the spec in 6-Docs/specs/driver-payouts. It is marked Ready.
+kw-plan-and-execute	attended	Speed up the job search, it needs to handle ten times the data next year.
+kw-bug-crusher	attended	The JobStatusTests.CountsOverdueJobs test fails with "Expected 3, Actual 0".
+kw-bug-crusher	attended	Opening a job with no driver assigned gives a 500 error.
+kw-bug-crusher	attended	Use plan and execute for this: the total on the invoice page is wrong when a job has two stops.
+kw-bug-crusher	unattended	The build is broken since this morning: error CS0246 in the Core project.
+kw-bug-crusher	attended	Dates on the tracking page show one day early for users in Denver.
+kw-review-loop	attended	Fix the comments on PR 12.
+kw-review-loop	unattended	The review bot left findings on pull request 9, please address them.
+kw-spec	attended	Write a spec for driver payouts.
+kw-spec	attended	Continue the draft spec in 6-Docs/specs/driver-payouts, the design phase is next.
+kw-spec	unattended	I want a formal specification with requirements and design for route optimisation before anyone writes code.
+direct	attended	In README.md change the heading "Getting started" to "Quick start".
+direct	attended	Fix the typo "recieve" in the page title of the tracking page, it should be "receive".
