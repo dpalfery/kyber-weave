@@ -70,7 +70,9 @@ A lead agent on a cheap model may judge a bug simpler than it is. The two-failed
 
 The skill is 720 words in one file, with no mandatory agent. It was compared with `bug-crusher` in GitHub Copilot CLI
 on four past bugs and on one bug that was already fixed: 5 cases, 2 runs each per version, the same lead model
-(`mai-code-2`). A fix passes only when every regression test from the real fix passes on it. Cost is in Copilot AI
+(`mai-code-2`). A fix passes only when the real fix's regression tests pass on it. For #533
+only the two receipt tests could run, because the others call names that only the real fix has; reading the four diffs
+showed the same identity rule as the real fix. Cost is in Copilot AI
 units, measured up to the commit that holds the fix, so the documentation and closeout `bug-crusher` does afterwards is excluded.
 
 | Bug | `kw-bug-crusher` | `bug-crusher` |
@@ -82,7 +84,8 @@ units, measured up to the commit that holds the fix, so the documentation and cl
 | Already fixed | 0 of 2, then 2 of 2 with the final wording | 2 of 2 stopped correctly |
 
 - **Cost.** On the first three bugs the median cost to the fix commit fell from 113 to 18 units (84% lower) and the
-  median time from 20 to 6 minutes. The target was 50% lower cost.
+  median time from 20 to 6 minutes. Those medians include runs that failed the real tests; over
+  passing runs only the cost fell from 127 to 12 units. The target was 50% lower cost.
 - **Wording changed once.** The first wording edited a passing test's input until it failed and then fixed that. The
   final wording counts only the reported symptom, and both re-runs stopped with `BLOCKED` and changed nothing. The two
   re-runs of #754 did not improve. The other three bugs were not repeated on `mai-code-2` with the final wording.

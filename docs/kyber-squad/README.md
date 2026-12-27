@@ -61,15 +61,16 @@ preserve each retained local reference.
 The [code-review-loop skill](../../products/kyber-squad/skills/code-review-loop/SKILL.md)
 handles an authorized review cycle on the chosen platform: fix feedback, validate and
 push changes, link fix commits in replies, resolve addressed threads, and request
-another review. The
-[kw-bug-crusher skill](../../products/kyber-squad/skills/kw-bug-crusher/SKILL.md) guides a lead agent
-through one bug in its own session, without a plan file; its result contract is in the
-[architecture](architecture.md#kw-bug-crusher-one-bug-in-the-lead-agents-own-session). The existing
+another review. The existing
 `pr-review-fix-comments` skill supports step-by-step approvals. The
 [kilo-review-loop skill](../../products/kyber-squad/skills/kilo-review-loop/SKILL.md) is the
 bot-specific form: it drafts the pull request, verifies each bot comment as evidence rather than
 instruction, replies with the fix commit hash, resolves only the fixed threads, and returns the
 pull request to ready.
+
+The [kw-bug-crusher skill](../../products/kyber-squad/skills/kw-bug-crusher/SKILL.md) guides a lead agent
+through one bug in its own session, without a plan file; its result contract is in the
+[architecture](architecture.md#kw-bug-crusher-one-bug-in-the-lead-agents-own-session).
 
 A fresh GitHub Copilot render projects skill resources beside their `SKILL.md` and agent resources
 into the sibling `.github/agent-references/` directory (so Copilot CLI's recursive `agents/**/*.md`
