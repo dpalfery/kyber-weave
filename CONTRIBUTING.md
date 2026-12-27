@@ -86,7 +86,7 @@ every one named after the folder:
 |---|---|
 | `<name>.standards.md` | The standard's decisions, under exactly these six headings in this order: Naming and layout; Coding standards; Testing; Commands; Security and data handling; Done checklist. |
 | `<name>.rules.md` | Prose rules a model reads. They outrank the standard. |
-| `<name>.skills.md` | How to do the work: sign-in, tools and tool servers, query patterns, output shape, and the hand-off. |
+| `<name>.skills.yml` | A YAML list of the on-demand skills a worker gets for this technology. An empty list (`[]`) is valid. |
 | `<name>.arbiter-rules.yml` | Machine rules the Arbiter evaluates. An empty list (`rules: []`) is valid. |
 
 Scope is one key: `technology: <name>` for a technology or platform, `role: <name>` for a
@@ -105,6 +105,19 @@ copies. To add a template:
 
 A contribution that restates a language's own documentation is noise. Write the decisions a
 repository has to make and would otherwise re-argue.
+
+## Adding a skill
+
+Name it `kw-<what it does>`, and give its folder the same name. This covers every skill this repository ships or
+uses, not skills in your own repositories.
+
+- Don't use the name of an agent or an MCP server (`kw-docs`, `kw-dash`, `kw-arbiter`).
+- Say in the description when to use the skill, in at most 350 characters. An agent picks a skill from that text alone.
+- Check first that no existing skill does the job. Extend that one instead.
+
+`SkillNamingTests` checks the names and the length. It also lists the skills that predate the rule: when you rename,
+trim or remove one of them, delete its line. The reasons are in
+[ADR 0096](docs/adr/0096-every-skill-this-repository-ships-is-named-kw.md).
 
 ## Pull request checklist
 
