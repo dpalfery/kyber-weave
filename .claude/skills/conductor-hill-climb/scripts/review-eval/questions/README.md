@@ -11,4 +11,6 @@ The questions are written for this project. They draw on ideas in:
 - Anthropic's `claude-code-security-review` (MIT): security questions
 - qodo-ai/pr-agent (MIT): ways a change can fail after merge, and what would notice
 
+The author had already read the known bugs of the first 11 test changes, and some questions echo them: a single item instead of a list, text instead of an object, a parameter added twice, updates missed while disconnected. Results on those changes therefore favour these questions. The changes in `cases-round4.json` were hidden from the author.
+
 Only C#, SQL, TypeScript and React are exercised by the test changes. The others are untested.

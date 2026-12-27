@@ -1,6 +1,14 @@
-# Reviewer design: list first, then check (tested, no-go)
+# Reviewer design: list first, then check (tested twice, no-go)
 
-It failed its development test on 2026-12-27: 5 of 14 known bugs, 7 needed. See the third test in [RESULTS.md](RESULTS.md). Step 1 (slop checks, callers) and the licensed checklists from other projects were not part of that test.
+It narrowly failed its hidden test on 2026-12-27: 6 of 11 serious bugs, against 4 for the plain prompt, at eleven times the cost. See the fourth test in [RESULTS.md](RESULTS.md).
+
+What was tested in the end differs from the design below:
+
+- Free tools, line patterns (`triggers.json`), technology questions (`questions/`) and `REVIEW.md` rules feed the list.
+- Checks go out twelve at a time, and each answer must quote code that a script finds in the file.
+- A second launch does try to refute findings, and a last one joins repeats.
+
+The bug counts below predate the label audit: 12 of those 24 bugs are not real.
 
 ## Why the first two failed
 

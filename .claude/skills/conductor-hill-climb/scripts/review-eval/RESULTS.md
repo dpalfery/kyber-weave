@@ -1,3 +1,5 @@
+> **Read this first.** An audit on 2026-12-27 found that 12 of the 24 known bugs used in the first three tests are not real defects ([label-audit.json](label-audit.json)). They came from review-bot comments that led to a fix, and a fix was taken as proof. The bug counts in those three tests are therefore unreliable. On the audited labels, the third test's design caught 4 of 6 real bugs, not 5 of 14.
+
 # Cheap code reviewer: first test, 2026-12-27
 
 **Result: no-go.** The draft reviewer caught 5 of 15 known bugs; the rule, written before any run, asked for at least 8. A 580-byte plain prompt caught 4 at less than half the cost.
@@ -77,3 +79,45 @@ Copilot CLI 1.0.119-3. Rerun with `review_eval.py`; its header explains how.
 - **Limits.** One run each; the author knew the bugs, which favours the new method; the judge was a fresh agent that saw neither reviewer nor severity. The CLI was 1.0.130-12, not the 1.0.119-3 used for the plain runs.
 
 All three tests used 424.9 units.
+
+# Fourth test: the full reviewer on eight hidden changes, 2026-12-27
+
+**Result: no-go, by a narrow margin.** One of four conditions failed. The full reviewer (`listed`) finds about twice as many real serious problems as the plain prompt, at about eleven times the cost.
+
+A separate agent chose the changes and kept the bugs from the author. Design and rule were committed first. The catch rule was changed after the runs started but before any output was read, when the label audit showed that half of the older labels were wrong.
+
+| Condition | Needed | Result |
+|---|---|---|
+| Audited serious bugs caught as critical or major | at least 6 of 11 | **6 of 11**, pass |
+| Compared with the plain prompt | at least twice as many | **6 against 4**, fail |
+| Critical and major findings judged real | at least 60% | **43 of 54 (80%)**, pass |
+| False critical or major on each clean change | at most 2 | **0 and 0**, pass |
+
+| | Full reviewer | Plain prompt |
+|---|---|---|
+| Original catch rule (written as 7 of 13; the file holds 14) | 7 of 14 | 4 of 14 |
+| Critical and major findings judged real | 43 of 54 | 23 of 27 |
+| Different real problems the judges also rated critical or major | 22 | 11 |
+| Units per change, median | 133.6 | 12.3 |
+| Units, eight changes | 1,191.7 | 101.3 |
+
+| Case | Units, full | Units, plain | Audited serious bugs | Full | Plain |
+|---|---|---|---|---|---|
+| kw-425 | 281.1 | 17.1 | 4 | 2 | 2 |
+| kw-473 | 83.1 | 7.4 | 0 | 0 | 0 |
+| kw-561 | 242.0 | 20.5 | 1 | 1 | 1 |
+| kw-795 | 120.1 | 15.9 | 2 | 1 | 1 |
+| kw-667 | 81.7 | 12.3 | 2 | 1 | 0 |
+| kw-741 | 154.3 | 7.4 | 2 | 1 | 0 |
+| kw-668-clean | 147.0 | 8.5 | 0 | 0 | 0 |
+| kw-292-clean | 82.4 | 12.2 | 0 | 0 | 0 |
+
+- **The failed condition rests on two close calls.** In `kw-425` the full reviewer reported the `non-string-attribute` failure in a different file from the label, and the bad default export (`default-export-shape`) for the other loader version. Neither counts under the rule. With both it would be 8 against 4, a pass.
+- **The two reviewers miss different bugs.** Together they caught 8 of 11. Nobody has tested whether several plain runs, joined, would do as well as the full reviewer for less.
+- **The free tools found almost nothing.** On the 11 older changes, ReSharper, slopwatch and slop-scan hit none of the 12 real bugs. After the style rules are dropped, they made one point, on three versions of the same file.
+- **"Clean" is not clean.** The judges found real problems in both clean changes, two of them major in `kw-292-clean`.
+- **It is noisy.** It wrote 151 minor notes, which only the bug matching looked at, and 10 of its 54 serious findings repeat another.
+
+**Limits.** One run each, so a difference of two bugs is within noise. All eight changes come from this repository. slop-scan failed on the four TypeScript changes, because its report was cut at 64 KB; a rescan after the fix gave two more hits, both on `kw-425`. The judges did not know who wrote a finding or how severe it was rated.
+
+This round used 2,570.6 units with its development runs (815.6 for replays, 456.0 for full development runs); all four tests used 2,995.5. The hidden changes are now known, so they count only as development from here: [cases-round4.json](cases-round4.json).
