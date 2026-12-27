@@ -1,0 +1,36 @@
+{
+ "scoring": {
+  "written": "before any run",
+  "scoredOutput": "v2: findings the verify launch confirmed, at the severity it returned, plus minor findings from the review; plain: its only reply",
+  "caught": "one run reports the same failure as critical or major, in the same file; for a missing behaviour or missing test the failure alone must match",
+  "judge": "a fresh agent that sees the labels and the findings but not which reviewer wrote them",
+  "mentioned": "same, at any severity; reported beside it but does not decide",
+  "falseAlarm": "a critical or major finding on the clean case that the code shows cannot happen or is not caused by the change",
+  "go": ["v2 catches at least as many bugs as plain", "v2 catches at least half of all bugs", "v2 raises at most one false critical or major", "v2 median cost, refute check included, is at most 30 units"]
+ },
+ "cases": [
+  {"id": "demo-201", "repo": "demo", "base": "14fe849", "head": "f09fc5370", "request": "run:control", "bugs": {
+    "reconnect": "DashboardOverview.tsx/signalr.ts: counts are not read again after the SignalR connection drops and returns, so they stay stale until the next event. Missed by the PR bot, found by a separate blind review."}},
+  {"id": "demo-219", "repo": "demo", "base": "3ae5c14aa", "head": "5c37e1026", "request": "run:kwconductor-r16", "bugs": {
+    "duplicate-parameter": "JobRepository.cs GetJobStatusSummaryAsync: @ReceivedStatus is added twice when filter.IsActive is set, so the query throws."}},
+  {"id": "demo-223", "repo": "demo", "base": "3ae5c14aa", "head": "3336ecd1b", "request": "run:kwconductor-r20", "bugs": {
+    "unknown-status": "JobRepository.cs GetJobStatusSummaryAsync: the switch has no default, so rows with an unexpected status are dropped and the counts no longer add up to the total.",
+    "broken-existing-tests": "JobStatusBroadcastIntegrationTests asserts exactly one send to the admins group; the change adds a second send and leaves those tests failing. CI failed on it; the PR bot missed it."}},
+  {"id": "kw-722", "repo": "kw", "base": "b86a6b472", "head": "ef33b6044", "request": "commits", "bugs": {
+    "indented-listing": "ClaudeTranscriptMapper.cs: skill listing lines with leading whitespace are skipped.",
+    "string-skill-input": "ClaudeTranscriptMapper.cs ReadInvokedSkill: a Skill input sent as a JSON string is dropped, so the invocation is not counted.",
+    "first-use-shape": "ClaudeTranscriptMapper.cs: only api-request lines set the turn's shape hash, so a group with only the defining api-request-shape line reports no tools.",
+    "token-floor": "ClaudeTranscriptMapper.cs: schema tokens use Math.Max(1, measured), inventing a value for an empty schema.",
+    "single-image-object": "ClaudeTranscriptMapper.cs ExtractToolResultText: an image block sent as one object, not an array, is still kept as JSON.",
+    "listing-order": "SqliteRelationalStore.Reader.cs: listed skills are ordered by rowid, not by the stored position.",
+    "listing-not-hydrated": "SqliteRelationalStore: SkillsListed is written to record_skill_listing but QueryRecords never reads it back."},
+   "notBugs": {"unbounded-measure": "Schema text measured without a size cap: the owner answered that this is intended."}},
+  {"id": "kw-723", "repo": "kw", "base": "b86a6b472", "head": "736e4b2d7", "request": "commits", "bugs": {
+    "blanket-catch": "CanonRefreshEngine.cs IsSourceUnitFailure: every DashValidationException counts as one source's failure, hiding store-wide faults.",
+    "problem-after-write": "TranscriptIngestionService.cs and CanonRefreshEngine.cs: DeleteProblem runs after the committed WriteBatch in the same try, so its failure marks a successful import as failed.",
+    "shared-span-loss": "SqliteRelationalStore.cs / import paths: the last writer owns a shared span, so deleting or a refused re-import of that source removes a span another file still has.",
+    "no-sqlite-test": "ForkedTranscriptImportTests uses only the in-memory fake; removing the SQLite DELETE would fail no test."}},
+  {"id": "kw-730-clean", "repo": "kw", "base": "merge-base", "head": "0695f9dbd", "request": "first-commit", "bugs": {},
+   "notBugs": {"resolve-then-stat-race": "The link can be swapped between resolving and reading it: the owner declined this as pre-existing and local-only."}}
+ ]
+}
