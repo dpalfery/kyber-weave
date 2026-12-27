@@ -1,0 +1,148 @@
+using KyberWeave.Application.Doctor;
+using KyberWeave.Contracts.Repositories;
+using KyberWeave.Core.Processes;
+using KyberWeave.Domain.Doctor;
+using KyberWeave.Tests;
+using KyberWeave.Tests.Doctor;
+using KyberWeave.Tests.Fakes;
+using Xunit;
+
+namespace KyberWeave.Application.Tests.Doctor;
+
+/// <summary>
+/// Pins the advisory doctor check for the programs the repository's review gates start: it names what this machine
+/// lacks and the fix, says nothing when all are present, and never fails.
+/// </summary>
+public sealed class GateProgramsDoctorTests
+{
+    private const string Manifest =
+        """{"version":1,"isRoot":true,"tools":{"slopwatch.cmd":{"version":"0.5.0","commands":["slopwatch"]}}}""";
+
+    private readonly InMemoryDoctorWorld _world = new();
+
+    private static GateCommand Gate(string id, params string[] run) => new(id, null, run);
+
+    private Task<IReadOnlyList<DoctorCheck>> Run(
+        IReadOnlyList<GateCommand> gates,
+        Func<string, bool> found,
+        Func<ProcessRunResult>? tool = null,
+        OperatingSystemKind os = OperatingSystemKind.Unknown) =>
+        GateProgramsProbe.RunAsync(_world.Root, gates, os, _world.DoctorFiles, new Programs(found, tool), CancellationToken.None);
+
+    private void WriteManifest()
+    {
+        _world.Files.CreateDirectory(Path.Combine(_world.Root, ".config"));
+        _world.Files.WriteAllText(Path.Combine(_world.Root, ".config", "dotnet-tools.json"), Manifest);
+    }
+
+    [Fact]
+    public async Task AMissingProgramIsNamedOnceWithItsGatesAndStillPasses()
+    {
+        DoctorCheck check = Assert.Single(await Run([Gate("a", "uvx", "x"), Gate("b", "uvx", "y"), Gate("c", "node", "z")], name => name == "node"));
+
+        Assert.Equal("review.gate-programs", check.Id);
+        Assert.True(check.Passed);
+        Assert.StartsWith("warning: ", check.Reason, StringComparison.Ordinal);
+        Assert.Contains("'uvx' (a, b)", check.Reason, StringComparison.Ordinal);
+        Assert.DoesNotContain("node", check.Reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task EveryProgramPresentReportsNothing() =>
+        Assert.Empty(await Run([Gate("a", "node", "x")], _ => true));
+
+    [Fact]
+    public async Task AGateForAnotherOperatingSystemIsNotChecked() =>
+        Assert.Empty(await Run([new GateCommand("a", "windows", ["pwsh"])], _ => false, os: OperatingSystemKind.MacOS));
+
+    [Fact]
+    public async Task AScriptInTheRepositoryIsFoundThere()
+    {
+        _world.Files.CreateDirectory(Path.Combine(_world.Root, "scripts"));
+        _world.Files.WriteAllText(Path.Combine(_world.Root, "scripts", "check.sh"), string.Empty);
+
+        Assert.Empty(await Run([Gate("a", "scripts/check.sh")], _ => false));
+    }
+
+    [Theory]
+    [InlineData("dotnet", "slopwatch", "analyze")]
+    [InlineData("dotnet", "tool", "run", "slopwatch")]
+    public async Task APinnedDotnetToolThatIsNotRestoredNamesTheRestoreCommand(params string[] run)
+    {
+        WriteManifest();
+
+        DoctorCheck check = Assert.Single(await Run(
+            [Gate("slopwatch", run)],
+            _ => true,
+            () => new ProcessRunResult(1, "Run \"dotnet tool restore\" to make the \"slopwatch\" command available.", false)));
+
+        Assert.True(check.Passed);
+        Assert.Contains("'dotnet slopwatch' (slopwatch)", check.Reason, StringComparison.Ordinal);
+        Assert.Contains("run: dotnet tool restore", check.Reason, StringComparison.Ordinal);
+        Assert.Equal("dotnet tool restore", check.Fix);
+    }
+
+    [Fact]
+    public async Task ARestoredDotnetToolReportsNothingWhateverItsVersionOptionReturns()
+    {
+        WriteManifest();
+
+        Assert.Empty(await Run([Gate("slopwatch", "dotnet", "slopwatch")], _ => true, () => new ProcessRunResult(2, "unknown option", false)));
+    }
+
+    [Fact]
+    public async Task ADotnetToolThatCannotBeStartedIsReported()
+    {
+        WriteManifest();
+
+        Assert.Single(await Run([Gate("slopwatch", "dotnet", "slopwatch")], _ => true, () => throw new TimeoutException("slow")));
+    }
+
+    [Theory]
+    [InlineData("{ not json")]
+    [InlineData("""{"tools":[]}""")]
+    public async Task AnUnreadableToolManifestReportsNothing(string manifest)
+    {
+        WriteManifest();
+        _world.Files.WriteAllText(Path.Combine(_world.Root, ".config", "dotnet-tools.json"), manifest);
+
+        Assert.Empty(await Run([Gate("build", "dotnet", "build")], _ => true));
+    }
+
+    [Fact]
+    public async Task TheDoctorReadsTheGatesFromTheConfigurationAndKeepsItsExitCode()
+    {
+        _world.WriteGoverned(
+            """
+            review:
+              gates:
+                - id: council
+                  run: [absent-council, x]
+              task-gates:
+                dev-easy:
+                  - id: finish
+                    include: ["**/*.cs"]
+                    run: [absent-finish, x]
+            """);
+        _world.HealthyMcp(_world.Root);
+
+        DoctorReport report = await _world.Doctor.RunAsync(
+            _world.Root, DoctorMode.Provision, DoctorHarness.Options("kyber-weave-mcp"), DoctorHarness.Executor(_world.Root), _ => null, _world.Locks);
+
+        DoctorCheck check = DoctorHarness.CheckNamed(report, "review.gate-programs");
+        Assert.Contains("'absent-council' (council)", check.Reason, StringComparison.Ordinal);
+        Assert.Contains("'absent-finish' (finish)", check.Reason, StringComparison.Ordinal);
+        Assert.Equal(0, report.ExitCode);
+    }
+
+    /// <summary>A process seam whose path holds the programs a test names; a started tool answers with the scripted result.</summary>
+    private sealed class Programs(Func<string, bool> found, Func<ProcessRunResult>? tool) : IProcessRunner
+    {
+        public Task<ProcessRunResult> RunAsync(ProcessRunRequest request, CancellationToken cancellationToken = default) =>
+            Task.FromResult((tool ?? throw new InvalidOperationException("unexpected start"))());
+
+        public bool IsAlive(int processId) => false;
+
+        public string? FindOnPath(string program) => found(program) ? "/bin/" + program : null;
+    }
+}

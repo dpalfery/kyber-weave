@@ -98,17 +98,18 @@ public static partial class RunEvidence
         List<GateResult> applicable = [.. reports.SelectMany(report => report.Gates).Where(gate => !gate.NotApplicable)];
         string ran = string.Join(", ", applicable.Select(gate => gate.Id).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal));
         string tasks = reports.Count == 1 ? "1 task" : $"{reports.Count.ToString(CultureInfo.InvariantCulture)} tasks";
-        List<string> failed = [.. reports
-            .SelectMany(report => report.Gates.Where(gate => !gate.NotApplicable && !gate.Passed && gate.Outcome == GateOutcome.Completed))
-            .Select(gate => gate.Id).Distinct(StringComparer.Ordinal)];
+        List<GateResult> completedFailures = [.. applicable.Where(gate => !gate.Passed && gate.Outcome == GateOutcome.Completed)];
+        List<string> failed = [.. completedFailures.Where(gate => gate.Blocking).Select(gate => gate.Id).Distinct(StringComparer.Ordinal)];
+        List<string> advisory = [.. completedFailures.Where(gate => !gate.Blocking).Select(gate => gate.Id).Distinct(StringComparer.Ordinal)];
         List<string> notVerified = [.. reports
             .SelectMany(report => report.Gates.Where(gate => !gate.NotApplicable && gate.Outcome != GateOutcome.Completed))
             .GroupBy(gate => gate.Id, StringComparer.Ordinal)
             .Select(group => $"The {group.Key} check did not run to the end in {Count(group.Count(), "task")} ({Describe(group.First().Outcome)}).")];
 
-        string line = failed.Count == 0
-            ? $"Checks per task: {tasks}, all passed ({ran})."
-            : $"Checks per task: {tasks} ({ran}); failed: {string.Join(", ", failed)}.";
+        string line = failed.Count > 0 ? $"Checks per task: {tasks} ({ran}); failed: {string.Join(", ", failed)}"
+            : advisory.Count > 0 ? $"Checks per task: {tasks}, all blocking checks passed ({ran})"
+            : $"Checks per task: {tasks}, all passed ({ran})";
+        line += advisory.Count > 0 ? $"; advisory findings: {string.Join(", ", advisory)}." : ".";
         return (line, notVerified);
     }
 

@@ -134,4 +134,40 @@ public sealed class SuppressionScanTests
         Assert.Equal("src/New.cs", finding.Path);
         Assert.Equal(2, finding.Line);
     }
+
+    [Theory]
+    [InlineData("catch { } // slopwatch-ignore: SW003 reason: the process already exited", "slopwatch-ignore comment")]
+    [InlineData("[SlopwatchSuppress(\"SW001\", \"flaky on the shared runner\")]", "SlopwatchSuppress attribute")]
+    [InlineData("[Fact, SlopwatchSuppressAttribute(\"SW001\", \"why\")]", "SlopwatchSuppress attribute")]
+    [InlineData("// slop-disable-next-line js_empty_catch fp: probed on purpose", "slop-disable comment")]
+    [InlineData("# slop-disable all", "slop-disable comment")]
+    [InlineData("@slop.ignore(reason=\"x\", rules=[\"nesting\"])", "slop.ignore decorator")]
+    public void AnAddedScannerIgnoreIsListedEvenWhenItStatesAReason(string line, string form)
+    {
+        SuppressionCandidates candidates = SuppressionScan.FromDiff(AddedDiff(3, line));
+
+        SuppressionFinding ignore = Assert.Single(candidates.ScannerIgnores());
+
+        Assert.Equal(("src/A.cs", 3, form, line), (ignore.Path, ignore.Line, ignore.Form, ignore.Excerpt));
+        Assert.Empty(candidates.Findings());
+    }
+
+    [Fact]
+    public void ADocumentThatExplainsAScannerIgnoreIsNotListed()
+    {
+        SuppressionCandidates candidates = SuppressionScan.FromDiff(string.Empty);
+        Assert.True(candidates.AddUntracked("docs/a.md", "// slopwatch-ignore: SW003 the form to use\n"u8.ToArray()));
+
+        Assert.Empty(candidates.ScannerIgnores());
+    }
+
+    [Theory]
+    [InlineData(".slopwatch/baseline.json", true)]
+    [InlineData("nested/.slopwatch/config.json", true)]
+    [InlineData("dash/slop-scan.config.json", true)]
+    [InlineData("dash/.slopconfig.yaml", true)]
+    [InlineData("dash/other.config.json", false)]
+    [InlineData("src/slopwatch/baseline.json", false)]
+    public void ScannerConfigurationIsRecognisedByItsPath(string path, bool expected) =>
+        Assert.Equal(expected, SuppressionScan.IsScannerConfig(path));
 }

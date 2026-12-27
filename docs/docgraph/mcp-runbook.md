@@ -6,7 +6,7 @@ status: current
 component: DocGraph
 source-root: src/KyberWeave.Mcp
 owner: dpalfery
-last-reviewed: 2026-11-28
+last-reviewed: 2026-12-27
 decided-by:
   - adr/0051-dotnet-cli-spawns-stdio-children-through-one-bounded-session
   - adr/0052-docs-branch-writes-repository-scope-mcp-configuration
@@ -1980,6 +1980,18 @@ so a server that stops answering is killed rather than left behind. The rule and
 
 `copilot.large-output-limit` is an advisory check that always passes. It is described in
 [The Copilot CLI large-output limit](#the-copilot-cli-large-output-limit).
+
+`review.gate-programs` is an advisory check that always passes, in every mode. It appears only when this machine
+lacks something the gates in `.kyber-weave/kyber-weave.yml` start, and its reason names each program with the gates
+that need it. Gates declared for another operating system are left out.
+
+| Reason names | Meaning | Fix |
+|---|---|---|
+| A program | It is not on `PATH`, and is not a script inside the repository | Install it and put it on `PATH` |
+| `dotnet <tool>` | The repository's `.config/dotnet-tools.json` pins the tool, and `dotnet` cannot run it here | `dotnet tool restore`, from the repository root |
+
+To test a pinned tool, doctor runs `dotnet tool run <tool> --version`. `dotnet` refuses a tool that was not
+restored, so the check downloads nothing.
 
 ### Output contract
 

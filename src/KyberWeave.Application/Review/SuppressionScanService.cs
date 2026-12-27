@@ -26,6 +26,10 @@ public sealed class SuppressionScanService(
     private static readonly string[] DiffPrefixArguments =
         ["diff", "--no-color", "--no-ext-diff", "-U0", "-M", "--relative", "--diff-filter=ACMRT"];
 
+    // By name rather than from the diff: an edit that only removes lines, or removes the file, adds no line to scan.
+    private static readonly string[] ScannerConfigPrefixArguments =
+        ["diff", "--name-only", "-z", "--no-ext-diff", "--no-renames", "--relative"];
+
     private static readonly string[] UntrackedArguments =
         ["ls-files", "-z", "--others", "--exclude-standard", "--"];
 
@@ -46,12 +50,20 @@ public sealed class SuppressionScanService(
         if (!TryParseDiff(baseRef, diffResult, out SuppressionCandidates? added, out SuppressionScanResult? diffFailure))
             return diffFailure;
 
+        GitRunResult configResult = await RunGitAsync(
+            root,
+            null,
+            cancellationToken,
+            [.. ScannerConfigPrefixArguments, baseRef, "--", .. SuppressionScan.ScannerConfigPathspecs]).ConfigureAwait(false);
+        if (!configResult.Succeeded)
+            return new SuppressionScanResult([], $"the changed scanner configuration could not be listed: {configResult.Output}");
+
         GitRunResult untrackedResult = await RunGitAsync(
             root,
             null,
             cancellationToken,
             UntrackedArguments).ConfigureAwait(false);
-        return FinishScan(root, added, untrackedResult);
+        return FinishScan(root, added, configResult, untrackedResult);
     }
 
     private bool TryPrepareScan(
@@ -114,15 +126,13 @@ public sealed class SuppressionScanService(
     private SuppressionScanResult FinishScan(
         string root,
         SuppressionCandidates added,
+        GitRunResult configResult,
         GitRunResult untrackedResult)
     {
         if (!untrackedResult.Succeeded)
             return new SuppressionScanResult([], $"the untracked files could not be listed: {untrackedResult.Output}");
 
-        string[] untrackedPaths = untrackedResult.Output
-            .Split('\0', StringSplitOptions.RemoveEmptyEntries)
-            .Order(StringComparer.Ordinal)
-            .ToArray();
+        string[] untrackedPaths = SplitPaths(untrackedResult.Output);
 
         foreach (string path in untrackedPaths)
         {
@@ -133,8 +143,20 @@ public sealed class SuppressionScanService(
                 _ = added.AddUntracked(path, content);
         }
 
-        return new SuppressionScanResult(added.Findings(), null);
+        return new SuppressionScanResult(added.Findings(), null)
+        {
+            ScannerIgnores = added.ScannerIgnores(),
+            ScannerConfigChanges =
+            [
+                .. SplitPaths(configResult.Output)
+                    .Union(untrackedPaths.Where(SuppressionScan.IsScannerConfig), StringComparer.Ordinal)
+                    .Order(StringComparer.Ordinal),
+            ],
+        };
     }
+
+    private static string[] SplitPaths(string output) =>
+        [.. output.Split('\0', StringSplitOptions.RemoveEmptyEntries).Order(StringComparer.Ordinal)];
 
     private readonly record struct GitRunResult(bool Succeeded, string Output, bool ExceededBudget = false);
 

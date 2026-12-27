@@ -26,6 +26,11 @@ namespace KyberWeave.Core.Review;
 /// out of width on a long attribute, while a leading comment has no syntax of its own in a project file.
 /// </para>
 /// <para>
+/// The ignore forms of the AI-slop scanners (slopwatch and AI-SLOP-Detector; slop-scan has none) are listed
+/// separately, reason or not, because those tools accept any reason. A Markdown file is not searched for them: it
+/// can only describe the form.
+/// </para>
+/// <para>
 /// The scan is bounded and defensive on purpose: it reads a diff, never the corpus, and untrusted input reaches
 /// it. A malformed hunk, a binary file, a path that vanished between listing and reading, or a change that adds
 /// nothing at all yields no finding and no exception.
@@ -196,6 +201,45 @@ public static partial class SuppressionScan
         return findings;
     }
 
+    /// <summary>Lists each scanner ignore the change adds, whether or not it states a reason.</summary>
+    internal static IReadOnlyList<SuppressionFinding> CollectScannerIgnores(SortedDictionary<string, List<AddedLine>> added) =>
+    [
+        .. added
+            .Where(file => !file.Key.EndsWith(".md", StringComparison.OrdinalIgnoreCase))
+            .SelectMany(file => file.Value, (file, line) => (Path: file.Key, Line: line, Form: RecogniseScannerIgnore(line.Text)))
+            .Where(entry => entry.Form is not null)
+            .Select(entry => new SuppressionFinding(entry.Path, entry.Line.Number, entry.Form!, entry.Line.Text)),
+    ];
+
+    /// <summary>The git pathspecs that select every scanner baseline and configuration file.</summary>
+    internal static IReadOnlyList<string> ScannerConfigPathspecs { get; } =
+        [":(glob)**/.slopwatch/**", ":(glob)**/slop-scan.config.json", ":(glob)**/.slopconfig.yaml"];
+
+    /// <summary>Whether a repository-relative path is a scanner's baseline or configuration, as <see cref="ScannerConfigPathspecs"/> selects them.</summary>
+    /// <param name="path">The path, forward-slashed.</param>
+    public static bool IsScannerConfig(string path)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+
+        string[] segments = path.Split('/');
+        return segments[^1] is "slop-scan.config.json" or ".slopconfig.yaml"
+               || segments.AsSpan(0, segments.Length - 1).Contains(".slopwatch");
+    }
+
+    private static string? RecogniseScannerIgnore(string text)
+    {
+        if (IgnoresSlopwatch().IsMatch(text))
+            return "slopwatch-ignore comment";
+
+        if (SuppressesSlopwatch().IsMatch(text))
+            return "SlopwatchSuppress attribute";
+
+        if (DisablesSlopDetector().IsMatch(text))
+            return "slop-disable comment";
+
+        return IgnoresSlopDetector().IsMatch(text) ? "slop.ignore decorator" : null;
+    }
+
     /// <summary>
     /// The suppression form an added line writes, in words, or null when the line suppresses nothing. Each form is
     /// matched where it is written, so a comment or a document that mentions one of them is not a suppression.
@@ -232,6 +276,22 @@ public static partial class SuppressionScan
     [GeneratedRegex(@"<\s*NoWarn\b", RegexOptions.CultureInvariant)]
     private static partial Regex AddsNoWarn();
 
+    /// <summary>slopwatch's inline ignore comment.</summary>
+    [GeneratedRegex(@"\bslopwatch-ignore\b", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
+    private static partial Regex IgnoresSlopwatch();
+
+    /// <summary>slopwatch's attribute, alone or in a list, optionally qualified.</summary>
+    [GeneratedRegex(@"[\[,]\s*(?:[\w.:]+[.:])?SlopwatchSuppress(?:Attribute)?\s*\(", RegexOptions.CultureInvariant)]
+    private static partial Regex SuppressesSlopwatch();
+
+    /// <summary>AI-SLOP-Detector's line and block ignore comments.</summary>
+    [GeneratedRegex(@"\bslop-disable(?:-next-line)?\b", RegexOptions.CultureInvariant)]
+    private static partial Regex DisablesSlopDetector();
+
+    /// <summary>AI-SLOP-Detector's Python decorator.</summary>
+    [GeneratedRegex(@"@\s*slop\.ignore\b", RegexOptions.CultureInvariant)]
+    private static partial Regex IgnoresSlopDetector();
+
     /// <summary>One added line, with the number it carries in the file as the change leaves it.</summary>
     internal sealed record AddedLine(int Number, string Text);
 }
@@ -262,4 +322,7 @@ public sealed class SuppressionCandidates
 
     /// <summary>Reports each added suppression that states no reason, in the order the files and lines arrived.</summary>
     public IReadOnlyList<SuppressionFinding> Findings() => SuppressionScan.Collect(_added);
+
+    /// <summary>Lists each scanner ignore the change adds, reason or not, in the order the files and lines arrived.</summary>
+    public IReadOnlyList<SuppressionFinding> ScannerIgnores() => SuppressionScan.CollectScannerIgnores(_added);
 }

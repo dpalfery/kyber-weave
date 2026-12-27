@@ -13,7 +13,8 @@ namespace KyberWeave.Application.Review;
 /// <remarks>
 ///     Only the run's own facts are filled: the status, the files from <c>--paths</c>, the gate counts, the report
 ///     path and the number of task-gate runs the caller counted. The test counts, the commit and the remote head are
-///     not known to one invocation and stay as placeholders.
+///     not known to one invocation and stay as placeholders. An advisory gate (<c>blocking: false</c>) that failed or
+///     could not start is a warning in the run's findings: it never asks for a fix, and never appears in <c>failed=</c>.
 /// </remarks>
 public static class TaskGateNextStep
 {
@@ -74,7 +75,7 @@ public static class TaskGateNextStep
         ArgumentNullException.ThrowIfNull(declared);
         ArgumentNullException.ThrowIfNull(paths);
 
-        List<GateResult> failed = [.. report.Gates.Where(gate => !gate.Passed && !gate.NotApplicable)];
+        List<GateResult> failed = [.. report.Gates.Where(gate => gate.Blocks)];
         if (failed.Count > 0)
         {
             List<string> lines =
@@ -114,7 +115,7 @@ public static class TaskGateNextStep
         int skipped = report.Gates.Count(gate => gate.NotApplicable);
         string status = report.Gates.Count == 0
             ? ReturnStatus.NoneDeclared
-            : skipped == report.Gates.Count ? ReturnStatus.NoneApplicable : ReturnStatus.Pass;
+            : report.Gates.Any(gate => gate.Passed) ? ReturnStatus.Pass : ReturnStatus.NoneApplicable;
         return
         [
             NextPrefix + "commit your task's files and tests, then return this completion digest with that commit's sha; fill in the <...> fields:",

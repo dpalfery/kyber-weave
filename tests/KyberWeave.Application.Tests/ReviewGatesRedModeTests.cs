@@ -407,6 +407,30 @@ public sealed class ReviewGatesRedModeTests : IDisposable
         Assert.Contains(report.Items, item => item.Code == ReviewGateReporting.RedRejected);
     }
 
+    [Fact]
+    public void AFailedAdvisoryGateDoesNotRejectAValidFailingRun()
+    {
+        GateReport ran = new(
+            GateReport.CurrentSchema,
+            [new GateResult("typecheck", true, 2, "ran"), new GateResult("slop-scan", false, 1, "2 findings")]);
+        DiagnosticReport report = new();
+
+        (GateReport judged, RedOutcome outcome) = ReviewGateReporting.ApplyRed(
+            ran,
+            [Planned("typecheck", "npm", "run", "typecheck"), new PlannedTaskGate("slop-scan", false, 60, [], ["node", "slop-scan.js", "delta"])],
+            new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["typecheck"] = "tests/foo.test.ts(3,10): error TS2305: Module '\"../src/x\"' has no exported member 'Gadget'.",
+                ["slop-scan"] = "2 findings added",
+            },
+            ["tests/foo.test.ts"],
+            _ => null,
+            report);
+
+        Assert.True(outcome.Passed, outcome.Reason);
+        Assert.False(judged.Gates[1].Passed);
+    }
+
     [Theory]
     [InlineData("dash/xtests/foo.test.ts", null, false)]
     [InlineData("dash/tests/foo.test.ts", null, false)]

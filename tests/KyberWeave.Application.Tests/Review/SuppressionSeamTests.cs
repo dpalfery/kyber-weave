@@ -1,6 +1,7 @@
 using KyberWeave.Application.Review;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Contracts.Services;
+using KyberWeave.Core.Diagnostics;
 using KyberWeave.Core.Review;
 using KyberWeave.Tests.Fakes;
 using KyberWeave.Tests.FileSystem;
@@ -19,6 +20,12 @@ public sealed class SuppressionSeamTests
 
     private static readonly string[] UntrackedArgv =
         ["ls-files", "-z", "--others", "--exclude-standard", "--"];
+
+    private static readonly string[] ConfigArgv =
+        [
+            "diff", "--name-only", "-z", "--no-ext-diff", "--no-renames", "--relative", "origin/main", "--",
+            ":(glob)**/.slopwatch/**", ":(glob)**/slop-scan.config.json", ":(glob)**/.slopconfig.yaml",
+        ];
 
     private readonly InMemoryFileSystem _files = new();
 
@@ -42,6 +49,7 @@ public sealed class SuppressionSeamTests
         _files.CreateDirectory("/work/repo");
         ScriptedProcessRunner programs = new ScriptedProcessRunner()
             .Script("git", new ProcessRunResult(0, string.Empty, false), DiffArgv)
+            .Script("git", new ProcessRunResult(0, string.Empty, false), ConfigArgv)
             .Script("git", new ProcessRunResult(0, string.Empty, false), UntrackedArgv);
 
         SuppressionScanResult result = await Scanner(programs).ScanAsync("repo", "origin/main", CancellationToken.None);
@@ -49,6 +57,43 @@ public sealed class SuppressionSeamTests
         Assert.True(result.Succeeded);
         Assert.Empty(result.Findings);
         Assert.All(programs.Calls, call => Assert.Equal("/work/repo", call.WorkingDirectory));
+    }
+
+    /// <summary>A change that only deletes lines, or the file, adds nothing to the diff scan, so git names it separately.</summary>
+    [Fact]
+    public async Task AChangedScannerConfigurationIsListedFromGitsPathList()
+    {
+        _files.CreateDirectory("/work/repo");
+        ScriptedProcessRunner programs = new ScriptedProcessRunner()
+            .Script("git", new ProcessRunResult(0, string.Empty, false), DiffArgv)
+            .Script("git", new ProcessRunResult(0, ".slopwatch/baseline.json\0", false) { StandardOutput = ".slopwatch/baseline.json\0" }, ConfigArgv)
+            .Script("git", new ProcessRunResult(0, string.Empty, false), UntrackedArgv);
+
+        SuppressionScanResult result = await Scanner(programs).ScanAsync("repo", "origin/main", CancellationToken.None);
+
+        Assert.Equal([".slopwatch/baseline.json"], result.ScannerConfigChanges);
+    }
+
+    [Fact]
+    public async Task ScannerIgnoresAndConfigurationEditsAreWarningsThatDoNotFailTheCommand()
+    {
+        _files.CreateDirectory("/work/repo");
+        RecordingScanner scanner = new()
+        {
+            Result = new SuppressionScanResult([], null)
+            {
+                ScannerIgnores = [new SuppressionFinding("src/A.cs", 7, "slopwatch-ignore comment", "// slopwatch-ignore: SW003 why")],
+                ScannerConfigChanges = ["dash/.slopconfig.yaml"],
+            },
+        };
+        ReviewSuppressionsService service = new(scanner, _files, new FakePathResolver(_files), _environment);
+
+        ReviewCommandResult result = await service.RunAsync(new ReviewSuppressionsRequest("repo", "origin/main"), CancellationToken.None);
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.NotNull(result.Report);
+        Assert.Equal(["src/A.cs", "dash/.slopconfig.yaml"], result.Report.Items.Select(item => item.FilePath));
+        Assert.All(result.Report.Items, item => Assert.Equal(("KW-REVIEW-064", Severity.Warning), (item.Code, item.Severity)));
     }
 
     [Fact]
@@ -92,6 +137,8 @@ public sealed class SuppressionSeamTests
 
         public string? BaseRef { get; private set; }
 
+        public SuppressionScanResult Result { get; init; } = new([], null);
+
         public Task<SuppressionScanResult> ScanAsync(
             string workingDirectory,
             string baseRef,
@@ -99,7 +146,7 @@ public sealed class SuppressionSeamTests
         {
             ScannedDirectory = workingDirectory;
             BaseRef = baseRef;
-            return Task.FromResult(new SuppressionScanResult([], null));
+            return Task.FromResult(Result);
         }
     }
 }

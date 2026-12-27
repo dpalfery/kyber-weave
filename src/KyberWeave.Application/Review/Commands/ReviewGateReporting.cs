@@ -408,6 +408,14 @@ public static class ReviewGateReporting
         foreach (GateResult gate in ran.Gates)
         {
             PlannedTaskGate? plannedGate = planned.FirstOrDefault(candidate => string.Equals(candidate.Id, gate.Id, StringComparison.Ordinal));
+
+            // An advisory check's finding is not a verdict on the tests, so only an advisory test gate is judged.
+            if (plannedGate is not null && !gate.Blocking && !gate.Passed
+                && !RedClassifier.IsTestGate(gate.Id, string.Join(' ', plannedGate.Run)))
+            {
+                continue;
+            }
+
             if (plannedGate is not null && outputs.TryGetValue(gate.Id, out string? output))
                 observations.Add(new RedGateObservation(
                     gate.Id,
@@ -475,7 +483,7 @@ public static class ReviewGateReporting
         int skipped = report.Gates.Count(gate => gate.NotApplicable);
         string failed = outcome.Passed
             ? "none"
-            : string.Join(",", report.Gates.Where(gate => !gate.Passed && !gate.NotApplicable).Select(gate => gate.Id).DefaultIfEmpty("none"));
+            : string.Join(",", report.Gates.Where(gate => gate.Blocks).Select(gate => gate.Id).DefaultIfEmpty("none"));
         return
         [
             $"{ReturnStatus.TaskGate} {(outcome.Passed ? ReturnStatus.Pass : ReturnStatus.Fail)} — agent={agent} gates={report.Gates.Count} failed={failed} skipped={skipped} report={reportPath ?? "<none>"} runs={runCount}",

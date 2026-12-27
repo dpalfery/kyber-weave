@@ -17,4 +17,13 @@ public sealed record SuppressionScanResult(IReadOnlyList<SuppressionFinding> Fin
 {
     /// <summary>Whether the scan read the whole change.</summary>
     public bool Succeeded => Failure is null;
+
+    /// <summary>
+    /// Every comment, attribute or decorator the change adds that hides a finding from an AI-slop scanner. Listed
+    /// whether or not it states a reason: the scanners accept any reason, so a reviewer has to judge each one.
+    /// </summary>
+    public IReadOnlyList<SuppressionFinding> ScannerIgnores { get; init; } = [];
+
+    /// <summary>Paths of the scanner baseline and configuration files the change adds, edits or deletes, in order.</summary>
+    public IReadOnlyList<string> ScannerConfigChanges { get; init; } = [];
 }

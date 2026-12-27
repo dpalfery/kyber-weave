@@ -34,4 +34,7 @@ public static class ReviewSuppressionOutcome
 
     /// <summary>The change could not be read, so no line was scanned.</summary>
     public const string ChangeUnreadable = "KW-REVIEW-037";
+
+    /// <summary>The change adds a scanner ignore or edits a scanner's configuration, for a reviewer to judge.</summary>
+    public const string ScannerException = "KW-REVIEW-064";
 }

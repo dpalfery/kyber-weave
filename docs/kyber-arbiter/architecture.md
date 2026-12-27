@@ -5,7 +5,7 @@ doc-type: architecture
 component: KyberArbiter
 source-root: src/KyberWeave.Domain/Arbiter
 owner: dpalfery
-last-reviewed: 2026-11-26
+last-reviewed: 2026-12-27
 status: current
 decided-by:
   - adr/0053-kyber-arbiter-three-step-decision-gates
@@ -444,7 +444,8 @@ ends its task with a `TASK_GATE:` line naming the report its gate run wrote, and
 nothing read that path at task end: the fact existed and only the review council consumed it. On a
 `delegate.returned` trigger the rule reads the named report — an absolute path from a worktree
 worker, or one resolved against the event's working directory — and answers three ways. `verified`
-means the claim was `PASS` and the report corroborates it: at least one gate passed and none failed.
+means the claim was `PASS` and the report corroborates it: at least one gate passed and no blocking gate failed
+([an advisory gate](../code-review/architecture.md#advisory-task-gates) never contradicts a pass).
 `disagrees` means the report contradicts the claim, and it includes a claim no report can back — any
 status other than `PASS`, and a `PASS` over a run whose every gate was not applicable, because a
 skipped gate is evidence neither way (`KW-REVIEW-026`). `missing` means the claim names no readable

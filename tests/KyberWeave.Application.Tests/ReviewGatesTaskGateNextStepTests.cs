@@ -104,6 +104,40 @@ public sealed class ReviewGatesTaskGateNextStepTests
         Assert.DoesNotContain(lines, l => l.StartsWith("TASK_GATE:", StringComparison.Ordinal));
     }
 
+    [Theory]
+    [InlineData(1, GateOutcome.Completed)]
+    [InlineData(-1, GateOutcome.NotStarted)]
+    [InlineData(-1, GateOutcome.TimedOut)]
+    public void AnAdvisoryFailureStillPrintsThePassingDigest(int exitCode, GateOutcome outcome)
+    {
+        IReadOnlyList<string> lines = TaskGateNextStep.AfterRun(
+            Report(new GateResult("build", true, 0, "ok"), new GateResult("slop-scan", false, exitCode, "advice", Outcome: outcome)),
+            [], fixRun: false, "csharp-dev", Paths, "r.json", runCount: 1);
+
+        Assert.Contains("STATUS: PASS", lines);
+        Assert.StartsWith("TASK_GATE: PASS — agent=csharp-dev gates=2 failed=none ", lines[^1], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ABlockingFailureIsTheOneNamedWhenAnAdvisoryGateFailsFirst()
+    {
+        IReadOnlyList<string> lines = TaskGateNextStep.AfterRun(
+            Report(new GateResult("slop-scan", false, 1, "advice"), new GateResult("build", true, 1, "failed")),
+            [], fixRun: false, "csharp-dev", Paths, "r.json", runCount: 1);
+
+        Assert.Contains("FAILURE_CLUSTER: task-gate/build", lines[0], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ARunWhereOnlyAnAdvisoryGateRanAndFailedIsNotAPass()
+    {
+        IReadOnlyList<string> lines = TaskGateNextStep.AfterRun(
+            Report(new GateResult("lint", true, 0, "skipped", NotApplicableReason: "no files"), new GateResult("slop-scan", false, 1, "advice")),
+            [], fixRun: false, "csharp-dev", Paths, "r.json", runCount: 1);
+
+        Assert.StartsWith("TASK_GATE: NONE_APPLICABLE ", lines[^1], StringComparison.Ordinal);
+    }
+
     [Fact]
     public void AnAcceptedFailingRunGivesThePassingRunCommandWithEveryPathAndTheTaskReport()
     {
