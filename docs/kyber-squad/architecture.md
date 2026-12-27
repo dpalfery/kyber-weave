@@ -1883,7 +1883,8 @@ New data files use the `.yml` extension, as every YAML file in the repository do
 - **A `kw-conductor-v4` plan is not saved.** The one-page plan lives in the session and in the pull request
   description, so there is no plan file, index row, harvest or archive step. A handoff names only a
   technology on its first line and carries its own `<task>`; the dispatch hook adds the gates, host rules
-  and standard. A finished spec still has its `tasks.yml`, and its tasks go out by task id.
+  and standard. A finished spec still has its `tasks.yml`, and its tasks go out by task id. The declared
+  gates are its only check: it starts no code review unless the user asks.
 - **What a prompt carries.** Files as path plus symbol, full test class names, the exact commands
   to run, the acceptance criteria, and the technology's own rules, skills and standard. Line
   numbers are hints at most, because an earlier task on the same file moves them. The measured

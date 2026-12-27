@@ -44,6 +44,10 @@ features. A person also has to know which agent or skill fits a bug, a review co
 6. **With a person present it shows the plan and waits; unattended it never stops for approval.**
 7. **A formal spec stays a person's choice.** `kw-spec` writes one and `kw-plan-and-execute` runs it without
    planning it again.
+8. **The declared gates are the only check on the code.** It reads no diff as a reviewer and starts no review
+   agent, even where a repository's rules ask for one by change size, unless the user asks. In the benchmark
+   the review council ran in both `kw-conductor-v4` runs on MAI Code 2; the one that finished used 167 units.
+   This stands until the replacement code reviewer is ready.
 
 ## Alternatives rejected
 
@@ -54,8 +58,13 @@ features. A person also has to know which agent or skill fits a bug, a review co
 - **A fixed delegation rule, such as one helper per task.** It is wrong for small work, where the brief costs
   more than the edit, and for wide work, where helpers can run side by side.
 
+- **Review a change by its size, as the repository's rules say.** The owner's finding is that a code review
+  after the task has not been worth its cost; fast deterministic checks are.
+
 ## Consequences
 
+- A defect the gates and tests cannot see reaches the draft pull request, where a person or a pull request
+  reviewer has to find it.
 - A plan is not searchable in the repository afterwards. Decisions that outlive the change belong in the
   canonical documents or a decision record, which the flow updates in the same pull request.
 - The agent depends on the technology-only handoff carrying gates and host rules.

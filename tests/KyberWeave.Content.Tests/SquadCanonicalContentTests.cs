@@ -566,6 +566,23 @@ public sealed class SquadCanonicalContentTests
         Assert.Contains("never load the `kw-plan-and-execute` skill", agent.InstructionBody, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// The lead agent's only checks are the declared gates. Told to follow the repository's review rule, it ran the
+    /// whole council in benchmark runs, so its text says not to and its roster has no review agent to start.
+    /// </summary>
+    [Fact]
+    public void TheLeadAgentRunsGatesAndNoCodeReview()
+    {
+        SquadSource source = TestSquadCorpus.CanonicalSource;
+
+        SquadAgent agent = Assert.Single(source.Agents, candidate => candidate.Name == "kw-conductor-v4");
+        Assert.DoesNotContain(agent.DelegatesTo, name => name.Contains("review", StringComparison.Ordinal));
+        Assert.Contains("**No code review.**", agent.InstructionBody, StringComparison.Ordinal);
+        Assert.Contains("kyber-weave review gates", agent.InstructionBody, StringComparison.Ordinal);
+        SquadSkill skill = Assert.Single(source.Skills, candidate => candidate.Name == "kw-plan-and-execute");
+        Assert.Contains("**No code review.**", skill.InstructionBody, StringComparison.Ordinal);
+    }
+
     /// <summary>The product-owner body carries no role instructions, so without this line it has none at all.</summary>
     [Fact]
     public void TheProductOwnerAgentLoadsTheSpecificationSkill()
