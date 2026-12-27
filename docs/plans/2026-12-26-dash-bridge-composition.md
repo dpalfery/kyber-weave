@@ -2,7 +2,7 @@
 id: plans/2026-12-26-dash-bridge-composition
 title: "KyberDash dashboard bridge: replace the inheritance chain with separate query classes"
 doc-type: plan
-status: draft
+status: current
 component: KyberDash
 owner: dpalfery
 last-reviewed: 2026-12-27
@@ -14,7 +14,7 @@ impact-components:
 
 # KyberDash dashboard bridge: replace the inheritance chain with separate query classes
 
-**Status: Draft.**
+**Status: Ready, 2026-12-27.**
 
 ## Request
 
@@ -87,6 +87,7 @@ The goal is one class per group of pages, each receiving only what it reads. Rou
 | D4 | Do old methods forward during the move? | No. The service switches to the new class in the same step and the engine loses the method. | T1 moves the tests to the services first, so nothing else calls the engine. | ANSWERED: planning choice |
 | D5 | What counts as "no slower"? | For each route, p50 within 10% and p95 within 15% of the base, ignoring differences under 2 ms, on the data chosen in the store plan's D4. A miss is fixed before the pull request is opened. | Same limits as the store plan. The base is this branch's merge base, so the store change is not counted twice. | ANSWERED: planning choice |
 | D6 | The request says `docs validate . --merge-ready` must pass. Can it, with an open plan? | No. That mode rejects every plan still in `docs/plans/` (`KW-DOC-LIFECYCLE-003`). The Draft is checked with plain `docs validate .` and `docs drift .`; `--merge-ready` must pass at closeout, once the plan is archived. | At authoring, `--merge-ready` reports that one rule once per open plan and nothing else. | ANSWERED: repository rule |
+| AP1 | Approve and execute | Approved for execution as planned. | Recorded by the finalize step, which changed no task, file scope, test row or command. | ANSWERED: owner approval, Owner, 2026-12-27: "approve both plans with your four recommendations", 2026-12-27 |
 
 ## Design harvest
 
