@@ -35,3 +35,28 @@
 - Neither reviewer had the code or documentation lookup tools. The council was not run on these cases.
 
 Copilot CLI 1.0.119-3. Rerun with `review_eval.py`; its header explains how.
+
+# Second test: the plain prompt on five new changes, 2026-12-27
+
+**Result: no-go.** The prompt was unchanged. The rule was committed before the runs, and two of its four conditions failed.
+
+| Condition | Needed | Result |
+|---|---|---|
+| Known bugs caught as critical or major | at least 5 of 9 | **1 of 9** (1 more as minor) |
+| Critical and major findings judged real | at least 75% | **8 of 14 (57%)** |
+| Serious false alarms on the clean change | at most 1 | 1 |
+| Median Copilot AI units per change | at most 15 | 9.2 (52.3 in total) |
+
+| Case | Known bugs | Caught |
+|---|---|---|
+| kw-754 | 2 | 1 |
+| kw-575 | 3 | 0 (1 as minor) |
+| kw-725 | 2 | 0 |
+| demo-205 | 2 | 0 |
+
+- The judge disputed both `kw-725` labels: `header-restore-escapes` does not happen with the shipped log reader, and `stop-becomes-allow` happens only on a failed append, with other code still denying the dispatch. Without either label the score is 1 of 7, and the result is the same.
+- The clean change was not clean: the prompt found a real unrecorded bug in it (`ClaudeTranscriptMapper.cs`, a main-thread turn can be stamped with a subagent's id).
+- The judge knew all findings came from one reviewer, but not their severities.
+- Both tests together used 249.6 of the 250 units approved.
+
+**Across both tests, one cheap pass finds real bugs but misses most of the known ones.** The council has not been measured on these cases, so this does not show that it would do better.
