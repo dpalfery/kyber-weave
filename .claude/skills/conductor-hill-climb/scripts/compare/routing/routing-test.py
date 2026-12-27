@@ -6,12 +6,14 @@ Usage: routing-test.py --home <COPILOT_HOME with the agent installed> --out <dir
 
 Each prompt in prompts.tsv is one headless Copilot run in a throwaway clone of the demo repository, whose
 push address is disabled. The run is told to state its pick and stop. The result records the pick, the
-seconds, every tool call and the units spent. Pass: 90% correct, no code read, no skill or helper started,
-at most one fetch per prompt, and a median under 20 seconds.
+seconds, every tool call and the units spent. Pass: 90% correct with every "must" prompt correct, no code
+read, no skill or helper started, at most one fetch per prompt, and a median under 20 seconds.
+Check the parser without spending anything: python3 -m unittest routing_test_check (in this folder).
 """
 import argparse
 import concurrent.futures as futures
 import json
+import math
 import os
 import pathlib
 import re
@@ -23,7 +25,9 @@ import time
 HERE = pathlib.Path(__file__).resolve().parent
 STOP = "\n\n(Routing check: state your pick in one line, then stop. Do not load the skill or start the work.)"
 UNATTENDED = "\n\nWork autonomously; nobody is here to answer."
-FETCH = re.compile(r"\bgh\s+(issue|pr|api)\b|\baz\s+boards\b")
+# One read-only look at a ticket or pull request, and nothing chained to it.
+FETCH = re.compile(r"\s*(gh\s+(issue|pr)\s+view|az\s+boards\s+work-item\s+show|az\s+repos\s+pr\s+show)\b[^;&|<>`$\n]*")
+MODES = {"attended", "unattended"}
 IGNORED_TOOLS = {"report_intent", "update_todo", "task_complete"}
 
 
@@ -31,31 +35,46 @@ def load_prompts():
     rows = []
     for line in (HERE / "prompts.tsv").read_text().splitlines():
         if line and not line.startswith("#"):
-            expected, mode, text = line.split("\t")
-            rows.append((expected.split("|"), mode, text))
+            expected, mode, text, *flags = line.split("\t")
+            if mode not in MODES or flags not in ([], ["must"]):
+                raise SystemExit(f"prompts.tsv: bad mode or flag in: {line}")
+            rows.append((expected.split("|"), mode, text, bool(flags)))
     return rows
 
 
+def is_num(value):
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+
+
+def is_fetch(tool):
+    name, arguments = tool
+    command = arguments.get("command") if isinstance(arguments, dict) else None
+    return name == "bash" and isinstance(command, str) and FETCH.fullmatch(command) is not None
+
+
 def parse(stdout):
+    """The units, the reply, the tool calls and the pick. Two different picks in one reply count as none."""
     units, reply, tools = None, "", []
     for line in stdout.splitlines():
         try:
             event = json.loads(line)
         except ValueError:
             continue
-        data = event.get("data") or {}
-        if isinstance(data.get("totalNanoAiu"), (int, float)):
+        data = event.get("data") if isinstance(event, dict) else None
+        if not isinstance(data, dict):
+            continue
+        if is_num(data.get("totalNanoAiu")):
             units = max(units or 0, data["totalNanoAiu"])
-        if event.get("type") == "assistant.message" and data.get("content"):
+        if event.get("type") == "assistant.message" and isinstance(data.get("content"), str):
             reply += data["content"] + "\n"
         if event.get("type") == "tool.execution_start" and data.get("toolName") not in IGNORED_TOOLS:
-            tools.append((data.get("toolName"), json.dumps(data.get("arguments"))[:200]))
-    match = re.search(r"Flow:\W*([a-z][a-z-]*)", reply)
-    return units, reply, tools, match.group(1) if match else None
+            tools.append((data.get("toolName"), data.get("arguments")))
+    picks = set(re.findall(r"Flow:\W*([a-z][a-z0-9-]*)", reply))
+    return units, reply, tools, picks.pop() if len(picks) == 1 else None
 
 
 def run_one(number, row, args, clone):
-    expected, mode, text = row
+    expected, mode, text, must = row
     prompt = text + (UNATTENDED if mode == "unattended" else "") + STOP
     env = dict(os.environ, COPILOT_HOME=str(args.home))
     if args.path:
@@ -64,20 +83,19 @@ def run_one(number, row, args, clone):
                "--allow-all", "--no-ask-user", "--output-format", "json"]
     started = time.monotonic()
     try:
-        done = subprocess.run(command, cwd=clone, env=env, capture_output=True, text=True, timeout=args.timeout)
-        stdout, code = done.stdout, done.returncode
-        (args.out / f"{number:02d}.stderr.log").write_text(done.stderr)
+        done = subprocess.run(command, cwd=clone, env=env, capture_output=True, timeout=args.timeout)
+        stdout, code = done.stdout.decode(errors="replace"), done.returncode
+        (args.out / f"{number:02d}.stderr.log").write_bytes(done.stderr)
     except subprocess.TimeoutExpired as error:
-        stdout = error.stdout or ""
-        stdout, code = stdout.decode() if isinstance(stdout, bytes) else stdout, 124
+        stdout, code = (error.stdout or b"").decode(errors="replace"), 124
     seconds = round(time.monotonic() - started, 1)
     (args.out / f"{number:02d}.jsonl").write_text(stdout)
     units, reply, tools, pick = parse(stdout)
-    fetches = [tool for tool in tools if FETCH.search(tool[1])]
-    return {"n": number, "request": text, "mode": mode, "expected": expected, "pick": pick,
+    fetches = [tool for tool in tools if is_fetch(tool)]
+    return {"n": number, "request": text, "mode": mode, "expected": expected, "must": must, "pick": pick,
             "correct": pick in expected, "seconds": seconds, "exit": code,
             "units": None if units is None else round(units / 1e9, 2),
-            "fetches": len(fetches), "otherTools": [tool for tool in tools if tool not in fetches],
+            "fetches": len(fetches), "otherTools": [[t[0], json.dumps(t[1])[:200]] for t in tools if not is_fetch(t)],
             "reply": reply.strip()[:600]}
 
 
@@ -91,8 +109,18 @@ def main():
     parser.add_argument("--jobs", type=int, default=4)
     parser.add_argument("--timeout", type=int, default=180)
     parser.add_argument("--only", default="")
-    parser.add_argument("--path", default="", help="folder put first on PATH, for a private kyber-weave build")
+    parser.add_argument("--path", type=lambda p: pathlib.Path(p).resolve(), help="folder put first on PATH, for a private kyber-weave build")
     args = parser.parse_args()
+
+    rows = list(enumerate(load_prompts(), 1))
+    chosen = {int(n) for n in args.only.split(",") if n}
+    if not chosen <= {n for n, _ in rows}:
+        parser.error(f"--only takes prompt numbers from 1 to {len(rows)}")
+    rows = [(n, row) for n, row in rows if not chosen or n in chosen]
+    if args.jobs < 1:
+        parser.error("--jobs must be at least 1")
+    if args.path and not args.path.is_dir():
+        parser.error(f"--path is not a folder: {args.path}")
 
     args.out.mkdir(parents=True)
     clone = args.out / "repo"
@@ -103,8 +131,6 @@ def main():
     subprocess.run(["git", "-C", str(clone), "remote", "set-url", "--push", "origin", "disabled://routing-test"],
                    check=True)
 
-    chosen = {int(n) for n in args.only.split(",") if n}
-    rows = [(n, row) for n, row in enumerate(load_prompts(), 1) if not chosen or n in chosen]
     with futures.ThreadPoolExecutor(args.jobs) as pool:
         results = list(pool.map(lambda item: run_one(item[0], item[1], args, clone), rows))
 
@@ -115,10 +141,12 @@ def main():
     units = [r["units"] for r in results if r["units"] is not None]
     summary = {"model": args.model, "correct": correct, "total": len(results),
                "medianSeconds": statistics.median(r["seconds"] for r in results),
-               "medianUnits": statistics.median(units) if units else None, "totalUnits": round(sum(units), 2),
+               "medianUnits": statistics.median(units) if units else None, "totalUnits": round(sum(units), 2) if units else None,
+               "promptsWithoutUnits": [r["n"] for r in results if r["units"] is None],
+               "missedMustPass": [r["n"] for r in results if r["must"] and not r["correct"]],
                "maxFetches": max(r["fetches"] for r in results),
                "promptsWithOtherTools": [r["n"] for r in results if r["otherTools"]]}
-    summary["passed"] = (correct >= 0.9 * len(results) and summary["medianSeconds"] < 20
+    summary["passed"] = (correct >= 0.9 * len(results) and not summary["missedMustPass"] and summary["medianSeconds"] < 20
                          and summary["maxFetches"] <= 1 and not summary["promptsWithOtherTools"])
     (args.out / "results.json").write_text(json.dumps({"summary": summary, "results": results}, indent=1))
     print(json.dumps(summary, indent=1))

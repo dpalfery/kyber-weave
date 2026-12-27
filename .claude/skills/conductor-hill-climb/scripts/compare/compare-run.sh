@@ -31,7 +31,10 @@ ROUND=${2:-r1}
 : "${HC_COMPARE_HOME:=$(dirname "$HC_KW_REPO")/hill-climb-compare}"
 DEMO=$HC_DEMO_REPO
 MODEL=${KW_MODEL:-gpt-6.2-sol}
-[ -n "${KW_PATH:-}" ] && export PATH="$KW_PATH:$PATH"
+if [ -n "${KW_PATH:-}" ]; then
+  KW_PATH=$(cd "$KW_PATH" && pwd) || hc_die "KW_PATH is not a folder"
+  export PATH="$KW_PATH:$PATH"
+fi
 TIMEOUT_MIN=${KW_TIMEOUT_MIN:-180}
 RUN=$HC_COMPARE_HOME/runs/$MODE; [ "$ROUND" = r1 ] || RUN=$HC_COMPARE_HOME/runs/$MODE-$ROUND
 [ -e "$RUN" ] && hc_die "exists: $RUN"

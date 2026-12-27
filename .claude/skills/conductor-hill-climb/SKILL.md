@@ -189,10 +189,15 @@ request's CI and bot review, cost is the run's AI units from `score-run.py`.
 - `routing/routing-test.py --home <COPILOT_HOME> --out <dir>` checks which flow `kw-conductor-v4`
   picks for each labelled request in `prompts.tsv`, and what the pick costs. A full run reports its
   spend only at the end, so this is the only place routing cost shows. Run it before a `kwv4` run.
+  `python3 -m unittest routing_test_check` in that folder checks its parser without spending anything.
 - **Copilot homes.** Each non-kyber mode runs in its own signed-in Copilot home
   (`COPILOT_HOME`), so the run sees only the servers that mode allows. A home holds credentials:
   create it yourself and never commit it. `kwconductor` and `kwv4` must share one home and one build,
-  with the Squad agents and dispatch hook installed, or their costs do not compare.
+  with the Squad agents and dispatch hook installed, or their costs do not compare. All three
+  `kw*` modes default to the same home: once Squad agents are in it, give `kwdocs` another one with
+  `KW_HOME`, or it is no longer a stock baseline.
+- **Editing the scripts.** Bash reads a script as it runs, so editing `compare-run.sh` during a run
+  can corrupt how that run ends. Start long runs from a copy of the `conductor-hill-climb` folder.
 - **Prompt.** The run prompt is the user story plus one delivery line. Never help a comparison
   run mid-flight; a run that needed help is scored as needing a human.
 
