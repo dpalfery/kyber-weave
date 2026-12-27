@@ -88,11 +88,11 @@ internal static class SquadHostDefaults
         RealSquadDeployment.Transaction(stateStore ?? ResolveStateStore(userPaths), observer);
 
     /// <summary>Creates a lifecycle service over the physical adapters, replacing whichever collaborators are given.</summary>
-    // slopwatch-ignore: SW002 CA2000 suppressed because the created lifecycle service owns the release source for the run
+    // slopwatch-ignore: SW002 CA2000 suppressed because no disposal path exists: SquadLifecycleService is not IDisposable and never disposes the release source it holds
     [SuppressMessage(
         "Reliability",
         "CA2000:Dispose objects before losing scope",
-        Justification = "The lifecycle owns the release source for the run.")]
+        Justification = "SquadLifecycleService is not IDisposable and never disposes the release source it holds, so an internally created source has no disposal path through this helper.")]
     public static SquadLifecycleService CreateLifecycleService(
         ISquadUserPaths? userPaths = null,
         SquadStateStore? stateStore = null,
@@ -151,11 +151,11 @@ internal static class SquadHostDefaults
             environmentReader);
 
     /// <summary>Creates an instance service over the physical adapters, installing from a local checkout when one is found.</summary>
-    // slopwatch-ignore: SW002 CA2000 suppressed because the lifecycle service built inside CreateInstanceService owns the release source
+    // slopwatch-ignore: SW002 CA2000 suppressed because no disposal path exists: the lifecycle service built inside CreateInstanceService is not IDisposable and never disposes the release source it holds
     [SuppressMessage(
         "Reliability",
         "CA2000:Dispose objects before losing scope",
-        Justification = "The lifecycle owns the release source for the run.")]
+        Justification = "The lifecycle service built inside CreateInstanceService is not IDisposable and never disposes the release source it holds, so the source has no disposal path through this helper.")]
     public static SquadInstanceService CreateInstanceService(ISquadUserPaths? userPaths = null)
     {
         ISquadUserPaths resolvedPaths = userPaths ?? ResolveUserPaths();
@@ -177,11 +177,11 @@ internal static class SquadHostDefaults
             stateStore);
     }
 
-    // slopwatch-ignore: SW002 CA2000 suppressed because the caller owns the GitHub release source and disposes it with the run
+    // slopwatch-ignore: SW002 CA2000 suppressed because no disposal path exists: the returned source is handed to a SquadLifecycleService that is not IDisposable and never disposes it
     [SuppressMessage(
         "Reliability",
         "CA2000:Dispose objects before losing scope",
-        Justification = "The caller owns the release source and disposes it with the run.")]
+        Justification = "The returned source is handed to a SquadLifecycleService that is not IDisposable and never disposes it, so the source has no disposal path through this helper.")]
     private static ISquadReleaseSource CreateGitHubReleaseSource(Func<string, string?> readEnvironment)
     {
         PhysicalFileSystem files = new();

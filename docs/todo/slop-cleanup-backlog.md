@@ -8,15 +8,23 @@ owner: dpalfery
 last-reviewed: 2026-12-26
 ---
 
-> **Status 2026-12-26 (branch `slop-cleanup-all-batches`): batches 1–4 done,
-> batch 5 documented.** slopwatch reports 0 findings repo-wide and the
-> baseline was regenerated empty. slop-scan reports only 5 structural
-> residuals (3 directory fan-out hotspots, 1 barrel file, 1 duplicated
-> mock/setup pattern in tests). AI-SLOP-Detector high-confidence findings
-> fell from 63 to 26 (callback-hell nesting and `console.log` in the
-> e2e harness's own server log remain); `js_god_function`/`js_empty_arrow`
-> stay deferred as review leads. NoWarn suppressions were kept and given
-> the XML justifications slopwatch sanctions for SW005 — removing them was
+> **Status 2026-12-26 (branch `slop-cleanup-all-batches`): batches 1–4
+> suppressed and justified, not done by the criteria stated in the batch
+> text below; batch 5 documented.** Batch 1's catches were left unchanged
+> and given `slopwatch-ignore` justifications instead of being fixed by
+> handling, logging or propagating. Batch 4's delays were given
+> justification comments only, without the proper synchronization the
+> batch requires. The SW001 skipped test was suppressed with a
+> justification (`tests/KyberWeave.Content.Tests/RetrievalSourceDocumentTests.cs:111`)
+> and remains skipped, rather than fixed as an open decision. slopwatch
+> reports 0 findings repo-wide and the baseline was regenerated empty.
+> slop-scan reports only 5 structural residuals (3 directory fan-out
+> hotspots, 1 barrel file, 1 duplicated mock/setup pattern in tests).
+> AI-SLOP-Detector high-confidence findings fell from 63 to 26
+> (callback-hell nesting and `console.log` in the e2e harness's own
+> server log remain); `js_god_function`/`js_empty_arrow` stay deferred
+> as review leads. NoWarn suppressions were kept and given the XML
+> justifications slopwatch sanctions for SW005 — removing them was
 > measured at 5,712 warnings in one test project (CA1707 ×3,322,
 > xUnit1051 ×2,050, CA2000 ×340) and belongs to
 > [csharp-standards-remediation.md](csharp-standards-remediation.md).
@@ -37,10 +45,11 @@ often introduces to make a build or test pass without fixing the problem.
 | AI-SLOP-Detector (`slop-detector`) | 3.24.2 | `dash/`, JS/TS and Rust | `slop-detector --project dash --json --output <file>` |
 
 Raw JSON reports were generated for triage but are not committed; the
-commands above regenerate them. `slopwatch init` was also run, so
-`.slopwatch/baseline.json` now grandfathers every slopwatch detection
-below — `slopwatch analyze` without `--no-baseline` reports only new
-detections. The other two scanners have no baseline and report everything.
+commands above regenerate them. `slopwatch init` was also run, but the
+committed `.slopwatch/baseline.json` has since been regenerated empty
+(`"entries": []`), so it grandfathers no detections: `slopwatch analyze`
+without `--no-baseline` reports every detection it finds, not only new
+ones. The other two scanners have no baseline and report everything.
 
 ## Headline counts
 
@@ -113,11 +122,14 @@ synchronization. Do not batch-accept these.
 
 ### Batch 5 — Project-file suppressions (owner decision first)
 
-SW005 (24): a `NoWarn` list in the root `Directory.Build.props` plus
-`NoWarn` entries in ten test project files. The repository deliberately
-uses a ratchet (`analyzers/ratchet.globalconfig`), so removing suppressions
-here without the corresponding analyzer work will break the build. Get a
-decision before touching this batch; it may belong with
+SW005 (24 entries across 21 files): one `NoWarn` list in the root
+`Directory.Build.props`, five `src/*.csproj` CS1591 entries, four
+`dash/server.tests` project files, and eleven `tests/` project files
+holding 14 entries. These `NoWarn` entries are separate from the analyzer
+ratchet in `analyzers/ratchet.globalconfig`, which holds no ids any more,
+so removing suppressions here without the corresponding analyzer work
+will surface the warnings as errors. Get a decision before touching this
+batch; it may belong with
 [csharp-standards-remediation.md](csharp-standards-remediation.md).
 
 ### Deferred — AI-SLOP-Detector heuristics
@@ -127,5 +139,5 @@ decision before touching this batch; it may belong with
 Revisit only file-by-file when a file is already being changed; do not
 run a blanket refactor. The single skipped test
 (`tests/KyberWeave.Content.Tests/RetrievalSourceDocumentTests.cs:112`,
-slopwatch SW001) is a separate decision: fix it or suppress it with a
-justification.
+slopwatch SW001) remains skipped and is suppressed with a justification
+at line 111, pending a ranking fix; it was not fixed.

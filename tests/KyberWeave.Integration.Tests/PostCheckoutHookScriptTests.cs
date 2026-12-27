@@ -273,7 +273,7 @@ public sealed class PostCheckoutHookScriptTests : IDisposable
             }
 
             previous = text;
-            // slopwatch-ignore: SW004 100 ms poll observes the invocation record until it is unchanged and complete, proving no run started late
+            // slopwatch-ignore: SW004 100 ms poll observes the invocation record until it is unchanged and complete for ten polls, bounding the wait without proving nothing would ever follow
             await Task.Delay(100);
         }
 

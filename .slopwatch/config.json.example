@@ -2,8 +2,8 @@
   "suppressions": [
     {
       "ruleId": "SW002",
-      "pattern": "**/Generated/**",
-      "justification": "Generated code from protobuf/gRPC compiler - cannot be modified"
+      "pattern": "**/dash/tray/vendor/**",
+      "justification": "Vendored third-party code under dash/tray/vendor - cannot be modified"
     }
   ],
   "globalSuppressions": []
