@@ -17,6 +17,8 @@ Before you start, the run's branch and folder exist, and you have the user's rep
 
 Run the reported command, or the narrowest one that shows the failure, and read the real output. If it does not reproduce, compare the failing version with the current and base ones, check the environment and recent changes, then try once more. Still nothing: stop with `BLOCKED` and say what is missing.
 
+Only the reported symptom, from the reported steps, counts. If the code or a passing test already gives the right answer, the bug may be fixed: say which commit did it and stop with `BLOCKED`. Do not change the input or a test until something fails. That is a different bug: report it, and leave it alone.
+
 ## Find the cause
 
 - Start where the bad value or state is created, not where it crashes.
@@ -24,7 +26,7 @@ Run the reported command, or the narrowest one that shows the failure, and read 
 - Form one hypothesis and run the cheapest check that could prove it wrong. Change one thing at a time.
 - You have the cause when you can point to the line and explain every symptom.
 - If the bug came back, find out why the last fix did not hold.
-- Look for the same mistake nearby. Fix it when the cause is the same; otherwise report it.
+- Name the wrong assumption behind the bug, then search the rest of the class and its callers for it. Fix every place that shares it; report other bugs.
 
 ## Fix and prove
 
@@ -55,7 +57,7 @@ The number of files is not a reason. Revert failed fixes and keep a good failing
 
 ## Fixed rules
 
-- Never fix a bug you have not reproduced.
+- Never fix a bug you have not reproduced, even if you find another one.
 - Never weaken, skip or delete a test to get a pass.
 - Never claim a result without the output that shows it.
 - Never run the full test suite. Run the tests around the change.

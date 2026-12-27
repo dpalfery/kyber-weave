@@ -2034,7 +2034,7 @@ The skill ends with one result block:
 | Result | Meaning | What the lead agent does next |
 |---|---|---|
 | `FIXED` | The reproduction and the tests around the change pass, and the fix is committed | Gates, review and delivery |
-| `BLOCKED` | The bug did not reproduce, or a test conflicts with no written proof of which is right | Reports what is missing |
+| `BLOCKED` | The bug did not reproduce, is already fixed, or a test conflicts with no written proof of which is right | Reports what is missing |
 | `TOO_LARGE` | The cause is still unknown, two fixes failed, or the fix changes security, a public API or stored data | Plans from the evidence in the block, without a second investigation |
 
 The number of files never makes a bug `TOO_LARGE`. The `bug-crusher` workflow is separate: it keeps its own
