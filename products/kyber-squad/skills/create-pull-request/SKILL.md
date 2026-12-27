@@ -1,6 +1,6 @@
 ---
 name: create-pull-request
-description: 'Opens or updates a pull request on GitHub or Azure DevOps: selects the provider from the git remote, resolves the target branch from evidence, writes the title and description from the host conventions and template, creates or updates the PR through the provider MCP server or CLI, verifies it, and follows CI and review through merge. Use when asked to create, open, submit, or update a PR. Do not use for addressing review comments on an existing PR (use pr-review-fix-comments) or for writing the implementation being merged.'
+description: 'Opens or updates a pull request on GitHub or Azure DevOps: selects the provider from the git remote, resolves the target branch from evidence, writes the title and description from the host conventions and template, creates or updates the PR through the provider MCP server or CLI, verifies it, and follows CI and review through merge. Use when asked to create, open, submit, or update a PR. Do not use for addressing review comments on an existing PR (use kw-review-loop) or for writing the implementation being merged.'
 license: MIT
 ---
 
@@ -212,7 +212,7 @@ When a check fails:
 - A human reviewer, or the `code-review` skill, reviews correctness, security, performance,
   maintainability, test coverage, and compliance with the host's rules.
 - Answer every review comment, with a change or with the reason the current approach stands. Use
-  the `pr-review-fix-comments` skill to work through them.
+  the `kw-review-loop` skill to work through them.
 - Request review again after pushing changes. Do not merge while a conversation is unresolved or a
   required check is failing: stop and report it instead of waiting for it to clear.
 

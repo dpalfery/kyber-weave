@@ -1358,14 +1358,17 @@ removes only Squad-owned arbiter files/blocks in global scope by default (or pro
 
 ## PR review workflows
 
-Use the [code-review-loop skill](../../products/kyber-squad/skills/code-review-loop/SKILL.md)
-when authorizing a review feedback cycle on your chosen platform: fixes, validation,
-pushed commits, linked replies, thread resolution, and another review. Specify the PR
-and reviewer, and say whether you want
-one re-review or continued rounds until clean. The skill preserves that authorization scope.
-Its linked `code-review-loop.md` procedure is included in packages and harness deployments.
+Say "fix the comments on PR 901", or paste the pull request link. The
+[kw-review-loop skill](../../products/kyber-squad/skills/kw-review-loop/SKILL.md) fixes each comment
+that holds up, pushes, replies with the fix commit, resolves the bot's threads, and repeats until the
+review bot is clean on the latest commit. It never merges. Findings that need your decision stay open and
+are listed in its report.
 
-Use `pr-review-fix-comments` when you prefer step-by-step approval for each fix.
+Ask it to show its decisions first when you want to approve the fixes before it makes them. On Azure
+DevOps it does one round through the Azure DevOps MCP server; that path is not tested live.
+
+`squad doctor` warns about leftover copies of the three skills it replaced: `code-review-loop`,
+`kilo-review-loop` and `pr-review-fix-comments`.
 
 ---
 

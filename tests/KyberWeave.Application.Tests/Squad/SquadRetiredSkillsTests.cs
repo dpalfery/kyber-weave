@@ -119,6 +119,22 @@ public sealed class SquadRetiredSkillsTests
         Assert.Equal(retired, SquadRetiredSkills.IsRetiredSkillPath(path));
     }
 
+    /// <summary>
+    /// A leftover comment-fixing skill would still match "fix the comments on this pull request",
+    /// so doctor names its one replacement.
+    /// </summary>
+    /// <param name="name">The retired skill directory name.</param>
+    [Theory]
+    [InlineData("code-review-loop")]
+    [InlineData("kilo-review-loop")]
+    [InlineData("pr-review-fix-comments")]
+    public void CommentFixingSkillNamesTheReviewLoopSkill(string name)
+    {
+        SquadRetiredSkill skill = Assert.IsType<SquadRetiredSkill>(SquadRetiredSkills.Find(name));
+
+        Assert.Contains("`kw-review-loop`", skill.NewHome, StringComparison.Ordinal);
+    }
+
     /// <summary>A retained receipt path reports the skill whose directory it names.</summary>
     [Fact]
     public void RetainedTechnologyPathNamesItsRetiredSkill()
