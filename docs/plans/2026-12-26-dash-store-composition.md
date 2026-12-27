@@ -89,18 +89,18 @@ The goal is a set of classes that each own one job and receive what they need th
 | D6 | What counts as "no slower"? | For each route, p50 within 10% and p95 within 15% of the base, ignoring differences under 2 ms. A miss is fixed before the pull request is opened. | The same statements run over the same connections, so the only added cost is one interface call per store call. | ANSWERED: planning choice |
 | D7 | Is the store initialized lazily after the split? | No. Resolving any store contract still opens, creates or rebuilds the store at once. | Reads never initialize today. Readers receive a database only from an opened lifecycle. | ANSWERED: keeps behaviour |
 | D8 | Do components get interfaces of their own? | Only at a real seam: the database, the write transaction, maintenance, and the narrow reads one component needs from another. | Everything else is reached through the existing contracts. | ANSWERED: KW-STD-CS-008 |
-| D9 | New public contracts, although public contracts must stay unchanged? | Yes, additions only: `IStoreDatabase`, `IStoreMaintenance` and the six read interfaces. No existing signature changes. | `IStoreMaintenance` replaces two places that cast the store to its concrete type. | ANSWERED: additive |
+| D9 | New public contracts, although public contracts must stay unchanged? | Yes, additions only: `IStoreDatabase`, `IStoreMaintenance` and the six read interfaces. No existing contract signature changes; the `DoctorService` constructor swaps the store it only cast for an optional `IStoreMaintenance` (T2). | `IStoreMaintenance` replaces two places that cast the store to its concrete type. | ANSWERED: additive |
 | D10 | The request says `docs validate . --merge-ready` must pass. Can it, with an open plan? | No. That mode rejects every plan still in `docs/plans/` (`KW-DOC-LIFECYCLE-003`). The Draft is checked with plain `docs validate .` and `docs drift .`; `--merge-ready` must pass at closeout, once the plan is archived. | At authoring, `--merge-ready` reports that one rule once per open plan and nothing else. | ANSWERED: repository rule |
 | AP1 | Approve and execute | Approved for execution as planned. | Recorded by the finalize step, which changed no task, file scope, test row or command. | ANSWERED: owner approval, Owner, 2026-12-27: "approve both plans with your four recommendations", 2026-12-27 |
 
 ## Design harvest
 
-| Target component | Target doc type | Section | Content to harvest |
-|---|---|---|---|
-| KyberDash | adr | New record, next free number | The store is composed; one database object and one lifecycle own the shared state |
-| KyberDash | architecture | Dependency seams and composition root | Component table, registration, and that resolving a contract opens the store |
-| KyberDash | architecture | Store sections that name the old class | New class names and code references |
-| KyberDash | runbook | Code references | Replace the old class name |
+| ID | Target component | Target doc type | Section | Content to harvest |
+|---|---|---|---|---|
+| H1 | KyberDash | adr | New record, next free number | The store is composed; one database object and one lifecycle own the shared state |
+| H2 | KyberDash | architecture | Dependency seams and composition root | Component table, registration, and that resolving a contract opens the store |
+| H3 | KyberDash | architecture | Store sections that name the old class | New class names and code references |
+| H4 | KyberDash | runbook | Code references | Replace the old class name |
 
 ## Investigation findings
 
@@ -519,3 +519,23 @@ The end-of-run review covers the whole change. Ask it to check T2 (locking and r
 ## docs-dev closeout
 
 Update the documents that name the removed classes: `docs/dash/architecture.md`, `docs/dash/runbook.md`, `docs/dash/telemetry-inventory.md`, `docs/dash/field-register.md`, `docs/reference/kyberdash-rationale.md`, ADRs 0007, 0038, 0084, 0090, 0091 and 0092, `docs/standards/sqlite/sqlite.rules.md`, `docs/standards/sqlite/sqlite.standards.md` and the `kw-canon-schema-change` skill. Write the new ADR, fill the closeout mapping and archive this plan in the same pull request.
+
+## Closeout mapping
+
+| ID | Destination | Documentation impact | Impact components | Last reviewed | Status | ADR disposition |
+|---|---|---|---|---|---|---|
+| D1 | [Store components](../dash/architecture.md#store-components) | extends-component | KyberDash | 2026-12-27 | Harvested | no ADR — ADR waiver: how the work was divided into pull requests, with no lasting effect |
+| D2 | [ADR 0096](../adr/0096-kyberdash-store-is-composed-from-single-owner-components.md) | extends-component | KyberDash | 2026-12-27 | Harvested | ADR 0096, decision 4 |
+| D3 | [ADR 0096](../adr/0096-kyberdash-store-is-composed-from-single-owner-components.md) | extends-component | KyberDash | 2026-12-27 | Harvested | ADR 0096, decision 3 |
+| D4 | [Store components](../dash/architecture.md#store-components) | extends-component | KyberDash | 2026-12-27 | Harvested | no ADR — ADR waiver: the data used for one measurement; the result is in the completion summary |
+| D5 | [Store components](../dash/architecture.md#store-components) | extends-component | KyberDash | 2026-12-27 | Harvested | no ADR — ADR waiver: the order the classes moved in, with no lasting effect |
+| D6 | [Store components](../dash/architecture.md#store-components) | extends-component | KyberDash | 2026-12-27 | Harvested | no ADR — ADR waiver: the limits for one measurement; the result is in the completion summary |
+| D7 | [ADR 0096](../adr/0096-kyberdash-store-is-composed-from-single-owner-components.md) | extends-component | KyberDash | 2026-12-27 | Harvested | ADR 0096, decision 2 |
+| D8 | [ADR 0096](../adr/0096-kyberdash-store-is-composed-from-single-owner-components.md) | extends-component | KyberDash | 2026-12-27 | Harvested | ADR 0096, decisions 1 to 3 |
+| D9 | [ADR 0096](../adr/0096-kyberdash-store-is-composed-from-single-owner-components.md) | extends-component | KyberDash | 2026-12-27 | Harvested | ADR 0096, decision 3 |
+| D10 | [Store components](../dash/architecture.md#store-components) | extends-component | KyberDash | 2026-12-27 | Harvested | no ADR — ADR waiver: an existing repository rule about open plans |
+| AP1 | [ADR 0096](../adr/0096-kyberdash-store-is-composed-from-single-owner-components.md) | extends-component | KyberDash | 2026-12-27 | Harvested | ADR 0096, status |
+| H1 | [ADR 0096](../adr/0096-kyberdash-store-is-composed-from-single-owner-components.md) | extends-component | KyberDash | 2026-12-27 | Harvested | ADR 0096 |
+| H2 | [Store components](../dash/architecture.md#store-components) | extends-component | KyberDash | 2026-12-27 | Harvested | ADR 0096, decisions 1 and 2 |
+| H3 | [Store components](../dash/architecture.md#store-components) | extends-component | KyberDash | 2026-12-27 | Harvested | no ADR — ADR waiver: names and code references only |
+| H4 | [KyberDash runbook](../dash/runbook.md) | extends-component | KyberDash | 2026-12-27 | Harvested | no ADR — ADR waiver: names and code references only |
