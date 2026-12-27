@@ -513,14 +513,14 @@ public sealed partial class DocsTools
             text.Append("prompt file: ").Append(prompt.PromptFile).Append('\n');
             text.Append("\nThe prompt text is not returned. This harness's hook cannot rewrite the dispatch, so the prompt is in the file above: name that path in the dispatch and tell the worker to read it first.");
             text.Append(string.IsNullOrWhiteSpace(taskId)
-                ? " The file holds no task: write your own <task> part in the dispatch."
+                ? " The file holds no task: write your own <task> part in the dispatch, with a short slug for the task gate."
                 : " A worker that starts without it runs 'kyber-weave docs packet <task id>'.");
             return text.ToString();
         }
 
         text.Append("prompt file: none\n");
         text.Append(string.IsNullOrWhiteSpace(taskId)
-            ? $"\nThe prompt text is not returned. Dispatch the agent above with `TECHNOLOGY: {prompt.Technology}` as line 1 and your own <task> part below it; the dispatch hook replaces that line with the prompt."
+            ? $"\nThe prompt text is not returned. Dispatch the agent above with `TECHNOLOGY: {prompt.Technology}` as line 1 and your own <task> part below it, with a short slug for the task gate; the dispatch hook replaces that line with the prompt."
             : "\nThe prompt text is not returned. Dispatch the agent above with the task id and the dispatch hook inserts it; a worker that starts without it runs 'kyber-weave docs packet <task id>'.");
         return text.ToString();
     }

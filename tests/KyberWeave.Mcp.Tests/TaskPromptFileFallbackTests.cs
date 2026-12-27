@@ -92,6 +92,8 @@ public sealed class TaskPromptFileFallbackTests : IAsyncLifetime
             reply,
             StringComparison.Ordinal);
         Assert.Contains("read it first", reply, StringComparison.Ordinal);
+        Assert.Contains("The file holds no task: write your own <task> part", reply, StringComparison.Ordinal);
+        Assert.DoesNotContain("docs packet", reply, StringComparison.Ordinal);
         Assert.DoesNotContain("the dispatch hook inserts it", reply, StringComparison.Ordinal);
     }
 
