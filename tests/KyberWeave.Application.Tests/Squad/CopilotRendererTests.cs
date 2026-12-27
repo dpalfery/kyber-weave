@@ -106,6 +106,7 @@ public sealed class CopilotRendererTests
     [InlineData("architect")]
     [InlineData("conductor")]
     [InlineData("kw-conductor")]
+    [InlineData("kw-conductor-v4")]
     public async Task RenderedFrontmatterOmitsMetadataAndInternalCapabilityProfiles(string agentName)
     {
         string frontmatter = await RenderFrontmatterAsync(agentName);

@@ -164,12 +164,10 @@ public sealed class SquadModelPresetRenderTests
     {
         if (target == SquadTarget.Warp) return null;
 
-        // ZCode renders conductor as a lowered command (.zcode/commands/conductor.md) rather than under agents/.
-        if (target == SquadTarget.ZCode
-            && (string.Equals(relativePath, ".zcode/commands/conductor.md", StringComparison.OrdinalIgnoreCase)
-                || relativePath.EndsWith("/conductor.md", StringComparison.OrdinalIgnoreCase)))
+        // ZCode lowers a primary agent to a command (.zcode/commands/<name>.md) rather than under agents/.
+        if (target == SquadTarget.ZCode && relativePath.StartsWith(".zcode/commands/", StringComparison.OrdinalIgnoreCase))
             return agents.FirstOrDefault(agent =>
-                string.Equals(agent.Name, "conductor", StringComparison.OrdinalIgnoreCase));
+                relativePath.EndsWith($"/{agent.Name}.md", StringComparison.OrdinalIgnoreCase));
 
         if (!relativePath.Contains("/agents/", StringComparison.OrdinalIgnoreCase)
             && !relativePath.Contains("/droids/", StringComparison.OrdinalIgnoreCase))

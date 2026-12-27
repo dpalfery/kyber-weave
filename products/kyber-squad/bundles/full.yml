@@ -12,6 +12,7 @@ agents:
   - devops
   - docs-dev
   - kw-conductor
+  - kw-conductor-v4
   - plan-reviewer
   - platform-researcher
   - product-owner
@@ -32,9 +33,10 @@ skills:
   - dp-code-reviewer
   - github-cli
   - kilo-review-loop
+  - kw-plan-and-execute
+  - kw-spec
   - lm-studio-cli
   - pr-review-fix-comments
-  - product-owner
   - review-council
   - security-review
   - setup-dev-environment

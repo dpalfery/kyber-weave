@@ -1,0 +1,28 @@
+# Run a Finished Spec
+
+A finished spec holds the requirements, the design and the task list a person already approved. Do not plan it again.
+
+## Before you start
+
+Read, in the spec's folder: `tasks.md`, then `requirements.md` for the text of each criterion, then the decisions, error handling and testing parts of `design.md`.
+
+- **Status is not Ready:** do not run it. Go back to `kw-spec` to finish and approve it.
+- **An open question (`[NEEDS CLARIFICATION]`) blocks a task:** hold that task and everything that depends on it, run the rest, and tell the user which question holds what. Do not answer it by building something.
+- **`tasks.yml` is missing or stale:** run `kyber-weave docs tasks <spec-folder>/tasks.md --write`.
+
+## Run the tasks
+
+- Only leaf tasks are work. A numbered parent with sub-tasks is a heading. A ticked box is done.
+- Follow the dependencies the task list states, not just its order. Tasks that touch the same file run one after the other.
+- Do a task yourself or delegate it, as for any other work. A delegated task goes out as `TASK: <id>`, because the task file already holds its prompt.
+- Look up every criterion a task cites and work from its full text. Keep a measured criterion (a count, a limit, an amount) word for word, in the brief and in the test.
+- Use the development mode the spec records. Without one, work test-first.
+- Tick a task's box when its evidence exists, in the same commit.
+
+## When the spec is wrong
+
+A missing or contradictory requirement, or a design that cannot work, goes back to `kw-spec` for that phase. It needs approval again before the affected tasks continue. Do not design around it in code, and do not start a second plan. Tasks it does not affect carry on.
+
+## Finish
+
+The last task in the list is the closeout, which belongs to `docs-dev`. Run it after every other task is done and the review has passed. Do not add a separate documentation step. If it refuses, fix what it names. Then deliver, with the spec's path in the pull request notes in place of a plan.

@@ -17,6 +17,10 @@ Supersedes the "every agent/skill name intersection is a distinct-body collision
 requirements. Does not change how a subagent shared identity projects, and does not change the
 native single-projection rule for shared identities beyond the primary case it now carves out.
 
+Amended 2026-12-27: the skill `product-owner` was renamed `kw-spec`, so `bug-crusher` is the one identity
+this record still covers. The `product-owner` agent loads `kw-spec` and lowers from its own body, like
+`conductor`.
+
 ## Context
 
 `product-owner` and `bug-crusher` each exist twice: as a canonical agent and as a canonical skill of

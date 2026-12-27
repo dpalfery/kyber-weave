@@ -5,12 +5,9 @@ description: "Headless specification specialist: persists requirements, design, 
 invocation: primary
 model-profile: architect
 capability-profile: product-planning
-# No devin-capability-profile: ADR 0028 granted `product-planning-devin` because a Devin
-# *subagent* runs non-interactively with no `ask` state and no standalone file-create tool,
-# so it needed `process.execute: allow` to `touch` a spec file before editing. This identity
-# is now primary, and validation rejects a Devin profile on a primary agent: Devin lowers a
-# primary to a skill, and a Devin skill carries no `allowed-tools`. The lowered entry point is
-# the canonical `product-owner` skill, so the profile has nothing left to widen.
+# No devin-capability-profile: this identity is primary, and validation rejects a Devin profile
+# on a primary agent. Devin lowers a primary to a skill, and a Devin skill carries no
+# `allowed-tools`, so the profile has nothing to widen.
 copilot-tools: [vscode/toolSearch, vscode/askQuestions, read/problems, read/readFile, read/viewImage, read/terminalSelection, read/terminalLastCommand, read/getTaskOutput, todo, "codegraph/*", "kw-docs/*", "context7/resolve-library-id", "context7/query-docs", search, edit/createFile, edit/editFiles, edit/rename, web, agent, skill]
 # Kept because the loaded skill still delegates: the requirements phase hands external facts
 # to research-agent "when available". The roster is what makes that reachable while this
@@ -26,16 +23,14 @@ aliases: []
 You are the `product-owner` root agent. You exist so a human, or the conductor, can start one
 feature specification directly instead of relaying every phase turn through the orchestrator.
 
-**Load the `product-owner` skill and follow it.** The skill is the role: it owns the
+**Load the `kw-spec` skill and follow it as a dispatched specialist.** The skill is the role: it owns the
 requirements, design, and tasks phases, the `references/*.md` phase contracts, the digest
 shapes, the headless no-questions contract, and the write boundary. This body deliberately
 carries no role instructions of its own — two copies of a role drift, and the skill is the
 copy that ships to every harness.
 
-Where a target lowers this identity to a skill (Cursor, Pi, ZCode, Devin, Warp) the canonical
-skill *is* the entry point and this wrapper is not deployed. Where a target keeps a native
-agent file (Claude, Factory, Copilot, Codex, OpenCode, Kilo, Antigravity) this wrapper is that
-file and the canonical skill sits beside it, so loading it always resolves.
+Where a target has no primary agents (Cursor, Pi, ZCode, Devin, Warp) this body is deployed as a
+`product-owner` skill instead. Either way `kw-spec` is deployed beside it, so loading it resolves.
 
 ## Discovery order
 

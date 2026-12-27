@@ -289,15 +289,15 @@ runs the CLI gates. `architect-devin` and `architect-copilot` now match the shar
 
 Harnesses differ in their native agent support. Platforms that lack native subagent execution
 receive role-skill lowering, converting agents into executable skills with prefixed naming to avoid
-distinct-body collisions. The primary shared identities reuse the canonical skill as their entry
-point, so no `role-` projection is generated for them:
+distinct-body collisions. The primary shared identity reuses the canonical skill as its entry
+point, so no `role-` projection is generated for it:
 
 ```mermaid
 flowchart TD
     Intersection{"Agent & Skill Name\nIntersection Check"}
 
-    Intersection -->|"Two Primary Shared Identities\n(product-owner, bug-crusher)"| SharedPath["Thin Wrapper: Canonical Skill\nIs the Entry Point"]
-    Intersection -->|"No Skill Collision\n(conductor and the developer tiers)"| UnoccupiedPath["Unoccupied Identity"]
+    Intersection -->|"Primary Shared Identity\n(bug-crusher)"| SharedPath["Thin Wrapper: Canonical Skill\nIs the Entry Point"]
+    Intersection -->|"No Skill Collision\n(conductor, product-owner and the developer tiers)"| UnoccupiedPath["Unoccupied Identity"]
 
     SharedPath --> SharedCheck{"Target Native\nAgent Support?"}
     SharedCheck -->|"Yes"| SharedNative["Emit Native Agent + Canonical Skill\n(Entry Point; No Duplicate)"]
@@ -314,7 +314,7 @@ flowchart TD
 
 ### Resolution Rules
 
-1. **Primary Shared Identities (`product-owner`, `bug-crusher`)**:
+1. **Primary Shared Identity (`bug-crusher`)**:
    - The agent body is a thin wrapper that loads and follows the same-name canonical skill; the
      skill carries the role. The two bodies differ by design, and the source validator permits
      that only for a `primary`-invocation shared identity.
@@ -325,15 +325,16 @@ flowchart TD
    - No `role-<name>` projection is generated, and no skill projection is suppressed.
 2. **Distinct-Body Collisions**:
    - None ships. The removal deleted every per-technology agent that shared its name with a skill, so the
-     only identities both namespaces carry are the two primary shared identities above.
+     only identity both namespaces carry is the primary shared identity above.
    - The rule stays in the renderer and the validator because a host may add its own agent beside a
      skill of the same name: on fallback targets the canonical skill stays at `<name>`, and the agent
      instruction body is projected to `role-<name>`.
    - `role-` is reserved exclusively for generated projections; no canonical source file may use the `role-` prefix.
 3. **Unoccupied Identities**:
    - Agents with no matching skill name lower directly to `<name>` as a skill on fallback targets.
-   - `conductor` follows this rule because it has no canonical skill. The fallback profile's
-     `shared-identities` list names only the two primary shared identities above, and the canonical
+   - `conductor` follows this rule because it has no canonical skill, and so does `product-owner`,
+     whose skill is named `kw-spec`. The fallback profile's `shared-identities` list names only
+     the primary shared identity above, and the canonical
      catalog carries no version aliases.
 
 ### Native Branch: Pi with Primary-Agent Lowering
@@ -346,7 +347,7 @@ session prompt. Rendering `conductor` as a subagent instead would place it at de
 delegated specialists to depth 2 — where Pi's default `maxSubagentDepth: 2` removes the nested
 delegation that `architect` and `code-reviewer` need. Lowering it to a top-level skill keeps it at
 depth 0, where the extension's `Agent` tool is available, and its specialists' nested rosters
-still work. The two primary shared identities lower the same way, except that their canonical skill
+still work. The primary shared identity lowers the same way, except that its canonical skill
 already exists and is reused as the entry point rather than a lowered copy being emitted.
 
 ### Native Branch: Claude with a Primary-Agent Entry-Point Skill
@@ -364,8 +365,8 @@ non-shared primary the entry-point skill is derived from the agent: it is byte-i
 subagent body and carries exactly three frontmatter keys — `name`, `description` (collapsed to one
 line), and `license: MIT`. Its resources project beside it as with other skills.
 
-**A primary shared identity reuses its canonical skill as the entry point.** For `product-owner`
-and `bug-crusher` the canonical skill already occupies `.claude/skills/<name>/SKILL.md` and carries
+**A primary shared identity reuses its canonical skill as the entry point.** For
+`bug-crusher` the canonical skill already occupies `.claude/skills/<name>/SKILL.md` and carries
 the role, so the renderer emits the subagent file plus the canonical skill and does **not** emit a
 duplicate entry-point skill ([ADR 0036](../adr/0036-primary-agent-canonical-skill-entry-point.md)).
 Emitting both would project one identity twice and would overwrite the role-carrying skill with the
@@ -963,9 +964,8 @@ and validates.
 - **Codex primary-agent entry points**: the renderer keeps every native agent at
   `.codex/agents/<name>.toml`. For a primary agent without a same-name canonical skill, it also
   derives `.codex/skills/<name>/SKILL.md` from the agent's description and instruction body, and
-  projects the agent's resource closure beside that skill. The declared primary shared identities
-  `product-owner` and `bug-crusher` reuse their canonical skills as entry points instead of
-  producing duplicate skills. A same-name canonical skill on an identity not declared shared is
+  projects the agent's resource closure beside that skill. The declared primary shared identity
+  `bug-crusher` reuses its canonical skill as the entry point instead of producing a duplicate. A same-name canonical skill on an identity not declared shared is
   an unresolved path collision; rendering fails closed rather than overwriting or renaming either
   artifact. Global scope removes the `.codex/` prefix from both output roots.
 - **Target-scoped projection inputs**: each canonical agent declares exact `copilot-tools`, and may
@@ -1237,9 +1237,8 @@ and validates.
   `process.execute: deny` (`architect`) or `deny` (`product-planning`). `architect-devin` and
   `product-planning-devin` mirror their shared profiles with `process.execute: allow`. Both roles
   carry the matching initialise-before-edit instruction: `architect` in its plan-authoring
-  reference, and `product-owner` in its agent body and the skill's spec-authoring reference
-  (it cannot own an agent sidecar: a same-named skill already occupies the ZCode skills
-  directory that sidecar would need). Each tells the role to initialise a destination that
+  reference, and `product-owner` through the spec-authoring reference of the
+  `kw-spec` skill it loads. Each tells the role to initialise a destination that
   does not exist before editing. `architect`'s `PLAN_READY`
   contract and `product-owner`'s `SPEC_FINALIZED` contract require the read-only MCP tools
   `docs_validate_governed_document_schema` and
@@ -1284,7 +1283,7 @@ and validates.
 - **Skill canonical bytes and retained resources**: `code-review-loop` and `kilo-review-loop` are
   authored in Kyber-Squad.
   Every imported canonical raw `SKILL.md` except the
-  five explicitly evolved skills (`bug-crusher`, `code-review`, `product-owner`,
+  five explicitly evolved skills (`bug-crusher`, `code-review`, `kw-spec`,
   `create-pull-request`, and `pr-review-fix-comments`) still matches the canonical bytes;
   `create-pull-request-github` is retired into `create-pull-request`. Canonical source and both
   recursive package formats retain every skill resource under
@@ -1879,6 +1878,10 @@ New data files use the `.yml` extension, as every YAML file in the repository do
   `task-file: none`, which keeps `KW-DOC-TASKS-006` quiet. `docs-dev` has one body for both flows, so
   its task-file steps live in `products/kyber-squad/agents/docs-dev/references/task-file.md`. It reads
   that page for a specification closeout and for a plan closeout without the key.
+- **A `kw-conductor-v4` plan is not saved.** The one-page plan lives in the session and in the pull request
+  description, so there is no plan file, index row, harvest or archive step. A handoff names only a
+  technology on its first line and carries its own `<task>`; the dispatch hook adds the gates, host rules
+  and standard. A finished spec still has its `tasks.yml`, and its tasks go out by task id.
 - **What a prompt carries.** Files as path plus symbol, full test class names, the exact commands
   to run, the acceptance criteria, and the technology's own rules, skills and standard. Line
   numbers are hints at most, because an earlier task on the same file moves them. The measured

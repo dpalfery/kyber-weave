@@ -195,7 +195,7 @@ archive, and manages their transactional deployment, drift tracking, and lifecyc
 harness targets. All thirteen renderers are implemented and registered (`copilot`, `cursor`, `claude`,
 `codex`, `antigravity`, `opencode`, `kilo`, `pi`, `factory`, `warp`, `zcode`, `devin`, and `commandcode`).
 
-Every raw `SKILL.md` except the five explicitly evolved skills (`bug-crusher`, `code-review`, `product-owner`,
+Every raw `SKILL.md` except the five explicitly evolved skills (`bug-crusher`, `code-review`, `kw-spec`,
 `create-pull-request`, and `pr-review-fix-comments`) matches the canonical
 bytes; the retired `create-pull-request-github` skill is folded into `create-pull-request`.
 Canonical storage preserves every supplemental resource beside each `SKILL.md`. Each release archive
@@ -208,12 +208,10 @@ retained resource has a reviewed disposition in the
 content stays in its skill directory as its durable home, portable policy lives in the
 `products/kyber-squad/standards/` templates, and nothing was deleted.
 
-The agent and skill namespaces intersect at eleven names. Two of those intersections
-(`product-owner` and `bug-crusher`) are primary shared identities whose root-agent body is a thin
-pointer at the same-name canonical skill; the remaining nine are distinct-body collisions. Fallback
-rendering keeps each distinct-body collision's skill at `<name>` and lowers its agent to
-`role-<name>`, while a primary shared identity reuses its canonical skill as the entry point;
-agents with unoccupied skill identities, including `conductor`, lower to same-name role skills.
+The agent and skill namespaces intersect at one name, `bug-crusher`: a primary shared identity whose
+root-agent body is a thin pointer at the same-name canonical skill, which fallback rendering reuses as
+the entry point. Agents with unoccupied skill identities, including `conductor` and `product-owner`,
+lower to same-name role skills.
 
 ## Related
 

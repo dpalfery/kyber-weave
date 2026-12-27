@@ -16,7 +16,7 @@ public sealed class PlannerDifficultyAndTechnologyContractTests
     {
         yield return ["products/kyber-squad/agents/architect.md"];
         yield return ["products/kyber-squad/agents/architect/references/plan-authoring.md"];
-        yield return ["products/kyber-squad/skills/product-owner/references/tasks-phase.md"];
+        yield return ["products/kyber-squad/skills/kw-spec/references/tasks-phase.md"];
     }
 
     [Theory]

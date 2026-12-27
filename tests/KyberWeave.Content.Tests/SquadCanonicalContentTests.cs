@@ -105,6 +105,7 @@ public sealed class SquadCanonicalContentTests
         "devops",
         "docs-dev",
         "kw-conductor",
+        "kw-conductor-v4",
         "plan-reviewer",
         "platform-researcher",
         "product-owner",
@@ -119,7 +120,7 @@ public sealed class SquadCanonicalContentTests
     ///     agent entry point that names <c>codegraph_explore</c>; the pin below checks that name
     ///     instead of adding the shell literal to a body that deliberately does not use it.
     /// </summary>
-    private static readonly string[] CodeGraphMcpDiscoveryAgents = ["kw-conductor"];
+    private static readonly string[] CodeGraphMcpDiscoveryAgents = ["kw-conductor", "kw-conductor-v4"];
 
     private static readonly string[] ExpectedSkills =
     [
@@ -136,9 +137,10 @@ public sealed class SquadCanonicalContentTests
         "dp-code-reviewer",
         "github-cli",
         "kilo-review-loop",
+        "kw-plan-and-execute",
+        "kw-spec",
         "lm-studio-cli",
         "pr-review-fix-comments",
-        "product-owner",
         "review-council",
         "security-review",
         "setup-dev-environment",
@@ -151,8 +153,7 @@ public sealed class SquadCanonicalContentTests
     /// </summary>
     private static readonly string[] ExpectedAgentSkillIntersections =
     [
-        "bug-crusher",
-        "product-owner"
+        "bug-crusher"
     ];
 
     /// <summary>
@@ -164,7 +165,7 @@ public sealed class SquadCanonicalContentTests
     private static readonly string[] DistinctBodyAgentSkillCollisions = [];
 
     /// <summary>The primary shared identities declared by the <c>role-skill</c> profile.</summary>
-    private static readonly string[] ExpectedSharedIdentities = ["bug-crusher", "product-owner"];
+    private static readonly string[] ExpectedSharedIdentities = ["bug-crusher"];
 
     [Fact]
     public void LoadFullProductTreeContainsExactlyApprovedAgentIdentities()
@@ -747,8 +748,8 @@ public sealed class SquadCanonicalContentTests
     [Fact]
     public void ProductOwnerReportsDiscoveryInItsStructuredDigest()
     {
-        string skill = Corpus.ReadText("products/kyber-squad/skills/product-owner/SKILL.md");
-        AssertDiscoveryContract(skill, "product-owner");
+        string skill = Corpus.ReadText("products/kyber-squad/skills/kw-spec/SKILL.md");
+        AssertDiscoveryContract(skill, "kw-spec");
         Assert.Contains("\nDiscovery: codegraph N, docs N, direct reads N\n", skill, StringComparison.Ordinal);
     }
 
@@ -773,13 +774,13 @@ public sealed class SquadCanonicalContentTests
     {
         SquadSource source = TestSquadCorpus.CanonicalSource;
         SquadAgent productOwner = Assert.Single(source.Agents, agent => agent.Name == "product-owner");
-        string skillContract = ReadSkillContract("product-owner");
+        string skillContract = ReadSkillContract("kw-spec");
 
         // The root agent is a thin wrapper: the role contract lives in the canonical skill, so the
         // wrapper must not grow a second copy of the role's status markers.
         Assert.DoesNotContain("STATUS: PHASE_APPROVED", productOwner.InstructionBody, StringComparison.Ordinal);
         Assert.Empty(productOwner.Resources);
-        SquadSkill productOwnerSkill = Assert.Single(source.Skills, skill => skill.Name == "product-owner");
+        SquadSkill productOwnerSkill = Assert.Single(source.Skills, skill => skill.Name == "kw-spec");
         Assert.Single(
             productOwnerSkill.Resources,
             resource => resource.RelativePath == "references/spec-authoring.md");
@@ -982,7 +983,7 @@ public sealed class SquadCanonicalContentTests
     public void ProductOwnerTextFollowsTheSpecificationTaskFileForm()
     {
         string ownerBody = $"{ProductRoot}/agents/product-owner.md";
-        string ownerSkill = $"{ProductRoot}/skills/product-owner";
+        string ownerSkill = $"{ProductRoot}/skills/kw-spec";
 
         Assert.True(Corpus.Exists(ownerBody), $"expected the product-owner body at '{ownerBody}'.");
         Assert.True(

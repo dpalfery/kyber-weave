@@ -47,6 +47,7 @@ products/kyber-squad/
 │   ├── docs-dev.md
 │   ├── docs-dev/                       # Progressive-disclosure references (Markdown)
 │   ├── kw-conductor.md                 # Experimental single-agent delivery
+│   ├── kw-conductor-v4.md              # Experimental lead agent: picks the flow, plans briefly, delivers
 │   ├── platform-researcher.md
 │   ├── product-owner.md
 │   ├── research-agent.md
@@ -65,9 +66,10 @@ products/kyber-squad/
     ├── dp-code-reviewer/
     ├── github-cli/
     ├── kilo-review-loop/
+    ├── kw-plan-and-execute/
+    ├── kw-spec/
     ├── lm-studio-cli/
     ├── pr-review-fix-comments/
-    ├── product-owner/
     ├── review-council/
     ├── security-review/
     ├── setup-dev-environment/
@@ -109,7 +111,7 @@ target (see [Resource Closures](#5-resource-closures-and-progressive-disclosure)
 The canonical skill directories under `skills/` adhere to the Agent Skills open standard
 (`SKILL.md`, optional `scripts/`, `references/`, and asset files). `code-review-loop`,
 and `kilo-review-loop` are authored in Kyber-Squad. Every imported raw `SKILL.md` except the five
-explicitly evolved skills (`bug-crusher`, `code-review`, `product-owner`,
+explicitly evolved skills (`bug-crusher`, `code-review`, `kw-spec`,
 `create-pull-request`, and `pr-review-fix-comments`) is byte-identical to the designated
 canonical copy; the retired `create-pull-request-github` is folded into `create-pull-request`. The canonical
 tree also retains its supplemental resources; recursive APM and
@@ -170,15 +172,16 @@ them beside the canonical skills, so every Squad deployment carries them. They a
 
 ### 3. Profiles
 
-- **Model Profiles (`profiles/models.yml`)**: Defines the `architect`, `deep-planning`, `dev-hard`, `fast`, `general`, and `reviewer` tiers and maps them to target model identifiers where an override is required. `dev-hard` is the developer tier's own profile, so a change to a planning model never changes it. An agent's `model-profile` is optional only for a primary agent: `conductor` and `kw-conductor` declare none and run on the model their session was started with.
+- **Model Profiles (`profiles/models.yml`)**: Defines the `architect`, `deep-planning`, `dev-hard`, `fast`, `general`, and `reviewer` tiers and maps them to target model identifiers where an override is required. `dev-hard` is the developer tier's own profile, so a change to a planning model never changes it. An agent's `model-profile` is optional only for a primary agent: `conductor`, `kw-conductor` and `kw-conductor-v4` declare none and run on the model their session was started with.
 - **Capability Profiles (`profiles/capabilities.yml`)**: Declares a closed capability lattice and assigns permissions (`deny`, `ask`, `allow`) to each agent role. A target-scoped internal profile may validate an exact Copilot tool allow-list without replacing or widening the agent's shared capability profile.
 - **Fallback Profiles (`profiles/fallbacks.yml`)**: Governs role-skill lowering on harnesses lacking native agent support.
 
 ### 4. Namespace Collision and Fallback Lowering
 
-Agent and skill namespaces intersect at exactly two names: `product-owner` and `bug-crusher`. Both are
-primary shared identities — root agents whose body is a thin pointer at the same-name canonical skill,
-which carries the role — so a fallback target reuses that canonical skill as the entry point. `role-` is
+Agent and skill namespaces intersect at exactly one name: `bug-crusher`. It is a primary shared
+identity — a root agent whose body is a thin pointer at the same-name canonical skill, which carries
+the role — so a fallback target reuses that canonical skill as the entry point. `product-owner` is a
+thin pointer too, but at the differently named `kw-spec` skill, so it lowers like `conductor`. `role-` is
 reserved exclusively for generated projections, and with no distinct-body collision left none is generated
 from a shipped agent.
 
@@ -191,6 +194,13 @@ and it routes plans, specifications, todos, and open requests through one intake
 the plan index, implements it test-first itself, dispatches only `docs-dev` for the harvest, archives the
 plan and delivers a draft pull request. Its plan says `task-file: none`, so no task file is written or
 expected. Like `conductor` it declares no `model-profile`.
+
+`kw-conductor-v4` is an experimental lead agent for any request. It picks one flow from the request alone
+(`kw-review-loop`, `kw-bug-crusher`, `kw-spec` or `kw-plan-and-execute`, or a tiny edit it makes itself), plans on
+about one page in the session, codes or delegates by its own judgement, and delivers a draft pull request
+whose description carries the plan. It writes no file under the plan folder. `kw-plan-and-execute` also
+runs a finished spec, and `kw-spec` writes one. See
+[ADR 0096](../../docs/adr/0096-one-lead-agent-picks-the-flow-and-plans-in-the-session.md).
 
 ### 5. Resource Closures and Progressive Disclosure
 
