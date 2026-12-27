@@ -68,7 +68,8 @@ its `tasks.yml` is caught rather than carried as dead weight.
 
 ## Active Plans
 
-No plans are open.
+| Plan | Status | Component | Goal |
+| --- | --- | --- | --- |
 
 ## Archived Plans
 
