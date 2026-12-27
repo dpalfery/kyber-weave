@@ -333,7 +333,7 @@ def run(kind, case_id, number="1"):
         merge(out, tree, pack, [l for l in (WORK / f"runs/listed-{case_id}-1/review.md").read_text().splitlines() if l.startswith("- ")])
         return
     if kind == "joined":
-        found = [re.match(r"\W*(critical|major|minor)\W+(.+?)`?\W*: (.+)", l, re.I) for n in "123" for l in (WORK / f"runs/plain-{case_id}-{n}/review.md").read_text().splitlines()]
+        found = [re.match(r"\W*(critical|major|minor)\W+`([^`]+)`[\s:*]*(.+)", l, re.I) for n in "123" for l in (WORK / f"runs/plain-{case_id}-{n}/review.md").read_text().splitlines()]
         merge(out, tree, pack, [f"- **{m[1].capitalize()} — `{m[2]}`** (F{n:03}): {m[3]}" for n, m in enumerate(filter(None, found), 1)])
         return
     if kind == "replay":  # only the checking step, on the list an earlier run saved
