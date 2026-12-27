@@ -36,7 +36,9 @@ image, downloads nothing, and refuses to run unless its version equals the reque
 updating process prints the one outcome line on success. A reported KyberDash reconciliation
 failure still permits an eligible Arbiter hook refresh and the refresh of an installed Copilot
 system prompt. The update returns the KyberDash failure
-with exit 1, and reports the hook refresh outcome separately. The same rule applies when the
+with exit 1, and reports the hook refresh outcome separately. If an unexpected hook error
+interrupts the command, the earlier KyberDash failure is reported before the hook error
+surfaces, and the Copilot prompt refresh and exit-1 return do not run. The same rule applies when the
 requested version is already installed. Cancellation stops the remaining work, and the owner's
 opt-outs continue to apply.
 

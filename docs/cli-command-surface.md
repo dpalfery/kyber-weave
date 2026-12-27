@@ -117,6 +117,8 @@ update path and this release's hook source. `--no-arbiter` or an absent arbiter 
 If KyberDash reconciliation reports a failure, an eligible Arbiter hook refresh is still attempted,
 and an installed Copilot system prompt is still refreshed.
 The update reports the KyberDash failure with exit 1 and reports the hook outcome separately.
+If an unexpected hook error interrupts the command, the earlier KyberDash failure is reported
+before the hook error surfaces, and the Copilot prompt refresh and exit-1 return do not run.
 This also applies when the requested version is already installed. Cancellation stops the remaining
 work and the update opt-outs still apply. A reported hook refresh failure on its own is a warning with
 exit 0: `warning: arbiter hooks were not refreshed: <cause>. The binaries are already updated; run

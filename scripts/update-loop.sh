@@ -748,25 +748,27 @@ else
         fi
         expect_reports kyber-weave "kyber-weave ${LAYOUT_VERSION}" "the update replaced the CLI"
 
-        # Retry the installed version with a failing engine check and a stale hook.
-        CASE_NAME=arbiter-hooks-after-engine-failure
-        cp "${CASE_HOOKS}.legacy" "$CASE_HOOKS"
-        printf '#!/bin/sh\necho "engine refused the request" >&2\nexit 2\n' > "${CASE_BIN}/kyberdash"
-        chmod 755 "${CASE_BIN}/kyberdash"
+        if [ "$CASE_CODE" -eq 0 ]; then
+            # Retry the installed version with a failing engine check and a stale hook.
+            CASE_NAME=arbiter-hooks-after-engine-failure
+            cp "${CASE_HOOKS}.legacy" "$CASE_HOOKS"
+            printf '#!/bin/sh\necho "engine refused the request" >&2\nexit 2\n' > "${CASE_BIN}/kyberdash"
+            chmod 755 "${CASE_BIN}/kyberdash"
 
-        update_case "$LAYOUT_VERSION" --no-menubar
-        if [ "$CASE_CODE" -eq 1 ]; then
-            pass "${CASE_NAME}: update still reports failure"
-        else
-            fail "${CASE_NAME}: update exited ${CASE_CODE}, expected 1"
-        fi
-        expect_logged "engine refused the request" "the update reports the original engine failure"
-        expect_logged "refreshed arbiter hooks for" "the update reports the hook refresh despite the engine failure"
-        if [ -f "$CASE_HOOKS" ] && ! grep -qF -- "/legacy/kyber-weave-arbiter" "$CASE_HOOKS" &&
-            grep -qF -- '"command": "kyber-weave-arbiter hook --harness cursor --scope global' "$CASE_HOOKS"; then
-            pass "${CASE_NAME}: the global Cursor hook runs the current Arbiter command"
-        else
-            fail "${CASE_NAME}: the global Cursor hook was not restored to the current Arbiter command"
+            update_case "$LAYOUT_VERSION" --no-menubar
+            if [ "$CASE_CODE" -eq 1 ]; then
+                pass "${CASE_NAME}: update still reports failure"
+            else
+                fail "${CASE_NAME}: update exited ${CASE_CODE}, expected 1"
+            fi
+            expect_logged "engine refused the request" "the update reports the original engine failure"
+            expect_logged "refreshed arbiter hooks for" "the update reports the hook refresh despite the engine failure"
+            if [ -f "$CASE_HOOKS" ] && ! grep -qF -- "/legacy/kyber-weave-arbiter" "$CASE_HOOKS" &&
+                grep -qF -- '"command": "kyber-weave-arbiter hook --harness cursor --scope global' "$CASE_HOOKS"; then
+                pass "${CASE_NAME}: the global Cursor hook runs the current Arbiter command"
+            else
+                fail "${CASE_NAME}: the global Cursor hook was not restored to the current Arbiter command"
+            fi
         fi
     fi
 fi

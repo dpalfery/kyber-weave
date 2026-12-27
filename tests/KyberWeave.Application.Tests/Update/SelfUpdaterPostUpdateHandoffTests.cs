@@ -490,6 +490,44 @@ public sealed class SelfUpdaterPostUpdateHandoffTests : IDisposable
     }
 
     /// <summary>
+    /// A capture that cancels the token but reports an engine failure still stops before hook and prompt refresh:
+    /// the failure is caught, so only the cancellation guard keeps the post-update steps from running.
+    /// </summary>
+    [Fact]
+    public async Task EngineFailureAfterCancellationStopsBeforeHookAndPromptRefresh()
+    {
+        const string shipped = "systemPrompt: |\n  Text this binary ships.\n";
+        const string stale = "systemPrompt: |\n  Stale text from an older binary.\n";
+        InstallKyberDash();
+        InstallArbiter();
+        string promptPath = CopilotPromptFile.InstalledPath(_world.Install);
+        _world.Files.CreateDirectory(Path.GetDirectoryName(promptPath)!);
+        _world.Files.WriteAllText(promptPath, stale);
+        using ReleaseMapHandler handler = new();
+        using CancellationTokenSource cancellation = new();
+        HandOffRecord record = new();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => RunUpdateAsync(
+            handler,
+            CreateHost("0.2.0"),
+            new SelfUpdateOptions("0.2.0", false, false, FinishUpdate: true),
+            record,
+            captureResult: () =>
+            {
+                cancellation.Cancel();
+                return new ProcessResult(2, string.Empty, "engine did not answer");
+            },
+            copilotPrompt: new CopilotPromptRefresher(
+                _world.Files,
+                new FakeEmbeddedResources().Add("CopilotPrompt.system-prompt.yaml", shipped)),
+            cancellationToken: cancellation.Token));
+
+        Assert.Empty(record.Refreshes);
+        Assert.DoesNotContain("refreshed the installed Copilot system prompt", record.Log);
+        Assert.Equal(stale, _world.Files.ReadAllText(promptPath));
+    }
+
+    /// <summary>
     /// Finish mode is only for the binary the update just installed. Given a different version it refuses before it
     /// downloads or runs anything, and it names both versions so the owner can see which one is wrong.
     /// </summary>
