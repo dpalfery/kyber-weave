@@ -966,14 +966,6 @@ internal static class SessionFigureMath
     }
 }
 
-/// <summary>
-/// What a session's list figure takes from its projection: the number of request spans, which
-/// a figure prefers over its record-derived request count, and the stored turn entries.
-/// </summary>
-internal record SessionListProjectionShape(
-    int RequestSpanCount,
-    IReadOnlyList<StoredSessionTurn> Turns);
-
 internal sealed record SessionTurnAccumulation(
     List<CostBlock> TurnPublishedBlocks,
     List<CostBlock> ValuedTurnPublishedBlocks,
