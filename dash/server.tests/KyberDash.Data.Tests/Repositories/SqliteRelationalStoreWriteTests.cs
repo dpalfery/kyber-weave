@@ -17,8 +17,8 @@ namespace KyberDash.Data.Tests.Repositories;
 
 /// <summary>
 /// Verifies <see cref="TestStore"/> schema initialization, hex-encoded transactional
-/// write SQL generation, and JSON/constraint write guards using a test subclass that intercepts
-/// <see cref="KyberDash.Core.Repositories.SqliteStoreDatabase.ExecuteSqliteCore"/> without
+/// write SQL generation, and JSON/constraint write guards over an injected
+/// <see cref="ScriptedStoreDatabase"/>, without
 /// opening or creating any SQLite database file on disk.
 /// </summary>
 public class SqliteRelationalStoreWriteTests
@@ -98,23 +98,6 @@ public class SqliteRelationalStoreWriteTests
         database.ClearRecordedSql();
         store.EnsureInitialized();
         Assert.Empty(database.ExecutedSql);
-        Assert.False(Directory.Exists(rootDir));
-    }
-
-    [Fact]
-    public void Store_WithDashOptions_ResolvesDatabasePath()
-    {
-        string rootDir = NewNonExistentRoot();
-        string dbPath = Path.Combine(rootDir, "canon.db");
-        DashOptions options = new() { DatabasePath = dbPath };
-
-        FakeRelationalStoreFileSystem files = new();
-        ScriptedStoreDatabase database = new(CanonDbPath.Resolve(options.DatabasePath, null, null), files);
-        TestStore store = new(database, files);
-        store.EnsureInitialized();
-
-        Assert.Equal(dbPath, store.DatabasePath);
-        Assert.Equal(4, database.ExecutedSql.Count);
         Assert.False(Directory.Exists(rootDir));
     }
 

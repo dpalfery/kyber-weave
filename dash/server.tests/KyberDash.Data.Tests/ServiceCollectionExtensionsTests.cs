@@ -133,6 +133,18 @@ public sealed class ServiceCollectionExtensionsTests : IDisposable
     }
 
     [Fact]
+    public void AddDashDataServices_ReadsOnlyFromTheDatabaseTheLifecycleOpened()
+    {
+        DashOptions options = new() { DatabasePath = Path.Combine(directory.Path, "opened.db") };
+        using ServiceProvider provider = new ServiceCollection()
+            .AddSingleton<IStoreDatabase>(new RecordingStoreDatabase(Path.Combine(directory.Path, "unopened.db")))
+            .AddDashDataServices(options)
+            .BuildServiceProvider();
+
+        Assert.Same(provider.GetRequiredService<StoreLifecycle>().Database, provider.GetRequiredService<IStoreDatabase>());
+    }
+
+    [Fact]
     public void AddDashDataServices_UsesTheConfiguredDatabasePath()
     {
         DashOptions options = new() { DatabasePath = Path.Combine(directory.Path, "configured.db") };

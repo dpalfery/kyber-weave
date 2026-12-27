@@ -65,7 +65,6 @@ public class StoreRebuildTests
         Assert.True(store.LastRebuildInfo.ReingestTriggered);
 
         Assert.True(rebuildCallbackInvoked);
-        Assert.False(store.HasPendingRebuildReingest);
         Assert.False(store.TryTakePendingRebuildReingest());
 
         Assert.Single(logs);
@@ -191,9 +190,7 @@ public class StoreRebuildTests
         Assert.Equal(24, store.RebuiltFromSchemaVersion);
         Assert.NotNull(store.LastRebuildInfo);
         Assert.False(store.LastRebuildInfo.ReingestTriggered);
-        Assert.True(store.HasPendingRebuildReingest);
         Assert.True(store.TryTakePendingRebuildReingest());
-        Assert.False(store.HasPendingRebuildReingest);
         Assert.False(store.TryTakePendingRebuildReingest());
         Assert.Single(logs);
         Assert.False(Directory.Exists(rootDir));
@@ -253,7 +250,7 @@ public class StoreRebuildTests
         Assert.False(store.RebuiltFromOlderSchema);
         Assert.Null(store.RebuiltFromSchemaVersion);
         Assert.Null(store.LastRebuildInfo);
-        Assert.False(store.HasPendingRebuildReingest);
+        Assert.False(store.TryTakePendingRebuildReingest());
         Assert.Empty(logs);
         Assert.True(fakeFs.FileExists(dbPath));
         Assert.False(Directory.Exists(rootDir));

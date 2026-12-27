@@ -96,7 +96,6 @@ public class SchemaVersionTests
         Assert.False(store.RebuiltFromOlderSchema);
         Assert.Null(store.RebuiltFromSchemaVersion);
         Assert.Null(store.LastRebuildInfo);
-        Assert.False(store.HasPendingRebuildReingest);
         Assert.False(store.TryTakePendingRebuildReingest());
 
         Assert.Equal(7, database.ExecutedSql.Count);

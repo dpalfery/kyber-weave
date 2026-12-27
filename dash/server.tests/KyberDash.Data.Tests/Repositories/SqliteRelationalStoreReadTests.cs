@@ -17,7 +17,7 @@ namespace KyberDash.Data.Tests.Repositories;
 /// <summary>
 /// Parity and fail-closed read tests for <see cref="TestStore"/>
 /// verifying identical behavior against <see cref="InMemoryRelationalStore"/> across empty, unfiltered, and
-/// filtered queries via the <see cref="KyberDash.Core.Repositories.SqliteStoreDatabase.ExecuteSqliteCore"/> seam.
+/// filtered queries over an injected <see cref="IStoreDatabase"/>.
 /// </summary>
 /// <remarks>
 /// The populated-corpus spot checks read <see cref="CanonPricing"/>'s process-wide tables through the
@@ -187,7 +187,7 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
     /// <summary>
     /// The budget cut happens inside SQLite, not after the read: the scoped script totals the
     /// bytes before each row and filters on that total, and the text of parts beyond the budget
-    /// never crosses the <c>ExecuteSqliteCore</c> seam into managed memory.
+    /// never crosses the <see cref="IStoreDatabase"/> seam into managed memory.
     /// </summary>
     [Fact]
     public void TurnContentPartsBudgetCutHappensInSqliteSoTextBeyondTheBudgetIsNeverRead()
@@ -220,7 +220,7 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
     /// The turn-content count matches <see cref="InMemoryRelationalStore"/> for every scope —
     /// session, turn index, span, and part — and answers an unresolvable scope with zero the way
     /// the parts read answers empty. The script counts rows only: no content-text column is
-    /// selected, so no part text crosses the <c>ExecuteSqliteCore</c> seam.
+    /// selected, so no part text crosses the <see cref="IStoreDatabase"/> seam.
     /// </summary>
     [Fact]
     public void TurnContentPartCountMatchesTheInMemoryStoreAndReadsNoText()

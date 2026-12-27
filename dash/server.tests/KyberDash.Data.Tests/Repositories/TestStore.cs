@@ -80,9 +80,6 @@ public sealed class TestStore :
     /// <summary>Schema version of the older store that was rebuilt, or <see langword="null"/> when none was.</summary>
     public int? RebuiltFromSchemaVersion => lifecycle.RebuiltFromSchemaVersion;
 
-    /// <summary>Whether a post-rebuild re-import is still pending.</summary>
-    public bool HasPendingRebuildReingest => lifecycle.HasPendingRebuildReingest;
-
     /// <summary>Opens the store, creating or rebuilding it when needed.</summary>
     public void EnsureInitialized() => lifecycle.EnsureInitialized();
 

@@ -57,9 +57,6 @@ internal sealed class StoreLifecycle : IStoreTransactions, IStoreMaintenance
     /// <inheritdoc />
     public StoreRebuildInfo? LastRebuildInfo { get; private set; }
 
-    /// <summary>Whether a post-rebuild re-ingest notification is still pending consumption.</summary>
-    public bool HasPendingRebuildReingest => Volatile.Read(ref pendingRebuildReingest) != 0;
-
     /// <inheritdoc />
     public bool TryTakePendingRebuildReingest() => Interlocked.Exchange(ref pendingRebuildReingest, 0) != 0;
 

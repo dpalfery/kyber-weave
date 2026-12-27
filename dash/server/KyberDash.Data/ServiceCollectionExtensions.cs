@@ -30,8 +30,8 @@ namespace KyberDash.Data;
 public static class ServiceCollectionExtensions
 {
     /// <summary>
-    /// Registers the data-access repositories and every harness mapper. Every registration uses
-    /// <c>TryAdd</c>, so a host or a test that registers its own implementation before calling
+    /// Registers the data-access repositories and every harness mapper. Every registration except
+    /// <see cref="IStoreDatabase"/> uses <c>TryAdd</c>, so a host or a test that registers its own implementation before calling
     /// this method keeps it.
     /// </summary>
     /// <param name="services">Service collection to populate.</param>
@@ -96,7 +96,9 @@ public static class ServiceCollectionExtensions
     /// <remarks>
     /// <see cref="IStoreMaintenance"/> describes the built-in store's file, so it stays unregistered when the
     /// host brought its own <see cref="IOperationalStore"/>: asking for it would otherwise open a file the
-    /// host never uses.
+    /// host never uses. A host therefore registers its own store before calling
+    /// <see cref="AddDashDataServices"/>. <see cref="IStoreDatabase"/> is not a host override: it always
+    /// resolves to the database the lifecycle opened.
     /// </remarks>
     /// <param name="services">Service collection to populate.</param>
     private static void RegisterStoreCore(IServiceCollection services)
@@ -113,7 +115,7 @@ public static class ServiceCollectionExtensions
             lifecycle.EnsureInitialized();
             return lifecycle;
         });
-        services.TryAddSingleton(provider => provider.GetRequiredService<StoreLifecycle>().Database);
+        services.AddSingleton(provider => provider.GetRequiredService<StoreLifecycle>().Database);
         services.TryAddSingleton<IStoreTransactions>(provider => provider.GetRequiredService<StoreLifecycle>());
         if (!services.Any(static service => service.ServiceType == typeof(IOperationalStore)))
         {

@@ -12,7 +12,7 @@ namespace KyberDash.Data.Tests;
 /// Store-parity tests for <see cref="TestStore"/> over a real <c>sqlite3</c> database:
 /// nested directory creation, current schema version stamping, idempotent initialization, newer-store refusal
 /// without mutating or deleting any database file, the unconsumed rebuild re-ingest flag, and the
-/// source-delete cascade the clean path relies on. Scripted <c>ExecuteSqliteCore</c> coverage lives
+/// source-delete cascade the clean path relies on. Scripted <see cref="IStoreDatabase"/> coverage lives
 /// in <c>SqliteRelationalStoreWriteTests</c> and <c>SchemaVersionTests</c>.
 /// </summary>
 public sealed class SqliteRelationalStoreParityTests : IDisposable
@@ -79,9 +79,7 @@ public sealed class SqliteRelationalStoreParityTests : IDisposable
     {
         TestStore store = Create();
 
-        Assert.False(store.HasPendingRebuildReingest);
         Assert.False(store.TryTakePendingRebuildReingest());
-        Assert.False(store.HasPendingRebuildReingest);
         Assert.Null(store.LastRebuildInfo);
         Assert.False(store.RebuiltFromOlderSchema);
     }

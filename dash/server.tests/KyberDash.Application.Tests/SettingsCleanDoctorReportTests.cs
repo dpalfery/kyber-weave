@@ -610,7 +610,7 @@ public static class SettingsCleanDoctorReportTests
             Assert.True(report.LastRebuild.SettingsResetToDefaults);
             Assert.Equal(["OTLP-only", "unevidenced (zcode)"], report.LastRebuild.UnrecoverableHistoryClasses);
             Assert.False(report.LastRebuild.ReingestTriggered);
-            Assert.True(store.HasPendingRebuildReingest);
+            Assert.True(store.TryTakePendingRebuildReingest());
         }
 
         [Fact]
@@ -809,7 +809,6 @@ public static class SettingsCleanDoctorReportTests
         public void StartRunsImportHistoryOnceWhenTheStoreArmsARebuildReingest()
         {
             TestStore store = ScriptedStore.Rebuilt("/kw/state/rebuild.db");
-            Assert.True(store.HasPendingRebuildReingest);
 
             Mock<ICanonProjectionService> projection = new();
             Mock<ITranscriptIngestionService> ingestion = new();
@@ -821,7 +820,7 @@ public static class SettingsCleanDoctorReportTests
             jobs.Start();
 
             ingestion.Verify(service => service.RefreshHarnessSources(CanonRefreshEngine.DefaultHistoryWeeks), Times.Once);
-            Assert.False(store.HasPendingRebuildReingest);
+            Assert.False(store.TryTakePendingRebuildReingest());
         }
 
         [Fact]
@@ -852,7 +851,7 @@ public static class SettingsCleanDoctorReportTests
             Assert.Contains("rebuilt its relational store", logs[0], StringComparison.Ordinal);
             Assert.Contains("import-history", logs[0], StringComparison.Ordinal);
             ingestion.Verify(service => service.RefreshHarnessSources(CanonRefreshEngine.DefaultHistoryWeeks), Times.Once);
-            Assert.False(store.HasPendingRebuildReingest);
+            Assert.False(store.TryTakePendingRebuildReingest());
         }
 
         [Fact]
@@ -870,7 +869,7 @@ public static class SettingsCleanDoctorReportTests
             jobs.Start();
 
             ingestion.Verify(service => service.RefreshHarnessSources(It.IsAny<int>()), Times.Never);
-            Assert.False(store.HasPendingRebuildReingest);
+            Assert.False(store.TryTakePendingRebuildReingest());
         }
 
         [Fact]
