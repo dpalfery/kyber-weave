@@ -18,7 +18,7 @@ impact-components:
 
 ## Request
 
-The background and task, verbatim. This plan covers chain 2; [the store plan](2026-12-26-dash-store-composition.md) covers chain 1.
+The background and task, verbatim. This plan covers chain 2; [the store plan](../archive/plans/2026-12-26-dash-store-composition.md) covers chain 1.
 
 > Background (from the session that started this one): Pull request https://github.com/dpalfery/kyber-weave/pull/796 (dependency-injection cleanup of KyberDash) got a duplicate-code finding on four identical pass-through constructors in the relational store. Investigation showed that the finding was a false positive in the duplicate checker, which is being fixed separately in `src/KyberWeave.Application/Review/`; do not touch that. The underlying problem is that commit `ebc81b58` ("remediation wave D, complexity and coupling", 2026-11-27) split one large class into an inheritance chain to get under the CA1506 class-coupling limit of 96. That satisfies the metric without reducing coupling, because the runtime object is still one object. The same was done to the bridge engine. An earlier agent reported that merging all five store read classes gives a coupling of 178, and merging the three middle ones gives 158; those numbers were not independently re-measured, and merging back is not wanted. The owner asked for the base problem to be addressed in a new worktree, with a plan first. This worktree is cut from the pull request's branch because that branch changes the same constructors. The original checkout holds uncommitted edits on that branch that are not in this worktree, so list any overlap as a sequencing risk. The owner wants short, plain-language messages that lead with the takeaway.
 >
@@ -426,7 +426,7 @@ The tasks edit the same file, so one worker runs them in order. The highest coup
 
 ## Out-of-scope boundaries
 
-- The store: [its own plan](2026-12-26-dash-store-composition.md).
+- The store: [its own plan](../archive/plans/2026-12-26-dash-store-composition.md).
 - Routes, payloads, `IDashboardQueryService` and `IAnalyticsService`.
 - PR note: `IDashboardQueryService` has 41 methods. Splitting it touches every endpoint; recommend leaving it.
 - PR note: `CanonSessionProjectorEngine` and `CanonRollupsEngine` stay concrete.

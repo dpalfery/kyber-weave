@@ -2,7 +2,7 @@
 id: plans/2026-12-26-dash-store-composition
 title: "KyberDash store: replace the inheritance chain with separate components"
 doc-type: plan
-status: current
+status: archived
 component: KyberDash
 owner: dpalfery
 last-reviewed: 2026-12-27
@@ -14,11 +14,11 @@ impact-components:
 
 # KyberDash store: replace the inheritance chain with separate components
 
-**Status: Ready, 2026-12-27.**
+**Status: Archived, 2026-12-27.**
 
 ## Request
 
-The background and task, verbatim. This plan covers chain 1; [the bridge plan](2026-12-26-dash-bridge-composition.md) covers chain 2.
+The background and task, verbatim. This plan covers chain 1; [the bridge plan](../../plans/2026-12-26-dash-bridge-composition.md) covers chain 2.
 
 > Background (from the session that started this one): Pull request https://github.com/dpalfery/kyber-weave/pull/796 (dependency-injection cleanup of KyberDash) got a duplicate-code finding on four identical pass-through constructors in the relational store. Investigation showed that the finding was a false positive in the duplicate checker, which is being fixed separately in `src/KyberWeave.Application/Review/`; do not touch that. The underlying problem is that commit `ebc81b58` ("remediation wave D, complexity and coupling", 2026-11-27) split one large class into an inheritance chain to get under the CA1506 class-coupling limit of 96. That satisfies the metric without reducing coupling, because the runtime object is still one object. The same was done to the bridge engine. An earlier agent reported that merging all five store read classes gives a coupling of 178, and merging the three middle ones gives 158; those numbers were not independently re-measured, and merging back is not wanted. The owner asked for the base problem to be addressed in a new worktree, with a plan first. This worktree is cut from the pull request's branch because that branch changes the same constructors. The original checkout holds uncommitted edits on that branch that are not in this worktree, so list any overlap as a sequencing risk. The owner wants short, plain-language messages that lead with the takeaway.
 >
@@ -499,7 +499,7 @@ T1 to T6 leave no room in `SqliteRelationalStoreReadFigureBase` (95 of 95), so t
 
 ## Out-of-scope boundaries
 
-- The bridge engine: [its own plan](2026-12-26-dash-bridge-composition.md).
+- The bridge engine: [its own plan](../../plans/2026-12-26-dash-bridge-composition.md).
 - The database schema, SQL text and detector version.
 - The duplicate checker under `src/KyberWeave.Application/Review/`.
 - PR note: nine read methods, five projection methods and eight operational methods have no product caller. Removing them changes public contracts; recommend a separate cleanup.
@@ -520,22 +520,55 @@ The end-of-run review covers the whole change. Ask it to check T2 (locking and r
 
 Update the documents that name the removed classes: `docs/dash/architecture.md`, `docs/dash/runbook.md`, `docs/dash/telemetry-inventory.md`, `docs/dash/field-register.md`, `docs/reference/kyberdash-rationale.md`, ADRs 0007, 0038, 0084, 0090, 0091 and 0092, `docs/standards/sqlite/sqlite.rules.md`, `docs/standards/sqlite/sqlite.standards.md` and the `kw-canon-schema-change` skill. Write the new ADR, fill the closeout mapping and archive this plan in the same pull request.
 
+## Completion summary
+
+All twelve tasks are done, one commit each. The Release build passes with no warning and no new
+suppression, and the test classes each task names pass. An independent review found no change in
+behaviour or SQL; its six low-severity points are fixed.
+
+**Read latency (T12).** Both builds ran in process over copies of the owner's store (1.7 GB, 422
+sessions), 50 calls per route after 5 warm-up calls, alternating builds. Every answer was equal apart
+from timestamps and the store's own path. Each copy's projection was first marked current, so a call
+measures the read and not a catch-up pass. The copies are deleted.
+
+| Route | p50 before (ms) | p50 after (ms) | p95 before (ms) | p95 after (ms) |
+|---|---|---|---|---|
+| Session page | 2313 | 2573 | 5754 | 7758 |
+| Session summary | 2861 | 2891 | 16473 | 13619 |
+| Charts | 755 | 740 | 1751 | 1204 |
+| Requests | 1757 | 1203 | 7885 | 11097 |
+| Tools | 706 | 680 | 8190 | 6329 |
+| Problems | 466 | 466 | 931 | 1067 |
+| Timeline | 528 | 522 | 893 | 848 |
+| Turn content | 1568 | 1560 | 4808 | 5696 |
+| Runs | 4882 | 4945 | 11063 | 11645 |
+| Report | 3673 | 3771 | 9882 | 8394 |
+
+The machine was busy during that run, and session page, requests and turn content missed the limits
+in D6. They were measured again:
+
+- **Requests and turn content** met the limits in a second run of 50 calls: requests p50 636 to 606
+  and p95 3960 to 3039, turn content p50 981 to 975 and p95 1429 to 1455.
+- **Session page** missed its p95 in two further runs in which each build read its own copy. With each
+  build reading both copies, 120 calls per build, it met the limits: p50 971 to 962 and p95 1833 to
+  1355. Processor time agrees: p50 985 to 977 and p95 1294 to 1172.
+
 ## Closeout mapping
 
 | ID | Destination | Documentation impact | Impact components | Last reviewed | Status | ADR disposition |
 |---|---|---|---|---|---|---|
-| D1 | [Store components](../dash/architecture.md#store-components) | extends-component | KyberDash | 2026-12-27 | Harvested | no ADR — ADR waiver: how the work was divided into pull requests, with no lasting effect |
-| D2 | [ADR 0096](../adr/0096-kyberdash-store-is-composed-from-single-owner-components.md) | extends-component | KyberDash | 2026-12-27 | Harvested | ADR 0096, decision 4 |
-| D3 | [ADR 0096](../adr/0096-kyberdash-store-is-composed-from-single-owner-components.md) | extends-component | KyberDash | 2026-12-27 | Harvested | ADR 0096, decision 3 |
-| D4 | [Store components](../dash/architecture.md#store-components) | extends-component | KyberDash | 2026-12-27 | Harvested | no ADR — ADR waiver: the data used for one measurement; the result is in the completion summary |
-| D5 | [Store components](../dash/architecture.md#store-components) | extends-component | KyberDash | 2026-12-27 | Harvested | no ADR — ADR waiver: the order the classes moved in, with no lasting effect |
-| D6 | [Store components](../dash/architecture.md#store-components) | extends-component | KyberDash | 2026-12-27 | Harvested | no ADR — ADR waiver: the limits for one measurement; the result is in the completion summary |
-| D7 | [ADR 0096](../adr/0096-kyberdash-store-is-composed-from-single-owner-components.md) | extends-component | KyberDash | 2026-12-27 | Harvested | ADR 0096, decision 2 |
-| D8 | [ADR 0096](../adr/0096-kyberdash-store-is-composed-from-single-owner-components.md) | extends-component | KyberDash | 2026-12-27 | Harvested | ADR 0096, decisions 1 to 3 |
-| D9 | [ADR 0096](../adr/0096-kyberdash-store-is-composed-from-single-owner-components.md) | extends-component | KyberDash | 2026-12-27 | Harvested | ADR 0096, decision 3 |
-| D10 | [Store components](../dash/architecture.md#store-components) | extends-component | KyberDash | 2026-12-27 | Harvested | no ADR — ADR waiver: an existing repository rule about open plans |
-| AP1 | [ADR 0096](../adr/0096-kyberdash-store-is-composed-from-single-owner-components.md) | extends-component | KyberDash | 2026-12-27 | Harvested | ADR 0096, status |
-| H1 | [ADR 0096](../adr/0096-kyberdash-store-is-composed-from-single-owner-components.md) | extends-component | KyberDash | 2026-12-27 | Harvested | ADR 0096 |
-| H2 | [Store components](../dash/architecture.md#store-components) | extends-component | KyberDash | 2026-12-27 | Harvested | ADR 0096, decisions 1 and 2 |
-| H3 | [Store components](../dash/architecture.md#store-components) | extends-component | KyberDash | 2026-12-27 | Harvested | no ADR — ADR waiver: names and code references only |
-| H4 | [KyberDash runbook](../dash/runbook.md) | extends-component | KyberDash | 2026-12-27 | Harvested | no ADR — ADR waiver: names and code references only |
+| D1 | [Store components](../../dash/architecture.md#store-components) | extends-component | KyberDash | 2026-12-27 | Harvested | no ADR — ADR waiver: how the work was divided into pull requests, with no lasting effect |
+| D2 | [ADR 0096](../../adr/0096-kyberdash-store-is-composed-from-single-owner-components.md) | extends-component | KyberDash | 2026-12-27 | Harvested | ADR 0096, decision 4 |
+| D3 | [ADR 0096](../../adr/0096-kyberdash-store-is-composed-from-single-owner-components.md) | extends-component | KyberDash | 2026-12-27 | Harvested | ADR 0096, decision 3 |
+| D4 | [Store components](../../dash/architecture.md#store-components) | extends-component | KyberDash | 2026-12-27 | Harvested | no ADR — ADR waiver: the data used for one measurement; the result is in the completion summary |
+| D5 | [Store components](../../dash/architecture.md#store-components) | extends-component | KyberDash | 2026-12-27 | Harvested | no ADR — ADR waiver: the order the classes moved in, with no lasting effect |
+| D6 | [Store components](../../dash/architecture.md#store-components) | extends-component | KyberDash | 2026-12-27 | Harvested | no ADR — ADR waiver: the limits for one measurement; the result is in the completion summary |
+| D7 | [ADR 0096](../../adr/0096-kyberdash-store-is-composed-from-single-owner-components.md) | extends-component | KyberDash | 2026-12-27 | Harvested | ADR 0096, decision 2 |
+| D8 | [ADR 0096](../../adr/0096-kyberdash-store-is-composed-from-single-owner-components.md) | extends-component | KyberDash | 2026-12-27 | Harvested | ADR 0096, decisions 1 to 3 |
+| D9 | [ADR 0096](../../adr/0096-kyberdash-store-is-composed-from-single-owner-components.md) | extends-component | KyberDash | 2026-12-27 | Harvested | ADR 0096, decision 3 |
+| D10 | [Store components](../../dash/architecture.md#store-components) | extends-component | KyberDash | 2026-12-27 | Harvested | no ADR — ADR waiver: an existing repository rule about open plans |
+| AP1 | [ADR 0096](../../adr/0096-kyberdash-store-is-composed-from-single-owner-components.md) | extends-component | KyberDash | 2026-12-27 | Harvested | ADR 0096, status |
+| H1 | [ADR 0096](../../adr/0096-kyberdash-store-is-composed-from-single-owner-components.md) | extends-component | KyberDash | 2026-12-27 | Harvested | ADR 0096 |
+| H2 | [Store components](../../dash/architecture.md#store-components) | extends-component | KyberDash | 2026-12-27 | Harvested | ADR 0096, decisions 1 and 2 |
+| H3 | [Store components](../../dash/architecture.md#store-components) | extends-component | KyberDash | 2026-12-27 | Harvested | no ADR — ADR waiver: names and code references only |
+| H4 | [KyberDash runbook](../../dash/runbook.md) | extends-component | KyberDash | 2026-12-27 | Harvested | no ADR — ADR waiver: names and code references only |
