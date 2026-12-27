@@ -1,4 +1,3 @@
-using KyberDash.Data.Repositories;
 using KyberDash.Data.Tests.Repositories;
 
 namespace KyberDash.Application.Tests.Fakes;

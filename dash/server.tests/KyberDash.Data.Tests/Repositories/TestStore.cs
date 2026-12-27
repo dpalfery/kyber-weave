@@ -4,7 +4,6 @@ using KyberDash.Core.Resilience;
 using KyberDash.Data.Collector;
 using KyberDash.Data.Repositories;
 using KyberDash.Domain;
-using KyberDash.Domain.Schema;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace KyberDash.Data.Tests.Repositories;

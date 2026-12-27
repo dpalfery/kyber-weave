@@ -1,6 +1,5 @@
 using System.Globalization;
 using KyberDash.Application.Tests.Fakes;
-using KyberDash.Contracts.Services;
 using KyberDash.Core.Resilience;
 using KyberDash.Data.Repositories;
 using KyberDash.Domain.Schema;

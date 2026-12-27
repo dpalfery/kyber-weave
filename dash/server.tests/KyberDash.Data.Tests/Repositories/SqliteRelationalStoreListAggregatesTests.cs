@@ -1,8 +1,5 @@
 using KyberDash.Contracts.Repositories;
-using KyberDash.Core.Resilience;
 using KyberDash.Data.Collector;
-using KyberDash.Data.Repositories;
-using Microsoft.Data.Sqlite;
 using Xunit;
 
 namespace KyberDash.Data.Tests.Repositories;

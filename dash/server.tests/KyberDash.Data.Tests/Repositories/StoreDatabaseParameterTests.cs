@@ -1,5 +1,4 @@
 using KyberDash.Core.Exceptions;
-using KyberDash.Core.Repositories;
 using KyberDash.Core.Resilience;
 using KyberDash.Data.Repositories;
 using Xunit;

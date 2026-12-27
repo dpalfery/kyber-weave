@@ -2,7 +2,6 @@ using System.Text.Json;
 using KyberDash.Application.Tests.Fakes;
 using KyberDash.Contracts.Repositories;
 using KyberDash.Core.Exceptions;
-using KyberDash.Core.Resilience;
 using KyberDash.Data.Repositories;
 using KyberDash.Data.Tests.Repositories;
 using KyberDash.Domain;

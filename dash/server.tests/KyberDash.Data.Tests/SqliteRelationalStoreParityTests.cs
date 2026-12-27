@@ -1,5 +1,4 @@
 using KyberDash.Contracts.Repositories;
-using KyberDash.Contracts.Services;
 using KyberDash.Core.Resilience;
 using KyberDash.Data.Collector;
 using KyberDash.Data.Repositories;

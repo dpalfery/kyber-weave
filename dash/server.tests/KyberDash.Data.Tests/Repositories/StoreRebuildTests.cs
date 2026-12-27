@@ -1,6 +1,5 @@
 using System.Globalization;
 using KyberDash.Application.Tests.Fakes;
-using KyberDash.Core.Resilience;
 using KyberDash.Core.Repositories;
 using KyberDash.Data.Repositories;
 using KyberDash.Domain.Schema;
@@ -14,6 +13,7 @@ namespace KyberDash.Data.Tests.Repositories;
 /// at <c>v26</c>, rebuild diagnostics logging, and full source re-ingest triggering, all over
 /// an in-memory <see cref="IRelationalStoreFileSystem"/> seam without opening real SQLite files.
 /// </summary>
+[Collection(ConsoleErrorStatics.Name)]
 public class StoreRebuildTests
 {
     [Theory]
@@ -350,4 +350,15 @@ public class StoreRebuildTests
 
     private static string NormalizeLineEndings(string sql) =>
         sql.Replace("\r\n", "\n", StringComparison.Ordinal);
+}
+
+/// <summary>
+/// Runs the tests that replace <see cref="Console.Error"/> with no other test alongside: a store built
+/// meanwhile would bind the replacement and fail when it logs after the replacement is disposed.
+/// </summary>
+[CollectionDefinition(Name, DisableParallelization = true)]
+public sealed class ConsoleErrorStatics
+{
+    /// <summary>Collection name.</summary>
+    public const string Name = "Console.Error statics";
 }
