@@ -70,7 +70,6 @@ its `tasks.yml` is caught rather than carried as dead weight.
 
 | Plan | Status | Component | Goal |
 | --- | --- | --- | --- |
-| [2026-12-27-kw-bug-crusher.md](2026-12-27-kw-bug-crusher.md) | In progress | KyberSquad | A short bug-hunting skill for a lead agent, compared with `bug-crusher` on past bugs |
 
 ## Archived Plans
 
