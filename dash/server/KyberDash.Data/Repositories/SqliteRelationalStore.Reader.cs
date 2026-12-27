@@ -15,73 +15,28 @@ namespace KyberDash.Data.Repositories;
 /// Low-level read helpers shared by the relational store's reader: row mapping, parsing, and the
 /// parameterized read seam.
 /// </summary>
-public abstract class SqliteRelationalStoreReadBase : BaseSqliteRepository
+public abstract class SqliteRelationalStoreReadBase
 {
-    private protected const int BusyTimeoutMilliseconds = 5000;
-    private protected const int BusyAttempts = 3;
-
-    private protected IRelationalStoreFileSystem fileSystem { get; }
-
-    /// <summary>Initializes the read half over <paramref name="databasePath"/>.</summary>
-    /// <param name="databasePath">Path to the SQLite database file.</param>
-    /// <param name="circuitBreaker">Circuit breaker guarding every <c>sqlite3</c> invocation.</param>
-    /// <param name="fileSystem">Filesystem seam.</param>
-    protected SqliteRelationalStoreReadBase(
-        string databasePath,
-        ICircuitBreaker circuitBreaker,
-        IRelationalStoreFileSystem fileSystem)
-        : base(
-            databasePath,
-            circuitBreaker,
-            batchTimeout: TimeSpan.FromSeconds(120),
-            busyTimeoutMilliseconds: BusyTimeoutMilliseconds,
-            busyAttempts: BusyAttempts)
+    /// <summary>Initializes the read half over <paramref name="database"/>.</summary>
+    /// <param name="database">Database every read and write runs against.</param>
+    private protected SqliteRelationalStoreReadBase(IStoreDatabase database)
     {
-        ArgumentNullException.ThrowIfNull(fileSystem);
-        this.fileSystem = fileSystem;
+        ArgumentNullException.ThrowIfNull(database);
+        Database = database;
     }
 
-    /// <summary>Ensures the parent directory of <see cref="BaseSqliteRepository.DatabasePath"/> exists via the filesystem seam.</summary>
-    private protected void EnsureDatabaseDirectory()
-    {
-        string? directory = Path.GetDirectoryName(DatabasePath);
-        if (!string.IsNullOrEmpty(directory))
-        {
-            fileSystem.CreateDirectory(directory);
-        }
-    }
+    /// <summary>Full path to the SQLite database file.</summary>
+    public string DatabasePath => Database.DatabasePath;
 
-    /// <summary>
-    /// Ensures the parent directory exists before a statement or query opens the database file, so
-    /// a read or write on a store whose file does not yet exist never fails on a missing directory.
-    /// </summary>
-    private protected void EnsureDatabaseDirectoryIfMissing()
-    {
-        if (!fileSystem.FileExists(DatabasePath))
-        {
-            EnsureDatabaseDirectory();
-        }
-    }
+    private protected IStoreDatabase Database { get; }
 
     /// <summary>Formats an integer as invariant SQL text.</summary>
     private protected static string IntSql(int value) => value.ToString(CultureInfo.InvariantCulture);
 
-    /// <summary>Executes a parameterized read; a seam for observing the statements a read issues.</summary>
-    /// <typeparam name="T">Mapped row type.</typeparam>
-    /// <param name="sql">SQL text whose values are supplied as <c>$name</c> parameters.</param>
-    /// <param name="parameters">Parameter values keyed by their <c>$name</c> marker.</param>
-    /// <param name="map">Maps one row.</param>
-    protected virtual IReadOnlyList<T> QueryRows<T>(
+    private protected IReadOnlyList<T> QueryRows<T>(
         string sql,
         IReadOnlyDictionary<string, object?> parameters,
-        Func<SqliteDataReader, T> map)
-    {
-        ArgumentNullException.ThrowIfNull(sql);
-        ArgumentNullException.ThrowIfNull(parameters);
-        ArgumentNullException.ThrowIfNull(map);
-        EnsureDatabaseDirectoryIfMissing();
-        return Query(sql, parameters, map);
-    }
+        Func<SqliteDataReader, T> map) => Database.QueryRows(sql, parameters, map);
 
     /// <summary>Binds one value to the query and returns its <c>$pN</c> marker.</summary>
     private protected static string Bind(Dictionary<string, object?> parameters, object? value)
@@ -318,15 +273,10 @@ public abstract class SqliteRelationalStoreReadBase : BaseSqliteRepository
 /// </summary>
 public abstract class SqliteRelationalStoreReadQueryBase : SqliteRelationalStoreReadBase
 {
-    /// <summary>Initializes the query half over <paramref name="databasePath"/>.</summary>
-    /// <param name="databasePath">Path to the SQLite database file.</param>
-    /// <param name="circuitBreaker">Circuit breaker guarding every <c>sqlite3</c> invocation.</param>
-    /// <param name="fileSystem">Filesystem seam.</param>
-    protected SqliteRelationalStoreReadQueryBase(
-        string databasePath,
-        ICircuitBreaker circuitBreaker,
-        IRelationalStoreFileSystem fileSystem)
-        : base(databasePath, circuitBreaker, fileSystem)
+    /// <summary>Initializes this level over <paramref name="database"/>.</summary>
+    /// <param name="database">Database every read and write runs against.</param>
+    private protected SqliteRelationalStoreReadQueryBase(IStoreDatabase database)
+        : base(database)
     {
     }
 
@@ -2130,15 +2080,10 @@ public abstract class SqliteRelationalStoreReadQueryBase : SqliteRelationalStore
 /// </summary>
 public abstract class SqliteRelationalStoreReadCore : SqliteRelationalStoreReadQueryBase
 {
-    /// <summary>Initializes the figure reads over <paramref name="databasePath"/>.</summary>
-    /// <param name="databasePath">Path to the SQLite database file.</param>
-    /// <param name="circuitBreaker">Circuit breaker guarding every <c>sqlite3</c> invocation.</param>
-    /// <param name="fileSystem">Filesystem seam.</param>
-    protected SqliteRelationalStoreReadCore(
-        string databasePath,
-        ICircuitBreaker circuitBreaker,
-        IRelationalStoreFileSystem fileSystem)
-        : base(databasePath, circuitBreaker, fileSystem)
+    /// <summary>Initializes this level over <paramref name="database"/>.</summary>
+    /// <param name="database">Database every read and write runs against.</param>
+    private protected SqliteRelationalStoreReadCore(IStoreDatabase database)
+        : base(database)
     {
     }
 
@@ -2882,15 +2827,10 @@ public abstract class SqliteRelationalStoreReadCore : SqliteRelationalStoreReadQ
 public abstract class SqliteRelationalStoreReaderBase : SqliteRelationalStoreReadFigureBase, IRelationalStoreReader
 {
 
-    /// <summary>Initializes the read half over <paramref name="databasePath"/>.</summary>
-    /// <param name="databasePath">Path to the SQLite database file.</param>
-    /// <param name="circuitBreaker">Circuit breaker guarding every <c>sqlite3</c> invocation.</param>
-    /// <param name="fileSystem">Filesystem seam.</param>
-    protected SqliteRelationalStoreReaderBase(
-        string databasePath,
-        ICircuitBreaker circuitBreaker,
-        IRelationalStoreFileSystem fileSystem)
-        : base(databasePath, circuitBreaker, fileSystem)
+    /// <summary>Initializes this level over <paramref name="database"/>.</summary>
+    /// <param name="database">Database every read and write runs against.</param>
+    private protected SqliteRelationalStoreReaderBase(IStoreDatabase database)
+        : base(database)
     {
     }
 
@@ -3857,15 +3797,10 @@ public abstract class SqliteRelationalStoreReaderBase : SqliteRelationalStoreRea
 /// </summary>
 public abstract class SqliteRelationalStoreReadFigureBase : SqliteRelationalStoreReadCore
 {
-    /// <summary>Initializes the figure and section reads over <paramref name="databasePath"/>.</summary>
-    /// <param name="databasePath">Path to the SQLite database file.</param>
-    /// <param name="circuitBreaker">Circuit breaker guarding every <c>sqlite3</c> invocation.</param>
-    /// <param name="fileSystem">Filesystem seam.</param>
-    protected SqliteRelationalStoreReadFigureBase(
-        string databasePath,
-        ICircuitBreaker circuitBreaker,
-        IRelationalStoreFileSystem fileSystem)
-        : base(databasePath, circuitBreaker, fileSystem)
+    /// <summary>Initializes this level over <paramref name="database"/>.</summary>
+    /// <param name="database">Database every read and write runs against.</param>
+    private protected SqliteRelationalStoreReadFigureBase(IStoreDatabase database)
+        : base(database)
     {
     }
 

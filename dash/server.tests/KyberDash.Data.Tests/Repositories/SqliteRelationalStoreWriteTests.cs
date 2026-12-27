@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Reflection;
 using System.Text;
+using KyberDash.Application.Tests.Fakes;
 using KyberDash.Contracts.Repositories;
 using KyberDash.Contracts.Services;
 using KyberDash.Core.Exceptions;
@@ -17,7 +18,7 @@ namespace KyberDash.Data.Tests.Repositories;
 /// <summary>
 /// Verifies <see cref="SqliteRelationalStore"/> schema initialization, hex-encoded transactional
 /// write SQL generation, and JSON/constraint write guards using a test subclass that intercepts
-/// <see cref="KyberDash.Core.Repositories.BaseSqliteRepository.ExecuteSqliteCore"/> without
+/// <see cref="KyberDash.Core.Repositories.SqliteStoreDatabase.ExecuteSqliteCore"/> without
 /// opening or creating any SQLite database file on disk.
 /// </summary>
 public class SqliteRelationalStoreWriteTests
@@ -72,25 +73,28 @@ public class SqliteRelationalStoreWriteTests
         string rootDir = NewNonExistentRoot();
         string dbPath = Path.Combine(rootDir, "nested", "canon.db");
 
-        RecordingSqliteRelationalStore store = new(dbPath, new SqliteCircuitBreaker());
+        FakeRelationalStoreFileSystem files = new();
+        ScriptedStoreDatabase database = new(dbPath, files);
+        SqliteRelationalStore store = new(database, files);
+        store.EnsureInitialized();
 
         Assert.False(Directory.Exists(rootDir));
         Assert.False(File.Exists(dbPath));
-        Assert.Equal(4, store.ExecutedSql.Count);
+        Assert.Equal(4, database.ExecutedSql.Count);
 
-        string pragmaSql = store.ExecutedSql[0];
+        string pragmaSql = database.ExecutedSql[0];
         Assert.Contains("PRAGMA journal_mode = WAL;", pragmaSql, StringComparison.Ordinal);
         // The per-connection settings run on every connection the store opens, not once here.
-        string perConnection = string.Join("\n", store.PragmasPerConnection.Select(static pragma => pragma.Sql));
+        string perConnection = string.Join("\n", SqliteStoreDatabase.ConnectionPragmas.Select(static pragma => pragma.Sql));
         Assert.Contains("PRAGMA synchronous = NORMAL;", perConnection, StringComparison.Ordinal);
         Assert.Contains($"PRAGMA journal_size_limit = {SqliteRelationalStore.WalSizeLimitBytes.ToString(CultureInfo.InvariantCulture)};", perConnection, StringComparison.Ordinal);
         string expectedStoreStateDdl = NormalizeLineEndings(SchemaDdlGenerator.GenerateTableDdl(RelationalSchemaCatalog.GetTable("store_state"))).Trim();
-        Assert.Contains(expectedStoreStateDdl, NormalizeLineEndings(store.ExecutedSql[1]), StringComparison.Ordinal);
+        Assert.Contains(expectedStoreStateDdl, NormalizeLineEndings(database.ExecutedSql[1]), StringComparison.Ordinal);
 
-        string versionCheckSql = store.ExecutedSql[2];
+        string versionCheckSql = database.ExecutedSql[2];
         Assert.Contains("SELECT schema_version, detector_version FROM store_state WHERE singleton_id = 1 LIMIT 1;", versionCheckSql, StringComparison.Ordinal);
 
-        string ddlSql = NormalizeLineEndings(store.ExecutedSql[3]);
+        string ddlSql = NormalizeLineEndings(database.ExecutedSql[3]);
         Assert.StartsWith("PRAGMA foreign_keys = ON;\nBEGIN IMMEDIATE;\n", ddlSql, StringComparison.Ordinal);
         Assert.Contains(NormalizeLineEndings(SchemaDdlGenerator.GenerateSchemaDdl()).Trim(), ddlSql, StringComparison.Ordinal);
         Assert.Contains(
@@ -99,9 +103,9 @@ public class SqliteRelationalStoreWriteTests
             StringComparison.Ordinal);
         Assert.Contains("\nCOMMIT;", ddlSql, StringComparison.Ordinal);
 
-        store.ClearRecordedSql();
+        database.ClearRecordedSql();
         store.EnsureInitialized();
-        Assert.Empty(store.ExecutedSql);
+        Assert.Empty(database.ExecutedSql);
         Assert.False(Directory.Exists(rootDir));
     }
 
@@ -114,10 +118,13 @@ public class SqliteRelationalStoreWriteTests
         string dbPath = Path.Combine(rootDir, "canon.db");
         DashOptions options = new() { DatabasePath = dbPath };
 
-        RecordingSqliteRelationalStore store = new(options, new SqliteCircuitBreaker());
+        FakeRelationalStoreFileSystem files = new();
+        ScriptedStoreDatabase database = new(CanonDbPath.Resolve(options.DatabasePath, null, null), files);
+        SqliteRelationalStore store = new(database, files);
+        store.EnsureInitialized();
 
         Assert.Equal(dbPath, store.DatabasePath);
-        Assert.Equal(4, store.ExecutedSql.Count);
+        Assert.Equal(4, database.ExecutedSql.Count);
         Assert.False(Directory.Exists(rootDir));
     }
 
@@ -130,11 +137,13 @@ public class SqliteRelationalStoreWriteTests
         string rootDir = NewNonExistentRoot();
         string dbPath = Path.Combine(rootDir, "canon.db");
 
-        RecordingSqliteRelationalStore store = new(dbPath, new SqliteCircuitBreaker(), initialize: false);
-        store.EnqueueResponse(storeStateResponse);
+        FakeRelationalStoreFileSystem files = new();
+        ScriptedStoreDatabase database = new(dbPath, files);
+        SqliteRelationalStore store = new(database, files);
+        database.EnqueueResponse(storeStateResponse);
 
         Assert.Throws<InvalidOperationException>(() => store.EnsureInitialized());
-        Assert.Equal(3, store.ExecutedSql.Count);
+        Assert.Equal(3, database.ExecutedSql.Count);
         Assert.False(Directory.Exists(rootDir));
     }
 
@@ -144,13 +153,15 @@ public class SqliteRelationalStoreWriteTests
         string rootDir = NewNonExistentRoot();
         string dbPath = Path.Combine(rootDir, "canon.db");
 
-        RecordingSqliteRelationalStore store = new(dbPath, new SqliteCircuitBreaker(), initialize: false);
-        store.EnqueueResponse($"{SqliteRelationalStore.SchemaVersion.ToString(CultureInfo.InvariantCulture)}\t1");
+        FakeRelationalStoreFileSystem files = new();
+        ScriptedStoreDatabase database = new(dbPath, files);
+        SqliteRelationalStore store = new(database, files);
+        database.EnqueueResponse($"{SqliteRelationalStore.SchemaVersion.ToString(CultureInfo.InvariantCulture)}\t1");
 
         store.EnsureInitialized();
 
-        Assert.Equal(4, store.ExecutedSql.Count);
-        string ddlSql = NormalizeLineEndings(store.ExecutedSql[3]);
+        Assert.Equal(4, database.ExecutedSql.Count);
+        string ddlSql = NormalizeLineEndings(database.ExecutedSql[3]);
         Assert.DoesNotContain("UPDATE store_state", ddlSql, StringComparison.Ordinal);
         Assert.Contains(
             $"INSERT OR IGNORE INTO store_state (singleton_id, schema_version, detector_version) VALUES (1, {SqliteRelationalStore.SchemaVersion.ToString(CultureInfo.InvariantCulture)}, {SqliteRelationalStore.DetectorVersion.ToString(CultureInfo.InvariantCulture)});",
@@ -164,8 +175,11 @@ public class SqliteRelationalStoreWriteTests
     {
         string rootDir = NewNonExistentRoot();
         string dbPath = Path.Combine(rootDir, "canon.db");
-        RecordingSqliteRelationalStore store = new(dbPath, new SqliteCircuitBreaker());
-        store.ClearRecordedSql();
+        FakeRelationalStoreFileSystem files = new();
+        ScriptedStoreDatabase database = new(dbPath, files);
+        SqliteRelationalStore store = new(database, files);
+        store.EnsureInitialized();
+        database.ClearRecordedSql();
 
         string trickyTitle = "O'Reilly session \"alpha\"\nNext line {not json}";
         string trickyPartText = "Assistant wrote {\"ok\":true} in prose.";
@@ -173,8 +187,8 @@ public class SqliteRelationalStoreWriteTests
 
         store.WriteBatch(batch);
 
-        Assert.Single(store.ExecutedSql);
-        string sql = NormalizeLineEndings(store.ExecutedSql[0]);
+        Assert.Single(database.ExecutedSql);
+        string sql = NormalizeLineEndings(database.ExecutedSql[0]);
 
         Assert.StartsWith("PRAGMA foreign_keys = ON;\nBEGIN IMMEDIATE;\n", sql, StringComparison.Ordinal);
         Assert.EndsWith("\nCOMMIT;\n", sql, StringComparison.Ordinal);
@@ -266,8 +280,11 @@ public class SqliteRelationalStoreWriteTests
     {
         string rootDir = NewNonExistentRoot();
         string dbPath = Path.Combine(rootDir, "canon.db");
-        RecordingSqliteRelationalStore store = new(dbPath, new SqliteCircuitBreaker());
-        store.ClearRecordedSql();
+        FakeRelationalStoreFileSystem files = new();
+        ScriptedStoreDatabase database = new(dbPath, files);
+        SqliteRelationalStore store = new(database, files);
+        store.EnsureInitialized();
+        database.ClearRecordedSql();
 
         CollectedProblem problem = new(
             ProblemKey: "prob-key-1",
@@ -284,9 +301,9 @@ public class SqliteRelationalStoreWriteTests
         store.WriteProblem(problem);
         store.DeleteSource("src-deadbeef");
 
-        Assert.Equal(2, store.ExecutedSql.Count);
+        Assert.Equal(2, database.ExecutedSql.Count);
 
-        string problemSql = NormalizeLineEndings(store.ExecutedSql[0]);
+        string problemSql = NormalizeLineEndings(database.ExecutedSql[0]);
         Assert.StartsWith("PRAGMA foreign_keys = ON;\nBEGIN IMMEDIATE;\n", problemSql, StringComparison.Ordinal);
         Assert.Contains("INSERT INTO ingest_problem (problem_key, severity, code, message)", problemSql, StringComparison.Ordinal);
         Assert.Contains(HexExpr("Unusual prompt structure"), problemSql, StringComparison.Ordinal);
@@ -295,7 +312,7 @@ public class SqliteRelationalStoreWriteTests
 
         // The source delete moves the write marker and marks the dirty range wildcard in the same
         // transaction as the delete, so a failed delete moves nothing.
-        string deleteSql = NormalizeLineEndings(store.ExecutedSql[1]);
+        string deleteSql = NormalizeLineEndings(database.ExecutedSql[1]);
         // Records another source still claims are handed to it before the delete cascades.
         Assert.StartsWith(
             $"PRAGMA foreign_keys = ON;\nBEGIN IMMEDIATE;\nUPDATE record SET source_id = (SELECT c.source_id FROM record_source_claim c ",
@@ -319,8 +336,11 @@ public class SqliteRelationalStoreWriteTests
     {
         string rootDir = NewNonExistentRoot();
         string dbPath = Path.Combine(rootDir, "canon.db");
-        RecordingSqliteRelationalStore store = new(dbPath, new SqliteCircuitBreaker());
-        store.ClearRecordedSql();
+        FakeRelationalStoreFileSystem files = new();
+        ScriptedStoreDatabase database = new(dbPath, files);
+        SqliteRelationalStore store = new(database, files);
+        store.EnsureInitialized();
+        database.ClearRecordedSql();
 
         StoredSessionProjection measurableProjection = BuildMeasurableProjection("sess-1");
         StoredSessionProjection unmeasurableProjection = BuildUnmeasurableProjection("sess-2");
@@ -397,34 +417,34 @@ public class SqliteRelationalStoreWriteTests
                 CalibrationScore: 0.93));
         store.DeletePrediction("pred-old");
 
-        Assert.Equal(14, store.ExecutedSql.Count);
-        foreach (string raw in store.ExecutedSql)
+        Assert.Equal(14, database.ExecutedSql.Count);
+        foreach (string raw in database.ExecutedSql)
         {
             string sql = NormalizeLineEndings(raw);
             Assert.StartsWith("PRAGMA foreign_keys = ON;\nBEGIN IMMEDIATE;\n", sql, StringComparison.Ordinal);
             Assert.EndsWith("\nCOMMIT;\n", sql, StringComparison.Ordinal);
         }
 
-        string replaceProjSql = NormalizeLineEndings(store.ExecutedSql[1]);
+        string replaceProjSql = NormalizeLineEndings(database.ExecutedSql[1]);
         Assert.Contains("INSERT INTO session_projection", replaceProjSql, StringComparison.Ordinal);
         Assert.Contains("INSERT INTO session_context", replaceProjSql, StringComparison.Ordinal);
         Assert.Contains("INSERT INTO session_context_unmeasurable", replaceProjSql, StringComparison.Ordinal);
         Assert.Contains("INSERT INTO session_schema", replaceProjSql, StringComparison.Ordinal);
         Assert.Contains("INSERT INTO session_schema_unmeasurable", replaceProjSql, StringComparison.Ordinal);
 
-        string replaceRunsSql = NormalizeLineEndings(store.ExecutedSql[4]);
+        string replaceRunsSql = NormalizeLineEndings(database.ExecutedSql[4]);
         Assert.Contains("ON CONFLICT(run_id) DO UPDATE SET", replaceRunsSql, StringComparison.Ordinal);
         Assert.DoesNotContain("INSERT OR REPLACE INTO run", replaceRunsSql, StringComparison.Ordinal);
         Assert.Contains(HexExpr("Run label 'test'"), replaceRunsSql, StringComparison.Ordinal);
         Assert.DoesNotContain("Run label 'test'", replaceRunsSql, StringComparison.Ordinal);
 
-        string replaceExecSql = NormalizeLineEndings(store.ExecutedSql[6]);
+        string replaceExecSql = NormalizeLineEndings(database.ExecutedSql[6]);
         int lastExecutionInsert = replaceExecSql.LastIndexOf("INSERT INTO execution (", StringComparison.Ordinal);
         int firstParentInsert = replaceExecSql.IndexOf("INSERT INTO execution_parent", StringComparison.Ordinal);
         Assert.True(lastExecutionInsert >= 0);
         Assert.True(firstParentInsert > lastExecutionInsert);
 
-        string deleteFindingsSql = NormalizeLineEndings(store.ExecutedSql[11]);
+        string deleteFindingsSql = NormalizeLineEndings(database.ExecutedSql[11]);
         Assert.Contains("DELETE FROM finding WHERE finding_id IN (SELECT finding_id FROM finding_session WHERE session_id =", deleteFindingsSql, StringComparison.Ordinal);
 
         Assert.False(Directory.Exists(rootDir));
@@ -437,18 +457,21 @@ public class SqliteRelationalStoreWriteTests
     {
         string rootDir = NewNonExistentRoot();
         string dbPath = Path.Combine(rootDir, "canon.db");
-        RecordingSqliteRelationalStore store = new(dbPath, new SqliteCircuitBreaker());
-        store.ClearRecordedSql();
+        FakeRelationalStoreFileSystem files = new();
+        ScriptedStoreDatabase database = new(dbPath, files);
+        SqliteRelationalStore store = new(database, files);
+        store.EnsureInitialized();
+        database.ClearRecordedSql();
 
-        AssertRefusesJson(() => store.WriteProblem(new CollectedProblem("k1", "warning", "C1", jsonText)), store);
-        AssertRefusesJson(() => store.WriteProblem(new CollectedProblem("k1", "warning", "C1", "msg", Stack: jsonText)), store);
+        AssertRefusesJson(() => store.WriteProblem(new CollectedProblem("k1", "warning", "C1", jsonText)), database);
+        AssertRefusesJson(() => store.WriteProblem(new CollectedProblem("k1", "warning", "C1", "msg", Stack: jsonText)), database);
 
         CollectedBatch badSessionBatch = new(
             new CollectedSource("claude-code", SourceKind.File, "/tmp/x.jsonl"),
             [new CollectedSession("sess-1", "claude-code", "nat-1", new CollectedWorkspace(jsonText, null, null), "title", [])],
             [],
             []);
-        AssertRefusesJson(() => store.WriteBatch(badSessionBatch), store);
+        AssertRefusesJson(() => store.WriteBatch(badSessionBatch), database);
 
         CollectedRecord goodRecord = BuildFullCollectedBatch("title", "plain text").Records[0];
         CollectedBatch badPartBatch = new(
@@ -456,38 +479,38 @@ public class SqliteRelationalStoreWriteTests
             [],
             [goodRecord with { Parts = [new CollectedContentPart(0, ContentBucket.UserPrompt, jsonText, null, null, null, null, null, null)] }],
             []);
-        AssertRefusesJson(() => store.WriteBatch(badPartBatch), store);
+        AssertRefusesJson(() => store.WriteBatch(badPartBatch), database);
 
         CollectedBatch badToolBatch = new(
             new CollectedSource("claude-code", SourceKind.File, "/tmp/x.jsonl"),
             [],
             [goodRecord with { Tool = goodRecord.Tool! with { Result = new CollectedToolContent(jsonText, 10, 10, null, null) } }],
             []);
-        AssertRefusesJson(() => store.WriteBatch(badToolBatch), store);
+        AssertRefusesJson(() => store.WriteBatch(badToolBatch), database);
 
         AssertRefusesJson(
             () => store.ReplaceSessionProjection(BuildMeasurableProjection("sess-1") with { Label = jsonText }),
-            store);
+            database);
         AssertRefusesJson(
             () => store.ReplaceSessionTurns("sess-1", [new StoredSessionTurn("sess-1", 0, jsonText)]),
-            store);
+            database);
         AssertRefusesJson(
             () => store.ReplaceRuns([new StoredRun("run-1", "claude-code", "explicit", "explicit_run_id", 1, Label: jsonText)]),
-            store);
+            database);
         AssertRefusesJson(
             () => store.ReplaceExecutions([new StoredExecution("exec-1", "run-1", "claude-code", true, AgentName: jsonText)]),
-            store);
+            database);
         AssertRefusesJson(
             () => store.ReplaceHarnessRollups([new StoredHarnessRollup(jsonText, 1, 1, 1, 0, 1, [])]),
-            store);
+            database);
         AssertRefusesJson(
             () => store.ReplaceFindings([new StoredFinding("f-1", "d-1", jsonText, "mech", "high", "rec", "caveat", 1.0, [])]),
-            store);
+            database);
         AssertRefusesJson(
             () => store.ReplacePrediction(new StoredPrediction("p-1", "f-1", "run-1", 10, 0.5, jsonText, "2026-11-19T00:00:00Z")),
-            store);
+            database);
 
-        Assert.Empty(store.ExecutedSql);
+        Assert.Empty(database.ExecutedSql);
         Assert.False(Directory.Exists(rootDir));
     }
 
@@ -496,36 +519,39 @@ public class SqliteRelationalStoreWriteTests
     {
         string rootDir = NewNonExistentRoot();
         string dbPath = Path.Combine(rootDir, "canon.db");
-        RecordingSqliteRelationalStore store = new(dbPath, new SqliteCircuitBreaker());
-        store.ClearRecordedSql();
+        FakeRelationalStoreFileSystem files = new();
+        ScriptedStoreDatabase database = new(dbPath, files);
+        SqliteRelationalStore store = new(database, files);
+        store.EnsureInitialized();
+        database.ClearRecordedSql();
 
         AssertConstraintViolated(
             () => store.ReplaceSessionProjection(BuildMeasurableProjection("s1") with { ContextUnmeasurableReason = "cannot have both" }),
-            store);
+            database);
         AssertConstraintViolated(
             () => store.ReplaceSessionProjection(BuildMeasurableProjection("s1") with { SchemaUnmeasurableReason = "cannot have both" }),
-            store);
+            database);
 
         AssertConstraintViolated(
             () => store.ReplaceSessionTurns("s1", [new StoredSessionTurn("s2", 0, "span-1")]),
-            store);
+            database);
 
         AssertConstraintViolated(
             () => store.ReplaceRuns([new StoredRun("r1", "claude-code", "explicit", "explicit_run_id", 1, StartedAtUtc: "2026-11-19T00:00:00Z", EndedAtUtc: null)]),
-            store);
+            database);
         AssertConstraintViolated(
             () => store.ReplaceExecutions([new StoredExecution("e1", "r1", "claude-code", true, StartedAtUtc: null, EndedAtUtc: "2026-11-19T00:00:00Z")]),
-            store);
+            database);
 
         AssertConstraintViolated(
             () => store.ReplaceFindings([new StoredFinding("f1", "d1", "t1", "m1", "high", "r1", "c1", double.NaN, [])]),
-            store);
+            database);
         AssertConstraintViolated(
             () => store.ReplacePrediction(new StoredPrediction("p1", "f1", "r1", 10, double.PositiveInfinity, "high", "2026-11-19T00:00:00Z")),
-            store);
+            database);
         AssertConstraintViolated(
             () => store.ReplaceHarnessRollups([new StoredHarnessRollup("claude-code", 1, 1, 1, 0, 1, [new StoredHarnessRollupMetric("cache_hit_rate", double.NegativeInfinity, "measured")])]),
-            store);
+            database);
 
         CollectedBatch duplicateSessionBatch = new(
             new CollectedSource("claude-code", SourceKind.File, "/tmp/a.jsonl"),
@@ -535,7 +561,7 @@ public class SqliteRelationalStoreWriteTests
             ],
             [],
             []);
-        AssertConstraintViolated(() => store.WriteBatch(duplicateSessionBatch), store);
+        AssertConstraintViolated(() => store.WriteBatch(duplicateSessionBatch), database);
 
         CollectedBatch duplicateProblemBatch = new(
             new CollectedSource("claude-code", SourceKind.File, "/tmp/a.jsonl"),
@@ -545,7 +571,7 @@ public class SqliteRelationalStoreWriteTests
                 new CollectedProblem("pk1", "warning", "C1", "m1"),
                 new CollectedProblem("pk1", "error", "C2", "m2")
             ]);
-        AssertConstraintViolated(() => store.WriteBatch(duplicateProblemBatch), store);
+        AssertConstraintViolated(() => store.WriteBatch(duplicateProblemBatch), database);
 
         CollectedRecord validRecord = BuildFullCollectedBatch("title", "plain text").Records[0];
         CollectedBatch mismatchedMcpBatch = new(
@@ -553,16 +579,16 @@ public class SqliteRelationalStoreWriteTests
             [],
             [validRecord with { Tool = validRecord.Tool! with { McpServerName = "github", McpToolName = null } }],
             []);
-        AssertConstraintViolated(() => store.WriteBatch(mismatchedMcpBatch), store);
+        AssertConstraintViolated(() => store.WriteBatch(mismatchedMcpBatch), database);
 
         CollectedBatch nullSignalsBatch = new(
             new CollectedSource("claude-code", SourceKind.File, "/tmp/a.jsonl"),
             [],
             [validRecord with { Signals = null! }],
             []);
-        AssertConstraintViolated(() => store.WriteBatch(nullSignalsBatch), store);
+        AssertConstraintViolated(() => store.WriteBatch(nullSignalsBatch), database);
 
-        Assert.Empty(store.ExecutedSql);
+        Assert.Empty(database.ExecutedSql);
         Assert.False(Directory.Exists(rootDir));
     }
 
@@ -575,8 +601,11 @@ public class SqliteRelationalStoreWriteTests
     {
         string rootDir = NewNonExistentRoot();
         string dbPath = Path.Combine(rootDir, "canon.db");
-        RecordingSqliteRelationalStore store = new(dbPath, new SqliteCircuitBreaker());
-        store.ClearRecordedSql();
+        FakeRelationalStoreFileSystem files = new();
+        ScriptedStoreDatabase database = new(dbPath, files);
+        SqliteRelationalStore store = new(database, files);
+        store.EnsureInitialized();
+        database.ClearRecordedSql();
 
         CollectedBatch emptySessionBatch = new(
             new CollectedSource("claude-code", SourceKind.File, "/tmp/a.jsonl"),
@@ -597,7 +626,7 @@ public class SqliteRelationalStoreWriteTests
         Assert.Equal("STORE_CONSTRAINT_VIOLATED", recordError.Code);
         Assert.Contains("'record_session_link.session_key'", recordError.Message, StringComparison.Ordinal);
 
-        Assert.Empty(store.ExecutedSql);
+        Assert.Empty(database.ExecutedSql);
     }
 
     private static string NewNonExistentRoot() =>
@@ -609,18 +638,18 @@ public class SqliteRelationalStoreWriteTests
     private static string NormalizeLineEndings(string sql) =>
         sql.Replace("\r\n", "\n", StringComparison.Ordinal);
 
-    private static void AssertRefusesJson(Action action, RecordingSqliteRelationalStore store)
+    private static void AssertRefusesJson(Action action, ScriptedStoreDatabase database)
     {
         DashValidationException ex = Assert.Throws<DashValidationException>(action);
         Assert.Equal("STORE_JSON_TEXT_REFUSED", ex.Code);
-        Assert.Empty(store.ExecutedSql);
+        Assert.Empty(database.ExecutedSql);
     }
 
-    private static void AssertConstraintViolated(Action action, RecordingSqliteRelationalStore store)
+    private static void AssertConstraintViolated(Action action, ScriptedStoreDatabase database)
     {
         DashValidationException ex = Assert.Throws<DashValidationException>(action);
         Assert.Equal("STORE_CONSTRAINT_VIOLATED", ex.Code);
-        Assert.Empty(store.ExecutedSql);
+        Assert.Empty(database.ExecutedSql);
     }
 
     private static void InspectMethodSignatureAndLocals(MethodBase method)
@@ -810,20 +839,4 @@ public class SqliteRelationalStoreWriteTests
             SchemaUnmeasurableReason: "no tool definitions",
             TimelineSubagentSpanIds: null,
             TimelineAuxiliarySpanIds: null);
-
-    private class RecordingSqliteRelationalStore : ScriptRecordingSqliteRelationalStore
-    {
-        public RecordingSqliteRelationalStore(string databasePath, ICircuitBreaker circuitBreaker, bool initialize = true)
-            : base(databasePath, circuitBreaker, initialize, PhysicalRelationalStoreFileSystem.Instance)
-        {
-        }
-
-        public RecordingSqliteRelationalStore(DashOptions options, ICircuitBreaker circuitBreaker)
-            : base(options, circuitBreaker, PhysicalRelationalStoreFileSystem.Instance)
-        {
-        }
-
-        protected override void ExecuteStatements(IReadOnlyList<SqlStatement> statements) =>
-            RecordScript("PRAGMA foreign_keys = ON;\nBEGIN IMMEDIATE;\n", statements, "COMMIT;\n");
-    }
 }

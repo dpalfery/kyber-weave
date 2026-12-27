@@ -7,6 +7,7 @@ using KyberDash.Core.Exceptions;
 using KyberDash.Core.Resilience;
 using KyberDash.Data.Collector;
 using KyberDash.Data.Repositories;
+using KyberDash.Data.Tests.Repositories;
 using KyberDash.Data.Tests.Collector;
 using KyberDash.Domain;
 using Microsoft.Extensions.DependencyInjection;
@@ -18,7 +19,7 @@ namespace KyberDash.Application.Tests;
 
 /// <summary>
 /// Settings, clean, doctor, report, and job-scheduler tests for the Application services over the
-/// in-memory (<see cref="InMemoryRelationalStore"/>) and scripted (<see cref="ScriptedRelationalStore"/>)
+/// in-memory (<see cref="InMemoryRelationalStore"/>) and scripted (<see cref="ScriptedStore"/>)
 /// stores; no test here opens a real database.
 /// </summary>
 public static class SettingsCleanDoctorReportTests
@@ -580,7 +581,7 @@ public static class SettingsCleanDoctorReportTests
         public void DiagnosticsReportTheRealDatabasePathOfASqliteStore()
         {
             const string databasePath = "/kw/state/doctor.db";
-            ScriptedRelationalStore store = ScriptedRelationalStore.Current(databasePath);
+            SqliteRelationalStore store = ScriptedStore.Current(databasePath);
             Mock<ICircuitBreaker> breaker = new();
 
             DoctorDiagnosticsReport report = new DoctorService(store, store, breaker.Object).RunDiagnostics();
@@ -596,7 +597,7 @@ public static class SettingsCleanDoctorReportTests
         public void DiagnosticsSurfaceTheLastRebuildOfARebuiltStore()
         {
             const string databasePath = "/kw/state/rebuilt-doctor.db";
-            ScriptedRelationalStore store = ScriptedRelationalStore.Rebuilt(databasePath);
+            SqliteRelationalStore store = ScriptedStore.Rebuilt(databasePath);
             Mock<ICircuitBreaker> breaker = new();
             breaker.SetupGet(candidate => candidate.State).Returns(DashCircuitState.Closed);
 
@@ -615,12 +616,14 @@ public static class SettingsCleanDoctorReportTests
         [Fact]
         public void RunVacuumVacuumsASqliteStore()
         {
-            ScriptedRelationalStore store = ScriptedRelationalStore.Current("/kw/state/vacuum.db");
+            FakeRelationalStoreFileSystem files = new();
+            ScriptedStoreDatabase database = new("/kw/state/vacuum.db", files);
+            SqliteRelationalStore store = new(database, files);
             Mock<ICircuitBreaker> breaker = new();
 
             Assert.True(new DoctorService(store, store, breaker.Object).RunVacuum());
 
-            Assert.Contains("VACUUM;", store.ExecutedSql);
+            Assert.Contains("VACUUM;", database.ExecutedSql.Select(static sql => sql.Trim()));
         }
 
         [Fact]
@@ -806,7 +809,7 @@ public static class SettingsCleanDoctorReportTests
         [Fact]
         public void StartRunsImportHistoryOnceWhenTheStoreArmsARebuildReingest()
         {
-            ScriptedRelationalStore store = ScriptedRelationalStore.Rebuilt("/kw/state/rebuild.db");
+            SqliteRelationalStore store = ScriptedStore.Rebuilt("/kw/state/rebuild.db");
             Assert.True(store.HasPendingRebuildReingest);
 
             Mock<ICanonProjectionService> projection = new();
@@ -825,7 +828,7 @@ public static class SettingsCleanDoctorReportTests
         [Fact]
         public void StartLogsTheRebuildReingestItTriggers()
         {
-            ScriptedRelationalStore store = ScriptedRelationalStore.Rebuilt("/kw/state/rebuild-logged.db");
+            SqliteRelationalStore store = ScriptedStore.Rebuilt("/kw/state/rebuild-logged.db");
 
             Mock<ICanonProjectionService> projection = new();
             Mock<ITranscriptIngestionService> ingestion = new();
@@ -855,7 +858,7 @@ public static class SettingsCleanDoctorReportTests
         [Fact]
         public void StartLeavesImportHistoryAloneWhenNoRebuildIsPending()
         {
-            ScriptedRelationalStore store = ScriptedRelationalStore.Current("/kw/state/quiet.db");
+            SqliteRelationalStore store = ScriptedStore.Current("/kw/state/quiet.db");
 
             Mock<ICanonProjectionService> projection = new();
             Mock<ITranscriptIngestionService> ingestion = new();

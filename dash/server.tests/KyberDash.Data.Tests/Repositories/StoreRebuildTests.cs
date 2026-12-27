@@ -33,15 +33,14 @@ public class StoreRebuildTests
         List<string> logs = [];
         bool rebuildCallbackInvoked = false;
 
-        ScriptRecordingSqliteRelationalStore store = new(
-            dbPath,
-            new SqliteCircuitBreaker(),
-            initialize: false,
+        ScriptedStoreDatabase database = new(dbPath, fakeFs);
+        SqliteRelationalStore store = new(
+            database,
             fakeFs,
             onRebuiltFromOlderSchema: () => rebuildCallbackInvoked = true,
             log: logs.Add);
-        store.EnqueueResponse(discoveredTable);
-        store.EnqueueResponse(versionQueryResponse);
+        database.EnqueueResponse(discoveredTable);
+        database.EnqueueResponse(versionQueryResponse);
 
         store.EnsureInitialized();
 
@@ -78,13 +77,13 @@ public class StoreRebuildTests
         Assert.Contains("unevidenced (zcode)", logs[0], StringComparison.Ordinal);
         Assert.Contains("re-ingest", logs[0], StringComparison.OrdinalIgnoreCase);
 
-        Assert.Equal(5, store.ExecutedSql.Count);
-        AssertZeroDataRowReads(store);
-        string probeSql = NormalizeLineEndings(store.ExecutedSql[0]);
+        Assert.Equal(5, database.ExecutedSql.Count);
+        AssertZeroDataRowReads(database);
+        string probeSql = NormalizeLineEndings(database.ExecutedSql[0]);
         Assert.Contains("sqlite_master", probeSql, StringComparison.Ordinal);
-        string pragmaSql = NormalizeLineEndings(store.ExecutedSql[2]);
+        string pragmaSql = NormalizeLineEndings(database.ExecutedSql[2]);
         Assert.Contains("PRAGMA journal_mode = WAL;", pragmaSql, StringComparison.Ordinal);
-        string ddlSql = NormalizeLineEndings(store.ExecutedSql[4]);
+        string ddlSql = NormalizeLineEndings(database.ExecutedSql[4]);
         Assert.Contains(NormalizeLineEndings(SchemaDdlGenerator.GenerateSchemaDdl()).Trim(), ddlSql, StringComparison.Ordinal);
         Assert.Contains(
             $"INSERT OR IGNORE INTO store_state (singleton_id, schema_version, detector_version) VALUES (1, {SqliteRelationalStore.SchemaVersion.ToString(CultureInfo.InvariantCulture)}, {SqliteRelationalStore.DetectorVersion.ToString(CultureInfo.InvariantCulture)});",
@@ -99,13 +98,12 @@ public class StoreRebuildTests
         string dbPath = Path.Combine(rootDir, "canon.db");
         FakeRelationalStoreFileSystem fakeFs = FakeRelationalStoreFileSystem.WithDatabaseSet(dbPath);
         List<string> logs = [];
-        ScriptRecordingSqliteRelationalStore? store = null;
+        ScriptedStoreDatabase database = new(dbPath, fakeFs);
+        SqliteRelationalStore? store = null;
         bool callbackRan = false;
 
-        store = new ScriptRecordingSqliteRelationalStore(
-            dbPath,
-            new SqliteCircuitBreaker(),
-            initialize: false,
+        store = new SqliteRelationalStore(
+            database,
             fakeFs,
             onRebuiltFromOlderSchema: () =>
             {
@@ -113,14 +111,14 @@ public class StoreRebuildTests
                 store!.EnsureInitialized();
             },
             log: logs.Add);
-        store.EnqueueResponse("store_state");
-        store.EnqueueResponse("24\t5");
+        database.EnqueueResponse("store_state");
+        database.EnqueueResponse("24\t5");
 
         store.EnsureInitialized();
 
         Assert.True(callbackRan);
         Assert.True(store.RebuiltFromOlderSchema);
-        Assert.Equal(5, store.ExecutedSql.Count);
+        Assert.Equal(5, database.ExecutedSql.Count);
         Assert.False(Directory.Exists(rootDir));
     }
 
@@ -132,14 +130,13 @@ public class StoreRebuildTests
         FakeRelationalStoreFileSystem fakeFs = FakeRelationalStoreFileSystem.WithDatabaseSet(dbPath);
         List<string> logs = [];
 
-        ScriptRecordingSqliteRelationalStore store = new(
-            dbPath,
-            new SqliteCircuitBreaker(),
-            initialize: false,
+        ScriptedStoreDatabase database = new(dbPath, fakeFs);
+        SqliteRelationalStore store = new(
+            database,
             fakeFs,
             log: logs.Add);
-        store.EnqueueResponse("metadata");
-        store.EnqueueResponse("24");
+        database.EnqueueResponse("metadata");
+        database.EnqueueResponse("24");
 
         store.EnsureInitialized();
 
@@ -164,14 +161,13 @@ public class StoreRebuildTests
         fakeFs.AddExistingFile(dbPath);
         bool rebuildCallbackInvoked = false;
 
-        ScriptRecordingSqliteRelationalStore store = new(
-            dbPath,
-            new SqliteCircuitBreaker(),
-            initialize: false,
+        ScriptedStoreDatabase database = new(dbPath, fakeFs);
+        SqliteRelationalStore store = new(
+            database,
             fakeFs,
             onRebuiltFromOlderSchema: () => rebuildCallbackInvoked = true);
-        store.EnqueueResponse("store_state");
-        store.EnqueueResponse("24\t5");
+        database.EnqueueResponse("store_state");
+        database.EnqueueResponse("24\t5");
 
         store.EnsureInitialized();
 
@@ -192,17 +188,16 @@ public class StoreRebuildTests
         List<string> logs = [];
         bool rebuildCallbackInvoked = false;
 
-        ScriptRecordingSqliteRelationalStore store = new(
-            dbPath,
-            new SqliteCircuitBreaker(),
-            initialize: false,
+        ScriptedStoreDatabase database = new(dbPath, fakeFs);
+        SqliteRelationalStore store = new(
+            database,
             fakeFs,
             onRebuiltFromOlderSchema: () => rebuildCallbackInvoked = true,
             log: logs.Add);
-        store.EnqueueResponse("store_state");
-        store.EnqueueResponse($"{SqliteRelationalStore.SchemaVersion.ToString(CultureInfo.InvariantCulture)}\t{SqliteRelationalStore.DetectorVersion.ToString(CultureInfo.InvariantCulture)}");
-        store.EnqueueResponse(string.Empty);
-        store.EnqueueResponse(string.Empty);
+        database.EnqueueResponse("store_state");
+        database.EnqueueResponse($"{SqliteRelationalStore.SchemaVersion.ToString(CultureInfo.InvariantCulture)}\t{SqliteRelationalStore.DetectorVersion.ToString(CultureInfo.InvariantCulture)}");
+        database.EnqueueResponse(string.Empty);
+        database.EnqueueResponse(string.Empty);
 
         store.EnsureInitialized();
 
@@ -229,14 +224,13 @@ public class StoreRebuildTests
         FakeRelationalStoreFileSystem fakeFs = FakeRelationalStoreFileSystem.WithDatabaseSet(dbPath);
         bool rebuildCallbackInvoked = false;
 
-        ScriptRecordingSqliteRelationalStore store = new(
-            dbPath,
-            new SqliteCircuitBreaker(),
-            initialize: false,
+        ScriptedStoreDatabase database = new(dbPath, fakeFs);
+        SqliteRelationalStore store = new(
+            database,
             fakeFs,
             onRebuiltFromOlderSchema: () => rebuildCallbackInvoked = true);
-        store.EnqueueResponse(discoveredTable);
-        store.EnqueueResponse(versionQueryResponse);
+        database.EnqueueResponse(discoveredTable);
+        database.EnqueueResponse(versionQueryResponse);
 
         Assert.Throws<InvalidOperationException>(() => store.EnsureInitialized());
 
@@ -263,15 +257,14 @@ public class StoreRebuildTests
         Console.SetError(captured);
         try
         {
-            ScriptRecordingSqliteRelationalStore store = new(
-                dbPath,
-                new SqliteCircuitBreaker(),
-                initialize: false,
+            ScriptedStoreDatabase database = new(dbPath, fakeFs);
+            SqliteRelationalStore store = new(
+                database,
                 fakeFs);
-            store.EnqueueResponse("store_state");
-            store.EnqueueResponse("24\t5");
-            store.EnqueueResponse(string.Empty);
-            store.EnqueueResponse(string.Empty);
+            database.EnqueueResponse("store_state");
+            database.EnqueueResponse("24\t5");
+            database.EnqueueResponse(string.Empty);
+            database.EnqueueResponse(string.Empty);
 
             store.EnsureInitialized();
 
@@ -292,9 +285,9 @@ public class StoreRebuildTests
         Assert.Contains("re-ingest", logged, StringComparison.OrdinalIgnoreCase);
     }
 
-    private static void AssertZeroDataRowReads(ScriptRecordingSqliteRelationalStore store)
+    private static void AssertZeroDataRowReads(ScriptedStoreDatabase database)
     {
-        foreach (string sql in store.ExecutedSql)
+        foreach (string sql in database.ExecutedSql)
         {
             if (!sql.Contains("SELECT", StringComparison.OrdinalIgnoreCase))
             {

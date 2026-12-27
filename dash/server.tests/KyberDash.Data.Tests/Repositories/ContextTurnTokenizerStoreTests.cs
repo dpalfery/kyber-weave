@@ -2,6 +2,7 @@ using KyberDash.Application.Tests.Fakes;
 using KyberDash.Contracts.Repositories;
 using KyberDash.Core.Resilience;
 using KyberDash.Data.Collector;
+using KyberDash.Data.Repositories;
 using KyberDash.Domain;
 using Xunit;
 using static KyberDash.Application.Tests.Fakes.StoreSeed;
@@ -26,7 +27,7 @@ public sealed class ContextTurnTokenizerStoreTests : IDisposable
     [Fact]
     public void BothStores_KeepPerTurnTokenizerLabelsInNameOrder_AndAUnlabelledTurnStaysUnlabelled()
     {
-        SeamSqliteRelationalStore sqlite = new(Path.Combine(directory.Path, "turn-label", "canon.db"), new SqliteCircuitBreaker());
+        SqliteRelationalStore sqlite = new(Path.Combine(directory.Path, "turn-label", "canon.db"), new SqliteCircuitBreaker(), PhysicalRelationalStoreFileSystem.Instance);
         InMemoryRelationalStore memory = new();
         WriteSession(sqlite, "sess-turn-label", []);
         WriteSession(memory, "sess-turn-label", []);
@@ -58,7 +59,7 @@ public sealed class ContextTurnTokenizerStoreTests : IDisposable
     [Fact]
     public void BothStores_KeepToolDefinitionTokenizerLabels_AndLeaveAnUnlabelledCountUnlabelled()
     {
-        SeamSqliteRelationalStore sqlite = new(Path.Combine(directory.Path, "tool-label", "canon.db"), new SqliteCircuitBreaker());
+        SqliteRelationalStore sqlite = new(Path.Combine(directory.Path, "tool-label", "canon.db"), new SqliteCircuitBreaker(), PhysicalRelationalStoreFileSystem.Instance);
         InMemoryRelationalStore memory = new();
         CollectedRecord turn = ToolDefinitionTurn("span-tool-label", "sess-tool-label");
         WriteSession(sqlite, "sess-tool-label", [turn]);

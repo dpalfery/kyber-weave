@@ -1,6 +1,7 @@
 using KyberDash.Application.Tests.Fakes;
 using KyberDash.Core.Resilience;
 using KyberDash.Data.Collector;
+using KyberDash.Data.Repositories;
 using Xunit;
 using static KyberDash.Application.Tests.Fakes.StoreSeed;
 
@@ -21,7 +22,7 @@ public sealed class TokenizerLabelStoreTests : IDisposable
     [Fact]
     public void BothStoresKeepTheTokenizerLabelAndLeaveAnUnlabelledCountUnlabelled()
     {
-        SeamSqliteRelationalStore sqlite = new(Path.Combine(directory.Path, "label", "canon.db"), new SqliteCircuitBreaker());
+        SqliteRelationalStore sqlite = new(Path.Combine(directory.Path, "label", "canon.db"), new SqliteCircuitBreaker(), PhysicalRelationalStoreFileSystem.Instance);
         InMemoryRelationalStore memory = new();
         CollectedRecord turn = Turn("span-label", "sess-label", 0, LabelledParts());
         WriteSession(sqlite, "sess-label", [turn]);

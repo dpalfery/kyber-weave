@@ -168,10 +168,11 @@ public sealed class SharedSpanWriteParityTests : IDisposable
     public void ReopeningAStoreWithoutTheClaimTable_MarksFolderCheckpointsStale_Once()
     {
         string dbPath = Path.Combine(directory.Path, $"upgrade-{Guid.NewGuid():N}.db");
-        RawSqliteStore first = new(dbPath);
+        RecordingStoreDatabase database = new(dbPath);
+        SqliteRelationalStore first = database.OpenStore();
         first.WriteBatch(Batch(ParentLocator, inputTokens: 10));
         first.UpsertSourceCheckpoint(Checkpoint(ParentLocator));
-        _ = first.Raw("DROP TABLE record_source_claim;");
+        database.ExecuteStatements([SqlStatement.Of("DROP TABLE record_source_claim;")]);
 
         SqliteRelationalStore upgraded = new(dbPath, new SqliteCircuitBreaker(), PhysicalRelationalStoreFileSystem.Instance);
 
@@ -192,9 +193,10 @@ public sealed class SharedSpanWriteParityTests : IDisposable
     public void ReopeningAStoreMissingTheCheckpointTable_StillOpensAndRecreatesIt()
     {
         string dbPath = Path.Combine(directory.Path, $"self-heal-{Guid.NewGuid():N}.db");
-        RawSqliteStore first = new(dbPath);
+        RecordingStoreDatabase database = new(dbPath);
+        SqliteRelationalStore first = database.OpenStore();
         first.WriteBatch(Batch(ParentLocator, inputTokens: 10));
-        _ = first.Raw("DROP TABLE record_source_claim; DROP TABLE source_checkpoint;");
+        database.ExecuteStatements([SqlStatement.Of("DROP TABLE record_source_claim; DROP TABLE source_checkpoint;")]);
 
         SqliteRelationalStore reopened = new(dbPath, new SqliteCircuitBreaker(), PhysicalRelationalStoreFileSystem.Instance);
 
@@ -308,16 +310,6 @@ public sealed class SharedSpanWriteParityTests : IDisposable
         LastErrorCode: null,
         UnitCount: 1,
         RecordCount: 1);
-
-    /// <summary>The SQLite store with raw SQL, to build a store as an older build left it.</summary>
-    private sealed class RawSqliteStore(string databasePath) : SqliteRelationalStore(databasePath, new SqliteCircuitBreaker(), PhysicalRelationalStoreFileSystem.Instance)
-    {
-        public string Raw(string sql)
-        {
-            ExecuteStatements([SqlStatement.Of(sql)]);
-            return string.Empty;
-        }
-    }
 
     private sealed record StoreUnderTest(
         IRelationalStoreWriter Writer,

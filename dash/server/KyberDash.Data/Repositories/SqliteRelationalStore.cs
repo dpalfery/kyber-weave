@@ -45,7 +45,7 @@ public partial class SqliteRelationalStore : SqliteRelationalStoreWriteBase, IRe
     public const int DetectorVersion = 9;
 
     /// <summary>Maximum retained WAL journal size in bytes after checkpoint (32 MiB).</summary>
-    public const int WalSizeLimitBytes = 32 * 1024 * 1024;
+    public const int WalSizeLimitBytes = SqliteStoreDatabase.WalSizeLimitBytes;
 
     /// <summary>
     /// Initializes or opens the relational SQLite store at <paramref name="databasePath"/> with
@@ -62,8 +62,13 @@ public partial class SqliteRelationalStore : SqliteRelationalStoreWriteBase, IRe
         IRelationalStoreFileSystem fileSystem,
         Action? onRebuiltFromOlderSchema = null,
         Action<string>? log = null)
-        : this(databasePath, circuitBreaker, initialize: true, fileSystem, onRebuiltFromOlderSchema, log)
+        : this(
+            new SqliteStoreDatabase(databasePath, circuitBreaker, fileSystem),
+            fileSystem,
+            onRebuiltFromOlderSchema,
+            log)
     {
+        EnsureInitialized();
     }
 
     /// <summary>
@@ -81,38 +86,25 @@ public partial class SqliteRelationalStore : SqliteRelationalStoreWriteBase, IRe
         IRelationalStoreFileSystem fileSystem,
         Action? onRebuiltFromOlderSchema = null,
         Action<string>? log = null)
-        : this(ResolveDatabasePath(options), circuitBreaker, initialize: true, fileSystem, onRebuiltFromOlderSchema, log)
+        : this(ResolveDatabasePath(options), circuitBreaker, fileSystem, onRebuiltFromOlderSchema, log)
     {
     }
 
     /// <summary>
-    /// Initializes a new <see cref="SqliteRelationalStore"/> instance with explicit filesystem,
-    /// rebuild callback, and diagnostic logging seams, optionally deferring <see cref="EnsureInitialized"/>.
+    /// Creates the store over <paramref name="database"/> without opening it; the first write or
+    /// <see cref="EnsureInitialized"/> does that.
     /// </summary>
-    /// <param name="databasePath">Path to the SQLite database file.</param>
-    /// <param name="circuitBreaker">Circuit breaker guarding every <c>sqlite3</c> invocation.</param>
-    /// <param name="initialize">Whether to initialize schema and <c>store_state</c> immediately.</param>
+    /// <param name="database">Database every read and write runs against.</param>
     /// <param name="fileSystem">Filesystem seam.</param>
     /// <param name="onRebuiltFromOlderSchema">Optional callback invoked after an older schema is rebuilt.</param>
     /// <param name="log">Optional diagnostic logger; defaults to <c>Console.Error.WriteLine</c> when <see langword="null"/>.</param>
-    protected SqliteRelationalStore(
-        string databasePath,
-        ICircuitBreaker circuitBreaker,
-        bool initialize,
+    internal SqliteRelationalStore(
+        IStoreDatabase database,
         IRelationalStoreFileSystem fileSystem,
         Action? onRebuiltFromOlderSchema = null,
         Action<string>? log = null)
-        : base(
-            ValidateDatabasePath(databasePath),
-            circuitBreaker,
-            fileSystem,
-            onRebuiltFromOlderSchema,
-            log)
+        : base(database, fileSystem, onRebuiltFromOlderSchema, log)
     {
-        if (initialize)
-        {
-            EnsureInitialized();
-        }
     }
 
     /// <summary>
@@ -578,24 +570,6 @@ public partial class SqliteRelationalStore : SqliteRelationalStoreWriteBase, IRe
         ExecuteTransaction(batch.ToStatements());
     }
 
-    /// <summary>Filesystem seam used for existence checks, directory creation, and rebuild cleanup.</summary>
-    protected IRelationalStoreFileSystem FileSystem => fileSystem;
-
-    /// <inheritdoc />
-    protected override void ExecuteStatements(IReadOnlyList<SqlStatement> statements)
-    {
-        EnsureDatabaseDirectoryIfMissing();
-        base.ExecuteStatements(statements);
-    }
-
-    /// <inheritdoc />
-    protected override void ExecuteStatementsWithoutTransaction(IReadOnlyList<SqlStatement> statements)
-    {
-        EnsureDatabaseDirectoryIfMissing();
-        base.ExecuteStatementsWithoutTransaction(statements);
-    }
-
-
     private protected void ExecuteTransaction(IReadOnlyList<SqlStatement> statements)
     {
         Action? rebuildCallback = null;
@@ -607,7 +581,7 @@ public partial class SqliteRelationalStore : SqliteRelationalStoreWriteBase, IRe
                 initialized = true;
             }
 
-            ExecuteStatements(statements);
+            Database.ExecuteStatements(statements);
         }
 
         rebuildCallback?.Invoke();
@@ -625,7 +599,7 @@ public partial class SqliteRelationalStore : SqliteRelationalStoreWriteBase, IRe
                 initialized = true;
             }
 
-            ExecuteStatements([SqlStatement.Of(bodySql)]);
+            Database.ExecuteStatements([SqlStatement.Of(bodySql)]);
         }
 
         rebuildCallback?.Invoke();
@@ -654,25 +628,26 @@ public abstract class SqliteRelationalStoreWriteBase : SqliteRelationalStoreRead
         "ingest_problem_stack",
     ];
 
+    private protected readonly IRelationalStoreFileSystem fileSystem;
     private protected readonly Lock writeGate = new();
     private protected readonly Action? onRebuiltFromOlderSchema;
     private protected readonly Action<string> log;
     private protected bool initialized;
 
-    /// <summary>Initializes the write-side helpers over <paramref name="databasePath"/>.</summary>
-    /// <param name="databasePath">Path to the SQLite database file.</param>
-    /// <param name="circuitBreaker">Circuit breaker guarding every <c>sqlite3</c> invocation.</param>
+    /// <summary>Initializes the write-side helpers over <paramref name="database"/>.</summary>
+    /// <param name="database">Database every read and write runs against.</param>
     /// <param name="fileSystem">Filesystem seam.</param>
     /// <param name="onRebuiltFromOlderSchema">Optional callback invoked after an older schema is rebuilt.</param>
     /// <param name="log">Optional diagnostic logger; defaults to <c>Console.Error.WriteLine</c> when <see langword="null"/>.</param>
-    protected SqliteRelationalStoreWriteBase(
-        string databasePath,
-        ICircuitBreaker circuitBreaker,
+    private protected SqliteRelationalStoreWriteBase(
+        IStoreDatabase database,
         IRelationalStoreFileSystem fileSystem,
         Action? onRebuiltFromOlderSchema,
         Action<string>? log)
-        : base(databasePath, circuitBreaker, fileSystem)
+        : base(database)
     {
+        ArgumentNullException.ThrowIfNull(fileSystem);
+        this.fileSystem = fileSystem;
         this.onRebuiltFromOlderSchema = onRebuiltFromOlderSchema;
 
         // D15: the diagnostic log defaults to Console.Error so a destructive rebuild is never
@@ -684,12 +659,6 @@ public abstract class SqliteRelationalStoreWriteBase : SqliteRelationalStoreRead
     {
         ArgumentNullException.ThrowIfNull(options);
         return CanonDbPath.Resolve(options.DatabasePath, null, null);
-    }
-
-    private protected static string ValidateDatabasePath(string databasePath)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(databasePath);
-        return databasePath;
     }
 
     /// <summary>

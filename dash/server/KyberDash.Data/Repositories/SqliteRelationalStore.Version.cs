@@ -62,11 +62,6 @@ public partial class SqliteRelationalStore
 
     private Action? Initialize()
     {
-        if (GetType() == typeof(SqliteRelationalStore) && !fileSystem.FileExists(DatabasePath))
-        {
-            EnsureDatabaseDirectory();
-        }
-
         if (fileSystem.FileExists(DatabasePath))
         {
             int? existingVersion = ProbeExistingDatabaseSchemaVersion();
@@ -267,25 +262,14 @@ public partial class SqliteRelationalStore
         }
     }
 
-    /// <inheritdoc />
-    /// <remarks>
-    /// <c>synchronous</c> and <c>journal_size_limit</c> hold only for the connection that sets them, so every
-    /// connection the store opens applies them before its statements run.
-    /// </remarks>
-    protected override IReadOnlyList<SqlStatement> ConnectionPragmas { get; } =
-    [
-        SqlStatement.Of("PRAGMA synchronous = NORMAL;\n"),
-        SqlStatement.Of($"PRAGMA journal_size_limit = {IntSql(WalSizeLimitBytes)};\n"),
-    ];
-
     private void ApplyWalPragmasAndStoreState()
     {
         string storeStateDdl = SchemaDdlGenerator.GenerateTableDdl(RelationalSchemaCatalog.GetTable("store_state"));
 
         // Journal mode cannot change inside a transaction, so it runs without one; it is stored in the
-        // file and holds for every later connection. The per-connection settings are in ConnectionPragmas.
-        ExecuteStatementsWithoutTransaction([SqlStatement.Of("PRAGMA journal_mode = WAL;\n")]);
-        ExecuteStatements([SqlStatement.Of(storeStateDdl)]);
+        // file and holds for every later connection. The per-connection settings are in SqliteStoreDatabase.
+        Database.ExecuteStatementsWithoutTransaction([SqlStatement.Of("PRAGMA journal_mode = WAL;\n")]);
+        Database.ExecuteStatements([SqlStatement.Of(storeStateDdl)]);
     }
 
     private void ApplyFullSchemaAndStampState()
@@ -302,7 +286,7 @@ public partial class SqliteRelationalStore
                 ["$schemaVersion"] = SchemaVersion,
                 ["$detectorVersion"] = DetectorVersion,
             });
-        ExecuteStatements([schemaStatement, stampStatement]);
+        Database.ExecuteStatements([schemaStatement, stampStatement]);
     }
 
     private IReadOnlyList<string> ReadNameRows(string sql) =>
@@ -334,7 +318,7 @@ public partial class SqliteRelationalStore
 
     private void ExecuteSchemaBody(string bodySql)
     {
-        ExecuteStatements([SqlStatement.Of(bodySql)]);
+        Database.ExecuteStatements([SqlStatement.Of(bodySql)]);
     }
 
     private static Dictionary<string, object?> EmptyParameters() => new(StringComparer.Ordinal);
