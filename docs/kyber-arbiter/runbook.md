@@ -475,8 +475,9 @@ dispatch climbs one rung, but only where the harness takes a per-dispatch model 
 conductor's prose carries the escalation.
 
 Copilot CLI, Claude and Factory run the worker guard: they are the harnesses whose user-level hooks see a
-subagent's own tool calls. The Copilot CLI hook file carries it only when the Arbiter was enabled at install; with
-the Arbiter off, that file [only inserts task prompts](architecture.md#a-global-copilot-install-with-the-arbiter-off). Claude and Copilot name the subagent in the payload. Factory does not, so the guard
+subagent's own tool calls. A Copilot CLI hook file written with the Arbiter off does not carry it and
+[only inserts task prompts](architecture.md#a-global-copilot-install-with-the-arbiter-off). `kyber-weave update` adds
+the guard once the Arbiter is enabled and `copilot` is in `arbiter.global.targets`, and never removes it. Claude and Copilot name the subagent in the payload. Factory does not, so the guard
 joins three events in a small session ledger under `~/.kyber-weave/arbiter/sessions/` (swept after two days):
 the root's `Task` dispatch names the type it started, the child's `SessionStart` names the parent through
 `calling_session_id`, and the dispatch's `PostToolUse` text names the child session and its type, which also

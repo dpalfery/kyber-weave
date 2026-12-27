@@ -301,7 +301,8 @@ public sealed class ArbiterHarnessGating : IArbiterHarnessGating
 
             if (ShimTargets.Contains(installed.Target))
             {
-                return _files.FileExists(installed.HookPath);
+                return _files.FileExists(installed.HookPath)
+                    && !IsPromptOnlyCopilotHook(installed.Target, installed.HookPath);
             }
 
             return _files.FileExists(installed.HookPath)
@@ -406,7 +407,7 @@ public sealed class ArbiterHarnessGating : IArbiterHarnessGating
 
     /// <summary>
     /// Whether the user-level Copilot hook file was rendered with the Arbiter off. It then only inserts task prompts,
-    /// so it is not an Arbiter hook to list in the global targets.
+    /// so it gates nothing and is not an Arbiter hook to list in the global targets.
     /// </summary>
     private bool IsPromptOnlyCopilotHook(SquadTarget target, string hookPath)
     {

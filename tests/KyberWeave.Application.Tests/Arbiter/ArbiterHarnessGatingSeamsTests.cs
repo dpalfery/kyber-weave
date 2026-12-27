@@ -111,6 +111,25 @@ public sealed class ArbiterHarnessGatingSeamsTests
         Assert.Equal(owned, report.UnlistedGlobalTokens.Contains("copilot"));
     }
 
+    /// <summary>
+    /// A Copilot hook file rendered with the Arbiter off gates nothing, so the report must not call it a live gate.
+    /// </summary>
+    [Theory]
+    [InlineData("kyber-weave-arbiter hook --harness copilot-cli --scope global", false)]
+    [InlineData("kyber-weave-arbiter hook --harness copilot-cli --scope global; kyber-weave-arbiter worker-guard --harness copilot-cli", true)]
+    public void Build_CallsACopilotHookAGate_OnlyWhenItWasRenderedWithTheArbiterOn(string content, bool gates)
+    {
+        _files.CreateDirectory("/kw/home/.copilot");
+        _files.CreateDirectory("/kw/home/.copilot/hooks");
+        _files.WriteAllText("/kw/home/.copilot/hooks/kyber-arbiter.json", content);
+        FakeSquadStateStore store = StoreOwning("hooks/kyber-arbiter.json", "copilot");
+
+        HarnessGatingReport report = Gating(store).Build(Root, Home, KyberWeaveConfigDefaults.Product, ["copilot"]);
+
+        HarnessGatingRow row = Assert.Single(report.Rows, row => row.Token == "copilot");
+        Assert.Equal(gates, row.State.Contains("gated by the global hook", StringComparison.Ordinal));
+    }
+
     /// <summary>Every seam the report reads through is required, so a missing one fails at construction, not on a read.</summary>
     [Fact]
     public void TheConstructorRefusesAMissingSeam()

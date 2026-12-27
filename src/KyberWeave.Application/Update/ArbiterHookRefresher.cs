@@ -235,10 +235,11 @@ internal sealed class ArbiterHookRefresher(
                 return Wiring(arbiter);
             }
         }
-        // slopwatch-ignore: SW003 unreadable user config falls back to the default hook timeout
+        // slopwatch-ignore: SW003 unreadable user config falls back to the product defaults
         catch (Exception ex) when (FileFailure.Is(ex))
         {
-            // Fall back to default.
+            // The product defaults: the default hook timeout and the Arbiter off. A Copilot hook file that already
+            // carries the worker guard keeps it, so an unreadable config never removes a guard.
         }
 
         return Wiring(ArbiterConfigDefaults.Product);

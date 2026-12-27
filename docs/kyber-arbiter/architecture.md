@@ -1438,8 +1438,13 @@ Arbiter is enabled, because a worker needs its task prompt either way. With the 
   `postToolUse` and `subagentStop`. That command inserts the prompt and evaluates no rule.
 - The file leaves out the worker guard, and the conductor's agent file leaves out the conductor guard. Both are
   Arbiter actions.
-- `kyber-weave update` keeps the file in this form until the user configuration enables the Arbiter, and
-  `arbiter doctor` does not report it as an Arbiter hook missing from `arbiter.global.targets`.
+- `arbiter doctor` and `arbiter status` do not count the file as a gate, and do not report it as an Arbiter hook
+  missing from `arbiter.global.targets`.
+- To turn the Arbiter on, run `kyber-weave arbiter install --target copilot`, which adds the worker guard and lists
+  Copilot in `arbiter.global.targets`. `kyber-weave update` refreshes only the harnesses in that list, so setting
+  `arbiter.enabled: true` by hand does not add the guard on the next update.
+- `kyber-weave arbiter uninstall --target copilot` deletes the file, prompt insertion included. Run
+  `kyber-weave squad update --global` to write it again.
 - The global Squad receipt owns the file, so `squad uninstall` removes it.
 
 No other harness gets a user-level hook from a global install with the Arbiter off. A worker there starts with only
