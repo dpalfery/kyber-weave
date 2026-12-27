@@ -86,11 +86,11 @@ public static partial class TaskTestDigest
         else if (parsed.Findings.Count > 0)
         {
             lines.Add($"{name}FAIL — {parsed.Findings.Count} finding{(parsed.Findings.Count == 1 ? string.Empty : "s")}:");
-            lines.AddRange(parsed.Findings.Take(MaxItems).Select(Item));
+            lines.AddRange(parsed.Findings.Take(MaxItems).Select(finding => Item(finding.Text)));
             AddRemainder(lines, parsed.Findings.Count);
 
             // Warnings alone may not be why the command failed, so its last lines stay visible.
-            if (!parsed.Findings.Any(IsError))
+            if (!parsed.Findings.Any(finding => finding.IsError))
                 lines.AddRange(LastLines(output));
         }
         else if (!passed)
@@ -114,36 +114,38 @@ public static partial class TaskTestDigest
     }
 
     private sealed record Parsed(
-        IReadOnlyList<CompileError> Errors, RedLanguage? Runner, TestRunSummary? Run, IReadOnlyList<string> Findings);
+        IReadOnlyList<CompileError> Errors, RedLanguage? Runner, TestRunSummary? Run, IReadOnlyList<SourceFinding> Findings);
+
+    private sealed record SourceFinding(string Text, bool IsError);
 
     /// <summary>
     /// Each line in the compiler's form, <c>path(line,column): error CODE: message</c>, or <c>path : error CODE: message</c>
     /// for a finding about a whole file, such as a package restore error.
     /// Scanners such as slopwatch print it too, followed by advice, so the last lines alone would lose the position.
     /// </summary>
-    private static string[] SourceFindings(string output) =>
+    private static SourceFinding[] SourceFindings(string output) =>
         [
-            .. output.Split('\n').Select(SourceFinding).OfType<string>().Distinct(StringComparer.Ordinal)
-                .OrderByDescending(IsError),
+            .. output.Split('\n').Select(ReadFinding).OfType<SourceFinding>().Distinct()
+                .OrderByDescending(finding => finding.IsError),
         ];
-
-    private static bool IsError(string finding) => finding.Contains(": error ", StringComparison.Ordinal);
 
     private static IEnumerable<string> LastLines(string output) =>
         output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).TakeLast(3).Select(Item);
 
-    private static string? SourceFinding(string outputLine)
+    private static SourceFinding? ReadFinding(string outputLine)
     {
         // Only the position is a pattern. Matching the path as one too would rescan a long line from every character.
         string line = outputLine.Trim();
         Match position = SourcePosition().Match(line);
-        return position is { Success: true, Index: > 0 } ? ShortPath(line[..position.Index]) + line[position.Index..] : null;
+        return position is { Success: true, Index: > 0 }
+            ? new SourceFinding(ShortPath(line[..position.Index]) + line[position.Index..], position.Groups["severity"].Value == "error")
+            : null;
     }
 
     private static string ShortPath(string path) =>
         path.Length <= MaxPathLength ? path : "…" + path[^(MaxPathLength - 1)..];
 
-    [GeneratedRegex(@"(?:\(\d+(?:,\d+)*\)| ): (?:error|warning) [A-Za-z]+\d*: ", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
+    [GeneratedRegex(@"(?:\(\d+(?:,\d+)*\)| ): (?<severity>error|warning) [A-Za-z]+\d*: ", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
     private static partial Regex SourcePosition();
 
     /// <summary>

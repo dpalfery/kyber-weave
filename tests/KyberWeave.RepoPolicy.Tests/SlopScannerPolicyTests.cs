@@ -1,8 +1,10 @@
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using KyberWeave.Core.Configuration;
 using KyberWeave.Tests.Configuration;
 using KyberWeave.Tests.Corpus;
 using Xunit;
+using YamlDotNet.RepresentationModel;
 
 namespace KyberWeave.Tests;
 
@@ -19,6 +21,13 @@ public sealed class SlopScannerPolicyTests
 
     /// <summary>The gates that mark a list as one that checks C#, and one that checks the dash TypeScript.</summary>
     private static readonly string[] CSharpMarkers = ["dotnet-build", "dash-build"];
+
+    /// <summary>`delta` and not `scan`, which exits 0 whatever it finds.</summary>
+    private static readonly string[] SlopScanRun =
+        [
+            "node", "dash/node_modules/slop-scan/bin/slop-scan.js", "delta", "--base-report", "dash/slop-scan.baseline.json",
+            "--head", "dash", "--fail-on", "added,worsened",
+        ];
 
     /// <summary>slopwatch's baseline stays empty: an accepted finding is an ignore with a reason beside the code.</summary>
     [Fact]
@@ -51,6 +60,11 @@ public sealed class SlopScannerPolicyTests
             slopScan,
             baseline.RootElement.GetProperty("metadata").GetProperty("tool").GetProperty("version").GetString());
         Assert.Equal(".", baseline.RootElement.GetProperty("rootDir").GetString());
+
+        // The writer drops what a comparison does not need, so the file is the same on every machine.
+        Assert.All(
+            ["files", "directories", "fileScores", "directoryScores"],
+            name => Assert.Equal(0, baseline.RootElement.GetProperty(name).GetArrayLength()));
     }
 
     /// <summary>The review list runs both scanners: slopwatch over the whole tree and blocking, slop-scan advisory.</summary>
@@ -69,6 +83,7 @@ public sealed class SlopScannerPolicyTests
 
         ReviewGate slopScan = Assert.Single(gates, gate => gate.Id == SlopScan);
         Assert.False(slopScan.Blocking);
+        Assert.Equal(SlopScanRun, slopScan.Run);
     }
 
     /// <summary>Every task list that builds C# runs slopwatch, and every one that lints the dash runs slop-scan.</summary>
@@ -77,13 +92,14 @@ public sealed class SlopScannerPolicyTests
     {
         KyberWeaveConfig config = Load();
         List<string> problems = [];
-        int inspected = 0;
+        int csharpLists = 0;
+        int dashLists = 0;
 
         foreach ((string key, IReadOnlyList<ReviewTaskGate> gates) in config.Review.TechnologyGates.Concat(config.Review.TaskGates))
         {
             if (gates.Any(gate => CSharpMarkers.Contains(gate.Id, StringComparer.Ordinal)))
             {
-                inspected++;
+                csharpLists++;
                 ReviewTaskGate? scanner = gates.SingleOrDefault(gate => gate.Id == Slopwatch);
                 if (scanner is not { Blocking: true })
                     problems.Add($"'{key}' builds C# without a blocking '{Slopwatch}' gate.");
@@ -95,13 +111,14 @@ public sealed class SlopScannerPolicyTests
 
             if (gates.Any(gate => gate.Id == "dash-lint"))
             {
-                inspected++;
-                if (gates.SingleOrDefault(gate => gate.Id == SlopScan) is not { Blocking: false })
-                    problems.Add($"'{key}' lints the dash without an advisory '{SlopScan}' gate.");
+                dashLists++;
+                if (gates.SingleOrDefault(gate => gate.Id == SlopScan) is not { Blocking: false } dashScanner
+                    || !dashScanner.Run.SequenceEqual(SlopScanRun, StringComparer.Ordinal))
+                    problems.Add($"'{key}' lints the dash without the advisory '{SlopScan}' gate.");
             }
         }
 
-        Assert.True(inspected > 0, "No task list builds C# or lints the dash, so this test checked nothing.");
+        Assert.True(csharpLists > 0 && dashLists > 0, "No task list builds C#, or none lints the dash, so this test checked nothing.");
         Assert.True(problems.Count == 0, string.Join('\n', problems));
     }
 
@@ -118,6 +135,49 @@ public sealed class SlopScannerPolicyTests
         Assert.Contains(
             WorkflowFile.Steps(WorkflowFile.Job(ci, "ci-summary")),
             step => step.Run?.Contains("\"${{ needs.slopwatch.result }}\" \\", StringComparison.Ordinal) == true);
+    }
+
+    /// <summary>A path filter that stops matching would skip the job, and a skipped job counts as passed.</summary>
+    [Fact]
+    public void CiRunsSlopwatchForEveryFileItReadsOnBothSystems()
+    {
+        const string ci = ".github/workflows/ci.yml";
+        YamlMappingNode changes = WorkflowFile.Job(ci, "changes");
+        YamlMappingNode job = WorkflowFile.Job(ci, Slopwatch);
+
+        Assert.Equal("needs.changes.outputs.slopwatch == 'true'", RepositoryYaml.Scalar(job, "if"));
+        Assert.Contains("changes", WorkflowFile.NeedsOf(job));
+        YamlMappingNode outputs = Assert.IsType<YamlMappingNode>(RepositoryYaml.Child(changes, "outputs"));
+        Assert.Equal("${{ steps.areas.outputs.slopwatch }}", RepositoryYaml.Scalar(outputs, Slopwatch));
+
+        YamlMappingNode strategy = Assert.IsType<YamlMappingNode>(RepositoryYaml.Child(job, "strategy"));
+        YamlMappingNode matrix = Assert.IsType<YamlMappingNode>(RepositoryYaml.Child(strategy, "matrix"));
+        YamlSequenceNode systems = Assert.IsType<YamlSequenceNode>(RepositoryYaml.Child(matrix, "os"));
+        Assert.Equal(["ubuntu-latest", "windows-latest"], systems.Children.OfType<YamlScalarNode>().Select(node => node.Value));
+
+        string classify = Assert.Single(WorkflowFile.Steps(changes), step => step.Name == "Classify changed files").Run!;
+        Assert.Contains("echo \"slopwatch=true\"", classify, StringComparison.Ordinal);
+        Assert.Contains("echo \"slopwatch=${slopwatch}\"", classify, StringComparison.Ordinal);
+        Match filter = Regex.Match(classify, @"slopwatch=""\$\(has '(?<pattern>[^']+)'\)""");
+        Assert.True(filter.Success, "The slopwatch path filter was not found.");
+        Assert.All(
+            ["src/A.cs", "dash/server/A.csproj", "Directory.Build.props", "a/b.targets", ".slopwatch/baseline.json", ".config/dotnet-tools.json"],
+            path => Assert.Matches(filter.Groups["pattern"].Value, path));
+    }
+
+    /// <summary>A cloud session starts on a new machine; without the restore every C# task gate fails there.</summary>
+    [Theory]
+    [InlineData("scripts/cloud-session-setup.sh")]
+    [InlineData("scripts/codex-cloud-setup.sh")]
+    public void ACloudSessionRestoresThePinnedTool(string script)
+    {
+        string text = Corpus.ReadText(script);
+        int root = text.IndexOf("REPO_ROOT=\"$(", StringComparison.Ordinal);
+        int home = text.IndexOf("cd \"$HOME\"", StringComparison.Ordinal);
+
+        Assert.Contains("(cd \"$REPO_ROOT\" && dotnet tool restore)", text, StringComparison.Ordinal);
+        Assert.True(root >= 0, $"{script} does not resolve the repository root.");
+        Assert.True(home < 0 || root < home, $"{script} resolves the repository root after it has left the repository.");
     }
 
     private static KyberWeaveConfig Load() => ConfigFileReader.Load(Corpus.Root);

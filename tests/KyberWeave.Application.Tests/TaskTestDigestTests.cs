@@ -193,4 +193,33 @@ public sealed class TaskTestDigestTests
 
         Assert.Equal(["scan: FAIL — 2 findings:", "  b.cs(2,2): error SW003: Empty catch", "  a.cs(1,1): warning SW004: Delay"], lines);
     }
+
+    /// <summary>The severity is the word before the code, not any mention of an error in the message.</summary>
+    [Fact]
+    public void AWarningWhoseMessageMentionsAnErrorIsStillAWarning()
+    {
+        IReadOnlyList<string> lines = TaskTestDigest.Lines(
+            "publish", passed: false, "src/A.cs(3,5): warning CA1: Logs 'failed: error 5'\nThe disk is full", null);
+
+        Assert.Equal("  The disk is full", lines[^1]);
+    }
+
+    [Fact]
+    public void APassingRunDoesNotReportItsWarnings()
+    {
+        Assert.Equal(["build: PASS"], TaskTestDigest.Lines("build", passed: true, "src/A.cs(3,5): warning CA1822: Static", null));
+    }
+
+    [Fact]
+    public void ARepeatedFindingCountsOnceAndTheRestAreCounted()
+    {
+        IEnumerable<string> findings = Enumerable.Range(1, TaskTestDigest.MaxItems + 2).Select(line => $"a.cs({line},1): error SW003: Empty catch");
+        string output = string.Join('\n', findings.Concat(findings));
+
+        IReadOnlyList<string> lines = TaskTestDigest.Lines("scan", passed: false, output, null);
+
+        Assert.Equal($"scan: FAIL — {TaskTestDigest.MaxItems + 2} findings:", lines[0]);
+        Assert.Equal(TaskTestDigest.MaxItems + 2, lines.Count);
+        Assert.Equal("  and 2 more", lines[^1]);
+    }
 }

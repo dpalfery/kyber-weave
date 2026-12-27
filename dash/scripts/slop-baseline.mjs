@@ -21,6 +21,9 @@ const output = execFileSync(process.execPath, [scanner, 'scan', dash, '--json'],
 })
 
 const report = JSON.parse(output)
+if (!Array.isArray(report.findings)) {
+  throw new Error('slop-scan printed a report with no findings list; the baseline was not changed')
+}
 const baseline = {
   ...report,
   rootDir: '.',

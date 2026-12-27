@@ -87,7 +87,7 @@ DOTNET_NOTE="${DOTNET_NOTE:-no compatible .NET SDK}"
 # manifest is found through this script's own folder, because the script has moved to $HOME by now;
 # there is none when the file is piped in.
 if [ -n "$SDK_VERSION" ] && [ -f "$REPO_ROOT/.config/dotnet-tools.json" ]; then
-    (cd "$REPO_ROOT" && dotnet tool restore) || echo "dotnet tool restore failed"
+    (cd "$REPO_ROOT" && dotnet tool restore) || DOTNET_NOTE="$DOTNET_NOTE; dotnet tool restore FAILED, so C# checks will fail until it succeeds"
 fi
 
 # The CodeGraph adapter and the analysis-persistence tests shell out to the sqlite3 CLI (the

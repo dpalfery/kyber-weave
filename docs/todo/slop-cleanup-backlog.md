@@ -49,7 +49,8 @@ commands above regenerate them. `slopwatch init` was also run, but the
 committed `.slopwatch/baseline.json` has since been regenerated empty
 (`"entries": []`), so it grandfathers no detections: `slopwatch analyze`
 without `--no-baseline` reports every detection it finds, not only new
-ones. The other two scanners have no baseline and report everything.
+ones. When these counts were taken, the other two scanners had no
+baseline and reported everything; slop-scan has had one since 2026-12-27.
 
 ## Headline counts
 
@@ -87,8 +88,10 @@ Measured on an Apple silicon Mac, before turning the scanners on.
 ## Priority batches
 
 Work one batch per pull request. For each batch: fix, run the owning
-scanner, then update the baseline only for detections deliberately kept
-(`slopwatch analyze --update-baseline`; commit the new baseline). For
+scanner. To keep a C# detection on purpose, put
+`// slopwatch-ignore: <rule> reason: <why>` beside the code; a test fails
+if slopwatch's baseline gains an entry. For slop-scan, run
+`npm --prefix dash run slop:baseline` and commit the file. For
 JS/TS batches, take an AI-SLOP-Detector `snapshot` before and `prove`
 after, so a finding that disappears by suppression or deletion is not
 mistaken for a fix.

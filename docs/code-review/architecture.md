@@ -827,6 +827,8 @@ no model tokens. Both run at developer finish and in the review list.
 
 - **Versions are pinned in the repository.** slopwatch is in `.config/dotnet-tools.json`; run `dotnet tool
   restore` once per machine. slop-scan is a dev dependency of `dash/`. A check never downloads anything.
+- **slopwatch runs with `--fail-on warning`.** By default it passes a silenced warning or a test delay.
+- **Changed files are passed as patterns (`-p`), not files (`-f`).** `-f` fails on a deleted file.
 - **slopwatch keeps an empty baseline.** Accept a finding beside the code, with
   `// slopwatch-ignore: <rule> reason: <why>`. That one comment satisfies the suppression gate too.
 - **slopwatch does not flag a `#pragma` that is later restored.** The suppression gate does, unless it states

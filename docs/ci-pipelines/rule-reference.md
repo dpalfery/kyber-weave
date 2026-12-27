@@ -358,7 +358,7 @@ failed gate.
 |---|---|---|
 | `KW-REVIEW-036` | Error | A warning suppression the change added states no reason. The file, line and form are named, and `reason: <why>` on the same or the immediately preceding added line clears it |
 | `KW-REVIEW-037` | Error | The change against the base ref could not be read, so no line was scanned. A failure rather than a pass, because a gate that cannot see the change has no evidence either way |
-| `KW-REVIEW-064` | Warning | The change adds an AI-slop scanner ignore (`slopwatch-ignore`, `[SlopwatchSuppress]`, `slop-disable`, `@slop.ignore`), or adds, edits or deletes a file under `.slopwatch/`, a `slop-scan.config.json` or a `.slopconfig.yaml`. Listed whether or not a reason is given, for a reviewer to judge; it never changes the exit code |
+| `KW-REVIEW-064` | Warning | The change adds an AI-slop scanner ignore (`slopwatch-ignore`, `[SlopwatchSuppress]`, `slop-disable`, `@slop.ignore`), or adds, edits or deletes a file under `.slopwatch/`, a `slop-scan.config.json`, a `slop-scan.baseline.json` or a `.slopconfig.yaml`. Listed whether or not a reason is given, for a reviewer to judge; it never changes the exit code |
 | `KW-REVIEW-028` | Error | The `--base` ref or the path was refused before anything was read (client-input error, exit `2`) |
 
 Only added lines are judged, so a committed suppression is never re-litigated. A suppression on a
