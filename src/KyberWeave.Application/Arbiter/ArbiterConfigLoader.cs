@@ -921,7 +921,7 @@ public static class ArbiterConfigLoader
             List<RuleDecideClause> clauses = new(entry.Decide.Count);
             foreach (ArbiterDecideClauseYaml clause in entry.Decide)
             {
-                if (string.IsNullOrWhiteSpace(clause.Answer))
+                if (clause is null || string.IsNullOrWhiteSpace(clause.Answer))
                 {
                     error = $"rule '{id}' has a decide entry with no answer.";
                     return false;

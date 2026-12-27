@@ -156,11 +156,13 @@ public sealed class ArbiterHarnessGatingSeamsTests
 
     /// <summary>
     /// A user configuration that does not load cannot turn the Arbiter on, so the report treats a prompt-only file as no
-    /// gate, and an empty rule entry in it must not stop the report.
+    /// gate, and an empty rule entry or decide clause in it must not stop
+    /// the report.
     /// </summary>
     [Theory]
     [InlineData("arbiter: [unclosed")]
     [InlineData("arbiter:\n  enabled: true\n  rules: [~]\n")]
+    [InlineData("arbiter:\n  enabled: true\n  rules:\n    - id: host-rule\n      trigger: delegate\n      question: Is it?\n      answers: [yes-it-is, no-it-is-not]\n      decide: [~]\n")]
     public void Build_CallsAPromptOnlyCopilotHookNoGate_WhenTheUserConfigDoesNotLoad(string yaml)
     {
         _files.CreateDirectory("/kw/home/.copilot");
