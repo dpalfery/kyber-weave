@@ -56,7 +56,7 @@ Goal, constraints, files in scope, acceptance criteria, tests to add
 </task>
 ```
 
-A task from a finished spec has a task file: send `TASK: <id>` as line 1 instead. If the harness cannot rewrite a dispatch, call `docs_build_task_prompt_for_agent_dispatch` with the `technology`, your `difficulty` and the worktree as `projectPath`, and name the file it returns in the prompt.
+A task from a finished spec has a task file: send `TASK: <id>` as line 1 instead. If the harness cannot rewrite a dispatch, or a helper reports it got no rules, call `docs_build_task_prompt_for_agent_dispatch` with the `technology`, your `difficulty` and the worktree as `projectPath`, and name the file it returns in the prompt.
 
 When a helper returns, read its diff and its real test output before you accept it. After a failure, send it back once with the evidence; after a second, use a stronger agent or do it yourself.
 
