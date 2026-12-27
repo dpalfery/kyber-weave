@@ -2,10 +2,12 @@ using KyberDash.Application;
 using KyberDash.Application.Tests.Fakes;
 using KyberDash.Contracts.Repositories;
 using KyberDash.Contracts.Services;
+using KyberDash.Core.Repositories;
 using KyberDash.Core.Resilience;
 using KyberDash.Data.Collector.Sources;
 using KyberDash.Data.Repositories;
 using KyberDash.Data.Tests.Collector;
+using KyberDash.Data.Tests.Repositories;
 using KyberDash.Data.Tokenization;
 using KyberDash.Domain;
 using Microsoft.Extensions.DependencyInjection;
@@ -209,6 +211,60 @@ public sealed class ServiceCollectionExtensionsTests : IDisposable
             [new StoredModelCatalogVendorStatus("anthropic", "ok", "2026-11-19T12:00:00Z")],
             []));
         Assert.Equal("refreshed", provider.GetRequiredService<IPricingRepository>().GetModelCatalogSnapshot().GetProperty("status").GetString());
+    }
+
+    [Fact]
+    public void ResolvingOnlyTheReaderCreatesAMissingStore()
+    {
+        DashOptions options = new() { DatabasePath = Path.Combine(directory.Path, "reader-only", "canon.db") };
+        using ServiceProvider provider = BuildProvider(options);
+
+        Assert.Empty(provider.GetRequiredService<IRelationalStoreReader>().Harnesses());
+
+        Assert.True(File.Exists(options.DatabasePath));
+        Assert.Null(provider.GetRequiredService<IStoreMaintenance>().LastRebuildInfo);
+    }
+
+    [Fact]
+    public void ResolvingOnlyTheReaderRebuildsAnOlderStoreAndArmsOneReimport()
+    {
+        DashOptions options = new() { DatabasePath = Path.Combine(directory.Path, "older.db") };
+        RecordingStoreDatabase older = new(options.DatabasePath);
+        _ = older.OpenStore();
+        older.ExecuteStatements([SqlStatement.Of("UPDATE store_state SET schema_version = 24;")]);
+        using ServiceProvider provider = BuildProvider(options);
+
+        Assert.Empty(provider.GetRequiredService<IRelationalStoreReader>().Harnesses());
+
+        IStoreMaintenance maintenance = provider.GetRequiredService<IStoreMaintenance>();
+        Assert.Equal(options.DatabasePath, maintenance.DatabasePath);
+        Assert.Equal(24, maintenance.LastRebuildInfo?.OldSchemaVersion);
+        Assert.True(maintenance.TryTakePendingRebuildReingest());
+        Assert.False(maintenance.TryTakePendingRebuildReingest());
+    }
+
+    [Fact]
+    public void OperatorServicesOpenNoStoreFileWhenTheHostBringsItsOwnStore()
+    {
+        DashOptions options = new()
+        {
+            DatabasePath = Path.Combine(directory.Path, "unused", "canon.db"),
+            StateDirectory = directory.Combine("own-store-state"),
+        };
+        InMemoryRelationalStore customStore = new();
+        ServiceCollection services = new();
+        services.AddSingleton<IOperationalStore>(customStore);
+        services.AddSingleton<IRelationalStoreReader>(customStore);
+        services.AddSingleton<IRelationalStoreWriter>(customStore);
+        services.AddSingleton<IProjectionStore>(customStore);
+        services.AddSingleton<IRequestContentStore>(customStore);
+        using ServiceProvider provider = services.AddDashApplication(options).BuildServiceProvider();
+
+        Assert.False(provider.GetRequiredService<IDoctorService>().RunVacuum());
+        Assert.Empty(provider.GetRequiredService<IDoctorService>().RunDiagnostics().DatabasePath);
+        Assert.NotNull(provider.GetRequiredService<IJobSchedulerService>());
+
+        Assert.False(File.Exists(options.DatabasePath));
     }
 
     [Fact]

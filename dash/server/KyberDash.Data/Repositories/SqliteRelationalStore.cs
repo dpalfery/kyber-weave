@@ -17,32 +17,15 @@ namespace KyberDash.Data.Repositories;
 /// <see cref="IProjectionStore"/>, executing DDL initialization and transactional parameterized
 /// SQL statement batches through the base repository.
 /// </summary>
-public partial class SqliteRelationalStore : SqliteRelationalStoreWriteBase, IRelationalStoreWriter, IProjectionStore
+public partial class SqliteRelationalStore : SqliteRelationalStoreWriteBase, IRelationalStoreWriter, IProjectionStore, IStoreMaintenance
 {
+    private readonly StoreLifecycle lifecycle;
+
     /// <summary>Current normalized relational schema version stamped in <c>store_state</c>.</summary>
-    /// <remarks>
-    /// Version 30 adds <c>record_skill_listing</c>, the skills a harness listed to the agent on a
-    /// record. The rebuild-and-re-ingest pattern applies, so every source is read again and its
-    /// listings, invoked skills and tool schemas are stored by the current mappers.
-    /// </remarks>
-    public const int SchemaVersion = 30;
+    public const int SchemaVersion = RelationalStoreVersions.SchemaVersion;
 
     /// <summary>Current detector generation stamped in <c>store_state</c>.</summary>
-    /// <remarks>
-    /// Generation 6: records read back carry their source name, so the projector's source rules
-    /// (the Droid plugin/file split and the file-source twin collapses) apply again, and every
-    /// projection built under generation 5's source-less hydration is rebuilt.
-    /// Generation 7: records read back carry their stored skill listing, and hydration exposes the
-    /// listing and the stored skill invocations to the inactive-skill-reference detector, so every
-    /// Claude Code session's findings are rebuilt.
-    /// Generation 8: Claude Code v2 transcript hydration adds streaming <c>message.id</c> coalescence,
-    /// <c>tool_use</c> content parts, tail-only overflow measurement, <c>claude:compact_boundary</c>
-    /// hydration, and <c>#agent-</c> subagent isolation, so projections built under generation 7 and
-    /// earlier rebuild on upgrade.
-    /// Generation 9: hydration exposes each stored tool input's fingerprint to the duplicate-call
-    /// detector, so projections built under generation 8 and earlier rebuild their findings.
-    /// </remarks>
-    public const int DetectorVersion = 9;
+    public const int DetectorVersion = RelationalStoreVersions.DetectorVersion;
 
     /// <summary>Maximum retained WAL journal size in bytes after checkpoint (32 MiB).</summary>
     public const int WalSizeLimitBytes = SqliteStoreDatabase.WalSizeLimitBytes;
@@ -103,30 +86,23 @@ public partial class SqliteRelationalStore : SqliteRelationalStoreWriteBase, IRe
         IRelationalStoreFileSystem fileSystem,
         Action? onRebuiltFromOlderSchema = null,
         Action<string>? log = null)
-        : base(database, fileSystem, onRebuiltFromOlderSchema, log)
+        : this(new StoreLifecycle(database, fileSystem, onRebuiltFromOlderSchema, log))
     {
+    }
+
+    /// <summary>Creates the store over a lifecycle that owns opening it and writing to it.</summary>
+    /// <param name="lifecycle">Lifecycle of the store.</param>
+    internal SqliteRelationalStore(StoreLifecycle lifecycle)
+        : base(lifecycle.Database)
+    {
+        this.lifecycle = lifecycle;
     }
 
     /// <summary>
     /// Ensures WAL pragmas, schema DDL from <see cref="SchemaDdlGenerator.GenerateSchemaDdl"/>,
     /// and the <c>store_state</c> version stamp are applied idempotently.
     /// </summary>
-    public void EnsureInitialized()
-    {
-        Action? rebuildCallback;
-        lock (writeGate)
-        {
-            if (initialized)
-            {
-                return;
-            }
-
-            rebuildCallback = Initialize();
-            initialized = true;
-        }
-
-        rebuildCallback?.Invoke();
-    }
+    public void EnsureInitialized() => lifecycle.EnsureInitialized();
 
     /// <inheritdoc />
     public void WriteBatch(CollectedBatch batch) => WriteBatchCore(batch, replaceSource: false);
@@ -215,7 +191,7 @@ public partial class SqliteRelationalStore : SqliteRelationalStoreWriteBase, IRe
             AppendWriteMarkerAdvance(sqlBatch, StoreWriteMarker.DirtySessionKeysOf(batch));
         }
 
-        ExecuteTransaction(sqlBatch.ToStatements());
+        lifecycle.Execute(sqlBatch.ToStatements());
     }
 
     /// <inheritdoc />
@@ -229,7 +205,7 @@ public partial class SqliteRelationalStore : SqliteRelationalStoreWriteBase, IRe
         // The cascade removes records of sessions this call does not know, so a source delete
         // always marks the range wildcard.
         AppendWriteMarkerAdvance(batch, dirtyKeys: null);
-        ExecuteTransaction(batch.ToStatements());
+        lifecycle.Execute(batch.ToStatements());
     }
 
     /// <inheritdoc />
@@ -258,7 +234,7 @@ public partial class SqliteRelationalStore : SqliteRelationalStoreWriteBase, IRe
                 throw new ArgumentOutOfRangeException(nameof(estimated), estimated, "Unsupported estimated token scope.");
         }
 
-        ExecuteTransaction(batch.ToStatements());
+        lifecycle.Execute(batch.ToStatements());
     }
 
     private static void AppendSourceSpanTokenDelete(
@@ -287,7 +263,7 @@ public partial class SqliteRelationalStore : SqliteRelationalStoreWriteBase, IRe
 
         SqlBatch batch = new();
         AppendProblemUpsert(batch, problem);
-        ExecuteTransaction(batch.ToStatements());
+        lifecycle.Execute(batch.ToStatements());
     }
 
     /// <inheritdoc />
@@ -298,7 +274,7 @@ public partial class SqliteRelationalStore : SqliteRelationalStoreWriteBase, IRe
         SqlBatch batch = new();
         string problemKeyValue = batch.Add(problemKeyParam);
         batch.Append($"DELETE FROM ingest_problem WHERE problem_key = {problemKeyValue};\n");
-        ExecuteTransaction(batch.ToStatements());
+        lifecycle.Execute(batch.ToStatements());
     }
 
     public void ReplaceSessionProjection(StoredSessionProjection projection)
@@ -327,7 +303,7 @@ public partial class SqliteRelationalStore : SqliteRelationalStoreWriteBase, IRe
             AppendSessionProjectionReplace(batch, projection);
         }
 
-        ExecuteTransaction(batch.ToStatements());
+        lifecycle.Execute(batch.ToStatements());
     }
 
     /// <inheritdoc />
@@ -338,7 +314,7 @@ public partial class SqliteRelationalStore : SqliteRelationalStoreWriteBase, IRe
         SqlBatch batch = new();
         string sessionIdParam = batch.Add(sessionIdValue);
         batch.Append($"DELETE FROM session_projection WHERE session_id = {sessionIdParam};\n");
-        ExecuteTransaction(batch.ToStatements());
+        lifecycle.Execute(batch.ToStatements());
     }
 
     public void ReplaceSessionTurns(string sessionId, IEnumerable<StoredSessionTurn> turns)
@@ -369,7 +345,7 @@ public partial class SqliteRelationalStore : SqliteRelationalStoreWriteBase, IRe
                 $"INSERT INTO session_turn (session_id, position, span_id) VALUES ({insertSessionIdParam}, {positionParam}, {insertSpanIdParam});\n");
         }
 
-        ExecuteTransaction(batch.ToStatements());
+        lifecycle.Execute(batch.ToStatements());
     }
 
     public void ReplaceRuns(IEnumerable<StoredRun> runs)
@@ -391,7 +367,7 @@ public partial class SqliteRelationalStore : SqliteRelationalStoreWriteBase, IRe
             AppendRunUpsert(batch, run);
         }
 
-        ExecuteTransaction(batch.ToStatements());
+        lifecycle.Execute(batch.ToStatements());
     }
 
     /// <inheritdoc />
@@ -402,7 +378,7 @@ public partial class SqliteRelationalStore : SqliteRelationalStoreWriteBase, IRe
         SqlBatch batch = new();
         string runIdParam = batch.Add(runIdValue);
         batch.Append($"DELETE FROM run WHERE run_id = {runIdParam};\n");
-        ExecuteTransaction(batch.ToStatements());
+        lifecycle.Execute(batch.ToStatements());
     }
 
     public void ReplaceExecutions(IEnumerable<StoredExecution> executions)
@@ -469,7 +445,7 @@ public partial class SqliteRelationalStore : SqliteRelationalStoreWriteBase, IRe
             }
         }
 
-        ExecuteTransaction(batch.ToStatements());
+        lifecycle.Execute(batch.ToStatements());
     }
 
     /// <inheritdoc />
@@ -480,7 +456,7 @@ public partial class SqliteRelationalStore : SqliteRelationalStoreWriteBase, IRe
         SqlBatch batch = new();
         string runIdParam = batch.Add(runIdValue);
         batch.Append($"DELETE FROM execution WHERE run_id = {runIdParam};\n");
-        ExecuteTransaction(batch.ToStatements());
+        lifecycle.Execute(batch.ToStatements());
     }
 
     public void ReplaceHarnessRollups(IEnumerable<StoredHarnessRollup> rollups)
@@ -502,7 +478,7 @@ public partial class SqliteRelationalStore : SqliteRelationalStoreWriteBase, IRe
             AppendHarnessRollupReplace(batch, rollup);
         }
 
-        ExecuteTransaction(batch.ToStatements());
+        lifecycle.Execute(batch.ToStatements());
     }
 
     /// <inheritdoc />
@@ -513,7 +489,7 @@ public partial class SqliteRelationalStore : SqliteRelationalStoreWriteBase, IRe
         SqlBatch batch = new();
         string harnessIdParam = batch.Add(harnessIdValue);
         batch.Append($"DELETE FROM harness_rollup WHERE harness_id = {harnessIdParam};\n");
-        ExecuteTransaction(batch.ToStatements());
+        lifecycle.Execute(batch.ToStatements());
     }
 
     public void ReplaceFindings(IEnumerable<StoredFinding> findings)
@@ -535,7 +511,7 @@ public partial class SqliteRelationalStore : SqliteRelationalStoreWriteBase, IRe
             AppendFindingReplace(batch, finding);
         }
 
-        ExecuteTransaction(batch.ToStatements());
+        lifecycle.Execute(batch.ToStatements());
     }
 
     /// <inheritdoc />
@@ -547,7 +523,7 @@ public partial class SqliteRelationalStore : SqliteRelationalStoreWriteBase, IRe
         string sessionIdParam = batch.Add(sessionIdValue);
         batch.Append(
             $"DELETE FROM finding WHERE finding_id IN (SELECT finding_id FROM finding_session WHERE session_id = {sessionIdParam});\n");
-        ExecuteTransaction(batch.ToStatements());
+        lifecycle.Execute(batch.ToStatements());
     }
 
     public void ReplacePrediction(StoredPrediction prediction)
@@ -556,7 +532,7 @@ public partial class SqliteRelationalStore : SqliteRelationalStoreWriteBase, IRe
 
         SqlBatch batch = new();
         AppendPredictionReplace(batch, prediction);
-        ExecuteTransaction(batch.ToStatements());
+        lifecycle.Execute(batch.ToStatements());
     }
 
     /// <inheritdoc />
@@ -567,44 +543,8 @@ public partial class SqliteRelationalStore : SqliteRelationalStoreWriteBase, IRe
         SqlBatch batch = new();
         string predictionIdParam = batch.Add(predictionIdValue);
         batch.Append($"DELETE FROM prediction WHERE prediction_id = {predictionIdParam};\n");
-        ExecuteTransaction(batch.ToStatements());
+        lifecycle.Execute(batch.ToStatements());
     }
-
-    private protected void ExecuteTransaction(IReadOnlyList<SqlStatement> statements)
-    {
-        Action? rebuildCallback = null;
-        lock (writeGate)
-        {
-            if (!initialized)
-            {
-                rebuildCallback = Initialize();
-                initialized = true;
-            }
-
-            Database.ExecuteStatements(statements);
-        }
-
-        rebuildCallback?.Invoke();
-    }
-
-    private protected void ExecuteTransaction(string bodySql)
-    {
-        ArgumentNullException.ThrowIfNull(bodySql);
-        Action? rebuildCallback = null;
-        lock (writeGate)
-        {
-            if (!initialized)
-            {
-                rebuildCallback = Initialize();
-                initialized = true;
-            }
-
-            Database.ExecuteStatements([SqlStatement.Of(bodySql)]);
-        }
-
-        rebuildCallback?.Invoke();
-    }
-
 }
 
 /// <summary>
@@ -628,31 +568,11 @@ public abstract class SqliteRelationalStoreWriteBase : SqliteRelationalStoreRead
         "ingest_problem_stack",
     ];
 
-    private protected readonly IRelationalStoreFileSystem fileSystem;
-    private protected readonly Lock writeGate = new();
-    private protected readonly Action? onRebuiltFromOlderSchema;
-    private protected readonly Action<string> log;
-    private protected bool initialized;
-
     /// <summary>Initializes the write-side helpers over <paramref name="database"/>.</summary>
     /// <param name="database">Database every read and write runs against.</param>
-    /// <param name="fileSystem">Filesystem seam.</param>
-    /// <param name="onRebuiltFromOlderSchema">Optional callback invoked after an older schema is rebuilt.</param>
-    /// <param name="log">Optional diagnostic logger; defaults to <c>Console.Error.WriteLine</c> when <see langword="null"/>.</param>
-    private protected SqliteRelationalStoreWriteBase(
-        IStoreDatabase database,
-        IRelationalStoreFileSystem fileSystem,
-        Action? onRebuiltFromOlderSchema,
-        Action<string>? log)
+    private protected SqliteRelationalStoreWriteBase(IStoreDatabase database)
         : base(database)
     {
-        ArgumentNullException.ThrowIfNull(fileSystem);
-        this.fileSystem = fileSystem;
-        this.onRebuiltFromOlderSchema = onRebuiltFromOlderSchema;
-
-        // D15: the diagnostic log defaults to Console.Error so a destructive rebuild is never
-        // silent, even when a host or test wires the store without a logger.
-        this.log = log ?? Console.Error.WriteLine;
     }
 
     private protected static string ResolveDatabasePath(DashOptions options)

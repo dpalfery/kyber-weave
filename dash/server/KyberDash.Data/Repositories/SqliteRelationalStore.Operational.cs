@@ -3,6 +3,7 @@ using System.Numerics;
 using System.Text;
 using KyberDash.Contracts.Repositories;
 using KyberDash.Core.Exceptions;
+using KyberDash.Core.Repositories;
 using KyberDash.Data.Collector;
 using KyberDash.Domain;
 using Microsoft.Data.Sqlite;
@@ -72,7 +73,7 @@ public partial class SqliteRelationalStore : IOperationalStore
         batch.Append(
             $"INSERT OR REPLACE INTO operator_setting_dashboard (singleton_id, port) VALUES (1, {batch.Add(settings.DashboardPort)});\n");
 
-        ExecuteTransaction(batch.ToStatements());
+        lifecycle.Execute(batch.ToStatements());
     }
 
     /// <inheritdoc />
@@ -100,7 +101,7 @@ public partial class SqliteRelationalStore : IOperationalStore
         SqlBatch batch = new();
         batch.Append(
             $"INSERT OR REPLACE INTO store_state (singleton_id, schema_version, detector_version) VALUES (1, {batch.Add(state.SchemaVersion)}, {batch.Add(state.DetectorVersion)});\n");
-        ExecuteTransaction(batch.ToStatements());
+        lifecycle.Execute(batch.ToStatements());
     }
 
     /// <inheritdoc />
@@ -119,7 +120,7 @@ public partial class SqliteRelationalStore : IOperationalStore
         SqlBatch batch = new();
         batch.Append(
             $"INSERT OR REPLACE INTO store_write_marker (singleton_id, records_write_seq) VALUES (1, {batch.Add(recordsWriteSeq)});\n");
-        ExecuteTransaction(batch.ToStatements());
+        lifecycle.Execute(batch.ToStatements());
     }
 
     /// <inheritdoc />
@@ -133,7 +134,7 @@ public partial class SqliteRelationalStore : IOperationalStore
         string value = GuardedNonEmptyText("store_clean_stamp", "last_clean_at_utc", lastCleanAtUtc);
         SqlBatch batch = new();
         batch.Append($"INSERT OR REPLACE INTO store_clean_stamp (singleton_id, last_clean_at_utc) VALUES (1, {batch.Add(value)});\n");
-        ExecuteTransaction(batch.ToStatements());
+        lifecycle.Execute(batch.ToStatements());
     }
 
     /// <inheritdoc />
@@ -152,7 +153,7 @@ public partial class SqliteRelationalStore : IOperationalStore
         SqlBatch batch = new();
         batch.Append(
             $"INSERT OR REPLACE INTO content_retention (singleton_id, retention_days) VALUES (1, {batch.Add(retentionDays)});\n");
-        ExecuteTransaction(batch.ToStatements());
+        lifecycle.Execute(batch.ToStatements());
     }
 
     /// <inheritdoc />
@@ -166,7 +167,7 @@ public partial class SqliteRelationalStore : IOperationalStore
         string value = GuardedNonEmptyText("content_purge_mark", "purged_through_utc", purgedThroughUtc);
         SqlBatch batch = new();
         batch.Append($"INSERT OR REPLACE INTO content_purge_mark (singleton_id, purged_through_utc) VALUES (1, {batch.Add(value)});\n");
-        ExecuteTransaction(batch.ToStatements());
+        lifecycle.Execute(batch.ToStatements());
     }
 
     /// <inheritdoc />
@@ -193,7 +194,7 @@ public partial class SqliteRelationalStore : IOperationalStore
         batch.Append(
             $"INSERT OR REPLACE INTO projection_state (singleton_id, projection_schema_version, records_marker) " +
             $"VALUES (1, {batch.Add(state.ProjectionSchemaVersion)}, {batch.Add(state.RecordsMarker)});\n");
-        ExecuteTransaction(batch.ToStatements());
+        lifecycle.Execute(batch.ToStatements());
     }
 
     /// <inheritdoc />
@@ -282,13 +283,13 @@ public partial class SqliteRelationalStore : IOperationalStore
             }
         }
 
-        ExecuteTransaction(batch.ToStatements());
+        lifecycle.Execute(batch.ToStatements());
     }
 
     /// <inheritdoc />
     public void ClearProjectionDirtyState()
     {
-        ExecuteTransaction("DELETE FROM projection_dirty_range;\nDELETE FROM projection_dirty_session;\n");
+        lifecycle.Execute([SqlStatement.Of("DELETE FROM projection_dirty_range;\nDELETE FROM projection_dirty_session;\n")]);
     }
 
     /// <inheritdoc />
@@ -336,7 +337,7 @@ public partial class SqliteRelationalStore : IOperationalStore
                 $"INSERT INTO session_key_alias (alias_key, session_id) VALUES ({batch.Add(aliasValue)}, {batch.Add(sessionValue)});\n");
         }
 
-        ExecuteTransaction(batch.ToStatements());
+        lifecycle.Execute(batch.ToStatements());
     }
 
     /// <inheritdoc />
@@ -368,7 +369,7 @@ public partial class SqliteRelationalStore : IOperationalStore
                 $"INSERT INTO refresh_run_history_window (refresh_run_id, history_weeks) VALUES ({batch.Add(idValue)}, {batch.Add(row.HistoryWeeks.Value)});\n");
         }
 
-        ExecuteTransaction(batch.ToStatements());
+        lifecycle.Execute(batch.ToStatements());
     }
 
     /// <inheritdoc />
@@ -454,7 +455,7 @@ public partial class SqliteRelationalStore : IOperationalStore
                 $"INSERT INTO source_checkpoint_error (harness_id, source_key, last_error_code) VALUES ({batch.Add(harnessValue)}, {batch.Add(sourceKeyValue)}, {batch.Add(errorValue)});\n");
         }
 
-        ExecuteTransaction(batch.ToStatements());
+        lifecycle.Execute(batch.ToStatements());
     }
 
     /// <inheritdoc />
@@ -557,7 +558,7 @@ public partial class SqliteRelationalStore : IOperationalStore
         AppendOptionalNonEmptyTextChild(batch, "quarantined_span_timestamp", "span_id", spanIdValue, "timestamp_utc", span.TimestampUtc);
         AppendOptionalNonEmptyTextChild(batch, "quarantined_span_harness", "span_id", spanIdValue, "harness_id", span.HarnessId);
 
-        ExecuteTransaction(batch.ToStatements());
+        lifecycle.Execute(batch.ToStatements());
     }
 
     /// <inheritdoc />
@@ -638,7 +639,7 @@ public partial class SqliteRelationalStore : IOperationalStore
             }
         }
 
-        ExecuteTransaction(batch.ToStatements());
+        lifecycle.Execute(batch.ToStatements());
     }
 
     /// <inheritdoc />
@@ -771,7 +772,7 @@ public partial class SqliteRelationalStore : IOperationalStore
                 entry.SourceRevision);
         }
 
-        ExecuteTransaction(batch.ToStatements());
+        lifecycle.Execute(batch.ToStatements());
     }
 
     /// <inheritdoc />
@@ -835,7 +836,7 @@ public partial class SqliteRelationalStore : IOperationalStore
             AppendMetricPointOptionalChild(batch, pointKeyValue, "metric_point_source", "source", sourceValue);
         }
 
-        ExecuteTransaction(batch.ToStatements());
+        lifecycle.Execute(batch.ToStatements());
     }
 
     /// <inheritdoc />
@@ -902,7 +903,7 @@ public partial class SqliteRelationalStore : IOperationalStore
         SqlBatch batch = new();
         batch.Append(
             $"INSERT INTO ingest_log (source, record_count, timestamp_utc) VALUES ({batch.Add(sourceValue)}, {batch.Add(count)}, {batch.Add(timestampValue)});\n");
-        ExecuteTransaction(batch.ToStatements());
+        lifecycle.Execute(batch.ToStatements());
     }
 
     /// <inheritdoc />
@@ -967,7 +968,7 @@ public partial class SqliteRelationalStore : IOperationalStore
                 row.NativeRecordId);
         }
 
-        ExecuteTransaction(batch.ToStatements());
+        lifecycle.Execute(batch.ToStatements());
     }
 
     /// <inheritdoc />
@@ -1001,39 +1002,8 @@ public partial class SqliteRelationalStore : IOperationalStore
                 reader.GetString(reader.GetOrdinal("location_token"))));
     }
 
-    /// <summary>
-    /// Compacts the store file: checkpoints the write-ahead log with <c>TRUNCATE</c> and then
-    /// rebuilds the database with <c>VACUUM</c>, reclaiming the pages freed by deleted records.
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <c>VACUUM</c> refuses to run inside a transaction, so each statement runs through the
-    /// plain query helper rather than through the transactional write helper.
-    /// </para>
-    /// <para>
-    /// The checkpoint after <c>VACUUM</c> is not redundant. In WAL mode the rebuilt pages are
-    /// written through the write-ahead log, so the database file keeps its previous length until a
-    /// checkpoint copies them back and truncates it to the compacted size — the length an operator
-    /// reclaims disk from only after that second checkpoint.
-    /// </para>
-    /// </remarks>
-    public void Vacuum()
-    {
-        EnsureInitialized();
-
-        lock (writeGate)
-        {
-            QueryRows<long>(
-                "PRAGMA wal_checkpoint(TRUNCATE);\n",
-                NewParameters(),
-                reader => reader.GetInt64(reader.GetOrdinal("checkpointed")));
-            QueryRows<long>("VACUUM;\n", NewParameters(), _ => 0L);
-            QueryRows<long>(
-                "PRAGMA wal_checkpoint(TRUNCATE);\n",
-                NewParameters(),
-                reader => reader.GetInt64(reader.GetOrdinal("checkpointed")));
-        }
-    }
+    /// <inheritdoc />
+    public void Vacuum() => lifecycle.Vacuum();
 
     private static string CellText(SqliteDataReader reader, string columnName) =>
         Convert.ToString(reader.GetValue(reader.GetOrdinal(columnName)), CultureInfo.InvariantCulture)

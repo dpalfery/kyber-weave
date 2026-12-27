@@ -114,7 +114,7 @@ public partial class SqliteRelationalStore : IRequestContentStore
 
         // The call's session projects again; a call with no session link cannot name one, so the range is wildcard.
         AppendWriteMarkerAdvance(batch, sessionKey is null ? null : [sessionKey]);
-        ExecuteTransaction(batch.ToStatements());
+        lifecycle.Execute(batch.ToStatements());
         return true;
     }
 }

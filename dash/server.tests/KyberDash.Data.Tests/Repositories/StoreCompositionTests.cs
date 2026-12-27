@@ -11,6 +11,8 @@ public sealed class StoreCompositionTests
     public static TheoryData<Type, Type> Components => new()
     {
         { typeof(SqliteStoreDatabase), typeof(IStoreDatabase) },
+        { typeof(StoreLifecycle), typeof(IStoreTransactions) },
+        { typeof(StoreLifecycle), typeof(IStoreMaintenance) },
     };
 
     [Theory]

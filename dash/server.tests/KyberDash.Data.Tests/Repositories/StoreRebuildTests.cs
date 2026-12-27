@@ -1,6 +1,7 @@
 using System.Globalization;
 using KyberDash.Application.Tests.Fakes;
 using KyberDash.Core.Resilience;
+using KyberDash.Core.Repositories;
 using KyberDash.Data.Repositories;
 using KyberDash.Domain.Schema;
 using Xunit;
@@ -120,6 +121,52 @@ public class StoreRebuildTests
         Assert.True(store.RebuiltFromOlderSchema);
         Assert.Equal(5, database.ExecutedSql.Count);
         Assert.False(Directory.Exists(rootDir));
+    }
+
+    [Fact]
+    public void Execute_RebuildCallbackMayWriteToTheStoreItself()
+    {
+        string dbPath = Path.Combine(NewNonExistentRoot(), "canon.db");
+        FakeRelationalStoreFileSystem fakeFs = FakeRelationalStoreFileSystem.WithDatabaseSet(dbPath);
+        ScriptedStoreDatabase database = new(dbPath, fakeFs);
+        database.EnqueueResponse("store_state");
+        database.EnqueueResponse("24\t5");
+        StoreLifecycle? lifecycle = null;
+        lifecycle = new StoreLifecycle(
+            database,
+            fakeFs,
+            onRebuiltFromOlderSchema: () => Task.Run(() => lifecycle!.Execute([SqlStatement.Of("SELECT 'callback';\n")]))
+                .WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken)
+                .GetAwaiter()
+                .GetResult(),
+            log: static _ => { });
+
+        lifecycle.Execute([SqlStatement.Of("SELECT 'write';\n")]);
+
+        Assert.Contains("'write'", database.ExecutedSql[^2], StringComparison.Ordinal);
+        Assert.Contains("'callback'", database.ExecutedSql[^1], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Execute_ConcurrentFirstWritesOpenTheStoreOnce()
+    {
+        string dbPath = Path.Combine(NewNonExistentRoot(), "canon.db");
+        FakeRelationalStoreFileSystem fakeFs = new();
+        ScriptedStoreDatabase database = new(dbPath, fakeFs);
+        StoreLifecycle lifecycle = new(database, fakeFs);
+        using Barrier barrier = new(2);
+
+        await Task.WhenAll(Enumerable.Range(0, 2).Select(index => Task.Run(
+            () =>
+            {
+                barrier.SignalAndWait(TestContext.Current.CancellationToken);
+                lifecycle.Execute([SqlStatement.Of($"SELECT 'write-{index}';\n")]);
+            },
+            TestContext.Current.CancellationToken)));
+
+        Assert.Single(database.ExecutedSql, static sql => sql.Contains("journal_mode = WAL", StringComparison.Ordinal));
+        Assert.All(database.ExecutedSql.TakeLast(2), static sql => Assert.Contains("'write-", sql, StringComparison.Ordinal));
+        Assert.Equal(6, database.ExecutedSql.Count);
     }
 
     [Fact]

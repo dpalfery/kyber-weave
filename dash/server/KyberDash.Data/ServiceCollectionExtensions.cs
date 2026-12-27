@@ -50,30 +50,8 @@ public static class ServiceCollectionExtensions
 
         services.TryAddSingleton<IRelationalStoreFileSystem>(_ => PhysicalRelationalStoreFileSystem.Instance);
 
-        services.TryAddSingleton<SqliteRelationalStore>(provider =>
-        {
-            DashOptions? current = provider.GetService<DashOptions>();
-            string databasePath = CanonDbPath.Resolve(current?.DatabasePath, null, null);
-            return new SqliteRelationalStore(
-                databasePath,
-                provider.GetRequiredService<ICircuitBreaker>(),
-                provider.GetRequiredService<IRelationalStoreFileSystem>());
-        });
-
-        services.TryAddSingleton<IRelationalStoreWriter>(provider =>
-            provider.GetRequiredService<SqliteRelationalStore>());
-
-        services.TryAddSingleton<IRequestContentStore>(provider =>
-            provider.GetRequiredService<SqliteRelationalStore>());
-
-        services.TryAddSingleton<IRelationalStoreReader>(provider =>
-            provider.GetRequiredService<SqliteRelationalStore>());
-
-        services.TryAddSingleton<IProjectionStore>(provider =>
-            provider.GetRequiredService<SqliteRelationalStore>());
-
-        services.TryAddSingleton<IOperationalStore>(provider =>
-            provider.GetRequiredService<SqliteRelationalStore>());
+        RegisterStoreCore(services);
+        RegisterStoreReaders(services);
 
         services.TryAddSingleton<IHarnessFileSystem>(_ => PhysicalHarnessFileSystem.Instance);
         services.TryAddSingleton<IHarnessSqliteSource>(provider => HarnessSourceRegistry.CreateSqliteSource(
@@ -110,6 +88,49 @@ public static class ServiceCollectionExtensions
 
         return services;
     }
+
+    /// <summary>
+    /// Registers the store's database, the lifecycle that owns it, and the contracts that write to it.
+    /// Resolving any of them opens the store, creating or rebuilding its file when needed.
+    /// </summary>
+    /// <remarks>
+    /// <see cref="IStoreMaintenance"/> describes the built-in store's file, so it stays unregistered when the
+    /// host brought its own <see cref="IOperationalStore"/>: asking for it would otherwise open a file the
+    /// host never uses.
+    /// </remarks>
+    /// <param name="services">Service collection to populate.</param>
+    private static void RegisterStoreCore(IServiceCollection services)
+    {
+        services.TryAddSingleton(provider =>
+        {
+            IRelationalStoreFileSystem fileSystem = provider.GetRequiredService<IRelationalStoreFileSystem>();
+            StoreLifecycle lifecycle = new(
+                new SqliteStoreDatabase(
+                    CanonDbPath.Resolve(provider.GetService<DashOptions>()?.DatabasePath, null, null),
+                    provider.GetRequiredService<ICircuitBreaker>(),
+                    fileSystem),
+                fileSystem);
+            lifecycle.EnsureInitialized();
+            return lifecycle;
+        });
+        services.TryAddSingleton(provider => provider.GetRequiredService<StoreLifecycle>().Database);
+        services.TryAddSingleton<IStoreTransactions>(provider => provider.GetRequiredService<StoreLifecycle>());
+        if (!services.Any(static service => service.ServiceType == typeof(IOperationalStore)))
+        {
+            services.TryAddSingleton<IStoreMaintenance>(provider => provider.GetRequiredService<StoreLifecycle>());
+        }
+
+        services.TryAddSingleton(provider => new SqliteRelationalStore(provider.GetRequiredService<StoreLifecycle>()));
+        services.TryAddSingleton<IRelationalStoreWriter>(provider => provider.GetRequiredService<SqliteRelationalStore>());
+        services.TryAddSingleton<IRequestContentStore>(provider => provider.GetRequiredService<SqliteRelationalStore>());
+        services.TryAddSingleton<IProjectionStore>(provider => provider.GetRequiredService<SqliteRelationalStore>());
+        services.TryAddSingleton<IOperationalStore>(provider => provider.GetRequiredService<SqliteRelationalStore>());
+    }
+
+    /// <summary>Registers the contracts that only read the store.</summary>
+    /// <param name="services">Service collection to populate.</param>
+    private static void RegisterStoreReaders(IServiceCollection services) =>
+        services.TryAddSingleton<IRelationalStoreReader>(provider => provider.GetRequiredService<SqliteRelationalStore>());
 
     /// <summary>
     /// Registers every <see cref="IHarnessMapper"/> so the engines resolve mapper coverage for each

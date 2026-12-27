@@ -568,7 +568,7 @@ public static class SettingsCleanDoctorReportTests
             Mock<ICircuitBreaker> breaker = new();
             breaker.SetupGet(candidate => candidate.State).Returns(state);
 
-            DoctorDiagnosticsReport report = new DoctorService(store, store, breaker.Object).RunDiagnostics();
+            DoctorDiagnosticsReport report = new DoctorService(store, breaker.Object).RunDiagnostics();
 
             Assert.Equal(string.Empty, report.DatabasePath);
             Assert.Equal(2, report.Records);
@@ -584,7 +584,7 @@ public static class SettingsCleanDoctorReportTests
             SqliteRelationalStore store = ScriptedStore.Current(databasePath);
             Mock<ICircuitBreaker> breaker = new();
 
-            DoctorDiagnosticsReport report = new DoctorService(store, store, breaker.Object).RunDiagnostics();
+            DoctorDiagnosticsReport report = new DoctorService(store, breaker.Object, store).RunDiagnostics();
 
             Assert.Equal(Path.GetFullPath(databasePath), report.DatabasePath);
             Assert.Equal(0, report.Records);
@@ -601,7 +601,7 @@ public static class SettingsCleanDoctorReportTests
             Mock<ICircuitBreaker> breaker = new();
             breaker.SetupGet(candidate => candidate.State).Returns(DashCircuitState.Closed);
 
-            DoctorDiagnosticsReport report = new DoctorService(store, store, breaker.Object).RunDiagnostics();
+            DoctorDiagnosticsReport report = new DoctorService(store, breaker.Object, store).RunDiagnostics();
 
             Assert.NotNull(report.LastRebuild);
             Assert.Equal(Path.GetFullPath(databasePath), report.LastRebuild.DatabasePath);
@@ -621,7 +621,7 @@ public static class SettingsCleanDoctorReportTests
             SqliteRelationalStore store = new(database, files);
             Mock<ICircuitBreaker> breaker = new();
 
-            Assert.True(new DoctorService(store, store, breaker.Object).RunVacuum());
+            Assert.True(new DoctorService(store, breaker.Object, store).RunVacuum());
 
             Assert.Contains("VACUUM;", database.ExecutedSql.Select(static sql => sql.Trim()));
         }
@@ -632,7 +632,7 @@ public static class SettingsCleanDoctorReportTests
             InMemoryRelationalStore store = new();
             Mock<ICircuitBreaker> breaker = new();
 
-            Assert.False(new DoctorService(store, store, breaker.Object).RunVacuum());
+            Assert.False(new DoctorService(store, breaker.Object).RunVacuum());
         }
 
         [Fact]
@@ -641,9 +641,8 @@ public static class SettingsCleanDoctorReportTests
             InMemoryRelationalStore store = new();
             Mock<ICircuitBreaker> breaker = new();
 
-            Assert.Throws<ArgumentNullException>(() => new DoctorService(null!, store, breaker.Object));
-            Assert.Throws<ArgumentNullException>(() => new DoctorService(store, null!, breaker.Object));
-            Assert.Throws<ArgumentNullException>(() => new DoctorService(store, store, null!));
+            Assert.Throws<ArgumentNullException>(() => new DoctorService(null!, breaker.Object));
+            Assert.Throws<ArgumentNullException>(() => new DoctorService(store, null!));
         }
     }
 
@@ -818,7 +817,7 @@ public static class SettingsCleanDoctorReportTests
             FakeSettingsRepository settings = new();
             FakeServerStateRepository serverState = new();
 
-            using JobSchedulerService jobs = new(store, store, projection.Object, ingestion.Object, settings, serverState, Options(serverState));
+            using JobSchedulerService jobs = new(store, store, projection.Object, ingestion.Object, settings, serverState, Options(serverState), maintenance: store);
             jobs.Start();
 
             ingestion.Verify(service => service.RefreshHarnessSources(CanonRefreshEngine.DefaultHistoryWeeks), Times.Once);
@@ -845,7 +844,8 @@ public static class SettingsCleanDoctorReportTests
                 settings,
                 serverState,
                 Options(serverState),
-                logs.Add);
+                logs.Add,
+                maintenance: store);
             jobs.Start();
 
             Assert.Single(logs);
@@ -866,7 +866,7 @@ public static class SettingsCleanDoctorReportTests
             FakeSettingsRepository settings = new();
             FakeServerStateRepository serverState = new();
 
-            using JobSchedulerService jobs = new(store, store, projection.Object, ingestion.Object, settings, serverState, Options(serverState));
+            using JobSchedulerService jobs = new(store, store, projection.Object, ingestion.Object, settings, serverState, Options(serverState), maintenance: store);
             jobs.Start();
 
             ingestion.Verify(service => service.RefreshHarnessSources(It.IsAny<int>()), Times.Never);
