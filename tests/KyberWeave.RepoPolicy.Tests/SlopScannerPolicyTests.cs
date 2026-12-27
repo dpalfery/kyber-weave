@@ -61,7 +61,11 @@ public sealed class SlopScannerPolicyTests
 
         ReviewGate slopwatch = Assert.Single(gates, gate => gate.Id == Slopwatch);
         Assert.True(slopwatch.Blocking);
-        Assert.Equal(["dotnet", "slopwatch", "analyze", "--fail-on", "warning"], slopwatch.Run);
+        Assert.Equal(["dotnet", "slopwatch", "analyze", "--fail-on", "warning", "--exclude"], slopwatch.Run.Take(6));
+
+        // slopwatch matches a leading wildcard against the absolute path, so "**/.claude/worktrees/**" would make a
+        // checkout in that folder exclude itself: it would scan nothing and pass.
+        Assert.All(slopwatch.Run.Skip(6), pattern => Assert.False(pattern.StartsWith('*'), $"'{pattern}' is not anchored to the repository root."));
 
         ReviewGate slopScan = Assert.Single(gates, gate => gate.Id == SlopScan);
         Assert.False(slopScan.Blocking);
@@ -105,10 +109,15 @@ public sealed class SlopScannerPolicyTests
     [Fact]
     public void CiSummaryWaitsForSlopwatch()
     {
-        string workflow = Corpus.ReadText(".github/workflows/ci.yml");
+        const string ci = ".github/workflows/ci.yml";
 
-        Assert.Contains("run: dotnet slopwatch analyze --fail-on warning\n", workflow.ReplaceLineEndings("\n"), StringComparison.Ordinal);
-        Assert.Contains("\"${{ needs.slopwatch.result }}\" \\\n", workflow.ReplaceLineEndings("\n"), StringComparison.Ordinal);
+        Assert.Contains(Slopwatch, WorkflowFile.NeedsOf(WorkflowFile.Job(ci, "ci-summary")));
+        Assert.Contains(
+            WorkflowFile.Steps(WorkflowFile.Job(ci, Slopwatch)),
+            step => step.Run == "dotnet slopwatch analyze --fail-on warning");
+        Assert.Contains(
+            WorkflowFile.Steps(WorkflowFile.Job(ci, "ci-summary")),
+            step => step.Run?.Contains("\"${{ needs.slopwatch.result }}\" \\", StringComparison.Ordinal) == true);
     }
 
     private static KyberWeaveConfig Load() => ConfigFileReader.Load(Corpus.Root);

@@ -68,7 +68,17 @@ This is the second of three changes. [The first](2026-12-27-advisory-gates-and-s
 
 ## Completion summary
 
-SUMMARY
+slopwatch now blocks and slop-scan now advises, at developer finish and in the review list. CI runs slopwatch on Linux and Windows. A failing scanner names the file and line in the gate's short output.
+
+Checked by running the real gates in a scratch clone:
+
+- An empty catch in C# failed the finish check and named the line.
+- An empty catch in TypeScript was a warning, and the finish check still passed.
+- A change naming a deleted C# file passed.
+- With slop-scan missing, the finish check passed with a warning. With slopwatch not restored, it failed and named the command to run, and doctor did too.
+- Edits to both baselines were listed for the reviewer.
+
+AI-SLOP-Detector was measured and left out. The advisory scanner was not run on Windows.
 
 ## Closeout mapping
 

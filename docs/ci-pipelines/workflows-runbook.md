@@ -298,7 +298,8 @@ set can prove them irrelevant.
 Windows. It runs when a `.cs`, `.csproj`, `.props` or `.targets` file changes, or the tool's own pin or
 settings do, and `CI Summary` requires it. When it fails, fix the line it names, or add
 `// slopwatch-ignore: <rule> reason: <why>` beside it. To run it locally: `dotnet tool restore`, then
-`dotnet slopwatch analyze --fail-on warning`.
+`kyber-weave review gates . --base origin/main --gate slopwatch`, which also skips the ignored folders that
+hold other copies of the code.
 
 `build-test` runs every unit project, the content tests, the policy tests and the architecture test
 (`KyberWeave.Unit.slnf` lists them). `integration-test`, displayed as **Integration tests**, runs

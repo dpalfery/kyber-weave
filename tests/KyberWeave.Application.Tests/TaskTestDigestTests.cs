@@ -127,4 +127,50 @@ public sealed class TaskTestDigestTests
 
         Assert.Equal(["format-style: FAIL — no test summary or compile error in its output; its last lines:", "  two", "  three", "  four"], lines);
     }
+
+    /// <summary>A scanner prints advice after each finding, so its last lines alone would not say which line to fix.</summary>
+    [Fact]
+    public void AScannerFailureNamesEachFileAndLine()
+    {
+        string root = "/" + new string('r', 150);
+        string output = $"""
+            {root}/src/Seed.cs(7,9): error SW003: Empty catch block swallows exceptions without handling
+                Code: catch {"{ }"}
+                Fix: Add proper exception handling
+
+            tests/SeedTests.cs(4,6): warning SW004: Test uses Task.Delay(1000)
+                Fix: Replace Task.Delay
+
+            Scan complete: 2 issue(s) found
+            """;
+
+        IReadOnlyList<string> lines = TaskTestDigest.Lines("slopwatch", passed: false, output, null);
+
+        Assert.Equal("slopwatch: FAIL — 2 findings:", lines[0]);
+        Assert.EndsWith("/src/Seed.cs(7,9): error SW003: Empty catch block swallows exceptions without handling", lines[1], StringComparison.Ordinal);
+        Assert.Equal("  tests/SeedTests.cs(4,6): warning SW004: Test uses Task.Delay(1000)", lines[2]);
+        Assert.Contains("/src/Seed.cs(7,9): error SW003", TaskTestDigest.FailingSummary(output), StringComparison.Ordinal);
+    }
+
+    /// <summary>The count is only useful when it is complete: analyzer codes differ in case, and a project error has no line.</summary>
+    [Fact]
+    public void AnAnalyzerFailureCountsEveryCodeAndErrorsWithoutALine()
+    {
+        const string output = """
+            src/A.cs(3,5): error CA1822: Member can be marked static
+            tests/ATests.cs(9,9): error xUnit2013: Do not use Assert.Equal() to check for collection size
+            src/A.csproj : error NU1101: Unable to find package Nope
+            """;
+
+        IReadOnlyList<string> lines = TaskTestDigest.Lines("dotnet-build", passed: false, output, null);
+
+        Assert.Equal(
+            [
+                "dotnet-build: FAIL — 3 findings:",
+                "  src/A.cs(3,5): error CA1822: Member can be marked static",
+                "  tests/ATests.cs(9,9): error xUnit2013: Do not use Assert.Equal() to check for collection size",
+                "  src/A.csproj : error NU1101: Unable to find package Nope",
+            ],
+            lines);
+    }
 }

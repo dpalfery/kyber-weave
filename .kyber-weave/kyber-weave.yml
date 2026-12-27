@@ -288,9 +288,12 @@ review:
     # .config/dotnet-tools.json, so a machine needs `dotnet tool restore` once. `--fail-on warning` matters:
     # its default lets silenced warnings and test delays through. This list scans the whole tree, which
     # also covers the KyberDash server; the task gates below scan only the changed files.
+    # slopwatch ignores .gitignore, so the ignored folders that hold other copies of code are excluded here.
+    # Never start one of these with `**/`: that form matches the absolute path, so a checkout inside
+    # `.claude/worktrees/` would exclude itself, scan nothing and pass.
     - id: slopwatch
       include: ["**/*.cs", "**/*.csproj", "**/*.props", "**/*.targets", ".slopwatch/**", ".config/dotnet-tools.json"]
-      run: [dotnet, slopwatch, analyze, --fail-on, warning]
+      run: [dotnet, slopwatch, analyze, --fail-on, warning, --exclude, "apm_modules/**", ".agent_scratchpad/**", ".agent_worktrees/**", ".claude/worktrees/**", ".kilo/worktrees/**", "dash/node_modules/**"]
       timeout-seconds: 180
       blocking: true
 
@@ -476,13 +479,11 @@ review:
         run: [dotnet, build, KyberWeave.sln, -c, Release, --artifacts-path, ".agent_scratchpad/{task}/artifacts", -nr:false, -p:UseSharedCompilation=false]
       - &suppressions
         id: suppressions
-        include: *net-paths
+        # *net-paths, plus the scanner baselines and settings: a TypeScript change can grow one of those too.
+        include: ["src/**/*.cs", "tests/**/*.cs", "src/**/*.csproj", "tests/**/*.csproj", "**/*.props", "**/*.targets", "**/slop-scan.config.json", "**/slop-scan.baseline.json", "**/.slopwatch/**", "**/.slopconfig.yaml"]
         # No {changed}: the command reads the change against its base itself, so naming the changed
         # files would scan them twice and still miss a suppression added to an unlisted file.
         run: [kyber-weave, review, suppressions, "."]
-      # The unit and content test projects, run whole: each is in-memory, so a developer agent may run it
-      # (requirement 7.3). The integration project (tests/KyberWeave.Integration.Tests) is deliberately not
-      # listed: CI runs it as its own required job. `--no-build` reuses the artifacts directory `dotnet-build` writes.
       # The per-change form of the slopwatch review gate. It passes the files as patterns (-p) rather than
       # as files (-f), because -f fails on a path that no longer exists and a task may name a deleted file.
       - &slopwatch
@@ -491,6 +492,9 @@ review:
         run: [dotnet, slopwatch, analyze, --fail-on, warning, -p, "{changed}"]
         timeout: 120
         blocking: true
+      # The unit and content test projects, run whole: each is in-memory, so a developer agent may run it
+      # (requirement 7.3). The integration project (tests/KyberWeave.Integration.Tests) is deliberately not
+      # listed: CI runs it as its own required job. `--no-build` reuses the artifacts directory `dotnet-build` writes.
       - &dotnet-unit-application
         id: unit-tests-application
         include: *net-paths
@@ -622,6 +626,7 @@ review:
         run: *slop-scan-run
         timeout: 120
         blocking: false
+      - *suppressions
       - &tray-ui-typecheck
         id: tray-ui-typecheck
         include: ["dash/tray/ui/**"]
@@ -644,6 +649,7 @@ review:
       - *dash-typecheck
       - *dash-lint
       - *slop-scan
+      - *suppressions
       - *tray-ui-typecheck
 
     # TypeScript and Rust developers run the same gates as their siblings, aliased so the include
@@ -654,6 +660,7 @@ review:
       - *dash-typecheck
       - *dash-lint
       - *slop-scan
+      - *suppressions
 
     rust:
       - *cargo-fmt
