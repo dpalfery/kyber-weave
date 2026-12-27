@@ -397,6 +397,24 @@ describe('TurnSpendChart', () => {
     expect(findAllElements(element, (el) => el.props['data-testid'] === 'turn-spend-not-measurable')).toHaveLength(0)
   })
 
+  it('derives fresh from input minus cache when both fresh fields are null on a measured turn', () => {
+    const turns = [
+      {
+        index: 1,
+        input: 1000,
+        cache_read: 200,
+        cache_creation: null,
+        fresh: null,
+        fresh_input: null,
+        output: 50,
+      },
+    ] as unknown as TurnSpendItem[]
+    const text = normalizedRenderText(React.createElement(TurnSpendChart, { turns }))
+
+    expect(text).toContain('Fresh: 800')
+    expect(text).not.toContain('Fresh: 0')
+  })
+
   it('marks every fully measured turn as measured and keeps the chart shell', () => {
     const element = React.createElement(TurnSpendChart, { turns: sampleTurns })
     const bars = turnBars(element)

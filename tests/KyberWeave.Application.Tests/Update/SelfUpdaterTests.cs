@@ -33,6 +33,7 @@ public sealed class SelfUpdaterTests
         readVariable: _ => null);
     private readonly FakeSelfUpdateSystem _system;
     private readonly List<string> _log = [];
+    private bool _cleanupFaultFired;
 
     public SelfUpdaterTests()
     {
@@ -173,6 +174,152 @@ public sealed class SelfUpdaterTests
 
         Assert.Equal(1, outcome.ExitCode);
         Assert.Contains($"no write permission for {InstallDirectory}", outcome.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// A denied backup-directory cleanup must not replace a successful commit: the binaries stay
+    /// replaced and the outcome stays 0, with the denied directory left behind as the fault proves.
+    /// </summary>
+    [Fact]
+    public async Task ADeniedBackupCleanupAfterASuccessfulCommitKeepsTheSuccess()
+    {
+        _files.WriteAllText(ProcessPath, "old-cli");
+        DenyCleanupOf("kyber-weave-backup-");
+        using MapHandler handler = ServeRelease(CliBaseName, McpBaseName);
+
+        using SelfUpdater updater = CreateUpdater(handler);
+        SelfUpdateOutcome outcome = await updater.RunAsync(
+            new SelfUpdateOptions("0.2.0", ReleaseCandidate: false, NoMcp: false, NoKyberDash: true, NoArbiter: true));
+
+        Assert.Equal(0, outcome.ExitCode);
+        Assert.Equal("new-kyber-weave", _files.ReadAllText(ProcessPath));
+        Assert.Equal("new-kyber-weave-mcp", _files.ReadAllText(McpPath));
+        Assert.True(_cleanupFaultFired, "The denied backup cleanup never fired.");
+        Assert.Contains(_files.EnumerateDirectories(Path.Combine(Root, "kw-memfs-tmp")), path => path.Contains("kyber-weave-backup-", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// A denied backup-directory cleanup after a failed commit must not replace the commit
+    /// failure: the rollback still restores the old binaries and the original message is kept.
+    /// </summary>
+    [Fact]
+    public async Task ADeniedBackupCleanupAfterAFailedCommitKeepsTheOriginalFailure()
+    {
+        _files.WriteAllText(ProcessPath, "old-cli");
+        _files.WriteAllText(McpPath, "old-mcp");
+        DenyCleanupOf("kyber-weave-backup-");
+        _system.ReplaceFailure = destination =>
+            destination == ProcessPath ? new IOException("the running image is locked") : null;
+        using MapHandler handler = ServeRelease(CliBaseName, McpBaseName);
+
+        using SelfUpdater updater = CreateUpdater(handler);
+        SelfUpdateOutcome outcome = await updater.RunAsync(
+            new SelfUpdateOptions("0.2.0", ReleaseCandidate: false, NoMcp: false, NoKyberDash: true, NoArbiter: true));
+
+        Assert.Equal(1, outcome.ExitCode);
+        Assert.Equal("the running image is locked", outcome.Message);
+        Assert.Equal("old-cli", _files.ReadAllText(ProcessPath));
+        Assert.Equal("old-mcp", _files.ReadAllText(McpPath));
+        Assert.True(_cleanupFaultFired, "The denied backup cleanup never fired.");
+        Assert.Contains(_files.EnumerateDirectories(Path.Combine(Root, "kw-memfs-tmp")), path => path.Contains("kyber-weave-backup-", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// A denied work-directory cleanup after a successful commit must not replace the success:
+    /// the outcome stays 0, the binaries are replaced, and the denied directory remains.
+    /// </summary>
+    [Fact]
+    public async Task ADeniedWorkCleanupAfterASuccessfulCommitKeepsTheSuccess()
+    {
+        _files.WriteAllText(ProcessPath, "old-cli");
+        DenyCleanupOf("kyber-weave-update-");
+        using MapHandler handler = ServeRelease(CliBaseName, McpBaseName);
+
+        using SelfUpdater updater = CreateUpdater(handler);
+        SelfUpdateOutcome outcome = await updater.RunAsync(
+            new SelfUpdateOptions("0.2.0", ReleaseCandidate: false, NoMcp: false, NoKyberDash: true, NoArbiter: true));
+
+        Assert.Equal(0, outcome.ExitCode);
+        Assert.Equal("new-kyber-weave", _files.ReadAllText(ProcessPath));
+        Assert.Equal("new-kyber-weave-mcp", _files.ReadAllText(McpPath));
+        Assert.True(_cleanupFaultFired, "The denied work cleanup never fired.");
+        Assert.Contains(_files.EnumerateDirectories(Path.Combine(Root, "kw-memfs-tmp")), path => path.Contains("kyber-weave-update-", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// A denied work-directory cleanup after a staging failure (checksum mismatch, before any
+    /// commit or backup exists) must not replace the staging failure.
+    /// </summary>
+    [Fact]
+    public async Task ADeniedWorkCleanupAfterAStagingFailureKeepsTheStagingFailure()
+    {
+        _files.WriteAllText(ProcessPath, "old-cli");
+        DenyCleanupOf("kyber-weave-update-");
+        using MapHandler handler = new();
+        _ = ServeArchive(handler, CliBaseName);
+        string mcpSum = ServeArchive(handler, McpBaseName);
+        handler.MapText(
+            GitHubReleaseClient.AssetUri(Tag, "SHA256SUMS.txt").AbsoluteUri,
+            new string('a', 64) + "  " + BinaryInstaller.ArchiveName(CliBaseName, "osx-arm64") + "\n" + mcpSum);
+
+        using SelfUpdater updater = CreateUpdater(handler);
+        SelfUpdateOutcome outcome = await updater.RunAsync(
+            new SelfUpdateOptions("0.2.0", ReleaseCandidate: false, NoMcp: false, NoKyberDash: true, NoArbiter: true));
+
+        Assert.Equal(1, outcome.ExitCode);
+        Assert.Contains("SHA256 mismatch", outcome.Message, StringComparison.Ordinal);
+        Assert.Equal("old-cli", _files.ReadAllText(ProcessPath));
+        Assert.Empty(_system.ReplacedDestinations);
+        Assert.True(_cleanupFaultFired, "The denied work cleanup never fired.");
+        Assert.Contains(_files.EnumerateDirectories(Path.Combine(Root, "kw-memfs-tmp")), path => path.Contains("kyber-weave-update-", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// A denied work-directory cleanup after a failed commit must not replace the commit
+    /// failure or undo the rollback.
+    /// </summary>
+    [Fact]
+    public async Task ADeniedWorkCleanupAfterAFailedCommitKeepsTheOriginalFailure()
+    {
+        _files.WriteAllText(ProcessPath, "old-cli");
+        _files.WriteAllText(McpPath, "old-mcp");
+        DenyCleanupOf("kyber-weave-update-");
+        _system.ReplaceFailure = destination =>
+            destination == ProcessPath ? new IOException("the running image is locked") : null;
+        using MapHandler handler = ServeRelease(CliBaseName, McpBaseName);
+
+        using SelfUpdater updater = CreateUpdater(handler);
+        SelfUpdateOutcome outcome = await updater.RunAsync(
+            new SelfUpdateOptions("0.2.0", ReleaseCandidate: false, NoMcp: false, NoKyberDash: true, NoArbiter: true));
+
+        Assert.Equal(1, outcome.ExitCode);
+        Assert.Equal("the running image is locked", outcome.Message);
+        Assert.Equal("old-cli", _files.ReadAllText(ProcessPath));
+        Assert.Equal("old-mcp", _files.ReadAllText(McpPath));
+        Assert.True(_cleanupFaultFired, "The denied work cleanup never fired.");
+        Assert.Contains(_files.EnumerateDirectories(Path.Combine(Root, "kw-memfs-tmp")), path => path.Contains("kyber-weave-update-", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// Denies cleanup of one temporary-directory kind with an access error, so a test proves the
+    /// cleanup failure fired rather than silently passing.
+    /// </summary>
+    private void DenyCleanupOf(string directoryPrefix)
+    {
+        _cleanupFaultFired = false;
+        _files.FailWhen(
+            operation =>
+            {
+                if (operation.Name != nameof(InMemoryFileSystem.DeleteTreeNoFollow)
+                    || operation.Path?.Contains(directoryPrefix, StringComparison.Ordinal) != true)
+                {
+                    return false;
+                }
+
+                _cleanupFaultFired = true;
+                return true;
+            },
+            new UnauthorizedAccessException("denied"));
     }
 
     private const string CliBaseName = "kyber-weave";

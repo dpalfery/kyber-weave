@@ -33,9 +33,10 @@ public sealed class ArbiterRepositoryLocator(
             if (!string.IsNullOrWhiteSpace(root))
                 return paths.GetFullPath(root, workingDirectory);
         }
+        // slopwatch-ignore: SW003 FileFailure, InvalidOperationException, Win32Exception, or TimeoutException from GitWorkingDirectory, git.Run, or path resolution falls through to returning the supplied path, so a git timeout or probe failure in a repository subdirectory treats that subdirectory as the root, not only missing git
         catch (Exception exception) when (FileFailure.Is(exception) || exception is InvalidOperationException or System.ComponentModel.Win32Exception or TimeoutException)
         {
-            // No git, no root: the caller works from the path itself.
+            // No usable git root: the caller works from the path itself.
         }
 
         return working;
@@ -55,9 +56,10 @@ public sealed class ArbiterRepositoryLocator(
             if (!string.IsNullOrWhiteSpace(root))
                 return paths.GetFullPath(root, workingDirectory);
         }
+        // slopwatch-ignore: SW003 async FileFailure, InvalidOperationException, Win32Exception, or TimeoutException from GitWorkingDirectory, git.RunAsync, or path resolution falls through to returning the supplied path, so a git timeout or probe failure in a repository subdirectory treats that subdirectory as the root, not only missing git
         catch (Exception exception) when (FileFailure.Is(exception) || exception is InvalidOperationException or System.ComponentModel.Win32Exception or TimeoutException)
         {
-            // No git, no root: the caller works from the path itself.
+            // No usable git root: the caller works from the path itself.
         }
 
         return working;

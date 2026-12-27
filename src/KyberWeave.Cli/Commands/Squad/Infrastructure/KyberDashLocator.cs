@@ -39,6 +39,7 @@ internal sealed class KyberDashLocator(IProcessEnvironment environment, IFileSys
                 if (_files.FileExists(candidate))
                     return candidate;
             }
+            // slopwatch-ignore: SW003 invalid PATH entry cannot hold kyberdash, so search continues to next entry
             catch (ArgumentException)
             {
                 // A PATH entry with characters Path.Combine rejects cannot hold kyberdash; keep searching.

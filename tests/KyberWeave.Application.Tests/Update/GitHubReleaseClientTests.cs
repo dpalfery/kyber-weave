@@ -10,7 +10,8 @@ namespace KyberWeave.Application.Tests.Update;
 /// <summary>The release client over a stub HTTP handler: no network, no disk.</summary>
 public sealed class GitHubReleaseClientTests
 {
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "The client owns the handler.")]
+    // slopwatch-ignore: SW002 CA2000 suppressed because the client is constructed with disposeHandler: false and disposes only its HttpClient, so the handler remains owned by its creator
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "The client uses disposeHandler: false and disposes only its HttpClient; the handler is owned by its creator and the fake holds no unmanaged resource.")]
     private static GitHubReleaseClient Client(Func<Uri, HttpResponseMessage> respond, Func<string, string?>? environment = null) =>
         Client(new FakeHttpMessageHandler(request => respond(request.Uri!)), environment);
 

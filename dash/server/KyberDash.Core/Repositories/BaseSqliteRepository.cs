@@ -227,12 +227,14 @@ public abstract class BaseSqliteRepository
         {
             ExecuteCommand(connection, "ROLLBACK;", null);
         }
+        // slopwatch-ignore: SW003 rollback failure is ignored because original transaction failure is what matters
         catch (SqliteException)
         {
             // The original failure is the one that matters; the connection discards a failed rollback.
         }
     }
 
+    // slopwatch-ignore: SW002 CA2100 suppressed because SQL is parameterized or literal-escaped internally
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "CA2100:Review SQL queries for security vulnerabilities", Justification = "Internal engine executes parameterized and literal-escaped SQL scripts.")]
     private static SqliteCommand CreateCommand(SqliteConnection connection, string sql)
     {

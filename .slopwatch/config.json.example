@@ -1,0 +1,10 @@
+{
+  "suppressions": [
+    {
+      "ruleId": "SW002",
+      "pattern": "**/dash/tray/vendor/**",
+      "justification": "Vendored third-party code under dash/tray/vendor - cannot be modified"
+    }
+  ],
+  "globalSuppressions": []
+}

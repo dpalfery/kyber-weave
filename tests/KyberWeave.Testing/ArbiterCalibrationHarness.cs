@@ -70,6 +70,7 @@ internal static class ArbiterCalibrationHarness
                 return (TransportFailure, exception.Message);
             }
 
+            // slopwatch-ignore: SW004 exponential backoff delay between retries after a 429 or 529 response is the retry behaviour under calibration
             await Task.Delay(TimeSpan.FromSeconds(1 << attempt), cancellationToken);
         }
     }

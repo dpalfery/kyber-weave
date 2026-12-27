@@ -310,6 +310,7 @@ internal sealed class SelfUpdater : IDisposable
                                 _files.DeleteFile(backup.Destination);
                             }
                         }
+                        // slopwatch-ignore: SW003 rollback failure is best effort before the original failure is rethrown
                         catch (Exception ex) when (FileFailure.Is(ex))
                         {
                             // Best-effort rollback
@@ -325,7 +326,8 @@ internal sealed class SelfUpdater : IDisposable
                 {
                     _files.DeleteTreeNoFollow(backupDir);
                 }
-                catch (IOException)
+                // slopwatch-ignore: SW003 finally runs after commit or after rollback rethrow; only IOException or UnauthorizedAccessException from DeleteTreeNoFollow(backupDir) is swallowed, other cleanup failures propagate and can replace an in-flight commit or rollback exception
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {
                 }
             }
@@ -336,7 +338,8 @@ internal sealed class SelfUpdater : IDisposable
             {
                 _files.DeleteTreeNoFollow(work);
             }
-            catch (IOException)
+            // slopwatch-ignore: SW003 outer finally always runs; only IOException or UnauthorizedAccessException from DeleteTreeNoFollow(work) is swallowed, other cleanup failures propagate and can replace an in-flight exception
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 // Temp leftovers are harmless; the binaries are already in place.
             }

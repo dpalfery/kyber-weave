@@ -60,12 +60,14 @@ public sealed class DrainingStreamServerTransport(
     // read loop, whose parse-error reply calls SendMessageAsync. Assigned in a constructor body,
     // they could still be null when that first send arrives. Members must use these fields,
     // never the primary-constructor parameters.
+    // slopwatch-ignore: SW002 CA2213: _output aliases the constructor stream and the base StreamServerTransport owns and disposes it in DisposeAsync.
     [SuppressMessage(
         "Usage",
         "CA2213:Disposable fields should be disposed",
         Justification = "The base transport owns the output stream and disposes it in DisposeAsync.")]
     private readonly Stream _output = output;
 
+    // slopwatch-ignore: SW002 CA2213: _sendLock never uses its wait handle, so disposing it would surface ObjectDisposedException instead of the IOException callers expect; the SDK does not dispose its send lock either.
     [SuppressMessage(
         "Usage",
         "CA2213:Disposable fields should be disposed",
@@ -79,6 +81,7 @@ public sealed class DrainingStreamServerTransport(
     /// <param name="serverName">The server name used in the transport's log lines.</param>
     /// <param name="loggerFactory">The logger factory for the transport's log lines.</param>
     /// <returns>A transport that reads stdin and writes stdout.</returns>
+    // slopwatch-ignore: SW002 CA2000: ForStandardStreams creates stdin/stdout and the returned transport takes ownership and disposes both streams in DisposeAsync.
     [SuppressMessage(
         "Reliability",
         "CA2000:Dispose objects before losing scope",

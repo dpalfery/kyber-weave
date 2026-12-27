@@ -2,9 +2,11 @@
 
   <PropertyGroup>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!-- slopwatch-ignore: SW005 CA1707 is the repo xUnit naming convention and xUnit1051 tokens are not threaded through tests -->
     <NoWarn>$(NoWarn);CA1707;xUnit1051</NoWarn>
     <!-- CA2000: test consoles and HTTP handlers are held in fields or returned by helpers and are
          disposed by the test class; the analyzer cannot follow that. Same exemption as KyberWeave.Tests. -->
+    <!-- slopwatch-ignore: SW005 CA2000 test resources are held in fields or returned by helpers and disposed by the owning test -->
     <NoWarn>$(NoWarn);CA2000</NoWarn>
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>

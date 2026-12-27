@@ -61,6 +61,7 @@ public sealed class FileDispatchClaimStore(IWritableFileSystem files, TimeProvid
             {
                 files.DeleteFile(temp);
             }
+            // slopwatch-ignore: SW003 A leftover temporary file is pruned with the stale claims
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 // A leftover temporary file is pruned with the stale claims.

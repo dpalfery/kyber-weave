@@ -38,6 +38,7 @@ internal static class BlockedTransaction
         // a handful of small directory and file writes, so a transaction that has not arrived by then is stuck.
         DateTime deadline = DateTime.UtcNow + TimeSpan.FromSeconds(30);
         while (!reached.IsSet && !execution.IsCompleted && DateTime.UtcNow < deadline)
+            // slopwatch-ignore: SW004 short poll interval checks both the blocked-step signal and transaction completion within a bounded deadline
             Thread.Sleep(TimeSpan.FromMilliseconds(10));
 
         if (reached.IsSet)

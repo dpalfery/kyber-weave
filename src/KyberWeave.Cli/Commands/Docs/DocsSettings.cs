@@ -14,6 +14,7 @@ public class DocsSettings : AnalysisSettings
     /// </summary>
     [CommandOption("--docs-root <DIR>")]
     [Description("Documentation root relative to the repository root. Repeat for several. Defaults to ontology config.")]
+    // slopwatch-ignore: SW002 CA1819: Spectre.Console.Cli binds the repeated --docs-root option only to string[]; a collection type is resolved as a scalar and fails conversion.
     [SuppressMessage(
         "Performance", "CA1819:Properties should not return arrays",
         Justification = "Spectre.Console.Cli binds a repeated option only to an array; a " +

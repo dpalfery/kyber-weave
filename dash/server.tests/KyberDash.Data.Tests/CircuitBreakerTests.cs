@@ -99,6 +99,7 @@ public sealed class CircuitBreakerTests : IDisposable
         Trip(breaker);
         Assert.Equal(DashCircuitState.Open, breaker.State);
 
+        // slopwatch-ignore: SW004 sleep past BreakDuration waits for the real circuit-breaker break window to expire so the probe may run
         Thread.Sleep(BreakDuration + TimeSpan.FromMilliseconds(400));
 
         Assert.Equal(42, breaker.Execute(() => 42));
@@ -111,6 +112,7 @@ public sealed class CircuitBreakerTests : IDisposable
         SqliteCircuitBreaker breaker = NewBreaker();
         Trip(breaker);
 
+        // slopwatch-ignore: SW004 sleep past BreakDuration waits for the real circuit-breaker break window to expire so the failing probe reopens it
         Thread.Sleep(BreakDuration + TimeSpan.FromMilliseconds(400));
         Assert.Throws<SqliteExecutionException>(() => breaker.Execute<int>(() => throw new SqliteExecutionException("still broken")));
 
@@ -213,6 +215,7 @@ public sealed class CircuitBreakerTests : IDisposable
             {
                 breaker.Execute<int>(static () => throw new SqliteExecutionException("sqlite3 exited with code 1"));
             }
+            // slopwatch-ignore: SW003 Trip expects SqliteExecutionException on each attempt to feed the throughput window until the circuit opens
             catch (SqliteExecutionException)
             {
                 // Expected: each failure feeds the throughput window.

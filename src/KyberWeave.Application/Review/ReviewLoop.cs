@@ -31,7 +31,17 @@ public static class ReviewLoop
 
     /// <summary>Where the loop stands after the last of <paramref name="counts"/>.</summary>
     /// <param name="counts">The count of findings to fix after each cycle, oldest first; the current cycle is last.</param>
-    public static ReviewLoopState Decide(IReadOnlyList<int> counts)
+    public static ReviewLoopState Decide(IReadOnlyList<int> counts) =>
+        Decide([.. counts.Select(count => (int?)count)]);
+
+    /// <summary>Where the loop stands after the last of <paramref name="counts"/>.</summary>
+    /// <param name="counts">
+    /// The count of findings to fix after each cycle, oldest first; the current cycle is last. A null entry is a cycle
+    /// whose count is unknown (its findings could not be read): it keeps its slot, so it still counts toward the cycle
+    /// cap, but it is never treated as a measured count — it is not clean and it breaks any no-progress adjacency, so
+    /// an unreadable cycle cannot manufacture a halt that no measured count showed.
+    /// </param>
+    public static ReviewLoopState Decide(IReadOnlyList<int?> counts)
     {
         ArgumentNullException.ThrowIfNull(counts);
         if (counts.Count == 0 || counts[^1] == 0)
@@ -41,9 +51,11 @@ public static class ReviewLoop
             return ReviewLoopState.CycleCap;
 
         // A cycle makes no progress when its count is not below the one before it, so three such cycles in a row
-        // need four counts: three fix rounds are done before this stops the loop.
+        // need four counts: three fix rounds are done before this stops the loop. An unknown count on either side
+        // of an adjacency proves nothing, so it breaks the run instead of reading as no progress.
         if (counts.Count > NoProgressCycles
-            && Enumerable.Range(counts.Count - NoProgressCycles, NoProgressCycles).All(index => counts[index] >= counts[index - 1]))
+            && Enumerable.Range(counts.Count - NoProgressCycles, NoProgressCycles).All(index =>
+                counts[index] is { } current && counts[index - 1] is { } previous && current >= previous))
         {
             return ReviewLoopState.NoProgress;
         }

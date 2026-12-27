@@ -111,7 +111,7 @@ export function SessionToolsSection({
     // No span carried definitions and the summary lists no offered tools: the
     // harness exported none. Say so instead of issuing a content request that
     // can only come back empty and read as a load failure.
-    if (aggregate.definitionsSpanId == null && !Array.isArray(u.tools_offered)) {
+    if (aggregate.definitionsSpanId === null && !Array.isArray(u.tools_offered)) {
       openInspector({
         title,
         subtitle,

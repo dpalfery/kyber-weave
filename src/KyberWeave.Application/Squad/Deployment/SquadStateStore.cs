@@ -1653,6 +1653,7 @@ internal static class SquadStateValidation
                 return true;
             }
         }
+        // slopwatch-ignore: SW003 unparsable target token returns false so caller treats it as unknown
         catch (ArgumentException)
         {
         }
