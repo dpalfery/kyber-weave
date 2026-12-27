@@ -3,6 +3,7 @@ using System.Text;
 using KyberWeave.Cli.Commands.Squad;
 using KyberWeave.Core.Squad.Deployment;
 using KyberWeave.Core.Squad.Model;
+using KyberWeave.Tests.Fakes;
 using Xunit;
 
 namespace KyberWeave.Integration.Tests;
@@ -44,7 +45,7 @@ public sealed class SquadRunCommandRealEnsureTests : IDisposable
 
         WritePreset("fast");
         _selectionStore.Set(_projectDir, SquadTarget.Claude, "fast");
-        SquadRunCommand command = CreateCommand(
+        DisposableSquadCommand<SquadRunCommand, SquadRunSettings> command = CreateCommand(
             _ => 0,
             name => $"/usr/bin/{name}");
 
@@ -81,7 +82,7 @@ public sealed class SquadRunCommandRealEnsureTests : IDisposable
         File.WriteAllText(presetPath, content, Encoding.UTF8);
     }
 
-    private SquadRunCommand CreateCommand(
+    private DisposableSquadCommand<SquadRunCommand, SquadRunSettings> CreateCommand(
         Func<ProcessStartInfo, int>? runner = null,
         Func<string, string?>? findOnPath = null)
     {

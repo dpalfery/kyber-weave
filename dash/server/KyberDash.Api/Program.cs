@@ -296,17 +296,51 @@ public static partial class Program
             await otlpAtShutdown.StopAsync().ConfigureAwait(false);
 
         await jobs.StopAsync().ConfigureAwait(false);
+        // Capture both failures separately: disposing the app must not mask a
+        // delete failure, and a delete failure must not skip disposing the app.
+        // Jobs and the collector have already stopped, so either failure is
+        // reported and the shutdown exits 1 instead of crashing unhandled.
+        Exception? clearFailure = null;
         try
         {
             lifecycle.ClearServerInfo(runtime.StateDirectory);
         }
-        finally
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            // ClearServerInfo surfaces a present but undeletable server.json; dispose the app
-            // first so that failure still tears the host down, then let it propagate.
+            clearFailure = exception;
+        }
+
+        Exception? disposeFailure = null;
+        try
+        {
             await app.DisposeAsync().ConfigureAwait(false);
         }
-        return 0;
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            disposeFailure = exception;
+        }
+
+        if (clearFailure is not null)
+            await TryWriteErrorAsync($"kyberdash-api: failed to delete server info in {runtime.StateDirectory}: {clearFailure.Message}").ConfigureAwait(false);
+
+        if (disposeFailure is not null)
+            await TryWriteErrorAsync($"kyberdash-api: failed to dispose the host: {disposeFailure.Message}").ConfigureAwait(false);
+
+        return clearFailure is null && disposeFailure is null ? 0 : 1;
+    }
+
+    /// <summary>Writes a diagnostic; a broken error stream must not change the exit code the caller returns.</summary>
+    private static async Task TryWriteErrorAsync(string message)
+    {
+        try
+        {
+            await Console.Error.WriteLineAsync(message).ConfigureAwait(false);
+        }
+        // slopwatch-ignore: SW003 a closed error pipe such as a reader closing stderr is expected, not a shutdown failure; the caller has already decided its exit code and returns it after awaiting this call
+        catch (IOException)
+        {
+            // The diagnostic has nowhere to go; the caller still returns its predetermined exit code.
+        }
     }
 
     private static void BindEndpoints(WebApplication app, DashRuntimeSettings runtime)

@@ -1484,14 +1484,14 @@ public sealed partial class ReviewVerdictService(
 
         /// <summary>
         /// The count of findings to fix after each earlier cycle of this change, oldest first, each recomputed from the
-        /// cycle's own findings and gates; empty without <c>--prior</c>. A cycle that cannot be read keeps its slot
-        /// with the last known count, or one before any count is known, so an unreadable cycle is not progress and
-        /// <see cref="ReviewLoop.Decide"/> still sees one count per earlier cycle.
+        /// cycle's own findings and gates; empty without <c>--prior</c>. A cycle that cannot be read keeps its slot as
+        /// null (unknown) rather than an invented count, so <c>ReviewLoop.Decide</c> still sees one entry per
+        /// earlier cycle for its cycle cap but no adjacency through the unreadable cycle can read as no progress.
         /// </summary>
-        private List<int> PriorFixCounts(
+        private List<int?> PriorFixCounts(
             string root, ReviewVerdictRequest request, KyberWeaveConfig config, string? currentFolder)
         {
-            List<int> counts = [];
+            List<int?> counts = [];
             if (request.Prior is null)
                 return counts;
 
@@ -1513,10 +1513,10 @@ public sealed partial class ReviewVerdictService(
                 {
                     prior = ReviewJson.ReadFindings(files.ReadAllText(cycle.FindingsPath));
                 }
-                // slopwatch-ignore: SW003 only a read or parse failure of this cycle's findings is an unreadable cycle; it records a placeholder — the last known count, or one before any count is known — so counts.Count and the no-progress adjacency in ReviewLoop.Decide keep one slot per earlier cycle, and VerdictEngine.Evaluate below is outside this catch so its failures propagate instead of reading as an unreadable cycle
-                catch (Exception ex) when (FileFailure.Is(ex) || ex is JsonException)
+                // slopwatch-ignore: SW003 only a read or parse failure of this cycle's findings is an unreadable cycle — including ArgumentException from ReadFindings on an empty or whitespace findings file — and it records null (unknown) in its slot, so ReviewLoop.Decide still counts one entry per earlier cycle toward the cap but invents no count that could manufacture a no-progress adjacency, and VerdictEngine.Evaluate below is outside this catch so its failures propagate instead of reading as an unreadable cycle
+                catch (Exception ex) when (FileFailure.Is(ex) || ex is JsonException or ArgumentException)
                 {
-                    counts.Add(counts.Count == 0 ? 1 : counts[^1]);
+                    counts.Add(null);
                     continue;
                 }
 

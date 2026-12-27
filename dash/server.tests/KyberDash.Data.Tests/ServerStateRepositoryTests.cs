@@ -79,7 +79,10 @@ public sealed class ServerStateRepositoryTests : IDisposable
     public void ServerInfo_IsOwnerReadWriteOnlyOnUnix()
     {
         if (OperatingSystem.IsWindows())
+        {
+            Assert.Skip("Owner-only file modes need a POSIX file mode, which Windows does not have.");
             return;
+        }
 
         repository.WriteServerInfo(directory.Path, new ServerInfo(4747, Environment.ProcessId, "2026-01-01T00:00:00.000Z"));
 
@@ -107,7 +110,10 @@ public sealed class ServerStateRepositoryTests : IDisposable
     public void ServerInfo_RefusesToTraverseASymbolicLink()
     {
         if (OperatingSystem.IsWindows())
+        {
+            Assert.Skip("Symbolic links and POSIX file modes need a POSIX file mode, which Windows does not have.");
             return;
+        }
 
         string realFile = directory.Combine("real.json");
         File.WriteAllText(realFile, "{\"port\":1,\"pid\":1,\"startedAt\":\"x\"}");
@@ -207,47 +213,75 @@ public sealed class ServerStateRepositoryTests : IDisposable
     [Fact]
     public void DeleteServerInfo_SurfacesAPresentButUndeletableFile()
     {
-        if (OperatingSystem.IsWindows())
-            return;
-
         ServerInfo info = new(Port: 4747, Pid: Environment.ProcessId, StartedAt: "2026-01-01T00:00:00.000Z", Url: new Uri("http://127.0.0.1:4747/"), ApiVersion: 1);
         repository.WriteServerInfo(directory.Path, info);
         string path = directory.Combine(ServerStateRepository.ServerInfoFile);
 
         try
         {
-            File.SetUnixFileMode(directory.Path, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+            SealDirectoryOrSkip(directory.Path);
             Exception exception = Assert.ThrowsAny<Exception>(() => repository.DeleteServerInfo(directory.Path));
             Assert.True(exception is IOException or UnauthorizedAccessException, $"Unexpected exception type: {exception.GetType().FullName}");
             Assert.True(File.Exists(path));
         }
         finally
         {
-            File.SetUnixFileMode(directory.Path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            UnsealDirectory(directory.Path);
         }
     }
 
     [Fact]
     public void DeleteEngineDescriptor_SurfacesAPresentButUndeletableFile()
     {
-        if (OperatingSystem.IsWindows())
-            return;
-
         EngineDescriptor descriptor = new(Environment.ProcessId, "/bin/kyberdash", "1.2.3", "2026-01-01T00:00:00.000Z", new Uri("http://127.0.0.1:4747/"));
         repository.WriteEngineDescriptor(directory.Path, descriptor);
         string path = directory.Combine(ServerStateRepository.EngineDescriptorFile);
 
         try
         {
-            File.SetUnixFileMode(directory.Path, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+            SealDirectoryOrSkip(directory.Path);
             Exception exception = Assert.ThrowsAny<Exception>(() => repository.DeleteEngineDescriptor(directory.Path));
             Assert.True(exception is IOException or UnauthorizedAccessException, $"Unexpected exception type: {exception.GetType().FullName}");
             Assert.True(File.Exists(path));
         }
         finally
         {
-            File.SetUnixFileMode(directory.Path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            UnsealDirectory(directory.Path);
         }
+    }
+
+    /// <summary>
+    /// Seals <paramref name="path"/> against writes, or skips the test where that
+    /// cannot be proved: Windows has no POSIX directory mode, and a superuser
+    /// writes through one (checked with a write probe).
+    /// </summary>
+    private static void SealDirectoryOrSkip(string path)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            Assert.Skip("A read-only directory needs a POSIX directory mode, which Windows does not have.");
+            return;
+        }
+
+        File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        string probe = Path.Combine(path, ".write-probe");
+        try
+        {
+            File.WriteAllBytes(probe, []);
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return;
+        }
+
+        File.Delete(probe);
+        Assert.Skip("The test user can write into a read-only directory (a superuser), so the undeletable file cannot be forced.");
+    }
+
+    private static void UnsealDirectory(string path)
+    {
+        if (!OperatingSystem.IsWindows() && Directory.Exists(path))
+            File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
     }
 
     [Fact]

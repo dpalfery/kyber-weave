@@ -5,6 +5,7 @@ using KyberWeave.Core.Squad.Deployment;
 using KyberWeave.Core.Squad.Release;
 using KyberWeave.Testing.Squad;
 using KyberWeave.Tests.Corpus;
+using KyberWeave.Tests.Fakes;
 using Xunit;
 
 namespace KyberWeave.Integration.Tests;
@@ -293,7 +294,7 @@ public sealed class SquadOperatorChannelCliTests : IDisposable
                     ? null
                     : Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(mcpConfigJson)))));
 
-    private static SquadUpdateCommand Update(
+    private static DisposableSquadCommand<SquadUpdateCommand, SquadUpdateSettings> Update(
         CliHarness h,
         string? gateValue = null,
         string? serverName = SquadOperatorChannelFixture.DefaultServerName)

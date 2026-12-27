@@ -93,10 +93,9 @@ public class EngineOwner : IEngineOwnerLease
     {
         ArgumentNullException.ThrowIfNull(endpointUrl);
         lock (recordGate)
-        {
             record = record with { Url = endpointUrl };
-            WriteRecordLocked();
-        }
+
+        WriteRecord();
     }
 
     /// <summary>Descriptor currently published for this owner.</summary>
@@ -163,35 +162,60 @@ public class EngineOwner : IEngineOwnerLease
 
     private void WriteRecord()
     {
-        lock (recordGate)
-            WriteRecordLocked();
-    }
-
-    private void WriteRecordLocked()
-    {
+        // Retry once with a short backoff, holding recordGate only for each write
+        // attempt (never while sleeping or logging), so probes that need the lock
+        // are not blocked behind a retry and the log write cannot deadlock them.
+        Exception? lastFailure = null;
         for (int attempt = 0; attempt < 2; attempt++)
         {
-            try
-            {
-                if (publisher is null)
-                {
-                    AtomicFile.Write(recordFile, JsonSerializer.SerializeToUtf8Bytes(record, ServerStateRepository.EngineJsonOptions));
-                    return;
-                }
+            (bool Written, Exception? Failure) result;
+            lock (recordGate)
+                result = TryWriteRecordLocked();
 
-                string stateDirectory = Path.GetDirectoryName(recordFile)
-                    ?? throw new InvalidOperationException("A full record path must carry a directory part for the engine descriptor.");
-                publisher.WriteEngineDescriptor(stateDirectory, record);
+            if (result.Written)
                 return;
-            }
-            // slopwatch-ignore: SW003 descriptor write failures (IOException, UnauthorizedAccessException or ArgumentException from AtomicFile.Write or publisher.WriteEngineDescriptor) are retried once and, on a second failure, written to Console.Error so a missing or stale descriptor is diagnosable; the socket still owns the engine, so a later UpdateUrl call rewrites it, and rethrowing here would abort TryBind or the unguarded UpdateUrl call in the API host
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
+
+            lastFailure = result.Failure;
+            if (attempt == 0)
+                Thread.Sleep(TimeSpan.FromMilliseconds(100));
+        }
+
+        if (lastFailure is not null)
+            LogWriteFailure(lastFailure);
+    }
+
+    private (bool Written, Exception? Failure) TryWriteRecordLocked()
+    {
+        try
+        {
+            if (publisher is null)
             {
-                if (attempt == 1)
-                {
-                    Console.Error.WriteLine($"kyberdash: failed to write engine descriptor '{recordFile}': {exception}");
-                }
+                AtomicFile.Write(recordFile, JsonSerializer.SerializeToUtf8Bytes(record, ServerStateRepository.EngineJsonOptions));
+                return (true, null);
             }
+
+            string stateDirectory = Path.GetDirectoryName(recordFile)
+                ?? throw new InvalidOperationException("A full record path must carry a directory part for the engine descriptor.");
+            publisher.WriteEngineDescriptor(stateDirectory, record);
+            return (true, null);
+        }
+        // slopwatch-ignore: SW003 descriptor write failures (IOException, UnauthorizedAccessException or ArgumentException from AtomicFile.Write or publisher.WriteEngineDescriptor) are returned for one retry with a backoff and, on a second failure, written to Console.Error so a missing or stale descriptor is diagnosable; the socket still owns the engine, so a later UpdateUrl call rewrites it, and rethrowing here would abort TryBind or the unguarded UpdateUrl call in the API host
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            return (false, exception);
+        }
+    }
+
+    private void LogWriteFailure(Exception failure)
+    {
+        try
+        {
+            Console.Error.WriteLine($"kyberdash: failed to write engine descriptor '{recordFile}': {failure}");
+        }
+        // slopwatch-ignore: SW003 a closed error pipe such as a reader closing stderr is expected, not a descriptor failure; the socket still owns the engine and a later UpdateUrl call rewrites the descriptor
+        catch (IOException)
+        {
+            // The diagnostic has nowhere to go; the descriptor failure was already swallowed by design.
         }
     }
 

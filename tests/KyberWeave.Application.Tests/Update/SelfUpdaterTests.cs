@@ -33,6 +33,7 @@ public sealed class SelfUpdaterTests
         readVariable: _ => null);
     private readonly FakeSelfUpdateSystem _system;
     private readonly List<string> _log = [];
+    private bool _cleanupFaultFired;
 
     public SelfUpdaterTests()
     {
@@ -193,6 +194,7 @@ public sealed class SelfUpdaterTests
         Assert.Equal(0, outcome.ExitCode);
         Assert.Equal("new-kyber-weave", _files.ReadAllText(ProcessPath));
         Assert.Equal("new-kyber-weave-mcp", _files.ReadAllText(McpPath));
+        Assert.True(_cleanupFaultFired, "The denied backup cleanup never fired.");
         Assert.Contains(_files.EnumerateDirectories(Path.Combine(Root, "kw-memfs-tmp")), path => path.Contains("kyber-weave-backup-", StringComparison.Ordinal));
     }
 
@@ -218,6 +220,8 @@ public sealed class SelfUpdaterTests
         Assert.Equal("the running image is locked", outcome.Message);
         Assert.Equal("old-cli", _files.ReadAllText(ProcessPath));
         Assert.Equal("old-mcp", _files.ReadAllText(McpPath));
+        Assert.True(_cleanupFaultFired, "The denied backup cleanup never fired.");
+        Assert.Contains(_files.EnumerateDirectories(Path.Combine(Root, "kw-memfs-tmp")), path => path.Contains("kyber-weave-backup-", StringComparison.Ordinal));
     }
 
     /// <summary>
@@ -238,6 +242,7 @@ public sealed class SelfUpdaterTests
         Assert.Equal(0, outcome.ExitCode);
         Assert.Equal("new-kyber-weave", _files.ReadAllText(ProcessPath));
         Assert.Equal("new-kyber-weave-mcp", _files.ReadAllText(McpPath));
+        Assert.True(_cleanupFaultFired, "The denied work cleanup never fired.");
         Assert.Contains(_files.EnumerateDirectories(Path.Combine(Root, "kw-memfs-tmp")), path => path.Contains("kyber-weave-update-", StringComparison.Ordinal));
     }
 
@@ -265,6 +270,8 @@ public sealed class SelfUpdaterTests
         Assert.Contains("SHA256 mismatch", outcome.Message, StringComparison.Ordinal);
         Assert.Equal("old-cli", _files.ReadAllText(ProcessPath));
         Assert.Empty(_system.ReplacedDestinations);
+        Assert.True(_cleanupFaultFired, "The denied work cleanup never fired.");
+        Assert.Contains(_files.EnumerateDirectories(Path.Combine(Root, "kw-memfs-tmp")), path => path.Contains("kyber-weave-update-", StringComparison.Ordinal));
     }
 
     /// <summary>
@@ -289,17 +296,31 @@ public sealed class SelfUpdaterTests
         Assert.Equal("the running image is locked", outcome.Message);
         Assert.Equal("old-cli", _files.ReadAllText(ProcessPath));
         Assert.Equal("old-mcp", _files.ReadAllText(McpPath));
+        Assert.True(_cleanupFaultFired, "The denied work cleanup never fired.");
+        Assert.Contains(_files.EnumerateDirectories(Path.Combine(Root, "kw-memfs-tmp")), path => path.Contains("kyber-weave-update-", StringComparison.Ordinal));
     }
 
     /// <summary>
     /// Denies cleanup of one temporary-directory kind with an access error, so a test proves the
     /// cleanup failure fired rather than silently passing.
     /// </summary>
-    private void DenyCleanupOf(string directoryPrefix) =>
+    private void DenyCleanupOf(string directoryPrefix)
+    {
+        _cleanupFaultFired = false;
         _files.FailWhen(
-            operation => operation.Name == nameof(InMemoryFileSystem.DeleteTreeNoFollow)
-                && operation.Path?.Contains(directoryPrefix, StringComparison.Ordinal) == true,
+            operation =>
+            {
+                if (operation.Name != nameof(InMemoryFileSystem.DeleteTreeNoFollow)
+                    || operation.Path?.Contains(directoryPrefix, StringComparison.Ordinal) != true)
+                {
+                    return false;
+                }
+
+                _cleanupFaultFired = true;
+                return true;
+            },
             new UnauthorizedAccessException("denied"));
+    }
 
     private const string CliBaseName = "kyber-weave";
     private const string McpBaseName = "kyber-weave-mcp";

@@ -48,6 +48,13 @@ public static class ProcessRunner
         Task<string> standardError = ReadBoundedAsync(process.StandardError, maxOutputBytes);
         Task inputWrite = WriteAndCloseAsync(process.StandardInput, standardInput);
 
+        bool killIssued = false;
+        void KillTree()
+        {
+            killIssued = true;
+            TryKillTree(process);
+        }
+
         try
         {
             Task io = Task.WhenAll(inputWrite, standardOutput, standardError);
@@ -62,7 +69,7 @@ public static class ProcessRunner
                 {
                     if (!cancellationToken.IsCancellationRequested)
                     {
-                        TryKillTree(process);
+                        KillTree();
                         await Task.WhenAny(io, Task.Delay(TimeSpan.FromSeconds(5), CancellationToken.None)).ConfigureAwait(false);
                         throw new TimeoutException(
                             $"The process did not exit within {limit.TotalSeconds.ToString("0", CultureInfo.InvariantCulture)} seconds.");
@@ -90,48 +97,45 @@ public static class ProcessRunner
         }
         catch (Exception ex) when (ex is not TimeoutException)
         {
-            TryKillTree(process);
+            KillTree();
             if (ex is AggregateException ae)
                 throw ae.Flatten().InnerExceptions[0];
             throw;
         }
         finally
         {
-            if (!process.HasExited)
-            {
-                using CancellationTokenSource graceCts = new(TimeSpan.FromSeconds(5));
-                try
-                {
-                    await process.WaitForExitAsync(graceCts.Token).ConfigureAwait(false);
-                }
-                // slopwatch-ignore: SW003 grace wait only times out from its own five-second token; HasExited is rechecked below, and a still-running child is killed before TimeoutException is thrown instead of reading ExitCode
-                catch (OperationCanceledException)
-                {
-                }
-            }
-            else
+            // Shared exit handling for the normal, timeout and exception paths: give a
+            // not-yet-killed child a grace period, then kill and wait twice, rechecking
+            // HasExited between waits. The original exception (if any) still propagates
+            // after this block, but a still-running tree is never disposed alive.
+            if (process.HasExited)
             {
                 await process.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);
             }
-        }
-
-        if (!process.HasExited)
-        {
-            TryKillTree(process);
-            using (CancellationTokenSource killCts = new(TimeSpan.FromSeconds(5)))
+            else
             {
-                try
+                if (!killIssued)
+                    await WaitForExitUpToAsync(process, TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+
+                if (!process.HasExited)
                 {
-                    await process.WaitForExitAsync(killCts.Token).ConfigureAwait(false);
+                    KillTree();
+                    await WaitForExitUpToAsync(process, TimeSpan.FromSeconds(5)).ConfigureAwait(false);
                 }
-                // slopwatch-ignore: SW003 kill wait only times out from its own five-second token; TryKillTree has already signalled the tree and the TimeoutException below is thrown regardless
-                catch (OperationCanceledException)
+
+                if (!process.HasExited)
                 {
+                    KillTree();
+                    await WaitForExitUpToAsync(process, TimeSpan.FromSeconds(5)).ConfigureAwait(false);
                 }
             }
-
-            throw new TimeoutException("The process did not exit within the grace period after its output completed.");
         }
+
+        // Reached only on normal completion. A child that exited during the grace or
+        // kill waits above falls through to its ProcessResult; only a child still
+        // running after every kill and wait times out.
+        if (!process.HasExited)
+            throw new TimeoutException("The process did not exit within the grace period after its output completed.");
 
         return new ProcessResult(
             process.ExitCode,
@@ -187,13 +191,23 @@ public static class ProcessRunner
         Task stderrPump = StreamChunksAsync(process.StandardError, standardError);
 
         await using CancellationTokenRegistration cancelRegistration = cancellationToken.Register(() => TryKillTree(process));
-        int exitCode;
+        int exitCode = 0;
         bool killGraceTimedOut = false;
+        Exception? pendingException = null;
         try
         {
             await process.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);
             await Task.WhenAll(stdoutPump, stderrPump).ConfigureAwait(false);
             exitCode = cancellationToken.IsCancellationRequested ? 0 : process.ExitCode;
+        }
+        // Defer the original exception until after the finally has killed and
+        // waited for the tree, so a still-running tree escalates to
+        // TimeoutException below instead of being disposed alive while the
+        // original exception propagates. The filter keeps TimeoutException
+        // (not thrown inside the try) out of the deferral.
+        catch (Exception exception) when (exception is not TimeoutException)
+        {
+            pendingException = exception;
         }
         finally
         {
@@ -220,7 +234,23 @@ public static class ProcessRunner
         if (killGraceTimedOut)
             throw new TimeoutException("The interactive process did not exit within the grace period after its process tree was killed.");
 
+        if (pendingException is not null)
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(pendingException).Throw();
+
         return exitCode;
+    }
+
+    private static async Task WaitForExitUpToAsync(Process process, TimeSpan limit)
+    {
+        try
+        {
+            using CancellationTokenSource waitTimeout = new(limit);
+            await process.WaitForExitAsync(waitTimeout.Token).ConfigureAwait(false);
+        }
+        // slopwatch-ignore: SW003 the wait only times out from its own token; the caller rechecks HasExited and kills again or escalates instead of assuming the child exited
+        catch (OperationCanceledException)
+        {
+        }
     }
 
     internal static void TryKillTree(Process process)

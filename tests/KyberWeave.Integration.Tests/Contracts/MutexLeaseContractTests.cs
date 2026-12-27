@@ -84,6 +84,7 @@ public sealed class MutexLeaseContractTests : LeaseContractTests
         };
         Thread? release = null;
         bool foreignStarted = false;
+        bool releaseStarted = false;
         try
         {
             foreign.Start();
@@ -105,6 +106,7 @@ public sealed class MutexLeaseContractTests : LeaseContractTests
             });
             System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew();
             release.Start();
+            releaseStarted = true;
 
             // The request queues behind the first holder inside the process, then meets a mutex the other owner holds:
             // the two waits together must stay within the one timeout it was given. Which of two waiters the operating
@@ -126,12 +128,31 @@ public sealed class MutexLeaseContractTests : LeaseContractTests
             // Release and join before the using events above are disposed: a failed assertion must not leave
             // the foreign thread waiting on, or signalling, an event that has already been disposed. Disposing
             // the first lease is idempotent, so this is safe whether or not the release thread already ran.
-            foreignRelease.Set();
-            first.Dispose();
-            release?.Join();
-            if (foreignStarted)
+            // Each join is guarded by its started flag: Join() on an unstarted thread throws
+            // ThreadStateException, which would skip the remaining joins and dispose the events under a
+            // still-running thread. The nested finally steps keep a failure in the release steps or in
+            // the release join from skipping the foreign join.
+            try
             {
-                foreign.Join();
+                foreignRelease.Set();
+                first.Dispose();
+            }
+            finally
+            {
+                try
+                {
+                    if (releaseStarted)
+                    {
+                        release!.Join();
+                    }
+                }
+                finally
+                {
+                    if (foreignStarted)
+                    {
+                        foreign.Join();
+                    }
+                }
             }
         }
     }

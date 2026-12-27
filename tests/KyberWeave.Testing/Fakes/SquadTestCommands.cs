@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Diagnostics.CodeAnalysis;
 using KyberWeave.Application.Squad.Packaging;
 using KyberWeave.Cli.Commands.Squad;
 using KyberWeave.Cli.Commands.Squad.Infrastructure;
@@ -17,6 +16,7 @@ using KyberWeave.Testing.Squad;
 using KyberWeave.Tests.Configuration;
 using KyberWeave.Tests.FileSystem;
 using Spectre.Console;
+using Spectre.Console.Cli;
 
 namespace KyberWeave.Tests.Fakes;
 
@@ -26,12 +26,7 @@ namespace KyberWeave.Tests.Fakes;
 /// </summary>
 internal static class SquadTestCommands
 {
-    // slopwatch-ignore: SW002 CA2000 suppressed because the OwnedLifecycleService transfers to the returned SquadInstallCommand, which takes the non-disposable ISquadLifecycleService and outlives this method; disposing it here would dispose the release source before ExecuteAsync runs
-    [SuppressMessage(
-        "Reliability",
-        "CA2000:Dispose objects before losing scope",
-        Justification = "The OwnedLifecycleService transfers to the returned SquadInstallCommand, which takes the non-disposable ISquadLifecycleService and outlives this method; disposing it here would dispose the release source before ExecuteAsync runs.")]
-    public static SquadInstallCommand Install(
+    public static DisposableSquadCommand<SquadInstallCommand, SquadInstallSettings> Install(
         ISquadUserPaths? userPaths = null,
         SquadStateStore? stateStore = null,
         ISquadReleaseSource? releaseSource = null,
@@ -47,27 +42,26 @@ internal static class SquadTestCommands
         SquadConsole console = output ?? CapturedSquadConsole();
         SquadStateStore store = stateStore ?? SquadHostDefaults.ResolveStateStore(userPaths, environmentReader);
         ISquadGlobalRootResolver roots = globalRoots ?? SquadHostDefaults.ResolveGlobalRoots(environmentReader);
-        return new SquadInstallCommand(
-            SquadHostDefaults.CreateLifecycleService(userPaths, store, releaseSource, renderer, globalRoots: roots, environmentReader: environmentReader),
-            store,
-            RealSquadState.Migration(store, store.UserPaths),
-            new SquadTargetResolver(new PhysicalFileSystem(), SquadFileSystemPathSemantics.Instance, new ProcessEnvironment()),
-            roots,
-            new SquadConsoleOptions(isInteractive, readAnswer),
-            console,
-            new SquadTargetRootConfirmation(console),
-            new ProcessEnvironment(),
-            PhysicalRoots(console),
-            configs ?? RealFileKyberWeaveConfigRepository.Create(),
-            capturePluginStep);
+        SquadHostDefaults.OwnedLifecycleService lifecycle =
+            SquadHostDefaults.CreateLifecycleService(userPaths, store, releaseSource, renderer, globalRoots: roots, environmentReader: environmentReader);
+        return new DisposableSquadCommand<SquadInstallCommand, SquadInstallSettings>(
+            new SquadInstallCommand(
+                lifecycle,
+                store,
+                RealSquadState.Migration(store, store.UserPaths),
+                new SquadTargetResolver(new PhysicalFileSystem(), SquadFileSystemPathSemantics.Instance, new ProcessEnvironment()),
+                roots,
+                new SquadConsoleOptions(isInteractive, readAnswer),
+                console,
+                new SquadTargetRootConfirmation(console),
+                new ProcessEnvironment(),
+                PhysicalRoots(console),
+                configs ?? RealFileKyberWeaveConfigRepository.Create(),
+                capturePluginStep),
+            lifecycle);
     }
 
-    // slopwatch-ignore: SW002 CA2000 suppressed because the OwnedLifecycleService and the OwnedInstanceService created inside the LazyInstanceService transfer to the returned SquadUpdateCommand, which takes the non-disposable ISquadLifecycleService and ISquadInstanceService and outlives this method; disposing them here would dispose the release sources before ExecuteAsync runs
-    [SuppressMessage(
-        "Reliability",
-        "CA2000:Dispose objects before losing scope",
-        Justification = "The OwnedLifecycleService and the OwnedInstanceService created inside the LazyInstanceService transfer to the returned SquadUpdateCommand, which takes the non-disposable ISquadLifecycleService and ISquadInstanceService and outlives this method; disposing them here would dispose the release sources before ExecuteAsync runs.")]
-    public static SquadUpdateCommand Update(
+    public static DisposableSquadCommand<SquadUpdateCommand, SquadUpdateSettings> Update(
         ISquadUserPaths? userPaths = null,
         SquadStateStore? stateStore = null,
         ISquadReleaseSource? releaseSource = null,
@@ -85,30 +79,36 @@ internal static class SquadTestCommands
         SquadConsole console = output ?? CapturedSquadConsole();
         SquadStateStore store = stateStore ?? SquadHostDefaults.ResolveStateStore(userPaths, environmentReader);
         ISquadGlobalRootResolver roots = globalRoots ?? SquadHostDefaults.ResolveGlobalRoots(environmentReader);
-        return new SquadUpdateCommand(
-            SquadHostDefaults.CreateLifecycleService(userPaths, store, releaseSource, renderer, globalRoots: roots, environmentReader: environmentReader),
-            instanceService ?? new LazyInstanceService(() => SquadHostDefaults.CreateInstanceService(userPaths ?? store.UserPaths)),
-            store,
-            RealSquadState.Migration(store, store.UserPaths),
-            new SquadTargetResolver(new PhysicalFileSystem(), SquadFileSystemPathSemantics.Instance, new ProcessEnvironment()),
-            roots,
-            new PhysicalSquadFileAccess(),
-            new SquadConsoleOptions(isInteractive, readAnswer),
-            console,
-            new SquadTargetRootConfirmation(console),
-            new ProcessEnvironment(),
-            PhysicalRoots(console),
-            configs ?? RealFileKyberWeaveConfigRepository.Create(),
-            picker,
-            capturePluginStep);
+        SquadHostDefaults.OwnedLifecycleService lifecycle =
+            SquadHostDefaults.CreateLifecycleService(userPaths, store, releaseSource, renderer, globalRoots: roots, environmentReader: environmentReader);
+        LazyInstanceService? lazyInstances = null;
+        if (instanceService is null)
+        {
+            lazyInstances = new LazyInstanceService(() => SquadHostDefaults.CreateInstanceService(userPaths ?? store.UserPaths));
+        }
+
+        return new DisposableSquadCommand<SquadUpdateCommand, SquadUpdateSettings>(
+            new SquadUpdateCommand(
+                lifecycle,
+                lazyInstances ?? instanceService!,
+                store,
+                RealSquadState.Migration(store, store.UserPaths),
+                new SquadTargetResolver(new PhysicalFileSystem(), SquadFileSystemPathSemantics.Instance, new ProcessEnvironment()),
+                roots,
+                new PhysicalSquadFileAccess(),
+                new SquadConsoleOptions(isInteractive, readAnswer),
+                console,
+                new SquadTargetRootConfirmation(console),
+                new ProcessEnvironment(),
+                PhysicalRoots(console),
+                configs ?? RealFileKyberWeaveConfigRepository.Create(),
+                picker,
+                capturePluginStep),
+            lifecycle,
+            lazyInstances);
     }
 
-    // slopwatch-ignore: SW002 CA2000 suppressed because the OwnedLifecycleService transfers to the returned SquadUninstallCommand, which takes the non-disposable ISquadLifecycleService and outlives this method; disposing it here would dispose the release source before ExecuteAsync runs
-    [SuppressMessage(
-        "Reliability",
-        "CA2000:Dispose objects before losing scope",
-        Justification = "The OwnedLifecycleService transfers to the returned SquadUninstallCommand, which takes the non-disposable ISquadLifecycleService and outlives this method; disposing it here would dispose the release source before ExecuteAsync runs.")]
-    public static SquadUninstallCommand Uninstall(
+    public static DisposableSquadCommand<SquadUninstallCommand, SquadUninstallSettings> Uninstall(
         ISquadUserPaths? userPaths = null,
         SquadStateStore? stateStore = null,
         ISquadLifecycleService? lifecycleService = null,
@@ -121,19 +121,27 @@ internal static class SquadTestCommands
         SquadConsole console = output ?? CapturedSquadConsole();
         SquadStateStore store = stateStore ?? SquadHostDefaults.ResolveStateStore(userPaths, environmentReader);
         ISquadGlobalRootResolver roots = globalRoots ?? SquadHostDefaults.ResolveGlobalRoots(environmentReader);
-        return new SquadUninstallCommand(
-            lifecycleService ?? SquadHostDefaults.CreateLifecycleService(userPaths, store, globalRoots: roots, environmentReader: environmentReader),
-            store,
-            RealSquadState.Migration(store, store.UserPaths),
-            roots,
-            new SquadConsoleOptions(isInteractive, readAnswer),
-            console,
-            new SquadTargetRootConfirmation(console),
-            new ProcessEnvironment(),
-            PhysicalRoots(console));
+        SquadHostDefaults.OwnedLifecycleService? ownedLifecycle = null;
+        if (lifecycleService is null)
+        {
+            ownedLifecycle = SquadHostDefaults.CreateLifecycleService(userPaths, store, globalRoots: roots, environmentReader: environmentReader);
+        }
+
+        return new DisposableSquadCommand<SquadUninstallCommand, SquadUninstallSettings>(
+            new SquadUninstallCommand(
+                ownedLifecycle ?? lifecycleService!,
+                store,
+                RealSquadState.Migration(store, store.UserPaths),
+                roots,
+                new SquadConsoleOptions(isInteractive, readAnswer),
+                console,
+                new SquadTargetRootConfirmation(console),
+                new ProcessEnvironment(),
+                PhysicalRoots(console)),
+            ownedLifecycle);
     }
 
-    public static SquadInstanceRemoveCommand InstanceRemove(
+    public static DisposableSquadCommand<SquadInstanceRemoveCommand, SquadInstanceRemoveSettings> InstanceRemove(
         ISquadUserPaths? userPaths = null,
         ISquadInstanceService? instanceService = null,
         bool? isInteractive = null,
@@ -141,14 +149,22 @@ internal static class SquadTestCommands
         SquadConsole? output = null)
     {
         ISquadUserPaths paths = userPaths ?? SquadHostDefaults.ResolveUserPaths();
-        return new SquadInstanceRemoveCommand(
-            instanceService ?? new LazyInstanceService(() => SquadHostDefaults.CreateInstanceService(paths)),
-            paths,
-            new PhysicalSquadFileAccess(),
-            new SquadConsoleOptions(isInteractive, readAnswer),
-            output ?? CapturedSquadConsole(),
-            new PhysicalPathResolver(new PhysicalFileSystem()),
-            new ProcessEnvironment());
+        LazyInstanceService? lazyInstances = null;
+        if (instanceService is null)
+        {
+            lazyInstances = new LazyInstanceService(() => SquadHostDefaults.CreateInstanceService(paths));
+        }
+
+        return new DisposableSquadCommand<SquadInstanceRemoveCommand, SquadInstanceRemoveSettings>(
+            new SquadInstanceRemoveCommand(
+                lazyInstances ?? instanceService!,
+                paths,
+                new PhysicalSquadFileAccess(),
+                new SquadConsoleOptions(isInteractive, readAnswer),
+                output ?? CapturedSquadConsole(),
+                new PhysicalPathResolver(new PhysicalFileSystem()),
+                new ProcessEnvironment()),
+            lazyInstances);
     }
 
     public static SquadPackCommand Pack(string? workingDirectory = null) =>
@@ -159,7 +175,7 @@ internal static class SquadTestCommands
             RealSquadServices.Packager(RealSquadPacker.Create())),
             CapturedConsole());
 
-    public static SquadRunCommand Run(
+    public static DisposableSquadCommand<SquadRunCommand, SquadRunSettings> Run(
         ISquadUserPaths? userPaths = null,
         SquadModelPresetSelectionStore? selectionStore = null,
         Func<ProcessStartInfo, int>? runner = null,
@@ -170,17 +186,24 @@ internal static class SquadTestCommands
         SquadConsole? output = null)
     {
         ISquadUserPaths paths = userPaths ?? SquadHostDefaults.ResolveUserPaths();
-        return new SquadRunCommand(
-            ensureOverride is not null
-                ? new FuncInstanceService(ensureOverride)
-                : new LazyInstanceService(() => SquadHostDefaults.CreateInstanceService(paths)),
-            selectionStore ?? RealSquadSelectionStore.Create(paths),
-            ensureOverride is not null ? new AnyPresetStore() : new SquadModelPresetStore(paths, new PhysicalFileSystem()),
-            RealSquadServices.ProcessHarnessLauncher(),
-            new ProcessEnvironment(),
-            new SquadRunOptions(runner, getEnv, findOnPath, workingDirectory),
-            output ?? CapturedSquadConsole(),
-            new PhysicalPathResolver(new PhysicalFileSystem()));
+        LazyInstanceService? lazyInstances = null;
+        if (ensureOverride is null)
+        {
+            lazyInstances = new LazyInstanceService(() => SquadHostDefaults.CreateInstanceService(paths));
+        }
+
+        ISquadInstanceService instances = (ISquadInstanceService?)lazyInstances ?? new FuncInstanceService(ensureOverride!);
+        return new DisposableSquadCommand<SquadRunCommand, SquadRunSettings>(
+            new SquadRunCommand(
+                instances,
+                selectionStore ?? RealSquadSelectionStore.Create(paths),
+                ensureOverride is not null ? new AnyPresetStore() : new SquadModelPresetStore(paths, new PhysicalFileSystem()),
+                RealSquadServices.ProcessHarnessLauncher(),
+                new ProcessEnvironment(),
+                new SquadRunOptions(runner, getEnv, findOnPath, workingDirectory),
+                output ?? CapturedSquadConsole(),
+                new PhysicalPathResolver(new PhysicalFileSystem())),
+            lazyInstances);
     }
 
     /// <summary>
@@ -702,9 +725,10 @@ internal static class SquadTestCommands
         public SquadCanonicalProfiles? Resolve(string? preferredVersion) => resolve(preferredVersion);
     }
 
-    private sealed class LazyInstanceService(Func<ISquadInstanceService> create) : ISquadInstanceService
+    private sealed class LazyInstanceService(Func<ISquadInstanceService> create) : ISquadInstanceService, IDisposable
     {
         private readonly Lazy<ISquadInstanceService> _inner = new(create);
+        private bool _disposed;
 
         public Task<SquadInstanceEnsureResult> EnsureAsync(SquadTarget target, string presetName, CancellationToken cancellationToken = default) =>
             _inner.Value.EnsureAsync(target, presetName, cancellationToken);
@@ -714,6 +738,21 @@ internal static class SquadTestCommands
 
         public Task RefreshAllAsync(CancellationToken cancellationToken = default) =>
             _inner.Value.RefreshAllAsync(cancellationToken);
+
+        /// <summary>Disposes the instance service the factory created, if one was created; never creates one.</summary>
+        public void Dispose()
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            _disposed = true;
+            if (_inner.IsValueCreated && _inner.Value is IDisposable disposable)
+            {
+                disposable.Dispose();
+            }
+        }
     }
 
     private sealed class FuncInstanceService(Func<SquadTarget, string, Task<SquadInstanceEnsureResult>> ensure) : ISquadInstanceService
@@ -733,5 +772,55 @@ internal static class SquadTestCommands
 
         public SquadModelPreset? TryLoad(string name) =>
             new(name, string.Empty, string.Empty, new Dictionary<string, SquadModelProfile>());
+    }
+}
+
+/// <summary>
+/// A Squad command built by <see cref="SquadTestCommands"/> over services the harness created, carrying the
+/// disposables only the harness created. The commands take the non-disposable service interfaces, so the
+/// harness keeps the owned wrappers here: <see cref="ExecuteAsync"/> disposes them in a finally after the
+/// command runs, even when it throws. A caller-supplied service never enters the list and stays the
+/// caller's to dispose. A command that is built but never executed is disposed by the caller instead.
+/// </summary>
+internal sealed class DisposableSquadCommand<TCommand, TSettings> : IDisposable
+    where TCommand : AsyncCommand<TSettings>
+    where TSettings : CommandSettings, new()
+{
+    private readonly TCommand _command;
+    private readonly IDisposable[] _owned;
+    private bool _disposed;
+
+    public DisposableSquadCommand(TCommand command, params IDisposable?[] owned)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        ArgumentNullException.ThrowIfNull(owned);
+        _command = command;
+        _owned = owned.OfType<IDisposable>().ToArray();
+    }
+
+    public async Task<int> ExecuteAsync(CommandContext context, TSettings settings, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await _command.ExecuteAsync(context, settings, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            Dispose();
+        }
+    }
+
+    public void Dispose()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        foreach (IDisposable owned in _owned)
+        {
+            owned.Dispose();
+        }
     }
 }
