@@ -449,9 +449,10 @@ keep loading after installing `devin`. Squad never writes or removes anything un
 `.windsurf/`; a skill there that shares a Squad skill's name is one of the duplicates above.
 
 **Authoring roles on Devin**: Devin's file-change tools cannot create a file that does not exist,
-so a role that only edits could not start a new plan or specification. `architect` and
-`product-owner` therefore render on Devin from the `architect-devin` and `product-planning-devin`
-capability profiles, which grant `exec` alongside the write tools. Both roles carry the same
+so a role that only edits could not start a new plan or specification. `architect` therefore renders
+on Devin from the `architect-devin` capability profile, which grants `exec` alongside the write
+tools. `product-owner` is a primary agent, which Devin lowers to a skill; a skill carries no tool
+list there, so it runs with the session's own tools. Both roles carry the same
 harness-neutral initialise-before-edit instruction: `architect`'s plan-authoring reference, and
 the spec-authoring reference of the `kw-spec` skill `product-owner` loads, tell each role to
 initialise the destination via shell (e.g. `touch <file>`) before editing.

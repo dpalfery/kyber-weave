@@ -679,7 +679,7 @@ public sealed class CopilotRendererTests
     /// The real product conductor is a primary agent with a delegation roster. GitHub
     /// Copilot does not grant it the full roster automatically, so it declares its roster
     /// exactly like a subagent does — but stays user-invocable, since it is the default
-    /// entry point a human chooses directly. The two root wrappers follow the same rule.
+    /// entry point a human chooses directly. Every other primary agent follows the same rule.
     /// </summary>
     [Theory]
     [InlineData(

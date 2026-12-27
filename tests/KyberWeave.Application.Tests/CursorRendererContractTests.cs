@@ -144,7 +144,7 @@ public sealed class CursorRendererContractTests
             .Where(agent => agent.Invocation == SquadInvocation.Primary)
             .ToArray();
 
-        // The corpus declares the conductor plus the two root wrappers; asserting non-empty
+        // The corpus declares several primary agents, the conductor among them; asserting non-empty
         // here keeps the loop below from silently vacuously passing if that ever changes to zero.
         Assert.NotEmpty(primaryAgents);
 

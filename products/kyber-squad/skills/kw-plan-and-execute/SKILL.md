@@ -67,5 +67,5 @@ Call `docs_find_documents_citing_code_symbol` for the main symbols you changed a
 ## 7. Review and deliver
 
 1. Read the whole diff once as a reviewer: correctness, missing cases, security, leftovers. Larger changes get the review the repository's rules name for their size. Fix real findings and rerun the gates.
-2. Commit, then call `docs_push_run_branch_and_open_draft_pull_request` with `projectPath`, a one-to-three-sentence `summary`, the final plan with its evidence per criterion as `notes`, and the `documentationImpact`. If it refuses, fix what it names and call it again. Never merge.
+2. Commit, then call `docs_push_run_branch_and_open_draft_pull_request` with `projectPath`, a one-to-three-sentence `summary`, the final plan with its evidence per criterion as `notes`, and the `documentationImpact`. If it refuses, fix what it names and call it again. It opens pull requests on GitHub only: for another host, use the `create-pull-request` skill. Never merge.
 3. Report the link, what you checked with its real result, your assumptions and anything left undone.
