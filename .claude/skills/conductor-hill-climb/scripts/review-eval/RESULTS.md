@@ -134,3 +134,20 @@ Bugs caught for each change, by the committed rule:
 **Limits.** One run each, so a difference of two bugs is within noise. All eight changes come from this repository, and four are TypeScript later rewritten in C#; `REVIEW.md` was missing or much shorter then, so those rules were barely tested. slop-scan failed on the four TypeScript changes, because its report was cut at 64 KB; a rescan after the fix gave two more hits, both on `kw-425`. The judges did not know who wrote a finding or how severe it was rated.
 
 This round used 2,570.6 units with its development runs (815.6 for replays, 456.0 for full development runs); all four tests used 2,995.5. The hidden changes are now known, so they count only as development from here: [cases-round4.json](cases-round4.json).
+
+# Fifth test: three plain reviews joined, 2026-12-27
+
+**Result: no-go by one bug.** Three plain reviews of each fourth-test change, joined by `merge.md`, were tested as a cheaper way to the same result.
+
+| | Needed | Joined | Full reviewer (fourth test) |
+|---|---|---|---|
+| Audited serious bugs caught, same failure and file | at least 6 of 11 | **5 of 11** | 7 of 11 |
+| The same, any file | reported only | 6 of 11 | 8 of 11 |
+| Critical and major findings judged real | at least 60% | 33 of 40 (82%) | 43 of 54 (80%) |
+| False critical or major on a clean change | at most 2 | 1 and 0 | 0 and 0 |
+| Units per change, median | at most 45 | 37.3 | 133.6 |
+
+- Three runs caught 5 where one caught 3, for 317 units in total against 1,191.7 for the full reviewer.
+- 16 of the full reviewer's findings were mixed in to check the judges. They agreed with the earlier judges on 13; the other 3 changed between real and false, or between major and minor. So a difference of one bug or a few findings is within noise.
+
+A sixth test, one checking agent for all questions of a change (`single`), was started and stopped at the owner's request before any run finished. Its rule is in `cases.json`. No result.
