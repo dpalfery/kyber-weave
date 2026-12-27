@@ -6,7 +6,11 @@
   "judge": "a fresh agent that sees the labels and the findings but not which reviewer wrote them",
   "mentioned": "same, at any severity; reported beside it but does not decide",
   "falseAlarm": "a critical or major finding on the clean case that the code shows cannot happen or is not caused by the change",
-  "go": ["v2 catches at least as many bugs as plain", "v2 catches at least half of all bugs", "v2 raises at most one false critical or major", "v2 median cost, refute check included, is at most 30 units"]
+  "go": ["v2 catches at least as many bugs as plain", "v2 catches at least half of all bugs", "v2 raises at most one false critical or major", "v2 median cost, refute check included, is at most 30 units"],
+  "round2": {
+   "written": "2026-12-27, before any round 2 run; plain prompt unchanged from round 1, one run per case, cases marked round 2",
+   "go": ["catches at least 5 of the 9 known bugs", "at most one false critical or major on the clean case", "at least 75% of all critical and major findings are judged real", "median cost is at most 15 units"]
+  }
  },
  "cases": [
   {"id": "demo-201", "repo": "demo", "base": "14fe849", "head": "f09fc5370", "request": "run:control", "bugs": {
@@ -31,6 +35,21 @@
     "shared-span-loss": "SqliteRelationalStore.cs / import paths: the last writer owns a shared span, so deleting or a refused re-import of that source removes a span another file still has.",
     "no-sqlite-test": "ForkedTranscriptImportTests uses only the in-memory fake; removing the SQLite DELETE would fail no test."}},
   {"id": "kw-730-clean", "repo": "kw", "base": "merge-base", "head": "0695f9dbd", "request": "first-commit", "bugs": {},
-   "notBugs": {"resolve-then-stat-race": "The link can be swapped between resolving and reading it: the owner declined this as pre-existing and local-only."}}
+   "notBugs": {"resolve-then-stat-race": "The link can be swapped between resolving and reading it: the owner declined this as pre-existing and local-only."}},
+  {"id": "kw-754", "round": 2, "repo": "kw", "base": "merge-base", "head": "d2acd57c2", "request": "commits", "bugs": {
+    "project-scope-targets": "ArbiterUninstaller.cs IsArbiterOwnedFile: only the global model-targets path is recognised; the project-scope file artifacts/arbiter/model-targets.<token>.json is not, so uninstall leaves it behind or treats it as another product's file.",
+    "other-target-targets": "ArbiterUninstaller.cs IsArbiterArtifactPath does not match model-targets files that IsArbiterOwnedFile owns, so the check for whether another target is still deployed misreads them."}},
+  {"id": "kw-575", "round": 2, "repo": "kw", "base": "merge-base", "head": "866ffb3a2", "request": "commits", "bugs": {
+    "malformed-config-silent": "FactoryMcpConfiguration.cs: a malformed, unreadable or wrong-shape config is treated as if it did not exist, with nothing said.",
+    "unsanitized-warning": "FactoryMcpConfiguration.cs: server names, commands and arguments go into a one-line warning without removing control characters.",
+    "update-untested": "FactoryMcpConfigurationTests.cs: the UpdateAsync wiring and the Instance scope skip have no test."},
+   "notBugs": {"ancestor-walk": "Reading .factory/mcp.json in every parent folder: documented Factory behaviour.", "describe-throws": "GetProperty in Describe cannot miss: the names come from the same element.", "non-string-args": "The source loader already rejects a non-string argument."}},
+  {"id": "kw-725", "round": 2, "repo": "kw", "base": "b86a6b472", "head": "e5e564817", "request": "commits", "bugs": {
+    "stop-becomes-allow": "ArbiterHookDecisionEngine.cs: a ledger read or append failure while closing a prompt-stopped dispatch escapes to the outer catch, which answers allow instead of deny.",
+    "header-restore-escapes": "ArbiterHookDecisionEngine.cs: a ledger read failure while restoring a background return's headers is not handled there and escapes the decision's own failure handling."}},
+  {"id": "demo-205", "round": 2, "repo": "demo", "base": "14fe849", "head": "cbea523c5", "request": "run:control-r3", "bugs": {
+    "unasked-csp": "next.config.ts and proxy.ts: the change rewrites the content security policy and removes the proxy's copy, which nobody asked for. The PR bot missed it; a separate blind review found it.",
+    "count-lock": "JobRepository.cs GetStatusSummaryAsync: WITH (HOLDLOCK) holds locks over the whole jobs table while counting, so counting and job writes block each other. The PR bot missed it."}},
+  {"id": "kw-762-clean", "round": 2, "repo": "kw", "base": "merge-base", "head": "c7c3d28ae", "request": "first-commit", "bugs": {}}
  ]
 }

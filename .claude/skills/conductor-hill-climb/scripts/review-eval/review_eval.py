@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Compare the draft cheap reviewer with a plain review prompt on past changes with known bugs.
 
-Usage: review_eval.py prepare
+Usage: review_eval.py prepare [case-id ...]
        review_eval.py run <v2|plain> <case-id> [run-number]
        review_eval.py report
 
@@ -64,12 +64,12 @@ def request_for(case, clone, base):
     return "The author describes the change like this:\n\n" + "\n\n---\n\n".join(messages[:1] if kind == "first-commit" else messages) + "\n"
 
 
-def prepare():
+def prepare(*ids):
     for name, source in REPOS.items():
         clone = WORK / f"{name}.git"
         if not clone.exists():
             git(source, "clone", "-q", "--bare", "--shared", str(source), str(clone))
-    for case in CASES.values():
+    for case in (CASES[i] for i in ids or CASES):
         clone, out = WORK / f"{case['repo']}.git", WORK / "cases" / case["id"]
         base = case["base"] if case["base"] != "merge-base" else git(clone, "merge-base", case["head"], "main").strip()
         if out.exists():
