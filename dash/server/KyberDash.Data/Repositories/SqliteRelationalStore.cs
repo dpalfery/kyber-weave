@@ -1,10 +1,8 @@
-using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using KyberDash.Contracts.Repositories;
 using KyberDash.Contracts.Services;
 using KyberDash.Core.Exceptions;
-using KyberDash.Core.Repositories;
 using KyberDash.Core.Resilience;
 using KyberDash.Data.Collector;
 using KyberDash.Domain;
@@ -552,11 +550,11 @@ public partial class SqliteRelationalStore : SqliteRelationalStoreWriteBase, IRe
 /// </summary>
 public abstract class SqliteRelationalStoreWriteBase : SqliteRelationalStoreReaderBase
 {
-    /// <summary>Error code raised when a relational or domain constraint invariant is violated.</summary>
-    public const string ConstraintViolatedCode = "STORE_CONSTRAINT_VIOLATED";
+    /// <inheritdoc />
+    public const string ConstraintViolatedCode = StoreErrorCodes.ConstraintViolatedCode;
 
-    /// <summary>Error code raised when standalone JSON object or array text is passed for a plain-text column.</summary>
-    public const string JsonTextRefusedCode = "STORE_JSON_TEXT_REFUSED";
+    /// <inheritdoc />
+    public const string JsonTextRefusedCode = StoreErrorCodes.JsonTextRefusedCode;
 
     private protected static readonly string[] ProblemChildTables =
     [
@@ -581,176 +579,25 @@ public abstract class SqliteRelationalStoreWriteBase : SqliteRelationalStoreRead
         return CanonDbPath.Resolve(options.DatabasePath, null, null);
     }
 
-    /// <summary>
-    /// Appends the statements that advance <c>store_write_marker</c> by one and merge this write
-    /// into the dirty projection range, so they commit or roll back with the write itself.
-    /// </summary>
-    /// <param name="body">Transaction body the statements are appended to, after the write's own statements.</param>
-    /// <param name="dirtyKeys">Session keys the write changed; <see langword="null"/> marks the range wildcard.</param>
-    /// <remarks>
-    /// <para>
-    /// Every value is computed in SQL from the rows the transaction sees, never from a read made
-    /// in C# before it, so two writers cannot interleave a stale marker or range. With
-    /// <c>prev</c> the stored marker (0 when absent), the write is <em>continuing</em> when a range
-    /// row exists whose <c>to_seq</c> equals <c>prev</c>:
-    /// </para>
-    /// <list type="bullet">
-    /// <item>Continuing: <c>from_seq</c> is kept and <c>to_seq</c> becomes <c>prev + 1</c>; a stored
-    /// wildcard stays wildcard, otherwise the keys are merged.</item>
-    /// <item>Not continuing (no range, or a stale one): the range restarts at
-    /// (<c>prev</c>, <c>prev + 1</c>) with only this write's keys.</item>
-    /// <item>A wildcard write leaves no session rows under the range in either case.</item>
-    /// </list>
-    /// <para>
-    /// A wildcard is a range row with no <c>projection_dirty_session</c> rows, so the statements
-    /// read the old range and marker before replacing either, and the marker moves last.
-    /// </para>
-    /// </remarks>
-    private protected static void AppendWriteMarkerAdvance(SqlBatch batch, SortedSet<string>? dirtyKeys)
-    {
-        const string PrevExpr =
-            "(SELECT COALESCE((SELECT records_write_seq FROM store_write_marker WHERE singleton_id = 1), 0))";
-        const string ContinuingExpr =
-            "EXISTS (SELECT 1 FROM projection_dirty_range WHERE singleton_id = 1 AND to_seq = " + PrevExpr + ")";
+    private protected static void AppendWriteMarkerAdvance(SqlBatch batch, SortedSet<string>? dirtyKeys) =>
+        StoreWriteMarker.AppendWriteMarkerAdvance(batch, dirtyKeys);
 
-        if (dirtyKeys is null)
-        {
-            batch.Append("DELETE FROM projection_dirty_session;\n");
-        }
-        else
-        {
-            batch.Append("DELETE FROM projection_dirty_session WHERE NOT " + ContinuingExpr + ";\n");
-            foreach (string key in dirtyKeys)
-            {
-                string keyValue = GuardedNonEmptyText("projection_dirty_session", "session_id", key);
-                string keyParam = batch.Add(keyValue);
-                batch.Append(
-                    $"INSERT OR IGNORE INTO projection_dirty_session (session_id) SELECT {keyParam} " +
-                    $"WHERE NOT {ContinuingExpr} OR EXISTS (SELECT 1 FROM projection_dirty_session);\n");
-            }
-        }
+    private protected static string GuardedText(string tableName, string columnName, string? value) =>
+        SqlText.GuardedText(tableName, columnName, value);
 
-        batch.Append(
-            "INSERT OR REPLACE INTO projection_dirty_range (singleton_id, from_seq, to_seq) SELECT 1, " +
-            "CASE WHEN " + ContinuingExpr + " THEN (SELECT from_seq FROM projection_dirty_range WHERE singleton_id = 1) " +
-            "ELSE " + PrevExpr + " END, " + PrevExpr + " + 1;\n");
-        batch.Append(
-            "INSERT OR REPLACE INTO store_write_marker (singleton_id, records_write_seq) SELECT 1, " + PrevExpr + " + 1;\n");
-    }
+    private protected static string GuardedNonEmptyText(string tableName, string columnName, string? value) =>
+        SqlText.GuardedNonEmptyText(tableName, columnName, value);
 
-    /// <summary>Accumulates parameterized statements, each binding its values by generated <c>$name</c> marker.</summary>
-    private protected sealed class SqlBatch
-    {
-        private readonly List<SqlStatement> statements = [];
-        private readonly Dictionary<string, object?> parameters = new(StringComparer.Ordinal);
-        private readonly StringBuilder sql = new();
-
-        /// <summary>Binds one value to the current statement and returns its <c>$name</c> marker.</summary>
-        public string Add(object? value)
-        {
-            string name = "$p" + parameters.Count.ToString(CultureInfo.InvariantCulture);
-            parameters.Add(name, value);
-            return name;
-        }
-
-        /// <summary>Appends SQL text, completing the current statement when the text terminates it.</summary>
-        public void Append(string text)
-        {
-            ArgumentNullException.ThrowIfNull(text);
-            sql.Append(text);
-            if (text.EndsWith(";\n", StringComparison.Ordinal))
-            {
-                EndStatement();
-            }
-        }
-
-        /// <summary>Returns the completed statements, ending any trailing unterminated statement.</summary>
-        public IReadOnlyList<SqlStatement> ToStatements()
-        {
-            EndStatement();
-            return statements;
-        }
-
-        private void EndStatement()
-        {
-            if (sql.Length == 0)
-            {
-                return;
-            }
-
-            statements.Add(new SqlStatement(
-                sql.ToString(),
-                new Dictionary<string, object?>(parameters, StringComparer.Ordinal)));
-            sql.Clear();
-            parameters.Clear();
-        }
-    }
-
-    private protected static string GuardedText(string tableName, string columnName, string? value)
-    {
-        if (value is null)
-        {
-            throw new DashValidationException(
-                ConstraintViolatedCode,
-                $"Required TEXT column '{tableName}.{columnName}' cannot be null.");
-        }
-
-        if (JsonDocumentText.IsDocument(value))
-        {
-            throw new DashValidationException(
-                JsonTextRefusedCode,
-                $"Refused JSON object or array text in '{tableName}.{columnName}'.");
-        }
-
-        return value;
-    }
-
-    private protected static string GuardedNonEmptyText(string tableName, string columnName, string? value)
-    {
-        string text = GuardedText(tableName, columnName, value);
-        if (text.Length == 0)
-        {
-            throw new DashValidationException(
-                ConstraintViolatedCode,
-                $"Non-empty TEXT column '{tableName}.{columnName}' cannot be empty.");
-        }
-
-        return text;
-    }
-
-    private protected static string LongSql(long value) => value.ToString(CultureInfo.InvariantCulture);
-
-    private protected static string BoolSql(bool value) => value ? "1" : "0";
-
-    private protected static string RealSql(string tableName, string columnName, double value) =>
-        RequireFiniteReal(tableName, columnName, value).ToString("G17", CultureInfo.InvariantCulture);
-
-    private protected static double RequireFiniteReal(string tableName, string columnName, double value)
-    {
-        if (double.IsNaN(value) || double.IsInfinity(value))
-        {
-            throw new DashValidationException(
-                ConstraintViolatedCode,
-                $"REAL column '{tableName}.{columnName}' must be finite.");
-        }
-
-        return value;
-    }
+    private protected static double RequireFiniteReal(string tableName, string columnName, double value) =>
+        SqlText.RequireFiniteReal(tableName, columnName, value);
 
     private protected static void RequireMatchedPair(
         bool hasFirst,
         bool hasSecond,
         string tableName,
         string firstColumn,
-        string secondColumn)
-    {
-        if (hasFirst != hasSecond)
-        {
-            throw new DashValidationException(
-                ConstraintViolatedCode,
-                $"Table '{tableName}' requires both '{firstColumn}' and '{secondColumn}' when either is present.");
-        }
-    }
+        string secondColumn) =>
+        SqlText.RequireMatchedPair(hasFirst, hasSecond, tableName, firstColumn, secondColumn);
 
     private protected static void AppendOptionalTextChild(
         SqlBatch batch,
@@ -758,18 +605,8 @@ public abstract class SqliteRelationalStoreWriteBase : SqliteRelationalStoreRead
         string keyColumn,
         string keyValue,
         string valueColumn,
-        string? value)
-    {
-        if (value is null)
-        {
-            return;
-        }
-
-        string valueText = GuardedText(tableName, valueColumn, value);
-        string keyParam = batch.Add(keyValue);
-        string valueParam = batch.Add(valueText);
-        batch.Append($"INSERT INTO {tableName} ({keyColumn}, {valueColumn}) VALUES ({keyParam}, {valueParam});\n");
-    }
+        string? value) =>
+        SqlText.AppendOptionalTextChild(batch, tableName, keyColumn, keyValue, valueColumn, value);
 
     private protected static void AppendOptionalLongChild(
         SqlBatch batch,
@@ -777,17 +614,8 @@ public abstract class SqliteRelationalStoreWriteBase : SqliteRelationalStoreRead
         string keyColumn,
         string keyValue,
         string valueColumn,
-        long? value)
-    {
-        if (!value.HasValue)
-        {
-            return;
-        }
-
-        string keyParam = batch.Add(keyValue);
-        string valueParam = batch.Add(value.Value);
-        batch.Append($"INSERT INTO {tableName} ({keyColumn}, {valueColumn}) VALUES ({keyParam}, {valueParam});\n");
-    }
+        long? value) =>
+        SqlText.AppendOptionalLongChild(batch, tableName, keyColumn, keyValue, valueColumn, value);
 
     private protected static void AppendHarnessInsert(SqlBatch batch, HashSet<string> seenHarnesses, string harnessId)
     {
@@ -1055,161 +883,11 @@ public abstract class SqliteRelationalStoreWriteBase : SqliteRelationalStoreRead
     private protected static void AppendRecordToolDefinitions(SqlBatch batch, string spanId, CollectedRecord record) =>
         AppendToolDefinitions(batch, spanId, record.ToolDefinitions);
 
-    private protected static void AppendContentParts(SqlBatch batch, string spanId, IReadOnlyList<CollectedContentPart>? parts)
-    {
-        if (parts is null)
-        {
-            return;
-        }
+    private protected static void AppendContentParts(SqlBatch batch, string spanId, IReadOnlyList<CollectedContentPart>? parts) =>
+        RecordContentSql.AppendContentParts(batch, spanId, parts);
 
-        HashSet<int> seenPositions = [];
-        foreach (CollectedContentPart part in parts)
-        {
-            ArgumentNullException.ThrowIfNull(part);
-            if (!seenPositions.Add(part.Position))
-            {
-                throw new DashValidationException(
-                    ConstraintViolatedCode,
-                    $"Duplicate content_part position {IntSql(part.Position)} on record '{spanId}'.");
-            }
-
-            if ((part.PlainText is not null) == (part.Withheld is not null))
-            {
-                throw new DashValidationException(
-                    ConstraintViolatedCode,
-                    $"content_part at position {IntSql(part.Position)} must specify exactly one of PlainText or Withheld.");
-            }
-
-            string bucket = FormatContentBucket(part.Bucket);
-            string partSpanParam = batch.Add(spanId);
-            string partPositionParam = batch.Add(part.Position);
-            string bucketParam = batch.Add(bucket);
-            batch.Append($"INSERT INTO content_part (span_id, position, bucket) VALUES ({partSpanParam}, {partPositionParam}, {bucketParam});\n");
-
-            if (part.PlainText is not null)
-            {
-                string partText = GuardedText("content_part_text", "part_text", part.PlainText);
-                string textSpanParam = batch.Add(spanId);
-                string textPositionParam = batch.Add(part.Position);
-                string partTextParam = batch.Add(partText);
-                batch.Append($"INSERT INTO content_part_text (span_id, position, part_text) VALUES ({textSpanParam}, {textPositionParam}, {partTextParam});\n");
-            }
-            else if (part.Withheld is not null)
-            {
-                string withheldSpanParam = batch.Add(spanId);
-                string withheldPositionParam = batch.Add(part.Position);
-                string utf8Param = batch.Add(part.Withheld.Utf8Bytes);
-                string charactersParam = batch.Add(part.Withheld.Characters);
-                string measuredTokensParam = batch.Add(part.Withheld.MeasuredTokens);
-                batch.Append(
-                    $"INSERT INTO content_part_withheld (span_id, position, utf8_bytes, characters, measured_tokens) VALUES ({withheldSpanParam}, {withheldPositionParam}, {utf8Param}, {charactersParam}, {measuredTokensParam});\n");
-                if (part.Withheld.Tokenizer is string tokenizer)
-                {
-                    string tokenizerValue = GuardedText("content_part_withheld_tokenizer", "tokenizer", tokenizer);
-                    string tokenizerSpanParam = batch.Add(spanId);
-                    string tokenizerPositionParam = batch.Add(part.Position);
-                    string tokenizerParam = batch.Add(tokenizerValue);
-                    string isModelOwnParam = batch.Add(part.Withheld.TokenizerIsModelOwn ? 1 : 0);
-                    batch.Append(
-                        $"INSERT INTO content_part_withheld_tokenizer (span_id, position, tokenizer, is_model_own) VALUES ({tokenizerSpanParam}, {tokenizerPositionParam}, {tokenizerParam}, {isModelOwnParam});\n");
-                }
-            }
-
-            if (part.ReportedTokens.HasValue)
-            {
-                string reportedSpanParam = batch.Add(spanId);
-                string reportedPositionParam = batch.Add(part.Position);
-                string reportedTokensParam = batch.Add(part.ReportedTokens.Value);
-                batch.Append(
-                    $"INSERT INTO content_part_reported_tokens (span_id, position, token_count) VALUES ({reportedSpanParam}, {reportedPositionParam}, {reportedTokensParam});\n");
-            }
-
-            if (part.Server is not null)
-            {
-                string serverValue = GuardedText("content_part_server", "server_name", part.Server);
-                string serverSpanParam = batch.Add(spanId);
-                string serverPositionParam = batch.Add(part.Position);
-                string serverParam = batch.Add(serverValue);
-                batch.Append($"INSERT INTO content_part_server (span_id, position, server_name) VALUES ({serverSpanParam}, {serverPositionParam}, {serverParam});\n");
-            }
-
-            if (part.Role is not null)
-            {
-                string roleValue = GuardedText("content_part_role", "role_name", part.Role);
-                string roleSpanParam = batch.Add(spanId);
-                string rolePositionParam = batch.Add(part.Position);
-                string roleParam = batch.Add(roleValue);
-                batch.Append($"INSERT INTO content_part_role (span_id, position, role_name) VALUES ({roleSpanParam}, {rolePositionParam}, {roleParam});\n");
-            }
-
-            if (part.Resident.HasValue)
-            {
-                string residentSpanParam = batch.Add(spanId);
-                string residentPositionParam = batch.Add(part.Position);
-                string residentParam = batch.Add(part.Resident.Value ? 1 : 0);
-                batch.Append(
-                    $"INSERT INTO content_part_residency (span_id, position, is_resident) VALUES ({residentSpanParam}, {residentPositionParam}, {residentParam});\n");
-            }
-
-            if (part.OriginalUtf8BytesWhenTruncated.HasValue)
-            {
-                string truncationSpanParam = batch.Add(spanId);
-                string truncationPositionParam = batch.Add(part.Position);
-                string truncationBytesParam = batch.Add(part.OriginalUtf8BytesWhenTruncated.Value);
-                batch.Append(
-                    $"INSERT INTO content_part_truncation (span_id, position, original_utf8_bytes) VALUES ({truncationSpanParam}, {truncationPositionParam}, {truncationBytesParam});\n");
-            }
-        }
-    }
-
-    private protected static void AppendToolDefinitions(SqlBatch batch, string spanId, IReadOnlyList<CollectedToolDefinition>? definitions)
-    {
-        if (definitions is null)
-        {
-            return;
-        }
-
-        HashSet<int> seenPositions = [];
-        foreach (CollectedToolDefinition definition in definitions)
-        {
-            ArgumentNullException.ThrowIfNull(definition);
-            if (!seenPositions.Add(definition.Position))
-            {
-                throw new DashValidationException(
-                    ConstraintViolatedCode,
-                    $"Duplicate tool_definition position {IntSql(definition.Position)} on record '{spanId}'.");
-            }
-
-            string toolNameValue = GuardedText("tool_definition", "tool_name", definition.ToolName);
-            string definitionSpanParam = batch.Add(spanId);
-            string positionParam = batch.Add(definition.Position);
-            string toolNameParam = batch.Add(toolNameValue);
-            string schemaTokensParam = batch.Add(definition.SchemaTokens);
-            batch.Append(
-                $"INSERT INTO tool_definition (span_id, position, tool_name, schema_tokens) VALUES ({definitionSpanParam}, {positionParam}, {toolNameParam}, {schemaTokensParam});\n");
-
-            if (definition.Tokenizer is string tokenizer)
-            {
-                string tokenizerValue = GuardedText("tool_definition_tokenizer", "tokenizer", tokenizer);
-                string tokenizerSpanParam = batch.Add(spanId);
-                string tokenizerPositionParam = batch.Add(definition.Position);
-                string tokenizerParam = batch.Add(tokenizerValue);
-                string isModelOwnParam = batch.Add(definition.TokenizerIsModelOwn ? 1 : 0);
-                batch.Append(
-                    $"INSERT INTO tool_definition_tokenizer (span_id, position, tokenizer, is_model_own) VALUES ({tokenizerSpanParam}, {tokenizerPositionParam}, {tokenizerParam}, {isModelOwnParam});\n");
-            }
-
-            if (definition.Server is not null)
-            {
-                string serverValue = GuardedText("tool_definition_server", "server_name", definition.Server);
-                string serverSpanParam = batch.Add(spanId);
-                string serverPositionParam = batch.Add(definition.Position);
-                string serverParam = batch.Add(serverValue);
-                batch.Append(
-                    $"INSERT INTO tool_definition_server (span_id, position, server_name) VALUES ({serverSpanParam}, {serverPositionParam}, {serverParam});\n");
-            }
-        }
-    }
+    private protected static void AppendToolDefinitions(SqlBatch batch, string spanId, IReadOnlyList<CollectedToolDefinition>? definitions) =>
+        RecordContentSql.AppendToolDefinitions(batch, spanId, definitions);
 
     private protected static void AppendRecordToolCall(SqlBatch batch, string spanId, CollectedToolCall? tool)
     {
@@ -1322,18 +1000,8 @@ public abstract class SqliteRelationalStoreWriteBase : SqliteRelationalStoreRead
         string keyColumn,
         string keyValue,
         string valueColumn,
-        string? value)
-    {
-        if (value is null)
-        {
-            return;
-        }
-
-        string text = GuardedNonEmptyText(tableName, valueColumn, value);
-        string keyParam = batch.Add(keyValue);
-        string valueParam = batch.Add(text);
-        batch.Append($"INSERT INTO {tableName} ({keyColumn}, {valueColumn}) VALUES ({keyParam}, {valueParam});\n");
-    }
+        string? value) =>
+        SqlText.AppendOptionalNonEmptyTextChild(batch, tableName, keyColumn, keyValue, valueColumn, value);
 
     private protected static void AppendProblemUpsert(SqlBatch batch, CollectedProblem problem)
     {
@@ -1917,64 +1585,21 @@ public abstract class SqliteRelationalStoreWriteBase : SqliteRelationalStoreRead
         }
     }
 
-    private protected static string FormatSourceKind(SourceKind kind) => kind switch
-    {
-        SourceKind.File => "file",
-        SourceKind.Otlp => "otlp",
-        _ => throw new DashValidationException(ConstraintViolatedCode, $"Unsupported SourceKind '{kind}'."),
-    };
+    private protected static string FormatSourceKind(SourceKind kind) =>
+        StoredVocabulary.FormatSourceKind(kind);
 
-    private protected static string FormatRecordOp(RecordOp op) => op switch
-    {
-        RecordOp.LlmInvoke => "llm.invoke",
-        RecordOp.ToolInvoke => "tool.invoke",
-        RecordOp.AgentInvoke => "agent.invoke",
-        RecordOp.Unspecified => "unspecified",
-        _ => throw new DashValidationException(ConstraintViolatedCode, $"Unsupported RecordOp '{op}'."),
-    };
+    private protected static string FormatRecordOp(RecordOp op) =>
+        StoredVocabulary.FormatRecordOp(op);
 
-    private protected static string FormatRecordKind(RecordKind kind) => kind switch
-    {
-        RecordKind.Unspecified => "unspecified",
-        RecordKind.Internal => "internal",
-        RecordKind.Server => "server",
-        RecordKind.Client => "client",
-        RecordKind.Producer => "producer",
-        RecordKind.Consumer => "consumer",
-        _ => throw new DashValidationException(ConstraintViolatedCode, $"Unsupported RecordKind '{kind}'."),
-    };
+    private protected static string FormatRecordKind(RecordKind kind) =>
+        StoredVocabulary.FormatRecordKind(kind);
 
-    private protected static string FormatRecordStatus(RecordStatus status) => status switch
-    {
-        RecordStatus.Unset => "unset",
-        RecordStatus.Ok => "ok",
-        RecordStatus.Error => "error",
-        RecordStatus.Unspecified => "unspecified",
-        _ => throw new DashValidationException(ConstraintViolatedCode, $"Unsupported RecordStatus '{status}'."),
-    };
+    private protected static string FormatRecordStatus(RecordStatus status) =>
+        StoredVocabulary.FormatRecordStatus(status);
 
-    private protected static string FormatTokenClass(TokenClass tokenClass) => tokenClass switch
-    {
-        TokenClass.Input => "input",
-        TokenClass.CacheRead => "cache_read",
-        TokenClass.CacheWrite => "cache_write",
-        TokenClass.Output => "output",
-        TokenClass.Reasoning => "reasoning",
-        TokenClass.Total => "total",
-        _ => throw new DashValidationException(ConstraintViolatedCode, $"Unsupported TokenClass '{tokenClass}'."),
-    };
+    private protected static string FormatTokenClass(TokenClass tokenClass) =>
+        StoredVocabulary.FormatTokenClass(tokenClass);
 
-    private protected static string FormatContentBucket(ContentBucket bucket) => bucket switch
-    {
-        ContentBucket.SystemPrompt => "system_prompt",
-        ContentBucket.ToolDefinitions => "tool_definitions",
-        ContentBucket.ToolDefinition => "tool_definition",
-        ContentBucket.InstructionContext => "instruction_context",
-        ContentBucket.ConversationHistory => "conversation_history",
-        ContentBucket.ToolResultContent => "tool_result_content",
-        ContentBucket.UserPrompt => "user_prompt",
-        ContentBucket.UserMessage => "user_message",
-        ContentBucket.Reasoning => "reasoning",
-        _ => throw new DashValidationException(ConstraintViolatedCode, $"Unsupported ContentBucket '{bucket}'."),
-    };
+    private protected static string FormatContentBucket(ContentBucket bucket) =>
+        StoredVocabulary.FormatContentBucket(bucket);
 }

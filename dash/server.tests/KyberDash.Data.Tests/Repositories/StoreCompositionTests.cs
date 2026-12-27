@@ -1,3 +1,4 @@
+using System.Reflection;
 using KyberDash.Application.Tests.Fakes;
 using KyberDash.Data.Repositories;
 using Xunit;
@@ -22,6 +23,30 @@ public sealed class StoreCompositionTests
         Assert.True(contract.IsAssignableFrom(component));
         Assert.True(component.IsSealed);
         Assert.Equal(typeof(object), component.BaseType);
+    }
+
+    /// <summary>The stateless classes the components share.</summary>
+    public static TheoryData<Type> Helpers => new()
+    {
+        typeof(StoreErrorCodes),
+        typeof(SqlText),
+        typeof(StoredVocabulary),
+        typeof(RecordColumnSql),
+        typeof(StoreWriteMarker),
+        typeof(RecordContentSql),
+    };
+
+    [Theory]
+    [MemberData(nameof(Helpers))]
+    public void HelperKeepsNoStateAndTakesNoDatabase(Type helper)
+    {
+        const BindingFlags Declared = BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
+
+        Assert.True(helper.IsAbstract && helper.IsSealed);
+        Assert.All(helper.GetFields(Declared), static field => Assert.True(field.IsLiteral || field.IsInitOnly, field.Name));
+        Assert.DoesNotContain(
+            helper.GetMethods(Declared).SelectMany(static method => method.GetParameters()),
+            static parameter => parameter.ParameterType == typeof(IStoreDatabase));
     }
 
     [Fact]

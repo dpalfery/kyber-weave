@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Numerics;
 using System.Text;
 using KyberDash.Contracts.Repositories;
@@ -299,7 +298,7 @@ public partial class SqliteRelationalStore : IOperationalStore
         Dictionary<string, object?> parameters = NewParameters();
         if (sessionId is not null)
         {
-            sql.Append(" WHERE session_id = ").Append(AddParameter(parameters, sessionId));
+            sql.Append(" WHERE session_id = ").Append(Bind(parameters, sessionId));
         }
 
         sql.Append(" ORDER BY rowid ASC;\n");
@@ -377,7 +376,7 @@ public partial class SqliteRelationalStore : IOperationalStore
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(refreshRunId);
         Dictionary<string, object?> parameters = NewParameters();
-        string filter = $"rr.refresh_run_id = {AddParameter(parameters, refreshRunId)}";
+        string filter = $"rr.refresh_run_id = {Bind(parameters, refreshRunId)}";
         IReadOnlyList<RefreshRunRow> rows = QueryRefreshRuns(filter, parameters, "ORDER BY rr.rowid ASC");
         return rows.Count == 0 ? null : rows[0];
     }
@@ -387,7 +386,7 @@ public partial class SqliteRelationalStore : IOperationalStore
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(limit);
         Dictionary<string, object?> parameters = NewParameters();
-        string orderAndLimit = "ORDER BY rr.started_at_utc DESC, rr.rowid ASC LIMIT " + AddParameter(parameters, limit);
+        string orderAndLimit = "ORDER BY rr.started_at_utc DESC, rr.rowid ASC LIMIT " + Bind(parameters, limit);
         return QueryRefreshRuns(filterPredicate: null, parameters, orderAndLimit);
     }
 
@@ -399,7 +398,7 @@ public partial class SqliteRelationalStore : IOperationalStore
 
         Dictionary<string, object?> parameters = NewParameters();
         string filter =
-            $"sc.harness_id = {AddParameter(parameters, harnessId)} AND sc.source_key = {AddParameter(parameters, sourceKey)}";
+            $"sc.harness_id = {Bind(parameters, harnessId)} AND sc.source_key = {Bind(parameters, sourceKey)}";
         IReadOnlyList<SourceCheckpoint> rows = QuerySourceCheckpoints(filter, parameters);
         return rows.Count == 0 ? null : rows[0];
     }
@@ -415,8 +414,8 @@ public partial class SqliteRelationalStore : IOperationalStore
         string parserValue = GuardedNonEmptyText("source_checkpoint", "parser_id", checkpoint.ParserId);
         string contractValue = GuardedNonEmptyText("source_checkpoint", "parser_contract_version", checkpoint.ParserContractVersion);
         string formatValue = GuardedNonEmptyText("source_checkpoint", "format", checkpoint.Format);
-        string rootLabelValue = GuardedTextValue("source_checkpoint", "source_root_label", checkpoint.SourceRootLabel);
-        string revisionValue = GuardedTextValue("source_checkpoint", "revision_token", checkpoint.RevisionToken);
+        string rootLabelValue = GuardedText("source_checkpoint", "source_root_label", checkpoint.SourceRootLabel);
+        string revisionValue = GuardedText("source_checkpoint", "revision_token", checkpoint.RevisionToken);
         string coveredFromValue = GuardedNonEmptyText("source_checkpoint", "covered_from_utc", checkpoint.CoveredFromUtc);
         string coveredThroughValue = GuardedNonEmptyText("source_checkpoint", "covered_through_utc", checkpoint.CoveredThroughUtc);
         string lastAttemptValue = GuardedNonEmptyText("source_checkpoint", "last_attempt_utc", checkpoint.LastAttemptUtc);
@@ -462,7 +461,7 @@ public partial class SqliteRelationalStore : IOperationalStore
     public IReadOnlyList<SourceCheckpoint> ListSourceCheckpoints(string? harnessId = null)
     {
         Dictionary<string, object?> parameters = NewParameters();
-        string? filter = harnessId is null ? null : $"sc.harness_id = {AddParameter(parameters, harnessId)}";
+        string? filter = harnessId is null ? null : $"sc.harness_id = {Bind(parameters, harnessId)}";
         return QuerySourceCheckpoints(filter, parameters);
     }
 
@@ -470,7 +469,7 @@ public partial class SqliteRelationalStore : IOperationalStore
     public StoredIngestProblem? GetIngestProblem(long problemId)
     {
         Dictionary<string, object?> parameters = NewParameters();
-        string filter = $"ip.problem_id = {AddParameter(parameters, problemId)}";
+        string filter = $"ip.problem_id = {Bind(parameters, problemId)}";
         IReadOnlyList<StoredIngestProblem> rows = QueryIngestProblems(filter, parameters, limit: null, offset: null);
         return rows.Count == 0 ? null : rows[0];
     }
@@ -496,12 +495,12 @@ public partial class SqliteRelationalStore : IOperationalStore
         List<string> predicates = [];
         if (harnessId is not null)
         {
-            predicates.Add($"iph.harness_id = {AddParameter(parameters, harnessId)}");
+            predicates.Add($"iph.harness_id = {Bind(parameters, harnessId)}");
         }
 
         if (spanId is not null)
         {
-            predicates.Add($"ips.span_id = {AddParameter(parameters, spanId)}");
+            predicates.Add($"ips.span_id = {Bind(parameters, spanId)}");
         }
 
         string? where = predicates.Count > 0 ? string.Join(" AND ", predicates) : null;
@@ -514,7 +513,7 @@ public partial class SqliteRelationalStore : IOperationalStore
         Dictionary<string, object?> parameters = NewParameters();
         string sql = harnessId is null
             ? "SELECT COUNT(*) AS problem_count FROM ingest_problem;\n"
-            : $"SELECT COUNT(*) AS problem_count FROM ingest_problem_harness WHERE harness_id = {AddParameter(parameters, harnessId)};\n";
+            : $"SELECT COUNT(*) AS problem_count FROM ingest_problem_harness WHERE harness_id = {Bind(parameters, harnessId)};\n";
 
         return QueryRows<int>(sql, parameters, reader => reader.GetInt32(reader.GetOrdinal("problem_count")))[0];
     }
@@ -566,7 +565,7 @@ public partial class SqliteRelationalStore : IOperationalStore
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(spanId);
         Dictionary<string, object?> parameters = NewParameters();
-        string filter = $"qs.span_id = {AddParameter(parameters, spanId)}";
+        string filter = $"qs.span_id = {Bind(parameters, spanId)}";
         IReadOnlyList<StoredQuarantinedSpan> rows = QueryQuarantinedSpans(filter, parameters, limit: null, offset: null);
         return rows.Count == 0 ? null : rows[0];
     }
@@ -588,7 +587,7 @@ public partial class SqliteRelationalStore : IOperationalStore
         }
 
         Dictionary<string, object?> parameters = NewParameters();
-        string? filter = harnessId is null ? null : $"qh.harness_id = {AddParameter(parameters, harnessId)}";
+        string? filter = harnessId is null ? null : $"qh.harness_id = {Bind(parameters, harnessId)}";
         return QueryQuarantinedSpans(filter, parameters, limit, offset);
     }
 
@@ -598,7 +597,7 @@ public partial class SqliteRelationalStore : IOperationalStore
         Dictionary<string, object?> parameters = NewParameters();
         string sql = harnessId is null
             ? "SELECT COUNT(*) AS span_count FROM quarantined_span;\n"
-            : $"SELECT COUNT(*) AS span_count FROM quarantined_span_harness WHERE harness_id = {AddParameter(parameters, harnessId)};\n";
+            : $"SELECT COUNT(*) AS span_count FROM quarantined_span_harness WHERE harness_id = {Bind(parameters, harnessId)};\n";
 
         return QueryRows<int>(sql, parameters, reader => reader.GetInt32(reader.GetOrdinal("span_count")))[0];
     }
@@ -608,7 +607,7 @@ public partial class SqliteRelationalStore : IOperationalStore
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(hash);
         Dictionary<string, object?> parameters = NewParameters();
-        string sql = $"SELECT token_count FROM token_cache WHERE hash = {AddParameter(parameters, hash)} LIMIT 1;\n";
+        string sql = $"SELECT token_count FROM token_cache WHERE hash = {Bind(parameters, hash)} LIMIT 1;\n";
 
         IReadOnlyList<long> rows = QueryRows<long>(sql, parameters, reader => reader.GetInt64(reader.GetOrdinal("token_count")));
         return rows.Count == 0 ? null : rows[0];
@@ -866,7 +865,7 @@ public partial class SqliteRelationalStore : IOperationalStore
 
         if (name is not null)
         {
-            sql.Append(" WHERE mp.name = ").Append(AddParameter(parameters, name));
+            sql.Append(" WHERE mp.name = ").Append(Bind(parameters, name));
         }
 
         sql.Append(" ORDER BY mp.point_id ASC");
@@ -913,7 +912,7 @@ public partial class SqliteRelationalStore : IOperationalStore
         StringBuilder sql = new("SELECT ingest_id, source, record_count, timestamp_utc FROM ingest_log");
         if (source is not null)
         {
-            sql.Append(" WHERE source = ").Append(AddParameter(parameters, source));
+            sql.Append(" WHERE source = ").Append(Bind(parameters, source));
         }
 
         sql.Append(" ORDER BY ingest_id ASC;\n");
@@ -941,10 +940,10 @@ public partial class SqliteRelationalStore : IOperationalStore
             string spanIdValue = GuardedNonEmptyText("record_provenance", "span_id", row.SpanId);
             string harnessValue = GuardedNonEmptyText("record_provenance", "harness_id", row.HarnessId);
             string sourceKeyValue = GuardedNonEmptyText("record_provenance", "source_key", row.SourceKey);
-            string sourceRevValue = GuardedTextValue("record_provenance", "source_revision", row.SourceRevision);
-            string parserVerValue = GuardedTextValue("record_provenance", "parser_version", row.ParserVersion);
+            string sourceRevValue = GuardedText("record_provenance", "source_revision", row.SourceRevision);
+            string parserVerValue = GuardedText("record_provenance", "parser_version", row.ParserVersion);
             string importedValue = GuardedNonEmptyText("record_provenance", "imported_at_utc", row.ImportedAtUtc);
-            string locationValue = GuardedTextValue("record_provenance", "location_token", row.LocationToken);
+            string locationValue = GuardedText("record_provenance", "location_token", row.LocationToken);
 
             batch.Append($"DELETE FROM record_provenance WHERE span_id = {batch.Add(spanIdValue)};\n");
             batch.Append(
@@ -984,7 +983,7 @@ public partial class SqliteRelationalStore : IOperationalStore
             "FROM record_provenance rp " +
             "LEFT JOIN record_provenance_native_session rpns ON rpns.span_id = rp.span_id " +
             "LEFT JOIN record_provenance_native_record rpnr ON rpnr.span_id = rp.span_id " +
-            $"WHERE rp.harness_id = {AddParameter(parameters, harnessId)} AND rp.source_key = {AddParameter(parameters, sourceKey)} " +
+            $"WHERE rp.harness_id = {Bind(parameters, harnessId)} AND rp.source_key = {Bind(parameters, sourceKey)} " +
             "ORDER BY rp.rowid ASC;\n";
 
         return QueryRows<RecordProvenanceRow>(
@@ -1006,8 +1005,7 @@ public partial class SqliteRelationalStore : IOperationalStore
     public void Vacuum() => lifecycle.Vacuum();
 
     private static string CellText(SqliteDataReader reader, string columnName) =>
-        Convert.ToString(reader.GetValue(reader.GetOrdinal(columnName)), CultureInfo.InvariantCulture)
-        ?? string.Empty;
+        SqlText.CellText(reader, columnName);
 
     private string? ReadSingletonText(string tableName, string columnName)
     {
@@ -1211,36 +1209,15 @@ public partial class SqliteRelationalStore : IOperationalStore
         return results;
     }
 
-    private static void RequirePositiveInt(int value, string tableName, string columnName)
-    {
-        if (value <= 0)
-        {
-            throw new DashValidationException(
-                ConstraintViolatedCode,
-                $"INTEGER column '{tableName}.{columnName}' must be positive.");
-        }
-    }
+    private static void RequirePositiveInt(int value, string tableName, string columnName) =>
+        SqlText.RequirePositiveInt(value, tableName, columnName);
 
     private static void RequireNonNegative<T>(T value, string tableName, string columnName)
-        where T : INumberBase<T>
-    {
-        if (T.IsNegative(value))
-        {
-            throw new DashValidationException(
-                ConstraintViolatedCode,
-                $"INTEGER column '{tableName}.{columnName}' cannot be negative.");
-        }
-    }
+        where T : INumberBase<T> =>
+        SqlText.RequireNonNegative<T>(value, tableName, columnName);
 
-    private static void RequireRangeInt(int value, int min, int max, string tableName, string columnName)
-    {
-        if (value < min || value > max)
-        {
-            throw new DashValidationException(
-                ConstraintViolatedCode,
-                $"INTEGER column '{tableName}.{columnName}' must be between {IntSql(min)} and {IntSql(max)}.");
-        }
-    }
+    private static void RequireRangeInt(int value, int min, int max, string tableName, string columnName) =>
+        SqlText.RequireRangeInt(value, min, max, tableName, columnName);
 
     private static void AppendMetricPointOptionalChild(
         SqlBatch batch,
@@ -1264,37 +1241,11 @@ public partial class SqliteRelationalStore : IOperationalStore
         StringBuilder sql,
         Dictionary<string, object?> parameters,
         int? limit,
-        int? offset)
-    {
-        if (limit.HasValue && offset.HasValue)
-        {
-            sql.Append(" LIMIT ")
-                .Append(AddParameter(parameters, limit.Value))
-                .Append(" OFFSET ")
-                .Append(AddParameter(parameters, offset.Value));
-        }
-        else if (limit.HasValue)
-        {
-            sql.Append(" LIMIT ").Append(AddParameter(parameters, limit.Value));
-        }
-        else if (offset.HasValue && offset.Value > 0)
-        {
-            sql.Append(" LIMIT -1 OFFSET ").Append(AddParameter(parameters, offset.Value));
-        }
-    }
+        int? offset) =>
+        SqlText.AppendLimitOffset(sql, parameters, limit, offset);
 
-    private static Dictionary<string, object?> NewParameters() => new(StringComparer.Ordinal);
-
-    /// <summary>Validates a guarded TEXT value on the write path and returns it to bind.</summary>
-    private static string GuardedTextValue(string tableName, string columnName, string? value) =>
-        GuardedText(tableName, columnName, value);
-
-    private static string AddParameter(Dictionary<string, object?> parameters, object? value)
-    {
-        string name = "$p" + parameters.Count.ToString(CultureInfo.InvariantCulture);
-        parameters.Add(name, value);
-        return name;
-    }
+    private static Dictionary<string, object?> NewParameters() =>
+        SqlText.NewParameters();
 
     private sealed record DirtyProjectionRow(string Tag, long FromSeq, long ToSeq, string SessionId);
 

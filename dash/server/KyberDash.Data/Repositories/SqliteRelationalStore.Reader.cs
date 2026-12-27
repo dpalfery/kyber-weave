@@ -2,8 +2,6 @@ using System.Globalization;
 using System.Text;
 using KyberDash.Contracts.Repositories;
 using KyberDash.Core.Exceptions;
-using KyberDash.Core.Repositories;
-using KyberDash.Core.Resilience;
 using KyberDash.Data.Collector;
 using KyberDash.Domain;
 using KyberDash.Domain.Schema;
@@ -30,162 +28,62 @@ public abstract class SqliteRelationalStoreReadBase
 
     private protected IStoreDatabase Database { get; }
 
-    /// <summary>Formats an integer as invariant SQL text.</summary>
-    private protected static string IntSql(int value) => value.ToString(CultureInfo.InvariantCulture);
+    private protected static string IntSql(int value) =>
+        SqlText.IntSql(value);
 
     private protected IReadOnlyList<T> QueryRows<T>(
         string sql,
         IReadOnlyDictionary<string, object?> parameters,
         Func<SqliteDataReader, T> map) => Database.QueryRows(sql, parameters, map);
 
-    /// <summary>Binds one value to the query and returns its <c>$pN</c> marker.</summary>
-    private protected static string Bind(Dictionary<string, object?> parameters, object? value)
-    {
-        ArgumentNullException.ThrowIfNull(parameters);
-        string name = "$p" + parameters.Count.ToString(CultureInfo.InvariantCulture);
-        parameters.Add(name, value);
-        return name;
-    }
+    private protected static string Bind(Dictionary<string, object?> parameters, object? value) =>
+        SqlText.Bind(parameters, value);
 
-    private protected static int ParseInt32Required(string cell, string columnName)
-    {
-        if (int.TryParse(cell, NumberStyles.Integer, CultureInfo.InvariantCulture, out int value))
-        {
-            return value;
-        }
+    private protected static int ParseInt32Required(string cell, string columnName) =>
+        SqlText.ParseInt32Required(cell, columnName);
 
-        throw new StoredDataException($"Invalid 32-bit integer value '{cell}' for '{columnName}'.");
-    }
+    private protected static bool ParseBoolFlag(string cell, string columnName) =>
+        SqlText.ParseBoolFlag(cell, columnName);
 
-    private protected static bool ParseBoolFlag(string cell, string columnName) => cell switch
-    {
-        "0" => false,
-        "1" => true,
-        _ => throw new StoredDataException($"Invalid boolean flag '{cell}' for '{columnName}'."),
-    };
+    private protected static string? ReadNullableString(SqliteDataReader reader, string columnName) =>
+        SqlText.ReadNullableString(reader, columnName);
 
-    private protected static string? ReadNullableString(SqliteDataReader reader, string columnName)
-    {
-        int ordinal = reader.GetOrdinal(columnName);
-        return reader.IsDBNull(ordinal) ? null : reader.GetString(ordinal);
-    }
+    private protected static long? ReadNullableInt64(SqliteDataReader reader, string columnName) =>
+        SqlText.ReadNullableInt64(reader, columnName);
 
-    private protected static long? ReadNullableInt64(SqliteDataReader reader, string columnName)
-    {
-        int ordinal = reader.GetOrdinal(columnName);
-        return reader.IsDBNull(ordinal) ? null : reader.GetInt64(ordinal);
-    }
+    private protected static double? ReadNullableDouble(SqliteDataReader reader, string columnName) =>
+        SqlText.ReadNullableDouble(reader, columnName);
 
-    private protected static double? ReadNullableDouble(SqliteDataReader reader, string columnName)
-    {
-        int ordinal = reader.GetOrdinal(columnName);
-        return reader.IsDBNull(ordinal) ? null : reader.GetDouble(ordinal);
-    }
+    private protected static DateTimeOffset ParseTimestampRequired(string text, string columnName) =>
+        SqlText.ParseTimestampRequired(text, columnName);
 
-    private protected static DateTimeOffset ParseTimestampRequired(string text, string columnName)
-    {
-        if (DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out DateTimeOffset parsed))
-        {
-            return parsed.ToUniversalTime();
-        }
+    private protected static SourceKind ParseSourceKind(string value) =>
+        StoredVocabulary.ParseSourceKind(value);
 
-        throw new StoredDataException($"Invalid ISO-8601 timestamp '{text}' for '{columnName}'.");
-    }
+    private protected static RecordOp ParseRecordOp(string value) =>
+        StoredVocabulary.ParseRecordOp(value);
 
-    private protected static SourceKind ParseSourceKind(string value) => value switch
-    {
-        "file" => SourceKind.File,
-        "otlp" => SourceKind.Otlp,
-        _ => throw new StoredDataException($"Unrecognized source_kind '{value}'."),
-    };
+    private protected static RecordKind ParseRecordKind(string value) =>
+        StoredVocabulary.ParseRecordKind(value);
 
-    private protected static RecordOp ParseRecordOp(string value) => value switch
-    {
-        "llm.invoke" => RecordOp.LlmInvoke,
-        "tool.invoke" => RecordOp.ToolInvoke,
-        "agent.invoke" => RecordOp.AgentInvoke,
-        "unspecified" => RecordOp.Unspecified,
-        _ => throw new StoredDataException($"Unrecognized record.op '{value}'."),
-    };
+    private protected static RecordStatus ParseRecordStatus(string value) =>
+        StoredVocabulary.ParseRecordStatus(value);
 
-    private protected static RecordKind ParseRecordKind(string value) => value switch
-    {
-        "unspecified" => RecordKind.Unspecified,
-        "internal" => RecordKind.Internal,
-        "server" => RecordKind.Server,
-        "client" => RecordKind.Client,
-        "producer" => RecordKind.Producer,
-        "consumer" => RecordKind.Consumer,
-        _ => throw new StoredDataException($"Unrecognized record.kind '{value}'."),
-    };
+    private protected static TokenClass ParseTokenClass(string value) =>
+        StoredVocabulary.ParseTokenClass(value);
 
-    private protected static RecordStatus ParseRecordStatus(string value) => value switch
-    {
-        "unset" => RecordStatus.Unset,
-        "ok" => RecordStatus.Ok,
-        "error" => RecordStatus.Error,
-        "unspecified" => RecordStatus.Unspecified,
-        _ => throw new StoredDataException($"Unrecognized record.status '{value}'."),
-    };
+    private protected static ContentBucket ParseContentBucket(string value) =>
+        StoredVocabulary.ParseContentBucket(value);
 
-    private protected static TokenClass ParseTokenClass(string value) => value switch
-    {
-        "input" => TokenClass.Input,
-        "cache_read" => TokenClass.CacheRead,
-        "cache_write" => TokenClass.CacheWrite,
-        "output" => TokenClass.Output,
-        "reasoning" => TokenClass.Reasoning,
-        "total" => TokenClass.Total,
-        _ => throw new StoredDataException($"Unrecognized token_class '{value}'."),
-    };
+    private protected static ReportedTotalDirection ParseReportedDirection(string value) =>
+        StoredVocabulary.ParseReportedDirection(value);
 
-    private protected static ContentBucket ParseContentBucket(string value) => value switch
-    {
-        "system_prompt" => ContentBucket.SystemPrompt,
-        "tool_definitions" => ContentBucket.ToolDefinitions,
-        "tool_definition" => ContentBucket.ToolDefinition,
-        "instruction_context" => ContentBucket.InstructionContext,
-        "conversation_history" => ContentBucket.ConversationHistory,
-        "tool_result_content" => ContentBucket.ToolResultContent,
-        "user_prompt" => ContentBucket.UserPrompt,
-        "user_message" => ContentBucket.UserMessage,
-        "reasoning" => ContentBucket.Reasoning,
-        _ => throw new StoredDataException($"Unrecognized content_part.bucket '{value}'."),
-    };
-
-    private protected static ReportedTotalDirection ParseReportedDirection(string value) => value switch
-    {
-        "input" => ReportedTotalDirection.Input,
-        "output" => ReportedTotalDirection.Output,
-        _ => throw new StoredDataException($"Unrecognized record_reported_total.direction '{value}'."),
-    };
-
-    private protected static ProblemSeverity ParseProblemSeverityValue(string value)
-    {
-        if (string.Equals(value, "error", StringComparison.OrdinalIgnoreCase))
-        {
-            return ProblemSeverity.Error;
-        }
-
-        if (string.Equals(value, "warning", StringComparison.OrdinalIgnoreCase))
-        {
-            return ProblemSeverity.Warning;
-        }
-
-        throw new StoredDataException($"Unrecognized ingest_problem.severity '{value}'.");
-    }
+    private protected static ProblemSeverity ParseProblemSeverityValue(string value) =>
+        StoredVocabulary.ParseProblemSeverityValue(value);
 
     private protected static List<T> GetOrCreateList<TKey, T>(Dictionary<TKey, List<T>> map, TKey key)
-        where TKey : notnull
-    {
-        if (!map.TryGetValue(key, out List<T>? list))
-        {
-            list = [];
-            map[key] = list;
-        }
-
-        return list;
-    }
+        where TKey : notnull =>
+        SqlText.GetOrCreateList<TKey, T>(map, key);
 
     private protected record RawRecordHeader(
         string SpanId,
@@ -372,18 +270,10 @@ public abstract class SqliteRelationalStoreReadQueryBase : SqliteRelationalStore
         reader.IsDBNull(startIndex + 9) ? null : reader.GetString(startIndex + 9),
         reader.IsDBNull(startIndex + 10) ? null : reader.GetString(startIndex + 10));
 
-    /// <summary>Builds the <c>IN (…)</c> list that binds <paramref name="keys"/> as parameters.</summary>
-    /// <param name="keys">Text keys to bind; never empty.</param>
-    /// <param name="parameters">Parameter values the list binds.</param>
-    /// <returns>The comma-separated parameter markers.</returns>
     private protected static string SessionKeyListFilter(IReadOnlyCollection<string> keys, Dictionary<string, object?> parameters) =>
-        string.Join(", ", keys.Select(key => Bind(parameters, key)));
+        SqlText.SessionKeyListFilter(keys, parameters);
 
-    /// <summary>
-    /// The most session keys one statement binds. A statement may use its key list twice, so this keeps it
-    /// under 500 variables, the limit of the system SQLite macOS ships, however many sessions the store holds.
-    /// </summary>
-    private protected const int MaxKeysPerStatement = 240;
+    private protected const int MaxKeysPerStatement = SqlText.MaxKeysPerStatement;
 
     /// <summary>
     /// Reads the session rows for <paramref name="keys"/> in storage order, as one statement would, binding at
@@ -425,35 +315,10 @@ public abstract class SqliteRelationalStoreReadQueryBase : SqliteRelationalStore
         return QuerySessions($"s.session_id IN ({filter})", $"u.session_id IN ({filter})", parameters);
     }
 
-    /// <summary>
-    /// Runs a per-session read over <paramref name="sessionKeys"/> in chunks of at most
-    /// <see cref="MaxKeysPerStatement"/> and merges the per-session results. Each session's rows come from
-    /// one chunk, so merging never splits a session.
-    /// </summary>
-    /// <typeparam name="TValue">What the read returns per session.</typeparam>
-    /// <param name="sessionKeys">Session keys to read.</param>
-    /// <param name="read">The read for one chunk of keys.</param>
-    /// <returns>The merged results, by session key.</returns>
     private protected static Dictionary<string, TValue> MergeKeyChunks<TValue>(
         IReadOnlyList<string> sessionKeys,
-        Func<IReadOnlyList<string>, Dictionary<string, TValue>> read)
-    {
-        if (sessionKeys.Count <= MaxKeysPerStatement)
-        {
-            return read(sessionKeys);
-        }
-
-        Dictionary<string, TValue> merged = new(StringComparer.Ordinal);
-        foreach (string[] chunk in sessionKeys.Distinct(StringComparer.Ordinal).Chunk(MaxKeysPerStatement))
-        {
-            foreach (KeyValuePair<string, TValue> entry in read(chunk))
-            {
-                merged[entry.Key] = entry.Value;
-            }
-        }
-
-        return merged;
-    }
+        Func<IReadOnlyList<string>, Dictionary<string, TValue>> read) =>
+        SqlText.MergeKeyChunks<TValue>(sessionKeys, read);
 
     private protected List<Problem> QuerySessionIngestProblems(string sessionKey)
     {
@@ -1643,62 +1508,10 @@ public abstract class SqliteRelationalStoreReadQueryBase : SqliteRelationalStore
         $"LEFT JOIN content_part_truncation cptr ON cptr.span_id = {alias}.span_id AND cptr.position = {alias}.position";
 
     private protected static string BuildContentPartColumns(string alias) =>
-        $"{alias}.position, {alias}.bucket, " +
-        "cpt.part_text, " +
-        "cpw.utf8_bytes, " +
-        "cpw.characters, " +
-        "cpw.measured_tokens, " +
-        "cprt.token_count, " +
-        "cps.server_name, " +
-        "cpr.role_name, " +
-        "cpres.is_resident, " +
-        "cptr.original_utf8_bytes, " +
-        "cpwt.tokenizer, " +
-        "cpwt.is_model_own";
+        RecordColumnSql.BuildContentPartColumns(alias);
 
-    private protected static CollectedContentPart ReadContentPartColumns(SqliteDataReader reader)
-    {
-        int position = reader.GetInt32(reader.GetOrdinal("position"));
-        ContentBucket bucket = ParseContentBucket(reader.GetString(reader.GetOrdinal("bucket")));
-        string? plainText = ReadNullableString(reader, "part_text");
-        long? wBytes = ReadNullableInt64(reader, "utf8_bytes");
-        long? wChars = ReadNullableInt64(reader, "characters");
-        long? wTokens = ReadNullableInt64(reader, "measured_tokens");
-        string? wTokenizer = ReadNullableString(reader, "tokenizer");
-        long? wModelOwnRaw = ReadNullableInt64(reader, "is_model_own");
-        bool wModelOwn = wModelOwnRaw switch
-        {
-            null => false,
-            0L => false,
-            1L => true,
-            _ => throw new StoredDataException($"Invalid boolean flag '{wModelOwnRaw.Value.ToString(CultureInfo.InvariantCulture)}' in content_part_withheld_tokenizer.is_model_own."),
-        };
-        if ((wTokenizer is null) != (wModelOwnRaw is null))
-        {
-            throw new StoredDataException("Partial content_part_withheld_tokenizer row returned.");
-        }
-
-        CollectedWithheldText? withheld = wBytes.HasValue && wChars.HasValue && wTokens.HasValue
-            ? new CollectedWithheldText(wBytes.Value, wChars.Value, wTokens.Value, wTokenizer, wModelOwn)
-            : wBytes.HasValue || wChars.HasValue || wTokens.HasValue
-                ? throw new StoredDataException("Partial content_part_withheld row returned.")
-                : null;
-        long? reportedTokens = ReadNullableInt64(reader, "token_count");
-        string? server = ReadNullableString(reader, "server_name");
-        string? role = ReadNullableString(reader, "role_name");
-        long? residentRaw = ReadNullableInt64(reader, "is_resident");
-        bool? resident = residentRaw.HasValue
-            ? residentRaw.Value switch
-            {
-                0L => false,
-                1L => true,
-                _ => throw new StoredDataException($"Invalid boolean flag '{residentRaw.Value.ToString(CultureInfo.InvariantCulture)}' in content_part_residency.is_resident."),
-            }
-            : null;
-        long? originalBytes = ReadNullableInt64(reader, "original_utf8_bytes");
-
-        return new CollectedContentPart(position, bucket, plainText, withheld, reportedTokens, server, role, resident, originalBytes);
-    }
+    private protected static CollectedContentPart ReadContentPartColumns(SqliteDataReader reader) =>
+        RecordColumnSql.ReadContentPartColumns(reader);
 
     private protected static string BuildToolCallSelect(string alias, string whereClause, string orderBy) =>
         $"SELECT {alias}.span_id, {BuildToolCallColumns(alias)} " +
@@ -1718,86 +1531,13 @@ public abstract class SqliteRelationalStoreReadQueryBase : SqliteRelationalStore
         $"{whereClause} {orderBy}";
 
     private protected static string BuildToolCallColumns(string alias) =>
-        $"{alias}.call_id, {alias}.tool_name, " +
-        "tcm.server_name, " +
-        "tcm.server_tool_name, " +
-        "tcis.utf8_bytes AS input_utf8_bytes, " +
-        "tcis.characters AS input_characters, " +
-        "tcit.text AS input_text, " +
-        "tcif.sha256 AS input_sha256, " +
-        "tcitrc.original_utf8_bytes AS input_original_utf8_bytes, " +
-        "tcrs.utf8_bytes AS result_utf8_bytes, " +
-        "tcrs.characters AS result_characters, " +
-        "tcrt.text AS result_text, " +
-        "tcrtrc.original_utf8_bytes AS result_original_utf8_bytes, " +
-        "tco.succeeded, " +
-        "tce.message AS error_message, " +
-        "tcec.code AS error_code, " +
-        "tcex.exit_code";
+        RecordColumnSql.BuildToolCallColumns(alias);
 
-    /// <summary>
-    /// Tool-call columns without the two content-bearing text expressions, in the same shape as
-    /// <see cref="BuildToolCallColumns"/> so both parses share one reader.
-    /// </summary>
     private protected static string BuildToolCallMetadataColumns(string alias) =>
-        $"{alias}.call_id, {alias}.tool_name, " +
-        "tcm.server_name, " +
-        "tcm.server_tool_name, " +
-        "tcis.utf8_bytes AS input_utf8_bytes, " +
-        "tcis.characters AS input_characters, " +
-        "NULL AS input_text, " +
-        "tcif.sha256 AS input_sha256, " +
-        "tcitrc.original_utf8_bytes AS input_original_utf8_bytes, " +
-        "tcrs.utf8_bytes AS result_utf8_bytes, " +
-        "tcrs.characters AS result_characters, " +
-        "NULL AS result_text, " +
-        "tcrtrc.original_utf8_bytes AS result_original_utf8_bytes, " +
-        "tco.succeeded, " +
-        "tce.message AS error_message, " +
-        "tcec.code AS error_code, " +
-        "tcex.exit_code";
+        RecordColumnSql.BuildToolCallMetadataColumns(alias);
 
-    private protected static CollectedToolCall ReadToolCallColumns(SqliteDataReader reader)
-    {
-        string callId = reader.GetString(reader.GetOrdinal("call_id"));
-        string toolName = reader.GetString(reader.GetOrdinal("tool_name"));
-        string? mcpServer = ReadNullableString(reader, "server_name");
-        string? mcpTool = ReadNullableString(reader, "server_tool_name");
-
-        long? inBytes = ReadNullableInt64(reader, "input_utf8_bytes");
-        long? inChars = ReadNullableInt64(reader, "input_characters");
-        string? inText = ReadNullableString(reader, "input_text");
-        string? inSha = ReadNullableString(reader, "input_sha256");
-        long? inTrunc = ReadNullableInt64(reader, "input_original_utf8_bytes");
-        CollectedToolContent? input = inBytes.HasValue && inChars.HasValue
-            ? new CollectedToolContent(inText, inBytes.Value, inChars.Value, inSha, inTrunc)
-            : null;
-
-        long? resBytes = ReadNullableInt64(reader, "result_utf8_bytes");
-        long? resChars = ReadNullableInt64(reader, "result_characters");
-        string? resText = ReadNullableString(reader, "result_text");
-        long? resTrunc = ReadNullableInt64(reader, "result_original_utf8_bytes");
-        CollectedToolContent? result = resBytes.HasValue && resChars.HasValue
-            ? new CollectedToolContent(resText, resBytes.Value, resChars.Value, null, resTrunc)
-            : null;
-
-        long? succeededRaw = ReadNullableInt64(reader, "succeeded");
-        bool? succeeded = succeededRaw.HasValue
-            ? succeededRaw.Value switch
-            {
-                0L => false,
-                1L => true,
-                _ => throw new StoredDataException($"Invalid boolean flag '{succeededRaw.Value.ToString(CultureInfo.InvariantCulture)}' in tool_call_outcome.succeeded."),
-            }
-            : null;
-
-        string? errorMsg = ReadNullableString(reader, "error_message");
-        string? errorCode = ReadNullableString(reader, "error_code");
-        CollectedError? error = errorMsg is not null ? new CollectedError(errorMsg, errorCode) : null;
-
-        long? exitCode = ReadNullableInt64(reader, "exit_code");
-        return new CollectedToolCall(callId, toolName, mcpServer, mcpTool, input, result, succeeded, error, exitCode);
-    }
+    private protected static CollectedToolCall ReadToolCallColumns(SqliteDataReader reader) =>
+        RecordColumnSql.ReadToolCallColumns(reader);
 
     private protected static string BuildAgentInvocationSelect(string alias, string whereClause, string orderBy) =>
         $"SELECT {alias}.span_id, {BuildAgentInvocationColumns(alias)} " +
@@ -1808,27 +1548,10 @@ public abstract class SqliteRelationalStoreReadQueryBase : SqliteRelationalStore
         $"{whereClause} {orderBy}";
 
     private protected static string BuildAgentInvocationColumns(string alias) =>
-        $"{alias}.agent_name, " +
-        "ais.spawning_record_id, " +
-        "aio.succeeded, " +
-        "aie.message AS error_message";
+        RecordColumnSql.BuildAgentInvocationColumns(alias);
 
-    private protected static CollectedAgentInvocation ReadAgentInvocationColumns(SqliteDataReader reader)
-    {
-        string agentName = reader.GetString(reader.GetOrdinal("agent_name"));
-        string? spawnId = ReadNullableString(reader, "spawning_record_id");
-        long? succeededRaw = ReadNullableInt64(reader, "succeeded");
-        bool? succeeded = succeededRaw.HasValue
-            ? succeededRaw.Value switch
-            {
-                0L => false,
-                1L => true,
-                _ => throw new StoredDataException($"Invalid boolean flag '{succeededRaw.Value.ToString(CultureInfo.InvariantCulture)}' in agent_invocation_outcome.succeeded."),
-            }
-            : null;
-        string? error = ReadNullableString(reader, "error_message");
-        return new CollectedAgentInvocation(agentName, spawnId, succeeded, error);
-    }
+    private protected static CollectedAgentInvocation ReadAgentInvocationColumns(SqliteDataReader reader) =>
+        RecordColumnSql.ReadAgentInvocationColumns(reader);
 
     private protected static string? BuildStoredFieldsScopeWhere(TableDefinition table, string sessionExpr)
     {
@@ -2826,7 +2549,6 @@ public abstract class SqliteRelationalStoreReadCore : SqliteRelationalStoreReadQ
 /// </summary>
 public abstract class SqliteRelationalStoreReaderBase : SqliteRelationalStoreReadFigureBase, IRelationalStoreReader
 {
-
     /// <summary>Initializes this level over <paramref name="database"/>.</summary>
     /// <param name="database">Database every read and write runs against.</param>
     private protected SqliteRelationalStoreReaderBase(IStoreDatabase database)
@@ -4172,7 +3894,8 @@ public abstract class SqliteRelationalStoreReadFigureBase : SqliteRelationalStor
         return new SessionRequestFigurePageResult(rows, total);
     }
 
-    private protected static string NormalizeSortOrderSql(string order) => SectionSortOrder.ToSqlDirection(order);
+    private protected static string NormalizeSortOrderSql(string order) =>
+        SqlText.NormalizeSortOrderSql(order);
 
     /// <inheritdoc />
     public SessionReconciliationFigurePageResult SessionReconciliationFigures(string sessionKey, int page, int limit, string order = "desc")
