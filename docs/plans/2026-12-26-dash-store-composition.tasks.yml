@@ -1,0 +1,861 @@
+schema-version: 2
+plan: docs/plans/2026-12-26-dash-store-composition.md
+execution-digest: fa5da63418a2487eb0ea6b8e529951a8830a0b178a1bffbdc3175622e7db8fd9
+tasks:
+  - id: T1
+    capabilities: C# application code and xUnit tests
+    depends-on: []
+    files:
+      - dash/server/KyberDash.Data/Repositories/IStoreDatabase.cs
+      - dash/server/KyberDash.Data/Repositories/SqliteStoreDatabase.cs
+      - dash/server/KyberDash.Core/Repositories/BaseSqliteRepository.cs
+      - dash/server/KyberDash.Data/Repositories/SqliteRelationalStore.Reader.cs
+      - dash/server/KyberDash.Data/Repositories/SqliteRelationalStore.cs
+      - dash/server/KyberDash.Data/Repositories/SqliteRelationalStore.Version.cs
+      - dash/server.tests/KyberDash.Data.Tests/Repositories/RecordingStoreDatabase.cs
+      - dash/server.tests/KyberDash.Data.Tests/Repositories/BaseSqliteRepositoryParameterTests.cs
+      - dash/server.tests/KyberDash.Data.Tests/Repositories/StoreCompositionTests.cs
+    session: store
+    prompt: >
+      Task T1: Put the database connection behind one object
+
+      Worktree: {worktree}
+
+
+      - **Objective:** Make one object own opening the file, the circuit breaker, the busy retry and the per-connection settings, and have the chain hold it instead of inheriting it.
+
+      - **Capabilities:** C# application code and xUnit tests
+
+      - **Difficulty:** medium
+
+      - **Technology:** csharp
+
+      - **Session:** `store`
+
+      - **Depends on:** none
+
+      - **Files:**
+        - `dash/server/KyberDash.Data/Repositories/IStoreDatabase.cs`: `IStoreDatabase`, new public interface with `DatabasePath`, `QueryRows<T>`, `ExecuteStatements` and `ExecuteStatementsWithoutTransaction`, the three operations tests override today
+        - `dash/server/KyberDash.Data/Repositories/SqliteStoreDatabase.cs`: `SqliteStoreDatabase`, new class taking over the body of `BaseSqliteRepository` plus `EnsureDatabaseDirectoryIfMissing`, with today's settings (120 s batch timeout, 5000 ms busy timeout, 3 attempts, no pooling, WAL pragmas per connection). Takes over: BusyAttempts, BusyTimeoutMilliseconds, ConnectionPragmas, EnsureDatabaseDirectory, EnsureDatabaseDirectoryIfMissing, ExecuteStatements, ExecuteStatementsWithoutTransaction, FileSystem, QueryRows, WalSizeLimitBytes, fileSystem
+        - `dash/server/KyberDash.Core/Repositories/BaseSqliteRepository.cs`: `BaseSqliteRepository`, delete; `SqlStatement` stays, in its own file `SqlStatement.cs`
+        - `dash/server/KyberDash.Data/Repositories/SqliteRelationalStore.Reader.cs`: `SqliteRelationalStoreReadBase`, hold an `IStoreDatabase` and keep protected `QueryRows` as a one-line forward so no other level changes
+        - `dash/server/KyberDash.Data/Repositories/SqliteRelationalStore.cs`: `SqliteRelationalStore`, add a constructor that takes an `IStoreDatabase`
+        - `dash/server/KyberDash.Data/Repositories/SqliteRelationalStore.Version.cs`: `Initialize`, drop the `GetType() == typeof(SqliteRelationalStore)` branch; the database object already creates the folder before it opens a missing file
+        - `dash/server.tests/KyberDash.Data.Tests/Repositories/RecordingStoreDatabase.cs`: `RecordingStoreDatabase` and `ScriptedStoreDatabase`, new, replacing the store subclasses listed under Investigation findings
+        - `dash/server.tests/KyberDash.Data.Tests/Repositories/BaseSqliteRepositoryParameterTests.cs`: rename to `StoreDatabaseParameterTests`, same assertions
+        - `dash/server.tests/KyberDash.Data.Tests/Repositories/StoreCompositionTests.cs`: `StoreCompositionTests`, new, one row per component as each task lands
+      - **Commands:**
+        - `dotnet test dash/server.tests/KyberDash.Data.Tests/KyberDash.Data.Tests.csproj -c Release --filter "FullyQualifiedName~KyberDash.Data.Tests.Repositories.StoreCompositionTests|FullyQualifiedName~KyberDash.Data.Tests.Repositories.StoreDatabaseParameterTests|FullyQualifiedName~KyberDash.Data.Tests.Repositories.SqliteRelationalStoreReadTests|FullyQualifiedName~KyberDash.Data.Tests.Repositories.SqliteRelationalStoreWriteTests|FullyQualifiedName~KyberDash.Data.Tests.Repositories.SqliteRelationalStoreListAggregatesTests|FullyQualifiedName~KyberDash.Data.Tests.Repositories.OperationalStoreTests|FullyQualifiedName~KyberDash.Data.Tests.Repositories.StoreRebuildTests|FullyQualifiedName~KyberDash.Data.Tests.Repositories.SchemaVersionTests|FullyQualifiedName~KyberDash.Data.Tests.Repositories.SharedSpanWriteParityTests|FullyQualifiedName~KyberDash.Data.Tests.SettingsRepositoryTests|FullyQualifiedName~KyberDash.Data.Tests.CircuitBreakerTests"`
+        - `dotnet test dash/server.tests/KyberDash.Application.Tests/KyberDash.Application.Tests.csproj -c Release --filter "FullyQualifiedName~KyberDash.Application.Tests.SettingsCleanDoctorReportTests"`
+        - `dotnet build dash/server/KyberDash.sln -c Release`
+      - **Acceptance:**
+        - Each converted test keeps its assertions; only how it observes the store changes.
+        - Every existing assertion about which SQL statements a read or write issues passes unedited.
+        - The Release build passes with CA1506 and CA1502 on, and no suppression, `NoWarn` or threshold edit appears in the diff.
+
+      Reference content for this task, quoted exactly from its source document and complete as given:
+
+
+      #### Test contract row for T1
+
+      | Task | Test project or file | Runner command | Observable behavior | RED evidence required | GREEN acceptance |
+
+      |---|---|---|---|---|---|
+
+      | T1 | `KyberDash.Data.Tests.Repositories.StoreCompositionTests`, `KyberDash.Data.Tests.Repositories.StoreDatabaseParameterTests`, `KyberDash.Data.Tests.Repositories.SqliteRelationalStoreReadTests`, `KyberDash.Data.Tests.Repositories.SqliteRelationalStoreWriteTests`, `KyberDash.Data.Tests.Repositories.SqliteRelationalStoreListAggregatesTests`, `KyberDash.Data.Tests.Repositories.OperationalStoreTests`, `KyberDash.Data.Tests.Repositories.StoreRebuildTests`, `KyberDash.Data.Tests.Repositories.SchemaVersionTests`, `KyberDash.Data.Tests.Repositories.SharedSpanWriteParityTests`, `KyberDash.Data.Tests.SettingsRepositoryTests`, `KyberDash.Data.Tests.CircuitBreakerTests`, `KyberDash.Application.Tests.SettingsCleanDoctorReportTests` | `dotnet test dash/server.tests/KyberDash.Data.Tests/KyberDash.Data.Tests.csproj -c Release --filter "FullyQualifiedName~KyberDash.Data.Tests.Repositories.StoreCompositionTests\|FullyQualifiedName~KyberDash.Data.Tests.Repositories.StoreDatabaseParameterTests\|FullyQualifiedName~KyberDash.Data.Tests.Repositories.SqliteRelationalStoreReadTests\|FullyQualifiedName~KyberDash.Data.Tests.Repositories.SqliteRelationalStoreWriteTests\|FullyQualifiedName~KyberDash.Data.Tests.Repositories.SqliteRelationalStoreListAggregatesTests\|FullyQualifiedName~KyberDash.Data.Tests.Repositories.OperationalStoreTests\|FullyQualifiedName~KyberDash.Data.Tests.Repositories.StoreRebuildTests\|FullyQualifiedName~KyberDash.Data.Tests.Repositories.SchemaVersionTests\|FullyQualifiedName~KyberDash.Data.Tests.Repositories.SharedSpanWriteParityTests\|FullyQualifiedName~KyberDash.Data.Tests.SettingsRepositoryTests\|FullyQualifiedName~KyberDash.Data.Tests.CircuitBreakerTests"`; `dotnet test dash/server.tests/KyberDash.Application.Tests/KyberDash.Application.Tests.csproj -c Release --filter "FullyQualifiedName~KyberDash.Application.Tests.SettingsCleanDoctorReportTests"` | The store runs every statement through an injected database object; a test observes statements by passing a recording one. | `StoreCompositionTests` fails: no type implements `IStoreDatabase`. | All listed classes pass; no test class derives from a store class. |
+
+
+      Results of the tasks this one follows, as their workers reported them:
+
+      {prior_results}
+    agent: dev-medium
+    agent-confidence: 1
+    difficulty: medium
+    difficulty-source: architect
+    technology: csharp
+  - id: T2
+    capabilities: C# application code and xUnit tests
+    depends-on:
+      - T1
+    files:
+      - dash/server/KyberDash.Data/Repositories/StoreLifecycle.cs
+      - dash/server/KyberDash.Data/Repositories/IStoreTransactions.cs
+      - dash/server/KyberDash.Data/Repositories/IStoreMaintenance.cs
+      - dash/server/KyberDash.Data/Repositories/RelationalStoreVersions.cs
+      - dash/server/KyberDash.Data/Repositories/SqliteRelationalStore.Version.cs
+      - dash/server/KyberDash.Application/Services/DoctorService.cs
+      - dash/server/KyberDash.Application/Services/JobSchedulerService.cs
+      - dash/server/KyberDash.Application/ServiceCollectionExtensions.cs
+      - dash/server/KyberDash.Data/ServiceCollectionExtensions.cs
+      - dash/server.tests/KyberDash.Data.Tests/Repositories/StoreCompositionTests.cs
+    session: store
+    prompt: >
+      Task T2: Give opening, rebuilding and writing one owner
+
+      Worktree: {worktree}
+
+
+      - **Objective:** Move the write lock, the initialized flag, schema creation, version check, older-schema rebuild, pending re-import flag and vacuum into one lifecycle object.
+
+      - **Capabilities:** C# application code and xUnit tests
+
+      - **Difficulty:** hard
+
+      - **Technology:** csharp
+
+      - **Session:** `store`
+
+      - **Depends on:** T1 (`IStoreDatabase`)
+
+      - **Files:**
+        - `dash/server/KyberDash.Data/Repositories/StoreLifecycle.cs`: `StoreLifecycle`, new, from the chain's `Initialize`, `EnsureInitialized`, `ExecuteTransaction`, `Vacuum` and the version, rebuild and re-ingest members. Takes over: ApplyFullSchemaAndStampState, ApplyWalPragmasAndStoreState, ConsumeRebuildCallback, DetectorVersion, EmptyParameters, EnsureInitialized, ExecuteSchemaBody, ExecuteTransaction, FormatSchemaVersionRefusal, HasPendingRebuildReingest, Initialize, InvalidateCheckpointsWhenSpanClaimsAreNew, LastRebuildInfo, ProbeExistingDatabaseSchemaVersion, ReadLegacyMetadataSchemaVersion, ReadNameRows, ReadSchemaVersionRows, ReadStoredSchemaVersion, ReadValueRows, RebuildOlderStoreUnread, RebuiltFromOlderSchema, RebuiltFromSchemaVersion, ResolveDatabasePath, SchemaVersion, ThrowWhenInvalidOrNewerSchemaVersion, TryTakePendingRebuildReingest, Vacuum, ValidateDatabasePath, ValidateExistingSchemaVersion, initialized, log, onRebuiltFromOlderSchema, pendingRebuildReingest, writeGate
+        - `dash/server/KyberDash.Data/Repositories/IStoreTransactions.cs`: `IStoreTransactions`, new internal interface with one method, run these statements as one write
+        - `dash/server/KyberDash.Data/Repositories/IStoreMaintenance.cs`: `IStoreMaintenance`, new public interface: `DatabasePath`, `LastRebuildInfo`, `TryTakePendingRebuildReingest`, `Vacuum`
+        - `dash/server/KyberDash.Data/Repositories/RelationalStoreVersions.cs`: `RelationalStoreVersions`, new home of `SchemaVersion` and `DetectorVersion`; the old constants read from it until T11
+        - `dash/server/KyberDash.Data/Repositories/SqliteRelationalStore.Version.cs`: `SqliteRelationalStore`, forward to `StoreLifecycle`
+        - `dash/server/KyberDash.Application/Services/DoctorService.cs`: `RunDiagnostics` and `RunVacuum`, take an optional `IStoreMaintenance` instead of the downcast; with none, vacuum still answers `false`
+        - `dash/server/KyberDash.Application/Services/JobSchedulerService.cs`: `Start`, same replacement
+        - `dash/server/KyberDash.Application/ServiceCollectionExtensions.cs`: `RegisterOperatorServices`, pass it. That method measures 39 of an allowed 40 coupled types, so move the doctor registration to its own method
+        - `dash/server/KyberDash.Data/ServiceCollectionExtensions.cs`: move the store registrations out of `AddDashDataServices` (39 of 40) into two private methods, `RegisterStoreCore` (database, lifecycle, writers and stores) and `RegisterStoreReaders`. One method for both would hold about 37 types plus framework types, too close to 40
+        - `dash/server.tests/KyberDash.Data.Tests/Repositories/StoreCompositionTests.cs`: `StoreCompositionTests`, add its row
+      - **Failure mode:** Two writers initialize or rebuild at once, or the rebuild callback runs while the write lock is held and deadlocks.
+
+      - **Mitigation:**
+        - One `StoreLifecycle` singleton holds the only lock and the only initialized flag; no other component has either.
+        - Check the flag, initialize and run the statements inside the lock; invoke the rebuild callback after releasing it, as today.
+        - Add a test whose rebuild callback writes to the store, and one with two threads making the first write.
+        - Vacuum keeps running inside the lock, after initialization.
+      - **Commands:**
+        - `dotnet test dash/server.tests/KyberDash.Data.Tests/KyberDash.Data.Tests.csproj -c Release --filter "FullyQualifiedName~KyberDash.Data.Tests.Repositories.StoreCompositionTests|FullyQualifiedName~KyberDash.Data.Tests.Repositories.StoreRebuildTests|FullyQualifiedName~KyberDash.Data.Tests.Repositories.SchemaVersionTests|FullyQualifiedName~KyberDash.Data.Tests.Repositories.SqliteRelationalStoreWriteTests|FullyQualifiedName~KyberDash.Data.Tests.ServiceCollectionExtensionsTests"`
+        - `dotnet test dash/server.tests/KyberDash.Application.Tests/KyberDash.Application.Tests.csproj -c Release --filter "FullyQualifiedName~KyberDash.Application.Tests.SettingsCleanDoctorReportTests|FullyQualifiedName~KyberDash.Application.Tests.JobSchedulerServiceTests"`
+        - `dotnet build dash/server/KyberDash.sln -c Release`
+      - **Acceptance:**
+        - A test pins that resolving only `IRelationalStoreReader` creates a missing store and rebuilds an older one.
+        - The rebuild still happens before any read and raises exactly one pending re-import.
+        - When a host or test registers its own `IOperationalStore`, resolving the doctor or the scheduler opens no store file: the registration passes `IStoreMaintenance` only for the built-in store, which is what the downcast did.
+        - The Release build passes with CA1506 and CA1502 on, and no suppression, `NoWarn` or threshold edit appears in the diff.
+
+      Reference content for this task, quoted exactly from its source document and complete as given:
+
+
+      #### Test contract row for T2
+
+      | Task | Test project or file | Runner command | Observable behavior | RED evidence required | GREEN acceptance |
+
+      |---|---|---|---|---|---|
+
+      | T2 | `KyberDash.Data.Tests.Repositories.StoreCompositionTests`, `KyberDash.Data.Tests.Repositories.StoreRebuildTests`, `KyberDash.Data.Tests.Repositories.SchemaVersionTests`, `KyberDash.Data.Tests.Repositories.SqliteRelationalStoreWriteTests`, `KyberDash.Application.Tests.SettingsCleanDoctorReportTests`, `KyberDash.Application.Tests.JobSchedulerServiceTests`, `KyberDash.Data.Tests.ServiceCollectionExtensionsTests` | `dotnet test dash/server.tests/KyberDash.Data.Tests/KyberDash.Data.Tests.csproj -c Release --filter "FullyQualifiedName~KyberDash.Data.Tests.Repositories.StoreCompositionTests\|FullyQualifiedName~KyberDash.Data.Tests.Repositories.StoreRebuildTests\|FullyQualifiedName~KyberDash.Data.Tests.Repositories.SchemaVersionTests\|FullyQualifiedName~KyberDash.Data.Tests.Repositories.SqliteRelationalStoreWriteTests\|FullyQualifiedName~KyberDash.Data.Tests.ServiceCollectionExtensionsTests"`; `dotnet test dash/server.tests/KyberDash.Application.Tests/KyberDash.Application.Tests.csproj -c Release --filter "FullyQualifiedName~KyberDash.Application.Tests.SettingsCleanDoctorReportTests\|FullyQualifiedName~KyberDash.Application.Tests.JobSchedulerServiceTests"` | Resolving any single store contract creates a missing store and rebuilds an older one, exactly once, before the first read. | A new `ServiceCollectionExtensionsTests` case that resolves `IStoreMaintenance` fails: the type does not exist. | All listed classes pass; no product code casts `IOperationalStore` to a concrete type. |
+
+
+      Results of the tasks this one follows, as their workers reported them:
+
+      {prior_results}
+    agent: dev-hard
+    agent-confidence: 1
+    difficulty: hard
+    difficulty-source: architect
+    technology: csharp
+  - id: T3
+    capabilities: C# application code and xUnit tests
+    depends-on:
+      - T2
+    files:
+      - dash/server/KyberDash.Data/Repositories/SqlText.cs
+      - dash/server/KyberDash.Data/Repositories/StoredVocabulary.cs
+      - dash/server/KyberDash.Data/Repositories/RecordColumnSql.cs
+      - dash/server/KyberDash.Data/Repositories/StoreWriteMarker.cs
+      - dash/server/KyberDash.Data/Repositories/RecordContentSql.cs
+      - dash/server/KyberDash.Data/Repositories/SqliteRelationalStore.Reader.cs
+      - dash/server.tests/KyberDash.Data.Tests/Repositories/StoreCompositionTests.cs
+    session: store
+    prompt: >
+      Task T3: Move shared SQL text helpers out of the chain
+
+      Worktree: {worktree}
+
+
+      - **Objective:** Move the stateless helpers both reads and writes use into small static classes, with no state and no database access.
+
+      - **Capabilities:** C# application code and xUnit tests
+
+      - **Difficulty:** easy
+
+      - **Technology:** csharp
+
+      - **Session:** `store`
+
+      - **Depends on:** T2
+
+      - **Files:**
+        - `dash/server/KyberDash.Data/Repositories/SqlText.cs`: `SqlText` and `SqlBatch`, new: binding, guards, cell parsing, paging, sort order, key chunks. Takes over: AddParameter, AppendLimitOffset, AppendOptionalLongChild, AppendOptionalNonEmptyTextChild, AppendOptionalTextChild, Bind, BoolSql, CellText, ConstraintViolatedCode, GetOrCreateList, GuardedNonEmptyText, GuardedText, GuardedTextValue, IntSql, JsonTextRefusedCode, LongSql, MaxKeysPerStatement, MergeKeyChunks, NewParameters, NormalizeSortOrderSql, ParseBoolFlag, ParseInt32Required, ParseTimestampRequired, ReadNullableDouble, ReadNullableInt64, ReadNullableString, RealSql, RequireFiniteReal, RequireMatchedPair, RequireNonNegative, RequirePositiveInt, RequireRangeInt, SessionKeyListFilter, SqlBatch. Timestamp text already has its own class, `StoredTimestamp`
+        - `dash/server/KyberDash.Data/Repositories/StoredVocabulary.cs`: `StoredVocabulary`, new: enum to stored word, both ways, in one place. Takes over: FormatContentBucket, FormatRecordKind, FormatRecordOp, FormatRecordStatus, FormatSourceKind, FormatTokenClass, ParseContentBucket, ParseProblemSeverityValue, ParseRecordKind, ParseRecordOp, ParseRecordStatus, ParseReportedDirection, ParseSourceKind, ParseTokenClass
+        - `dash/server/KyberDash.Data/Repositories/RecordColumnSql.cs`: `RecordColumnSql`, new: the column lists and row readers for tool calls, content parts and agent invocations that two readers share. Takes over: BuildAgentInvocationColumns, BuildContentPartColumns, BuildToolCallColumns, BuildToolCallMetadataColumns, ReadAgentInvocationColumns, ReadContentPartColumns, ReadToolCallColumns
+        - `dash/server/KyberDash.Data/Repositories/StoreWriteMarker.cs`: `StoreWriteMarker`, existing static class that holds `DirtySessionKeysOf`; add AppendWriteMarkerAdvance
+        - `dash/server/KyberDash.Data/Repositories/RecordContentSql.cs`: `RecordContentSql`, new. Takes over: AppendContentParts, AppendToolDefinitions
+        - `dash/server/KyberDash.Data/Repositories/SqliteRelationalStore.Reader.cs`: `SqliteRelationalStoreReadBase`, keep protected one-line forwards for callers still in the chain. Each forward stays on the level the helper lives on today: calling the new classes directly from the level at 95 would push it past the limit
+        - `dash/server.tests/KyberDash.Data.Tests/Repositories/StoreCompositionTests.cs`: `StoreCompositionTests`, add its rows
+      - **Commands:**
+        - `dotnet test dash/server.tests/KyberDash.Data.Tests/KyberDash.Data.Tests.csproj -c Release --filter "FullyQualifiedName~KyberDash.Data.Tests.Repositories.StoreCompositionTests|FullyQualifiedName~KyberDash.Data.Tests.Repositories.SqliteRelationalStoreReadTests|FullyQualifiedName~KyberDash.Data.Tests.Repositories.SqliteRelationalStoreWriteTests|FullyQualifiedName~KyberDash.Data.Tests.Repositories.StoreWriteMarkerParityTests|FullyQualifiedName~KyberDash.Data.Tests.Repositories.RecordJoinIdTests"`
+        - `dotnet build dash/server/KyberDash.sln -c Release`
+      - **Acceptance:**
+        - No helper class has a field that changes or takes a database.
+        - Every existing assertion about which SQL statements a read or write issues passes unedited.
+        - The Release build passes with CA1506 and CA1502 on, and no suppression, `NoWarn` or threshold edit appears in the diff.
+
+      Reference content for this task, quoted exactly from its source document and complete as given:
+
+
+      #### Test contract row for T3
+
+      | Task | Test project or file | Runner command | Observable behavior | RED evidence required | GREEN acceptance |
+
+      |---|---|---|---|---|---|
+
+      | T3 | `KyberDash.Data.Tests.Repositories.StoreCompositionTests`, `KyberDash.Data.Tests.Repositories.SqliteRelationalStoreReadTests`, `KyberDash.Data.Tests.Repositories.SqliteRelationalStoreWriteTests`, `KyberDash.Data.Tests.Repositories.StoreWriteMarkerParityTests`, `KyberDash.Data.Tests.Repositories.RecordJoinIdTests` | `dotnet test dash/server.tests/KyberDash.Data.Tests/KyberDash.Data.Tests.csproj -c Release --filter "FullyQualifiedName~KyberDash.Data.Tests.Repositories.StoreCompositionTests\|FullyQualifiedName~KyberDash.Data.Tests.Repositories.SqliteRelationalStoreReadTests\|FullyQualifiedName~KyberDash.Data.Tests.Repositories.SqliteRelationalStoreWriteTests\|FullyQualifiedName~KyberDash.Data.Tests.Repositories.StoreWriteMarkerParityTests\|FullyQualifiedName~KyberDash.Data.Tests.Repositories.RecordJoinIdTests"` | The helpers are callable without a store. | `StoreCompositionTests` fails: `SqlText` does not exist. | All listed classes pass. |
+
+
+      Results of the tasks this one follows, as their workers reported them:
+
+      {prior_results}
+    agent: dev-easy
+    agent-confidence: 1
+    difficulty: easy
+    difficulty-source: architect
+    technology: csharp
+  - id: T4
+    capabilities: C# application code and xUnit tests
+    depends-on:
+      - T3
+    files:
+      - dash/server/KyberDash.Data/Repositories/RecordWriter.cs
+      - dash/server/KyberDash.Data/Repositories/RequestContentStore.cs
+      - dash/server/KyberDash.Data/Repositories/SqliteRelationalStore.cs
+      - dash/server/KyberDash.Data/Repositories/SqliteRelationalStore.RequestContent.cs
+      - dash/server.tests/KyberDash.Data.Tests/Repositories/StoreCompositionTests.cs
+    session: store
+    prompt: >
+      Task T4: Extract the record writer and the request-content store
+
+      Worktree: {worktree}
+
+
+      - **Objective:** Give collected-record writes and captured request content their own classes.
+
+      - **Capabilities:** C# application code and xUnit tests
+
+      - **Difficulty:** medium
+
+      - **Technology:** csharp
+
+      - **Session:** `store`
+
+      - **Depends on:** T3
+
+      - **Files:**
+        - `dash/server/KyberDash.Data/Repositories/RecordWriter.cs`: `RecordWriter`, new, implements `IRelationalStoreWriter`. Takes over: AppendHarnessInsert, AppendProblemOptionalChild, AppendProblemUpsert, AppendRecordAgentInvocation, AppendRecordInsert, AppendRecordParts, AppendRecordToolCall, AppendRecordToolDefinitions, AppendSessionIdDelete, AppendSessionUpsert, AppendSourceDelete, AppendSourceInsert, AppendSourceSpanTokenDelete, AppendToolContent, ClearEstimatedRecordTokens, DeleteProblem, DeleteSource, ProblemChildTables, ReplaceSource, SourceIdOf, WriteBatch, WriteBatchCore, WriteProblem
+        - `dash/server/KyberDash.Data/Repositories/RequestContentStore.cs`: `RequestContentStore`, new, implements `IRequestContentStore`. Takes over: ClaudeCodeHarnessId, ModelCallCandidates, ReplaceRequestContent
+        - `dash/server/KyberDash.Data/Repositories/SqliteRelationalStore.cs`: `SqliteRelationalStore`, forward the six write methods
+        - `dash/server/KyberDash.Data/Repositories/SqliteRelationalStore.RequestContent.cs`: delete, forwards move to the main file
+        - `dash/server.tests/KyberDash.Data.Tests/Repositories/StoreCompositionTests.cs`: `StoreCompositionTests`, add their rows
+      - **Commands:**
+        - `dotnet test dash/server.tests/KyberDash.Data.Tests/KyberDash.Data.Tests.csproj -c Release --filter "FullyQualifiedName~KyberDash.Data.Tests.Repositories.StoreCompositionTests|FullyQualifiedName~KyberDash.Data.Tests.Repositories.SqliteRelationalStoreWriteTests|FullyQualifiedName~KyberDash.Data.Tests.Repositories.SharedSpanWriteParityTests|FullyQualifiedName~KyberDash.Data.Tests.Repositories.StoreWriteMarkerParityTests|FullyQualifiedName~KyberDash.Data.Tests.Repositories.RequestContentStoreParityTests|FullyQualifiedName~KyberDash.Data.Tests.SqliteRelationalStoreParityTests"`
+        - `dotnet build dash/server/KyberDash.sln -c Release`
+      - **Acceptance:**
+        - Each write is still one transaction and advances the write marker the same way.
+        - Every existing assertion about which SQL statements a read or write issues passes unedited.
+        - The Release build passes with CA1506 and CA1502 on, and no suppression, `NoWarn` or threshold edit appears in the diff.
+
+      Reference content for this task, quoted exactly from its source document and complete as given:
+
+
+      #### Test contract row for T4
+
+      | Task | Test project or file | Runner command | Observable behavior | RED evidence required | GREEN acceptance |
+
+      |---|---|---|---|---|---|
+
+      | T4 | `KyberDash.Data.Tests.Repositories.StoreCompositionTests`, `KyberDash.Data.Tests.Repositories.SqliteRelationalStoreWriteTests`, `KyberDash.Data.Tests.Repositories.SharedSpanWriteParityTests`, `KyberDash.Data.Tests.Repositories.StoreWriteMarkerParityTests`, `KyberDash.Data.Tests.Repositories.RequestContentStoreParityTests`, `KyberDash.Data.Tests.SqliteRelationalStoreParityTests` | `dotnet test dash/server.tests/KyberDash.Data.Tests/KyberDash.Data.Tests.csproj -c Release --filter "FullyQualifiedName~KyberDash.Data.Tests.Repositories.StoreCompositionTests\|FullyQualifiedName~KyberDash.Data.Tests.Repositories.SqliteRelationalStoreWriteTests\|FullyQualifiedName~KyberDash.Data.Tests.Repositories.SharedSpanWriteParityTests\|FullyQualifiedName~KyberDash.Data.Tests.Repositories.StoreWriteMarkerParityTests\|FullyQualifiedName~KyberDash.Data.Tests.Repositories.RequestContentStoreParityTests\|FullyQualifiedName~KyberDash.Data.Tests.SqliteRelationalStoreParityTests"` | `IRelationalStoreWriter` and `IRequestContentStore` each work from their own class over a recording database. | `StoreCompositionTests` rows for both classes fail. | All listed classes pass. |
+
+
+      Results of the tasks this one follows, as their workers reported them:
+
+      {prior_results}
+    agent: dev-medium
+    agent-confidence: 1
+    difficulty: medium
+    difficulty-source: architect
+    technology: csharp
+  - id: T5
+    capabilities: C# application code and xUnit tests
+    depends-on:
+      - T4
+    files:
+      - dash/server/KyberDash.Data/Repositories/OperationalStore.cs
+      - dash/server/KyberDash.Data/Repositories/SqliteRelationalStore.Operational.cs
+      - dash/server.tests/KyberDash.Data.Tests/Repositories/StoreCompositionTests.cs
+    session: store
+    prompt: >
+      Task T5: Extract the operational store
+
+      Worktree: {worktree}
+
+
+      - **Objective:** Give settings, checkpoints, refresh history, quarantine and caches their own class.
+
+      - **Capabilities:** C# application code and xUnit tests
+
+      - **Difficulty:** easy
+
+      - **Technology:** csharp
+
+      - **Session:** `store`
+
+      - **Depends on:** T4
+
+      - **Files:**
+        - `dash/server/KyberDash.Data/Repositories/OperationalStore.cs`: `OperationalStore`, new, implements `IOperationalStore`. Takes over every member of `SqliteRelationalStore.Operational.cs`
+        - `dash/server/KyberDash.Data/Repositories/SqliteRelationalStore.Operational.cs`: `SqliteRelationalStore`, forward only
+        - `dash/server.tests/KyberDash.Data.Tests/Repositories/StoreCompositionTests.cs`: `StoreCompositionTests`, add its row
+      - **Commands:**
+        - `dotnet test dash/server.tests/KyberDash.Data.Tests/KyberDash.Data.Tests.csproj -c Release --filter "FullyQualifiedName~KyberDash.Data.Tests.Repositories.StoreCompositionTests|FullyQualifiedName~KyberDash.Data.Tests.Repositories.OperationalStoreTests|FullyQualifiedName~KyberDash.Data.Tests.Repositories.TokenizerLabelStoreTests|FullyQualifiedName~KyberDash.Data.Tests.SettingsRepositoryTests|FullyQualifiedName~KyberDash.Data.Tests.PricingRepositoryTests"`
+        - `dotnet build dash/server/KyberDash.sln -c Release`
+      - **Acceptance:**
+        - Every existing assertion about which SQL statements a read or write issues passes unedited.
+        - The Release build passes with CA1506 and CA1502 on, and no suppression, `NoWarn` or threshold edit appears in the diff.
+
+      Reference content for this task, quoted exactly from its source document and complete as given:
+
+
+      #### Test contract row for T5
+
+      | Task | Test project or file | Runner command | Observable behavior | RED evidence required | GREEN acceptance |
+
+      |---|---|---|---|---|---|
+
+      | T5 | `KyberDash.Data.Tests.Repositories.StoreCompositionTests`, `KyberDash.Data.Tests.Repositories.OperationalStoreTests`, `KyberDash.Data.Tests.Repositories.TokenizerLabelStoreTests`, `KyberDash.Data.Tests.SettingsRepositoryTests`, `KyberDash.Data.Tests.PricingRepositoryTests` | `dotnet test dash/server.tests/KyberDash.Data.Tests/KyberDash.Data.Tests.csproj -c Release --filter "FullyQualifiedName~KyberDash.Data.Tests.Repositories.StoreCompositionTests\|FullyQualifiedName~KyberDash.Data.Tests.Repositories.OperationalStoreTests\|FullyQualifiedName~KyberDash.Data.Tests.Repositories.TokenizerLabelStoreTests\|FullyQualifiedName~KyberDash.Data.Tests.SettingsRepositoryTests\|FullyQualifiedName~KyberDash.Data.Tests.PricingRepositoryTests"` | `IOperationalStore` works from its own class. | `StoreCompositionTests` row fails. | All listed classes pass. |
+
+
+      Results of the tasks this one follows, as their workers reported them:
+
+      {prior_results}
+    agent: dev-easy
+    agent-confidence: 1
+    difficulty: easy
+    difficulty-source: architect
+    technology: csharp
+  - id: T6
+    capabilities: C# application code and xUnit tests
+    depends-on:
+      - T3
+    files:
+      - dash/server/KyberDash.Data/Repositories/SessionFigureMath.cs
+      - dash/server/KyberDash.Data/Repositories/SqliteRelationalStore.Reader.cs
+      - dash/server.tests/KyberDash.Data.Tests/Repositories/StoreCompositionTests.cs
+    session: store
+    prompt: >
+      Task T6: Move the remaining figure arithmetic out of the chain
+
+      Worktree: {worktree}
+
+
+      - **Objective:** Finish moving the calculations that turn stored rows into figures into the existing pure-function classes.
+
+      - **Capabilities:** C# application code and xUnit tests
+
+      - **Difficulty:** easy
+
+      - **Technology:** csharp
+
+      - **Session:** `store`
+
+      - **Depends on:** T3
+
+      - **Files:**
+        - `dash/server/KyberDash.Data/Repositories/SessionFigureMath.cs`: `SessionFigureMath`, existing static class. Add: AccumulateSessionTurns, AggregateSessionTools, BuildContentFreeTurnSummaries, BuildReportedRecordBlocks, BuildSessionContextBuckets, BuildSessionCoverage, BuildSessionFigures, BuildSessionListFigure, ComputeSessionDuration, CountReconciliation, ResolveSessionCostBasisMismatch, ResolveSessionPublishedCost, ResolveSessionReportedCost, ResolveSessionRootRecords, SessionFigureSet, SessionToolAggregation, SessionTurnAccumulation
+        - `dash/server/KyberDash.Data/Repositories/SqliteRelationalStore.Reader.cs`: `SqliteRelationalStoreReadCore`, remove the moved methods, keep forwards still in use
+        - `dash/server.tests/KyberDash.Data.Tests/Repositories/StoreCompositionTests.cs`: `StoreCompositionTests`, add their rows
+      - **Commands:**
+        - `dotnet test dash/server.tests/KyberDash.Data.Tests/KyberDash.Data.Tests.csproj -c Release --filter "FullyQualifiedName~KyberDash.Data.Tests.Repositories.StoreCompositionTests|FullyQualifiedName~KyberDash.Data.Tests.Repositories.SessionUsageCostTests|FullyQualifiedName~KyberDash.Data.Tests.Repositories.SessionUsageTotalsTests|FullyQualifiedName~KyberDash.Data.Tests.Repositories.SqliteRelationalStoreListAggregatesTests|FullyQualifiedName~KyberDash.Data.Tests.Repositories.SqliteRelationalStoreReadTests"`
+        - `dotnet build dash/server/KyberDash.sln -c Release`
+      - **Acceptance:**
+        - Figures are identical, including which values are reported as not measured.
+        - The Release build passes with CA1506 and CA1502 on, and no suppression, `NoWarn` or threshold edit appears in the diff.
+
+      Reference content for this task, quoted exactly from its source document and complete as given:
+
+
+      #### Test contract row for T6
+
+      | Task | Test project or file | Runner command | Observable behavior | RED evidence required | GREEN acceptance |
+
+      |---|---|---|---|---|---|
+
+      | T6 | `KyberDash.Data.Tests.Repositories.StoreCompositionTests`, `KyberDash.Data.Tests.Repositories.SessionUsageCostTests`, `KyberDash.Data.Tests.Repositories.SessionUsageTotalsTests`, `KyberDash.Data.Tests.Repositories.SqliteRelationalStoreListAggregatesTests`, `KyberDash.Data.Tests.Repositories.SqliteRelationalStoreReadTests` | `dotnet test dash/server.tests/KyberDash.Data.Tests/KyberDash.Data.Tests.csproj -c Release --filter "FullyQualifiedName~KyberDash.Data.Tests.Repositories.StoreCompositionTests\|FullyQualifiedName~KyberDash.Data.Tests.Repositories.SessionUsageCostTests\|FullyQualifiedName~KyberDash.Data.Tests.Repositories.SessionUsageTotalsTests\|FullyQualifiedName~KyberDash.Data.Tests.Repositories.SqliteRelationalStoreListAggregatesTests\|FullyQualifiedName~KyberDash.Data.Tests.Repositories.SqliteRelationalStoreReadTests"` | The arithmetic runs on in-memory rows with no store. | `StoreCompositionTests` rows fail. | All listed classes pass. |
+
+
+      Results of the tasks this one follows, as their workers reported them:
+
+      {prior_results}
+    agent: dev-easy
+    agent-confidence: 1
+    difficulty: easy
+    difficulty-source: architect
+    technology: csharp
+  - id: T7
+    capabilities: C# application code and xUnit tests
+    depends-on:
+      - T6
+    files:
+      - dash/server/KyberDash.Contracts/Repositories/IRelationalStoreReader.cs
+      - dash/server/KyberDash.Data/Repositories/SessionSectionReader.cs
+      - dash/server/KyberDash.Data/Repositories/StoredFieldsReader.cs
+      - dash/server/KyberDash.Data/Repositories/SqliteRelationalStore.Reader.cs
+      - dash/server.tests/KyberDash.Domain.Tests/Contracts/StoreInterfaceShapeTests.cs
+      - dash/server.tests/KyberDash.Data.Tests/Repositories/StoreCompositionTests.cs
+    session: store
+    prompt: >
+      Task T7: Extract the section reader and the stored-fields reader
+
+      Worktree: {worktree}
+
+
+      - **Objective:** Give the paged session sections and the raw stored-fields view their own classes, which relieves the tightest level of the chain first.
+
+      - **Capabilities:** C# application code and xUnit tests
+
+      - **Difficulty:** medium
+
+      - **Technology:** csharp
+
+      - **Session:** `store`
+
+      - **Depends on:** T6
+
+      - **Files:**
+        - `dash/server/KyberDash.Contracts/Repositories/IRelationalStoreReader.cs`: `IRelationalStoreReader`, inherit the new `ISessionSectionReader` and `IStoredFieldsReader`; the moved method declarations keep their signatures
+        - `dash/server/KyberDash.Data/Repositories/SessionSectionReader.cs`: `SessionSectionReader`, new. Takes over: AppendSessionProblemAttachment, AppendSessionSectionCtes, ExtractRequestPreviewFromRows, ReadSessionSectionTotal, RequestPromptPreviews, SessionProblems, SessionReconciliationFigures, SessionRequestFigures
+        - `dash/server/KyberDash.Data/Repositories/StoredFieldsReader.cs`: `StoredFieldsReader`, new. Takes over: BuildStoredFieldsScopeWhere, ComputeStoredFieldsMissingParentKeys, FormatStoredCellValue, FormatStoredRowKey, ReadStoredFieldCell, ReadStoredFieldRow, ResolveColumnIndices, StoredFieldsInventory, StoredFieldsKeyColumns, StoredFieldsRows
+        - `dash/server/KyberDash.Data/Repositories/SqliteRelationalStore.Reader.cs`: `SqliteRelationalStoreReadFigureBase` and `SqliteRelationalStoreReaderBase`, forward
+        - `dash/server.tests/KyberDash.Domain.Tests/Contracts/StoreInterfaceShapeTests.cs`: `StoreInterfaces` and `AssertHasMethods`, include inherited interfaces. .NET does not list inherited interface methods, so without this the test would check less than today
+        - `dash/server.tests/KyberDash.Data.Tests/Repositories/StoreCompositionTests.cs`: `StoreCompositionTests`, add their rows
+      - **Commands:**
+        - `dotnet test dash/server.tests/KyberDash.Data.Tests/KyberDash.Data.Tests.csproj -c Release --filter "FullyQualifiedName~KyberDash.Data.Tests.Repositories.StoreCompositionTests|FullyQualifiedName~KyberDash.Data.Tests.Repositories.SqliteRelationalStoreReadTests|FullyQualifiedName~KyberDash.Data.Tests.SqliteRelationalStoreParityTests"`
+        - `dotnet test dash/server.tests/KyberDash.Domain.Tests/KyberDash.Domain.Tests.csproj -c Release --filter "FullyQualifiedName~KyberDash.Domain.Tests.Contracts.StoreInterfaceShapeTests"`
+        - `dotnet build dash/server/KyberDash.sln -c Release`
+      - **Acceptance:**
+        - Each section still issues one paged read and returns only its page.
+        - Every existing assertion about which SQL statements a read or write issues passes unedited.
+        - The Release build passes with CA1506 and CA1502 on, and no suppression, `NoWarn` or threshold edit appears in the diff.
+
+      Reference content for this task, quoted exactly from its source document and complete as given:
+
+
+      #### Test contract row for T7
+
+      | Task | Test project or file | Runner command | Observable behavior | RED evidence required | GREEN acceptance |
+
+      |---|---|---|---|---|---|
+
+      | T7 | `KyberDash.Data.Tests.Repositories.StoreCompositionTests`, `KyberDash.Data.Tests.Repositories.SqliteRelationalStoreReadTests`, `KyberDash.Data.Tests.SqliteRelationalStoreParityTests`, `KyberDash.Domain.Tests.Contracts.StoreInterfaceShapeTests` | `dotnet test dash/server.tests/KyberDash.Data.Tests/KyberDash.Data.Tests.csproj -c Release --filter "FullyQualifiedName~KyberDash.Data.Tests.Repositories.StoreCompositionTests\|FullyQualifiedName~KyberDash.Data.Tests.Repositories.SqliteRelationalStoreReadTests\|FullyQualifiedName~KyberDash.Data.Tests.SqliteRelationalStoreParityTests"`; `dotnet test dash/server.tests/KyberDash.Domain.Tests/KyberDash.Domain.Tests.csproj -c Release --filter "FullyQualifiedName~KyberDash.Domain.Tests.Contracts.StoreInterfaceShapeTests"` | `ISessionSectionReader` and `IStoredFieldsReader` each work from their own class. | `StoreCompositionTests` rows fail. | All listed classes pass. |
+
+
+      Results of the tasks this one follows, as their workers reported them:
+
+      {prior_results}
+    agent: dev-medium
+    agent-confidence: 1
+    difficulty: medium
+    difficulty-source: architect
+    technology: csharp
+  - id: T8
+    capabilities: C# application code and xUnit tests
+    depends-on:
+      - T7
+    files:
+      - dash/server/KyberDash.Contracts/Repositories/IRelationalStoreReader.cs
+      - dash/server/KyberDash.Data/Repositories/SessionRecordReader.cs
+      - dash/server/KyberDash.Data/Repositories/SqliteRelationalStore.Reader.cs
+      - dash/server.tests/KyberDash.Presentation.Tests/ArchitectureBoundaryTests.cs
+      - dash/server.tests/KyberDash.Data.Tests/Repositories/StoreCompositionTests.cs
+    session: store
+    prompt: >
+      Task T8: Extract the session and record reader
+
+      Worktree: {worktree}
+
+
+      - **Objective:** Give loading sessions and records their own class.
+
+      - **Capabilities:** C# application code and xUnit tests
+
+      - **Difficulty:** medium
+
+      - **Technology:** csharp
+
+      - **Session:** `store`
+
+      - **Depends on:** T7
+
+      - **Files:**
+        - `dash/server/KyberDash.Contracts/Repositories/IRelationalStoreReader.cs`: `IRelationalStoreReader`, inherit the new `ISessionRecordReader`
+        - `dash/server/KyberDash.Data/Repositories/SessionRecordReader.cs`: `SessionRecordReader`, new; it also implements the internal `ISessionRecordBatches`, the many-sessions-at-once loads the figure reader uses. Takes over: AllSessionRecordsForMaintenance, GetSession, QueryContentFreeRecordsBySession, QueryContentFreeRecordsBySessionChunk, QueryRecords, QuerySessionChunk, QuerySessionIngestProblems, QuerySessionIngestProblemsBySession, QuerySessionIngestProblemsBySessionChunk, QuerySessionTurnsBySession, QuerySessionTurnsBySessionChunk, QuerySessions, QuerySessionsByKeys, RawRecordHeader, RawSessionHeader, ReadRawRecordHeader, ReadRecordSourceName, RecordContentFree, RecordJoinIdJoin, RecordReadColumns, RecordReadFrom, RecordSessionLinkPredicate, RecordSourceJoin, SessionModelUsages, SessionRecordsContentFree, SessionRecordsForRebuild, SessionTimelineRecords, Sessions
+        - `dash/server/KyberDash.Data/Repositories/SqliteRelationalStore.Reader.cs`: `SqliteRelationalStoreReadQueryBase` and `SqliteRelationalStoreReadFigureBase`, forward
+        - `dash/server.tests/KyberDash.Presentation.Tests/ArchitectureBoundaryTests.cs`: `RequestPathsCannotReachMaintenanceReads`, add the new file to the allowed list because the whole-store read moves there
+        - `dash/server.tests/KyberDash.Data.Tests/Repositories/StoreCompositionTests.cs`: `StoreCompositionTests`, add its row
+      - **Commands:**
+        - `dotnet test dash/server.tests/KyberDash.Data.Tests/KyberDash.Data.Tests.csproj -c Release --filter "FullyQualifiedName~KyberDash.Data.Tests.Repositories.StoreCompositionTests|FullyQualifiedName~KyberDash.Data.Tests.Repositories.SqliteRelationalStoreReadTests|FullyQualifiedName~KyberDash.Data.Tests.Repositories.RecordJoinIdTests|FullyQualifiedName~KyberDash.Data.Tests.Repositories.RecordSourceNameTests|FullyQualifiedName~KyberDash.Data.Tests.Repositories.ContextTurnTokenizerStoreTests"`
+        - `dotnet test dash/server.tests/KyberDash.Domain.Tests/KyberDash.Domain.Tests.csproj -c Release --filter "FullyQualifiedName~KyberDash.Domain.Tests.Contracts.StoreInterfaceShapeTests"`
+        - `dotnet test dash/server.tests/KyberDash.Presentation.Tests/KyberDash.Presentation.Tests.csproj -c Release --filter "FullyQualifiedName~KyberDash.Presentation.Tests.ArchitectureBoundaryTests"`
+        - `dotnet build dash/server/KyberDash.sln -c Release`
+      - **Acceptance:**
+        - Loads over many sessions still use the same chunk size and statement count.
+        - The whole-store maintenance read stays unreachable from request paths.
+        - The Release build passes with CA1506 and CA1502 on, and no suppression, `NoWarn` or threshold edit appears in the diff.
+
+      Reference content for this task, quoted exactly from its source document and complete as given:
+
+
+      #### Test contract row for T8
+
+      | Task | Test project or file | Runner command | Observable behavior | RED evidence required | GREEN acceptance |
+
+      |---|---|---|---|---|---|
+
+      | T8 | `KyberDash.Data.Tests.Repositories.StoreCompositionTests`, `KyberDash.Data.Tests.Repositories.SqliteRelationalStoreReadTests`, `KyberDash.Data.Tests.Repositories.RecordJoinIdTests`, `KyberDash.Data.Tests.Repositories.RecordSourceNameTests`, `KyberDash.Data.Tests.Repositories.ContextTurnTokenizerStoreTests`, `KyberDash.Domain.Tests.Contracts.StoreInterfaceShapeTests`, `KyberDash.Presentation.Tests.ArchitectureBoundaryTests` | `dotnet test dash/server.tests/KyberDash.Data.Tests/KyberDash.Data.Tests.csproj -c Release --filter "FullyQualifiedName~KyberDash.Data.Tests.Repositories.StoreCompositionTests\|FullyQualifiedName~KyberDash.Data.Tests.Repositories.SqliteRelationalStoreReadTests\|FullyQualifiedName~KyberDash.Data.Tests.Repositories.RecordJoinIdTests\|FullyQualifiedName~KyberDash.Data.Tests.Repositories.RecordSourceNameTests\|FullyQualifiedName~KyberDash.Data.Tests.Repositories.ContextTurnTokenizerStoreTests"`; `dotnet test dash/server.tests/KyberDash.Domain.Tests/KyberDash.Domain.Tests.csproj -c Release --filter "FullyQualifiedName~KyberDash.Domain.Tests.Contracts.StoreInterfaceShapeTests"`; `dotnet test dash/server.tests/KyberDash.Presentation.Tests/KyberDash.Presentation.Tests.csproj -c Release --filter "FullyQualifiedName~KyberDash.Presentation.Tests.ArchitectureBoundaryTests"` | `ISessionRecordReader` works from its own class. | `StoreCompositionTests` row fails. | All listed classes pass. |
+
+
+      Results of the tasks this one follows, as their workers reported them:
+
+      {prior_results}
+    agent: dev-medium
+    agent-confidence: 1
+    difficulty: medium
+    difficulty-source: architect
+    technology: csharp
+  - id: T9
+    capabilities: C# application code and xUnit tests
+    depends-on:
+      - T8
+    files:
+      - dash/server/KyberDash.Data/Repositories/ProjectionStore.cs
+      - dash/server/KyberDash.Data/Repositories/ProjectionWriteSql.cs
+      - dash/server/KyberDash.Data/Repositories/ISessionProjectionReads.cs
+      - dash/server/KyberDash.Data/Repositories/SqliteRelationalStore.Reader.cs
+      - dash/server/KyberDash.Data/Repositories/SqliteRelationalStore.cs
+      - dash/server.tests/KyberDash.Data.Tests/Repositories/StoreCompositionTests.cs
+    session: store
+    prompt: >
+      Task T9: Extract the projection store
+
+      Worktree: {worktree}
+
+
+      - **Objective:** Give the precomputed session, run, finding and prediction tables one owner for reads and writes.
+
+      - **Capabilities:** C# application code and xUnit tests
+
+      - **Difficulty:** medium
+
+      - **Technology:** csharp
+
+      - **Session:** `store`
+
+      - **Depends on:** T8
+
+      - **Files:**
+        - `dash/server/KyberDash.Data/Repositories/ProjectionStore.cs`: `ProjectionStore`, new, implements `IProjectionStore`. Takes over: AppendSessionAttachPredicate, AppendSessionRootRule, BuildSessionProjections, CyclicSessionSet, DeleteExecutionsForRun, DeleteFindingsForSession, DeleteHarnessRollup, DeletePrediction, DeleteRun, DeleteSessionProjection, EscapeLikePattern, GetExecution, GetFinding, GetHarnessRollup, GetPrediction, GetRun, GetSessionProjection, GetSessionTurns, ListExecutionsByHarness, ListExecutionsForRun, ListFindings, ListHarnessRollups, ListPredictions, ListRuns, ListSessionProjections, QueryExecutions, QueryFindings, QueryHarnessRollups, QueryPredictions, QueryRuns, QuerySessionProjections, RawContextHeader, RawContextTurnHeader, RawFindingHeader, ReadSessionHeader, ReadSessionHeaderPage, ReplaceExecutions, ReplaceFindings, ReplaceHarnessRollups, ReplacePrediction, ReplaceRuns, ReplaceSessionProjection, ReplaceSessionProjections, ReplaceSessionTurns, SessionChildHeaderPage, SessionChildPreview, SessionHeaderPage, SessionHeadersByKeys, SessionProjectionHeaderColumns, SessionProjectionHeaderJoins, SessionProjectionRowSets
+        - `dash/server/KyberDash.Data/Repositories/ProjectionWriteSql.cs`: `ProjectionWriteSql`, new stateless SQL builder. Takes over: AppendFindingReplace, AppendHarnessRollupReplace, AppendPredictionReplace, AppendRunUpsert, AppendSessionContext, AppendSessionContextTurn, AppendSessionProjectionReplace, AppendSessionSchema
+        - `dash/server/KyberDash.Data/Repositories/ISessionProjectionReads.cs`: `ISessionProjectionReads`, new internal interface with only `GetSessionProjection`, `GetSessionTurns` and `ListSessionProjections`; readers get this, not the 32-method store
+        - `dash/server/KyberDash.Data/Repositories/SqliteRelationalStore.Reader.cs`: `SqliteRelationalStoreReaderBase` and `SqliteRelationalStoreReadQueryBase`, forward
+        - `dash/server/KyberDash.Data/Repositories/SqliteRelationalStore.cs`: `SqliteRelationalStoreWriteBase` and `SqliteRelationalStore`, forward
+        - `dash/server.tests/KyberDash.Data.Tests/Repositories/StoreCompositionTests.cs`: `StoreCompositionTests`, add its row
+      - **Commands:**
+        - `dotnet test dash/server.tests/KyberDash.Data.Tests/KyberDash.Data.Tests.csproj -c Release --filter "FullyQualifiedName~KyberDash.Data.Tests.Repositories.StoreCompositionTests|FullyQualifiedName~KyberDash.Data.Tests.Repositories.SqliteRelationalStoreReadTests|FullyQualifiedName~KyberDash.Data.Tests.Repositories.SqliteRelationalStoreWriteTests|FullyQualifiedName~KyberDash.Data.Tests.Repositories.ContextTurnTokenizerStoreTests"`
+        - `dotnet test dash/server.tests/KyberDash.Application.Tests/KyberDash.Application.Tests.csproj -c Release --filter "FullyQualifiedName~KyberDash.Application.Tests.Projection.ProjectionReadPathTests"`
+        - `dotnet build dash/server/KyberDash.sln -c Release`
+      - **Acceptance:**
+        - Every existing assertion about which SQL statements a read or write issues passes unedited.
+        - No reader takes `IProjectionStore`.
+        - The Release build passes with CA1506 and CA1502 on, and no suppression, `NoWarn` or threshold edit appears in the diff.
+
+      Reference content for this task, quoted exactly from its source document and complete as given:
+
+
+      #### Test contract row for T9
+
+      | Task | Test project or file | Runner command | Observable behavior | RED evidence required | GREEN acceptance |
+
+      |---|---|---|---|---|---|
+
+      | T9 | `KyberDash.Data.Tests.Repositories.StoreCompositionTests`, `KyberDash.Data.Tests.Repositories.SqliteRelationalStoreReadTests`, `KyberDash.Data.Tests.Repositories.SqliteRelationalStoreWriteTests`, `KyberDash.Data.Tests.Repositories.ContextTurnTokenizerStoreTests`, `KyberDash.Application.Tests.Projection.ProjectionReadPathTests` | `dotnet test dash/server.tests/KyberDash.Data.Tests/KyberDash.Data.Tests.csproj -c Release --filter "FullyQualifiedName~KyberDash.Data.Tests.Repositories.StoreCompositionTests\|FullyQualifiedName~KyberDash.Data.Tests.Repositories.SqliteRelationalStoreReadTests\|FullyQualifiedName~KyberDash.Data.Tests.Repositories.SqliteRelationalStoreWriteTests\|FullyQualifiedName~KyberDash.Data.Tests.Repositories.ContextTurnTokenizerStoreTests"`; `dotnet test dash/server.tests/KyberDash.Application.Tests/KyberDash.Application.Tests.csproj -c Release --filter "FullyQualifiedName~KyberDash.Application.Tests.Projection.ProjectionReadPathTests"` | `IProjectionStore` works from its own class. | `StoreCompositionTests` row fails. | All listed classes pass. |
+
+
+      Results of the tasks this one follows, as their workers reported them:
+
+      {prior_results}
+    agent: dev-medium
+    agent-confidence: 1
+    difficulty: medium
+    difficulty-source: architect
+    technology: csharp
+  - id: T10
+    capabilities: C# application code and xUnit tests
+    depends-on:
+      - T9
+    files:
+      - dash/server/KyberDash.Contracts/Repositories/IRelationalStoreReader.cs
+      - dash/server/KyberDash.Data/Repositories/SessionToolReader.cs
+      - dash/server/KyberDash.Data/Repositories/RecordDetailReader.cs
+      - dash/server/KyberDash.Data/Repositories/SessionFigureReader.cs
+      - dash/server/KyberDash.Data/Repositories/SqliteRelationalStore.Reader.cs
+      - dash/server.tests/KyberDash.Data.Tests/Repositories/StoreCompositionTests.cs
+    session: store
+    prompt: >
+      Task T10: Extract the tool, detail and figure readers
+
+      Worktree: {worktree}
+
+
+      - **Objective:** Give the three remaining read responsibilities their own classes, in this order, one commit each.
+
+      - **Capabilities:** C# application code and xUnit tests
+
+      - **Difficulty:** medium
+
+      - **Technology:** csharp
+
+      - **Session:** `store`
+
+      - **Depends on:** T9
+
+      - **Files:**
+        - `dash/server/KyberDash.Contracts/Repositories/IRelationalStoreReader.cs`: `IRelationalStoreReader`, inherit the three new interfaces; it now declares no method of its own
+        - `dash/server/KyberDash.Data/Repositories/SessionToolReader.cs`: `SessionToolReader`, new. Takes over: AppendDroidToolSourcePredicate, AppendKwSkillLoadCondition, AppendPairedToolCallPredicate, AppendSessionKwLoadPredicate, CountsAsDroidToolCall, KwSkillLoadToolNames, QuerySingleNullableString, ReadSessionSchema, ReadSessionSchemaRankedTools, ReadSessionSchemaServers, ReadSessionToolCalls, ReadSessionToolDefinitions, ResolveDroidFileSourceOnly, SessionKwSkillLoads, SessionSkillFigures, SessionSkillListings, SessionToolCallAggregate, SessionToolDefinitionAggregate, SessionToolFigures, SessionTurnSkillFigure
+        - `dash/server/KyberDash.Data/Repositories/RecordDetailReader.cs`: `RecordDetailReader`, new. Takes over: AgentInvocations, BuildAgentInvocationSelect, BuildBudgetedContentPartSelect, BuildContentPartFrom, BuildContentPartSelect, BuildSpanFilterWhere, BuildToolCallSelect, CountRecords, Harnesses, RecordSignals, ReportedCosts, ReportedTotals, ResolveTurnContentSpan, SessionAttributions, SessionKeysWithRecordSource, SkillsInvoked, SourceRecordCounts, Sources, SpanPromptText, TokenCounts, ToolCalls, ToolDefinitions, TurnContentPartCount, TurnContentParts
+        - `dash/server/KyberDash.Data/Repositories/SessionFigureReader.cs`: `SessionFigureReader`, new. Takes over: BuildSessionListFigures, BuildSessionReportFigure, DistinctListingNames, QuerySessionListProjectionShapes, SessionListFigures, SessionListProjectionShape, SessionReportFigures, SessionSummaryFigures, SessionTurnFigures, TurnFigures
+        - `dash/server/KyberDash.Data/Repositories/SqliteRelationalStore.Reader.cs`: all five read levels, forward
+        - `dash/server.tests/KyberDash.Data.Tests/Repositories/StoreCompositionTests.cs`: `StoreCompositionTests`, add their rows
+      - **Commands:**
+        - `dotnet test dash/server.tests/KyberDash.Data.Tests/KyberDash.Data.Tests.csproj -c Release --filter "FullyQualifiedName~KyberDash.Data.Tests.Repositories.StoreCompositionTests|FullyQualifiedName~KyberDash.Data.Tests.Repositories.SqliteRelationalStoreReadTests|FullyQualifiedName~KyberDash.Data.Tests.Repositories.SqliteRelationalStoreListAggregatesTests|FullyQualifiedName~KyberDash.Data.Tests.Repositories.CodexToolSourceReadTests|FullyQualifiedName~KyberDash.Data.Tests.Repositories.DroidToolSourceReadTests|FullyQualifiedName~KyberDash.Data.Tests.Repositories.SessionKeysWithRecordSourceTests|FullyQualifiedName~KyberDash.Data.Tests.Repositories.SessionUsageCostTests|FullyQualifiedName~KyberDash.Data.Tests.Repositories.SessionUsageTotalsTests"`
+        - `dotnet test dash/server.tests/KyberDash.Domain.Tests/KyberDash.Domain.Tests.csproj -c Release --filter "FullyQualifiedName~KyberDash.Domain.Tests.Contracts.StoreInterfaceShapeTests"`
+        - `dotnet build dash/server/KyberDash.sln -c Release`
+      - **Acceptance:**
+        - The session list still loads all its figures in the same fixed number of statements.
+        - Every existing assertion about which SQL statements a read or write issues passes unedited.
+        - The Release build passes with CA1506 and CA1502 on, and no suppression, `NoWarn` or threshold edit appears in the diff.
+
+      Reference content for this task, quoted exactly from its source document and complete as given:
+
+
+      #### Test contract row for T10
+
+      | Task | Test project or file | Runner command | Observable behavior | RED evidence required | GREEN acceptance |
+
+      |---|---|---|---|---|---|
+
+      | T10 | `KyberDash.Data.Tests.Repositories.StoreCompositionTests`, `KyberDash.Data.Tests.Repositories.SqliteRelationalStoreReadTests`, `KyberDash.Data.Tests.Repositories.SqliteRelationalStoreListAggregatesTests`, `KyberDash.Data.Tests.Repositories.CodexToolSourceReadTests`, `KyberDash.Data.Tests.Repositories.DroidToolSourceReadTests`, `KyberDash.Data.Tests.Repositories.SessionKeysWithRecordSourceTests`, `KyberDash.Data.Tests.Repositories.SessionUsageCostTests`, `KyberDash.Data.Tests.Repositories.SessionUsageTotalsTests`, `KyberDash.Domain.Tests.Contracts.StoreInterfaceShapeTests` | `dotnet test dash/server.tests/KyberDash.Data.Tests/KyberDash.Data.Tests.csproj -c Release --filter "FullyQualifiedName~KyberDash.Data.Tests.Repositories.StoreCompositionTests\|FullyQualifiedName~KyberDash.Data.Tests.Repositories.SqliteRelationalStoreReadTests\|FullyQualifiedName~KyberDash.Data.Tests.Repositories.SqliteRelationalStoreListAggregatesTests\|FullyQualifiedName~KyberDash.Data.Tests.Repositories.CodexToolSourceReadTests\|FullyQualifiedName~KyberDash.Data.Tests.Repositories.DroidToolSourceReadTests\|FullyQualifiedName~KyberDash.Data.Tests.Repositories.SessionKeysWithRecordSourceTests\|FullyQualifiedName~KyberDash.Data.Tests.Repositories.SessionUsageCostTests\|FullyQualifiedName~KyberDash.Data.Tests.Repositories.SessionUsageTotalsTests"`; `dotnet test dash/server.tests/KyberDash.Domain.Tests/KyberDash.Domain.Tests.csproj -c Release --filter "FullyQualifiedName~KyberDash.Domain.Tests.Contracts.StoreInterfaceShapeTests"` | `ISessionToolReader`, `IRecordDetailReader` and `ISessionFigureReader` each work from their own class. | `StoreCompositionTests` rows fail. | All listed classes pass. |
+
+
+      Results of the tasks this one follows, as their workers reported them:
+
+      {prior_results}
+    agent: dev-medium
+    agent-confidence: 1
+    difficulty: medium
+    difficulty-source: architect
+    technology: csharp
+  - id: T11
+    capabilities: C# application code and xUnit tests
+    depends-on:
+      - T4
+      - T5
+      - T10
+    files:
+      - dash/server/KyberDash.Data/ServiceCollectionExtensions.cs
+      - dash/server/KyberDash.Data/Repositories/RelationalStoreReader.cs
+      - dash/server/KyberDash.Data/Repositories/SqliteRelationalStore.Reader.cs
+      - dash/server/KyberDash.Data/Repositories/SqliteRelationalStore.cs
+      - dash/server/KyberDash.Data/Repositories/SqliteRelationalStore.Operational.cs
+      - dash/server/KyberDash.Data/Repositories/SqliteRelationalStore.Version.cs
+      - dash/server/KyberDash.Data/Repositories/StoreErrorCodes.cs
+      - dash/server/KyberDash.Application/CanonSessionProjectorEngine.cs
+      - dash/server/KyberDash.Application/CanonRefreshEngine.cs
+      - dash/server/KyberDash.Application/KyberBridgeEngine.cs
+      - dash/server.tests/KyberDash.Data.Tests/ServiceCollectionExtensionsTests.cs
+      - dash/server.tests/KyberDash.Data.Tests/Repositories/TestStore.cs
+      - dash/server.tests/KyberDash.Presentation.Tests/ArchitectureBoundaryTests.cs
+      - dash/server.tests/KyberDash.Data.Tests/Repositories/StoreCompositionTests.cs
+    session: store
+    prompt: >
+      Task T11: Register each component and delete the chain
+
+      Worktree: {worktree}
+
+
+      - **Objective:** Map each contract to its own component and delete every class in the inheritance chain.
+
+      - **Capabilities:** C# application code and xUnit tests
+
+      - **Difficulty:** medium
+
+      - **Technology:** csharp
+
+      - **Session:** `store`
+
+      - **Depends on:** T4, T5, T10 (every component)
+
+      - **Files:**
+        - `dash/server/KyberDash.Data/ServiceCollectionExtensions.cs`: `RegisterStoreCore` and `RegisterStoreReaders`, register the components; `IStoreDatabase` resolves through `StoreLifecycle` so nothing can get an unopened store
+        - `dash/server/KyberDash.Data/Repositories/RelationalStoreReader.cs`: `RelationalStoreReader`, new, implements `IRelationalStoreReader` by one-line forwards to the six readers, for callers that still take the wide contract
+        - `dash/server/KyberDash.Data/Repositories/SqliteRelationalStore.Reader.cs`, `dash/server/KyberDash.Data/Repositories/SqliteRelationalStore.cs`, `dash/server/KyberDash.Data/Repositories/SqliteRelationalStore.Operational.cs`, `dash/server/KyberDash.Data/Repositories/SqliteRelationalStore.Version.cs`: delete
+        - `dash/server/KyberDash.Data/Repositories/StoreErrorCodes.cs`: `StoreErrorCodes`, new home of `ConstraintViolatedCode` and `JsonTextRefusedCode`
+        - `dash/server/KyberDash.Application/CanonSessionProjectorEngine.cs`, `dash/server/KyberDash.Application/CanonRefreshEngine.cs`, `dash/server/KyberDash.Application/KyberBridgeEngine.cs`: use `RelationalStoreVersions` and `StoreErrorCodes`
+        - `dash/server.tests/KyberDash.Data.Tests/ServiceCollectionExtensionsTests.cs`: assert the new implementation types and that all share one lifecycle
+        - `dash/server.tests/KyberDash.Data.Tests/Repositories/TestStore.cs`: `TestStore`, new, builds the component graph through `AddDashDataServices` for tests that constructed the old class
+        - `dash/server.tests/KyberDash.Presentation.Tests/ArchitectureBoundaryTests.cs`: remove the deleted file from the allowed list
+        - `dash/server.tests/KyberDash.Data.Tests/Repositories/StoreCompositionTests.cs`: `StoreCompositionTests`, add the end-state test
+      - **Commands:**
+        - `dotnet test dash/server.tests/KyberDash.Data.Tests/KyberDash.Data.Tests.csproj -c Release --filter "FullyQualifiedName~KyberDash.Data.Tests.Repositories.StoreCompositionTests|FullyQualifiedName~KyberDash.Data.Tests.ServiceCollectionExtensionsTests|FullyQualifiedName~KyberDash.Data.Tests.SqliteRelationalStoreParityTests|FullyQualifiedName~KyberDash.Data.Tests.Repositories.StoreRebuildTests"`
+        - `dotnet test dash/server.tests/KyberDash.Application.Tests/KyberDash.Application.Tests.csproj -c Release --filter "FullyQualifiedName~KyberDash.Application.Tests.ApplicationParityTests|FullyQualifiedName~KyberDash.Application.Tests.SettingsCleanDoctorReportTests|FullyQualifiedName~KyberDash.Application.Tests.E2eSeederWorldTests"`
+        - `dotnet test dash/server.tests/KyberDash.Presentation.Tests/KyberDash.Presentation.Tests.csproj -c Release --filter "FullyQualifiedName~KyberDash.Presentation.Tests.ArchitectureBoundaryTests"`
+        - `dotnet build dash/server/KyberDash.sln -c Release`
+      - **Acceptance:**
+        - Constructor parameters of each component match the Target components table.
+        - No component except `StoreLifecycle` has a lock or an initialized flag.
+        - The Release build passes with CA1506 and CA1502 on, and no suppression, `NoWarn` or threshold edit appears in the diff.
+
+      Reference content for this task, quoted exactly from its source document and complete as given:
+
+
+      #### Test contract row for T11
+
+      | Task | Test project or file | Runner command | Observable behavior | RED evidence required | GREEN acceptance |
+
+      |---|---|---|---|---|---|
+
+      | T11 | `KyberDash.Data.Tests.Repositories.StoreCompositionTests`, `KyberDash.Data.Tests.ServiceCollectionExtensionsTests`, `KyberDash.Data.Tests.SqliteRelationalStoreParityTests`, `KyberDash.Data.Tests.Repositories.StoreRebuildTests`, `KyberDash.Application.Tests.ApplicationParityTests`, `KyberDash.Application.Tests.SettingsCleanDoctorReportTests`, `KyberDash.Application.Tests.E2eSeederWorldTests`, `KyberDash.Presentation.Tests.ArchitectureBoundaryTests` | `dotnet test dash/server.tests/KyberDash.Data.Tests/KyberDash.Data.Tests.csproj -c Release --filter "FullyQualifiedName~KyberDash.Data.Tests.Repositories.StoreCompositionTests\|FullyQualifiedName~KyberDash.Data.Tests.ServiceCollectionExtensionsTests\|FullyQualifiedName~KyberDash.Data.Tests.SqliteRelationalStoreParityTests\|FullyQualifiedName~KyberDash.Data.Tests.Repositories.StoreRebuildTests"`; `dotnet test dash/server.tests/KyberDash.Application.Tests/KyberDash.Application.Tests.csproj -c Release --filter "FullyQualifiedName~KyberDash.Application.Tests.ApplicationParityTests\|FullyQualifiedName~KyberDash.Application.Tests.SettingsCleanDoctorReportTests\|FullyQualifiedName~KyberDash.Application.Tests.E2eSeederWorldTests"`; `dotnet test dash/server.tests/KyberDash.Presentation.Tests/KyberDash.Presentation.Tests.csproj -c Release --filter "FullyQualifiedName~KyberDash.Presentation.Tests.ArchitectureBoundaryTests"` | No store class derives from another product class; every contract resolves to its own singleton over one lifecycle and one database object. | `StoreCompositionTests.NoStoreClassInheritsFromAnotherProductClass` fails, naming the seven chain classes. | All listed classes pass and a search of `dash/` for `SqliteRelationalStoreRead`, `SqliteRelationalStoreWriteBase` and `class SqliteRelationalStore` finds nothing in product code. |
+
+
+      #### Plan section: Target components
+
+      Coupling here is an **estimate**: the measured types of the members that move, plus the components they call. No component depends on itself through another.
+
+
+      | Component | Responsibility | Receives | Registered as | Estimated coupling |
+
+      |---|---|---|---|---|
+
+      | `SqliteStoreDatabase` | Open the file, run statements, retry, break the circuit | path, circuit breaker, file system | inside `StoreLifecycle`'s registration | 13 |
+
+      | `StoreLifecycle` | Create, check, rebuild and vacuum the store; serialize writes | database, file system, log | itself, `IStoreMaintenance`, `IStoreTransactions`, and the source of `IStoreDatabase` | 42 |
+
+      | `RecordWriter` | Write collected records and problems | transactions | `IRelationalStoreWriter` | 51 |
+
+      | `RequestContentStore` | Match and store captured request content | database, transactions | `IRequestContentStore` | 31 |
+
+      | `ProjectionStore` | Own the precomputed tables | database, transactions | `IProjectionStore`, `ISessionProjectionReads` | 63 |
+
+      | `OperationalStore` | Own settings, checkpoints, history, quarantine, caches | database, transactions | `IOperationalStore` | 47 |
+
+      | `SessionRecordReader` | Load sessions and records | database | `ISessionRecordReader`, `ISessionRecordBatches` | 50 |
+
+      | `RecordDetailReader` | Read one kind of record detail | database, `ISessionRecordReader`, `ISessionProjectionReads` | `IRecordDetailReader` | 48 |
+
+      | `StoredFieldsReader` | Show raw stored rows | database | `IStoredFieldsReader` | 32 |
+
+      | `SessionSectionReader` | Read one page of a session section | database | `ISessionSectionReader` | 42 |
+
+      | `SessionToolReader` | Read tool and skill use | database, `ISessionRecordReader`, `ISessionProjectionReads` | `ISessionToolReader` | 58 |
+
+      | `SessionFigureReader` | Read list, summary, report and turn figures | database, `ISessionRecordReader`, `ISessionRecordBatches`, `ISessionProjectionReads`, `IRecordDetailReader`, `ISessionToolReader` | `ISessionFigureReader` | 45 |
+
+      | `RelationalStoreReader` | Forward the wide read contract | the six readers | `IRelationalStoreReader` | 41 |
+
+      | `SessionFigureMath`, `ToolFigureMath` | Figure arithmetic | nothing, static | not registered | 76, 34 |
+
+      | `SqlText`, `StoredVocabulary`, `RecordColumnSql`, `RecordContentSql`, `StoreWriteMarker`, `ProjectionWriteSql` | SQL text and row parsing | nothing, static | not registered | 31 or less each |
+
+
+      Registration is split between `RegisterStoreCore` and `RegisterStoreReaders`, both in the data layer's `ServiceCollectionExtensions`, which goes from 40 to about 75 coupled types (estimate). Every registration is a singleton through `TryAddSingleton`, as today, so a host or test that registers its own implementation first keeps it.
+
+
+      This is separation rather than relocation: only `StoreLifecycle` can write or rebuild, only `SqliteStoreDatabase` can open the file, readers have no way to write, and each reader sees another only through an interface with the few methods it needs.
+
+
+      Results of the tasks this one follows, as their workers reported them:
+
+      {prior_results}
+    agent: dev-medium
+    agent-confidence: 1
+    difficulty: medium
+    difficulty-source: architect
+    technology: csharp
+  - id: T12
+    capabilities: C# console measurement and SQLite
+    depends-on:
+      - T11
+    files: []
+    session: store
+    prompt: >
+      Task T12: Compare read latency before and after
+
+      Worktree: {worktree}
+
+
+      - **Objective:** Measure the dashboard's hottest reads on the commit this branch was cut from and on this branch over the same data and record both.
+
+      - **Capabilities:** C# console measurement and SQLite
+
+      - **Difficulty:** easy
+
+      - **Technology:** csharp
+
+      - **Session:** `store`
+
+      - **Depends on:** T11
+
+      - **Files:**
+        - none: this task commits no file. It writes a throwaway console program in the git-ignored scratch folder, where the commands below run it
+      - **Commands:**
+        - `git worktree add --detach .agent_scratchpad/read-latency/base "$(git merge-base HEAD "$BASE_REF")"`, with `BASE_REF` set to the branch this one was cut from
+        - `dotnet build .agent_scratchpad/read-latency/base/dash/server/KyberDash.sln -c Release`
+        - `dotnet build dash/server/KyberDash.sln -c Release`
+        - `dotnet run --project .agent_scratchpad/read-latency -c Release`
+      - **Acceptance:**
+        - The program builds the service graph with `AddDashApplication` and calls `IDashboardQueryService` in process. It starts no server, job or receiver.
+        - Each build gets its own copy of the same store. The live file is only ever the source of a SQLite backup, and both copies are deleted afterwards.
+        - Each route runs 5 warm-up and 50 measured calls, alternating builds: session page, session summary, charts, requests, tools, problems, timeline, turn content, runs, report.
+        - The JSON answers of both builds are equal apart from timestamps and the instance id.
+        - The p50 and p95 of every route, for both builds, are in the task report, and closeout copies them into the completion summary.
+        - This is one measurement run at the end of the work, not a test and not a CI gate.
+
+      Reference content for this task, quoted exactly from its source document and complete as given:
+
+
+      #### Test contract row for T12
+
+      | Task | Test project or file | Runner command | Observable behavior | RED evidence required | GREEN acceptance |
+
+      |---|---|---|---|---|---|
+
+      | T12 | none: measurement only | see the task | Both builds answer the same reads with the same payload and comparable speed. | Not applicable. | The limits in D6 hold. |
+
+
+      #### Decisions this task cites
+
+      | ID | Question | Answer / decision | Mitigating and supporting information | Status / approval provenance |
+
+      |---|---|---|---|---|
+
+      | D6 | What counts as "no slower"? | For each route, p50 within 10% and p95 within 15% of the base, ignoring differences under 2 ms. A miss is fixed before the pull request is opened. | The same statements run over the same connections, so the only added cost is one interface call per store call. | ANSWERED: planning choice |
+
+
+      Results of the tasks this one follows, as their workers reported them:
+
+      {prior_results}
+    agent: dev-easy
+    agent-confidence: 0.89
+    difficulty: easy
+    difficulty-source: architect
+    technology: csharp
+worker-roster: tiered

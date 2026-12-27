@@ -2,7 +2,7 @@
 id: plans/2026-12-26-dash-store-composition
 title: "KyberDash store: replace the inheritance chain with separate components"
 doc-type: plan
-status: draft
+status: current
 component: KyberDash
 owner: dpalfery
 last-reviewed: 2026-12-27
@@ -14,7 +14,7 @@ impact-components:
 
 # KyberDash store: replace the inheritance chain with separate components
 
-**Status: Draft.**
+**Status: Ready, 2026-12-27.**
 
 ## Request
 
@@ -91,6 +91,7 @@ The goal is a set of classes that each own one job and receive what they need th
 | D8 | Do components get interfaces of their own? | Only at a real seam: the database, the write transaction, maintenance, and the narrow reads one component needs from another. | Everything else is reached through the existing contracts. | ANSWERED: KW-STD-CS-008 |
 | D9 | New public contracts, although public contracts must stay unchanged? | Yes, additions only: `IStoreDatabase`, `IStoreMaintenance` and the six read interfaces. No existing signature changes. | `IStoreMaintenance` replaces two places that cast the store to its concrete type. | ANSWERED: additive |
 | D10 | The request says `docs validate . --merge-ready` must pass. Can it, with an open plan? | No. That mode rejects every plan still in `docs/plans/` (`KW-DOC-LIFECYCLE-003`). The Draft is checked with plain `docs validate .` and `docs drift .`; `--merge-ready` must pass at closeout, once the plan is archived. | At authoring, `--merge-ready` reports that one rule once per open plan and nothing else. | ANSWERED: repository rule |
+| AP1 | Approve and execute | Approved for execution as planned. | Recorded by the finalize step, which changed no task, file scope, test row or command. | ANSWERED: owner approval, Owner, 2026-12-27: "approve both plans with your four recommendations", 2026-12-27 |
 
 ## Design harvest
 
