@@ -175,9 +175,18 @@ public sealed class SlopScannerPolicyTests
         int root = text.IndexOf("REPO_ROOT=\"$(", StringComparison.Ordinal);
         int home = text.IndexOf("cd \"$HOME\"", StringComparison.Ordinal);
 
-        Assert.Contains("(cd \"$REPO_ROOT\" && dotnet tool restore)", text, StringComparison.Ordinal);
+        Assert.Matches(@"(?m)^\s*\(cd ""\$REPO_ROOT"" && dotnet tool restore\)", text);
         Assert.True(root >= 0, $"{script} does not resolve the repository root.");
         Assert.True(home < 0 || root < home, $"{script} resolves the repository root after it has left the repository.");
+    }
+
+    /// <summary>The Claude setup carries on after a failed restore, so the session's status line has to say so.</summary>
+    [Fact]
+    public void AFailedRestoreShowsInTheClaudeSessionStatus()
+    {
+        Assert.Matches(
+            @"(?m)^    \(cd ""\$REPO_ROOT"" && dotnet tool restore\) \|\| DOTNET_NOTE=""\$DOTNET_NOTE; dotnet tool restore FAILED",
+            Corpus.ReadText("scripts/cloud-session-setup.sh"));
     }
 
     private static KyberWeaveConfig Load() => ConfigFileReader.Load(Corpus.Root);

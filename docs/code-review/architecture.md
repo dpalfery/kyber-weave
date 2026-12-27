@@ -823,7 +823,7 @@ no model tokens. Both run at developer finish and in the review list.
 | Gate | Finds | Developer finish | Review list | Blocks |
 |---|---|---|---|---|
 | `slopwatch` | C#: empty catches, skipped tests, warnings silenced with no restore, delays in tests | Changed files | Whole tree | Yes |
-| `slop-scan` | dash TypeScript: empty or error-hiding catches, pass-through wrappers, duplicated test setup | All of `dash/`, new findings only | The same | No |
+| `slop-scan` | dash TypeScript: empty or error-hiding catches, pass-through wrappers, duplicated test setup | All of `dash/`, new or worse findings only | The same | No |
 
 - **Versions are pinned in the repository.** slopwatch is in `.config/dotnet-tools.json`; run `dotnet tool
   restore` once per machine. slop-scan is a dev dependency of `dash/`. A check never downloads anything.

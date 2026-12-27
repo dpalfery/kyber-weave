@@ -59,7 +59,7 @@ npm --prefix dash run test:related -- <files>
 npm --prefix dash run check:reachable
 ```
 
-The advisory `slop-scan` gate reports only findings that are not in `slop-scan.baseline.json`. After fixing one, or
+The advisory `slop-scan` gate reports only findings that are new or worse than in `slop-scan.baseline.json`. After fixing one, or
 accepting one on purpose, run `npm --prefix dash run slop:baseline`.
 
 `<files>` are relative to `dash/` (`web/src/foo.ts`, not `dash/web/src/foo.ts`). A repo-root path matches

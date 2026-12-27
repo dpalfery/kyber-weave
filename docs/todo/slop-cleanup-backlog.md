@@ -104,8 +104,8 @@ tests. Worst files: `src/KyberWeave.Cli/Commands/Squad/SquadSettings.cs`
 `tests/KyberWeave.Integration.Tests/AnalysisPersistenceTests.cs` (5),
 `src/KyberWeave.Arbiter/Composition.cs` (5),
 `src/KyberWeave.Data/Hooks/Arbiter/FileHookSnapshotStore.cs` (5).
-Fix by handling, logging, or propagating. Suppress only with a
-`[SlopwatchSuppress]` justification of 20+ characters.
+Fix by handling, logging, or propagating. Suppress only with the
+`// slopwatch-ignore` comment described above.
 
 ### Batch 2 — `dash/` catch blocks flagged by both JS/TS scanners
 
@@ -136,8 +136,8 @@ finding. Low risk; do with Batch 2.
 
 SW002 pragma suppressions (61: 36 in `src/`, 22 in tests, 3 in `dash/`)
 and SW004 `Task.Delay` in tests (38, 30 of them in tests). Each needs a
-look: some suppressions are legitimate and should become
-`[SlopwatchSuppress]` with a real justification; the delays need proper
+look: some suppressions are legitimate and should get a
+`// slopwatch-ignore` comment with a real reason; the delays need proper
 synchronization. Do not batch-accept these.
 
 ### Batch 5 — Project-file suppressions (owner decision first)
