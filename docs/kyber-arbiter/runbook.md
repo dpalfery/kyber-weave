@@ -154,8 +154,8 @@ beside `ReadGuard` and `ConductorGuard`; it is not a rule, so no decision or led
 hook is a `PreToolUse` entry with matcher `^(Bash|PowerShell)$` in the architect's agent file, at project
 scope and at user scope. The user-scope copy is an exception to the rule that user-level agents carry no
 per-agent hooks (the other is the Copilot conductor guard): a matcher in the user-level `settings.json`
-would start the hook for every shell call of every agent on the machine. See [ADR
-0071](../adr/0071-the-arbiter-enforces-the-architect-shell-allowlist-on-claude.md).
+would start the hook for every shell call of every agent on the machine. See
+[ADR 0071](../adr/0071-the-arbiter-enforces-the-architect-shell-allowlist-on-claude.md).
 
 **What it denies.** The command is split on unquoted `&&`, `||`, `;`, `|` and newline, and each part must
 match a documented form. Anything else is denied before it runs, including:
