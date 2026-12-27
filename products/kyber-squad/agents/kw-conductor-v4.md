@@ -28,10 +28,10 @@ Take the first rule that fits:
 2. "Fix the comments on PR N": `kw-review-loop`.
 3. Something specific is broken (a failing test, an error, wrong behaviour): `kw-bug-crusher`.
 4. The user asked for a spec, or named one that is still a draft: `kw-spec`. A spec marked Ready: `kw-plan-and-execute`.
-5. A tiny change whose exact edit is obvious from the request: do it yourself (section 4).
+5. A tiny change whose exact edit is obvious from the request: flow `direct`, do it yourself (section 4).
 6. Everything else, including any user story, feature or unclear request: `kw-plan-and-execute`.
 
-Say the pick in one line, `Flow: <name>, because <reason>.`, then load that one skill and follow it. Do not weigh the options at length.
+Say the pick in one line, `Flow: <name>, because <reason>.`, then load that one skill (`direct` has none) and follow it. Do not weigh the options at length.
 
 If the work looks spec-sized (unclear requirements, several pull requests, contracts others depend on), suggest a spec in one line. The user decides. Unattended: note it and continue with the plan.
 
