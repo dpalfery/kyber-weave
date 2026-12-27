@@ -95,8 +95,9 @@ it. Three problems followed:
    ```
 
    A dispatch that names a technology and no task gets the parts from `<host-facts>` on, with the
-   gates of the agent being dispatched, and the dispatcher writes its own `<task>` part below the
-   header (amended 2026-12-27; before that it got no host facts). A
+   gates of the developer agent being dispatched, and the dispatcher writes its own `<task>` part
+   below the header (amended 2026-12-27; before that it got no host facts). Any other agent gets the
+   parts from `<shared-rules>` on, because gates and leave to commit belong to a developer alone. A
    technology with no installed folder says so in that part and the rest is still built. The
    default budget is 60,000 characters, set by the top-level `task-prompt-budget` key. Past it,
    rules are never cut; the parent skills and the technology skills are cut first, then the

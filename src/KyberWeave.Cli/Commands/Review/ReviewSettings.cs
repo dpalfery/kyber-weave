@@ -39,7 +39,7 @@ public sealed class ReviewGatesSettings : AnalysisSettings
 
     [CommandOption("--technology <NAME>")]
     [Description("The technology the change uses, so its gates in review.technology-gates run when the task is in no plan. " +
-                 "A planned task's own technology wins. Requires --agent.")]
+                 "With --task and no --paths, the planned task's own technology wins. Requires --agent.")]
     public string? Technology { get; set; }
 
     [CommandOption("--fix")]

@@ -1727,10 +1727,11 @@ or retypes it.
 `taskId` is written any natural way (`T1`, `t1`, `task 1`, `1`) and is resolved in the one plan
 that is Ready or In progress, or the one `plan` names. `priorResults` is the file a retry names,
 and `failedAttempts` is how many attempts already failed, so the tool and the hook are asked the
-same question. Name `technology` instead of a task id for a dispatch that belongs to no task,
-such as a research request or a coding handoff with no task file. The prompt then holds the parts
-from the host facts on, including the gates of the dispatched agent, and the caller writes its own
-`<task>` part below a first line of `TECHNOLOGY: <technology>`. Rate that dispatch with `difficulty`
+same question. Name `technology` instead of a task id for a dispatch that belongs to no task. For a
+coding handoff the prompt then holds the parts from the host facts on, including the gates of the
+developer agent. For any other agent, such as a researcher, also name `agent`: its prompt holds the
+technology's rules, skills and standard, with no host facts, gates or leave to commit. Either way the
+caller writes its own `<task>` part below a first line of `TECHNOLOGY: <technology>`. Rate that dispatch with `difficulty`
 (`easy`, `medium` or `hard`; medium when omitted) and the reply names the matching developer agent,
 one tier up for each failed attempt. Any other word is refused. `difficulty` is ignored when a task
 id is given, because the task file holds that rating.

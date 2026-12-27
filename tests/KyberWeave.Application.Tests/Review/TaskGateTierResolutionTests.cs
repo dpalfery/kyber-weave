@@ -99,7 +99,24 @@ public sealed class TaskGateTierResolutionTests : IDisposable
 
         Assert.NotEqual(0, result.ExitCode);
         Assert.NotNull(result.Report);
-        Assert.Contains(result.Report.Items, diagnostic => diagnostic.Severity == Severity.Error);
+        Assert.Contains(
+            result.Report.Items,
+            diagnostic => diagnostic.Severity == Severity.Error && diagnostic.Message.Contains("cobol", StringComparison.Ordinal));
+    }
+
+    /// <summary>A named technology with no gates of its own runs the gates of the one its standard builds on.</summary>
+    [Fact]
+    public async Task ANamedTechnologyRunsItsParentsGates()
+    {
+        string standard = Path.Combine(_repo, "6-Docs", "standards", "preact", "preact.standards.md");
+        _services.Files.CreateDirectory(Path.GetDirectoryName(standard) ?? _repo);
+        _services.Files.WriteAllText(standard, "---\nbuilds-on: react\n---\n\n# Preact standard\n");
+
+        ReviewCommandResult result = await GatesAsync("dev-easy", "add-flag", "preact", ["src/App.tsx"]);
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.NotNull(result.Epilogue);
+        Assert.Contains(result.Epilogue, line => line.Contains("TASK_GATE: PASS — agent=dev-easy gates=4", StringComparison.Ordinal));
     }
 
     [Fact]

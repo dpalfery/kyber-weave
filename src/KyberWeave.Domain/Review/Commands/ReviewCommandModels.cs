@@ -36,7 +36,7 @@ public sealed record ReviewCommandResult(
 /// <param name="Red">Whether <c>--red</c> was given.</param>
 /// <param name="HumanOutput">Whether the output format is meant for a person, so the run prints its guidance lines.</param>
 /// <param name="Interactive">Whether the process has a person's terminal on standard input.</param>
-/// <param name="Technology">The <c>--technology</c> name, for a run whose task is in no plan; a planned task's own technology wins.</param>
+/// <param name="Technology">The <c>--technology</c> name, for a run whose task is in no plan. The technology of a planned task found without <c>--paths</c> wins.</param>
 public sealed record ReviewGatesRequest(
     string Path,
     string? Config,

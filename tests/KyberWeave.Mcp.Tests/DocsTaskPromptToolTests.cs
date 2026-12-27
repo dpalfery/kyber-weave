@@ -70,6 +70,17 @@ public sealed class DocsTaskPromptToolTests
     }
 
     [Fact]
+    public async Task ANamedNonDeveloperIsTheAgentTheReplyAnswersFor()
+    {
+        using DocFixture fixture = await DocsTaskPromptFixture.ReadyAsync();
+
+        string reply = await DocsTaskPromptFixture.Tools(fixture)
+            .BuildTaskPromptForClientAsync("claude-code", technology: "csharp", agent: "platform-researcher");
+
+        Assert.Contains("agent: platform-researcher", reply, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task TheCallersDifficultyChoosesTheAgentForADispatchThatBelongsToNoTask()
     {
         using DocFixture fixture = await DocsTaskPromptFixture.ReadyAsync();
