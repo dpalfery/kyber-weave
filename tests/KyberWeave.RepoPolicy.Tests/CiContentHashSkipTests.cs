@@ -90,7 +90,7 @@ public sealed class CiContentHashSkipTests
     [
         ".agents/**", ".apm/**", ".claude/**", ".codex/**", ".commandcode/**", ".cursor/**",
         ".devin/**", ".factory/**", ".github/**", ".kilo/**", ".kyber-weave/**", ".opencode/**",
-        ".pi/**", ".playwright-cli/**", ".vscode/**", "analyzers/**", "dash/**", "docs/**",
+        ".pi/**", ".playwright-cli/**", ".slopwatch/**", ".vscode/**", "analyzers/**", "dash/**", "docs/**",
         "homebrew/**",
         "npm/**", "products/**", "samples/**", "scripts/**", "src/**", "templates/**", "tests/**",
         ".editorconfig", ".gitattributes", ".gitignore", ".gitleaks.toml", ".mcp.json",
