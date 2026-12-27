@@ -95,7 +95,8 @@ units, measured up to the commit that holds the fix, so the documentation and cl
 - **No run moved up to planning**, so the `TOO_LARGE` path is untested in practice.
 - **Limits of the measurement.** Two runs per case is a small sample. Runs shared one machine, and the shared .NET compiler
   server caused spurious build errors in five of the 20 main runs (four of `bug-crusher`, one of `kw-bug-crusher`). The
-  first-round `bug-crusher` runs had none and cost more on three of the four bugs, so this does not explain the gap.
+  first-round `bug-crusher` runs had none and still cost 5 to 18 times as much as the first-round `kw-bug-crusher`
+  runs, so this does not explain the gap.
 
 ## Closeout mapping
 
