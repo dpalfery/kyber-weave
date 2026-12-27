@@ -148,8 +148,8 @@ public sealed class SquadCanonicalContentTests
     ];
 
     /// <summary>
-    /// Every identity carried by both an agent and a canonical skill. After the removal only the two
-    /// primary shared identities are left: each is a thin wrapper reusing the canonical skill as its entry point.
+    /// Every identity carried by both an agent and a canonical skill. Only the primary shared
+    /// identity is left: a thin wrapper reusing the canonical skill as its entry point.
     /// </summary>
     private static readonly string[] ExpectedAgentSkillIntersections =
     [
@@ -548,6 +548,22 @@ public sealed class SquadCanonicalContentTests
         Assert.Equal(
             ExpectedSharedIdentities,
             source.FallbackProfiles.Profiles["role-skill"].SharedIdentities.Order(StringComparer.Ordinal));
+    }
+
+    /// <summary>
+    /// The plan-and-execute skill saves no plan. Agents that must save one loaded it in a live run and skipped
+    /// theirs, so the skill turns them away before and after loading, and kw-conductor is told not to load it.
+    /// </summary>
+    [Fact]
+    public void ThePlanAndExecuteSkillKeepsTheOlderConductorsOut()
+    {
+        SquadSource source = TestSquadCorpus.CanonicalSource;
+
+        SquadSkill skill = Assert.Single(source.Skills, candidate => candidate.Name == "kw-plan-and-execute");
+        Assert.Contains("Do not use as the conductor or kw-conductor agent", skill.Description, StringComparison.Ordinal);
+        Assert.Contains("**Running as `conductor` or `kw-conductor`?** Stop here", skill.InstructionBody, StringComparison.Ordinal);
+        SquadAgent agent = Assert.Single(source.Agents, candidate => candidate.Name == "kw-conductor");
+        Assert.Contains("never load the `kw-plan-and-execute` skill", agent.InstructionBody, StringComparison.Ordinal);
     }
 
     /// <summary>The product-owner body carries no role instructions, so without this line it has none at all.</summary>

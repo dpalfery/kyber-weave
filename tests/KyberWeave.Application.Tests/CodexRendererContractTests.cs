@@ -71,7 +71,7 @@ public sealed class CodexRendererContractTests
                 parsed.DeveloperInstructions);
         }
 
-        // The other primary agents are shared identities whose canonical skill is the entry point.
+        // A primary agent that shares no name with a skill gets its own body as the entry-point skill.
         SquadAgent conductor = Assert.Single(source.Agents, agent => agent.Name == "conductor");
         SquadDeploymentFile entryPoint = Assert.Single(result.Files, f => f.RelativePath == $".codex/skills/{conductor.Name}/SKILL.md");
         (_, string entryPointBody) = SplitFrontmatter(Encoding.UTF8.GetString(entryPoint.Content.Span), conductor.Name);

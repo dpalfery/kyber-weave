@@ -67,5 +67,5 @@ These apply to every flow that changes files. A flow skill that has its own step
 - **Look things up** with the `docs_*` and `code_*` tools on kw-docs before opening files. Use `codegraph_explore` only to read a whole area at once.
 - **Check:** before each commit run `kyber-weave review gates . --agent dev-medium --technology <name> --task <short-slug> --paths <file>`, one run per technology with one `--paths` per changed file, and fix what it reports. Never run the full test suite; CI does.
 - **Review** as the repository's rules say for the size of the change.
-- **Deliver:** commit, then call `docs_push_run_branch_and_open_draft_pull_request` once. Never merge.
-- **Report,** result first: the pull request link, what you ran and its real result, and anything left undone.
+- **Deliver:** commit, then call `docs_push_run_branch_and_open_draft_pull_request` once (not on GitHub: `create-pull-request` skill). Never merge.
+- **Report,** result first: the pull request link, what you ran, its real result, what is left.
