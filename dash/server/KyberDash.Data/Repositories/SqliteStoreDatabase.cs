@@ -10,7 +10,7 @@ namespace KyberDash.Data.Repositories;
 /// The store's SQLite file: opens a connection per operation, applies the per-connection settings, retries
 /// while the file is busy, and fails fast through the circuit breaker when it keeps failing.
 /// </summary>
-public sealed class SqliteStoreDatabase : IStoreDatabase
+internal sealed class SqliteStoreDatabase : IStoreDatabase
 {
     /// <summary>Maximum retained WAL journal size in bytes after checkpoint (32 MiB).</summary>
     public const int WalSizeLimitBytes = 32 * 1024 * 1024;

@@ -22,6 +22,8 @@ public sealed class StoreCompositionTests
         { typeof(StoredFieldsReader), typeof(IStoredFieldsReader) },
         { typeof(SessionRecordReader), typeof(ISessionRecordReader) },
         { typeof(SessionRecordReader), typeof(ISessionRecordBatches) },
+        { typeof(ProjectionStore), typeof(IProjectionStore) },
+        { typeof(ProjectionStore), typeof(ISessionProjectionReads) },
     };
 
     [Theory]
@@ -42,6 +44,7 @@ public sealed class StoreCompositionTests
         typeof(RecordColumnSql),
         typeof(StoreWriteMarker),
         typeof(RecordContentSql),
+        typeof(ProjectionWriteSql),
         typeof(SessionFigureMath),
         typeof(ToolFigureMath),
     };

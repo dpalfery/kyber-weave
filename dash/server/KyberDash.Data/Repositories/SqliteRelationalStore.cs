@@ -1,6 +1,5 @@
 using KyberDash.Contracts.Repositories;
 using KyberDash.Contracts.Services;
-using KyberDash.Core.Exceptions;
 using KyberDash.Core.Resilience;
 using KyberDash.Data.Collector;
 using KyberDash.Domain;
@@ -92,7 +91,7 @@ public partial class SqliteRelationalStore : SqliteRelationalStoreWriteBase, IRe
     /// <summary>Creates the store over a lifecycle that owns opening it and writing to it.</summary>
     /// <param name="lifecycle">Lifecycle of the store.</param>
     internal SqliteRelationalStore(StoreLifecycle lifecycle)
-        : base(lifecycle.Database)
+        : base(lifecycle)
     {
         this.lifecycle = lifecycle;
         operational = new OperationalStore(lifecycle.Database, lifecycle);
@@ -145,274 +144,61 @@ public partial class SqliteRelationalStore : SqliteRelationalStoreWriteBase, IRe
     public void DeleteProblem(string problemKey) =>
         recordWriter.DeleteProblem(problemKey);
 
-    public void ReplaceSessionProjection(StoredSessionProjection projection)
-    {
-        ArgumentNullException.ThrowIfNull(projection);
-        ReplaceSessionProjections([projection]);
-    }
+    /// <inheritdoc />
+    public void ReplaceSessionProjection(StoredSessionProjection projection) =>
+        projectionStore.ReplaceSessionProjection(projection);
 
     /// <inheritdoc />
-    public void ReplaceSessionProjections(IEnumerable<StoredSessionProjection> projections)
-    {
-        ArgumentNullException.ThrowIfNull(projections);
-
-        SqlBatch batch = new();
-        HashSet<string> seenSessions = new(StringComparer.Ordinal);
-        foreach (StoredSessionProjection projection in projections)
-        {
-            ArgumentNullException.ThrowIfNull(projection);
-            if (!seenSessions.Add(projection.SessionId))
-            {
-                throw new DashValidationException(
-                    ConstraintViolatedCode,
-                    $"Duplicate session_id '{projection.SessionId}' in ReplaceSessionProjections.");
-            }
-
-            AppendSessionProjectionReplace(batch, projection);
-        }
-
-        lifecycle.Execute(batch.ToStatements());
-    }
+    public void ReplaceSessionProjections(IEnumerable<StoredSessionProjection> projections) =>
+        projectionStore.ReplaceSessionProjections(projections);
 
     /// <inheritdoc />
-    public void DeleteSessionProjection(string sessionId)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
-        string sessionIdValue = GuardedText("session_projection", "session_id", sessionId);
-        SqlBatch batch = new();
-        string sessionIdParam = batch.Add(sessionIdValue);
-        batch.Append($"DELETE FROM session_projection WHERE session_id = {sessionIdParam};\n");
-        lifecycle.Execute(batch.ToStatements());
-    }
-
-    public void ReplaceSessionTurns(string sessionId, IEnumerable<StoredSessionTurn> turns)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
-        ArgumentNullException.ThrowIfNull(turns);
-        string sessionIdValue = GuardedText("session_turn", "session_id", sessionId);
-
-        SqlBatch batch = new();
-        string deleteSessionIdParam = batch.Add(sessionIdValue);
-        batch.Append($"DELETE FROM session_turn WHERE session_id = {deleteSessionIdParam};\n");
-
-        foreach (StoredSessionTurn turn in turns)
-        {
-            ArgumentNullException.ThrowIfNull(turn);
-            if (!string.Equals(turn.SessionId, sessionId, StringComparison.Ordinal))
-            {
-                throw new DashValidationException(
-                    ConstraintViolatedCode,
-                    $"StoredSessionTurn.SessionId '{turn.SessionId}' does not match '{sessionId}'.");
-            }
-
-            string spanIdValue = GuardedText("session_turn", "span_id", turn.SpanId);
-            string insertSessionIdParam = batch.Add(sessionIdValue);
-            string insertSpanIdParam = batch.Add(spanIdValue);
-            string positionParam = batch.Add(turn.Position);
-            batch.Append(
-                $"INSERT INTO session_turn (session_id, position, span_id) VALUES ({insertSessionIdParam}, {positionParam}, {insertSpanIdParam});\n");
-        }
-
-        lifecycle.Execute(batch.ToStatements());
-    }
-
-    public void ReplaceRuns(IEnumerable<StoredRun> runs)
-    {
-        ArgumentNullException.ThrowIfNull(runs);
-
-        SqlBatch batch = new();
-        HashSet<string> seenRuns = new(StringComparer.Ordinal);
-        foreach (StoredRun run in runs)
-        {
-            ArgumentNullException.ThrowIfNull(run);
-            if (!seenRuns.Add(run.RunId))
-            {
-                throw new DashValidationException(
-                    ConstraintViolatedCode,
-                    $"Duplicate run_id '{run.RunId}' in ReplaceRuns.");
-            }
-
-            AppendRunUpsert(batch, run);
-        }
-
-        lifecycle.Execute(batch.ToStatements());
-    }
+    public void DeleteSessionProjection(string sessionId) =>
+        projectionStore.DeleteSessionProjection(sessionId);
 
     /// <inheritdoc />
-    public void DeleteRun(string runId)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(runId);
-        string runIdValue = GuardedText("run", "run_id", runId);
-        SqlBatch batch = new();
-        string runIdParam = batch.Add(runIdValue);
-        batch.Append($"DELETE FROM run WHERE run_id = {runIdParam};\n");
-        lifecycle.Execute(batch.ToStatements());
-    }
-
-    public void ReplaceExecutions(IEnumerable<StoredExecution> executions)
-    {
-        ArgumentNullException.ThrowIfNull(executions);
-
-        List<StoredExecution> items = [];
-        HashSet<string> seenExecutions = new(StringComparer.Ordinal);
-        foreach (StoredExecution execution in executions)
-        {
-            ArgumentNullException.ThrowIfNull(execution);
-            if (!seenExecutions.Add(execution.ExecutionId))
-            {
-                throw new DashValidationException(
-                    ConstraintViolatedCode,
-                    $"Duplicate execution_id '{execution.ExecutionId}' in ReplaceExecutions.");
-            }
-
-            items.Add(execution);
-        }
-
-        SqlBatch batch = new();
-
-        foreach (StoredExecution execution in items)
-        {
-            string executionId = GuardedText("execution", "execution_id", execution.ExecutionId);
-            string runId = GuardedText("execution", "run_id", execution.RunId);
-            string harnessId = GuardedText("execution", "harness_id", execution.HarnessId);
-
-            string deleteExecutionIdParam = batch.Add(executionId);
-            batch.Append($"DELETE FROM execution WHERE execution_id = {deleteExecutionIdParam};\n");
-
-            string insertExecutionIdParam = batch.Add(executionId);
-            string insertRunIdParam = batch.Add(runId);
-            string insertHarnessIdParam = batch.Add(harnessId);
-            string insertIsRootParam = batch.Add(execution.IsRoot ? 1 : 0);
-            batch.Append(
-                $"INSERT INTO execution (execution_id, run_id, harness_id, is_root) VALUES ({insertExecutionIdParam}, {insertRunIdParam}, {insertHarnessIdParam}, {insertIsRootParam});\n");
-        }
-
-        foreach (StoredExecution execution in items)
-        {
-            string executionId = GuardedText("execution", "execution_id", execution.ExecutionId);
-            AppendOptionalTextChild(batch, "execution_session", "execution_id", executionId, "session_id", execution.SessionId);
-            AppendOptionalTextChild(batch, "execution_parent", "execution_id", executionId, "parent_execution_id", execution.ParentExecutionId);
-            AppendOptionalTextChild(batch, "execution_agent", "execution_id", executionId, "agent_name", execution.AgentName);
-
-            RequireMatchedPair(
-                execution.StartedAtUtc is not null,
-                execution.EndedAtUtc is not null,
-                "execution_bounds",
-                "started_at_utc",
-                "ended_at_utc");
-
-            if (execution.StartedAtUtc is not null && execution.EndedAtUtc is not null)
-            {
-                string started = GuardedText("execution_bounds", "started_at_utc", execution.StartedAtUtc);
-                string ended = GuardedText("execution_bounds", "ended_at_utc", execution.EndedAtUtc);
-                string boundsExecutionIdParam = batch.Add(executionId);
-                string startedParam = batch.Add(started);
-                string endedParam = batch.Add(ended);
-                batch.Append(
-                    $"INSERT INTO execution_bounds (execution_id, started_at_utc, ended_at_utc) VALUES ({boundsExecutionIdParam}, {startedParam}, {endedParam});\n");
-            }
-        }
-
-        lifecycle.Execute(batch.ToStatements());
-    }
+    public void ReplaceSessionTurns(string sessionId, IEnumerable<StoredSessionTurn> turns) =>
+        projectionStore.ReplaceSessionTurns(sessionId, turns);
 
     /// <inheritdoc />
-    public void DeleteExecutionsForRun(string runId)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(runId);
-        string runIdValue = GuardedText("execution", "run_id", runId);
-        SqlBatch batch = new();
-        string runIdParam = batch.Add(runIdValue);
-        batch.Append($"DELETE FROM execution WHERE run_id = {runIdParam};\n");
-        lifecycle.Execute(batch.ToStatements());
-    }
-
-    public void ReplaceHarnessRollups(IEnumerable<StoredHarnessRollup> rollups)
-    {
-        ArgumentNullException.ThrowIfNull(rollups);
-
-        SqlBatch batch = new();
-        HashSet<string> seenHarnesses = new(StringComparer.Ordinal);
-        foreach (StoredHarnessRollup rollup in rollups)
-        {
-            ArgumentNullException.ThrowIfNull(rollup);
-            if (!seenHarnesses.Add(rollup.HarnessId))
-            {
-                throw new DashValidationException(
-                    ConstraintViolatedCode,
-                    $"Duplicate harness_id '{rollup.HarnessId}' in ReplaceHarnessRollups.");
-            }
-
-            AppendHarnessRollupReplace(batch, rollup);
-        }
-
-        lifecycle.Execute(batch.ToStatements());
-    }
+    public void ReplaceRuns(IEnumerable<StoredRun> runs) =>
+        projectionStore.ReplaceRuns(runs);
 
     /// <inheritdoc />
-    public void DeleteHarnessRollup(string harnessId)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(harnessId);
-        string harnessIdValue = GuardedText("harness_rollup", "harness_id", harnessId);
-        SqlBatch batch = new();
-        string harnessIdParam = batch.Add(harnessIdValue);
-        batch.Append($"DELETE FROM harness_rollup WHERE harness_id = {harnessIdParam};\n");
-        lifecycle.Execute(batch.ToStatements());
-    }
-
-    public void ReplaceFindings(IEnumerable<StoredFinding> findings)
-    {
-        ArgumentNullException.ThrowIfNull(findings);
-
-        SqlBatch batch = new();
-        HashSet<string> seenFindings = new(StringComparer.Ordinal);
-        foreach (StoredFinding finding in findings)
-        {
-            ArgumentNullException.ThrowIfNull(finding);
-            if (!seenFindings.Add(finding.FindingId))
-            {
-                throw new DashValidationException(
-                    ConstraintViolatedCode,
-                    $"Duplicate finding_id '{finding.FindingId}' in ReplaceFindings.");
-            }
-
-            AppendFindingReplace(batch, finding);
-        }
-
-        lifecycle.Execute(batch.ToStatements());
-    }
+    public void DeleteRun(string runId) =>
+        projectionStore.DeleteRun(runId);
 
     /// <inheritdoc />
-    public void DeleteFindingsForSession(string sessionId)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
-        string sessionIdValue = GuardedText("finding_session", "session_id", sessionId);
-        SqlBatch batch = new();
-        string sessionIdParam = batch.Add(sessionIdValue);
-        batch.Append(
-            $"DELETE FROM finding WHERE finding_id IN (SELECT finding_id FROM finding_session WHERE session_id = {sessionIdParam});\n");
-        lifecycle.Execute(batch.ToStatements());
-    }
-
-    public void ReplacePrediction(StoredPrediction prediction)
-    {
-        ArgumentNullException.ThrowIfNull(prediction);
-
-        SqlBatch batch = new();
-        AppendPredictionReplace(batch, prediction);
-        lifecycle.Execute(batch.ToStatements());
-    }
+    public void ReplaceExecutions(IEnumerable<StoredExecution> executions) =>
+        projectionStore.ReplaceExecutions(executions);
 
     /// <inheritdoc />
-    public void DeletePrediction(string predictionId)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(predictionId);
-        string predictionIdValue = GuardedText("prediction", "prediction_id", predictionId);
-        SqlBatch batch = new();
-        string predictionIdParam = batch.Add(predictionIdValue);
-        batch.Append($"DELETE FROM prediction WHERE prediction_id = {predictionIdParam};\n");
-        lifecycle.Execute(batch.ToStatements());
-    }
+    public void DeleteExecutionsForRun(string runId) =>
+        projectionStore.DeleteExecutionsForRun(runId);
+
+    /// <inheritdoc />
+    public void ReplaceHarnessRollups(IEnumerable<StoredHarnessRollup> rollups) =>
+        projectionStore.ReplaceHarnessRollups(rollups);
+
+    /// <inheritdoc />
+    public void DeleteHarnessRollup(string harnessId) =>
+        projectionStore.DeleteHarnessRollup(harnessId);
+
+    /// <inheritdoc />
+    public void ReplaceFindings(IEnumerable<StoredFinding> findings) =>
+        projectionStore.ReplaceFindings(findings);
+
+    /// <inheritdoc />
+    public void DeleteFindingsForSession(string sessionId) =>
+        projectionStore.DeleteFindingsForSession(sessionId);
+
+    /// <inheritdoc />
+    public void ReplacePrediction(StoredPrediction prediction) =>
+        projectionStore.ReplacePrediction(prediction);
+
+    /// <inheritdoc />
+    public void DeletePrediction(string predictionId) =>
+        projectionStore.DeletePrediction(predictionId);
 }
 
 /// <summary>
@@ -426,10 +212,10 @@ public abstract class SqliteRelationalStoreWriteBase : SqliteRelationalStoreRead
     /// <inheritdoc />
     public const string JsonTextRefusedCode = StoreErrorCodes.JsonTextRefusedCode;
 
-    /// <summary>Initializes the write-side helpers over <paramref name="database"/>.</summary>
-    /// <param name="database">Database every read and write runs against.</param>
-    private protected SqliteRelationalStoreWriteBase(IStoreDatabase database)
-        : base(database)
+    /// <summary>Initializes the write-side helpers over <paramref name="lifecycle"/>.</summary>
+    /// <param name="lifecycle">Lifecycle of the store.</param>
+    private protected SqliteRelationalStoreWriteBase(StoreLifecycle lifecycle)
+        : base(lifecycle)
     {
     }
 
@@ -491,539 +277,6 @@ public abstract class SqliteRelationalStoreWriteBase : SqliteRelationalStoreRead
         string valueColumn,
         string? value) =>
         SqlText.AppendOptionalNonEmptyTextChild(batch, tableName, keyColumn, keyValue, valueColumn, value);
-
-    private protected static void AppendSessionProjectionReplace(SqlBatch batch, StoredSessionProjection projection)
-    {
-        if (projection.Context is not null && projection.ContextUnmeasurableReason is not null)
-        {
-            throw new DashValidationException(
-                ConstraintViolatedCode,
-                "StoredSessionProjection cannot supply both Context and ContextUnmeasurableReason.");
-        }
-
-        if (projection.Schema is not null && projection.SchemaUnmeasurableReason is not null)
-        {
-            throw new DashValidationException(
-                ConstraintViolatedCode,
-                "StoredSessionProjection cannot supply both Schema and SchemaUnmeasurableReason.");
-        }
-
-        string sessionId = GuardedText("session_projection", "session_id", projection.SessionId);
-        string label = GuardedText("session_projection", "label", projection.Label);
-        string started = GuardedText("session_projection", "started_at_utc", projection.StartedAtUtc);
-        string ended = GuardedText("session_projection", "ended_at_utc", projection.EndedAtUtc);
-
-        string deleteSessionIdParam = batch.Add(sessionId);
-        batch.Append($"DELETE FROM session_projection WHERE session_id = {deleteSessionIdParam};\n");
-
-        string insertSessionIdParam = batch.Add(sessionId);
-        string labelParam = batch.Add(label);
-        string isSubagentParam = batch.Add(projection.IsSubagent ? 1 : 0);
-        string spanCountParam = batch.Add(projection.SpanCount);
-        string startedParam = batch.Add(started);
-        string endedParam = batch.Add(ended);
-        batch.Append(
-            $"INSERT INTO session_projection (session_id, label, is_subagent, span_count, started_at_utc, ended_at_utc) VALUES ({insertSessionIdParam}, {labelParam}, {isSubagentParam}, {spanCountParam}, {startedParam}, {endedParam});\n");
-
-        AppendOptionalTextChild(batch, "session_projection_parent", "session_id", sessionId, "parent_session_id", projection.ParentSessionId);
-        AppendOptionalTextChild(batch, "session_projection_agent", "session_id", sessionId, "agent_name", projection.AgentName);
-
-        if (projection.IncludedInParent)
-        {
-            string includedSessionIdParam = batch.Add(sessionId);
-            batch.Append($"INSERT INTO session_projection_included_in_parent (session_id) VALUES ({includedSessionIdParam});\n");
-        }
-
-        if (projection.RequestSpanIds is not null)
-        {
-            for (int i = 0; i < projection.RequestSpanIds.Count; i++)
-            {
-                string requestSpanValue = GuardedText("session_request", "request_span_id", projection.RequestSpanIds[i]);
-                string requestSessionIdParam = batch.Add(sessionId);
-                string requestPositionParam = batch.Add(i);
-                string requestSpanParam = batch.Add(requestSpanValue);
-                batch.Append(
-                    $"INSERT INTO session_request (session_id, position, request_span_id) VALUES ({requestSessionIdParam}, {requestPositionParam}, {requestSpanParam});\n");
-            }
-        }
-
-        if (projection.Turns is not null)
-        {
-            foreach (StoredSessionTurn turn in projection.Turns)
-            {
-                ArgumentNullException.ThrowIfNull(turn);
-                if (!string.Equals(turn.SessionId, projection.SessionId, StringComparison.Ordinal))
-                {
-                    throw new DashValidationException(
-                        ConstraintViolatedCode,
-                        $"StoredSessionTurn.SessionId '{turn.SessionId}' does not match '{projection.SessionId}'.");
-                }
-
-                string turnSpanId = GuardedText("session_turn", "span_id", turn.SpanId);
-                string turnSessionIdParam = batch.Add(sessionId);
-                string turnPositionParam = batch.Add(turn.Position);
-                string turnSpanIdParam = batch.Add(turnSpanId);
-                batch.Append(
-                    $"INSERT INTO session_turn (session_id, position, span_id) VALUES ({turnSessionIdParam}, {turnPositionParam}, {turnSpanIdParam});\n");
-            }
-        }
-
-        if (projection.Context is not null)
-        {
-            AppendSessionContext(batch, sessionId, projection.Context);
-        }
-        else
-        {
-            AppendOptionalTextChild(batch, "session_context_unmeasurable", "session_id", sessionId, "reason", projection.ContextUnmeasurableReason);
-        }
-
-        if (projection.Schema is not null)
-        {
-            AppendSessionSchema(batch, sessionId, projection.Schema);
-        }
-        else
-        {
-            AppendOptionalTextChild(batch, "session_schema_unmeasurable", "session_id", sessionId, "reason", projection.SchemaUnmeasurableReason);
-        }
-
-        if (projection.TimelineSubagentSpanIds is not null)
-        {
-            foreach (string spanId in projection.TimelineSubagentSpanIds)
-            {
-                string subagentSpanValue = GuardedText("session_timeline_subagent", "span_id", spanId);
-                string subagentSessionIdParam = batch.Add(sessionId);
-                string subagentSpanParam = batch.Add(subagentSpanValue);
-                batch.Append($"INSERT INTO session_timeline_subagent (session_id, span_id) VALUES ({subagentSessionIdParam}, {subagentSpanParam});\n");
-            }
-        }
-
-        if (projection.TimelineAuxiliarySpanIds is not null)
-        {
-            foreach (string spanId in projection.TimelineAuxiliarySpanIds)
-            {
-                string auxiliarySpanValue = GuardedText("session_timeline_auxiliary", "span_id", spanId);
-                string auxiliarySessionIdParam = batch.Add(sessionId);
-                string auxiliarySpanParam = batch.Add(auxiliarySpanValue);
-                batch.Append($"INSERT INTO session_timeline_auxiliary (session_id, span_id) VALUES ({auxiliarySessionIdParam}, {auxiliarySpanParam});\n");
-            }
-        }
-    }
-
-    private protected static void AppendSessionContext(SqlBatch batch, string sessionId, StoredSessionContext context)
-    {
-        string sourceValue = GuardedText("session_context", "context_limit_source", context.ContextLimitSource);
-        double freshJumpFactor = RequireFiniteReal("session_context", "fresh_jump_factor", context.FreshJumpFactor);
-        double accumulationRate = RequireFiniteReal("session_context", "accumulation_rate", context.AccumulationRate);
-
-        string contextSessionIdParam = batch.Add(sessionId);
-        string contextLimitParam = batch.Add(context.ContextLimit);
-        string sourceParam = batch.Add(sourceValue);
-        string residualTotalParam = batch.Add(context.ResidualTotal);
-        string freshJumpParam = batch.Add(freshJumpFactor);
-        string accumulationParam = batch.Add(accumulationRate);
-        batch.Append(
-            $"INSERT INTO session_context (session_id, context_limit, context_limit_source, residual_total, fresh_jump_factor, accumulation_rate) VALUES ({contextSessionIdParam}, {contextLimitParam}, {sourceParam}, {residualTotalParam}, {freshJumpParam}, {accumulationParam});\n");
-
-        if (context.ObservedBuckets is not null)
-        {
-            foreach (string bucket in context.ObservedBuckets)
-            {
-                string bucketValue = GuardedText("session_context_observed_part", "bucket", bucket);
-                string observedSessionIdParam = batch.Add(sessionId);
-                string bucketParam = batch.Add(bucketValue);
-                batch.Append($"INSERT INTO session_context_observed_part (session_id, bucket) VALUES ({observedSessionIdParam}, {bucketParam});\n");
-            }
-        }
-
-        if (context.DerivedCounts is not null)
-        {
-            foreach (StoredSessionContextDerivedCount counter in context.DerivedCounts)
-            {
-                ArgumentNullException.ThrowIfNull(counter);
-                string counterValue = GuardedText("session_context_derived_count", "counter", counter.Counter);
-                string countSessionIdParam = batch.Add(sessionId);
-                string counterParam = batch.Add(counterValue);
-                string countParam = batch.Add(counter.Count);
-                batch.Append(
-                    $"INSERT INTO session_context_derived_count (session_id, counter, count) VALUES ({countSessionIdParam}, {counterParam}, {countParam});\n");
-            }
-        }
-
-        if (context.FlaggedTurnIndexes is not null)
-        {
-            foreach (int turnIndex in context.FlaggedTurnIndexes)
-            {
-                string flaggedSessionIdParam = batch.Add(sessionId);
-                string turnIndexParam = batch.Add(turnIndex);
-                batch.Append($"INSERT INTO session_context_flagged_turn (session_id, turn_index) VALUES ({flaggedSessionIdParam}, {turnIndexParam});\n");
-            }
-        }
-
-        if (context.Turns is not null)
-        {
-            foreach (StoredSessionContextTurn turn in context.Turns)
-            {
-                ArgumentNullException.ThrowIfNull(turn);
-                AppendSessionContextTurn(batch, sessionId, turn);
-            }
-        }
-    }
-
-    private protected static void AppendSessionContextTurn(SqlBatch batch, string sessionId, StoredSessionContextTurn turn)
-    {
-        string attributionValue = GuardedText("session_context_turn", "residual_attribution", turn.ResidualAttribution);
-
-        string turnSessionIdParam = batch.Add(sessionId);
-        string turnPositionParam = batch.Add(turn.Position);
-        string inputTokensParam = batch.Add(turn.InputTokens);
-        string bucketedTokensParam = batch.Add(turn.BucketedTokens);
-        string residualTokensParam = batch.Add(turn.ResidualTokens);
-        string attributionParam = batch.Add(attributionValue);
-        string builtinTokensParam = batch.Add(turn.BuiltinToolDefinitionTokens);
-        string freshInputParam = batch.Add(turn.FreshInput);
-        batch.Append(
-            $"INSERT INTO session_context_turn (session_id, position, input_tokens, bucketed_tokens, residual_tokens, residual_attribution, builtin_tool_definition_tokens, fresh_input) " +
-            $"VALUES ({turnSessionIdParam}, {turnPositionParam}, {inputTokensParam}, {bucketedTokensParam}, {residualTokensParam}, {attributionParam}, {builtinTokensParam}, {freshInputParam});\n");
-
-        RequireMatchedPair(turn.Headroom.HasValue, turn.Pressure.HasValue, "session_context_turn_headroom", "headroom", "pressure");
-        if (turn.Headroom.HasValue && turn.Pressure.HasValue)
-        {
-            double pressure = RequireFiniteReal("session_context_turn_headroom", "pressure", turn.Pressure.Value);
-            string headroomSessionIdParam = batch.Add(sessionId);
-            string headroomPositionParam = batch.Add(turn.Position);
-            string headroomParam = batch.Add(turn.Headroom.Value);
-            string pressureParam = batch.Add(pressure);
-            batch.Append(
-                $"INSERT INTO session_context_turn_headroom (session_id, position, headroom, pressure) VALUES ({headroomSessionIdParam}, {headroomPositionParam}, {headroomParam}, {pressureParam});\n");
-        }
-
-        if (turn.AccumulationRate.HasValue)
-        {
-            double rate = RequireFiniteReal("session_context_turn_accumulation", "rate", turn.AccumulationRate.Value);
-            string rateSessionIdParam = batch.Add(sessionId);
-            string ratePositionParam = batch.Add(turn.Position);
-            string rateParam = batch.Add(rate);
-            batch.Append(
-                $"INSERT INTO session_context_turn_accumulation (session_id, position, rate) VALUES ({rateSessionIdParam}, {ratePositionParam}, {rateParam});\n");
-        }
-
-        if (turn.Buckets is not null)
-        {
-            foreach (StoredTurnBucketTokens bucket in turn.Buckets)
-            {
-                ArgumentNullException.ThrowIfNull(bucket);
-                string bucketValue = GuardedText("session_context_turn_bucket", "bucket", bucket.Bucket);
-                string bucketSessionIdParam = batch.Add(sessionId);
-                string bucketPositionParam = batch.Add(turn.Position);
-                string bucketParam = batch.Add(bucketValue);
-                string bucketTokensParam = batch.Add(bucket.Tokens);
-                batch.Append(
-                    $"INSERT INTO session_context_turn_bucket (session_id, position, bucket, tokens) VALUES ({bucketSessionIdParam}, {bucketPositionParam}, {bucketParam}, {bucketTokensParam});\n");
-            }
-        }
-
-        if (turn.ServerDefinitions is not null)
-        {
-            foreach (StoredTurnServerDefinitionTokens server in turn.ServerDefinitions)
-            {
-                ArgumentNullException.ThrowIfNull(server);
-                string serverValue = GuardedText("session_context_turn_server_definitions", "server", server.Server);
-                string serverSessionIdParam = batch.Add(sessionId);
-                string serverPositionParam = batch.Add(turn.Position);
-                string serverParam = batch.Add(serverValue);
-                string serverTokensParam = batch.Add(server.Tokens);
-                batch.Append(
-                    $"INSERT INTO session_context_turn_server_definitions (session_id, position, server, tokens) VALUES ({serverSessionIdParam}, {serverPositionParam}, {serverParam}, {serverTokensParam});\n");
-            }
-        }
-
-        foreach (TokenizerLabel label in turn.Tokenizers)
-        {
-            ArgumentNullException.ThrowIfNull(label);
-            string tokenizerValue = GuardedText("session_context_turn_tokenizer", "tokenizer", label.Tokenizer);
-            string tokenizerSessionIdParam = batch.Add(sessionId);
-            string tokenizerPositionParam = batch.Add(turn.Position);
-            string tokenizerParam = batch.Add(tokenizerValue);
-            string isModelOwnParam = batch.Add(label.IsModelOwn ? 1 : 0);
-            batch.Append(
-                $"INSERT INTO session_context_turn_tokenizer (session_id, position, tokenizer, is_model_own) VALUES ({tokenizerSessionIdParam}, {tokenizerPositionParam}, {tokenizerParam}, {isModelOwnParam});\n");
-        }
-
-        RequireMatchedPair(
-            turn.StrippedBlockCount.HasValue,
-            turn.StrippedTokens.HasValue,
-            "session_context_turn_stripped_instructions",
-            "block_count",
-            "tokens");
-        if (turn.StrippedBlockCount.HasValue && turn.StrippedTokens.HasValue)
-        {
-            string strippedSessionIdParam = batch.Add(sessionId);
-            string strippedPositionParam = batch.Add(turn.Position);
-            string blockCountParam = batch.Add(turn.StrippedBlockCount.Value);
-            string strippedTokensParam = batch.Add(turn.StrippedTokens.Value);
-            batch.Append(
-                $"INSERT INTO session_context_turn_stripped_instructions (session_id, position, block_count, tokens) VALUES ({strippedSessionIdParam}, {strippedPositionParam}, {blockCountParam}, {strippedTokensParam});\n");
-        }
-
-        RequireMatchedPair(
-            turn.PreviousFreshInput.HasValue,
-            turn.FreshJumpFactor.HasValue,
-            "session_context_turn_fresh_jump",
-            "previous_fresh_input",
-            "factor");
-        if (turn.PreviousFreshInput.HasValue && turn.FreshJumpFactor.HasValue)
-        {
-            double factor = RequireFiniteReal("session_context_turn_fresh_jump", "factor", turn.FreshJumpFactor.Value);
-            string jumpSessionIdParam = batch.Add(sessionId);
-            string jumpPositionParam = batch.Add(turn.Position);
-            string previousFreshInputParam = batch.Add(turn.PreviousFreshInput.Value);
-            string factorParam = batch.Add(factor);
-            batch.Append(
-                $"INSERT INTO session_context_turn_fresh_jump (session_id, position, previous_fresh_input, factor) VALUES ({jumpSessionIdParam}, {jumpPositionParam}, {previousFreshInputParam}, {factorParam});\n");
-        }
-
-        if (turn.NonResidentTokens.HasValue)
-        {
-            string nonResidentSessionIdParam = batch.Add(sessionId);
-            string nonResidentPositionParam = batch.Add(turn.Position);
-            string nonResidentTokensParam = batch.Add(turn.NonResidentTokens.Value);
-            batch.Append(
-                $"INSERT INTO session_context_turn_non_resident (session_id, position, tokens) VALUES ({nonResidentSessionIdParam}, {nonResidentPositionParam}, {nonResidentTokensParam});\n");
-        }
-    }
-
-    private protected static void AppendSessionSchema(SqlBatch batch, string sessionId, StoredSessionSchema schema)
-    {
-        string schemaSessionIdParam = batch.Add(sessionId);
-        string invocationCountParam = batch.Add(schema.InvocationCount);
-        string turnCountParam = batch.Add(schema.TurnCount);
-        batch.Append(
-            $"INSERT INTO session_schema (session_id, invocation_count, turn_count) VALUES ({schemaSessionIdParam}, {invocationCountParam}, {turnCountParam});\n");
-
-        if (schema.RankedTools is not null)
-        {
-            foreach (StoredSchemaRankedTool tool in schema.RankedTools)
-            {
-                ArgumentNullException.ThrowIfNull(tool);
-                string toolNameValue = GuardedText("session_schema_ranked_tool", "tool_name", tool.ToolName);
-                string rankedSessionIdParam = batch.Add(sessionId);
-                string rankedPositionParam = batch.Add(tool.Position);
-                string rankedToolNameParam = batch.Add(toolNameValue);
-                string costTokensParam = batch.Add(tool.CostTokens);
-                string invokedParam = batch.Add(tool.Invoked ? 1 : 0);
-                batch.Append(
-                    $"INSERT INTO session_schema_ranked_tool (session_id, position, tool_name, cost_tokens, invoked) VALUES ({rankedSessionIdParam}, {rankedPositionParam}, {rankedToolNameParam}, {costTokensParam}, {invokedParam});\n");
-
-                if (tool.ServerName is not null)
-                {
-                    string serverValue = GuardedText("session_schema_ranked_tool_server", "server_name", tool.ServerName);
-                    string serverSessionIdParam = batch.Add(sessionId);
-                    string serverPositionParam = batch.Add(tool.Position);
-                    string serverParam = batch.Add(serverValue);
-                    batch.Append(
-                        $"INSERT INTO session_schema_ranked_tool_server (session_id, position, server_name) VALUES ({serverSessionIdParam}, {serverPositionParam}, {serverParam});\n");
-                }
-            }
-        }
-
-        if (schema.Servers is not null)
-        {
-            foreach (StoredSchemaServerTokens server in schema.Servers)
-            {
-                ArgumentNullException.ThrowIfNull(server);
-                string serverValue = GuardedText("session_schema_server", "server_name", server.ServerName);
-                string schemaServerSessionIdParam = batch.Add(sessionId);
-                string serverNameParam = batch.Add(serverValue);
-                string serverTokensParam = batch.Add(server.Tokens);
-                batch.Append(
-                    $"INSERT INTO session_schema_server (session_id, server_name, tokens) VALUES ({schemaServerSessionIdParam}, {serverNameParam}, {serverTokensParam});\n");
-            }
-        }
-
-        AppendOptionalLongChild(batch, "session_schema_unused", "session_id", sessionId, "token_residencies", schema.UnusedTokenResidencies);
-    }
-
-    private protected static void AppendRunUpsert(SqlBatch batch, StoredRun run)
-    {
-        RequireMatchedPair(run.StartedAtUtc is not null, run.EndedAtUtc is not null, "run_bounds", "started_at_utc", "ended_at_utc");
-
-        string runId = GuardedText("run", "run_id", run.RunId);
-        string harnessId = GuardedText("run", "harness_id", run.HarnessId);
-        string basis = GuardedText("run", "grouping_basis", run.GroupingBasis);
-        string rule = GuardedText("run", "grouping_rule", run.GroupingRule);
-
-        string insertRunIdParam = batch.Add(runId);
-        string insertHarnessIdParam = batch.Add(harnessId);
-        string basisParam = batch.Add(basis);
-        string ruleParam = batch.Add(rule);
-        string executionCountParam = batch.Add(run.ExecutionCount);
-        batch.Append(
-            $"INSERT INTO run (run_id, harness_id, grouping_basis, grouping_rule, execution_count) VALUES ({insertRunIdParam}, {insertHarnessIdParam}, {basisParam}, {ruleParam}, {executionCountParam}) ");
-        batch.Append("ON CONFLICT(run_id) DO UPDATE SET harness_id = excluded.harness_id, grouping_basis = excluded.grouping_basis, grouping_rule = excluded.grouping_rule, execution_count = excluded.execution_count;\n");
-
-        string deleteLabelRunIdParam = batch.Add(runId);
-        batch.Append($"DELETE FROM run_label WHERE run_id = {deleteLabelRunIdParam};\n");
-        string deleteWorkingDirectoryRunIdParam = batch.Add(runId);
-        batch.Append($"DELETE FROM run_working_directory WHERE run_id = {deleteWorkingDirectoryRunIdParam};\n");
-        string deleteBoundsRunIdParam = batch.Add(runId);
-        batch.Append($"DELETE FROM run_bounds WHERE run_id = {deleteBoundsRunIdParam};\n");
-
-        AppendOptionalTextChild(batch, "run_label", "run_id", runId, "label", run.Label);
-        AppendOptionalTextChild(batch, "run_working_directory", "run_id", runId, "working_directory", run.WorkingDirectory);
-
-        if (run.StartedAtUtc is not null && run.EndedAtUtc is not null)
-        {
-            string started = GuardedText("run_bounds", "started_at_utc", run.StartedAtUtc);
-            string ended = GuardedText("run_bounds", "ended_at_utc", run.EndedAtUtc);
-            string boundsRunIdParam = batch.Add(runId);
-            string startedParam = batch.Add(started);
-            string endedParam = batch.Add(ended);
-            batch.Append($"INSERT INTO run_bounds (run_id, started_at_utc, ended_at_utc) VALUES ({boundsRunIdParam}, {startedParam}, {endedParam});\n");
-        }
-    }
-
-    private protected static void AppendHarnessRollupReplace(SqlBatch batch, StoredHarnessRollup rollup)
-    {
-        string harnessId = GuardedText("harness_rollup", "harness_id", rollup.HarnessId);
-
-        string deleteHarnessIdParam = batch.Add(harnessId);
-        batch.Append($"DELETE FROM harness_rollup WHERE harness_id = {deleteHarnessIdParam};\n");
-
-        string insertHarnessIdParam = batch.Add(harnessId);
-        string sessionCountParam = batch.Add(rollup.SessionCount);
-        string runCountParam = batch.Add(rollup.RunCount);
-        string executionCountParam = batch.Add(rollup.ExecutionCount);
-        string unknownWindowSessionsParam = batch.Add(rollup.UnknownWindowSessions);
-        string windowSessionsTotalParam = batch.Add(rollup.WindowSessionsTotal);
-        batch.Append(
-            $"INSERT INTO harness_rollup (harness_id, session_count, run_count, execution_count, unknown_window_sessions, window_sessions_total) " +
-            $"VALUES ({insertHarnessIdParam}, {sessionCountParam}, {runCountParam}, {executionCountParam}, {unknownWindowSessionsParam}, {windowSessionsTotalParam});\n");
-
-        if (rollup.Metrics is not null)
-        {
-            foreach (StoredHarnessRollupMetric metric in rollup.Metrics)
-            {
-                ArgumentNullException.ThrowIfNull(metric);
-                string metricValue = GuardedText("harness_rollup_metric", "metric", metric.Metric);
-                double value = RequireFiniteReal("harness_rollup_metric", "value", metric.Value);
-                string basisValue = GuardedText("harness_rollup_metric", "basis", metric.Basis);
-                string metricHarnessIdParam = batch.Add(harnessId);
-                string metricParam = batch.Add(metricValue);
-                string valueParam = batch.Add(value);
-                string basisParam = batch.Add(basisValue);
-                batch.Append(
-                    $"INSERT INTO harness_rollup_metric (harness_id, metric, value, basis) VALUES ({metricHarnessIdParam}, {metricParam}, {valueParam}, {basisParam});\n");
-            }
-        }
-    }
-
-    private protected static void AppendFindingReplace(SqlBatch batch, StoredFinding finding)
-    {
-        string findingId = GuardedText("finding", "finding_id", finding.FindingId);
-        string detectorId = GuardedText("finding", "detector_id", finding.DetectorId);
-        string title = GuardedText("finding", "title", finding.Title);
-        string mechanism = GuardedText("finding", "mechanism", finding.Mechanism);
-        string confidence = GuardedText("finding", "confidence", finding.Confidence);
-        string recommendation = GuardedText("finding", "recommendation", finding.Recommendation);
-        string caveat = GuardedText("finding", "outcome_risk_caveat", finding.OutcomeRiskCaveat);
-        double rankScore = RequireFiniteReal("finding", "rank_score", finding.RankScore);
-
-        string deleteFindingIdParam = batch.Add(findingId);
-        batch.Append($"DELETE FROM finding WHERE finding_id = {deleteFindingIdParam};\n");
-
-        string insertFindingIdParam = batch.Add(findingId);
-        string detectorIdParam = batch.Add(detectorId);
-        string titleParam = batch.Add(title);
-        string mechanismParam = batch.Add(mechanism);
-        string confidenceParam = batch.Add(confidence);
-        string recommendationParam = batch.Add(recommendation);
-        string caveatParam = batch.Add(caveat);
-        string rankScoreParam = batch.Add(rankScore);
-        batch.Append(
-            $"INSERT INTO finding (finding_id, detector_id, title, mechanism, confidence, recommendation, outcome_risk_caveat, rank_score) " +
-            $"VALUES ({insertFindingIdParam}, {detectorIdParam}, {titleParam}, {mechanismParam}, {confidenceParam}, {recommendationParam}, {caveatParam}, {rankScoreParam});\n");
-
-        AppendOptionalLongChild(batch, "finding_estimated_waste", "finding_id", findingId, "tokens", finding.EstimatedWasteTokens);
-
-        if (finding.ErrorBar is not null)
-        {
-            double lower = RequireFiniteReal("finding_error_bar", "lower", finding.ErrorBar.Lower);
-            double upper = RequireFiniteReal("finding_error_bar", "upper", finding.ErrorBar.Upper);
-            string errorBarFindingIdParam = batch.Add(findingId);
-            string lowerParam = batch.Add(lower);
-            string upperParam = batch.Add(upper);
-            batch.Append($"INSERT INTO finding_error_bar (finding_id, lower, upper) VALUES ({errorBarFindingIdParam}, {lowerParam}, {upperParam});\n");
-        }
-
-        if (finding.EvidenceLinks is not null)
-        {
-            for (int i = 0; i < finding.EvidenceLinks.Count; i++)
-            {
-                FindingEvidenceLink link = finding.EvidenceLinks[i];
-                ArgumentNullException.ThrowIfNull(link);
-                string spanIdValue = GuardedText("finding_evidence_link", "span_id", link.SpanId);
-                string descriptionValue = GuardedText("finding_evidence_link", "description", link.Description);
-                string linkFindingIdParam = batch.Add(findingId);
-                string positionParam = batch.Add(i);
-                string spanIdParam = batch.Add(spanIdValue);
-                string turnIndexParam = batch.Add(link.TurnIndex);
-                string descriptionParam = batch.Add(descriptionValue);
-                batch.Append(
-                    $"INSERT INTO finding_evidence_link (finding_id, position, span_id, turn_index, description) VALUES ({linkFindingIdParam}, {positionParam}, {spanIdParam}, {turnIndexParam}, {descriptionParam});\n");
-            }
-        }
-
-        AppendOptionalTextChild(batch, "finding_run", "finding_id", findingId, "run_id", finding.RunId);
-        AppendOptionalTextChild(batch, "finding_session", "finding_id", findingId, "session_id", finding.SessionId);
-        AppendOptionalTextChild(batch, "finding_measurement_class", "finding_id", findingId, "measurement_class", finding.MeasurementClass);
-        AppendOptionalTextChild(batch, "finding_confidence_basis", "finding_id", findingId, "confidence_basis", finding.ConfidenceBasis);
-        AppendOptionalTextChild(batch, "finding_what_would_raise_it", "finding_id", findingId, "text", finding.WhatWouldRaiseIt);
-
-        if (finding.CompactionHazard is not null)
-        {
-            string sourceValue = GuardedText("finding_compaction_hazard", "context_limit_source", finding.CompactionHazard.ContextLimitSource);
-            string hazardFindingIdParam = batch.Add(findingId);
-            string contextLimitParam = batch.Add(finding.CompactionHazard.ContextLimit);
-            string sourceParam = batch.Add(sourceValue);
-            batch.Append(
-                $"INSERT INTO finding_compaction_hazard (finding_id, context_limit, context_limit_source) VALUES ({hazardFindingIdParam}, {contextLimitParam}, {sourceParam});\n");
-        }
-    }
-
-    private protected static void AppendPredictionReplace(SqlBatch batch, StoredPrediction prediction)
-    {
-        string predictionId = GuardedText("prediction", "prediction_id", prediction.PredictionId);
-        string findingId = GuardedText("prediction", "finding_id", prediction.FindingId);
-        string runId = GuardedText("prediction", "run_id", prediction.RunId);
-        double confidence = RequireFiniteReal("prediction", "confidence", prediction.Confidence);
-        string tier = GuardedText("prediction", "confidence_tier", prediction.ConfidenceTier);
-        string created = GuardedText("prediction", "created_at_utc", prediction.CreatedAtUtc);
-
-        string deletePredictionIdParam = batch.Add(predictionId);
-        batch.Append($"DELETE FROM prediction WHERE prediction_id = {deletePredictionIdParam};\n");
-
-        string insertPredictionIdParam = batch.Add(predictionId);
-        string findingIdParam = batch.Add(findingId);
-        string runIdParam = batch.Add(runId);
-        string predictedWasteTokensParam = batch.Add(prediction.PredictedWasteTokens);
-        string confidenceParam = batch.Add(confidence);
-        string tierParam = batch.Add(tier);
-        string createdParam = batch.Add(created);
-        batch.Append(
-            $"INSERT INTO prediction (prediction_id, finding_id, run_id, predicted_waste_tokens, confidence, confidence_tier, created_at_utc) " +
-            $"VALUES ({insertPredictionIdParam}, {findingIdParam}, {runIdParam}, {predictedWasteTokensParam}, {confidenceParam}, {tierParam}, {createdParam});\n");
-
-        AppendOptionalTextChild(batch, "prediction_comparison", "prediction_id", predictionId, "comparison_run_id", prediction.ComparisonRunId);
-        AppendOptionalLongChild(batch, "prediction_observed_delta", "prediction_id", predictionId, "tokens", prediction.ObservedDeltaTokens);
-
-        if (prediction.CalibrationScore.HasValue)
-        {
-            double score = RequireFiniteReal("prediction_calibration", "score", prediction.CalibrationScore.Value);
-            string calibrationPredictionIdParam = batch.Add(predictionId);
-            string scoreParam = batch.Add(score);
-            batch.Append($"INSERT INTO prediction_calibration (prediction_id, score) VALUES ({calibrationPredictionIdParam}, {scoreParam});\n");
-        }
-    }
 
     private protected static string FormatSourceKind(SourceKind kind) =>
         StoredVocabulary.FormatSourceKind(kind);
