@@ -23,7 +23,7 @@ last-reviewed: 2026-11-26
 ## Schema changes
 
 - A change to the canon schema edits `RelationalSchemaCatalog` and bumps
-  `SqliteRelationalStore.SchemaVersion` in the same change.
+  `RelationalStoreVersions.SchemaVersion` in the same change.
 - An older `canon.db` is deleted unread, including its `-wal` and `-shm` files, and
   history is re-ingested. There is no `ALTER TABLE` migration and no backup copy.
 - A database newer than `SchemaVersion` is refused and left in place.
@@ -35,7 +35,7 @@ last-reviewed: 2026-11-26
 - A canon column does not hold a JSON document. A missing row means the value was not
   reported, and it is not stored as zero.
 - **KW-STD-SQL-004 to -007 apply to new code now.** The remediation's first slice gives
-  `BaseSqliteRepository` a parameterized command path and the engine its SQLite package.
+  the store database a parameterized command path and the engine its SQLite package.
   Until that slice lands, the existing `TextExpr` call sites stay as debt
   (`docs/todo/csharp-standards-remediation.md`). New code does not add to them, and it adds no
   new CLI database.

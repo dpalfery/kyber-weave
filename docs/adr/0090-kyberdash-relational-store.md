@@ -16,7 +16,8 @@ code-refs:
   - IProjectionStore
   - IOperationalStore
   - HarnessSourceRegistry
-  - SqliteRelationalStore
+  - StoreLifecycle
+  - RelationalStoreVersions
   - ExecuteStatements
   - QueryRows
   - LegacyTableReplacementMap
@@ -71,7 +72,7 @@ re-ingested from harness files. The owner's store held 17 harness ids
 2. **No column holds a JSON document, in any form (OD-2, RQ-2, DD-3).**
    `JsonDocumentText` / `ToolContentMeasurer` reject any `TEXT` value whose
    trimmed whole text parses as a JSON object or array, in both
-   `SqliteRelationalStore` and the in-memory fake (`STORE_JSON_TEXT_REFUSED`).
+   the relational store and the in-memory fake (`STORE_JSON_TEXT_REFUSED`).
    From a JSON document the mapper keeps only (a) fields on the closed
    15-entry `DefinedFieldList`, each as a typed column, and (b) measurements
    of the original a detector uses (UTF-8 bytes, characters, measured tokens,
@@ -114,7 +115,7 @@ re-ingested from harness files. The owner's store held 17 harness ids
    (`store_state`, projection dirty sessions, session-key map); `quarantine`
    keeps typed columns with no raw payload (RQ-9). The store stamps schema
    version 25 (`> 24`, D14); a newer version is refused, and `DetectorVersion`
-   and `WalSizeLimitBytes` live on `SqliteRelationalStore` without a
+   lives on `RelationalStoreVersions` and `WalSizeLimitBytes` on `SqliteStoreDatabase`, without a
    `CanonSchema` dependency.
 
 5. **Analytics reads only the schema and never fails an operation empty (OD-5, RQ-10).**

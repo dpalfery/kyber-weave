@@ -1,6 +1,6 @@
 ---
 name: kw-canon-schema-change
-description: "Change the KyberDash SQLite canon schema safely: where the schema, DDL writer and open behaviour live, and the two targeted test classes to run afterwards. Load when changing RelationalSchemaCatalog, SchemaDdlGenerator or SqliteRelationalStore."
+description: "Change the KyberDash SQLite canon schema safely: where the schema, DDL writer and open behaviour live, and the two targeted test classes to run afterwards. Load when changing RelationalSchemaCatalog, SchemaDdlGenerator, RelationalStoreVersions or StoreLifecycle."
 ---
 
 # Canon schema change
@@ -9,8 +9,8 @@ description: "Change the KyberDash SQLite canon schema safely: where the schema,
 
 Ask `docs_get_coding_standard_for_technology` for `sqlite`, or for
 `<sqlite-coding-standard>`. The canon schema is `RelationalSchemaCatalog`. The DDL
-writer is `SchemaDdlGenerator`. The open and version behaviour is
-`SqliteRelationalStore`.
+writer is `SchemaDdlGenerator`. The version constants are in
+`RelationalStoreVersions` and the open and rebuild behaviour is in `StoreLifecycle`.
 
 ## After a canon schema change
 

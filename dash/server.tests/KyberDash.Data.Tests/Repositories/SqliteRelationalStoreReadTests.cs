@@ -15,7 +15,7 @@ using Xunit;
 namespace KyberDash.Data.Tests.Repositories;
 
 /// <summary>
-/// Parity and fail-closed read tests for <see cref="TestStore"/> (<c>SqliteRelationalStore.Reader.cs</c>)
+/// Parity and fail-closed read tests for <see cref="TestStore"/>
 /// verifying identical behavior against <see cref="InMemoryRelationalStore"/> across empty, unfiltered, and
 /// filtered queries via the <see cref="KyberDash.Core.Repositories.SqliteStoreDatabase.ExecuteSqliteCore"/> seam.
 /// </summary>

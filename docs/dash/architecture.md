@@ -103,7 +103,19 @@ code-refs:
   - RelationalSchemaCatalog
   - SchemaDdlGenerator
   - LegacyTableReplacementMap
-  - SqliteRelationalStore
+  - StoreLifecycle
+  - SqliteStoreDatabase
+  - RelationalStoreVersions
+  - RecordWriter
+  - ProjectionStore
+  - OperationalStore
+  - RelationalStoreReader
+  - ISessionRecordReader
+  - IRecordDetailReader
+  - IStoredFieldsReader
+  - ISessionSectionReader
+  - ISessionToolReader
+  - ISessionFigureReader
   - OtlpLogMapper
   - PiSpanMapper
   - TranscriptIngestionService
@@ -196,8 +208,8 @@ which is what the source rules in `CanonSessionProjectorEngine` key on: `SplitDr
 [Factory source-precedence rule](#the-factory-source-precedence-rule)), `IsFileSource`, the twin-turn collapse
 (`DedupeTwinTurns`, `CollapseCluster`) and `CollapseOverlapFileJoins` (Cursor). These rules are documented for every
 harness; they were silently inert for every session read back from the relational store until the source was restored.
-That change is why `SqliteRelationalStore.DetectorVersion` became `6`; it is `9` today, beside
-`SqliteRelationalStore.SchemaVersion` `30`. Generation `7` is described under
+That change is why `RelationalStoreVersions.DetectorVersion` became `6`; it is `9` today, beside
+`RelationalStoreVersions.SchemaVersion` `30`. Generation `7` is described under
 [Skills view contract](#skills-view-contract), generation `8` (Claude Code v2 transcript hydration) under
 [Collector attribution and read-side API projection](#collector-attribution-and-read-side-api-projection),
 and generation `9` (stored tool-input fingerprints carried into the duplicate-tool-call detector) under
@@ -271,7 +283,7 @@ flowchart TB
         AD["Harness adapters<br/>fingerprint + vote"]
     end
 
-    ST["SqliteRelationalStore — SQLite<br/>disjoint tokens, cost basis, quarantine, problems"]
+    ST["Relational store — SQLite<br/>disjoint tokens, cost basis, quarantine, problems"]
 
     subgraph projection["Shared canonical projection"]
         PR["CanonSessionProjectorEngine<br/>incremental dirty-key projection"]
@@ -379,9 +391,9 @@ discovery rooted there; with neither, resolving the state directory fails and na
 home-directory field. `ServerStateRepository.ResolveStateDirectory` keeps its static resolution
 for the state directory.
 
-**Relational store and pricing.** Every public and protected `SqliteRelationalStore` constructor
-requires an explicit `IRelationalStoreFileSystem`; the overloads that defaulted to
-`PhysicalRelationalStoreFileSystem.Instance` are gone. The live `PricingRepository`
+**Relational store and pricing.** `StoreLifecycle` and `SqliteStoreDatabase` each
+require an explicit `IRelationalStoreFileSystem`; neither defaults to
+`PhysicalRelationalStoreFileSystem.Instance`. The live `PricingRepository`
 (`dash/server/KyberDash.Data/Repositories/PricingRepository.cs`) requires an `IOperationalStore`
 and registers itself as the process pricing provider when constructed; the duplicate
 parameterless `KyberDash.Application.Repositories.PricingRepository` was deleted.
@@ -533,7 +545,7 @@ flowchart LR
     Host["OpenCode 2.x<br/>hooks and bus events"] --> Plugin["kyberdash-opencode<br/>capture engine"]
     Plugin -->|"OTLP/HTTP JSON, contract 3"| Receiver["Loopback receiver<br/>127.0.0.1:4318"]
     Receiver --> Adapter["OpenCode adapter<br/>CanonAdapters"]
-    Adapter --> Store["canon.db records<br/>SqliteRelationalStore"]
+    Adapter --> Store["canon.db records<br/>RecordWriter"]
     Store --> Projection["Shared projection<br/>CanonSessionProjectorEngine"]
     Projection --> API["/api/kyber/*"]
     API --> Dashboard["Web dashboard"]
@@ -554,15 +566,15 @@ OpenCode plugin bundler under `dash/src/capture/` was retired in the C# cutover
 
 **Engine and projection.** `kyberdash engine ensure --if-running` (`dash/server/KyberDash.Cli/Program.cs`) attaches
 only when a live engine holds the endpoint (ADR 0039) and starts nothing when none runs. `kyber-weave update`
-runs it after the binaries commit when no tray is installed; with a tray, the update quits the tray, runs `engine stop`, relaunches the tray so it owns the engine, then checks `engine verify` and `menubar --running`. The detector generation is `SqliteRelationalStore.DetectorVersion`
-`8` (`dash/server/KyberDash.Data/Repositories/SqliteRelationalStore.cs`). `CanonSessionProjectorEngine.IsProjectionCurrent`
+runs it after the binaries commit when no tray is installed; with a tray, the update quits the tray, runs `engine stop`, relaunches the tray so it owns the engine, then checks `engine verify` and `menubar --running`. The detector generation is `RelationalStoreVersions.DetectorVersion`
+`9` (`dash/server/KyberDash.Data/Repositories/RelationalStoreVersions.cs`). `CanonSessionProjectorEngine.IsProjectionCurrent`
 (`dash/server/KyberDash.Application/CanonSessionProjectorEngine.cs`) treats a store stamped with any other value as stale,
 so derived findings are rebuilt with the current rules rather than kept. Under `kyberdash web`, `JobSchedulerService`
 runs maintenance ticks that invoke `TranscriptIngestionService.PurgeExpiredContent` and call
 `CanonSessionProjectorEngine.ProjectIncremental` when `IsProjectionCurrent` is false. Read requests gate on
 `IsProjectionCurrentForReads`, which ignores the detector stamp, and a budget-bounded read pass never restamps it,
 so only a full maintenance pass moves the stamp. A store stamped with an older
-detector version is therefore re-projected to `SqliteRelationalStore.DetectorVersion` on startup/tick, and a current
+detector version is therefore re-projected to `RelationalStoreVersions.DetectorVersion` on startup/tick, and a current
 stamp skips redundant projection with no separate `kyber build`.
 
 The contract-3 envelope. The claim and the mapping live in `CanonAdapters` (`IsOpencodeEnvelopeSpan`,
@@ -700,7 +712,7 @@ flowchart LR
     Host["Factory (Droid)<br/>hook events"] --> Plugin["kyberdash-factory<br/>the harness's cached plugin"]
     Plugin -->|"OTLP/HTTP JSON, contract 1"| Receiver["Loopback receiver<br/>127.0.0.1:4318"]
     Receiver --> Adapter["droid adapter<br/>CanonAdapters (C#)"]
-    Adapter --> Store["canon.db records<br/>SqliteRelationalStore (C#)"]
+    Adapter --> Store["canon.db records<br/>RecordWriter (C#)"]
     Store --> Projection["Shared projection<br/>CanonSessionProjectorEngine (C#)"]
     Projection --> API["/api/kyber/* (DashEndpointMappings)"]
     API --> Dashboard["Web dashboard (dash/web/)"]
@@ -912,7 +924,7 @@ reason `unknown droid contract version` (`CanonAdapters.UnknownDroidContractVers
 Factory is one harness reached through two capture sources, and a session both sources observed
 has to say which source owns which half of it. The rule is decided in one place —
 `CanonSessionProjectorEngine.SplitDroidSessionRecords` (`dash/server/KyberDash.Application/CanonSessionProjectorEngine.cs`) — and it **splits by what each source can measure**; it never merges the two. The
-relational reader's stored figures (`SqliteRelationalStore.Reader.cs`) apply the same split to a
+relational reader's stored figures (`SessionToolReader.cs`) apply the same split to a
 session's stored rows, reading each record's stored `source.source_kind`, so the summary, tools,
 and KW skill-load reads count a paired session's tool calls once. `ToolCallSourceRule`
 (`dash/server/KyberDash.Domain/ToolCallSourceRule.cs`) holds that order for reads that work from
@@ -1258,7 +1270,7 @@ The incremental projection rests on three tables, with no other bookkeeping: `st
 `projection_dirty_range` (`from_seq`, `to_seq`: the writes since `from_seq`, up to `to_seq`) and
 `projection_dirty_session` (the session keys those writes touched). A maintenance pass is skipped when
 `projection_state.records_marker` equals the write marker, `projection_state.projection_schema_version` equals
-`SqliteRelationalStore.SchemaVersion`, `store_state.detector_version` equals `SqliteRelationalStore.DetectorVersion`,
+`RelationalStoreVersions.SchemaVersion`, `store_state.detector_version` equals `RelationalStoreVersions.DetectorVersion`,
 no dirty state names work (a stored dirty range that is wildcard or lists any session key, such as a session a read
 pass deferred, keeps the pass running), and the store either has no records or holds at least one session projection.
 A read-path pass is skipped on the marker and schema version alone. A new store stamps the current detector version and only a full maintenance pass restamps it (opening a
@@ -1269,7 +1281,7 @@ full; unchanged session/run/execution rows also avoid redundant writes.
   session or record) and `IRelationalStoreWriter.DeleteSource`. Problems, quarantine, provenance, metrics,
   checkpoints, settings and every projector output write leave it alone, so a projection pass never
   invalidates itself. The marker and the dirty range move in the same transaction as the record write
-  (`SqliteRelationalStore`, and `InMemoryRelationalStore` in its lock), so a rejected write moves nothing
+  (`RecordWriter`, and `InMemoryRelationalStore` in its lock), so a rejected write moves nothing
   and a caller cannot forget the bump.
 - **Which keys a write marks dirty.** `WriteBatch` marks the union of its session keys and its records'
   session keys; a record with no session key, and every `DeleteSource` (the cascade removes records of
@@ -1288,9 +1300,9 @@ full; unchanged session/run/execution rows also avoid redundant writes.
   skipped session.
 
 The C# canonical engine under `dash/server/` owns the relational SQLite layout:
-- **Storage & transport (`CanonDbPath`, `RelationalSchemaCatalog`, `SchemaDdlGenerator`, `SqliteRelationalStore`)**:
-  reads and writes `canon.db` through bounded `ProcessRunner` batches to `sqlite3` (avoiding the
-  native `SQLitePCLRaw.lib.e_sqlite3` package) under `CanonDbPath.Resolve`.
+- **Storage & transport (`CanonDbPath`, `RelationalSchemaCatalog`, `SchemaDdlGenerator`, `StoreLifecycle`, `SqliteStoreDatabase`)**:
+  reads and writes `canon.db` in process through `Microsoft.Data.Sqlite.Core` over the system SQLite
+  (avoiding the native `SQLitePCLRaw.lib.e_sqlite3` package) under `CanonDbPath.Resolve`.
 - **Ingestion & normalization (`CanonicalRecord`, `CanonValidation`, `CanonAdapters`, `CanonIngestPipeline`, `OtlpCollector`, `BoundedIngestWriter`)**:
   decodes OTLP JSON and Protobuf wires, validates token invariants, runs eight harness adapters,
   and routes unmatched traffic to quarantine.
@@ -1351,11 +1363,8 @@ The live store is the normalized relational schema at schema 30.
 `RelationalSchemaCatalog` (`dash/server/KyberDash.Domain/Schema/RelationalSchemaCatalog.cs`) is the
 single static source of every table, column, key, foreign key, check, and index;
 `SchemaDdlGenerator` emits the deterministic `CREATE TABLE` DDL from it, and the stored-fields
-view and catalog tests read it directly. `SqliteRelationalStore`
-(`dash/server/KyberDash.Data/Repositories/SqliteRelationalStore*.cs`) implements all four store
-seams — `IRelationalStoreWriter`, `IRelationalStoreReader`, `IProjectionStore`,
-`IOperationalStore` — against `canon.db` (`CanonDbPath.Resolve`) through bounded `ProcessRunner`
-calls to the system `sqlite3` CLI, stamped at `SchemaVersion = 30`. The versions since 25 added the `total` token
+view and catalog tests read it directly. The [store components](#store-components) implement the
+store seams against `canon.db` (`CanonDbPath.Resolve`), stamped at `SchemaVersion = 30`. The versions since 25 added the `total` token
 class (26, a session figure a harness reports with no input/output split), the `record_response_id` and `record_request_id`
 children (27, the ids the twin join reads), `content_part_withheld_tokenizer` (28), `session_context_turn_tokenizer` plus
 `tool_definition_tokenizer` (29, the tokenizer label beside each text-derived count) and `record_skill_listing` (30, the
@@ -1400,8 +1409,34 @@ Catalog rules, enforced by `RelationalSchemaCatalogTests`:
   retired v24 tables to typed replacement tables or documented removals (OTLP raw log tables
   removed, priced cost read at read time, measurability maps dropped).
 
-`AddDashDataServices` registers `SqliteRelationalStore`, the data-layer repositories that sit on
-it, and every harness mapper; the live read path (`KyberBridgeEngine`, projection, rollups,
+### Store components
+
+Each store contract has its own class in `dash/server/KyberDash.Data/Repositories/`. A component
+receives what it needs through its constructor and no component inherits from another
+([ADR 0096](../adr/0096-kyberdash-store-is-composed-from-single-owner-components.md)).
+
+| Component | Contract | Owns |
+|---|---|---|
+| `SqliteStoreDatabase` | `IStoreDatabase` | Connections, statement execution and the circuit breaker |
+| `StoreLifecycle` | `IStoreTransactions`, `IStoreMaintenance` | Creating, checking and rebuilding the file, the one write lock and the one initialized flag |
+| `RecordWriter` | `IRelationalStoreWriter` | Writing collected records, sources and problems |
+| `RequestContentStore` | `IRequestContentStore` | Replacing the content of a stored request |
+| `ProjectionStore` | `IProjectionStore` | The precomputed sessions, runs, rollups, findings and predictions |
+| `OperationalStore` | `IOperationalStore` | Settings, checkpoints, quarantine, problems and store state |
+| `SessionRecordReader` | `ISessionRecordReader` | Loading sessions and their records |
+| `RecordDetailReader` | `IRecordDetailReader` | One kind of record detail at a time |
+| `StoredFieldsReader` | `IStoredFieldsReader` | The stored-fields inventory and table pages |
+| `SessionSectionReader` | `ISessionSectionReader` | One page of a session section |
+| `SessionToolReader` | `ISessionToolReader` | Tool and skill use |
+| `SessionFigureReader` | `ISessionFigureReader` | List, summary, report and turn figures |
+
+`IRelationalStoreReader` is the sum of the six reader contracts; `RelationalStoreReader` passes each
+call to the reader that owns it. A new consumer takes the smallest contract that serves it.
+`IStoreDatabase` resolves through `StoreLifecycle`, so no component can reach a store that has not
+been opened. `StoreCompositionTests` fails when a store class inherits from another product class.
+
+`AddDashDataServices` registers these components, the data-layer repositories that sit on
+them, and every harness mapper; the live read path (`KyberBridgeEngine`, projection, rollups,
 refresh) runs on the relational seams above.
 `LegacyTableReplacementMap` records how the retired v24 tables map to the relational tables.
 
@@ -1540,8 +1575,8 @@ page gets a new named read instead of borrowing a broad one. On a small store th
 on a store where one session holds half a gigabyte of captured text it is the difference between
 a page that paints and a request that materializes the corpus before discarding most of it.
 
-The contract lives in `IRelationalStoreReader`
-(`dash/server/KyberDash.Contracts/Repositories/IRelationalStoreReader.cs`), whose XML docs state
+The contract lives in the six reader interfaces `IRelationalStoreReader` combines
+(`dash/server/KyberDash.Contracts/Repositories/`), whose XML docs state
 each read's scope and content policy. Three invariants hold over it:
 
 - **Selecting a session never materializes its content.** The list, summary, section and turn
@@ -1695,7 +1730,7 @@ flowchart LR
     INHERIT -->|"unresolved"| QUAR["quarantine — observed namespaces only"]
     CLAIM --> NORM["normalize — convert token convention"]
     NORM --> VAL["CanonValidation.ValidateTokens — disjoint classes"]
-    VAL -->|"pass"| STORE["SqliteRelationalStore"]
+    VAL -->|"pass"| STORE["RecordWriter"]
     VAL -->|"fail"| PROB["problem record"]
 ```
 
@@ -2002,7 +2037,7 @@ since an uncovered turn carries no key. The finding does not state that coverage
 Finding detail follows ADR 0013 D15/D16: the wording is "listed with N recorded turns and 0
 invocations", with no deletion or waste claim.
 
-**Detector version.** `SqliteRelationalStore.DetectorVersion` is `9` (`dash/server/KyberDash.Data/Repositories/SqliteRelationalStore.cs`). Stores stamped with
+**Detector version.** `RelationalStoreVersions.DetectorVersion` is `9` (`dash/server/KyberDash.Data/Repositories/RelationalStoreVersions.cs`). Stores stamped with
 an older generation (for example `6`, `7` or `8`) report their findings as outdated; `CanonSessionProjectorEngine`
 re-projects them to the current generation on maintenance/build. Generation 6 restored record source identity
 (see [Records keep their source](#records-keep-their-source)); generation 7 hydrates the stored skill listing and
@@ -2117,9 +2152,9 @@ measured independently from whether individual composition buckets are available
 ### Store
 
 
-`SqliteRelationalStore` (`dash/server/KyberDash.Data/Repositories/SqliteRelationalStore*.cs`) persists `canon.db`
-via bounded `ProcessRunner` calls to the system `sqlite3` CLI, avoiding the native `SQLitePCLRaw.lib.e_sqlite3`
-dependency (`GHSA-2m69-gcr7-jv3q`). The schema is the relational catalog at `SqliteRelationalStore.SchemaVersion`
+The [store components](#store-components) (`dash/server/KyberDash.Data/Repositories/`) persist `canon.db`
+in process through `Microsoft.Data.Sqlite.Core` over the system SQLite, avoiding the native `SQLitePCLRaw.lib.e_sqlite3`
+dependency (`GHSA-2m69-gcr7-jv3q`). The schema is the relational catalog at `RelationalStoreVersions.SchemaVersion`
 (`30`): `RelationalSchemaCatalog` (`dash/server/KyberDash.Domain/Schema/RelationalSchemaCatalog.cs`) is the
 single static source of every table, column, key, and index, and `SchemaDdlGenerator` emits the deterministic
 DDL. The store implements `IRelationalStoreWriter` (`WriteBatch`, `ReplaceSource`, `DeleteSource`, `WriteProblem`, `DeleteProblem`),
@@ -2390,7 +2425,7 @@ The analysis layer contains pure C# analysis modules under `dash/server/KyberDas
   arguments or a stored input fingerprint. The stored fingerprint (`tool_call_input_fingerprint`)
   is hydrated into `gen_ai.tool.arguments_hash`; an input that was never captured is not evidence
   and never takes part in a duplicate finding, while a captured empty input such as `{}` still
-  compares. This is generation 9 of `SqliteRelationalStore.DetectorVersion`.
+  compares. This is generation 9 of `RelationalStoreVersions.DetectorVersion`.
 - `inactive-skill-reference`: a listed skill with no observed invocation is ranked last per D16,
   worded as "listed with N recorded turns and 0 invocations", and suppressed whenever either listed or
   invoked skills are unmeasured (for instance OpenCode without content consent). See the
@@ -2543,9 +2578,9 @@ by `dash/scripts/pack-sea-web.mjs`); in a source checkout it serves `dash/dist/d
 `KYBERDASH_DASH_DIR` overrides either source.
 
 `KyberBridgeEngine` (`dash/server/KyberDash.Application/KyberBridgeEngine.cs`) serves `/api/kyber/*` queries over
-`SqliteRelationalStore` (`~/.kyberdash/canon.db`, resolved by `CanonDbPath.Resolve`), checking projection currency
+the relational store (`~/.kyberdash/canon.db`, resolved by `CanonDbPath.Resolve`), checking projection currency
 (`CanonSessionProjectorEngine.IsProjectionCurrentForReads`, the write marker and schema version only) before
-reading derived summaries. A fixed `SqliteRelationalStore`
+reading derived summaries. A fixed store
 instance (such as from `kyberdash report` or an in-memory store in tests) shares that instance directly.
 
 ### Jobs and shared settings (ADR 0033)
@@ -2605,8 +2640,7 @@ receiver child spawns ([ADR 0047](../adr/0047-kyberdash-self-spawns-through-one-
 
 - **Allow-listed C# spawns (`ProcessSpawnSitesTests`):** The remaining OS spawns — the browser
   opener (`Program.RunDetached`, 5 s timeout via `ProcessRunner.Run`), tray codesign/app helpers
-  (`TrayMenubarInstaller`, bounded timeouts via `ProcessRunner.Run`), `SqliteRelationalStore` `sqlite3` CLI
-  batches (`ProcessRunner.Run`), and detached engine handoff (`Program.TrySpawnDetachedEngine`,
+  (`TrayMenubarInstaller`, bounded timeouts via `ProcessRunner.Run`), and detached engine handoff (`Program.TrySpawnDetachedEngine`,
   bounded to one instance by `EngineOwner` on `engine.sock`) — must all be declared with explicit
   bounds in `tests/KyberWeave.RepoPolicy.Tests/Fixtures/spawn-sites-allowlist.json`.
 - **JS/Playwright isolation:** `dash/` UI and Playwright runs use
@@ -3027,7 +3061,7 @@ The OTLP ingest seam and read-side query engine align raw harness telemetry with
   - Non-document plain text exceeding `CanonSynth.MaxToolResultBytes` (64 KiB) splits on intact `<system-reminder>...</system-reminder>` boundaries (`ComputeSystemReminderSafeCut` backing up before any unclosed tag) into a `PlainText` prefix plus one `Withheld` (`CollectedWithheldText`) continuation part measuring **only the unretained remainder tail** via `ToolContentMeasurer.Measure` so `AnalyzeContext` never double-counts the first 64 KiB.
   - `compact_boundary` (`type == "system" && subtype == "compact_boundary"`) and `isCompactSummary == true` transitions fold onto the next kept `llm.invoke` turn via `CollectedRecord.AgentInstanceId = "claude:compact_boundary"` (persisted in `record_agent_instance` with zero SQLite schema change).
   - `isSidechain == true`, non-empty `agentId`, or nested `subagents/agent-*.jsonl` files isolate to `${parentSessionId}#agent-{bareId}` (`ResolveSessionId` resolving `parentSessionId` from `line.SessionId` or the directory immediately above `subagents/`). Every turn in such a subagent session also records `CollectedRecord.AgentInstanceId = agent-<bareId>`, taken from the line's `agentId`, the `agent-*.jsonl` file stem, or the `sidechain-<uuid>` run id of an agent-less sidechain, so no id is invented (`ClaudeTranscriptMapper.ResolveSubagentInstanceId`). Main-thread turns carry no instance id, and a `claude:compact_boundary` marker on a turn takes precedence over the subagent id.
-  - `HarnessSourceRegistry` bumps Claude's `ParserContractVersion` (`ClaudeTranscriptV3ParserContractVersion = "3"`; version 3 added the subagent instance id) so stale `canon.db` checkpoints re-ingest automatically on refresh, and `SqliteRelationalStore.DetectorVersion` is `9` at `SqliteRelationalStore.SchemaVersion` `30` (`dash/server/KyberDash.Data/Repositories/SqliteRelationalStore.cs`) so projections built under generation 8 and earlier rebuild on upgrade for the tool-input fingerprint change as well as Claude v2 hydration ([Skills view contract, Detector version](#skills-view-contract)).
+  - `HarnessSourceRegistry` bumps Claude's `ParserContractVersion` (`ClaudeTranscriptV3ParserContractVersion = "3"`; version 3 added the subagent instance id) so stale `canon.db` checkpoints re-ingest automatically on refresh, and `RelationalStoreVersions.DetectorVersion` is `9` at `RelationalStoreVersions.SchemaVersion` `30` (`dash/server/KyberDash.Data/Repositories/RelationalStoreVersions.cs`) so projections built under generation 8 and earlier rebuild on upgrade for the tool-input fingerprint change as well as Claude v2 hydration ([Skills view contract, Detector version](#skills-view-contract)).
 - **Cumulative Claude context projection and honest omission telemetry (`CanonRecordHydration`, `CanonSessionProjectorEngine`, `KyberBridgeEngine`):**
   - `CanonRecordHydration.Hydrate` surfaces `AgentInstanceId == "claude:compact_boundary"` onto `CanonicalRecord.Raw["claude.compact_boundary"] = true` without emitting synthetic `ContentPart` text.
   - `CanonSessionProjectorEngine.BuildStoredSessionProjection` parses `#agent-` subagent session keys (`IsSubagent = true`, `ParentSessionId` before `#agent-`) while excluding subagent turns from parent context turns, clears cumulative state on `claude.compact_boundary`, and reconstructs multi-turn Claude context (`BuildClaudeContextTurns`) in a linear `O(T)` pass using pre-reduced/pre-counted summary `ContextPart`s (`Derived = true`, `Text = string.Empty`) across `system_prompt`, `instruction_context`, `conversation_history`, and `tool_result_content`, excluding Turn `k`'s own assistant output and thinking from Turn `k`'s input buckets.
