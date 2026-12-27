@@ -125,13 +125,34 @@ public sealed class ArbiterGlobalHookRefreshTests
         Assert.Contains("worker-guard", refreshed, StringComparison.Ordinal);
     }
 
-    private (string HookPath, ArbiterHookRefresher Refresher) CopilotRefresh(bool enabled)
+    /// <summary>
+    /// An unreadable user configuration refreshes the hook under the product defaults, and says so: the operator would
+    /// otherwise see no reason for a missing worker guard.
+    /// </summary>
+    [Fact]
+    public async Task AnUnreadableUserConfigIsReported_AndTheRefreshUsesTheDefaults()
+    {
+        List<string> log = [];
+        (string hookPath, ArbiterHookRefresher refresher) = CopilotRefresh("arbiter: [unclosed", log.Add);
+        Write(hookPath, "{\"version\": 1, \"hooks\": {}}");
+
+        ArbiterHookRefreshResult result = await refresher.RefreshAsync([]);
+
+        Assert.Equal(1, result.Refreshed);
+        Assert.Contains(log, line => line.StartsWith("warning: could not read the user configuration", StringComparison.Ordinal));
+        Assert.DoesNotContain("worker-guard", _state.Files.ReadAllText(hookPath), StringComparison.Ordinal);
+    }
+
+    private (string HookPath, ArbiterHookRefresher Refresher) CopilotRefresh(bool enabled) =>
+        CopilotRefresh(enabled ? "arbiter:\n  enabled: true\n" : "arbiter:\n  enabled: false\n");
+
+    private (string HookPath, ArbiterHookRefresher Refresher) CopilotRefresh(string userYaml, Action<string>? log = null)
     {
         string home = _state.UserPaths.HomeDirectory;
         FileUserHostConfigStore userConfig = new(_state.Files);
         userConfig.WriteGlobalTargets(home, ["copilot"]);
         FakeKyberWeaveConfigRepository configs = new();
-        configs.WriteUserConfig(home, enabled ? "arbiter:\n  enabled: true\n" : "arbiter:\n  enabled: false\n");
+        configs.WriteUserConfig(home, userYaml);
         string hookPath = Path.Combine(
             new SquadGlobalRoots(_ => null, home).ResolveGlobalRoot(SquadTarget.Copilot), "hooks", "kyber-arbiter.json");
         return (hookPath, new ArbiterHookRefresher(
@@ -141,7 +162,8 @@ public sealed class ArbiterGlobalHookRefreshTests
             new FakeSquadLifecycleService(_state.Store),
             _state.Store,
             _state.Files,
-            new FakeMcpWiringService()));
+            new FakeMcpWiringService(),
+            log));
     }
 
     private void Write(string path, string content)

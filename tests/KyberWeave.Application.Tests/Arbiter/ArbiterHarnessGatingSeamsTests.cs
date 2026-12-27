@@ -22,6 +22,7 @@ public sealed class ArbiterHarnessGatingSeamsTests
     private const string Digest = "0000000000000000000000000000000000000000000000000000000000000000";
 
     private readonly InMemoryFileSystem _files = new();
+    private readonly FakeKyberWeaveConfigRepository _configs = new();
     private readonly FakePathResolver _paths;
     private readonly FakeProcessEnvironment _environment = new(currentDirectory: "/kw/work", homeDirectory: Home);
 
@@ -72,7 +73,8 @@ public sealed class ArbiterHarnessGatingSeamsTests
             files,
             new NoDeployment(),
             new FakePathResolver(files),
-            _environment);
+            _environment,
+            _configs);
 
         HarnessGatingReport report = gating.Build(Root, Home, KyberWeaveConfigDefaults.Product, []);
 
@@ -130,19 +132,43 @@ public sealed class ArbiterHarnessGatingSeamsTests
         Assert.Equal(gates, row.State.Contains("gated by the global hook", StringComparison.Ordinal));
     }
 
+    /// <summary>
+    /// The hook in a prompt-only file reads the user configuration on every dispatch, so turning the Arbiter on there
+    /// makes the file a gate before anything renders it again. The report then names the harness as unlisted, because
+    /// update adds the worker guard only to a listed one.
+    /// </summary>
+    [Fact]
+    public void Build_CallsAPromptOnlyCopilotHookAnUnlistedGate_WhenTheUserConfigEnablesTheArbiter()
+    {
+        _files.CreateDirectory("/kw/home/.copilot");
+        _files.CreateDirectory("/kw/home/.copilot/hooks");
+        _files.WriteAllText(
+            "/kw/home/.copilot/hooks/kyber-arbiter.json", "kyber-weave-arbiter hook --harness copilot-cli --scope global");
+        _configs.WriteUserConfig(Home, "arbiter:\n  enabled: true\n");
+        FakeSquadStateStore store = StoreOwning("hooks/kyber-arbiter.json", "copilot");
+
+        HarnessGatingReport report = Gating(store).Build(Root, Home, KyberWeaveConfigDefaults.Product, []);
+
+        HarnessGatingRow row = Assert.Single(report.Rows, row => row.Token == "copilot");
+        Assert.Contains("gated by the global hook", row.State, StringComparison.Ordinal);
+        Assert.Contains("copilot", report.UnlistedGlobalTokens);
+    }
+
     /// <summary>Every seam the report reads through is required, so a missing one fails at construction, not on a read.</summary>
     [Fact]
     public void TheConstructorRefusesAMissingSeam()
     {
         FakeSquadStateStore store = StoreOwning("plugin/kyber-arbiter.ts");
         Assert.Throws<ArgumentNullException>(() =>
-            new ArbiterHarnessGating(store, new FakeSquadGlobalRootResolver(Home), new NoClaudeHooks(), _files, new NoDeployment(), null!, _environment));
+            new ArbiterHarnessGating(store, new FakeSquadGlobalRootResolver(Home), new NoClaudeHooks(), _files, new NoDeployment(), null!, _environment, _configs));
         Assert.Throws<ArgumentNullException>(() =>
-            new ArbiterHarnessGating(store, new FakeSquadGlobalRootResolver(Home), new NoClaudeHooks(), _files, new NoDeployment(), _paths, null!));
+            new ArbiterHarnessGating(store, new FakeSquadGlobalRootResolver(Home), new NoClaudeHooks(), _files, new NoDeployment(), _paths, null!, _configs));
+        Assert.Throws<ArgumentNullException>(() =>
+            new ArbiterHarnessGating(store, new FakeSquadGlobalRootResolver(Home), new NoClaudeHooks(), _files, new NoDeployment(), _paths, _environment, null!));
     }
 
     private ArbiterHarnessGating Gating(FakeSquadStateStore store) =>
-        new(store, new FakeSquadGlobalRootResolver(Home), new NoClaudeHooks(), _files, new NoDeployment(), _paths, _environment);
+        new(store, new FakeSquadGlobalRootResolver(Home), new NoClaudeHooks(), _files, new NoDeployment(), _paths, _environment, _configs);
 
     /// <summary>A global receipt that records one file at the spelling the test names.</summary>
     private static FakeSquadStateStore StoreOwning(string relativePath, string target = "kilo")

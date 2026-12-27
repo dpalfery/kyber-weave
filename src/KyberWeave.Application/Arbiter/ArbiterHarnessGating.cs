@@ -51,6 +51,7 @@ public sealed class ArbiterHarnessGating : IArbiterHarnessGating
     private readonly IArbiterUninstaller _uninstaller;
     private readonly IPathResolver _paths;
     private readonly IProcessEnvironment _environment;
+    private readonly IKyberWeaveConfigRepository _configs;
 
     /// <summary>Creates the gating report over the registered Squad state, hook coverage and file system.</summary>
     /// <param name="store">Reads the global and project receipts.</param>
@@ -60,6 +61,7 @@ public sealed class ArbiterHarnessGating : IArbiterHarnessGating
     /// <param name="uninstaller">Says whether a project deployment is present.</param>
     /// <param name="paths">Normalizes the two spellings a shim file is compared under.</param>
     /// <param name="environment">Names the directory a relative spelling is resolved against.</param>
+    /// <param name="configs">Reads the user configuration a global hook evaluates under.</param>
     public ArbiterHarnessGating(
         ISquadStateStore store,
         ISquadGlobalRootResolver roots,
@@ -67,7 +69,8 @@ public sealed class ArbiterHarnessGating : IArbiterHarnessGating
         IWritableFileSystem files,
         IArbiterUninstaller uninstaller,
         IPathResolver paths,
-        IProcessEnvironment environment)
+        IProcessEnvironment environment,
+        IKyberWeaveConfigRepository configs)
     {
         ArgumentNullException.ThrowIfNull(store);
         ArgumentNullException.ThrowIfNull(roots);
@@ -76,6 +79,7 @@ public sealed class ArbiterHarnessGating : IArbiterHarnessGating
         ArgumentNullException.ThrowIfNull(uninstaller);
         ArgumentNullException.ThrowIfNull(paths);
         ArgumentNullException.ThrowIfNull(environment);
+        ArgumentNullException.ThrowIfNull(configs);
         _store = store;
         _roots = roots;
         _claudeHooks = claudeHooks;
@@ -83,6 +87,7 @@ public sealed class ArbiterHarnessGating : IArbiterHarnessGating
         _uninstaller = uninstaller;
         _paths = paths;
         _environment = environment;
+        _configs = configs;
     }
 
     /// <inheritdoc />
@@ -108,7 +113,7 @@ public sealed class ArbiterHarnessGating : IArbiterHarnessGating
             string token = SquadTargetCatalog.GetToken(target);
             string? hookPath = ArbiterGlobalHookPaths.Resolve(target, home, roots);
             bool listed = globalTargets.Contains(token, StringComparer.OrdinalIgnoreCase);
-            bool owned = OwnsGlobalHook(receipt, target, token, hookPath, roots);
+            bool owned = OwnsGlobalHook(receipt, target, token, hookPath, roots, home);
             bool deployed = HasProjectDeployment(root, target);
             if (!listed && !owned && !deployed)
             {
@@ -208,7 +213,7 @@ public sealed class ArbiterHarnessGating : IArbiterHarnessGating
             return PromptHookRow(installed, root, OptedOutState);
         }
 
-        bool live = IsLive(installed);
+        bool live = IsLive(installed, home);
         if (!config.Arbiter.Enabled)
         {
             return PromptHookRow(
@@ -285,7 +290,7 @@ public sealed class ArbiterHarnessGating : IArbiterHarnessGating
         ArbiterHookWiring.TargetDegradations([target], SquadDeploymentScope.Project)
             .Any(record => string.Equals(record.Details, FallbackOnlyReason, StringComparison.Ordinal));
 
-    private bool IsLive(Installed installed)
+    private bool IsLive(Installed installed, string home)
     {
         if (installed.HookPath is null)
         {
@@ -302,7 +307,7 @@ public sealed class ArbiterHarnessGating : IArbiterHarnessGating
             if (ShimTargets.Contains(installed.Target))
             {
                 return _files.FileExists(installed.HookPath)
-                    && !IsPromptOnlyCopilotHook(installed.Target, installed.HookPath);
+                    && !IsPromptOnlyCopilotHook(installed.Target, installed.HookPath, home);
             }
 
             return _files.FileExists(installed.HookPath)
@@ -374,7 +379,8 @@ public sealed class ArbiterHarnessGating : IArbiterHarnessGating
         SquadTarget target,
         string token,
         string? hookPath,
-        ISquadGlobalRootResolver roots)
+        ISquadGlobalRootResolver roots,
+        string home)
     {
         if (receipt is null)
         {
@@ -386,7 +392,7 @@ public sealed class ArbiterHarnessGating : IArbiterHarnessGating
             return true;
         }
 
-        if (!ShimTargets.Contains(target) || hookPath is null || IsPromptOnlyCopilotHook(target, hookPath))
+        if (!ShimTargets.Contains(target) || hookPath is null || IsPromptOnlyCopilotHook(target, hookPath, home))
         {
             return false;
         }
@@ -406,10 +412,11 @@ public sealed class ArbiterHarnessGating : IArbiterHarnessGating
     }
 
     /// <summary>
-    /// Whether the user-level Copilot hook file was rendered with the Arbiter off. It then only inserts task prompts,
-    /// so it gates nothing and is not an Arbiter hook to list in the global targets.
+    /// Whether the user-level Copilot hook file only inserts task prompts: it was rendered with the Arbiter off and the
+    /// user configuration still leaves it off. It then gates nothing and is not an Arbiter hook to list in the global
+    /// targets. The hook reads that configuration on every dispatch, so turning the Arbiter on makes the same file a gate.
     /// </summary>
-    private bool IsPromptOnlyCopilotHook(SquadTarget target, string hookPath)
+    private bool IsPromptOnlyCopilotHook(SquadTarget target, string hookPath, string home)
     {
         if (target != SquadTarget.Copilot)
         {
@@ -418,7 +425,9 @@ public sealed class ArbiterHarnessGating : IArbiterHarnessGating
 
         try
         {
-            return _files.FileExists(hookPath) && !CopilotRenderer.CarriesWorkerGuard(_files.ReadAllText(hookPath));
+            return _files.FileExists(hookPath)
+                && !CopilotRenderer.CarriesWorkerGuard(_files.ReadAllText(hookPath))
+                && _configs.TryLoadUserConfig(home).Config?.Arbiter.Enabled != true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

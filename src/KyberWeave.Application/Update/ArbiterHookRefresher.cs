@@ -225,6 +225,9 @@ internal sealed class ArbiterHookRefresher(
     private static SquadArbiterWiring Wiring(ArbiterConfig arbiter) =>
         new(arbiter.Enabled, ArbiterHookTimeout.SecondsFor(arbiter.Provider.TimeoutMs));
 
+    private void ReportUnreadableUserConfig(string? reason) =>
+        log?.Invoke($"warning: could not read the user configuration; refreshing global hooks with the defaults: {reason}");
+
     private SquadArbiterWiring ResolveGlobalWiring(string home)
     {
         try
@@ -234,14 +237,16 @@ internal sealed class ArbiterHookRefresher(
             {
                 return Wiring(arbiter);
             }
+
+            ReportUnreadableUserConfig(userConfig.Error);
         }
-        // slopwatch-ignore: SW003 unreadable user config falls back to the product defaults
         catch (Exception ex) when (FileFailure.Is(ex))
         {
-            // The product defaults: the default hook timeout and the Arbiter off. A Copilot hook file that already
-            // carries the worker guard keeps it, so an unreadable config never removes a guard.
+            ReportUnreadableUserConfig(ex.Message);
         }
 
+        // The product defaults: the default hook timeout and the Arbiter off. A Copilot hook file that already carries
+        // the worker guard keeps it, so an unreadable config never removes a guard.
         return Wiring(ArbiterConfigDefaults.Product);
     }
 

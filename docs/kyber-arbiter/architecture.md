@@ -1438,11 +1438,12 @@ Arbiter is enabled, because a worker needs its task prompt either way. With the 
   `postToolUse` and `subagentStop`. That command inserts the prompt and evaluates no rule.
 - The file leaves out the worker guard, and the conductor's agent file leaves out the conductor guard. Both are
   Arbiter actions.
-- `arbiter doctor` and `arbiter status` do not count the file as a gate, and do not report it as an Arbiter hook
-  missing from `arbiter.global.targets`.
+- While the user configuration leaves the Arbiter off, `arbiter doctor` and `arbiter status` do not count the file as
+  a gate, and do not report it as an Arbiter hook missing from `arbiter.global.targets`.
 - To turn the Arbiter on, run `kyber-weave arbiter install --target copilot`, which adds the worker guard and lists
   Copilot in `arbiter.global.targets`. `kyber-weave update` refreshes only the harnesses in that list, so setting
-  `arbiter.enabled: true` by hand does not add the guard on the next update.
+  `arbiter.enabled: true` by hand does not add the guard on the next update. The dispatch hook does start to evaluate
+  rules then, and `arbiter doctor` reports Copilot as missing from the list.
 - `kyber-weave arbiter uninstall --target copilot` deletes the file, prompt insertion included. Run
   `kyber-weave squad update --global` to write it again.
 - The global Squad receipt owns the file, so `squad uninstall` removes it.
@@ -1585,7 +1586,8 @@ the trust step while that sub-agent is active. A matcher in the user-level `sett
 process for every shell call of every agent on the machine, and would fire twice beside a project agent-file hook.
 In the agent file exactly one file's hooks fire, because a project sub-agent of the same name outranks the user
 one. Rendering it there is an exception to the rule that user-scope agents carry no per-agent hooks
-([ADR 0071](../adr/0071-the-arbiter-enforces-the-architect-shell-allowlist-on-claude.md)).
+([ADR 0071](../adr/0071-the-arbiter-enforces-the-architect-shell-allowlist-on-claude.md)). The other exception is the
+conductor guard in the Copilot conductor's user-level agent file.
 
 ### Per-dispatch model sources
 
