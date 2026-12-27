@@ -725,10 +725,22 @@ internal static class SquadTestCommands
         public SquadCanonicalProfiles? Resolve(string? preferredVersion) => resolve(preferredVersion);
     }
 
-    private sealed class LazyInstanceService(Func<ISquadInstanceService> create) : ISquadInstanceService, IDisposable
+    private sealed class LazyInstanceService : ISquadInstanceService, IDisposable
     {
-        private readonly Lazy<ISquadInstanceService> _inner = new(create);
+        private readonly Lazy<ISquadInstanceService> _inner;
+        private ISquadInstanceService? _created;
         private bool _disposed;
+
+        public LazyInstanceService(Func<ISquadInstanceService> create)
+        {
+            ArgumentNullException.ThrowIfNull(create);
+            _inner = new(() =>
+            {
+                ISquadInstanceService created = create();
+                _created = created;
+                return created;
+            });
+        }
 
         public Task<SquadInstanceEnsureResult> EnsureAsync(SquadTarget target, string presetName, CancellationToken cancellationToken = default) =>
             _inner.Value.EnsureAsync(target, presetName, cancellationToken);
@@ -739,7 +751,7 @@ internal static class SquadTestCommands
         public Task RefreshAllAsync(CancellationToken cancellationToken = default) =>
             _inner.Value.RefreshAllAsync(cancellationToken);
 
-        /// <summary>Disposes the instance service the factory created, if one was created; never creates one.</summary>
+        /// <summary>Disposes the instance service the factory created, if one was created; never creates one and never rethrows a cached factory exception.</summary>
         public void Dispose()
         {
             if (_disposed)
@@ -748,7 +760,7 @@ internal static class SquadTestCommands
             }
 
             _disposed = true;
-            if (_inner.IsValueCreated && _inner.Value is IDisposable disposable)
+            if (_created is IDisposable disposable)
             {
                 disposable.Dispose();
             }

@@ -315,7 +315,9 @@ public static partial class Program
         {
             await app.DisposeAsync().ConfigureAwait(false);
         }
-        catch (Exception exception) when (exception is not OperationCanceledException)
+        // OperationCanceledException is included by design: a dispose that
+        // times out must be recorded and exit 1, not escape as an unhandled crash.
+        catch (Exception exception) when (exception is OperationCanceledException or IOException or UnauthorizedAccessException or InvalidOperationException or ObjectDisposedException or TimeoutException or AggregateException)
         {
             disposeFailure = exception;
         }

@@ -212,8 +212,8 @@ public class EngineOwner : IEngineOwnerLease
         {
             Console.Error.WriteLine($"kyberdash: failed to write engine descriptor '{recordFile}': {failure}");
         }
-        // slopwatch-ignore: SW003 a closed error pipe such as a reader closing stderr is expected, not a descriptor failure; the socket still owns the engine and a later UpdateUrl call rewrites the descriptor
-        catch (IOException)
+        // slopwatch-ignore: SW003 best-effort error sink: a closed stderr fd surfaces as UnauthorizedAccessException (not IOException) on Unix, a broken pipe as IOException and a disposed error writer as ObjectDisposedException; none may throw, or the diagnostic would abort TryBindInternal and escape UpdateUrl. Descriptor publication is already nonfatal and the socket still owns the engine, so a later UpdateUrl call rewrites the descriptor
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ObjectDisposedException or InvalidOperationException)
         {
             // The diagnostic has nowhere to go; the descriptor failure was already swallowed by design.
         }

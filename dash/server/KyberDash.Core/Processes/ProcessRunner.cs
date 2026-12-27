@@ -193,12 +193,35 @@ public static class ProcessRunner
         await using CancellationTokenRegistration cancelRegistration = cancellationToken.Register(() => TryKillTree(process));
         int exitCode = 0;
         bool killGraceTimedOut = false;
+        bool cancellationObserved = false;
         Exception? pendingException = null;
+        Task waitTask = process.WaitForExitAsync(CancellationToken.None);
         try
         {
-            await process.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);
-            await Task.WhenAll(stdoutPump, stderrPump).ConfigureAwait(false);
-            exitCode = cancellationToken.IsCancellationRequested ? 0 : process.ExitCode;
+            if (cancellationToken.CanBeCanceled)
+            {
+                Task timer = Task.Delay(Timeout.Infinite, cancellationToken);
+                Task completed = await Task.WhenAny(waitTask, timer).ConfigureAwait(false);
+                // A child that finished as the timer fired has finished: only a
+                // still-running child observes cancellation, so a refused kill
+                // cannot leave the wait hanging on CancellationToken.None.
+                if (completed != waitTask && !waitTask.IsCompleted)
+                {
+                    cancellationObserved = true;
+                }
+                else
+                {
+                    await waitTask.ConfigureAwait(false);
+                    await Task.WhenAll(stdoutPump, stderrPump).ConfigureAwait(false);
+                    exitCode = cancellationToken.IsCancellationRequested ? 0 : process.ExitCode;
+                }
+            }
+            else
+            {
+                await waitTask.ConfigureAwait(false);
+                await Task.WhenAll(stdoutPump, stderrPump).ConfigureAwait(false);
+                exitCode = process.ExitCode;
+            }
         }
         // Defer the original exception until after the finally has killed and
         // waited for the tree, so a still-running tree escalates to
@@ -233,6 +256,15 @@ public static class ProcessRunner
 
         if (killGraceTimedOut)
             throw new TimeoutException("The interactive process did not exit within the grace period after its process tree was killed.");
+
+        if (cancellationObserved)
+        {
+            // The finally has killed and reaped the tree, so the abandoned wait
+            // and the pumps finish promptly. Successful cancellation reports 0.
+            await waitTask.ConfigureAwait(false);
+            await Task.WhenAll(stdoutPump, stderrPump).ConfigureAwait(false);
+            return 0;
+        }
 
         if (pendingException is not null)
             System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(pendingException).Throw();

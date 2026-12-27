@@ -222,12 +222,13 @@ public sealed class ServerStateRepositoryTests : IDisposable
             SealDirectoryOrSkip(directory.Path);
             Exception exception = Assert.ThrowsAny<Exception>(() => repository.DeleteServerInfo(directory.Path));
             Assert.True(exception is IOException or UnauthorizedAccessException, $"Unexpected exception type: {exception.GetType().FullName}");
-            Assert.True(File.Exists(path));
         }
         finally
         {
             UnsealDirectory(directory.Path);
         }
+
+        Assert.True(File.Exists(path));
     }
 
     [Fact]
@@ -242,18 +243,30 @@ public sealed class ServerStateRepositoryTests : IDisposable
             SealDirectoryOrSkip(directory.Path);
             Exception exception = Assert.ThrowsAny<Exception>(() => repository.DeleteEngineDescriptor(directory.Path));
             Assert.True(exception is IOException or UnauthorizedAccessException, $"Unexpected exception type: {exception.GetType().FullName}");
-            Assert.True(File.Exists(path));
         }
         finally
         {
             UnsealDirectory(directory.Path);
         }
+
+        Assert.True(File.Exists(path));
+    }
+
+    [Fact]
+    public void DeleteMethods_TolerateAMissingDirectory()
+    {
+        string missing = directory.Combine("missing-state");
+
+        repository.DeleteServerInfo(missing);
+        repository.DeleteEngineDescriptor(missing);
     }
 
     /// <summary>
-    /// Seals <paramref name="path"/> against writes, or skips the test where that
-    /// cannot be proved: Windows has no POSIX directory mode, and a superuser
-    /// writes through one (checked with a write probe).
+    /// Seals <paramref name="path"/> against writes and search, or skips the test
+    /// where that cannot be proved: Windows has no POSIX directory mode, and a
+    /// superuser writes through one (checked with a write probe). Without search
+    /// permission <c>File.Exists</c> returns false for a present file, so a
+    /// delete guarded by it would silently succeed; the delete must still fail.
     /// </summary>
     private static void SealDirectoryOrSkip(string path)
     {
@@ -263,7 +276,7 @@ public sealed class ServerStateRepositoryTests : IDisposable
             return;
         }
 
-        File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        File.SetUnixFileMode(path, UnixFileMode.UserRead);
         string probe = Path.Combine(path, ".write-probe");
         try
         {

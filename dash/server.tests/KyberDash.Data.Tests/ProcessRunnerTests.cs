@@ -99,4 +99,62 @@ public sealed class ProcessRunnerTests : IDisposable
         Assert.Equal(0, exitCode);
         Assert.Equal("hi", output.ToString());
     }
+
+    [Fact]
+    public async Task RunInteractiveAsync_CancellationDoesNotHangWhenChildResistsTermination()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            Assert.Skip("This test uses /bin/sh, which Windows does not provide.");
+            return;
+        }
+
+        string pidFile = directory.Combine("child.pid");
+        ProcessStartInfo startInfo = new("/bin/sh")
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            WorkingDirectory = directory.Path,
+        };
+        startInfo.ArgumentList.Add("-c");
+        // Resist polite termination and record the pid before sleeping, so the
+        // kill must escalate and the still-running child is identifiable.
+        startInfo.ArgumentList.Add("trap '' TERM INT; printf '%s' \"$$\" > child.pid; sleep 30");
+
+        using CancellationTokenSource cancellation = new();
+        Task<int> run = ProcessRunner.RunInteractiveAsync(startInfo, TextWriter.Null, TextWriter.Null, forwardStandardInput: false, cancellation.Token);
+
+        string? pidText = null;
+        for (int attempt = 0; attempt < 100 && pidText is null; attempt++)
+        {
+            if (File.Exists(pidFile))
+            {
+                string text = await File.ReadAllTextAsync(pidFile);
+                if (!string.IsNullOrWhiteSpace(text))
+                    pidText = text;
+            }
+
+            if (pidText is null)
+                // slopwatch-ignore: SW004 50 ms poll waits for the child process to write its pid file within the bounded loop
+                await Task.Delay(50);
+        }
+
+        int pid = pidText is null
+            ? -1
+            : int.Parse(pidText, System.Globalization.CultureInfo.InvariantCulture);
+        await cancellation.CancelAsync();
+
+        // The exit wait must race cancellation and enter bounded kill/reap
+        // cleanup instead of hanging on CancellationToken.None: a refused or
+        // escalated kill either reaps the child and returns 0 or times out.
+        // slopwatch-ignore: SW004 15 second WhenAny guard bounds the cancellation wait so a hung run fails instead of hanging the suite
+        Task finished = await Task.WhenAny(run, Task.Delay(TimeSpan.FromSeconds(15)));
+        bool finishedInTime = finished == run;
+        int exitCode = await run;
+
+        Assert.True(finishedInTime, "RunInteractiveAsync did not finish within 15 seconds of cancellation.");
+        Assert.NotNull(pidText);
+        Assert.Equal(0, exitCode);
+        Assert.Throws<ArgumentException>(() => Process.GetProcessById(pid));
+    }
 }

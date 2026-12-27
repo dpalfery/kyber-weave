@@ -126,8 +126,9 @@ public sealed class MutexLeaseContractTests : LeaseContractTests
         finally
         {
             // Release and join before the using events above are disposed: a failed assertion must not leave
-            // the foreign thread waiting on, or signalling, an event that has already been disposed. Disposing
-            // the first lease is idempotent, so this is safe whether or not the release thread already ran.
+            // the foreign thread waiting on, or signalling, an event that has already been disposed. When the
+            // release thread was started it is the sole disposer of the first lease, and joining it below
+            // waits for that disposal; disposing here as well would race its unsynchronized disposal.
             // Each join is guarded by its started flag: Join() on an unstarted thread throws
             // ThreadStateException, which would skip the remaining joins and dispose the events under a
             // still-running thread. The nested finally steps keep a failure in the release steps or in
@@ -135,7 +136,10 @@ public sealed class MutexLeaseContractTests : LeaseContractTests
             try
             {
                 foreignRelease.Set();
-                first.Dispose();
+                if (!releaseStarted)
+                {
+                    first.Dispose();
+                }
             }
             finally
             {
