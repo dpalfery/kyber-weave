@@ -76,7 +76,7 @@ Four facts constrain the choice:
 8. **Where Squad is deployed, skip the docs-init skill.** A project that has Squad deployed and
    also runs `kyber-weave docs init` should pass `--no-skill`, because Squad already delivers the
    same skills.
-9. **Names follow [ADR 0096](0096-every-skill-this-repository-ships-is-named-kw.md).** A skill added to `.apm/skills/` is named `kw-<what it does>`.
+9. **Names follow [ADR 0097](0097-every-skill-this-repository-ships-is-named-kw.md).** A skill added to `.apm/skills/` is named `kw-<what it does>`.
 
 ## Alternatives considered
 

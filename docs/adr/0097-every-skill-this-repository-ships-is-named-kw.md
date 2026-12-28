@@ -1,5 +1,5 @@
 ---
-id: adr/0096-every-skill-this-repository-ships-is-named-kw
+id: adr/0097-every-skill-this-repository-ships-is-named-kw
 title: Every skill this repository ships or uses is named kw-<what it does>
 doc-type: adr
 status: current
@@ -13,7 +13,7 @@ code-refs:
   - SquadRetiredSkills
 ---
 
-# ADR 0096: Every skill this repository ships or uses is named kw-<what it does>
+# ADR 0097: Every skill this repository ships or uses is named kw-<what it does>
 
 ## Status
 

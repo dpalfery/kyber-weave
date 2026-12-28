@@ -118,7 +118,7 @@ uses, not skills in your own repositories.
 
 `SkillNamingTests` checks the names and the length. It also lists the skills that predate the rule: when you rename,
 trim or remove one of them, delete its line. The reasons are in
-[ADR 0096](docs/adr/0096-every-skill-this-repository-ships-is-named-kw.md).
+[ADR 0097](docs/adr/0097-every-skill-this-repository-ships-is-named-kw.md).
 
 ## Pull request checklist
 

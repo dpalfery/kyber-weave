@@ -162,7 +162,7 @@ public sealed class KwSkillCatalog : IKwSkillCatalog
 
     /// <inheritdoc />
     /// <remarks>
-    /// Only shipped skills have old names. The fallback goes two minor releases after the rename ships (ADR 0096).
+    /// Only shipped skills have old names. The fallback goes two minor releases after the rename ships (ADR 0097).
     /// </remarks>
     public string? CurrentName(string name)
     {

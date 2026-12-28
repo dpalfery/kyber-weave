@@ -6,7 +6,7 @@ using Xunit;
 namespace KyberWeave.Tests;
 
 /// <summary>
-/// Holds the skill naming rule (ADR 0096) over every skill folder this repository ships or uses: the name starts
+/// Holds the skill naming rule (ADR 0097) over every skill folder this repository ships or uses: the name starts
 /// with <c>kw-</c>, equals the folder, matches no agent or MCP server, and has a description short enough to list.
 /// </summary>
 /// <remarks>
@@ -94,7 +94,7 @@ public sealed class SkillNamingTests
     {
         string[] unprefixed = [.. Skills().Select(skill => skill.Folder).Where(folder => !HasPrefix(folder))];
 
-        AssertExactly(OldNames, unprefixed, $"Name a skill '{Prefix}<what it does>' (ADR 0096)");
+        AssertExactly(OldNames, unprefixed, $"Name a skill '{Prefix}<what it does>' (ADR 0097)");
     }
 
     [Fact]
@@ -124,7 +124,7 @@ public sealed class SkillNamingTests
                 .Select(skill => skill.Folder)
         ];
 
-        AssertExactly(LongDescriptions, tooLong, $"Cut the description to {DescriptionLimit} characters (ADR 0096)");
+        AssertExactly(LongDescriptions, tooLong, $"Cut the description to {DescriptionLimit} characters (ADR 0097)");
     }
 
     private static void AssertExactly(string[] known, string[] found, string fix)
