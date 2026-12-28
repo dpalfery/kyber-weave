@@ -766,12 +766,16 @@ review:
       - *workflow-lint
       - *shellcheck
 
-    # Config-only edits are docs-dev's work, and until this entry existed docs-dev ran zero gates
-    # and reported KW-REVIEW-027 — "no task gates are declared for this agent". The review config
-    # is the one artifact a docs-dev change is most likely to break silently, because breaking it
-    # turns every other gate off rather than failing one.
     docs-dev:
       - *review-config
+      - id: docs-validate
+        include: &docs-task-paths ["docs/**/*.md", "AGENTS.md", "CLAUDE.md"]
+        run: [kyber-weave, docs, validate, "."]
+        blocking: true
+      - id: docs-drift
+        include: *docs-task-paths
+        run: [kyber-weave, docs, drift, "."]
+        blocking: true
 
   # Bodies shorter than this are guard clauses and one-line delegations, which are
   # identical everywhere and evidence of nothing. The count is of normalized lines —

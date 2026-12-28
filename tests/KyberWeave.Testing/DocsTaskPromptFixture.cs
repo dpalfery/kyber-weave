@@ -19,6 +19,7 @@ namespace KyberWeave.Tests;
 internal static class DocsTaskPromptFixture
 {
     /// <summary>A ready plan with its task file written, on an in-memory checkout.</summary>
+    // slopwatch-ignore: SW002 CA2000 suppressed because ownership of the returned DocFixture transfers to the caller, who disposes it
     [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "The caller owns the fixture it is returned.")]
     internal static async Task<DocFixture> ReadyAsync(string plan = "")
     {

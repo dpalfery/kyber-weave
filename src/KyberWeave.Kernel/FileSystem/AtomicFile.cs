@@ -241,6 +241,7 @@ public static class AtomicFile
         {
             File.Delete(temporaryPath);
         }
+        // slopwatch-ignore: SW003 finally temp-delete cleanup must not mask the original write failure
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
             // Best effort. The write or the move already threw, and that exception is the one the

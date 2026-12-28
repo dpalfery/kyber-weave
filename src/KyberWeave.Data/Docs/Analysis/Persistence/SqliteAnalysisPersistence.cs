@@ -832,6 +832,7 @@ public sealed partial class SqliteAnalysisPersistence : IAnalysisPersistence
                     $"The documentation analysis cache path cannot contain a symbolic link or reparse point: '{path}'.");
             }
         }
+        // slopwatch-ignore: SW003 not-yet-created cache component is validated again after creation
         catch (FileNotFoundException)
         {
             // A not-yet-created cache component is validated again immediately after creation.

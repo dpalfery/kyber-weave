@@ -476,6 +476,7 @@ public sealed class CodeLookupService
                     .SelectMany(definition => definition.Callers)
                     .Select(caller => caller.FilePath));
             }
+            // slopwatch-ignore: SW003 unparsable caller list adds no candidates; definition files still answer
             catch (Exception exception) when (IsUnparsable(exception))
             {
                 // The definition files still answer; a caller list that cannot be read adds none.

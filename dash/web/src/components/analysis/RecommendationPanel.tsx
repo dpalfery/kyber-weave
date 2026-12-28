@@ -77,7 +77,7 @@ export function RecommendationPanel({
 }: RecommendationPanelProps) {
   const strategy = deriveRelocationStrategy(recommendation, relocationAction)
   const wasteLabel =
-    estimatedWasteTokens == null ? 'not measured' : `${fmtMeasuredTokens(estimatedWasteTokens)} tokens`
+    (estimatedWasteTokens === null || estimatedWasteTokens === undefined) ? 'not measured' : `${fmtMeasuredTokens(estimatedWasteTokens)} tokens`
 
   return (
     <Card className={cn('p-5 space-y-4', className)} data-testid="recommendation-panel">

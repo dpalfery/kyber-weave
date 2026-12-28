@@ -475,6 +475,7 @@ public class TranscriptReaderRepository : ITranscriptReaderRepository
                         ? dt
                         : null;
             }
+            // slopwatch-ignore: SW003 unparseable transcript line is skipped and search continues for usage line
             catch (JsonException)
             {
                 // Skip an unparseable line and keep looking for the usage line.

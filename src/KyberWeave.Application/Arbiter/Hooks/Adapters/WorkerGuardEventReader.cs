@@ -187,6 +187,7 @@ internal static class WorkerGuardEventReader
                 "KW-ARB-SECRET-001 and KW-ARB-CHECKOUT-001 still apply, and the profile-specific " +
                 "worker guard rules were skipped for this call.");
         }
+        // slopwatch-ignore: SW003 skipped-profile log write failure is best effort
         catch (Exception exception) when (FileFailure.Is(exception) || exception is ObjectDisposedException)
         {
             // The log is best effort.

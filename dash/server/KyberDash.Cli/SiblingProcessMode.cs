@@ -186,7 +186,7 @@ public class SiblingProcessMode : IProcessMode
                 invocation.ForwardStandardInput,
                 cancellationToken).ConfigureAwait(false);
         }
-        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException)
+        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or TimeoutException)
         {
             await standardError.WriteLineAsync(
                 string.Create(

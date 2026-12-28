@@ -104,7 +104,7 @@ public sealed class StdioSession : IDisposable
     /// </summary>
     /// <remarks>
     ///     The drain publishes the line the moment it reads it, so this does not wait for stderr to close and never
-    ///     touches the drain task, which faults when <see cref="Dispose"/> closes the stream under it.
+    ///     touches the drain task, which ends on its own when <see cref="Dispose"/> closes the stream under it.
     /// </remarks>
     public string? FirstErrorLine => Volatile.Read(ref _firstErrorLineSeen);
 
@@ -127,13 +127,10 @@ public sealed class StdioSession : IDisposable
         {
             await _firstErrorLine.WaitAsync(wait, _time, cancellationToken).ConfigureAwait(false);
         }
+        // slopwatch-ignore: SW003 timed-out drain wait still returns the line published so far
         catch (TimeoutException)
         {
             // Still draining: FirstErrorLine reports whatever was published so far.
-        }
-        catch (Exception ex) when (ex is IOException or InvalidOperationException)
-        {
-            // A faulted drain has no line to show, which FirstErrorLine reports as null.
         }
 
         return FirstErrorLine;
@@ -313,10 +310,11 @@ public sealed class StdioSession : IDisposable
 
             Publish(ref first, CompleteErrorLine(line, overCap));
         }
+        // slopwatch-ignore: SW003 IOException or InvalidOperationException from the live ReadAsync ends the background drain, whether Dispose closed the stderr stream or the read faulted on a live session; the drain returns the first line published before the fault, or null, and later stderr lines are lost
         catch (Exception ex) when (ex is IOException or InvalidOperationException)
         {
-            // Dispose closes the stream under this read. A session that is going away has no error line to offer,
-            // and an exception from a background drain has no caller that could handle it.
+            // The read may have faulted on a live session as well as under Dispose. Either way the drain stops here
+            // and returns whatever first line was already published, and an exception from a background drain has no caller that could handle it.
         }
 
         return first;

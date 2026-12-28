@@ -50,7 +50,7 @@ if (typeof (globalThis as { document?: unknown }).document === 'undefined') {
 }
 
 function renderHtml(element: React.ReactElement | null | undefined): string {
-  if (element == null) return ''
+  if (element === null || element === undefined) return ''
   return renderToStaticMarkup(element)
 }
 

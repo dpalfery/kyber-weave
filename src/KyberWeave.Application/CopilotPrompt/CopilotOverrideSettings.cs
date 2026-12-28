@@ -134,6 +134,7 @@ public static class CopilotOverrideSettings
 /// <summary>One settings file as read: its bytes, null when it is missing, or the error that made it unusable.</summary>
 /// <param name="Document">The file's bytes; null when the file is missing or unusable.</param>
 /// <param name="Error">Why a present file could not be read; null when it was read or is missing.</param>
+// slopwatch-ignore: SW002 CA1819: SettingsFileRead.Document byte[] is handed once to the JSON splice and reader, which take byte[]; no caller mutates it.
 [System.Diagnostics.CodeAnalysis.SuppressMessage(
     "Performance", "CA1819:Properties should not return arrays",
     Justification = "The bytes are handed once to the JSON splice and reader, which take byte[]; no caller mutates them.")]

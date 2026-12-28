@@ -54,8 +54,9 @@ const killBootGroupOnExit = (): void => {
   if (bootPid === undefined || !isProcessGroupAlive(bootPid)) return
   try {
     signalProcessGroup(bootPid, 'SIGKILL')
-  } catch {
+  } catch (error) {
     // The process is exiting; there is nothing left that could act on the error.
+    void error
   }
 }
 
@@ -105,9 +106,10 @@ async function openHarness(
   let parsed: { runs?: unknown }
   try {
     parsed = JSON.parse(body) as { runs?: unknown }
-  } catch {
+  } catch (error) {
     throw new Error(
       `the runs answer for ${harnessId} did not parse as JSON: ${body.slice(0, 300)}`,
+      { cause: error },
     )
   }
   expect(
@@ -318,8 +320,9 @@ test.describe('the Factory (Droid) replay', () => {
     if (factoryBootPid === undefined || !isProcessGroupAlive(factoryBootPid)) return
     try {
       signalProcessGroup(factoryBootPid, 'SIGKILL')
-    } catch {
+    } catch (error) {
       // The process is exiting; there is nothing left that could act on the error.
+      void error
     }
   }
 

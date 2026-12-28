@@ -6,7 +6,7 @@ export function cn(...inputs: ClassValue[]): string {
 }
 
 export function usd(n: number | undefined | null): string {
-  if (n == null || !isFinite(n)) return '—'
+  if ((n === null || n === undefined) || !isFinite(n)) return '—'
   const v = n
   const sign = v < 0 ? '-' : ''
   const a = Math.abs(v)
@@ -16,7 +16,7 @@ export function usd(n: number | undefined | null): string {
 }
 
 export function fmtTokens(n: number | undefined | null): string {
-  if (n == null || !isFinite(n)) return '—'
+  if ((n === null || n === undefined) || !isFinite(n)) return '—'
   const v = n
   if (v >= 1e9) return (v / 1e9).toFixed(2) + 'B'
   if (v >= 1e6) return (v / 1e6).toFixed(1) + 'M'
@@ -25,7 +25,7 @@ export function fmtTokens(n: number | undefined | null): string {
 }
 
 export function fmtNum(n: number | undefined | null): string {
-  if (n == null || !isFinite(n)) return '—'
+  if ((n === null || n === undefined) || !isFinite(n)) return '—'
   const v = n
   return v.toLocaleString()
 }
@@ -34,7 +34,7 @@ export function fmtMeasured(
   value: number | undefined | null,
   reason?: string,
 ): { text: string; measured: boolean; reason?: string } {
-  if (value == null || !isFinite(value)) {
+  if ((value === null || value === undefined) || !isFinite(value)) {
     return { text: '—', measured: false, reason }
   }
 

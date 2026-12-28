@@ -63,6 +63,7 @@ public static partial class Program
             {
                 await Console.Out.WriteLineAsync(version).ConfigureAwait(false);
             }
+            // slopwatch-ignore: SW003 closed pipe such as head closing output is reader choice, not version failure
             catch (IOException)
             {
                 // A closed pipe (for example `| head`) is the reader's choice, not a failure.
@@ -273,6 +274,7 @@ public static partial class Program
         {
             await app.WaitForShutdownAsync(shutdown.Token).ConfigureAwait(false);
         }
+        // slopwatch-ignore: SW003 WaitForShutdownAsync cancellation is expected shutdown; cleanup runs after catch
         catch (OperationCanceledException)
         {
         }
@@ -294,9 +296,53 @@ public static partial class Program
             await otlpAtShutdown.StopAsync().ConfigureAwait(false);
 
         await jobs.StopAsync().ConfigureAwait(false);
-        lifecycle.ClearServerInfo(runtime.StateDirectory);
-        await app.DisposeAsync().ConfigureAwait(false);
-        return 0;
+        // Capture both failures separately: disposing the app must not mask a
+        // delete failure, and a delete failure must not skip disposing the app.
+        // Jobs and the collector have already stopped, so either failure is
+        // reported and the shutdown exits 1 instead of crashing unhandled.
+        Exception? clearFailure = null;
+        try
+        {
+            lifecycle.ClearServerInfo(runtime.StateDirectory);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            clearFailure = exception;
+        }
+
+        Exception? disposeFailure = null;
+        try
+        {
+            await app.DisposeAsync().ConfigureAwait(false);
+        }
+        // OperationCanceledException is included by design: a dispose that
+        // times out must be recorded and exit 1, not escape as an unhandled crash.
+        catch (Exception exception) when (exception is OperationCanceledException or IOException or UnauthorizedAccessException or InvalidOperationException or ObjectDisposedException or TimeoutException or AggregateException)
+        {
+            disposeFailure = exception;
+        }
+
+        if (clearFailure is not null)
+            await TryWriteErrorAsync($"kyberdash-api: failed to delete server info in {runtime.StateDirectory}: {clearFailure.Message}").ConfigureAwait(false);
+
+        if (disposeFailure is not null)
+            await TryWriteErrorAsync($"kyberdash-api: failed to dispose the host: {disposeFailure.Message}").ConfigureAwait(false);
+
+        return clearFailure is null && disposeFailure is null ? 0 : 1;
+    }
+
+    /// <summary>Writes a diagnostic; a broken error stream must not change the exit code the caller returns.</summary>
+    private static async Task TryWriteErrorAsync(string message)
+    {
+        try
+        {
+            await Console.Error.WriteLineAsync(message).ConfigureAwait(false);
+        }
+        // slopwatch-ignore: SW003 a broken error stream is expected, not a shutdown failure: a closed stderr fd surfaces as UnauthorizedAccessException on Unix, a broken pipe as IOException, and a disposed writer as ObjectDisposedException or InvalidOperationException; the caller has already decided its exit code and returns it after awaiting this call
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ObjectDisposedException or InvalidOperationException)
+        {
+            // The diagnostic has nowhere to go; the caller still returns its predetermined exit code.
+        }
     }
 
     private static void BindEndpoints(WebApplication app, DashRuntimeSettings runtime)
@@ -452,9 +498,11 @@ internal static class BrowserLauncher
             else if (OperatingSystem.IsWindows())
                 Spawn("cmd", ["/c", "start", string.Empty, url]);
         }
+        // slopwatch-ignore: SW003 browser open is best effort and never throws; missing opener leaves dashboard running
         catch (System.ComponentModel.Win32Exception)
         {
         }
+        // slopwatch-ignore: SW003 invalid browser spawn is ignored because TryOpen is best-effort and never throws
         catch (InvalidOperationException)
         {
         }

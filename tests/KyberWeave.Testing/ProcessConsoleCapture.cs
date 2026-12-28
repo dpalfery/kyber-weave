@@ -28,6 +28,7 @@ internal static class ProcessConsoleCapture
     /// <summary>
     /// Ensures the global console and Spectre router are installed once per process.
     /// </summary>
+    // slopwatch-ignore: SW002 CA2000 suppressed because the console router is installed once for the process lifetime and intentionally never disposed
     [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope",
         Justification = "Process-lifetime console router stays active for the lifetime of the test host.")]
     public static void EnsureInstalled()
@@ -61,6 +62,7 @@ internal static class ProcessConsoleCapture
     /// context, and of the process, untouched.
     /// </summary>
     /// <param name="text">The input text, one line per line break.</param>
+    // slopwatch-ignore: SW002 CA2000 suppressed because the StringReader is a context-local buffer with no unmanaged resource, released with its AsyncLocal context
     [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope",
         Justification = "The reader is a context-local buffer with no unmanaged resource; it is released with the context.")]
     public static void FeedInput(string text)
@@ -154,6 +156,7 @@ internal static class ProcessConsoleCapture
 
     private sealed class AsyncLocalTextWriter : TextWriter
     {
+        // slopwatch-ignore: SW002 CA2213 suppressed because _fallback is the process-owned original Console.Out, which this wrapper must not close
         [SuppressMessage("Usage", "CA2213:Disposable fields should be disposed",
             Justification = "Process-lifetime fallback console is owned by the process, not this wrapper.")]
         private readonly TextWriter _fallback;
@@ -207,6 +210,7 @@ internal static class ProcessConsoleCapture
             Active.WriteLineAsync(value, cancellationToken);
     }
 
+    // slopwatch-ignore: SW002 CA2213 suppressed because _fallback is the process-owned original Console.In, which this router must not close
     [SuppressMessage("Usage", "CA2213:Disposable fields should be disposed",
         Justification = "The fallback is the process's own standard input, which this router must not close.")]
     private sealed class AsyncLocalTextReader : TextReader

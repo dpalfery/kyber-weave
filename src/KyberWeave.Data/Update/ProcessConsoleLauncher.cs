@@ -39,6 +39,7 @@ internal sealed class ProcessConsoleLauncher : IConsoleProcessLauncher
             if (!started.HasExited)
                 started.Kill(true);
         }
+        // slopwatch-ignore: SW003 kill racing process exit still throws the timeout below
         catch (Exception ex) when (ex is InvalidOperationException or Win32Exception or AggregateException)
         {
             // It exited between the check and the kill, or the tree kill itself failed (Process.Kill(true)

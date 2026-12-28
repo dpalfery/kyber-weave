@@ -515,6 +515,7 @@ public sealed class ArbiterSystemOneClientTests
     {
         using StubHandler handler = new(async (_, token) =>
         {
+            // slopwatch-ignore: SW004 30 second stub delay exceeds the client's 100 ms timeout, modelling a slow upstream that must answer undecidable
             await Task.Delay(TimeSpan.FromSeconds(30), token);
             return JsonResponse(ChoiceBody());
         });

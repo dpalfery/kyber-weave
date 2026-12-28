@@ -52,6 +52,7 @@ internal static class StaleFilePruner
                     files.DeleteFile(file);
                 }
             }
+            // slopwatch-ignore: SW003 Pruning is retried on a later call; an unpruned stale file is harmless
             catch (Exception ex) when (FileFailure.Is(ex))
             {
                 // Retried on a later call; a stale file that cannot be pruned is harmless.

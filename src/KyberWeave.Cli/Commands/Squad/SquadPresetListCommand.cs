@@ -204,6 +204,7 @@ internal sealed class SquadPresetListCommand : Command<SquadPresetListSettings>
                     }
                 }
             }
+            // slopwatch-ignore: SW003 unreadable selection file is skipped so other preset usages are still listed
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
             {
             }

@@ -176,9 +176,11 @@ public static class DashEndpointMappings
                 await context.Response.Body.FlushAsync(cancellationToken).ConfigureAwait(false);
             }
         }
+        // slopwatch-ignore: SW003 SSE cancellation is expected client disconnect; finally unsubscribes store handler
         catch (OperationCanceledException)
         {
         }
+        // slopwatch-ignore: SW003 defensive only: this channel's writer is never completed in this method, so Reader.ReadAsync cannot currently throw ChannelClosedException; if writer completion were added, this catch would end the stream and finally would unsubscribe the store handler
         catch (ChannelClosedException)
         {
         }

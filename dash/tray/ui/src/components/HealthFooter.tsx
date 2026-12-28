@@ -79,7 +79,7 @@ export function HealthFooter({ report, refresh, receiver, coverage = null, now }
             `refresh: null` in viewState.ts: absent is unknown, and unknown is said so
             rather than defaulted away. `never` stays for a *known* refresh state whose
             lastSuccessAt is null — that genuinely is "no success yet". */}
-        {refresh == null ? (
+        {refresh === null ? (
           'Refresh status unknown'
         ) : (
           <>

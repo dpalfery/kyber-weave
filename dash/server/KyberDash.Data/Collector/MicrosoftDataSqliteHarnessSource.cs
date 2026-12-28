@@ -434,6 +434,7 @@ public class MicrosoftDataSqliteHarnessSource : IHarnessSqliteSource
         {
             File.Move(temporary, destination, overwrite: false);
         }
+        // slopwatch-ignore: SW003 concurrent reader publishing identical fingerprint first is not an error; destination exists
         catch (IOException) when (File.Exists(destination))
         {
         }
@@ -656,6 +657,7 @@ public class MicrosoftDataSqliteHarnessSource : IHarnessSqliteSource
         public void Dispose() => connection.Dispose();
 
         // reason: the SQL is the reader's own constant text with its markers numbered; values are always bound.
+        // slopwatch-ignore: SW002 CA2100 suppressed because SQL is reader-owned constant text with bound values
         [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "CA2100:Review SQL queries for security vulnerabilities", Justification = "Reader-owned constant SQL; every value is a bound parameter.")]
         private IEnumerable<IReadOnlyDictionary<string, object?>> Stream(HarnessSqliteQuery query, string sql)
         {
