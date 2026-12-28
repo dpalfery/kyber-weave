@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.RegularExpressions;
 using KyberWeave.Core.Configuration;
+using KyberWeave.Domain.FileSystem;
 using YamlDotNet.Core;
 using YamlDotNet.RepresentationModel;
 
@@ -97,7 +98,8 @@ public static partial class HostConfigYaml
     /// </remarks>
     private static string WithDocsRootAmong(string yaml, IReadOnlyList<string> roots, string docsRoot)
     {
-        if (roots.Contains(docsRoot, StringComparer.Ordinal))
+        string requested = DocsRootPath.NormalizeRoots([docsRoot], "docs-root")[0];
+        if (DocsRootPath.NormalizeRoots(roots, "ontology.docs-root").Contains(requested, DocsRootPath.PathComparer))
             return yaml;
 
         throw new InvalidDataException(
@@ -326,10 +328,14 @@ public static partial class HostConfigYaml
     /// Separates a scalar token from trailing whitespace or an inline comment without
     /// treating a hash inside a quoted scalar as the start of that comment.
     /// </summary>
+    /// <remarks>
+    /// The key patterns take the whitespace after the colon, so a comment with no value ahead of
+    /// it arrives bare. Its suffix gets a space back, because callers write a value against it.
+    /// </remarks>
     private static (string Value, string Suffix) SplitScalarAndSuffix(string rest)
     {
         if (rest.Length > 0 && rest[0] == '#')
-            return (string.Empty, rest);
+            return (string.Empty, " " + rest);
 
         char quote = rest.Length > 0 && rest[0] is '\'' or '"' ? rest[0] : '\0';
         int start = quote == '\0' ? 0 : 1;

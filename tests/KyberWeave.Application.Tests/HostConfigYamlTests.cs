@@ -259,6 +259,24 @@ public sealed class HostConfigYamlTests
     }
 
     /// <summary>
+    /// A value written ahead of a comment keeps a space between them. Without it the hash belongs
+    /// to the value, or the line is not YAML at all.
+    /// </summary>
+    [Fact]
+    public void FillingInAKeyThatHoldsOnlyACommentKeepsTheCommentAComment()
+    {
+        Assert.Equal(
+            "ontology:\n  docs-root: 'docs' # our root\n",
+            HostConfigYaml.WithDocsRoot("ontology:\n  docs-root: # our root\n", "docs"));
+        Assert.Equal(
+            "arbiter:\n  enabled: true # on or off\n",
+            HostConfigYaml.WithArbiterEnabled("arbiter:\n  enabled: # on or off\n"));
+        Assert.Equal(
+            "arbiter:\n  provider:\n    kind: systemone # which judge\n",
+            HostConfigYaml.WithArbiterProviderKind("arbiter:\n  provider:\n    kind: # which judge\n", "systemone"));
+    }
+
+    /// <summary>
     /// Adds <c>arbiter.global.targets</c> as a user-level sequence without disturbing the rest of the file.
     /// </summary>
     [Fact]
