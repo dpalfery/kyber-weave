@@ -388,3 +388,19 @@ Set before the runs. `skeptic` runs once on each of the ten changes of the thirt
 
 - **Sol replaces terra** if it catches at least 13 of 21 in the same file, with at least 57% real, at a median of at most 300 units.
 - The owner's target is still 90% caught (19 of 21) and under 10% false.
+
+**Not scored.** The ten runs were made (534.5 units, median 49.2, 89 critical and major findings), but the owner stopped the judging to change the design.
+
+# Plan and standards instead of the list loop, 2026-12-28
+
+The owner's design: the skeptic gets the plan, splits the change by technology, and checks each part against that technology's standard, fetched with the kw-docs tool `docs_get_coding_standard_for_technology`. The list loop, its script and the `enforced` and `persona` kinds are removed; commit `3e9e30473` still has them.
+
+Before this, no plan was handed over. On the ten changes of the thirteenth test, terra opened the change's own plan in one of the five that had one.
+
+First trial, `gpt-6.1-terra`, one run each on kw-536 and kw-669, read by the lead, **not judged**:
+
+- Both reviews opened the plan and fetched the standards for the technologies in the change (TypeScript and test; C# and test). 17.3 and 27.7 units.
+- kw-536: reports its one known bug. kw-669: reports the prompt half of `background-return-judged-without-caller-or-headers`, a serious bug no reviewer had reported before. It misses the other three.
+- kw-669 also repeats three claims judged false before (Q080, Q083, Q087).
+- New kinds of finding: a broken logging rule and a broken test-path rule, each naming its source, and a plan condition that was not met.
+- Five of the ten changes have no plan in them, and the older trees declare fewer standards (often only C# and test), so TypeScript changes there have none to check against.
