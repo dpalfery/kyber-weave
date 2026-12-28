@@ -168,3 +168,18 @@ A sixth test, one checking agent for all questions of a change (`single`), was s
 - Every request reads the session's whole history again, and sessions grew to 120,000-186,000 tokens. They were replaced above 150,000, because prices double above 272,000.
 - The sessions wrote 828,000 tokens to the cache but held 473,000 at the end, so much of the history was probably written twice after a resume. Without that, the loop would still have cost about 111 units.
 - These eight changes have been used before, so later results on them are no longer from unseen changes.
+
+# Code Skeptic baseline, 2026-12-27
+
+**Result: 7 of 11 audited serious bugs for 126.4 units over the eight changes, median 15.2.** The `kw-code-skeptic` skill ran as one agent with one prompt, once per change. That ties the list-first reviewer at about a tenth of its cost.
+
+| | Skeptic | Plain | Three plain joined | List-first |
+|---|---|---|---|---|
+| Serious bugs caught | 7 of 11 | 3 | 5 | 7 |
+| Units, all eight | 126.4 | 101.2 | 317.0 | 1,191.7 |
+| Critical and major findings | 35 | 27 | 40 | 54 |
+
+- **Caught:** context-fields-unmapped, non-string-attribute, tool-time-counted-twice, update-orphans-edited-agent, remove-key-wrong-origin, install-invalid-endpoint, scope-rule-ignores-extra-files. The last-but-one is a single sentence inside the remove-key finding, so a strict count is 6.
+- **Missed:** default-export-shape, unbounded-events (it names the untrimmed array, but for stored content, not memory growth), locator-not-updated, history-omits-extra-files.
+- **Not comparable in full:** the lead scored it, not blind, while blind judges scored the others. Nobody has judged whether its 35 critical and major findings are real. The clean change `kw-292-clean` got three majors, `kw-668-clean` none.
+- One run per change, on changes used before. Section 10 of the skill, on reviewing without logs, was written by the lead after seeing these bugs; it names none of them.
