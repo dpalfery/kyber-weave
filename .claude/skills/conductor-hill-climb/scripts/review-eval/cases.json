@@ -53,6 +53,16 @@
    "judged": "every critical and major finding of the list version's run 1 on the eight changes, chosen because it is the first run, by two fresh judges who are not told who wrote what; 12 findings judged in round 4 are mixed in to check the judges",
    "go": ["at least 60% of the critical and major findings are judged real", "at most 2 are judged false on each clean change"]
   },
+  "round14": {
+    "written": "2026-12-27, before any run with this model.",
+    "tested": "The unchanged kw-code-skeptic on mai-code-2 instead of gpt-6.1-terra, one run on each of the ten changes in cases-round13.json, without the check. Run number 21.",
+    "selection": "The same ten changes, so this only screens a model; a winner still needs unseen changes.",
+    "go": [
+     "it catches more than the 11 of 21 serious bugs gpt-6.1-terra caught, same file and critical or major",
+     "at least 57% of its critical and major findings are judged real, as for gpt-6.1-terra",
+     "also reported, not a condition: which of the ten bugs gpt-6.1-terra never reported it finds, and the two models' combined catch"
+    ]
+   },
   "round13": {
     "written": "2026-12-27, before any run on these changes.",
     "tested": "The pair: kw-code-skeptic (gpt-6.1-terra, with the input and by-design rules), then verify.md on claude-sonnet-5.6. A finding counts when the check calls it real and critical or major. Compared with the plain prompt, one run each, on the ten unseen changes in cases-round13.json (21 audited serious bugs).",
