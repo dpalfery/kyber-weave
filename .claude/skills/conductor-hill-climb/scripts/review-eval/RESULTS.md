@@ -322,3 +322,19 @@ The list is now section 11 of the skill, word for word, so a `skeptic` run inclu
 - Half the token price did not halve the cost, and each run took about twice as long.
 - Judges agreed with earlier judgements on 10 of 12 repeats for real or false, 9 on severity.
 - To settle: R035 (kw-409) says the Command Code status bar reads the wrong field name for cached tokens. The judge called it real and major from the repository's own session parser; the bug list had called the same point unproven, because the fields passed to the turn hook are not documented.
+
+# Why the catch rate looks low, 2026-12-27
+
+Counting over tests ten and thirteen together (36 serious bugs, the current model, before the check). The split was made after the results were known.
+
+| Serious bugs | Skeptic | Plain prompt |
+|---|---|---|
+| Raised at the time in a review comment, 9 | 8 (89%) | 7 (78%) |
+| Caused by the change, 22 | 18 (82%) | 15 (68%) |
+| There before, in a file the change edits, 14 | 3 (21%) | 0 |
+| All, 36 | 21 (58%) | 15 (42%) |
+
+- A catch rate measured against what other review tools reported is far higher than one measured against this list, which also holds bugs found by later fixes and by deep reading.
+- By the same strict standard 30 of the 70 audited review comments on these changes were real (43%), so the share judged real is strict too.
+- Setup: no diff was cut short by the tool. In kw-669 `gpt-6.1-terra` never opened 632 of 1,696 diff lines, all in test files; its four missed bugs there are in product code it did open.
+- This does not explain `mai-code-2`: it opened every diff in full and still caught 3 of the 11 bugs the changes caused. It has only been run with the long skeptic prompt.
