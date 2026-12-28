@@ -5,7 +5,7 @@ doc-type: architecture
 component: KyberSquad
 source-root: src/KyberWeave.Domain/Squad
 owner: dpalfery
-last-reviewed: 2026-12-06
+last-reviewed: 2026-12-28
 status: current
 decided-by:
   - adr/0093-kw-skills-load-on-demand-through-kw-docs
@@ -2088,6 +2088,11 @@ ends in `STATUS: CLOSEOUT_COMPLETE`, or `STATUS: BLOCKED` naming what stopped th
 archive.
 
 ### Run start: fetch and branch first
+
+`run start --resume` accepts a branch or a GitHub pull request number. Local and `origin`
+branch names take precedence, including numeric names. A number uses `gh` with a github.com
+origin and resumes the pull request's source branch only after its fetched head and any local
+branch match. Forks and unverifiable or mismatched heads are refused before placement.
 
 A run does not investigate, plan, or write a file until it is on the branch its work belongs on.
 `kyber-weave run start` is that step, and both entry points `conductor` and `bug-crusher` run it
