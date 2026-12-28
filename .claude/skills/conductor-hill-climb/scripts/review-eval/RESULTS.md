@@ -412,3 +412,16 @@ Set before the other eight runs. `skeptic` with the skill at the commit of this 
 - **The design is better** than the skeptic without plan and standards if it catches at least 13 of the 21 serious known bugs in the same file (11 before) with at least 57% of its serious findings real.
 - Reported apart: findings that break a written standard or the plan, and how many of those are real.
 - The owner's target stays 19 of 21 and under 10% false.
+
+**Result: no-go. 11 of 21, the same as without the plan and standards; 13 were needed.**
+
+| Terra, ten changes | Serious known bugs | All known bugs | Serious findings real | Judged critical or major | Median units |
+|---|---|---|---|---|---|
+| Without plan and standards | 11 of 21 | 15 of 38 | 28 of 49 (57%) | 14 | 21.2 |
+| With plan and standards | 11 of 21 | 14 of 38 | 33 of 45 (73%) | 13 | 22.5 |
+
+- Gained `background-return-judged-without-caller-or-headers`, lost `ensure-reverts-edits-made-during-sync`. The other ten are the same, and the same nine serious bugs are missed by both.
+- **The rise from 57% to 73% is not established.** These judges disagreed with the earlier ones on 7 of 18 repeated findings: 5 went from false to real, 2 from real to false. On those 18 the same text gains three real findings from the judge alone. A share judged this way cannot measure a target of under 10% false.
+- 20 of the 33 real findings are minor in use, though reported as critical or major.
+- All ten fetched the declared standards, all five plans were opened, and nine of ten saw every changed line; kw-253 missed 130 of 811.
+- Total 215.1 units for the ten. Findings are in `judged-round16.json`.
