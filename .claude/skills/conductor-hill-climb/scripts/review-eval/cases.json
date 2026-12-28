@@ -53,6 +53,17 @@
    "judged": "every critical and major finding of the list version's run 1 on the eight changes, chosen because it is the first run, by two fresh judges who are not told who wrote what; 12 findings judged in round 4 are mixed in to check the judges",
    "go": ["at least 60% of the critical and major findings are judged real", "at most 2 are judged false on each clean change"]
   },
+  "round13": {
+    "written": "2026-12-27, before any run on these changes.",
+    "tested": "The pair: kw-code-skeptic (gpt-6.1-terra, with the input and by-design rules), then verify.md on claude-sonnet-5.6. A finding counts when the check calls it real and critical or major. Compared with the plain prompt, one run each, on the ten unseen changes in cases-round13.json (21 audited serious bugs).",
+    "selection": "The next changes in the same shuffled list: the first six with four or more review comments answered as fixed, and the first four without comments, leaving out three outside 150 to 1,500 changed lines at the reviewed commit.",
+    "go": [
+     "the pair catches at least 10 of the 21, and more than plain",
+     "at least 75% of the findings it sends as critical or major are judged real",
+     "at most 1 false one on each of kw-409 (clean) and kw-536 (one minor problem)",
+     "its median cost is at most 70 units"
+    ]
+   },
   "round12": {
     "written": "2026-12-27, after verify.md failed on gpt-6.1-terra (7 of 26 false ones dropped, 1 of 41 real ones), before it ran on another model.",
     "tested": "The same check on claude-sonnet-5.6, to separate the instructions from the model.",
