@@ -58,7 +58,7 @@ Follow the patterns already there. Build what was asked and nothing more; put ot
 ## 5. Check
 
 1. Run the repository's declared gates on every changed file and fix what they report.
-2. Take each acceptance criterion in turn and name the evidence: a passing test, a command's output, or the screen or response you saw. A criterion with no evidence is not done.
+2. Reread the request or ticket itself, not only your plan, which is shorter. Take each acceptance criterion and in-scope line in its own words, including who must be able to use the result, and name the evidence: a passing test, a command's output, or the screen or response you saw. A criterion with no evidence is not done.
 
 Never run the full test suite; CI does. Never claim a result without its output.
 
