@@ -234,3 +234,23 @@ The list is now section 11 of the skill, word for word, so a `skeptic` run inclu
 - **It lowered severities instead.** After it, 27 findings were still critical or major: 24 real and 3 false (89% real, from 73%). But 4 of the 20 real and serious ones were lowered to minor.
 - The docs tool was asked 67 times and settled one finding, which rested on a decision record. The other false findings were mostly inputs that do not occur, or choices explained only in the request, the plan or a comment.
 - The owner has ruled that a problem which was there before counts when the change edits its file. Two of the 13 findings judged false were called false partly for that reason; on a fresh judgement the eighth test's 73% could rise to at most 78%.
+
+# Tenth test: ten unseen changes, 2026-12-27
+
+**Result: no-go on the rule set beforehand. The skeptic met three of the four conditions and failed the one on clean changes.** One run each; findings judged blind by three fresh agents (`judged-round10.json`). The skill was the version in `4130919c4`: with the list and the ownership rule, before the repository rules moved to `REVIEW.md`.
+
+| Condition | Needed | Skeptic | Plain prompt |
+|---|---|---|---|
+| Serious bugs caught, of 15 | at least 8, and more than plain | **10**, pass | 7 |
+| Critical and major findings judged real | at least 60% | 41 of 67 (61%), pass | 25 of 33 (76%) |
+| False ones on each clean change | at most 2 | **4** and 1, fail | 1 and 1 |
+| Median units per change | at most 30 | 20.8, pass | 10.4 |
+
+- On unseen changes the skeptic is less precise than on the reused ones: 61% real, against 73%. Another run could fall below 60%.
+- Counting every distinct real problem the judges called critical or major, the lead is small: 20 for the skeptic, 18 for plain, at twice the cost.
+- Judges called only 20 of the skeptic's 67 critical and major findings critical or major; for plain it was 18 of 33.
+- Nearly all of its 26 false findings are inputs that no one was shown to produce, or choices the request, plan, comments or documents already explain.
+- It missed five known serious bugs. Three were in files of `kw-251` that the change edits but were there before it.
+- One finding describes two known bugs in `kw-19`, and both are counted as caught.
+- Judges agreed with earlier judgements on real or false for 11 of 12 repeats, and on severity for 10.
+- The known-bug lists were made by agents reading the code; nothing was run. A later session showed that the commented-list bug no longer happens on main, but the old code confirms it at the reviewed commit.
