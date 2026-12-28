@@ -256,3 +256,5 @@ The list is now section 11 of the skill, word for word, so a `skeptic` run inclu
 - One finding describes two known bugs in `kw-19`, and both are counted as caught.
 - Judges agreed with earlier judgements on real or false for 11 of 12 repeats, and on severity for 10.
 - The known-bug lists were made by agents reading the code; nothing was run. A later session showed that the commented-list bug no longer happens on main, but the old code confirms it at the reviewed commit.
+- The failed condition holds. Two of the four false findings on `kw-407-clean` were close calls. Running the file-reading one on Node 26 showed the caller does receive the error, so it is false; if the other were real there would still be 3, over the limit of 2.
+- `kw-407` was not clean after all: the judges confirmed two serious problems in it that the bug list had missed.
