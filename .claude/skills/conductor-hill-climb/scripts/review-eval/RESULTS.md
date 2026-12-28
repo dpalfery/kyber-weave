@@ -389,7 +389,7 @@ Set before the runs. `skeptic` runs once on each of the ten changes of the thirt
 - **Sol replaces terra** if it catches at least 13 of 21 in the same file, with at least 57% real, at a median of at most 300 units.
 - The owner's target is still 90% caught (19 of 21) and under 10% false.
 
-**Not scored.** The ten runs were made (534.5 units, median 49.2, 89 critical and major findings), but the owner stopped the judging to change the design.
+**Not scored.** The ten runs were made (533.5 units, median 49.1, 89 critical and major findings), but the owner stopped the judging to change the design.
 
 # Plan and standards instead of the list loop, 2026-12-28
 
