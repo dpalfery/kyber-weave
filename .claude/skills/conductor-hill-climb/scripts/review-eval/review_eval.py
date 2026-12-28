@@ -2,7 +2,7 @@
 """Compare the draft cheap reviewer with a plain review prompt on past changes with known bugs.
 
 Usage: review_eval.py prepare [case-id ...]
-       review_eval.py run <v2|plain|strong|listed|replay|remerge|joined|single> <case-id> [run-number]
+       review_eval.py run <v2|plain|strong|listed|replay|remerge|joined|single|loop> <case-id> [run-number]
        review_eval.py report
 
 Set KW_REVIEW_EVAL to the work folder. Repositories come from HC_KW_REPO and HC_DEMO_REPO, saved
@@ -13,8 +13,9 @@ has a shell, so later commits stay out of reach. "strong" is the plain prompt on
 second agent try to refute what is broken. "replay" repeats only the checking on a saved list, "remerge" only the last step.
 "joined" joins the findings of plain runs 1 to 3.
 "single" gives all the checks of listed run 1 to one agent; the later steps are the same.
+"loop" hands the same checks to one continuing session, a few at a time; the later steps are the same.
 """
-import concurrent.futures, fcntl, functools, json, os, pathlib, re, shutil, statistics, subprocess, sys, time
+import concurrent.futures, fcntl, functools, json, os, pathlib, re, shutil, statistics, subprocess, sys, time, uuid
 
 import front
 
@@ -135,7 +136,8 @@ def reserve_budget(name):
     return marker
 
 
-def launch(out, step, prompt, tree, pack, agent, model=MODEL):
+def launch(out, step, prompt, tree, pack, agent, model=MODEL, session=None):
+    """Run one agent to its last reply. With a session id, each call is the next turn of that session, in one log."""
     home = WORK / "home"
     (home / "agents").mkdir(parents=True, exist_ok=True)
     front = "---\nname: kw-reviewer\ndescription: Reviews one finished code change.\n---\n\n"
@@ -145,23 +147,27 @@ def launch(out, step, prompt, tree, pack, agent, model=MODEL):
     command = ["copilot", "-p", prompt, *(["--agent", "kw-reviewer"] if agent else []), "--model", model,
                "--available-tools", "view", "rg", "glob", "--allow-all-tools", "--add-dir", str(pack), "--no-ask-user",
                "--disable-builtin-mcps", "--disable-mcp-server", "kw-docs", "--disable-mcp-server", "codegraph",
-               "--output-format", "json"]
+               "--output-format", "json", *([f"--resume={session}" if log.exists() else f"--session-id={session}"] if session else [])]
+    before = len(list(events(log))) if log.exists() else 0
     start = time.time()
     try:
-        with open(log, "w") as stdout, open(out / f"{step}.err", "w") as stderr:
+        with open(log, "a") as stdout, open(out / f"{step}.err", "a") as stderr:
             code = subprocess.run(command, cwd=tree, env={**os.environ, "COPILOT_HOME": str(home)},
                                   stdin=subprocess.DEVNULL, stdout=stdout, stderr=stderr, timeout=3600).returncode
     finally:
         marker.unlink()
-    replies = [e["data"]["content"] for e in events(log) if e.get("type") == "assistant.message" and (e.get("data") or {}).get("content")]
+    replies = [e["data"]["content"] for e in list(events(log))[before:] if e.get("type") == "assistant.message" and (e.get("data") or {}).get("content")]
     reply = replies[-1] if replies else ""
-    (out / f"{step}.md").write_text(reply)
+    with open(out / f"{step}.md", "a") as text:
+        text.write(reply + "\n")
     print(f"{out.name} {step}: exit {code}, {cost(log):.1f} units, {time.time() - start:.0f}s, {len(reply)} chars", flush=True)
     return reply
 
 
 BLOCK_LINES = 40  # changed lines in one block
 CHECK_BATCH = int(os.environ.get("KW_REVIEW_CHECK_BATCH", "12"))  # checks or reports for one agent
+LOOP_STEP = int(os.environ.get("KW_REVIEW_LOOP_STEP", "5"))  # checks handed out in one turn of a looped session
+LOOP_TOKENS = 150_000  # a session longer than this is replaced; above 272,000 every token costs double
 PARALLEL = 5  # agents running at once for one change
 LIST_MODEL = os.environ.get("KW_REVIEW_LIST_MODEL", MODEL)
 CHECK_MODEL = os.environ.get("KW_REVIEW_CHECK_MODEL", MODEL)
@@ -209,6 +215,41 @@ def in_batches(out, step, items, prompt, model, size=CHECK_BATCH):
         return "\n".join(pool.map(one, range(0, len(items), size)))
 
 
+def session_tokens(session):
+    """Tokens a session holds after its last turn, and whether Copilot shortened its history."""
+    seen = list(events(WORK / "home/session-state" / session / "events.jsonl"))
+    held = [e["data"].get("currentTokens") or 0 for e in seen if e.get("type") == "session.shutdown"]
+    return held[-1] if held else 0, any("compaction" in e.get("type", "") for e in seen)
+
+
+def in_loop(out, tree, pack, checks):
+    """Hand a few checks at a time to one session. It sees the next ones only when these are answered with real code."""
+    replies, session, part, step = [], None, 0, ""
+    for n in range(0, len(checks), LOOP_STEP):
+        now = checks[n:n + LOOP_STEP]
+        if session is None:
+            session, part = str(uuid.uuid4()), part + 1
+            step = f"check-{part}"
+            (pack / f"{step}.md").write_text("\n".join(now) + "\n")
+            prompt = (HERE / "check.md").read_text().format(PACK=pack, TREE=tree, CHECKS=f"{step}.md")
+        else:
+            prompt = "The next checks. Same rules, same answer format. Open the code each one needs; do not answer from memory of an earlier check.\n\n" + "\n".join(now)
+        reply = launch(out, step, prompt, tree, pack, agent=False, model=CHECK_MODEL, session=session)
+        settled = {a[0] for a in answers(tree, reply) if a[1] == "broken" or a[5]}
+        again = [c for c in now if c.split(" ")[0] not in settled]
+        if again:
+            ask = "These have no answer, or the code you quoted is not in the file you named. Answer them again, with code copied exactly from one place.\n\n"
+            second = launch(out, step, ask + "\n".join(again), tree, pack, agent=False, model=CHECK_MODEL, session=session)
+            redo = {a[0] for a in answers(tree, second)}
+            reply = "\n".join(l for l in reply.splitlines() if not (m := re.match(r"\W*(C\d+) ", l)) or m[1] not in redo) + "\n" + second
+        replies.append(reply)
+        held, shortened = session_tokens(session)
+        print(f"{out.name} {step}: {n + len(now)} of {len(checks)} checks, {len(again)} asked again, session holds {held} tokens{', history was shortened' if shortened else ''}", flush=True)
+        if held > LOOP_TOKENS or shortened:
+            session = None
+    return "\n".join(replies)
+
+
 def quoted(tree, place, code):
     """True when the quoted code really is in the file it names, whatever its spacing."""
     path = (tree / re.sub(r":[\d,\s-]*$", "", place.strip("` "))).resolve()
@@ -227,13 +268,13 @@ def answers(tree, reply):
             yield number, verdict, place.strip("` "), code, reason, quoted(tree, place, code)
 
 
-def checking(out, tree, pack, checks, size=CHECK_BATCH):
+def checking(out, tree, pack, checks, size=CHECK_BATCH, loop=False):
     """Answer every check, then have a fresh agent try to refute what is reported broken."""
     ask = functools.partial(lambda name, PACK, TREE: (HERE / "check.md").read_text().format(PACK=PACK, TREE=TREE, CHECKS=name), PACK=pack, TREE=tree)
-    found = list(answers(tree, in_batches(out, "check", checks, ask, CHECK_MODEL, size)))
+    found = list(answers(tree, in_loop(out, tree, pack, checks) if loop else in_batches(out, "check", checks, ask, CHECK_MODEL, size)))
     settled = {a[0] for a in found if a[1] == "broken" or a[5]}
     again = [c for c in checks if c.split(" ")[0] not in settled]
-    if again:  # no answer, or "holds" without code that exists
+    if again and not loop:  # no answer, or "holds" without code that exists
         second = list(answers(tree, in_batches(out, "recheck", again, ask, CHECK_MODEL, size)))
         found = [a for a in found if a[0] in settled] + second
     left = sorted({c.split(" ")[0] for c in checks} - {a[0] for a in found if a[1] == "broken" or a[5]})
@@ -333,9 +374,9 @@ def run(kind, case_id, number="1"):
     if kind == "remerge":  # only the last step, on an earlier full run
         merge(out, tree, pack, [l for l in (WORK / f"runs/listed-{case_id}-1/review.md").read_text().splitlines() if l.startswith("- ")])
         return
-    if kind == "single":
+    if kind in ("single", "loop"):
         saved = [line for p in (WORK / f"runs/listed-{case_id}-1/pack").glob("check-*.md") for line in p.read_text().splitlines()]
-        checking(out, tree, pack, sorted(saved), size=len(saved))
+        checking(out, tree, pack, sorted(saved), size=len(saved) if kind == "single" else CHECK_BATCH, loop=kind == "loop")
         return
     if kind == "joined":
         found = [re.match(r"\W*(critical|major|minor)\W+`([^`]+)`[\s:*]*(.+)", l, re.I) for n in "123" for l in (WORK / f"runs/plain-{case_id}-{n}/review.md").read_text().splitlines()]
@@ -357,7 +398,7 @@ def report():
         steps = [log.stem for log in out.glob("*.jsonl")]
         replies = {step: (out / f"{step}.md").read_text() if (out / f"{step}.md").exists() else "" for step in steps}
         needs_verify = out.name.startswith("v2") and re.search(r"severity:\s*(critical|major)", replies.get("review", ""))
-        if out.name.startswith(("listcheck", "listed", "replay", "remerge", "joined", "single")):
+        if out.name.startswith(("listcheck", "listed", "replay", "remerge", "joined", "single", "loop")):
             replies["review"] = (out / "review.md").read_text() if (out / "review.md").exists() else ""
         if not replies.get("review") and not (out / "notes.md").exists() or (needs_verify and not replies.get("verify")):
             print(out.name, "INCOMPLETE, left out of the median")

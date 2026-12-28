@@ -151,3 +151,20 @@ This round used 2,570.6 units with its development runs (815.6 for replays, 456.
 - 16 of the full reviewer's findings were mixed in to check the judges. They agreed with the earlier judges on 13; the other 3 changed between real and false, or between major and minor. So a difference of one bug or a few findings is within noise.
 
 A sixth test, one checking agent for all questions of a change (`single`), was started and stopped at the owner's request before any run finished. Its rule is in `cases.json`. No result.
+
+# Trial of the check loop, 2026-12-27
+
+**Result: works, but costs more than batches, so the eight-change run was not started.** `loop` hands the saved questions to one continuing session, five at a time, and sends unanswered ones back once. One run, one change (`kw-741`, 59 questions), compared with the fourth test's batches of 12. No judges.
+
+| | Batches of 12 | Loop |
+|---|---|---|
+| Units for checking, repeats included | 95.2 | **155.5** |
+| Model requests | 60 | 74 |
+| Questions asked again | 1 separate agent | 1 of 59 |
+| Reported broken | 41 | 36 |
+| The two questions that caught known bugs | broken, broken | broken, broken |
+
+- The two agree on 52 of 59 questions: 14 of the first 20, 38 of the last 39. No sign of skimming late in the list.
+- Every request reads the session's whole history again, and sessions grew to 120,000-186,000 tokens. They were replaced above 150,000, because prices double above 272,000.
+- The sessions wrote 828,000 tokens to the cache but held 473,000 at the end, so much of the history was probably written twice after a resume. Without that, the loop would still have cost about 111 units.
+- These eight changes have been used before, so later results on them are no longer from unseen changes.
