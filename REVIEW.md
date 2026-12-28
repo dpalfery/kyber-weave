@@ -260,6 +260,7 @@ Governing standards: [`docs/standards/csharp`](docs/standards/csharp/README.md) 
 
 ### 11. Docs, plans, and agent files
 
+- Comments and documentation are written in English.
 - Documents agree with code *and with each other*: a status of `complete` with open
   sections, or an archived spec still linked from a live README row, is a finding. Check
   that every relative link resolves after a move or archive
@@ -327,7 +328,7 @@ Governing standards: [`docs/standards/csharp`](docs/standards/csharp/README.md) 
   remaining writer of the state it guarded.
 - A cache or temp root that grows per distinct key names its bound or its cleanup. (#468)
 
-### 15. Seams: direct resource access and logic in Domain
+### 15. Seams, file placement and logic in Domain
 
 Governing rule: [`AGENTS.md`](AGENTS.md#seams-only-an-adapter-touches-a-resource) and
 [the test standard](docs/standards/test/test.standards.md#the-seams-and-their-fakes).
@@ -337,12 +338,17 @@ Governing rule: [`AGENTS.md`](AGENTS.md#seams-only-an-adapter-touches-a-resource
   `Guid.NewGuid`, `Random`, `Mutex` or a network client reaches the resource around its seam, so no
   unit test can control it. Name the seam it should have taken
   ([the register](docs/reference/seams.md)) and ask for the in-memory test that proves the behaviour
-  through it. An adapter that grows a decision beyond translating the call is the same finding from
+  through it. The same goes for TypeScript: an in-memory workaround that stands in for the real
+  implementation in product code is a finding. An adapter that grows a decision beyond translating the call is the same finding from
   the other side.
 - **Logic in `KyberWeave.Domain` is a finding.** Domain holds data only: records, DTOs, property
   bags, value objects, enums, options and constants. A method that parses, validates, renders or
   decides belongs in `KyberWeave.Application`; a read-only property computed from the type's own
   fields counts as data and is not a finding.
+- **A file in the wrong project or folder is a finding.** Code goes where `AGENTS.md` and the area's
+  `architecture.md` under `docs/` put it.
+- **`KyberWeave.Contracts` holds interfaces only.** A DTO or model added there is a finding; it
+  belongs in `KyberWeave.Domain`.
 - **A test that reaches the real disk, a real clock or a real program in a unit project is a
   finding** for `test-adequacy`, even when it passes: it spends the 120-second budget and proves
   nothing the contract suite does not. The fix is the fake, not a longer timeout.
