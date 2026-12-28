@@ -483,6 +483,12 @@ public sealed class SquadTransaction : ISquadTransaction
                 return RecoveryOutcome.FinishedForward;
             }
 
+            VerifyMissingClaimsWereRestored(
+                intent,
+                journalDirectory,
+                workDirectory,
+                lockPath,
+                receiptPath);
             ResolveActiveClaims(
                 intent,
                 journalDirectory,
@@ -1464,6 +1470,64 @@ public sealed class SquadTransaction : ISquadTransaction
         return conflicts.Distinct(StringComparer.Ordinal).ToArray();
     }
 
+    /// <summary>
+    ///     A recovery moves a claimed original back before it restores the rest, and a kill or a failure after that
+    ///     move leaves the journal still listing the claim. That claim may be missing only when the live path holds
+    ///     exactly what was claimed.
+    /// </summary>
+    private void VerifyMissingClaimsWereRestored(
+        IntentDocument intent,
+        string journalDirectory,
+        string workDirectory,
+        string lockPath,
+        string receiptPath)
+    {
+        foreach (IntentArtifact artifact in intent.Artifacts.Where(artifact =>
+                     artifact is
+                     {
+                         Role: ArtifactRole.ClaimedOriginal,
+                         LifecycleState: ArtifactLifecycleState.PostOperation
+                     }))
+        {
+            string claimPath = ResolveArtifactNode(
+                artifact.Area == ArtifactArea.Journal ? journalDirectory : workDirectory,
+                artifact.Path);
+            if (TransactionSupport.GetEntryKind(_files, claimPath) != OriginalEntryKind.Missing)
+                continue;
+
+            string targetPath = ClaimTargetPath(intent, artifact, lockPath, receiptPath);
+            if (TransactionSupport.GetEntryKind(_files, targetPath) != artifact.NodeKind ||
+                !ArtifactFingerprintMatches(targetPath, artifact))
+                throw new InvalidDataException(
+                    $"Squad claimed original '{artifact.Path}' is missing and was not restored to its path.");
+        }
+    }
+
+    private string ClaimTargetPath(
+        IntentDocument intent,
+        IntentArtifact artifact,
+        string lockPath,
+        string receiptPath)
+    {
+        foreach (IntentFile file in intent.Files)
+            if (IsClaimOf(FileKey(file.Target, file.RelativePath)))
+                return SquadPathPolicy.ResolveFile(file.PhysicalRoot, file.RelativePath, _semantics);
+
+        if (IsClaimOf(Path.GetFileName(lockPath)))
+            return lockPath;
+        if (IsClaimOf(Path.GetFileName(receiptPath)))
+            return receiptPath;
+
+        throw new InvalidDataException(
+            $"Squad active claim '{artifact.Path}' has no transaction subject.");
+
+        bool IsClaimOf(string subject) =>
+            string.Equals(
+                artifact.Path,
+                ClaimRelativePath(intent.TransactionId, subject),
+                StringComparison.Ordinal);
+    }
+
     private void ResolveActiveClaims(
         IntentDocument intent,
         string journalDirectory,
@@ -1478,33 +1542,7 @@ public sealed class SquadTransaction : ISquadTransaction
                          LifecycleState: ArtifactLifecycleState.ActiveTransition or ArtifactLifecycleState.PostOperation
                      }))
         {
-            string? targetPath = null;
-            foreach (IntentFile file in intent.Files)
-                if (string.Equals(
-                        artifact.Path,
-                        ClaimRelativePath(intent.TransactionId, FileKey(file.Target, file.RelativePath)),
-                        StringComparison.Ordinal))
-                {
-                    targetPath = SquadPathPolicy.ResolveFile(file.PhysicalRoot, file.RelativePath, _semantics);
-                    break;
-                }
-
-            targetPath ??= string.Equals(
-                artifact.Path,
-                ClaimRelativePath(intent.TransactionId, Path.GetFileName(lockPath)),
-                StringComparison.Ordinal)
-                ? lockPath
-                : null;
-            targetPath ??= string.Equals(
-                artifact.Path,
-                ClaimRelativePath(intent.TransactionId, Path.GetFileName(receiptPath)),
-                StringComparison.Ordinal)
-                ? receiptPath
-                : null;
-            if (targetPath is null)
-                throw new InvalidDataException(
-                    $"Squad active claim '{artifact.Path}' has no transaction subject.");
-
+            string targetPath = ClaimTargetPath(intent, artifact, lockPath, receiptPath);
             string artifactRoot = artifact.Area == ArtifactArea.Journal
                 ? journalDirectory
                 : workDirectory;
@@ -2283,6 +2321,7 @@ public sealed class SquadTransaction : ISquadTransaction
     /// </summary>
     private void RemoveEmptiedSkillFolders(IntentDocument intent)
     {
+        HashSet<string> reported = new(StringComparer.Ordinal);
         foreach (IntentFile file in intent.Files)
         {
             if (file.AfterKind != OriginalEntryKind.Missing || file.OriginalKind == OriginalEntryKind.Missing)
@@ -2294,22 +2333,24 @@ public sealed class SquadTransaction : ISquadTransaction
 
             for (int depth = segments.Length - 1; depth >= skillDepth; depth--)
             {
-                string folder = SquadPathPolicy.ResolveFile(
-                    file.PhysicalRoot,
-                    string.Join('/', segments[..depth]),
-                    _semantics);
+                string folder = Path.Combine(file.PhysicalRoot, Path.Combine(segments[..depth]));
                 try
                 {
-                    DeleteEmptyDirectory(folder);
+                    string resolved = SquadPathPolicy.ResolveFile(
+                        file.PhysicalRoot,
+                        string.Join('/', segments[..depth]),
+                        _semantics);
+                    DeleteEmptyDirectory(resolved);
+                    if (TransactionSupport.GetEntryKind(_files, resolved) != OriginalEntryKind.Missing)
+                        break;
                 }
-                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+                catch (Exception exception) when (
+                    exception is IOException or UnauthorizedAccessException or SquadPathContainmentException)
                 {
-                    _warnings.Add($"The empty skill folder '{folder}' could not be removed ({exception.Message}). Delete it by hand.");
+                    if (reported.Add(folder))
+                        _warnings.Add($"The empty skill folder '{folder}' could not be removed ({exception.Message}). Delete it by hand.");
                     break;
                 }
-
-                if (TransactionSupport.GetEntryKind(_files, folder) != OriginalEntryKind.Missing)
-                    break;
             }
         }
     }
@@ -2973,10 +3014,9 @@ public sealed class SquadTransaction : ISquadTransaction
                 : workDirectory;
             string path = ResolveArtifactNode(areaRoot, relativePath);
             OriginalEntryKind currentKind = TransactionSupport.GetEntryKind(_files, path);
-            bool mayBeAbsent = artifact.LifecycleState == ArtifactLifecycleState.ActiveTransition;
             ValidateArtifactTransition(artifact, identity, transitions);
             bool? expectedPresent = ArtifactExpectedPresent(artifact);
-            if (currentKind == OriginalEntryKind.Missing && mayBeAbsent)
+            if (currentKind == OriginalEntryKind.Missing && expectedPresent is null)
                 continue;
             if (expectedPresent == false && currentKind != OriginalEntryKind.Missing)
                 throw new InvalidDataException(
@@ -3052,6 +3092,11 @@ public sealed class SquadTransaction : ISquadTransaction
         };
     }
 
+    /// <summary>
+    ///     Whether the artifact must be in the transaction tree, or null when it may be either. A claimed original
+    ///     may be gone because an interrupted recovery already moved it back;
+    ///     <see cref="VerifyMissingClaimsWereRestored" /> checks that.
+    /// </summary>
     private bool? ArtifactExpectedPresent(IntentArtifact artifact)
     {
         return artifact.LifecycleState switch
@@ -3059,7 +3104,7 @@ public sealed class SquadTransaction : ISquadTransaction
             ArtifactLifecycleState.PreOperation => true,
             ArtifactLifecycleState.ActiveTransition => null,
             ArtifactLifecycleState.PostOperation =>
-                artifact.Role == ArtifactRole.ClaimedOriginal,
+                artifact.Role == ArtifactRole.ClaimedOriginal ? null : false,
             _ => throw new ArgumentOutOfRangeException(
                 nameof(artifact), artifact.LifecycleState, "Unknown artifact lifecycle.")
         };

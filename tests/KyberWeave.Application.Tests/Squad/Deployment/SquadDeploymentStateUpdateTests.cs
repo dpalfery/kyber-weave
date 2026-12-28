@@ -74,6 +74,30 @@ public sealed class SquadDeploymentStateUpdateTests : InMemoryDeploymentStateTes
         Assert.True(Files.DirectoryExists(ToPlatformPath(Root, ".codex/agents/old")));
     }
 
+    /// <summary>An uninstall deletes the skill folders it emptied, and keeps one that holds the operator's file.</summary>
+    [Fact]
+    public void AnUninstallRemovesOnlyTheSkillFoldersItEmptied()
+    {
+        string[] installed =
+        [
+            ".codex/skills/gone/SKILL.md",
+            ".codex/skills/gone/references/a.md",
+            ".codex/skills/shared/SKILL.md"
+        ];
+        foreach (string path in installed)
+            Write(Root, path, "body");
+        Write(Root, ".codex/skills/shared/mine.md", "the operator's");
+        SquadReceipt receipt = Receipt(
+            [.. installed.Select(path => new SquadOwnedFile(path, Digest("body"), "codex", false))]);
+
+        TransactionAt(Root).Execute(Planner.CreateUninstall(Root, SquadDeploymentScope.Project, receipt));
+
+        Assert.False(Files.DirectoryExists(ToPlatformPath(Root, ".codex/skills/gone")));
+        Assert.True(Files.DirectoryExists(ToPlatformPath(Root, ".codex/skills")));
+        Assert.Equal("the operator's", Read(Root, ".codex/skills/shared/mine.md"));
+        Assert.False(Files.FileExists(ToPlatformPath(Root, ".codex/skills/shared/SKILL.md")));
+    }
+
     /// <summary>The update is committed by then, so a folder that will not go is a warning, not a failure.</summary>
     [Fact]
     public void AnEmptiedSkillFolderThatCannotBeRemovedIsAWarning()
@@ -81,12 +105,12 @@ public sealed class SquadDeploymentStateUpdateTests : InMemoryDeploymentStateTes
         string folder = ToPlatformPath(Root, ".codex/skills/gone");
 
         SquadTransaction transaction = ExecuteUpdateDropping(
-            [".codex/skills/gone/SKILL.md"],
+            [".codex/skills/gone/SKILL.md", ".codex/skills/gone/notes.md"],
             () => Files.FailWhen(
                 operation => operation.Name == nameof(InMemoryFileSystem.DeleteEmptyDirectory) && operation.Path == folder,
                 new UnauthorizedAccessException("the folder is locked")));
 
-        Assert.Contains(transaction.Warnings, warning => warning.Contains("the folder is locked", StringComparison.Ordinal));
+        Assert.Single(transaction.Warnings, warning => warning.Contains("the folder is locked", StringComparison.Ordinal));
         Assert.False(Files.FileExists(Path.Combine(folder, "SKILL.md")));
     }
 

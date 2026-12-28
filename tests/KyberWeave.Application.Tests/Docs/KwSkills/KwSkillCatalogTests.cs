@@ -578,11 +578,9 @@ public sealed class KwSkillCatalogTests
 
     private void Shipped(string name, string description, string body, string reference = "REF")
     {
-        if (!ManifestAdded)
-        {
-            _resources.Add("KwSkills/skills.manifest.yml", Manifest.Replace("shipped-one", name, StringComparison.Ordinal));
-            ManifestAdded = true;
-        }
+        Assert.False(ManifestAdded, "This helper ships one skill per test: its manifest names only the first.");
+        _resources.Add("KwSkills/skills.manifest.yml", Manifest.Replace("shipped-one", name, StringComparison.Ordinal));
+        ManifestAdded = true;
 
         _resources.Add(
             $"KwSkills/{name}/SKILL.md", $"---\nname: {name}\ndescription: {description}\n---\n\n{body}\n");

@@ -63,10 +63,9 @@ internal sealed class KwSkillRulesValidator(string repoRoot, IFileSystem files, 
         IReadOnlyList<string> known = catalog.Names();
         foreach (string name in names)
         {
-            string? current = catalog.CurrentName(name);
-            if (current == name) continue;
+            if (known.Contains(name, StringComparer.Ordinal)) continue;
 
-            if (current is not null)
+            if (catalog.CurrentName(name) is { } current)
             {
                 report.Add(new Diagnostic(
                     DocSpecValidator.SkillListOldName, Severity.Warning,

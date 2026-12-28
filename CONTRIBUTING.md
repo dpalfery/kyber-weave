@@ -79,8 +79,9 @@ More detail: [README.md](README.md) and [docs/](docs/).
 
 ## Contributing a technology template
 
-A template is one folder under `products/kyber-squad/standards/<name>/` holding four files,
-every one named after the folder:
+A template is one folder under `products/kyber-squad/standards/<name>/` holding four required files,
+each named after the folder. It may also hold `gates.yml`, the build, test and lint gates
+Kyber-Weave sets up for that technology:
 
 | File | What it holds |
 |---|---|

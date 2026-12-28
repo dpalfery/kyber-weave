@@ -324,6 +324,62 @@ public sealed class SquadDeploymentStateRecoveryTests : InMemoryDeploymentStateT
         AssertTreesEqual(afterFirstRecovery, CaptureTree(fixture.Path));
     }
 
+    /// <summary>
+    ///     A recovery that is interrupted after it moved a claimed original back leaves the journal naming a claim
+    ///     that is gone. The next recovery must finish the rollback instead of refusing the journal for good.
+    /// </summary>
+    [Fact]
+    public void RecoverFinishesAfterAnEarlierRecoveryMovedTheClaimedOriginalBack()
+    {
+        string root = NewScope().Path;
+        SortedDictionary<string, TreeEntry> before = InterruptADeletion(root, out string claim, out string target);
+        Files.MoveFile(claim, target);
+
+        TransactionAt(root).Recover(root, SquadDeploymentScope.Project);
+
+        AssertTreesEqual(before, CaptureTree(root));
+    }
+
+    /// <summary>A claim that is gone without its original back in place is a damaged journal: nothing is changed.</summary>
+    [Theory]
+    [InlineData(null)]
+    [InlineData("someone else's edit")]
+    public void RecoverRefusesAMissingClaimWhoseOriginalIsNotBack(string? liveContent)
+    {
+        string root = NewScope().Path;
+        _ = InterruptADeletion(root, out string claim, out string target);
+        Files.DeleteFile(claim);
+        if (liveContent is not null)
+            Files.WriteAllText(target, liveContent);
+        SortedDictionary<string, TreeEntry> damaged = CaptureTree(root);
+
+        Assert.Throws<InvalidDataException>(() =>
+            TransactionAt(root).Recover(root, SquadDeploymentScope.Project));
+
+        AssertTreesEqual(damaged, CaptureTree(root));
+    }
+
+    private SortedDictionary<string, TreeEntry> InterruptADeletion(string root, out string claim, out string target)
+    {
+        ActiveTransitionScenario scenario = CreateActiveTransitionScenario(root, "file-delete");
+        SortedDictionary<string, TreeEntry> before = CaptureTree(root);
+        ActiveTransitionCrashObserver observer = new(
+            Files,
+            root,
+            SquadTransactionCheckpointKind.AfterImagePublished,
+            scenario.Subject);
+        Assert.Throws<InjectedSquadTransactionFailure>(() => TransactionAt(root, observer).Execute(scenario.Plan));
+        SortedDictionary<string, TreeEntry> interrupted =
+            Assert.IsType<SortedDictionary<string, TreeEntry>>(observer.InterruptedTreeSnapshot);
+        RestoreTree(root, interrupted);
+
+        claim = ToPlatformPath(root, Assert.Single(
+            interrupted.Keys,
+            path => Path.GetFileName(path).StartsWith("claimed-", StringComparison.Ordinal)));
+        target = ToPlatformPath(root, Assert.Single(before.Keys.Except(interrupted.Keys, StringComparer.Ordinal)));
+        return before;
+    }
+
     /// <summary>Builds a lifecycle service over the in-memory state anchored on one project root.</summary>
     /// <param name="root">The project root, which is also its application-data directory.</param>
     /// <returns>The lifecycle service.</returns>

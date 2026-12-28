@@ -4,8 +4,8 @@ using Xunit;
 namespace KyberWeave.Tests;
 
 /// <summary>
-/// A receipt path that merely contains a retired skill name as a substring is not
-/// retained retired state: only a full path segment counts. Each retired skill also
+/// A receipt path is retained retired state only when the folder directly under
+/// <c>skills</c> has exactly a retired skill's name. Each retired skill also
 /// carries the place its content moved to, which doctor reports with the warning.
 /// </summary>
 public sealed class SquadRetiredSkillsTests
