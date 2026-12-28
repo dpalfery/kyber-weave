@@ -348,3 +348,12 @@ Counting over tests ten and thirteen together (36 serious bugs, the current mode
 - Two of the known bugs are in functions it answered for. One is in a function of an edited file that the change did not touch, so it is not on the list. One is a missing case for an event no function handles.
 - Its MUST lines are one summary sentence, not the separate cases the skill asks for. The script does not notice that.
 - TEST GAPS names 13 functions with specific cases. Nobody has judged whether those are right.
+
+## The same trial with the skeptic as its own agent, 2026-12-28
+
+**Result: no better, 0 of 4 again.** `persona` gives Copilot the skill text as the agent's own instructions instead of at the top of the first message, and asks for anything else noticed. The log shows the agent was loaded in both sessions. One run on kw-669, same model and list, read by the lead, not judged.
+
+- 31 of 31 parts answered, none sent back. 111.0 units against 83.7.
+- The same critical and two major findings as the `enforced` run, all matching claims already judged false (Q080, Q083, Q087). The plain reviewer had raised the same three (Q084, Q085, Q081).
+- NOTICED added no finding on any of the four known bugs.
+- Two things changed at once (where the text goes, and NOTICED), and it is one run, so small effects cannot be seen.

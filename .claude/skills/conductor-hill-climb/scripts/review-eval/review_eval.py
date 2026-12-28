@@ -2,7 +2,7 @@
 """Compare the draft cheap reviewer with a plain review prompt on past changes with known bugs.
 
 Usage: review_eval.py prepare [case-id ...]
-       review_eval.py run <v2|plain|strong|listed|replay|remerge|joined|single|loop|skeptic|enforced|second|verify> <case-id> [run-number]
+       review_eval.py run <v2|plain|strong|listed|replay|remerge|joined|single|loop|skeptic|enforced|persona|second|verify> <case-id> [run-number]
        review_eval.py report
 
 Set KW_REVIEW_EVAL to the work folder. Repositories come from HC_KW_REPO and HC_DEMO_REPO, saved
@@ -14,7 +14,7 @@ second agent try to refute what is broken. "replay" repeats only the checking on
 "joined" joins the findings of plain runs 1 to 3.
 "single" gives all the checks of listed run 1 to one agent; the later steps are the same.
 "loop" hands the same checks to one continuing session, a few at a time; the later steps are the same.
-"skeptic" is the kw-code-skeptic skill as one agent, "enforced" the same agent with the skill's list handed out and checked by its script; "second" has a second agent, with the docs tool, try to drop its findings.
+"skeptic" is the kw-code-skeptic skill as one agent, "enforced" the same agent with the skill's list handed out and checked by its script, "persona" the same again with the skill text as the agent's own instructions; "second" has a second agent, with the docs tool, try to drop its findings.
 """
 import concurrent.futures, fcntl, functools, json, os, pathlib, re, shutil, statistics, subprocess, sys, time, uuid
 
@@ -146,9 +146,11 @@ def launch(out, step, prompt, tree, pack, agent, model=MODEL, session=None, docs
     (home / "agents").mkdir(parents=True, exist_ok=True)
     front = "---\nname: kw-reviewer\ndescription: Reviews one finished code change.\n---\n\n"
     (home / "agents/kw-reviewer.agent.md").write_text(front + (HERE / "kw-reviewer.md").read_text())
+    skill = (HERE.parents[2] / "kw-code-skeptic/SKILL.md").read_text().split("---\n", 2)[2]
+    (home / "agents/kw-code-skeptic.agent.md").write_text("---\nname: kw-code-skeptic\ndescription: Questions a finished code change and reports what is wrong with it.\n---\n" + skill)
     log = out / f"{step}.jsonl"
     marker = reserve_budget(f"{out.name}-{step}")
-    command = ["copilot", "-p", prompt, *(["--agent", "kw-reviewer"] if agent else []), "--model", model,
+    command = ["copilot", "-p", prompt, *(["--agent", agent] if agent else []), "--model", model,
                "--available-tools", "view", "rg", "glob", *([f"docs-{DOCS_TOOL}"] if docs else []), "--allow-all-tools", "--add-dir", str(pack), "--no-ask-user",
                "--disable-builtin-mcps", "--disable-mcp-server", "kw-docs", "--disable-mcp-server", "codegraph",
                "--output-format", "json", *(["--additional-mcp-config", json.dumps({"mcpServers": {"docs": {"type": "local", "command": shutil.which("kyber-weave-mcp"), "args": ["--repo-root", str(tree)], "tools": [DOCS_TOOL]}}})] if docs else []),
@@ -257,12 +259,12 @@ def in_loop(out, tree, pack, checks):
     return "\n".join(replies)
 
 
-def enforced(out, tree, pack, skill):
+def enforced(out, tree, pack, skill, persona=False):
     """Hand the skeptic every changed part, send back what its script does not accept, then ask for the report."""
     listed = [change_list.show(p) for p in change_list.parts(tree, (pack / "diff.patch").read_text(errors="replace"))]
     (pack / "list.md").write_text("\n".join(listed) + "\n")
     listed = [row for row in listed if not row.startswith("SKIPPED")]
-    start = skill + (HERE / "skeptic-loop.md").read_text().format(PACK=pack, TREE=tree, COUNT=len(listed))
+    start = ("" if persona else skill) + (HERE / ("persona-loop.md" if persona else "skeptic-loop.md")).read_text().format(PACK=pack, TREE=tree, COUNT=len(listed))
     session, part, step, text, returned = None, 0, "", "", 0
 
     def say(prompt):
@@ -272,7 +274,7 @@ def enforced(out, tree, pack, skill):
             step = f"answers-{part}"
             known = f"\nYour answers so far are in `{pack}/answers.md`. Use them for the report.\n" if text else ""
             prompt = f"{start}{known}\n{prompt}"
-        return launch(out, step, prompt, tree, pack, agent=False, session=session)
+        return launch(out, step, prompt, tree, pack, agent="kw-code-skeptic" if persona else False, session=session)
 
     for n in range(0, len(listed), ANSWER_STEP):
         now = listed[n:n + ANSWER_STEP]
@@ -412,8 +414,8 @@ def run(kind, case_id, number="1"):
         skill = (HERE.parents[2] / "kw-code-skeptic/SKILL.md").read_text().split("---\n", 2)[2]
         launch(out, "review", skill + (HERE / "skeptic-task.md").read_text().format(PACK=pack, TREE=tree), tree, pack, agent=False)
         return
-    if kind == "enforced":
-        enforced(out, tree, pack, (HERE.parents[2] / "kw-code-skeptic/SKILL.md").read_text().split("---\n", 2)[2])
+    if kind in ("enforced", "persona"):
+        enforced(out, tree, pack, (HERE.parents[2] / "kw-code-skeptic/SKILL.md").read_text().split("---\n", 2)[2], persona=kind == "persona")
         return
     if kind in ("second", "verify"):  # on the review an earlier skeptic run saved
         source = WORK / "runs" / f"{os.environ.get('KW_REVIEW_SECOND_OF', 'skeptic')}-{case_id}-{number}/review.md"
@@ -441,10 +443,10 @@ def run(kind, case_id, number="1"):
         saved = "".join(p.read_text() for p in sorted((WORK / f"runs/listcheck-{case_id}-1/pack").glob("checks-*.md")))
         checking(out, tree, pack, saved.splitlines())
         return
-    reply = launch(out, "review", f"MODE: review\nTREE: {tree}\nPACK: {pack}", tree, pack, agent=True)
+    reply = launch(out, "review", f"MODE: review\nTREE: {tree}\nPACK: {pack}", tree, pack, agent="kw-reviewer")
     if re.search(r"severity:\s*(critical|major)", reply):
         (pack / "findings.md").write_text(reply)
-        launch(out, "verify", f"MODE: verify\nTREE: {tree}\nPACK: {pack}\nCheck only the critical and major findings.", tree, pack, agent=True)
+        launch(out, "verify", f"MODE: verify\nTREE: {tree}\nPACK: {pack}\nCheck only the critical and major findings.", tree, pack, agent="kw-reviewer")
 
 
 def report():
@@ -453,7 +455,7 @@ def report():
         steps = [log.stem for log in out.glob("*.jsonl")]
         replies = {step: (out / f"{step}.md").read_text() if (out / f"{step}.md").exists() else "" for step in steps}
         needs_verify = out.name.startswith("v2") and re.search(r"severity:\s*(critical|major)", replies.get("review", ""))
-        if out.name.startswith(("listcheck", "listed", "replay", "remerge", "joined", "single", "loop", "enforced")):
+        if out.name.startswith(("listcheck", "listed", "replay", "remerge", "joined", "single", "loop", "enforced", "persona")):
             replies["review"] = (out / "review.md").read_text() if (out / "review.md").exists() else ""
         if not replies.get("review") and not (out / "notes.md").exists() or (needs_verify and not replies.get("verify")):
             print(out.name, "INCOMPLETE, left out of the median")
