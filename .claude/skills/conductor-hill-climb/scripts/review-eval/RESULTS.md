@@ -249,7 +249,9 @@ The list is now section 11 of the skill, word for word, so a `skeptic` run inclu
 - On unseen changes the skeptic is less precise than on the reused ones: 61% real, against 73%. Another run could fall below 60%.
 - Counting every distinct real problem the judges called critical or major, the lead is small: 20 for the skeptic, 18 for plain, at twice the cost.
 - Judges called only 20 of the skeptic's 67 critical and major findings critical or major; for plain it was 18 of 33.
-- Nearly all of its 26 false findings are inputs that no one was shown to produce, or choices the request, plan, comments or documents already explain.
+- Its 26 false findings, by reason: 12 need an input that nothing in the code or fixtures was shown to produce (the judges could only answer real or false, so some of these are unproven rather than wrong), 10 are choices already explained in the request, plan, comments or documents, and 4 misread the code or missed that something else handles it.
+- 61% is not a firm pass: one more finding judged false gives 59.7%. Ten caught is firmer: without the finding counted twice and one loose symlink match it is 8, still above plain.
+- The skeptic also reported that uninstall deletes a settings file holding the user's own settings. The bug list had it as unproven, so it earns no credit here; dpalfery/kyber-weave#820 has since reproduced it.
 - It missed five known serious bugs. Three were in files of `kw-251` that the change edits but were there before it.
 - One finding describes two known bugs in `kw-19`, and both are counted as caught.
 - Judges agreed with earlier judgements on real or false for 11 of 12 repeats, and on severity for 10.
