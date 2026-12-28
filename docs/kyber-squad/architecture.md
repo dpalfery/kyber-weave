@@ -2089,10 +2089,7 @@ archive.
 
 ### Run start: fetch and branch first
 
-`run start --resume` accepts a branch or a GitHub pull request number. Local and `origin`
-branch names take precedence, including numeric names. A number uses `gh` with a github.com
-origin and resumes the pull request's source branch only after its fetched head and any local
-branch match. Forks and unverifiable or mismatched heads are refused before placement.
+For a numbered resume, `run start` verifies the fetched origin branch and any local tip against the pull request head.
 
 A run does not investigate, plan, or write a file until it is on the branch its work belongs on.
 `kyber-weave run start` is that step, and both entry points `conductor` and `bug-crusher` run it

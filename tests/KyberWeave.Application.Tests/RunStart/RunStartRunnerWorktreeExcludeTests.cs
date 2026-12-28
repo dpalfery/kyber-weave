@@ -265,13 +265,12 @@ public sealed class RunStartRunnerWorktreeExcludeTests
         {
             Assert.Empty(processes.Calls);
             Assert.True(git.Called("switch", requestedBranch));
+            return;
         }
-        else
-        {
-            Assert.Single(processes.Calls);
-            Assert.Contains(git.Calls, call => call.Arguments[0] == (dirty ? "worktree" : "switch")
-                && call.Arguments.Contains("--track") && call.Arguments[^1] == "refs/remotes/origin/" + branch);
-        }
+
+        Assert.Single(processes.Calls);
+        Assert.Contains(git.Calls, call => call.Arguments[0] == (dirty ? "worktree" : "switch")
+            && call.Arguments.Contains("--track") && call.Arguments[^1] == "refs/remotes/origin/" + branch);
     }
 
     private RunStartRunner Runner(string answer) => Runner((_, _) => new GitOutcome(0, answer + "\n", string.Empty));

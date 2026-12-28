@@ -32,8 +32,7 @@ public sealed class RunStartSettings : CommandSettings
 
     /// <summary>The branch name or GitHub pull request number to resume.</summary>
     [CommandOption("--resume <BRANCH-OR-PR>")]
-    [Description(
-        "Continue a local or origin branch, or look up a GitHub pull request number with gh. Report its alignment with the base.")]
+    [Description("Continue a branch or use gh to resolve a GitHub pull request number.")]
     public string? Resume { get; set; }
 
     /// <summary>The version of the binary that failed, for the three-way version comparison.</summary>

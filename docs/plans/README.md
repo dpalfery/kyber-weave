@@ -70,7 +70,6 @@ its `tasks.yml` is caught rather than carried as dead weight.
 
 | Plan | Status | Component | Goal |
 | --- | --- | --- | --- |
-| [2026-12-26-run-start-resume-pr-number.md](2026-12-26-run-start-resume-pr-number.md) | Completed | KyberSquad | Resume a run from the source branch of a GitHub pull request. |
 
 ## Archived Plans
 

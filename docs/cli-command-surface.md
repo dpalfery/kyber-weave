@@ -402,7 +402,6 @@ kyber-weave run start --harness <token> --type <type> --slug <slug> \
 7. Resolves the base: `run.base-branch` when set, `origin/HEAD` otherwise. **`main` is never
    assumed**, so a repository whose default branch is `develop` is compared against `develop`.
 8. Resolves `--resume` to a local branch, an `origin` branch, or a GitHub pull request number.
-   A branch with the supplied name takes precedence, including a numeric branch.
 9. Reads the versions and the divergence *before* switching anything, so the report describes the
    checkout as the operator left it. `--failing-version` is what makes "the defect is not the
    commit you are looking at" visible.
@@ -474,11 +473,9 @@ stale entry with `git worktree prune` first.
 | `2` | Refused input: an unknown harness token, type or slug, an existing branch for a new run, or an unresolved `--resume` target. |
 | `3` | The `codegraph` binary is not on `PATH`. Its remedy is an install, so it is not reported as a failure (exit `1`). |
 
-**Pull request numbers.** When no branch matches, a positive number uses GitHub CLI (`gh`)
-to look up the pull request on the github.com `origin`. The fetched origin branch must match
-the pull request head, and an existing local branch must match that head too. Fork pull requests
-and unverifiable or mismatched heads are refused with exit `2`. The resolved source branch uses
-the same checkout and worktree safeguards as a branch resume.
+**Pull request numbers.** A positive number with no matching branch uses `gh` on the github.com `origin`.
+The fetched source branch and any local branch of that name must match the pull request head.
+Forks and unverified heads exit `2` before checkout.
 
 **The no-shell route.** A harness that gives the conductor no shell cannot run the command, so the
 conductor dispatches `devops` with the exact command and a `RUN-START: true` marker. The

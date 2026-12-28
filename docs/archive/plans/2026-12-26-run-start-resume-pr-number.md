@@ -2,7 +2,7 @@
 id: plans/2026-12-26-run-start-resume-pr-number
 title: Resume a run by pull request number
 doc-type: plan
-status: draft
+status: archived
 component: KyberSquad
 owner: dpalfery
 last-reviewed: 2026-12-28
@@ -50,5 +50,5 @@ Eight cases reproduced the missing PR path. Release builds, 163 focused tests, f
 
 | ID | Destination | Documentation impact | Impact components | Last reviewed | Status | ADR disposition |
 |---|---|---|---|---|---|---|
-| D1 | [Run start](../cli-command-surface.md#run--run-start) | extends-component | KyberSquad | 2026-12-28 | current | [ADR 0060](../adr/0060-runs-start-from-the-fetched-remote-and-carry-the-harness-name.md) |
-| H1 | [Run-start architecture](../kyber-squad/architecture.md#run-start-fetch-and-branch-first) | extends-component | KyberSquad | 2026-12-28 | current | [ADR 0060](../adr/0060-runs-start-from-the-fetched-remote-and-carry-the-harness-name.md) |
+| D1 | [Run start](../../cli-command-surface.md#run--run-start) | extends-component | KyberSquad | 2026-12-28 | current | [ADR 0060](../../adr/0060-runs-start-from-the-fetched-remote-and-carry-the-harness-name.md) |
+| H1 | [Run-start architecture](../../kyber-squad/architecture.md#run-start-fetch-and-branch-first) | extends-component | KyberSquad | 2026-12-28 | current | [ADR 0060](../../adr/0060-runs-start-from-the-fetched-remote-and-carry-the-harness-name.md) |
