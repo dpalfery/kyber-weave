@@ -293,3 +293,15 @@ The list is now section 11 of the skill, word for word, so a `skeptic` run inclu
 - Every serious bug the plain prompt caught, the skeptic caught too.
 - Judges agreed with earlier judgements on 10 of 12 repeats; both differences were a minor problem now called false.
 - The check and the judges are Claude models, so their agreement is not fully independent. The findings themselves came from a GPT model.
+- **Finding bugs is a tie with plain, not a near miss.** 9 against 8 is within the spread of single runs, and one of the 9 was a close call on the file.
+- **What it misses is old bugs.** Over tests ten and thirteen together (one bug counts in two changes):
+
+| Serious bugs | Skeptic alone | Plain prompt |
+|---|---|---|
+| Caused by the change, 22 | 18 | 15 |
+| There before, in a file the change edits, 14 | 3 | 0 |
+
+- The likely cause: section 11 of the skill lists what must hold for each block of the diff, so code outside the diff gets no line, although section 6 says the whole file counts. This is not yet tested.
+- The pair caught 7 of the 11 the change caused in this test and 2 of the 10 older ones.
+- 12 of the 16 findings sent match a known bug; for 7 of those the bug list rests on an agent's own reading, and for 5 on a review comment or a later fix.
+- The check was told nothing about the known bugs, and the judges were. That may explain the bug it called false (Q013): the judges rejected a similar claim about identical counters elsewhere in the same change.
