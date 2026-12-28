@@ -4,7 +4,7 @@ title: Autonomous gates inventory
 doc-type: reference
 status: current
 owner: dpalfery
-last-reviewed: 2026-11-12
+last-reviewed: 2026-12-27
 ---
 
 # Autonomous gates inventory
@@ -70,7 +70,7 @@ flowchart LR
     Mode --> TG["developer task-gate"]
     TG --> Draft["draft PR pushed (no gate)"]
     Draft --> Council["whole-change council"]
-    Council --> PrePush["pre-push self-review (name only; runs after the draft push)"]
+    Council --> PrePush["pre-push self-review (only when a person asks; runs after the draft push)"]
     PrePush --> Val["docs validate / docs drift"]
     Val --> Verdict["verdict rules 1-4"]
     Verdict --> Delivery["verdict in PR description<br/>ready once required CI passes"]
@@ -125,6 +125,9 @@ flowchart LR
 | Gate id / trigger | Owning specialist | Autonomous behavior | Disposition | Notes / irreversible-action justification |
 |---|---|---|---|---|
 | Pre-push `self-review` — sync + whole-change council re-run over the final diff + defect-class checklist + evidence | `code-reviewer` skill procedure run by the delivery agent | `report` — the latest verdict and any open major-or-worse finding go in the PR description; the push is not stopped | reduce | The gate still fixes what has a bounded fix, re-reviews the fix as a verifier cycle, and uses that later verdict. A verdict computed before a fix is void. It no longer blocks the push: the draft pull request is pushed and required CI decides readiness. |
+
+This gate runs only when a person asks for it. No session starts it, or any other code review, on its
+own finished change; the declared deterministic gates are the check.
 
 "Pre-push" is the name of this gate, kept for its heading and its references. It does not mean the
 gate runs before the push. The draft pull request is pushed first, and a draft push never waits for
@@ -182,7 +185,7 @@ conductor returns `STATUS: NEEDS_DECISION`.
 - **Blocking-gate failure → `REQUEST_CHANGES`** (verdict rule 1) — a failing
   blocking gate cannot be approved past.
 - **Standard review procedure** — the `code-reviewer` per-task ban, the
-  whole-change council, and the pre-push self-review sync/council/checklist/
+  whole-change council, and the on-request pre-push self-review's sync/council/checklist/
   evidence steps stay as written; only finding-severity gating changes per Q3.
 
 The opt-in operator channel ([ADR 0045](../adr/0045-conductor-operator-channel-opt-in.md)) supplements

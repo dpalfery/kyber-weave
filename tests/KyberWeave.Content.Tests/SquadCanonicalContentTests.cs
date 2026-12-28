@@ -1005,6 +1005,23 @@ public sealed class SquadCanonicalContentTests
     }
 
     /// <summary>
+    /// A harness offers a skill by its description, so that text alone must not invite a session to review its own
+    /// finished work: one benchmark run started 74 review helpers that way with the review council off.
+    /// </summary>
+    [Fact]
+    public void CodeReviewIsOfferedOnlyWhenAPersonAsks()
+    {
+        SquadSource source = TestSquadCorpus.CanonicalSource;
+        SquadSkill skill = Assert.Single(source.Skills, candidate => candidate.Name == "code-review");
+        string description = skill.Description;
+
+        Assert.StartsWith("Use only when a person asks", description, StringComparison.Ordinal);
+        Assert.Contains("Never start it on your own finished change", description, StringComparison.Ordinal);
+        Assert.DoesNotContain("self-review", description, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("claims is finished", description, StringComparison.Ordinal);
+    }
+
+    /// <summary>
     /// <c>code-review</c> carries the pre-push self-review gate section.
     /// </summary>
     [Fact]

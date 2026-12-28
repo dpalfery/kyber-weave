@@ -54,10 +54,9 @@ All inputs are optional; each has a resolution rule below.
 
 ## Before opening
 
-A change of at most 300 changed lines (added plus removed, from `git diff --numstat <base>...HEAD`)
-gets the quick review before its pull request is opened; a larger change gets the full pre-push
-council. Both are in the `code-review` skill, and the quick review's one-line result goes in the
-description.
+Start no code review of your own before opening the pull request: no review skill, agent or
+self-review, unless a person asks for one. The host's declared deterministic gates are the check.
+When a person did ask for a quick review, its one-line result goes in the description.
 
 Verify each item, and fix or report anything that fails before creating the pull request:
 
@@ -209,7 +208,7 @@ When a check fails:
 
 ## Review
 
-- A human reviewer, or the `code-review` skill, reviews correctness, security, performance,
+- A human reviewer, or the `code-review` skill when a person asks for it, reviews correctness, security, performance,
   maintainability, test coverage, and compliance with the host's rules.
 - Answer every review comment, with a change or with the reason the current approach stands. Use
   the `pr-review-fix-comments` skill to work through them.

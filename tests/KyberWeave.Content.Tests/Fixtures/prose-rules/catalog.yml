@@ -924,8 +924,8 @@ rules:
     controls:
       - products/kyber-squad/skills/code-review/references/lenses/performance.md
       - products/kyber-squad/skills/task-gate/references/rework.md
-  - id: quick-review-threshold
-    statement: A change of at most 300 changed lines gets the quick review before its pull request is opened, and a larger change gets the full pre-push council.
+  - id: review-only-on-request
+    statement: No code review of a finished change runs before its pull request is opened unless a person asks for one.
     stated-in:
       - path: AGENTS.md
         section: Before opening a PR
@@ -934,6 +934,15 @@ rules:
     controls:
       - products/kyber-squad/skills/task-gate/references/rework.md
       - products/kyber-squad/agents/conductor/references/autonomy.md
+    retired:
+      statement: Every change gets a quick review or the full council before its pull request is opened, without anyone asking for it.
+      example: A change of at most 300 changed lines gets the quick review before its pull request is opened; a larger change gets the full pre-push council.
+      seed-into: products/kyber-squad/skills/task-gate/references/rework.md
+      absent-from:
+        - path: AGENTS.md
+          section: Before opening a PR
+        - products/kyber-squad/skills/code-review/SKILL.md
+        - products/kyber-squad/skills/create-pull-request/SKILL.md
   - id: sibling-rule-staleness
     statement: When a change rewords a rule in one file, every sibling file that carries the same rule is checked and a stale one is reported.
     stated-in:
