@@ -183,3 +183,22 @@ A sixth test, one checking agent for all questions of a change (`single`), was s
 - **Missed:** default-export-shape, unbounded-events (it names the untrimmed array, but for stored content, not memory growth), locator-not-updated, history-omits-extra-files.
 - **Not comparable in full:** the lead scored it, not blind, while blind judges scored the others. Nobody has judged whether its 35 critical and major findings are real. The clean change `kw-292-clean` got three majors, `kw-668-clean` none.
 - One run per change, on changes used before. Section 10 of the skill, on reviewing without logs, was written by the lead after seeing these bugs; it names none of them.
+
+# Seventh test: the skeptic with a condensed list, 2026-12-27
+
+**Result: go. The list version caught 7.7 of the 11 audited serious bugs per run, against 6.0 without it, for a third more.** Three runs of each on the same eight changes. `skeptic-list.md` tells the same single agent to write what must be true for every block, then prove each line and show the list.
+
+| | Needed | Skeptic | Skeptic with list |
+|---|---|---|---|
+| Serious bugs caught, runs 1 to 3 | | 7, 6, 5 | 7, 7, 9 |
+| Average | at least 1 more | 6.0 | **7.7** |
+| Caught in any run | reported only | 7 | 9 |
+| Units per change, median | at most 2 times | 16.0 | 21.1 |
+| Units per round of eight | reported only | 131 | 169 |
+| Critical and major findings on the clean changes, three runs | at most 1.5 times | 10 | 12 |
+| Critical and major findings per round | reported only | 33 | 45 |
+
+- The list version alone caught `locator-not-updated` (2 of 3 runs), which needs a look outside the change, and `unbounded-events` (1 of 3).
+- Neither caught `default-export-shape`. `history-omits-extra-files` was found by both, but only ever as minor, so it does not count.
+- Its lists had 12 to 30 lines and marked about half of them broken, except on `kw-668-clean`.
+- **Limits:** the lead scored the reviews shuffled and unlabelled, but had read skeptic run 1 before. Whether the other findings are real was not judged; a third more serious findings may include more false ones. The ranges touch (5-7 and 7-9), these changes have been used before, and the list section was written after seeing the bugs.
