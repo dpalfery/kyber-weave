@@ -202,3 +202,5 @@ A sixth test, one checking agent for all questions of a change (`single`), was s
 - Neither caught `default-export-shape`. `history-omits-extra-files` was found by both, but only ever as minor, so it does not count.
 - Its lists had 12 to 30 lines and marked about half of them broken, except on `kw-668-clean`.
 - **Limits:** the lead scored the reviews shuffled and unlabelled, but had read skeptic run 1 before. Whether the other findings are real was not judged; a third more serious findings may include more false ones. The ranges touch (5-7 and 7-9), these changes have been used before, and the list section was written after seeing the bugs.
+
+The list is now section 11 of the skill, word for word, so a `skeptic` run includes it. The version without it, `skeptic-list.md` and the `skepticlist` runs are in commit `12275ac69`.

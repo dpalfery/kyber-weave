@@ -2,7 +2,7 @@
 """Compare the draft cheap reviewer with a plain review prompt on past changes with known bugs.
 
 Usage: review_eval.py prepare [case-id ...]
-       review_eval.py run <v2|plain|strong|listed|replay|remerge|joined|single|loop|skeptic|skepticlist> <case-id> [run-number]
+       review_eval.py run <v2|plain|strong|listed|replay|remerge|joined|single|loop|skeptic> <case-id> [run-number]
        review_eval.py report
 
 Set KW_REVIEW_EVAL to the work folder. Repositories come from HC_KW_REPO and HC_DEMO_REPO, saved
@@ -14,7 +14,7 @@ second agent try to refute what is broken. "replay" repeats only the checking on
 "joined" joins the findings of plain runs 1 to 3.
 "single" gives all the checks of listed run 1 to one agent; the later steps are the same.
 "loop" hands the same checks to one continuing session, a few at a time; the later steps are the same.
-"skeptic" is the kw-code-skeptic skill as one agent; "skepticlist" adds skeptic-list.md to it.
+"skeptic" is the kw-code-skeptic skill as one agent.
 """
 import concurrent.futures, fcntl, functools, json, os, pathlib, re, shutil, statistics, subprocess, sys, time, uuid
 
@@ -369,12 +369,8 @@ def run(kind, case_id, number="1"):
         model = STRONG_MODEL if kind == "strong" else MODEL
         launch(out, "review", (HERE / "plain.md").read_text().format(PACK=pack, TREE=tree), tree, pack, agent=False, model=model)
         return
-    if kind in ("skeptic", "skepticlist"):
+    if kind == "skeptic":
         skill = (HERE.parents[2] / "kw-code-skeptic/SKILL.md").read_text().split("---\n", 2)[2]
-        if kind == "skepticlist":
-            before, close, after = skill.partition("\n  You are the quality gatekeeper.")
-            assert close, "the skill has no closing paragraph to put the list before"
-            skill = before + (HERE / "skeptic-list.md").read_text() + close + after
         launch(out, "review", skill + (HERE / "skeptic-task.md").read_text().format(PACK=pack, TREE=tree), tree, pack, agent=False)
         return
     if kind == "listed":
