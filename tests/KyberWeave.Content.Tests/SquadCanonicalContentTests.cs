@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
+using KyberWeave.Core.Squad.Deployment;
 using KyberWeave.Core.Squad.Model;
 using KyberWeave.Core.Squad.Parsing;
 using KyberWeave.Testing.Squad;
@@ -592,6 +593,22 @@ public sealed class SquadCanonicalContentTests
         SquadAgent agent = Assert.Single(source.Agents, candidate => candidate.Name == "product-owner");
         Assert.Single(source.Skills, skill => skill.Name == "kw-spec");
         Assert.Contains("Load the `kw-spec` skill", agent.InstructionBody, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// A retired skill is matched by its folder name, and doctor says to delete that folder. Several harnesses
+    /// install an agent as a skill of the same name, so <c>product-owner</c> stays off the retired list although
+    /// its skill became <c>kw-spec</c>: listing it would have doctor name a file the current release installs.
+    /// </summary>
+    [Fact]
+    public void NoRetiredSkillSharesItsNameWithAShippedAgentOrSkill()
+    {
+        SquadSource source = TestSquadCorpus.CanonicalSource;
+
+        string[] shipped = [.. source.Agents.Select(agent => agent.Name), .. source.Skills.Select(skill => skill.Name)];
+
+        Assert.Contains("product-owner", shipped);
+        Assert.Empty(shipped.Intersect(SquadRetiredSkills.RetiredSkillNames, StringComparer.Ordinal));
     }
 
     [Fact]
