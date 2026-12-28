@@ -2,7 +2,7 @@
 """Compare the draft cheap reviewer with a plain review prompt on past changes with known bugs.
 
 Usage: review_eval.py prepare [case-id ...]
-       review_eval.py run <v2|plain|strong|listed|replay|remerge|joined|single|loop|skeptic|second> <case-id> [run-number]
+       review_eval.py run <v2|plain|strong|listed|replay|remerge|joined|single|loop|skeptic|second|verify> <case-id> [run-number]
        review_eval.py report
 
 Set KW_REVIEW_EVAL to the work folder. Repositories come from HC_KW_REPO and HC_DEMO_REPO, saved
@@ -375,13 +375,13 @@ def run(kind, case_id, number="1"):
         skill = (HERE.parents[2] / "kw-code-skeptic/SKILL.md").read_text().split("---\n", 2)[2]
         launch(out, "review", skill + (HERE / "skeptic-task.md").read_text().format(PACK=pack, TREE=tree), tree, pack, agent=False)
         return
-    if kind == "second":  # on the review an earlier skeptic run saved
+    if kind in ("second", "verify"):  # on the review an earlier skeptic run saved
         source = WORK / "runs" / f"{os.environ.get('KW_REVIEW_SECOND_OF', 'skeptic')}-{case_id}-{number}/review.md"
         review = re.split(r"(?mi)^\W*CHECKED\b", source.read_text())[0]
         found = re.findall(r"(?mi)^\s*(?:[-*]|\d+\.)\s*\W*(critical|major|minor)\b\W*(.+)$", review)
         if found:
             (pack / "findings.md").write_text("\n".join(f"F{n:03} | {s.capitalize()} | {t.replace('**', '')}" for n, (s, t) in enumerate(found, 1)) + "\n")
-            launch(out, "second", (HERE / "second-look.md").read_text().format(PACK=pack, TREE=tree), tree, pack, agent=False, docs=True)
+            launch(out, kind, (HERE / {"second": "second-look.md", "verify": "verify.md"}[kind]).read_text().format(PACK=pack, TREE=tree), tree, pack, agent=False, docs=True)
         return
     if kind == "listed":
         checking(out, tree, pack, numbered(listing(out, tree, pack, CASES[case_id])))

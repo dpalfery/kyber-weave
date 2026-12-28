@@ -53,6 +53,15 @@
    "judged": "every critical and major finding of the list version's run 1 on the eight changes, chosen because it is the first run, by two fresh judges who are not told who wrote what; 12 findings judged in round 4 are mixed in to check the judges",
    "go": ["at least 60% of the critical and major findings are judged real", "at most 2 are judged false on each clean change"]
   },
+  "round11": {
+    "written": "2026-12-27, before verify.md ran.",
+    "tested": "verify.md: the judges' own instructions, given to the reviewer's model as a check before findings are sent, on the skeptic's 67 judged findings from round 10. The judges' known-bug list is left out, because a real review has none.",
+    "go": [
+     "drops at least 13 of the 26 false findings",
+     "drops at most 4 of the 41 real ones, and at most 1 of the 20 judged critical or major",
+     "adds at most 15 units to a typical change"
+    ]
+   },
   "round10": {
     "written": "2026-12-27, before any run on these changes.",
     "tested": "kw-code-skeptic and the plain prompt, one run each, on the ten unseen changes in cases-round10.json (15 audited serious bugs, two clean changes). Problems that were there before count when the change edits the file.",
