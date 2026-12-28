@@ -357,3 +357,11 @@ Counting over tests ten and thirteen together (36 serious bugs, the current mode
 - The same critical and two major findings as the `enforced` run, all matching claims already judged false (Q080, Q083, Q087). The plain reviewer had raised the same three (Q084, Q085, Q081).
 - NOTICED added no finding on any of the four known bugs.
 - Two things changed at once (where the text goes, and NOTICED), and it is one run, so small effects cannot be seen.
+
+# Four models in the enforced loop, 2026-12-28
+
+Set before the runs. `enforced` runs once on kw-253 and kw-577 with each of `gpt-6.1-terra`, `gpt-6.2-sol`, `gemini-4-neon` and `gemini-helium`, at the tool's default effort. These two were chosen because earlier reviewers caught some of their known bugs and missed others. A blind judge rates every critical and major finding from all four in shuffled order, with already-judged findings mixed in.
+
+- **The loop helps** if terra catches more of the serious known bugs than the skeptic without it did on these two changes in the thirteenth test.
+- **A model is worth a full test** if it catches at least two more serious known bugs than terra here, with no lower share of real findings and at most 300 units a review.
+- Two changes and one run each show large differences only.
