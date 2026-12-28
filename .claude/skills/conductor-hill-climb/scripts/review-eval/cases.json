@@ -74,7 +74,7 @@
   "round10": {
     "written": "2026-12-27, before any run on these changes.",
     "tested": "kw-code-skeptic and the plain prompt, one run each, on the ten unseen changes in cases-round10.json (15 audited serious bugs, two clean changes). Problems that were there before count when the change edits the file.",
-    "selection": "Unused merged pull requests with 150 to 1,500 changed lines and at least 100 of product code, shuffled with a fixed seed: the first six with two or more review comments answered as fixed, and the first four without comments. Two were skipped because the reviewed commit contained other work.",
+    "selection": "Unused merged pull requests with 150 to 1,500 changed lines and at least 100 of product code, shuffled with a fixed seed: the first six with four or more review comments answered as fixed (first written here as two or more, which was wrong: five changes with two or three were passed over), and the first four without comments. Two were skipped because the reviewed commit contained other work.",
     "go": [
      "the skeptic catches at least 8 of the 15, and more than plain",
      "at least 60% of its critical and major findings are judged real",
