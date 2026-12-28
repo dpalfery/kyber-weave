@@ -26,8 +26,9 @@ findings Kilo and CodeRabbit raised across about 100 pull requests from 30 Sep t
 1. **Every finding names a concrete failure**: the input or state, the code path, the wrong
    result. "Could be a problem" is not a finding.
 2. **Quote the code and verify it exists at that line** before reporting.
-3. **Review the diff, not the neighbourhood.** Pre-existing issues are reported only when the
-   change makes them worse or relies on them.
+3. **A file the change edits is the change's to own.** Report every real problem in it, whoever
+   wrote it and however old it is, and grade it like any other finding. "It was there before" and
+   "not my code" are never reasons to leave one out or unfixed.
 4. **Don't restate what a gate already enforces** (format, analyzers, lint, typecheck). A
    mechanical finding means the author's gate did not run — say that once.
 5. **Don't ask for scope creep.** Unrelated refactors, renames, and new features are
@@ -366,7 +367,7 @@ Governing rule: [`AGENTS.md`](AGENTS.md#seams-only-an-adapter-touches-a-resource
   not raised and never fixed, unless `review.policy.fix-level` is `nitpick`. A naming issue that causes a defect or breaks a documented public contract is graded
   by its impact instead.
 - Suggestions to add features, abstractions, or configurability the task did not ask for.
-- Pre-existing issues the change does not touch. A breach of a documented rule is the exception: it is
+- Problems in files the change does not edit, unless the change makes them worse or relies on them. A breach of a documented rule is the exception: it is
   reported as pre-existing debt, blocks nothing, and becomes a todo.
 - Re-raising a finding the author already answered with a justified reason, unless the reason
   is demonstrably wrong.
