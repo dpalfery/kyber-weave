@@ -258,3 +258,19 @@ The list is now section 11 of the skill, word for word, so a `skeptic` run inclu
 - The known-bug lists were made by agents reading the code; nothing was run. A later session showed that the commented-list bug no longer happens on main, but the old code confirms it at the reviewed commit.
 - The failed condition holds. Two of the four false findings on `kw-407-clean` were close calls. Running the file-reading one on Node 26 showed the caller does receive the error, so it is false; if the other were real there would still be 3, over the limit of 2.
 - `kw-407` was not clean after all: the judges confirmed two serious problems in it that the bug list had missed.
+
+# Eleventh and twelfth tests: the judges' instructions as a check before findings are sent, 2026-12-27
+
+**Result: the instructions work, but only on a stronger model.** `verify.md` ran on the skeptic's 67 findings from the tenth test, first on the reviewer's own model and then on another. The judges' known-bug list was left out.
+
+| | Needed | gpt-6.1-terra | claude-sonnet-5.6 |
+|---|---|---|---|
+| False findings dropped, of 26 | at least 13 | 7, no-go | **17**, go |
+| Real findings dropped, of 41 | at most 4 | 1 | 1 (minor) |
+| Judged critical or major dropped, of 20 | at most 1 | 0 | 0, two lowered to minor |
+| Median units added per change | 15, then 40 | 11.8 | 34.4 |
+
+- With the stronger check, 20 findings stay critical or major: 18 the judges also called critical or major, 1 real but minor, 1 false. That is 95% real, from 61%.
+- A review would cost about 55 units: 21 for the skeptic and 34 for the check.
+- Limits: the judges were also Claude models, so some of the agreement may be shared judgement and not truth. These changes are no longer unseen. One run each. The second rule was set after the first had failed.
+- The skeptic's findings came from its version before it was told to prove inputs and look for decisions, so the two changes have not been tested together.
