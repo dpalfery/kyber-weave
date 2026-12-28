@@ -501,6 +501,12 @@ public sealed class SquadTransaction : ISquadTransaction
                     "Squad deployment paths changed after their transaction after-images " +
                     $"were published: {string.Join(", ", conflicts)}. " +
                     "The verified journal was retained for recovery.");
+            VerifyHeldClaimsMatchTheirOriginals(
+                intent,
+                journalDirectory,
+                workDirectory,
+                lockPath,
+                receiptPath);
             createdDirectoriesToRemove = intent.CreatedDirectories;
 
             MarkCleanupOnly(intentPath, intent);
@@ -1472,8 +1478,9 @@ public sealed class SquadTransaction : ISquadTransaction
 
     /// <summary>
     ///     A recovery moves a claimed original back before it restores the rest, and a kill or a failure after that
-    ///     move leaves the journal still listing the claim. That claim may be missing only when the live path holds
-    ///     exactly what was claimed.
+    ///     move leaves the journal still listing the claim. A claim the journal records as completed may be missing
+    ///     only when the live path holds exactly what was claimed. One still in transition may not have been made
+    ///     yet, so <see cref="ResolveActiveClaims" /> judges it.
     /// </summary>
     private void VerifyMissingClaimsWereRestored(
         IntentDocument intent,
@@ -1499,7 +1506,48 @@ public sealed class SquadTransaction : ISquadTransaction
             if (TransactionSupport.GetEntryKind(_files, targetPath) != artifact.NodeKind ||
                 !ArtifactFingerprintMatches(targetPath, artifact))
                 throw new InvalidDataException(
-                    $"Squad claimed original '{artifact.Path}' is missing and was not restored to its path.");
+                    $"The original of '{targetPath}' is missing from the transaction folder ('{artifact.Path}') " +
+                    "and was not restored to its path.");
+        }
+    }
+
+    /// <summary>
+    ///     Refuses to delete a claim that is the only copy of an edit. It runs once every live path holds its
+    ///     original again, so a claim that differs from its live path was edited after the backup was taken.
+    /// </summary>
+    private void VerifyHeldClaimsMatchTheirOriginals(
+        IntentDocument intent,
+        string journalDirectory,
+        string workDirectory,
+        string lockPath,
+        string receiptPath)
+    {
+        foreach (IntentArtifact artifact in intent.Artifacts.Where(artifact =>
+                     artifact.Role == ArtifactRole.ClaimedOriginal))
+        {
+            string claimPath = ResolveArtifactNode(
+                artifact.Area == ArtifactArea.Journal ? journalDirectory : workDirectory,
+                artifact.Path);
+            if (TransactionSupport.GetEntryKind(_files, claimPath) == OriginalEntryKind.Missing)
+                continue;
+
+            string targetPath = ClaimTargetPath(intent, artifact, lockPath, receiptPath);
+            if (TransactionSupport.GetEntryKind(_files, targetPath) == artifact.NodeKind &&
+                (ArtifactFingerprintMatches(targetPath, artifact) || LeadToTheSameDirectory()))
+                continue;
+
+            throw new SquadDeploymentConflictException(
+                $"'{targetPath}' was edited while the deployment ran. Every deployed path holds its original again, " +
+                $"and the edited version is kept at '{claimPath}'. Copy it somewhere safe, then delete " +
+                $"'{journalDirectory}'" +
+                (_semantics.AreSame(journalDirectory, workDirectory) ? "." : $" and '{workDirectory}'."));
+
+            // Claiming rewrites a relative directory link so that it still resolves from the transaction folder.
+            bool LeadToTheSameDirectory() =>
+                artifact.NodeKind == OriginalEntryKind.DirectorySymbolicLink &&
+                _files.GetFinalLinkTarget(claimPath) is { } claimed &&
+                _files.GetFinalLinkTarget(targetPath) is { } live &&
+                _semantics.AreSame(claimed, live);
         }
     }
 

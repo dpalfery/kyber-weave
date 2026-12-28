@@ -100,7 +100,8 @@ four files (`KW-DOC-SPEC-012`) and a standard whose headings are missing or out 
 copies. To add a template:
 
 1. Add the four files; use an existing folder as the shape, not as the content.
-2. Register the name in `KyberStandardsTemplates` (and `Docs.props` for the embedded files).
+2. Register the name in `KyberStandardsTemplates` (and `Docs.props` for the embedded files). For a `gates.yml`, also
+   embed the file in `Review.props` and add its family to `FamilyOrder` in `GateCatalogueRenderer`.
 3. Run `dotnet test tests/KyberWeave.Content.Tests --filter "FullyQualifiedName~KyberStandardsTemplateShapeTests"`.
 4. Run `dotnet run --project src/KyberWeave.Cli -- docs validate .`.
 

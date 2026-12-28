@@ -114,7 +114,43 @@ public sealed class SquadDeploymentStateUpdateTests : InMemoryDeploymentStateTes
         Assert.False(Files.FileExists(Path.Combine(folder, "SKILL.md")));
     }
 
-    private SquadTransaction ExecuteUpdateDropping(string[] dropped, Action beforeExecute)
+    /// <summary>A skills folder that a link now sends outside the project is left alone, with a warning.</summary>
+    [Fact]
+    public void AnEmptiedSkillFolderThatNowLeadsOutsideTheProjectIsAWarning()
+    {
+        string skills = ToPlatformPath(Root, ".codex/skills");
+        string outside = NewScope().Path;
+        string outsideSkill = Path.Combine(outside, "gone");
+        CheckpointObserver observer = new(checkpoint =>
+        {
+            if (checkpoint.Kind != SquadTransactionCheckpointKind.Committed)
+                return;
+
+            Files.DeleteTreeNoFollow(skills);
+            Files.CreateDirectory(outsideSkill);
+            Files.CreateDirectoryLink(skills, outside);
+        });
+
+        SquadTransaction transaction = ExecuteUpdateDropping([".codex/skills/gone/SKILL.md"], () => { }, observer);
+
+        Assert.Single(transaction.Warnings, warning => warning.Contains("could not be removed", StringComparison.Ordinal));
+        Assert.True(Files.DirectoryExists(outsideSkill));
+    }
+
+    /// <summary>The skills folder itself stays even when the last skill in it goes.</summary>
+    [Fact]
+    public void TheSkillsFolderStaysWhenItsLastSkillGoes()
+    {
+        ExecuteUpdateDropping([".codex/skills/gone/SKILL.md"], () => { });
+
+        Assert.False(Files.DirectoryExists(ToPlatformPath(Root, ".codex/skills/gone")));
+        Assert.True(Files.DirectoryExists(ToPlatformPath(Root, ".codex/skills")));
+    }
+
+    private SquadTransaction ExecuteUpdateDropping(
+        string[] dropped,
+        Action beforeExecute,
+        ISquadTransactionObserver? observer = null)
     {
         const string kept = ".codex/agents/conductor.toml";
         foreach (string path in dropped.Append(kept))
@@ -131,7 +167,7 @@ public sealed class SquadDeploymentStateUpdateTests : InMemoryDeploymentStateTes
             false,
             new FixedTimeProvider(InstalledAt.AddDays(1)));
         beforeExecute();
-        SquadTransaction transaction = TransactionAt(Root);
+        SquadTransaction transaction = TransactionAt(Root, observer);
         transaction.Execute(plan);
         return transaction;
     }

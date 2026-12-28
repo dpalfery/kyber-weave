@@ -328,11 +328,16 @@ public sealed class SquadDeploymentStateRecoveryTests : InMemoryDeploymentStateT
     ///     A recovery that is interrupted after it moved a claimed original back leaves the journal naming a claim
     ///     that is gone. The next recovery must finish the rollback instead of refusing the journal for good.
     /// </summary>
-    [Fact]
-    public void RecoverFinishesAfterAnEarlierRecoveryMovedTheClaimedOriginalBack()
+    [Theory]
+    [InlineData("file-delete")]
+    [InlineData("link-delete")]
+    [InlineData("lock-delete")]
+    [InlineData("receipt-delete")]
+    public void RecoverFinishesAfterAnEarlierRecoveryMovedTheClaimedOriginalBack(string scenario)
     {
         string root = NewScope().Path;
-        SortedDictionary<string, TreeEntry> before = InterruptADeletion(root, out string claim, out string target);
+        SortedDictionary<string, TreeEntry> before =
+            InterruptADeletion(root, scenario, out string claim, out string target);
         Files.MoveFile(claim, target);
 
         TransactionAt(root).Recover(root, SquadDeploymentScope.Project);
@@ -342,26 +347,71 @@ public sealed class SquadDeploymentStateRecoveryTests : InMemoryDeploymentStateT
 
     /// <summary>A claim that is gone without its original back in place is a damaged journal: nothing is changed.</summary>
     [Theory]
-    [InlineData(null)]
-    [InlineData("someone else's edit")]
-    public void RecoverRefusesAMissingClaimWhoseOriginalIsNotBack(string? liveContent)
+    [InlineData("file-delete", null)]
+    [InlineData("file-delete", "someone else's edit")]
+    [InlineData("link-delete", null)]
+    [InlineData("link-delete", "someone else's edit")]
+    [InlineData("lock-delete", null)]
+    [InlineData("lock-delete", "someone else's edit")]
+    [InlineData("receipt-delete", null)]
+    [InlineData("receipt-delete", "someone else's edit")]
+    public void RecoverRefusesAMissingClaimWhoseOriginalIsNotBack(string scenario, string? liveContent)
     {
         string root = NewScope().Path;
-        _ = InterruptADeletion(root, out string claim, out string target);
+        _ = InterruptADeletion(root, scenario, out string claim, out string target);
         Files.DeleteFile(claim);
         if (liveContent is not null)
             Files.WriteAllText(target, liveContent);
         SortedDictionary<string, TreeEntry> damaged = CaptureTree(root);
 
-        Assert.Throws<InvalidDataException>(() =>
+        InvalidDataException refusal = Assert.Throws<InvalidDataException>(() =>
             TransactionAt(root).Recover(root, SquadDeploymentScope.Project));
 
+        Assert.Contains(target, refusal.Message, StringComparison.Ordinal);
         AssertTreesEqual(damaged, CaptureTree(root));
     }
 
-    private SortedDictionary<string, TreeEntry> InterruptADeletion(string root, out string claim, out string target)
+    /// <summary>
+    ///     An edit made after the backup is claimed with the file, so the claim is its only copy. When the live path
+    ///     holds the original again by then, recovery must keep that copy and say where it is.
+    /// </summary>
+    [Fact]
+    public void RecoverKeepsAClaimThatHoldsTheOnlyCopyOfAnEdit()
     {
-        ActiveTransitionScenario scenario = CreateActiveTransitionScenario(root, "file-delete");
+        const string edit = "an edit made during the update";
+        string root = NewScope().Path;
+        ActiveTransitionScenario scenario = CreateActiveTransitionScenario(root, "file-write");
+        string target = ToPlatformPath(root, scenario.Subject);
+        string original = Files.ReadAllText(target);
+        CheckpointObserver observer = new(checkpoint =>
+        {
+            if (checkpoint.Kind == SquadTransactionCheckpointKind.Prepared)
+                Files.WriteAllText(target, edit);
+            else if (checkpoint.Kind == SquadTransactionCheckpointKind.OriginalClaimed)
+                Files.WriteAllText(target, original);
+        });
+        Assert.ThrowsAny<Exception>(() =>
+            TransactionAt(root, observer).Execute(scenario.Plan));
+
+        for (int attempt = 0; attempt < 2; attempt++)
+        {
+            SquadDeploymentConflictException refusal = Assert.ThrowsAny<SquadDeploymentConflictException>(() =>
+                TransactionAt(root).Recover(root, SquadDeploymentScope.Project));
+
+            string claim = ToPlatformPath(root, Assert.Single(CaptureTree(root).Keys, IsClaim));
+            Assert.Equal(edit, Files.ReadAllText(claim));
+            Assert.Contains(claim, refusal.Message, StringComparison.Ordinal);
+            Assert.Equal(original, Files.ReadAllText(target));
+        }
+    }
+
+    private SortedDictionary<string, TreeEntry> InterruptADeletion(
+        string root,
+        string scenarioName,
+        out string claim,
+        out string target)
+    {
+        ActiveTransitionScenario scenario = CreateActiveTransitionScenario(root, scenarioName);
         SortedDictionary<string, TreeEntry> before = CaptureTree(root);
         ActiveTransitionCrashObserver observer = new(
             Files,
@@ -373,12 +423,23 @@ public sealed class SquadDeploymentStateRecoveryTests : InMemoryDeploymentStateT
             Assert.IsType<SortedDictionary<string, TreeEntry>>(observer.InterruptedTreeSnapshot);
         RestoreTree(root, interrupted);
 
-        claim = ToPlatformPath(root, Assert.Single(
-            interrupted.Keys,
-            path => Path.GetFileName(path).StartsWith("claimed-", StringComparison.Ordinal)));
-        target = ToPlatformPath(root, Assert.Single(before.Keys.Except(interrupted.Keys, StringComparer.Ordinal)));
+        string live = scenario.Subject switch
+        {
+            "lock" => StoreAt(root).ResolveLockPath(root, SquadDeploymentScope.Project),
+            "receipt" => StoreAt(root).ResolveReceiptPath(root, SquadDeploymentScope.Project),
+            _ => ToPlatformPath(root, scenario.Subject)
+        };
+        TreeEntry original = before[Path.GetRelativePath(root, live).Replace(Path.DirectorySeparatorChar, '/')];
+        claim = ToPlatformPath(root, Assert.Single(interrupted, pair =>
+            IsClaim(pair.Key) &&
+            pair.Value.LinkTarget == original.LinkTarget &&
+            (pair.Value.Content ?? []).SequenceEqual(original.Content ?? [])).Key);
+        target = live;
         return before;
     }
+
+    private static bool IsClaim(string path) =>
+        Path.GetFileName(path).StartsWith("claimed-", StringComparison.Ordinal);
 
     /// <summary>Builds a lifecycle service over the in-memory state anchored on one project root.</summary>
     /// <param name="root">The project root, which is also its application-data directory.</param>

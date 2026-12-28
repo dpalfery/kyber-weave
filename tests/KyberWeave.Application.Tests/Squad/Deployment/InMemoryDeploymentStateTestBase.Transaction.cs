@@ -533,6 +533,19 @@ public abstract partial class InMemoryDeploymentStateTestBase
         SquadDeploymentPlan Plan,
         string Subject);
 
+    /// <summary>Runs an action at every checkpoint.</summary>
+    internal sealed class CheckpointObserver(Action<SquadTransactionCheckpoint> action)
+        : ISquadTransactionCheckpointObserver
+    {
+        /// <inheritdoc />
+        public void AfterStep(SquadTransactionStep step)
+        {
+        }
+
+        /// <inheritdoc />
+        public void AfterCheckpoint(SquadTransactionCheckpoint checkpoint) => action(checkpoint);
+    }
+
     /// <summary>Stops the run at one checkpoint of one artifact, capturing the interrupted tree.</summary>
     internal sealed class ActiveTransitionCrashObserver(
         InMemoryFileSystem files,

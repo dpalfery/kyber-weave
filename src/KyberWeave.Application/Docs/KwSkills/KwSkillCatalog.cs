@@ -77,6 +77,7 @@ public sealed class KwSkillCatalog : IKwSkillCatalog
         List<KwSkillEntry> entries = [];
         List<KwSkillProblem> problems = [];
         HashSet<string> seen = new(StringComparer.Ordinal);
+        IReadOnlyList<string> known = Names();
 
         string? tech = Scope(technology);
         string? parent = tech is null ? null : ParentOf(tech, problems);
@@ -92,7 +93,7 @@ public sealed class KwSkillCatalog : IKwSkillCatalog
 
             foreach (string listed in ReadList(scope, problems))
             {
-                string name = CurrentName(listed) ?? listed;
+                string name = CurrentName(listed, known) ?? listed;
                 if (name != listed)
                 {
                     problems.Add(new KwSkillProblem(
@@ -102,7 +103,7 @@ public sealed class KwSkillCatalog : IKwSkillCatalog
 
                 if (seen.Add(name))
                 {
-                    Describe(name, scope, entries, problems);
+                    Describe(name, scope, known, entries, problems);
                 }
             }
         }
@@ -164,14 +165,16 @@ public sealed class KwSkillCatalog : IKwSkillCatalog
     /// <remarks>
     /// Only shipped skills have old names. The fallback goes two minor releases after the rename ships (ADR 0097).
     /// </remarks>
-    public string? CurrentName(string name)
+    public string? CurrentName(string name) => CurrentName(name, Names());
+
+    private string? CurrentName(string name, IReadOnlyList<string> known)
     {
         if (!KwSkillNames.IsValid(name))
         {
             return null;
         }
 
-        if (Names().Contains(name, StringComparer.Ordinal))
+        if (known.Contains(name, StringComparer.Ordinal))
         {
             return name;
         }
@@ -368,10 +371,15 @@ public sealed class KwSkillCatalog : IKwSkillCatalog
         return [];
     }
 
-    private void Describe(string name, string scope, List<KwSkillEntry> entries, List<KwSkillProblem> problems)
+    private void Describe(
+        string name,
+        string scope,
+        IReadOnlyList<string> known,
+        List<KwSkillEntry> entries,
+        List<KwSkillProblem> problems)
     {
         string listFile = $"the {scope} skills list";
-        if (CurrentName(name) is null)
+        if (!known.Contains(name, StringComparer.Ordinal))
         {
             problems.Add(new KwSkillProblem(listFile, $"{DocSpecValidator.SkillListUnknownName}: '{name}' is not a skill in either pool."));
             return;
