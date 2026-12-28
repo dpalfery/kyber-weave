@@ -307,3 +307,18 @@ The list is now section 11 of the skill, word for word, so a `skeptic` run inclu
 - The pair caught 7 of the 11 the change caused in this test and 2 of the 10 older ones.
 - 12 of the 16 findings sent match a known bug; for 7 of those the bug list rests on an agent's own reading, and for 5 on a review comment or a later fix.
 - The check was told nothing about the known bugs, and the judges were. That may explain the bug it called false (Q013): the judges rejected a similar claim about identical counters elsewhere in the same change.
+
+# Fourteenth test: mai-code-2 as the reviewer, 2026-12-27
+
+**Result: no-go. It caught 3 of the 21 serious bugs, against 11 for `gpt-6.1-terra`, and none that `gpt-6.1-terra` had missed.** Same skeptic instructions, same ten changes, one run each, no check. Judged blind by two fresh agents (`judged-round14.json`).
+
+| | Needed | mai-code-2 | gpt-6.1-terra |
+|---|---|---|---|
+| Serious bugs caught, of 21 | more than 11 | **3**, fail | 11 |
+| Critical and major findings judged real | at least 57% | **12 of 28 (43%)**, fail | 28 of 49 (57%) |
+| Median units per change | | 17.0 | 21.2 |
+
+- Of its 12 real findings the judges rated 5 major and 7 minor.
+- Half the token price did not halve the cost, and each run took about twice as long.
+- Judges agreed with earlier judgements on 10 of 12 repeats for real or false, 9 on severity.
+- To settle: R035 (kw-409) says the Command Code status bar reads the wrong field name for cached tokens. The judge called it real and major from the repository's own session parser; the bug list had called the same point unproven, because the fields passed to the turn hook are not documented.
