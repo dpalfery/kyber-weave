@@ -13,8 +13,8 @@ internal sealed class FakeArbiterUserSettings : IArbiterUserSettings
     /// <summary>
     /// Overrides the inferred <see cref="ArbiterUserProviderResolution.EndpointOverridden"/> flag;
     /// when null, inferred: the override named the endpoint when it changed it, and still does when asked again
-    /// about a provider it was already merged into, as the real file does. Set it when the override names the
-    /// repository's own endpoint, which cannot be inferred.
+    /// about a provider it was already merged into, as the real file does. Set it when the first provider asked about
+    /// already has the endpoint the override names, which cannot be inferred.
     /// </summary>
     public bool? EndpointOverridden { get; init; }
 
