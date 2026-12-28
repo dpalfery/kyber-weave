@@ -370,7 +370,7 @@ Set before the runs. `enforced` runs once on kw-253 and kw-577 with each of `gpt
 
 | On kw-253 and kw-577 | Serious known bugs, same file (any file) | Critical and major findings | Real | Units |
 |---|---|---|---|---|
-| terra, skeptic without the loop (thirteenth test) | 4 of 7 | 11 | 7 (64%) | see that test |
+| terra, skeptic without the loop (thirteenth test) | 4 of 7 | 11 | 7 (64%) | 21.1 and 25.0 |
 | terra, loop | 3 of 7 (3) | 8 | 6 (75%) | 61.7 and 59.3 |
 | `gpt-6.2-sol`, loop | 4 of 7 (5) | 16 | 10 (63%) | 79.6 and 68.3 |
 | `gemini-4-neon`, loop | 1 of 7 (1) | 4 | 2 (50%) | 203.8 and 134.0 |
