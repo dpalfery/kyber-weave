@@ -404,3 +404,11 @@ First trial, `gpt-6.1-terra`, one run each on kw-536 and kw-669, read by the lea
 - kw-669 also repeats three claims judged false before (Q080, Q083, Q087).
 - New kinds of finding: a broken logging rule and a broken test-path rule, each naming its source, and a plan condition that was not met.
 - Five of the ten changes have no plan in them, and the older trees declare fewer standards (often only C# and test), so TypeScript changes there have none to check against.
+
+## Sixteenth test: plan and standards on all ten changes
+
+Set before the other eight runs. `skeptic` with the skill at the commit of this line, `gpt-6.1-terra`, one run each; the two trial runs above count as the runs for kw-536 and kw-669. Blind judges rate every critical and major finding. The spending cap for these runs is 600 units, set by the owner.
+
+- **The design is better** than the skeptic without plan and standards if it catches at least 13 of the 21 serious known bugs in the same file (11 before) with at least 57% of its serious findings real.
+- Reported apart: findings that break a written standard or the plan, and how many of those are real.
+- The owner's target stays 19 of 21 and under 10% false.
