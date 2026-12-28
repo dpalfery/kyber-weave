@@ -204,3 +204,19 @@ A sixth test, one checking agent for all questions of a change (`single`), was s
 - **Limits:** the lead scored the reviews shuffled and unlabelled, but had read skeptic run 1 before. Whether the other findings are real was not judged; a third more serious findings may include more false ones. The ranges touch (5-7 and 7-9), these changes have been used before, and the list section was written after seeing the bugs.
 
 The list is now section 11 of the skill, word for word, so a `skeptic` run includes it. The version without it, `skeptic-list.md` and the `skepticlist` runs are in commit `12275ac69`.
+
+# Eighth test: are the skeptic's findings real, 2026-12-27
+
+**Result: go. 36 of the 49 critical and major findings are real (73%).** Two fresh judges, not told who wrote what, judged every critical and major finding from the list version's run 1.
+
+| | Needed | Skeptic with list | List-first | Three plain joined | Plain |
+|---|---|---|---|---|---|
+| Judged real | at least 60% | **36 of 49 (73%)** | 43 of 54 (80%) | 33 of 40 (82%) | 23 of 27 (85%) |
+| Real and serious in the judges' view, repeats removed | reported only | 19 | 22 | not counted | 11 |
+| False on each clean change | at most 2 | 1 and 0 | 0 and 0 | 1 and 0 | |
+| Units per change, median over all runs | reported only | 21.1 | 133.6 | 37.3 | 12.3 |
+
+- **It overstates severity:** 16 of the 36 real ones are minor in the judges' view, and none of its 13 "critical" findings was judged critical (8 major, 2 minor, 3 false).
+- **The 13 false ones** are mostly inputs that do not occur, behaviour from before the change and documented choices. Nine are in `kw-473` and `kw-561`.
+- 12 findings from round 4 were mixed in: the judges agreed with the earlier ones on real or false for 11, and on serious or minor too for 10.
+- One run judged. The columns come from three separate judging rounds, so small differences between them mean little.
