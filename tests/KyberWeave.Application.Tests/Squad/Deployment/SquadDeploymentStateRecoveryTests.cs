@@ -372,37 +372,143 @@ public sealed class SquadDeploymentStateRecoveryTests : InMemoryDeploymentStateT
     }
 
     /// <summary>
-    ///     An edit made after the backup is claimed with the file, so the claim is its only copy. When the live path
-    ///     holds the original again by then, recovery must keep that copy and say where it is.
+    ///     An edit made after the backup is claimed with the entry, so the claim is its only copy. When the live path
+    ///     holds the original again by then, the rollback and every recovery must keep that copy and say where it is.
     /// </summary>
-    [Fact]
-    public void RecoverKeepsAClaimThatHoldsTheOnlyCopyOfAnEdit()
+    [Theory]
+    [InlineData("target", "file")]
+    [InlineData("target", "file-link")]
+    [InlineData("lock", "file")]
+    [InlineData("lock", "directory-link")]
+    [InlineData("receipt", "file")]
+    public void AClaimThatHoldsTheOnlyCopyOfAnEditIsKeptAndNamed(string subject, string kind)
     {
-        const string edit = "an edit made during the update";
         string root = NewScope().Path;
-        ActiveTransitionScenario scenario = CreateActiveTransitionScenario(root, "file-write");
-        string target = ToPlatformPath(root, scenario.Subject);
-        string original = Files.ReadAllText(target);
+        ClaimMutationScenario scenario = CreateClaimMutationScenario(root, subject, kind);
+        SortedDictionary<string, TreeEntry> before = CaptureTree(root);
+        string target = ToPlatformPath(root, scenario.LiveRelativePath);
+        TreeEntry original = before[scenario.LiveRelativePath];
         CheckpointObserver observer = new(checkpoint =>
         {
             if (checkpoint.Kind == SquadTransactionCheckpointKind.Prepared)
-                Files.WriteAllText(target, edit);
-            else if (checkpoint.Kind == SquadTransactionCheckpointKind.OriginalClaimed)
-                Files.WriteAllText(target, original);
+                Edit(target, original);
+            else if (checkpoint.Kind == SquadTransactionCheckpointKind.OriginalClaimed &&
+                     checkpoint.RelativePath == scenario.Subject)
+                Put(target, original);
         });
-        Assert.ThrowsAny<Exception>(() =>
+
+        Assert.ThrowsAny<Exception>(() => TransactionAt(root, observer).Execute(scenario.Plan));
+
+        AssertRecoveryKeepsAndNamesTheEditOf(root, before, target);
+    }
+
+    /// <summary>Deleting the folder as told must not lose a second edit, so the message names every kept copy.</summary>
+    [Fact]
+    public void EveryKeptEditIsNamed()
+    {
+        string root = NewScope().Path;
+        ClaimMutationScenario scenario = CreateClaimMutationScenario(root, "receipt", "file");
+        SortedDictionary<string, TreeEntry> before = CaptureTree(root);
+        string receipt = ToPlatformPath(root, scenario.LiveRelativePath);
+        string stateLock = StoreAt(root).ResolveLockPath(root, SquadDeploymentScope.Project);
+        CheckpointObserver observer = new(checkpoint =>
+        {
+            if (checkpoint.Kind == SquadTransactionCheckpointKind.Prepared)
+            {
+                Files.WriteAllText(receipt, "an edited receipt");
+                Files.WriteAllText(stateLock, "an edited lock");
+            }
+            else if (checkpoint.Kind == SquadTransactionCheckpointKind.OriginalClaimed &&
+                     checkpoint.RelativePath == scenario.Subject)
+            {
+                Put(receipt, before[scenario.LiveRelativePath]);
+            }
+        });
+
+        SquadDeploymentConflictException failure = Assert.ThrowsAny<SquadDeploymentConflictException>(() =>
             TransactionAt(root, observer).Execute(scenario.Plan));
 
+        Assert.Contains($"'{receipt}' (kept at", failure.Message, StringComparison.Ordinal);
+        AssertRecoveryKeepsAndNamesTheEditOf(root, before, receipt, stateLock);
+    }
+
+    /// <summary>
+    ///     Claiming rewrites a relative directory link to resolve from the transaction folder. That is not an edit, so
+    ///     recovery must still finish.
+    /// </summary>
+    [Fact]
+    public void RecoverFinishesWhileItHoldsARelativeDirectoryLink()
+    {
+        string root = NewScope().Path;
+        ClaimMutationScenario scenario = CreateClaimMutationScenario(root, "lock", "directory-link");
+        SortedDictionary<string, TreeEntry> before = CaptureTree(root);
+        ActiveTransitionCrashObserver observer = new(
+            Files,
+            root,
+            SquadTransactionCheckpointKind.AfterImagePublished,
+            scenario.Subject);
+        Assert.ThrowsAny<Exception>(() => TransactionAt(root, observer).Execute(scenario.Plan));
+        SortedDictionary<string, TreeEntry> interrupted =
+            Assert.IsType<SortedDictionary<string, TreeEntry>>(observer.InterruptedTreeSnapshot);
+        RestoreTree(root, interrupted);
+        Assert.Contains(interrupted, pair =>
+            IsClaim(pair.Key) && pair.Value.Kind == TreeEntryKind.DirectorySymbolicLink);
+
+        TransactionAt(root).Recover(root, SquadDeploymentScope.Project);
+
+        AssertTreesEqual(before, CaptureTree(root));
+    }
+
+    private void AssertRecoveryKeepsAndNamesTheEditOf(
+        string root,
+        SortedDictionary<string, TreeEntry> before,
+        params string[] targets)
+    {
+        string folder = StoreAt(root).ResolveTransactionDirectory(root, SquadDeploymentScope.Project);
         for (int attempt = 0; attempt < 2; attempt++)
         {
             SquadDeploymentConflictException refusal = Assert.ThrowsAny<SquadDeploymentConflictException>(() =>
                 TransactionAt(root).Recover(root, SquadDeploymentScope.Project));
 
-            string claim = ToPlatformPath(root, Assert.Single(CaptureTree(root).Keys, IsClaim));
-            Assert.Equal(edit, Files.ReadAllText(claim));
-            Assert.Contains(claim, refusal.Message, StringComparison.Ordinal);
-            Assert.Equal(original, Files.ReadAllText(target));
+            SortedDictionary<string, TreeEntry> after = CaptureTree(root);
+            foreach (string target in targets)
+            {
+                string relative = Path.GetRelativePath(root, target).Replace(Path.DirectorySeparatorChar, '/');
+                AssertTreeEntryEqual(before[relative], after[relative]);
+                string claim = Assert.Single(
+                    after.Keys,
+                    path => IsClaim(path) && refusal.Message.Contains(
+                        $"'{target}' (kept at '{ToPlatformPath(root, path)}')",
+                        StringComparison.Ordinal));
+                Assert.False(
+                    after[claim].LinkTarget == before[relative].LinkTarget &&
+                    (after[claim].Content ?? []).SequenceEqual(before[relative].Content ?? []),
+                    "The kept copy must hold the edit, not the original.");
+            }
+
+            Assert.EndsWith($"then delete '{folder}'.", refusal.Message, StringComparison.Ordinal);
         }
+    }
+
+    private void Edit(string path, TreeEntry original)
+    {
+        string elsewhere = Path.Combine(Path.GetDirectoryName(path)!, "edited-elsewhere");
+        if (original.Kind == TreeEntryKind.DirectorySymbolicLink)
+            Files.CreateDirectory(elsewhere);
+        Put(path, original.LinkTarget is null
+            ? original with { Content = "an edit made during the update"u8.ToArray() }
+            : original with { LinkTarget = "edited-elsewhere" });
+    }
+
+    private void Put(string path, TreeEntry entry)
+    {
+        DeleteLeafEntry(path);
+        if (entry.Kind == TreeEntryKind.DirectorySymbolicLink)
+            Files.CreateDirectoryLink(path, entry.LinkTarget!);
+        else if (entry.LinkTarget is not null)
+            Files.CreateFileLink(path, entry.LinkTarget);
+        else
+            Files.WriteAllBytes(path, entry.Content!);
     }
 
     private SortedDictionary<string, TreeEntry> InterruptADeletion(

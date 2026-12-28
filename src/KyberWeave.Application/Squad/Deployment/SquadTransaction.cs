@@ -303,6 +303,7 @@ public sealed class SquadTransaction : ISquadTransaction
             catch (Exception failure)
             {
                 IReadOnlyList<string> conflicts;
+                string? keptEdits;
                 try
                 {
                     ResolveActiveClaims(
@@ -316,6 +317,9 @@ public sealed class SquadTransaction : ISquadTransaction
                         workDirectory,
                         lockPath,
                         receiptPath);
+                    keptEdits = conflicts.Count > 0
+                        ? null
+                        : DescribeKeptEdits(intent, journalDirectory, workDirectory, lockPath, receiptPath);
                 }
                 catch (Exception)
                 {
@@ -339,6 +343,12 @@ public sealed class SquadTransaction : ISquadTransaction
                         $"were published: {string.Join(", ", conflicts)}. " +
                         "The verified journal was retained for recovery.",
                         failure);
+                }
+
+                if (keptEdits is not null)
+                {
+                    retainTransaction = true;
+                    throw new SquadDeploymentConflictException(keptEdits, failure);
                 }
 
                 // The rollback is complete, so a kill while the artifacts are deleted must be finished forward, as
@@ -501,12 +511,8 @@ public sealed class SquadTransaction : ISquadTransaction
                     "Squad deployment paths changed after their transaction after-images " +
                     $"were published: {string.Join(", ", conflicts)}. " +
                     "The verified journal was retained for recovery.");
-            VerifyHeldClaimsMatchTheirOriginals(
-                intent,
-                journalDirectory,
-                workDirectory,
-                lockPath,
-                receiptPath);
+            if (DescribeKeptEdits(intent, journalDirectory, workDirectory, lockPath, receiptPath) is { } keptEdits)
+                throw new SquadDeploymentConflictException(keptEdits);
             createdDirectoriesToRemove = intent.CreatedDirectories;
 
             MarkCleanupOnly(intentPath, intent);
@@ -1512,16 +1518,18 @@ public sealed class SquadTransaction : ISquadTransaction
     }
 
     /// <summary>
-    ///     Refuses to delete a claim that is the only copy of an edit. It runs once every live path holds its
-    ///     original again, so a claim that differs from its live path was edited after the backup was taken.
+    ///     Names every claim that is the only copy of an edit, so it is not deleted with the transaction folder; null
+    ///     when there is none. Call it once every live path holds its original again: a claim that differs from its
+    ///     live path was edited after the backup was taken.
     /// </summary>
-    private void VerifyHeldClaimsMatchTheirOriginals(
+    private string? DescribeKeptEdits(
         IntentDocument intent,
         string journalDirectory,
         string workDirectory,
         string lockPath,
         string receiptPath)
     {
+        List<string> kept = [];
         foreach (IntentArtifact artifact in intent.Artifacts.Where(artifact =>
                      artifact.Role == ArtifactRole.ClaimedOriginal))
         {
@@ -1532,15 +1540,9 @@ public sealed class SquadTransaction : ISquadTransaction
                 continue;
 
             string targetPath = ClaimTargetPath(intent, artifact, lockPath, receiptPath);
-            if (TransactionSupport.GetEntryKind(_files, targetPath) == artifact.NodeKind &&
-                (ArtifactFingerprintMatches(targetPath, artifact) || LeadToTheSameDirectory()))
-                continue;
-
-            throw new SquadDeploymentConflictException(
-                $"'{targetPath}' was edited while the deployment ran. Every deployed path holds its original again, " +
-                $"and the edited version is kept at '{claimPath}'. Copy it somewhere safe, then delete " +
-                $"'{journalDirectory}'" +
-                (_semantics.AreSame(journalDirectory, workDirectory) ? "." : $" and '{workDirectory}'."));
+            if (TransactionSupport.GetEntryKind(_files, targetPath) != artifact.NodeKind ||
+                (!ArtifactFingerprintMatches(targetPath, artifact) && !LeadToTheSameDirectory()))
+                kept.Add($"'{targetPath}' (kept at '{claimPath}')");
 
             // Claiming rewrites a relative directory link so that it still resolves from the transaction folder.
             bool LeadToTheSameDirectory() =>
@@ -1549,6 +1551,15 @@ public sealed class SquadTransaction : ISquadTransaction
                 _files.GetFinalLinkTarget(targetPath) is { } live &&
                 _semantics.AreSame(claimed, live);
         }
+
+        if (kept.Count == 0)
+            return null;
+
+        string folders = _semantics.AreSame(journalDirectory, workDirectory)
+            ? $"'{journalDirectory}'"
+            : $"'{journalDirectory}' and '{workDirectory}'";
+        return $"Edited while the deployment ran: {string.Join(", ", kept)}. Every deployed path holds its original " +
+               $"again. Copy each kept version somewhere safe, then delete {folders}.";
     }
 
     private string ClaimTargetPath(
