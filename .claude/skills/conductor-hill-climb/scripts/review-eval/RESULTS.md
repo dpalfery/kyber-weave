@@ -220,3 +220,17 @@ The list is now section 11 of the skill, word for word, so a `skeptic` run inclu
 - **The 13 false ones** are mostly inputs that do not occur, behaviour from before the change and documented choices. Nine are in `kw-473` and `kw-561`.
 - 12 findings from round 4 were mixed in: the judges agreed with the earlier ones on real or false for 11, and on serious or minor too for 10.
 - One run judged. The columns come from three separate judging rounds, so small differences between them mean little.
+
+# Ninth test: a second agent that drops false findings, 2026-12-27
+
+**Result: no-go. It dropped 1 of the 11 false findings; the rule needed 6.** `second-look.md` ran on the 49 findings judged in the eighth test, with the kw-docs question tool available.
+
+| | Needed | Got |
+|---|---|---|
+| False findings dropped | at least 6 of 11 | **1** |
+| Real findings dropped | at most 3 of 36 | 0 |
+| Units added to a typical change | at most 10 | 11.8 |
+
+- **It lowered severities instead.** After it, 27 findings were still critical or major: 24 real and 3 false (89% real, from 73%). But 4 of the 20 real and serious ones were lowered to minor.
+- The docs tool was asked 67 times and settled one finding, which rested on a decision record. The other false findings were mostly inputs that do not occur, or choices explained only in the request, the plan or a comment.
+- The owner has ruled that a problem which was there before counts when the change edits its file. Two of the 13 findings judged false were called false partly for that reason; on a fresh judgement the eighth test's 73% could rise to at most 78%.
