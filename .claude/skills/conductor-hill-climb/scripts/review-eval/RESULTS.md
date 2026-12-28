@@ -301,7 +301,9 @@ The list is now section 11 of the skill, word for word, so a `skeptic` run inclu
 | Caused by the change, 22 | 18 | 15 |
 | There before, in a file the change edits, 14 | 3 | 0 |
 
-- The likely cause: section 11 of the skill lists what must hold for each block of the diff, so code outside the diff gets no line, although section 6 says the whole file counts. This is not yet tested.
+- **Why it misses them, corrected after reading the run logs.** An earlier version of this note said code outside the diff was never checked. The reviewer opened the defective lines for six of the ten misses (all four in kw-669, the double count in kw-404, and the harness tab in kw-87, although in two of these it never opened a second file the bug also depends on). For the kw-253 date window it opened the function but not the caller's line. For three (the kw-253 reasoning and rollup bugs, and the kw-257 turn link) it never opened the defective lines. Its CHECKED list has no line asking about most of the bugs it had on screen, so reading more of each file would not fix most misses.
+- The reviewer ran at medium reasoning effort (the tool's default); effort has not been tested. The judges and label agents were `claude-opus-5-6`.
+- In the eight-change repeat test, about 11 of the 42 serious findings in the second run were not in the first, on unchanged code (counted by reading, before any check).
 - The pair caught 7 of the 11 the change caused in this test and 2 of the 10 older ones.
 - 12 of the 16 findings sent match a known bug; for 7 of those the bug list rests on an agent's own reading, and for 5 on a review comment or a later fix.
 - The check was told nothing about the known bugs, and the judges were. That may explain the bug it called false (Q013): the judges rejected a similar claim about identical counters elsewhere in the same change.
