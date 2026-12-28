@@ -338,3 +338,13 @@ Counting over tests ten and thirteen together (36 serious bugs, the current mode
 - By the same strict standard 30 of the 70 audited review comments on these changes were real (43%), so the share judged real is strict too.
 - Setup: no diff was cut short by the tool. In kw-669 `gpt-6.1-terra` never opened 632 of 1,696 diff lines, all in test files; its four missed bugs there are in product code it did open.
 - This does not explain `mai-code-2`: it opened every diff in full and still caught 3 of the 11 bugs the changes caused. It has only been run with the long skeptic prompt.
+
+# Trial of the enforced list, 2026-12-27
+
+**Result: it covers the whole change, but caught none of the four serious bugs it was tried on.** `enforced` hands the skeptic a list its script made (every changed function, test file and other file), checks each answer and sends back what it cannot accept. One run on kw-669 with `gpt-6.1-terra`, read by the lead, not judged.
+
+- 31 of 31 parts answered; 3 were sent back once. 83.7 units in two sessions, against 25.9 for the skeptic without enforcement.
+- One critical and two major findings. All three repeat claims the blind judges called false in the thirteenth test (Q080, Q083, Q087).
+- Two of the known bugs are in functions it answered for. One is in a function of an edited file that the change did not touch, so it is not on the list. One is a missing case for an event no function handles.
+- Its MUST lines are one summary sentence, not the separate cases the skill asks for. The script does not notice that.
+- TEST GAPS names 13 functions with specific cases. Nobody has judged whether those are right.
