@@ -39,6 +39,14 @@
    "arms": {"single": "all saved questions of a change go to one checking agent instead of 12 to each; refuting and joining are unchanged"},
    "caught": "as in round 5",
    "go": ["single catches at least 6 of the 11 audited serious bugs (batches of 12 caught 7)", "at least 60% of its critical and major findings are judged real", "at most 2 critical or major findings judged false on each clean change", "the check step, repeats included, costs at most half of the 783 units it cost in batches"]
+  },
+  "round7": {
+   "written": "2026-12-27, after skeptic run 1 was scored and before any other round 7 run.",
+   "cases": "cases-round4.json",
+   "arms": {"skeptic": "the kw-code-skeptic skill, runs 1 to 3", "skepticlist": "the same with skeptic-list.md added, runs 1 to 3"},
+   "caught": "as in round 5. The lead scores all runs, run 1 again included, shuffled and without the arm, the run or the CHECKED section.",
+   "go": ["the list version catches on average at least 1 more of the 11 audited serious bugs per run", "its median cost is at most twice the skeptic's", "it reports at most 1.5 times as many critical and major findings on the two clean changes"],
+   "limits": "Whether the other findings are real is not judged in this round."
   }
  },
  "cases": [
