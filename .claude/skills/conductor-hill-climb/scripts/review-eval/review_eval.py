@@ -2,7 +2,7 @@
 """Compare the draft cheap reviewer with a plain review prompt on past changes with known bugs.
 
 Usage: review_eval.py prepare [case-id ...]
-       review_eval.py run <v2|plain|strong|listed|replay|remerge|joined|single|loop|skeptic|second|verify> <case-id> [run-number]
+       review_eval.py run <v2|plain|strong|listed|replay|remerge|joined|single|loop|skeptic|enforced|second|verify> <case-id> [run-number]
        review_eval.py report
 
 Set KW_REVIEW_EVAL to the work folder. Repositories come from HC_KW_REPO and HC_DEMO_REPO, saved
@@ -14,11 +14,14 @@ second agent try to refute what is broken. "replay" repeats only the checking on
 "joined" joins the findings of plain runs 1 to 3.
 "single" gives all the checks of listed run 1 to one agent; the later steps are the same.
 "loop" hands the same checks to one continuing session, a few at a time; the later steps are the same.
-"skeptic" is the kw-code-skeptic skill as one agent; "second" has a second agent, with the docs tool, try to drop its findings.
+"skeptic" is the kw-code-skeptic skill as one agent, "enforced" the same agent with the skill's list handed out and checked by its script; "second" has a second agent, with the docs tool, try to drop its findings.
 """
 import concurrent.futures, fcntl, functools, json, os, pathlib, re, shutil, statistics, subprocess, sys, time, uuid
 
 import front
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[3] / "kw-code-skeptic/scripts"))
+import change_list
 
 HERE = pathlib.Path(__file__).resolve().parent
 WORK = pathlib.Path(os.environ["KW_REVIEW_EVAL"]).resolve()
@@ -170,6 +173,7 @@ DOCS_TOOL = "docs_answer_question_from_repo_documentation"
 BLOCK_LINES = 40  # changed lines in one block
 CHECK_BATCH = int(os.environ.get("KW_REVIEW_CHECK_BATCH", "12"))  # checks or reports for one agent
 LOOP_STEP = int(os.environ.get("KW_REVIEW_LOOP_STEP", "5"))  # checks handed out in one turn of a looped session
+ANSWER_STEP = int(os.environ.get("KW_REVIEW_ANSWER_STEP", "12"))  # changed parts handed out in one turn
 LOOP_TOKENS = 150_000  # a session longer than this is replaced; above 272,000 every token costs double
 PARALLEL = 5  # agents running at once for one change
 LIST_MODEL = os.environ.get("KW_REVIEW_LIST_MODEL", MODEL)
@@ -251,6 +255,39 @@ def in_loop(out, tree, pack, checks):
         if held > LOOP_TOKENS or shortened:
             session = None
     return "\n".join(replies)
+
+
+def enforced(out, tree, pack, skill):
+    """Hand the skeptic every changed part, send back what its script does not accept, then ask for the report."""
+    listed = [change_list.show(p) for p in change_list.parts(tree, (pack / "diff.patch").read_text(errors="replace"))]
+    (pack / "list.md").write_text("\n".join(listed) + "\n")
+    listed = [row for row in listed if not row.startswith("SKIPPED")]
+    start = skill + (HERE / "skeptic-loop.md").read_text().format(PACK=pack, TREE=tree, COUNT=len(listed))
+    session, part, step, text, returned = None, 0, "", "", 0
+
+    def say(prompt):
+        nonlocal session, part, step
+        if session is None:
+            session, part = str(uuid.uuid4()), part + 1
+            step = f"answers-{part}"
+            known = f"\nYour answers so far are in `{pack}/answers.md`. Use them for the report.\n" if text else ""
+            prompt = f"{start}{known}\n{prompt}"
+        return launch(out, step, prompt, tree, pack, agent=False, session=session)
+
+    for n in range(0, len(listed), ANSWER_STEP):
+        now = listed[n:n + ANSWER_STEP]
+        text += "\n" + say(("The next lines. Open the code and the tests each one needs.\n\n" if session else "") + "\n".join(now))
+        if again := change_list.check(tree, now, text):
+            returned += len(again)
+            text += "\n" + say("These answers were not accepted. Give the whole answer again for each.\n\n" + "\n".join(f"{row} -> {why}" for row, why in again))
+        (pack / "answers.md").write_text(text)
+        held, shortened = session_tokens(session)
+        if held > LOOP_TOKENS or shortened:
+            session = None
+    report = say((HERE / "skeptic-report.md").read_text())
+    left = change_list.check(tree, listed, text)
+    (out / "review.md").write_text(report + "\n" + ("\n## CHECKED\n\nNot answered with real code:\n" + "\n".join(f"{row} -> {why}" for row, why in left) + "\n" if left else ""))
+    print(f"{out.name}: {len(listed) - len(left)} of {len(listed)} parts answered, {returned} sent back, {part} sessions", flush=True)
 
 
 def quoted(tree, place, code):
@@ -375,6 +412,9 @@ def run(kind, case_id, number="1"):
         skill = (HERE.parents[2] / "kw-code-skeptic/SKILL.md").read_text().split("---\n", 2)[2]
         launch(out, "review", skill + (HERE / "skeptic-task.md").read_text().format(PACK=pack, TREE=tree), tree, pack, agent=False)
         return
+    if kind == "enforced":
+        enforced(out, tree, pack, (HERE.parents[2] / "kw-code-skeptic/SKILL.md").read_text().split("---\n", 2)[2])
+        return
     if kind in ("second", "verify"):  # on the review an earlier skeptic run saved
         source = WORK / "runs" / f"{os.environ.get('KW_REVIEW_SECOND_OF', 'skeptic')}-{case_id}-{number}/review.md"
         review = re.split(r"(?mi)^\W*CHECKED\b", source.read_text())[0]
@@ -413,7 +453,7 @@ def report():
         steps = [log.stem for log in out.glob("*.jsonl")]
         replies = {step: (out / f"{step}.md").read_text() if (out / f"{step}.md").exists() else "" for step in steps}
         needs_verify = out.name.startswith("v2") and re.search(r"severity:\s*(critical|major)", replies.get("review", ""))
-        if out.name.startswith(("listcheck", "listed", "replay", "remerge", "joined", "single", "loop")):
+        if out.name.startswith(("listcheck", "listed", "replay", "remerge", "joined", "single", "loop", "enforced")):
             replies["review"] = (out / "review.md").read_text() if (out / "review.md").exists() else ""
         if not replies.get("review") and not (out / "notes.md").exists() or (needs_verify and not replies.get("verify")):
             print(out.name, "INCOMPLETE, left out of the median")
