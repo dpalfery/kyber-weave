@@ -20,7 +20,7 @@ standards, plan, security, maintainability and bugs.
 
 ## Continue on another machine
 
-Check out the branch `claude/skeptic-judge-3acd51`. It builds on the branch of pull request 829. Everything needed is in
+Check out the branch `claude/docs/code-skeptic-judge`. It builds on the branch of pull request 829. Everything needed is in
 `.claude/skills/conductor-hill-climb/scripts/review-eval/`:
 
 | File | What it is |
