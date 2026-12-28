@@ -47,6 +47,11 @@
    "caught": "as in round 5. The lead scores all runs, run 1 again included, shuffled and without the arm, the run or the CHECKED section.",
    "go": ["the list version catches on average at least 1 more of the 11 audited serious bugs per run", "its median cost is at most twice the skeptic's", "it reports at most 1.5 times as many critical and major findings on the two clean changes"],
    "limits": "Whether the other findings are real is not judged in this round."
+  },
+  "round8": {
+   "written": "2026-12-27, before any judge saw a finding of the skeptic with its list.",
+   "judged": "every critical and major finding of the list version's run 1 on the eight changes, chosen because it is the first run, by two fresh judges who are not told who wrote what; 12 findings judged in round 4 are mixed in to check the judges",
+   "go": ["at least 60% of the critical and major findings are judged real", "at most 2 are judged false on each clean change"]
   }
  },
  "cases": [
