@@ -16,9 +16,10 @@ using Xunit;
 namespace KyberWeave.Application.Tests.Arbiter;
 
 /// <summary>
-/// The environment key serves a non-TypeSafe endpoint only when the user's own <c>arbiter.yml</c> names it, on every
-/// path that looks a key up: the hook, the doctor, the dry run, the docs tools and the serve status. Each path merges
-/// the override into the configuration before the lookup, so the tests run that merge over a real override file.
+/// The environment key serves a non-TypeSafe endpoint only when the user's own <c>arbiter.yml</c> names it, on the
+/// hook, the doctor, the dry run, the docs tools and the serve status. Each test runs the path's own merge over a real
+/// override file. <c>arbiter status</c> is covered in <c>ArbiterStatusCommandTests</c> and install in
+/// <c>ArbiterInstallServiceSeamsTests</c>.
 /// </summary>
 public sealed class ArbiterEnvironmentKeyBindingTests : IDisposable
 {
@@ -127,6 +128,19 @@ public sealed class ArbiterEnvironmentKeyBindingTests : IDisposable
         using IDisposable? owned = provider as IDisposable;
 
         Assert.Equal(served, provider is not null);
+    }
+
+    [Fact]
+    public async Task DocsProvider_WithAMalformedOverride_RefusesTheEnvironmentKeyToTheRepositorysEndpoint()
+    {
+        Arrange(ForeignEndpoint, "provider: [unclosed\n");
+
+        IArbiterProvider? provider = await _host.Get<ConfiguredArbiterProviderFactory>().TryCreateAsync(
+            Provider(ForeignEndpoint), _host.HomeDirectory, cancellationToken: TestContext.Current.CancellationToken);
+        using IDisposable? owned = provider as IDisposable;
+
+        Assert.Null(provider);
+        Assert.Equal(ForeignOrigin, Assert.Single(_host.Credentials.Reads));
     }
 
     [Theory]

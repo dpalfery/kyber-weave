@@ -13,7 +13,7 @@ public sealed record ArbiterUserProviderResolution(
     bool EndpointOverridden)
 {
     /// <summary>
-    /// Gets the endpoint the per-user override named, or null when it named none. It is the only endpoint besides
+    /// Gets the endpoint the per-user override named, or null when it named none. Its origin is the only one besides
     /// TypeSafe's that the environment key may serve, and it answers the same whether the override was applied to the
     /// repository's provider or to one it had already been merged into.
     /// </summary>

@@ -12,9 +12,13 @@ internal sealed class FakeArbiterUserSettings : IArbiterUserSettings
 
     /// <summary>
     /// Overrides the inferred <see cref="ArbiterUserProviderResolution.EndpointOverridden"/> flag;
-    /// when null, inferred from whether the trimmed endpoint changed.
+    /// when null, inferred: the override named the endpoint when it changed it, and still does when asked again
+    /// about a provider it was already merged into, as the real file does. Set it when the override names the
+    /// repository's own endpoint, which cannot be inferred.
     /// </summary>
     public bool? EndpointOverridden { get; init; }
+
+    private readonly HashSet<string> _named = new(StringComparer.Ordinal);
 
     /// <summary>The home directories the factory asked about, in order.</summary>
     public List<string> Asked { get; } = [];
@@ -35,7 +39,12 @@ internal sealed class FakeArbiterUserSettings : IArbiterUserSettings
         }
 
         ArbiterProviderConfig merged = Override(repository, homeDirectory);
-        bool endpointOverridden = EndpointOverridden ?? !ArbiterUserSettings.EndpointsEqual(merged.Endpoint, repository.Endpoint);
+        if (!ArbiterUserSettings.EndpointsEqual(merged.Endpoint, repository.Endpoint))
+        {
+            _ = _named.Add(merged.Endpoint);
+        }
+
+        bool endpointOverridden = EndpointOverridden ?? _named.Contains(merged.Endpoint);
         return new ArbiterUserProviderResolution(merged, endpointOverridden);
     }
 }
