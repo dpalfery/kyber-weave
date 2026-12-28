@@ -40,7 +40,7 @@ For counting, a claim lands in the first group that fits: wrong, by design, cann
 - **"True in the code" needs 95% agreement**, because a judge that wobbles more than that cannot measure "under 10% false". The other answers need 85%.
 - Agreement is also shown for the rare answers alone. If nearly everything is true, two judges can agree 95% of the time and still never agree on what is wrong.
 - The same problem reported by two reviewers must get the same answers.
-- The judge must match David on at least 10 of the 12 marks in [calibration.html](calibration.html), and may never call "wrong" what he would fix, or the reverse. Twelve marks can expose a bad judge; they cannot prove a good one.
+- The judge must match David on at least 10 of the 12 marks in [calibration.html](calibration.html), and may never call "wrong" what he would fix, or the reverse. A match means that David's pick is one of the answers the judge gave: a finding can be both by design and impossible, and either pick is right. Twelve marks can expose a bad judge; they cannot prove a good one.
 - Below any of these, the score is shown as "not trusted". The instructions are corrected and tested again on other findings.
 
 ## How it shows the targets
@@ -55,10 +55,10 @@ For counting, a claim lands in the first group that fits: wrong, by design, cann
 
 ## Cost, at list price
 
-- **Judging: $0.11 to $0.15 for each finding and judge.** Measured on the last three judges: 63 findings for $7 to $9.50, depending on the cache price.
-- The 30 reviews hold about 280 findings and 49 test-gap rows. Two judges, and a third on about a third of them, come to **$85 to $115**. The newest reviewer alone (about 110) is **$28 to $38**.
+- **Judging: $0.11 to $0.15 for each finding and judge.** Measured on the last three judges: 63 findings for $7 to $9.50, depending on the cache price. **Treat this as the least it will cost:** that judge gave one verdict for each finding, and this one answers five questions for each claim. Marking the calibration findings first gives the real price.
+- The 30 reviews hold about 280 findings and 49 test-gap rows. Two judges, and a third on about a third of them, come to **at least $85 to $115**. The newest reviewer alone (about 110) is **at least $28 to $38**.
 - **Labelling: $40 to $80, a guess.** Two agents on ten changes. One change goes first, to replace the guess with a measured price.
 
 ## Already visible without judging
 
-The 30 reviews contain almost nothing about maintainability: a text search found no finding about duplicated or dead code. Only labelling can tell whether the changes had none or the reviewers missed it.
+Maintainability is thin. A word search of the 30 reviews found only a few such findings: a second configuration parser beside the main one, a page that rebuilds a scorecard it is already served, a scoring function nothing calls, a comment that contradicts its code. Only labelling can tell whether the changes had little to find or the reviewers missed it.
