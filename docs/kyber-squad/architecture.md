@@ -624,7 +624,11 @@ A hand-edited or missing owned entry is drift, reported by `squad status` and
 `squad doctor` naming the file and the container. `squad update` rewrites the block
 but preserves a drifted entry, reporting it, unless `--replace-managed` is given.
 `squad uninstall` removes only the owned entries and deletes the file only when
-Squad created it and no hook remains. It also drops each hook container and `hooks`
+Squad created it and nothing remains except what Squad writes into a new file: the
+format's minimal document (such as Cursor's `version` key) and Squad's own hook
+containers, empty. Any other content, such as `permissions` or `model` in Claude's
+`settings.json`, is the user's, so the trimmed file is kept. `squad update` applies the
+same rule to a block it no longer renders. Uninstall also drops each hook container and `hooks`
 object that this removal emptied, never one the user left empty. `squad uninstall <harness>`
 does the same for a single harness: the other harnesses' files, blocks and degradations stay
 in the receipt, which is deleted only when nothing remains.

@@ -441,7 +441,7 @@ public sealed class SquadOwnedBlockLifecycleTests
     }
 
     [Fact]
-    public void UninstallDeletesTheFileOnlyWhenSquadCreatedItAndNoHookRemains()
+    public void UninstallDeletesAnUntouchedFileSquadCreated()
     {
         string root = ProjectRoot();
         SquadStateStore store = _state.Store;
