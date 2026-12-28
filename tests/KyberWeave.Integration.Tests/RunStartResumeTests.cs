@@ -21,11 +21,6 @@ namespace KyberWeave.Integration.Tests;
 /// an inline mention is not a record, and neither is a standalone line buried in a quoted
 /// report. A reader that scanned every line would resurrect finished or unrelated ids.
 /// </para>
-/// <para>
-/// The surface is a branch, not a pull-request number: narrowing it that way is a separate
-/// decision the todo records, so the refusal is pinned here rather than left to be widened
-/// silently.
-/// </para>
 /// </remarks>
 public sealed class RunStartResumeTests : IAsyncLifetime
 {
@@ -148,11 +143,10 @@ public sealed class RunStartResumeTests : IAsyncLifetime
     }
 
     /// <summary>
-    /// A pull-request number is not a resume target. The form is a branch, and widening it is a
-    /// separate decision recorded in the open todo, so a refusal here is the correct surface.
+    /// A pull request number needs a GitHub origin. This fixture uses a local bare git repository.
     /// </summary>
     [Fact]
-    public async Task APullRequestNumberIsNotAcceptedAsAResumeTarget()
+    public async Task APullRequestNumberOnALocalOriginIsRefused()
     {
         ProbeResult result = _probe.RunStart(
             "--harness", "claude", "--type", "feat", "--slug", "resume-reader", "--resume", "412");
@@ -160,7 +154,8 @@ public sealed class RunStartResumeTests : IAsyncLifetime
         Assert.True(
             result.ExitCode == 2,
             $"a pull-request number is refused input and must exit 2, not {result.ExitCode}. {result.Output}");
-        Assert.Contains("412", result.Output, StringComparison.Ordinal);
+        Assert.Contains("#412", result.Output, StringComparison.Ordinal);
+        Assert.Contains("requires a github.com origin", result.Output, StringComparison.Ordinal);
         Assert.False(
             await _probe.BranchExistsAsync("412"),
             "a refused resume target must create no branch.");

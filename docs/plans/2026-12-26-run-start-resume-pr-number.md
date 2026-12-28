@@ -13,8 +13,8 @@ impact-components: [KyberSquad]
 
 # Resume a run by pull request number
 
-Status: Review required  
-Date: 2026-12-26  
+Status: Completed
+Date: 2026-12-26
 Goal: Resume the branch a GitHub pull request already owns.
 
 ## Request
@@ -42,6 +42,9 @@ Goal: Resume the branch a GitHub pull request already owns.
 
 ## Risks
 - Cross-repository pull requests, missing refs and mismatched tips must never select another branch.
+
+## Completion summary
+Eight cases reproduced the missing PR path. Release builds, 163 focused tests, formatting and suppression checks passed. A scratch checkout resumed PR #809 by number and by branch, and rejected a missing PR without switching.
 
 ## Closeout mapping
 

@@ -1,6 +1,10 @@
+using System.ComponentModel;
+using System.Globalization;
+using System.Text.Json;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Contracts.Services;
 using KyberWeave.Core.Configuration;
+using KyberWeave.Core.Docs.Delivery;
 using KyberWeave.Core.FileSystem;
 using KyberWeave.Core.Processes;
 using KyberWeave.Core.RunStart;
@@ -30,6 +34,8 @@ public sealed class RunStartService(
     IProcessRunner processes,
     TimeProvider clock) : IRunStartService
 {
+    private const string OriginBranchRefPrefix = "refs/remotes/" + RunStartPlanner.Remote + "/";
+
     /// <inheritdoc />
     public async Task<RunStartOutcome> StartAsync(RunStartRequest request, CancellationToken cancellationToken = default)
     {
@@ -449,9 +455,9 @@ public sealed class RunStartService(
         IReadOnlyList<RunStartCompletedTask> Completed,
         string? Warning);
     /// <summary>
-    ///     Resolves the ref and target a resume names, or the refusal to report when no branch matches.
+    ///     Resolves a local or origin branch before interpreting a bare number as a pull request.
     /// </summary>
-    private static async Task<(string ResumeRef, string? ResumeTarget, string? Refusal)> ResolveResumeAsync(
+    private async Task<(string ResumeRef, string? ResumeTarget, string? Refusal)> ResolveResumeAsync(
         IRunStartRunner runner,
         string resume,
         CancellationToken cancellationToken)
@@ -489,7 +495,64 @@ public sealed class RunStartService(
             return (remotePrefix + resume, resume, null);
         }
 
-        return (string.Empty, null, MissingResumeBranch(resume));
+        return int.TryParse(resume, NumberStyles.None, CultureInfo.InvariantCulture, out int number) && number > 0
+            ? await ResolvePullRequestAsync(runner, number.ToString(CultureInfo.InvariantCulture), cancellationToken).ConfigureAwait(false)
+            : (string.Empty, null, MissingResumeBranch(resume));
+    }
+
+    private async Task<(string Ref, string? Branch, string? Refusal)> ResolvePullRequestAsync(
+        IRunStartRunner runner, string number, CancellationToken cancellationToken)
+    {
+        (string, string?, string?) RefusePullRequest(string reason) =>
+            (string.Empty, null, $"Cannot resume pull request #{number}. {reason}");
+
+        string? origin = await runner.OriginAddressAsync(cancellationToken).ConfigureAwait(false);
+        if (origin is null || RunDelivery.GitHubRepository(origin) is not string repository)
+            return RefusePullRequest("A number requires a github.com origin. Pass a local or origin branch name.");
+
+        try
+        {
+            ProcessRunResult result = await processes.RunAsync(new ProcessRunRequest
+            {
+                Program = "gh",
+                Arguments = ["pr", "view", number, "--repo", "github.com/" + repository, "--json", "headRefName,headRefOid,isCrossRepository"],
+                WorkingDirectory = runner.RepositoryRoot,
+                Timeout = TimeSpan.FromSeconds(30),
+                MaxOutputBytes = 64 * 1024,
+            }, cancellationToken).ConfigureAwait(false);
+            if (result.TimedOut || result.ExitCode != 0)
+                return RefusePullRequest("GitHub CLI lookup failed. Check the number, network, and gh authentication.");
+
+            using JsonDocument answer = JsonDocument.Parse(result.StandardOutput);
+            if (!GhJson.TryRequiredText(answer.RootElement, "headRefName", out string branch, out _)
+                || !GhJson.TryRequiredText(answer.RootElement, "headRefOid", out string head, out _)
+                || !GhJson.TryRequiredBoolean(answer.RootElement, "isCrossRepository", out bool fork, out _))
+                return RefusePullRequest("GitHub CLI did not report a source branch and commit.");
+
+            if (fork)
+                return RefusePullRequest("The source branch is in a fork. Pass its local branch name once checked out.");
+
+            GitOutcome valid = await runner.GitAsync(["check-ref-format", "--branch", branch], cancellationToken).ConfigureAwait(false);
+            if (!valid.Succeeded || !string.Equals(branch, valid.StandardOutput.Trim(), StringComparison.Ordinal))
+                return RefusePullRequest("GitHub returned an invalid branch name.");
+
+            string remoteRef = OriginBranchRefPrefix + branch;
+            string? fetched = await runner.ResolveRevisionAsync(remoteRef, cancellationToken).ConfigureAwait(false);
+            if (!string.Equals(fetched, head, StringComparison.OrdinalIgnoreCase))
+                return RefusePullRequest($"The fetched origin branch '{branch}' does not match the pull request head. Fetch it and retry.");
+
+            string localRef = "refs/heads/" + branch;
+            string? local = await runner.ResolveRevisionAsync(localRef, cancellationToken).ConfigureAwait(false);
+            if (local is not null && !string.Equals(local, head, StringComparison.OrdinalIgnoreCase))
+                return RefusePullRequest($"The local branch '{branch}' points elsewhere. Reconcile it or pass its name explicitly.");
+
+            return (local is null ? remoteRef : localRef, branch, null);
+        }
+        catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException or Win32Exception
+            or OutputLimitExceededException or JsonException)
+        {
+            return RefusePullRequest("GitHub CLI is unavailable or returned unusable data. Check gh or pass a branch name.");
+        }
     }
 
     private static string MissingResumeBranch(string resume) =>
@@ -515,7 +578,9 @@ public sealed class RunStartService(
         {
             GitOutcome created = resumeTarget is null
                 ? await runner.CreateBranchInPlaceAsync(target, startRef, cancellationToken).ConfigureAwait(false)
-                : await runner.SwitchToBranchAsync(target, cancellationToken).ConfigureAwait(false);
+                : resumeRef?.StartsWith(OriginBranchRefPrefix, StringComparison.Ordinal) == true
+                    ? await runner.GitAsync(["switch", "-c", target, "--track", resumeRef], cancellationToken).ConfigureAwait(false)
+                    : await runner.SwitchToBranchAsync(target, cancellationToken).ConfigureAwait(false);
             return new BranchPlacement(created, null, null);
         }
 

@@ -6,6 +6,7 @@ using KyberWeave.Core.RunStart;
 using KyberWeave.Domain.Doctor;
 using KyberWeave.Tests.Fakes;
 using KyberWeave.Tests.FileSystem;
+using Microsoft.Extensions.Time.Testing;
 using Xunit;
 
 namespace KyberWeave.Application.Tests.RunStart;
@@ -204,6 +205,75 @@ public sealed class RunStartRunnerWorktreeExcludeTests
         Assert.DoesNotContain("EnsureWorktreeFolderExcluded", runner.Calls);
     }
 
+    [Theory]
+    [InlineData("42", false, false, null)]
+    [InlineData("42", true, false, null)]
+    [InlineData("42", false, true, null)]
+    [InlineData("42", false, false, "404")]
+    [InlineData("42", false, false, "fork")]
+    [InlineData("42", false, false, "stale origin")]
+    [InlineData("42", false, false, "conflicting local")]
+    [InlineData("42", false, false, "invalid head")]
+    [InlineData("42", false, false, "malformed")]
+    [InlineData("feature", false, true, null)]
+    [InlineData("origin/42", false, true, null)]
+    public async Task ResumePlacesOnlyTheNamedBranch(string resume, bool dirty, bool branchExists, string? failure)
+    {
+        const string branch = "codex/fix/feature";
+        const string head = "0123456789abcdef0123456789abcdef01234567";
+        string requestedBranch = resume.Replace("origin/", string.Empty, StringComparison.Ordinal);
+        string reportedBranch = failure == "invalid head" ? "bad..branch" : branch;
+        string json = failure == "malformed" ? "{" :
+            $$"""{"headRefName":"{{reportedBranch}}","headRefOid":"{{head}}","isCrossRepository":{{(failure == "fork" ? "true" : "false")}}}""";
+        ScriptedProcessRunner processes = new ScriptedProcessRunner()
+            .Script("gh", new ProcessRunResult(failure == "404" ? 1 : 0, json, false), "pr", "view", "42",
+                "--repo", "github.com/acme/project", "--json", "headRefName,headRefOid,isCrossRepository");
+        ScriptedGitCommandRunner git = new((_, args) => args[0] switch
+        {
+            "rev-parse" when args[1] == "--abbrev-ref" => new(0, "origin/main", ""),
+            "remote" => new(0, "git@github.com:acme/project.git", ""),
+            "check-ref-format" => failure == "invalid head" ? new(1, "", "") : new(0, branch, ""),
+            "status" => new(0, dirty ? " M README.md" : "", ""),
+            "worktree" when args[1] == "list" => new(0, $"worktree {Repository}\n", ""),
+            "rev-list" => new(0, "0\t0", ""),
+            "rev-parse" when args[1] == "--git-path" => new(0, ExcludeAnswer, ""),
+            "rev-parse" when args[^1] == $"refs/heads/{branch}" => new(failure == "conflicting local" ? 0 : 1, "local-tip", ""),
+            "rev-parse" when args[^1] == $"refs/remotes/origin/{branch}" => new(0, failure == "stale origin" ? "other-tip" : head, ""),
+            "rev-parse" when args[^1] == $"refs/heads/{requestedBranch}" || args[^1] == $"refs/remotes/origin/{requestedBranch}" =>
+                new(branchExists ? 0 : 1, head, ""),
+            _ => new(0, head, ""),
+        });
+        _files.WriteAllText(Path.Combine(_files.Root, "codegraph"), string.Empty);
+        _files.WriteAllText(Path.Combine(_files.Root, "codegraph.EXE"), string.Empty);
+        RunStartRunner runner = new(git, _files,
+            new FakeProcessEnvironment(readVariable: key => key == "PATH" ? _files.Root : null),
+            new FakePathResolver(_files), Repository);
+
+        RunStartOutcome outcome = await Service(runner, processes).StartAsync(Request() with { Resume = resume });
+
+        if (failure is not null)
+        {
+            Assert.Equal(RunStartStatus.RefusedInput, outcome.Status);
+            Assert.Contains(outcome.Messages, m => m.Text.Contains("#42", StringComparison.Ordinal));
+            Assert.DoesNotContain(git.Calls, call => call.Arguments[0] is "switch" or "worktree");
+            return;
+        }
+
+        Assert.Equal(RunStartStatus.Started, outcome.Status);
+        Assert.Equal(branchExists ? requestedBranch : branch, outcome.Facts!.Branch);
+        if (branchExists)
+        {
+            Assert.Empty(processes.Calls);
+            Assert.True(git.Called("switch", requestedBranch));
+        }
+        else
+        {
+            Assert.Single(processes.Calls);
+            Assert.Contains(git.Calls, call => call.Arguments[0] == (dirty ? "worktree" : "switch")
+                && call.Arguments.Contains("--track") && call.Arguments[^1] == "refs/remotes/origin/" + branch);
+        }
+    }
+
     private RunStartRunner Runner(string answer) => Runner((_, _) => new GitOutcome(0, answer + "\n", string.Empty));
 
     private RunStartRunner Runner(Func<string, IReadOnlyList<string>, GitOutcome> git) =>
@@ -214,16 +284,16 @@ public sealed class RunStartRunnerWorktreeExcludeTests
             new FakePathResolver(_files),
             Repository);
 
-    private RunStartService Service(IRunStartRunner runner) =>
+    private RunStartService Service(IRunStartRunner runner, IProcessRunner? processes = null) =>
         new(
             new StubRunners(runner),
-            new NoIndexGuard(),
+            new NoIndexGuard(processes is not null),
             new FakeRunStateStore(),
             _files,
             new FakeProcessEnvironment(currentDirectory: _files.Root),
             new FakeGitRepositoryFacts(),
-            new NoProcesses(),
-            TimeProvider.System);
+            processes ?? new NoProcesses(),
+            new FakeTimeProvider());
 
     private RunStartRequest Request() =>
         new(Repository, "claude/fix/x", null, KyberWeaveConfigDefaults.Product, null, null);
@@ -242,7 +312,7 @@ public sealed class RunStartRunnerWorktreeExcludeTests
         public IRunStartRunner Open(string repositoryRoot) => runner;
     }
 
-    private sealed class NoIndexGuard : IWorktreeIndexGuard
+    private sealed class NoIndexGuard(bool ready) : IWorktreeIndexGuard
     {
         public Task<WorktreeIndexOutcome> EnsureAsync(
             string root,
@@ -251,7 +321,7 @@ public sealed class RunStartRunnerWorktreeExcludeTests
             string lockDirectory,
             CodeGraphRestore restore = CodeGraphRestore.AllWrittenFiles,
             CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
+            ready ? Task.FromResult(new WorktreeIndexOutcome(WorktreeIndexStatus.Ready, false, false, [])) : throw new NotSupportedException();
     }
 
     private sealed class NoProcesses : IProcessRunner
