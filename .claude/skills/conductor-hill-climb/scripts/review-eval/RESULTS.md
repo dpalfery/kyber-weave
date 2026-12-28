@@ -274,3 +274,22 @@ The list is now section 11 of the skill, word for word, so a `skeptic` run inclu
 - A review would cost about 55 units: 21 for the skeptic and 34 for the check.
 - Limits: the judges were also Claude models, so some of the agreement may be shared judgement and not truth. These changes are no longer unseen. One run each. The second rule was set after the first had failed.
 - The skeptic's findings came from its version before it was told to prove inputs and look for decisions, so the two changes have not been tested together.
+
+# Thirteenth test: the skeptic plus its check on ten more unseen changes, 2026-12-27
+
+**Result: no-go by one bug. The pair caught 9 of the 21 serious bugs and needed 10; it met every other condition.** One run each, judged blind by three fresh agents (`judged-round13.json`).
+
+| | Needed | Pair | Skeptic alone | Plain prompt |
+|---|---|---|---|---|
+| Serious bugs caught, of 21 | at least 10, and more than plain | **9**, fail | 11 | 8 |
+| Critical and major findings judged real | at least 75% | **16 of 16**, pass | 28 of 49 (57%) | 18 of 34 (53%) |
+| False ones on kw-409 and kw-536 | at most 1 each | 0 and 0, pass | 4 and 1 | 2 and 3 |
+| Median units per change | at most 70 | 49.8, pass | 21.2 | 11.4 |
+| Distinct real serious problems reported | | 12 | 14 | 9 |
+
+- The check cost two known bugs, both in kw-253: one it lowered to minor, one it called false. The skeptic never reported the other ten, four of them in kw-669.
+- The check called 14 of the skeptic's 21 false findings real but minor, so they are kept out of the serious list but not out of the report. Only the serious list was tested.
+- The two new rules in the skeptic (prove the input, look for a decision) made no visible difference: 57% real, against 61% before, on different changes.
+- Every serious bug the plain prompt caught, the skeptic caught too.
+- Judges agreed with earlier judgements on 10 of 12 repeats; both differences were a minor problem now called false.
+- The check and the judges are Claude models, so their agreement is not fully independent. The findings themselves came from a GPT model.
