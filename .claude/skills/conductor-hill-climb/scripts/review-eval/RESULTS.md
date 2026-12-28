@@ -365,3 +365,19 @@ Set before the runs. `enforced` runs once on kw-253 and kw-577 with each of `gpt
 - **The loop helps** if terra catches more of the serious known bugs than the skeptic without it did on these two changes in the thirteenth test.
 - **A model is worth a full test** if it catches at least two more serious known bugs than terra here, with no lower share of real findings and at most 300 units a review.
 - Two changes and one run each show large differences only.
+
+**Result: neither half of the rule is met.** The loop did not help terra, and no model earned a full test. Sol came closest.
+
+| On kw-253 and kw-577 | Serious known bugs, same file (any file) | Critical and major findings | Real | Units |
+|---|---|---|---|---|
+| terra, skeptic without the loop (thirteenth test) | 4 of 7 | 11 | 7 (64%) | see that test |
+| terra, loop | 3 of 7 (3) | 8 | 6 (75%) | 61.7 and 59.3 |
+| `gpt-6.2-sol`, loop | 4 of 7 (5) | 16 | 10 (63%) | 79.6 and 68.3 |
+| `gemini-4-neon`, loop | 1 of 7 (1) | 4 | 2 (50%) | 203.8 and 134.0 |
+| `gemini-helium`, loop | 1 of 7 (1) | 5 | 2 (40%) | 63.5 and 44.8 |
+
+- Sol needed two more than terra and has one more. It would have two if a finding that cites another file counted. Its share of real findings is also lower.
+- Sol is the first reviewer to report `claude-reader-ignores-date-window`. Two serious bugs in kw-253 have still never been reported by anyone.
+- Every model answered every part. Neon answered all 23 parts of kw-577 and reported no findings at all; Helium reported only minor ones.
+- Two judges, one for each change. On 11 findings judged before they agreed on real or false for 8; the other 3 went from false to real, so the real shares may be a little high.
+- Findings are saved in `judged-round15.json`. One run each on two changes: small differences mean nothing.
