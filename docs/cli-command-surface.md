@@ -114,8 +114,15 @@ plugin install --harness factory --preserve --if-installed`. These steps also ru
 unchanged ("already on"). It then re-renders the arbiter hooks/scripts for global targets registered
 under `arbiter.global.targets` and each registered project with `arbiter.enabled`, using the Squad
 update path and this release's hook source. `--no-arbiter` or an absent arbiter skips that.
-A failed refresh is a warning with exit 0: `warning: arbiter hooks were not refreshed: <cause>. The
-binaries are already updated; run kyber-weave update <version> to retry.`
+If KyberDash reconciliation reports a failure, an eligible Arbiter hook refresh is still attempted,
+and an installed Copilot system prompt is still refreshed.
+The update reports the KyberDash failure with exit 1 and reports the hook outcome separately.
+If an unexpected hook error interrupts the command, the earlier KyberDash failure is reported
+before the hook error surfaces, and the Copilot prompt refresh and exit-1 return do not run.
+This also applies when the requested version is already installed. Cancellation stops the remaining
+work and the update opt-outs still apply. A reported hook refresh failure on its own is a warning with
+exit 0: `warning: arbiter hooks were not refreshed: <cause>. The binaries are already updated; run
+kyber-weave update <version> to retry.`
 
 A failure after the install exits 1 with `kyber-weave <version> is installed, but the last steps did not
 finish: <cause>. Run kyber-weave update <version> to finish them.` When the finishing process exits

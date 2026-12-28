@@ -4,7 +4,7 @@ title: The self-updater hands everything after the swap to the new binary
 doc-type: adr
 status: current
 owner: dpalfery
-last-reviewed: 2026-11-25
+last-reviewed: 2026-12-26
 component: Distribution
 decided-by: []
 supersedes: []
@@ -33,7 +33,14 @@ After the swap, the updating process runs nothing but the hand-off. It starts th
 kyber-weave as `kyber-weave update <version> --finish-update` and relays that process's exit
 code. The finishing process runs the KyberDash steps and the arbiter hook refresh in its own
 image, downloads nothing, and refuses to run unless its version equals the requested one. The
-updating process prints the one outcome line on success.
+updating process prints the one outcome line on success. A reported KyberDash reconciliation
+failure still permits an eligible Arbiter hook refresh and the refresh of an installed Copilot
+system prompt. The update returns the KyberDash failure
+with exit 1, and reports the hook refresh outcome separately. If an unexpected hook error
+interrupts the command, the earlier KyberDash failure is reported before the hook error
+surfaces, and the Copilot prompt refresh and exit-1 return do not run. The same rule applies when the
+requested version is already installed. Cancellation stops the remaining work, and the owner's
+opt-outs continue to apply.
 
 ## Alternatives considered
 
