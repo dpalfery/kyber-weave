@@ -1,0 +1,79 @@
+---
+id: todo/code-skeptic-whole-review-judge
+title: Build a judge that scores the whole Code Skeptic review, not only bugs
+doc-type: todo
+component: KyberSquad
+status: draft
+owner: dpalfery
+last-reviewed: 2026-12-28
+---
+
+# Build a judge that scores the whole Code Skeptic review
+
+**Next action: the owner answers the three questions and marks twelve findings, then the judge is built.**
+The design is written. No judge code exists, no judge has run, and there are no scores.
+
+The Code Skeptic is a low-cost, single-agent code reviewer (skill `kw-code-skeptic`, added in
+[pull request 829](https://github.com/dpalfery/kyber-weave/pull/829)). Its old judge scored almost only bugs, and called
+a finding "false" even when it was true but unlikely or by design. The new judge scores six areas separately: tests,
+standards, plan, security, maintainability and bugs.
+
+## Continue on another machine
+
+Check out the branch `claude/skeptic-judge-3acd51`. It builds on the branch of pull request 829. Everything needed is in
+`.claude/skills/conductor-hill-climb/scripts/review-eval/`:
+
+| File | What it is |
+|---|---|
+| `judge/DESIGN.md` | The proposed judge, its trust rules and its costs |
+| `judge/calibration.html` | The sheet for the owner to mark: open it in a browser, then copy the answers |
+| `judge/reviews/` | 30 saved reviews, already paid for: `kw-<change>-run<n>.md` |
+| `judge/old-instructions.md` | What the old judge was told, for comparison only |
+| `cases-round13.json` | The ten changes with their 38 known bugs, 21 of them serious |
+| `judged-round13.json` to `judged-round16.json` | The old judge's verdicts |
+| `RESULTS.md` | Every test so far; the judge's results go here too |
+
+The three reviewers: `run1` is gpt-6.1-terra with the old instructions, `run62` is gpt-6.2-sol with the old instructions
+and was never judged, and `run100` is gpt-6.1-terra with the plan and the standards.
+
+The code of the ten changes is not in the branch. This command, run from the repository root, rebuilds it in a new folder:
+
+```bash
+for n in 536 253 592 266 404 577 87 669 409 257; do
+  git fetch origin "$(python3 -c "import json;print(next(c['head'] for c in json.load(open('.claude/skills/conductor-hill-climb/scripts/review-eval/cases-round13.json'))['cases'] if c['id']=='kw-$n'))")"
+done
+mkdir -p ~/kw-review-eval
+KW_REVIEW_EVAL=~/kw-review-eval HC_KW_REPO="$PWD" HC_DEMO_REPO="$PWD" \
+  KW_REVIEW_CASES=.claude/skills/conductor-hill-climb/scripts/review-eval/cases-round13.json \
+  python3 .claude/skills/conductor-hill-climb/scripts/review-eval/review_eval.py prepare
+```
+
+`HC_DEMO_REPO` points at this repository because the runner always clones a second one, which these ten changes do not use.
+
+## Decisions waiting for the owner
+
+1. Does "under 10% false" also count findings that are true but cannot happen, or are by design? Recommended: yes, each shown apart.
+2. Pay for listing what should have been found, a guessed $40 to $80 for the ten changes? Recommended: yes, one change first to get the real price.
+3. Judge the newest reviewer first (at least $28 to $38), or all 30 reviews (at least $85 to $115)? Recommended: the newest first.
+
+"Build it" accepts all three recommendations.
+
+## Steps after the yes
+
+1. Save the owner's twelve marks beside the sheet.
+2. Build the judge in `judge/`: split each finding into claims, two blind judges, a third for disagreements, and matching to the known lists as a separate step.
+3. Run it on the twelve marked findings. It must match at least 10 and must not swap "wrong" and "worth fixing". Record the real price.
+4. Label one change, report the price, then label the other nine.
+5. Judge the newest reviewer (`run100`), then the other two if agreed.
+6. Record the scores, the agreement between judges and the cost in `RESULTS.md`, and commit.
+
+## Rules the owner has set
+
+- No scoring by breaking the code on purpose and running the tests.
+- Buy no new reviews, and run no scoring judge before the design is agreed. Ask before spending.
+- A file the change touches belongs to the change, with every problem in it, however old.
+- A finding about an input must show that the input can happen.
+- Repository rules live in `REVIEW.md` and `docs/standards/`, not in the skill.
+- The existing review skills, review agents and council stay unchanged.
+- Targets: over 90% caught, under 10% false, few nitpicks, under $3.00 a review, nothing new on the second run after fixes.
+  The last one cannot be read from the saved reviews: it needs the findings fixed and new reviews.
