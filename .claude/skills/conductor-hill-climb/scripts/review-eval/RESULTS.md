@@ -381,3 +381,10 @@ Set before the runs. `enforced` runs once on kw-253 and kw-577 with each of `gpt
 - Every model answered every part. Neon answered all 23 parts of kw-577 and reported no findings at all; Helium reported only minor ones.
 - Two judges, one for each change. On 11 findings judged before they agreed on real or false for 8; the other 3 went from false to real, so the real shares may be a little high.
 - Findings are saved in `judged-round15.json`. One run each on two changes: small differences mean nothing.
+
+# Fifteenth test: gpt-6.2-sol without the loop, 2026-12-28
+
+Set before the runs. `skeptic` runs once on each of the ten changes of the thirteenth test with `gpt-6.2-sol`, using the skill text of commit `99bfa90c7`, the same prompt `gpt-6.1-terra` had there. Terra caught 11 of 21 serious known bugs, 57% of its serious findings were real, at a median of 21.2 units.
+
+- **Sol replaces terra** if it catches at least 13 of 21 in the same file, with at least 57% real, at a median of at most 300 units.
+- The owner's target is still 90% caught (19 of 21) and under 10% false.

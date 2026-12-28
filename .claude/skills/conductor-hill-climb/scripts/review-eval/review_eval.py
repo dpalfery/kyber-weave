@@ -32,6 +32,7 @@ MODEL = os.environ.get("HC_TEST_MODEL", "gpt-6.1-terra")
 STRONG_MODEL = os.environ.get("KW_REVIEW_STRONG_MODEL", "claude-sonnet-5.6")
 BUDGET = float(os.environ.get("KW_REVIEW_BUDGET", "inf"))
 RESERVE = float(os.environ.get("KW_REVIEW_RESERVE", "50"))  # held back for each launch still running; one has cost 49.7
+SKILL = pathlib.Path(os.environ.get("KW_REVIEW_SKILL", HERE.parents[2] / "kw-code-skeptic/SKILL.md"))  # another version of the skeptic, to compare
 CASES = {c["id"]: c for c in json.loads(pathlib.Path(os.environ.get("KW_REVIEW_CASES", HERE / "cases.json")).read_text())["cases"]}
 CHARTERS = HERE.parents[4] / "products/kyber-squad/skills/code-review/references/lenses"
 
@@ -146,7 +147,7 @@ def launch(out, step, prompt, tree, pack, agent, model=MODEL, session=None, docs
     (home / "agents").mkdir(parents=True, exist_ok=True)
     front = "---\nname: kw-reviewer\ndescription: Reviews one finished code change.\n---\n\n"
     (home / "agents/kw-reviewer.agent.md").write_text(front + (HERE / "kw-reviewer.md").read_text())
-    skill = (HERE.parents[2] / "kw-code-skeptic/SKILL.md").read_text().split("---\n", 2)[2]
+    skill = SKILL.read_text().split("---\n", 2)[2]
     (home / "agents/kw-code-skeptic.agent.md").write_text("---\nname: kw-code-skeptic\ndescription: Questions a finished code change and reports what is wrong with it.\n---\n" + skill)
     log = out / f"{step}.jsonl"
     marker = reserve_budget(f"{out.name}-{step}")
@@ -411,11 +412,11 @@ def run(kind, case_id, number="1"):
         launch(out, "review", (HERE / "plain.md").read_text().format(PACK=pack, TREE=tree), tree, pack, agent=False, model=model)
         return
     if kind == "skeptic":
-        skill = (HERE.parents[2] / "kw-code-skeptic/SKILL.md").read_text().split("---\n", 2)[2]
+        skill = SKILL.read_text().split("---\n", 2)[2]
         launch(out, "review", skill + (HERE / "skeptic-task.md").read_text().format(PACK=pack, TREE=tree), tree, pack, agent=False)
         return
     if kind in ("enforced", "persona"):
-        enforced(out, tree, pack, (HERE.parents[2] / "kw-code-skeptic/SKILL.md").read_text().split("---\n", 2)[2], persona=kind == "persona")
+        enforced(out, tree, pack, SKILL.read_text().split("---\n", 2)[2], persona=kind == "persona")
         return
     if kind in ("second", "verify"):  # on the review an earlier skeptic run saved
         source = WORK / "runs" / f"{os.environ.get('KW_REVIEW_SECOND_OF', 'skeptic')}-{case_id}-{number}/review.md"
