@@ -52,6 +52,11 @@
    "written": "2026-12-27, before any judge saw a finding of the skeptic with its list.",
    "judged": "every critical and major finding of the list version's run 1 on the eight changes, chosen because it is the first run, by two fresh judges who are not told who wrote what; 12 findings judged in round 4 are mixed in to check the judges",
    "go": ["at least 60% of the critical and major findings are judged real", "at most 2 are judged false on each clean change"]
+  },
+  "round9": {
+   "written": "2026-12-27, before the second look ran.",
+   "tested": "second-look.md, on the 49 findings judged in round 8 (skepticlist run 1). Two of the 13 false ones were called false partly because they were there before the change; the owner has since ruled that such problems count, so those two are left out.",
+   "go": ["drops at least 6 of the 11 other false findings", "drops at most 3 of the 36 real ones, and at most 1 of the 20 real and serious ones", "adds at most 10 units to a typical change"]
   }
  },
  "cases": [

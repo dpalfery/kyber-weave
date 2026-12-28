@@ -2,7 +2,7 @@
 """Compare the draft cheap reviewer with a plain review prompt on past changes with known bugs.
 
 Usage: review_eval.py prepare [case-id ...]
-       review_eval.py run <v2|plain|strong|listed|replay|remerge|joined|single|loop|skeptic> <case-id> [run-number]
+       review_eval.py run <v2|plain|strong|listed|replay|remerge|joined|single|loop|skeptic|second> <case-id> [run-number]
        review_eval.py report
 
 Set KW_REVIEW_EVAL to the work folder. Repositories come from HC_KW_REPO and HC_DEMO_REPO, saved
@@ -14,7 +14,7 @@ second agent try to refute what is broken. "replay" repeats only the checking on
 "joined" joins the findings of plain runs 1 to 3.
 "single" gives all the checks of listed run 1 to one agent; the later steps are the same.
 "loop" hands the same checks to one continuing session, a few at a time; the later steps are the same.
-"skeptic" is the kw-code-skeptic skill as one agent.
+"skeptic" is the kw-code-skeptic skill as one agent; "second" has a second agent, with the docs tool, try to drop its findings.
 """
 import concurrent.futures, fcntl, functools, json, os, pathlib, re, shutil, statistics, subprocess, sys, time, uuid
 
@@ -62,7 +62,7 @@ def rules_for(clone, base, files):
         number = re.match(r"### (\d+)\.", head)
         if head in ("## Ground rules", "## What not to flag", "### Scope discipline") or (number and int(number[1]) in wanted):
             keep.append(part)
-    return "".join(keep)
+    return "".join(keep) or text  # an older REVIEW.md without these headings is given whole
 
 
 def base_of(case):
@@ -137,7 +137,7 @@ def reserve_budget(name):
     return marker
 
 
-def launch(out, step, prompt, tree, pack, agent, model=MODEL, session=None):
+def launch(out, step, prompt, tree, pack, agent, model=MODEL, session=None, docs=False):
     """Run one agent to its last reply. With a session id, each call is the next turn of that session, in one log."""
     home = WORK / "home"
     (home / "agents").mkdir(parents=True, exist_ok=True)
@@ -146,9 +146,10 @@ def launch(out, step, prompt, tree, pack, agent, model=MODEL, session=None):
     log = out / f"{step}.jsonl"
     marker = reserve_budget(f"{out.name}-{step}")
     command = ["copilot", "-p", prompt, *(["--agent", "kw-reviewer"] if agent else []), "--model", model,
-               "--available-tools", "view", "rg", "glob", "--allow-all-tools", "--add-dir", str(pack), "--no-ask-user",
+               "--available-tools", "view", "rg", "glob", *([f"docs-{DOCS_TOOL}"] if docs else []), "--allow-all-tools", "--add-dir", str(pack), "--no-ask-user",
                "--disable-builtin-mcps", "--disable-mcp-server", "kw-docs", "--disable-mcp-server", "codegraph",
-               "--output-format", "json", *([f"--resume={session}" if log.exists() else f"--session-id={session}"] if session else [])]
+               "--output-format", "json", *(["--additional-mcp-config", json.dumps({"mcpServers": {"docs": {"type": "local", "command": shutil.which("kyber-weave-mcp"), "args": ["--repo-root", str(tree)], "tools": [DOCS_TOOL]}}})] if docs else []),
+               *([f"--resume={session}" if log.exists() else f"--session-id={session}"] if session else [])]
     before = len(list(events(log))) if log.exists() else 0
     start = time.time()
     try:
@@ -165,6 +166,7 @@ def launch(out, step, prompt, tree, pack, agent, model=MODEL, session=None):
     return reply
 
 
+DOCS_TOOL = "docs_answer_question_from_repo_documentation"
 BLOCK_LINES = 40  # changed lines in one block
 CHECK_BATCH = int(os.environ.get("KW_REVIEW_CHECK_BATCH", "12"))  # checks or reports for one agent
 LOOP_STEP = int(os.environ.get("KW_REVIEW_LOOP_STEP", "5"))  # checks handed out in one turn of a looped session
@@ -372,6 +374,14 @@ def run(kind, case_id, number="1"):
     if kind == "skeptic":
         skill = (HERE.parents[2] / "kw-code-skeptic/SKILL.md").read_text().split("---\n", 2)[2]
         launch(out, "review", skill + (HERE / "skeptic-task.md").read_text().format(PACK=pack, TREE=tree), tree, pack, agent=False)
+        return
+    if kind == "second":  # on the review an earlier skeptic run saved
+        source = WORK / "runs" / f"{os.environ.get('KW_REVIEW_SECOND_OF', 'skeptic')}-{case_id}-{number}/review.md"
+        review = re.split(r"(?mi)^\W*CHECKED\b", source.read_text())[0]
+        found = re.findall(r"(?mi)^\s*(?:[-*]|\d+\.)\s*\W*(critical|major|minor)\b\W*(.+)$", review)
+        if found:
+            (pack / "findings.md").write_text("\n".join(f"F{n:03} | {s.capitalize()} | {t.replace('**', '')}" for n, (s, t) in enumerate(found, 1)) + "\n")
+            launch(out, "second", (HERE / "second-look.md").read_text().format(PACK=pack, TREE=tree), tree, pack, agent=False, docs=True)
         return
     if kind == "listed":
         checking(out, tree, pack, numbered(listing(out, tree, pack, CASES[case_id])))
