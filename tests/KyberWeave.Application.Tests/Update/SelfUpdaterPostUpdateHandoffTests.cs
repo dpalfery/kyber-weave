@@ -4,6 +4,7 @@ using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.Processes;
 using KyberWeave.Core.Squad.Deployment;
 using KyberWeave.Data.Configuration;
+using KyberWeave.Domain.CopilotPrompt;
 using KyberWeave.Domain.Update;
 using KyberWeave.Testing.Update;
 using KyberWeave.Tests.Fakes;
@@ -333,6 +334,199 @@ public sealed class SelfUpdaterPostUpdateHandoffTests : IDisposable
         Assert.Equal(string.Empty, outcome.Message);
     }
 
+    /// <summary>Both post-update paths still refresh hooks after KyberDash fails and report both outcomes.</summary>
+    [Theory]
+    [InlineData(false, false, false)]
+    [InlineData(true, false, false)]
+    [InlineData(true, true, false)]
+    [InlineData(true, false, true)]
+    public async Task EngineFailurePreservesTheErrorAndAttemptsEligibleHookRefresh(
+        bool finishUpdate,
+        bool refreshFails,
+        bool noArbiter)
+    {
+        InstallKyberDash();
+        InstallArbiter();
+        using ReleaseMapHandler handler = new();
+        HandOffRecord record = new();
+        IArbiterHookRefresher refresher = new TrackingRefresher(
+            record,
+            refreshFails ? new IOException("hook write failed") : null);
+
+        SelfUpdateOutcome outcome = await RunUpdateAsync(
+            handler,
+            CreateHost("0.2.0"),
+            new SelfUpdateOptions("0.2.0", false, false, NoArbiter: noArbiter, FinishUpdate: finishUpdate),
+            record,
+            refresher: refresher,
+            captureResult: () => new ProcessResult(2, string.Empty, "engine did not answer"));
+
+        Assert.Equal(1, outcome.ExitCode);
+        Assert.Contains("engine did not answer", outcome.Message, StringComparison.Ordinal);
+        Assert.Contains("run `kyberdash engine ensure --if-running` to retry", outcome.Message, StringComparison.Ordinal);
+        SpawnedCall engine = Assert.Single(record.Verbs);
+        Assert.Equal<string>(["engine", "ensure", "--if-running"], engine.Arguments);
+        if (noArbiter)
+        {
+            Assert.Empty(record.Refreshes);
+            return;
+        }
+
+        Assert.Single(record.Refreshes);
+        if (refreshFails)
+        {
+            Assert.Contains(record.Log, line =>
+                line.Contains("arbiter hooks were not refreshed", StringComparison.Ordinal)
+                && line.Contains("hook write failed", StringComparison.Ordinal));
+        }
+        else
+        {
+            Assert.Contains("arbiter hooks are checked", record.Log);
+        }
+    }
+
+    /// <summary>An installed Copilot prompt is refreshed on both post-update paths even though KyberDash failed.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task EngineFailureStillRefreshesTheInstalledCopilotPrompt(bool finishUpdate)
+    {
+        const string shipped = "systemPrompt: |\n  Text this binary ships.\n";
+        InstallKyberDash();
+        string promptPath = CopilotPromptFile.InstalledPath(_world.Install);
+        _world.Files.CreateDirectory(Path.GetDirectoryName(promptPath)!);
+        _world.Files.WriteAllText(promptPath, "systemPrompt: |\n  Stale text from an older binary.\n");
+        using ReleaseMapHandler handler = new();
+        HandOffRecord record = new();
+
+        SelfUpdateOutcome outcome = await RunUpdateAsync(
+            handler,
+            CreateHost("0.2.0"),
+            new SelfUpdateOptions("0.2.0", false, false, FinishUpdate: finishUpdate),
+            record,
+            captureResult: () => new ProcessResult(2, string.Empty, "engine did not answer"),
+            copilotPrompt: new CopilotPromptRefresher(
+                _world.Files,
+                new FakeEmbeddedResources().Add("CopilotPrompt.system-prompt.yaml", shipped)));
+
+        Assert.Equal(1, outcome.ExitCode);
+        Assert.Contains("engine did not answer", outcome.Message, StringComparison.Ordinal);
+        Assert.Equal(shipped, _world.Files.ReadAllText(promptPath));
+        Assert.Contains("refreshed the installed Copilot system prompt", record.Log);
+    }
+
+    /// <summary>The old binary returns the failed hand-off while the child reports the engine and refresh outcomes.</summary>
+    [Fact]
+    public async Task ReleaseUpdateKeepsTheNewBinariesWhenTheChildEngineCheckFails()
+    {
+        InstallKyberDash();
+        InstallArbiter();
+        using ReleaseMapHandler handler = MapRelease("0.2.0", withKyberDash: true, withArbiter: true);
+        SelfUpdateHost host = CreateHost("0.1.0");
+        HandOffRecord record = new();
+
+        SelfUpdateOutcome outcome = await RunUpdateAsync(
+            handler,
+            host,
+            new SelfUpdateOptions("0.2.0", false, false),
+            record,
+            captureResult: () => new ProcessResult(2, string.Empty, "engine did not answer"));
+
+        AssertHonestHandOffFailure(outcome, host, "exited 1", "engine did not answer");
+        SelfUpdateOutcome child = Assert.IsType<SelfUpdateOutcome>(_world.LastChild?.LastChildOutcome);
+        Assert.Equal(1, child.ExitCode);
+        Assert.Contains("engine did not answer", child.Message, StringComparison.Ordinal);
+        Assert.Contains("arbiter hooks are checked", record.Log);
+        Assert.True(Assert.Single(record.Refreshes));
+    }
+
+    /// <summary>An unexpected hook error propagates after the earlier engine failure is reported.</summary>
+    [Fact]
+    public async Task UnexpectedHookErrorDoesNotHideTheEarlierEngineFailure()
+    {
+        InstallKyberDash();
+        InstallArbiter();
+        using ReleaseMapHandler handler = new();
+        HandOffRecord record = new();
+        NotSupportedException hookFailure = new("unexpected hook error");
+
+        NotSupportedException thrown = await Assert.ThrowsAsync<NotSupportedException>(() => RunUpdateAsync(
+            handler,
+            CreateHost("0.2.0"),
+            new SelfUpdateOptions("0.2.0", false, false, FinishUpdate: true),
+            record,
+            refresher: new TrackingRefresher(record, hookFailure),
+            captureResult: () => new ProcessResult(2, string.Empty, "engine did not answer")));
+
+        Assert.Same(hookFailure, thrown);
+        Assert.Contains(record.Log, line => line.Contains("engine did not answer", StringComparison.Ordinal));
+        Assert.Single(record.Refreshes);
+    }
+
+    /// <summary>A cancelled engine check ends the update before hook refresh.</summary>
+    [Fact]
+    public async Task EngineCancellationStopsTheUpdateBeforeHookRefresh()
+    {
+        InstallKyberDash();
+        InstallArbiter();
+        using ReleaseMapHandler handler = new();
+        using CancellationTokenSource cancellation = new();
+        HandOffRecord record = new();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => RunUpdateAsync(
+            handler,
+            CreateHost("0.2.0"),
+            new SelfUpdateOptions("0.2.0", false, false, FinishUpdate: true),
+            record,
+            captureResult: () =>
+            {
+                cancellation.Cancel();
+                throw new OperationCanceledException(cancellation.Token);
+            },
+            cancellationToken: cancellation.Token));
+
+        Assert.Single(record.Verbs);
+        Assert.Empty(record.Refreshes);
+    }
+
+    /// <summary>
+    /// A capture that cancels the token but reports an engine failure still stops before hook and prompt refresh:
+    /// the failure is caught, so only the cancellation guard keeps the post-update steps from running.
+    /// </summary>
+    [Fact]
+    public async Task EngineFailureAfterCancellationStopsBeforeHookAndPromptRefresh()
+    {
+        const string shipped = "systemPrompt: |\n  Text this binary ships.\n";
+        const string stale = "systemPrompt: |\n  Stale text from an older binary.\n";
+        InstallKyberDash();
+        InstallArbiter();
+        string promptPath = CopilotPromptFile.InstalledPath(_world.Install);
+        _world.Files.CreateDirectory(Path.GetDirectoryName(promptPath)!);
+        _world.Files.WriteAllText(promptPath, stale);
+        using ReleaseMapHandler handler = new();
+        using CancellationTokenSource cancellation = new();
+        HandOffRecord record = new();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => RunUpdateAsync(
+            handler,
+            CreateHost("0.2.0"),
+            new SelfUpdateOptions("0.2.0", false, false, FinishUpdate: true),
+            record,
+            captureResult: () =>
+            {
+                cancellation.Cancel();
+                return new ProcessResult(2, string.Empty, "engine did not answer");
+            },
+            copilotPrompt: new CopilotPromptRefresher(
+                _world.Files,
+                new FakeEmbeddedResources().Add("CopilotPrompt.system-prompt.yaml", shipped)),
+            cancellationToken: cancellation.Token));
+
+        Assert.Empty(record.Refreshes);
+        Assert.DoesNotContain("refreshed the installed Copilot system prompt", record.Log);
+        Assert.Equal(stale, _world.Files.ReadAllText(promptPath));
+    }
+
     /// <summary>
     /// Finish mode is only for the binary the update just installed. Given a different version it refuses before it
     /// downloads or runs anything, and it names both versions so the owner can see which one is wrong.
@@ -641,14 +835,17 @@ public sealed class SelfUpdaterPostUpdateHandoffTests : IDisposable
         HandOffRecord record,
         Func<string, IReadOnlyList<string>, bool, int>? handOff = null,
         Func<string, string?>? environment = null,
-        IArbiterHookRefresher? refresher = null)
+        IArbiterHookRefresher? refresher = null,
+        Func<ProcessResult>? captureResult = null,
+        CopilotPromptRefresher? copilotPrompt = null,
+        CancellationToken cancellationToken = default)
     {
         Func<string, string?> readEnvironment = environment ?? HomeAndAppData(_world.Install);
         IArbiterHookRefresher arbiter = refresher ?? new TrackingRefresher(record);
         Func<string, IReadOnlyList<string>, ProcessResult> capture = (file, args) =>
         {
             record.Verbs.Add(new SpawnedCall(file, args.ToArray(), record.InHandOff));
-            return QuietSuccess;
+            return captureResult?.Invoke() ?? QuietSuccess;
         };
         Func<string, IReadOnlyList<string>, int> spawn = (file, args) =>
         {
@@ -677,8 +874,9 @@ public sealed class SelfUpdaterPostUpdateHandoffTests : IDisposable
             captureProcess: capture,
             arbiterHookRefresher: arbiter,
             arbiterTargets: _world.Targets(readEnvironment),
-            finishingProcess: probe.Invoke);
-        return await updater.RunAsync(options).ConfigureAwait(false);
+            finishingProcess: probe.Invoke,
+            copilotPrompt: copilotPrompt);
+        return await updater.RunAsync(options, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>Runs a finish-mode update whose arbiter refresh throws the given failure, and returns what was recorded.</summary>
