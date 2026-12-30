@@ -166,6 +166,14 @@ class TimeoutCheck(unittest.TestCase):
             os.kill(child, signal.SIGKILL)
         self.assertEqual((124, False), (result["exit"], running))
 
+    def test_a_failed_process_listing_still_kills_the_run(self):
+        for failure in (FileNotFoundError("ps"), subprocess.CalledProcessError(1, "ps")):
+            process = mock.Mock(pid=1)
+            with mock.patch.object(routing.subprocess, "run", side_effect=failure), \
+                    contextlib.redirect_stderr(io.StringIO()):
+                routing.kill_tree(process)
+            process.kill.assert_called_once_with()
+
 
 if __name__ == "__main__":
     unittest.main()

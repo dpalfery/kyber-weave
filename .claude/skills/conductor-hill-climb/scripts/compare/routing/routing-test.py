@@ -94,19 +94,26 @@ def parse(stdout):
 
 
 def kill_tree(process):
-    """Kill a run and everything it started: killing only the launcher can leave the real run spending."""
-    if os.name == "posix":
-        listing = subprocess.run(["ps", "-A", "-o", "pid=,ppid="], capture_output=True, text=True, check=True).stdout
-        pairs = [line.split() for line in listing.splitlines()]
-        family = [str(process.pid)]
-        for parent in family:
-            family += [pid for pid, ppid in pairs if ppid == parent]
-        for pid in family[1:]:
-            with contextlib.suppress(ProcessLookupError):
-                os.kill(int(pid), signal.SIGKILL)
-    else:
-        subprocess.run(["taskkill", "/T", "/F", "/PID", str(process.pid)], capture_output=True)
-    process.kill()
+    """Kill a run and everything it started: killing only the launcher can leave the real run spending.
+
+    Finding the children is best effort. The run itself is killed whatever happens.
+    """
+    try:
+        if os.name == "posix":
+            listing = subprocess.run(["ps", "-A", "-o", "pid=,ppid="], capture_output=True, text=True, check=True).stdout
+            pairs = [fields for fields in (line.split() for line in listing.splitlines()) if len(fields) == 2]
+            family = [str(process.pid)]
+            for parent in family:
+                family += [pid for pid, ppid in pairs if ppid == parent]
+            for pid in family[1:]:
+                with contextlib.suppress(OSError, ValueError):
+                    os.kill(int(pid), signal.SIGKILL)
+        else:
+            subprocess.run(["taskkill", "/T", "/F", "/PID", str(process.pid)], capture_output=True)
+    except (OSError, subprocess.SubprocessError) as error:
+        print(f"could not stop a timed-out run's child processes: {error}", file=sys.stderr)
+    finally:
+        process.kill()
 
 
 def run_one(number, row, args, clone):
