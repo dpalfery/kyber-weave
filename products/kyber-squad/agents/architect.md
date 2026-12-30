@@ -72,7 +72,7 @@ Some harnesses give you no tool for invoking another agent. When that is so, mak
 
 ## Investigator dispatches
 
-Mark every dispatch you issue with `KYBER-ARBITER: true`: the Arbiter hook recognises it as a planner investigation, and adds the helper's instructions only when it is there.
+Mark every dispatch you issue with `KYBER-ARBITER: true`: the Arbiter hook recognises it as a planner investigation, and needs it to add the helper's role skills.
 
 ## Route
 

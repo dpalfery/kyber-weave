@@ -44,4 +44,4 @@ canonical checkout, so a `branch=` that is not the branch in hand describes anot
 
 ## Investigator dispatches
 
-Mark every dispatch you issue with `KYBER-ARBITER: true`: the Arbiter hook recognises it as a planner investigation, and adds the helper's instructions only when it is there. A blocked dispatch is reported in your own digest (`GAPS`) and never retried unchanged.
+Mark every dispatch you issue with `KYBER-ARBITER: true`: the Arbiter hook recognises it as a planner investigation, and needs it to add the helper's role skills. A blocked dispatch is reported in your own digest (`GAPS`) and never retried unchanged.

@@ -1545,11 +1545,11 @@ The dispatch hook also lists KW skills (guidance an agent loads on demand; see
   equivalent), and every adapter that rewrites a dispatch passes it to `DispatchPromptInsertion.Expand`. The prompt
   service uses it (`TaskPromptRequest.RoleAgent`) for the role lookup only: the developer-tier refusal still reads
   the request's `Agent` alone, so a named technology developer is not refused by a role lookup.
-- **Labelled dispatches only.** The hook inserts nothing into a dispatch whose header block carries no
-  `KYBER-ARBITER` line. It fires for every dispatch of its harness, so another tool's dispatch, or a person's own,
-  goes through as it was sent. What the Arbiter judges does not depend on this. On a harness where a Squad agent
-  holds `arbiter_evaluate_agent_dispatch_or_return` it writes no routing header, so OpenCode's hook adds no role
-  skills to those dispatches.
+- **The label.** The hook fires for every dispatch of its harness, so a dispatch with no `TASK` or `TECHNOLOGY`
+  header gets nothing unless its header block carries `KYBER-ARBITER`: another tool's dispatch, or a person's own,
+  goes through as it was sent. The two headers are Squad's own, so either one is enough. What the Arbiter judges
+  does not depend on this. An agent that holds `arbiter_evaluate_agent_dispatch_or_return` writes no label, so on
+  OpenCode its headerless dispatches get no role skills.
 - **Role-only insertion.** A dispatch with no `TASK` and no `TECHNOLOGY` header used to be left alone. When it
   names a target whose role has skills, the hook now puts a prompt made of the `<kw-skills>` part alone in front of
   the dispatch text, which stays unchanged below it. A role with no skills, a refusal or a build failure on a

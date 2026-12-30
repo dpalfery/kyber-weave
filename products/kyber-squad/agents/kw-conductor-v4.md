@@ -42,7 +42,7 @@ Attended means a person can answer you now. You are unattended when the prompt s
 
 Your call, and how many. `dev-easy` to `dev-hard` run on cheaper to stronger models. Handoffs cost too. Run helpers at the same time only when their files do not overlap, each in its own worktree. No helpers? Do it yourself.
 
-Line 1 of every dispatch to any agent is `KYBER-ARBITER: true`: without it the dispatch hook adds nothing. Start a developer agent with this prompt, one technology per handoff; the hook adds the gates, host rules and coding standard, so leave those out.
+Line 1 of every dispatch to any agent is `KYBER-ARBITER: true`: the dispatch hook needs it to add role skills. Start a developer agent with this prompt, one technology per handoff; the hook adds the gates, host rules and coding standard, so leave those out.
 
 ```text
 KYBER-ARBITER: true

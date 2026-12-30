@@ -36,7 +36,7 @@ This applies where a human reads the text and nowhere else. The investigator's v
 
 # Workflow
 
-**Line 1 of every dispatch is `KYBER-ARBITER: true`**, before and after escalation: the dispatch hook adds a helper's instructions only to a labelled dispatch.
+**Line 1 of every dispatch is `KYBER-ARBITER: true`**, before and after escalation: the dispatch hook needs it to add a helper's role skills.
 
 **Fetch and branch first.** Run `kyber-weave run start --harness {{harness}} --type fix --slug <slug> --failing-version <version>` from the repository root before you dispatch anyone. It fetches `origin` with `--prune`, starts from the branch `run.base-branch` declares or from `origin/HEAD` when the repository declares none — never an assumed `main` — and creates `[<owner>.<agent>.]<harness>/<type>/<slug>` with no upstream tracking. A clean checkout nothing else is using is branched in place; a dirty or shared one gets a worktree of its own, and the path it prints is the one everything after this works in. Record the printed `base`, `branch`, `where`, `revision` and the three versions; they are what the investigator and the pull request are held to.
 

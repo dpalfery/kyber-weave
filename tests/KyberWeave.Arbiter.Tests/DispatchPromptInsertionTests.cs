@@ -392,7 +392,7 @@ public sealed class DispatchPromptInsertionTests
         const string task = "<task>\nAdd the flag.\n</task>";
 
         DispatchInsertion insertion = DispatchPromptInsertion.Expand(
-            "KYBER-ARBITER: true\nTECHNOLOGY: csharp\n" + task, Context(prompts), "dev-easy");
+            "TECHNOLOGY: csharp\n" + task, Context(prompts), "dev-easy");
 
         Assert.Equal(DispatchInsertionKind.Inserted, insertion.Kind);
         Assert.Equal(prompts.Prompt + "\n\n" + task, insertion.Text);
@@ -487,15 +487,14 @@ public sealed class DispatchPromptInsertionTests
     }
 
     /// <summary>
-    /// The hook is installed for every dispatch on a machine, so only a dispatch a Squad agent labelled gets
-    /// anything inserted. Another tool's dispatch, or a person's own, is left as it was sent.
+    /// The hook is installed for every dispatch on a machine, so a dispatch with no task or technology header gets
+    /// its role skills only when a Squad agent labelled it. Anyone else's dispatch is left as it was sent.
     /// </summary>
     [Theory]
-    [InlineData("TASK: T3\n\nImplement the plan parser.")]
-    [InlineData("TECHNOLOGY: csharp\n\nResearch the caching options.")]
+    [InlineData("TASK: find usages of X")]
     [InlineData("Review the plan for gaps.")]
     [InlineData("Please read this first.\nKYBER-ARBITER: true")]
-    public void AnUnlabelledDispatchIsLeftAsItWasSent(string dispatch)
+    public void AnUnlabelledDispatchWithNoHeadersIsLeftAsItWasSent(string dispatch)
     {
         ScriptedPrompts prompts = new();
 
@@ -503,6 +502,23 @@ public sealed class DispatchPromptInsertionTests
 
         Assert.Equal(DispatchInsertionKind.None, insertion.Kind);
         Assert.Empty(prompts.Requests);
+    }
+
+    /// <summary>
+    /// The task and technology headers are Kyber-Squad's own, and an agent that asks the Arbiter through its tool
+    /// writes no label, so either header is enough on its own.
+    /// </summary>
+    [Theory]
+    [InlineData("TASK: T3\n\nImplement the plan parser.")]
+    [InlineData("TECHNOLOGY: csharp\n\nResearch the caching options.")]
+    public void AnUnlabelledDispatchWithATaskOrTechnologyHeaderGetsItsPrompt(string dispatch)
+    {
+        ScriptedPrompts prompts = new();
+
+        DispatchInsertion insertion = DispatchPromptInsertion.Expand(dispatch, Context(prompts), "dev-easy");
+
+        Assert.Equal(DispatchInsertionKind.Inserted, insertion.Kind);
+        Assert.Single(prompts.Requests);
     }
 
     [Fact]
@@ -751,7 +767,7 @@ public sealed class DispatchPromptInsertionTests
         const string task = "<task>\nAdd the flag.\n</task>";
 
         DispatchInsertion insertion = DispatchPromptInsertion.Expand(
-            "KYBER-ARBITER: true\nTECHNOLOGY: csharp\n" + task, Context(prompts), "dev-easy");
+            "TECHNOLOGY: csharp\n" + task, Context(prompts), "dev-easy");
 
         Assert.Equal(DispatchInsertionKind.Inserted, insertion.Kind);
         Assert.Equal(prompts.Prompt + "\n\n" + task, insertion.Text);
@@ -761,7 +777,7 @@ public sealed class DispatchPromptInsertionTests
     [Fact]
     public async Task ADispatchWithATechnologyAndNoTaskGetsThatTechnologysParts()
     {
-        const string dispatch = "KYBER-ARBITER: true\nTECHNOLOGY: csharp\n\nResearch the caching options for the new endpoint.";
+        const string dispatch = "TECHNOLOGY: csharp\n\nResearch the caching options for the new endpoint.";
         ScriptedPrompts prompts = new();
         IHarnessHookAdapter adapter = Adapter(new ScriptedHookDecisionEngine(), ClaudeHookAdapter.Token);
 
@@ -1070,7 +1086,7 @@ public sealed class DispatchPromptInsertionTests
     public async Task ARetryFailureLineUnderTheHeadersSurvivesInsteadOfBeingReadAsAHeader()
     {
         const string dispatch =
-            "KYBER-ARBITER: true\nTASK: T3\nPLAN_FILE: docs/plans/plan.md\nFAILED_ATTEMPTS: 2\nError: build failed\n\nFix the build.";
+            "TASK: T3\nPLAN_FILE: docs/plans/plan.md\nFAILED_ATTEMPTS: 2\nError: build failed\n\nFix the build.";
         ScriptedPrompts prompts = new();
 
         (int exit, string stdout) = await Run(
