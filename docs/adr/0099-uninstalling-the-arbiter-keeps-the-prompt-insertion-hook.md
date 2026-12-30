@@ -32,10 +32,14 @@ the Arbiter until the next `squad update`.
 
 1. **The hooks Squad writes with the Arbiter off stay.** At project scope they are the Copilot hook file, the Kilo,
    OpenCode, Pi and Command Code plugin files, and the Codex and Cursor hook blocks. At user scope it is the Copilot
-   hook file, which loses its worker guard entries. Only entries the Squad receipt owns are kept.
+   hook file, which loses its worker guard entries. With a Squad receipt the decision covers the entries it owns, and
+   others are left in place. Without one the hooks are deleted as before, except the user-level Copilot hook file,
+   which only loses its worker guard entries.
 2. **The target is listed in `arbiter.disabled-targets`** in the project's configuration, or the user configuration
-   for a global uninstall. A kept hook inserts the prompt and evaluates nothing for a listed target, the worker guard
-   refuses nothing, and the Copilot conductor guard says nothing.
+   for a global uninstall, and the file is created when there is none, so a later install cannot turn a kept hook back
+   on. A kept hook inserts the prompt and evaluates nothing for a listed target, the worker guard refuses nothing, and
+   the Copilot conductor guard says nothing. A project that sets `arbiter.enabled: true` overrides the user list, and
+   the guards treat a project configuration that cannot be read as not off.
 3. **A listed target renders as with the Arbiter off**, so `squad update` writes nothing the uninstall removed.
 4. **`arbiter install` for the target removes it from the list.**
 
@@ -48,6 +52,8 @@ the Arbiter until the next `squad update`.
 
 ## Consequences
 
-- A project uninstall now edits the project's configuration file, which the whole team shares when it is committed.
+- A project uninstall now edits or creates the project's configuration file, which the whole team shares when it is
+  committed.
+- The worker guard reads that configuration before it judges a call, including a call it would have allowed.
 - A hook in an agent file stays there until the next `squad update`, silenced by the list. The conductor guard still
   does not read `arbiter.enabled`.

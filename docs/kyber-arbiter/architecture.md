@@ -1475,10 +1475,15 @@ they insert the task prompt ([ADR 0099](../adr/0099-uninstalling-the-arbiter-kee
 | Project | the Copilot hook file, the Kilo, OpenCode, Pi and Command Code plugin files, the Codex and Cursor hook blocks | the Claude, Factory, Devin and Antigravity hook blocks, and the model targets files |
 | Global | the Copilot hook file, without its worker guard entries | every other Arbiter file and block, and the model targets files |
 
-The target is added to `arbiter.disabled-targets` in the configuration of that scope. For a listed target the dispatch
-hook only inserts, the worker guard refuses nothing, the Copilot conductor guard says nothing, and `squad update`
-renders it as with the Arbiter off. `arbiter install` for the target removes it from the list. Hooks in agent files
-stay, silent, until the next `squad update`. A hook the receipt does not own is deleted as before.
+The target is added to `arbiter.disabled-targets` in the configuration of that scope, which is created when there is
+none. For a listed target the dispatch hook only inserts, the worker guard refuses nothing, the Copilot conductor guard
+says nothing, and `squad update` renders it as with the Arbiter off. `arbiter install` for the target removes it from
+the list. A listing in the user configuration does not apply in a project that sets `arbiter.enabled: true`, and the two
+guards ignore it where the project configuration cannot be read. Hooks in agent files stay, silent, until the next
+`squad update`.
+
+The table describes what the Squad receipt owns; a hook it does not own is left in place. Without a receipt the
+Arbiter's hooks are deleted, except the global Copilot hook file, which only loses its worker guard entries.
 
 ### Dispatch delivery path
 

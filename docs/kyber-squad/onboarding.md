@@ -1356,7 +1356,8 @@ the provider/key step alone — and diagnose
 the whole installation — including the `kyber-weave-arbiter --version` probe — with
 `kyber-weave arbiter doctor` and `kyber-weave squad doctor`. `arbiter uninstall --target <t>`
 removes only Squad-owned arbiter files/blocks in global scope by default (or project scope with `--project`); add `--remove-key` to delete the stored key.
-Task prompt insertion keeps working after an uninstall
+Task prompt insertion keeps working after a project uninstall on Copilot, Kilo, OpenCode, Pi, Command Code, Codex and
+Cursor, and after a global uninstall on Copilot alone
 ([what is kept](../kyber-arbiter/architecture.md#uninstall-keeps-prompt-insertion)).
 
 ---
