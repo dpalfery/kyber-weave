@@ -53,9 +53,11 @@ class FakeGh:
             self.resolved.append(fields["id"])
             return json.dumps({"data": {"resolveReviewThread": {"thread": {"isResolved": self.resolves}}}})
         if "on PullRequestReviewThread" in text:
-            later = self.later[fields["id"]]
+            pages = self.later[fields["id"]]  # the pages after the first, which ends at cursor "1"
+            number = int(fields["cursor"]) - 1
             return json.dumps({"data": {"node": {"comments": {
-                "pageInfo": {"hasNextPage": False, "endCursor": "2"}, "nodes": later}}}})
+                "pageInfo": {"hasNextPage": number + 1 < len(pages), "endCursor": str(number + 2)},
+                "nodes": pages[number]}}}})
         if "reviewThreads" in text:
             self.thread_reads += 1
             return self.page("reviewThreads", self.items, text, fields)
@@ -231,7 +233,7 @@ class ReplyTests(unittest.TestCase):
 
     def test_a_person_past_the_first_hundred_comments_is_still_seen(self):
         gh = FakeGh([thread(1, cut=True)])
-        gh.later = {"T1": [comment(101, "I disagree", "ann", "User")]}
+        gh.later = {"T1": [[comment(101, "noted")], [comment(201, "I disagree", "ann", "User")]]}
         found = pt.inventory(request(gh))["open_threads"][0]
         self.assertEqual(("human", "I disagree"), (found["kind"], found["replies"][-1]["body"]))
         self.send(gh, [outcome(1)])
@@ -443,7 +445,16 @@ class WaitTests(unittest.TestCase):
                 arguments = ["wait", "7", "--repo", "o/r", "--reviewer", "kilo-code-bot", "--sha", HEAD, *extra]
                 self.assertEqual(2, pt.main(arguments, gh=FakeGh(runs=[check()])))
 
-    def test_the_wait_never_sleeps_past_its_deadline(self):
+    def test_a_review_that_finishes_at_the_deadline_is_still_given_time_to_settle(self):
+        gh = FakeGh(runs=[check()])
+        self.now = 0
+
+        def sleep(seconds):
+            self.now += seconds
+        code, _ = pt.wait(request(gh), "kilo-code-bot", HEAD, 0, 30, clock=lambda: self.now, sleep=sleep)
+        self.assertEqual((0, pt.SETTLE_SECONDS), (code, self.now))
+
+    def test_polling_never_sleeps_past_the_deadline(self):
         self.now = 0
 
         def sleep(seconds):
