@@ -219,6 +219,49 @@ public sealed class ArbiterHarnessGatingSeamsTests
         Assert.True(Assert.Single(report.Rows, row => row.Token == "copilot").Ungated);
     }
 
+    /// <summary>
+    /// Copilot matches a matcher against the whole tool name and runs what the command field names, so a matcher that
+    /// only occurs inside <c>task</c>, or a command that only prints the hook line, inserts nothing.
+    /// </summary>
+    [Theory]
+    [InlineData("\"matcher\":\"task\"", "\"matcher\":\"ask\"")]
+    [InlineData("\"bash\":\"kyber-weave-arbiter", "\"bash\":\"echo kyber-weave-arbiter")]
+    public void Build_ReportsAMissingPrompt_WhenTheUserLevelEntryNeverRunsTheHook(string written, string edited)
+    {
+        string content = RenderedPromptHook().Replace(written, edited, StringComparison.Ordinal);
+        Assert.NotEqual(RenderedPromptHook(), content);
+        _files.CreateDirectory("/kw/home/.copilot");
+        _files.CreateDirectory("/kw/home/.copilot/hooks");
+        _files.WriteAllText("/kw/home/.copilot/hooks/kyber-arbiter.json", content);
+        FakeSquadStateStore store = StoreOwning("hooks/kyber-arbiter.json", "copilot");
+
+        HarnessGatingReport report = DeployedGating(store).Build(Root, Home, KyberWeaveConfigDefaults.Product, []);
+
+        Assert.True(Assert.Single(report.Rows, row => row.Token == "copilot").Ungated);
+    }
+
+    /// <summary>Copilot runs <c>powershell</c> on Windows and <c>bash</c> elsewhere, so only that field counts.</summary>
+    [Theory]
+    [InlineData(OperatingSystemKind.Windows, "powershell", true)]
+    [InlineData(OperatingSystemKind.Windows, "bash", false)]
+    [InlineData(OperatingSystemKind.Linux, "bash", true)]
+    [InlineData(OperatingSystemKind.Linux, "powershell", false)]
+    public void Build_ReadsTheShellFieldThisHostRuns(OperatingSystemKind host, string replaced, bool ungated)
+    {
+        string content = RenderedPromptHook().Replace(
+            $"\"{replaced}\":\"kyber-weave-arbiter", $"\"{replaced}\":\"other-tool", StringComparison.Ordinal);
+        Assert.NotEqual(RenderedPromptHook(), content);
+        _files.CreateDirectory("/kw/home/.copilot");
+        _files.CreateDirectory("/kw/home/.copilot/hooks");
+        _files.WriteAllText("/kw/home/.copilot/hooks/kyber-arbiter.json", content);
+        FakeSquadStateStore store = StoreOwning("hooks/kyber-arbiter.json", "copilot");
+
+        HarnessGatingReport report = DeployedGating(store, new FakeProcessEnvironment(operatingSystem: host))
+            .Build(Root, Home, KyberWeaveConfigDefaults.Product, []);
+
+        Assert.Equal(ungated, Assert.Single(report.Rows, row => row.Token == "copilot").Ungated);
+    }
+
     /// <summary>The broken user configuration is named for an installed prompt hook the targets do not list.</summary>
     [Fact]
     public void Build_NamesTheBrokenUserConfig_ForAnUnlistedPromptHook()
@@ -340,9 +383,9 @@ public sealed class ArbiterHarnessGatingSeamsTests
         CopilotRenderer.RenderCliHooksFile(
             30, SquadDeploymentScope.Global, "hooks/kyber-arbiter.json", includeWorkerGuard: false).Content.Span);
 
-    private ArbiterHarnessGating DeployedGating(FakeSquadStateStore store) =>
+    private ArbiterHarnessGating DeployedGating(FakeSquadStateStore store, FakeProcessEnvironment? environment = null) =>
         new(store, new FakeSquadGlobalRootResolver(Home), new NoClaudeHooks(), _files, new CopilotDeployment(), _paths,
-            _environment, _configs);
+            environment ?? _environment, _configs);
 
     private static bool IsReadOf(FileSystemOperation operation, string fileName) =>
         operation.Name == "ReadAllText" && operation.Path?.EndsWith(fileName, StringComparison.Ordinal) == true;

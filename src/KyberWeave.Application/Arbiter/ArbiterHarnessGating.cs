@@ -197,6 +197,7 @@ public sealed class ArbiterHarnessGating : IArbiterHarnessGating
             return _files.FileExists(installed.HookPath)
                 && RunsBeforeDispatch(
                     _files.ReadAllText(installed.HookPath),
+                    _environment.OperatingSystem == OperatingSystemKind.Windows ? "powershell" : "bash",
                     ArbiterHookWiring.HookCommandLine(HarnessRegistry.CopilotCli.Token, SquadDeploymentScope.Global));
         }
         catch (Exception ex) when (FileFailure.Is(ex) || ex is JsonException)
@@ -209,13 +210,17 @@ public sealed class ArbiterHarnessGating : IArbiterHarnessGating
     /// Whether a Copilot hook file runs <paramref name="command"/> on <c>preToolUse</c> for the <c>task</c> tool, the
     /// one event that can still change the dispatch.
     /// </summary>
-    private static bool RunsBeforeDispatch(string content, string command) =>
+    /// <remarks>
+    /// Copilot reads a matcher as <c>^(?:matcher)$</c> and runs the field named for the host's shell, so the check
+    /// does both.
+    /// </remarks>
+    private static bool RunsBeforeDispatch(string content, string shellField, string command) =>
         JsonNode.Parse(content) is JsonObject root
         && root["hooks"] is JsonObject hooks
         && hooks["preToolUse"] is JsonArray entries
         && entries.OfType<JsonObject>().Any(entry =>
-            HookMatcher.Matches(Text(entry["matcher"]), "task")
-            && Text(entry["bash"])?.Contains(command, StringComparison.Ordinal) == true);
+            HookMatcher.Matches(Text(entry["matcher"]) is string matcher ? $"^(?:{matcher})$" : null, "task")
+            && Text(entry[shellField])?.TrimStart().StartsWith(command, StringComparison.Ordinal) == true);
 
     /// <summary>
     /// Whether the project deployment carries the dispatch hook that expands a task id into the worker's prompt.
