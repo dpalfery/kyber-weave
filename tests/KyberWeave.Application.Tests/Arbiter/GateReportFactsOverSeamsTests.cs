@@ -1,3 +1,4 @@
+using KyberWeave.Application.Review;
 using KyberWeave.Core.Arbiter.Facts;
 using KyberWeave.Core.Review;
 using KyberWeave.Tests.Fakes;
@@ -39,7 +40,7 @@ public sealed class GateReportFactsOverSeamsTests
 
     private static GateReport Failing() => new(
         GateReport.CurrentSchema,
-        [new GateResult("build", true, 0, "pass"), new GateResult("tests", false, 1, "2 failed")]);
+        [new GateResult("build", true, 0, "pass"), new GateResult("tests", true, 1, "2 failed")]);
 
     private static GateReport FailingRun() => new(
         GateReport.CurrentSchema,
@@ -80,6 +81,66 @@ public sealed class GateReportFactsOverSeamsTests
         _ = Write("/kw/work/repo/artifacts/task-gate.json", Passing());
 
         Assert.True(Facts().Agrees(Claim("artifacts/task-gate.json"), "repo"));
+    }
+
+    /// <summary>The digest a run prints and the report it wrote must agree, so an advisory failure never escalates a pass.</summary>
+    [Theory]
+    [InlineData(1, GateOutcome.Completed)]
+    [InlineData(-1, GateOutcome.NotStarted)]
+    public void TheDigestARunWithAnAdvisoryFailurePrintsAgreesWithItsReport(int exitCode, GateOutcome outcome)
+    {
+        GateReport report = new(
+            GateReport.CurrentSchema,
+            [new GateResult("build", true, 0, "pass"), new GateResult("slop-scan", false, exitCode, "advice", Outcome: outcome)]);
+        _ = Write(ReportPath, report);
+        string digest = string.Join('\n', TaskGateNextStep.AfterRun(report, [], fixRun: false, "dev-easy", ["src/A.cs"], ReportPath, runCount: 1));
+
+        Assert.True(Facts().Agrees(digest, Root));
+    }
+
+    [Fact]
+    public void ARunInWhichNothingPassedOrBlockedAgreesWithItsNoneApplicableDigest()
+    {
+        GateReport advisory = new(GateReport.CurrentSchema, [new GateResult("slop-scan", false, 1, "advice")]);
+        _ = Write(ReportPath, advisory);
+        string digest = string.Join('\n', TaskGateNextStep.AfterRun(advisory, [], fixRun: false, "dev-easy", ["src/A.cs"], ReportPath, runCount: 1));
+        Assert.True(Facts().Agrees(digest, Root));
+
+        GateReport mixed = new(
+            GateReport.CurrentSchema,
+            [new GateResult("build", true, 0, "skipped", NotApplicableReason: "no files"), new GateResult("slop-scan", false, 1, "advice")]);
+        _ = Write(ReportPath, mixed);
+        Assert.True(Facts().Agrees(digest, Root));
+
+        _ = Write(ReportPath, new GateReport(GateReport.CurrentSchema, [new GateResult("build", true, 0, "skipped", NotApplicableReason: "no files")]));
+        Assert.True(Facts().Agrees(digest, Root));
+        Assert.False(Facts().Agrees(Claim(ReportPath), Root));
+
+        _ = Write(ReportPath, new GateReport(GateReport.CurrentSchema, [new GateResult("build", true, 1, "failed")]));
+        Assert.False(Facts().Agrees(digest, Root));
+    }
+
+    [Fact]
+    public void ABlockingFailureOrNoPassedGateStillContradictsAPassClaim()
+    {
+        _ = Write(ReportPath, new GateReport(
+            GateReport.CurrentSchema, [new GateResult("build", true, 0, "pass"), new GateResult("tests", true, 1, "2 failed")]));
+        Assert.False(Facts().Agrees(Claim(ReportPath), Root));
+
+        _ = Write(ReportPath, new GateReport(GateReport.CurrentSchema, [new GateResult("slop-scan", false, 1, "advice")]));
+        Assert.False(Facts().Agrees(Claim(ReportPath), Root));
+    }
+
+    /// <summary>A report that does not say whether a failed gate blocks is unreadable, never evidence for a pass.</summary>
+    [Fact]
+    public void AGateWithNoBlockingFieldNeverBacksAPass()
+    {
+        string json = ReviewJson.Write(new GateReport(
+            GateReport.CurrentSchema, [new GateResult("build", true, 0, "pass"), new GateResult("tests", true, 1, "failed")]));
+        _files.CreateDirectory("/repo/artifacts");
+        _files.WriteAllText(ReportPath, json.Replace("\"blocking\": true,", string.Empty, StringComparison.Ordinal));
+
+        Assert.NotEqual(true, Facts().Agrees(Claim(ReportPath), Root));
     }
 
     [Fact]
@@ -284,6 +345,22 @@ public sealed class GateReportFactsOverSeamsTests
         string red = Write("/repo/artifacts/task-gate-red.json", FailingRun());
 
         Assert.False(Facts().FailingRunFirst(Claim(red), Root));
+    }
+
+    /// <summary>An advisory-only report agrees as NONE_APPLICABLE, but it passed nothing to have failed first.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AnAdvisoryOnlyRunHasNoFailingRunProofEitherWay(bool olderFailingRun)
+    {
+        if (olderFailingRun)
+            _ = Write("/repo/artifacts/task-gate-red.json", FailingRun());
+        _clock.Advance(TimeSpan.FromMinutes(20));
+        _ = Write(ReportPath, new GateReport(GateReport.CurrentSchema, [new GateResult("slop-scan", false, 1, "advice")]));
+        string claim = Claim(ReportPath, "NONE_APPLICABLE");
+
+        Assert.True(Facts().Agrees(claim, Root));
+        Assert.Null(Facts().FailingRunFirst(claim, Root));
     }
 
     [Fact]

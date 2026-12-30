@@ -134,4 +134,72 @@ public sealed class SuppressionScanTests
         Assert.Equal("src/New.cs", finding.Path);
         Assert.Equal(2, finding.Line);
     }
+
+    [Theory]
+    [InlineData("catch { } // slopwatch-ignore: SW003 reason: the process already exited", "slopwatch-ignore comment")]
+    [InlineData("[SlopwatchSuppress(\"SW001\", \"flaky on the shared runner\")]", "SlopwatchSuppress attribute")]
+    [InlineData("[Fact, SlopwatchSuppressAttribute(\"SW001\", \"why\")]", "SlopwatchSuppress attribute")]
+    [InlineData("SlopwatchSuppress(\"SW001\", \"the second line of a list\")]", "SlopwatchSuppress attribute")]
+    [InlineData("[SlopwatchSuppress", "SlopwatchSuppress attribute")]
+    [InlineData("[SlopwatchSuppress /* why */ (\"SW001\", \"x\")]", "SlopwatchSuppress attribute")]
+    [InlineData("[SlopwatchSuppress // why", "SlopwatchSuppress attribute")]
+    [InlineData("[assembly /* why */ : SlopwatchSuppress(\"SW001\", \"x\")]", "SlopwatchSuppress attribute")]
+    [InlineData("[Slopwatch /* why */ . SlopwatchSuppress(\"SW001\", \"x\")]", "SlopwatchSuppress attribute")]
+    [InlineData("[assembly: /* why */ SlopwatchSuppress(\"SW001\", \"x\")]", "SlopwatchSuppress attribute")]
+    [InlineData("opened on an earlier line */ SlopwatchSuppress(\"SW001\", \"x\")]", "SlopwatchSuppress attribute")]
+    [InlineData("[SlopwatchSuppress /* a */ /* b */ (\"SW001\", \"x\")]", "SlopwatchSuppress attribute")]
+    [InlineData("[SlopwatchSuppress /* a comment that closes on the next line", "SlopwatchSuppress attribute")]
+    [InlineData("[/* why */ SlopwatchSuppress(\"SW001\", \"x\")]", "SlopwatchSuppress attribute")]
+    [InlineData("[assembly: SlopwatchSuppress(\"SW001\", \"why\")]", "SlopwatchSuppress attribute")]
+    [InlineData("[param: SlopwatchSuppress(\"SW001\", \"why\")]", "SlopwatchSuppress attribute")]
+    [InlineData("[event: SlopwatchSuppress(\"SW001\", \"why\")]", "SlopwatchSuppress attribute")]
+    [InlineData("[@SlopwatchSuppress(\"SW001\", \"why\")]", "SlopwatchSuppress attribute")]
+    [InlineData("*/ : SlopwatchSuppress(\"SW001\", \"x\")]", "SlopwatchSuppress attribute")]
+    [InlineData("*/ . SlopwatchSuppress(\"SW001\", \"x\")]", "SlopwatchSuppress attribute")]
+    [InlineData("::SlopwatchSuppress(\"SW001\", \"x\")]", "SlopwatchSuppress attribute")]
+    [InlineData("// slop-disable-next-line js_empty_catch fp: probed on purpose", "slop-disable comment")]
+    [InlineData("# slop-disable all", "slop-disable comment")]
+    [InlineData("@slop.ignore(reason=\"x\", rules=[\"nesting\"])", "slop.ignore decorator")]
+    [InlineData("@ignore(reason=\"x\")", "slop.ignore decorator")]
+    [InlineData("@ignore(", "slop.ignore decorator")]
+    [InlineData("@slop_detector.ignore(reason=\"x\")", "slop.ignore decorator")]
+    [InlineData("@ignore(  # why", "slop.ignore decorator")]
+    [InlineData("@ignore(rules=[\"LDR\"],", "slop.ignore decorator")]
+    public void AnAddedScannerIgnoreIsListedEvenWhenItStatesAReason(string line, string form)
+    {
+        SuppressionCandidates candidates = SuppressionScan.FromDiff(AddedDiff(3, line));
+
+        SuppressionFinding ignore = Assert.Single(candidates.ScannerIgnores());
+
+        Assert.Equal(("src/A.cs", 3, form, line), (ignore.Path, ignore.Line, ignore.Form, ignore.Excerpt));
+        Assert.Empty(candidates.Findings());
+    }
+
+    /// <summary>A closed <c>ignore</c> call with no reason is another library's: the detector honours none without one.</summary>
+    [Theory]
+    [InlineData("@ignore(\"slow\")")]
+    [InlineData("@ignore(errors)  # reason = none")]
+    public void AnotherIgnoreDecoratorIsNotListed(string line)
+    {
+        Assert.Empty(SuppressionScan.FromDiff(AddedDiff(3, line)).ScannerIgnores());
+    }
+
+    [Fact]
+    public void ADocumentThatExplainsAScannerIgnoreIsNotListed()
+    {
+        SuppressionCandidates candidates = SuppressionScan.FromDiff(string.Empty);
+        Assert.True(candidates.AddUntracked("docs/a.md", "// slopwatch-ignore: SW003 the form to use\n"u8.ToArray()));
+
+        Assert.Empty(candidates.ScannerIgnores());
+    }
+
+    [Theory]
+    [InlineData(".slopwatch/baseline.json", true)]
+    [InlineData("nested/.slopwatch/config.json", true)]
+    [InlineData("dash/slop-scan.config.json", true)]
+    [InlineData("dash/.slopconfig.yaml", true)]
+    [InlineData("dash/other.config.json", false)]
+    [InlineData("src/slopwatch/baseline.json", false)]
+    public void ScannerConfigurationIsRecognisedByItsPath(string path, bool expected) =>
+        Assert.Equal(expected, SuppressionScan.IsScannerConfig(path));
 }

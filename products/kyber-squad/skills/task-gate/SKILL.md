@@ -4,7 +4,7 @@ description: "The occasional parts of a developer task's exit gate: the 3-cycle 
 license: MIT
 metadata:
   author: dpalfery
-  version: 0.2.0
+  version: 0.2.1
 ---
 
 # Task Gate
@@ -31,7 +31,7 @@ never another worker's files.
 
 A run with `--fix` applies each gate's fix command first. It counts as the verification run only
 when its fix commands changed no task file; one that changed a task file never counts. Either way,
-only a run that reports every declared gate passing is a pass.
+only a run with at least one passed gate and no failed blocking gate is a pass.
 
 ## Failing run (test-first)
 
@@ -55,6 +55,9 @@ A cycle is one `--fix` run, plus the verification run after it only when its fix
 file. When a gate fails, make the fix its output calls for and run one cycle. The loop has a 3-cycle
 cap: after three cycles, stop even when a gate still fails, return the escalation below, and do not
 run a fourth.
+
+An advisory gate, one declared `blocking: false`, never needs a cycle: its failure prints as a warning and
+does not fail the run. The status is `PASS` when another gate passed, and `NONE_APPLICABLE` when none did. Read it, and fix it only when it names a real defect in this task's change.
 
 A gate that cannot run for a reason outside the task is not a failure to fix. Report it as skipped
 with its reason, and do not claim a pass for it.
@@ -96,14 +99,14 @@ Every developer completion digest carries exactly one `TASK_GATE:` line, in this
 TASK_GATE: PASS | FAIL | NONE_DECLARED | NONE_APPLICABLE | UNAVAILABLE — agent=<name> gates=<n> failed=<ids|none> skipped=<n> report=<path> runs=<k>
 ```
 
-- `PASS`: at least one declared gate ran, and every gate that ran passed on the verification run.
+- `PASS`: at least one declared gate ran, at least one passed, and every blocking gate that ran passed on the verification run.
 - `FAIL`: at least one gate still failed when the loop stopped. Pair it with the escalation.
 - `NONE_DECLARED`: no gates are declared for `<name>`. A valid result, not a pass by omission.
-- `NONE_APPLICABLE`: gates are declared, but every one was skipped because none applies to this host or change. A valid result, not a pass; a gate set in which every gate is skipped never reports `PASS`.
+- `NONE_APPLICABLE`: gates are declared, but none passed and no blocking one failed: each was skipped because it does not apply to this host or change, or is advisory and gave only a warning. A valid result, not a pass; a gate set in which every gate is skipped never reports `PASS`.
 - `UNAVAILABLE`: the CLI was not found on `PATH` and the fallback could not run. Never a pass.
 
 The fields come from the report at `report=<path>`: `gates` counts declared gates, `failed` lists
-failing gate ids or `none`, `skipped` counts gates recorded as skipped, and `runs` counts CLI
+failing blocking gate ids or `none`, `skipped` counts gates recorded as skipped, and `runs` counts CLI
 executions in this task, including the fix runs. The passing run prints the line filled in except
 `runs`.
 

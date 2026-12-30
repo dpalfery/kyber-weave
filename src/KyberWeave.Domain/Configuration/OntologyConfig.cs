@@ -115,8 +115,13 @@ public sealed class OntologyConfig
     /// ordinary document: the component and owner vocabularies come from this file alone,
     /// because a vocabulary split across files is a vocabulary that cannot be closed.
     /// </summary>
+    /// <remarks>
+    /// Never <c>./catalog.md</c>: consumers compare this path with the ones a corpus walk finds.
+    /// </remarks>
     public string ResolvedCatalogPath =>
-        string.IsNullOrWhiteSpace(CatalogPath) ? $"{DocsRoot}/catalog.md" : CatalogPath;
+        !string.IsNullOrWhiteSpace(CatalogPath) ? CatalogPath
+        : DocsRoot == "." ? "catalog.md"
+        : $"{DocsRoot}/catalog.md";
 
     public IReadOnlyList<string> ExcludedPathSegments { get; private init; } = DefaultExcludedSegments;
 
