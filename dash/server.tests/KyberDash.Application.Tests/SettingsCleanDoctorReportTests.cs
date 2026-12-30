@@ -581,7 +581,7 @@ public static class SettingsCleanDoctorReportTests
         public void DiagnosticsReportTheRealDatabasePathOfASqliteStore()
         {
             const string databasePath = "/kw/state/doctor.db";
-            TestStore store = ScriptedStore.Current(databasePath);
+            TestStore store = ScriptedStore.Current(databasePath, countsNoRecords: true);
             Mock<ICircuitBreaker> breaker = new();
 
             DoctorDiagnosticsReport report = new DoctorService(store, breaker.Object, store).RunDiagnostics();
@@ -597,7 +597,7 @@ public static class SettingsCleanDoctorReportTests
         public void DiagnosticsSurfaceTheLastRebuildOfARebuiltStore()
         {
             const string databasePath = "/kw/state/rebuilt-doctor.db";
-            TestStore store = ScriptedStore.Rebuilt(databasePath);
+            TestStore store = ScriptedStore.Rebuilt(databasePath, countsNoRecords: true);
             Mock<ICircuitBreaker> breaker = new();
             breaker.SetupGet(candidate => candidate.State).Returns(DashCircuitState.Closed);
 
