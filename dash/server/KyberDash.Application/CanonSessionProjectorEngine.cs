@@ -320,7 +320,7 @@ public partial class CanonSessionProjectorEngine
         ProjectionStateView? state = operationalStore.GetProjectionState();
         if (state is null)
         {
-            return currentMarker == 0 && reader.CountRecords() == 0 && projections.ListSessionProjections().Count == 0;
+            return currentMarker == 0 && reader.CountRecords() == 0 && projections.CountSessionProjections() == 0;
         }
 
         if (state.RecordsMarker != currentMarker
@@ -334,7 +334,7 @@ public partial class CanonSessionProjectorEngine
             return false;
         }
 
-        return reader.CountRecords() == 0 || projections.ListSessionProjections().Count > 0;
+        return reader.CountRecords() == 0 || projections.CountSessionProjections() > 0;
     }
 
     /// <summary>True when the stored dirty state still names sessions to rebuild (or is wildcard).</summary>
@@ -505,6 +505,10 @@ public partial class CanonSessionProjectorEngine
         ProjectionStateView? previousState = operationalStore.GetProjectionState();
         DirtyProjectionState? dirtyState = operationalStore.GetProjectionDirtyState();
         IncrementalPlan incremental = ResolveIncrementalPlan(forReads, previousState, dirtyState, currentMarker);
+        int? detectorVersion = operationalStore.GetStoreState()?.DetectorVersion;
+        ProjectionWatermark? since = incremental.CanIncremental && previousState is not null
+            ? new ProjectionWatermark(previousState.RecordsMarker, detectorVersion)
+            : null;
 
         ProjectionPlan plan = BuildProjectionPlan(forReads, incremental.CanIncremental, incremental.DirtySet);
 
@@ -533,7 +537,21 @@ public partial class CanonSessionProjectorEngine
             Findings: findingsCount,
             RebuiltKeys: rebuiltKeys,
             SkippedKeys: plan.SkippedKeys,
-            DeferredKeys: forReads ? plan.DeferredKeys : null);
+            DeferredKeys: forReads ? plan.DeferredKeys : null,
+            Scope: new ProjectionPassScope(
+                since,
+                new ProjectionWatermark(currentMarker, incremental.StampDetector ? RelationalStoreVersions.DetectorVersion : detectorVersion),
+                [.. plan.RebuildKeys.Union(incremental.DirtySet ?? [], StringComparer.Ordinal)]));
+    }
+
+    /// <summary>The scope of a pass that found the projection current: nothing changed.</summary>
+    /// <returns>A scope that starts and ends at the stored watermark.</returns>
+    public ProjectionPassScope UnchangedScope()
+    {
+        ProjectionWatermark stored = new(
+            operationalStore.GetProjectionState()?.RecordsMarker ?? 0,
+            operationalStore.GetStoreState()?.DetectorVersion);
+        return new ProjectionPassScope(stored, stored, []);
     }
 
     private sealed record IncrementalPlan(bool CanIncremental, HashSet<string>? DirtySet, bool StampDetector);
@@ -624,7 +642,7 @@ public partial class CanonSessionProjectorEngine
         }
 
         HashSet<string> storedProjectionIds = new(
-            projections.ListSessionProjections().Select(static projection => projection.SessionId),
+            projections.ListSessionHeaders().Select(static header => header.SessionId),
             StringComparer.Ordinal);
 
         List<string> rebuildKeys = [];
@@ -754,7 +772,7 @@ public partial class CanonSessionProjectorEngine
     private int PruneMissingProjections(HashSet<string> liveSessionIds)
     {
         int prunedCount = 0;
-        foreach (StoredSessionProjection stored in projections.ListSessionProjections())
+        foreach (StoredSessionHeader stored in projections.ListSessionHeaders())
         {
             if (liveSessionIds.Contains(stored.SessionId))
             {
@@ -880,12 +898,12 @@ public partial class CanonSessionProjectorEngine
             sessionsByKey.TryAdd(session.SessionKey, session);
         }
 
-        List<StoredSessionProjection> stored = [.. projections.ListSessionProjections()];
+        List<StoredSessionHeader> stored = [.. projections.ListSessionHeaders()];
         stored.Sort(static (left, right) => string.CompareOrdinal(left.SessionId, right.SessionId));
 
         Dictionary<string, List<RunMember>> membersByRun = new(StringComparer.Ordinal);
         Dictionary<string, string> harnessByRun = new(StringComparer.Ordinal);
-        foreach (StoredSessionProjection projection in stored)
+        foreach (StoredSessionHeader projection in stored)
         {
             if (!sessionsByKey.TryGetValue(projection.SessionId, out CollectedSession? session))
             {
@@ -969,19 +987,43 @@ public partial class CanonSessionProjectorEngine
             }
         }
 
-        projections.ReplaceRuns(runs);
+        WriteChangedRuns(runs, executions);
+    }
 
-        // ReplaceExecutions upserts by execution id without removing executions that no longer
-        // belong to a live run, so each live run's executions are cleared before the new set lands.
-        foreach (StoredRun run in runs)
+    /// <summary>Writes the runs that differ from the stored ones and deletes the runs that are gone.</summary>
+    private void WriteChangedRuns(List<StoredRun> runs, List<StoredExecution> executions)
+    {
+        IReadOnlyList<StoredRun> storedRuns = projections.ListRuns();
+        Dictionary<string, StoredRun> storedRunsById = storedRuns.ToDictionary(static run => run.RunId, StringComparer.Ordinal);
+        ILookup<string, StoredExecution> storedExecutions = storedRuns
+            .Select(static run => run.HarnessId)
+            .Distinct(StringComparer.Ordinal)
+            .SelectMany(projections.ListExecutionsByHarness)
+            .ToLookup(static execution => execution.RunId, StringComparer.Ordinal);
+        ILookup<string, StoredExecution> newExecutions = executions.ToLookup(static execution => execution.RunId, StringComparer.Ordinal);
+
+        List<StoredRun> changed =
+        [
+            .. runs.Where(run =>
+                run != storedRunsById.GetValueOrDefault(run.RunId)
+                || !newExecutions[run.RunId].SequenceEqual(storedExecutions[run.RunId])),
+        ];
+        if (changed.Count > 0)
         {
-            projections.DeleteExecutionsForRun(run.RunId);
+            projections.ReplaceRuns(changed);
+
+            // ReplaceExecutions upserts by execution id without removing executions that no longer
+            // belong to a run, so a changed run's executions are cleared before the new set lands.
+            foreach (StoredRun run in changed)
+            {
+                projections.DeleteExecutionsForRun(run.RunId);
+            }
+
+            projections.ReplaceExecutions(changed.SelectMany(run => newExecutions[run.RunId]));
         }
 
-        projections.ReplaceExecutions(executions);
-
         HashSet<string> liveRuns = new(runs.Select(static run => run.RunId), StringComparer.Ordinal);
-        foreach (StoredRun existing in projections.ListRuns())
+        foreach (StoredRun existing in storedRuns)
         {
             if (!liveRuns.Contains(existing.RunId))
             {
@@ -998,7 +1040,7 @@ public partial class CanonSessionProjectorEngine
     /// <summary>A stored session projection paired with its relational session metadata for run grouping.</summary>
     /// <param name="Projection">Stored projected session summary.</param>
     /// <param name="Session">Relational session metadata.</param>
-    private sealed record RunMember(StoredSessionProjection Projection, CollectedSession Session);
+    private sealed record RunMember(StoredSessionHeader Projection, CollectedSession Session);
 
 
     internal sealed record DroidSessionSplit(

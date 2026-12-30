@@ -67,8 +67,8 @@ public sealed class SessionListPagingTests
         Assert.Equal(
             (IReadOnlyList<string>)
             [
-                "ListSessionProjections",
-                "ListSessionProjections",
+                "CountSessionProjections",
+                "CountSessionProjections",
                 nameof(InMemoryRelationalStore.SessionHeaderPage),
                 nameof(InMemoryRelationalStore.SessionChildPreview),
                 nameof(InMemoryRelationalStore.SessionHeadersByKeys),

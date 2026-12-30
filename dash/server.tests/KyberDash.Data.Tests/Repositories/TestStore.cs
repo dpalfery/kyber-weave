@@ -207,6 +207,16 @@ public sealed class TestStore :
         projectionStore.SessionChildPreview(parentSessionIds, perParent);
 
     /// <inheritdoc />
+    public int CountSessionProjections() => projectionStore.CountSessionProjections();
+
+    /// <inheritdoc />
+    public IReadOnlyList<StoredSessionHeader> ListSessionHeaders() => projectionStore.ListSessionHeaders();
+
+    /// <inheritdoc />
+    public IReadOnlyList<StoredSessionContextPeak> SessionContextPeaks(IReadOnlyCollection<string>? sessionIds = null) =>
+        projectionStore.SessionContextPeaks(sessionIds);
+
+    /// <inheritdoc />
     public IReadOnlyList<StoredSessionHeader> SessionHeadersByKeys(IReadOnlyCollection<string> sessionIds) =>
         projectionStore.SessionHeadersByKeys(sessionIds);
 

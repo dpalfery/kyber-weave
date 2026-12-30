@@ -181,6 +181,9 @@ public class StoreInterfaceShapeTests
             [
                 nameof(IProjectionStore.GetSessionProjection),
                 nameof(IProjectionStore.ListSessionProjections),
+                nameof(IProjectionStore.CountSessionProjections),
+                nameof(IProjectionStore.ListSessionHeaders),
+                nameof(IProjectionStore.SessionContextPeaks),
                 nameof(IProjectionStore.ReplaceSessionProjection),
                 nameof(IProjectionStore.ReplaceSessionProjections),
                 nameof(IProjectionStore.DeleteSessionProjection),

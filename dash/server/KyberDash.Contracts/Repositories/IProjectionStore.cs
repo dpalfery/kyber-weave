@@ -192,6 +192,17 @@ public record StoredSessionHeader(
     string? ContextUnmeasurableReason,
     string? SchemaUnmeasurableReason);
 
+/// <summary>How full a session's context window became.</summary>
+/// <param name="SessionId">Session identifier.</param>
+/// <param name="ContextLimitSource">Where the window size came from.</param>
+/// <param name="HasDerivedCounts">Whether any of the context's counts were derived.</param>
+/// <param name="PeakPressure">Highest finite pressure of any turn, or <see langword="null"/> when no turn has one.</param>
+public record StoredSessionContextPeak(
+    string SessionId,
+    string ContextLimitSource,
+    bool HasDerivedCounts,
+    double? PeakPressure);
+
 /// <summary>One page of session-projection headers with the number of rows the filters match before paging.</summary>
 /// <param name="Items">The headers on this page, in the page's order.</param>
 /// <param name="Total">Number of rows the filters match, before paging.</param>
@@ -349,6 +360,19 @@ public interface IProjectionStore
     /// <summary>Lists projected session summaries optionally filtered by <paramref name="harnessId"/>.</summary>
     /// <param name="harnessId">Optional harness filter.</param>
     IReadOnlyList<StoredSessionProjection> ListSessionProjections(string? harnessId = null);
+
+    /// <summary>Counts the projected sessions without reading them.</summary>
+    /// <returns>The number of projected sessions.</returns>
+    int CountSessionProjections();
+
+    /// <summary>Lists the header of every projected session, reading no child collection.</summary>
+    /// <returns>The headers, newest start first and then by session id.</returns>
+    IReadOnlyList<StoredSessionHeader> ListSessionHeaders();
+
+    /// <summary>Reads how full each session's context window became, without reading its turns.</summary>
+    /// <param name="sessionIds">Sessions to read, or <see langword="null"/> for every projected session.</param>
+    /// <returns>One row per session whose context was measured, in no particular order.</returns>
+    IReadOnlyList<StoredSessionContextPeak> SessionContextPeaks(IReadOnlyCollection<string>? sessionIds = null);
 
     /// <summary>
     /// Pages the root sessions: one page of session-projection headers, chosen in the store, with

@@ -26,6 +26,9 @@ public class CanonRollupsEngine
     private const string NoRollupReason =
         "No live rollup: harness observed on runs but not yet aggregated";
 
+    /// <summary>Sessions whose records are held in memory at once while their totals are read.</summary>
+    private const int SessionTotalsBatchSize = 100;
+
     private static readonly JsonSerializerOptions CamelCaseJsonOptions = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
@@ -79,6 +82,8 @@ public class CanonRollupsEngine
     private readonly IRelationalStoreReader reader;
     private readonly IProjectionStore projections;
     private readonly IPricingRepository pricing;
+    private readonly Lock totalsGate = new();
+    private readonly SessionTotalsCache keptTotals = new();
 
     /// <summary>
     /// Initializes a relational <see cref="CanonRollupsEngine"/> projecting typed harness rollups
@@ -208,11 +213,52 @@ public class CanonRollupsEngine
     }
 
     /// <summary>
-    /// Projects harness rollups from all sessions currently materialized in the backing store.
+    /// Projects harness rollups from every session in the backing store, reusing nothing from an earlier call.
     /// </summary>
     /// <returns>Projected harness rollup rows ordered by harness identifier.</returns>
     public IReadOnlyList<HarnessRollupRow> ProjectRunsAndHarnesses() =>
-        ProjectRunsAndHarnessesRelational();
+        ProjectRunsAndHarnessesRelational(ReadSessionTotals);
+
+    /// <summary>
+    /// Projects harness rollups after <paramref name="pass"/>, reading the records of the sessions the pass
+    /// changed and reusing the totals of the rest.
+    /// </summary>
+    /// <param name="pass">The projection pass that just ran.</param>
+    /// <returns>Projected harness rollup rows ordered by harness identifier.</returns>
+    /// <remarks>
+    /// When the pass did not run because another was in flight, the stored rollups are returned: the caller
+    /// of the pass in flight projects the new ones.
+    /// </remarks>
+    public IReadOnlyList<HarnessRollupRow> ProjectRunsAndHarnesses(ProjectionPassReport pass)
+    {
+        ArgumentNullException.ThrowIfNull(pass);
+        if (pass.Scope is not ProjectionPassScope scope)
+        {
+            return [.. projections.ListHarnessRollups().Select(ToHarnessRollupRow).OrderBy(static row => row.Harness, StringComparer.Ordinal)];
+        }
+
+        lock (totalsGate)
+        {
+            keptTotals.Advance(scope, pass.DeferredKeys ?? []);
+            return ProjectRunsAndHarnessesRelational(keys => keptTotals.Resolve(keys, ReadSessionTotals));
+        }
+    }
+
+    /// <summary>Records a pass after which no rollups are projected, so the next one can still reuse totals.</summary>
+    /// <param name="pass">The projection pass that just ran.</param>
+    public void NotePassWithoutTotals(ProjectionPassReport pass)
+    {
+        ArgumentNullException.ThrowIfNull(pass);
+        if (pass.Scope is not ProjectionPassScope scope)
+        {
+            return;
+        }
+
+        lock (totalsGate)
+        {
+            keptTotals.Advance(scope, pass.DeferredKeys ?? []);
+        }
+    }
 
     /// <summary>
     /// Projects typed <c>harness_rollup</c> rows with one <c>harness_rollup_metric</c> row per
@@ -220,68 +266,44 @@ public class CanonRollupsEngine
     /// sessions leave no rows behind, and stale rows (including the BL-3 pruned identities) are
     /// deleted.
     /// </summary>
+    /// <param name="totalsOf">Returns the token and tool totals of the sessions it is given.</param>
     /// <returns>Projected harness rollup rows ordered by harness identifier.</returns>
-    private IReadOnlyList<HarnessRollupRow> ProjectRunsAndHarnessesRelational()
+    private IReadOnlyList<HarnessRollupRow> ProjectRunsAndHarnessesRelational(
+        Func<IReadOnlyList<string>, IReadOnlyDictionary<string, SessionTotals>> totalsOf)
     {
         _ = pricing.LoadPricingTables();
 
-        Dictionary<string, List<CollectedSession>> sessionsByHarness = new(StringComparer.Ordinal);
-        foreach (CollectedSession session in reader.Sessions())
-        {
-            string normalized = CanonPricing.NormalizeHarnessName(session.HarnessId);
-            if (CanonPricing.IsExcludedHarnessIdentity(normalized) || IsPrunedHarnessIdentity(normalized))
-            {
-                continue;
-            }
+        ILookup<string, string> sessionsByHarness = reader.Sessions()
+            .Select(static session => (Harness: CanonPricing.NormalizeHarnessName(session.HarnessId), session.SessionKey))
+            .Where(static session => !CanonPricing.IsExcludedHarnessIdentity(session.Harness) && !IsPrunedHarnessIdentity(session.Harness))
+            .ToLookup(static session => session.Harness, static session => session.SessionKey, StringComparer.Ordinal);
 
-            if (!sessionsByHarness.TryGetValue(normalized, out List<CollectedSession>? harnessSessions))
-            {
-                harnessSessions = [];
-                sessionsByHarness[normalized] = harnessSessions;
-            }
+        IReadOnlyList<StoredRun> runs = projections.ListRuns();
+        ILookup<string, StoredRun> runsByHarness = runs
+            .ToLookup(static run => CanonPricing.NormalizeHarnessName(run.HarnessId), StringComparer.Ordinal);
+        ILookup<string, StoredExecution> executionsByRun = runs
+            .Select(static run => run.HarnessId)
+            .Distinct(StringComparer.Ordinal)
+            .SelectMany(projections.ListExecutionsByHarness)
+            .ToLookup(static execution => execution.RunId, StringComparer.Ordinal);
 
-            harnessSessions.Add(session);
-        }
-
-        Dictionary<string, List<StoredRun>> runsByHarness = new(StringComparer.Ordinal);
-        foreach (StoredRun run in projections.ListRuns())
-        {
-            string normalized = CanonPricing.NormalizeHarnessName(run.HarnessId);
-            if (!runsByHarness.TryGetValue(normalized, out List<StoredRun>? harnessRuns))
-            {
-                harnessRuns = [];
-                runsByHarness[normalized] = harnessRuns;
-            }
-
-            harnessRuns.Add(run);
-        }
+        IReadOnlyDictionary<string, SessionTotals> totals = totalsOf([.. sessionsByHarness.SelectMany(static keys => keys)]);
+        HashSet<string> subagents = SubagentSessionsOf(projections.ListSessionHeaders());
+        Dictionary<string, StoredSessionContextPeak> peaks = ContextPeaksBySession(null);
 
         List<StoredHarnessRollup> rollups = [];
-        foreach (string harness in sessionsByHarness.Keys.Order(StringComparer.Ordinal))
+        foreach (IGrouping<string, string> harness in sessionsByHarness.OrderBy(static group => group.Key, StringComparer.Ordinal))
         {
-            runsByHarness.TryGetValue(harness, out List<StoredRun>? harnessRuns);
-            harnessRuns ??= [];
-            List<StoredExecution> harnessExecutions = [];
-            foreach (StoredRun run in harnessRuns)
-            {
-                harnessExecutions.AddRange(projections.ListExecutionsForRun(run.RunId));
-            }
-
-            List<SessionDatum> data = new(sessionsByHarness[harness].Count);
-            foreach (CollectedSession session in sessionsByHarness[harness])
-            {
-                data.Add(ReadSessionDatum(session.SessionKey));
-            }
-
-            rollups.Add(BuildStoredRollup(harness, data, harnessRuns.Count, harnessExecutions));
+            List<StoredExecution> harnessExecutions = [.. runsByHarness[harness.Key].SelectMany(run => executionsByRun[run.RunId])];
+            List<SessionDatum> data = [.. harness.Select(key => SessionDatumOf(key, subagents, peaks, totals))];
+            rollups.Add(BuildStoredRollup(harness.Key, data, runsByHarness[harness.Key].Count(), harnessExecutions));
         }
 
         projections.ReplaceHarnessRollups(rollups);
 
-        HashSet<string> live = new(sessionsByHarness.Keys, StringComparer.Ordinal);
         foreach (StoredHarnessRollup existing in projections.ListHarnessRollups())
         {
-            if (!live.Contains(existing.HarnessId))
+            if (!sessionsByHarness.Contains(existing.HarnessId))
             {
                 projections.DeleteHarnessRollup(existing.HarnessId);
             }
@@ -304,15 +326,43 @@ public class CanonRollupsEngine
     }
 
     /// <summary>Typed per-session inputs for harness metric aggregation.</summary>
-    /// <param name="Projection">Projected session summary, when the session projector ran.</param>
-    /// <param name="Figures">
-    /// Content-free session figures. The run scorecard and the run comparison price totals, cache
-    /// reads, and tool names only, so the read answers them without materializing a conversation.
-    /// </param>
-    private sealed record SessionDatum(StoredSessionProjection? Projection, SessionSummaryFigure? Figures);
+    /// <param name="IsSubagent">Whether the session is a delegated subagent session.</param>
+    /// <param name="Context">How full the session's context became, when it was measured.</param>
+    /// <param name="Totals">The session's token and tool totals, when it has records.</param>
+    private sealed record SessionDatum(bool IsSubagent, StoredSessionContextPeak? Context, SessionTotals? Totals);
 
-    private SessionDatum ReadSessionDatum(string sessionKey) =>
-        new(projections.GetSessionProjection(sessionKey), reader.SessionSummaryFigures(sessionKey));
+    private static SessionDatum SessionDatumOf(
+        string sessionKey,
+        HashSet<string> subagents,
+        Dictionary<string, StoredSessionContextPeak> peaks,
+        IReadOnlyDictionary<string, SessionTotals> totals) =>
+        new(subagents.Contains(sessionKey), peaks.GetValueOrDefault(sessionKey), totals.GetValueOrDefault(sessionKey));
+
+    private static HashSet<string> SubagentSessionsOf(IReadOnlyList<StoredSessionHeader> headers) =>
+        new(headers.Where(static header => header.IsSubagent).Select(static header => header.SessionId), StringComparer.Ordinal);
+
+    private Dictionary<string, StoredSessionContextPeak> ContextPeaksBySession(IReadOnlyCollection<string>? sessionKeys) =>
+        projections.SessionContextPeaks(sessionKeys).ToDictionary(static peak => peak.SessionId, StringComparer.Ordinal);
+
+    /// <summary>Reads the totals of <paramref name="sessionKeys"/>, a bounded number of sessions at a time.</summary>
+    private Dictionary<string, SessionTotals> ReadSessionTotals(IReadOnlyList<string> sessionKeys)
+    {
+        Dictionary<string, SessionTotals> totals = new(StringComparer.Ordinal);
+        foreach (string[] batch in sessionKeys.Chunk(SessionTotalsBatchSize))
+        {
+            foreach (SessionReportFigure figures in reader.SessionReportFigures(batch))
+            {
+                HashSet<string> offered = new(figures.ToolsOffered, StringComparer.Ordinal);
+                totals[figures.SessionKey] = new SessionTotals(
+                    figures.TotalInput ?? 0,
+                    figures.TotalCacheRead ?? 0,
+                    offered.Count,
+                    figures.ToolsInvoked.Count(offered.Contains));
+            }
+        }
+
+        return totals;
+    }
 
     /// <summary>
     /// Aggregates measurable harness metrics from typed session projections and read-time
@@ -336,25 +386,21 @@ public class CanonRollupsEngine
 
         foreach (SessionDatum datum in data)
         {
-            if (datum.Projection is not null && datum.Projection.IsSubagent)
+            if (datum.IsSubagent)
             {
                 subagentSessions++;
             }
 
-            AccumulateContextPressure(datum, peakPressures, ref anyDerivedPressure, ref unknownWindowSessions);
+            AccumulateContextPressure(datum.Context, peakPressures, ref anyDerivedPressure, ref unknownWindowSessions);
 
-            if (datum.Figures is not SessionSummaryFigure figures)
+            if (datum.Totals is SessionTotals totals)
             {
-                continue;
+                totalInput += totals.Input;
+                totalCacheRead += totals.CacheRead;
+                hasCacheRead |= totals.CacheRead > 0;
+                totalDefinedTools += totals.OfferedTools;
+                totalInvokedTools += totals.InvokedOfferedTools;
             }
-
-            AccumulateFigures(
-                figures,
-                ref totalInput,
-                ref totalCacheRead,
-                ref hasCacheRead,
-                ref totalDefinedTools,
-                ref totalInvokedTools);
         }
 
         List<StoredHarnessRollupMetric> metrics = BuildHarnessMetrics(
@@ -380,72 +426,21 @@ public class CanonRollupsEngine
     }
 
     private static void AccumulateContextPressure(
-        SessionDatum datum,
+        StoredSessionContextPeak? context,
         List<double> peakPressures,
         ref bool anyDerivedPressure,
         ref int unknownWindowSessions)
     {
-        if (datum.Projection?.Context is StoredSessionContext context
-            && !IsUnnamedWindowSource(context.ContextLimitSource))
-        {
-            double peak = 0;
-            bool found = false;
-            foreach (StoredSessionContextTurn turn in context.Turns)
-            {
-                if (turn.Pressure is double pressure && double.IsFinite(pressure)
-                    && (!found || pressure > peak))
-                {
-                    peak = pressure;
-                    found = true;
-                }
-            }
-
-            if (found)
-            {
-                peakPressures.Add(peak);
-                if (string.Equals(context.ContextLimitSource, "declared", StringComparison.Ordinal)
-                    || context.DerivedCounts.Count > 0)
-                {
-                    anyDerivedPressure = true;
-                }
-            }
-            else
-            {
-                unknownWindowSessions++;
-            }
-        }
-        else
+        if (context?.PeakPressure is not double peak || IsUnnamedWindowSource(context.ContextLimitSource))
         {
             unknownWindowSessions++;
-        }
-    }
-
-    private static void AccumulateFigures(
-        SessionSummaryFigure figures,
-        ref long totalInput,
-        ref long totalCacheRead,
-        ref bool hasCacheRead,
-        ref int totalDefinedTools,
-        ref int totalInvokedTools)
-    {
-        long input = figures.TotalInput ?? 0;
-        long cacheRead = figures.TotalCacheRead ?? 0;
-        totalInput += input;
-        totalCacheRead += cacheRead;
-
-        if (cacheRead > 0)
-        {
-            hasCacheRead = true;
+            return;
         }
 
-        HashSet<string> offered = new(figures.ToolsOffered, StringComparer.Ordinal);
-        totalDefinedTools += offered.Count;
-        foreach (string tool in figures.ToolsInvoked)
+        peakPressures.Add(peak);
+        if (string.Equals(context.ContextLimitSource, "declared", StringComparison.Ordinal) || context.HasDerivedCounts)
         {
-            if (offered.Contains(tool))
-            {
-                totalInvokedTools++;
-            }
+            anyDerivedPressure = true;
         }
     }
 
@@ -627,14 +622,11 @@ public class CanonRollupsEngine
         }
 
         IReadOnlyList<StoredExecution> executions = projections.ListExecutionsForRun(runId);
-        List<SessionDatum> data = [];
-        foreach (StoredExecution execution in executions)
-        {
-            if (!string.IsNullOrEmpty(execution.SessionId))
-            {
-                data.Add(ReadSessionDatum(execution.SessionId));
-            }
-        }
+        List<string> sessionKeys = [.. executions.Select(static execution => execution.SessionId).OfType<string>().Where(static key => key.Length > 0)];
+        HashSet<string> subagents = SubagentSessionsOf(projections.SessionHeadersByKeys(sessionKeys));
+        Dictionary<string, StoredSessionContextPeak> peaks = ContextPeaksBySession(sessionKeys);
+        Dictionary<string, SessionTotals> totals = ReadSessionTotals(sessionKeys);
+        List<SessionDatum> data = [.. sessionKeys.Select(key => SessionDatumOf(key, subagents, peaks, totals))];
 
         HarnessRollupRow metrics = ToHarnessRollupRow(BuildStoredRollup(storedRun.HarnessId, data, 1, executions));
         return BuildScorecardPayload(
@@ -698,7 +690,7 @@ public class CanonRollupsEngine
     {
         IReadOnlyList<StoredHarnessRollup> stored = projections.ListHarnessRollups();
         IReadOnlyList<HarnessRollupRow> rollups = stored.Count == 0
-            ? ProjectRunsAndHarnessesRelational()
+            ? ProjectRunsAndHarnesses()
             : [.. stored.Select(ToHarnessRollupRow)];
         return SerializeComparison(rollups);
     }

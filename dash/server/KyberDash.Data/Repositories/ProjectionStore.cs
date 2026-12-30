@@ -920,6 +920,48 @@ internal sealed class ProjectionStore : IProjectionStore, ISessionProjectionRead
     }
 
     /// <inheritdoc />
+    public int CountSessionProjections() =>
+        database.QueryRows(
+            "SELECT COUNT(*) AS projection_count FROM session_projection",
+            SqlText.NewParameters(),
+            static reader => reader.GetInt32(reader.GetOrdinal("projection_count")))[0];
+
+    /// <inheritdoc />
+    public IReadOnlyList<StoredSessionHeader> ListSessionHeaders() =>
+        database.QueryRows(
+            "SELECT " + SessionProjectionHeaderColumns + " FROM session_projection sp " + SessionProjectionHeaderJoins +
+            " ORDER BY sp.started_at_utc DESC, sp.session_id ASC",
+            SqlText.NewParameters(),
+            static reader => ReadSessionHeader(reader, 0));
+
+    /// <inheritdoc />
+    public IReadOnlyList<StoredSessionContextPeak> SessionContextPeaks(IReadOnlyCollection<string>? sessionIds = null)
+    {
+        if (sessionIds is { Count: 0 })
+        {
+            return [];
+        }
+
+        Dictionary<string, object?> parameters = SqlText.NewParameters();
+        string filter = sessionIds is null
+            ? string.Empty
+            : $" WHERE sc.session_id IN ({SqlText.SessionKeyListFilter([.. sessionIds.Distinct(StringComparer.Ordinal)], parameters)})";
+
+        // 9e999 reads as infinity, so the comparison keeps finite pressures only.
+        return database.QueryRows(
+            "SELECT sc.session_id, sc.context_limit_source, " +
+            "EXISTS (SELECT 1 FROM session_context_derived_count dc WHERE dc.session_id = sc.session_id) AS has_derived, " +
+            "(SELECT MAX(h.pressure) FROM session_context_turn_headroom h WHERE h.session_id = sc.session_id AND ABS(h.pressure) < 9e999) AS peak_pressure " +
+            "FROM session_context sc" + filter,
+            parameters,
+            static reader => new StoredSessionContextPeak(
+                reader.GetString(reader.GetOrdinal("session_id")),
+                reader.GetString(reader.GetOrdinal("context_limit_source")),
+                reader.GetInt64(reader.GetOrdinal("has_derived")) == 1L,
+                SqlText.ReadNullableDouble(reader, "peak_pressure")));
+    }
+
+    /// <inheritdoc />
     public SessionHeaderPageResult SessionHeaderPage(string? harnessId, string? search, int page, int limit)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(page, 1);
