@@ -117,18 +117,23 @@ public sealed class SkillNamingTests
     [Fact]
     public void EveryPrefixedSkillDescriptionFitsTheLimitUnlessItIsAKnownLongOne()
     {
-        string[] unfit =
+        string[] undescribed =
         [
             .. Skills()
-                .Where(skill => HasPrefix(skill.Folder) && !FitsTheLimit(skill.Skill.Frontmatter.Description))
+                .Where(skill => HasPrefix(skill.Folder) && string.IsNullOrWhiteSpace(skill.Skill.Frontmatter.Description))
+                .Select(skill => skill.Folder)
+        ];
+        Assert.True(undescribed.Length == 0, $"Write a description (ADR 0097): {string.Join(", ", undescribed)}.");
+
+        string[] tooLong =
+        [
+            .. Skills()
+                .Where(skill => HasPrefix(skill.Folder) && skill.Skill.Frontmatter.Description!.Trim().Length > DescriptionLimit)
                 .Select(skill => skill.Folder)
         ];
 
-        AssertExactly(LongDescriptions, unfit, $"Give the skill a description of at most {DescriptionLimit} characters (ADR 0097)");
+        AssertExactly(LongDescriptions, tooLong, $"Cut the description to {DescriptionLimit} characters (ADR 0097)");
     }
-
-    private static bool FitsTheLimit(string? description) =>
-        !string.IsNullOrWhiteSpace(description) && description.Trim().Length <= DescriptionLimit;
 
     private static void AssertExactly(string[] known, string[] found, string fix)
     {
