@@ -55,7 +55,9 @@ public sealed class ArbiterUninstallerSeamsTests
     [Fact]
     public void Uninstall_DeletesTheReceiptWhenNoOtherTargetRemains()
     {
-        _files.WriteAllText(ProjectRoot + "/" + OwnedFile, "// kyber-arbiter");
+        const string modelTargets = "artifacts/arbiter/model-targets.kilo.json";
+        _files.CreateDirectory(ProjectRoot + "/artifacts/arbiter");
+        _files.WriteAllText(ProjectRoot + "/" + modelTargets, "{}");
         _files.WriteAllText(StateDirectory + "/receipt.json", "{}");
         FakeSquadStateStore store = new(new FakeSquadUserPaths(Home), _files);
         store.AddStateDirectory(ProjectRoot, SquadDeploymentScope.Project, StateDirectory);
@@ -65,11 +67,11 @@ public sealed class ArbiterUninstallerSeamsTests
             ProjectRoot,
             DateTimeOffset.UnixEpoch,
             [],
-            [new SquadOwnedFile(OwnedFile, Digest, "kilo", Adopted: false)]));
+            [new SquadOwnedFile(modelTargets, Digest, "kilo", Adopted: false)]));
 
         Uninstaller(store).Uninstall(ProjectRoot, SquadDeploymentScope.Project, "kilo");
 
-        Assert.False(_files.FileExists(ProjectRoot + "/" + OwnedFile), "The target's owned file was left behind.");
+        Assert.False(_files.FileExists(ProjectRoot + "/" + modelTargets), "The target's owned file was left behind.");
         Assert.False(_files.FileExists(StateDirectory + "/receipt.json"), "The receipt with nothing left was kept.");
         Assert.Null(store.ReadReceipt(ProjectRoot, SquadDeploymentScope.Project));
     }
@@ -278,11 +280,11 @@ public sealed class ArbiterUninstallerSeamsTests
     }
 
     /// <summary>
-    /// At project scope the Squad agent and skill files stay on disk and stay recorded, while the
-    /// Arbiter plugin file alone is deleted and dropped from the receipt.
+    /// At project scope the Squad agent and skill files and the plugin that inserts the task prompt stay on disk and
+    /// stay recorded, while the Arbiter's model-targets file is deleted.
     /// </summary>
     [Fact]
-    public void UninstallProject_RemovesOnlyTheArbitersPluginFile_KeepingSquadFileEntries()
+    public void UninstallProject_KeepsThePromptPlugin_AndSquadFiles_RemovingTheModelTargets()
     {
         string pluginPath = ProjectRoot + "/.opencode/plugins/kyber-arbiter.ts";
         _files.CreateDirectory(ProjectRoot + "/.opencode/agents");
@@ -296,6 +298,8 @@ public sealed class ArbiterUninstallerSeamsTests
         string modelTargets = ProjectRoot + "/artifacts/arbiter/model-targets.opencode.json";
         _files.CreateDirectory(ProjectRoot + "/artifacts/arbiter");
         _files.WriteAllText(modelTargets, "{}");
+        _files.CreateDirectory(ProjectRoot + "/.kyber-weave");
+        _files.WriteAllText(ProjectRoot + "/.kyber-weave/kyber-weave.yml", "arbiter:\n  enabled: true\n");
 
         FakeSquadStateStore store = new(new FakeSquadUserPaths(Home), _files);
         store.AddStateDirectory(ProjectRoot, SquadDeploymentScope.Project, StateDirectory);
@@ -316,7 +320,7 @@ public sealed class ArbiterUninstallerSeamsTests
 
         Uninstaller(store).Uninstall(ProjectRoot, SquadDeploymentScope.Project, "opencode");
 
-        Assert.False(_files.FileExists(pluginPath), "The Arbiter plugin file was left behind.");
+        Assert.True(_files.FileExists(pluginPath), "The plugin that inserts the task prompt was deleted.");
         Assert.False(_files.FileExists(modelTargets), "The Arbiter's project model-targets file was left behind.");
         Assert.True(_files.FileExists(ProjectRoot + "/.opencode/agents/conductor.md"), "A Squad agent was deleted.");
         Assert.True(
@@ -325,7 +329,8 @@ public sealed class ArbiterUninstallerSeamsTests
 
         SquadReceipt receipt = Assert.IsType<SquadReceipt>(
             store.ReadReceipt(ProjectRoot, SquadDeploymentScope.Project));
-        Assert.DoesNotContain(receipt.Files, file => file.RelativePath == ".opencode/plugins/kyber-arbiter.ts");
+        Assert.Contains(receipt.Files, file => file.RelativePath == ".opencode/plugins/kyber-arbiter.ts");
+        Assert.DoesNotContain(receipt.Files, file => file.RelativePath.StartsWith("artifacts/", StringComparison.Ordinal));
         Assert.Contains(receipt.Files, file => file.RelativePath == ".opencode/agents/conductor.md");
         Assert.Contains(receipt.Files, file => file.RelativePath == ".opencode/skills/review/SKILL.md");
         Assert.Contains(receipt.Files, file => file.Target == "claude");

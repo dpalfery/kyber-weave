@@ -214,10 +214,14 @@ public static partial class HostConfigYaml
 
     /// <summary>
     /// Net change in <c>[]</c> nesting across <paramref name="text"/>, ignoring brackets
-    /// inside quoted scalars so a path like <c>"a[b]"</c> does not skew the depth.
+    /// inside quoted scalars so a path like <c>"a[b]"</c> does not skew the depth, and inside a comment.
     /// </summary>
-    private static int FlowBracketDepth(string text)
+    private static int FlowBracketDepth(string text) => FlowBracketDepth(text, out _);
+
+    // As above, also answering where the line's comment starts, or -1.
+    private static int FlowBracketDepth(string text, out int comment)
     {
+        comment = -1;
         int depth = 0;
         char quote = '\0';
         for (int i = 0; i < text.Length; i++)
@@ -249,6 +253,12 @@ public static partial class HostConfigYaml
 
                 if (c == '"') quote = '\0';
                 continue;
+            }
+
+            if (c == '#' && (i == 0 || char.IsWhiteSpace(text[i - 1])))
+            {
+                comment = i;
+                break;
             }
 
             if (c is '\'' or '"')
@@ -697,6 +707,147 @@ public static partial class HostConfigYaml
         }
 
         return InsertGlobalBlock(lines, arbiter, blockIndent, blockEnd, targets);
+    }
+
+    /// <summary>
+    /// Returns <paramref name="yaml"/> with <c>arbiter.disabled-targets</c> set to <paramref name="targets"/>, written as
+    /// one line; an empty list removes the key. The rest of the file is kept verbatim, with the list's own comment lines
+    /// and the comments on its key line and closing bracket, each on a line of its own when the key line cannot hold it;
+    /// a comment after one item goes with the item.
+    /// </summary>
+    /// <exception cref="InvalidDataException">The <c>arbiter:</c> key holds an inline value, which cannot be edited as text.</exception>
+    public static string WithArbiterDisabledTargets(string yaml, IReadOnlyList<string> targets)
+    {
+        ArgumentNullException.ThrowIfNull(yaml);
+        ArgumentNullException.ThrowIfNull(targets);
+        foreach (string target in targets)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(target);
+            if (target.Any(char.IsControl))
+                throw new ArgumentException("Target tokens may not contain control characters.", nameof(targets));
+        }
+
+        HostConfigLines lines = HostConfigLines.Read(yaml);
+        string? written = targets.Count == 0
+            ? null
+            : "disabled-targets: [" + string.Join(", ", targets.Select(QuoteScalar)) + "]";
+
+        // Found however the key is written, quoted included; only a block mapping under it can be edited as text.
+        int arbiter = IndexOfTopLevelSetting(lines, "arbiter");
+        if (arbiter >= 0 && !OpensBlock(lines[arbiter], "arbiter"))
+            throw new InvalidDataException("arbiter holds an inline value. Write it as a block mapping first.");
+
+        if (arbiter < 0)
+        {
+            if (written is null)
+                return yaml;
+
+            if (lines.Count > 0 && lines[^1].Trim().Length > 0)
+                lines.Add(string.Empty);
+
+            lines.Add("arbiter:");
+            lines.Add(DefaultIndent + written);
+            return lines.ToText();
+        }
+
+        int blockEnd = EndOfBlock(lines, arbiter);
+        string blockIndent = BlockIndent(lines, arbiter, blockEnd);
+        for (int i = arbiter + 1; i < blockEnd; i++)
+        {
+            if (!TrySplitKeyedLine(lines[i], "disabled-targets", out string indent, out _, out string rest)
+                || !string.Equals(indent, blockIndent, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            ReplaceSequence(lines, i, LastLineOfSequence(lines, i, blockEnd, blockIndent, rest), rest, blockIndent, written);
+            return lines.ToText();
+        }
+
+        if (written is null)
+            return yaml;
+
+        lines.Insert(arbiter + 1, blockIndent + written);
+        return lines.ToText();
+    }
+
+    // Writes the list over the lines its sequence took, or just takes them out, keeping their comments.
+    private static void ReplaceSequence(
+        HostConfigLines lines, int key, int last, string rest, string blockIndent, string? written)
+    {
+        string keyComment = CommentOf(rest);
+        string closingComment = last > key && rest.StartsWith('[') ? CommentOf(lines[last]) : string.Empty;
+
+        List<string> commentLines = [];
+        for (int remove = last; remove >= key; remove--)
+        {
+            if (remove > key && lines[remove].TrimStart().StartsWith('#'))
+                commentLines.Insert(0, lines[remove]);
+            lines.RemoveAt(remove);
+        }
+
+        // The key line takes one comment; any other, and both when the key goes, stays on a line of its own.
+        string inline = written is null ? string.Empty : keyComment.Length > 0 ? keyComment : closingComment;
+        if (keyComment.Length > 0 && inline.Length == 0)
+            commentLines.Insert(0, blockIndent + keyComment.TrimStart());
+        if (closingComment.Length > 0 && (written is null || keyComment.Length > 0))
+            commentLines.Add(blockIndent + closingComment.TrimStart());
+        if (written is not null)
+            commentLines.Insert(0, blockIndent + written + inline);
+        for (int insert = 0; insert < commentLines.Count; insert++)
+            lines.Insert(key + insert, commentLines[insert]);
+    }
+
+    private static bool OpensBlock(string line, string name) =>
+        TrySplitKeyedLine(line.TrimStart('\uFEFF'), name, out _, out _, out string rest)
+        && (rest.Length == 0 || rest[0] == '#');
+
+    // The line's trailing comment with the space ahead of it, or empty.
+    private static string CommentOf(string text)
+    {
+        _ = FlowBracketDepth(text, out int comment);
+        if (comment < 0)
+            return string.Empty;
+
+        int start = comment;
+        while (start > 0 && char.IsWhiteSpace(text[start - 1]))
+            start--;
+
+        return start == 0 ? " " + text[comment..] : text[start..];
+    }
+
+    // The last line of the sequence that starts on the key line: the closing bracket of a flow list, or the last item
+    // of a block list.
+    private static int LastLineOfSequence(HostConfigLines lines, int key, int blockEnd, string keyIndent, string value)
+    {
+        if (value.StartsWith('['))
+        {
+            int depth = 0;
+            for (int i = key; i < blockEnd; i++)
+            {
+                depth += FlowBracketDepth(i == key ? value : lines[i]);
+                if (depth == 0)
+                    return i;
+            }
+
+            throw new InvalidDataException("arbiter.disabled-targets has unbalanced brackets. Fix the list by hand.");
+        }
+
+        int last = key;
+        for (int i = key + 1; i < blockEnd; i++)
+        {
+            string trimmed = lines[i].TrimStart();
+            if (trimmed.Length == 0 || trimmed[0] == '#')
+                continue;
+
+            int indent = lines[i].Length - trimmed.Length;
+            if (indent < keyIndent.Length || (indent == keyIndent.Length && trimmed[0] != '-'))
+                break;
+
+            last = i;
+        }
+
+        return last;
     }
 
     /// <summary>Returns <paramref name="yaml"/> with <paramref name="target"/> removed from <c>arbiter.global.targets</c>.</summary>

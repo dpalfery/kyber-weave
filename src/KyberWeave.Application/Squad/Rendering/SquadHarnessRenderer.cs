@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using KyberWeave.Application.Arbiter;
 using KyberWeave.Core.Configuration;
 using KyberWeave.Core.Squad.Deployment;
 using KyberWeave.Core.Squad.Model;
@@ -110,6 +111,13 @@ public abstract class SquadHarnessRenderer : ISquadRenderer
             request = request.GlobalRoots is null
                 ? request
                 : request with { GlobalRoots = new MemoizedSquadGlobalRoots(request.GlobalRoots) };
+
+            // A target `arbiter uninstall` turned the Arbiter off for renders as with the Arbiter off.
+            if (request.Arbiter is { Enabled: true } wiring
+                && ArbiterDisabledTargets.Contains(wiring.DisabledTargets, Spec.Token))
+            {
+                request = request with { Arbiter = wiring with { Enabled = false } };
+            }
 
             SquadSource renderSource = SquadWorkerBaselineInjector.Apply(
                 RestrictDelegatesToRoster(

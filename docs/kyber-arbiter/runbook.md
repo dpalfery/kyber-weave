@@ -115,6 +115,12 @@ stdout — logging goes to stderr. The exit code is 0.
 `arbiter uninstall --target <t>` removes only Squad-owned arbiter files/blocks for that
 target (owned plugin/extension files, owned hook blocks); it defaults to user/global scope
 and removes the target from `arbiter.global.targets` in `~/.kyber-weave/kyber-weave.yml`.
+Where the target is listed in `arbiter.disabled-targets`, the Arbiter is off for it. A listing
+in the user configuration does not apply in a project that sets `arbiter.enabled: true`, and the two
+guards also ignore it where the project configuration cannot be read. Which hooks stay to insert the
+task prompt, and when, is in
+[what is kept](architecture.md#uninstall-keeps-prompt-insertion). `arbiter install` for the
+target turns it on again.
 Use `--project` to uninstall from a repository scope instead. `--remove-key` deletes the
 stored key and warns when another scope still shares the key; without it the key is untouched.
 
@@ -146,7 +152,7 @@ When the Arbiter is enabled, the Copilot conductor's agent file runs `kyber-weav
 
 The guard permits the conductor's bookkeeping: delegation, its own todo list (`update_todo`), the docs tools, and `view` of its own references and skills (`~/.copilot/agents/conductor/`, `~/.copilot/skills/`, `.github/agents/conductor/`, `.github/skills/`), the run records under `~/.kyber-weave/runs/`, and, in the working directory or any other worktree git lists for the same repository (a run works in a worktree of its own), any `AGENTS.md`, any `.md` or `.json` file under a `plans`, `specs` or `todo` directory, and any file under a planning directory the Config Reg names, so a plan's `.tasks.yml` reads without a subagent. Writes and shell stay denied, except the exact run-start and `doctor --ensure` commands. Other harnesses render no such guard: their conductor's tool list grants reads and the todo tool directly.
 
-A denial names the blocked tool. If the conductor genuinely needs a new Copilot tool, add it to `ConductorGuard`. The guard also refuses a `task` dispatch of a specialist that writes files while no run is live, as `KW-ARB-RUN-001` does; see [reading a run-start refusal](#reading-a-run-start-refusal). The guard is rendered only when the Arbiter is enabled at install. Once rendered it reads configuration only for the planning directories, so setting `arbiter.enabled: false` later does not remove it until the agents are rendered again.
+A denial names the blocked tool. If the conductor genuinely needs a new Copilot tool, add it to `ConductorGuard`. The guard also refuses a `task` dispatch of a specialist that writes files while no run is live, as `KW-ARB-RUN-001` does; see [reading a run-start refusal](#reading-a-run-start-refusal). The guard is rendered only when the Arbiter is enabled at install. Once rendered it reads configuration for the planning directories, so setting `arbiter.enabled: false` later does not remove it until the agents are rendered again. `arbiter uninstall --target copilot` silences it at once: the guard says nothing while `arbiter.disabled-targets` lists Copilot. A listing in the user configuration, which a global uninstall writes, does not apply in a project that sets `arbiter.enabled: true` or whose configuration cannot be read.
 
 ## The architect shell guard
 
@@ -526,7 +532,7 @@ never stored in a file:
 ```bash
 kyber-weave arbiter install --target kilo --provider "" --arbiter-key "<key>"  # default global scope: config, hooks, provider, key, verify, trust step
 kyber-weave arbiter install --project --path . --target kilo --provider "" --key-stdin  # repo-scope opt-in; --path valid only with --project
-kyber-weave arbiter uninstall --target kilo  # default global scope: removes only Squad-owned files/blocks; add --project for repo scope; --remove-key to delete stored key
+kyber-weave arbiter uninstall --target kilo  # default global scope: removes only Squad-owned files/blocks; add --project for repo scope, which keeps Kilo's prompt insertion if the repo has a config and Squad's receipt owns the plugin; --remove-key to delete stored key
 kyber-weave arbiter setup    # choose provider (none, TypeSafe cloud, local Ollama); stores the key in the OS credential store
 kyber-weave arbiter status   # provider, model, endpoint origin, whether a key resolves — never the value; reports by scope
 kyber-weave arbiter doctor   # warns on switched-off model rules, untuned models, missing keys, un-ignored log dirs, missing binaries, and missing or stale model targets files (KW-ARB-MODEL-001); notes post-dispatch advisory limitations

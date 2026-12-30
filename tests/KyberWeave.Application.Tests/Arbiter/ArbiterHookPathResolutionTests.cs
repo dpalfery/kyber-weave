@@ -101,7 +101,8 @@ public sealed class ArbiterHookPathResolutionTests
             new NoRunStates(),
             new NoHostConfig(),
             new NoLinks(),
-            _environment);
+            _environment,
+            new KyberWeave.Tests.FileSystem.InMemoryFileSystem());
         string stdin = System.Text.Json.JsonSerializer.Serialize(new
         {
             toolName = "view",

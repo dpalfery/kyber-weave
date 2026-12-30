@@ -28,7 +28,14 @@ public sealed record SquadRenderDiskInputs(
 /// true and the scope is <see cref="SquadDeploymentScope.Project"/> (Req 22.4), and
 /// <see cref="HookTimeoutSeconds"/> becomes every produced hook's command timeout.
 /// </remarks>
-public sealed record SquadArbiterWiring(bool Enabled, int HookTimeoutSeconds);
+public sealed record SquadArbiterWiring(bool Enabled, int HookTimeoutSeconds)
+{
+    /// <summary>
+    /// The targets <c>arbiter uninstall</c> turned the Arbiter off for (<c>arbiter.disabled-targets</c>). They render
+    /// as with the Arbiter off.
+    /// </summary>
+    public IReadOnlyList<string> DisabledTargets { get; init; } = [];
+}
 
 /// <summary>The structured result of a Squad render operation.</summary>
 public sealed record SquadRenderResult(

@@ -1457,12 +1457,34 @@ Arbiter is enabled, because a worker needs its task prompt either way. With the 
 - The file still needs `kyber-weave-arbiter` on `PATH`: Copilot denies a `task` dispatch when a `preToolUse` command
   fails. `kyber-weave squad doctor` probes the program (`KW-ARB-BIN-001`) when this file or a project dispatch hook runs
   it, whatever `arbiter.enabled` says.
-- `kyber-weave arbiter uninstall --target copilot` deletes the file, prompt insertion included. Run
-  `kyber-weave squad update --global` to write it again.
+- `kyber-weave arbiter uninstall --target copilot` keeps the file, removes its worker guard entries, and lists
+  `copilot` in the user configuration's `arbiter.disabled-targets`, so the file inserts the prompt and evaluates no
+  rule.
 - The global Squad receipt owns the file, so `squad uninstall` removes it.
 
 No other harness gets a user-level hook from a global install with the Arbiter off. A worker there starts with only
 the header lines and runs `docs packet` for its task.
+
+### Uninstall keeps prompt insertion
+
+`arbiter uninstall` removes the Arbiter's own artifacts and keeps the hooks Squad writes with the Arbiter off, because
+they insert the task prompt ([ADR 0099](../adr/0099-uninstalling-the-arbiter-keeps-the-prompt-insertion-hook.md)).
+
+| Scope | Kept | Deleted |
+| --- | --- | --- |
+| Project | the Copilot hook file, the Kilo, OpenCode, Pi and Command Code plugin files, the Codex and Cursor hook blocks | the Claude, Factory, Devin and Antigravity hook blocks, and the model targets files |
+| Global | the Copilot hook file, without its worker guard entries | every other Arbiter file and block, and the model targets files |
+
+The target is added to `arbiter.disabled-targets` in the configuration of that scope. A global uninstall creates the
+user configuration when there is none. A project with no configuration keeps no hook and gets no file: a project hook
+cannot insert without one. For a listed target the dispatch hook only inserts, the worker guard refuses nothing, the Copilot conductor guard
+says nothing, and `squad update` renders it as with the Arbiter off. `arbiter install` for the target removes it from
+the list. A listing in the user configuration does not apply in a project that sets `arbiter.enabled: true`, and the two
+guards ignore it where the project configuration cannot be read. Hooks in agent files stay, silent, until the next
+`squad update`.
+
+The table describes what the Squad receipt owns; a hook it does not own is left in place. Without a receipt the
+Arbiter's hooks are deleted, except the global Copilot hook file, which only loses its worker guard entries.
 
 ### Dispatch delivery path
 

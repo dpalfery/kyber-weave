@@ -27,6 +27,7 @@ public sealed class ArbiterHarnessGating : IArbiterHarnessGating
     private const string FallbackOnlyReason = "fallback-only";
     private const string FallbackOnlyState = "fallback-only: no hook; the Arbiter MCP server is its only gate";
     private const string OptedOutState = "opted out (arbiter.enabled: false)";
+    private const string UninstalledState = "uninstalled for this harness (arbiter.disabled-targets)";
     private const string GlobalUserConfigState = "gated by the global hook under your user configuration";
     private const string ClaudeGlobalState = "gated by the global hook under this project's configuration";
     private const string NoProjectConfigState = "no project Arbiter config; no global hook is live";
@@ -205,6 +206,11 @@ public sealed class ArbiterHarnessGating : IArbiterHarnessGating
         if (config.Arbiter.ExplicitlyEnabled == false)
         {
             return PromptHookRow(installed, root, OptedOutState);
+        }
+
+        if (ArbiterDisabledTargets.Contains(config.Arbiter.DisabledTargets, token))
+        {
+            return PromptHookRow(installed, root, UninstalledState);
         }
 
         bool live = IsLive(installed, home);
@@ -420,8 +426,10 @@ public sealed class ArbiterHarnessGating : IArbiterHarnessGating
 
         try
         {
+            ArbiterConfig? user = _configs.TryLoadUserArbiterConfig(home).Config?.Arbiter;
             return (!_files.FileExists(hookPath) || !ArbiterPromptHooks.CopilotHookRunsWorkerGuard(_files.ReadAllText(hookPath), _environment))
-                && _configs.TryLoadUserArbiterConfig(home).Config?.Arbiter.Enabled != true;
+                && (user?.Enabled != true
+                    || ArbiterDisabledTargets.Contains(user.DisabledTargets, SquadTargetCatalog.GetToken(target)));
         }
         catch (Exception ex) when (FileFailure.Is(ex))
         {
