@@ -68,6 +68,23 @@ public sealed class ParentProcessWatchTests : IDisposable
     }
 
     [Fact]
+    public async Task ShutdownIsAskedForWhenTheWatchedProcessIsKilledAndNotBefore()
+    {
+        TaskCompletionSource shutdown = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        Process tray = StartStandInTray();
+        using CancellationTokenSource timeout = new(ExitTimeout);
+
+        // Never completes in this test: the grace outlasts it, so nothing is forced.
+        _ = ParentProcessWatch.WatchAsync(tray.Id, shutdown.SetResult, static () => { }, ExitTimeout);
+        await Task.Delay(TimeSpan.FromMilliseconds(500), timeout.Token);
+        Assert.False(shutdown.Task.IsCompleted, "the tray is still running");
+
+        tray.Kill();
+
+        await shutdown.Task.WaitAsync(timeout.Token);
+    }
+
+    [Fact]
     public async Task AShutdownThatDoesNotFinishIsForced()
     {
         List<string> calls = [];
@@ -169,6 +186,20 @@ public sealed class ParentProcessWatchTests : IDisposable
         return Path.Combine(dash, "server", "KyberDash.Cli", "bin", configuration, framework.Name, "kyberdash.dll");
     }
 
+    /// <summary>
+    /// The engine loads a library named <c>sqlite3</c>, which no Windows release ships and Windows
+    /// does not provide: without this it takes whatever is on the machine's path, and on a CI
+    /// runner that one crashes. Windows' own SQLite, under that name, is what these tests run on.
+    /// </summary>
+    private string WindowsSqliteDirectory()
+    {
+        string directory = Directory.CreateDirectory(Path.Combine(_state, "native")).FullName;
+        string library = Path.Combine(directory, "sqlite3.dll");
+        if (!File.Exists(library))
+            File.Copy(Path.Combine(Environment.SystemDirectory, "winsqlite3.dll"), library);
+        return directory;
+    }
+
     /// <summary>A process that only waits, standing in for the tray.</summary>
     private Process StartStandInTray()
     {
@@ -200,6 +231,8 @@ public sealed class ParentProcessWatchTests : IDisposable
         startInfo.Environment["USERPROFILE"] = _state;
         foreach (string variable in (string[])["APPDATA", "LOCALAPPDATA", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME"])
             startInfo.Environment[variable] = Directory.CreateDirectory(Path.Combine(_state, variable)).FullName;
+        if (OperatingSystem.IsWindows())
+            startInfo.Environment["PATH"] = WindowsSqliteDirectory() + Path.PathSeparator + Environment.GetEnvironmentVariable("PATH");
         startInfo.Environment[ParentPidVariable] = trayPid.ToString(System.Globalization.CultureInfo.InvariantCulture);
         Process process = Start(startInfo);
         process.ErrorDataReceived += (_, line) =>
