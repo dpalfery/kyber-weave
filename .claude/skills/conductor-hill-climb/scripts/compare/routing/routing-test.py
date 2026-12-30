@@ -260,6 +260,10 @@ def main():
         try:
             results = list(pool.map(lambda item: run_one(item[0], item[1], args, clones[item[0]]), rows))
         except KeyboardInterrupt:
+            # A second Ctrl-C must not cut the cleanup short and leave runs behind.
+            for name in ("SIGINT", "SIGTERM", "SIGHUP"):
+                if hasattr(signal, name):
+                    signal.signal(getattr(signal, name), signal.SIG_IGN)
             STOPPING.set()
             for process in list(LIVE):
                 kill_tree(process)

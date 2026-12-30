@@ -126,11 +126,12 @@ class CloneCheck(unittest.TestCase):
             argv = ["routing-test", "--home", folder, "--out", str(pathlib.Path(folder, "out")),
                     "--demo", str(make_demo(folder)), "--only", "1"]
             with mock.patch.object(routing, "run_one", interrupted), mock.patch.object(sys, "argv", argv), \
-                    mock.patch.object(routing, "LIVE", set()), mock.patch.object(routing.signal, "signal"), \
+                    mock.patch.object(routing, "LIVE", set()), mock.patch.object(routing.signal, "signal") as handlers, \
                     mock.patch.object(routing, "STOPPING", threading.Event()) as stopping, \
                     mock.patch.object(routing, "kill_tree") as kill, self.assertRaises(KeyboardInterrupt):
                 routing.main()
         kill.assert_called_once_with("a run")
+        self.assertIn(mock.call(signal.SIGINT, signal.SIG_IGN), handlers.call_args_list)
         self.assertTrue(stopping.is_set())
 
     def test_each_prompt_gets_its_own_checkout_that_cannot_push(self):
