@@ -33,8 +33,13 @@ public sealed class CiSkillGateCoverageTests
     {
         string ci = ReadCi();
 
-        Assert.Contains("git ls-files '*/SKILL.md'", ci, StringComparison.Ordinal);
-        Assert.Contains("done <<<\"${other_dirs}\"", ci, StringComparison.Ordinal);
+        int start = ci.IndexOf("other_dirs=\"$(git ls-files '*/SKILL.md'", StringComparison.Ordinal);
+        int end = ci.IndexOf("done <<<\"${other_dirs}\"", StringComparison.Ordinal);
+        Assert.True(start >= 0 && end > start, "ci.yml no longer lists the other skill folders from git and loops over them.");
+        string block = ci[start..end];
+
+        Assert.Contains("grep -v -e '^\\.apm/skills/' -e '^samples/bad-skills/'", block, StringComparison.Ordinal);
+        Assert.Contains("$CLI skill validate \"${skills_dir}\" --format table </dev/null || EXIT_CODE=1", block, StringComparison.Ordinal);
     }
 
     /// <summary>Every skill folder has a SARIF upload step for the file the gate writes for it.</summary>
