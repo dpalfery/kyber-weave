@@ -39,7 +39,7 @@ class ParserCheck(unittest.TestCase):
         self.assertEqual((2_000_000_000, [bash("gh issue view 414")], "kw-spec"), (units, tools, pick))
 
     def test_no_usage_is_unknown_not_zero(self):
-        for value in (True, -1):
+        for value in (True, -1, 10**400, float("inf"), float("nan")):
             self.assertIsNone(routing.parse(event("session.usage_checkpoint", totalNanoAiu=value))[0], value)
 
     def test_only_a_usage_checkpoint_reports_the_units(self):

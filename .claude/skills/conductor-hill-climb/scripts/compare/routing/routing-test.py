@@ -15,7 +15,6 @@ import argparse
 import concurrent.futures as futures
 import contextlib
 import json
-import math
 import os
 import pathlib
 import re
@@ -62,7 +61,7 @@ def load_prompts(path=HERE / "prompts.tsv"):
 
 
 def is_num(value):
-    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value) and value >= 0
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and 0 <= value <= sys.float_info.max
 
 
 def named(request):
