@@ -55,13 +55,30 @@ public sealed class ArbiterGlobalHookInsertionTests
     public async Task GlobalScope_WhenTheProjectHookFileCannotBeRead_InsertsAndLogsTheFailure()
     {
         using ArbiterGlobalHookScenario scenario = ArbiterGlobalHookScenario.Create();
-        scenario.ProjectHooks.Answer = (_, _) => throw new UnauthorizedAccessException("denied");
+        scenario.ProjectHooks.Answer = (_, _, _) => throw new UnauthorizedAccessException("denied");
         string payload = AntigravityDispatch(scenario.ProjectRoot, TaskDispatch);
 
         HookRun run = await RunGlobal(scenario.Project, "antigravity", payload, new ScriptedPrompts());
 
         Assert.Equal(0, run.Exit);
         Assert.Contains("could not be read (denied)", run.Stderr, StringComparison.Ordinal);
+        Assert.DoesNotContain("KW-ARB-HOOK-001", run.Stderr, StringComparison.Ordinal);
+        using JsonDocument document = JsonDocument.Parse(run.Stdout);
+        Assert.StartsWith(
+            TaskPrompt,
+            document.RootElement.GetProperty("overwrite").GetProperty("Prompt").GetString(),
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task GlobalScope_WhenCheckingTheProjectHookFailsAnyOtherWay_StillInserts()
+    {
+        using ArbiterGlobalHookScenario scenario = ArbiterGlobalHookScenario.Create();
+        scenario.ProjectHooks.Answer = (_, _, _) => throw new ArgumentException("duplicate key");
+        string payload = AntigravityDispatch(scenario.ProjectRoot, TaskDispatch);
+
+        HookRun run = await RunGlobal(scenario.Project, "antigravity", payload, new ScriptedPrompts());
+
         Assert.DoesNotContain("KW-ARB-HOOK-001", run.Stderr, StringComparison.Ordinal);
         using JsonDocument document = JsonDocument.Parse(run.Stdout);
         Assert.StartsWith(
@@ -333,7 +350,8 @@ public sealed class ArbiterGlobalHookInsertionTests
     }
 
     private static void UseTheRealProbe(ArbiterGlobalHookScenario scenario) =>
-        scenario.ProjectHooks.Inner = new ProjectDispatchHookProbe(scenario.Project.Files, new FakeProcessEnvironment());
+        scenario.ProjectHooks.Answer =
+            new ProjectDispatchHookProbe(scenario.Project.Files, new FakeProcessEnvironment()).CoversHarness;
 
     private static string CopilotDispatch(string root, string fixture, string argumentsKey) =>
         ArbiterGlobalHookScenario.Fixture(root, fixture, payload =>

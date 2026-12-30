@@ -16,13 +16,10 @@ public sealed class FakeProjectDispatchHookProbe : IProjectDispatchHookProbe
     private readonly Dictionary<string, bool> _answers = new(StringComparer.Ordinal);
 
     /// <summary>Gets the calls the fake answered, in order.</summary>
-    public Collection<(string ProjectRoot, string HarnessToken)> Calls { get; } = [];
+    public Collection<(string ProjectRoot, string HarnessToken, string? Caller)> Calls { get; } = [];
 
     /// <summary>Gets or sets the answer for every call; null answers from <see cref="Cover"/> and <see cref="Uncover"/>.</summary>
-    public Func<string, string, bool>? Answer { get; set; }
-
-    /// <summary>Gets or sets a probe that answers every call in the fake's place, caller included.</summary>
-    public IProjectDispatchHookProbe? Inner { get; set; }
+    public Func<string, string, string?, bool>? Answer { get; set; }
 
     /// <summary>Marks a harness as covered by a project hook.</summary>
     /// <param name="harnessToken">The harness token the project covers.</param>
@@ -45,9 +42,8 @@ public sealed class FakeProjectDispatchHookProbe : IProjectDispatchHookProbe
     /// <inheritdoc />
     public bool CoversHarness(string projectRoot, string harnessToken, string? caller = null)
     {
-        Calls.Add((projectRoot, harnessToken));
-        return Inner?.CoversHarness(projectRoot, harnessToken, caller)
-            ?? Answer?.Invoke(projectRoot, harnessToken)
+        Calls.Add((projectRoot, harnessToken, caller));
+        return Answer?.Invoke(projectRoot, harnessToken, caller)
             ?? _answers.GetValueOrDefault(harnessToken, true);
     }
 }

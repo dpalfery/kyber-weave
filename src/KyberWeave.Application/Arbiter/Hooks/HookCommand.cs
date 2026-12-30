@@ -172,7 +172,7 @@ public sealed class HookCommand : IArbiterHookHost
                         {
                             projectHookCovers = _projectHooks.CoversHarness(repoRoot, adapter.HarnessToken, caller);
                         }
-                        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+                        catch (Exception ex) when (ex is not OutOfMemoryException && ex is not OperationCanceledException)
                         {
                             // A present file that cannot be read is not "no hook", and it must not become a bare
                             // allow: the worker would keep only the header lines. Log the failure and insert.
