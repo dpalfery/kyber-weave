@@ -4,11 +4,9 @@ For a lead agent that writes the spec itself, with no conductor above it. You ho
 
 ## Start
 
-Before writing anything, work in a run worktree. Unless you are already in one, run `kyber-weave run start --harness <your harness> --type feat --slug <short-slug>` from the repository root and work in the `where` it prints. To continue a spec committed on a branch the base does not have, add `--resume <that branch>`.
+Before writing anything, work in a run worktree. Unless you are already in one, run `kyber-weave run start --harness <your harness> --type feat --slug <short-slug>` from the repository root and use the `where` it prints. If your agent instructions have not already done so, call `docs_run_tooling_check_and_repair_code_index` with the run worktree as `projectPath`. To continue a spec committed on a branch the base does not have, add `--resume <that branch>`. Work only in that run worktree. A failed check stops the run; report its `fix:` line. If the required tools are unavailable, stop before writing and report what is missing.
 
 ## Phase by phase
-
-Before writing, start the run and tooling check if your agent instructions have not already done so: `kyber-weave run start --harness <your harness> --type feat --slug <short-slug>`, then `docs_run_tooling_check_and_repair_code_index` with the printed `where` as `projectPath`. To continue a spec committed on a branch the base does not have yet, add `--resume <that branch>`. Work only in that run worktree. A failed check stops the run; report its `fix:` line. If the required tools are unavailable, stop before writing and report what is missing.
 
 Write requirements, then design, then tasks, one phase at a time and in one session. Save the file before you present it.
 
