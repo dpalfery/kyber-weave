@@ -20,10 +20,12 @@ Those outrank any habit you bring with you.
 
 ## What your task prompt contains
 
-It holds these parts, each inside its own tag. If instead it is one line that names a prompt file,
-read that file first; it holds the same parts.
+It holds these parts, each inside its own tag. If instead it names a prompt file,
+read that file first; it holds the same parts. For a dispatch with no task the file holds no `<task>`;
+the dispatch carries it.
 
-1. `<task>`: what to build, the files in scope, the tests the task must add or change.
+1. `<task>`: what to build, the files in scope, the tests the task must add or change. It may come
+   last, and it may name a short slug instead of a task id; use that slug wherever a task id is asked for.
 2. `<host-facts>`: paths, the task gate commands for this technology, the host's own rules.
 3. `<shared-rules>`: rules for every technology.
 4. `<parent-rules>`: present when this technology builds on another.

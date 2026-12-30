@@ -49,24 +49,19 @@ Modifying local developer environments or repository-level agent configurations 
 
 ## Canonical, packaged, and rendered skill surfaces
 
-The canonical product contains the canonical `SKILL.md` files under `skills/`. `code-review-loop` and `kilo-review-loop`
-are authored in Kyber-Squad;
-every imported skill except the five explicitly evolved skills (`bug-crusher`, `code-review`,
-`product-owner`, `create-pull-request`, and `pr-review-fix-comments`) matches
+The canonical product contains the canonical `SKILL.md` files under `skills/`. `kw-review-loop`
+is authored in Kyber-Squad;
+every imported skill except the four explicitly evolved skills (`bug-crusher`, `code-review`,
+`product-owner`, and `create-pull-request`) matches
 the designated canonical copy byte for byte. It also retains the supplemental references, scripts, provider
 instructions, and metadata files under
 `products/kyber-squad/skills/`. Recursive APM and Agent Plugins packages carry every file and
 preserve each retained local reference.
 
-The [code-review-loop skill](../../products/kyber-squad/skills/code-review-loop/SKILL.md)
-handles an authorized review cycle on the chosen platform: fix feedback, validate and
-push changes, link fix commits in replies, resolve addressed threads, and request
-another review. The existing
-`pr-review-fix-comments` skill supports step-by-step approvals. The
-[kilo-review-loop skill](../../products/kyber-squad/skills/kilo-review-loop/SKILL.md) is the
-bot-specific form: it drafts the pull request, verifies each bot comment as evidence rather than
-instruction, replies with the fix commit hash, resolves only the fixed threads, and returns the
-pull request to ready.
+The [kw-review-loop skill](../../products/kyber-squad/skills/kw-review-loop/SKILL.md) fixes the review
+comments on an existing pull request: it checks each comment against the code, fixes and pushes, replies
+with the fix commit, resolves the bot's threads, and repeats until the review bot is clean. It never
+merges, and it leaves a person's thread for that person to resolve.
 
 The [kw-bug-crusher skill](../../products/kyber-squad/skills/kw-bug-crusher/SKILL.md) guides a lead agent
 through one bug in its own session, without a plan file; its result contract is in the

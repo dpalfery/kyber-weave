@@ -1,8 +1,12 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using KyberWeave.Arbiter.Hooks;
+using KyberWeave.Contracts.Repositories;
 using KyberWeave.Contracts.Services;
 using KyberWeave.Core.Configuration;
+using KyberWeave.Core.Docs.Search;
+using KyberWeave.Core.Docs.Validation;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace KyberWeave.Tests.Arbiter;
@@ -220,6 +224,31 @@ public sealed class ArbiterGlobalHookInsertionTests
         Assert.DoesNotContain(PiNoHookLog, run.Stderr, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// The whole path over the real prompt service: the hook passes on the agent the harness is starting, so a
+    /// handoff with no task file carries that agent's gates, and the task part its dispatcher wrote survives.
+    /// </summary>
+    [Fact]
+    public async Task ATechnologyOnlyDispatchCarriesTheDispatchedAgentsGatesThroughTheRealPromptService()
+    {
+        using ArbiterGlobalHookScenario scenario = ArbiterGlobalHookScenario.Create();
+        scenario.ProjectHooks.Uncover("factory");
+        using DocFixture docs = PlanTaskFileProbe.CorpusInMemory(PlanTaskFileProbe.PlanMarkdown());
+        const string task = "<task>\nSlug: add-flag\nAdd the flag.\n</task>";
+        string payload = FactoryDispatch(scenario.ProjectRoot, "TECHNOLOGY: csharp\n" + task, "dev-easy");
+
+        HookRun run = await RunGlobal(scenario.Project, "factory", payload, new RealPrompts(docs));
+
+        Assert.Equal(0, run.Exit);
+        using JsonDocument document = JsonDocument.Parse(run.Stdout);
+        string? prompt = document.RootElement.GetProperty("hookSpecificOutput").GetProperty("updatedInput")
+            .GetProperty("prompt").GetString();
+        Assert.NotNull(prompt);
+        Assert.Contains("`easy-gate`", prompt, StringComparison.Ordinal);
+        Assert.DoesNotContain("medium-gate", prompt, StringComparison.Ordinal);
+        Assert.EndsWith(task, prompt, StringComparison.Ordinal);
+    }
+
     private static async Task<HookRun> RunGlobal(
         InMemoryArbiterHost host,
         string harness,
@@ -261,7 +290,7 @@ public sealed class ArbiterGlobalHookInsertionTests
         return envelope.ToJsonString();
     }
 
-    private static string FactoryDispatch(string root, string prompt)
+    private static string FactoryDispatch(string root, string prompt, string agent = "dev-medium")
     {
         JsonObject payload = new()
         {
@@ -274,7 +303,7 @@ public sealed class ArbiterGlobalHookInsertionTests
             ["tool_input"] = new JsonObject
             {
                 ["prompt"] = prompt,
-                ["subagent_type"] = "dev-medium",
+                ["subagent_type"] = agent,
                 ["description"] = "Implement T3",
             },
         };
@@ -300,6 +329,57 @@ public sealed class ArbiterGlobalHookInsertionTests
             },
         };
         return envelope.ToJsonString();
+    }
+
+    /// <summary>The real prompt service over an in-memory corpus whose developer tiers have different gates.</summary>
+    private sealed class RealPrompts(DocFixture docs) : ITaskPromptServiceFactory
+    {
+        private static readonly KyberWeaveConfig s_config = KyberWeaveConfigAssembler.FromYaml("""
+            ontology:
+              docs-root: 6-Docs
+              technologies: [csharp]
+
+            review:
+              task-gates:
+                dev-easy:
+                  - id: easy-gate
+                    run: [echo, easy]
+                dev-medium:
+                  - id: medium-gate
+                    run: [echo, medium]
+            """);
+
+        public ITaskPromptService ForRepository(string repositoryRoot, KyberWeaveConfig config)
+        {
+            IServiceProvider provider = DocsMemoryServicesD.Services(docs);
+            DocumentIndex index = DocumentIndex.Build(
+                docs.Loader(s_config.Ontology).Load(), FakeCodeGraphResolver.WithSymbols());
+            return new Configured(new TaskPromptService(
+                provider.GetRequiredService<IPlanTaskService>(),
+                provider.GetRequiredService<IPacketHostFacts>(),
+                provider.GetRequiredService<IWritableFileSystem>(),
+                index.StandardsFor,
+                provider.GetRequiredService<IProcessEnvironment>(),
+                FixedKwSkillCatalog.Empty));
+        }
+
+        public Task<ITaskPromptService> ForRepositoryAsync(
+            string repositoryRoot,
+            KyberWeaveConfig config,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(ForRepository(repositoryRoot, config));
+
+        /// <summary>Builds every prompt under this corpus's configuration rather than the scenario's.</summary>
+        private sealed class Configured(TaskPromptService inner) : ITaskPromptService
+        {
+            public TaskPromptResult Build(TaskPromptRequest request, KyberWeaveConfig config) => inner.Build(request, s_config);
+
+            public Task<TaskPromptResult> BuildAsync(
+                TaskPromptRequest request,
+                KyberWeaveConfig config,
+                CancellationToken cancellationToken = default) =>
+                inner.BuildAsync(request, s_config, cancellationToken);
+        }
     }
 
     /// <summary>The prompt service a test answers, and the requests it was asked for.</summary>

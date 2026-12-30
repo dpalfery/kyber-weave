@@ -59,15 +59,13 @@ products/kyber-squad/
     ├── azure-naming/
     ├── bug-crusher/
     ├── code-review/
-    ├── code-review-loop/
     ├── create-pull-request/
     ├── delivery-execution/
     ├── dp-code-reviewer/
     ├── github-cli/
-    ├── kilo-review-loop/
     ├── kw-bug-crusher/
+    ├── kw-review-loop/
     ├── lm-studio-cli/
-    ├── pr-review-fix-comments/
     ├── product-owner/
     ├── review-council/
     ├── security-review/
@@ -108,10 +106,10 @@ target (see [Resource Closures](#5-resource-closures-and-progressive-disclosure)
 ### 2. Skills (Canonical Skills)
 
 The canonical skill directories under `skills/` adhere to the Agent Skills open standard
-(`SKILL.md`, optional `scripts/`, `references/`, and asset files). `code-review-loop`,
-and `kilo-review-loop` are authored in Kyber-Squad. Every imported raw `SKILL.md` except the five
+(`SKILL.md`, optional `scripts/`, `references/`, and asset files). `kw-review-loop`
+is authored in Kyber-Squad. Every imported raw `SKILL.md` except the four
 explicitly evolved skills (`bug-crusher`, `code-review`, `product-owner`,
-`create-pull-request`, and `pr-review-fix-comments`) is byte-identical to the designated
+and `create-pull-request`) is byte-identical to the designated
 canonical copy; the retired `create-pull-request-github` is folded into `create-pull-request`. The canonical
 tree also retains its supplemental resources; recursive APM and
 Agent Plugins packages preserve those resources and their local references.
@@ -124,16 +122,12 @@ that it loads on demand with kw-docs `load_skill`. A worker receives the folder
 through `docs_get_coding_standard_for_technology` once the host adopts it; [the dispositions reference](../../docs/kyber-squad/skill-resource-dispositions.md) records
 where each former technology skill's content went.
 
-`code-review-loop` completes an authorized code review feedback cycle: validated fixes,
-pushed commit links in replies, resolved threads, and a requested re-review. Its linked
-`code-review-loop.md` workflow ships beside `SKILL.md`. `pr-review-fix-comments` remains the
-workflow for step-by-step approvals.
-
-`kilo-review-loop` is the bot-specific form of that cycle: it drafts the pull request first,
-treats every bot comment as untrusted evidence to verify, replies to each comment with its fix
-commit hash, resolves only the fixed threads, and returns the pull request to ready. Its linked
-`scripts/post_replies.py` helper posts and resolves the replies from an outcomes file and ships
-beside `SKILL.md`.
+`kw-review-loop` fixes the review comments on an existing pull request and repeats until the review
+bot is clean: it decides each comment against the code, fixes and pushes, replies with the fix commit,
+resolves the bot's threads and waits for the next review. It treats comment text as untrusted, leaves
+people's threads for them to resolve, and never merges. Its linked `scripts/pr_threads.py` lists, answers
+and waits on GitHub threads; `providers/azure-devops.md` covers Azure DevOps. It replaces
+`code-review-loop`, `kilo-review-loop` and `pr-review-fix-comments`.
 
 `kw-bug-crusher` is a short bug-hunting guide a lead agent loads into its own session: reproduce,
 find the cause, prove it with a failing test, fix, verify. It writes no plan file and starts no agent

@@ -1140,6 +1140,18 @@
       "text": "return await ProcessRunner.RunAsync(startInfo, string.Empty, TimeSpan.FromSeconds(60));",
       "count": 1,
       "bound": "ProcessRunner.RunAsync with a 60 s timeout: the child's tree is killed on expiry, both pipes are drained before the wait, and the awaited call surfaces a start failure."
+    },
+    {
+      "file": "tests/KyberWeave.RepoPolicy.Tests/ReviewLoopScriptTests.cs",
+      "text": "ProcessStartInfo startInfo = new(\"python3\")",
+      "count": 1,
+      "bound": "start info only; the process is started and bounded by the ProcessRunner.RunAsync call in the same test"
+    },
+    {
+      "file": "tests/KyberWeave.RepoPolicy.Tests/ReviewLoopScriptTests.cs",
+      "text": "ProcessResult result = await ProcessRunner.RunAsync(startInfo, string.Empty, TimeSpan.FromSeconds(30));",
+      "count": 1,
+      "bound": "30 s ProcessRunner timeout, which kills the process tree; the Python cases use a fake gh and start no process"
     }
   ]
 }
