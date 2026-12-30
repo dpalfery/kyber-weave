@@ -125,7 +125,8 @@ public static partial class TaskTestDigest
     /// </summary>
     private static SourceFinding[] SourceFindings(string output) =>
         [
-            .. output.Split('\n').Select(ReadFinding).OfType<SourceFinding>().Distinct()
+            // Compared as whole lines: two long paths can shorten to the same text.
+            .. output.Split('\n').Select(line => line.Trim()).Distinct().Select(ReadFinding).OfType<SourceFinding>()
                 .OrderByDescending(finding => finding.IsError),
         ];
 

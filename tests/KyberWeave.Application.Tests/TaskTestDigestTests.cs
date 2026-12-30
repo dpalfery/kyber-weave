@@ -210,6 +210,17 @@ public sealed class TaskTestDigestTests
     }
 
     [Fact]
+    public void TwoLongPathsThatShortenAlikeAreStillTwoFindings()
+    {
+        string tail = new string('d', 100) + "/A.cs(1,1): error SW003: Empty catch";
+
+        IReadOnlyList<string> lines = TaskTestDigest.Lines("scan", passed: false, $"/one/{tail}\n/two/{tail}", null);
+
+        Assert.Equal("scan: FAIL — 2 findings:", lines[0]);
+        Assert.Equal(3, lines.Count);
+    }
+
+    [Fact]
     public void ARepeatedFindingCountsOnceAndTheRestAreCounted()
     {
         IEnumerable<string> findings = Enumerable.Range(1, TaskTestDigest.MaxItems + 2).Select(line => $"a.cs({line},1): error SW003: Empty catch");
