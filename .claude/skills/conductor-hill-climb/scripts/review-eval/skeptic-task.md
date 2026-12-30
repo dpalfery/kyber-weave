@@ -7,4 +7,4 @@ Put every finding under the heading it fits in your report. Write each finding a
 
 - **Major** — `path/File.cs:12`: what goes wrong
 
-The severity is Critical, Major or Minor. If there is nothing to report at all, write the line `No findings.` Under a heading with nothing to report, write `None`.
+The severity is Critical, Major or Minor. Under a heading with nothing to report, write `None`. If there is no finding under any heading, also write the line `No findings.` on its own.

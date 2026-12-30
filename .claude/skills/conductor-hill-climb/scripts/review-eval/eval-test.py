@@ -147,6 +147,24 @@ class Replies(Case):
             self.assertEqual(len(review_eval.findings_in(reply, review_eval.SEVERITY_FIRST)), 1, name)
             self.assertEqual(review_eval.findings_in(reply, review_eval.PLACE_APART)[0][1], "path/File.cs:12", name)
 
+    def test_findings_after_the_checked_against_heading_are_read(self):
+        reply = self.put("reply.md", "CHECKED AGAINST\nthe plan\nTEST GAPS\n- **Minor** — `a.cs:1`: untested\n")
+        self.assertEqual(len(review_eval.findings_in(reply, review_eval.SEVERITY_FIRST)), 1)
+
+    def test_a_missing_reply_is_named(self):
+        self.case()
+        with self.assertRaisesRegex(SystemExit, "skeptic-a-1"):
+            review_eval.run("second", "a")
+
+    def test_an_unknown_severity_from_the_confirm_step_is_not_taken(self):
+        self.put("tree/f.cs", "var x = 1;\n")
+        pack = self.work / "out/pack"
+        pack.mkdir(parents=True)
+        replies = {"check": "C001 | BROKEN | f.cs:1 | `var x = 1;` | wrong", "confirm": "F001 | real | Blocker | f.cs:1 | bad"}
+        with mock.patch.object(review_eval, "in_batches", lambda out, step, *a, **k: replies[step]):
+            self.quietly(review_eval.checking, self.work / "out", self.work / "tree", pack, ["C001 | B01 | f.cs:1 | x | y"])
+        self.assertIn("**Major — `f.cs:1`** (F001, C001) (not confirmed)", (self.work / "out/review.md").read_text())
+
     def test_a_reply_that_cannot_be_read_stops_the_run(self):
         self.case()
         self.put("runs/skeptic-a-1/review.md", "| path/File.cs:12 | major | wrong |\n")
@@ -238,7 +256,8 @@ class Inputs(Case):
         self.assertEqual(checking.call_args[0][3], ["C001 | B01 | f:1 | x | y"])
 
     def test_a_broken_scan_is_named(self):
-        for text in ('{"hits": [', '{"hits": [{}], "failed": {}}', "[]"):
+        hit = {"tool": "t", "rule": "r", "file": "f", "line": "12", "message": "m"}
+        for text in ('{"hits": [', '{"hits": [{}], "failed": {}}', "[]", json.dumps({"hits": [hit], "failed": {}})):
             self.put("scans/a.json", text)
             with self.assertRaisesRegex(SystemExit, "a.json", msg=text):
                 review_eval.scan_of("a")

@@ -215,6 +215,7 @@ def launch(out, step, prompt, tree, pack, agent, model=MODEL, session=None, docs
 
 DOCS_TOOLS = ["docs_answer_question_from_repo_documentation", "docs_get_coding_standard_for_technology"]
 BLOCK_LINES = 40  # changed lines in one block
+SEVERITIES = ("Critical", "Major", "Minor")
 CHECK_BATCH = int(os.environ.get("KW_REVIEW_CHECK_BATCH", "12"))  # checks or reports for one agent
 LOOP_STEP = int(os.environ.get("KW_REVIEW_LOOP_STEP", "5"))  # checks handed out in one turn of a looped session
 LOOP_TOKENS = 150_000  # a session longer than this is replaced; above 272,000 every token costs double
@@ -344,7 +345,8 @@ def checking(out, tree, pack, checks, size=CHECK_BATCH, loop=False):
         verdicts = {m[1]: m[2] for m in re.finditer(r"(?m)^\W*(F\d+) \| (.+)$", reply)}
         for number, a in ordered:
             verdict = verdicts.get(number, "")
-            if real := re.match(r"\W*real\W*\| \W*(\w+)\W*\| (\S+) \| (.+)", verdict, re.I):
+            real = re.match(r"\W*real\W*\| \W*(\w+)\W*\| (\S+) \| (.+)", verdict, re.I)
+            if real and real[1].capitalize() in SEVERITIES:
                 lines.append(f"- **{real[1].capitalize()} — `{real[2].strip('`')}`** ({number}, {a[0]}): {real[3]}")
             elif not verdict or not re.match(r"\W*(refuted|same as)", verdict, re.I):
                 lines.append(f"- **Major — `{a[2]}`** ({number}, {a[0]}) (not confirmed): {a[4]}")
@@ -364,7 +366,7 @@ def merge(out, tree, pack, lines):
     if len(lines) > 1:
         reply = launch(out, "merge", (HERE / "merge.md").read_text().format(PACK=pack), tree, pack, agent=False)
         for numbers, severity, place, text in MERGED.findall(reply):
-            if severity.capitalize() not in ("Critical", "Major", "Minor"):
+            if severity.capitalize() not in SEVERITIES:
                 print(f"{out.name}: the merge gave {numbers.strip()} the severity {severity!r}; its findings are kept as they were", flush=True)
                 continue
             taken = {waiting[n] for n in re.findall(r"F\d+", numbers) if n in waiting}
@@ -388,7 +390,8 @@ def scan_of(case_id):
         return {"hits": [], "failed": {"all": "not run"}}
     try:
         found = json.loads(scan.read_text())
-        usable = isinstance(found["failed"], dict) and all({"tool", "rule", "file", "line", "message"} <= hit.keys() for hit in found["hits"])
+        usable = isinstance(found["failed"], dict) and all(
+            type(hit["line"]) is int and all(isinstance(hit[key], str) for key in ("tool", "rule", "file", "message")) for hit in found["hits"])
     except (ValueError, KeyError, TypeError, AttributeError):
         usable = False
     if not usable:
@@ -461,7 +464,9 @@ PLACE_APART = r"\W*(critical|major|minor)\W+`([^`]+)`[\s:*]*(.+)"
 
 def findings_in(source, pattern):
     """The findings of a saved reply. A reply that cannot be read is never taken for one with nothing to report."""
-    text = re.split(r"(?mi)^\W*CHECKED\b", source.read_text())[0]
+    if not source.is_file():
+        sys.exit(f"{source}: no saved reply; make that run first")
+    text = source.read_text()  # whole: the report's headings may come in any order
     found = [m.groups() for line in text.splitlines() if (m := re.match(pattern, line, re.I))]
     if not found and not re.search(r"(?mi)^\W*no findings\.?\W*$", text):
         sys.exit(f'{source}: no finding in the agreed form and no "No findings." line, so it cannot be read')
