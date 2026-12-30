@@ -16,6 +16,7 @@ public sealed class ParentProcessWatchTests : IDisposable
     // Cold .NET start on a loaded CI runner, not a performance expectation.
     private static readonly TimeSpan StartTimeout = TimeSpan.FromSeconds(60);
     private static readonly TimeSpan ExitTimeout = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan QuietWindow = TimeSpan.FromMilliseconds(500);
 
     private readonly string _state = Directory.CreateTempSubdirectory("kyber-parent-watch-").FullName;
     private readonly List<Process> _started = [];
@@ -76,8 +77,8 @@ public sealed class ParentProcessWatchTests : IDisposable
 
         // Never completes in this test: the grace outlasts it, so nothing is forced.
         _ = ParentProcessWatch.WatchAsync(tray.Id, shutdown.SetResult, static () => { }, ExitTimeout);
-        // A watch that did not wait would have asked before the call returned.
-        Assert.False(shutdown.Task.IsCompleted, "the tray is still running");
+        // The tray is still running, so nothing must arrive: this also catches a watch that asks late.
+        await Assert.ThrowsAsync<TimeoutException>(() => shutdown.Task.WaitAsync(QuietWindow, timeout.Token));
 
         tray.Kill();
 
