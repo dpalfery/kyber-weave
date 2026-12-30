@@ -2,7 +2,7 @@
 
 "Pre-push" is the name of this gate, kept for its heading and its references. It does not mean the gate runs before the push: the draft pull request is pushed first, and a draft push never waits for this gate. Required CI decides readiness.
 
-Run this gate on your own finished change. Its verdict is evidence for the pull request description; it does not block the push or the ready step. It works the same in any
+Run this gate on your own finished change only when a person asks for it. Its verdict is evidence for the pull request description; it does not block the push or the ready step. It works the same in any
 harness — Claude, Pi, OpenCode, Antigravity, or others — because it uses only the
 skill's Procedure and the host's declared gates.
 

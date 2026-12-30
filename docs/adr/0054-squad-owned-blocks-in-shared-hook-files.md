@@ -5,7 +5,7 @@ doc-type: adr
 status: current
 component: KyberSquad
 owner: dpalfery
-last-reviewed: 2026-11-07
+last-reviewed: 2026-12-27
 ---
 
 # ADR 0054: Squad owns marked entries in shared hook files
@@ -22,6 +22,11 @@ Amended 2026-11-07, in place: decision 4's receipt contract covers a global rece
 owns blocks, and states the scope-aware block identity that makes it readable. The
 amendment refines a boundary this ADR already draws, so it adds no new ADR and no new
 schema id.
+
+Amended 2026-12-27, in place: decision 6 deletes a file Squad created only when nothing but
+Squad's own content is left. The earlier rule, "no hook remains", was written for files that
+hold only hooks. Claude's block lives in its whole settings file, so that rule could delete
+the user's permissions, model and other settings.
 
 ## Context
 
@@ -93,8 +98,13 @@ shapes — `.factory/hooks.json`, `.devin/hooks.v1.json`, and the Antigravity
    file and the container. `squad update` rewrites the block but preserves a drifted
    entry, reporting it, unless `--replace-managed` is given. `squad uninstall`
    removes only the owned entries and deletes the file only when Squad created it
-   and no hook remains. It also drops each hook container and `hooks` object that
-   the removal emptied, but never an array the user left empty. `squad uninstall
+   and nothing remains except what Squad writes into a new file: the format's minimal
+   document (such as Cursor's `version` key) and Squad's own hook containers, empty
+   (amended 2026-12-27). Any other key or value is the user's, so the trimmed file is
+   written back with it. `squad update` applies the same rule to a block it no longer
+   renders. Uninstall also drops each hook container and `hooks` object that
+   the removal emptied, but never an array the user left empty; an empty array under
+   a name Squad writes does not by itself stop the deletion. `squad uninstall
    <harness>` applies the same rule to one harness and keeps the receipt while
    other harnesses remain.
 

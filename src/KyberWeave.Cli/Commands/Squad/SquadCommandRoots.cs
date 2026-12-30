@@ -159,6 +159,22 @@ internal sealed class SquadCommandRoots
     }
 
     /// <summary>
+    ///     The text a Squad verb prints for a failed <see cref="TryLoadScopeConfig" />: the reason, led by the file
+    ///     it came from when the reason does not already name it.
+    /// </summary>
+    /// <param name="result">The failed load result.</param>
+    /// <returns>The message to print.</returns>
+    public static string DescribeConfigFailure(KyberWeaveConfigLoadResult result)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+
+        string error = result.Error ?? "Failed to load configuration.";
+        return result.ConfigPath is { } path && !error.Contains(path, StringComparison.Ordinal)
+            ? $"{path}: {error}"
+            : error;
+    }
+
+    /// <summary>
     ///     Brings legacy Squad state into the home-level layout before a verb reads it: the single legacy
     ///     global receipt and, when a project root is given, that project's in-repo state.
     /// </summary>

@@ -514,7 +514,7 @@ internal sealed class SquadUpdateCommand : AsyncCommand<SquadUpdateSettings>
             stateStore.UserPaths.HomeDirectory);
         if (!configResult.Success)
         {
-            _output.WriteClientInputError(configResult.Error ?? "Failed to load configuration.");
+            _output.WriteClientInputError(SquadCommandRoots.DescribeConfigFailure(configResult));
             return null;
         }
 

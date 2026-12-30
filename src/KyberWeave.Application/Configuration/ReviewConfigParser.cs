@@ -84,8 +84,15 @@ public static class ReviewConfigParser
         List<ReviewGate> parsed = new(gates.Count);
         HashSet<string> seen = new(StringComparer.Ordinal);
 
-        foreach (ReviewGateYaml gate in gates)
+        foreach (ReviewGateYaml? gate in gates)
         {
+            if (gate is null)
+            {
+                throw new YamlException(
+                    "review.gates has an empty gate entry. Each entry is a mapping with " +
+                    "an id and a run command.");
+            }
+
             if (gate.Id is not { } id || !ConfigSlug.IsValid(id))
             {
                 throw new YamlException(
@@ -959,8 +966,15 @@ public static class ReviewConfigParser
     {
         List<ReviewSuppression> parsed = new(suppressions.Count);
 
-        foreach (ReviewSuppressionYaml suppression in suppressions)
+        foreach (ReviewSuppressionYaml? suppression in suppressions)
         {
+            if (suppression is null)
+            {
+                throw new YamlException(
+                    "review.policy.suppressions has an empty entry. Each entry is a mapping with " +
+                    "an id, a reason and an expires date.");
+            }
+
             if (suppression.Id is not { } id || string.IsNullOrWhiteSpace(id))
                 throw new YamlException("review.policy.suppressions requires an id on every entry.");
 

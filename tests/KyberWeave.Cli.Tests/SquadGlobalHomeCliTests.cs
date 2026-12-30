@@ -113,6 +113,30 @@ public sealed class SquadGlobalHomeCliTests : IDisposable
     }
 
     [Fact]
+    public async Task UpdateGlobalNamesTheHomeConfigThatHoldsAnEmptyReviewGate()
+    {
+        string anchor = CreateDirectory("anchor");
+        AssertExit(await InstallGlobal(anchor), 0);
+        WriteHomeConfig("review: { gates: [~] }\n");
+
+        CommandExecution execution = await CaptureAsync(() =>
+            UpdateCommand(new RecordingProjectPicker(NoProjects), false).ExecuteAsync(null!, GlobalUpdate(anchor), CancellationToken.None));
+
+        AssertNamesTheEmptyGateAndTheHomeConfig(execution);
+    }
+
+    [Fact]
+    public async Task InstallGlobalNamesTheHomeConfigThatHoldsAnEmptyReviewGate()
+    {
+        string anchor = CreateDirectory("anchor");
+        WriteHomeConfig("review: { gates: [~] }\n");
+
+        CommandExecution execution = await InstallGlobal(anchor);
+
+        AssertNamesTheEmptyGateAndTheHomeConfig(execution);
+    }
+
+    [Fact]
     public async Task InstallGlobalReadsTheHomeConfigAsUserLevelSoItsArbiterGlobalBlockIsAccepted()
     {
         string anchor = CreateDirectory("anchor");
@@ -1588,6 +1612,19 @@ public sealed class SquadGlobalHomeCliTests : IDisposable
         _state.Files.CreateDirectory(path);
         return path;
     }
+
+    private void AssertNamesTheEmptyGateAndTheHomeConfig(CommandExecution execution)
+    {
+        AssertExit(execution, 1);
+
+        // The console wraps long lines, so both sides are compared with the white space removed.
+        string expected =
+            $"{UserHostConfigPath.Of(_state.UserPaths.HomeDirectory)}: review.gates has an empty gate entry";
+        Assert.Contains(WithoutWhiteSpace(expected), WithoutWhiteSpace(execution.Output), StringComparison.Ordinal);
+    }
+
+    private static string WithoutWhiteSpace(string text) =>
+        string.Concat(text.Where(character => !char.IsWhiteSpace(character)));
 
     private void WriteHomeConfig(string yaml)
     {

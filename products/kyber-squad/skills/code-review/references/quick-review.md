@@ -1,6 +1,6 @@
 # Quick review
 
-A change of at most 300 changed lines (added plus removed, from `git diff --numstat <base>...HEAD`) gets the quick review before its pull request is opened; a larger change gets the full pre-push council.
+Run this only when a person asks for a quick review. It suits a change of at most 300 changed lines (added plus removed, from `git diff --numstat <base>...HEAD`); for a larger one, say so and offer the full council.
 
 The quick review is one pass by the session that made the change. It starts no seats and no
 spawns, runs no gates beyond what the root `AGENTS.md` requires before a pull request, and does

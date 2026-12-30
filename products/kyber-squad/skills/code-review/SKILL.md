@@ -1,6 +1,6 @@
 ---
 name: code-review
-description: Use when reviewing written code — a diff, a branch, a pull request, or work an agent claims is finished. Also use as the self-review gate before pushing your own finished change (the gate is named pre-push; a draft push never waits for it). Fans out a parallel council of specialist review lenses over the change, runs the host's declared deterministic gates, and computes an auditable Approve / Request-changes verdict. Do NOT use for standalone authoring or fixing work unrelated to a review (the pre-push gate fixes only the findings it raised), for authoring tests, or for a standalone vulnerability scan — invoke the security-review skill for that.
+description: Use only when a person asks for a review of written code — a diff, a branch or a pull request — or when a review agent's own instructions name this skill. Never start it on your own finished change unless a person asks. Fans out a parallel council of specialist review lenses over the change, runs the host's declared deterministic gates, and computes an auditable Approve / Request-changes verdict. Unless a person asks, do NOT use to check work before a commit, push or pull request (run the declared gates instead). Do NOT use for authoring or fixing work unrelated to a review, for authoring tests, or for a standalone vulnerability scan — invoke the security-review skill for that.
 license: MIT
 ---
 
@@ -28,8 +28,8 @@ that applies, so the choice is a machine fact:
 |---|---|
 | First full review (`cycle: 1 mode: full`), or any review outside the council | [references/first-review.md](references/first-review.md) |
 | Verifier cycle (`mode: verifier`) | [references/verifier-cycle.md](references/verifier-cycle.md) |
-| Quick review of a change of at most 300 lines | [references/quick-review.md](references/quick-review.md), with the pre-push gate's defect-class checklist |
-| Pre-push self-review of your own change | [references/pre-push.md](references/pre-push.md) |
+| Quick review a person asked for | [references/quick-review.md](references/quick-review.md), with the pre-push gate's defect-class checklist |
+| Self-review a person asked for, of your own change | [references/pre-push.md](references/pre-push.md) |
 
 Lens charters stay in `references/lenses/<lens>.md`, one per lens.
 
@@ -243,11 +243,11 @@ say so alongside it with the finding that should have changed it.
 
 ## Quick review
 
-A change of at most 300 changed lines (added plus removed, from `git diff --numstat <base>...HEAD`) gets the quick review before its pull request is opened; a larger change gets the full pre-push council. The quick review is one pass by the session that made the change, with no seats, no gates beyond the root `AGENTS.md` and no verdict engine: follow [references/quick-review.md](references/quick-review.md).
+No code review runs before a pull request is opened unless a person asks for one or the host turned on the end-of-run council (`review.council.enabled`). Otherwise a finished change is checked by the host's declared deterministic gates. When a person asks for a quick review, it is one pass by the session that made the change, with no seats, no gates beyond the root `AGENTS.md` and no verdict engine: follow [references/quick-review.md](references/quick-review.md).
 
 ## Pre-push self-review gate
 
-Run on your own finished change after its draft push, which never waits for it: [references/pre-push.md](references/pre-push.md). Its verdict is evidence for the pull request description and gates neither the push nor the ready step.
+Run it only when a person asks for it, on your own finished change after its draft push, which never waits for it: [references/pre-push.md](references/pre-push.md). Its verdict is evidence for the pull request description and gates neither the push nor the ready step.
 
 ## Arbiter fallback
 

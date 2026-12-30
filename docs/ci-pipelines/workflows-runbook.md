@@ -5,7 +5,7 @@ doc-type: runbook
 status: current
 component: CI Pipelines
 owner: dpalfery
-last-reviewed: 2026-11-28
+last-reviewed: 2026-12-27
 ---
 
 # Wiring Kyber-Weave into CI
@@ -294,6 +294,13 @@ has a name. The .NET tests read files under `docs/`,
 `products/`, `.kyber-weave/`, `.github/`, `scripts/`, and a few under `dash/`, so no path
 set can prove them irrelevant.
 
+`slopwatch` scans the C# and project files of the whole tree, KyberDash's server included, on Linux and
+Windows. It runs when a `.cs`, `.csproj`, `.props` or `.targets` file changes, or the tool's own pin or
+settings do, and `CI Summary` requires it. When it fails, fix the line it names, or add
+`// slopwatch-ignore: <rule> reason: <why>` beside it. To run it locally: `dotnet tool restore`, then
+`kyber-weave review gates . --base origin/main --gate slopwatch`, which also skips the ignored folders that
+hold other copies of the code.
+
 `build-test` runs every unit project, the content tests, the policy tests and the architecture test
 (`KyberWeave.Unit.slnf` lists them). `integration-test`, displayed as **Integration tests**, runs
 `tests/KyberWeave.Integration.Tests` — the real Squad deployments, real child programs and
@@ -380,8 +387,8 @@ direction throughout.
 
 Fourteen jobs carry the pattern: `build-test`, `integration-test`, `squad-filesystem-contract`,
 `sbom`, `publish-smoke`, `update-loop`, `skill-docs-gate`, `ts-gates`, `dash-e2e`, `tray-rust`,
-`codeql`, `trivy`, `semgrep` and `gitleaks`. `changes`, `pr-naming` and `ci-summary` do not: their
-run is decided by the event or by the path filter.
+`codeql`, `trivy`, `semgrep` and `gitleaks`. `changes`, `pr-naming`, `slopwatch` and `ci-summary` do
+not: their run is decided by the event or by the path filter.
 
 The verdict is one script, repeated verbatim in every job so no job can drift. It checks in this
 order, and each failure writes its own line to the step summary naming why the job runs in full:
@@ -408,7 +415,7 @@ Four sets, fixed per job, each pinned by `CiContentHashSkipTests`:
 
 | Set | Covers | Jobs |
 |---|---|---|
-| Whole tree | Every tracked top-level entry: 26 directories as `<dir>/**` and 24 root files by exact name | `build-test`, `integration-test`, `squad-filesystem-contract`, `publish-smoke`, `update-loop`, `skill-docs-gate`, `codeql`, `trivy`, `semgrep`, `gitleaks` |
+| Whole tree | Every tracked top-level entry: 28 directories as `<dir>/**` and 24 root files by exact name | `build-test`, `integration-test`, `squad-filesystem-contract`, `publish-smoke`, `update-loop`, `skill-docs-gate`, `codeql`, `trivy`, `semgrep`, `gitleaks` |
 | SBOM | Every alternation of the `changes` job's sbom filter: the lockfiles, `**/*.csproj`, `**/Directory.*.props`, `global.json`, the three SBOM scripts, `dash/tray/vendor/**` and both workflow files | `sbom` |
 | Dash | `dash/**`, `global.json`, `Directory.Build.props`, `analyzers/**`, `.editorconfig` and `ci.yml` | `ts-gates`, `dash-e2e` |
 | Tray | `dash/tray/**`, `dash/.nvmrc` and `ci.yml` | `tray-rust` |
