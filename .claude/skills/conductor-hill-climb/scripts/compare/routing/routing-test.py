@@ -4,8 +4,8 @@
 Usage: routing-test.py --home <COPILOT_HOME with the agent installed> --out <dir>
                        [--model M] [--jobs N] [--only 1,4,9] [--path DIR]
 
-Each prompt in prompts.tsv is one headless Copilot run in a throwaway clone of the demo repository, whose
-push address is disabled. The run is told to state its pick and stop. The result records the pick, the
+Each prompt in prompts.tsv is one headless Copilot run in its own throwaway clone of the demo repository,
+whose push address is disabled. The run is told to state its pick and stop. The result records the pick, the
 seconds, every tool call and the units spent. Pass: 90% correct with every "must" prompt correct, no code
 read, no skill or helper started, at most one fetch per prompt, and a median under 20 seconds.
 Check the parser without spending anything: python3 -m unittest routing_test_check (in this folder).
@@ -17,6 +17,7 @@ import math
 import os
 import pathlib
 import re
+import shutil
 import statistics
 import subprocess
 import sys
@@ -99,6 +100,14 @@ def run_one(number, row, args, clone):
             "reply": reply.strip()[:600]}
 
 
+def copy_clones(template, out, numbers):
+    """One checkout per prompt: a run that ignores the stop must not change what another run reads."""
+    clones = {number: out / f"{number:02d}-repo" for number in numbers}
+    for clone in clones.values():
+        shutil.copytree(template, clone, symlinks=True)
+    return clones
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--home", required=True, type=lambda p: pathlib.Path(p).resolve())
@@ -130,9 +139,10 @@ def main():
     subprocess.run(["git", "-C", str(clone), "remote", "set-url", "origin", origin], check=True)
     subprocess.run(["git", "-C", str(clone), "remote", "set-url", "--push", "origin", "disabled://routing-test"],
                    check=True)
+    clones = copy_clones(clone, args.out, [n for n, _ in rows])
 
     with futures.ThreadPoolExecutor(args.jobs) as pool:
-        results = list(pool.map(lambda item: run_one(item[0], item[1], args, clone), rows))
+        results = list(pool.map(lambda item: run_one(item[0], item[1], args, clones[item[0]]), rows))
 
     for r in results:
         print(f"{r['n']:>2} {'ok ' if r['correct'] else 'BAD'} {str(r['pick']):<20} {r['seconds']:>6}s "

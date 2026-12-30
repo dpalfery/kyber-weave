@@ -1,8 +1,14 @@
 """Offline check of routing-test.py's parser and prompt list: no Copilot run, no spend."""
+import contextlib
 import importlib.util
+import io
 import json
 import pathlib
+import subprocess
+import sys
+import tempfile
 import unittest
+from unittest import mock
 
 SPEC = importlib.util.spec_from_file_location("routing", pathlib.Path(__file__).with_name("routing-test.py"))
 routing = importlib.util.module_from_spec(SPEC)
@@ -43,6 +49,32 @@ class ParserCheck(unittest.TestCase):
     def test_the_prompt_list_loads_with_its_must_pass_rows(self):
         rows = routing.load_prompts()
         self.assertEqual((20, 3), (len(rows), sum(row[3] for row in rows)))
+
+class CloneCheck(unittest.TestCase):
+    def test_each_prompt_gets_its_own_checkout_that_cannot_push(self):
+        seen = []
+
+        def fake_run(number, row, args, clone):
+            url = subprocess.run(["git", "-C", str(clone), "remote", "get-url", "--push", "origin"],
+                                 check=True, capture_output=True, text=True).stdout.strip()
+            seen.append((clone, url))
+            return {"n": number, "request": row[2], "pick": None, "correct": False, "must": row[3], "seconds": 1.0,
+                    "exit": 0, "units": 1.0, "fetches": 0, "otherTools": []}
+
+        with tempfile.TemporaryDirectory() as folder:
+            demo, out = pathlib.Path(folder, "demo"), pathlib.Path(folder, "out")
+            git = ["git", "-C", str(demo), "-c", "user.name=t", "-c", "user.email=t@example.invalid",
+                   "-c", "commit.gpgsign=false"]
+            subprocess.run(["git", "init", "-q", "-b", "main", str(demo)], check=True)
+            subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "start"], check=True)
+            subprocess.run([*git, "remote", "add", "origin", "https://example.invalid/demo.git"], check=True)
+            argv = ["routing-test", "--home", folder, "--out", str(out), "--demo", str(demo), "--only", "1,2"]
+            with mock.patch.object(routing, "run_one", fake_run), mock.patch.object(sys, "argv", argv), \
+                    contextlib.redirect_stdout(io.StringIO()):
+                routing.main()
+
+        self.assertEqual(2, len({clone for clone, _ in seen}))
+        self.assertEqual({"disabled://routing-test"}, {url for _, url in seen})
 
 
 if __name__ == "__main__":
