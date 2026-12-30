@@ -1611,10 +1611,10 @@ public sealed class SquadTransaction : ISquadTransaction
     }
 
     /// <summary>
-    ///     Moves each claim back to its live path when nothing is there. A claimed file edited since it was claimed
-    ///     stays, so that the backup restores the original and the edit is kept and named.
+    ///     Moves each claim back to its live path when nothing is there. A claimed file or directory edited since it
+    ///     was claimed stays, so that the backup restores the original and the edit is kept and named.
     /// </summary>
-    /// <returns>The live paths left missing for such a file.</returns>
+    /// <returns>The live paths left missing for such a claim.</returns>
     private HashSet<string> ResolveActiveClaims(
         IntentDocument intent,
         string journalDirectory,
@@ -1649,7 +1649,11 @@ public sealed class SquadTransaction : ISquadTransaction
             if (targetKind != OriginalEntryKind.Missing)
                 continue;
 
-            if (IsClaimedFile(artifact, claimKind) && !ArtifactFingerprintMatches(claimPath, artifact))
+            // A directory still in transition has not been judged yet, so what it holds may have been there before
+            // the claim and goes back with it.
+            if ((IsClaimedFile(artifact, claimKind) && !ArtifactFingerprintMatches(claimPath, artifact)) ||
+                (artifact.LifecycleState == ArtifactLifecycleState.PostOperation &&
+                 IsDirectoryHoldingEntries(claimPath, claimKind)))
             {
                 unpublished.Add(targetPath);
                 continue;

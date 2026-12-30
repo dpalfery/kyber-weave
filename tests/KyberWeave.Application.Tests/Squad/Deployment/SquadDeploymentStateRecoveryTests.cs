@@ -542,6 +542,49 @@ public sealed class SquadDeploymentStateRecoveryTests : InMemoryDeploymentStateT
     }
 
     /// <summary>
+    ///     The same holds when the deployment was deleting the directory, so nothing is at its path when the rollback
+    ///     runs: the claim stays, and the path gets an empty directory back.
+    /// </summary>
+    [Theory]
+    [InlineData("lock")]
+    [InlineData("receipt")]
+    public void AFilePutIntoADirectoryClaimedForDeletionIsKeptAndNamed(string subject)
+    {
+        string root = NewScope().Path;
+        WriteState(root, Lock(), Receipt());
+        SquadStateStore store = StoreAt(root);
+        string live = subject == "lock"
+            ? store.ResolveLockPath(root, SquadDeploymentScope.Project)
+            : store.ResolveReceiptPath(root, SquadDeploymentScope.Project);
+        ConfigureOriginalNode(root, live, subject, "directory");
+        SquadDeploymentPlan plan = Planner.CreateUninstall(root, SquadDeploymentScope.Project, Receipt());
+        string child = string.Empty;
+        CheckpointObserver observer = new(checkpoint =>
+        {
+            if (checkpoint.Kind != SquadTransactionCheckpointKind.AfterImagePublished ||
+                checkpoint.RelativePath != subject)
+                return;
+
+            string claim = Assert.Single(
+                CaptureTree(root),
+                pair => IsClaim(pair.Key) && pair.Value.Kind == TreeEntryKind.Directory).Key;
+            child = Path.Combine(ToPlatformPath(root, claim), "child.txt");
+            Files.WriteAllText(child, "written after the claim");
+            throw new InjectedSquadTransactionFailure();
+        });
+
+        SquadDeploymentConflictException failure = Assert.ThrowsAny<SquadDeploymentConflictException>(() =>
+            TransactionAt(root, observer).Execute(plan));
+
+        Assert.Contains($"'{live}' (kept at", failure.Message, StringComparison.Ordinal);
+        SquadDeploymentConflictException refusal = Assert.ThrowsAny<SquadDeploymentConflictException>(() =>
+            TransactionAt(root).Recover(root, SquadDeploymentScope.Project));
+        Assert.Contains($"'{live}' (kept at", refusal.Message, StringComparison.Ordinal);
+        Assert.Equal("written after the claim", Files.ReadAllText(child));
+        Assert.True(Files.DirectoryExists(live));
+    }
+
+    /// <summary>
     ///     A program that had a file open can write to it after the claim, before or after the new version is
     ///     published. The rollback and every later recovery restore the original, and keep and name the edit.
     /// </summary>
