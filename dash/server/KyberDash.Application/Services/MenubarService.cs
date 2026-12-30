@@ -534,10 +534,16 @@ public partial class MenubarService : IMenubarService
     // grace wait confirms); any other code means pkill itself failed.
     private static bool PkillFailed(ProcessResult kill) => kill.ExitCode is not (0 or 1);
 
+    // The install's running check. A probe that fails must not read as "the tray exited", or the install would
+    // replace a bundle whose tray may still be running.
     private async Task<bool> PatternRunningAsync(string pattern, CancellationToken cancellationToken)
     {
-        ProcessResult pgrep = await runTool("/usr/bin/pgrep", ["-f", pattern], QuitTimeout, cancellationToken).ConfigureAwait(false);
-        return pgrep.ExitCode == 0;
+        TrayProbe probe = await ProbeAsync(pattern, cancellationToken).ConfigureAwait(false);
+        return probe.Failure is null
+            ? probe.Count > 0
+            : throw new TrayInstallException(
+                "quit",
+                string.Create(CultureInfo.InvariantCulture, $"could not probe for the tray: {probe.Failure}"));
     }
 
     private static async Task<byte[]> DownloadAndVerifyAsync(string origin, string artifact, CancellationToken cancellationToken)

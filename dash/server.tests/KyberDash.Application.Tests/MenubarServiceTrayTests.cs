@@ -268,6 +268,35 @@ public sealed class MenubarServiceTrayTests : IDisposable
     }
 
     [Fact]
+    public async Task InstallStopsWhenItCannotProbeForTheTray()
+    {
+        trayRunning = true;
+        probeExitCode = 2;
+        MenubarService service = Create(TrayPlatform.MacOS);
+
+        TrayInstallException failure = await Assert.ThrowsAsync<TrayInstallException>(() => QuitForInstallAsync(service));
+
+        Assert.Equal("quit", failure.Step);
+        Assert.Contains("could not probe", failure.Message, StringComparison.Ordinal);
+        Assert.Empty(PkillArguments());
+    }
+
+    [Fact]
+    public async Task InstallDoesNotReadAProbeThatFailsAfterSigtermAsAnExitedTray()
+    {
+        trayRunning = true;
+        quitStopsTray = false;
+        killStopsTray = false;
+        probeFailsAfterKill = true;
+        MenubarService service = Create(TrayPlatform.MacOS);
+
+        TrayInstallException failure = await Assert.ThrowsAsync<TrayInstallException>(() => QuitForInstallAsync(service));
+
+        Assert.Contains("could not probe", failure.Message, StringComparison.Ordinal);
+        _ = Assert.Single(PkillArguments());
+    }
+
+    [Fact]
     public async Task QuitStillReportsFailureWhenTheKilledTrayNeverDisappears()
     {
         _ = RecordInstall(TrayPlatform.MacOS);
