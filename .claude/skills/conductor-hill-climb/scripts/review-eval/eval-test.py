@@ -119,6 +119,15 @@ class Completion(Case):
         self.put("runs/v2-a-1/review.md", finished(2, "- id: one\n  severity: minor\n"))
         self.assertEqual(review_eval.unfinished(self.work / "runs/v2-a-1"), "INCOMPLETE")
 
+    def test_a_severity_in_capitals_is_as_serious(self):
+        self.put("runs/v2-a-1/review.md", finished(1, "- id: one\n  severity: Major\n"))
+        self.assertEqual(review_eval.unfinished(self.work / "runs/v2-a-1"), "INCOMPLETE")
+
+    def test_each_serious_finding_needs_its_own_verdict(self):
+        self.put("runs/v2-a-1/review.md", finished(2, "- id: one\n  severity: major\n- id: two\n  severity: critical\n"))
+        self.put("runs/v2-a-1/verify.md", "- id: one\n  verdict: confirmed\n- id: one\n  verdict: confirmed\n")
+        self.assertEqual(review_eval.unfinished(self.work / "runs/v2-a-1"), "INCOMPLETE")
+
     def test_serious_findings_need_verdicts(self):
         self.put("runs/v2-a-1/review.md", finished(1, "- id: one\n  severity: major\n"))
         self.put("runs/v2-a-1/verify.md", "looks fine to me\n")

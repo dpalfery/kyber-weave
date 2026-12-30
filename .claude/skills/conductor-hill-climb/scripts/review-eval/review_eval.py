@@ -528,14 +528,19 @@ def run(kind, case_id, number="1"):
         launch(out, "verify", f"MODE: verify\nTREE: {tree}\nPACK: {pack}\nCheck only the critical and major findings.", tree, pack, agent=True)
 
 
-SERIOUS = r"severity:\s*(critical|major)"
+SERIOUS = r"(?i)severity:\s*(critical|major)"
+
+
+def id_blocks(reply):
+    """Each "- id:" block of a v2 reply, by its id."""
+    return {block.split("\n", 1)[0].strip(): block for block in re.split(r"(?m)^\s*(?:- )?id:[ \t]*", reply)[1:]}
 
 
 def reviewed(reply):
     """True when the reviewer says it finished and every finding it counts is there."""
     count = re.search(r"(?m)^\W*FINDINGS:\s*(\d+)", reply)
     done = re.search(r"(?m)^\W*STATUS:\s*REVIEW_DONE\b(?!\s*\|)", reply)
-    return bool(done and count) and int(count[1]) == len(re.findall(r"(?m)^\s*(?:- )?id:", reply))
+    return bool(done and count) and int(count[1]) == len(id_blocks(reply))  # an id used twice counts once
 
 
 def unfinished(out):
@@ -552,9 +557,10 @@ def unfinished(out):
     elif kind in ("second", "verify"):
         complete = bool(reply(f"{kind}.md"))
     elif kind == "v2":
-        review, verdicts = reply("review.md"), reply("verify.md")
-        serious = len(re.findall(SERIOUS, review))
-        complete = reviewed(review) and len(re.findall(r"verdict:\s*(?:confirmed|refuted)\b(?!\s*\|)", verdicts)) >= serious
+        review = reply("review.md")
+        serious = {name for name, block in id_blocks(review).items() if re.search(SERIOUS, block)}
+        settled = {name for name, block in id_blocks(reply("verify.md")).items() if re.search(r"(?i)verdict:\s*(confirmed|refuted)\b(?!\s*\|)", block)}
+        complete = reviewed(review) and serious <= settled
     else:
         complete = bool(reply("review.md"))
     return None if complete else "INCOMPLETE"
