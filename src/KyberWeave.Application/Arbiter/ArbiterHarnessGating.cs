@@ -116,10 +116,6 @@ public sealed class ArbiterHarnessGating : IArbiterHarnessGating
             bool listed = globalTargets.Contains(token, StringComparer.OrdinalIgnoreCase);
             bool owned = OwnsGlobalHook(receipt, target, token, hookPath, roots, home);
             bool deployed = HasProjectDeployment(root, target);
-            if (!listed && !owned && !deployed)
-            {
-                continue;
-            }
 
             if (owned && !listed && !unlisted.Contains(token, StringComparer.Ordinal))
             {
@@ -127,6 +123,13 @@ public sealed class ArbiterHarnessGating : IArbiterHarnessGating
             }
 
             Installed installed = new(target, token, listed, owned, deployed, hookPath);
+            // A prompt-only hook is not an Arbiter hook, but a project that enables the Arbiter still needs telling that
+            // nothing evaluates its rules there.
+            if (!listed && !owned && !deployed && !(config.Arbiter.Enabled && UserHookInsertsPrompt(installed)))
+            {
+                continue;
+            }
+
             HarnessGatingRow row = RowFor(installed, root, home, config, user.Success);
             // The user-level hook reads the user configuration only while the project leaves the Arbiter unset.
             if (!user.Success && config.Arbiter.ExplicitlyEnabled is null && (listed || owned || UserHookInsertsPrompt(installed)) && !IsFallbackOnly(target))

@@ -381,6 +381,26 @@ public sealed class ArbiterHarnessGatingSeamsTests
             new ArbiterHarnessGating(store, new FakeSquadGlobalRootResolver(Home), new NoClaudeHooks(), _files, new NoDeployment(), _paths, _environment, null!));
     }
 
+    /// <summary>
+    /// The project turns the Arbiter on and only the prompt hook is installed for Copilot, so nothing evaluates its
+    /// rules there. The harness still gets a row, without being asked into the global targets.
+    /// </summary>
+    [Fact]
+    public void Build_WarnsOfAPromptOnlyCopilotHook_WhenTheProjectEnablesTheArbiter()
+    {
+        _files.CreateDirectory("/kw/home/.copilot");
+        _files.CreateDirectory("/kw/home/.copilot/hooks");
+        _files.WriteAllText("/kw/home/.copilot/hooks/kyber-arbiter.json", RenderedPromptHook());
+        FakeSquadStateStore store = StoreOwning("hooks/kyber-arbiter.json", "copilot");
+        KyberWeaveConfig enabled = new() { Arbiter = new ArbiterConfig { Enabled = true } };
+
+        HarnessGatingReport report = Gating(store).Build(Root, Home, enabled, []);
+
+        HarnessGatingRow row = Assert.Single(report.Rows, row => row.Token == "copilot");
+        Assert.True(row.Ungated);
+        Assert.DoesNotContain("copilot", report.UnlistedGlobalTokens);
+    }
+
     private static string RenderedPromptHook() => RenderedHook(includeWorkerGuard: false);
 
     private static string RenderedHook(bool includeWorkerGuard) => Encoding.UTF8.GetString(
