@@ -214,19 +214,20 @@ public sealed class TaskPromptService(
         string retryText = request.RetryText ?? string.Empty;
         int reserve = retryText.Length == 0 ? 0 : retryText.Length + 2;
         string? roleAgent = Clean(request.RoleAgent) ?? Clean(request.Agent);
+        // Ahead of the role-only return, so no path builds a prompt from a rating it does not understand.
+        Rating rating = RatingOf(request, entry);
+        if (rating.Refusal is not null)
+        {
+            return rating.Refusal;
+        }
+
         if (entry is null && technology is null)
         {
             // A dispatch that names a role agent and no task gets the role's skills alone; the role lookup reads
             // RoleAgent first, so a dispatch that names only Agent is read the same way.
             return roleAgent is null
                 ? TaskPromptResult.NotBuilt("No prompt: name a task id, or a technology for a dispatch that belongs to no task.")
-                : RoleOnlyPrompt(roleAgent, config, reserve);
-        }
-
-        Rating rating = RatingOf(request, entry);
-        if (rating.Refusal is not null)
-        {
-            return rating.Refusal;
+                : RoleOnlyPrompt(roleAgent, rating, config, reserve);
         }
 
         string? difficulty = rating.Difficulty;
@@ -258,8 +259,8 @@ public sealed class TaskPromptService(
             RenderTaskTexts(root, config, taskId, technology, gateAgent, priorResults, entry, request.FailedAttempts);
 
         IReadOnlyList<KwSkillEntry> kwSkills = skills.SkillsFor(technology, roleAgent).Entries;
-        // The host facts carry gate commands and leave to commit, which belong to a developer alone: a researcher or
-        // a reviewer asked about one technology gets that technology's rules and nothing to run.
+        // A planned task keeps its host facts whoever works it. With no task, gate commands and leave to commit belong
+        // to a developer alone: a researcher or a reviewer asked about one technology gets its rules and nothing to run.
         bool forDeveloper = entry is not null || gateAgent is null || DeveloperTiers.All.Contains(gateAgent, StringComparer.Ordinal);
         PromptContent content = ContentOf(taskText, forDeveloper ? hostText : null, technology, config.Ontology, root, kwSkills);
         int budget = config.TaskPromptBudget > 0 ? config.TaskPromptBudget : KyberWeaveConfig.DefaultTaskPromptBudget;
@@ -490,27 +491,27 @@ public sealed class TaskPromptService(
     /// The role-only prompt: just the <c>kw-skills</c> part, for a dispatch that names a role agent and no task or
     /// technology. It is built and empty when the role lists no skill, and its list is cut to the budget like any part.
     /// </summary>
-    private TaskPromptResult RoleOnlyPrompt(string roleAgent, KyberWeaveConfig config, int reserve)
+    private TaskPromptResult RoleOnlyPrompt(string roleAgent, Rating rating, KyberWeaveConfig config, int reserve)
     {
         IReadOnlyList<KwSkillEntry> entries = skills.SkillsFor(null, roleAgent).Entries;
         if (entries.Count == 0)
         {
-            return new TaskPromptResult(true, string.Empty, roleAgent, null, null, null, [], null);
+            return new TaskPromptResult(true, string.Empty, roleAgent, rating.Difficulty, rating.Source, null, [], null);
         }
 
         int budget = config.TaskPromptBudget > 0 ? config.TaskPromptBudget : KyberWeaveConfig.DefaultTaskPromptBudget;
         string prompt = Join([new Part("kw-skills", KwSkillsText(entries))]);
         if (prompt.Length + reserve <= budget)
         {
-            return new TaskPromptResult(true, prompt, roleAgent, null, null, null, [], null);
+            return new TaskPromptResult(true, prompt, roleAgent, rating.Difficulty, rating.Source, null, [], null);
         }
 
         return new TaskPromptResult(
             true,
             Join([new Part("kw-skills", KwSkillsLeftOut)]),
             roleAgent,
-            null,
-            null,
+            rating.Difficulty,
+            rating.Source,
             null,
             [$"KW skills ({entries.Count} listed)"],
             null);

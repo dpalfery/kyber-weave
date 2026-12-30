@@ -540,6 +540,33 @@ public sealed class TaskPromptServiceTests
     }
 
     [Fact]
+    public async Task ARoleOnlyDispatchRefusesAWordThatIsNotADifficulty()
+    {
+        using DocFixture fixture = await ReadyAsync();
+        KyberWeaveConfig config = Config();
+
+        TaskPromptResult result = await Service(fixture, config, FixedKwSkillCatalog.Empty).BuildAsync(
+            new TaskPromptRequest(fixture.Root, RoleAgent: "architect", Difficulty: "tricky"), config, CancellationToken.None);
+
+        Assert.False(result.Built);
+        Assert.Contains("easy, medium, hard", result.Refusal, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ARoleOnlyDispatchReportsTheCallersDifficulty()
+    {
+        using DocFixture fixture = await ReadyAsync();
+        KyberWeaveConfig config = Config();
+
+        TaskPromptResult result = await Service(fixture, config, FixedKwSkillCatalog.Empty).BuildAsync(
+            new TaskPromptRequest(fixture.Root, RoleAgent: "architect", Difficulty: "hard"), config, CancellationToken.None);
+
+        Assert.True(result.Built, result.Refusal);
+        Assert.Equal("hard", result.Difficulty);
+        Assert.Equal(TaskPromptService.CallerDifficultySource, result.DifficultySource);
+    }
+
+    [Fact]
     public async Task ATaskKeepsItsRecordedDifficultyWhateverTheCallerNames()
     {
         using DocFixture fixture = await ReadyAsync();
