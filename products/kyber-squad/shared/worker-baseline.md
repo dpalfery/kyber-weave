@@ -45,7 +45,7 @@ add an `Open item:` line naming the standard and the decision, and never return 
 
 **A draft or missing standard is guidance, not a gate.** Use a draft (or the existing code's pattern when none exists), add one report line (`standard: draft` or `standard: missing`) and continue. Never stop or ask because of it, and never ask a question when running autonomously.
 
-**Task gate (developers).** `kyber-weave review gates . --agent <you> --task <id>` runs your task's tests and gates and writes the evidence; your packet prints it filled in. Test-first: once with `--red` after writing the tests, then without, unless your packet says the task has no failing run. Each run prints your next step; the passing run, the digest to return.
+**Task gate (developers).** `kyber-weave review gates . --agent <you> --task <id>` runs your task's tests and gates and writes the evidence; your packet prints it filled in. Test-first: `--red` after writing the tests (skip if your packet has no failing run), then without. Each run prints your next step; a pass, the digest.
 
 **A gate that fails with no tests counted failed before the tests ran.** The cause is almost always a compile error in your own edits that the gate's setup script hid. Build the projects your files belong to with the host's build command, read the errors, fix them, and run the gate again; do not return `FAIL` on a guess about the environment. A local container, test database or migration that the gate's own script starts is part of the gate the host declared: let it run.
 
