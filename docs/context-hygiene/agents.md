@@ -50,16 +50,14 @@ narrow to one.
 
 While `agent validate` and `agent sync-check` audit and lint existing on-disk agent definitions
 across individual harnesses, **[Kyber-Squad](../kyber-squad/architecture.md)** provides the
-authoritative, end-to-end deployment control plane. Kyber-Squad maintains 29 canonical agent
+authoritative, end-to-end deployment control plane. Kyber-Squad maintains 18 canonical agent
 definitions in `products/kyber-squad/` and compiles them into target-native configurations
 for all thirteen currently implemented and registered renderers: `copilot`, `cursor`, `claude`, `codex`,
 `antigravity`, `opencode`, `kilo`, `pi`, `factory`, `warp`, `zcode`, `devin`, and `commandcode`.
 
-The current agent namespace intersects the 29-skill namespace at eleven names. Two of those
-intersections (`product-owner` and `bug-crusher`) are primary shared identities whose root-agent
-body is a thin pointer at the same-name canonical skill; the remaining nine are distinct-body
-collisions. Fallback targets preserve each colliding skill and lower its agent to `role-<name>`;
-unoccupied agents, including `conductor`, lower to same-name role skills.
+The agent namespace intersects the 21-skill namespace at one name, `bug-crusher`: a primary shared
+identity whose root-agent body is a thin pointer at the same-name canonical skill. Unoccupied agents,
+including `conductor` and `product-owner`, lower to same-name role skills on fallback targets.
 
 ## Commands
 

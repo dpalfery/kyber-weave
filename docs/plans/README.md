@@ -38,6 +38,9 @@ A plan delivered by `kw-conductor`, the single-agent flow, has no task file: tha
 own plan and dispatches no task. Its frontmatter says `task-file: none`, and the rest of this section
 does not apply to it.
 
+A plan made by `kw-conductor-v4` is not saved here at all: it lives in the session and in the pull request
+description, so it needs no index row, harvest or archive step.
+
 A plan delivered by the team `conductor` carries a tracked task file, `docs/plans/<plan>.tasks.yml`,
 written at finalization (by the conductor's `docs_finalize_approved_plan_and_write_task_file` tool, or
 `kyber-weave docs finalize`) and committed with the plan at once. Each task carries its

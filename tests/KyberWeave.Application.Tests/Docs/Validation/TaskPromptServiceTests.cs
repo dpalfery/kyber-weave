@@ -430,7 +430,7 @@ public sealed class TaskPromptServiceTests
     }
 
     [Fact]
-    public async Task ATechnologyAndNoTaskIdYieldsThePartsFromTheSharedRulesOn()
+    public async Task ATechnologyAndNoTaskIdYieldsThePartsFromTheHostFactsOn()
     {
         using DocFixture fixture = await ReadyAsync();
 
@@ -441,13 +441,143 @@ public sealed class TaskPromptServiceTests
             CancellationToken.None);
 
         Assert.True(result.Built, result.Refusal);
-        Assert.StartsWith("<shared-rules>", result.Prompt, StringComparison.Ordinal);
+        Assert.StartsWith("<host-facts>", result.Prompt, StringComparison.Ordinal);
         Assert.DoesNotContain("<task>", result.Prompt, StringComparison.Ordinal);
-        Assert.DoesNotContain("<host-facts>", result.Prompt, StringComparison.Ordinal);
+        Assert.DoesNotContain("<task-id>", result.Prompt, StringComparison.Ordinal);
         Assert.Contains("SHARED-RULES-MARKER", result.Prompt, StringComparison.Ordinal);
         Assert.Contains("CSHARP-RULES-MARKER", result.Prompt, StringComparison.Ordinal);
         Assert.Contains("CSHARP-SKILL-MARKER", result.Prompt, StringComparison.Ordinal);
         Assert.Contains("STANDARD-NAMING-MARKER", result.Prompt, StringComparison.Ordinal);
+    }
+
+    private const string TieredGatesYaml = ConfigYaml + """
+
+        review:
+          task-gates:
+            dev-easy:
+              - id: easy-gate
+                include: ["**/*.cs"]
+                run: [dotnet, build, easy]
+            dev-medium:
+              - id: medium-gate
+                include: ["**/*.cs"]
+                run: [dotnet, build, medium]
+        """;
+
+    /// <summary>
+    /// The hook names the agent the harness is about to start as the role agent. With no task to rate, that agent is
+    /// the one whose gates the worker runs, not the tier an unrated task would get.
+    /// </summary>
+    [Fact]
+    public async Task ATechnologyOnlyDispatchCarriesTheGatesOfTheAgentActuallyDispatched()
+    {
+        using DocFixture fixture = await ReadyAsync();
+        KyberWeaveConfig config = Config(TieredGatesYaml);
+
+        TaskPromptResult result = await Service(fixture, config, FixedKwSkillCatalog.Empty).BuildAsync(
+            new TaskPromptRequest(fixture.Root, Technology: "csharp", RoleAgent: "dev-easy"), config, CancellationToken.None);
+
+        string facts = Between(result.Prompt, "host-facts");
+        Assert.Contains("`easy-gate`", facts, StringComparison.Ordinal);
+        Assert.Contains("--agent dev-easy", facts, StringComparison.Ordinal);
+        Assert.DoesNotContain("medium-gate", facts, StringComparison.Ordinal);
+    }
+
+    /// <summary>Gate commands and leave to commit are for a developer; a read-only helper gets the technology's rules alone.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ATechnologyOnlyDispatchToANonDeveloperCarriesNoHostFacts(bool namedByTheHook)
+    {
+        using DocFixture fixture = await ReadyAsync();
+        KyberWeaveConfig config = Config(TieredGatesYaml);
+
+        TaskPromptResult result = await Service(fixture, config, FixedKwSkillCatalog.Empty).BuildAsync(
+            new TaskPromptRequest(fixture.Root, Technology: "csharp", Agent: namedByTheHook ? null : "platform-researcher", RoleAgent: namedByTheHook ? "platform-researcher" : null), config, CancellationToken.None);
+
+        Assert.True(result.Built, result.Refusal);
+        Assert.DoesNotContain("<host-facts>", result.Prompt, StringComparison.Ordinal);
+        Assert.DoesNotContain("git commit", result.Prompt, StringComparison.Ordinal);
+        Assert.Contains("<technology-rules>", result.Prompt, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(null, 0, "dev-medium")]
+    [InlineData("easy", 0, "dev-easy")]
+    [InlineData("easy", 1, "dev-medium")]
+    [InlineData("hard", 0, "dev-hard")]
+    [InlineData("hard", 2, "dev-hard")]
+    public async Task ATechnologyOnlyDispatchGoesToTheTierItsDifficultyAndFailedAttemptsGive(
+        string? difficulty, int failedAttempts, string agent)
+    {
+        using DocFixture fixture = await ReadyAsync();
+        KyberWeaveConfig config = Config();
+
+        TaskPromptResult result = await Service(fixture, config, FixedKwSkillCatalog.Empty).BuildAsync(
+            new TaskPromptRequest(
+                fixture.Root, Technology: "csharp", FailedAttempts: failedAttempts, Difficulty: difficulty),
+            config, CancellationToken.None);
+
+        Assert.True(result.Built, result.Refusal);
+        Assert.Equal(agent, result.Agent);
+        Assert.Equal(difficulty, result.Difficulty);
+        Assert.Equal(difficulty is null ? null : TaskPromptService.CallerDifficultySource, result.DifficultySource);
+        Assert.Contains(agent, Between(result.Prompt, "host-facts"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ADifficultyThatIsNotOneOfTheThreeWordsIsRefused()
+    {
+        using DocFixture fixture = await ReadyAsync();
+        KyberWeaveConfig config = Config();
+
+        TaskPromptResult result = await Service(fixture, config, FixedKwSkillCatalog.Empty).BuildAsync(
+            new TaskPromptRequest(fixture.Root, Technology: "csharp", Difficulty: "tricky"), config, CancellationToken.None);
+
+        Assert.False(result.Built);
+        Assert.Equal(TaskPromptRefusalKind.Finding, result.RefusalKind);
+        Assert.Contains("easy, medium, hard", result.Refusal, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ARoleOnlyDispatchRefusesAWordThatIsNotADifficulty()
+    {
+        using DocFixture fixture = await ReadyAsync();
+        KyberWeaveConfig config = Config();
+
+        TaskPromptResult result = await Service(fixture, config, FixedKwSkillCatalog.Empty).BuildAsync(
+            new TaskPromptRequest(fixture.Root, RoleAgent: "architect", Difficulty: "tricky"), config, CancellationToken.None);
+
+        Assert.False(result.Built);
+        Assert.Contains("easy, medium, hard", result.Refusal, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ARoleOnlyDispatchReportsTheCallersDifficulty()
+    {
+        using DocFixture fixture = await ReadyAsync();
+        KyberWeaveConfig config = Config();
+
+        TaskPromptResult result = await Service(fixture, config, FixedKwSkillCatalog.Empty).BuildAsync(
+            new TaskPromptRequest(fixture.Root, RoleAgent: "architect", Difficulty: "hard"), config, CancellationToken.None);
+
+        Assert.True(result.Built, result.Refusal);
+        Assert.Equal("hard", result.Difficulty);
+        Assert.Equal(TaskPromptService.CallerDifficultySource, result.DifficultySource);
+    }
+
+    [Fact]
+    public async Task ATaskKeepsItsRecordedDifficultyWhateverTheCallerNames()
+    {
+        using DocFixture fixture = await ReadyAsync();
+        KyberWeaveConfig config = Config();
+
+        TaskPromptResult result = await Service(fixture, config, FixedKwSkillCatalog.Empty).BuildAsync(
+            new TaskPromptRequest(fixture.Root, TaskId: "T1", Difficulty: "hard"), config, CancellationToken.None);
+
+        Assert.Equal("dev-medium", result.Agent);
+        Assert.Equal("medium", result.Difficulty);
+        Assert.Equal("default", result.DifficultySource);
     }
 
     /// <summary>

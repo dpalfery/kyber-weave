@@ -174,8 +174,8 @@ agent without a same-name canonical skill, Kyber-Squad also derives an entry-poi
 agent's resource files beside it. This gives Codex a skill entry point for primary roles such
 as `conductor` without removing the native agent file.
 
-The primary shared identities `product-owner` and `bug-crusher` use their existing canonical
-skills as entry points; Kyber-Squad emits no second derived skill for them. If another primary
+The primary shared identity `bug-crusher` uses its existing canonical skill as the entry point;
+Kyber-Squad emits no second derived skill for it. If another primary
 agent has a same-name canonical skill but is not declared a shared identity, rendering fails
 closed because both artifacts would claim the same skill path. In global scope, Codex output
 uses `agents/<name>.toml` and `skills/<name>/SKILL.md` under the target root, without the
@@ -185,7 +185,7 @@ project `.codex/` prefix.
 
 Claude renders each primary agent as both a subagent (for enforced invocation) and an
 entry-point skill (for main-thread access). The `conductor` derives its entry-point skill from the
-agent body; the two root wrappers `product-owner` and `bug-crusher` reuse their canonical skill as
+agent body, as every other primary does; the root wrapper `bug-crusher` reuses its canonical skill as
 the entry point instead ([ADR 0036](../adr/0036-primary-agent-canonical-skill-entry-point.md)). The
 following operational details ensure correct deployment and use:
 
@@ -306,7 +306,7 @@ write `.factory/agents/` or the compatibility trees `~/.agents/skills/` and
 selector ([ADR 0034](../adr/0034-factory-droid-entry-point-skill.md)), so each primary agent also
 renders as an entry-point skill under `.factory/skills/<name>/SKILL.md` (personal
 `~/.factory/skills/<name>/SKILL.md`). The `conductor` derives its entry-point skill from the agent
-body; the two root wrappers `product-owner` and `bug-crusher` reuse their canonical skill
+body; the root wrapper `bug-crusher` reuses its canonical skill
 ([ADR 0036](../adr/0036-primary-agent-canonical-skill-entry-point.md)). Invoke a primary agent
 through its skill; the droid at `.factory/droids/<name>.md` is kept for
 Task dispatch. The skill runs under the session's permissions — the droid's explicit tools
@@ -449,11 +449,12 @@ keep loading after installing `devin`. Squad never writes or removes anything un
 `.windsurf/`; a skill there that shares a Squad skill's name is one of the duplicates above.
 
 **Authoring roles on Devin**: Devin's file-change tools cannot create a file that does not exist,
-so a role that only edits could not start a new plan or specification. `architect` and
-`product-owner` therefore render on Devin from the `architect-devin` and `product-planning-devin`
-capability profiles, which grant `exec` alongside the write tools. Both roles carry the same
+so a role that only edits could not start a new plan or specification. `architect` therefore renders
+on Devin from the `architect-devin` capability profile, which grants `exec` alongside the write
+tools. `product-owner` is a primary agent, which Devin lowers to a skill; a skill carries no tool
+list there, so it runs with the session's own tools. Both roles carry the same
 harness-neutral initialise-before-edit instruction: `architect`'s plan-authoring reference, and
-`product-owner`'s agent body plus the skill's spec-authoring reference, tell each role to
+the spec-authoring reference of the `kw-spec` skill `product-owner` loads, tell each role to
 initialise the destination via shell (e.g. `touch <file>`) before editing.
 `architect`'s `PLAN_READY` contract and `product-owner`'s
 `SPEC_FINALIZED` contract still require `docs validate` and `docs drift` to pass. Every other role
@@ -464,7 +465,7 @@ fallback when the harness withholds file creation from subagents. See
 
 **Conductor and delegation**: Devin has no primary-agent primitive, so each primary agent is
 deployed as a skill — the `conductor` as the skill `conductor`, invoked as `/conductor`, and the
-two root wrappers `product-owner` and `bug-crusher` through their own canonical skills
+root wrapper `bug-crusher` through its own canonical skill
 ([ADR 0036](../adr/0036-primary-agent-canonical-skill-entry-point.md)) — and runs in the main Devin Local
 session, which dispatches the specialists as subagents. Its orchestrator boundary — no searching, editing, running commands,
 or reading the web — is instruction-only on Devin, as on Pi. Subagents cannot delegate further
@@ -1358,14 +1359,17 @@ removes only Squad-owned arbiter files/blocks in global scope by default (or pro
 
 ## PR review workflows
 
-Use the [code-review-loop skill](../../products/kyber-squad/skills/code-review-loop/SKILL.md)
-when authorizing a review feedback cycle on your chosen platform: fixes, validation,
-pushed commits, linked replies, thread resolution, and another review. Specify the PR
-and reviewer, and say whether you want
-one re-review or continued rounds until clean. The skill preserves that authorization scope.
-Its linked `code-review-loop.md` procedure is included in packages and harness deployments.
+Say "fix the comments on PR 901", or paste the pull request link. The
+[kw-review-loop skill](../../products/kyber-squad/skills/kw-review-loop/SKILL.md) fixes each comment
+that holds up, pushes, replies with the fix commit, resolves the bot's threads, and repeats until the
+review bot is clean on the latest commit. It never merges. Findings that need your decision stay open and
+are listed in its report.
 
-Use `pr-review-fix-comments` when you prefer step-by-step approval for each fix.
+Ask it to show its decisions first when you want to approve the fixes before it makes them. On Azure
+DevOps it does one round through the Azure DevOps MCP server; that path is not tested live.
+
+`squad doctor` warns about leftover copies of the three skills it replaced: `code-review-loop`,
+`kilo-review-loop` and `pr-review-fix-comments`.
 
 ---
 
@@ -1754,8 +1758,8 @@ is still packed when no loaded file references it. See the
 Both archive formats recurse through each skill directory. They contain all canonical `SKILL.md`
 files plus their retained supplemental resources, together with the Kyber-Weave skills from
 `.apm/skills/` and their resource files, in each archive.
-Retained local skill references must resolve in the extracted package. The APM archive additionally contains the 15 canonical
-agents with their 10 owned reference files; the Agent Plugins archive never contains agents or
+Retained local skill references must resolve in the extracted package. The APM archive additionally contains the 18 canonical
+agents with their 11 owned reference files; the Agent Plugins archive never contains agents or
 agent-owned resources. A fresh deployment renders every file an owner's Markdown links reach —
 beside the principal by default, or in the sibling `.github/agent-references/` directory for Copilot
 agent resources so Copilot CLI does not scan them as agents — with authored links resolving inside

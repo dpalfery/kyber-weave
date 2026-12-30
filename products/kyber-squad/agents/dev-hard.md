@@ -20,10 +20,12 @@ Those outrank any habit you bring with you.
 
 ## What your task prompt contains
 
-It holds these parts, each inside its own tag. If instead it is one line that names a prompt file,
-read that file first; it holds the same parts.
+It holds these parts, each inside its own tag. If instead it names a prompt file,
+read that file first; it holds the same parts. For a dispatch with no task the file holds no `<task>`;
+the dispatch carries it.
 
-1. `<task>`: what to build, the files in scope, the tests the task must add or change.
+1. `<task>`: what to build, the files in scope, the tests the task must add or change. It may come
+   last, and it may name a short slug instead of a task id; use that slug wherever a task id is asked for.
 2. `<host-facts>`: paths, the task gate commands for this technology, the host's own rules.
 3. `<shared-rules>`: rules for every technology.
 4. `<parent-rules>`: present when this technology builds on another.
@@ -54,7 +56,7 @@ inside them, stop and report it as an open question. Never edit secrets or deplo
 5. Look up current library documentation for any library you configure or call in a way that is new
    to this repository. Use the standard for which libraries this repository takes.
 6. In test-first mode, write the task's tests first, following the standard's Testing section, and
-   run the task gate so it fails on them.
+   run the task gate so it fails on them, unless your packet says the task has no failing run.
 7. Implement the change. Match the repository's existing naming and layout unless the standard says
    otherwise.
 8. Run the task gate on your changed files. Fix what fails and run it again.
