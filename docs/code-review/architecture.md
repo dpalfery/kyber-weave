@@ -6,7 +6,7 @@ status: current
 component: ReviewCouncil
 source-root: src/KyberWeave.Application/Review
 owner: dpalfery
-last-reviewed: 2026-12-29
+last-reviewed: 2026-12-30
 decided-by:
   - adr/0002-three-layer-review-council-verdict-engine
   - adr/0003-cross-file-duplication-and-prior-art-lenses
@@ -624,7 +624,7 @@ review:
 | `fix` | no | none | The command `--fix` runs before `run`; when written it must not be empty |
 | `blocking` | no | `true` | Whether a failure fails the run; `false` makes the gate [advisory](#advisory-task-gates) |
 | `timeout` | no | `900` seconds | After this the runner kills the process tree; must be positive |
-| `working-directory` | no | the repository root | Repository-relative directory the gate starts in; must exist and stay inside the root |
+| `working-directory` | no | the repository root | Repository-relative directory the gate starts in; must exist and stay inside the root. A `run` or `fix` program written as a relative path, such as `./check.sh`, is found from here |
 | `fail-on-output` | no | `false` | When `true`, the gate also fails if the command exits zero but writes anything other than whitespace to standard output; a non-zero exit fails as always. For tools that list problems and still exit zero, such as `gofmt -l` |
 
 Both `run` and `fix` are argv for the same reason `review.gates` is. Three tokens expand, and only
@@ -868,7 +868,7 @@ shipped catalogue, `include`, `os`, `working-directory`, `fail-on-output`, `full
 | `timeout-seconds` | no | `900` | After this the runner kills the process tree; must be positive |
 | `include` | no | `[]`, which matches every change | Globs selecting the changed files the gate applies to; a gate with no `include` runs on every change |
 | `os` | no | every platform | `windows` or `unix`; a gate on another platform is skipped (`KW-REVIEW-026`) |
-| `working-directory` | no | the repository root | Repository-relative directory the gate starts in; must exist and stay inside the root |
+| `working-directory` | no | the repository root | Repository-relative directory the gate starts in; must exist and stay inside the root. A `run` or `fix` program written as a relative path, such as `./check.sh`, is found from here |
 | `fail-on-output` | no | `false` | When `true`, the gate also fails if the command exits zero but writes anything other than whitespace to standard output; a non-zero exit fails as always. For tools that list problems and still exit zero, such as `gofmt -l` |
 | `full-suite` | no | `false` | When `true`, the gate runs the full product suite. It runs only for the review council or CI (`--council`) or from a terminal; otherwise it is refused (`KW-REVIEW-033`) and not run |
 | `requires-paths` | no | `[]`, which requires nothing | Repository-relative paths the gate needs before it can start. When one is absent the gate does not start: it is reported under `KW-REVIEW-033` with `exitCode: -1`, `passed: false` and `outcome: "notStarted"`, at Error when the gate is blocking and at Warning otherwise, and its summary carries the install hint. Never a pass, and never `KW-REVIEW-022`. A `--council` or `--all` run refuses before any gate starts when a path is missing (below) |

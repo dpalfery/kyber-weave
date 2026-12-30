@@ -4,7 +4,7 @@ title: Arbiter rules live in role and technology folders
 doc-type: adr
 status: current
 owner: dpalfery
-last-reviewed: 2026-11-17
+last-reviewed: 2026-12-30
 component: KyberArbiter
 decided-by: []
 supersedes: []
@@ -28,7 +28,9 @@ it decides: the three steps and the blocking contract of
 [ADR 0072](0072-the-arbiter-blocks-only-on-machine-facts-and-confident-model-answers.md) are
 unchanged. Amended 2026-11-17: a technology folder's rules now judge only an event whose task is in
 that technology or in a technology that builds on it, and a read-only worker's command allow-list
-follows the technology its dispatch names. The loading order below is unchanged.
+follows the technology its dispatch names. The loading order below is unchanged. Amended 2026-12-30:
+the `lens-paths` key is removed, because nothing read it. A rules file that still has it loads, and
+the key is reported as unknown (`KW-ARB-CONFIG-022`).
 
 ## Context
 
@@ -61,7 +63,7 @@ there too, where the person who owns the standard can see and change them.
 2. **A folder's machine rules are one file beside its standard.** The path is
    `<docs-root>/standards/<name>/<name>.arbiter-rules.yml`, where `<docs-root>` is each docs root
    the host declares and `<name>` is the role or technology. The file is YAML with no
-   frontmatter and may hold three keys: `rules`, `test-file-patterns` and `lens-paths`. Each rule
+   frontmatter and may hold two keys: `rules` and `test-file-patterns`. Each rule
    keeps the shape it had in the shipped file. An empty file is valid and adds nothing. A
    technology's parent is the one its `<name>.standards.md` frontmatter names in `builds-on`,
    which need not be declared in `ontology.technologies`.

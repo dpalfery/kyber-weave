@@ -30,16 +30,6 @@ public sealed record ArbiterProviderConfig(
         ArbiterProviderKind.None, "https://api.typesafe.ai/v1", "jev-1.14.0", 3000);
 }
 
-/// <summary>
-/// One <c>LENS-001</c> step-0 row: when every changed path matches one of
-/// <see cref="NotApplicableWhenAllMatch"/>, the lens does not apply. Only path
-/// conditions the lens's own Applicability section states may appear here;
-/// every other lens defers to step 1.
-/// </summary>
-/// <param name="Lens">The lens name.</param>
-/// <param name="NotApplicableWhenAllMatch">Changed paths all matching these skip the lens.</param>
-public sealed record ArbiterLensPathEntry(string Lens, IReadOnlyList<string> NotApplicableWhenAllMatch);
-
 /// <summary>Global scope settings under <c>arbiter.global</c>.</summary>
 public sealed record ArbiterGlobalConfig(IReadOnlyList<string> Targets);
 
@@ -130,9 +120,6 @@ public sealed record ArbiterConfig
     /// </summary>
     public IReadOnlyDictionary<string, string> RuleFolderParents { get; init; } =
         new Dictionary<string, string>(StringComparer.Ordinal);
-
-    /// <summary>The <c>LENS-001</c> step-0 per-lens path table.</summary>
-    public IReadOnlyList<ArbiterLensPathEntry> LensPaths { get; init; } = [];
 
     /// <summary>
     /// The findings the host's rule folders raised when the configuration was read. A folder file that could not be

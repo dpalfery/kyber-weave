@@ -270,25 +270,10 @@ public sealed class ArbiterDefaultRulesTests
     }
 
     [Fact]
-    public void Lens001_PathTableHoldsOnlyApplicabilityStatedConditions()
+    public void Lens001_AsksTheModelWithTheLensOwnInstructions()
     {
-        ArbiterConfig config = ArbiterConfigDefaults.Product;
+        ArbiterRule lens = ArbiterConfigDefaults.Product.Rules.Single(r => r.Id == "KW-ARB-LENS-001");
 
-        Assert.NotEmpty(config.LensPaths);
-        ArbiterSquadCatalog catalog = ArbiterSquadCatalog.LoadEmbedded();
-        foreach (ArbiterLensPathEntry entry in config.LensPaths)
-        {
-            // Every tabled lens must ground its path condition in its own Applicability text:
-            // the only path language any Applicability states is documentation-only.
-            string applicability = catalog.Lenses[entry.Lens].Applicability;
-            Assert.Contains("documentation", applicability, StringComparison.OrdinalIgnoreCase);
-        }
-
-        // Lenses whose Applicability states no path condition defer to step 1 instead.
-        Assert.DoesNotContain(config.LensPaths, entry => entry.Lens == "security");
-        Assert.DoesNotContain(config.LensPaths, entry => entry.Lens == "dependency-supply-chain");
-
-        ArbiterRule lens = config.Rules.Single(r => r.Id == "KW-ARB-LENS-001");
         Assert.NotNull(lens.Ask);
         Assert.Equal("lens:", lens.Ask.InstructionsFrom);
         Assert.Equal(0.1, lens.Ask.ProbabilityBelow);

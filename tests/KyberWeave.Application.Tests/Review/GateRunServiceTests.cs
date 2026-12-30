@@ -240,6 +240,19 @@ public sealed class GateRunServiceTests
             () => _service.RunAsync(Config(Gate("build")), Root, cancellationToken: cts.Token));
     }
 
+    /// <summary>.NET looks for a relative program from the launching process's directory, so the runner passes the full path.</summary>
+    [Theory]
+    [InlineData("./check.sh", "web", "web/check.sh")]
+    [InlineData("scripts/check.sh", null, "scripts/check.sh")]
+    public async Task AProgramGivenAsARelativePathStartsFromTheGatesDirectory(string program, string? directory, string expected)
+    {
+        _files.CreateDirectory(Path.Combine(Root, "web"));
+
+        await _service.RunAsync(Config(new ReviewGate("check", [program], WorkingDirectory: directory)), Root);
+
+        Assert.Equal([Path.GetFullPath(Path.Combine(Root, expected))], _programs.Started);
+    }
+
     private static ReviewConfig Config(params ReviewGate[] gates) => new() { Gates = gates };
 
     private static ReviewGate Gate(string id, int timeoutSeconds = 900) => new(id, [id], TimeoutSeconds: timeoutSeconds);

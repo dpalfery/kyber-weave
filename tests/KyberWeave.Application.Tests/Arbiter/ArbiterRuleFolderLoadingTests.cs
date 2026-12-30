@@ -338,13 +338,10 @@ public sealed class ArbiterRuleFolderLoadingTests
     }
 
     [Fact]
-    public void TestFilePatternsAndLensPathsInAFolderFileAreKept()
+    public void TestFilePatternsInAFolderFileAreKept()
     {
         WriteFolder("conductor", """
             test-file-patterns: ["**/*.checks.cs"]
-            lens-paths:
-              - lens: supportability
-                not-applicable-when-all-match: ["docs/**"]
             rules:
               - id: host-ok-002
                 trigger: delegate
@@ -356,8 +353,42 @@ public sealed class ArbiterRuleFolderLoadingTests
         ArbiterConfig config = LoadConfig("arbiter:\n  enabled: true\n", technologies: []);
 
         Assert.Contains("**/*.checks.cs", config.TestFilePatterns);
-        Assert.Contains(config.LensPaths, entry => entry.Lens == "supportability");
         Assert.DoesNotContain(config.RuleFolderFindings, item => item.Code == RuleValidator.UnknownRuleFolderKey);
+    }
+
+    /// <summary>
+    /// <c>lens-paths</c> was removed: nothing read it. A rules file written while it existed, empty entry and all, keeps
+    /// its rules and is warned about.
+    /// </summary>
+    [Theory]
+    [InlineData("""
+        lens-paths:
+          - lens: correctness
+            not-applicable-when-all-match: ["**/*.md"]
+        """)]
+    [InlineData("""
+        lens-paths:
+          -
+        """)]
+    public void ARulesFileThatStillHasLensPathsLoadsItsRulesAndIsWarned(string lensPaths)
+    {
+        string path = WriteFolder("conductor", lensPaths + "\n" + """
+            rules:
+              - id: host-ok-004
+                trigger: delegate
+                question: Is this dispatch a host read?
+                answers: [yes, no]
+                effects: { yes: allow, no: allow }
+            """);
+
+        ArbiterConfig config = LoadConfig("arbiter:\n  enabled: true\n", technologies: []);
+
+        Assert.Contains(config.Rules, rule => rule.Id == "host-ok-004");
+        Diagnostic finding = Assert.Single(config.RuleFolderFindings);
+        Assert.Equal(RuleValidator.UnknownRuleFolderKey, finding.Code);
+        Assert.Equal(Severity.Warning, finding.Severity);
+        Assert.Equal("lens-paths", finding.Subject);
+        Assert.Equal(path, finding.FilePath);
     }
 
     [Fact]
