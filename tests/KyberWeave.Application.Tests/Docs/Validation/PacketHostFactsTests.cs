@@ -1,5 +1,6 @@
 using KyberWeave.Core.Configuration;
 using KyberWeave.Core.Docs.Validation;
+using KyberWeave.Core.Processes;
 using KyberWeave.Tests.FileSystem;
 using Xunit;
 
@@ -58,6 +59,44 @@ public sealed class PacketHostFactsTests
         string facts = _hostFacts.Render(_root, config, "dev-easy", taskId, technology: "csharp");
 
         Assert.Contains(command, facts, StringComparison.Ordinal);
+    }
+
+    /// <summary>The printed command is pasted into a shell, and the role was not necessarily validated.</summary>
+    [Theory]
+    [InlineData(null)]
+    [InlineData("T1")]
+    public void TheGateCommandQuotesAHostileRole(string? taskId)
+    {
+        const string role = "dev-easy; git push #";
+        KyberWeaveConfig config = Config("review:\n  technology-gates:\n    csharp:\n      - id: tests\n        run: [echo, tests]\n");
+
+        string facts = _hostFacts.Render(_root, config, role, taskId, technology: "csharp");
+
+        Assert.Contains("--agent " + ShellQuote.Quote(role), facts, StringComparison.Ordinal);
+        Assert.DoesNotContain("--agent " + role, facts, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheGateCommandQuotesAHostileTechnology()
+    {
+        const string technology = "csharp; echo pwned";
+        KyberWeaveConfig config = Config("review:\n  task-gates:\n    dev-easy:\n      - id: tests\n        run: [echo, tests]\n");
+
+        string facts = _hostFacts.Render(_root, config, "dev-easy", null, technology: technology);
+
+        Assert.Contains("--technology " + ShellQuote.Quote(technology), facts, StringComparison.Ordinal);
+        Assert.DoesNotContain("--technology " + technology, facts, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ABlankTechnologyPrintsTheCommandWithoutTheOption()
+    {
+        KyberWeaveConfig config = Config("review:\n  task-gates:\n    dev-easy:\n      - id: tests\n        run: [echo, tests]\n");
+
+        string facts = _hostFacts.Render(_root, config, "dev-easy", null, technology: "  ");
+
+        Assert.Contains("`review gates --agent dev-easy` runs them", facts, StringComparison.Ordinal);
+        Assert.DoesNotContain("--technology", facts, StringComparison.Ordinal);
     }
 
     [Fact]
