@@ -498,6 +498,16 @@ public sealed class ArbiterUninstaller : IArbiterUninstaller
 
         string configPath = ArbiterDisabledTargets.ProjectConfigPath(_files, full);
         bool uninstalled = IsUninstalled(configPath, token);
+        bool configured = _files.FileExists(configPath);
+
+        // An uninstall that failed while rewriting the receipt has already removed what the receipt still lists, so
+        // the disk no longer shows it. Without this, running it again would report nothing to uninstall.
+        if (receipt is not null
+            && (uninstalled || !configured)
+            && ReceiptOwnsRemovable(receipt, target, token, configured))
+        {
+            return true;
+        }
 
         // Claude's hooks sit in agent frontmatter, which names no file of the Arbiter's own.
         if (target == SquadTarget.Claude
@@ -630,6 +640,15 @@ public sealed class ArbiterUninstaller : IArbiterUninstaller
             string.Equals(file.RelativePath, relativePath, StringComparison.Ordinal)
             && string.Equals(file.Target, targetToken, StringComparison.Ordinal));
     }
+
+    // Whether the receipt lists anything a project uninstall would take out of it.
+    private static bool ReceiptOwnsRemovable(SquadReceipt receipt, SquadTarget target, string token, bool configured) =>
+        receipt.Files.Any(file =>
+            string.Equals(file.Target, token, StringComparison.Ordinal)
+            && IsArbiterOwnedFile(target, file.RelativePath)
+            && !(configured && KeepsFile(target, SquadDeploymentScope.Project, file.RelativePath)))
+        || (!(configured && KeepsBlock(target, SquadDeploymentScope.Project))
+            && receipt.Blocks.Any(block => string.Equals(block.Target, token, StringComparison.Ordinal)));
 
     private static bool ReceiptOwnsBlock(SquadReceipt receipt, string targetToken, string relativePath)
     {

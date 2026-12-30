@@ -1,4 +1,7 @@
+using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using KyberWeave.Application.Arbiter;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.Configuration;
@@ -171,6 +174,34 @@ public sealed class ArbiterUninstallKeepsPromptInsertionTests
         Assert.False(uninstaller.HasDeployment(ProjectRoot, parsed, SquadDeploymentScope.Project));
     }
 
+    /// <summary>A project hook block goes the same way as a hook file when there is no configuration.</summary>
+    [Theory]
+    [InlineData("codex")]
+    [InlineData("cursor")]
+    public void UninstallProject_WithNoConfiguration_ScrubsTheBlock_AndFinishesAfterAFailedReceiptWrite(string target)
+    {
+        SquadTargetCatalog.TryResolve(target, out SquadTarget parsed);
+        SquadHookBlockFormat format = parsed == SquadTarget.Codex ? SquadHookBlockFormat.Codex : SquadHookBlockFormat.Cursor;
+        string relativePath = SquadHookJsonBlock.RelativePath(format);
+        string path = ProjectRoot + "/" + relativePath;
+        _files.CreateDirectory(Path.GetDirectoryName(path)!);
+        _files.WriteAllText(path, BlockHooks(format));
+        FakeSquadStateStore store = ProjectStore([], [new SquadOwnedBlock(relativePath, target, CreatedFile: true, [])]);
+        ArbiterUninstaller uninstaller = Uninstaller(store);
+        bool armed = true;
+        _files.FailWhen(operation => armed && operation.Path?.EndsWith("receipt.json", StringComparison.Ordinal) == true
+            && operation.Name.StartsWith("Delete", StringComparison.Ordinal));
+        Assert.Throws<IOException>(() => uninstaller.Uninstall(ProjectRoot, SquadDeploymentScope.Project, target));
+        armed = false;
+
+        Assert.True(uninstaller.HasDeployment(ProjectRoot, parsed, SquadDeploymentScope.Project));
+        uninstaller.Uninstall(ProjectRoot, SquadDeploymentScope.Project, target);
+
+        Assert.False(_files.FileExists(path) && _files.ReadAllText(path).Contains("kyber-weave-arbiter", StringComparison.Ordinal));
+        Assert.False(_files.FileExists(StateDirectory + "/receipt.json"));
+        Assert.False(_files.FileExists(ProjectConfig));
+    }
+
     /// <summary>A global install with no receipt is found where its uninstall deletes it.</summary>
     [Theory]
     [InlineData("kilo", "plugin/kyber-arbiter.ts")]
@@ -217,6 +248,10 @@ public sealed class ArbiterUninstallKeepsPromptInsertionTests
 
         string hook = _files.ReadAllText(CopilotGlobalHook);
         Assert.DoesNotContain("worker-guard", hook, StringComparison.Ordinal);
+        using JsonDocument receipt = JsonDocument.Parse(_files.ReadAllText(StateDirectory + "/receipt.json"));
+        Assert.Equal(
+            Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(hook))),
+            ReceiptDigest(receipt));
         Assert.False(uninstaller.HasDeployment(Home, SquadTarget.Copilot, SquadDeploymentScope.Global));
     }
 
@@ -233,6 +268,18 @@ public sealed class ArbiterUninstallKeepsPromptInsertionTests
             """;
 
         Assert.Equal(Theirs, ArbiterPromptHooks.WithoutCopilotWorkerGuard(Theirs));
+    }
+
+    // The fake store serializes a receipt with the record's own property names.
+    private static string? ReceiptDigest(JsonDocument receipt) =>
+        receipt.RootElement.GetProperty("Files")[0].GetProperty("Sha256").GetString();
+
+    private static string BlockHooks(SquadHookBlockFormat format)
+    {
+        string entry = format == SquadHookBlockFormat.Codex
+            ? """{"matcher":"spawn_agent","hooks":[{"type":"command","command":"kyber-weave-arbiter hook --harness codex"}]}"""
+            : """{"command":"kyber-weave-arbiter hook --harness cursor"}""";
+        return SquadHookJsonBlock.SpliceContent(format, existing: null, [JsonNode.Parse(entry)!], []).Content;
     }
 
     private static string CopilotHooks(bool includeWorkerGuard) =>
