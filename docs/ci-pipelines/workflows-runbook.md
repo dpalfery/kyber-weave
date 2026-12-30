@@ -329,10 +329,10 @@ this shape, so a run taken with it starts with a name that can pass
 
 **The same branch rule runs before a push.** `scripts/git-hooks/pre-push` calls the script with
 `--branch-only`, so a badly named branch is refused before a pull request exists. It lets through
-the default branch, `main`, tags, deletions and an existing `dependabot/` branch. A clone gets the
-hook from its first build that includes `KyberWeave.Contracts`
-(`scripts/git-hooks/Install.targets`, skipped when `CI` is `true`); git runs nothing from a clone
-that has not been built. CI stays the enforcement, because `git push --no-verify` and a branch
+`main`, the remote's default branch, tags, deletions and an existing `dependabot/` branch. A clone
+gets the hook from its first build that includes `KyberWeave.Contracts`
+(`scripts/git-hooks/Install.targets`). It gets none when `CI` is `true` or it has no `.git`, and a
+clone with its own `core.hooksPath` or pre-push hook is left alone. CI stays the enforcement, because `git push --no-verify` and a branch
 made through GitHub's API never run the hook.
 
 **`CI Summary` needs it.** The summary job lists `pr-naming` in `needs:` and fails on its result

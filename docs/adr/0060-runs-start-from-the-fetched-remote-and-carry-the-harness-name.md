@@ -110,9 +110,10 @@ checkout somebody has already moved.
 - The `RUN-START: true` route is a dispatch, so it is subject to the roster the dispatching skill
   declares. Where the roster does not name `github-devops`, the dispatch is escalated and the run
   records `run-start: not run` rather than refusing the work.
-- The branch rule also runs in a git pre-push hook, which a clone gets from its first .NET build.
-  A clone that was never built, `git push --no-verify` and GitHub's API all skip it, so CI on the
-  pull request remains the enforcement. The title is checked only there.
+- The branch rule also runs in a git pre-push hook, which a clone gets from its first build that
+  includes `KyberWeave.Contracts`. A clone never built, built with `CI` set to `true`, or holding
+  its own `core.hooksPath` or pre-push hook has none, and `git push --no-verify` and GitHub's API
+  skip it. CI on the pull request remains the enforcement, and the title is checked only there.
 
 ## Consequences
 

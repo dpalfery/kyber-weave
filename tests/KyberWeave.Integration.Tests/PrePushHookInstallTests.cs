@@ -7,12 +7,18 @@ using Xunit.Sdk;
 namespace KyberWeave.Integration.Tests;
 
 /// <summary>
-///     <c>scripts/git-hooks/Install.targets</c>, run against a throwaway repository: what it installs has to
-///     stop a real <c>git push</c>.
+///     <c>scripts/git-hooks/Install.targets</c>, imported by a project in a throwaway repository: what it
+///     installs has to stop a real <c>git push</c>.
 /// </summary>
 public sealed class PrePushHookInstallTests
 {
     private const string Targets = "scripts/git-hooks/Install.targets";
+
+    /// <summary>
+    ///     Deeper than the targets file, so a path the targets take from the importing project instead of
+    ///     from themselves finds nothing.
+    /// </summary>
+    private const string Project = "src/deeper/App/App.proj";
 
     private static readonly ICorpusSource Corpus = CheckoutCorpusSource.Checkout;
 
@@ -48,12 +54,20 @@ public sealed class PrePushHookInstallTests
     /// <summary>A repository holding the hook's files as the checkout has them, one commit and a bare remote.</summary>
     private static async Task<string> CreateRepository(string root)
     {
-        if (OperatingSystem.IsWindows() || !File.Exists("/bin/bash"))
-            throw SkipException.ForSkip("Shell script tests require /bin/bash on a POSIX environment.");
+        // git runs the installed hook, which finds bash on PATH.
+        if (OperatingSystem.IsWindows()
+            || !(Environment.GetEnvironmentVariable("PATH") ?? string.Empty).Split(':')
+                .Any(folder => File.Exists(Path.Combine(folder, "bash"))))
+            throw SkipException.ForSkip("Git hook tests require bash on PATH on a POSIX environment.");
 
         string repo = Path.Combine(root, "repo");
         string remote = Path.Combine(root, "remote.git");
         Directory.CreateDirectory(Path.Combine(repo, "scripts", "git-hooks"));
+
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(repo, Project))!);
+        await File.WriteAllTextAsync(
+            Path.Combine(repo, Project),
+            $"<Project><Import Project=\"../../../{Targets}\" /></Project>\n");
 
         // Copied, not rewritten, so a shim tracked without its executable bit fails here.
         foreach (string file in new[]
@@ -75,7 +89,7 @@ public sealed class PrePushHookInstallTests
 
     private static Task Install(string repo)
     {
-        return Succeed("dotnet", repo, "msbuild", Targets, "-t:InstallRepositoryPrePushHook", "-p:CI=false", "-nologo", "-nodeReuse:false");
+        return Succeed("dotnet", repo, "msbuild", Project, "-t:InstallRepositoryPrePushHook", "-p:CI=false", "-nologo", "-nodeReuse:false");
     }
 
     private static async Task Succeed(string program, string directory, params string[] arguments)

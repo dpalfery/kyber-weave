@@ -14,8 +14,18 @@ set -euo pipefail
 readonly remote="${1:-origin}"
 readonly check="${BASH_SOURCE[0]%/*}/../check-pr-name.sh"
 
-default_branch="$(git symbolic-ref --quiet --short "refs/remotes/${remote}/HEAD" 2>/dev/null || true)"
-default_branch="${default_branch#"${remote}"/}"
+# The remote's default branch. The clone usually knows it; when it does not (a remote added by hand),
+# ask the remote, which only happens for a branch that would otherwise be refused.
+is_default_branch() {
+  local name
+  name="$(git symbolic-ref --quiet --short "refs/remotes/${remote}/HEAD" 2>/dev/null || true)"
+  name="${name#"${remote}"/}"
+  if [ -z "${name}" ]; then
+    name="$(git ls-remote --symref "${remote}" HEAD 2>/dev/null |
+      awk '$1 == "ref:" { sub("refs/heads/", "", $2); print $2; exit }' || true)"
+  fi
+  [ "$1" = "${name}" ]
+}
 
 rejected=0
 
@@ -26,7 +36,7 @@ while read -r local_ref local_sha remote_ref remote_sha; do
   fi
 
   branch="${remote_ref#refs/heads/}"
-  if [[ "${branch}" == main || "${branch}" == "${default_branch}" ]]; then
+  if [[ "${branch}" == main ]]; then
     continue
   fi
 
@@ -36,21 +46,23 @@ while read -r local_ref local_sha remote_ref remote_sha; do
     continue
   fi
 
-  if bash "${check}" --branch-only --branch "${branch}" >/dev/null; then
+  if reason="$(bash "${check}" --branch-only --branch "${branch}" 2>&1)" || is_default_branch "${branch}"; then
     continue
   fi
   rejected=1
 
-  if [[ "${local_ref}" == refs/heads/* ]]; then
-    current="${local_ref#refs/heads/}"
-  else
-    current="$(git branch --show-current)"
-  fi
-
+  # Renaming fixes it only when the rejected name is the local branch's own.
+  current="$(git branch --show-current)"
   {
-    printf 'pre-push: nothing was pushed. Rename the branch, then push again, for example:\n'
-    printf '  git branch -m %s claude/fix/short-description\n' "${current:-<branch>}"
-    printf '  git push -u %s claude/fix/short-description\n' "${remote}"
+    printf '%s\n' "${reason}"
+    if [[ "${local_ref}" == "${remote_ref}" || ("${local_ref}" == HEAD && "${current}" == "${branch}") ]]; then
+      printf 'pre-push: nothing was pushed. Rename the branch, then push again, for example:\n'
+      printf '  git branch -m %s claude/fix/short-description\n' "${branch}"
+      printf '  git push -u %s claude/fix/short-description\n' "${remote}"
+    else
+      printf 'pre-push: nothing was pushed. Push to a conforming name instead, for example:\n'
+      printf '  git push -u %s %s:refs/heads/claude/fix/short-description\n' "${remote}" "${local_ref}"
+    fi
     printf 'Use your own harness, type and words: <harness>/<type>/<slug> (AGENTS.md, "How to open a pull request").\n'
   } >&2
 done

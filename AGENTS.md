@@ -37,8 +37,9 @@ and the optional `<owner>.<agent>.` branch prefix.
 
 A git pre-push hook refuses a push of a badly named branch and says how to rename it. **A new
 clone has no hook until it has been built once**: `dotnet build src/KyberWeave.Contracts` installs
-it, as does any build that includes that project. A clone with its own `core.hooksPath` or pre-push
-hook is left alone; call `scripts/git-hooks/pre-push` from that hook.
+it, as does any build that includes that project. It is not installed when `CI` is `true`, and a
+clone with its own `core.hooksPath` or pre-push hook is left alone; call
+`scripts/git-hooks/pre-push` from that hook.
 
 1. **Name the branch before the first push.** In a worktree that already has a generated name,
    rename it: `git branch -m claude/<type>/<slug>`. Do not leave it for later: renaming a pull

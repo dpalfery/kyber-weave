@@ -217,10 +217,6 @@ public sealed class PrNamingScriptTests
             $"Only the {DependabotAuthor} author is exempt, not the branch prefix. Exit {result.ExitCode}: {Output(result)}");
     }
 
-    /// <summary>
-    ///     The script exists and is checked in, so the CI job that calls it fails on a naming rule rather
-    ///     than on a missing path.
-    /// </summary>
     /// <summary>A push has no title yet, so the pre-push hook asks about the branch alone.</summary>
     [Theory]
     [InlineData("claude/fix/arbiter-global-block-identity", 0)]
@@ -242,6 +238,10 @@ public sealed class PrNamingScriptTests
         Assert.Equal(2, result.ExitCode);
     }
 
+    /// <summary>
+    ///     The script exists and is checked in, so the CI job that calls it fails on a naming rule rather
+    ///     than on a missing path.
+    /// </summary>
     [Fact]
     public void TheCheckScriptIsCheckedIn()
     {

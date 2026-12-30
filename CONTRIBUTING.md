@@ -19,7 +19,8 @@ Security vulnerabilities: see [SECURITY.md](SECURITY.md) — do not file a publi
    starts from the branch the repository's `run.base-branch` setting names or from `origin/HEAD`
    when that setting is absent, and names the branch `[<owner>.<agent>.]<harness>/<type>/<slug>`.
 3. Make focused commits with clear messages. Your first .NET build installs a git pre-push hook
-   that refuses a badly named branch (`dotnet build src/KyberWeave.Contracts` installs it alone)
+   that refuses a badly named branch (`dotnet build src/KyberWeave.Contracts` installs it alone),
+   unless `CI` is `true` or your clone has its own `core.hooksPath` or pre-push hook
 4. Open a pull request against the base your branch was started from — the `run.base-branch`
    setting, or `origin/HEAD` when no setting names one — and end its title with the harness token
    in square brackets (`[<harness>]`), the one the branch already carries.
