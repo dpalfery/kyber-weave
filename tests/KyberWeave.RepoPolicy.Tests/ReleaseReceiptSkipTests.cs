@@ -86,7 +86,7 @@ public sealed class ReleaseReceiptSkipTests
         string workflow = ReadWorkflow();
         string[] chainAndPublishJobs =
         {
-            "build", "build-kyberdash", "smoke-windows", "pack-squad", "build-tray", "sbom",
+            "build", "build-kyberdash", "pack-squad", "build-tray", "sbom",
             "artifact-sboms", "attest-sbom", "release", "gh-packages",
         };
 
@@ -123,7 +123,7 @@ public sealed class ReleaseReceiptSkipTests
         // same guard every ci.yml verdict carries.
         string[] chainAndPublishJobs =
         {
-            "build", "build-kyberdash", "smoke-windows", "pack-squad", "build-tray", "sbom",
+            "build", "build-kyberdash", "pack-squad", "build-tray", "sbom",
             "artifact-sboms", "attest-sbom", "release", "gh-packages",
         };
 
@@ -155,7 +155,7 @@ public sealed class ReleaseReceiptSkipTests
     {
         string[] chainJobs =
         {
-            "build", "build-kyberdash", "smoke-windows", "pack-squad", "build-tray", "sbom",
+            "build", "build-kyberdash", "pack-squad", "build-tray", "sbom",
             "artifact-sboms", "attest-sbom",
         };
 
@@ -330,7 +330,7 @@ public sealed class ReleaseReceiptSkipTests
         // run_url so the log names it even then.
         string[] chainAndPublishJobs =
         {
-            "build", "build-kyberdash", "smoke-windows", "pack-squad", "build-tray", "sbom",
+            "build", "build-kyberdash", "pack-squad", "build-tray", "sbom",
             "artifact-sboms", "attest-sbom", "release", "gh-packages",
         };
 
@@ -511,23 +511,47 @@ public sealed class ReleaseReceiptSkipTests
             StringComparison.Ordinal);
     }
 
-    [Theory]
-    [InlineData(".github/workflows/release.yml", "smoke-windows")]
-    [InlineData(".github/workflows/ci.yml", "windows-smoke")]
-    public void TheWindowsSmokeRunsItsScriptAndOnlyAfterTheVerdict(string workflowPath, string job)
+    [Fact]
+    public void TheWindowsSmokeFollowsTheVerdictOfTheJobsThatMadeItsArchives()
     {
-        string workflow = CheckoutCorpusSource.Checkout.ReadText(workflowPath);
-        Match header = Regex.Match(workflow, $@"\n  {Regex.Escape(job)}:\n(.*?)(?=\n  [A-Za-z0-9_-]+:\n|\z)", RegexOptions.Singleline);
-        Assert.True(header.Success, $"{workflowPath} has no '{job}' job.");
+        const string upstreamMissed =
+            "if: needs.build.outputs.chain_skip != 'true' && needs.build-kyberdash.outputs.chain_skip != 'true'";
 
-        List<string> blocks = StepBlocks(header.Groups[1].Value);
+        foreach (string builder in new[] { "build", "build-kyberdash" })
+        {
+            Assert.Contains("chain_skip: ${{ steps.verdict.outputs.skip }}", ReadJob(builder), StringComparison.Ordinal);
+        }
+
+        List<string> blocks = StepBlocks(ReadJob("smoke-windows"));
+
+        // A verdict of its own could expire after the builders skipped, and then look for archives
+        // nothing uploaded. Every step but the checkout follows theirs.
+        foreach (string block in blocks.Where(b => !b.Contains("actions/checkout@", StringComparison.Ordinal)))
+        {
+            Assert.Contains(upstreamMissed, block, StringComparison.Ordinal);
+        }
+
+        Assert.Contains(
+            "scripts/smoke-windows-sqlite.ps1",
+            RequiredStep(blocks, "Run them against Windows' own SQLite"),
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheWindowsSmokeOnPullRequestsRunsItsScriptAfterItsVerdict()
+    {
+        string workflow = CheckoutCorpusSource.Checkout.ReadText(".github/workflows/ci.yml");
+        Match job = Regex.Match(workflow, @"\n  windows-smoke:\n(.*?)(?=\n  [A-Za-z0-9_-]+:\n|\z)", RegexOptions.Singleline);
+        Assert.True(job.Success, "ci.yml has no 'windows-smoke' job.");
+
+        List<string> blocks = StepBlocks(job.Groups[1].Value);
         string smoke = RequiredStep(blocks, "Run them against Windows' own SQLite");
         Assert.Contains("scripts/smoke-windows-sqlite.ps1", smoke, StringComparison.Ordinal);
 
         // A step before the verdict reads an empty output, so its gate would always pass.
         int verdict = blocks.FindIndex(b => b.Contains("id: verdict", StringComparison.Ordinal));
         int firstGated = blocks.FindIndex(b => b.Contains("steps.verdict.outputs.skip", StringComparison.Ordinal));
-        Assert.True(verdict >= 0 && firstGated > verdict, $"'{job}' must decide its verdict before any step reads it.");
+        Assert.True(verdict >= 0 && firstGated > verdict, "'windows-smoke' must decide its verdict before any step reads it.");
     }
 
     [Fact]

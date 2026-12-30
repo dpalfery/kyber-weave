@@ -253,6 +253,8 @@ jobs:
   build:
     name: Publish ${{ matrix.rid }}
     needs: [version, approve]
+    outputs:
+      chain_skip: ${{ steps.verdict.outputs.skip }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -401,6 +403,8 @@ jobs:
     # ad-hoc codesigned and smoke-tested on native macOS.
     name: Build KyberDash ${{ matrix.rid }}
     needs: [version, approve]
+    outputs:
+      chain_skip: ${{ steps.verdict.outputs.skip }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -585,6 +589,8 @@ jobs:
 
   # win-x64 is cross-built on Linux, so no build job can start it. This runs the archives that are
   # about to be published on Windows, and the release waits for it.
+  # It reads no receipt of its own: it follows the verdict of the jobs whose archives it downloads,
+  # so a receipt that expires between jobs cannot make it look for archives nothing uploaded.
   smoke-windows:
     name: Smoke win-x64 archives on Windows
     needs: [version, approve, build, build-kyberdash]
@@ -597,66 +603,28 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Restore the release chain receipt
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .release-chain
-          key: release-chain-${{ needs.version.outputs.version }}
-
-      - name: Decide whether the release chain can skip
-        id: verdict
-        shell: bash
-        run: |
-          set -euo pipefail
-          receipt=".release-chain/receipt.json"
-          skip=false
-          run_url=""
-          if [[ -f "${receipt}" ]]; then
-            saved_at_epoch="$(jq -r '.saved_at_epoch // ""' "${receipt}" 2>/dev/null || true)"
-            if [[ "${saved_at_epoch}" =~ ^[0-9]+$ ]]; then
-              age=$(( $(date +%s) - saved_at_epoch ))
-              if (( age < 0 )); then
-                echo "chain receipt is dated in the future (age ${age}s); rebuilding the chain"
-              elif (( age <= RECEIPT_MAX_AGE_SECONDS )); then
-                skip=true
-                run_url="$(jq -r '.run_url // ""' "${receipt}" 2>/dev/null || true)"
-                echo "chain receipt is fresh (age ${age}s of the ${RECEIPT_MAX_AGE_SECONDS}s ceiling, published by ${run_url:-an unrecorded run}); skipping the build chain"
-              else
-                echo "chain receipt is stale (age ${age}s of the ${RECEIPT_MAX_AGE_SECONDS}s ceiling); rebuilding the chain"
-              fi
-            else
-              echo "chain receipt has no numeric saved_at_epoch; rebuilding the chain"
-            fi
-          else
-            echo "no chain receipt restored; rebuilding the chain"
-          fi
-          {
-            echo "skip=${skip}"
-            echo "run_url=${run_url}"
-          } >> "${GITHUB_OUTPUT}"
-
       - name: Setup Node
-        if: steps.verdict.outputs.skip != 'true'
+        if: needs.build.outputs.chain_skip != 'true' && needs.build-kyberdash.outputs.chain_skip != 'true'
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: dash/.nvmrc
 
       - name: Download the Kyber-Weave archives
-        if: steps.verdict.outputs.skip != 'true'
+        if: needs.build.outputs.chain_skip != 'true' && needs.build-kyberdash.outputs.chain_skip != 'true'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: binaries-win-x64
           path: smoke-download/cli
 
       - name: Download the KyberDash archive
-        if: steps.verdict.outputs.skip != 'true'
+        if: needs.build.outputs.chain_skip != 'true' && needs.build-kyberdash.outputs.chain_skip != 'true'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: binaries-kyberdash-win-x64
           path: smoke-download/dash
 
       - name: Run them against Windows' own SQLite
-        if: steps.verdict.outputs.skip != 'true'
+        if: needs.build.outputs.chain_skip != 'true' && needs.build-kyberdash.outputs.chain_skip != 'true'
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'

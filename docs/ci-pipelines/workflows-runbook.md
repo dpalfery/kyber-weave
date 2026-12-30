@@ -385,8 +385,8 @@ direction throughout.
 | `Decide the verdict` (`id: verdict`) | Validates the receipt, compares its age against `RECEIPT_MAX_AGE_SECONDS`, and sets `skip` to `true` only when both hold. |
 | `Save the receipt`, `Store the receipt` | Writes `.receipt/receipt.json` and saves it under the same key. Reached only on the miss path. |
 
-Fourteen jobs carry the pattern: `build-test`, `integration-test`, `squad-filesystem-contract`,
-`sbom`, `publish-smoke`, `update-loop`, `skill-docs-gate`, `ts-gates`, `dash-e2e`, `tray-rust`,
+Fifteen jobs carry the pattern: `build-test`, `integration-test`, `squad-filesystem-contract`,
+`sbom`, `publish-smoke`, `windows-smoke`, `update-loop`, `skill-docs-gate`, `ts-gates`, `dash-e2e`, `tray-rust`,
 `codeql`, `trivy`, `semgrep` and `gitleaks`. `changes`, `pr-naming`, `slopwatch` and `ci-summary` do
 not: their run is decided by the event or by the path filter.
 
@@ -415,7 +415,7 @@ Four sets, fixed per job, each pinned by `CiContentHashSkipTests`:
 
 | Set | Covers | Jobs |
 |---|---|---|
-| Whole tree | Every tracked top-level entry: 28 directories as `<dir>/**` and 24 root files by exact name | `build-test`, `integration-test`, `squad-filesystem-contract`, `publish-smoke`, `update-loop`, `skill-docs-gate`, `codeql`, `trivy`, `semgrep`, `gitleaks` |
+| Whole tree | Every tracked top-level entry: 28 directories as `<dir>/**` and 24 root files by exact name | `build-test`, `integration-test`, `squad-filesystem-contract`, `publish-smoke`, `windows-smoke`, `update-loop`, `skill-docs-gate`, `codeql`, `trivy`, `semgrep`, `gitleaks` |
 | SBOM | Every alternation of the `changes` job's sbom filter: the lockfiles, `**/*.csproj`, `**/Directory.*.props`, `global.json`, the three SBOM scripts, `dash/tray/vendor/**` and both workflow files | `sbom` |
 | Dash | `dash/**`, `global.json`, `Directory.Build.props`, `analyzers/**`, `.editorconfig` and `ci.yml` | `ts-gates`, `dash-e2e` |
 | Tray | `dash/tray/**`, `dash/.nvmrc` and `ci.yml` | `tray-rust` |
@@ -480,6 +480,12 @@ The seven build and SBOM jobs gate every step on `steps.verdict.outputs.skip != 
 four: the checkout, the cache restore, the verdict itself, and `build-tray`'s `if: always()`
 keychain cleanup, which must run even when the build failed. The two publish jobs gate only their
 publishing steps; their verification always runs.
+
+`smoke-windows` starts the win-x64 archives on Windows before `release` publishes them; no build job
+can, because they are cross-built on Linux. It restores no receipt: it follows the `chain_skip`
+output of `build` and `build-kyberdash`, whose archives it downloads, so a receipt that expires
+between jobs cannot send it looking for files nothing uploaded. The pull request counterpart is the
+`windows-smoke` job in `ci.yml`. Both run `scripts/smoke-windows-sqlite.ps1`.
 
 The verdict is slimmer than a CI job's because the key is already bound to one version, so there is
 no `input_hash` to compare: the file must exist, carry a `saved_at_epoch` in digits only and not
