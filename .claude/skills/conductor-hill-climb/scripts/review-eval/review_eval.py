@@ -234,12 +234,12 @@ def blocks_of(diff):
         name = named.get("+++ ") or named.get("--- ")  # a deleted file is named by the old header only
         if not name or re.search(NOT_LISTED, name):
             continue
-        text, changed, start, line = [], 0, None, 0
+        text, changed, start, line = [], 0, None, None  # a deleted file's hunk starts at line 0
         for row in part.splitlines():
             hunk = re.match(r"@@ -\S+ \+(\d+)", row)
             if hunk:
                 line = int(hunk[1])
-            elif not line:
+            elif line is None:
                 continue  # file header
             elif text and changed >= BLOCK_LINES and not row.startswith(("+", "-")) or changed >= 2 * BLOCK_LINES:
                 blocks.append((name, start, text))
@@ -248,7 +248,7 @@ def blocks_of(diff):
                 start = line
             text.append(row if hunk else f"{line:5} {row}")
             changed += row.startswith(("+", "-"))
-            line += not hunk and not row.startswith("-")
+            line += not hunk and not row.startswith(("-", "\\"))
         if changed:
             blocks.append((name, start, text))
     return blocks

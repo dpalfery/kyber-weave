@@ -242,6 +242,16 @@ class Paths(Case):
         self.assertIn("src/caf\u00e9.cs", [check[0] for check in front.ready_checks(QUOTED, [])])
         self.assertEqual([block[0] for block in review_eval.blocks_of(QUOTED)], ["src/caf\u00e9.cs"])
 
+    def test_a_deleted_file_is_listed(self):
+        diff = "diff --git a/a.cs b/a.cs\ndeleted file mode 100644\n--- a/a.cs\n+++ /dev/null\n@@ -1,2 +0,0 @@\n-one\n-two\n"
+        [(name, start, text)] = review_eval.blocks_of(diff)
+        self.assertEqual((name, start, len(text)), ("a.cs", 0, 3))
+
+    def test_a_missing_final_newline_does_not_move_the_line_numbers(self):
+        diff = "--- a/a.cs\n+++ b/a.cs\n@@ -1 +1 @@\n-old\n\\ No newline at end of file\n+new\n"
+        [(_, _, text)] = review_eval.blocks_of(diff)
+        self.assertEqual(text[-1], "    1 +new")
+
     def test_the_tab_after_a_name_with_spaces_is_not_part_of_it(self):
         self.assertEqual(list(front.added_lines(patch_for("a b.cs", ["x"], header="+++ b/{}\t"))), ["a b.cs"])
 
