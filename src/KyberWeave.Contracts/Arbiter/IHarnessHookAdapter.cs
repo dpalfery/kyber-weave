@@ -18,8 +18,8 @@ public interface IHarnessHookAdapter
     bool ObservesReturns { get; }
 
     /// <summary>
-    /// Whether the harness lets the Arbiter set a sub-agent's model, and through which field. The default
-    /// declares no override, so a harness only offers one by saying so here.
+    /// Whether the harness lets the Arbiter set a sub-agent's model, and through which field. A harness
+    /// only offers an override by saying so here.
     /// </summary>
     ModelOverrideCapability ModelOverride { get; }
 
@@ -54,8 +54,8 @@ public interface IHarnessHookAdapter
 
     /// <summary>
     /// The document that allows this particular event, for a harness whose allow differs by event (Antigravity
-    /// answers a pre-tool event with a decision and a post-tool event with <c>{}</c>). Defaults to
-    /// <see cref="DisabledAllowDocument"/>. Must not touch configuration.
+    /// answers a pre-tool event with a decision and a post-tool event with <c>{}</c>). A harness whose allow
+    /// does not differ by event answers <see cref="DisabledAllowDocument"/>. Must not touch configuration.
     /// </summary>
     /// <param name="payload">The harness event, or the default element when it could not be parsed.</param>
     string? AllowDocument(JsonElement payload);

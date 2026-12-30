@@ -42,8 +42,7 @@ public interface IContextualHookDecisionEngine : IHookDecisionEngine
 
     /// <summary>
     /// Decides a pre-dispatch event that also carries the model the dispatch input names for its
-    /// sub-agent, without blocking a thread. The default forwards to the overload above and drops
-    /// the model, so an engine that predates the model field keeps compiling and decides as it did.
+    /// sub-agent, without blocking a thread.
     /// </summary>
     /// <param name="harness">The harness token.</param>
     /// <param name="caller">The dispatching agent.</param>

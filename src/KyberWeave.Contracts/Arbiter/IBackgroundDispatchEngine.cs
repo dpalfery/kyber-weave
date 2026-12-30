@@ -65,8 +65,8 @@ public interface IBackgroundDispatchEngine
     /// <param name="message">The agent's report.</param>
     /// <param name="context">What the event is evaluated against.</param>
     /// <remarks>
-    /// The default keeps nothing, so an engine that does not follow returns across hook processes still compiles and
-    /// behaves as before: the completed event then finds no report and records nothing.
+    /// An engine that does not follow returns across hook processes keeps nothing: the completed event then finds no
+    /// report and records nothing.
     /// </remarks>
     void KeepUnpairedReturn(string sessionId, string agentId, string message, HookContext context);
 
@@ -74,6 +74,6 @@ public interface IBackgroundDispatchEngine
     /// <param name="sessionId">The harness session the agent runs in.</param>
     /// <param name="agentId">The harness's id for the agent.</param>
     /// <param name="context">What the event is evaluated against.</param>
-    /// <returns>The kept report, or null when none is kept. The default keeps nothing, so it returns null.</returns>
+    /// <returns>The kept report, or null when none is kept.</returns>
     string? TakeUnpairedReturn(string sessionId, string agentId, HookContext context);
 }

@@ -52,8 +52,7 @@ public interface IAnalysisPersistence
 
     /// <summary>
     /// Persists the current review evidence and its validated verdicts as one logical import.
-    /// Stores with transactional support should override this operation; the default preserves
-    /// compatibility with verdict-only adapters.
+    /// A store with transactional support saves all three together; a verdict-only store saves the verdicts.
     /// </summary>
     void SaveReviewImport(
         IReadOnlyCollection<PersistedClaim> claims,

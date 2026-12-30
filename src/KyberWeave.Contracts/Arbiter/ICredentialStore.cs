@@ -23,8 +23,8 @@ public interface ICredentialStore
 
     /// <summary>
     /// Deletes the stored key for <paramref name="origin"/> without blocking. A missing entry is
-    /// already deleted, so deleting an absent origin succeeds. The default implementation throws
-    /// <see cref="NotSupportedException"/>; every shipped store overrides it.
+    /// already deleted, so deleting an absent origin succeeds. A store that cannot delete throws
+    /// <see cref="NotSupportedException"/>.
     /// </summary>
     /// <param name="origin">The endpoint origin.</param>
     /// <param name="cancellationToken">Cancels the store delete.</param>
