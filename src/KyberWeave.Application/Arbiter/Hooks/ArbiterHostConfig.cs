@@ -23,8 +23,7 @@ public sealed class ArbiterHostConfig(IHostConfigLoader loader, IFileSystem file
             HostConfigLoadResult project = loader.TryLoad(repoRoot);
             if (!project.Success)
             {
-                throw new InvalidOperationException(
-                    $"{HookCommand.FailClosedCode}: failed to load project config '{project.ConfigPath}': {OneLine(project.Error ?? "unknown error")}");
+                throw ProjectConfigFailure(repoRoot, project);
             }
 
             if (project.Config is not null && project.Config.Arbiter.Enabled)
@@ -67,14 +66,13 @@ public sealed class ArbiterHostConfig(IHostConfigLoader loader, IFileSystem file
         }
 
         HostConfigLoadResult loaded = loader.TryLoad(repoRoot);
-        if (!loaded.Success || loaded.Config is null)
+        if (!loaded.Success)
         {
-            throw new InvalidOperationException(
-                $"{HookCommand.FailClosedCode}: failed to load " +
-                $"'{loaded.ConfigPath ?? defaultPath}': {loaded.Error ?? "unknown error"}.");
+            throw ProjectConfigFailure(repoRoot, loaded);
         }
 
-        return loaded.Config;
+        return loaded.Config ?? throw new InvalidOperationException(
+            $"{HookCommand.FailClosedCode}: '{loaded.ConfigPath ?? defaultPath}' loaded with no configuration.");
     }
 
     /// <inheritdoc/>
@@ -83,8 +81,7 @@ public sealed class ArbiterHostConfig(IHostConfigLoader loader, IFileSystem file
         HostConfigLoadResult loaded = loader.TryLoad(repoRoot);
         if (!loaded.Success)
         {
-            throw new InvalidOperationException(
-                $"{HookCommand.FailClosedCode}: failed to load project config '{loaded.ConfigPath}': {OneLine(loaded.Error ?? "unknown error")}");
+            throw ProjectConfigFailure(repoRoot, loaded);
         }
 
         return loaded.Config;
@@ -104,6 +101,14 @@ public sealed class ArbiterHostConfig(IHostConfigLoader loader, IFileSystem file
         }
 
         return homeDirectory;
+    }
+
+    private static ProjectConfigLoadException ProjectConfigFailure(string repoRoot, HostConfigLoadResult result)
+    {
+        string path = result.ConfigPath ?? Path.Combine(repoRoot, UserStatePaths.DirectoryName, "kyber-weave.yml");
+        string error = OneLine(result.Error ?? "unknown error");
+        return new ProjectConfigLoadException(
+            $"{HookCommand.FailClosedCode}: failed to load project config '{path}': {error}", repoRoot, path, error);
     }
 
     private static string OneLine(string message) =>

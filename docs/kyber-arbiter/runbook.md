@@ -252,6 +252,13 @@ When it cannot decide, the dispatch proceeds and the reason is logged, never a b
 | An answer below the rule's confidence floor | Allowed | The step-1 row reads `undecidable` beside the confidence it scored |
 | An exception in the evaluator, the hook host, or the process | Allowed | The hook log (stderr) carries `KW-ARB-HOOK-001` with the message; the ledger event appended before evaluation stays |
 | A usage error (`--harness` missing or unknown) | Exit 1, which Claude and Copilot treat as non-blocking | stderr |
+| The project's `kyber-weave.yml` does not load | **A task dispatch is denied**; every other event is allowed | The deny names the file and the error, and the user sees it where the harness shows one; stderr carries `KW-ARB-HOOK-001` |
+
+The last row is the one exception to allow and log. Without it the worker would start with only its
+header lines. It covers broken YAML, a value the loader refuses (an invalid `arbiter:` key included)
+and a file that cannot be read. Only a dispatch with a `TASK:` or `TECHNOLOGY:` header is denied. A
+dispatch with neither goes through as written, without its role's skill list. Fix the file and
+dispatch again.
 
 Look for `KW-ARB-HOOK-001` in the hook output your harness keeps, and for `undecidable` and
 `not-evaluated` rows in `artifacts/arbiter/decisions.jsonl`, to see what went unjudged.

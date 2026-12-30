@@ -1,3 +1,4 @@
+using System.Globalization;
 using KyberWeave.Contracts.Paths;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.Arbiter;
@@ -50,7 +51,7 @@ public sealed class FileKyberWeaveConfigRepository(
         {
             return new KyberWeaveConfigLoadResult(
                 success: false,
-                error: ex.Message,
+                error: Located(ex),
                 configPath: path ?? configPath);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FileNotFoundException)
@@ -202,6 +203,13 @@ public sealed class FileKyberWeaveConfigRepository(
             return OntologyConfigLoadResult.Fail(ex.Message);
         }
     }
+
+    // The message alone does not say where the file is broken. A refusal the assembler raises itself has no position.
+    private static string Located(YamlException ex) =>
+        ex.Start.Equals(Mark.Empty)
+            ? ex.Message
+            : string.Create(
+                CultureInfo.InvariantCulture, $"line {ex.Start.Line}, column {ex.Start.Column}: {ex.Message}");
 
     private string? ResolveConfigPath(string repoRoot, string? configPath)
     {

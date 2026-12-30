@@ -699,8 +699,9 @@ may use. A semantic profile is one of `architect`, `deep-planning`, `dev-hard`, 
 `reviewer`, never a concrete model id.
 
 Limits: `mode` also drives the `KW-ARB-MODEL-001` doctor check, and it is the only switch for the two
-model rules. A bad value in any of these keys makes the config loader throw, so the hook allows the dispatch
-undecided and logs `KW-ARB-HOOK-001` ([ADR 0072](adr/0072-the-arbiter-blocks-only-on-machine-facts-and-confident-model-answers.md)).
+model rules. A bad value in any of these keys makes the config loader throw, so the hook denies a task
+dispatch, naming the file and the error, and logs `KW-ARB-HOOK-001`
+([ADR 0072](adr/0072-the-arbiter-blocks-only-on-machine-facts-and-confident-model-answers.md), decision 3).
 It does not skip only the affected rule, as the design intended. This repository's
 own `.kyber-weave/kyber-weave.yml` sets none of these keys.
 
