@@ -143,6 +143,19 @@ public sealed class KwSkillValidationTests
         Assert.Contains("no longer ships", finding.Message, StringComparison.Ordinal);
     }
 
+    /// <summary>A repository that ran <c>docs init</c> before the skill was withdrawn holds its own copy.</summary>
+    [Fact]
+    public void ARepositoryCopyOfAWithdrawnSkillIsNotReported()
+    {
+        using DocFixture fixture = Scope("- go-gates\n")
+            .Write("6-Docs/standards/skills/go-gates/SKILL.md", "---\nname: go-gates\ndescription: Run.\n---\n\nBODY\n");
+        FakeEmbeddedResources resources = new FakeEmbeddedResources().Add("KwSkills/skills.manifest.yml", ShippedManifest);
+
+        Assert.DoesNotContain(
+            Validate(fixture, Dotnet, Catalog(fixture, resources)).Diagnostics,
+            finding => finding.RuleId.StartsWith("KW-DOC-SKILL-", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void AnEmptyListIsValid()
     {

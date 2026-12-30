@@ -23,4 +23,4 @@ kyber-weave review gates . --council    # the council's command, not a dev agent
 ## A failed .NET build in CI
 
 CI uploads no binlog. Reproduce by building the failing project alone with `/bl:app.binlog`, then
-follow the `dotnet-build-diagnostics` skill to read it.
+follow the `dp-dotnet-build-diagnostics` skill to read it.
