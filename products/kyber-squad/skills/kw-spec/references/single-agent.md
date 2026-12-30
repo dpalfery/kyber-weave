@@ -2,6 +2,10 @@
 
 For a lead agent that writes the spec itself, with no conductor above it. You hold both roles: wherever a phase guide says the conductor supplies, relays or records something, that is you.
 
+## Start
+
+Before writing anything, work in a run worktree. Unless you are already in one, run `kyber-weave run start --harness <your harness> --type feat --slug <short-slug>` from the repository root and work in the `where` it prints. To continue a spec committed on a branch the base does not have, add `--resume <that branch>`.
+
 ## Phase by phase
 
 Write requirements, then design, then tasks, one phase at a time and in one session. Save the file before you present it.

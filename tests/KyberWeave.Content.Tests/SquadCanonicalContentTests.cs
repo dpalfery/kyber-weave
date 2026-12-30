@@ -608,7 +608,8 @@ public sealed class SquadCanonicalContentTests
     [InlineData("kw-conductor-v4", "", "Run worktree: <the run's `where`>")]
     [InlineData("kw-conductor-v4", "", "add `--resume <its branch>`")]
     [InlineData("kw-plan-and-execute", "", "add `--resume <that branch>`")]
-    [InlineData("kw-conductor-v4", "", "`git push origin HEAD:<that branch>`")]
+    [InlineData("kw-conductor-v4", "", "git push origin \"HEAD:$branch\"")]
+    [InlineData("kw-spec", "references/single-agent.md", "kyber-weave run start")]
     [InlineData("kw-conductor-v4", "", "add `failedAttempts` on a retry")]
     public void TheLeadAgentFlowsDoNotContradictEachOther(string identity, string resource, string phrase)
     {
@@ -625,16 +626,20 @@ public sealed class SquadCanonicalContentTests
     }
 
     /// <summary>
-    /// VS Code gives a worker a built-in tool only when the selected agent lists it too (ADR 0066), and the
-    /// developers list the <c>execute</c> set.
+    /// VS Code gives a worker a built-in tool only when the selected agent lists it too (ADR 0066), so the
+    /// lead agent lists every tool of every agent it starts.
     /// </summary>
     [Fact]
-    public void TheLeadAgentListsTheShellItsDevelopersInherit()
+    public void TheLeadAgentListsEveryToolItsHelpersInherit()
     {
         SquadSource source = TestSquadCorpus.CanonicalSource;
 
-        SquadAgent agent = Assert.Single(source.Agents, candidate => candidate.Name == "kw-conductor-v4");
-        Assert.Contains("execute", agent.CopilotTools);
+        SquadAgent lead = Assert.Single(source.Agents, candidate => candidate.Name == "kw-conductor-v4");
+        foreach (string name in lead.DelegatesTo)
+        {
+            SquadAgent helper = Assert.Single(source.Agents, candidate => candidate.Name == name);
+            Assert.Empty(helper.CopilotTools.Except(lead.CopilotTools));
+        }
     }
 
     /// <summary>The product-owner body carries no role instructions, so without this line it has none at all.</summary>

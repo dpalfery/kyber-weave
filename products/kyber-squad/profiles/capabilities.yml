@@ -261,6 +261,22 @@ profiles:
       network.publish: deny
       delegate: allow
       decision.query: deny
+  # `root-fixer` for Copilot only, plus network.read. VS Code gives a worker a built-in tool only
+  # when the selected agent also lists it (ADR 0066), so `kw-conductor-v4` lists `web` for the
+  # research-agent and investigator it starts.
+  # ACCEPTED WIDENING: that lead agent can itself read the web on Copilot. No other target reads
+  # this profile, and `bug-crusher` and `kw-conductor` stay on `root-fixer`.
+  root-fixer-copilot:
+    target: copilot
+    permissions:
+      filesystem.read: allow
+      filesystem.search: allow
+      filesystem.write: allow
+      process.execute: allow
+      network.read: allow
+      network.publish: deny
+      delegate: allow
+      decision.query: deny
   worker:
     permissions:
       filesystem.read: allow

@@ -69,4 +69,7 @@ features. A person also has to know which agent or skill fits a bug, a review co
 - A plan is not searchable in the repository afterwards. Decisions that outlive the change belong in the
   canonical documents or a decision record, which the flow updates in the same pull request.
 - The agent depends on the technology-only handoff carrying gates and host rules.
+- VS Code gives a helper a built-in tool only when the lead agent lists it too
+  ([ADR 0066](0066-the-copilot-conductor-holds-tools-a-hook-denies-it.md)), so the agent's Copilot-only profile,
+  `root-fixer-copilot`, adds web reads for its research helpers. No other harness changes.
 - It stays experimental until the benchmark compares its cost and quality with `kw-conductor`.

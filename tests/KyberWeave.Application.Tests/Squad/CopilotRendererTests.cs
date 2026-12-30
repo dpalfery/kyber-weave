@@ -102,6 +102,24 @@ public sealed class CopilotRendererTests
             source.CapabilityProfiles.Profiles[agent.CopilotCapabilityProfile!].Permissions["process.execute"]);
     }
 
+    /// <summary>
+    /// <c>root-fixer-copilot</c> adds web reads for the helpers <c>kw-conductor-v4</c> starts; the other agents
+    /// on <c>root-fixer</c> keep no web tool.
+    /// </summary>
+    [Theory]
+    [InlineData("kw-conductor-v4", true)]
+    [InlineData("kw-conductor", false)]
+    [InlineData("bug-crusher", false)]
+    public async Task OnlyTheLeadAgentFixerReadsTheWeb(string agentName, bool readsWeb)
+    {
+        string frontmatter = await RenderFrontmatterAsync(agentName);
+
+        string tools = Assert.Single(
+            frontmatter.Split('\n'),
+            line => line.StartsWith("tools:", StringComparison.Ordinal));
+        Assert.Equal(readsWeb, tools.Split('[', ']', ',').Select(tool => tool.Trim()).Contains("web"));
+    }
+
     [Theory]
     [InlineData("architect")]
     [InlineData("conductor")]
