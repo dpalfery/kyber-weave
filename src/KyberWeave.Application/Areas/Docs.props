@@ -2,7 +2,7 @@
 
   <ItemGroup>
     <!-- The DocGraph engine's Markdown parser, used by the Docs types. -->
-    <PackageReference Include="Markdig" Version="1.6.0" />
+    <PackageReference Include="Markdig" Version="1.8.0" />
   </ItemGroup>
 
   <ItemGroup>
