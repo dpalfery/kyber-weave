@@ -9,7 +9,7 @@ public interface IPacketHostFacts
     /// <param name="repoRoot">The repository root, where the host <c>AGENTS.md</c> is read.</param>
     /// <param name="config">The effective configuration.</param>
     /// <param name="role">The agent working the task: the worker's own name, else the one the plan assigned; null when neither is known.</param>
-    /// <param name="taskId">The task id, for the scratchpad path.</param>
+    /// <param name="taskId">The task id, for the scratchpad path and the commit line; null when the dispatch belongs to no task.</param>
     /// <param name="diagnostics">Receives notes for the log; they are never part of the returned text.</param>
     /// <param name="technology">The one technology the task names, so its gates resolve by technology; null when it names none.</param>
     string Render(

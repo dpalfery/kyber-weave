@@ -64,7 +64,7 @@ public sealed class WorkerRosterTests
     }
 
     [Fact]
-    public void TheShippedSquadHoldsSeventeenAgentsAndNoRemovedAgentBody()
+    public void TheShippedSquadHoldsEighteenAgentsAndNoRemovedAgentBody()
     {
         string[] agentFiles = Directory
             .EnumerateFiles(
@@ -75,7 +75,7 @@ public sealed class WorkerRosterTests
             .Order(StringComparer.Ordinal)
             .ToArray();
 
-        Assert.Equal(17, agentFiles.Length);
+        Assert.Equal(18, agentFiles.Length);
         Assert.Empty(agentFiles.Intersect(RemovedAgents, StringComparer.Ordinal));
 
         ArbiterSquadCatalog catalog = ArbiterSquadCatalog.LoadEmbedded();

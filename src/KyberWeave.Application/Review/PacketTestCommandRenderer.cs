@@ -1,6 +1,7 @@
 using System.Text;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Contracts.Services;
+using KyberWeave.Core.Arbiter.Facts;
 using KyberWeave.Core.Arbiter.Plans;
 using KyberWeave.Core.Configuration;
 using KyberWeave.Core.Docs.Validation;
@@ -17,7 +18,8 @@ namespace KyberWeave.Application.Review;
 /// The tests are resolved by <see cref="ITaskGateSelectionService.Plan"/>, the call <c>review gates --task</c> makes,
 /// over the task's files from <see cref="IPlanTaskTargetService"/>, with the test classes the Test contract row names
 /// filling <c>{tests}</c> first. A Test contract row that names its own runner command is printed as the plan wrote it.
-/// When nothing resolves, nothing is printed: a guessed command is worse than none.
+/// When nothing resolves, nothing is printed: a guessed command is worse than none. A row whose red-evidence cell says
+/// there is none gets no <c>--red</c> run, the same reading that exempts the task from the Arbiter's test-first check.
 /// </remarks>
 public static class PacketTestCommandRenderer
 {
@@ -64,9 +66,19 @@ public static class PacketTestCommandRenderer
         {
             string run = GateCommand(gateAgent, entry.Id);
             text.Append("\nRun your tests with this one command. It builds, runs this task's tests, prints the failures in short, ")
-                .Append("and writes the report that is your evidence:\n\n")
-                .Append("    ").Append(run).Append(" --red    # test-first only: once, after writing the tests and before implementing\n")
-                .Append("    ").Append(run).Append("          # every run after that, and the final passing run\n")
+                .Append("and writes the report that is your evidence:\n\n");
+            if (row?.RedEvidenceRequired is { } red && !string.IsNullOrWhiteSpace(red) && NoRedEvidence.IsStatedBy(red))
+            {
+                text.Append("    ").Append(run).Append('\n')
+                    .Append("\nThis task has no failing run: do not run the gate with --red.\n");
+            }
+            else
+            {
+                text.Append("    ").Append(run).Append(" --red    # test-first only: once, after writing the tests and before implementing\n")
+                    .Append("    ").Append(run).Append("          # every run after that, and the final passing run\n");
+            }
+
+            text
                 .Append("\nNever run the tests by hand as well: the gate run is the test run, and a second run of the same tests only costs time.\n")
                 .Append("\nThe tests it runs:\n");
             foreach (string line in gated)

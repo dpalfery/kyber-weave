@@ -101,7 +101,7 @@ public sealed class SquadAutonomyContractTests
 
     [Theory]
     [InlineData("agents/architect/references/autonomy-decisions.md", "agents/architect.md")]
-    [InlineData("skills/product-owner/references/autonomy-decisions.md", "skills/product-owner/SKILL.md")]
+    [InlineData("skills/kw-spec/references/autonomy-decisions.md", "skills/kw-spec/SKILL.md")]
     public void SpecialistsCarryTheLowConfidenceAndEscalationMarkers(string reference, string owner)
     {
         string text = Read(reference.Split('/'));
@@ -151,7 +151,7 @@ public sealed class SquadAutonomyContractTests
         string plan = Read("agents", "conductor", "references", "plan-path.md");
         string spec = Read("agents", "conductor", "references", "spec-path.md");
         string architect = Read("agents", "architect.md");
-        string owner = Read("skills", "product-owner", "SKILL.md");
+        string owner = Read("skills", "kw-spec", "SKILL.md");
 
         Assert.Contains("AUTONOMOUS_APPROVAL: <gate id>", autonomy, StringComparison.Ordinal);
         Assert.Contains("AUTONOMOUS_APPROVAL: <gate id>", plan, StringComparison.Ordinal);
@@ -165,7 +165,7 @@ public sealed class SquadAutonomyContractTests
     {
         string planAuthoring = Read("agents", "architect", "references", "plan-authoring.md");
         string architectRef = Read("agents", "architect", "references", "autonomy-decisions.md");
-        string ownerRef = Read("skills", "product-owner", "references", "autonomy-decisions.md");
+        string ownerRef = Read("skills", "kw-spec", "references", "autonomy-decisions.md");
 
         AssertAll(planAuthoring,
             "ESCALATION: hard_block",

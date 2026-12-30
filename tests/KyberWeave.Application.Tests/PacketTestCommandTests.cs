@@ -123,6 +123,19 @@ public sealed class PacketTestCommandTests
     }
 
     [Fact]
+    public void ATaskWhoseContractRowOwesNoRedEvidenceIsGivenOnlyThePassingRun()
+    {
+        PlanContractRow row = new("T1", "tests/X.cs", null, null, "Not applicable: the code under test already exists", null);
+
+        string? text = Render(Root, Config(), "csharp-dev", Task, row, windows: false);
+
+        Assert.NotNull(text);
+        Assert.Contains("    kyber-weave review gates . --agent csharp-dev --task t1\n", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("--task t1 --red", text, StringComparison.Ordinal);
+        Assert.Contains("This task has no failing run", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void TheTestsGateIsExpandedForTheTaskExactlyAsTheGateRunnerExpandsItAndQuotedToPaste()
     {
         string? text = Render(Root, Config(), "csharp-dev", Task, null, windows: false);

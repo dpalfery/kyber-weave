@@ -370,8 +370,10 @@ public sealed partial class DocsTools
         full prompt for the worker. A prompt that cannot be built is refused with the command that
         repairs its task file, so no worker starts with only a task id.
 
-        Name a technology instead of a task id for a dispatch that belongs to no task, such as a
-        research request.
+        Name a technology instead of a task id for a dispatch that belongs to no task. Rate a coding
+        dispatch with a difficulty and the reply names the matching developer agent; a failed attempt
+        steps it up. For any other agent, such as a researcher, name it: its prompt then leaves out
+        the developer's gates and leave to commit.
 
         Do not name your harness: the tool reads it from the MCP client you are running in. Where that
         harness's hook cannot rewrite the dispatch, or the client is one this tool has not verified, the
@@ -388,6 +390,8 @@ public sealed partial class DocsTools
         [Description("The plan or specification the task is in, when the checkout has more than one active plan.")] string? plan = null,
         [Description("A file holding the results earlier tasks reported, when this is a retry.")] string? priorResults = null,
         [Description("How many attempts at this task already failed; the retry's step-up reads it.")] int failedAttempts = 0,
+        [Description("Your rating of a dispatch with no task: 'easy', 'medium' or 'hard'. Omit it for medium. Ignored when a task id is given.")] string? difficulty = null,
+        [Description("The agent a dispatch with no task goes to when it is not a developer, such as 'platform-researcher'. Ignored when a task id is given.")] string? agent = null,
         [Description("Absolute path of your worktree; omit for the server's checkout.")] string? projectPath = null,
         CancellationToken cancellationToken = default)
     {
@@ -399,6 +403,8 @@ public sealed partial class DocsTools
             plan,
             priorResults,
             failedAttempts,
+            difficulty,
+            agent,
             projectPath,
             cancellationToken).ConfigureAwait(false);
     }
@@ -413,6 +419,8 @@ public sealed partial class DocsTools
     /// <param name="plan">The plan or specification the task is in, when more than one is active.</param>
     /// <param name="priorResults">The file holding earlier tasks' reported results, when this is a retry.</param>
     /// <param name="failedAttempts">How many attempts at this task already failed; the retry's step-up reads it.</param>
+    /// <param name="difficulty">The caller's rating of a dispatch that belongs to no task, or null for medium.</param>
+    /// <param name="agent">The non-developer agent a dispatch that belongs to no task goes to, or null for a developer.</param>
     /// <param name="projectPath">Another worktree of this repository to answer for, or null for the server's root.</param>
     internal async Task<string> BuildTaskPromptForClientAsync(
         string? clientName,
@@ -421,6 +429,8 @@ public sealed partial class DocsTools
         string? plan = null,
         string? priorResults = null,
         int failedAttempts = 0,
+        string? difficulty = null,
+        string? agent = null,
         string? projectPath = null,
         CancellationToken cancellationToken = default)
     {
@@ -433,6 +443,8 @@ public sealed partial class DocsTools
                     plan,
                     priorResults,
                     failedAttempts,
+                    difficulty,
+                    agent,
                     cancellationToken: cancellationToken),
                 cancellationToken).ConfigureAwait(false) is { } redirected)
         {
@@ -453,20 +465,24 @@ public sealed partial class DocsTools
                 Bound.RepositoryRoot,
                 taskId,
                 plan,
+                // An agent alone would build a role-only prompt that no file or hook delivers, so it needs a technology.
+                Agent: string.IsNullOrWhiteSpace(taskId) && !string.IsNullOrWhiteSpace(technology) ? agent : null,
                 PriorResultsPath: priorResults,
                 Technology: technology,
                 FailedAttempts: failedAttempts,
                 // A client no probe, log or source has verified is built for no rewriting harness, so the prompt goes to the file
                 // the reply names instead of being read as a dispatch some hook already carries.
-                Harness: harness ?? McpClientHarness.UnverifiedToken),
+                Harness: harness ?? McpClientHarness.UnverifiedToken,
+                Difficulty: difficulty),
             config,
             cancellationToken).ConfigureAwait(false);
 
-        return await FormatTaskPromptAsync(prompt, clientName, harness, cancellationToken).ConfigureAwait(false);
+        return await FormatTaskPromptAsync(prompt, taskId, clientName, harness, cancellationToken).ConfigureAwait(false);
     }
 
     private async Task<string> FormatTaskPromptAsync(
         TaskPromptResult prompt,
+        string? taskId,
         string? clientName,
         string? harness,
         CancellationToken cancellationToken)
@@ -503,12 +519,17 @@ public sealed partial class DocsTools
         if (prompt.PromptFile is not null)
         {
             text.Append("prompt file: ").Append(prompt.PromptFile).Append('\n');
-            text.Append("\nThe prompt text is not returned. This harness's hook cannot rewrite the dispatch, so the prompt is in the file above: name that path in the dispatch and tell the worker to read it first. A worker that starts without it runs 'kyber-weave docs packet <task id>'.");
+            text.Append("\nThe prompt text is not returned. This harness's hook cannot rewrite the dispatch, so the prompt is in the file above: name that path in the dispatch and tell the worker to read it first.");
+            text.Append(string.IsNullOrWhiteSpace(taskId)
+                ? " The file holds no task: write your own <task> part in the dispatch, with a short slug for the task gate."
+                : " A worker that starts without it runs 'kyber-weave docs packet <task id>'.");
             return text.ToString();
         }
 
         text.Append("prompt file: none\n");
-        text.Append("\nThe prompt text is not returned. Dispatch the agent above with the task id and the dispatch hook inserts it; a worker that starts without it runs 'kyber-weave docs packet <task id>'.");
+        text.Append(string.IsNullOrWhiteSpace(taskId)
+            ? $"\nThe prompt text is not returned. Dispatch the agent above with `TECHNOLOGY: {prompt.Technology}` in the header block at the top (after `KYBER-ARBITER: true` when you send that line) and your own <task> part below it, with a short slug for the task gate; the dispatch hook replaces the header block with the prompt."
+            : "\nThe prompt text is not returned. Dispatch the agent above with the task id and the dispatch hook inserts it; a worker that starts without it runs 'kyber-weave docs packet <task id>'.");
         return text.ToString();
     }
 

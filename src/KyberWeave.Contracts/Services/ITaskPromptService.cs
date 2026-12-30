@@ -31,6 +31,10 @@ namespace KyberWeave.Contracts.Services;
 /// Other worktrees of the same repository whose scratch folders also hold this run's files, so a prior-results file
 /// there is readable; null for none. The dispatch hook passes the run's validated worktrees.
 /// </param>
+/// <param name="Difficulty">
+/// The caller's rating of a dispatch that belongs to no task: <c>easy</c>, <c>medium</c> or <c>hard</c>, or null for
+/// medium. Ignored when <paramref name="TaskId"/> is set, because the task file holds that task's rating.
+/// </param>
 public sealed record TaskPromptRequest(
     string RepoRoot,
     string? TaskId = null,
@@ -42,7 +46,8 @@ public sealed record TaskPromptRequest(
     string? Harness = null,
     string? RetryText = null,
     string? RoleAgent = null,
-    IReadOnlyList<string>? ScratchRoots = null);
+    IReadOnlyList<string>? ScratchRoots = null,
+    string? Difficulty = null);
 
 /// <summary>Why a task prompt was not built, which decides whether the dispatch may continue.</summary>
 public enum TaskPromptRefusalKind
@@ -64,8 +69,8 @@ public enum TaskPromptRefusalKind
 /// <param name="Built">Whether <paramref name="Prompt"/> holds a prompt.</param>
 /// <param name="Prompt">The whole prompt, each part inside its own named tag; empty when none was built.</param>
 /// <param name="Agent">The agent to dispatch, or null when the request and the task file name none.</param>
-/// <param name="Difficulty">The difficulty in use for the task, or null for a dispatch with no task.</param>
-/// <param name="DifficultySource">Who rated it: <c>architect</c>, <c>default</c> or <c>decision-model</c>.</param>
+/// <param name="Difficulty">The difficulty in use for the task, or null for a dispatch with no task whose caller rated nothing.</param>
+/// <param name="DifficultySource">Who rated it: <c>architect</c>, <c>default</c>, <c>decision-model</c> or <c>caller</c>.</param>
 /// <param name="Technology">The one technology the task or dispatch names, or null.</param>
 /// <param name="LeftOut">What the budget cut, as the prompt's last part lists it; empty when nothing was cut.</param>
 /// <param name="Refusal">

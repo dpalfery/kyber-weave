@@ -102,10 +102,29 @@ public sealed class CopilotRendererTests
             source.CapabilityProfiles.Profiles[agent.CopilotCapabilityProfile!].Permissions["process.execute"]);
     }
 
+    /// <summary>
+    /// <c>root-fixer-copilot</c> adds web reads for the helpers <c>kw-conductor-v4</c> starts; the other agents
+    /// on <c>root-fixer</c> keep no web tool.
+    /// </summary>
+    [Theory]
+    [InlineData("kw-conductor-v4", true)]
+    [InlineData("kw-conductor", false)]
+    [InlineData("bug-crusher", false)]
+    public async Task OnlyTheLeadAgentFixerReadsTheWeb(string agentName, bool readsWeb)
+    {
+        string frontmatter = await RenderFrontmatterAsync(agentName);
+
+        string tools = Assert.Single(
+            frontmatter.Split('\n'),
+            line => line.StartsWith("tools:", StringComparison.Ordinal));
+        Assert.Equal(readsWeb, tools.Split('[', ']', ',').Select(tool => tool.Trim()).Contains("web"));
+    }
+
     [Theory]
     [InlineData("architect")]
     [InlineData("conductor")]
     [InlineData("kw-conductor")]
+    [InlineData("kw-conductor-v4")]
     public async Task RenderedFrontmatterOmitsMetadataAndInternalCapabilityProfiles(string agentName)
     {
         string frontmatter = await RenderFrontmatterAsync(agentName);
@@ -678,7 +697,7 @@ public sealed class CopilotRendererTests
     /// The real product conductor is a primary agent with a delegation roster. GitHub
     /// Copilot does not grant it the full roster automatically, so it declares its roster
     /// exactly like a subagent does — but stays user-invocable, since it is the default
-    /// entry point a human chooses directly. The two root wrappers follow the same rule.
+    /// entry point a human chooses directly. Every other primary agent follows the same rule.
     /// </summary>
     [Theory]
     [InlineData(
@@ -688,6 +707,10 @@ public sealed class CopilotRendererTests
         "'plan-reviewer', 'platform-researcher', 'product-owner', " +
         "'research-agent', 'review-lens', 'review-triage']")]
     [InlineData("product-owner", "agents: ['research-agent']")]
+    [InlineData(
+        "kw-conductor-v4",
+        "agents: ['bug-crusher-investigator', 'dev-easy', 'dev-hard', 'dev-medium', " +
+        "'docs-dev', 'research-agent']")]
     [InlineData(
         "bug-crusher",
         "agents: ['architect', 'bug-crusher-investigator', 'code-reviewer', " +
