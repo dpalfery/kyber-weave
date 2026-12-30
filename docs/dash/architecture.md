@@ -3002,7 +3002,10 @@ pixels, lifecycle and loopback HTTP, and nothing else. It resolves the `kyberdas
 through a validated-path resolution and either **attaches to** the `kyberdash web` server
 published in `~/.kyberdash/server.json` (`{ pid, url, apiVersion }`) or, when there is no
 compatible one, launches exactly one `kyberdash web --no-open` child of its own
-(`dash/tray/src-tauri/src/supervisor.rs`); only a server it launched is one it reaps. It
+(`dash/tray/src-tauri/src/supervisor.rs`); only a server it launched is one it reaps. A
+force-killed or crashed tray reaps nothing, so the tray names itself to that child in
+`KYBERDASH_PARENT_PID` and the engine exits when that process does
+(`dash/server/KyberDash.Api/ParentProcessWatch.cs`). It
 polls the bounded loopback report and `/api/kyber/*` URLs to repaint the popover — a display
 poll, not a job cadence — and publishes `ViewState` snapshots through `get_view_state` and
 `view-state-changed`.

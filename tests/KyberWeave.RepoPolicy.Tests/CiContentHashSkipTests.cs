@@ -120,8 +120,15 @@ public sealed class CiContentHashSkipTests
         ".github/workflows/ci.yml",
     ];
 
-    /// <summary>The tray inputs: the crate, the Node pin outside <c>dash/tray/</c>, and this workflow.</summary>
-    private static readonly string[] TrayInputs = ["dash/tray/**", "dash/.nvmrc", ".github/workflows/ci.yml"];
+    /// <summary>
+    ///     The tray inputs: the crate, the Node pin outside <c>dash/tray/</c>, the engine and the test
+    ///     that the Windows leg runs against it, what .NET reads to build them, and this workflow.
+    /// </summary>
+    private static readonly string[] TrayInputs =
+    [
+        "dash/tray/**", "dash/.nvmrc", "dash/server/**", "dash/server.tests/KyberDash.Presentation.Tests/**",
+        "global.json", "Directory.Build.props", "analyzers/**", ".editorconfig", ".github/workflows/ci.yml",
+    ];
 
     /// <summary>
     ///     Each alternation of the <c>changes</c> job's sbom filter, and the fingerprint arguments that
