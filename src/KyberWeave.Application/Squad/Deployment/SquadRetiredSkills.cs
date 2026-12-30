@@ -48,9 +48,9 @@ public static class SquadRetiredSkills
         new SquadRetiredSkill("kilo-review-loop", ReviewLoopNewHome),
         new SquadRetiredSkill("pr-review-fix-comments", ReviewLoopNewHome),
         Renamed("app-docs-standard", "kw-app-docs-standard"),
-        Renamed("kyber-docs-authoring", "kw-docs-authoring"),
-        Renamed("kyber-docs-integrity-review", "kw-docs-integrity-review"),
-        Renamed("kyber-docs-onboarding-and-assessment", "kw-docs-onboarding"),
+        RenamedDocsSkill("kyber-docs-authoring", "kw-docs-authoring"),
+        RenamedDocsSkill("kyber-docs-integrity-review", "kw-docs-integrity-review"),
+        RenamedDocsSkill("kyber-docs-onboarding-and-assessment", "kw-docs-onboarding"),
         Renamed("kyber-weave-cli", "kw-cli"),
         Renamed("kyber-weave-model-profile", "kw-model-profile"),
         Renamed("review-council", "kw-review-council"),
@@ -104,6 +104,10 @@ public static class SquadRetiredSkills
     /// <summary>Builds the entry for a skill that was renamed and whose old name is Squad's own.</summary>
     private static SquadRetiredSkill Renamed(string name, string newName) =>
         new(name, $"It was renamed `{newName}`; `squad update` deploys that skill.");
+
+    /// <summary>Builds the entry for a renamed Kyber-Docs skill, which <c>docs init</c> deploys too.</summary>
+    private static SquadRetiredSkill RenamedDocsSkill(string name, string newName) =>
+        new(name, $"It was renamed `{newName}`; `squad update` or `docs init` deploys that skill.");
 
     /// <summary>
     /// Builds the entry for a renamed skill whose old name another tool or the user may well use, so

@@ -96,6 +96,53 @@ public sealed class SquadDoctorRetiredSkillTests
         Assert.Contains("receipt", normalizedOutput, StringComparison.OrdinalIgnoreCase);
     }
 
+    /// <summary>
+    /// A renamed skill's old folder keeps matching the same requests as its replacement, so doctor
+    /// names the new skill.
+    /// </summary>
+    [Fact]
+    public async Task Doctor_ProjectWorkspaceWithRenamedSkillDir_NamesTheNewSkill()
+    {
+        string workingDir = _state.CreateRoot("doctor-renamed");
+        _state.Files.CreateDirectory(Path.Combine(workingDir, ".claude", "skills", "review-council"));
+
+        CommandExecution execution = await RunProjectDoctor(workingDir);
+        string normalizedOutput = Normalize(execution.Output);
+
+        Assert.Contains("Retired skill 'review-council'", normalizedOutput, StringComparison.Ordinal);
+        Assert.Contains("`kw-review-council`", normalizedOutput, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Another tool or the user may own a skill called <c>security-review</c>, so a folder alone
+    /// is not reported.
+    /// </summary>
+    [Fact]
+    public async Task Doctor_ProjectWorkspaceWithOwnSkillUnderACommonOldName_StaysSilent()
+    {
+        string workingDir = _state.CreateRoot("doctor-common-own");
+        _state.Files.CreateDirectory(Path.Combine(workingDir, ".claude", "skills", "security-review"));
+
+        CommandExecution execution = await RunProjectDoctor(workingDir);
+
+        Assert.DoesNotContain("security-review", Normalize(execution.Output), StringComparison.Ordinal);
+    }
+
+    /// <summary>A receipt shows Squad installed the common name, so doctor reports that copy.</summary>
+    [Fact]
+    public async Task Doctor_ProjectWorkspaceWithReceiptForACommonOldName_Warns()
+    {
+        string workingDir = _state.CreateRoot("doctor-common-installed");
+        byte[] bytes = Encoding.UTF8.GetBytes("---\nname: security-review\n---\nStale.\n");
+        SeedProjectReceipt(workingDir, ".claude/skills/security-review/SKILL.md", bytes);
+
+        CommandExecution execution = await RunProjectDoctor(workingDir);
+        string normalizedOutput = Normalize(execution.Output);
+
+        Assert.Contains("still claims retired 'security-review'", normalizedOutput, StringComparison.Ordinal);
+        Assert.Contains("`kw-security-review`", normalizedOutput, StringComparison.Ordinal);
+    }
+
     private async Task<CommandExecution> RunProjectDoctor(string workingDir)
     {
         FakeProcessExecutor executor = new FakeProcessExecutor()
