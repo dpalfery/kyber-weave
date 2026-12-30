@@ -33,10 +33,11 @@ public sealed class SlopScannerPolicyTests
     [Fact]
     public void TheSlopwatchBaselineHasNoEntries()
     {
-        using JsonDocument baseline = JsonDocument.Parse(Corpus.ReadText(".slopwatch/baseline.json"));
+        const string file = ".slopwatch/baseline.json";
+        using JsonDocument baseline = JsonDocument.Parse(Corpus.ReadText(file));
 
         Assert.True(
-            baseline.RootElement.GetProperty("entries").GetArrayLength() == 0,
+            At(baseline.RootElement, file, JsonValueKind.Array, "entries").GetArrayLength() == 0,
             ".slopwatch/baseline.json has entries. Fix the finding, or put a '// slopwatch-ignore: <rule> reason: <why>' " +
             "comment on the line, where a reviewer sees it.");
     }
@@ -45,26 +46,30 @@ public sealed class SlopScannerPolicyTests
     [Fact]
     public void BothScannersArePinnedToOneExactVersion()
     {
-        using JsonDocument tools = JsonDocument.Parse(Corpus.ReadText(".config/dotnet-tools.json"));
-        JsonElement slopwatch = tools.RootElement.GetProperty("tools").GetProperty("slopwatch.cmd");
-        Assert.Matches(@"^\d+\.\d+\.\d+$", slopwatch.GetProperty("version").GetString());
-        Assert.False(slopwatch.GetProperty("rollForward").GetBoolean());
+        const string toolsFile = ".config/dotnet-tools.json";
+        using JsonDocument tools = JsonDocument.Parse(Corpus.ReadText(toolsFile));
+        Assert.Matches(
+            @"^\d+\.\d+\.\d+$",
+            At(tools.RootElement, toolsFile, JsonValueKind.String, "tools", "slopwatch.cmd", "version").GetString()!);
+        At(tools.RootElement, toolsFile, JsonValueKind.False, "tools", "slopwatch.cmd", "rollForward");
 
-        using JsonDocument package = JsonDocument.Parse(Corpus.ReadText("dash/package.json"));
-        string? slopScan = package.RootElement.GetProperty("devDependencies").GetProperty(SlopScan).GetString();
+        const string packageFile = "dash/package.json";
+        using JsonDocument package = JsonDocument.Parse(Corpus.ReadText(packageFile));
+        string slopScan = At(package.RootElement, packageFile, JsonValueKind.String, "devDependencies", SlopScan).GetString()!;
         Assert.Matches(@"^\d+\.\d+\.\d+$", slopScan);
 
         // A baseline another version wrote may fingerprint findings differently and report every old one as new.
-        using JsonDocument baseline = JsonDocument.Parse(Corpus.ReadText("dash/slop-scan.baseline.json"));
+        const string baselineFile = "dash/slop-scan.baseline.json";
+        using JsonDocument baseline = JsonDocument.Parse(Corpus.ReadText(baselineFile));
         Assert.Equal(
             slopScan,
-            baseline.RootElement.GetProperty("metadata").GetProperty("tool").GetProperty("version").GetString());
-        Assert.Equal(".", baseline.RootElement.GetProperty("rootDir").GetString());
+            At(baseline.RootElement, baselineFile, JsonValueKind.String, "metadata", "tool", "version").GetString());
+        Assert.Equal(".", At(baseline.RootElement, baselineFile, JsonValueKind.String, "rootDir").GetString());
 
         // The writer drops what a comparison does not need, so the file is the same on every machine.
         Assert.All(
             ["files", "directories", "fileScores", "directoryScores"],
-            name => Assert.Equal(0, baseline.RootElement.GetProperty(name).GetArrayLength()));
+            name => Assert.Equal(0, At(baseline.RootElement, baselineFile, JsonValueKind.Array, name).GetArrayLength()));
     }
 
     /// <summary>The review list runs both scanners: slopwatch over the whole tree and blocking, slop-scan advisory.</summary>
@@ -188,6 +193,22 @@ public sealed class SlopScannerPolicyTests
         Assert.Matches(
             @"(?m)^    \(cd ""\$REPO_ROOT"" && dotnet tool restore\) \|\| DOTNET_NOTE=""\$DOTNET_NOTE; dotnet tool restore FAILED",
             Corpus.ReadText("scripts/cloud-session-setup.sh"));
+    }
+
+    /// <summary>The value at <paramref name="path"/>, or a failure naming the file whose shape is wrong.</summary>
+    private static JsonElement At(JsonElement root, string file, JsonValueKind kind, params string[] path)
+    {
+        JsonElement element = root;
+        foreach (string name in path)
+        {
+            if (element.ValueKind != JsonValueKind.Object || !element.TryGetProperty(name, out element))
+                Assert.Fail($"{file} has no '{string.Join(" > ", path)}'.");
+        }
+
+        if (element.ValueKind != kind)
+            Assert.Fail($"{file}: '{string.Join(" > ", path)}' is {element.ValueKind}, not {kind}.");
+
+        return element;
     }
 
     private static KyberWeaveConfig Load() => ConfigFileReader.Load(Corpus.Root);
