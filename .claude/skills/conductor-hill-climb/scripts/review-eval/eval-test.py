@@ -291,6 +291,12 @@ class Paths(Case):
     def test_the_tab_after_a_name_with_spaces_is_not_part_of_it(self):
         self.assertEqual(list(front.added_lines(patch_for("a b.cs", ["x"], header="+++ b/{}\t"))), ["a b.cs"])
 
+    def test_each_file_of_a_plain_patch_is_read(self):
+        one = "--- src/a.cs\n+++ src/a.cs\n@@ -1 +1 @@\n--- old\n+catch\n"
+        diff = one + one.replace("a.cs", "b.cs")
+        self.assertEqual(front.added_lines(diff), {"src/a.cs": {1}, "src/b.cs": {1}})
+        self.assertEqual([check[0] for check in front.ready_checks(diff, [])], ["src/a.cs", "src/b.cs"])
+
     def test_a_patch_without_git_headers_is_read(self):
         diff = "--- a/x.cs\n+++ b/x.cs\n@@ -1 +1 @@\n-a\n+catch\n"
         self.assertEqual([check[0] for check in front.ready_checks(diff, [])], ["x.cs"])

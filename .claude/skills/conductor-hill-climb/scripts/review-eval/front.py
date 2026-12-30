@@ -40,26 +40,43 @@ def unquote(name):
 
 
 def header_path(row):
-    """The file a "--- " or "+++ " header names, or None for /dev/null."""
+    """The file a "--- " or "+++ " header names, with or without Git's a/ or b/, or None for /dev/null."""
     name = unquote(row[4:].split("\t")[0])
-    return name[2:] if name.startswith(("a/", "b/")) else None
+    if name == "/dev/null":
+        return None
+    return name[2:] if name.startswith(("a/", "b/")) else name
+
+
+def hunk_rows(diff):
+    """Each row inside a hunk as (file, whether the file is new, its line after the change, row). A deleted file is None.
+
+    A hunk is as long as its "@@" line says. That tells the header of the next file from a removed or
+    added row that looks like one, also in a plain "diff -u" patch.
+    """
+    name, new, line, old_left, new_left = None, False, 0, 0, 0
+    for row in diff.splitlines():
+        if old_left > 0 or new_left > 0:
+            yield name, new, line, row
+            if not row.startswith("\\"):
+                old_left -= not row.startswith("+")
+                new_left -= not row.startswith("-")
+                line += not row.startswith("-")
+        elif row.startswith("--- "):
+            new = header_path(row) is None
+        elif row.startswith("+++ "):
+            name = header_path(row)
+        elif hunk := re.match(r"@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@", row):
+            old_left, line, new_left = int(hunk[1] or 1), int(hunk[2]), int(hunk[3] or 1)
 
 
 def added_lines(diff):
     """File name to the set of line numbers the change adds."""
-    files, current, line = {}, None, 0
-    for row in diff.splitlines():
-        if row.startswith("diff --git "):
-            current, line = None, 0
-        elif not line and row.startswith("+++ "):
-            name = header_path(row)
-            current = files.setdefault(name, set()) if name else None
-        elif hunk := re.match(r"@@ -\S+ \+(\d+)", row):
-            line = int(hunk[1])
-        elif line and current is not None:
+    files = {}
+    for name, _, line, row in hunk_rows(diff):
+        if name:
+            lines = files.setdefault(name, set())
             if row.startswith("+"):
-                current.add(line)
-            line += not row.startswith(("-", "\\"))
+                lines.add(line)
     return files
 
 
@@ -122,29 +139,19 @@ def repository_rules(text, files):
 def ready_checks(diff, hits):
     """Checks that follow from the text of the change alone, as (file, line, property, where to look)."""
     made, seen, row_files = [], {}, {}
-    current, line, new = None, 0, False  # a plain "diff -u" patch has no Git header to set these
-    for row in diff.splitlines():
-        if row.startswith("diff --git "):
-            current, line, new = None, 0, False
-        elif not line and row.startswith("new file"):
-            new = True
-        elif not line and row.startswith("+++ ") and header_path(row):
-            current = header_path(row)
+    for current, new, line, row in hunk_rows(diff):
+        if current:
             row_files[current] = new
-        elif hunk := re.match(r"@@ -\S+ \+(\d+)", row):
-            line = int(hunk[1])
-        elif line and current:
-            if row.startswith("+"):
-                comment = re.match(r"\+\s*(//|/\*|\*|#(?!pragma|\[)|--)", row)
-                for t in TRIGGERS:
-                    if comment and t["id"] != "silenced":  # a warning is silenced in a comment
-                        continue
-                    key = (t["id"], current)
-                    test = re.search(TESTS, current)
-                    if (not test or t["id"] == "silenced") and seen.get(key, (0, 0))[0] < t.get("limit", 2) and line > seen.get(key, (0, -20))[1] + 15 and matches(current, t["files"].split()) and re.search(t["added"], row[1:]):
-                        seen[key] = (seen.get(key, (0, 0))[0] + 1, line)
-                        made.append((current, line, t["check"], t["where"]))
-            line += not row.startswith(("-", "\\"))
+        if row.startswith("+"):
+            comment = re.match(r"\+\s*(//|/\*|\*|#(?!pragma|\[)|--)", row)
+            for t in TRIGGERS:
+                if comment and t["id"] != "silenced":  # a warning is silenced in a comment
+                    continue
+                key = (t["id"], current)
+                test = re.search(TESTS, current)
+                if (not test or t["id"] == "silenced") and seen.get(key, (0, 0))[0] < t.get("limit", 2) and line > seen.get(key, (0, -20))[1] + 15 and matches(current, t["files"].split()) and re.search(t["added"], row[1:]):
+                    seen[key] = (seen.get(key, (0, 0))[0] + 1, line)
+                    made.append((current, line, t["check"], t["where"]))
     added = added_lines(diff)
     for name, new in row_files.items():
         if re.search(TESTS, name) or not re.search(CODE, name, re.I):
