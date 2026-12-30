@@ -6,15 +6,15 @@ namespace KyberWeave.Tests;
 
 /// <summary>
 ///     Pins the shipped roster's primary agents: the receipt assertions elsewhere select one primary by
-///     name, which only says that primary exists, so this class says the whole primary set is the four
-///     declared agents and that exactly one of them is not a shared identity.
+///     name, which only says that primary exists, so this class says the whole primary set is the five
+///     declared agents and that only the bug-crusher is a shared identity.
 /// </summary>
 public sealed class SquadPrimaryAgentSetTests
 {
     private static SquadSource Source => CanonicalSquadTree.SharedSource;
 
     [Fact]
-    public void ThePrimarySetIsExactlyTheFourDeclaredPrimaryAgents()
+    public void ThePrimarySetIsExactlyTheFiveDeclaredPrimaryAgents()
     {
         SquadSource source = Source;
 
@@ -26,12 +26,11 @@ public sealed class SquadPrimaryAgentSetTests
                 .Order(StringComparer.Ordinal)
         ];
 
-        Assert.Equal(["bug-crusher", "conductor", "kw-conductor", "product-owner"], primaries);
+        Assert.Equal(["bug-crusher", "conductor", "kw-conductor", "kw-conductor-v4", "product-owner"], primaries);
 
-        // The two root wrappers are declared shared identities, so they reuse their canonical
-        // skill and emit no agent principal of their own; the conductor and kw-conductor are the
-        // primaries that are not. The receipt assertions select on the conductor's name, so this
-        // is what keeps that selection meaning "the only non-shared primary".
+        // The bug-crusher is the one declared shared identity: it reuses its canonical skill as
+        // the entry point. Every other primary is lowered from its own agent body, which includes
+        // product-owner since its skill became kw-spec.
         HashSet<string> sharedIdentities = source.FallbackProfiles.Profiles.Values
             .SelectMany(profile => profile.SharedIdentities)
             .ToHashSet(StringComparer.Ordinal);
@@ -44,6 +43,6 @@ public sealed class SquadPrimaryAgentSetTests
                 .Order(StringComparer.Ordinal)
         ];
 
-        Assert.Equal(["conductor", "kw-conductor"], nonSharedPrimaries);
+        Assert.Equal(["conductor", "kw-conductor", "kw-conductor-v4", "product-owner"], nonSharedPrimaries);
     }
 }
