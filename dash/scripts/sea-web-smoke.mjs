@@ -65,8 +65,9 @@ function waitForListeningUrl(child) {
 // database on Windows, where the temporary directory then cannot be removed.
 function stopTree(child) {
   if (process.platform === 'win32' && child.pid !== undefined) {
-    spawnSync(join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'taskkill.exe'), ['/pid', String(child.pid), '/t', '/f'])
-    return
+    const taskkill = join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'taskkill.exe')
+    // Fall through when it could not run or failed: ending the command alone still beats nothing.
+    if (spawnSync(taskkill, ['/pid', String(child.pid), '/t', '/f']).status === 0) return
   }
   child.kill('SIGTERM')
 }
@@ -104,7 +105,7 @@ async function main() {
   const timeout = setTimeout(() => {
     timedOut = true
     if (child && !child.killed) {
-      child.kill('SIGTERM')
+      stopTree(child)
       const killTimer = setTimeout(() => {
         if (child && child.exitCode === null && child.signalCode === null) child.kill('SIGKILL')
       }, 1_000)
