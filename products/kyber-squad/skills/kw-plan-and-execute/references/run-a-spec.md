@@ -7,6 +7,7 @@ A finished spec holds the requirements, the design and the task list a person al
 Read, in the spec's folder: `tasks.md`, then `requirements.md` for the text of each criterion, then the decisions, error handling and testing parts of `design.md`.
 
 - **Status is not Ready:** do not run it. Go back to `kw-spec` to finish and approve it.
+- **Run start printed `review-council: on` and the user asked for no review:** closeout would refuse without a reviewer's `APPROVE`. Before any task, tell the user and stop: they ask for the review, which runs before closeout, or run the spec with `conductor`.
 - **An open question (`[NEEDS CLARIFICATION]`) blocks a task:** hold that task and everything that depends on it, run the rest, and tell the user which question holds what. Do not answer it by building something.
 - **`tasks.yml` is missing or stale:** run `kyber-weave docs tasks <spec-folder>/tasks.md --write`.
 

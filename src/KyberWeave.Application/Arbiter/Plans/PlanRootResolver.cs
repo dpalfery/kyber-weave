@@ -290,12 +290,14 @@ public sealed class PlanRootResolver(
             return named;
         }
 
-        string workerLines = string.Join(
-            '\n',
-            text.Split('\n').Where(line => line.TrimStart().StartsWith("Worktree:", StringComparison.OrdinalIgnoreCase)));
-        // The longest, because a worktree nested in another names both.
-        string? worker = named.Where(worktree => Names(workerLines, worktree)).MaxBy(worktree => worktree.Length);
-        return worker is null ? named : [worker];
+        // Line by line, taking the longest match because a worktree nested in another names both. Lines that
+        // disagree choose nothing.
+        List<string> workers = [.. text.Split('\n')
+            .Where(line => line.TrimStart().StartsWith("Worktree:", StringComparison.OrdinalIgnoreCase))
+            .Select(line => named.Where(worktree => Names(line, worktree)).MaxBy(worktree => worktree.Length))
+            .OfType<string>()
+            .Distinct(StringComparer.Ordinal)];
+        return workers.Count == 1 ? workers : named;
     }
 
     /// <summary>

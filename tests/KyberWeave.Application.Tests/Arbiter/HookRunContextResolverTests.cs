@@ -86,6 +86,16 @@ public sealed class HookRunContextResolverTests
         Assert.Equal(_taskWorktree, root);
     }
 
+    [Fact]
+    public void WorktreeLinesThatDisagreeChooseNoWorktree()
+    {
+        string dispatch = $"TASK: T1\nWorktree: {_runWorktree}\nWorktree: {_taskWorktree}";
+
+        string root = _planRoots.ResolvePlanRoot(_main, null, dispatch, _ => _git.Worktrees[_main]);
+
+        Assert.Equal(_main, root);
+    }
+
     /// <summary>The hooks take the async path, which picks among the named worktrees on its own.</summary>
     [Theory]
     [InlineData(null)]
