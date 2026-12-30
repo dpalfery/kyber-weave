@@ -775,6 +775,7 @@ suppression passes untouched, and a change that adds none passes.
 | `KW-REVIEW-036` | Error | A suppression the change added states no reason; the file, the line and the form are named |
 | `KW-REVIEW-037` | Error | The change could not be read, so nothing was scanned — a failure, never a pass |
 | `KW-REVIEW-064` | Warning | The change adds an AI-slop scanner ignore, or adds, edits or deletes a scanner's baseline or configuration. Never fails the command |
+| `KW-REVIEW-065` | Warning | An untracked file is over the 10 MB scan budget or cannot be read, so its lines were not scanned. Never fails the command |
 | `KW-REVIEW-028` | Error | The `--base` ref or the path is refused before anything is read (exit `2`) |
 
 **Scanner ignores are listed for a reviewer, reason or not.** The AI-slop scanners accept any reason of the

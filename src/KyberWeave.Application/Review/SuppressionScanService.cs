@@ -134,18 +134,24 @@ public sealed class SuppressionScanService(
 
         string[] untrackedPaths = SplitPaths(untrackedResult.Output);
 
+        List<string> unread = [];
+
         foreach (string path in untrackedPaths)
         {
             if (added.Has(path))
                 continue;
 
-            if (files.ReadBytes(Path.Combine(root, path), SuppressionScan.MaxDiffBytes) is { } content)
+            string fullPath = Path.Combine(root, path);
+            if (files.ReadBytes(fullPath, SuppressionScan.MaxDiffBytes) is { } content)
                 _ = added.AddUntracked(path, content);
+            else if (fileSystem.FileExists(fullPath))
+                unread.Add(path);
         }
 
         return new SuppressionScanResult(added.Findings(), null)
         {
             ScannerIgnores = added.ScannerIgnores(),
+            UnreadFiles = unread,
             ScannerConfigChanges =
             [
                 .. SplitPaths(configResult.Output)
