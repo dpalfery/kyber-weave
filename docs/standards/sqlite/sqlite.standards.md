@@ -47,8 +47,9 @@ writers.
 The store is opened through in-process ADO.NET (`Microsoft.Data.Sqlite.Core`,
 `SqliteStoreDatabase`). The provider links against the operating system's own library:
 `SQLitePCLRaw.provider.sqlite3` on macOS (`/usr/lib/libsqlite3.dylib`) and Linux, and
-`SQLitePCLRaw.provider.winsqlite3` on Windows, which ships `winsqlite3.dll` and no `sqlite3`. This
-keeps the vulnerable bundled binary `SQLitePCLRaw.lib.e_sqlite3` (advisory GHSA-2m69-gcr7-jv3q)
+`SQLitePCLRaw.provider.winsqlite3` on Windows, which ships `winsqlite3.dll` and no `sqlite3`. The
+version is therefore the machine's: the engine needs SQLite 3.25 or newer for its window functions,
+plus the JSON functions, and refuses to start on anything else. Using the system library keeps the vulnerable bundled binary `SQLitePCLRaw.lib.e_sqlite3` (advisory GHSA-2m69-gcr7-jv3q)
 out of the dependency graph while avoiding the multi-process spawning overhead of the CLI.
 
 ## Coding standards

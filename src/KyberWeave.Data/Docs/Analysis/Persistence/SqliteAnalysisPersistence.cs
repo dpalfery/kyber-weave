@@ -568,7 +568,12 @@ public sealed partial class SqliteAnalysisPersistence : IAnalysisPersistence
         {
             using SqliteConnection connection = new SqliteConnection("Data Source=:memory:");
             connection.Open();
-            return true;
+            // The cache reads through json_each, which a library before 3.38 may be built without:
+            // the cache would then look corrupt on every read, however often it was deleted.
+            using SqliteCommand probe = connection.CreateCommand();
+            probe.CommandText = "SELECT count(*) FROM json_each('[1]');";
+            probe.ExecuteScalar();
+            return IsSupportedLibraryVersion(raw.sqlite3_libversion_number());
         }
         catch (Exception exception) when (
             exception is SqliteException
@@ -581,6 +586,9 @@ public sealed partial class SqliteAnalysisPersistence : IAnalysisPersistence
             return false;
         }
     }
+
+    // 3.24 added the ON CONFLICT upserts the cache writes with.
+    internal static bool IsSupportedLibraryVersion(int libraryVersion) => libraryVersion >= 3_024_000;
 
     private static bool EnsureSqliteProviderRegistered()
     {
