@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { toBaseline } from './slop-baseline.mjs'
 
 describe('toBaseline', () => {
-  it.each([{}, { findings: null }])('refuses a report with no findings list: %j', (report) => {
+  it.each([null, {}, { findings: null }, { findings: [null] }, { findings: [42] }])('refuses a report without a list of findings: %j', (report) => {
     expect(() => toBaseline(report)).toThrow('the baseline was not changed')
   })
 

@@ -13,10 +13,12 @@ import { writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
-/** The report as the committed baseline keeps it. Refuses a report with no findings list, which would erase it. */
+const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value)
+
+/** The report as the committed baseline keeps it. Refuses a report without real findings, which would erase it. */
 export function toBaseline(report) {
-  if (!Array.isArray(report.findings)) {
-    throw new Error('slop-scan printed a report with no findings list; the baseline was not changed')
+  if (!Array.isArray(report?.findings) || !report.findings.every(isObject)) {
+    throw new Error('slop-scan printed a report without a list of findings; the baseline was not changed')
   }
   return { ...report, rootDir: '.', files: [], directories: [], fileScores: [], directoryScores: [] }
 }
