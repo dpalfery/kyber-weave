@@ -163,7 +163,7 @@ public sealed class KwSkillCatalog : IKwSkillCatalog
 
     /// <inheritdoc />
     /// <remarks>
-    /// Only shipped skills have old names. The fallback goes two minor releases after the rename ships (ADR 0097).
+    /// Only a shipped skill listed in <see cref="KwSkillNames.Renamed" /> has an old name.
     /// </remarks>
     public string? CurrentName(string name, IReadOnlyList<string> known)
     {
@@ -178,8 +178,7 @@ public sealed class KwSkillCatalog : IKwSkillCatalog
             return name;
         }
 
-        string renamed = KwSkillNames.Prefix + name;
-        return _shipped.Contains(renamed) ? renamed : null;
+        return KwSkillNames.Renamed.TryGetValue(name, out string? renamed) && _shipped.Contains(renamed) ? renamed : null;
     }
 
     /// <inheritdoc />

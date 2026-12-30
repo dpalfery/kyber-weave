@@ -91,7 +91,7 @@ public interface IKwSkillCatalog
     /// <param name="roleAgent">The agent name, or null for none; mapped to a role folder.</param>
     KwSkillList SkillsFor(string? technology, string? roleAgent);
 
-    /// <summary>Loads one skill. A shipped skill also answers to its old name, without the <c>kw-</c> prefix.</summary>
+    /// <summary>Loads one skill. A renamed shipped skill also answers to its old name.</summary>
     /// <param name="name">The skill name; trimmed before use. The result carries the current name.</param>
     KwSkillLoadResult Load(string name);
 

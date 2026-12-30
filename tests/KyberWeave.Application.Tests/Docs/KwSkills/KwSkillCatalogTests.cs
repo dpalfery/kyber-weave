@@ -284,6 +284,15 @@ public sealed class KwSkillCatalogTests
     }
 
     [Fact]
+    public void AShippedSkillThatWasNeverRenamedAnswersOnlyToItsOwnName()
+    {
+        Shipped("kw-brand-new", "Never had another name.", "SHIPPED BODY");
+
+        Assert.Equal(KwSkillLoadOutcome.Found, _catalog.Load("kw-brand-new").Outcome);
+        Assert.Equal(KwSkillLoadOutcome.Unknown, _catalog.Load("brand-new").Outcome);
+    }
+
+    [Fact]
     public void ARepositorySkillKeepsItsOwnNameAndGetsNoOldName()
     {
         Shipped("kw-go-gates", "Go gates.", "SHIPPED BODY");

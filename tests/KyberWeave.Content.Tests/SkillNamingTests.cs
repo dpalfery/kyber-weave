@@ -1,3 +1,4 @@
+using KyberWeave.Core.Docs.KwSkills;
 using KyberWeave.Core.Skills.Model;
 using KyberWeave.Core.Skills.Parsing;
 using KyberWeave.Tests.Corpus;
@@ -97,6 +98,31 @@ public sealed class SkillNamingTests
         AssertExactly(OldNames, unprefixed, $"Name a skill '{Prefix}<what it does>' (ADR 0097)");
     }
 
+    [Theory]
+    [InlineData("kw-go-gates", true)]
+    [InlineData("go-gates", false)]
+    [InlineData("kw-", false)]
+    [InlineData("kw-Bad_Name", false)]
+    [InlineData("kw-two--hyphens", false)]
+    public void ANameNeedsThePrefixAndTheFullForm(string name, bool fits) =>
+        Assert.Equal(fits, HasPrefix($".apm/skills/{name}"));
+
+    /// <summary>Users' own skill lists hold these names, so each must go on working when its skill is renamed.</summary>
+    [Fact]
+    public void EveryShippedOnDemandSkillWithAnOldNameHasItsNewNameRecorded()
+    {
+        const string pool = "products/kyber-squad/standards/skills/";
+        string[] unrecorded =
+        [
+            .. OldNames.Where(folder => folder.StartsWith(pool, StringComparison.Ordinal))
+                .Select(NameOf)
+                .Where(name => !KwSkillNames.Renamed.ContainsKey(name))
+        ];
+
+        Assert.True(unrecorded.Length == 0, $"Add to KwSkillNames.Renamed: {string.Join(", ", unrecorded)}.");
+        Assert.All(KwSkillNames.Renamed, rename => Assert.Equal(Prefix + rename.Key, rename.Value));
+    }
+
     [Fact]
     public void NoPrefixedSkillSharesANameWithAnAgentOrMcpServer()
     {
@@ -160,7 +186,12 @@ public sealed class SkillNamingTests
         return skills;
     }
 
-    private static bool HasPrefix(string folder) => NameOf(folder).StartsWith(Prefix, StringComparison.Ordinal);
+    /// <summary>
+    /// Whether the name is the prefix plus lowercase letters and digits in hyphen-separated groups. A name with only
+    /// part of that form, such as <c>kw-Bad_Name</c>, counts as unprefixed, because skill loaders reject it.
+    /// </summary>
+    private static bool HasPrefix(string folder) =>
+        NameOf(folder).StartsWith(Prefix, StringComparison.Ordinal) && KwSkillNames.IsValid(NameOf(folder));
 
     private static string NameOf(string folder) => folder[(folder.LastIndexOf('/') + 1)..];
 }

@@ -44,8 +44,9 @@ every skill starts with `kw-`, that older term no longer tells the two apart, so
 5. **A listed skill gets no alias when it is renamed.** An alias would put both names in the list, which is the problem
    being fixed. Release notes and `squad doctor` name the replacement.
 6. **A shipped on-demand skill answers to its old name for two minor releases after its rename ships.** Users' own
-   `<scope>.skills.yml` files hold those names. The old name is the new one without `kw-`; `docs validate` reports it as
-   the warning `KW-DOC-SKILL-008`. A repository skill that has the exact name always wins.
+   `<scope>.skills.yml` files hold those names. `KwSkillNames.Renamed` lists each old name
+   with its new one, so a new skill never answers to a name it did not have; the entry is deleted when the two releases
+   are over. `docs validate` reports an old name as the warning `KW-DOC-SKILL-008`. A repository skill that has the exact name always wins.
 7. **An update leaves no empty skill folder behind.** `squad update` and `squad uninstall` delete each folder they
    empty inside `skills/<name>`. A folder that still holds a file stays.
 
