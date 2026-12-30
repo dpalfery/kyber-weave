@@ -30,8 +30,8 @@ namespace KyberDash.Data;
 public static class ServiceCollectionExtensions
 {
     /// <summary>
-    /// Registers the data-access repositories and every harness mapper. Every registration uses
-    /// <c>TryAdd</c>, so a host or a test that registers its own implementation before calling
+    /// Registers the data-access repositories and every harness mapper. Every registration except
+    /// <see cref="IStoreDatabase"/> uses <c>TryAdd</c>, so a host or a test that registers its own implementation before calling
     /// this method keeps it.
     /// </summary>
     /// <param name="services">Service collection to populate.</param>
@@ -50,30 +50,8 @@ public static class ServiceCollectionExtensions
 
         services.TryAddSingleton<IRelationalStoreFileSystem>(_ => PhysicalRelationalStoreFileSystem.Instance);
 
-        services.TryAddSingleton<SqliteRelationalStore>(provider =>
-        {
-            DashOptions? current = provider.GetService<DashOptions>();
-            string databasePath = CanonDbPath.Resolve(current?.DatabasePath, null, null);
-            return new SqliteRelationalStore(
-                databasePath,
-                provider.GetRequiredService<ICircuitBreaker>(),
-                provider.GetRequiredService<IRelationalStoreFileSystem>());
-        });
-
-        services.TryAddSingleton<IRelationalStoreWriter>(provider =>
-            provider.GetRequiredService<SqliteRelationalStore>());
-
-        services.TryAddSingleton<IRequestContentStore>(provider =>
-            provider.GetRequiredService<SqliteRelationalStore>());
-
-        services.TryAddSingleton<IRelationalStoreReader>(provider =>
-            provider.GetRequiredService<SqliteRelationalStore>());
-
-        services.TryAddSingleton<IProjectionStore>(provider =>
-            provider.GetRequiredService<SqliteRelationalStore>());
-
-        services.TryAddSingleton<IOperationalStore>(provider =>
-            provider.GetRequiredService<SqliteRelationalStore>());
+        RegisterStoreCore(services);
+        RegisterStoreReaders(services);
 
         services.TryAddSingleton<IHarnessFileSystem>(_ => PhysicalHarnessFileSystem.Instance);
         services.TryAddSingleton<IHarnessSqliteSource>(provider => HarnessSourceRegistry.CreateSqliteSource(
@@ -109,6 +87,78 @@ public static class ServiceCollectionExtensions
         RegisterHarnessMappers(services);
 
         return services;
+    }
+
+    /// <summary>
+    /// Registers the store's database, the lifecycle that owns it, and the contracts that write to it.
+    /// Resolving any of them opens the store, creating or rebuilding its file when needed.
+    /// </summary>
+    /// <remarks>
+    /// <see cref="IStoreMaintenance"/> describes the built-in store's file, so it stays unregistered when the
+    /// host brought its own <see cref="IOperationalStore"/>: asking for it would otherwise open a file the
+    /// host never uses. A host therefore registers its own store before calling
+    /// <see cref="AddDashDataServices"/>. <see cref="IStoreDatabase"/> is not a host override: it always
+    /// resolves to the database the lifecycle opened.
+    /// </remarks>
+    /// <param name="services">Service collection to populate.</param>
+    private static void RegisterStoreCore(IServiceCollection services)
+    {
+        services.TryAddSingleton<StoreDatabaseFactory>(static _ => static (path, circuitBreaker, fileSystem) =>
+            new SqliteStoreDatabase(path, circuitBreaker, fileSystem));
+        services.TryAddSingleton(provider =>
+        {
+            IRelationalStoreFileSystem fileSystem = provider.GetRequiredService<IRelationalStoreFileSystem>();
+            StoreLifecycle lifecycle = new(
+                provider.GetRequiredService<StoreDatabaseFactory>()(
+                    CanonDbPath.Resolve(provider.GetService<DashOptions>()?.DatabasePath, null, null),
+                    provider.GetRequiredService<ICircuitBreaker>(),
+                    fileSystem),
+                fileSystem);
+            lifecycle.EnsureInitialized();
+            return lifecycle;
+        });
+        services.AddSingleton(provider => provider.GetRequiredService<StoreLifecycle>().Database);
+        services.TryAddSingleton<IStoreTransactions>(provider => provider.GetRequiredService<StoreLifecycle>());
+        if (!services.Any(static service => service.ServiceType == typeof(IOperationalStore)))
+        {
+            services.TryAddSingleton<IStoreMaintenance>(provider => provider.GetRequiredService<StoreLifecycle>());
+        }
+
+        services.TryAddSingleton<IRelationalStoreWriter, RecordWriter>();
+        services.TryAddSingleton<IRequestContentStore, RequestContentStore>();
+        services.TryAddSingleton<ProjectionStore>();
+        services.TryAddSingleton<IProjectionStore>(provider => provider.GetRequiredService<ProjectionStore>());
+        services.TryAddSingleton<ISessionProjectionReads>(provider => provider.GetRequiredService<ProjectionStore>());
+        services.TryAddSingleton<IOperationalStore, OperationalStore>();
+    }
+
+    /// <summary>Registers each reader of the store, and the wide contract that combines them.</summary>
+    /// <remarks>
+    /// A host that registered its own <see cref="IRelationalStoreReader"/> first gets it from each of the six
+    /// narrow contracts too, unless it registered that one itself, so no narrow read opens the built-in store.
+    /// </remarks>
+    /// <param name="services">Service collection to populate.</param>
+    private static void RegisterStoreReaders(IServiceCollection services)
+    {
+        if (services.Any(static service => service.ServiceType == typeof(IRelationalStoreReader)))
+        {
+            services.TryAddSingleton<ISessionRecordReader>(static provider => provider.GetRequiredService<IRelationalStoreReader>());
+            services.TryAddSingleton<IRecordDetailReader>(static provider => provider.GetRequiredService<IRelationalStoreReader>());
+            services.TryAddSingleton<IStoredFieldsReader>(static provider => provider.GetRequiredService<IRelationalStoreReader>());
+            services.TryAddSingleton<ISessionSectionReader>(static provider => provider.GetRequiredService<IRelationalStoreReader>());
+            services.TryAddSingleton<ISessionToolReader>(static provider => provider.GetRequiredService<IRelationalStoreReader>());
+            services.TryAddSingleton<ISessionFigureReader>(static provider => provider.GetRequiredService<IRelationalStoreReader>());
+        }
+
+        services.TryAddSingleton<SessionRecordReader>();
+        services.TryAddSingleton<ISessionRecordReader>(provider => provider.GetRequiredService<SessionRecordReader>());
+        services.TryAddSingleton<ISessionRecordBatches>(provider => provider.GetRequiredService<SessionRecordReader>());
+        services.TryAddSingleton<IRecordDetailReader, RecordDetailReader>();
+        services.TryAddSingleton<IStoredFieldsReader, StoredFieldsReader>();
+        services.TryAddSingleton<ISessionSectionReader, SessionSectionReader>();
+        services.TryAddSingleton<ISessionToolReader, SessionToolReader>();
+        services.TryAddSingleton<ISessionFigureReader, SessionFigureReader>();
+        services.TryAddSingleton<IRelationalStoreReader, RelationalStoreReader>();
     }
 
     /// <summary>

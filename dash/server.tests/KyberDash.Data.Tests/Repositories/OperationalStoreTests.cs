@@ -2,20 +2,17 @@ using System.Globalization;
 using KyberDash.Application.Tests.Fakes;
 using KyberDash.Contracts.Repositories;
 using KyberDash.Core.Exceptions;
-using KyberDash.Core.Repositories;
-using KyberDash.Core.Resilience;
 using KyberDash.Data.Collector;
 using KyberDash.Data.Repositories;
 using KyberDash.Domain;
 using KyberDash.Domain.Schema;
-using Microsoft.Data.Sqlite;
 using Xunit;
 
 namespace KyberDash.Data.Tests.Repositories;
 
 /// <summary>
 /// Parity, absent-row, default-value, and pre-SQLite validation guard tests for
-/// <see cref="IOperationalStore"/> across <see cref="SqliteRelationalStore"/> and
+/// <see cref="IOperationalStore"/> across <see cref="TestStore"/> and
 /// <see cref="InMemoryRelationalStore"/>.
 /// </summary>
 public class OperationalStoreTests : IDisposable
@@ -44,33 +41,23 @@ public class OperationalStoreTests : IDisposable
     }
 
     [Fact]
-    public void SqliteRelationalStore_IsPublicUnsealed_AndImplementsIOperationalStore()
-    {
-        Type storeType = typeof(SqliteRelationalStore);
-
-        Assert.True(storeType.IsPublic);
-        Assert.False(storeType.IsSealed);
-        Assert.True(typeof(IOperationalStore).IsAssignableFrom(storeType));
-        Assert.False(typeof(OperationalStoreTests).IsSealed);
-    }
-
-    [Fact]
     public void OperationalStore_EmptyDefaultsAndAbsentRowSemantics_MatchBetweenSqliteAndInMemory()
     {
         string dbPath = Path.Combine(directory.Path, "empty-ops", "canon.db");
-        SeamSqliteRelationalStore sqlite = new(dbPath, new SqliteCircuitBreaker());
+        RecordingStoreDatabase database = new(dbPath);
+        TestStore sqlite = database.OpenStore();
         InMemoryRelationalStore memory = new();
 
         StoreStateView? initialSqliteState = sqlite.GetStoreState();
-        Assert.Equal(new StoreStateView(SqliteRelationalStore.SchemaVersion, SqliteRelationalStore.DetectorVersion), initialSqliteState);
+        Assert.Equal(new StoreStateView(RelationalStoreVersions.SchemaVersion, RelationalStoreVersions.DetectorVersion), initialSqliteState);
         Assert.Null(memory.GetStoreState());
 
-        ScriptedSqliteRelationalStore scriptedAbsent = new(
-            Path.Combine(directory.Path, "scripted-absent", "canon.db"),
-            new SqliteCircuitBreaker());
+        TestStore scriptedAbsent = new(
+            new ScriptedStoreDatabase(Path.Combine(directory.Path, "scripted-absent", "canon.db"), new FakeRelationalStoreFileSystem()),
+            new FakeRelationalStoreFileSystem());
         Assert.Null(scriptedAbsent.GetStoreState());
 
-        sqlite.ClearRecordedSql();
+        database.ClearRecordedSql();
 
         Assert.Equal(new SettingsView(false, false, 5, false, 4747), sqlite.ReadSettings());
         Assert.Equal(memory.ReadSettings(), sqlite.ReadSettings());
@@ -131,16 +118,17 @@ public class OperationalStoreTests : IDisposable
 
         Assert.Empty(sqlite.ListRecordProvenance("claude-code", "src-missing"));
 
-        AssertAllScriptsUseTabbedHexWithoutJson(sqlite.ExecutedSql);
+        AssertAllScriptsUseTabbedHexWithoutJson(database.ExecutedSql);
     }
 
     [Fact]
     public void OperationalStore_SettingsAndStateSingletons_RoundTripAndOverwriteInSqliteAndInMemory()
     {
         string dbPath = Path.Combine(directory.Path, "singletons", "canon.db");
-        SeamSqliteRelationalStore sqlite = new(dbPath, new SqliteCircuitBreaker());
+        RecordingStoreDatabase database = new(dbPath);
+        TestStore sqlite = database.OpenStore();
         InMemoryRelationalStore memory = new();
-        sqlite.ClearRecordedSql();
+        database.ClearRecordedSql();
 
         SettingsView firstSettings = new(true, false, 15, true, 5151);
         SettingsView secondSettings = new(false, true, 60, false, 8080);
@@ -209,16 +197,17 @@ public class OperationalStoreTests : IDisposable
         Assert.Null(sqlite.GetProjectionDirtyState());
         Assert.Null(memory.GetProjectionDirtyState());
 
-        AssertAllScriptsUseTabbedHexWithoutJson(sqlite.ExecutedSql);
+        AssertAllScriptsUseTabbedHexWithoutJson(database.ExecutedSql);
     }
 
     [Fact]
     public void OperationalStore_SessionKeyAliasesRefreshRunsAndCheckpoints_RoundTripUpdateAndFilter()
     {
         string dbPath = Path.Combine(directory.Path, "aliases-runs-checkpoints", "canon.db");
-        SeamSqliteRelationalStore sqlite = new(dbPath, new SqliteCircuitBreaker());
+        RecordingStoreDatabase database = new(dbPath);
+        TestStore sqlite = database.OpenStore();
         InMemoryRelationalStore memory = new();
-        sqlite.ClearRecordedSql();
+        database.ClearRecordedSql();
 
         ApplyBoth(sqlite, memory, s => s.ReplaceSessionKeyAliases(
         [
@@ -296,7 +285,7 @@ public class OperationalStoreTests : IDisposable
         Assert.Equal(cp1Updated, sqlite.GetSourceCheckpoint("claude-code", "src-1"));
         Assert.Equal(memory.GetSourceCheckpoint("claude-code", "src-1"), sqlite.GetSourceCheckpoint("claude-code", "src-1"));
 
-        AssertAllScriptsUseTabbedHexWithoutJson(sqlite.ExecutedSql);
+        AssertAllScriptsUseTabbedHexWithoutJson(database.ExecutedSql);
     }
 
     [Fact]
@@ -321,9 +310,10 @@ public class OperationalStoreTests : IDisposable
         }
 
         string dbPath = Path.Combine(directory.Path, "problems-quarantine", "canon.db");
-        SeamSqliteRelationalStore sqlite = new(dbPath, new SqliteCircuitBreaker());
+        RecordingStoreDatabase database = new(dbPath);
+        TestStore sqlite = database.OpenStore();
         InMemoryRelationalStore memory = new();
-        sqlite.ClearRecordedSql();
+        database.ClearRecordedSql();
 
         CollectedProblem p1 = new("pk-1", "error", "E1", "bad line 1", "span-1", "line:1", "sess-1", "claude-code", "2026-11-19T08:00:00Z", "stack-1");
         CollectedProblem p2 = new("pk-2", "warning", "W1", "bad line 2", "span-2", null, null, "claude-code", null, null);
@@ -382,16 +372,17 @@ public class OperationalStoreTests : IDisposable
         AssertQuarantinedSpanEqual(memory.GetQuarantinedSpan("q-1"), sqlite.GetQuarantinedSpan("q-1"));
         Assert.Equal(1, sqlite.CountQuarantinedSpans("claude-code"));
 
-        AssertAllScriptsUseTabbedHexWithoutJson(sqlite.ExecutedSql);
+        AssertAllScriptsUseTabbedHexWithoutJson(database.ExecutedSql);
     }
 
     [Fact]
     public void OperationalStore_TokenCacheCatalogMetricPointsIngestLogAndProvenance_RoundTripAndFilter()
     {
         string dbPath = Path.Combine(directory.Path, "cache-catalog-metrics", "canon.db");
-        SeamSqliteRelationalStore sqlite = new(dbPath, new SqliteCircuitBreaker());
+        RecordingStoreDatabase database = new(dbPath);
+        TestStore sqlite = database.OpenStore();
         InMemoryRelationalStore memory = new();
-        sqlite.ClearRecordedSql();
+        database.ClearRecordedSql();
 
         ApplyBoth(sqlite, memory, s => s.PutCachedTokenCounts(
         [
@@ -462,14 +453,15 @@ public class OperationalStoreTests : IDisposable
         Assert.Empty(sqlite.ListRecordProvenance("claude-code", "src-a"));
         Assert.Empty(memory.ListRecordProvenance("claude-code", "src-a"));
 
-        AssertAllScriptsUseTabbedHexWithoutJson(sqlite.ExecutedSql);
+        AssertAllScriptsUseTabbedHexWithoutJson(database.ExecutedSql);
     }
 
     [Fact]
     public void Vacuum_CompactsTheDatabaseFileAndLeavesTheStoreAnswering()
     {
         string dbPath = Path.Combine(directory.Path, "vacuum-compact", "canon.db");
-        SeamSqliteRelationalStore sqlite = new(dbPath, new SqliteCircuitBreaker());
+        RecordingStoreDatabase database = new(dbPath);
+        TestStore sqlite = database.OpenStore();
         string filler = new('x', 2000);
 
         for (int batchIndex = 0; batchIndex < 80; batchIndex++)
@@ -500,12 +492,12 @@ public class OperationalStoreTests : IDisposable
         }
 
         sqlite.SetWriteMarker(7);
-        long freePagesBeforeVacuum = sqlite.FreelistPageCount();
+        long freePagesBeforeVacuum = database.FreelistPageCount();
         Assert.True(freePagesBeforeVacuum > 0, "deleting every source should leave free pages for vacuum to reclaim");
 
         sqlite.Vacuum();
 
-        Assert.Equal(0, sqlite.FreelistPageCount());
+        Assert.Equal(0, database.FreelistPageCount());
         Assert.Equal(0, sqlite.CountRecords());
         Assert.Equal(7L, sqlite.GetWriteMarker());
     }
@@ -514,12 +506,13 @@ public class OperationalStoreTests : IDisposable
     public void Vacuum_OnAnEmptyStoreSucceeds()
     {
         string dbPath = Path.Combine(directory.Path, "vacuum-empty", "canon.db");
-        SeamSqliteRelationalStore sqlite = new(dbPath, new SqliteCircuitBreaker());
+        RecordingStoreDatabase database = new(dbPath);
+        TestStore sqlite = database.OpenStore();
 
         sqlite.Vacuum();
 
         Assert.Equal(0, sqlite.CountRecords());
-        Assert.Equal(SqliteRelationalStore.SchemaVersion, sqlite.GetStoreState()?.SchemaVersion);
+        Assert.Equal(RelationalStoreVersions.SchemaVersion, sqlite.GetStoreState()?.SchemaVersion);
     }
 
     [Theory]
@@ -529,26 +522,29 @@ public class OperationalStoreTests : IDisposable
     {
         string rootDir = NewNonExistentRoot();
         string dbPath = Path.Combine(rootDir, "canon.db");
-        RecordingSqliteRelationalStore store = new(dbPath, new SqliteCircuitBreaker());
-        store.ClearRecordedSql();
+        FakeRelationalStoreFileSystem files = new();
+        ScriptedStoreDatabase database = new(dbPath, files);
+        TestStore store = new(database, files);
+        store.EnsureInitialized();
+        database.ClearRecordedSql();
 
-        AssertRefusesJson(() => store.SetLastCleanAtUtc(jsonText), store);
-        AssertRefusesJson(() => store.SetContentPurgeMarkUtc(jsonText), store);
-        AssertRefusesJson(() => store.SetProjectionDirtyState(new DirtyProjectionState(1, 2, [jsonText], false)), store);
-        AssertRefusesJson(() => store.ReplaceSessionKeyAliases([new SessionKeyAlias(jsonText, "sess-1")]), store);
-        AssertRefusesJson(() => store.ReplaceSessionKeyAliases([new SessionKeyAlias("alias-1", jsonText)]), store);
-        AssertRefusesJson(() => store.UpsertRefreshRun(new RefreshRunRow("rr-1", "2026-11-19T08:00:00Z", null, "ok", 1, "manual", jsonText, null)), store);
-        AssertRefusesJson(() => store.UpsertSourceCheckpoint(new SourceCheckpoint("claude-code", "src-1", "p", "parser", "1", "jsonl", jsonText, "rev", "2026-11-19T00:00:00Z", "2026-11-19T08:00:00Z", "2026-11-19T08:00:00Z", null, "ok", null, 1, 1)), store);
-        AssertRefusesJson(() => store.PutQuarantinedSpan(new StoredQuarantinedSpan("q-1", jsonText, ["ns"])), store);
-        AssertRefusesJson(() => store.PutQuarantinedSpan(new StoredQuarantinedSpan("q-1", "unclaimed", [jsonText])), store);
-        AssertRefusesJson(() => store.PutCachedTokenCounts([new StoredTokenCacheEntry("h-1", 10, jsonText)]), store);
-        AssertRefusesJson(() => store.ReplaceModelContextWindowCatalog(new StoredModelCatalogSnapshot(jsonText, [], [])), store);
-        AssertRefusesJson(() => store.ReplaceModelContextWindowCatalog(new StoredModelCatalogSnapshot("fresh", [new StoredModelCatalogVendorStatus("anthropic", "ok", null, jsonText)], [])), store);
-        AssertRefusesJson(() => store.PutMetricPoints([new StoredMetricPoint("mp-1", "tokens.total", jsonText)]), store);
-        AssertRefusesJson(() => store.RecordIngest(jsonText, 1, "2026-11-19T08:00:00Z"), store);
-        AssertRefusesJson(() => store.PutRecordProvenance([new RecordProvenanceRow("span-1", "claude-code", "src-1", null, null, "rev", "1.0", "2026-11-19T08:00:00Z", jsonText)]), store);
+        AssertRefusesJson(() => store.SetLastCleanAtUtc(jsonText), database);
+        AssertRefusesJson(() => store.SetContentPurgeMarkUtc(jsonText), database);
+        AssertRefusesJson(() => store.SetProjectionDirtyState(new DirtyProjectionState(1, 2, [jsonText], false)), database);
+        AssertRefusesJson(() => store.ReplaceSessionKeyAliases([new SessionKeyAlias(jsonText, "sess-1")]), database);
+        AssertRefusesJson(() => store.ReplaceSessionKeyAliases([new SessionKeyAlias("alias-1", jsonText)]), database);
+        AssertRefusesJson(() => store.UpsertRefreshRun(new RefreshRunRow("rr-1", "2026-11-19T08:00:00Z", null, "ok", 1, "manual", jsonText, null)), database);
+        AssertRefusesJson(() => store.UpsertSourceCheckpoint(new SourceCheckpoint("claude-code", "src-1", "p", "parser", "1", "jsonl", jsonText, "rev", "2026-11-19T00:00:00Z", "2026-11-19T08:00:00Z", "2026-11-19T08:00:00Z", null, "ok", null, 1, 1)), database);
+        AssertRefusesJson(() => store.PutQuarantinedSpan(new StoredQuarantinedSpan("q-1", jsonText, ["ns"])), database);
+        AssertRefusesJson(() => store.PutQuarantinedSpan(new StoredQuarantinedSpan("q-1", "unclaimed", [jsonText])), database);
+        AssertRefusesJson(() => store.PutCachedTokenCounts([new StoredTokenCacheEntry("h-1", 10, jsonText)]), database);
+        AssertRefusesJson(() => store.ReplaceModelContextWindowCatalog(new StoredModelCatalogSnapshot(jsonText, [], [])), database);
+        AssertRefusesJson(() => store.ReplaceModelContextWindowCatalog(new StoredModelCatalogSnapshot("fresh", [new StoredModelCatalogVendorStatus("anthropic", "ok", null, jsonText)], [])), database);
+        AssertRefusesJson(() => store.PutMetricPoints([new StoredMetricPoint("mp-1", "tokens.total", jsonText)]), database);
+        AssertRefusesJson(() => store.RecordIngest(jsonText, 1, "2026-11-19T08:00:00Z"), database);
+        AssertRefusesJson(() => store.PutRecordProvenance([new RecordProvenanceRow("span-1", "claude-code", "src-1", null, null, "rev", "1.0", "2026-11-19T08:00:00Z", jsonText)]), database);
 
-        Assert.Empty(store.ExecutedSql);
+        Assert.Empty(database.ExecutedSql);
         Assert.False(Directory.Exists(rootDir));
     }
 
@@ -557,40 +553,43 @@ public class OperationalStoreTests : IDisposable
     {
         string rootDir = NewNonExistentRoot();
         string dbPath = Path.Combine(rootDir, "canon.db");
-        RecordingSqliteRelationalStore store = new(dbPath, new SqliteCircuitBreaker());
-        store.ClearRecordedSql();
+        FakeRelationalStoreFileSystem files = new();
+        ScriptedStoreDatabase database = new(dbPath, files);
+        TestStore store = new(database, files);
+        store.EnsureInitialized();
+        database.ClearRecordedSql();
 
-        AssertConstraintViolated(() => store.SaveSettings(new SettingsView(false, false, 0, false, 4747)), store);
-        AssertConstraintViolated(() => store.SaveSettings(new SettingsView(false, false, 1441, false, 4747)), store);
-        AssertConstraintViolated(() => store.SaveSettings(new SettingsView(false, false, 5, false, 0)), store);
-        AssertConstraintViolated(() => store.SaveSettings(new SettingsView(false, false, 5, false, 65536)), store);
+        AssertConstraintViolated(() => store.SaveSettings(new SettingsView(false, false, 0, false, 4747)), database);
+        AssertConstraintViolated(() => store.SaveSettings(new SettingsView(false, false, 1441, false, 4747)), database);
+        AssertConstraintViolated(() => store.SaveSettings(new SettingsView(false, false, 5, false, 0)), database);
+        AssertConstraintViolated(() => store.SaveSettings(new SettingsView(false, false, 5, false, 65536)), database);
 
-        AssertConstraintViolated(() => store.SetStoreState(new StoreStateView(0, 1)), store);
-        AssertConstraintViolated(() => store.SetStoreState(new StoreStateView(1, 0)), store);
-        AssertConstraintViolated(() => store.SetWriteMarker(-1), store);
-        AssertConstraintViolated(() => store.SetLastCleanAtUtc(string.Empty), store);
-        AssertConstraintViolated(() => store.SetContentRetentionDays(0), store);
-        AssertConstraintViolated(() => store.SetContentPurgeMarkUtc(string.Empty), store);
-        AssertConstraintViolated(() => store.SetProjectionState(new ProjectionStateView(1, -1)), store);
-        AssertConstraintViolated(() => store.SetProjectionDirtyState(new DirtyProjectionState(-1, 5, null, true)), store);
-        AssertConstraintViolated(() => store.SetProjectionDirtyState(new DirtyProjectionState(1, -1, null, true)), store);
-        AssertConstraintViolated(() => store.SetProjectionDirtyState(new DirtyProjectionState(1, 5, ["s1", "s1"], false)), store);
-        AssertConstraintViolated(() => store.SetProjectionDirtyState(new DirtyProjectionState(1, 5, [string.Empty], false)), store);
+        AssertConstraintViolated(() => store.SetStoreState(new StoreStateView(0, 1)), database);
+        AssertConstraintViolated(() => store.SetStoreState(new StoreStateView(1, 0)), database);
+        AssertConstraintViolated(() => store.SetWriteMarker(-1), database);
+        AssertConstraintViolated(() => store.SetLastCleanAtUtc(string.Empty), database);
+        AssertConstraintViolated(() => store.SetContentRetentionDays(0), database);
+        AssertConstraintViolated(() => store.SetContentPurgeMarkUtc(string.Empty), database);
+        AssertConstraintViolated(() => store.SetProjectionState(new ProjectionStateView(1, -1)), database);
+        AssertConstraintViolated(() => store.SetProjectionDirtyState(new DirtyProjectionState(-1, 5, null, true)), database);
+        AssertConstraintViolated(() => store.SetProjectionDirtyState(new DirtyProjectionState(1, -1, null, true)), database);
+        AssertConstraintViolated(() => store.SetProjectionDirtyState(new DirtyProjectionState(1, 5, ["s1", "s1"], false)), database);
+        AssertConstraintViolated(() => store.SetProjectionDirtyState(new DirtyProjectionState(1, 5, [string.Empty], false)), database);
 
-        AssertConstraintViolated(() => store.ReplaceSessionKeyAliases([new SessionKeyAlias("a1", "s1"), new SessionKeyAlias("a1", "s2")]), store);
-        AssertConstraintViolated(() => store.ReplaceSessionKeyAliases([new SessionKeyAlias(string.Empty, "s1")]), store);
+        AssertConstraintViolated(() => store.ReplaceSessionKeyAliases([new SessionKeyAlias("a1", "s1"), new SessionKeyAlias("a1", "s2")]), database);
+        AssertConstraintViolated(() => store.ReplaceSessionKeyAliases([new SessionKeyAlias(string.Empty, "s1")]), database);
 
-        AssertConstraintViolated(() => store.UpsertRefreshRun(new RefreshRunRow("rr-1", "2026-11-19T08:00:00Z", null, "ok", 1, "manual", null, 0)), store);
-        AssertConstraintViolated(() => store.UpsertRefreshRun(new RefreshRunRow(string.Empty, "2026-11-19T08:00:00Z", null, "ok", 1, "manual", null, null)), store);
+        AssertConstraintViolated(() => store.UpsertRefreshRun(new RefreshRunRow("rr-1", "2026-11-19T08:00:00Z", null, "ok", 1, "manual", null, 0)), database);
+        AssertConstraintViolated(() => store.UpsertRefreshRun(new RefreshRunRow(string.Empty, "2026-11-19T08:00:00Z", null, "ok", 1, "manual", null, null)), database);
 
-        AssertConstraintViolated(() => store.UpsertSourceCheckpoint(new SourceCheckpoint("claude-code", "src-1", "p", "parser", "1", "jsonl", string.Empty, string.Empty, "2026-11-19T00:00:00Z", "2026-11-19T08:00:00Z", "2026-11-19T08:00:00Z", null, "ok", null, -1, 0)), store);
-        AssertConstraintViolated(() => store.UpsertSourceCheckpoint(new SourceCheckpoint("claude-code", "src-1", "p", "parser", "1", "jsonl", string.Empty, string.Empty, "2026-11-19T00:00:00Z", "2026-11-19T08:00:00Z", "2026-11-19T08:00:00Z", null, "ok", null, 0, -1)), store);
+        AssertConstraintViolated(() => store.UpsertSourceCheckpoint(new SourceCheckpoint("claude-code", "src-1", "p", "parser", "1", "jsonl", string.Empty, string.Empty, "2026-11-19T00:00:00Z", "2026-11-19T08:00:00Z", "2026-11-19T08:00:00Z", null, "ok", null, -1, 0)), database);
+        AssertConstraintViolated(() => store.UpsertSourceCheckpoint(new SourceCheckpoint("claude-code", "src-1", "p", "parser", "1", "jsonl", string.Empty, string.Empty, "2026-11-19T00:00:00Z", "2026-11-19T08:00:00Z", "2026-11-19T08:00:00Z", null, "ok", null, 0, -1)), database);
 
-        AssertConstraintViolated(() => store.PutQuarantinedSpan(new StoredQuarantinedSpan("q-1", "reason", ["ns", "ns"])), store);
-        AssertConstraintViolated(() => store.PutQuarantinedSpan(new StoredQuarantinedSpan(string.Empty, "reason", [])), store);
+        AssertConstraintViolated(() => store.PutQuarantinedSpan(new StoredQuarantinedSpan("q-1", "reason", ["ns", "ns"])), database);
+        AssertConstraintViolated(() => store.PutQuarantinedSpan(new StoredQuarantinedSpan(string.Empty, "reason", [])), database);
 
-        AssertConstraintViolated(() => store.PutCachedTokenCounts([new StoredTokenCacheEntry("h-1", -1, null)]), store);
-        AssertConstraintViolated(() => store.PutCachedTokenCounts([new StoredTokenCacheEntry(string.Empty, 10, null)]), store);
+        AssertConstraintViolated(() => store.PutCachedTokenCounts([new StoredTokenCacheEntry("h-1", -1, null)]), database);
+        AssertConstraintViolated(() => store.PutCachedTokenCounts([new StoredTokenCacheEntry(string.Empty, 10, null)]), database);
 
         AssertConstraintViolated(() => store.ReplaceModelContextWindowCatalog(new StoredModelCatalogSnapshot(
             "fresh",
@@ -598,35 +597,35 @@ public class OperationalStoreTests : IDisposable
                 new StoredModelCatalogVendorStatus("anthropic", "ok"),
                 new StoredModelCatalogVendorStatus("anthropic", "error"),
             ],
-            [])), store);
+            [])), database);
         AssertConstraintViolated(() => store.ReplaceModelContextWindowCatalog(new StoredModelCatalogSnapshot(
             "fresh",
             [],
             [
                 new StoredModelContextWindowEntry("m-1", "m-1", 0, "anthropic", new Uri("https://example.com"), "2026-11-19T08:00:00Z"),
-            ])), store);
+            ])), database);
         AssertConstraintViolated(() => store.ReplaceModelContextWindowCatalog(new StoredModelCatalogSnapshot(
             "fresh",
             [],
             [
                 new StoredModelContextWindowEntry("m-1", "m-1", 1000, "anthropic", new Uri("https://example.com"), "2026-11-19T08:00:00Z"),
                 new StoredModelContextWindowEntry("m-1", "m-2", 2000, "anthropic", new Uri("https://example.com"), "2026-11-19T08:00:00Z"),
-            ])), store);
+            ])), database);
 
-        AssertConstraintViolated(() => store.PutMetricPoints([new StoredMetricPoint("mp-1", "n", "sum", Value: double.NaN)]), store);
-        AssertConstraintViolated(() => store.PutMetricPoints([new StoredMetricPoint("mp-1", "n", "sum", PointSum: double.PositiveInfinity)]), store);
+        AssertConstraintViolated(() => store.PutMetricPoints([new StoredMetricPoint("mp-1", "n", "sum", Value: double.NaN)]), database);
+        AssertConstraintViolated(() => store.PutMetricPoints([new StoredMetricPoint("mp-1", "n", "sum", PointSum: double.PositiveInfinity)]), database);
 
-        AssertConstraintViolated(() => store.RecordIngest("/tmp/a.jsonl", -1, "2026-11-19T08:00:00Z"), store);
-        AssertConstraintViolated(() => store.RecordIngest(string.Empty, 1, "2026-11-19T08:00:00Z"), store);
+        AssertConstraintViolated(() => store.RecordIngest("/tmp/a.jsonl", -1, "2026-11-19T08:00:00Z"), database);
+        AssertConstraintViolated(() => store.RecordIngest(string.Empty, 1, "2026-11-19T08:00:00Z"), database);
 
-        AssertConstraintViolated(() => store.PutRecordProvenance([new RecordProvenanceRow(string.Empty, "claude-code", "src-1", null, null, string.Empty, string.Empty, "2026-11-19T08:00:00Z", string.Empty)]), store);
+        AssertConstraintViolated(() => store.PutRecordProvenance([new RecordProvenanceRow(string.Empty, "claude-code", "src-1", null, null, string.Empty, string.Empty, "2026-11-19T08:00:00Z", string.Empty)]), database);
 
-        Assert.Empty(store.ExecutedSql);
+        Assert.Empty(database.ExecutedSql);
         Assert.False(Directory.Exists(rootDir));
     }
 
     private static void ApplyBoth(
-        SqliteRelationalStore sqlite,
+        TestStore sqlite,
         InMemoryRelationalStore memory,
         Action<IOperationalStore> action)
     {
@@ -684,19 +683,22 @@ public class OperationalStoreTests : IDisposable
         }
     }
 
-    private static void AssertRefusesJson(Action action, RecordingSqliteRelationalStore store)
+    private static void AssertRefusesJson(Action action, ScriptedStoreDatabase database)
     {
         DashValidationException ex = Assert.Throws<DashValidationException>(action);
-        Assert.Equal(SqliteRelationalStore.JsonTextRefusedCode, ex.Code);
-        Assert.Empty(store.ExecutedSql);
+        Assert.Equal(StoreErrorCodes.JsonTextRefusedCode, ex.Code);
+        Assert.Empty(database.ExecutedSql);
     }
 
     [Fact]
     public void NegativeCounters_ThrowTheSameConstraintDiagnostic_ForIntAndLongColumns()
     {
         string dbPath = Path.Combine(directory.Path, "negative-counters", "canon.db");
-        RecordingSqliteRelationalStore store = new(dbPath, new SqliteCircuitBreaker());
-        store.ClearRecordedSql();
+        FakeRelationalStoreFileSystem files = new();
+        ScriptedStoreDatabase database = new(dbPath, files);
+        TestStore store = new(database, files);
+        store.EnsureInitialized();
+        database.ClearRecordedSql();
 
         DashValidationException longError = Assert.Throws<DashValidationException>(() => store.SetWriteMarker(-5));
         DashValidationException intError = Assert.Throws<DashValidationException>(
@@ -718,22 +720,22 @@ public class OperationalStoreTests : IDisposable
                 UnitCount: -1,
                 RecordCount: -1)));
 
-        Assert.Equal(SqliteRelationalStore.ConstraintViolatedCode, longError.Code);
-        Assert.Equal(SqliteRelationalStore.ConstraintViolatedCode, intError.Code);
+        Assert.Equal(StoreErrorCodes.ConstraintViolatedCode, longError.Code);
+        Assert.Equal(StoreErrorCodes.ConstraintViolatedCode, intError.Code);
         Assert.Equal(
             "INTEGER column 'store_write_marker.records_write_seq' cannot be negative.",
             longError.Message);
         Assert.Equal(
             "INTEGER column 'source_checkpoint.unit_count' cannot be negative.",
             intError.Message);
-        Assert.Empty(store.ExecutedSql);
+        Assert.Empty(database.ExecutedSql);
     }
 
-    private static void AssertConstraintViolated(Action action, RecordingSqliteRelationalStore store)
+    private static void AssertConstraintViolated(Action action, ScriptedStoreDatabase database)
     {
         DashValidationException ex = Assert.Throws<DashValidationException>(action);
-        Assert.Equal(SqliteRelationalStore.ConstraintViolatedCode, ex.Code);
-        Assert.Empty(store.ExecutedSql);
+        Assert.Equal(StoreErrorCodes.ConstraintViolatedCode, ex.Code);
+        Assert.Empty(database.ExecutedSql);
     }
 
     private static string NewNonExistentRoot() =>
@@ -763,93 +765,4 @@ public class OperationalStoreTests : IDisposable
             AgentInstanceId: null,
             ToolDefinitions: [],
             Signals: new CollectedRecordSignals(null, null, null, null));
-
-    private class SeamSqliteRelationalStore : FreelistSqliteRelationalStore
-    {
-        private readonly List<string> executedSql = [];
-
-        public SeamSqliteRelationalStore(string databasePath, ICircuitBreaker circuitBreaker)
-            : base(databasePath, circuitBreaker, PhysicalRelationalStoreFileSystem.Instance)
-        {
-        }
-
-        public IReadOnlyList<string> ExecutedSql => executedSql;
-
-        public void ClearRecordedSql() => executedSql.Clear();
-
-        protected override IReadOnlyList<T> QueryRows<T>(
-            string sql,
-            IReadOnlyDictionary<string, object?> parameters,
-            Func<SqliteDataReader, T> map)
-        {
-            executedSql.Add(sql);
-            return base.QueryRows(sql, parameters, map);
-        }
-
-        protected override void ExecuteStatements(IReadOnlyList<SqlStatement> statements)
-        {
-            foreach (SqlStatement statement in statements)
-            {
-                executedSql.Add(statement.Sql);
-            }
-
-            base.ExecuteStatements(statements);
-        }
-    }
-
-    private class ScriptedSqliteRelationalStore : SqliteRelationalStore
-    {
-        public ScriptedSqliteRelationalStore(string databasePath, ICircuitBreaker circuitBreaker)
-            : base(databasePath, circuitBreaker, initialize: false, PhysicalRelationalStoreFileSystem.Instance)
-        {
-        }
-
-        protected override IReadOnlyList<T> QueryRows<T>(
-            string sql,
-            IReadOnlyDictionary<string, object?> parameters,
-            Func<SqliteDataReader, T> map) => [];
-
-        protected override void ExecuteStatements(IReadOnlyList<SqlStatement> statements)
-        {
-        }
-
-        protected override void ExecuteStatementsWithoutTransaction(IReadOnlyList<SqlStatement> statements)
-        {
-        }
-    }
-
-    private class RecordingSqliteRelationalStore : SqliteRelationalStore
-    {
-        private readonly List<string> executedSql = [];
-
-        public RecordingSqliteRelationalStore(string databasePath, ICircuitBreaker circuitBreaker)
-            : base(databasePath, circuitBreaker, PhysicalRelationalStoreFileSystem.Instance)
-        {
-        }
-
-        public IReadOnlyList<string> ExecutedSql => executedSql;
-
-        public void ClearRecordedSql() => executedSql.Clear();
-
-        protected override IReadOnlyList<T> QueryRows<T>(
-            string sql,
-            IReadOnlyDictionary<string, object?> parameters,
-            Func<SqliteDataReader, T> map)
-        {
-            executedSql.Add(sql);
-            return [];
-        }
-
-        protected override void ExecuteStatements(IReadOnlyList<SqlStatement> statements)
-        {
-            foreach (SqlStatement statement in statements)
-            {
-                executedSql.Add(statement.Sql);
-            }
-        }
-
-        protected override void ExecuteStatementsWithoutTransaction(IReadOnlyList<SqlStatement> statements)
-        {
-        }
-    }
 }

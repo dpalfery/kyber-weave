@@ -204,7 +204,7 @@ public sealed class SessionUsageCostTests : IDisposable
             return memory;
         }
 
-        SqliteRelationalStore sqlite = new(Path.Combine(directory.Path, "canon.db"), new SqliteCircuitBreaker(), PhysicalRelationalStoreFileSystem.Instance);
+        TestStore sqlite = new(Path.Combine(directory.Path, "canon.db"), new SqliteCircuitBreaker(), PhysicalRelationalStoreFileSystem.Instance);
         sqlite.WriteBatch(batch);
         return sqlite;
     }

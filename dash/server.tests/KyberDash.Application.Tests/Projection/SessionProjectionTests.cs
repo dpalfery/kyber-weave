@@ -276,16 +276,16 @@ public class SessionProjectionTests
         CanonSessionProjectorEngine engine = NewEngine(store);
         ProjectionPassReport first = engine.ProjectIncremental();
         Assert.Equal(2, first.Built);
-        Assert.Equal(SqliteRelationalStore.DetectorVersion, store.GetStoreState()?.DetectorVersion);
+        Assert.Equal(RelationalStoreVersions.DetectorVersion, store.GetStoreState()?.DetectorVersion);
         Assert.True(engine.IsProjectionCurrent());
 
-        store.SetStoreState(new StoreStateView(SqliteRelationalStore.SchemaVersion, SqliteRelationalStore.DetectorVersion - 1));
+        store.SetStoreState(new StoreStateView(RelationalStoreVersions.SchemaVersion, RelationalStoreVersions.DetectorVersion - 1));
         Assert.False(engine.IsProjectionCurrent());
 
         ProjectionPassReport full = engine.ProjectIncremental();
         Assert.Equal(2, full.Built);
         Assert.Empty(full.SkippedKeys);
-        Assert.Equal(SqliteRelationalStore.DetectorVersion, store.GetStoreState()?.DetectorVersion);
+        Assert.Equal(RelationalStoreVersions.DetectorVersion, store.GetStoreState()?.DetectorVersion);
         Assert.True(engine.IsProjectionCurrent());
 
         WriteSession(store, "sess-a", [Turn("turn-a2", sessionKey: "sess-a", minuteOffset: 1, inputTokens: 300, outputTokens: 30)]);

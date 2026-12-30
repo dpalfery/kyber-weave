@@ -1593,8 +1593,8 @@ public sealed class AnalyticsReadPathTests
         Assert.True(bridge.GetCompare().TryGetProperty("harnesses", out _));
 
         JsonElement meta = bridge.GetMeta();
-        Assert.Equal(SqliteRelationalStore.SchemaVersion, meta.GetProperty("schemaVersion").GetInt32());
-        Assert.Equal(SqliteRelationalStore.DetectorVersion, meta.GetProperty("detectorVersion").GetInt32());
+        Assert.Equal(RelationalStoreVersions.SchemaVersion, meta.GetProperty("schemaVersion").GetInt32());
+        Assert.Equal(RelationalStoreVersions.DetectorVersion, meta.GetProperty("detectorVersion").GetInt32());
         Assert.Equal(2, meta.GetProperty("recordCount").GetInt32());
         Assert.Equal(1, meta.GetProperty("sessionCount").GetInt32());
         Assert.Equal(1, meta.GetProperty("apiVersion").GetInt32());

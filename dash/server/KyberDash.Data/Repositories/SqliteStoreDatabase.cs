@@ -1,87 +1,61 @@
+using System.Globalization;
 using KyberDash.Core.Exceptions;
+using KyberDash.Core.Repositories;
 using KyberDash.Core.Resilience;
 using Microsoft.Data.Sqlite;
 
-namespace KyberDash.Core.Repositories;
-
-/// <summary>A parameterized SQLite statement and the named parameters bound to it.</summary>
-/// <param name="Sql">SQL text whose values are supplied as <c>$name</c> parameters.</param>
-/// <param name="Parameters">Parameter values keyed by their <c>$name</c> marker.</param>
-public record SqlStatement(string Sql, IReadOnlyDictionary<string, object?> Parameters)
-{
-    /// <summary>Creates a statement that binds no parameters.</summary>
-    /// <param name="sql">SQL text to execute.</param>
-    public static SqlStatement Of(string sql)
-    {
-        ArgumentNullException.ThrowIfNull(sql);
-        return new SqlStatement(sql, new Dictionary<string, object?>(StringComparer.Ordinal));
-    }
-}
+namespace KyberDash.Data.Repositories;
 
 /// <summary>
-/// Base SQLite repository wrapping in-process SQLite execution with busy retries and a Polly
-/// <see cref="ICircuitBreaker"/> guard so persistent store failures fail fast instead of
-/// hanging the daemon.
+/// The store's SQLite file: opens a connection per operation, applies the per-connection settings, retries
+/// while the file is busy, and fails fast through the circuit breaker when it keeps failing.
 /// </summary>
-public abstract class BaseSqliteRepository
+internal sealed class SqliteStoreDatabase : IStoreDatabase
 {
+    /// <summary>Maximum retained WAL journal size in bytes after checkpoint (32 MiB).</summary>
+    public const int WalSizeLimitBytes = 32 * 1024 * 1024;
 
     private const int SqliteBusyResultCode = 5;
     private const int SqliteLockedResultCode = 6;
+    private const int BusyTimeoutMilliseconds = 5000;
+    private const int BusyAttempts = 3;
+    private const int BatchTimeoutSeconds = 120;
 
-    private readonly int busyTimeoutMilliseconds;
-    private readonly int busyAttempts;
-    private readonly TimeSpan batchTimeout;
+    private readonly ICircuitBreaker circuitBreaker;
+    private readonly IRelationalStoreFileSystem fileSystem;
 
-    /// <summary>Filesystem path to the SQLite database managed by this repository.</summary>
-    public string DatabasePath { get; }
-
-    /// <summary>Circuit breaker guarding database invocations.</summary>
-    protected ICircuitBreaker CircuitBreaker { get; }
-
-    /// <summary>Ensures the system sqlite3 dynamic library provider is registered once.</summary>
-    protected static void EnsureSqliteProviderInitialized() => SqliteProvider.EnsureInitialized();
-
-    /// <summary>Initializes a new <see cref="BaseSqliteRepository"/>.</summary>
-    protected BaseSqliteRepository(
+    /// <summary>Creates the database access for one file; nothing is opened until the first operation.</summary>
+    /// <param name="databasePath">Path to the SQLite database file, created when absent.</param>
+    /// <param name="circuitBreaker">Circuit breaker guarding every operation.</param>
+    /// <param name="fileSystem">Filesystem seam.</param>
+    public SqliteStoreDatabase(
         string databasePath,
         ICircuitBreaker circuitBreaker,
-        TimeSpan? batchTimeout = null,
-        int busyTimeoutMilliseconds = 5000,
-        int busyAttempts = 4)
+        IRelationalStoreFileSystem fileSystem)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(databasePath);
         ArgumentNullException.ThrowIfNull(circuitBreaker);
-        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(busyTimeoutMilliseconds, 0);
-        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(busyAttempts, 0);
-
+        ArgumentNullException.ThrowIfNull(fileSystem);
         DatabasePath = Path.GetFullPath(databasePath);
-        CircuitBreaker = circuitBreaker;
-        this.batchTimeout = batchTimeout ?? TimeSpan.FromSeconds(15);
-        this.busyTimeoutMilliseconds = busyTimeoutMilliseconds;
-        this.busyAttempts = busyAttempts;
+        this.circuitBreaker = circuitBreaker;
+        this.fileSystem = fileSystem;
     }
+
+    /// <inheritdoc />
+    public string DatabasePath { get; }
 
     /// <summary>
-    /// Per-connection settings applied to every connection this repository opens, before its statements run.
-    /// SQLite keeps settings such as <c>synchronous</c> per connection, and each operation opens its own.
+    /// Settings SQLite keeps per connection rather than in the file, so every connection applies them
+    /// before its statements run.
     /// </summary>
-    protected virtual IReadOnlyList<SqlStatement> ConnectionPragmas => [];
+    internal static IReadOnlyList<SqlStatement> ConnectionPragmas { get; } =
+    [
+        SqlStatement.Of("PRAGMA synchronous = NORMAL;\n"),
+        SqlStatement.Of($"PRAGMA journal_size_limit = {WalSizeLimitBytes.ToString(CultureInfo.InvariantCulture)};\n"),
+    ];
 
-    /// <summary>Executes parameterized statements in one immediate transaction through the circuit breaker.</summary>
-    /// <param name="statements">Statements to run, each binding its values by <c>$name</c> parameter.</param>
-    protected virtual void ExecuteStatements(IReadOnlyList<SqlStatement> statements)
-    {
-        ArgumentNullException.ThrowIfNull(statements);
-        CircuitBreaker.Execute(() => ExecuteStatementsCore(statements));
-    }
-
-    /// <summary>Executes a parameterized query through the circuit breaker and maps every row.</summary>
-    /// <typeparam name="T">Mapped row type.</typeparam>
-    /// <param name="sql">SQL text whose values are supplied as <c>$name</c> parameters.</param>
-    /// <param name="parameters">Parameter values keyed by their <c>$name</c> marker.</param>
-    /// <param name="map">Maps one row; columns are read by name with <see cref="SqliteDataReader.GetOrdinal(string)"/>.</param>
-    protected IReadOnlyList<T> Query<T>(
+    /// <inheritdoc />
+    public IReadOnlyList<T> QueryRows<T>(
         string sql,
         IReadOnlyDictionary<string, object?> parameters,
         Func<SqliteDataReader, T> map)
@@ -89,23 +63,44 @@ public abstract class BaseSqliteRepository
         ArgumentNullException.ThrowIfNull(sql);
         ArgumentNullException.ThrowIfNull(parameters);
         ArgumentNullException.ThrowIfNull(map);
-        return CircuitBreaker.Execute(() => QueryCore(sql, parameters, map));
+        EnsureDirectory();
+        return circuitBreaker.Execute(() => QueryCore(sql, parameters, map));
     }
 
-    /// <summary>
-    /// Executes parameterized statements through the circuit breaker without opening a transaction,
-    /// for statements SQLite refuses inside one (journal-mode pragmas).
-    /// </summary>
-    /// <param name="statements">Statements to run in order, each binding its values by <c>$name</c> parameter.</param>
-    protected virtual void ExecuteStatementsWithoutTransaction(IReadOnlyList<SqlStatement> statements)
+    /// <inheritdoc />
+    public void ExecuteStatements(IReadOnlyList<SqlStatement> statements)
     {
         ArgumentNullException.ThrowIfNull(statements);
-        CircuitBreaker.Execute(() => ExecuteStatementsWithoutTransactionCore(statements));
+        EnsureDirectory();
+        circuitBreaker.Execute(() => ExecuteStatementsCore(statements));
+    }
+
+    /// <inheritdoc />
+    public void ExecuteStatementsWithoutTransaction(IReadOnlyList<SqlStatement> statements)
+    {
+        ArgumentNullException.ThrowIfNull(statements);
+        EnsureDirectory();
+        circuitBreaker.Execute(() => ExecuteStatementsWithoutTransactionCore(statements));
+    }
+
+    /// <summary>Creates the parent directory before SQLite creates a missing file in it.</summary>
+    private void EnsureDirectory()
+    {
+        if (fileSystem.FileExists(DatabasePath))
+        {
+            return;
+        }
+
+        string? directory = Path.GetDirectoryName(DatabasePath);
+        if (!string.IsNullOrEmpty(directory))
+        {
+            fileSystem.CreateDirectory(directory);
+        }
     }
 
     private void ExecuteStatementsWithoutTransactionCore(IReadOnlyList<SqlStatement> statements)
     {
-        EnsureSqliteProviderInitialized();
+        SqliteProvider.EnsureInitialized();
         ExecuteWithRetry(BuildConnectionString(), connection =>
         {
             foreach (SqlStatement statement in statements)
@@ -119,7 +114,7 @@ public abstract class BaseSqliteRepository
 
     private void ExecuteStatementsCore(IReadOnlyList<SqlStatement> statements)
     {
-        EnsureSqliteProviderInitialized();
+        SqliteProvider.EnsureInitialized();
         ExecuteWithRetry(BuildConnectionString(), connection =>
         {
             ExecuteInTransaction(connection, () =>
@@ -138,11 +133,11 @@ public abstract class BaseSqliteRepository
         IReadOnlyDictionary<string, object?> parameters,
         Func<SqliteDataReader, T> map)
     {
-        EnsureSqliteProviderInitialized();
+        SqliteProvider.EnsureInitialized();
         return ExecuteWithRetry(BuildConnectionString(), connection =>
         {
             using SqliteCommand command = CreateCommand(connection, sql);
-            command.CommandTimeout = Math.Max(1, (int)Math.Ceiling(batchTimeout.TotalSeconds));
+            command.CommandTimeout = BatchTimeoutSeconds;
             BindParameters(command, parameters);
 
             using SqliteDataReader reader = command.ExecuteReader();
@@ -161,12 +156,12 @@ public abstract class BaseSqliteRepository
             DataSource = DatabasePath,
             Mode = SqliteOpenMode.ReadWriteCreate,
             Pooling = false,
-            DefaultTimeout = Math.Max(1, (int)Math.Ceiling(busyTimeoutMilliseconds / 1000.0)),
+            DefaultTimeout = BusyTimeoutMilliseconds / 1000,
         }.ToString();
 
     private T ExecuteWithRetry<T>(string connectionString, Func<SqliteConnection, T> operation)
     {
-        for (int attempt = 1; attempt <= busyAttempts; attempt++)
+        for (int attempt = 1; attempt <= BusyAttempts; attempt++)
         {
             try
             {
@@ -181,7 +176,7 @@ public abstract class BaseSqliteRepository
             }
             catch (SqliteException ex) when (ex.SqliteErrorCode is SqliteBusyResultCode or SqliteLockedResultCode)
             {
-                if (attempt < busyAttempts)
+                if (attempt < BusyAttempts)
                 {
                     Thread.Sleep(50 * attempt);
                     continue;
@@ -201,7 +196,7 @@ public abstract class BaseSqliteRepository
         throw new SqliteExecutionException("The canonical store operation did not complete.");
     }
 
-    private void ExecuteInTransaction(SqliteConnection connection, Action body)
+    private static void ExecuteInTransaction(SqliteConnection connection, Action body)
     {
         ExecuteCommand(connection, "PRAGMA foreign_keys = ON;", null);
         ExecuteCommand(connection, "BEGIN IMMEDIATE;", null);
@@ -221,7 +216,7 @@ public abstract class BaseSqliteRepository
         }
     }
 
-    private void Rollback(SqliteConnection connection)
+    private static void Rollback(SqliteConnection connection)
     {
         try
         {
@@ -243,13 +238,13 @@ public abstract class BaseSqliteRepository
         return command;
     }
 
-    private void ExecuteCommand(
+    private static void ExecuteCommand(
         SqliteConnection connection,
         string sql,
         IReadOnlyDictionary<string, object?>? parameters)
     {
         using SqliteCommand command = CreateCommand(connection, sql);
-        command.CommandTimeout = Math.Max(1, (int)Math.Ceiling(batchTimeout.TotalSeconds));
+        command.CommandTimeout = BatchTimeoutSeconds;
         BindParameters(command, parameters);
         command.ExecuteNonQuery();
     }
@@ -268,5 +263,4 @@ public abstract class BaseSqliteRepository
             command.Parameters.AddWithValue(parameter.Key, parameter.Value ?? DBNull.Value);
         }
     }
-
 }

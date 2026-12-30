@@ -324,7 +324,7 @@ public partial class CanonSessionProjectorEngine
         }
 
         if (state.RecordsMarker != currentMarker
-            || state.ProjectionSchemaVersion != SqliteRelationalStore.SchemaVersion)
+            || state.ProjectionSchemaVersion != RelationalStoreVersions.SchemaVersion)
         {
             return false;
         }
@@ -418,7 +418,7 @@ public partial class CanonSessionProjectorEngine
 
     /// <summary>
     /// True when the stored projection was built under this build's schema version and with its
-    /// detector version (<see cref="SqliteRelationalStore.DetectorVersion"/>, stamped in
+    /// detector version (<see cref="RelationalStoreVersions.DetectorVersion"/>, stamped in
     /// <c>store_state.detector_version</c>); a missing row on either side reads as not current.
     /// </summary>
     private bool HasCurrentProjectionEnvironment()
@@ -426,9 +426,9 @@ public partial class CanonSessionProjectorEngine
         ProjectionStateView? projectionState = operationalStore.GetProjectionState();
         StoreStateView? storeState = operationalStore.GetStoreState();
         return projectionState is not null
-            && projectionState.ProjectionSchemaVersion == SqliteRelationalStore.SchemaVersion
+            && projectionState.ProjectionSchemaVersion == RelationalStoreVersions.SchemaVersion
             && storeState is not null
-            && storeState.DetectorVersion == SqliteRelationalStore.DetectorVersion;
+            && storeState.DetectorVersion == RelationalStoreVersions.DetectorVersion;
     }
 
     /// <summary>
@@ -459,18 +459,18 @@ public partial class CanonSessionProjectorEngine
     /// <param name="stampDetector">Whether the stamp stands for a completed full maintenance pass.</param>
     internal static void StampProjectionState(IOperationalStore operationalStore, long recordsMarker, bool stampDetector)
     {
-        operationalStore.SetProjectionState(new ProjectionStateView(SqliteRelationalStore.SchemaVersion, recordsMarker));
+        operationalStore.SetProjectionState(new ProjectionStateView(RelationalStoreVersions.SchemaVersion, recordsMarker));
         if (!stampDetector)
         {
             return;
         }
 
         StoreStateView? storeState = operationalStore.GetStoreState();
-        if (storeState is null || storeState.DetectorVersion != SqliteRelationalStore.DetectorVersion)
+        if (storeState is null || storeState.DetectorVersion != RelationalStoreVersions.DetectorVersion)
         {
             operationalStore.SetStoreState(new StoreStateView(
-                storeState?.SchemaVersion ?? SqliteRelationalStore.SchemaVersion,
-                SqliteRelationalStore.DetectorVersion));
+                storeState?.SchemaVersion ?? RelationalStoreVersions.SchemaVersion,
+                RelationalStoreVersions.DetectorVersion));
         }
     }
 
@@ -556,7 +556,7 @@ public partial class CanonSessionProjectorEngine
         // needs the projection schema to match, so a stale stamp never makes a request restart a
         // whole-store rebuild from the first session.
         bool environmentCurrent = forReads
-            ? previousState is not null && previousState.ProjectionSchemaVersion == SqliteRelationalStore.SchemaVersion
+            ? previousState is not null && previousState.ProjectionSchemaVersion == RelationalStoreVersions.SchemaVersion
             : HasCurrentProjectionEnvironment();
 
         // A read pass with no write since its watermark and nothing dirty has nothing new to

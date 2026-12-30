@@ -2,7 +2,6 @@ using System.Globalization;
 using System.Text.Json;
 using KyberDash.Contracts.Repositories;
 using KyberDash.Contracts.Services;
-using KyberDash.Data.Repositories;
 using KyberDash.Domain;
 
 namespace KyberDash.Application;
@@ -57,6 +56,7 @@ public class JobSchedulerService : IJobSchedulerService
 
     private readonly IRelationalStoreReader reader;
     private readonly IOperationalStore operationalStore;
+    private readonly IStoreMaintenance? maintenance;
     private readonly ICanonProjectionService projection;
     private readonly ITranscriptIngestionService ingestion;
     private readonly ISettingsRepository settings;
@@ -82,13 +82,14 @@ public class JobSchedulerService : IJobSchedulerService
     /// Initializes a new <see cref="JobSchedulerService"/>.
     /// </summary>
     /// <param name="reader">Relational reader the maintenance pass reads the store through.</param>
-    /// <param name="operationalStore">Operational store whose pending rebuild re-ingest flag <see cref="Start"/> consumes.</param>
+    /// <param name="operationalStore">Operational store holding the refresh history.</param>
     /// <param name="projection">Projection service run by each maintenance pass.</param>
     /// <param name="ingestion">Ingestion service run by an import-history pass.</param>
     /// <param name="settings">Settings repository supplying the pause switch and cadence.</param>
     /// <param name="serverState">Server-state repository owning the jobs lease and the state directory.</param>
     /// <param name="options">Composition options naming the state directory.</param>
     /// <param name="log">Diagnostic logger; defaults to <c>Console.Error.WriteLine</c> when <see langword="null"/>.</param>
+    /// <param name="maintenance">The store's file, whose pending rebuild re-import <see cref="Start"/> consumes; <see langword="null"/> when the store has none.</param>
     public JobSchedulerService(
         IRelationalStoreReader reader,
         IOperationalStore operationalStore,
@@ -97,8 +98,9 @@ public class JobSchedulerService : IJobSchedulerService
         ISettingsRepository settings,
         IServerStateRepository serverState,
         DashOptions options,
-        Action<string>? log = null)
-        : this(reader, operationalStore, projection, ingestion, settings, serverState, options, clock: null, log)
+        Action<string>? log = null,
+        IStoreMaintenance? maintenance = null)
+        : this(reader, operationalStore, projection, ingestion, settings, serverState, options, clock: null, log, maintenance: maintenance)
     {
     }
 
@@ -106,7 +108,7 @@ public class JobSchedulerService : IJobSchedulerService
     /// Initializes a new <see cref="JobSchedulerService"/> with an injectable clock.
     /// </summary>
     /// <param name="reader">Relational reader the maintenance pass reads the store through.</param>
-    /// <param name="operationalStore">Operational store whose pending rebuild re-ingest flag <see cref="Start"/> consumes.</param>
+    /// <param name="operationalStore">Operational store holding the refresh history.</param>
     /// <param name="projection">Projection service run by each maintenance pass.</param>
     /// <param name="ingestion">Ingestion service run by an import-history pass.</param>
     /// <param name="settings">Settings repository supplying the pause switch and cadence.</param>
@@ -115,6 +117,7 @@ public class JobSchedulerService : IJobSchedulerService
     /// <param name="clock">Clock used for status timestamps; defaults to UTC now.</param>
     /// <param name="log">Diagnostic logger; defaults to <c>Console.Error.WriteLine</c> when <see langword="null"/>.</param>
     /// <param name="timeProvider">Clock supplying the default timestamp source; defaults to <see cref="TimeProvider.System"/>.</param>
+    /// <param name="maintenance">The store's file, whose pending rebuild re-import <see cref="Start"/> consumes; <see langword="null"/> when the store has none.</param>
     public JobSchedulerService(
         IRelationalStoreReader reader,
         IOperationalStore operationalStore,
@@ -125,7 +128,8 @@ public class JobSchedulerService : IJobSchedulerService
         DashOptions options,
         Func<DateTimeOffset>? clock,
         Action<string>? log = null,
-        TimeProvider? timeProvider = null)
+        TimeProvider? timeProvider = null,
+        IStoreMaintenance? maintenance = null)
     {
         ArgumentNullException.ThrowIfNull(reader);
         ArgumentNullException.ThrowIfNull(operationalStore);
@@ -137,6 +141,7 @@ public class JobSchedulerService : IJobSchedulerService
 
         this.reader = reader;
         this.operationalStore = operationalStore;
+        this.maintenance = maintenance;
         this.projection = projection;
         this.ingestion = ingestion;
         this.settings = settings;
@@ -205,10 +210,9 @@ public class JobSchedulerService : IJobSchedulerService
 
         // A store rebuilt from an older schema asks for one full import once a host holds the lease.
         // The check runs outside the gate because RunJob re-enters it.
-        if (holdsLease && (operationalStore as SqliteRelationalStore) is { } rebuiltStore
-            && rebuiltStore.TryTakePendingRebuildReingest())
+        if (holdsLease && maintenance is not null && maintenance.TryTakePendingRebuildReingest())
         {
-            log(DescribeRebuildReingest(rebuiltStore.LastRebuildInfo));
+            log(DescribeRebuildReingest(maintenance.LastRebuildInfo));
             _ = RunJob(work: ImportHistory);
         }
     }

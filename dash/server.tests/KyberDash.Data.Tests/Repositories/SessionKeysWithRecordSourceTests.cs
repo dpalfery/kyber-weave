@@ -29,7 +29,7 @@ public sealed class SessionKeysWithRecordSourceTests : IDisposable
     [Fact]
     public void ReturnsOnlySessionsOfTheNamedHarnessWithTheNamedSource()
     {
-        SqliteRelationalStore store = Create();
+        TestStore store = Create();
         Write(store, "droid", SourceKind.Otlp, PluginLocator, "sess-plug", "plug-1", minuteOffset: 0);
         Write(store, "droid", SourceKind.Otlp, "other-plugin", "sess-other-source", "other-1", minuteOffset: 1);
         Write(store, "droid", SourceKind.File, FileLocator, "sess-file", "synth:droid:sess-file:a-1", minuteOffset: 2);
@@ -42,7 +42,7 @@ public sealed class SessionKeysWithRecordSourceTests : IDisposable
     [Fact]
     public void OrdersNewestRecordFirstThenSessionKey()
     {
-        SqliteRelationalStore store = Create();
+        TestStore store = Create();
         Write(store, "droid", SourceKind.Otlp, PluginLocator, "sess-older", "older-1", minuteOffset: 0);
         Write(store, "droid", SourceKind.Otlp, PluginLocator, "sess-b-tie", "tie-b-1", minuteOffset: 10);
         Write(store, "droid", SourceKind.Otlp, PluginLocator, "sess-a-tie", "tie-a-1", minuteOffset: 10);
@@ -57,7 +57,7 @@ public sealed class SessionKeysWithRecordSourceTests : IDisposable
     [Fact]
     public void ReturnsDistinctSessionKeys()
     {
-        SqliteRelationalStore store = Create();
+        TestStore store = Create();
         Write(store, "droid", SourceKind.Otlp, PluginLocator, "sess-multi", "multi-1", minuteOffset: 0);
         Write(store, "droid", SourceKind.Otlp, PluginLocator, "sess-multi", "multi-2", minuteOffset: 1);
         Write(store, "droid", SourceKind.Otlp, PluginLocator, "sess-multi", "multi-3", minuteOffset: 2);
@@ -69,7 +69,7 @@ public sealed class SessionKeysWithRecordSourceTests : IDisposable
     [Fact]
     public void LimitCapsTheRowsKeepingTheNewest()
     {
-        SqliteRelationalStore store = Create();
+        TestStore store = Create();
         Write(store, "droid", SourceKind.Otlp, PluginLocator, "sess-old", "old-1", minuteOffset: 0);
         Write(store, "droid", SourceKind.Otlp, PluginLocator, "sess-mid", "mid-1", minuteOffset: 5);
         Write(store, "droid", SourceKind.Otlp, PluginLocator, "sess-new", "new-1", minuteOffset: 10);
@@ -85,17 +85,17 @@ public sealed class SessionKeysWithRecordSourceTests : IDisposable
     [InlineData(-3)]
     public void LimitBelowOneIsRefused(int limit)
     {
-        SqliteRelationalStore store = Create();
+        TestStore store = Create();
 
         Assert.Throws<ArgumentOutOfRangeException>(
             () => store.SessionKeysWithRecordSource("droid", PluginLocator, limit));
     }
 
-    private SqliteRelationalStore Create() =>
+    private TestStore Create() =>
         new(Path.Combine(directory.Path, $"session-keys-{Guid.NewGuid():N}.db"), new SqliteCircuitBreaker(), PhysicalRelationalStoreFileSystem.Instance);
 
     private static void Write(
-        SqliteRelationalStore store,
+        TestStore store,
         string harnessId,
         SourceKind kind,
         string locator,

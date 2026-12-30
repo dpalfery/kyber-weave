@@ -1,7 +1,6 @@
 using KyberDash.Contracts.Repositories;
 using KyberDash.Contracts.Services;
 using KyberDash.Core.Resilience;
-using KyberDash.Data.Repositories;
 using KyberDash.Domain;
 
 namespace KyberDash.Application;
@@ -22,47 +21,44 @@ namespace KyberDash.Application;
 /// <c>isolated</c> breaker is a deliberate maintenance state, not a failure this service can judge.
 /// </para>
 /// <para>
-/// <c>RunVacuum</c> delegates to the concrete SQLite store's <c>Vacuum</c>, which checkpoints the
+/// <c>RunVacuum</c> delegates to <see cref="IStoreMaintenance.Vacuum"/>, which checkpoints the
 /// write-ahead log and rebuilds the file to reclaim the pages freed by deleted records. A store
 /// that is in memory or a substitute has nothing to compact, so the command leaves it untouched
-/// and reports that vacuum does not apply rather than a compaction that never ran. The database path is reported from the concrete SQLite store; an in-memory or
-/// substitute store reports an empty path.
+/// and reports that vacuum does not apply rather than a compaction that never ran. Such a store also
+/// reports an empty database path.
 /// </para>
 /// </remarks>
 public class DoctorService : IDoctorService
 {
     private readonly IRelationalStoreReader reader;
-    private readonly IOperationalStore operationalStore;
     private readonly ICircuitBreaker circuitBreaker;
+    private readonly IStoreMaintenance? maintenance;
 
     /// <summary>
     /// Initializes a new <see cref="DoctorService"/>.
     /// </summary>
     /// <param name="reader">Relational reader counting the store's records, sessions, and harnesses.</param>
-    /// <param name="operationalStore">Operational store the diagnostics resolve the database path from.</param>
     /// <param name="circuitBreaker">Circuit breaker guarding store calls.</param>
-    public DoctorService(IRelationalStoreReader reader, IOperationalStore operationalStore, ICircuitBreaker circuitBreaker)
+    /// <param name="maintenance">The store's file, or <see langword="null"/> when the store has none to report on or compact.</param>
+    public DoctorService(IRelationalStoreReader reader, ICircuitBreaker circuitBreaker, IStoreMaintenance? maintenance = null)
     {
         ArgumentNullException.ThrowIfNull(reader);
-        ArgumentNullException.ThrowIfNull(operationalStore);
         ArgumentNullException.ThrowIfNull(circuitBreaker);
 
         this.reader = reader;
-        this.operationalStore = operationalStore;
         this.circuitBreaker = circuitBreaker;
+        this.maintenance = maintenance;
     }
 
     /// <inheritdoc />
-    public DoctorDiagnosticsReport RunDiagnostics()
-    {
-        SqliteRelationalStore? store = operationalStore as SqliteRelationalStore;
-        return new DoctorDiagnosticsReport(
-            DatabasePath: store?.DatabasePath ?? string.Empty,
+    public DoctorDiagnosticsReport RunDiagnostics() =>
+        new(
+            DatabasePath: maintenance?.DatabasePath ?? string.Empty,
             Records: reader.CountRecords(),
             Sessions: reader.Sessions().Count,
             ObservedHarnesses: reader.Harnesses(),
             CircuitBreakerState: DescribeState(circuitBreaker.State),
-            LastRebuild: store?.LastRebuildInfo is { } rebuild
+            LastRebuild: maintenance?.LastRebuildInfo is { } rebuild
                 ? new StoreRebuildSummary(
                     rebuild.DatabasePath,
                     rebuild.OldSchemaVersion,
@@ -71,17 +67,16 @@ public class DoctorService : IDoctorService
                     rebuild.UnrecoverableHistoryClasses,
                     rebuild.ReingestTriggered)
                 : null);
-    }
 
     /// <inheritdoc />
     public bool RunVacuum()
     {
-        if (operationalStore is not SqliteRelationalStore store)
+        if (maintenance is null)
         {
             return false;
         }
 
-        store.Vacuum();
+        maintenance.Vacuum();
         return true;
     }
 

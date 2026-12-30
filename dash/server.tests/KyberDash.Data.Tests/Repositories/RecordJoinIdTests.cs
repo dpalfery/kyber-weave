@@ -26,7 +26,7 @@ public sealed class RecordJoinIdTests : IDisposable
     [Fact]
     public void Ids_ReadBackFromEveryRecordRead()
     {
-        SqliteRelationalStore store = Create();
+        TestStore store = Create();
         Write(store, Record("otlp-1", responseId: "msg_01ABC", requestId: "req_01XYZ"));
 
         AssertEveryRead(store, "otlp-1", "msg_01ABC", "req_01XYZ");
@@ -36,13 +36,13 @@ public sealed class RecordJoinIdTests : IDisposable
     [Fact]
     public void AbsentIds_ReadBackAsNull()
     {
-        SqliteRelationalStore store = Create();
+        TestStore store = Create();
         Write(store, Record("otlp-2", responseId: null, requestId: null));
 
         AssertEveryRead(store, "otlp-2", null, null);
     }
 
-    private static void AssertEveryRead(SqliteRelationalStore store, string spanId, string? responseId, string? requestId)
+    private static void AssertEveryRead(TestStore store, string spanId, string? responseId, string? requestId)
     {
         List<CollectedRecord> reads =
         [
@@ -60,7 +60,7 @@ public sealed class RecordJoinIdTests : IDisposable
         });
     }
 
-    private static void Write(SqliteRelationalStore store, CollectedRecord record) =>
+    private static void Write(TestStore store, CollectedRecord record) =>
         store.WriteBatch(new CollectedBatch(
             Source: new CollectedSource("claude-code", SourceKind.Otlp, "otlp:claude-code"),
             Sessions: [new CollectedSession(SessionKey, "claude-code", SessionKey, Workspace: null, Title: null, ReportedUsage: [])],
@@ -93,6 +93,6 @@ public sealed class RecordJoinIdTests : IDisposable
         ResponseId: responseId,
         RequestId: requestId);
 
-    private SqliteRelationalStore Create() =>
+    private TestStore Create() =>
         new(Path.Combine(directory.Path, $"join-ids-{Guid.NewGuid():N}.db"), new SqliteCircuitBreaker(), PhysicalRelationalStoreFileSystem.Instance);
 }

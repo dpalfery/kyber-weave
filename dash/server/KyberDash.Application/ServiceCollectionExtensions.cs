@@ -132,6 +132,7 @@ public static class ServiceCollectionExtensions
         RegisterIngestionServices(services);
         RegisterQueryServices(services);
         RegisterOperatorServices(services);
+        RegisterDoctorService(services);
     }
 
     /// <summary>Registers projection, harness-source, and file-system support.</summary>
@@ -233,12 +234,8 @@ public static class ServiceCollectionExtensions
             provider.GetRequiredService<ITranscriptIngestionService>(),
             provider.GetRequiredService<ISettingsRepository>(),
             provider.GetRequiredService<IServerStateRepository>(),
-            provider.GetRequiredService<DashOptions>()));
-
-        services.TryAddSingleton<IDoctorService>(provider => new DoctorService(
-            provider.GetRequiredService<IRelationalStoreReader>(),
-            provider.GetRequiredService<IOperationalStore>(),
-            provider.GetRequiredService<KyberDash.Core.Resilience.ICircuitBreaker>()));
+            provider.GetRequiredService<DashOptions>(),
+            maintenance: provider.GetService<IStoreMaintenance>()));
 
         services.TryAddSingleton<IReportService>(provider => new ReportService(
             provider.GetRequiredService<IDashboardQueryService>(),
@@ -262,6 +259,14 @@ public static class ServiceCollectionExtensions
             provider.GetRequiredService<IWebAssetRepository>(),
             provider.GetRequiredService<DashOptions>()));
     }
+
+    /// <summary>Registers the doctor, which reports on the built-in store's file only when that store is in use.</summary>
+    /// <param name="services">Service collection to populate.</param>
+    private static void RegisterDoctorService(IServiceCollection services) =>
+        services.TryAddSingleton<IDoctorService>(provider => new DoctorService(
+            provider.GetRequiredService<IRelationalStoreReader>(),
+            provider.GetRequiredService<KyberDash.Core.Resilience.ICircuitBreaker>(),
+            provider.GetService<IStoreMaintenance>()));
 
     private static string StateDirectory(IServiceProvider provider) =>
         ServerStateRepository.ResolveStateDirectory(provider.GetService<DashOptions>()?.StateDirectory);

@@ -63,7 +63,7 @@ public class StoreInterfaceShapeTests
             Assert.True(iface.IsPublic, $"Expected '{iface.FullName}' to be public.");
             Assert.Equal("KyberDash.Contracts.Repositories", iface.Namespace);
 
-            foreach (MethodInfo method in iface.GetMethods())
+            foreach (MethodInfo method in MethodsOf(iface))
             {
                 CollectReachableTypes(method.ReturnType, visited);
                 foreach (ParameterInfo parameter in method.GetParameters())
@@ -92,7 +92,7 @@ public class StoreInterfaceShapeTests
     {
         // The monolithic detail read retired with its route: no reader member, no service
         // member, and no figure record carries the name — the section routes serve those fields.
-        Assert.Null(typeof(IRelationalStoreReader).GetMethod("SessionDetailFigures", [typeof(string), typeof(IModelPricingLookup)]));
+        Assert.DoesNotContain(MethodsOf(typeof(IRelationalStoreReader)), static method => method.Name == "SessionDetailFigures");
         Assert.Null(typeof(IDashboardQueryService).GetMethod("GetSessionDetail", [typeof(string)]));
         Assert.Null(
             typeof(IRelationalStoreReader).Assembly.GetType(
@@ -145,23 +145,27 @@ public class StoreInterfaceShapeTests
                 nameof(IRelationalStoreReader.SessionRecordsContentFree),
             ]);
 
-        MethodInfo? recordContentFree = typeof(IRelationalStoreReader).GetMethod(nameof(IRelationalStoreReader.RecordContentFree));
-        Assert.NotNull(recordContentFree);
+        MethodInfo recordContentFree = Assert.Single(
+            MethodsOf(typeof(IRelationalStoreReader)),
+            static method => method.Name == nameof(IRelationalStoreReader.RecordContentFree));
         Assert.Equal(typeof(CollectedRecord), recordContentFree.ReturnType);
         Assert.Equal([typeof(string)], recordContentFree.GetParameters().Select(static p => p.ParameterType).ToArray());
 
-        MethodInfo? sessionRecordsContentFree = typeof(IRelationalStoreReader).GetMethod(nameof(IRelationalStoreReader.SessionRecordsContentFree));
-        Assert.NotNull(sessionRecordsContentFree);
+        MethodInfo sessionRecordsContentFree = Assert.Single(
+            MethodsOf(typeof(IRelationalStoreReader)),
+            static method => method.Name == nameof(IRelationalStoreReader.SessionRecordsContentFree));
         Assert.Equal(typeof(IReadOnlyList<CollectedRecord>), sessionRecordsContentFree.ReturnType);
         Assert.Equal([typeof(string)], sessionRecordsContentFree.GetParameters().Select(static p => p.ParameterType).ToArray());
 
-        MethodInfo? storedFieldsInventory = typeof(IRelationalStoreReader).GetMethod(nameof(IRelationalStoreReader.StoredFieldsInventory));
-        Assert.NotNull(storedFieldsInventory);
+        MethodInfo storedFieldsInventory = Assert.Single(
+            MethodsOf(typeof(IRelationalStoreReader)),
+            static method => method.Name == nameof(IRelationalStoreReader.StoredFieldsInventory));
         Assert.Equal(typeof(StoredFieldsInventoryView), storedFieldsInventory.ReturnType);
         Assert.Equal([typeof(string)], storedFieldsInventory.GetParameters().Select(static p => p.ParameterType).ToArray());
 
-        MethodInfo? storedFieldsRows = typeof(IRelationalStoreReader).GetMethod(nameof(IRelationalStoreReader.StoredFieldsRows));
-        Assert.NotNull(storedFieldsRows);
+        MethodInfo storedFieldsRows = Assert.Single(
+            MethodsOf(typeof(IRelationalStoreReader)),
+            static method => method.Name == nameof(IRelationalStoreReader.StoredFieldsRows));
         Assert.Equal(typeof(StoredTableRows), storedFieldsRows.ReturnType);
         Assert.Equal(
             [typeof(string), typeof(string), typeof(int), typeof(int)],
@@ -272,7 +276,7 @@ public class StoreInterfaceShapeTests
         {
             HashSet<string> declared =
             [
-                .. reader.GetMethods(BindingFlags.Public | BindingFlags.Instance).Select(static method => method.Name),
+                .. MethodsOf(reader).Select(static method => method.Name),
             ];
 
             foreach (string name in retired)
@@ -329,7 +333,7 @@ public class StoreInterfaceShapeTests
 
         foreach (Type iface in StoreInterfaces)
         {
-            foreach (MethodInfo method in iface.GetMethods())
+            foreach (MethodInfo method in MethodsOf(iface))
             {
                 string memberLocation = $"{iface.Name}.{method.Name}(return)";
                 AssertStaticTypedSignature(memberLocation, method.ReturnType, visited);
@@ -341,6 +345,23 @@ public class StoreInterfaceShapeTests
                 }
             }
         }
+    }
+
+    [Fact]
+    public void WideReader_IsExactlyTheSixRoleReaders()
+    {
+        Type[] roles =
+        [
+            typeof(IRecordDetailReader),
+            typeof(ISessionFigureReader),
+            typeof(ISessionRecordReader),
+            typeof(ISessionSectionReader),
+            typeof(ISessionToolReader),
+            typeof(IStoredFieldsReader),
+        ];
+
+        Assert.Equal(roles, typeof(IRelationalStoreReader).GetInterfaces().OrderBy(static role => role.Name, StringComparer.Ordinal));
+        Assert.Empty(typeof(IRelationalStoreReader).GetMethods());
     }
 
     [Fact]
@@ -391,10 +412,17 @@ public class StoreInterfaceShapeTests
         Assert.Equal("hello", rows.Rows[0].Cells[2].TextValue);
     }
 
+    /// <summary>
+    /// The public instance methods of <paramref name="type"/>. An interface's own list leaves out the ones it
+    /// inherits, so those are added.
+    /// </summary>
+    private static IEnumerable<MethodInfo> MethodsOf(Type type) =>
+        (type.IsInterface ? type.GetInterfaces().Prepend(type) : [type])
+            .SelectMany(static declaring => declaring.GetMethods(BindingFlags.Public | BindingFlags.Instance));
+
     private static void AssertHasMethods(Type interfaceType, string[] expectedMethodNames)
     {
-        HashSet<string> actual = interfaceType
-            .GetMethods()
+        HashSet<string> actual = MethodsOf(interfaceType)
             .Select(static m => m.Name)
             .ToHashSet(StringComparer.Ordinal);
 

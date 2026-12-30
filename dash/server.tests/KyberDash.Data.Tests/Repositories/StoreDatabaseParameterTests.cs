@@ -1,26 +1,26 @@
 using KyberDash.Core.Exceptions;
-using KyberDash.Core.Repositories;
 using KyberDash.Core.Resilience;
+using KyberDash.Data.Repositories;
 using Xunit;
 using SqlStatement = KyberDash.Core.Repositories.SqlStatement;
 
 namespace KyberDash.Data.Tests.Repositories;
 
 /// <summary>
-/// Verifies the parameterized command path on <see cref="BaseSqliteRepository"/>: hostile text
+/// Verifies the parameterized command path on <see cref="SqliteStoreDatabase"/>: hostile text
 /// round-trips as data, a null parameter stores SQL NULL, and a failed batch rolls back the
 /// statements that preceded it.
 /// </summary>
-public sealed class BaseSqliteRepositoryParameterTests : IDisposable
+public sealed class StoreDatabaseParameterTests : IDisposable
 {
     private readonly string directory;
     private readonly ParameterTestRepository repository;
 
-    public BaseSqliteRepositoryParameterTests()
+    public StoreDatabaseParameterTests()
     {
         directory = Path.Combine(Path.GetTempPath(), "kyberdash-parameters-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory);
-        repository = new ParameterTestRepository(Path.Combine(directory, "store.db"), new SqliteCircuitBreaker());
+        repository = new ParameterTestRepository(Path.Combine(directory, "store.db"));
         repository.Execute([SqlStatement.Of("CREATE TABLE x (id INTEGER PRIMARY KEY, value TEXT);")]);
     }
 
@@ -85,17 +85,17 @@ public sealed class BaseSqliteRepositoryParameterTests : IDisposable
                 ["$value"] = value,
             });
 
-    private sealed class ParameterTestRepository : BaseSqliteRepository
+    private sealed class ParameterTestRepository(string databasePath)
     {
-        public ParameterTestRepository(string databasePath, ICircuitBreaker circuitBreaker)
-            : base(databasePath, circuitBreaker)
-        {
-        }
+        private readonly SqliteStoreDatabase database = new(
+            databasePath,
+            new SqliteCircuitBreaker(),
+            PhysicalRelationalStoreFileSystem.Instance);
 
-        public void Execute(IReadOnlyList<SqlStatement> statements) => ExecuteStatements(statements);
+        public void Execute(IReadOnlyList<SqlStatement> statements) => database.ExecuteStatements(statements);
 
         public IReadOnlyList<string?> SelectValues() =>
-            Query(
+            database.QueryRows(
                 "SELECT value FROM x ORDER BY id;",
                 new Dictionary<string, object?>(StringComparer.Ordinal),
                 reader =>
@@ -111,7 +111,7 @@ public sealed class BaseSqliteRepositoryParameterTests : IDisposable
             SelectScalar("row_count", "SELECT COUNT(*) AS row_count FROM x;");
 
         private long SelectScalar(string columnName, string sql) =>
-            Query(
+            database.QueryRows(
                 sql,
                 new Dictionary<string, object?>(StringComparer.Ordinal),
                 reader => reader.GetInt64(reader.GetOrdinal(columnName)))[0];

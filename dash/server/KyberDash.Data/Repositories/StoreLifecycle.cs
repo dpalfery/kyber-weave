@@ -1,30 +1,54 @@
 using System.Globalization;
+using KyberDash.Contracts.Repositories;
 using KyberDash.Core.Repositories;
+using KyberDash.Domain;
 using KyberDash.Domain.Schema;
 
 namespace KyberDash.Data.Repositories;
 
 /// <summary>
-/// Summary of an automatic destructive rebuild performed when opening an incompatible older
-/// relational store schema.
+/// Owns the store's life: creates it, refuses a newer one, rebuilds an older one, compacts it, and runs
+/// every write one at a time.
 /// </summary>
-/// <param name="DatabasePath">Full path to the rebuilt SQLite database file.</param>
-/// <param name="OldSchemaVersion">Schema version discovered in the pre-existing store.</param>
-/// <param name="NewSchemaVersion">Current schema version stamped after rebuild.</param>
-/// <param name="SettingsResetToDefaults">Whether operator settings were reset to defaults.</param>
-/// <param name="UnrecoverableHistoryClasses">History classes that could not be preserved across the rebuild.</param>
-/// <param name="ReingestTriggered">Whether source re-ingestion was triggered after rebuild.</param>
-public record StoreRebuildInfo(
-    string DatabasePath,
-    int OldSchemaVersion,
-    int NewSchemaVersion,
-    bool SettingsResetToDefaults,
-    IReadOnlyList<string> UnrecoverableHistoryClasses,
-    bool ReingestTriggered);
-
-public partial class SqliteRelationalStore
+/// <remarks>
+/// It holds the only write lock and the only initialized flag. The first write or
+/// <see cref="EnsureInitialized"/> opens the store; reads need a store that is already open.
+/// </remarks>
+internal sealed class StoreLifecycle : IStoreTransactions, IStoreMaintenance
 {
+    private readonly IRelationalStoreFileSystem fileSystem;
+    private readonly Action? onRebuiltFromOlderSchema;
+    private readonly Action<string> log;
+    private readonly Lock writeGate = new();
+    private bool initialized;
     private int pendingRebuildReingest;
+
+    /// <summary>Creates the lifecycle without opening the store.</summary>
+    /// <param name="database">Database the store lives in.</param>
+    /// <param name="fileSystem">Filesystem seam used to find and delete the database file.</param>
+    /// <param name="onRebuiltFromOlderSchema">Optional callback invoked after an older schema is rebuilt.</param>
+    /// <param name="log">Optional diagnostic logger; defaults to <c>Console.Error.WriteLine</c> when <see langword="null"/>.</param>
+    public StoreLifecycle(
+        IStoreDatabase database,
+        IRelationalStoreFileSystem fileSystem,
+        Action? onRebuiltFromOlderSchema = null,
+        Action<string>? log = null)
+    {
+        ArgumentNullException.ThrowIfNull(database);
+        ArgumentNullException.ThrowIfNull(fileSystem);
+        Database = database;
+        this.fileSystem = fileSystem;
+        this.onRebuiltFromOlderSchema = onRebuiltFromOlderSchema;
+
+        // The log defaults to Console.Error so a destructive rebuild is never silent.
+        this.log = log ?? Console.Error.WriteLine;
+    }
+
+    /// <summary>The database the store lives in.</summary>
+    public IStoreDatabase Database { get; }
+
+    /// <inheritdoc />
+    public string DatabasePath => Database.DatabasePath;
 
     /// <summary>Whether this store instance rebuilt an incompatible older database during initialization.</summary>
     public bool RebuiltFromOlderSchema { get; private set; }
@@ -32,14 +56,10 @@ public partial class SqliteRelationalStore
     /// <summary>Schema version discovered before rebuilding an older database, or <see langword="null"/> when none occurred.</summary>
     public int? RebuiltFromSchemaVersion { get; private set; }
 
-    /// <summary>Details of the most recent older-schema rebuild, or <see langword="null"/> when none occurred.</summary>
+    /// <inheritdoc />
     public StoreRebuildInfo? LastRebuildInfo { get; private set; }
 
-    /// <summary>Whether a post-rebuild re-ingest notification is still pending consumption.</summary>
-    public bool HasPendingRebuildReingest => Volatile.Read(ref pendingRebuildReingest) != 0;
-
-    /// <summary>Atomically claims and clears the pending post-rebuild re-ingest flag.</summary>
-    /// <returns><see langword="true"/> if a pending re-ingest flag was present and cleared; otherwise <see langword="false"/>.</returns>
+    /// <inheritdoc />
     public bool TryTakePendingRebuildReingest() => Interlocked.Exchange(ref pendingRebuildReingest, 0) != 0;
 
     /// <summary>
@@ -52,7 +72,7 @@ public partial class SqliteRelationalStore
     public static string FormatSchemaVersionRefusal(
         string path,
         int fromVersion,
-        int toVersion = SchemaVersion)
+        int toVersion = RelationalStoreVersions.SchemaVersion)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         return string.Create(
@@ -60,17 +80,86 @@ public partial class SqliteRelationalStore
             $"canon store at {path} was built with schema version {fromVersion}, but this build understands version {toVersion}; upgrade KyberDash");
     }
 
+    /// <summary>
+    /// Opens the store: creates a missing one, rebuilds an older one, and stamps its versions. Later calls
+    /// do nothing.
+    /// </summary>
+    public void EnsureInitialized() => RunExclusively(static () => { });
+
+    /// <inheritdoc />
+    public void Execute(IReadOnlyList<SqlStatement> statements)
+    {
+        ArgumentNullException.ThrowIfNull(statements);
+        RunExclusively(() => Database.ExecuteStatements(statements));
+    }
+
+    /// <summary>
+    /// Compacts the store file: checkpoints the write-ahead log with <c>TRUNCATE</c> and then
+    /// rebuilds the database with <c>VACUUM</c>, reclaiming the pages freed by deleted records.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <c>VACUUM</c> refuses to run inside a transaction, so each statement runs through the
+    /// plain query helper rather than through the transactional write helper.
+    /// </para>
+    /// <para>
+    /// The checkpoint after <c>VACUUM</c> is not redundant. In WAL mode the rebuilt pages are
+    /// written through the write-ahead log, so the database file keeps its previous length until a
+    /// checkpoint copies them back and truncates it to the compacted size — the length an operator
+    /// reclaims disk from only after that second checkpoint.
+    /// </para>
+    /// </remarks>
+    public void Vacuum()
+    {
+        EnsureInitialized();
+
+        lock (writeGate)
+        {
+            Database.QueryRows<long>(
+                "PRAGMA wal_checkpoint(TRUNCATE);\n",
+                EmptyParameters(),
+                reader => reader.GetInt64(reader.GetOrdinal("checkpointed")));
+            Database.QueryRows<long>("VACUUM;\n", EmptyParameters(), _ => 0L);
+            Database.QueryRows<long>(
+                "PRAGMA wal_checkpoint(TRUNCATE);\n",
+                EmptyParameters(),
+                reader => reader.GetInt64(reader.GetOrdinal("checkpointed")));
+        }
+    }
+
+    /// <summary>Runs one write in turn, opening the store first when nothing has.</summary>
+    /// <remarks>
+    /// The rebuild callback runs after the lock is released, so it may write to the store itself. It also runs
+    /// when the write fails: the store is already rebuilt and empty, and no later call would invoke it.
+    /// </remarks>
+    private void RunExclusively(Action write)
+    {
+        Action? rebuildCallback = null;
+        try
+        {
+            lock (writeGate)
+            {
+                if (!initialized)
+                {
+                    rebuildCallback = Initialize();
+                    initialized = true;
+                }
+
+                write();
+            }
+        }
+        finally
+        {
+            rebuildCallback?.Invoke();
+        }
+    }
+
     private Action? Initialize()
     {
-        if (GetType() == typeof(SqliteRelationalStore) && !fileSystem.FileExists(DatabasePath))
-        {
-            EnsureDatabaseDirectory();
-        }
-
         if (fileSystem.FileExists(DatabasePath))
         {
             int? existingVersion = ProbeExistingDatabaseSchemaVersion();
-            if (existingVersion is int version && version != SchemaVersion)
+            if (existingVersion is int version && version != RelationalStoreVersions.SchemaVersion)
             {
                 ThrowWhenInvalidOrNewerSchemaVersion(version);
                 RebuildOlderStoreUnread(version);
@@ -115,14 +204,14 @@ public partial class SqliteRelationalStore
             return;
         }
 
-        ExecuteSchemaBody("UPDATE source_checkpoint SET last_status = 'invalidated';\n");
+        Database.ExecuteStatements([SqlStatement.Of("UPDATE source_checkpoint SET last_status = 'invalidated';\n")]);
     }
 
     /// <summary>
     /// Deletes an incompatible older store without reading any data rows, recreates the directory
     /// and schema skeleton state, and records the rebuild so the caller triggers full re-ingest.
     /// </summary>
-    /// <param name="version">Schema version discovered in the pre-existing store (<c>1 &lt;= version &lt; <see cref="SchemaVersion"/></c>).</param>
+    /// <param name="version">Schema version discovered in the pre-existing store (<c>1 &lt;= version &lt; <see cref="RelationalStoreVersions.SchemaVersion"/></c>).</param>
     private void RebuildOlderStoreUnread(int version)
     {
         fileSystem.DeleteFile(DatabasePath);
@@ -130,16 +219,16 @@ public partial class SqliteRelationalStore
         fileSystem.DeleteFile(DatabasePath + "-shm");
 
         log.Invoke(
-            $"Deleted incompatible relational store at '{DatabasePath}' with schema version {IntSql(version)} " +
-            $"(expected schema version {IntSql(SchemaVersion)}); removed canon.db, -wal, and -shm unread with no backup. " +
-            $"Recreated relational schema version {IntSql(SchemaVersion)}; operator settings (operator_setting_*) were reset to defaults. " +
+            $"Deleted incompatible relational store at '{DatabasePath}' with schema version {version.ToString(CultureInfo.InvariantCulture)} " +
+            $"(expected schema version {RelationalStoreVersions.SchemaVersion.ToString(CultureInfo.InvariantCulture)}); removed canon.db, -wal, and -shm unread with no backup. " +
+            $"Recreated relational schema version {RelationalStoreVersions.SchemaVersion.ToString(CultureInfo.InvariantCulture)}; operator settings (operator_setting_*) were reset to defaults. " +
             "Unrecoverable history classes: OTLP-only, unevidenced (zcode). Full source re-ingest triggered.");
 
         bool reingestTriggered = onRebuiltFromOlderSchema is not null;
         LastRebuildInfo = new StoreRebuildInfo(
             Path.GetFullPath(DatabasePath),
             version,
-            SchemaVersion,
+            RelationalStoreVersions.SchemaVersion,
             SettingsResetToDefaults: true,
             UnrecoverableHistoryClasses: ["OTLP-only", "unevidenced (zcode)"],
             ReingestTriggered: reingestTriggered);
@@ -159,19 +248,19 @@ public partial class SqliteRelationalStore
     private Action? ConsumeRebuildCallback() => RebuiltFromOlderSchema ? onRebuiltFromOlderSchema : null;
 
     /// <summary>
-    /// Throws when <paramref name="version"/> is invalid or newer than <see cref="SchemaVersion"/>.
+    /// Throws when <paramref name="version"/> is invalid or newer than <see cref="RelationalStoreVersions.SchemaVersion"/>.
     /// </summary>
     /// <param name="version">Schema version discovered in the pre-existing store.</param>
     private void ThrowWhenInvalidOrNewerSchemaVersion(int version)
     {
         if (version <= 0)
         {
-            string invalidMessage = $"Relational store at '{DatabasePath}' has invalid schema_version {IntSql(version)}.";
+            string invalidMessage = $"Relational store at '{DatabasePath}' has invalid schema_version {version.ToString(CultureInfo.InvariantCulture)}.";
             log.Invoke(invalidMessage);
             throw new InvalidOperationException(invalidMessage);
         }
 
-        if (version > SchemaVersion)
+        if (version > RelationalStoreVersions.SchemaVersion)
         {
             string refusalMessage = FormatSchemaVersionRefusal(DatabasePath, version);
             log.Invoke(refusalMessage);
@@ -258,34 +347,23 @@ public partial class SqliteRelationalStore
     {
         ThrowWhenInvalidOrNewerSchemaVersion(version);
 
-        if (version < SchemaVersion)
+        if (version < RelationalStoreVersions.SchemaVersion)
         {
             string olderMessage =
-                $"Relational store at '{DatabasePath}' is at schema version {IntSql(version)} and requires migration to {IntSql(SchemaVersion)}.";
+                $"Relational store at '{DatabasePath}' is at schema version {version.ToString(CultureInfo.InvariantCulture)} and requires migration to {RelationalStoreVersions.SchemaVersion.ToString(CultureInfo.InvariantCulture)}.";
             log.Invoke(olderMessage);
             throw new InvalidOperationException(olderMessage);
         }
     }
-
-    /// <inheritdoc />
-    /// <remarks>
-    /// <c>synchronous</c> and <c>journal_size_limit</c> hold only for the connection that sets them, so every
-    /// connection the store opens applies them before its statements run.
-    /// </remarks>
-    protected override IReadOnlyList<SqlStatement> ConnectionPragmas { get; } =
-    [
-        SqlStatement.Of("PRAGMA synchronous = NORMAL;\n"),
-        SqlStatement.Of($"PRAGMA journal_size_limit = {IntSql(WalSizeLimitBytes)};\n"),
-    ];
 
     private void ApplyWalPragmasAndStoreState()
     {
         string storeStateDdl = SchemaDdlGenerator.GenerateTableDdl(RelationalSchemaCatalog.GetTable("store_state"));
 
         // Journal mode cannot change inside a transaction, so it runs without one; it is stored in the
-        // file and holds for every later connection. The per-connection settings are in ConnectionPragmas.
-        ExecuteStatementsWithoutTransaction([SqlStatement.Of("PRAGMA journal_mode = WAL;\n")]);
-        ExecuteStatements([SqlStatement.Of(storeStateDdl)]);
+        // file and holds for every later connection. The per-connection settings are in SqliteStoreDatabase.
+        Database.ExecuteStatementsWithoutTransaction([SqlStatement.Of("PRAGMA journal_mode = WAL;\n")]);
+        Database.ExecuteStatements([SqlStatement.Of(storeStateDdl)]);
     }
 
     private void ApplyFullSchemaAndStampState()
@@ -299,20 +377,20 @@ public partial class SqliteRelationalStore
             stampSql,
             new Dictionary<string, object?>(StringComparer.Ordinal)
             {
-                ["$schemaVersion"] = SchemaVersion,
-                ["$detectorVersion"] = DetectorVersion,
+                ["$schemaVersion"] = RelationalStoreVersions.SchemaVersion,
+                ["$detectorVersion"] = RelationalStoreVersions.DetectorVersion,
             });
-        ExecuteStatements([schemaStatement, stampStatement]);
+        Database.ExecuteStatements([schemaStatement, stampStatement]);
     }
 
     private IReadOnlyList<string> ReadNameRows(string sql) =>
-        QueryRows<string>(
+        Database.QueryRows<string>(
             sql,
             EmptyParameters(),
             static reader => reader.GetString(reader.GetOrdinal("name")));
 
     private IReadOnlyList<string> ReadSchemaVersionRows(string sql) =>
-        QueryRows<string>(
+        Database.QueryRows<string>(
             sql,
             EmptyParameters(),
             static reader =>
@@ -325,17 +403,12 @@ public partial class SqliteRelationalStore
             });
 
     private IReadOnlyList<string> ReadValueRows(string sql) =>
-        QueryRows<string>(
+        Database.QueryRows<string>(
             sql,
             EmptyParameters(),
             static reader => Convert.ToString(
                 reader.GetValue(reader.GetOrdinal("value")),
                 CultureInfo.InvariantCulture) ?? string.Empty);
-
-    private void ExecuteSchemaBody(string bodySql)
-    {
-        ExecuteStatements([SqlStatement.Of(bodySql)]);
-    }
 
     private static Dictionary<string, object?> EmptyParameters() => new(StringComparer.Ordinal);
 }

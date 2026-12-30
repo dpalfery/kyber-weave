@@ -13,7 +13,7 @@ namespace KyberDash.Data.Tests.Repositories;
 /// <summary>
 /// Parity tests for the records write marker (<c>store_write_marker</c>) and the dirty projection
 /// range (<c>projection_dirty_range</c>, <c>projection_dirty_session</c>) that the record-changing
-/// write paths move: every case runs against <see cref="SqliteRelationalStore"/> over a real
+/// write paths move: every case runs against <see cref="TestStore"/> over a real
 /// database and against <see cref="InMemoryRelationalStore"/>, and asserts the same marker and
 /// <see cref="DirtyProjectionState"/> on both.
 /// </summary>
@@ -248,7 +248,7 @@ public sealed class StoreWriteMarkerParityTests : IDisposable
     {
         if (string.Equals(kind, "sqlite", StringComparison.Ordinal))
         {
-            SqliteRelationalStore sqlite = new(
+            TestStore sqlite = new(
                 Path.Combine(directory.Path, $"marker-{Guid.NewGuid():N}.db"),
                 new SqliteCircuitBreaker(), PhysicalRelationalStoreFileSystem.Instance);
             return new StoreUnderTest(sqlite, sqlite, sqlite);

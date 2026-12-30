@@ -1,7 +1,7 @@
 namespace KyberDash.Data.Repositories;
 
 /// <summary>
-/// Minimal filesystem seam used by <see cref="SqliteRelationalStore"/> for existence checks,
+/// Minimal filesystem seam used by <see cref="StoreLifecycle"/> for existence checks,
 /// parent directory creation, and future rebuild cleanup without exposing read, copy, or move operations.
 /// </summary>
 public interface IRelationalStoreFileSystem

@@ -1,17 +1,17 @@
 using KyberDash.Contracts.Repositories;
-using KyberDash.Contracts.Services;
 using KyberDash.Core.Resilience;
 using KyberDash.Data.Collector;
 using KyberDash.Data.Repositories;
+using KyberDash.Data.Tests.Repositories;
 using Xunit;
 
 namespace KyberDash.Data.Tests;
 
 /// <summary>
-/// Store-parity tests for <see cref="SqliteRelationalStore"/> over a real <c>sqlite3</c> database:
+/// Store-parity tests for <see cref="TestStore"/> over a real <c>sqlite3</c> database:
 /// nested directory creation, current schema version stamping, idempotent initialization, newer-store refusal
 /// without mutating or deleting any database file, the unconsumed rebuild re-ingest flag, and the
-/// source-delete cascade the clean path relies on. Scripted <c>ExecuteSqliteCore</c> coverage lives
+/// source-delete cascade the clean path relies on. Scripted <see cref="IStoreDatabase"/> coverage lives
 /// in <c>SqliteRelationalStoreWriteTests</c> and <c>SchemaVersionTests</c>.
 /// </summary>
 public sealed class SqliteRelationalStoreParityTests : IDisposable
@@ -30,38 +30,27 @@ public sealed class SqliteRelationalStoreParityTests : IDisposable
     {
         string databasePath = Path.Combine(directory.Path, "nested", "deeper", "canon.db");
 
-        SqliteRelationalStore store = new(databasePath, new SqliteCircuitBreaker(), PhysicalRelationalStoreFileSystem.Instance);
+        TestStore store = new(databasePath, new SqliteCircuitBreaker(), PhysicalRelationalStoreFileSystem.Instance);
 
         Assert.Equal(Path.GetFullPath(databasePath), store.DatabasePath);
         Assert.True(Directory.Exists(Path.Combine(directory.Path, "nested", "deeper")));
         Assert.Equal(
-            new StoreStateView(SqliteRelationalStore.SchemaVersion, SqliteRelationalStore.DetectorVersion),
+            new StoreStateView(RelationalStoreVersions.SchemaVersion, RelationalStoreVersions.DetectorVersion),
             store.GetStoreState());
         Assert.Equal(0L, store.GetWriteMarker());
         Assert.Null(store.GetLastCleanAtUtc());
     }
 
     [Fact]
-    public void Constructor_AcceptsDashOptions()
-    {
-        string databasePath = Path.Combine(directory.Path, "options.db");
-
-        SqliteRelationalStore store = new(new DashOptions { DatabasePath = databasePath }, new SqliteCircuitBreaker(), PhysicalRelationalStoreFileSystem.Instance);
-
-        Assert.Equal(Path.GetFullPath(databasePath), store.DatabasePath);
-        Assert.Equal(SqliteRelationalStore.SchemaVersion, store.GetStoreState()?.SchemaVersion);
-    }
-
-    [Fact]
     public void EnsureInitialized_IsIdempotentOnTheRealStore()
     {
-        SqliteRelationalStore store = Create();
+        TestStore store = Create();
 
         store.EnsureInitialized();
         store.EnsureInitialized();
 
         Assert.Equal(
-            new StoreStateView(SqliteRelationalStore.SchemaVersion, SqliteRelationalStore.DetectorVersion),
+            new StoreStateView(RelationalStoreVersions.SchemaVersion, RelationalStoreVersions.DetectorVersion),
             store.GetStoreState());
     }
 
@@ -69,29 +58,27 @@ public sealed class SqliteRelationalStoreParityTests : IDisposable
     public void Constructor_RefusesDatabaseWrittenByNewerSchema()
     {
         string databasePath = Path.Combine(directory.Path, "canon.db");
-        SqliteRelationalStore store = new(databasePath, new SqliteCircuitBreaker(), PhysicalRelationalStoreFileSystem.Instance);
-        store.SetStoreState(new StoreStateView(SqliteRelationalStore.SchemaVersion + 1, SqliteRelationalStore.DetectorVersion));
+        TestStore store = new(databasePath, new SqliteCircuitBreaker(), PhysicalRelationalStoreFileSystem.Instance);
+        store.SetStoreState(new StoreStateView(RelationalStoreVersions.SchemaVersion + 1, RelationalStoreVersions.DetectorVersion));
 
         InvalidOperationException exception = Assert.Throws<InvalidOperationException>(
-            () => _ = new SqliteRelationalStore(databasePath, new SqliteCircuitBreaker(), PhysicalRelationalStoreFileSystem.Instance));
+            () => _ = new TestStore(databasePath, new SqliteCircuitBreaker(), PhysicalRelationalStoreFileSystem.Instance));
 
         Assert.Equal(
-            SqliteRelationalStore.FormatSchemaVersionRefusal(Path.GetFullPath(databasePath), SqliteRelationalStore.SchemaVersion + 1),
+            StoreLifecycle.FormatSchemaVersionRefusal(Path.GetFullPath(databasePath), RelationalStoreVersions.SchemaVersion + 1),
             exception.Message);
 
         // The refusal happens before any PRAGMA, DDL, or deletion: the newer store keeps every file.
         Assert.True(File.Exists(databasePath));
-        Assert.Equal(SqliteRelationalStore.SchemaVersion + 1, store.GetStoreState()?.SchemaVersion);
+        Assert.Equal(RelationalStoreVersions.SchemaVersion + 1, store.GetStoreState()?.SchemaVersion);
     }
 
     [Fact]
     public void PendingRebuildReingestFlag_StartsUnconsumed()
     {
-        SqliteRelationalStore store = Create();
+        TestStore store = Create();
 
-        Assert.False(store.HasPendingRebuildReingest);
         Assert.False(store.TryTakePendingRebuildReingest());
-        Assert.False(store.HasPendingRebuildReingest);
         Assert.Null(store.LastRebuildInfo);
         Assert.False(store.RebuiltFromOlderSchema);
     }
@@ -99,7 +86,7 @@ public sealed class SqliteRelationalStoreParityTests : IDisposable
     [Fact]
     public void DeleteSource_CascadesRecordsButKeepsSessionIdentityRows()
     {
-        SqliteRelationalStore store = Create();
+        TestStore store = Create();
         store.WriteBatch(new CollectedBatch(
             Source: new CollectedSource("claude-code", SourceKind.Otlp, "otlp:claude-code"),
             Sessions: [new CollectedSession("sess-a", "claude-code", "sess-a", Workspace: null, Title: null, ReportedUsage: [])],
@@ -133,7 +120,7 @@ public sealed class SqliteRelationalStoreParityTests : IDisposable
     [Fact]
     public void ClearEstimatedRecordTokens_DeletesOnlyTheNamedEstimatesOfTheFileSource()
     {
-        SqliteRelationalStore store = Create();
+        TestStore store = Create();
         store.WriteBatch(new CollectedBatch(
             Source: new CollectedSource("cursor", SourceKind.File, "/home/dev/.cursor/a.jsonl"),
             Sessions: [new CollectedSession("sess-c", "cursor", "sess-c", Workspace: null, Title: null, ReportedUsage: [])],
@@ -169,7 +156,7 @@ public sealed class SqliteRelationalStoreParityTests : IDisposable
         Assert.Equal(2, store.Sessions().Count);
     }
 
-    private SqliteRelationalStore Create() =>
+    private TestStore Create() =>
         new(Path.Combine(directory.Path, $"parity-{Guid.NewGuid():N}.db"), new SqliteCircuitBreaker(), PhysicalRelationalStoreFileSystem.Instance);
 
     private static CollectedRecord Record(string spanId, string sessionKey, string harnessId = "claude-code") => new(
