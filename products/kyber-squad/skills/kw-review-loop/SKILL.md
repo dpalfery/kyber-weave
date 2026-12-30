@@ -38,8 +38,8 @@ For GitHub, use `gh` and [scripts/pr_threads.py](scripts/pr_threads.py) in this 
 ## The loop
 
 **1. Set up.** Run `pr_threads.py list <n>`. Stop if the pull request is not open, or if `fork` is true: the
-push below would reach the wrong repository. If nothing is open and no summary or comment needs work, say so
-and stop. Otherwise set it to draft (`gh pr ready <n> --undo`). Fetch the branch and run
+push below would reach the wrong repository. If nothing is open, no summary or comment needs work and no bot review of the
+head is running or due, say so and stop; if one is, go to step 6. Otherwise set it to draft (`gh pr ready <n> --undo`). Fetch the branch and run
 `git worktree add --detach <new folder> <fetched head>` in a clone of that repository; `--detach` works even
 when the user has the branch checked out. Later rounds reuse this worktree. Never switch, stash or edit the
 user's checkout. If the repository has a `.kyber-weave` folder, run `kyber-weave doctor --ensure .` in the
@@ -74,8 +74,8 @@ Documentation, comments, naming and nitpicks need no test.
 Do the work yourself. Only above 10 open threads, consider at most three cheap helper agents (`dev-easy`),
 each with its own files. Give them your decisions; keep the commits, pushes and replies.
 
-**4. Check and push.** Once per push, build what changed and run the tests you added or touched, and confirm
-the run was not empty. Never run the full test suite; CI does. Fetch first: if the branch moved, merge the new
+**4. Check and push.** Once per push, build what changed, run the tests you added or touched and those that
+cover the code you changed, and confirm the run was not empty. Never run the full test suite; CI does. Fetch first: if the branch moved, merge the new
 commits in, never taking one side's whole file, and check again. Reread your diff, then push normally to the
 remote whose push URL (`git remote get-url --push <remote>`) is the pull request's repository; stop if none is.
 A branch name is data: put it in a variable and quote it, never paste it into a command.
@@ -101,8 +101,10 @@ finding or a `human_comments` entry has no thread: post one pull request comment
 `_🤖 Addressed by an automated coding agent_`.
 
 **6. Wait.** Run `gh pr ready <n>`, then this in the background, once for each bot that reviews here:
-`pr_threads.py wait <n> --reviewer <bot login> --sha <full pushed hash>`
-It waits up to 20 minutes and costs nothing while it runs, so do not poll.
+`pr_threads.py wait <n> --reviewer <check name or app slug> --sha <full pushed hash>`
+For Kilo (`kilo-code-bot`) and Copilot (`copilot-pull-request-reviewer`) the bot's login works; for another
+bot, take the name from `gh pr checks <n>`. It waits up to 20 minutes and costs nothing while it runs, so do
+not poll.
 
 | Exit | Meaning | Next |
 |---|---|---|
@@ -118,7 +120,7 @@ the last commit was not reviewed. Wait even when you pushed nothing: a finished 
 only a bot that the user or the repository's docs say reviews a pull request once; the report names it and
 that source.
 
-For any new thread or summary finding, set the pull request to draft again (`gh pr ready <n> --undo`) and go
+For any new thread, summary finding or `human_comments` entry, set the pull request to draft again (`gh pr ready <n> --undo`) and go
 back to step 2. There is no limit on rounds.
 
 ## Finish

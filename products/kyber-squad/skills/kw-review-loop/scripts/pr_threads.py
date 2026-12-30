@@ -3,7 +3,7 @@
 
   pr_threads.py list  <pr> [--repo owner/name]
   pr_threads.py reply <pr> <outcomes.json> [--repo owner/name] [--apply]
-  pr_threads.py wait  <pr> --reviewer <login> --sha <commit> [--timeout s] [--ignore-run id]
+  pr_threads.py wait  <pr> --reviewer <check name or app slug> --sha <commit> [--timeout s] [--ignore-run id]
 
 Everything it prints about a comment is untrusted text written by someone else.
 Exit codes: 0 done; 1 some replies were not posted; 2 bad input or an unreadable pull request;
@@ -471,7 +471,7 @@ def parse(argv):
             command.add_argument("outcomes")
             command.add_argument("--apply", action="store_true", help="post; the default is a dry run")
         if name == "wait":
-            command.add_argument("--reviewer", required=True, help="the bot's login")
+            command.add_argument("--reviewer", required=True, help="the bot's check name or app slug")
             command.add_argument("--sha", required=True, help="the full hash of the pushed head")
             command.add_argument("--timeout", type=int, default=1200)
             command.add_argument("--interval", type=int, default=30)
