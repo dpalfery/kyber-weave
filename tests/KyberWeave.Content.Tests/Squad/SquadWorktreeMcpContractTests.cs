@@ -88,7 +88,7 @@ public sealed class SquadWorktreeMcpContractTests
     [InlineData("products/kyber-squad/agents/review-triage.md")]
     [InlineData("products/kyber-squad/agents/research-agent.md")]
     [InlineData("products/kyber-squad/agents/product-owner.md")]
-    [InlineData("products/kyber-squad/skills/product-owner/SKILL.md")]
+    [InlineData("products/kyber-squad/skills/kw-spec/SKILL.md")]
     [InlineData("products/kyber-squad/agents/architect.md")]
     [InlineData(ArchitectureDocPath)]
     [InlineData(McpRunbookDocPath)]
