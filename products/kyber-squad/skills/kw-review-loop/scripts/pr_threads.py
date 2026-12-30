@@ -282,7 +282,7 @@ def load_outcomes(path):
             raise InputError(f"{where}.outcome must be one of {', '.join(OUTCOMES)}")
         if not isinstance(item.get("text"), str) or not item["text"].strip():
             raise InputError(f"{where}.text must be a non-empty string")
-        commit = item.get("commit") or ""
+        commit = "" if item.get("commit") is None else item["commit"]
         if not isinstance(commit, str) or (commit and not re.fullmatch(r"[0-9a-f]{7,40}", commit)):
             raise InputError(f"{where}.commit must be a commit hash")
         if item["outcome"] == "fixed" and not commit:

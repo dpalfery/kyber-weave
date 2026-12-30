@@ -327,7 +327,8 @@ class ReplyTests(unittest.TestCase):
 
     def test_bad_outcomes_are_refused_before_anything_is_read(self):
         bad = [{}, [1], [outcome(1, "declined")], [outcome(1, text=" ")], [outcome(1, commit="")],
-               [outcome(1, commit="$(id)")], [outcome(True)], [outcome(1), outcome(1)]]
+               [outcome(1, commit="$(id)")], [outcome(True)], [outcome(1), outcome(1)],
+               *([{**outcome(1, "answered"), "commit": value}] for value in (False, 0, []))]
         for value in bad:
             with self.subTest(value=value), tempfile.TemporaryDirectory() as folder:
                 path = pathlib.Path(folder, "o.json")
