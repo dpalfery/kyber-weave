@@ -170,14 +170,43 @@ public sealed class ArbiterGlobalHookRefreshTests
         Assert.Contains($"\"timeoutSec\":{defaultTimeout}}}", refreshed, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// A global install with the Arbiter off lists no target, so its hook is found through the receipt that owns it.
+    /// Its timeout follows the user configuration; only a listed harness gains the worker guard.
+    /// </summary>
+    [Fact]
+    public async Task AnUnlistedPromptHookTheReceiptOwnsIsRefreshedWithoutTheGuard()
+    {
+        (string hookPath, ArbiterHookRefresher refresher) = CopilotRefresh(
+            "arbiter:\n  enabled: true\n  provider:\n    timeout-ms: 90000\n", listed: false);
+        Write(hookPath, "{\"version\": 1, \"hooks\": {}}");
+        string receiptPath = _state.Store.ResolveReceiptPath(_state.UserPaths.HomeDirectory, SquadDeploymentScope.Global);
+        Write(receiptPath, _state.Store.SerializeReceipt(new SquadReceipt(
+            "kyber-squad.receipt/v1",
+            SquadDeploymentScope.Global,
+            ".",
+            DateTimeOffset.UnixEpoch,
+            [],
+            [new SquadOwnedFile("hooks/kyber-arbiter.json", new string('a', 64), "copilot", Adopted: false)])));
+
+        ArbiterHookRefreshResult result = await refresher.RefreshAsync([]);
+
+        Assert.Equal(1, result.Refreshed);
+        string refreshed = _state.Files.ReadAllText(hookPath);
+        Assert.Contains($"\"timeoutSec\":{ArbiterHookTimeout.SecondsFor(90000)}", refreshed, StringComparison.Ordinal);
+        Assert.DoesNotContain("worker-guard", refreshed, StringComparison.Ordinal);
+        Assert.DoesNotContain(new string('a', 64), _state.Files.ReadAllText(receiptPath), StringComparison.Ordinal);
+    }
+
     private (string HookPath, ArbiterHookRefresher Refresher) CopilotRefresh(bool enabled) =>
         CopilotRefresh(enabled ? "arbiter:\n  enabled: true\n" : "arbiter:\n  enabled: false\n");
 
-    private (string HookPath, ArbiterHookRefresher Refresher) CopilotRefresh(string userYaml, Action<string>? log = null)
+    private (string HookPath, ArbiterHookRefresher Refresher) CopilotRefresh(
+        string userYaml, Action<string>? log = null, bool listed = true)
     {
         string home = _state.UserPaths.HomeDirectory;
         FileUserHostConfigStore userConfig = new(_state.Files);
-        userConfig.WriteGlobalTargets(home, ["copilot"]);
+        userConfig.WriteGlobalTargets(home, listed ? ["copilot"] : []);
         FakeKyberWeaveConfigRepository configs = new();
         configs.WriteUserConfig(home, userYaml);
         if (userYaml.Contains("targets:", StringComparison.Ordinal))

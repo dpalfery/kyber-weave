@@ -1441,9 +1441,11 @@ Arbiter is enabled, because a worker needs its task prompt either way. With the 
 - While the user configuration leaves the Arbiter off, `arbiter doctor` and `arbiter status` do not count the file as
   a gate, and do not report it as an Arbiter hook missing from `arbiter.global.targets`.
 - To turn the Arbiter on, run `kyber-weave arbiter install --target copilot`, which adds the worker guard and lists
-  Copilot in `arbiter.global.targets`. `kyber-weave update` refreshes only the harnesses in that list, so setting
-  `arbiter.enabled: true` by hand does not add the guard on the next update. The dispatch hook does start to evaluate
-  rules then, except in a project whose own configuration sets `arbiter.enabled`, and `arbiter doctor` reports Copilot as missing from the list.
+  Copilot in `arbiter.global.targets`. `kyber-weave update` refreshes the harnesses in that list, and this file while
+  the global Squad receipt owns it. For an unlisted Copilot it updates the file but never adds the worker guard, so
+  setting `arbiter.enabled: true` by hand does not add it. The dispatch hook does start to evaluate rules then, except
+  in a project whose own configuration sets `arbiter.enabled`, and `arbiter doctor` reports Copilot as missing from the
+  list.
 - The file still needs `kyber-weave-arbiter` on `PATH`: Copilot denies a `task` dispatch when a `preToolUse` command
   fails. `kyber-weave squad doctor` probes the program (`KW-ARB-BIN-001`) when this file or a project dispatch hook runs
   it, whatever `arbiter.enabled` says.

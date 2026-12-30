@@ -126,7 +126,8 @@ internal sealed class ArbiterHookRefresher(
         List<SquadOwnedFile>? updatedFiles = receipt is not null ? new(receipt.Files) : null;
         List<SquadOwnedBlock>? updatedBlocks = receipt is not null ? new(receipt.Blocks) : null;
 
-        foreach ((string? targetToken, string? hookPath, string? hookRelativePath) in ResolveGlobalHookTargets(home))
+        foreach ((string? targetToken, string? hookPath, string? hookRelativePath, bool listed)
+            in ResolveGlobalHookTargets(home, receipt))
         {
             if (string.IsNullOrWhiteSpace(hookPath))
                 continue;
@@ -136,7 +137,9 @@ internal sealed class ArbiterHookRefresher(
 
             try
             {
-                if (RefreshGlobalHook(hookPath, targetToken, globalWiring, out string? newContent, out IReadOnlyList<SquadHookOwnedEntry>? newOwnedEntries))
+                // An unlisted harness only gets its hook's own content refreshed: the worker guard is never added to it.
+                SquadArbiterWiring wiring = listed ? globalWiring : globalWiring with { Enabled = false };
+                if (RefreshGlobalHook(hookPath, targetToken, wiring, out string? newContent, out IReadOnlyList<SquadHookOwnedEntry>? newOwnedEntries))
                 {
                     globalRefreshed++;
 
@@ -251,10 +254,20 @@ internal sealed class ArbiterHookRefresher(
         return Wiring(ArbiterConfigDefaults.Product);
     }
 
-    private IEnumerable<(string TargetToken, string HookPath, string? RelativePath)> ResolveGlobalHookTargets(string home)
+    private IEnumerable<(string TargetToken, string HookPath, string? RelativePath, bool Listed)> ResolveGlobalHookTargets(
+        string home, SquadReceipt? receipt)
     {
         SquadGlobalRoots roots = new(_environmentReader, home);
-        foreach (string token in userConfig.ReadGlobalTargets(home))
+        IReadOnlyList<string> configured = userConfig.ReadGlobalTargets(home);
+        List<(string Token, bool Listed)> candidates = [.. configured.Select(token => (token, true))];
+        // A global install with the Arbiter off lists no target, so the receipt is what names its prompt hook.
+        if (ArbiterPromptHooks.OwnsGlobalCopilotHook(receipt)
+            && !configured.Any(token => SquadTargetCatalog.TryResolve(token, out SquadTarget named) && named == SquadTarget.Copilot))
+        {
+            candidates.Add((SquadTargetCatalog.GetToken(SquadTarget.Copilot), false));
+        }
+
+        foreach ((string token, bool listed) in candidates)
         {
             if (string.IsNullOrWhiteSpace(token))
                 continue;
@@ -268,7 +281,8 @@ internal sealed class ArbiterHookRefresher(
                 yield return (
                     SquadTargetCatalog.GetToken(target),
                     hookPath,
-                    RelativePathUnderGlobalRoot(roots, target, hookPath));
+                    RelativePathUnderGlobalRoot(roots, target, hookPath),
+                    listed);
             }
         }
     }

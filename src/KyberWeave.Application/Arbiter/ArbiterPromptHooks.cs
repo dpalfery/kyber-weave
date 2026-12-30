@@ -124,6 +124,13 @@ public static class ArbiterPromptHooks
         }
     }
 
+    /// <summary>Whether the global Squad receipt owns the user-level Copilot hook file.</summary>
+    /// <param name="receipt">The global receipt, or null when there is none.</param>
+    public static bool OwnsGlobalCopilotHook(SquadReceipt? receipt) =>
+        receipt is not null && receipt.Files.Any(file =>
+            string.Equals(file.Target, SquadTargetCatalog.GetToken(SquadTarget.Copilot), StringComparison.Ordinal)
+            && string.Equals(file.RelativePath, "hooks/kyber-arbiter.json", StringComparison.Ordinal));
+
     /// <summary>
     /// Whether a Copilot hook file runs the worker guard on <c>preToolUse</c>, so it was rendered with the Arbiter on.
     /// A command that only mentions the guard, and a file that is not hook JSON, do not run it.
