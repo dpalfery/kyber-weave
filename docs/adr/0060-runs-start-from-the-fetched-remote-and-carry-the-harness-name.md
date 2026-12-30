@@ -16,7 +16,8 @@ code-refs:
 
 ## Status
 
-Accepted, 2026-11-07. Amended 2026-11-23: run worktrees live inside the repository (decision 4).
+Accepted, 2026-11-07. Amended 2026-11-23: run worktrees live inside the repository (decision 4). Amended 2026-12-30:
+the branch rule also runs in a git pre-push hook (known limits).
 
 ## Context
 

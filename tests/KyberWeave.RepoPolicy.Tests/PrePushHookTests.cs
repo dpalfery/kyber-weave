@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Xml.Linq;
 using KyberWeave.Core.Processes;
 using KyberWeave.Tests.Corpus;
 using Xunit;
@@ -78,15 +79,16 @@ public sealed class PrePushHookTests
 
     /// <summary>
     ///     The build installs the hook, so dropping the import would leave every new clone unchecked. What the
-    ///     imported target does is covered by <see cref="PrePushHookInstallTests" />.
+    ///     imported target does is covered by <c>PrePushHookInstallTests</c> in the integration project.
     /// </summary>
     [Fact]
     public void TheBuildImportsTheInstaller()
     {
+        XDocument project = XDocument.Parse(Corpus.ReadText("src/KyberWeave.Contracts/KyberWeave.Contracts.csproj"));
+
         Assert.Contains(
-            @"<Import Project=""..\..\scripts\git-hooks\Install.targets""",
-            Corpus.ReadText("src/KyberWeave.Contracts/KyberWeave.Contracts.csproj"),
-            StringComparison.Ordinal);
+            project.Root!.Elements("Import"),
+            import => (string?)import.Attribute("Project") == @"..\..\scripts\git-hooks\Install.targets");
     }
 
     private static string Line(string branch, string remoteSha = NoSha)

@@ -4,7 +4,7 @@ using KyberWeave.Tests.Corpus;
 using Xunit;
 using Xunit.Sdk;
 
-namespace KyberWeave.Tests;
+namespace KyberWeave.Integration.Tests;
 
 /// <summary>
 ///     <c>scripts/git-hooks/Install.targets</c>, run against a throwaway repository: what it installs has to

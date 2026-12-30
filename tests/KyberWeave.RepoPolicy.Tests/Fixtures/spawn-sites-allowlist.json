@@ -404,13 +404,13 @@
       "bound": "Started by the RunFastLoop helper's ProcessRunner.Run with a 30 s timeout that kills the tree. The script runs in a temporary repository with stub dotnet, npm and cargo first on PATH (each appends to a marker and exits), TMPDIR and HOME point into the temp directory, and the process table is a fixture, so no real build or test runs."
     },
     {
-      "file": "tests/KyberWeave.RepoPolicy.Tests/PrePushHookInstallTests.cs",
+      "file": "tests/KyberWeave.Integration.Tests/PrePushHookInstallTests.cs",
       "text": "ProcessStartInfo startInfo = new(program)",
       "count": 1,
       "bound": "Started by the ProcessRunner.Run below with its 60 s timeout, which kills the child tree. The child is git (init, commit and push between two temp directories) or dotnet msbuild running the one hook install target; each exits on its own."
     },
     {
-      "file": "tests/KyberWeave.RepoPolicy.Tests/PrePushHookInstallTests.cs",
+      "file": "tests/KyberWeave.Integration.Tests/PrePushHookInstallTests.cs",
       "text": "return await ProcessRunner.RunAsync(startInfo, string.Empty, TimeSpan.FromSeconds(60));",
       "count": 1,
       "bound": "ProcessRunner.RunAsync with a 60 s timeout: the child's tree is killed on expiry, both pipes are drained before the wait, and the awaited call surfaces a start failure."
