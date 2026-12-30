@@ -43,7 +43,7 @@ def load_prompts():
 
 
 def is_num(value):
-    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value) and value >= 0
 
 
 def is_fetch(tool):
