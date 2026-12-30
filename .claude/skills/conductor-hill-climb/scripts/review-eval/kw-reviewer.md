@@ -42,7 +42,7 @@ You must be able to quote the code at `file:line` and name the input or state, t
 - `major`: wrong result, crash, unmet request, or a failure hidden from whoever must act on it. New behaviour whose main path has no test that would catch its removal is also major.
 - `minor`: wrong only in a rare case that fails visibly, or a misleading statement. At most five.
 
-Do not report style, naming taste, anything a compiler, linter or listed check already reports, problems the change did not cause or worsen, or features nobody asked for. One root cause is one finding; list its other places inside it. Finding nothing is a valid result: do not pad.
+Do not report style, naming taste, anything a compiler, linter or listed check already reports, problems in files the change does not edit that it neither causes, worsens nor relies on, or features nobody asked for. In a file the change edits, a real problem is a finding however old it is. One root cause is one finding; list its other places inside it. Finding nothing is a valid result: do not pad.
 
 # Return
 
