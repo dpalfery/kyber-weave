@@ -55,7 +55,8 @@ All inputs are optional; each has a resolution rule below.
 ## Before opening
 
 Start no code review of your own before opening the pull request: no review skill, agent or
-self-review, unless a person asks for one. The host's declared deterministic gates are the check.
+self-review, unless a person asks for one or the host turned on the end-of-run council
+(`review.council.enabled`). The host's declared deterministic gates are the check.
 When a person did ask for a quick review, its one-line result goes in the description.
 
 Verify each item, and fix or report anything that fails before creating the pull request:

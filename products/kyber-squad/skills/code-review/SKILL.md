@@ -243,7 +243,7 @@ say so alongside it with the finding that should have changed it.
 
 ## Quick review
 
-No code review runs before a pull request is opened unless a person asks for one: a finished change is checked by the host's declared deterministic gates. When a person asks for a quick review, it is one pass by the session that made the change, with no seats, no gates beyond the root `AGENTS.md` and no verdict engine: follow [references/quick-review.md](references/quick-review.md).
+No code review runs before a pull request is opened unless a person asks for one or the host turned on the end-of-run council (`review.council.enabled`). Otherwise a finished change is checked by the host's declared deterministic gates. When a person asks for a quick review, it is one pass by the session that made the change, with no seats, no gates beyond the root `AGENTS.md` and no verdict engine: follow [references/quick-review.md](references/quick-review.md).
 
 ## Pre-push self-review gate
 

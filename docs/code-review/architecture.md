@@ -6,7 +6,7 @@ status: current
 component: ReviewCouncil
 source-root: src/KyberWeave.Application/Review
 owner: dpalfery
-last-reviewed: 2026-12-27
+last-reviewed: 2026-12-29
 decided-by:
   - adr/0002-three-layer-review-council-verdict-engine
   - adr/0003-cross-file-duplication-and-prior-art-lenses
@@ -1234,11 +1234,11 @@ the same cycle and never counts as one.
 ## Quick review, sibling sweep and seat confidence
 
 **Review only on request.** No code review of a finished change runs before its pull request is
-opened unless a person asks for one. The declared deterministic gates are the check, and
-`review.council.enabled` separately decides the end-of-run council (off by default). The
-`code-review` skill's description says the same, because a harness offers a skill by its
-description: with the council off, one benchmark run still loaded the skill unprompted and started
-74 review helpers.
+opened unless a person asks for one or the host turned on the end-of-run council
+(`review.council.enabled`, off by default). Otherwise the declared deterministic gates are the
+check. The `code-review` skill's description says the same, because a harness offers a skill by
+its description: with the council off, one benchmark run still loaded the skill unprompted and
+started 74 review helpers.
 
 **Quick review.** The lighter review a person can ask for, meant for a change of at most 300 changed
 lines (added plus removed, from `git diff --numstat <base>...HEAD`). It is one pass by the session that

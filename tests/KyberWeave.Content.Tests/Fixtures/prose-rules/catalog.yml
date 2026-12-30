@@ -925,7 +925,7 @@ rules:
       - products/kyber-squad/skills/code-review/references/lenses/performance.md
       - products/kyber-squad/skills/task-gate/references/rework.md
   - id: review-only-on-request
-    statement: No code review of a finished change runs before its pull request is opened unless a person asks for one.
+    statement: No code review of a finished change runs before its pull request is opened unless a person asks for one or the host turned on the end-of-run council.
     stated-in:
       - path: AGENTS.md
         section: Before opening a PR

@@ -4,7 +4,7 @@ title: Autonomous gates inventory
 doc-type: reference
 status: current
 owner: dpalfery
-last-reviewed: 2026-12-27
+last-reviewed: 2026-12-29
 ---
 
 # Autonomous gates inventory
@@ -127,7 +127,8 @@ flowchart LR
 | Pre-push `self-review` — sync + whole-change council re-run over the final diff + defect-class checklist + evidence | `code-reviewer` skill procedure run by the delivery agent | `report` — the latest verdict and any open major-or-worse finding go in the PR description; the push is not stopped | reduce | The gate still fixes what has a bounded fix, re-reviews the fix as a verifier cycle, and uses that later verdict. A verdict computed before a fix is void. It no longer blocks the push: the draft pull request is pushed and required CI decides readiness. |
 
 This gate runs only when a person asks for it. No session starts it, or any other code review, on its
-own finished change; the declared deterministic gates are the check.
+own finished change; the declared deterministic gates are the check. The one exception is the end-of-run
+whole-change council above, on a host that turned on `review.council.enabled` (off by default).
 
 "Pre-push" is the name of this gate, kept for its heading and its references. It does not mean the
 gate runs before the push. The draft pull request is pushed first, and a draft push never waits for

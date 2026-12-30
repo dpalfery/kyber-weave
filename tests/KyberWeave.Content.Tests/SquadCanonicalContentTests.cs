@@ -1019,6 +1019,10 @@ public sealed class SquadCanonicalContentTests
         Assert.Contains("Never start it on your own finished change unless a person asks", description, StringComparison.Ordinal);
         Assert.DoesNotContain("self-review", description, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("claims is finished", description, StringComparison.Ordinal);
+        Assert.Contains(
+            "unless a person asks for one or the host turned on the end-of-run council (`review.council.enabled`)",
+            skill.InstructionBody,
+            StringComparison.Ordinal);
     }
 
     /// <summary>
