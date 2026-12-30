@@ -1,10 +1,12 @@
 using System.Security;
+using System.Text;
 using KyberWeave.Application.Arbiter;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Contracts.Services;
 using KyberWeave.Core.Arbiter;
 using KyberWeave.Core.Configuration;
 using KyberWeave.Core.Squad.Deployment;
+using KyberWeave.Core.Squad.Rendering;
 using KyberWeave.Tests.Fakes;
 using KyberWeave.Tests.FileSystem;
 using Xunit;
@@ -188,18 +190,49 @@ public sealed class ArbiterHarnessGatingSeamsTests
     {
         _files.CreateDirectory("/kw/home/.copilot");
         _files.CreateDirectory("/kw/home/.copilot/hooks");
-        _files.WriteAllText(
-            "/kw/home/.copilot/hooks/kyber-arbiter.json", "kyber-weave-arbiter hook --harness copilot-cli --scope global");
+        _files.WriteAllText("/kw/home/.copilot/hooks/kyber-arbiter.json", RenderedPromptHook());
         FakeSquadStateStore store = StoreOwning("hooks/kyber-arbiter.json", "copilot");
-        ArbiterHarnessGating gating = new(
-            store, new FakeSquadGlobalRootResolver(Home), new NoClaudeHooks(), _files, new CopilotDeployment(), _paths,
-            _environment, _configs);
 
-        HarnessGatingReport report = gating.Build(Root, Home, KyberWeaveConfigDefaults.Product, []);
+        HarnessGatingReport report = DeployedGating(store).Build(Root, Home, KyberWeaveConfigDefaults.Product, []);
 
         HarnessGatingRow row = Assert.Single(report.Rows, row => row.Token == "copilot");
         Assert.False(row.Ungated);
         Assert.Contains("the user-level hook inserts", row.State, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Only the <c>preToolUse</c> entry expands a prompt before the worker starts, so a file that keeps the command on
+    /// another event inserts nothing.
+    /// </summary>
+    [Fact]
+    public void Build_ReportsAMissingPrompt_WhenTheUserLevelHookRunsOnlyAfterTheDispatch()
+    {
+        _files.CreateDirectory("/kw/home/.copilot");
+        _files.CreateDirectory("/kw/home/.copilot/hooks");
+        _files.WriteAllText(
+            "/kw/home/.copilot/hooks/kyber-arbiter.json",
+            RenderedPromptHook().Replace("\"preToolUse\"", "\"agentStop\"", StringComparison.Ordinal));
+        FakeSquadStateStore store = StoreOwning("hooks/kyber-arbiter.json", "copilot");
+
+        HarnessGatingReport report = DeployedGating(store).Build(Root, Home, KyberWeaveConfigDefaults.Product, []);
+
+        Assert.True(Assert.Single(report.Rows, row => row.Token == "copilot").Ungated);
+    }
+
+    /// <summary>The broken user configuration is named for an installed prompt hook the targets do not list.</summary>
+    [Fact]
+    public void Build_NamesTheBrokenUserConfig_ForAnUnlistedPromptHook()
+    {
+        _files.CreateDirectory("/kw/home/.copilot");
+        _files.CreateDirectory("/kw/home/.copilot/hooks");
+        _files.WriteAllText("/kw/home/.copilot/hooks/kyber-arbiter.json", RenderedPromptHook());
+        _configs.WriteUserConfig(Home, "arbiter: [unclosed");
+        FakeSquadStateStore store = StoreOwning("hooks/kyber-arbiter.json", "copilot");
+
+        HarnessGatingReport report = DeployedGating(store).Build(Root, Home, KyberWeaveConfigDefaults.Product, []);
+
+        HarnessGatingRow row = Assert.Single(report.Rows, row => row.Token == "copilot");
+        Assert.Contains(FakeKyberWeaveConfigRepository.UserConfigPath(Home), row.State, StringComparison.Ordinal);
     }
 
     /// <summary>A user configuration that does not load is named, or the operator cannot see why no rule runs.</summary>
@@ -302,6 +335,14 @@ public sealed class ArbiterHarnessGatingSeamsTests
         Assert.Throws<ArgumentNullException>(() =>
             new ArbiterHarnessGating(store, new FakeSquadGlobalRootResolver(Home), new NoClaudeHooks(), _files, new NoDeployment(), _paths, _environment, null!));
     }
+
+    private static string RenderedPromptHook() => Encoding.UTF8.GetString(
+        CopilotRenderer.RenderCliHooksFile(
+            30, SquadDeploymentScope.Global, "hooks/kyber-arbiter.json", includeWorkerGuard: false).Content.Span);
+
+    private ArbiterHarnessGating DeployedGating(FakeSquadStateStore store) =>
+        new(store, new FakeSquadGlobalRootResolver(Home), new NoClaudeHooks(), _files, new CopilotDeployment(), _paths,
+            _environment, _configs);
 
     private static bool IsReadOf(FileSystemOperation operation, string fileName) =>
         operation.Name == "ReadAllText" && operation.Path?.EndsWith(fileName, StringComparison.Ordinal) == true;

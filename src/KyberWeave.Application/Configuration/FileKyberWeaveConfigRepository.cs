@@ -153,10 +153,13 @@ public sealed class FileKyberWeaveConfigRepository(
 
         try
         {
-            KyberWeaveConfig config = files.FileExists(path)
-                ? new KyberWeaveConfig { Arbiter = ArbiterConfigLoader.LoadUserConfig(files.ReadAllText(path)) }
-                : KyberWeaveConfigDefaults.Product;
+            // Read without probing first: an inaccessible parent makes the probe answer "no file".
+            KyberWeaveConfig config = new() { Arbiter = ArbiterConfigLoader.LoadUserConfig(files.ReadAllText(path)) };
             return new KyberWeaveConfigLoadResult(success: true, config: config, configPath: path);
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return new KyberWeaveConfigLoadResult(success: true, config: KyberWeaveConfigDefaults.Product, configPath: path);
         }
         catch (Exception ex) when (FileFailure.Is(ex) || ex is YamlException or InvalidOperationException)
         {

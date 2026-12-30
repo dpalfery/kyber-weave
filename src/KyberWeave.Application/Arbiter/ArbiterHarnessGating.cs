@@ -131,7 +131,7 @@ public sealed class ArbiterHarnessGating : IArbiterHarnessGating
             Installed installed = new(target, token, listed, owned, deployed, hookPath);
             HarnessGatingRow row = RowFor(installed, root, home, config, user.Success);
             // The user-level hook reads the user configuration only while the project leaves the Arbiter unset.
-            if (!user.Success && config.Arbiter.ExplicitlyEnabled is null && (listed || owned) && !IsFallbackOnly(target))
+            if (!user.Success && config.Arbiter.ExplicitlyEnabled is null && (listed || owned || UserHookInsertsPrompt(installed)) && !IsFallbackOnly(target))
             {
                 string reason = (user.Error ?? "unknown error").ReplaceLineEndings(" ");
                 row = row with
@@ -195,15 +195,27 @@ public sealed class ArbiterHarnessGating : IArbiterHarnessGating
         try
         {
             return _files.FileExists(installed.HookPath)
-                && _files.ReadAllText(installed.HookPath).Contains(
-                    ArbiterHookWiring.HookCommandLine(HarnessRegistry.CopilotCli.Token, SquadDeploymentScope.Global),
-                    StringComparison.Ordinal);
+                && RunsBeforeDispatch(
+                    _files.ReadAllText(installed.HookPath),
+                    ArbiterHookWiring.HookCommandLine(HarnessRegistry.CopilotCli.Token, SquadDeploymentScope.Global));
         }
-        catch (Exception ex) when (FileFailure.Is(ex))
+        catch (Exception ex) when (FileFailure.Is(ex) || ex is JsonException)
         {
             return false;
         }
     }
+
+    /// <summary>
+    /// Whether a Copilot hook file runs <paramref name="command"/> on <c>preToolUse</c> for the <c>task</c> tool, the
+    /// one event that can still change the dispatch.
+    /// </summary>
+    private static bool RunsBeforeDispatch(string content, string command) =>
+        JsonNode.Parse(content) is JsonObject root
+        && root["hooks"] is JsonObject hooks
+        && hooks["preToolUse"] is JsonArray entries
+        && entries.OfType<JsonObject>().Any(entry =>
+            HookMatcher.Matches(Text(entry["matcher"]), "task")
+            && Text(entry["bash"])?.Contains(command, StringComparison.Ordinal) == true);
 
     /// <summary>
     /// Whether the project deployment carries the dispatch hook that expands a task id into the worker's prompt.
