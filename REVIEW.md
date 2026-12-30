@@ -9,7 +9,7 @@ Adds to, never replaces, [`AGENTS.md`](AGENTS.md), [`docs/standards/`](docs/stan
 3. **An edited file is the change's to own**: report every real problem in it, however old or whoever wrote it, graded like any other; "it was there before" and "not my code" never excuse leaving one out or unfixed.
 4. **Never report what a gate enforces** (`dotnet format`, compiler, analyzers, `tsc`, ESLint, `clippy`, `docs validate`). A mechanical finding means the author's gate did not run: say so once.
 5. **No scope creep**: no unrelated refactors or renames, and no features, abstractions or configurability the task did not ask for. Do flag unrelated edits *in* the diff ([Scope discipline](#scope-discipline)).
-6. **Nitpicks** (purely stylistic, no effect on how the application operates: formatting, wording preference, naming style, "I would have written it differently") are not raised or fixed unless `review.policy.fix-level` is `nitpick`; a naming issue that causes a defect or breaks a documented public contract is graded by impact. A comment or document statement that is wrong or misleading, or a document that no longer matches the code, is **major**.
+6. **Nitpicks** (purely stylistic, no effect on how the application operates: formatting, wording preference, naming style, "I would have written it differently") are not raised or fixed unless `review.policy.fix-level` is `nitpick`; a naming issue that causes a defect or breaks a documented public contract is graded by impact. A comment or document statement that is wrong or misleading, or a document that no longer matches the code, is **major**: never a nitpick or *cosmetic*, even with no runtime effect.
 7. **Severity follows consequence**: data loss, wrong figures shown, silent failure or a crash path → critical if it ships silently or corrupts data, else major; wrong only in an edge case with a visible failure → minor; cosmetic → nitpick.
 
 ## What not to flag
@@ -141,7 +141,7 @@ Check each when the diff touches the pattern.
 - **R10** Write atomically through an unpredictable temp file (`wx`, `fsync`, rename), not `<pid>.tmp`.
 - **R10** Tighten permissions on existing files, not only new ones.
 - SQLite copy/open fallbacks never drop committed WAL rows: check the fingerprint/checkpoint before opening a source immutable.
-- The KyberDash product database is never migrated in place (no `ALTER TABLE`). Any other migration is idempotent, checks the column exists before `ALTER TABLE`, and says what a re-run does.
+- The KyberDash product database is never migrated in place, and no database here takes an `ALTER TABLE` migration.
 - Expand `~` before `path.join`; normalise env-configured directories.
 - A zero-record checkpoint is not proof that records were committed.
 - Case folding can change string length (`İ`): never reuse offsets from a lower-cased copy on the original string.
