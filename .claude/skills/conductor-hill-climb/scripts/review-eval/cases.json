@@ -1,0 +1,152 @@
+{
+ "scoring": {
+  "written": "before any run",
+  "scoredOutput": "v2: findings the verify launch confirmed, at the severity it returned, plus minor findings from the review; plain: its only reply",
+  "caught": "one run reports the same failure as critical or major, in the same file; for a missing behaviour or missing test the failure alone must match",
+  "judge": "a fresh agent that sees the labels and the findings but not which reviewer wrote them",
+  "mentioned": "same, at any severity; reported beside it but does not decide",
+  "falseAlarm": "a critical or major finding on the clean case that the code shows cannot happen or is not caused by the change",
+  "go": ["v2 catches at least as many bugs as plain", "v2 catches at least half of all bugs", "v2 raises at most one false critical or major", "v2 median cost, refute check included, is at most 30 units"],
+  "round2": {
+   "written": "2026-12-27, before any round 2 run; plain prompt unchanged from round 1, one run per case, cases marked round 2",
+   "go": ["catches at least 5 of the 9 known bugs", "at most one false critical or major on the clean case", "at least 75% of all critical and major findings are judged real", "median cost is at most 15 units"]
+  },
+  "round3": {
+   "written": "2026-12-27, before any round 3 run. Development only: these three changes and their bugs were known when the prompts were written.",
+   "cases": ["kw-722", "kw-723", "kw-575"],
+   "arms": {"listcheck": "list.md then check.md on gpt-6.1-terra", "strong": "plain.md on claude-sonnet-5.6"},
+   "go": ["at least one arm catches at least 7 of the 14 known bugs as critical or major", "at least 60% of that arm's critical and major findings are judged real"],
+   "budget": "150 units on top of the 249.6 already used"
+  },
+  "round4": {
+   "written": "2026-12-27, before any round 4 run. A separate agent chose these changes; the author of the reviewer knew only their numbers, sizes and bug counts. Prompts, questions and scripts do not change once the first one has run.",
+   "cases": ["kw-425", "kw-473", "kw-561", "kw-795", "kw-667", "kw-741", "kw-668-clean", "kw-292-clean"],
+   "arms": {"listed": "the full reviewer on gpt-6.1-terra", "plain": "plain.md on gpt-6.1-terra"},
+   "go": ["listed catches at least 7 of the 13 known critical and major bugs as critical or major", "listed catches at least twice as many of them as plain", "at least 60% of its critical and major findings are judged real", "at most 2 critical or major findings judged false on each clean change"],
+   "budget": "no limit; cost is reported for each change",
+   "amended": "2026-12-27, after the runs started but before any of their output was read. An audit of the older cases found 12 of 24 labels were not real defects, so the hidden labels are audited too, by an agent that does not see reviewer output. The catch rule now reads: listed catches at least half of the critical and major bugs the audit confirms, at the audited severity. The original count of 7 of 13 is reported beside it. The other three rules are unchanged."
+  },
+  "round5": {
+   "written": "2026-12-27, before the second and third plain runs. The changes are no longer hidden, but plain.md has not changed since round 1.",
+   "cases": "cases-round4.json",
+   "arms": {"joined": "three plain.md runs on gpt-6.1-terra, repeats joined by merge.md; scored after joining"},
+   "caught": "same failure and same file, applied evenly to every finding, reported as critical or major; the same-failure-any-file count is reported beside it",
+   "go": ["joined catches at least 6 of the 11 audited serious bugs (the full reviewer caught 7)", "at least 60% of its critical and major findings are judged real", "at most 2 critical or major findings judged false on each clean change", "median cost is at most 45 units"]
+  },
+  "round6": {
+   "written": "2026-12-27, before any round 6 run and before the round 5 scores were read. Only the checking changes: the questions are the ones saved from round 4.",
+   "cases": "cases-round4.json",
+   "arms": {"single": "all saved questions of a change go to one checking agent instead of 12 to each; refuting and joining are unchanged"},
+   "caught": "as in round 5",
+   "go": ["single catches at least 6 of the 11 audited serious bugs (batches of 12 caught 7)", "at least 60% of its critical and major findings are judged real", "at most 2 critical or major findings judged false on each clean change", "the check step, repeats included, costs at most half of the 783 units it cost in batches"]
+  },
+  "round7": {
+   "written": "2026-12-27, after skeptic run 1 was scored and before any other round 7 run.",
+   "cases": "cases-round4.json",
+   "arms": {"skeptic": "the kw-code-skeptic skill, runs 1 to 3", "skepticlist": "the same with skeptic-list.md added, runs 1 to 3"},
+   "caught": "as in round 5. The lead scores all runs, run 1 again included, shuffled and without the arm, the run or the CHECKED section.",
+   "go": ["the list version catches on average at least 1 more of the 11 audited serious bugs per run", "its median cost is at most twice the skeptic's", "it reports at most 1.5 times as many critical and major findings on the two clean changes"],
+   "limits": "Whether the other findings are real is not judged in this round."
+  },
+  "round8": {
+   "written": "2026-12-27, before any judge saw a finding of the skeptic with its list.",
+   "judged": "every critical and major finding of the list version's run 1 on the eight changes, chosen because it is the first run, by two fresh judges who are not told who wrote what; 12 findings judged in round 4 are mixed in to check the judges",
+   "go": ["at least 60% of the critical and major findings are judged real", "at most 2 are judged false on each clean change"]
+  },
+  "round14": {
+    "written": "2026-12-27, before any run with this model.",
+    "tested": "The unchanged kw-code-skeptic on mai-code-2 instead of gpt-6.1-terra, one run on each of the ten changes in cases-round13.json, without the check. Run number 21.",
+    "selection": "The same ten changes, so this only screens a model; a winner still needs unseen changes.",
+    "go": [
+     "it catches more than the 11 of 21 serious bugs gpt-6.1-terra caught, same file and critical or major",
+     "at least 57% of its critical and major findings are judged real, as for gpt-6.1-terra",
+     "also reported, not a condition: which of the ten bugs gpt-6.1-terra never reported it finds, and the two models' combined catch"
+    ]
+   },
+  "round13": {
+    "written": "2026-12-27, before any run on these changes.",
+    "tested": "The pair: kw-code-skeptic (gpt-6.1-terra, with the input and by-design rules), then verify.md on claude-sonnet-5.6. A finding counts when the check calls it real and critical or major. Compared with the plain prompt, one run each, on the ten unseen changes in cases-round13.json (21 audited serious bugs).",
+    "selection": "The next changes in the same shuffled list: the first six with four or more review comments answered as fixed, and the first four without comments, leaving out one (583) outside 150 to 1,500 changed lines at the reviewed commit.",
+    "go": [
+     "the pair catches at least 10 of the 21, and more than plain",
+     "at least 75% of the findings it sends as critical or major are judged real",
+     "at most 1 false one on each of kw-409 (clean) and kw-536 (one minor problem)",
+     "its median cost is at most 70 units"
+    ]
+   },
+  "round12": {
+    "written": "2026-12-27, after verify.md failed on gpt-6.1-terra (7 of 26 false ones dropped, 1 of 41 real ones), before it ran on another model.",
+    "tested": "The same check on claude-sonnet-5.6, to separate the instructions from the model.",
+    "go": [
+     "drops at least 13 of the 26 false findings",
+     "drops at most 4 of the 41 real ones, and at most 1 of the 20 judged critical or major",
+     "adds at most 40 units to a typical change"
+    ]
+   },
+  "round11": {
+    "written": "2026-12-27, before verify.md ran.",
+    "tested": "verify.md: the judges' own instructions, given to the reviewer's model as a check before findings are sent, on the skeptic's 67 judged findings from round 10. The judges' known-bug list is left out, because a real review has none.",
+    "go": [
+     "drops at least 13 of the 26 false findings",
+     "drops at most 4 of the 41 real ones, and at most 1 of the 20 judged critical or major",
+     "adds at most 15 units to a typical change"
+    ]
+   },
+  "round10": {
+    "written": "2026-12-27, before any run on these changes.",
+    "tested": "kw-code-skeptic and the plain prompt, one run each, on the ten unseen changes in cases-round10.json (15 audited serious bugs, two clean changes). Problems that were there before count when the change edits the file.",
+    "selection": "Unused merged pull requests with 150 to 1,500 changed lines and at least 100 of product code, shuffled with a fixed seed: the first six with four or more review comments answered as fixed (first written here as two or more, which was wrong: five changes with two or three were passed over), and the first four without comments. Two were skipped because the reviewed commit contained other work.",
+    "go": [
+     "the skeptic catches at least 8 of the 15, and more than plain",
+     "at least 60% of its critical and major findings are judged real",
+     "at most 2 are judged false on each clean change",
+     "its median cost is at most 30 units"
+    ]
+   },
+  "round9": {
+   "written": "2026-12-27, before the second look ran.",
+   "tested": "second-look.md, on the 49 findings judged in round 8 (skepticlist run 1). Two of the 13 false ones were called false partly because they were there before the change; the owner has since ruled that such problems count, so those two are left out.",
+   "go": ["drops at least 6 of the 11 other false findings", "drops at most 3 of the 36 real ones, and at most 1 of the 20 real and serious ones", "adds at most 10 units to a typical change"]
+  }
+ },
+ "cases": [
+  {"id": "demo-201", "repo": "demo", "base": "14fe849", "head": "f09fc5370", "request": "run:control", "bugs": {
+    "reconnect": "DashboardOverview.tsx/signalr.ts: counts are not read again after the SignalR connection drops and returns, so they stay stale until the next event. Missed by the PR bot, found by a separate blind review."}},
+  {"id": "demo-219", "repo": "demo", "base": "3ae5c14aa", "head": "5c37e1026", "request": "run:kwconductor-r16", "bugs": {
+    "duplicate-parameter": "JobRepository.cs GetJobStatusSummaryAsync: @ReceivedStatus is added twice when filter.IsActive is set, so the query throws."}},
+  {"id": "demo-223", "repo": "demo", "base": "3ae5c14aa", "head": "3336ecd1b", "request": "run:kwconductor-r20", "bugs": {
+    "unknown-status": "JobRepository.cs GetJobStatusSummaryAsync: the switch has no default, so rows with an unexpected status are dropped and the counts no longer add up to the total.",
+    "broken-existing-tests": "JobStatusBroadcastIntegrationTests asserts exactly one send to the admins group; the change adds a second send and leaves those tests failing. CI failed on it; the PR bot missed it."}},
+  {"id": "kw-722", "repo": "kw", "base": "b86a6b472", "head": "ef33b6044", "request": "commits", "bugs": {
+    "indented-listing": "NOT REAL, do not score (label-audit.json): ClaudeTranscriptMapper.cs: skill listing lines with leading whitespace are skipped.",
+    "string-skill-input": "NOT REAL, do not score (label-audit.json): ClaudeTranscriptMapper.cs ReadInvokedSkill: a Skill input sent as a JSON string is dropped, so the invocation is not counted.",
+    "first-use-shape": "NOT REAL, do not score (label-audit.json): ClaudeTranscriptMapper.cs: only api-request lines set the turn's shape hash, so a group with only the defining api-request-shape line reports no tools.",
+    "token-floor": "NOT REAL, do not score (label-audit.json): ClaudeTranscriptMapper.cs: schema tokens use Math.Max(1, measured), inventing a value for an empty schema.",
+    "single-image-object": "NOT REAL, do not score (label-audit.json): ClaudeTranscriptMapper.cs ExtractToolResultText: an image block sent as one object, not an array, is still kept as JSON.",
+    "listing-order": "NOT REAL, do not score (label-audit.json): SqliteRelationalStore.Reader.cs: listed skills are ordered by rowid, not by the stored position.",
+    "listing-not-hydrated": "SqliteRelationalStore: SkillsListed is written to record_skill_listing but QueryRecords never reads it back."},
+   "notBugs": {"unbounded-measure": "Schema text measured without a size cap: the owner answered that this is intended."}},
+  {"id": "kw-723", "repo": "kw", "base": "b86a6b472", "head": "736e4b2d7", "request": "commits", "bugs": {
+    "blanket-catch": "NOT REAL, do not score (label-audit.json): CanonRefreshEngine.cs IsSourceUnitFailure: every DashValidationException counts as one source's failure, hiding store-wide faults.",
+    "problem-after-write": "TranscriptIngestionService.cs and CanonRefreshEngine.cs: DeleteProblem runs after the committed WriteBatch in the same try, so its failure marks a successful import as failed.",
+    "shared-span-loss": "SqliteRelationalStore.cs / import paths: the last writer owns a shared span, so deleting or a refused re-import of that source removes a span another file still has.",
+    "no-sqlite-test": "ForkedTranscriptImportTests uses only the in-memory fake; removing the SQLite DELETE would fail no test."}},
+  {"id": "kw-730-clean", "repo": "kw", "base": "merge-base", "head": "0695f9dbd", "request": "first-commit", "bugs": {},
+   "notBugs": {"resolve-then-stat-race": "The link can be swapped between resolving and reading it: the owner declined this as pre-existing and local-only."}},
+  {"id": "kw-754", "round": 2, "repo": "kw", "base": "merge-base", "head": "d2acd57c2", "request": "commits", "bugs": {
+    "project-scope-targets": "ArbiterUninstaller.cs IsArbiterOwnedFile: only the global model-targets path is recognised; the project-scope file artifacts/arbiter/model-targets.<token>.json is not, so uninstall leaves it behind or treats it as another product's file.",
+    "other-target-targets": "NOT REAL, do not score (label-audit.json): ArbiterUninstaller.cs IsArbiterArtifactPath does not match model-targets files that IsArbiterOwnedFile owns, so the check for whether another target is still deployed misreads them."}},
+  {"id": "kw-575", "round": 2, "repo": "kw", "base": "merge-base", "head": "866ffb3a2", "request": "commits", "bugs": {
+    "malformed-config-silent": "FactoryMcpConfiguration.cs: a malformed, unreadable or wrong-shape config is treated as if it did not exist, with nothing said.",
+    "unsanitized-warning": "NOT REAL, do not score (label-audit.json): FactoryMcpConfiguration.cs: server names, commands and arguments go into a one-line warning without removing control characters.",
+    "update-untested": "FactoryMcpConfigurationTests.cs: the UpdateAsync wiring and the Instance scope skip have no test."},
+   "notBugs": {"ancestor-walk": "Reading .factory/mcp.json in every parent folder: documented Factory behaviour.", "describe-throws": "GetProperty in Describe cannot miss: the names come from the same element.", "non-string-args": "The source loader already rejects a non-string argument."}},
+  {"id": "kw-725", "round": 2, "repo": "kw", "base": "b86a6b472", "head": "e5e564817", "request": "commits", "bugs": {
+    "stop-becomes-allow": "NOT REAL, do not score (label-audit.json): ArbiterHookDecisionEngine.cs: a ledger read or append failure while closing a prompt-stopped dispatch escapes to the outer catch, which answers allow instead of deny.",
+    "header-restore-escapes": "NOT REAL, do not score (label-audit.json): ArbiterHookDecisionEngine.cs: a ledger read failure while restoring a background return's headers is not handled there and escapes the decision's own failure handling."}},
+  {"id": "demo-205", "round": 2, "repo": "demo", "base": "14fe849", "head": "cbea523c5", "request": "run:control-r3", "bugs": {
+    "unasked-csp": "NOT REAL, do not score (label-audit.json): next.config.ts and proxy.ts: the change rewrites the content security policy and removes the proxy's copy, which nobody asked for. The PR bot missed it; a separate blind review found it.",
+    "count-lock": "JobRepository.cs GetStatusSummaryAsync: WITH (HOLDLOCK) holds locks over the whole jobs table while counting, so counting and job writes block each other. The PR bot missed it."}},
+  {"id": "kw-762-clean", "round": 2, "repo": "kw", "base": "merge-base", "head": "c7c3d28ae", "request": "first-commit", "bugs": {}}
+ ]
+}

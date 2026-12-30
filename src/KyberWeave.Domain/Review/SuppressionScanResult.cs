@@ -26,4 +26,10 @@ public sealed record SuppressionScanResult(IReadOnlyList<SuppressionFinding> Fin
 
     /// <summary>Paths of the scanner baseline and configuration files the change adds, edits or deletes, in order.</summary>
     public IReadOnlyList<string> ScannerConfigChanges { get; init; } = [];
+
+    /// <summary>
+    /// Paths of the untracked files that exist but were not read, being over the scan budget or closed to this
+    /// process, in order. Their lines were not scanned.
+    /// </summary>
+    public IReadOnlyList<string> UnreadFiles { get; init; } = [];
 }

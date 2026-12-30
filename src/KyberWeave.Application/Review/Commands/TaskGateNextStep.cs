@@ -37,16 +37,18 @@ public static class TaskGateNextStep
     /// <param name="paths">The files the task changed, as given with <c>--paths</c>.</param>
     /// <param name="task">The task id, or null when none was given.</param>
     /// <param name="fromPlan">Whether the files came from the plan's task, so the short command finds them again.</param>
-    public static IReadOnlyList<string> AfterFailingRun(bool accepted, string agent, IReadOnlyList<string> paths, string? task, bool fromPlan = false)
+    /// <param name="technology">The technology given with <c>--technology</c>, repeated so the next run resolves the same gates; null when none was.</param>
+    public static IReadOnlyList<string> AfterFailingRun(bool accepted, string agent, IReadOnlyList<string> paths, string? task, bool fromPlan = false, string? technology = null)
     {
+        ArgumentNullException.ThrowIfNull(agent);
         ArgumentNullException.ThrowIfNull(paths);
         return accepted
             ? [
                 NextPrefix + "the failing run is recorded; do not paste its lines into the digest. Implement the task, " +
                 "then run the passing run:",
                 "  " + (fromPlan && task is not null
-                    ? $"kyber-weave review gates . --agent {Quoted(agent)} --task {Slug(task)}"
-                    : Command(agent, paths, task, PassingReportPath(task ?? "<task-id>"))),
+                    ? $"kyber-weave review gates . {Option("--agent", agent)}{TechnologyOption(technology)} --task {Slug(task)}"
+                    : Command(agent, paths, task, PassingReportPath(task ?? "<task-id>"), technology)),
             ]
             : [
                 NextPrefix + "fix what RED_REJECTED names, without adding a stub to make the tests compile, and run " +
@@ -129,11 +131,11 @@ public static class TaskGateNextStep
         ];
     }
 
-    private static string Command(string agent, IReadOnlyList<string> paths, string? task, string outPath)
+    private static string Command(string agent, IReadOnlyList<string> paths, string? task, string outPath, string? technology)
     {
         string files = paths.Count > 0 ? string.Join(' ', paths.Select(path => "--paths " + Quoted(path))) : "--paths <file>";
         string taskWord = task is null ? "<task-id>" : Slug(task);
-        return $"kyber-weave review gates . --agent {Quoted(agent)} {files} --task {taskWord} --out {outPath}";
+        return $"kyber-weave review gates . {Option("--agent", agent)}{TechnologyOption(technology)} {files} --task {taskWord} --out {outPath}";
     }
 
     /// <summary>The task's slug, which names its scratch folder. A value that leaves none is refused, never written to a guessed folder.</summary>
@@ -145,11 +147,22 @@ public static class TaskGateNextStep
             : throw new ArgumentException("A task id made only of punctuation cannot name a task folder.", nameof(task));
     }
 
+    /// <summary>The <c>--technology</c> option of a printed command, or nothing when no technology was named.</summary>
+    internal static string TechnologyOption(string? technology) =>
+        string.IsNullOrWhiteSpace(technology) ? string.Empty : " " + Option("--technology", technology);
+
+    /// <summary>
+    /// One option of a printed command with its value as a shell word. A value that starts with <c>-</c> is joined
+    /// with <c>=</c>: quoting cannot stop the parser reading it as an option.
+    /// </summary>
+    internal static string Option(string name, string value) =>
+        $"{name}{(value.StartsWith('-') ? '=' : ' ')}{Quoted(value)}";
+
     /// <summary>
     /// The path as a shell word: left bare when every character is plain, quoted otherwise, so a path carrying a
     /// separator or a space stays one argument when the line is pasted.
     /// </summary>
-    private static string Quoted(string path) =>
+    internal static string Quoted(string path) =>
         path.All(character => char.IsAsciiLetterOrDigit(character) || character is '/' or '.' or '-' or '_')
             ? path
             : ShellQuote.Quote(path);

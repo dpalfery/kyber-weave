@@ -431,6 +431,65 @@ public sealed class ReviewGatesRedModeTests : IDisposable
         Assert.False(judged.Gates[1].Passed);
     }
 
+    /// <summary>Advice is left out, so a task with no test gate has nothing left to judge: RED does not apply, and nothing passed.</summary>
+    [Fact]
+    public void AFailedAdvisoryGateAloneLeavesRedNotApplicableWithoutAPassedGate()
+    {
+        GateReport ran = new(GateReport.CurrentSchema, [new GateResult("slop-scan", false, 1, "2 findings")]);
+
+        DiagnosticReport report = new();
+
+        (GateReport judged, RedOutcome outcome) = ReviewGateReporting.ApplyRed(
+            ran,
+            [new PlannedTaskGate("slop-scan", false, 60, [], ["node", "slop-scan.js", "delta"])],
+            new Dictionary<string, string>(StringComparer.Ordinal) { ["slop-scan"] = "2 findings added" },
+            ["src/A.ts"],
+            _ => null,
+            report);
+
+        Assert.True(outcome.Passed, outcome.Reason);
+        Assert.False(judged.Gates[0].Passed);
+        // No failing run exists, so the advice must not say one was recorded.
+        Assert.DoesNotContain("failing run is recorded", Assert.Single(report.Items).Hint, StringComparison.Ordinal);
+        IReadOnlyList<string> lines = ReviewGateReporting.RedLines(outcome, "dev-easy", judged, "red.json", 1);
+        Assert.StartsWith("TASK_GATE: NONE_APPLICABLE ", lines[0], StringComparison.Ordinal);
+        Assert.Equal("RED_EVIDENCE: not applicable — no selected gate runs tests; advisory gates did not pass: slop-scan", lines[1]);
+    }
+
+    /// <summary>A scanner that is not installed prints nothing, and is still only advice.</summary>
+    [Fact]
+    public void AnAdvisoryGateThatCouldNotStartDoesNotRejectTheRunEither()
+    {
+        (_, RedOutcome outcome) = ReviewGateReporting.ApplyRed(
+            new GateReport(GateReport.CurrentSchema, [new GateResult("slop-scan", false, -1, "not started", Outcome: GateOutcome.NotStarted)]),
+            [new PlannedTaskGate("slop-scan", false, 60, [], ["node", "slop-scan.js", "delta"])],
+            new Dictionary<string, string>(StringComparer.Ordinal),
+            ["src/A.ts"],
+            _ => null,
+            new DiagnosticReport());
+
+        Assert.True(outcome.Passed, outcome.Reason);
+    }
+
+    [Fact]
+    public void ASkippedAdvisoryGateIsNotNamedAsNotPassing()
+    {
+        (_, RedOutcome outcome) = ReviewGateReporting.ApplyRed(
+            new GateReport(
+                GateReport.CurrentSchema,
+                [
+                    new GateResult("slop-scan", false, 1, "2 findings"),
+                    new GateResult("lint", false, 0, "skipped", NotApplicableReason: "no files"),
+                ]),
+            [new PlannedTaskGate("slop-scan", false, 60, [], ["node", "slop-scan.js"]), new PlannedTaskGate("lint", false, 60, [], ["node", "lint.js"])],
+            new Dictionary<string, string>(StringComparer.Ordinal) { ["slop-scan"] = "2 findings added" },
+            ["src/A.ts"],
+            _ => null,
+            new DiagnosticReport());
+
+        Assert.EndsWith("advisory gates did not pass: slop-scan", outcome.EvidenceLine, StringComparison.Ordinal);
+    }
+
     /// <summary>The run skips its test gates after a build with missing symbols, so an advisory build is then the only evidence.</summary>
     [Fact]
     public void AnAdvisoryBuildThatFailsOnMissingSymbolsIsStillJudged()

@@ -127,6 +127,17 @@ public sealed class ReviewSuppressionsService(
                 Hint: "A reviewer judges whether the edit weakens the check."));
         }
 
+        foreach (string path in result.UnreadFiles)
+        {
+            report.Add(new Diagnostic(
+                ReviewSuppressionOutcome.UntrackedNotScanned,
+                Severity.Warning,
+                $"{path}: the untracked file was not scanned, being over the 10 MB scan budget or unreadable.",
+                path,
+                path,
+                Hint: "Check it by hand, or ignore it in git if it is not part of the change."));
+        }
+
         return ReviewCommandResultFactory.Reported(report.HasErrors ? 1 : 0, report);
     }
 }

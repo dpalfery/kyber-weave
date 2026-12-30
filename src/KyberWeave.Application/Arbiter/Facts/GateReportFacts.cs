@@ -237,6 +237,10 @@ public sealed class GateReportFacts(
 
         DigestClaim claim = ReadClaim(returnedText, repositoryRoot)
             ?? throw new InvalidOperationException("A return that agreed with its report carries no readable claim.");
+        // An advisory-only run agrees with NONE_APPLICABLE, yet passed nothing that could have failed first.
+        if (!string.Equals(claim.Claimed, PassedStatus, StringComparison.Ordinal))
+            return null;
+
         string? path = Resolve(claim.ReportPath, repositoryRoot);
         if ((path is null || !store.FileExists(path)) && claim.WholeLinePath is not null)
             path = Resolve(claim.WholeLinePath, repositoryRoot) ?? path;
@@ -414,10 +418,10 @@ public sealed class GateReportFacts(
     {
         // A PASS claim is the only one that asserts a clean run. "Clean" means at least one gate passed and no blocking gate failed: an
         // advisory gate's failure is advice (TaskGateNextStep prints a PASS over it), a gate
-        // recorded as not applicable is evidence neither way (KW-REVIEW-026), and a run
-        // that skipped every gate is the NONE_APPLICABLE case, which is not a pass and which no
-        // report backs. The one NONE_APPLICABLE claim a report does back is the digest of a run
-        // whose only results are advisory failures: escalating it would make the advice block.
+        // recorded as not applicable is evidence neither way (KW-REVIEW-026). NONE_APPLICABLE
+        // is backed when no gate passed and none that blocks failed, the rule review gates prints
+        // it by: every gate skipped, or advisory and failing. Escalating either would block on a
+        // gate that does not apply or on advice.
         if (report.Gates is null || report.Gates.Count == 0 || report.Gates.Any(gate => gate is null || gate.Blocks))
             return false;
 
@@ -425,7 +429,7 @@ public sealed class GateReportFacts(
         return claimed switch
         {
             PassedStatus => anyPassed,
-            ReturnStatus.NoneApplicable => !anyPassed && report.Gates.Any(gate => !gate.NotApplicable),
+            ReturnStatus.NoneApplicable => !anyPassed,
             _ => false,
         };
     }

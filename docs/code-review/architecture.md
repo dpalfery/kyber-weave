@@ -583,7 +583,8 @@ lens prompt. That is the injection surface closed at the point the value is writ
 
 `review.task-gates` is the developer exit gate's counterpart to `review.gates`: a map from an
 agent slug to that agent's ordered gates, and `review.technology-gates` is the same map keyed by
-the technology the task names, which is what the tiered developer roster uses. `kyber-weave review
+the technology the task names, which is what the tiered developer roster uses. A change that is in no
+plan names it with `--technology <name>`. `kyber-weave review
 gates --agent <slug>` runs the first of those that resolves — the agent's own entry, then the task
 technology's, then the entry of the technology agent the shipped map names, then the parent
 technology's — against the files the agent changed. Both are optional; when no route declares a
@@ -755,7 +756,7 @@ A task gate with `blocking: false` gives advice. When it fails, times out or can
 warning (`KW-REVIEW-022` or `KW-REVIEW-033`) and still ends with the passing digest: the worker is not told to
 fix it, it uses up no fix cycle, and `failed=` lists blocking gates only. The gate report records the real
 result, and the Arbiter accepts the `PASS` claim over it. Under `--red` a failed advisory gate that runs no
-tests is left out of the judgement, unless it is a build that failed on the new tests' missing symbols. The pull request's check line names it as an advisory finding, and one that
+tests is left out of the judgement, unless it is a build that failed on the new tests' missing symbols. When that leaves nothing to judge and no selected gate runs tests, RED is not applicable and the status is `NONE_APPLICABLE`. The pull request's check line names it as an advisory finding, and one that
 did not run to the end is listed as not verified.
 
 At least one gate must still pass. A run whose only result is an advisory failure reports `NONE_APPLICABLE`,
@@ -774,11 +775,12 @@ suppression passes untouched, and a change that adds none passes.
 | `KW-REVIEW-036` | Error | A suppression the change added states no reason; the file, the line and the form are named |
 | `KW-REVIEW-037` | Error | The change could not be read, so nothing was scanned — a failure, never a pass |
 | `KW-REVIEW-064` | Warning | The change adds an AI-slop scanner ignore, or adds, edits or deletes a scanner's baseline or configuration. Never fails the command |
+| `KW-REVIEW-065` | Warning | An untracked file is over the 10 MB scan budget or cannot be read, so its lines were not scanned. Never fails the command |
 | `KW-REVIEW-028` | Error | The `--base` ref or the path is refused before anything is read (exit `2`) |
 
 **Scanner ignores are listed for a reviewer, reason or not.** The AI-slop scanners accept any reason of the
 right length, so an author can silence one with a comment. The command therefore lists every added
-`slopwatch-ignore` comment, `[SlopwatchSuppress]` attribute, `slop-disable` comment and `@slop.ignore`
+`slopwatch-ignore` comment, `[SlopwatchSuppress]` attribute, `slop-disable` comment and `@slop.ignore` (or `@ignore(reason=…)`)
 decorator, and every changed file under `.slopwatch/`, `slop-scan.config.json`, `slop-scan.baseline.json` or `.slopconfig.yaml`. A
 Markdown file is not searched for the ignore forms, because it can only describe them. slop-scan has no inline
 ignore, so its configuration and baseline files are the only ways to silence it. In a review, pass `--base <merge base>`: the

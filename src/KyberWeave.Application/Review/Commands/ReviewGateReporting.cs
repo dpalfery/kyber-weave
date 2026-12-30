@@ -405,11 +405,20 @@ public static class ReviewGateReporting
         ArgumentNullException.ThrowIfNull(report);
 
         List<RedGateObservation> observations = [];
+        List<string> leftOut = [];
         foreach (GateResult gate in ran.Gates)
         {
             PlannedTaskGate? plannedGate = planned.FirstOrDefault(candidate => string.Equals(candidate.Id, gate.Id, StringComparison.Ordinal));
-            if (plannedGate is null || !outputs.TryGetValue(gate.Id, out string? output))
+            if (plannedGate is null)
                 continue;
+
+            if (!outputs.TryGetValue(gate.Id, out string? output))
+            {
+                // A gate that never ran to the end printed nothing to judge; an advisory one is still only advice.
+                if (!gate.Blocking && !gate.Passed && !gate.NotApplicable)
+                    leftOut.Add(gate.Id);
+                continue;
+            }
 
             RedGateObservation observation = new(
                 gate.Id,
@@ -428,17 +437,27 @@ public static class ReviewGateReporting
                 && !RedClassifier.IsTestGate(gate.Id, observation.Command)
                 && RedClassifier.AcceptedMissingSymbols(observation, changed) is null)
             {
+                leftOut.Add(gate.Id);
                 continue;
             }
 
             observations.Add(observation);
         }
 
-        RedOutcome outcome = RedClassifier.Evaluate(
-            observations,
-            changed,
-            projectOf,
-            anyTestGate: planned.Any(gate => RedClassifier.IsTestGate(gate.Id, string.Join(' ', gate.Run))));
+        bool anyTestGate = planned.Any(gate => RedClassifier.IsTestGate(gate.Id, string.Join(' ', gate.Run)));
+
+        // When advice was all there was to judge and no gate runs tests, RED does not apply: rejecting it would ask for
+        // rework over a warning.
+        RedOutcome outcome = !anyTestGate && observations.Count == 0 && leftOut.Count > 0 && !ran.Gates.Any(gate => gate.Blocks)
+            ? new RedOutcome(
+                true,
+                string.Empty,
+                $"RED_EVIDENCE: not applicable — no selected gate runs tests; advisory gates did not pass: {string.Join(", ", leftOut)}",
+                [],
+                [],
+                new Dictionary<string, string>(StringComparer.Ordinal),
+                new Dictionary<string, string>(StringComparer.Ordinal))
+            : RedClassifier.Evaluate(observations, changed, projectOf, anyTestGate);
         List<GateResult> results = [];
         foreach (GateResult gate in ran.Gates)
         {
@@ -450,12 +469,16 @@ public static class ReviewGateReporting
 
         if (outcome.Passed)
         {
+            // Only a run where RED does not apply passes with nothing accepted, missing or failing.
+            bool notApplicable = outcome.AcceptedGates.Count == 0 && outcome.MissingSymbols.Count == 0 && outcome.FailingTests.Count == 0;
             report.Add(new Diagnostic(
                 RedAccepted,
                 Severity.Info,
                 outcome.EvidenceLine,
                 "review gates --red",
-                Hint: "The failing run is recorded in this run's report; now implement the task and run the task gate again without --red."));
+                Hint: notApplicable
+                    ? "No failing run is needed here; implement the task and run the task gate again without --red."
+                    : "The failing run is recorded in this run's report; now implement the task and run the task gate again without --red."));
         }
         else
         {
@@ -490,9 +513,11 @@ public static class ReviewGateReporting
         string failed = outcome.Passed
             ? "none"
             : string.Join(",", report.Gates.Where(gate => gate.Blocks).Select(gate => gate.Id).DefaultIfEmpty("none"));
+        string status = !outcome.Passed ? ReturnStatus.Fail
+            : report.Gates.Any(gate => gate.Passed) ? ReturnStatus.Pass : ReturnStatus.NoneApplicable;
         return
         [
-            $"{ReturnStatus.TaskGate} {(outcome.Passed ? ReturnStatus.Pass : ReturnStatus.Fail)} — agent={agent} gates={report.Gates.Count} failed={failed} skipped={skipped} report={reportPath ?? "<none>"} runs={runCount}",
+            $"{ReturnStatus.TaskGate} {status} — agent={agent} gates={report.Gates.Count} failed={failed} skipped={skipped} report={reportPath ?? "<none>"} runs={runCount}",
             outcome.Passed ? outcome.EvidenceLine : $"RED_REJECTED: {outcome.Reason}",
         ];
     }

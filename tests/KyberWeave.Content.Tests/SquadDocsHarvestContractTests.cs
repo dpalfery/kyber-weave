@@ -260,7 +260,7 @@ public sealed class SquadDocsHarvestContractTests
     {
         Assert.Contains(
             "| ID | Question | Answer / decision | Mitigating and supporting information | Status / approval provenance |",
-            ReadProduct("skills", "product-owner", "references", "design-phase.md"),
+            ReadProduct("skills", "kw-spec", "references", "design-phase.md"),
             StringComparison.Ordinal);
     }
 
@@ -288,7 +288,7 @@ public sealed class SquadDocsHarvestContractTests
     [Fact]
     public void TasksPhaseCloseoutNamesDesignHarvest()
     {
-        string text = ReadProduct("skills", "product-owner", "references", "tasks-phase.md");
+        string text = ReadProduct("skills", "kw-spec", "references", "tasks-phase.md");
 
         Assert.Contains("Design harvest", text, StringComparison.Ordinal);
     }
@@ -300,7 +300,7 @@ public sealed class SquadDocsHarvestContractTests
     [Fact]
     public void CloseoutPhaseDigestGainsMappedImpactAndDocsReview()
     {
-        string text = ReadProduct("skills", "product-owner", "references", "closeout-phase.md");
+        string text = ReadProduct("skills", "kw-spec", "references", "closeout-phase.md");
 
         AssertAll(text, "MAPPED:", "IMPACT:", "DOCS_REVIEW:");
     }
@@ -366,9 +366,9 @@ public sealed class SquadDocsHarvestContractTests
             Path.Combine("agents", "architect", "references", "plan-authoring.md"),
             Path.Combine("skills", "bug-crusher", "SKILL.md"),
             Path.Combine("skills", "create-pull-request", "SKILL.md"),
-            Path.Combine("skills", "product-owner", "references", "design-phase.md"),
-            Path.Combine("skills", "product-owner", "references", "tasks-phase.md"),
-            Path.Combine("skills", "product-owner", "references", "closeout-phase.md"),
+            Path.Combine("skills", "kw-spec", "references", "design-phase.md"),
+            Path.Combine("skills", "kw-spec", "references", "tasks-phase.md"),
+            Path.Combine("skills", "kw-spec", "references", "closeout-phase.md"),
             Path.Combine("skills", "code-review", "references", "lenses", "intent-alignment.md")
         ];
 

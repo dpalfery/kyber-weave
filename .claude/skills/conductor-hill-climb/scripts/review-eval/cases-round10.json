@@ -1,0 +1,204 @@
+{
+ "cases": [
+  {
+   "id": "kw-665",
+   "repo": "kw",
+   "base": "baa8919dc3783cb659f537e2b131b2841da8af3a",
+   "head": "17aa55056740d2481f969115f9c2cbf5d0e1a08f",
+   "request": "commits",
+   "bugs": {
+    "factory-docs-state-kw-docs-only-grant": "The Factory sections of architecture.md, requirements.md, onboarding.md and mcp-runbook.md say the squad's mcp.json declares exactly one server (kw-docs), so every droid gets only kw-docs entries and codegraph is absent. The shipped mcp.json also declares codegraph and kw-arbiter, and the renderer grants codegraph tool ids to droids such as architect, so a reader is told the wrong grant.",
+    "todo-index-duplicate-row": "docs/todo/README.md lists squad-model-presets-windows-e2e-and-spikes.md twice, so the todo index shows one item as two."
+   },
+   "notBugs": {
+    "factory-null-or-empty-roster-guard": "FactoryRenderer.ResolveGrantedMcpToolIds does not guard against a null RequiredMcpTools map or an empty tool list for a server.",
+    "factory-nonportable-server-name-splits-yaml": "An mcp.json server name containing a comma or bracket would split the flow-style mcpServers list in the rendered droid frontmatter into several entries.",
+    "factory-unrostered-server-dropped-silently": "A server a droid is granted but that has no required-mcp-tools roster entry yields no tool ids in FactoryRenderer, with no degradation recorded.",
+    "factory-tool-id-order-and-duplicates": "FactoryRenderer emits granted MCP tool ids in roster order without de-duplicating them, so output could repeat ids or change when the roster is reordered.",
+    "factory-tests-too-weak-for-grants": "The Factory renderer tests for granted tool ids would pass with wrong ids because one check only looks for '___', one checks a subset, and the expectation helper mirrors production.",
+    "factory-denied-profile-tests-omit-semantic-tools": "The denied-profile and empty-declaration Factory tests do not assert the remaining semantic tools, so losing those would go unnoticed."
+   },
+   "serious": []
+  },
+  {
+   "id": "kw-376",
+   "repo": "kw",
+   "base": "07eac3d3db0a652717dd6bda031e1c5893b7d95c",
+   "head": "5c472df37b32218169405e2f9c793b50a79894bf",
+   "request": "commits",
+   "bugs": {
+    "pi-truncation-outside-tool-object-missed": "extractPiToolMessages in dash/src/canon/adapters/pi-tools.ts reports truncated only when a tool part's raw object is itself cut. When the capped message payload ends between parts or inside other text, it returns truncated: false, so the promised lower-bound note is missing and an incomplete tool list looks complete.",
+    "pi-truncated-tool-count-shown-as-exact": "buildSessionRow in dash/src/canon/sessions.ts sets toolCalls to the number of tool records and ignores the lower-bound note on them. A Pi session whose message payload was truncated therefore shows its partial tool count as an exact figure.",
+    "pi-tool-result-blocks-fused": "toolResultText in dash/src/canon/adapters/pi-tools.ts joins a tool result's text blocks with an empty string, so the last word of one block runs into the first word of the next in the stored result."
+   },
+   "notBugs": {
+    "pi-marker-rejects-spaced-json": "The tool-part marker regex in pi-tools.ts allows whitespace only after \"raw\":, so a payload with spaces elsewhere in the part would yield no tool calls.",
+    "pi-idless-call-identity": "A Pi tool call without an id gets an identity scoped to its parent span, so the same call repeated in later history could be stored more than once.",
+    "pending-log-replay-loads-all-payloads": "ingestBatchWithAdapters in dash/src/canon/ingest.ts reads every pending log with its full payload on every span batch, twice, so a backlog of large request bodies is loaded into memory again for each batch."
+   },
+   "serious": [
+    "pi-truncation-outside-tool-object-missed",
+    "pi-truncated-tool-count-shown-as-exact"
+   ]
+  },
+  {
+   "id": "kw-251",
+   "repo": "kw",
+   "base": "b80d99d396f9bb6a50c1e62d96721431bdbf9d25",
+   "head": "39487c1cdd553906e1008c52fe55484b2f20f747",
+   "request": "commits",
+   "bugs": {
+    "problem-metadata-never-populated": "The new session_id, harness and timestamp columns on problems are never filled by any production writer, and the bridge no longer falls back to the old location. The problems API returns nulls and the dashboard shows no location for a problem, although serving this metadata was the goal.",
+    "pagination-page-contradicts-offset": "parsePaginationParams in dash/src/server/routes.ts echoes the client's page even when offset decides the rows, so ?offset=0&page=5 returns the first rows labelled as page 5.",
+    "store-test-hides-broken-call-form": "The quarantine metadata test in dash/src/canon/store.test.ts wraps the positional call in try and falls back to the options form in catch, and its schema checks accept seen_at in place of timestamp. A broken positional form or a missing timestamp column would still pass.",
+    "copilot-agent-rollup-counted-as-turn": "canonicalOp in dash/src/canon/adapters/copilot.ts classifies every span with token usage as a model call. Copilot's invoke_agent span carries the sum of its child chat calls, so it becomes an extra first turn and the session's tokens and spend are counted twice.",
+    "copilot-system-prompt-stored-as-json": "canonicalParts in dash/src/canon/adapters/copilot.ts stores gen_ai.system_instructions verbatim. Copilot sends a JSON array of text parts, so the system prompt is shown as raw JSON and its JSON syntax is counted as prompt tokens.",
+    "split-session-content-lookup-empty": "When two harnesses share a session key, each session is stored as harness:key, but the content and turn readers in dash/src/server/bridge.ts look records up by that qualified id. Records keep the raw key, so the session opens with no system prompt, tools or turn content.",
+    "compare-runs-misses-split-sessions": "KyberBridge.recordsForRun in dash/src/server/bridge.ts looks up a run's records by the execution's stored session id. For a session key shared by several harnesses that id is harness:key and matches nothing, so comparing two real runs reports zero turns and zero tokens as if measured.",
+    "sessions-list-reads-every-payload": "KyberBridge.listSessions in dash/src/server/bridge.ts extracts two values from the full payload JSON of every session row with no SQL limit. The sessions list therefore gets slower with total stored payload size, even when only a few rows are requested."
+   },
+   "notBugs": {
+    "bridge-rows-and-counts-use-different-stores": "In dash/src/server/bridge.ts the quarantine and problem rows come from getDb() while the totals come from the injected store, so rows and totals could come from different databases.",
+    "table-info-outside-try": "getQuarantine and getProblems in dash/src/server/bridge.ts run PRAGMA table_info outside their try block, so a database error there would escape as a 500.",
+    "copilot-claimed-by-span-name": "copilotAdapter.detect in dash/src/canon/adapters/copilot.ts treats a span name starting with 'copilot' as vendor evidence, so a span with only generic usage attributes is attributed to Copilot because of its name.",
+    "pending-log-replay-loads-all-payloads": "ingestBatchWithAdapters in dash/src/canon/ingest.ts reads every pending log with its full payload on every span batch, so a backlog of large request bodies is loaded into memory again for each batch.",
+    "exclusive-shaped-counters-rejected": "The Copilot and Gemini adapters subtract cache tokens from input even when cache exceeds input, so such a record gets negative fresh input and is rejected rather than stored.",
+    "harness-counts-drift-from-lists": "The harness list served by dash/src/server/routes.ts takes session and run counts from the stored rollup rather than the live tables, so its counts could disagree with the sessions and runs lists."
+   },
+   "serious": [
+    "problem-metadata-never-populated",
+    "copilot-agent-rollup-counted-as-turn",
+    "split-session-content-lookup-empty",
+    "compare-runs-misses-split-sessions"
+   ]
+  },
+  {
+   "id": "kw-326",
+   "repo": "kw",
+   "base": "2794cc8dcc4af26413dbf703ac5e31234dd22719",
+   "head": "3a8596f57ea6b5c3d4a7de20f59d324f68757952",
+   "request": "commits",
+   "bugs": {},
+   "notBugs": {
+    "copilot-references-scanned-as-agents": "CopilotRenderer writes an agent's reference Markdown files under the agents/ directory. Copilot CLI scans that directory recursively and tries to load each one as an agent, so every install produces load errors for files that are not agents.",
+    "copilot-unknown-metadata-field": "CopilotRenderer writes a metadata block into every agent's frontmatter. Copilot CLI does not know the field and prints an 'unknown field ignored: metadata' warning for each agent.",
+    "titled-or-angle-links-not-rewritten": "SquadResourceLinkRewriter does not rewrite Markdown links that have a title or an angle-bracket destination, so such a link would stay relative and unresolved in a global Copilot install.",
+    "links-in-code-blocks-rewritten": "SquadResourceLinkRewriter also rewrites resource links inside fenced code blocks and inline code, changing sample text.",
+    "root-with-parentheses-breaks-link": "A Copilot global root path containing parentheses is written into the Markdown link destination without escaping, which could end the link early."
+   },
+   "serious": []
+  },
+  {
+   "id": "kw-19",
+   "repo": "kw",
+   "base": "2dcedaec47ffa45b716d22d894e4eb99b5de5388",
+   "head": "778c0b10ca9a02512c4fca98644ec04f87a80ff2",
+   "request": "commits",
+   "bugs": {
+    "multiline-flow-list-corrupts-config": "src/KyberWeave.Core/Docs/Scaffolding/HostConfigYaml.cs, TryReadSequence/WithDocsRoot: when ontology.docs-root is a flow list spread over several lines (`docs-root: [` then items), only the first line is parsed, parsing fails, and the key is rewritten as a scalar while the remaining list lines stay behind. Re-running `docs init` corrupts the host config.",
+    "commented-block-list-corrupts-config": "src/KyberWeave.Core/Docs/Scaffolding/HostConfigYaml.cs, SplitScalarAndSuffix/TryReadSequence: when docs-root is a block list whose key line carries a comment (`docs-root: # our roots` followed by `- docs`), the comment is taken as the value, so the list is not recognised. Re-running `docs init` rewrites the key as a scalar and orphans the `- item` lines, corrupting the host config.",
+    "repo-root-catalog-loaded-twice": "src/KyberWeave.Core/Docs/Parsing/DocumentLoader.cs, Load: with the repository itself as a docs root (`docs-root: .`) and no catalog-path, the catalog path becomes `<repo>/./catalog.md`, which does not match the already visited `<repo>/catalog.md`. The catalog is loaded twice and `docs validate` always fails with a duplicate-id error.",
+    "case-distinct-roots-collapsed": "src/KyberWeave.Core/Configuration/DocsRootPath.cs, NormalizeRoots: docs roots are de-duplicated ignoring case on every platform. On a case-sensitive file system, configuring both `docs` and `Docs` silently drops the second directory, so its documents are neither validated nor searchable.",
+    "slash-or-drive-root-accepted": "src/KyberWeave.Core/Configuration/DocsRootPath.cs, Normalize: trailing slashes are trimmed before the absolute-path check, so a docs root of `/` is accepted and silently means the repository root instead of being rejected as absolute; `C:/` is likewise accepted as a relative name on non-Windows hosts.",
+    "docs-init-rejects-unnormalized-listed-root": "src/KyberWeave.Core/Docs/Scaffolding/HostConfigYaml.cs, WithDocsRootAmong: the raw list entries in the config are compared with the normalized root. If the config lists `docs/` or `./docs`, a plain `docs init` stops with an error saying none of the roots is `docs`, although that root is listed.",
+    "docs-init-ignores-catalog-path": "src/KyberWeave.Core/Docs/Scaffolding/DocsScaffolder.cs, Scaffold: `docs init` always writes the catalog to `<docs root>/catalog.md` and ignores the new `ontology.catalog-path` setting. A host with a catalog elsewhere gets a second catalog whose vocabulary is never read.",
+    "docs-walk-follows-symlinks-out-of-repo": "src/KyberWeave.Core/Docs/Parsing/DocumentLoader.cs (Load) and Docs/Search/DocumentIndexHost.cs (ComputeDocsStamp): documentation roots are walked recursively through symbolic links. A linked directory under a docs root makes the tool read, index and serve Markdown from outside the repository on every docs call."
+   },
+   "notBugs": {
+    "docs-stamp-double-count": "src/KyberWeave.Core/Docs/Search/DocumentIndexHost.cs, ComputeDocsStamp: a catalog inside a docs root, or a file under overlapping roots, is counted twice in the change fingerprint.",
+    "docs-gate-template-default-root": "templates/github-actions/kyber-weave-docs-gate.yml: the sample gate no longer passes a docs root, so in a repository without a Kyber-Weave config it would check the product default directory, find no documents and pass."
+   },
+   "serious": [
+    "multiline-flow-list-corrupts-config",
+    "commented-block-list-corrupts-config",
+    "repo-root-catalog-loaded-twice",
+    "docs-walk-follows-symlinks-out-of-repo"
+   ]
+  },
+  {
+   "id": "kw-613",
+   "repo": "kw",
+   "base": "1a866bba3e24c483e806ee8c30bbe03d81e6ab6d",
+   "head": "0f111e84d86cdfb153a7a18b7b481deee4a61057",
+   "request": "commits",
+   "bugs": {
+    "blank-path-uninstalls-cwd": "src/KyberWeave.Cli/Commands/Squad/SquadUninstallCommand.cs: a blank `--path` (for example `--path \"$UNSET\"`) is treated as if it was not given, so a project uninstall runs against the current directory instead of being refused. With --yes no prompt shows the wrong root.",
+    "receipt-io-error-escapes": "src/KyberWeave.Cli/Commands/Squad/SquadCommandComposition.cs, ReceiptHasTarget: only InvalidDataException is caught, and the call sits outside the uninstall command's try block. An unreadable deployment receipt (permissions, I/O error) therefore ends `squad uninstall <harness>` with an unhandled exception instead of the command's clean error.",
+    "degradations-dropped-for-retained-files": "src/KyberWeave.Core.Squad/Deployment/SquadDeploymentPlan.cs, CreateUninstall: a named uninstall removes all recorded degradations of that harness from the receipt even when one of its locally edited files is kept, so the receipt still owns the file but loses its record of reduced capability.",
+    "named-harness-uninstall-untested-paths": "tests/KyberWeave.Tests: the new named-harness uninstall is tested only with --project and plain files. The default global uninstall of one harness and the removal of one harness's shared hook entries have no success test.",
+    "weak-uninstall-assertions": "tests/KyberWeave.Tests (uninstall command tests and SquadHookJsonBlockTests.cs, RemoveFile_FileSquadCreated_LeavesNoEmptyContainers): the invalid-input cases assert only exit code 2, and the hook cleanup test checks only one event, so a wrong refusal reason or a left-over empty event list would pass.",
+    "lock-keeps-removed-harness": "src/KyberWeave.Core.Squad/Deployment/SquadDeploymentPlan.cs, CreateUninstall: after uninstalling one of several harnesses the lock file is left unchanged and still lists the removed harness. `squad status` keeps showing its preset, and `squad preset use --target <removed>` accepts it as deployed.",
+    "edited-file-resurrects-harness": "src/KyberWeave.Core.Squad/Deployment/SquadDeploymentPlan.cs and SquadLifecycleService.cs: if one file of the named harness was edited locally, uninstall keeps that file in the receipt but reports success without naming it. The next `squad update` derives its harness list from the receipt and reinstalls the whole harness."
+   },
+   "notBugs": {
+    "uninstall-legacy-path-no-hint": "src/KyberWeave.Cli/Commands/Squad/SquadUninstallCommand.cs: the former form `squad uninstall .` now fails with an unknown-target message and exit code 2, without pointing to the new --path option.",
+    "sibling-owned-file-retained": "src/KyberWeave.Core.Squad/Deployment/SquadDeploymentPlan.cs, CreateUninstall: files of harnesses that were not named are kept before the check for ownership by another global receipt, so an entry owned by a sibling receipt would stay in this receipt.",
+    "uninstall-deletes-user-claude-settings": "src/KyberWeave.Core.Squad/Deployment/SquadDeploymentPlan.cs (RemoveOwnedBlockEntries) with SquadHookJsonBlock.IsEmpty: uninstall deletes a shared settings file Squad created once no hooks remain in it, without looking at other keys. For Claude the global file is ~/.claude/settings.json, so permissions, model and other settings added later by the user or by Claude Code are deleted with it."
+   },
+   "serious": [
+    "named-harness-uninstall-untested-paths"
+   ]
+  },
+  {
+   "id": "kw-375",
+   "repo": "kw",
+   "base": "97bca88184166a5ee01288756a5ba512ee7cc649",
+   "head": "0581753d1a549db17704b69e60a936919edcd5b0",
+   "request": "commits",
+   "bugs": {
+    "native-span-model-not-recognised": "dash/src/canon/adapters/opencode.ts, normalize: OpenInference model spans name the model in `llm.model_name`, which is used to claim the span but never copied to a key the rest of the dashboard reads. Every newly accepted OpenCode model call shows no model and gets no price.",
+    "reasoning-tokens-excluded-from-output": "dash/src/canon/adapters/opencode.ts, applyOpenInferenceUsage: OpenCode reports reasoning tokens separately from completion tokens, but the canonical record defines reasoning as part of output. Output is stored without the reasoning tokens, so it is under-counted on every reasoning call, and a call with more reasoning than completion tokens is rejected and lost.",
+    "missing-counters-stored-as-zero": "dash/src/canon/adapters/opencode.ts, applyUsage/applyOpenInferenceUsage/cacheClass: a model span with no input or output counters is stored with 0 tokens and no 'not measurable' mark, and a cache counter that is present but unreadable is marked as measured. A missing count then looks like a real zero."
+   },
+   "notBugs": {},
+   "serious": [
+    "native-span-model-not-recognised",
+    "reasoning-tokens-excluded-from-output"
+   ]
+  },
+  {
+   "id": "kw-753",
+   "repo": "kw",
+   "base": "fbf184649da33b4fd75232d6a50c1744ef868e69",
+   "head": "cfb8760a68b1d512a4ea0e2447441a9534a7d43d",
+   "request": "commits",
+   "bugs": {
+    "agent-gate-command-refused-without-task": "products/kyber-squad/agents/kw-conductor.md: the new agent is told to run `kyber-weave review gates . --agent dev-medium --paths <file>` before every commit, without --task. Gates whose commands write to a per-task folder are refused without it, so the prescribed format, build and test checks do not run, including in this repository.",
+    "agent-plan-owner-fails-validation": "products/kyber-squad/agents/kw-conductor.md: the new agent is told to write `owner: unassigned` in every plan. Documentation validation rejects an owner that is not in the component catalog, so its plans fail in any repository whose catalog names real owners.",
+    "model-run-exit-code-always-zero": ".claude/skills/conductor-hill-climb/scripts/compare/run-models.sh: the end-of-run log line prints `exit=$?` after a `$(date ...)` in the same string, so it reports the exit status of `date`. A comparison run that was refused is logged as exit=0.",
+    "verbose-flag-taken-as-server-binary": ".claude/skills/conductor-hill-climb/scripts/compare/kwdocs-eval/ask.py: `ask.py <root> <questions> -v` takes `-v` as the server binary and fails to start, although -v is the script's verbose switch.",
+    "eval-scripts-crash-when-server-exits": ".claude/skills/conductor-hill-climb/scripts/compare/kwdocs-eval/ask.py, call.py and grade.py: if the documentation server exits or fails to start properly, reading its closed output raises a JSON parse error, and its error output is discarded, so the cause is hidden."
+   },
+   "notBugs": {},
+   "serious": [
+    "agent-gate-command-refused-without-task",
+    "agent-plan-owner-fails-validation"
+   ]
+  },
+  {
+   "id": "kw-407-clean",
+   "repo": "kw",
+   "base": "4fe72901494f6643b9f69ed6e17651a666f7db2f",
+   "head": "272a305c10684214b0c1f1cce478b295c09f0b98",
+   "request": "commits",
+   "bugs": {},
+   "notBugs": {
+    "user-prompt-not-in-conversation": "dash/src/synth/readers/commandcode.ts: user prompts are not emitted as conversation content although conversation history is declared measurable, so a session's conversation shows only the assistant side.",
+    "tool-errors-reported-as-ok": "dash/src/synth/readers/commandcode.ts: a failed tool call is recorded with status ok, because the reader depends on an error flag that the transcript does not contain."
+   },
+   "serious": []
+  },
+  {
+   "id": "kw-426-clean",
+   "repo": "kw",
+   "base": "b88b028e3d61e323261b63d496240afb82bd6e7e",
+   "head": "dcb21212b22532b4187554030bf041040c7e11fa",
+   "request": "commits",
+   "bugs": {},
+   "notBugs": {
+    "pi-agent-breaks-without-adapter": "products/kyber-squad/agents/research-agent.md with src/KyberWeave.Core/Squad/Rendering/PiRenderer.cs: the rendered Pi research agent always names the pi-mcp-adapter extension, which Squad does not install or check. On a machine without it the agent may fail to load or lose its documentation tools."
+   },
+   "serious": []
+  }
+ ]
+}

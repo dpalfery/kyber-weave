@@ -11,7 +11,8 @@ metadata:
 
 The task gate is the exit check a developer agent runs on its own work before it reports a task
 done: the review gates declared for the agent in `.kyber-weave/kyber-weave.yml`, run by
-`kyber-weave review gates . --agent <self> --task <task-id>`. It is deterministic,
+`kyber-weave review gates . --agent <self> --task <task-id>`, plus
+`--technology <name>` and one `--paths` per changed file when the task is in no plan. It is deterministic,
 so the result is the gates' output and not the agent's opinion of its change. It covers one task and
 never inspects files the task did not change.
 
@@ -30,7 +31,7 @@ never another worker's files.
 
 A run with `--fix` applies each gate's fix command first. It counts as the verification run only
 when its fix commands changed no task file; one that changed a task file never counts. Either way,
-only a run that reports every declared blocking gate passing is a pass.
+only a run with at least one passed gate and no failed blocking gate is a pass.
 
 ## Failing run (test-first)
 
@@ -39,7 +40,8 @@ In a test-first task, after writing the tests and before implementing, run the g
 not overwrite it. It passes only when tests ran and failed, or when the build failed only on symbols
 missing from this task's own files; otherwise it prints `RED_REJECTED: <reason>`. Do not add a stub
 to make the tests compile. The two reports, failing run first, are the proof the Arbiter reads; the
-digest names only the passing one.
+digest names only the passing one. A packet that says the task has no failing run means no `--red`
+run: the passing report is the whole proof.
 
 ## Fix pass for .NET work
 
@@ -55,7 +57,7 @@ cap: after three cycles, stop even when a gate still fails, return the escalatio
 run a fourth.
 
 An advisory gate, one declared `blocking: false`, never needs a cycle: its failure prints as a warning and
-the run still passes. Read it, and fix it only when it names a real defect in this task's change.
+does not fail the run. The status is `PASS` when another gate passed, and `NONE_APPLICABLE` when none did. Read it, and fix it only when it names a real defect in this task's change.
 
 A gate that cannot run for a reason outside the task is not a failure to fix. Report it as skipped
 with its reason, and do not claim a pass for it.

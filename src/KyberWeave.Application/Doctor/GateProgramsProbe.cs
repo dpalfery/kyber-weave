@@ -27,8 +27,8 @@ public static class GateProgramsProbe
     /// <param name="repositoryRoot">The repository root.</param>
     /// <param name="commands">The commands the repository's gates start.</param>
     /// <param name="operatingSystem">This machine's operating system, which leaves out gates declared for another.</param>
-    /// <param name="files">Reads the tool manifest and finds a script inside the repository.</param>
-    /// <param name="programs">Finds a program on the path and starts a pinned .NET tool.</param>
+    /// <param name="files">Reads the tool manifests.</param>
+    /// <param name="programs">Finds a program by name or path and starts a pinned .NET tool.</param>
     /// <param name="cancellationToken">Cancels a started tool.</param>
     /// <returns>One check naming everything missing, or none when nothing is.</returns>
     public static async Task<IReadOnlyList<DoctorCheck>> RunAsync(
@@ -50,49 +50,70 @@ public static class GateProgramsProbe
         List<string> missing =
         [
             .. applicable
-                .Where(command => !IsPresent(repositoryRoot, command, files, programs))
+                .Where(command => !IsPresent(repositoryRoot, command.Run[0], programs))
                 .GroupBy(command => command.Run[0], StringComparer.Ordinal)
                 .Select(group => Describe(group.Key, group)),
         ];
 
-        HashSet<string> pinned = PinnedDotnetTools(repositoryRoot, files);
-        List<IGrouping<string, GateCommand>> tools = programs.FindOnPath("dotnet") is null
+        // dotnet reads the manifest from the directory a gate starts in, so one tool can be restored in one and not another.
+        List<IGrouping<(string Directory, string Tool), GateCommand>> tools = Find(programs, "dotnet") is null
             ? []
             : [.. applicable
-                .Where(command => PinnedTool(command.Run, pinned) is not null)
-                .GroupBy(command => PinnedTool(command.Run, pinned)!, StringComparer.Ordinal)];
+                .Select(command => (Command: command, Directory: command.WorkingDirectory ?? string.Empty))
+                .Select(entry => (entry.Command, entry.Directory, Tool: PinnedTool(entry.Command.Run, PinnedDotnetTools(repositoryRoot, entry.Directory, files))))
+                .Where(entry => entry.Tool is not null)
+                .GroupBy(entry => (entry.Directory, Tool: entry.Tool!), entry => entry.Command)];
 
         // Started together, so the whole check waits for one timeout at most however many tools are pinned.
-        ToolState[] states = await Task.WhenAll(
-            tools.Select(tool => StateAsync(tool.Key, repositoryRoot, programs, cancellationToken))).ConfigureAwait(false);
-        List<string> unrestored = Named(ToolState.NotRestored);
-        List<string> unknown = Named(ToolState.Unknown);
+        ToolState[] states = await Task.WhenAll(tools.Select(tool => StateAsync(
+            tool.Key.Tool, Path.Combine(repositoryRoot, tool.Key.Directory), programs, cancellationToken))).ConfigureAwait(false);
 
         List<string> problems = [];
         if (missing.Count > 0)
             problems.Add($"review gates start programs this machine does not have: {string.Join(", ", missing)}; install each and put it on PATH");
-        if (unrestored.Count > 0)
-            problems.Add($"review gates start pinned .NET tools that are not restored here: {string.Join(", ", unrestored)}; from the repository root, run: {RestoreCommand}");
+        List<IGrouping<string, IGrouping<(string Directory, string Tool), GateCommand>>> unrestored =
+            [.. In(ToolState.NotRestored).GroupBy(tool => tool.Key.Directory, StringComparer.Ordinal)];
+        problems.AddRange(unrestored.Select(directory =>
+            $"review gates start pinned .NET tools that are not restored here: {Named(directory)}; " +
+            $"from {(directory.Key.Length == 0 ? "the repository root" : $"'{directory.Key}'")}, run: {RestoreCommand}"));
+        // The bare command restores only the manifests at and above where it is run; the reason names the other directories.
+        bool restoreFromRoot = unrestored.Count > 0 && unrestored.TrueForAll(directory => directory.Key.Length == 0);
+        List<IGrouping<(string Directory, string Tool), GateCommand>> unknown = [.. In(ToolState.Unknown)];
         if (unknown.Count > 0)
-            problems.Add($"these pinned .NET tools did not answer --version, so they could not be checked: {string.Join(", ", unknown)}");
+            problems.Add($"these pinned .NET tools did not answer --version, so they could not be checked: {Named(unknown)}");
 
         return problems.Count == 0
             ? []
-            : [new DoctorCheck(CheckId, true, "warning: " + string.Join(". ", problems), unrestored.Count > 0 ? RestoreCommand : null)];
+            : [new DoctorCheck(CheckId, true, "warning: " + string.Join(". ", problems), restoreFromRoot ? RestoreCommand : null)];
 
-        List<string> Named(ToolState state) =>
-            [.. tools.Where((_, index) => states[index] == state).Select(tool => Describe("dotnet " + tool.Key, tool))];
+        IEnumerable<IGrouping<(string Directory, string Tool), GateCommand>> In(ToolState state) =>
+            tools.Where((_, index) => states[index] == state);
+
+        static string Named(IEnumerable<IGrouping<(string Directory, string Tool), GateCommand>> named) =>
+            string.Join(", ", named.Select(tool => Describe("dotnet " + tool.Key.Tool, tool)));
     }
 
     private static string Describe(string program, IEnumerable<GateCommand> gates) =>
         $"'{program}' ({string.Join(", ", gates.Select(gate => gate.GateId).Distinct(StringComparer.Ordinal))})";
 
-    private static bool IsPresent(string repositoryRoot, GateCommand command, IDoctorFileSystem files, IProcessRunner programs)
+    /// <summary>
+    ///     Whether the program would start. A relative path is looked up from the repository root, where the gates are run
+    ///     from: .NET starts it relative to the launching process's directory, never the gate's working directory.
+    /// </summary>
+    private static bool IsPresent(string repositoryRoot, string program, IProcessRunner programs) =>
+        Find(programs, program.AsSpan().ContainsAny('/', '\\') ? Path.Combine(repositoryRoot, program) : program) is not null;
+
+    private static string? Find(IProcessRunner programs, string program)
     {
-        string program = command.Run[0];
-        return programs.FindOnPath(program) is not null
-               || (program.AsSpan().ContainsAny('/', '\\')
-                   && files.FileExists(Path.Combine(repositoryRoot, command.WorkingDirectory ?? string.Empty, program)));
+        try
+        {
+            return programs.FindOnPath(program);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // A file removed between the existence test and the permission read is not there to start.
+            return null;
+        }
     }
 
     /// <summary>
@@ -106,28 +127,40 @@ public static class GateProgramsProbe
         _ => null,
     };
 
-    /// <summary>The commands the repository's .NET tool manifests pin, in either place dotnet reads one; empty when there is none.</summary>
-    private static HashSet<string> PinnedDotnetTools(string repositoryRoot, IDoctorFileSystem files) =>
-    [
-        .. ManifestCommands(Path.Combine(repositoryRoot, ".config", "dotnet-tools.json"), files),
-        .. ManifestCommands(Path.Combine(repositoryRoot, "dotnet-tools.json"), files),
-    ];
-
-    private static HashSet<string> ManifestCommands(string manifest, IDoctorFileSystem files)
+    /// <summary>
+    ///     The commands pinned by the .NET tool manifests dotnet reads for a gate: in its directory and each one above it up
+    ///     to the repository root or a manifest marked <c>isRoot</c>, in either place; empty when there is none.
+    /// </summary>
+    private static HashSet<string> PinnedDotnetTools(string repositoryRoot, string workingDirectory, IDoctorFileSystem files)
     {
-        HashSet<string> names = new(StringComparer.Ordinal);
+        HashSet<string> names = new(StringComparer.OrdinalIgnoreCase);
+        for (string directory = workingDirectory; ; directory = Path.GetDirectoryName(directory) ?? string.Empty)
+        {
+            string full = Path.Combine(repositoryRoot, directory);
+            if (AddManifestCommands(Path.Combine(full, ".config", "dotnet-tools.json"), files, names)
+                || AddManifestCommands(Path.Combine(full, "dotnet-tools.json"), files, names)
+                || directory.Length == 0)
+            {
+                return names;
+            }
+        }
+    }
+
+    /// <summary>Adds the commands one manifest pins; true when it is marked as the root, where dotnet stops searching.</summary>
+    private static bool AddManifestCommands(string manifest, IDoctorFileSystem files, HashSet<string> names)
+    {
         if (!files.FileExists(manifest))
-            return names;
+            return false;
 
         try
         {
             using JsonDocument document = JsonDocument.Parse(files.ReadAllText(manifest));
-            if (document.RootElement.ValueKind != JsonValueKind.Object
-                || !document.RootElement.TryGetProperty("tools", out JsonElement tools)
-                || tools.ValueKind != JsonValueKind.Object)
-            {
-                return names;
-            }
+            if (document.RootElement.ValueKind != JsonValueKind.Object)
+                return false;
+
+            bool isRoot = document.RootElement.TryGetProperty("isRoot", out JsonElement root) && root.ValueKind == JsonValueKind.True;
+            if (!document.RootElement.TryGetProperty("tools", out JsonElement tools) || tools.ValueKind != JsonValueKind.Object)
+                return isRoot;
 
             foreach (JsonProperty tool in tools.EnumerateObject())
             {
@@ -143,12 +176,12 @@ public static class GateProgramsProbe
                     .Select(command => command.GetString()!));
             }
 
-            return names;
+            return isRoot;
         }
         catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
         {
             // An unreadable manifest pins nothing this check can name; dotnet reports the file itself when a gate runs.
-            return names;
+            return false;
         }
     }
 
@@ -157,13 +190,13 @@ public static class GateProgramsProbe
     ///     <c>--version</c>. The refusal names the restore command in every language dotnet speaks.
     /// </summary>
     private static async Task<ToolState> StateAsync(
-        string tool, string repositoryRoot, IProcessRunner programs, CancellationToken cancellationToken)
+        string tool, string workingDirectory, IProcessRunner programs, CancellationToken cancellationToken)
     {
         ProcessRunRequest request = new()
         {
             Program = "dotnet",
             Arguments = ["tool", "run", tool, "--version"],
-            WorkingDirectory = repositoryRoot,
+            WorkingDirectory = workingDirectory,
             Timeout = ToolTimeout,
             MaxOutputBytes = ProcessRunRequest.DefaultMaxOutputBytes,
         };

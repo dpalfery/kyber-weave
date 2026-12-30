@@ -11,7 +11,7 @@ namespace KyberWeave.Tests;
 
 /// <summary>
 /// <c>dev-hard</c> is a separate model profile with a row for every harness, and each primary agent
-/// without a pin (<c>conductor</c>, <c>kw-conductor</c>) has no model profile at all: it renders no model
+/// without a pin (<c>conductor</c>, <c>kw-conductor</c>, <c>kw-conductor-v4</c>) has no model profile at all: it renders no model
 /// on any harness and runs on the model its session started with.
 /// </summary>
 public sealed class ModelProfileOptionalTests
@@ -60,7 +60,7 @@ public sealed class ModelProfileOptionalTests
             .Where(agent => string.IsNullOrWhiteSpace(agent.ModelProfile))
             .Select(agent => agent.Name)
             .Order(StringComparer.Ordinal)];
-        Assert.Equal(["conductor", "kw-conductor"], withoutProfile);
+        Assert.Equal(["conductor", "kw-conductor", "kw-conductor-v4"], withoutProfile);
         Assert.All(
             source.Agents.Where(agent => withoutProfile.Contains(agent.Name)),
             agent => Assert.Equal(SquadInvocation.Primary, agent.Invocation));

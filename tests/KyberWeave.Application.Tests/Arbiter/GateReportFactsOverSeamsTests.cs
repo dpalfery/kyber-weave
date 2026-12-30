@@ -99,15 +99,22 @@ public sealed class GateReportFactsOverSeamsTests
     }
 
     [Fact]
-    public void ARunWithOnlyAnAdvisoryFailureAgreesWithItsNoneApplicableDigestAndASkippedOneDoesNot()
+    public void ARunInWhichNothingPassedOrBlockedAgreesWithItsNoneApplicableDigest()
     {
         GateReport advisory = new(GateReport.CurrentSchema, [new GateResult("slop-scan", false, 1, "advice")]);
         _ = Write(ReportPath, advisory);
         string digest = string.Join('\n', TaskGateNextStep.AfterRun(advisory, [], fixRun: false, "dev-easy", ["src/A.cs"], ReportPath, runCount: 1));
         Assert.True(Facts().Agrees(digest, Root));
 
+        GateReport mixed = new(
+            GateReport.CurrentSchema,
+            [new GateResult("build", true, 0, "skipped", NotApplicableReason: "no files"), new GateResult("slop-scan", false, 1, "advice")]);
+        _ = Write(ReportPath, mixed);
+        Assert.True(Facts().Agrees(digest, Root));
+
         _ = Write(ReportPath, new GateReport(GateReport.CurrentSchema, [new GateResult("build", true, 0, "skipped", NotApplicableReason: "no files")]));
-        Assert.False(Facts().Agrees(digest, Root));
+        Assert.True(Facts().Agrees(digest, Root));
+        Assert.False(Facts().Agrees(Claim(ReportPath), Root));
 
         _ = Write(ReportPath, new GateReport(GateReport.CurrentSchema, [new GateResult("build", true, 1, "failed")]));
         Assert.False(Facts().Agrees(digest, Root));
@@ -338,6 +345,22 @@ public sealed class GateReportFactsOverSeamsTests
         string red = Write("/repo/artifacts/task-gate-red.json", FailingRun());
 
         Assert.False(Facts().FailingRunFirst(Claim(red), Root));
+    }
+
+    /// <summary>An advisory-only report agrees as NONE_APPLICABLE, but it passed nothing to have failed first.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AnAdvisoryOnlyRunHasNoFailingRunProofEitherWay(bool olderFailingRun)
+    {
+        if (olderFailingRun)
+            _ = Write("/repo/artifacts/task-gate-red.json", FailingRun());
+        _clock.Advance(TimeSpan.FromMinutes(20));
+        _ = Write(ReportPath, new GateReport(GateReport.CurrentSchema, [new GateResult("slop-scan", false, 1, "advice")]));
+        string claim = Claim(ReportPath, "NONE_APPLICABLE");
+
+        Assert.True(Facts().Agrees(claim, Root));
+        Assert.Null(Facts().FailingRunFirst(claim, Root));
     }
 
     [Fact]
