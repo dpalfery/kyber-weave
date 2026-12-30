@@ -16,7 +16,7 @@ second agent try to refute what is broken. "replay" repeats only the checking on
 "loop" hands the same checks to one continuing session, a few at a time; the later steps are the same.
 "skeptic" is the kw-code-skeptic skill as one agent, with the plan and the docs tools; "second" has a second agent, with the docs tool, try to drop its findings.
 """
-import concurrent.futures, fcntl, functools, json, os, pathlib, re, shutil, statistics, subprocess, sys, time, uuid
+import concurrent.futures, fcntl, functools, json, math, os, pathlib, re, shutil, statistics, subprocess, sys, time, uuid
 
 import front
 
@@ -147,7 +147,7 @@ def data_of(event):
 def cost(path):
     """The units a log reports, or None when it holds no usage figure: absent is not zero."""
     units = [data_of(e).get("totalNanoAiu") for e in events(path) if e.get("type") == "session.usage_checkpoint"]
-    units = [u for u in units if isinstance(u, (int, float))]
+    units = [u for u in units if type(u) in (int, float) and math.isfinite(u) and u >= 0]  # JSON also allows true, NaN and -1
     return max(units) / 1e9 if units else None
 
 
@@ -204,7 +204,7 @@ def launch(out, step, prompt, tree, pack, agent, model=MODEL, session=None, docs
             (out / f"{step}.failed").write_text("copilot did not finish\n" if code is None else f"copilot exit {code}\n")
     if code != 0:
         sys.exit(f"{out.name} {step}: copilot exit {code}; its reply is not used, see {out / f'{step}.err'}")
-    replies = [e["data"]["content"] for e in list(events(log))[before:] if e.get("type") == "assistant.message" and data_of(e).get("content")]
+    replies = [e["data"]["content"] for e in list(events(log))[before:] if e.get("type") == "assistant.message" and isinstance(data_of(e).get("content"), str) and data_of(e)["content"]]
     reply = replies[-1] if replies else ""
     with open(out / f"{step}.md", "a") as text:
         text.write(reply + "\n")

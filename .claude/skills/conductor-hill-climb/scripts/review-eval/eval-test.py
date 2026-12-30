@@ -51,6 +51,11 @@ class Cost(Case):
         self.assertIsNone(review_eval.cost(log))
         self.assertEqual(review_eval.spent(), review_eval.RESERVE)
 
+    def test_a_figure_that_is_no_amount_is_unknown(self):
+        for figure in ("true", "NaN", "Infinity", "-5"):
+            log = self.put("runs/a/review.jsonl", usage(0).replace("0}", figure + "}"))
+            self.assertIsNone(review_eval.cost(log), figure)
+
     def test_a_running_log_is_not_charged_twice(self):
         self.put("runs/a/review.jsonl", '{"type": "other"}\n')
         self.put("runs/a-review.running", "")
@@ -73,9 +78,9 @@ def finished(findings=0, blocks=""):
 
 
 class Completion(Case):
-    def launch(self, exit_code):
+    def launch(self, exit_code, content="partial"):
         def fake(command, stdout, **_):
-            stdout.write(json.dumps({"type": "assistant.message", "data": {"content": "partial"}}) + "\n")
+            stdout.write(json.dumps({"type": "assistant.message", "data": {"content": content}}) + "\n")
             return subprocess.CompletedProcess(command, exit_code)
 
         out = self.work / "runs/plain-a-1"
@@ -90,6 +95,9 @@ class Completion(Case):
         out = self.work / "runs/plain-a-1"
         self.put("runs/plain-a-1/review.md", "an earlier turn\n")
         self.assertIn("FAILED", review_eval.unfinished(out))
+
+    def test_a_reply_that_is_not_text_is_no_reply(self):
+        self.assertEqual(review_eval.unfinished(self.launch(0, content=42)), "INCOMPLETE")
 
     def test_a_finished_launch_is_counted(self):
         self.assertIsNone(review_eval.unfinished(self.launch(0)))
