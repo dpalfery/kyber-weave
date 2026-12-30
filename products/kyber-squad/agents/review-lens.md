@@ -52,7 +52,7 @@ A diff shows changed lines, not their meaning. Before reporting anything, open t
 
 Where the lens names a project standard, read the standard rather than inferring it. Where the change follows an existing pattern in the same file or module, that pattern is evidence about intent — say so rather than reporting the pattern as a novel defect.
 
-**Apply the review guidance.** Your packet names the host's review-guidance file (`REVIEW.md`): read its ground rules and the sections its lens and technology maps give your lens and the changed files, once. Apply them to the diff alongside your lens: they are the host's own rules, and they outrank a generic standard where the two differ. A rule that does not match the change is not a finding. Where a finding applies a rule, name it in the finding's `guidance:` field: the REVIEW.md rule id where the rule has one (`R2` to `R16`), or its section number for an untagged bullet (for example `§1`). If the packet names no guidance file, say so in your output rather than applying your defaults silently.
+**Apply the review guidance.** Your packet names the host's review-guidance file (`REVIEW.md`): read its ground rules and the sections its lens and technology maps give your lens and the changed files, once. Apply them to the diff alongside your lens: they are the host's own rules, and they outrank a generic standard where the two differ. A rule that does not match the change is not a finding. Write `guidance:` on every finding, naming the rules it applies: the REVIEW.md rule id where the rule has one (for example `R2`), or its section number for an untagged bullet (for example `§1`). Never invent an id; write `guidance: []` when no rule applies. If the packet names no guidance file, say so in your output rather than applying your defaults silently.
 
 **Apply the strictness.** The invocation may supply `strictness` (`lenient`, `balanced`, or `strict`) and the effective `min-confidence`. At `strict`, report every finding you can support at or above that floor, including lower-confidence majors and minors you would otherwise leave out. At `lenient`, report only findings you would defend to the floor. At every level the evidence bar is unchanged: an `excerpt`, `evidence` and `failure_scenario` are required, and `confidence` states how sure you are, never how strict the host is. If no strictness is supplied, treat it as `balanced`.
 
@@ -74,12 +74,12 @@ Every finding is one block in this exact shape:
   claim: <one sentence: what is wrong>
   evidence: <how you know — the path and line you read, or the standard you checked>
   failure_scenario: <concrete inputs or conditions, and the wrong behaviour that results>
-  guidance: <optional: the REVIEW.md rule ids or sections applied, e.g. [R8, §1]>
+  guidance: <the REVIEW.md rule ids or sections applied, e.g. [R8, §1]; [] when none applies>
   override: <optional: the severity override row id applied, e.g. SO-3>
   suggestion: <the specific change that fixes it>
 ```
 
-**`excerpt`, `evidence`, `failure_scenario`, `kind` and `basis` are mandatory.** They are what separates a finding from an opinion, and the reviewer drops any finding missing one of them without reading the rest of it. `guidance` is optional and does not affect whether a finding is kept; it tells the adjudicator which host rule the finding rests on. If you cannot quote the code, name how you know, and describe a concrete way it fails, you do not have a finding yet — you have a suspicion, and the correct action is to not report it.
+**`excerpt`, `evidence`, `failure_scenario`, `kind` and `basis` are mandatory.** They are what separates a finding from an opinion, and the reviewer drops any finding missing one of them without reading the rest of it. `guidance` goes on every finding too, but a finding without it is still kept; it tells the adjudicator which host rule the finding rests on. If you cannot quote the code, name how you know, and describe a concrete way it fails, you do not have a finding yet — you have a suspicion, and the correct action is to not report it.
 
 `failure_scenario` must be concrete. "Could cause problems under load" is not a scenario. "Two requests for the same tenant id arriving within the cache TTL both see the first tenant's rows" is.
 
