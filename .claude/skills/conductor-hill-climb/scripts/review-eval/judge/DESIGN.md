@@ -18,7 +18,7 @@ A share caught needs a list of what should have been found. Today only bugs have
 - **Labelling.** Two agents make the lists separately, without seeing any review. An item one of them found alone goes to the judges. If the two lists overlap little, the list is incomplete and the score reads "at most X%".
 - **Later finds.** A confirmed finding that is on no list is added, and every reviewer is scored again.
 - **Bias.** Two of the three saved reviewers are the same model, so a list built only from their findings would flatter them.
-- **Test gaps.** Only the newest reviewer writes a row for each function with missing tests (49 rows; the older two wrote none), so its test score cannot be compared with theirs on rows. In the older reviews a check marked BROKEN counts only when no finding says the same. Checks marked "holds" are not scored.
+- **Test gaps.** The test score uses the labellers' list, made from the change alone. A gap on that list that a review does not report is a miss, whether or not the review writes test-gap rows, so leaving rows out never helps. Only the newest reviewer was asked for a row for each function (49 rows; the older two wrote none), so the older two will score low here partly because of their instructions, and the result says so. A row that is not on the list is judged like any finding, and joins the list if confirmed. In the older reviews a check marked BROKEN counts only when no finding says the same. Checks marked "holds" are not scored.
 
 ## What the judge answers
 

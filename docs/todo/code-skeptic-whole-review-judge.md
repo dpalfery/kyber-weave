@@ -42,11 +42,14 @@ The code of the ten changes is not in the branch. This command, run from the rep
 for n in 536 253 592 266 404 577 87 669 409 257; do
   git fetch origin "$(python3 -c "import json;print(next(c['head'] for c in json.load(open('.claude/skills/conductor-hill-climb/scripts/review-eval/cases-round13.json'))['cases'] if c['id']=='kw-$n'))")"
 done
-mkdir -p ~/kw-review-eval
-KW_REVIEW_EVAL=~/kw-review-eval HC_KW_REPO="$PWD" HC_DEMO_REPO="$PWD" \
+work="$(mktemp -d ~/kw-review-eval.XXXXXX)"
+KW_REVIEW_EVAL="$work" HC_KW_REPO="$PWD" HC_DEMO_REPO="$PWD" \
   KW_REVIEW_CASES=.claude/skills/conductor-hill-climb/scripts/review-eval/cases-round13.json \
   python3 .claude/skills/conductor-hill-climb/scripts/review-eval/review_eval.py prepare
+echo "The ten changes are in $work/cases"
 ```
+
+Each run makes a fresh folder on purpose: an old one stays tied to the checkout that made it and fails from any other.
 
 `HC_DEMO_REPO` points at this repository because the runner always clones a second one, which these ten changes do not use.
 
