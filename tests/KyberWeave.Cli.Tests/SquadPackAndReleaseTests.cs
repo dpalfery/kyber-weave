@@ -77,6 +77,7 @@ public sealed class SquadPackAndReleaseTests : IDisposable
         "delivery-execution",
         "dp-code-reviewer",
         "github-cli",
+        "kw-bug-crusher",
         "kw-plan-and-execute",
         "kw-review-loop",
         "kw-spec",
@@ -161,7 +162,7 @@ public sealed class SquadPackAndReleaseTests : IDisposable
         }
 
         // Presence of every canonical skill
-        Assert.Equal(19, CanonicalSkills.Length);
+        Assert.Equal(20, CanonicalSkills.Length);
         foreach (string skill in CanonicalSkills)
         {
             Assert.Contains(entryNames, name => name == $"skills/{skill}/SKILL.md" || name.StartsWith($"skills/{skill}/", StringComparison.Ordinal));

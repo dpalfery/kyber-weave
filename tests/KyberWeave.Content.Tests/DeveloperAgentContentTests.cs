@@ -73,6 +73,7 @@ public sealed class DeveloperAgentContentTests
         "delivery-execution",
         "dp-code-reviewer",
         "github-cli",
+        "kw-bug-crusher",
         "kw-plan-and-execute",
         "kw-review-loop",
         "kw-spec",

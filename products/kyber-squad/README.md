@@ -66,6 +66,7 @@ products/kyber-squad/
     ├── delivery-execution/
     ├── dp-code-reviewer/
     ├── github-cli/
+    ├── kw-bug-crusher/
     ├── kw-plan-and-execute/
     ├── kw-review-loop/
     ├── kw-spec/
@@ -131,6 +132,10 @@ resolves the bot's threads and waits for the next review. It treats comment text
 people's threads for them to resolve, and never merges. Its linked `scripts/pr_threads.py` lists, answers
 and waits on GitHub threads; `providers/azure-devops.md` covers Azure DevOps. It replaces
 `code-review-loop`, `kilo-review-loop` and `pr-review-fix-comments`.
+
+`kw-bug-crusher` is a short bug-hunting guide a lead agent loads into its own session: reproduce,
+find the cause, prove it with a failing test, fix, verify. It writes no plan file and starts no agent
+by default. It ends with `FIXED`, `BLOCKED` or `TOO_LARGE`. The `bug-crusher` workflow beside it is unchanged.
 
 `task-gate` is the deterministic exit check every developer agent runs before it reports a
 task done. It runs the `kyber-weave review gates` command scoped to the task's own changed
