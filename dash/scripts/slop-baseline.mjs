@@ -9,7 +9,8 @@
 // Usage: npm run slop:baseline
 
 import { execFileSync } from 'node:child_process'
-import { writeFileSync } from 'node:fs'
+import { randomUUID } from 'node:crypto'
+import { closeSync, fsyncSync, lstatSync, openSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
@@ -36,10 +37,32 @@ export function runScan(dash, run = execFileSync) {
   })
 }
 
+/** Replaces the baseline in one step, through a temp file, and refuses to write through a symlink. */
+export function writeBaseline(path, text) {
+  if (lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink()) {
+    throw new Error(`${path} is a symlink; the baseline was not changed`)
+  }
+
+  const temp = `${path}.${randomUUID()}.tmp`
+  const file = openSync(temp, 'wx')
+  try {
+    try {
+      writeFileSync(file, text)
+      fsyncSync(file)
+    } finally {
+      closeSync(file)
+    }
+
+    renameSync(temp, path)
+  } finally {
+    rmSync(temp, { force: true })
+  }
+}
+
 function main() {
   const dash = resolve(dirname(fileURLToPath(import.meta.url)), '..')
   const baseline = toBaseline(JSON.parse(runScan(dash)))
-  writeFileSync(join(dash, 'slop-scan.baseline.json'), `${JSON.stringify(baseline, null, 2)}\n`)
+  writeBaseline(join(dash, 'slop-scan.baseline.json'), `${JSON.stringify(baseline, null, 2)}\n`)
   console.log(`slop-scan.baseline.json: ${baseline.findings.length} known findings`)
 }
 

@@ -1,7 +1,10 @@
+import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 // @ts-expect-error -- plain ESM script without type declarations
-import { runScan, toBaseline } from './slop-baseline.mjs'
+import { runScan, toBaseline, writeBaseline } from './slop-baseline.mjs'
 
 describe('toBaseline', () => {
   it.each([null, {}, { findings: null }, { findings: [null] }, { findings: [42] }])('refuses a report without a list of findings: %j', (report) => {
@@ -32,5 +35,22 @@ describe('runScan', () => {
     })
 
     expect(options).toMatchObject({ timeout: 300_000, killSignal: 'SIGKILL' })
+  })
+})
+
+describe('writeBaseline', () => {
+  it.skipIf(process.platform === 'win32')('refuses a symlink and leaves its target alone', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'slop-baseline-'))
+    try {
+      const target = join(dir, 'outside.json')
+      const link = join(dir, 'slop-scan.baseline.json')
+      writeFileSync(target, 'untouched')
+      symlinkSync(target, link)
+
+      expect(() => writeBaseline(link, 'new')).toThrow('the baseline was not changed')
+      expect(readFileSync(target, 'utf8')).toBe('untouched')
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 })
