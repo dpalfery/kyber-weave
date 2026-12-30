@@ -1,3 +1,4 @@
+using KyberWeave.Arbiter.Hooks;
 using KyberWeave.Cli.Commands.Docs;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Contracts.Services;
@@ -155,6 +156,12 @@ public sealed class TaskPromptServiceTests
             config);
     }
 
+    private static TaskPromptResult BuildWithRequest(DocFixture fixture, TaskPromptRequest request)
+    {
+        KyberWeaveConfig config = Config();
+        return Service(fixture, config).Build(request, config);
+    }
+
     private static TaskPromptResult BuildWith(
         DocFixture fixture,
         IKwSkillCatalog skills,
@@ -280,6 +287,52 @@ public sealed class TaskPromptServiceTests
 
         Assert.True(result.Built, result.Refusal);
         Assert.Contains("- csharp-format: The repository's own wording for this skill.", Between(result.Prompt, "kw-skills"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ARetryWithNoTaskOpensWithItsFailedAttemptsAndEarlierResults()
+    {
+        using DocFixture fixture = await ReadyAsync();
+        string results = $"{ScratchLayout.Root}/results.txt";
+        fixture.Write(results, "The first fix broke the header test.\n");
+
+        TaskPromptResult result = BuildWithRequest(fixture, new TaskPromptRequest(
+            fixture.Root, Technology: "csharp", FailedAttempts: 1, PriorResultsPath: results));
+
+        Assert.True(result.Built, result.Refusal);
+        Assert.StartsWith(
+            "<earlier-work>\nFAILED_ATTEMPTS: 1\n\nThe first fix broke the header test.\n</earlier-work>",
+            result.Prompt,
+            StringComparison.Ordinal);
+        Assert.True(DispatchPromptInsertion.IsExpanded(result.Prompt));
+    }
+
+    [Fact]
+    public async Task LongEarlierResultsWithNoTaskAreNamedRatherThanCarried()
+    {
+        using DocFixture fixture = await ReadyAsync();
+        string results = $"{ScratchLayout.Root}/results.txt";
+        fixture.Write(results, new string('x', KyberWeaveConfig.DefaultTaskPromptBudget / 2));
+
+        TaskPromptResult result = BuildWithRequest(fixture, new TaskPromptRequest(
+            fixture.Root, Technology: "csharp", FailedAttempts: 1, PriorResultsPath: results));
+
+        Assert.True(result.Built, result.Refusal);
+        string earlier = Between(result.Prompt, "earlier-work");
+        Assert.StartsWith("FAILED_ATTEMPTS: 1", earlier.TrimStart(), StringComparison.Ordinal);
+        Assert.Contains("results.txt before you start.", earlier, StringComparison.Ordinal);
+        Assert.DoesNotContain("xxxxxxxxxx", result.Prompt, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AFirstAttemptWithNoTaskHasNoEarlierWorkPart()
+    {
+        using DocFixture fixture = await ReadyAsync();
+
+        TaskPromptResult result = BuildWithRequest(fixture, new TaskPromptRequest(fixture.Root, Technology: "csharp"));
+
+        Assert.True(result.Built, result.Refusal);
+        Assert.DoesNotContain("<earlier-work>", result.Prompt, StringComparison.Ordinal);
     }
 
     [Fact]
