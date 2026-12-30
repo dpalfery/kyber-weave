@@ -55,7 +55,7 @@ Each run makes a fresh folder on purpose: an old one stays tied to the checkout 
 
 ## Decisions waiting for the owner
 
-1. Does "under 10% false" also count findings that are true but cannot happen, or are by design? Recommended: yes, each shown apart.
+1. Does "under 10% false" also count findings that are true but cannot happen, are by design, or do not belong to the change? Recommended: yes, each shown apart.
 2. Pay for listing what should have been found, a guessed $40 to $80 for the ten changes? Recommended: yes, one change first to get the real price.
 3. Judge the newest reviewer first (at least $28 to $38), or all 30 reviews (at least $85 to $115)? Recommended: the newest first.
 
