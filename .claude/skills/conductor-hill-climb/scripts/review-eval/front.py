@@ -66,6 +66,8 @@ def added_lines(diff):
 def matches(name, patterns):
     """True when a file matches one of the patterns; a pattern without a folder matches the name alone."""
     path = pathlib.PurePosixPath(name)
+    path = path.with_suffix(path.suffix.lower())  # "Program.CS" is as much C# as "Program.cs"
+    name = path.as_posix()
     return any(fnmatch.fnmatch(name if "/" in p else path.name, p.replace("**/", "*")) for p in patterns)
 
 
@@ -75,14 +77,17 @@ def questions(tree, files):
     for manifest in [p for p in tree.rglob("package.json") if "node_modules" not in p.parts]:
         try:
             content = json.loads(manifest.read_text())
-            packages |= {*content.get("dependencies", {}), *content.get("devDependencies", {})}
+            declared = [content.get(key) or {} for key in ("dependencies", "devDependencies")]
+            if not all(isinstance(names, dict) for names in declared):
+                raise ValueError("a list of dependencies is not an object")
+            packages |= {*declared[0], *declared[1]}
         except (ValueError, OSError, AttributeError) as error:
             print(f"questions: cannot read {manifest}: {error}", file=sys.stderr)
     chosen = {}
     for path in [HERE / "questions/often-missed.md", *sorted((HERE / "questions").glob("*/*.md"))]:
         head, body = path.read_text().split("\n", 1)
         rule = re.match(r"<!-- files: ([^|]+?)(?: \| needs: (\S+))? -->", head)
-        if (not rule[2] or rule[2] in packages) and any(matches(f, rule[1].split(", ")) for f in files):
+        if rule[1] == "*" or (not rule[2] or rule[2] in packages) and any(matches(f, rule[1].split(", ")) for f in files):
             chosen[path.stem] = body.strip()
     return chosen
 
@@ -96,11 +101,12 @@ def repository_rules(text, files):
     parts = [(p.splitlines()[0], p) for p in re.split(r"(?m)^(?=#{2,4} )", text) if p.startswith("#")]
     table = next((p for head, p in parts if head.strip("# ").lower() == "by technology"), "")
     names, wanted = [], {1, 3, 10, 11}
-    for row in re.findall(r"(?m)^\| *([\w-]+) *\|([^|]+)\|([^|]+)\|", table):
+    rows = re.findall(r"(?m)^\| *([\w-]+) *\|([^|]+)\|([^|]+)\|", table)
+    for row in rows:
         if any(matches(f, re.findall(r"`([^`]+)`", row[1])) for f in files):
             names.append(row[0])
             wanted |= {int(n) for n in re.findall(r"\d+", re.sub(r"\(.*?\)", "", row[2]))}
-    if not names:  # no table: every numbered section may apply
+    if not rows:  # no table: every numbered section may apply
         wanted = set(range(1, 100))
     keep, inside = [], False
     for head, part in parts:
@@ -128,8 +134,11 @@ def ready_checks(diff, hits):
         elif hunk := re.match(r"@@ -\S+ \+(\d+)", row):
             line = int(hunk[1])
         elif line and current:
-            if row.startswith("+") and not re.match(r"\+\s*(//|\*|#(?!pragma|\[)|--)", row) or "slopwatch-ignore" in row:
+            if row.startswith("+"):
+                comment = re.match(r"\+\s*(//|/\*|\*|#(?!pragma|\[)|--)", row)
                 for t in TRIGGERS:
+                    if comment and t["id"] != "silenced":  # a warning is silenced in a comment
+                        continue
                     key = (t["id"], current)
                     test = re.search(TESTS, current)
                     if (not test or t["id"] == "silenced") and seen.get(key, (0, 0))[0] < t.get("limit", 2) and line > seen.get(key, (0, -20))[1] + 15 and matches(current, t["files"].split()) and re.search(t["added"], row[1:]):
@@ -138,7 +147,7 @@ def ready_checks(diff, hits):
             line += not row.startswith(("-", "\\"))
     added = added_lines(diff)
     for name, new in row_files.items():
-        if re.search(TESTS, name) or not re.search(CODE, name):
+        if re.search(TESTS, name) or not re.search(CODE, name, re.I):
             continue
         if new:
             made.append((name, 1, "This new file is in the project, layer and folder that the architecture documents give for what it does, and nothing that already exists does the same job", "AGENTS.md and architecture documents nearest the file; types with a similar name or purpose"))
@@ -159,9 +168,9 @@ def solutions(tree, files):
     owned = {}
     for name in files:
         # A test folder beside the solution's folder ("server.tests" next to "server") belongs to it too.
-        above = [s for s in found if s.parent == pathlib.Path(".") or name.startswith(s.parent.as_posix())]
+        above = [s for s in found if s.parent == pathlib.Path(".") or name.startswith((s.parent.as_posix() + "/", s.parent.as_posix() + "."))]
         if above:
-            owned.setdefault(max(above, key=lambda s: len(s.parts)), []).append(name)
+            owned.setdefault(max(above, key=lambda s: (len(s.parts), len(s.parent.as_posix()))), []).append(name)
     return owned
 
 
@@ -207,7 +216,7 @@ def collect(tree, diff):
     tree, added = pathlib.Path(tree).resolve(), added_lines(diff)
     result = {"hits": [], "failed": {}, "seconds": {}}
     for tool, suffixes in ((resharper, (".cs",)), (slopwatch, (".cs", ".csproj", ".props", ".targets")), (slop_scan, SCRIPT)):
-        names = [n for n, lines in added.items() if lines and n.endswith(suffixes)]
+        names = [n for n, lines in added.items() if lines and n.lower().endswith(suffixes)]
         if not names:
             continue
         start = time.time()

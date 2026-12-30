@@ -244,5 +244,57 @@ class Paths(Case):
         self.assertEqual([check[0] for check in front.ready_checks(diff, [])], ["x.cs"])
 
 
+class Selection(Case):
+    def checks(self, path, *rows):
+        return [(check[1], check[2]) for check in front.ready_checks(patch_for(path, rows), [])]
+
+    def triggered(self, identifier, path, row):
+        wanted = next(t["check"] for t in front.TRIGGERS if t["id"] == identifier)
+        return wanted in [text for _, text in self.checks(path, row)]
+
+    def test_a_silenced_warning_in_a_comment_is_checked(self):
+        for row in ("// eslint-disable-next-line", "  // @ts-ignore", "/* eslint-disable */"):
+            self.assertTrue(self.triggered("silenced", "a.ts", row), row)
+        self.assertFalse(self.triggered("catch", "a.ts", "// catch nothing"))
+
+    def test_an_unchanged_line_raises_no_check(self):
+        diff = "diff --git a/a.cs b/a.cs\n--- a/a.cs\n+++ b/a.cs\n@@ -1,3 +1,2 @@\n // slopwatch-ignore SW001\n-// slopwatch-ignore SW002\n+var x = 1;\n"
+        self.assertEqual(front.ready_checks(diff, []), [])
+
+    def test_an_extension_in_capitals_is_still_code(self):
+        self.assertTrue(self.triggered("catch", "Program.CS", "catch {}"))
+        with mock.patch.object(front, "resharper", return_value=iter([])) as tool:
+            tool.__name__ = "resharper"
+            front.collect(self.work, patch_for("Program.CS", ["x"]))
+        tool.assert_called_once()
+
+    def test_sql_in_any_case_is_checked_and_linq_is_not_sql(self):
+        self.assertTrue(self.triggered("sql-read", "a.cs", 'var q = "select id from t order by id";'))
+        self.assertTrue(self.triggered("sql-write", "a.cs", '"insert into t values (1)"'))
+        self.assertTrue(self.triggered("sql-delete", "a.cs", '"delete from t"'))
+        self.assertFalse(self.triggered("sql-read", "a.cs", "var ids = rows.Select(r => r.Id);"))
+
+    def test_a_solution_owns_only_what_is_under_its_folder_or_its_tests(self):
+        self.put("src/server/A.sln", "")
+        self.put("src/server2/B.sln", "")
+        owned = front.solutions(self.work, ["src/server2/Foo.cs", "src/server.tests/T.cs"])
+        self.assertEqual({k.name: v for k, v in owned.items()}, {"B.sln": ["src/server2/Foo.cs"], "A.sln": ["src/server.tests/T.cs"]})
+
+    def test_a_manifest_with_no_dependencies_does_not_stop_the_questions(self):
+        self.put("package.json", '{"dependencies": null, "devDependencies": {"svelte": "5"}}')
+        self.assertIn("svelte", front.questions(self.work, ["src/routes/+page.ts"]))
+
+    def test_a_migration_gets_the_sql_questions(self):
+        self.assertIn("sql", front.questions(self.work, ["src/Migrations/20260101_AddOrders.cs"]))
+
+    def test_a_change_that_only_deletes_still_gets_the_general_questions(self):
+        self.assertIn("often-missed", front.questions(self.work, []))
+
+    def test_a_table_that_matches_nothing_still_filters(self):
+        text = "## Ground rules\nx\n### 2. Other\ny\n### By technology\n| Technology | Files | Take these sections |\n|---|---|---|\n| csharp | `*.cs` | 2 |\n"
+        rules, names = front.repository_rules(text, ["a.md"])
+        self.assertEqual((names, "### 2. Other" in rules), ([], False))
+
+
 if __name__ == "__main__":
     unittest.main()

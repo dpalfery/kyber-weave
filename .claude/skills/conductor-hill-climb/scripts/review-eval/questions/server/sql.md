@@ -1,4 +1,4 @@
-<!-- files: *.sql, *Sqlite*.cs, *Repository.cs, *Schema*.cs, *Migration*.cs -->
+<!-- files: *.sql, *Sqlite*.cs, *Repository.cs, *Schema*.cs, *Migration*.cs, **/Migrations/* -->
 # SQL and data access
 
 - Does each query order by the column that carries the intended order? Is a limit or page cut from a stable order?

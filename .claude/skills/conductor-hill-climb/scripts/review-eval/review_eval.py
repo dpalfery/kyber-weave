@@ -38,8 +38,8 @@ CHARTERS = HERE.parents[4] / "products/kyber-squad/skills/code-review/references
 TRIGGERS = {
     "security": r"Process\.Start|ProcessStartInfo|ResolveLinkTarget|LinkTarget|ResolveLinks|Path\.Combine\(|innerHTML",
     "authz-tenancy": r"\[Authorize|\[AllowAnonymous|\[Http(Get|Post|Put|Delete|Patch)",
-    "performance": r"\bSELECT\b|\bDELETE FROM\b|\bINSERT (OR \w+ )?INTO\b",
-    "blast-radius-revertibility": r"CREATE TABLE|ALTER TABLE|SchemaVersion",
+    "performance": r"\bSELECT\b|(?i:\bselect\s[^;]*?\bfrom\b|\bdelete\s+from\b|\binsert\s+(or\s+\w+\s+)?into\b)",
+    "blast-radius-revertibility": r"(?i:\bcreate\s+table\b|\balter\s+table\b)|SchemaVersion",
 }
 TECH = {".cs": [2, 3, 5, 6, 7, 9, 10, 12, 14, 15, 16], ".tsx": [1, 2, 8, 16], ".ts": [1, 2, 8, 16]}
 ALWAYS = [1, 3, 10, 11]
@@ -57,7 +57,7 @@ def rules_for(clone, base, files):
         return "This repository has no REVIEW.md. Follow its AGENTS.md.\n"
     wanted = set(ALWAYS)
     for f in files:
-        wanted |= set(TECH.get(pathlib.Path(f).suffix, []))
+        wanted |= set(TECH.get(pathlib.Path(f).suffix.lower(), []))
     keep = []
     for part in re.split(r"(?m)^(?=#{2,3} )", text):
         head = part.splitlines()[0] if part else ""

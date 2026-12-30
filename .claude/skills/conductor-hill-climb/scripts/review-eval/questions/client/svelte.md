@@ -1,4 +1,4 @@
-<!-- files: *.svelte, *.svelte.ts | needs: svelte -->
+<!-- files: *.svelte, *.svelte.ts, +page*.ts, +page*.js, +layout*.ts, +layout*.js, +server.ts, +server.js | needs: svelte -->
 # Svelte (untested)
 
 - Does an effect update state it also reads, or do work that `$derived` should do?
