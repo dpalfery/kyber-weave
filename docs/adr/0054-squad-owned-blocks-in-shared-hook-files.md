@@ -103,7 +103,8 @@ shapes — `.factory/hooks.json`, `.devin/hooks.v1.json`, and the Antigravity
    (amended 2026-12-27). Any other key or value is the user's, so the trimmed file is
    written back with it. `squad update` applies the same rule to a block it no longer
    renders. Uninstall also drops each hook container and `hooks` object that
-   the removal emptied, but never an array the user left empty. `squad uninstall
+   the removal emptied, but never an array the user left empty; an empty array under
+   a name Squad writes does not by itself stop the deletion. `squad uninstall
    <harness>` applies the same rule to one harness and keeps the receipt while
    other harnesses remain.
 
