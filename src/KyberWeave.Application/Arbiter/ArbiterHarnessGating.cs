@@ -184,14 +184,18 @@ public sealed class ArbiterHarnessGating : IArbiterHarnessGating
     }
 
     /// <summary>
-    /// Whether the user-level Copilot hook inserts the prompt, which it does for a project with no dispatch hook of
-    /// its own whether or not it gates anything.
+    /// Whether the user-level hook inserts the prompt, which it does for a project with no dispatch hook of its own
+    /// whether or not it gates anything.
     /// </summary>
     private bool UserHookInsertsPrompt(Installed installed)
     {
-        return installed.Target == SquadTarget.Copilot
-            && installed.HookPath is not null
-            && ArbiterPromptHooks.UserCopilotHookInsertsPrompt(_files, _environment, installed.HookPath);
+        if (installed.Target == SquadTarget.Copilot)
+        {
+            return installed.HookPath is not null
+                && ArbiterPromptHooks.UserCopilotHookInsertsPrompt(_files, _environment, installed.HookPath);
+        }
+
+        return IsWired(installed);
     }
 
     private HarnessGatingRow RowFor(
@@ -213,13 +217,15 @@ public sealed class ArbiterHarnessGating : IArbiterHarnessGating
             return PromptHookRow(installed, root, UninstalledState);
         }
 
-        bool live = IsLive(installed, home);
+        bool live = IsWired(installed);
         if (!config.Arbiter.Enabled)
         {
             return PromptHookRow(
                 installed,
                 root,
-                live && userConfigLoads ? GlobalUserConfigState : NoProjectConfigState);
+                live && userConfigLoads && !IsPromptOnlyHook(installed.Target, installed.HookPath!, home)
+                    ? GlobalUserConfigState
+                    : NoProjectConfigState);
         }
 
         if (installed.Target == SquadTarget.Claude)
@@ -290,7 +296,7 @@ public sealed class ArbiterHarnessGating : IArbiterHarnessGating
         ArbiterHookWiring.TargetDegradations([target], SquadDeploymentScope.Project)
             .Any(record => string.Equals(record.Details, FallbackOnlyReason, StringComparison.Ordinal));
 
-    private bool IsLive(Installed installed, string home)
+    private bool IsWired(Installed installed)
     {
         if (installed.HookPath is null)
         {
@@ -306,8 +312,7 @@ public sealed class ArbiterHarnessGating : IArbiterHarnessGating
 
             if (ShimTargets.Contains(installed.Target))
             {
-                return _files.FileExists(installed.HookPath)
-                    && !IsPromptOnlyCopilotHook(installed.Target, installed.HookPath, home);
+                return _files.FileExists(installed.HookPath);
             }
 
             return _files.FileExists(installed.HookPath)
@@ -389,10 +394,10 @@ public sealed class ArbiterHarnessGating : IArbiterHarnessGating
 
         if (receipt.Blocks.Any(block => string.Equals(block.Target, token, StringComparison.Ordinal)))
         {
-            return true;
+            return hookPath is null || !IsPromptOnlyHook(target, hookPath, home);
         }
 
-        if (!ShimTargets.Contains(target) || hookPath is null || IsPromptOnlyCopilotHook(target, hookPath, home))
+        if (!ShimTargets.Contains(target) || hookPath is null || IsPromptOnlyHook(target, hookPath, home))
         {
             return false;
         }
@@ -412,22 +417,17 @@ public sealed class ArbiterHarnessGating : IArbiterHarnessGating
     }
 
     /// <summary>
-    /// Whether the user-level Copilot hook file only inserts task prompts: it was rendered with the Arbiter off and the
-    /// user configuration still leaves it off. It then gates nothing and is not an Arbiter hook to list in the global
-    /// targets. The hook reads that configuration on every dispatch, so turning the Arbiter on makes the same file a gate.
-    /// A file that is gone or cannot be read answers the same way: nothing shows it gates anything.
+    /// Whether a user-level hook only inserts task prompts: it carries no worker guard and the user configuration leaves
+    /// the Arbiter off. It then gates nothing and is not an Arbiter hook to list in the global targets. The hook reads
+    /// that configuration on every dispatch, so turning the Arbiter on makes the same file a gate. A file that is gone or
+    /// cannot be read answers the same way: nothing shows it gates anything.
     /// </summary>
-    private bool IsPromptOnlyCopilotHook(SquadTarget target, string hookPath, string home)
+    private bool IsPromptOnlyHook(SquadTarget target, string hookPath, string home)
     {
-        if (target != SquadTarget.Copilot)
-        {
-            return false;
-        }
-
         try
         {
             ArbiterConfig? user = _configs.TryLoadUserArbiterConfig(home).Config?.Arbiter;
-            return (!_files.FileExists(hookPath) || !ArbiterPromptHooks.CopilotHookRunsWorkerGuard(_files.ReadAllText(hookPath), _environment))
+            return (!_files.FileExists(hookPath) || !RunsWorkerGuard(target, _files.ReadAllText(hookPath)))
                 && (user?.Enabled != true
                     || ArbiterDisabledTargets.Contains(user.DisabledTargets, SquadTargetCatalog.GetToken(target)));
         }
@@ -436,6 +436,12 @@ public sealed class ArbiterHarnessGating : IArbiterHarnessGating
             return true;
         }
     }
+
+    private bool RunsWorkerGuard(SquadTarget target, string content) =>
+        target == SquadTarget.Copilot
+            ? ArbiterPromptHooks.CopilotHookRunsWorkerGuard(content, _environment)
+            : content.Contains(
+                ArbiterHookWiring.WorkerGuardCommandLine(SquadTargetCatalog.GetToken(target)), StringComparison.Ordinal);
 
     private static string? ResolveGlobalRootOrNull(ISquadGlobalRootResolver roots, SquadTarget target)
     {

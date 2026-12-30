@@ -584,7 +584,7 @@ internal sealed class SquadUpdateCommand : AsyncCommand<SquadUpdateSettings>
 
         // Until trust is granted the hooks stay off (§10.7), so the update names
         // each selected target's trust gate where the audit cannot observe the gap.
-        SquadInstallCommand.WriteArbiterTrustSteps(_output, decision.Targets, arbiterWiring);
+        SquadInstallCommand.WriteArbiterTrustSteps(_output, decision.Targets);
     }
 
     /// <summary>One deployment update: the root it writes, what it targets, and what consent it carries.</summary>

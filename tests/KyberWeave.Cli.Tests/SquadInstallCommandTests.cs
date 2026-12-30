@@ -171,10 +171,7 @@ public sealed class SquadInstallCommandTests : IDisposable
     {
         SquadConsole console = new(_ansi, _streams);
 
-        SquadInstallCommand.WriteArbiterTrustSteps(
-            console,
-            [SquadTarget.Claude],
-            new SquadArbiterWiring(true, 8));
+        SquadInstallCommand.WriteArbiterTrustSteps(console, [SquadTarget.Claude]);
 
         Assert.StartsWith("Arbiter trust (claude): ", Output(), StringComparison.Ordinal);
     }
