@@ -103,5 +103,5 @@ is harmful: the decision log counts earlier escalations, and a repeat count of t
   and when a candidate is missed the claim still prevents a double evaluation.
 - `arbiter doctor` and `arbiter status` report, per installed harness, which hook gates it, so an ungated
   harness is visible rather than hidden behind a generic "installed" line.
-- Other harnesses remain deferring. Their gap is named in every deferral line and in doctor's output, not
-  closed.
+- Codex, Devin and Kilo remain deferring without a check. Their gap is named in every deferral line and in
+  doctor's output, not closed.

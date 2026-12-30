@@ -53,10 +53,10 @@ hook's behaviour depends on the harness:
     dispatch to a project hook that may never fire, and a project hook may evaluate it too.
   - `Arbiter: dispatch already claimed by the global hook; not evaluated twice.` This is the project-scope hook
     yielding to a `global` claim, so the dispatch is evaluated once.
-- **Every other harness** logs
+- **Codex, Devin and Kilo** log
   `Arbiter global scope: deferred-to-project (<harness>: no per-dispatch probe; the project's own <harness> hooks decide).`
-  Those harnesses have no per-dispatch probe yet, so a project with no hook for that harness is not gated there.
-  `arbiter doctor` reports it as `ungated`.
+  Nothing checks yet that the project has a hook for them, so a project with none is not gated there and the worker
+  gets no task prompt. `arbiter doctor` reports it as `ungated`.
 - **Antigravity, OpenCode, Factory, Cursor, Pi, Command Code and Copilot** with no project hook of their own
   (no Arbiter entry in `.agents/hooks.json`, `.factory/hooks.json` or `.cursor/hooks.json`, no
   `.opencode/plugins/kyber-arbiter.ts`, `.pi/extensions/kyber-arbiter.ts` or
@@ -64,7 +64,9 @@ hook's behaviour depends on the harness:
   on the command line, or no `PreToolUse` entry in the calling agent's `.github/agents/<agent>.agent.md` in VS
   Code) log
   `Arbiter global scope: no project <harness> hook; inserting the task prompt without evaluation.`
-  The worker gets its task prompt; the dispatch is still not gated, as above. With a project hook they defer.
+  The worker gets its task prompt; the dispatch is still not gated. With a project hook they defer and log the
+  `deferred-to-project` line above. A Copilot entry counts only when its command is exactly the line Kyber-Squad
+  renders for the project, so a hand-edited command is treated as absent.
 
 With no project config, the user-level config is used and the per-root ledger lives under
 `~/.kyber-weave/arbiter/projects/<root-key>/`. The hook reads only its `arbiter:` section. When the file is
