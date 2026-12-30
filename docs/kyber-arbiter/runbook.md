@@ -64,7 +64,9 @@ hook's behaviour depends on the harness:
   The worker gets its task prompt; the dispatch is still not gated, as above. With a project hook they defer.
 
 With no project config, the user-level config is used and the per-root ledger lives under
-`~/.kyber-weave/arbiter/projects/<root-key>/`.
+`~/.kyber-weave/arbiter/projects/<root-key>/`. The hook reads only its `arbiter:` section. When the file is
+missing or that section does not load, the hook logs `KW-ARB-HOOK-001` with the path, evaluates no rule and
+still inserts the task prompt.
 
 **Claude's user-level block after updating.** A release with the Claude fix does not change the block on
 its own: `kyber-weave update` refreshes only the harnesses listed in `arbiter.global.targets`, and a machine
@@ -572,7 +574,9 @@ Two diagnostics accompany them. `KW-ARB-PROJECT-001` (warning) is raised once pe
 project enables Arbiter. `KW-ARB-GLOBAL-001` (warning) is raised when the global Squad receipt owns a hook block,
 or a harness's own shim hook file, for a harness missing from `arbiter.global.targets`: `kyber-weave update` would
 never refresh it. A Copilot hook file written with the Arbiter off does not count while the user
-configuration leaves the Arbiter off. Its hint is `kyber-weave arbiter install --target <token>`. Doctor no longer prints
+configuration leaves the Arbiter off. A line also names a user configuration that does not load, when the
+harness's global hook is listed or owned and the project leaves the Arbiter unset. For a Copilot project
+deployment with no dispatch hook of its own, a line says when the user-level hook inserts the prompt. Its hint is `kyber-weave arbiter install --target <token>`. Doctor no longer prints
 `Project hooks: installed.`, and status no longer prints `project overrides global`.
 
 Read-only inspection:
