@@ -852,7 +852,20 @@ public partial class MenubarService : IMenubarService
                 continue;
             }
 
-            (bool killed, ProcessResult kill) = await KillTrayAsync(pattern, forcePatterns, c => PatternRunningAsync(pattern, c), cancellationToken).ConfigureAwait(false);
+            bool killed;
+            ProcessResult kill;
+            try
+            {
+                (killed, kill) = await KillTrayAsync(pattern, forcePatterns, c => PatternRunningAsync(pattern, c), cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception exception) when (exception is Win32Exception or IOException or UnauthorizedAccessException or TimeoutException)
+            {
+                throw new TrayInstallException(
+                    "quit",
+                    string.Create(CultureInfo.InvariantCulture, $"kill: {exception.Message}"),
+                    exception);
+            }
+
             if (PkillFailed(kill))
             {
                 throw new TrayInstallException(

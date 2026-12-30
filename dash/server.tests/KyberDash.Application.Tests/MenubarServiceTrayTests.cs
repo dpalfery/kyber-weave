@@ -27,6 +27,8 @@ public sealed class MenubarServiceTrayTests : IDisposable
     private int pendingPolls;
     private int delayCalls;
     private int pkillExitCode;
+    private bool onlySigkillFails;
+    private Exception? pkillThrows;
     private bool quitStopsTray = true;
     private string? runningBinary;
     private readonly HashSet<string> installedBinaries = new(StringComparer.Ordinal);
@@ -348,6 +350,58 @@ public sealed class MenubarServiceTrayTests : IDisposable
     }
 
     [Fact]
+    public async Task QuitReportsWhySigkillFailed()
+    {
+        _ = RecordInstall(TrayPlatform.MacOS);
+        trayRunning = true;
+        quitStopsTray = false;
+        killStopsTray = false;
+        onlySigkillFails = true;
+        pkillExitCode = 2;
+        MenubarService service = Create(TrayPlatform.MacOS);
+
+        MenubarInstallOutcome outcome = await service.QuitAsync();
+
+        Assert.Equal(1, outcome.ExitCode);
+        Assert.Equal("pkill broke", outcome.Message);
+        Assert.Equal(2, PkillArguments().Length);
+    }
+
+    [Fact]
+    public async Task InstallReportsWhySigkillFailed()
+    {
+        trayRunning = true;
+        quitStopsTray = false;
+        killStopsTray = false;
+        onlySigkillFails = true;
+        pkillExitCode = 2;
+        MenubarService service = Create(TrayPlatform.MacOS);
+
+        TrayInstallException failure = await Assert.ThrowsAsync<TrayInstallException>(() => QuitForInstallAsync(service));
+
+        Assert.Contains("pkill broke", failure.Message, StringComparison.Ordinal);
+        Assert.Contains(PkillArguments(), args => args[0] == "-9");
+    }
+
+    [Theory]
+    [InlineData(typeof(System.ComponentModel.Win32Exception))]
+    [InlineData(typeof(IOException))]
+    [InlineData(typeof(UnauthorizedAccessException))]
+    [InlineData(typeof(TimeoutException))]
+    public async Task InstallReportsAQuitFailureWhenPkillCannotRun(Type exceptionType)
+    {
+        trayRunning = true;
+        quitStopsTray = false;
+        pkillThrows = (Exception)Activator.CreateInstance(exceptionType, "blocked")!;
+        MenubarService service = Create(TrayPlatform.MacOS);
+
+        TrayInstallException failure = await Assert.ThrowsAsync<TrayInstallException>(() => QuitForInstallAsync(service));
+
+        Assert.Equal("quit", failure.Step);
+        Assert.Contains("blocked", failure.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task QuitStillReportsFailureWhenTheKilledTrayNeverDisappears()
     {
         _ = RecordInstall(TrayPlatform.MacOS);
@@ -664,7 +718,13 @@ public sealed class MenubarServiceTrayTests : IDisposable
                 probeExitCode = 2;
             }
 
-            return Task.FromResult(new ProcessResult(pkillExitCode, string.Empty, pkillExitCode > 1 ? "pkill broke" : string.Empty));
+            if (pkillThrows is not null)
+            {
+                throw pkillThrows;
+            }
+
+            int exitCode = onlySigkillFails && !forced ? 0 : pkillExitCode;
+            return Task.FromResult(new ProcessResult(exitCode, string.Empty, exitCode > 1 ? "pkill broke" : string.Empty));
         }
 
         if (fileName == "/usr/bin/pgrep" || fileName == "tasklist")
