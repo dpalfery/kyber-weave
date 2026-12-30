@@ -73,6 +73,13 @@ public sealed class ArbiterSetupCommand(
             return 1;
         }
 
+        if (RuleValidator.CheckEndpoint(endpoint, filePath: null) is { } unusable)
+        {
+            report.Add(unusable);
+            CommandHelpers.Finish(console, report, settings, "arbiter setup", "Rule");
+            return 1;
+        }
+
         string model = string.IsNullOrWhiteSpace(settings.Model)
             ? (ArbiterKeyResolver.IsLoopbackEndpoint(endpoint) ? "nimble" : "jev-1.14.0")
             : settings.Model.Trim();

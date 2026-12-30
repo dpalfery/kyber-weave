@@ -43,13 +43,10 @@ public sealed class ArbiterServeContextFactory(
     {
         try
         {
-            ArbiterProviderConfig repository = config.Arbiter.Provider;
-            ArbiterProviderConfig effective = EffectiveProvider(config);
-            string? userOverride = string.Equals(effective.Endpoint, repository.Endpoint, StringComparison.Ordinal)
-                ? null
-                : effective.Endpoint;
+            ArbiterUserProviderResolution effective =
+                userSettings.Resolve(config.Arbiter.Provider, process.HomeDirectory);
             string? key = await ArbiterKeyResolver.ResolveAsync(
-                effective.Endpoint, credentials, process.GetVariable, userOverride, cancellationToken).ConfigureAwait(false);
+                effective.Provider.Endpoint, credentials, process.GetVariable, effective.OverrideEndpoint, cancellationToken).ConfigureAwait(false);
             return key is not null;
         }
         catch (Exception ex) when (FileFailure.Is(ex)
