@@ -6,7 +6,7 @@ status: current
 component: DocGraph
 source-root: src/KyberWeave.Mcp
 owner: dpalfery
-last-reviewed: 2026-11-28
+last-reviewed: 2026-12-27
 decided-by:
   - adr/0051-dotnet-cli-spawns-stdio-children-through-one-bounded-session
   - adr/0052-docs-branch-writes-repository-scope-mcp-configuration
@@ -1989,6 +1989,19 @@ so a server that stops answering is killed rather than left behind. The rule and
 `copilot.large-output-limit` is an advisory check that always passes. It is described in
 [The Copilot CLI large-output limit](#the-copilot-cli-large-output-limit).
 
+`review.gate-programs` is an advisory check that always passes, in every mode except `--post-checkout`. It appears only when this machine
+lacks something the gates in `.kyber-weave/kyber-weave.yml` start, and its reason names each program with the gates
+that need it. Gates declared for another operating system are left out.
+
+| Reason names | Meaning | Fix |
+|---|---|---|
+| A program | It is not on `PATH`. A relative path such as `scripts/check.sh` is looked up from the repository root, where the gates are run from, not from the gate's `working-directory`, and needs execute permission on Unix | Install it and put it on `PATH`, or write the script's path from the repository root |
+| `dotnet <tool>`, not restored | A `dotnet-tools.json`, or `.config/dotnet-tools.json`, in the gate's directory or one above it, up to the repository root or a manifest marked `isRoot`, pins the tool, and `dotnet` refuses to run it there | `dotnet tool restore`, from the directory the reason names |
+| `dotnet <tool>`, could not be checked | The pinned tool did not answer `--version` within 20 seconds, or did not start | Run the tool by hand to see its own error |
+
+To test a pinned tool, doctor runs `dotnet tool run <tool> --version` in the gate's `working-directory`, once per
+directory and tool. `dotnet` refuses a tool that was not restored, so the check downloads nothing.
+
 ### Output contract
 
 Each check prints one line. A passing check prints `PASS <check-id> <reason>`. A failing check
@@ -2128,7 +2141,7 @@ page. Setting it to `32000` keeps every CodeGraph answer inline.
 **The check: `copilot.large-output-limit`.** It is reported only when Copilot is in use: a Copilot CLI home exists
 (`$COPILOT_HOME`, else `~/.copilot`), or the repository holds the files the Squad Copilot target installs
 (`.github/agents/` or `.github/copilot-instructions.md`). It reads the variable from the environment `doctor` runs in.
-It is advisory: it always passes, in every mode, so it never changes the exit code and never stops a run. Doctor writes
+It is advisory: it always passes, in every mode except `--post-checkout`, which does not run it, so it never changes the exit code and never stops a run. Doctor writes
 nothing; it does not touch your shell profile.
 
 | Reason | Meaning | Fix |
