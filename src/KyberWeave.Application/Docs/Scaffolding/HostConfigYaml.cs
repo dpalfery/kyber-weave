@@ -760,9 +760,8 @@ public static partial class HostConfigYaml
             }
 
             int last = LastLineOfSequence(lines, i, blockEnd, blockIndent, rest);
-            string comment = CommentOf(rest);
-            if (comment.Length == 0 && rest.StartsWith('['))
-                comment = CommentOf(lines[last]);
+            string keyComment = CommentOf(rest);
+            string closingComment = last > i && rest.StartsWith('[') ? CommentOf(lines[last]) : string.Empty;
 
             List<string> commentLines = [];
             for (int remove = last; remove >= i; remove--)
@@ -772,8 +771,13 @@ public static partial class HostConfigYaml
                 lines.RemoveAt(remove);
             }
 
+            // The key line takes one comment; any other, and both when the key goes, stays on a line of its own.
+            List<string> comments = [.. new[] { keyComment, closingComment }.Where(text => text.Length > 0)];
+            string inline = written is not null && comments.Count > 0 ? comments[0] : string.Empty;
+            commentLines.InsertRange(
+                0, comments.Skip(inline.Length > 0 ? 1 : 0).Select(text => blockIndent + text.TrimStart()));
             if (written is not null)
-                commentLines.Insert(0, blockIndent + written + comment);
+                commentLines.Insert(0, blockIndent + written + inline);
             for (int insert = 0; insert < commentLines.Count; insert++)
                 lines.Insert(i + insert, commentLines[insert]);
             return lines.ToText();
