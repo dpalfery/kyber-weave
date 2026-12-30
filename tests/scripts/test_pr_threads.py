@@ -5,6 +5,7 @@ Run: python3 -m unittest discover -s tests/scripts
 import importlib.util
 import json
 import pathlib
+import re
 import sys
 import tempfile
 import unittest
@@ -41,7 +42,7 @@ class FakeGh:
     def __init__(self, threads=(), page_size=100, runs=(), summary="**Status:** 12 Issues Found"):
         self.items, self.page_size, self.runs = list(threads), page_size, list(runs)
         self.notes, self.reviews = [note(summary, "kilo-code-bot", "Bot")], []
-        self.status, self.later, self.stuck_cursor = "ahead", {}, False
+        self.status, self.later, self.stuck_cursor, self.compared = "ahead", {}, False, []
         self.head, self.on_pr, self.resolves, self.compare_error = HEAD, True, True, None
         self.thread_reads, self.replies, self.resolved, self.fail_replies = 0, [], [], set()
 
@@ -72,6 +73,9 @@ class FakeGh:
             self.replies.append((cid, fields["body"]))
             return "{}"
         if "/compare/" in args[1]:
+            base, tip = args[1].removeprefix("repos/o/r/compare/").split("...")
+            assert tip == self.head, f"compared to {tip}, not the pull request head"
+            self.compared.append(base)
             if self.compare_error:
                 raise pt.GhError(self.compare_error)
             return json.dumps({"status": self.status if self.on_pr else "diverged"})
@@ -88,8 +92,11 @@ class FakeGh:
 
     def page(self, field, items, text, fields):
         # A field the query forgot to ask for is a field GitHub would not send.
-        for wanted in ("viewerDidAuthor", "__typename", "hasNextPage", "body"):
-            assert wanted in text, f"the {field} query does not ask for {wanted}"
+        wanted = {"hasNextPage", "endCursor", "body", "viewerDidAuthor", "author", "login", "__typename"}
+        wanted |= ({"id", "isResolved", "isOutdated", "path", "line", "databaseId"}
+                   if field == "reviewThreads" else {"url", "updatedAt"})
+        missing = wanted - set(re.findall(r"\w+", text))
+        assert not missing, f"the {field} query does not ask for {sorted(missing)}"
         start = int(fields.get("cursor", 0))
         end = start + self.page_size
         if self.stuck_cursor:
@@ -307,7 +314,8 @@ class ReplyTests(unittest.TestCase):
     def test_accepts_the_head_commit_itself(self):
         gh = FakeGh([thread(1)])
         gh.status = "identical"
-        self.assertEqual(0, self.send(gh, [outcome(1)]))
+        self.assertEqual(0, self.send(gh, [outcome(1, commit=HEAD)]))
+        self.assertEqual([HEAD], gh.compared)
 
     def test_the_command_line_posts_only_with_apply(self):
         with tempfile.TemporaryDirectory() as folder:

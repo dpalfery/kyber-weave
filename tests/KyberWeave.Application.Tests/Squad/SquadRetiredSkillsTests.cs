@@ -132,7 +132,9 @@ public sealed class SquadRetiredSkillsTests
     {
         SquadRetiredSkill skill = Assert.IsType<SquadRetiredSkill>(SquadRetiredSkills.Find(name));
 
-        Assert.Contains("`kw-review-loop`", skill.NewHome, StringComparison.Ordinal);
+        Assert.Equal(
+            "The `kw-review-loop` skill replaces it; `squad update` deploys that skill.",
+            skill.NewHome);
     }
 
     /// <summary>A retained receipt path reports the skill whose directory it names.</summary>
