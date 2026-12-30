@@ -21,4 +21,7 @@
   <!-- Each area owns one Areas\<Area>.props for its resources and package references, so parallel moves never edit the same lines. -->
   <Import Project="Areas\*.props" />
 
+  <!-- Every other project references this one, so its build is where the clone gets its pre-push hook, once. -->
+  <Import Project="..\..\scripts\git-hooks\Install.targets" Condition="Exists('..\..\scripts\git-hooks\Install.targets')" />
+
 </Project>

@@ -24,6 +24,7 @@ public static partial class DispatchPromptInsertion
     private static readonly string[] ExpandedTags =
     [
         "<task>",
+        "<earlier-work>",
         "<host-facts>",
         "<shared-rules>",
         "<parent-rules>",

@@ -14,6 +14,10 @@ dash/src/capture/harnesses/opencode-plugin/generated/plugin-source.ts eol=lf
 # LF-only render (bundle.test.ts drift guard). Keep it LF on every checkout, including Windows.
 dash/src/capture/harnesses/factory-plugin/generated/plugin-source.ts eol=lf
 
+# Git hooks and the naming rule they run are POSIX shell, which a CRLF checkout breaks.
+scripts/git-hooks/* eol=lf
+scripts/check-pr-name.sh eol=lf
+
 ###############################################################################
 # Set default behavior for command prompt diff.
 #

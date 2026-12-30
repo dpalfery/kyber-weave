@@ -23,8 +23,12 @@ dotnet test tests/KyberWeave.Content.Tests/KyberWeave.Content.Tests.csproj -c Re
   --filter "FullyQualifiedName~<Class>"
 ```
 
-`scripts/fast-loop.sh --touched` routes modified files to the targeted checks, including the
+The repository's fast loop routes modified files to the targeted checks, including the
 repository-policy scans. It is a loop aid and never evidence.
+
+```bash
+scripts/fast-loop.sh --touched
+```
 
 ## Fixtures
 

@@ -354,7 +354,8 @@ public static class ProcessRunner
 
         if (ContainsDirectorySeparator(program))
         {
-            return IsExecutable(program) ? Path.GetFullPath(program) : null;
+            string? written = PathCandidates(program, OperatingSystem.IsWindows()).FirstOrDefault(IsExecutable);
+            return written is null ? null : Path.GetFullPath(written);
         }
 
         string path = Environment.GetEnvironmentVariable("PATH") ?? string.Empty;
@@ -373,9 +374,22 @@ public static class ProcessRunner
         return null;
     }
 
-    private static bool ContainsDirectorySeparator(string program) =>
+    /// <summary>Whether the launcher reads the program as a path rather than a name to look up.</summary>
+    /// <param name="program">The program as written.</param>
+    /// <returns>True when it holds a directory separator.</returns>
+    internal static bool ContainsDirectorySeparator(string program) =>
         program.Contains(Path.DirectorySeparatorChar, StringComparison.Ordinal) ||
         program.Contains(Path.AltDirectorySeparatorChar, StringComparison.Ordinal);
+
+    /// <summary>
+    /// The files a program written as a path can start: the path itself, and on Windows, where the launcher also tries
+    /// the name with <c>.exe</c> added, that file too.
+    /// </summary>
+    /// <param name="program">The path as written.</param>
+    /// <param name="windows">Whether the lookup is for Windows.</param>
+    /// <returns>The candidate paths, in the order the launcher tries them.</returns>
+    internal static string[] PathCandidates(string program, bool windows) =>
+        windows ? [program, program + ".exe"] : [program];
 
     private static string[] ExecutableExtensions(string program)
     {

@@ -5,6 +5,8 @@ internal sealed class ArbiterYamlSection
 {
     public bool? Enabled { get; set; }
 
+    public List<string>? DisabledTargets { get; set; }
+
     public ArbiterGlobalYaml? Global { get; set; }
 
     public ArbiterProviderYaml? Provider { get; set; }

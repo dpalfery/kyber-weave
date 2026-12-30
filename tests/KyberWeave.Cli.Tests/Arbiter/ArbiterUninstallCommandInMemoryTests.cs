@@ -120,19 +120,25 @@ public sealed class ArbiterUninstallCommandInMemoryTests : IDisposable
     }
 
     /// <summary>
-    /// The kilo uninstall removes the receipt-owned plugin file and owned blocks,
-    /// and never touches a neighboring non-owned file. A bulk delete would pass
-    /// the owned assertion and still destroy the operator's own plugin.
+    /// The kilo uninstall removes the receipt-owned model-targets file, keeps the plugin
+    /// that inserts the task prompt, and never touches a neighboring non-owned file. A bulk
+    /// delete would pass the removal assertion and still destroy the operator's own plugin.
     /// </summary>
     [Fact]
-    public async Task Uninstall_KiloTarget_RemovesOnlyReceiptOwnedPluginFile()
+    public async Task Uninstall_KiloTarget_RemovesTheModelTargets_KeepingThePromptPlugin()
     {
         string host = NewDir("uninstall-owned");
         string owned = Path.Combine(host, ".kilo", "plugin", "kyber-arbiter.ts");
         WriteFile(owned, "// receipt-owned kyber-arbiter shim\n");
         string nonOwned = Path.Combine(host, ".kilo", "plugin", "custom.ts");
         WriteFile(nonOwned, "// operator-owned plugin, never touched\n");
-        WriteProjectReceipt(host, OwnedFile(".kilo/plugin/kyber-arbiter.ts", "kilo"));
+        string modelTargets = Path.Combine(host, "artifacts", "arbiter", "model-targets.kilo.json");
+        WriteFile(modelTargets, "{}");
+        WriteFile(Path.Combine(host, ".kyber-weave", "kyber-weave.yml"), "arbiter:\n  enabled: true\n");
+        WriteProjectReceipt(
+            host,
+            OwnedFile(".kilo/plugin/kyber-arbiter.ts", "kilo"),
+            OwnedFile("artifacts/arbiter/model-targets.kilo.json", "kilo"));
 
         ArbiterUninstallCommand command = _host.Command<ArbiterUninstallCommand>();
         CommandExecution execution = await CaptureAsync(() => command.ExecuteAsync(
@@ -141,7 +147,8 @@ public sealed class ArbiterUninstallCommandInMemoryTests : IDisposable
             CancellationToken.None));
 
         Assert.Equal(0, execution.ExitCode);
-        Assert.False(_files.FileExists(owned), "receipt-owned kyber-arbiter.ts must be removed");
+        Assert.False(_files.FileExists(modelTargets), "the receipt-owned model targets file must be removed");
+        Assert.True(_files.FileExists(owned), "the plugin that inserts the task prompt must stay");
         Assert.True(_files.FileExists(nonOwned), "non-owned plugin files must be left untouched");
     }
 

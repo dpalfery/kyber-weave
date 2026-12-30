@@ -583,6 +583,55 @@ jobs:
           retention-days: 14
           if-no-files-found: error
 
+  # win-x64 is cross-built on Linux, so no build job can start it. This runs the archives that are
+  # about to be published on Windows, and the release waits for it.
+  # It reads no receipt: it tests whatever archives this run built. A chain hit builds none, and a
+  # release publishes only with every archive present, so an archive absent here cannot ship.
+  smoke-windows:
+    name: Smoke win-x64 archives on Windows
+    needs: [version, approve, build, build-kyberdash]
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: dash/.nvmrc
+
+      # A pattern that matches nothing downloads nothing; a name that does not exist would fail.
+      - name: Download the win-x64 archives this run built
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: binaries*-win-x64
+          path: smoke-download
+          merge-multiple: true
+
+      - name: Run them against Windows' own SQLite
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $cli = 'smoke-download/kyber-weave-win-x64.zip'
+          $dash = 'smoke-download/kyberdash-win-x64.zip'
+          # Nothing at all is a chain hit. Anything less than both, or in another place, is a fault:
+          # passing it would report archives as tested that never started.
+          $downloaded = @(Get-ChildItem smoke-download -Recurse -File -ErrorAction SilentlyContinue)
+          if ($downloaded.Count -eq 0) {
+            Write-Host 'This run built no win-x64 archives, so there is nothing to smoke-test.'
+            exit 0
+          }
+          if (-not ((Test-Path $cli) -and (Test-Path $dash))) {
+            throw "Expected $cli and $dash, but this run downloaded: $($downloaded.FullName -join ', ')"
+          }
+          Expand-Archive $cli smoke/cli
+          Expand-Archive $dash smoke/dash
+          scripts/smoke-windows-sqlite.ps1 -Dashboard smoke/dash -KyberWeave smoke/cli/kyber-weave.exe
+
   pack-squad:
     name: Package Kyber-Squad
     needs: [version, approve]
@@ -1411,7 +1460,7 @@ jobs:
 
   release:
     name: Publish GitHub Release
-    needs: [version, build, build-kyberdash, build-tray, pack-squad, sbom, artifact-sboms, attest-sbom]
+    needs: [version, build, build-kyberdash, build-tray, pack-squad, sbom, artifact-sboms, attest-sbom, smoke-windows]
     runs-on: ubuntu-latest
     if: needs.version.outputs.create_release == 'true'
     permissions:

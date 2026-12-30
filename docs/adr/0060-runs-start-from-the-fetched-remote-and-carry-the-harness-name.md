@@ -16,7 +16,8 @@ code-refs:
 
 ## Status
 
-Accepted, 2026-11-07. Amended 2026-11-23: run worktrees live inside the repository (decision 4).
+Accepted, 2026-11-07. Amended 2026-11-23: run worktrees live inside the repository (decision 4). Amended 2026-12-30:
+the branch rule also runs in a git pre-push hook (known limits).
 
 ## Context
 
@@ -109,8 +110,10 @@ checkout somebody has already moved.
 - The `RUN-START: true` route is a dispatch, so it is subject to the roster the dispatching skill
   declares. Where the roster does not name `github-devops`, the dispatch is escalated and the run
   records `run-start: not run` rather than refusing the work.
-- The naming rule is enforced on the pull request, not on the local branch, so a branch created by
-  hand is refused only when it reaches CI.
+- The branch rule also runs in a git pre-push hook, which a clone gets from its first build that
+  includes `KyberWeave.Contracts`. A clone never built, built with `CI` set to `true`, or holding
+  its own `core.hooksPath` or pre-push hook has none, and `git push --no-verify` and GitHub's API
+  skip it. CI on the pull request remains the enforcement, and the title is checked only there.
 
 ## Consequences
 

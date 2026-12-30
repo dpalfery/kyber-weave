@@ -1,3 +1,4 @@
+using KyberWeave.Application.Arbiter;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Contracts.Services;
 using KyberWeave.Core.Arbiter;
@@ -122,6 +123,13 @@ public sealed class WorkerGuard(
                 return 0;
             }
 
+            // `arbiter uninstall` leaves the agent files alone, so their guard hooks still run until the next
+            // `squad update`. Asked before any rule, so a call made while the Arbiter is off spends no budget.
+            if (ArbiterDisabledTargets.IsOffForEvent(files, hostConfig, call.Cwd, home, harness, log))
+            {
+                return 0;
+            }
+
             bool seat = string.Equals(call.Agent.CapabilityProfile, WorkerGuardRules.SeatProfile, StringComparison.Ordinal);
             string? reason = BudgetRefusal(
                                  call,
@@ -160,10 +168,7 @@ public sealed class WorkerGuard(
         }
     }
 
-    /// <summary>
-    /// The stray-write refusal, unless the project turns the Arbiter off. The configuration is read only when
-    /// there is something to refuse, so an ordinary write costs no YAML parse.
-    /// </summary>
+    /// <summary>The stray-write refusal, unless the project turns the Arbiter off.</summary>
     private string? WriteRefusal(WorkerGuardRules.ToolCall call, string home)
     {
         string? refusal = call.WritePath is null

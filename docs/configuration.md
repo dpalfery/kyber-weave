@@ -646,11 +646,20 @@ legacy single-root global receipt anchors at. A home without that file falls bac
 project loader, which reads a legacy root-level `kyber-weave.yml` there. At runtime, a global hook that finds a
 project config with `arbiter.enabled: true` evaluates a Claude dispatch under the project's configuration
 unless the project sets `arbiter.enabled: false` or a project hook covers the dispatch. An Antigravity,
-OpenCode, Factory, Cursor or Pi dispatch in a project with no project hook for that harness gets its task prompt
-inserted, without an Arbiter evaluation; every other harness, and those five when the project has its own hook,
-logs `deferred-to-project` and lets the project-level decision win. Global state and the per-root ledger live
+OpenCode, Factory, Cursor, Pi, Command Code or Copilot dispatch in a project with no project hook for that harness
+gets its task prompt inserted, without an Arbiter evaluation; Codex, Devin and Kilo, and the others when the project
+has its own hook, log `deferred-to-project` and let the project-level decision win. Global state and the per-root ledger live
 under `~/.kyber-weave/arbiter/projects/<root-key>/`, while the target registry remains in the
 user config at `arbiter.global.targets`.
+
+`arbiter.disabled-targets` lists the harness targets the Arbiter is off for, such as `[copilot, kilo]`. It is valid
+in a project config and in the user config. `arbiter uninstall` adds the target to the file of its scope, and
+`arbiter install` removes it. A global uninstall creates the user file when there is none; a project uninstall never
+creates the project's. For a listed target the dispatch hook inserts the task prompt
+and evaluates nothing, and the worker and conductor guards say nothing
+([uninstall keeps prompt insertion](kyber-arbiter/architecture.md#uninstall-keeps-prompt-insertion)). The user list
+does not apply in a project that sets `arbiter.enabled: true`, and the two guards stay on where the project
+configuration cannot be read.
 
 ### Savings keys
 
@@ -699,8 +708,9 @@ may use. A semantic profile is one of `architect`, `deep-planning`, `dev-hard`, 
 `reviewer`, never a concrete model id.
 
 Limits: `mode` also drives the `KW-ARB-MODEL-001` doctor check, and it is the only switch for the two
-model rules. A bad value in any of these keys makes the config loader throw, so the hook allows the dispatch
-undecided and logs `KW-ARB-HOOK-001` ([ADR 0072](adr/0072-the-arbiter-blocks-only-on-machine-facts-and-confident-model-answers.md)).
+model rules. A bad value in any of these keys makes the config loader throw, so the hook denies a task
+dispatch, naming the file and the error, and logs `KW-ARB-HOOK-001`
+([ADR 0072](adr/0072-the-arbiter-blocks-only-on-machine-facts-and-confident-model-answers.md), decision 3).
 It does not skip only the affected rule, as the design intended. This repository's
 own `.kyber-weave/kyber-weave.yml` sets none of these keys.
 

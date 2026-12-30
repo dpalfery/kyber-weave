@@ -16,6 +16,14 @@ namespace KyberWeave.Tests;
 /// </summary>
 public sealed class SqliteAnalysisPersistenceSeamTests
 {
+    [Theory]
+    [InlineData(3_023_002, false)]
+    [InlineData(3_024_000, true)]
+    public void TheCacheNeedsASqliteWithUpserts(int libraryVersion, bool supported)
+    {
+        Assert.Equal(supported, SqliteAnalysisPersistence.IsSupportedLibraryVersion(libraryVersion));
+    }
+
     private readonly InMemoryFileSystem _files = new();
 
     private string WorkingDirectory => Path.Combine(_files.Root, "work");

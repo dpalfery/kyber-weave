@@ -27,6 +27,21 @@ public sealed class CiSkillGateCoverageTests
         Assert.DoesNotContain("skills_dirs=(.apm/skills/", ci, StringComparison.Ordinal);
     }
 
+    /// <summary>Skills outside <c>.apm/skills</c> are validated too, from git's list rather than a hand-kept one.</summary>
+    [Fact]
+    public void SkillGateValidatesTheSkillsKeptElsewhere()
+    {
+        string ci = ReadCi();
+
+        int start = ci.IndexOf("other_dirs=\"$(git ls-files '*/SKILL.md'", StringComparison.Ordinal);
+        int end = ci.IndexOf("done <<<\"${other_dirs}\"", StringComparison.Ordinal);
+        Assert.True(start >= 0 && end > start, "ci.yml no longer lists the other skill folders from git and loops over them.");
+        string block = ci[start..end];
+
+        Assert.Contains("grep -v -e '^\\.apm/skills/' -e '^samples/bad-skills/'", block, StringComparison.Ordinal);
+        Assert.Contains("$CLI skill validate \"${skills_dir}\" --format table </dev/null || EXIT_CODE=1", block, StringComparison.Ordinal);
+    }
+
     /// <summary>Every skill folder has a SARIF upload step for the file the gate writes for it.</summary>
     [Fact]
     public void EverySkillFolderHasASarifUploadStep()

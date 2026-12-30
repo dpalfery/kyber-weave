@@ -27,6 +27,18 @@ public static class ArbiterPromptHooks
         TimeSpan.FromSeconds(1));
 
     /// <summary>
+    /// Whether a project's Copilot hook file runs the project hook before a <c>task</c> dispatch.
+    /// </summary>
+    /// <param name="content">The hook file's text.</param>
+    /// <param name="environment">Names the host's operating system, which picks the shell field Copilot runs.</param>
+    /// <exception cref="JsonException">The text is not JSON.</exception>
+    internal static bool ProjectCopilotHookInsertsPrompt(string content, IProcessEnvironment environment) =>
+        RunsBeforeDispatch(
+            content,
+            ShellField(environment),
+            ArbiterHookWiring.HookCommandLine(HarnessRegistry.CopilotCli.Token, SquadDeploymentScope.Project));
+
+    /// <summary>
     /// Whether the user-level Copilot hook file at <paramref name="hookPath"/> runs the global hook before a
     /// <c>task</c> dispatch. A file that is missing, unreadable or malformed reads as no hook.
     /// </summary>
@@ -169,6 +181,51 @@ public static class ArbiterPromptHooks
 
         // Just the command's name: any spelling of the program, its flags or its quoting still counts.
         return content.Contains(WorkerGuardVerb, StringComparison.Ordinal);
+    }
+
+    // The fields a Copilot hook entry may name its command in.
+    private static readonly string[] CommandFields = ["bash", "powershell", "command"];
+
+    /// <summary>
+    /// The Copilot hook file without its worker guard entries, which are the Arbiter's: those whose every command is
+    /// the guard command Squad renders. Every other entry is kept, so the file still inserts the task prompt, and one
+    /// that only mentions the guard is left alone. A file that loses an entry is rewritten as compact JSON, the form
+    /// Squad renders it in.
+    /// </summary>
+    /// <param name="content">The hook file's text.</param>
+    /// <returns>The same text when it carries no worker guard.</returns>
+    /// <exception cref="JsonException">The text is not JSON.</exception>
+    public static string WithoutCopilotWorkerGuard(string content)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+
+        if (JsonNode.Parse(content) is not JsonObject root || root["hooks"] is not JsonObject hooks)
+        {
+            return content;
+        }
+
+        string guard = ArbiterHookWiring.WorkerGuardCommandLine(HarnessRegistry.CopilotCli.Token);
+        bool removed = false;
+        foreach (JsonArray entries in hooks.Select(pair => pair.Value).OfType<JsonArray>())
+        {
+            for (int index = entries.Count - 1; index >= 0; index--)
+            {
+                if (entries[index] is JsonObject entry && RunsOnly(entry, guard))
+                {
+                    entries.RemoveAt(index);
+                    removed = true;
+                }
+            }
+        }
+
+        return removed ? root.ToJsonString() : content;
+    }
+
+    private static bool RunsOnly(JsonObject entry, string command)
+    {
+        List<string> commands = [.. CommandFields.Select(field => Text(entry[field])).OfType<string>()];
+        return commands.Count > 0
+            && commands.TrueForAll(text => string.Equals(text.Trim(), command, StringComparison.Ordinal));
     }
 
     private static string ShellField(IProcessEnvironment environment) =>

@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using KyberWeave.Application.Arbiter;
 using KyberWeave.Core.Configuration;
 using KyberWeave.Core.Squad.Deployment;
 using KyberWeave.Core.Squad.Model;
@@ -109,6 +110,13 @@ public abstract class SquadHarnessRenderer : ISquadRenderer
             // The root resolver answers once per target for this render: the worker baseline's skills
             // path and a harness's own links and probes must read the same root.
             ISquadGlobalRootResolver? roots = globalRoots is null ? null : new MemoizedSquadGlobalRoots(globalRoots);
+
+            // A target `arbiter uninstall` turned the Arbiter off for renders as with the Arbiter off.
+            if (request.Arbiter is { Enabled: true } wiring
+                && ArbiterDisabledTargets.Contains(wiring.DisabledTargets, Spec.Token))
+            {
+                request = request with { Arbiter = wiring with { Enabled = false } };
+            }
 
             SquadSource renderSource = SquadWorkerBaselineInjector.Apply(
                 RestrictDelegatesToRoster(
