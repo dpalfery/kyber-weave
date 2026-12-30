@@ -145,8 +145,14 @@ public static class TaskGateNextStep
             : throw new ArgumentException("A task id made only of punctuation cannot name a task folder.", nameof(task));
     }
 
-    private static string TechnologyOption(string? technology) =>
-        technology is null ? string.Empty : $" --technology {Quoted(technology)}";
+    /// <summary>
+    /// The <c>--technology</c> option of a printed command, or nothing when no technology was named. A value that
+    /// starts with <c>-</c> is joined with <c>=</c>: quoting cannot stop the parser reading it as an option.
+    /// </summary>
+    internal static string TechnologyOption(string? technology) =>
+        string.IsNullOrWhiteSpace(technology)
+            ? string.Empty
+            : $" --technology{(technology.StartsWith('-') ? '=' : ' ')}{Quoted(technology)}";
 
     /// <summary>
     /// The path as a shell word: left bare when every character is plain, quoted otherwise, so a path carrying a
