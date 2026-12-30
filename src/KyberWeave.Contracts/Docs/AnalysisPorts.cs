@@ -35,25 +35,20 @@ public interface IAnalysisPersistence
     bool IsAvailable { get; }
 
     IReadOnlyDictionary<string, PersistedClaim> LoadClaims(
-        IReadOnlyCollection<string> claimIds) =>
-        new Dictionary<string, PersistedClaim>(StringComparer.Ordinal);
+        IReadOnlyCollection<string> claimIds);
 
-    void SaveClaims(IReadOnlyCollection<PersistedClaim> claims) =>
-        throw new InvalidOperationException("This analysis persistence provider does not store claims.");
+    void SaveClaims(IReadOnlyCollection<PersistedClaim> claims);
 
     IReadOnlyDictionary<string, PersistedCandidateFingerprint> LoadCandidateFingerprints(
-        IReadOnlyCollection<string> candidateIds) =>
-        new Dictionary<string, PersistedCandidateFingerprint>(StringComparer.Ordinal);
+        IReadOnlyCollection<string> candidateIds);
 
     void SaveCandidateFingerprints(
-        IReadOnlyCollection<PersistedCandidateFingerprint> candidates) =>
-        throw new InvalidOperationException("This analysis persistence provider does not store candidate fingerprints.");
+        IReadOnlyCollection<PersistedCandidateFingerprint> candidates);
 
     IReadOnlyDictionary<string, AnalysisVerdict> LoadVerdicts(
         IReadOnlyCollection<string> candidateIds);
 
-    void SaveVerdicts(IReadOnlyCollection<AnalysisVerdict> verdicts) =>
-        throw new InvalidOperationException("This analysis persistence provider is read-only for verdicts.");
+    void SaveVerdicts(IReadOnlyCollection<AnalysisVerdict> verdicts);
 
     /// <summary>
     /// Persists the current review evidence and its validated verdicts as one logical import.
@@ -63,7 +58,7 @@ public interface IAnalysisPersistence
     void SaveReviewImport(
         IReadOnlyCollection<PersistedClaim> claims,
         IReadOnlyCollection<PersistedCandidateFingerprint> candidates,
-        IReadOnlyCollection<AnalysisVerdict> verdicts) => SaveVerdicts(verdicts);
+        IReadOnlyCollection<AnalysisVerdict> verdicts);
 
     IReadOnlyDictionary<EmbeddingCacheKey, StoredEmbedding> LoadEmbeddings(
         IReadOnlyCollection<EmbeddingCacheKey> keys);

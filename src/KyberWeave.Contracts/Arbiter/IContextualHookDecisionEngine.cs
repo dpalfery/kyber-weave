@@ -38,19 +38,7 @@ public interface IContextualHookDecisionEngine : IHookDecisionEngine
         HookContext context,
         string? toolCallId = null,
         string? sessionId = null,
-        CancellationToken cancellationToken = default) =>
-        DecidePreDispatchAsync(
-            harness,
-            caller,
-            target,
-            prompt,
-            config,
-            context,
-            toolCallId,
-            sessionId,
-            dispatchModel: null,
-            deliveredPrompt: null,
-            cancellationToken);
+        CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Decides a pre-dispatch event that also carries the model the dispatch input names for its
@@ -78,19 +66,7 @@ public interface IContextualHookDecisionEngine : IHookDecisionEngine
         string? toolCallId,
         string? sessionId,
         string? dispatchModel = null,
-        CancellationToken cancellationToken = default) =>
-        DecidePreDispatchAsync(
-            harness,
-            caller,
-            target,
-            prompt,
-            config,
-            context,
-            toolCallId,
-            sessionId,
-            dispatchModel,
-            deliveredPrompt: null,
-            cancellationToken);
+        CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Decides a pre-dispatch event whose hook delivers a different prompt to the worker than the

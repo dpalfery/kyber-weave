@@ -1,8 +1,7 @@
 using KyberWeave.Arbiter.Hooks;
+using KyberWeave.Contracts.Services;
 using KyberWeave.Core.Arbiter;
 using KyberWeave.Core.Configuration;
-
-using KyberWeave.Contracts.Services;
 
 namespace KyberWeave.Arbiter.Mcp;
 

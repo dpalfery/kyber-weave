@@ -235,6 +235,14 @@ public sealed class ClaudeHookAdapterTests
             HookContext context,
             CancellationToken cancellationToken = default) =>
             Task.FromResult(DecideBackgroundReturn(harness, sessionId, agentId, response, config, context));
+
+        /// <inheritdoc />
+        public void KeepUnpairedReturn(string sessionId, string agentId, string message, HookContext context)
+        {
+        }
+
+        /// <inheritdoc />
+        public string? TakeUnpairedReturn(string sessionId, string agentId, HookContext context) => null;
     }
 
     [Fact]
@@ -373,6 +381,55 @@ public sealed class ClaudeHookAdapterTests
             CancellationToken cancellationToken = default) =>
             Task.FromResult(DecidePostDispatch(
                 harness, caller, target, prompt, toolOutput, config, context, toolCallId, sessionId));
+
+        /// <inheritdoc />
+        public Task<HookOutcome> DecidePreDispatchAsync(
+            string harness,
+            string caller,
+            string? target,
+            string prompt,
+            KyberWeaveConfig config,
+            HookContext context,
+            string? toolCallId = null,
+            string? sessionId = null,
+            CancellationToken cancellationToken = default) =>
+            DecidePreDispatchAsync(
+                harness,
+                caller,
+                target,
+                prompt,
+                config,
+                context,
+                toolCallId,
+                sessionId,
+                dispatchModel: null,
+                deliveredPrompt: null,
+                cancellationToken);
+
+        /// <inheritdoc />
+        public Task<HookOutcome> DecidePreDispatchAsync(
+            string harness,
+            string caller,
+            string? target,
+            string prompt,
+            KyberWeaveConfig config,
+            HookContext context,
+            string? toolCallId,
+            string? sessionId,
+            string? dispatchModel = null,
+            CancellationToken cancellationToken = default) =>
+            DecidePreDispatchAsync(
+                harness,
+                caller,
+                target,
+                prompt,
+                config,
+                context,
+                toolCallId,
+                sessionId,
+                dispatchModel,
+                deliveredPrompt: null,
+                cancellationToken);
     }
 
     /// <summary>An Agent PreToolUse payload from the shipped fixture, with its tool input replaced by the given fields.</summary>

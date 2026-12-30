@@ -832,5 +832,8 @@ public sealed class SquadCapturePluginStepTests
         {
             return Path.Combine(root, SquadTargetCatalog.GetToken(target));
         }
+
+        /// <inheritdoc />
+        public string? HomeDirectory => null;
     }
 }

@@ -178,7 +178,7 @@ public sealed partial class ReviewBlockWriter : IReviewGateCatalogue
                     ? block.CommentedOut[0].GateId
                     : "review";
             throw new InvalidDataException(
-                $"{IDocsHostConfiguration.ConfigLoadErrorCode}: The rendered review gates do not load " +
+                $"{KyberWeaveConfigDiagnosticCodes.LoadError}: The rendered review gates do not load " +
                 $"so nothing was written (gate '{gate}'): {ex.Message}",
                 ex);
         }

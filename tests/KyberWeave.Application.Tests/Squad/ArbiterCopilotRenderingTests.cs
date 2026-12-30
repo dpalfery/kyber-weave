@@ -342,6 +342,9 @@ public sealed class ArbiterCopilotRenderingTests : IDisposable
         {
             return Path.Combine(root, SquadTargetCatalog.GetToken(target));
         }
+
+        /// <inheritdoc />
+        public string? HomeDirectory => null;
     }
 
     private static SquadDeploymentFile AgentFile(SquadRenderResult result, string agentName, SquadDeploymentScope scope)

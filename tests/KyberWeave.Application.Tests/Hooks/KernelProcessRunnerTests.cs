@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Data.Hooks;
+using KyberWeave.Data.Processes;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 

@@ -210,6 +210,14 @@ public sealed class ClaudeHandbackTests
             HookContext context,
             CancellationToken cancellationToken = default) =>
             Task.FromResult(DecideBackgroundReturn(harness, sessionId, agentId, response, config, context));
+
+        /// <inheritdoc />
+        public void KeepUnpairedReturn(string sessionId, string agentId, string message, HookContext context)
+        {
+        }
+
+        /// <inheritdoc />
+        public string? TakeUnpairedReturn(string sessionId, string agentId, HookContext context) => null;
     }
 
     [Fact]

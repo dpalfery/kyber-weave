@@ -28,7 +28,7 @@ internal sealed class HostConfiguration : IDocsHostConfiguration
         if (!result.Success)
         {
             report.Add(new Diagnostic(
-                IDocsHostConfiguration.ConfigLoadErrorCode,
+                KyberWeaveConfigDiagnosticCodes.LoadError,
                 Severity.Error,
                 result.Error ?? "Failed to load kyber-weave.yml.",
                 "kyber-weave.yml",
@@ -42,7 +42,7 @@ internal sealed class HostConfiguration : IDocsHostConfiguration
         foreach (string warning in config.Review.Warnings)
         {
             report.Add(new Diagnostic(
-                IDocsHostConfiguration.ConfigWarningCode,
+                KyberWeaveConfigDiagnosticCodes.Warning,
                 Severity.Warning,
                 warning,
                 "kyber-weave.yml",

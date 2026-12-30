@@ -640,6 +640,9 @@ public sealed class AntigravityMcpConfigurationTests
     {
         public string ResolveGlobalRoot(SquadTarget target) =>
             throw new InvalidOperationException("the root was resolved before the scope, target and resolver checks.");
+
+        /// <inheritdoc />
+        public string? HomeDirectory => null;
     }
 
     /// <summary>Counts reads and writes over the in-memory files, and throws on the one operation a test names.</summary>

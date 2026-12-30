@@ -109,6 +109,9 @@ public sealed class SquadInstanceServiceTests
     private sealed class NoGlobalRoots : ISquadGlobalRootResolver
     {
         public string ResolveGlobalRoot(SquadTarget target) => throw new NotSupportedException();
+
+        /// <inheritdoc />
+        public string? HomeDirectory => null;
     }
 
     private sealed class NoLinkSync : ISquadInstanceLinkSync

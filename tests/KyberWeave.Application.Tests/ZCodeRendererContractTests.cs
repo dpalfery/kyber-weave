@@ -338,6 +338,9 @@ public sealed class ZCodeRendererContractTests
     {
         public string ResolveGlobalRoot(SquadTarget target) =>
             Path.Combine(baseRoot, "global", SquadTargetCatalog.GetToken(target));
+
+        /// <inheritdoc />
+        public string? HomeDirectory => null;
     }
 
     [Fact]

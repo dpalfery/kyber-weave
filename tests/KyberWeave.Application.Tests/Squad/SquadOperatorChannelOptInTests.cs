@@ -569,5 +569,8 @@ public sealed class SquadOperatorChannelOptInTests
             _copilotAnswers++;
             return _copilotAnswers == 1 ? firstCopilotRoot : laterCopilotRoot;
         }
+
+        /// <inheritdoc />
+        public string? HomeDirectory => null;
     }
 }

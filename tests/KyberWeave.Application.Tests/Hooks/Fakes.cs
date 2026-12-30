@@ -151,12 +151,8 @@ internal sealed class FakeProcessRunner(FakeClock clock) : IProcessRunner
     public Task<ProcessRunResult> RunAsync(ProcessRunRequest request, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
-        return RunAsync([request.Program, .. request.Arguments], request.WorkingDirectory ?? string.Empty, request.Timeout ?? TimeSpan.Zero, cancellationToken);
-    }
-
-    public Task<ProcessRunResult> RunAsync(IReadOnlyList<string> argv, string workingDirectory, TimeSpan timeout, CancellationToken cancellationToken)
-    {
-        Calls.Add((argv, workingDirectory, timeout));
+        string[] argv = [request.Program, .. request.Arguments];
+        Calls.Add((argv, request.WorkingDirectory ?? string.Empty, request.Timeout ?? TimeSpan.Zero));
         clock.Advance(CostPerRun);
         return Task.FromResult(Respond(argv));
     }

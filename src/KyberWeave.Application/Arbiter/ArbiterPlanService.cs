@@ -1,6 +1,7 @@
 using KyberWeave.Contracts.Paths;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Contracts.Services;
+using KyberWeave.Core.Arbiter;
 using KyberWeave.Core.Arbiter.Plans;
 using KyberWeave.Core.Diagnostics;
 using KyberWeave.Core.FileSystem;
@@ -26,7 +27,7 @@ public sealed class ArbiterPlanService(IFileSystem files, IPathResolver paths) :
         if (!files.FileExists(resolved))
         {
             report.Add(new Diagnostic(
-                IArbiterPlanService.PlanNotReadable,
+                ArbiterRuleIds.PlanNotReadable,
                 Severity.Error,
                 $"Plan file '{argument}' does not exist.",
                 argument,
@@ -42,7 +43,7 @@ public sealed class ArbiterPlanService(IFileSystem files, IPathResolver paths) :
         catch (Exception exception) when (FileFailure.Is(exception))
         {
             report.Add(new Diagnostic(
-                IArbiterPlanService.PlanNotReadable,
+                ArbiterRuleIds.PlanNotReadable,
                 Severity.Error,
                 $"Plan file '{resolved}' could not be read: {exception.Message}",
                 argument));
@@ -68,7 +69,7 @@ public sealed class ArbiterPlanService(IFileSystem files, IPathResolver paths) :
         if (document.Tasks.Count == 0)
         {
             report.Add(new Diagnostic(
-                IArbiterPlanService.NoTasks,
+                ArbiterRuleIds.NoTasks,
                 Severity.Warning,
                 document.HasTasks
                     ? $"Plan '{resolved}' has a Tasks section, but no task in it parsed."

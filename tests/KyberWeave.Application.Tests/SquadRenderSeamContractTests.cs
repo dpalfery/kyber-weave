@@ -289,5 +289,8 @@ public sealed class SquadRenderSeamContractTests
                     "Unexpected target in seam contract test.")
             };
         }
+
+        /// <inheritdoc />
+        public string? HomeDirectory => null;
     }
 }

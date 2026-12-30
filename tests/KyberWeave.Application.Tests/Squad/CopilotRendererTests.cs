@@ -1163,6 +1163,9 @@ public sealed class CopilotRendererTests
         {
             return root;
         }
+
+        /// <inheritdoc />
+        public string? HomeDirectory => null;
     }
 
     private static async Task<string> RenderFrontmatterAsync(string agentName)

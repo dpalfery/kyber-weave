@@ -163,5 +163,8 @@ public sealed class ArbiterGlobalWiringTests : IDisposable
     private sealed class FixedGlobalRoots(string root) : ISquadGlobalRootResolver
     {
         public string ResolveGlobalRoot(SquadTarget target) => Path.Combine(root, SquadTargetCatalog.GetToken(target));
+
+        /// <inheritdoc />
+        public string? HomeDirectory => null;
     }
 }

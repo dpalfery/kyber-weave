@@ -29,6 +29,5 @@ public interface ICredentialStore
     /// <param name="origin">The endpoint origin.</param>
     /// <param name="cancellationToken">Cancels the store delete.</param>
     /// <returns>A task that completes when the key is deleted.</returns>
-    ValueTask DeleteAsync(string origin, CancellationToken cancellationToken = default) =>
-        throw new NotSupportedException("This credential store does not support key deletion.");
+    ValueTask DeleteAsync(string origin, CancellationToken cancellationToken = default);
 }

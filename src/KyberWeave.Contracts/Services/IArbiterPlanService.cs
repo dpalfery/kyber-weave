@@ -6,12 +6,6 @@ namespace KyberWeave.Contracts.Services;
 /// <summary>Reads one plan file and parses it for the <c>arbiter plan</c> listing.</summary>
 public interface IArbiterPlanService
 {
-    /// <summary>The plan file is missing or unreadable.</summary>
-    public const string PlanNotReadable = "KW-ARB-PARSE-005";
-
-    /// <summary>A plan with no Tasks section, or no task that parsed: downstream readiness answers <c>no-tasks</c>.</summary>
-    public const string NoTasks = "KW-ARB-PARSE-004";
-
     /// <summary>
     /// Reads the plan at <paramref name="relative"/> under <paramref name="root"/> and parses it, adding the parse
     /// findings and the no-task finding to <paramref name="report"/>. The digest is withheld when the parse dropped

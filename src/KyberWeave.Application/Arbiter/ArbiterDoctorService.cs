@@ -171,10 +171,10 @@ public sealed class ArbiterDoctorService(
             lines.Add(new ArbiterDoctorLine(
                 ArbiterDoctorStatus.Warn,
                 "Model targets",
-                IArbiterDoctorService.ModelTargetsMissing,
+                ArbiterRuleIds.ModelTargetsMissing,
                 $"the {TargetDisplayName(token)} targets file {reason}. {SquadUpdateHint}"));
             report.Add(new Diagnostic(
-                IArbiterDoctorService.ModelTargetsMissing,
+                ArbiterRuleIds.ModelTargetsMissing,
                 Severity.Warning,
                 $"Model targeting is '{config.Arbiter.ModelTargeting.Mode}' but the {TargetDisplayName(token)} model targets file {reason}.",
                 targetsPath,
@@ -334,10 +334,10 @@ public sealed class ArbiterDoctorService(
             lines.Add(new ArbiterDoctorLine(
                 ArbiterDoctorStatus.Warn,
                 null,
-                IArbiterDoctorService.ProjectUngated,
+                ArbiterRuleIds.ProjectUngated,
                 $"{label} is ungated{detail}; run {row.FixCommand ?? string.Empty}."));
             report.Add(new Diagnostic(
-                IArbiterDoctorService.ProjectUngated,
+                ArbiterRuleIds.ProjectUngated,
                 Severity.Warning,
                 $"Project enables Arbiter, and {label} is ungated: no project hook and no live global hook gates its dispatches.",
                 "arbiter.enabled",
@@ -351,10 +351,10 @@ public sealed class ArbiterDoctorService(
             lines.Add(new ArbiterDoctorLine(
                 ArbiterDoctorStatus.Warn,
                 null,
-                IArbiterDoctorService.GlobalUnlisted,
+                ArbiterRuleIds.GlobalUnlisted,
                 $"the global Squad receipt holds an Arbiter hook for {label}, which arbiter.global.targets does not list; run {fix}."));
             report.Add(new Diagnostic(
-                IArbiterDoctorService.GlobalUnlisted,
+                ArbiterRuleIds.GlobalUnlisted,
                 Severity.Warning,
                 $"The global Squad receipt holds an Arbiter hook for {label}, but {label} is not in arbiter.global.targets, so kyber-weave update never refreshes it.",
                 "arbiter.global.targets",
@@ -484,10 +484,10 @@ public sealed class ArbiterDoctorService(
         lines.Add(new ArbiterDoctorLine(
             ArbiterDoctorStatus.Warn,
             "Log",
-            IArbiterDoctorService.LogNotIgnored,
+            ArbiterRuleIds.LogNotIgnored,
             $"{ArbiterStateDirectory.ProjectRelativeDirectory}/ is not ignored by git."));
         report.Add(new Diagnostic(
-            IArbiterDoctorService.LogNotIgnored,
+            ArbiterRuleIds.LogNotIgnored,
             Severity.Warning,
             $"{ArbiterStateDirectory.ProjectRelativeDirectory}/ is not ignored by git; the ledger and decision log must not be committed.",
             ArbiterStateDirectory.ProjectRelativeDirectory,
@@ -535,10 +535,10 @@ public sealed class ArbiterDoctorService(
         lines.Add(new ArbiterDoctorLine(
             ArbiterDoctorStatus.Warn,
             "Binary",
-            IArbiterDoctorService.BinaryMissing,
+            ArbiterRuleIds.BinaryMissing,
             reason));
         report.Add(new Diagnostic(
-            IArbiterDoctorService.BinaryMissing,
+            ArbiterRuleIds.BinaryMissing,
             Severity.Warning,
             $"Kyber-Weave Arbiter binary: {reason}",
             "kyber-weave-arbiter",
@@ -574,10 +574,10 @@ public sealed class ArbiterDoctorService(
         lines.Add(new ArbiterDoctorLine(
             ArbiterDoctorStatus.Warn,
             "Guard",
-            IArbiterDoctorService.GuardWithoutIndex,
+            ArbiterRuleIds.GuardWithoutIndex,
             "no plan, spec or todo index resolves."));
         report.Add(new Diagnostic(
-            IArbiterDoctorService.GuardWithoutIndex,
+            ArbiterRuleIds.GuardWithoutIndex,
             Severity.Warning,
             "No plan, spec or todo index is declared, so the Read guard protects nothing.",
             "arbiter",

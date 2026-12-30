@@ -1,4 +1,4 @@
-namespace KyberWeave.Contracts.Host;
+namespace KyberWeave.Core.Processes;
 
 /// <summary>The rule a lease name must follow before an operating system is asked to carry it.</summary>
 /// <remarks>

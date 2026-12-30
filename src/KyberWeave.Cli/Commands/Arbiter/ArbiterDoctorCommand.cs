@@ -1,5 +1,6 @@
 using KyberWeave.Application.Arbiter;
 using KyberWeave.Contracts.Services;
+using KyberWeave.Core.Arbiter;
 using KyberWeave.Core.Diagnostics;
 using KyberWeave.Domain.Arbiter;
 using Spectre.Console;
@@ -23,32 +24,32 @@ public sealed class ArbiterDoctorCommand(
     IAnsiConsole console) : AsyncCommand<ArbiterSettings>
 {
     /// <summary><c>artifacts/arbiter/</c> is not ignored by git.</summary>
-    public const string LogNotIgnored = IArbiterDoctorService.LogNotIgnored;
+    public const string LogNotIgnored = ArbiterRuleIds.LogNotIgnored;
 
     /// <summary><c>kyber-weave-arbiter</c> is missing from <c>PATH</c>, or its version differs from the CLI's.</summary>
-    public const string BinaryMissing = IArbiterDoctorService.BinaryMissing;
+    public const string BinaryMissing = ArbiterRuleIds.BinaryMissing;
 
     /// <summary>No plan, spec or todo index is declared, so the Read guard protects nothing.</summary>
-    public const string GuardWithoutIndex = IArbiterDoctorService.GuardWithoutIndex;
+    public const string GuardWithoutIndex = ArbiterRuleIds.GuardWithoutIndex;
 
     /// <summary>
     /// Model targeting is on for a hooked target whose model targets file is missing, unreadable, or not
     /// the table the last Squad update wrote. Without a current file the model override is dropped without
     /// anyone seeing it.
     /// </summary>
-    public const string ModelTargetsMissing = IArbiterDoctorService.ModelTargetsMissing;
+    public const string ModelTargetsMissing = ArbiterRuleIds.ModelTargetsMissing;
 
     /// <summary>
     /// The project enables Arbiter, and an installed harness is ungated for it: no project hook gates its
     /// dispatches and no live user-level hook does. The finding names the harness and carries its fix.
     /// </summary>
-    public const string ProjectUngated = IArbiterDoctorService.ProjectUngated;
+    public const string ProjectUngated = ArbiterRuleIds.ProjectUngated;
 
     /// <summary>
     /// The global Squad receipt holds an Arbiter hook for a harness that <c>arbiter.global.targets</c> does
     /// not list, so <c>kyber-weave update</c> never refreshes that hook.
     /// </summary>
-    public const string GlobalUnlisted = IArbiterDoctorService.GlobalUnlisted;
+    public const string GlobalUnlisted = ArbiterRuleIds.GlobalUnlisted;
 
     /// <summary>
     /// Runs every check and reports findings. A malformed override (<c>-009</c>)

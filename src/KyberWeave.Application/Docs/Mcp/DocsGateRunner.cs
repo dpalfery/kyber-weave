@@ -47,7 +47,7 @@ public sealed class DocsGateRunner(
         catch (Exception exception) when (DocsToolSupport.IsExpectedReadFailure(exception))
         {
             report.Add(new Diagnostic(
-                IDocsHostConfiguration.ConfigLoadErrorCode,
+                KyberWeaveConfigDiagnosticCodes.LoadError,
                 Severity.Error,
                 exception.Message,
                 "docs validate",
@@ -81,7 +81,7 @@ public sealed class DocsGateRunner(
         catch (Exception exception) when (DocsToolSupport.IsExpectedReadFailure(exception))
         {
             report.Add(new Diagnostic(
-                IDocsHostConfiguration.ConfigLoadErrorCode,
+                KyberWeaveConfigDiagnosticCodes.LoadError,
                 Severity.Error,
                 exception.Message,
                 "docs drift",

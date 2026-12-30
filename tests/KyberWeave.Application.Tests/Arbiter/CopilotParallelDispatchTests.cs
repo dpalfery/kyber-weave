@@ -291,5 +291,62 @@ public sealed class CopilotParallelDispatchTests
             HookContext context,
             CancellationToken cancellationToken = default) =>
             Task.FromResult(DecideBackgroundReturn(harness, sessionId, agentId, response, config, context));
+
+        /// <inheritdoc />
+        public Task<HookOutcome> DecidePreDispatchAsync(
+            string harness,
+            string caller,
+            string? target,
+            string prompt,
+            KyberWeaveConfig config,
+            HookContext context,
+            string? toolCallId = null,
+            string? sessionId = null,
+            CancellationToken cancellationToken = default) =>
+            DecidePreDispatchAsync(
+                harness,
+                caller,
+                target,
+                prompt,
+                config,
+                context,
+                toolCallId,
+                sessionId,
+                dispatchModel: null,
+                deliveredPrompt: null,
+                cancellationToken);
+
+        /// <inheritdoc />
+        public Task<HookOutcome> DecidePreDispatchAsync(
+            string harness,
+            string caller,
+            string? target,
+            string prompt,
+            KyberWeaveConfig config,
+            HookContext context,
+            string? toolCallId,
+            string? sessionId,
+            string? dispatchModel = null,
+            CancellationToken cancellationToken = default) =>
+            DecidePreDispatchAsync(
+                harness,
+                caller,
+                target,
+                prompt,
+                config,
+                context,
+                toolCallId,
+                sessionId,
+                dispatchModel,
+                deliveredPrompt: null,
+                cancellationToken);
+
+        /// <inheritdoc />
+        public void KeepUnpairedReturn(string sessionId, string agentId, string message, HookContext context)
+        {
+        }
+
+        /// <inheritdoc />
+        public string? TakeUnpairedReturn(string sessionId, string agentId, HookContext context) => null;
     }
 }

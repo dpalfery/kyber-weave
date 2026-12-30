@@ -134,5 +134,8 @@ public sealed class ArbiterGlobalPluginDirRenderingTests
     private sealed class FixedGlobalRoots(string home, Func<string, string> rootFactory) : ISquadGlobalRootResolver
     {
         public string ResolveGlobalRoot(SquadTarget target) => rootFactory(home);
+
+        /// <inheritdoc />
+        public string? HomeDirectory => null;
     }
 }

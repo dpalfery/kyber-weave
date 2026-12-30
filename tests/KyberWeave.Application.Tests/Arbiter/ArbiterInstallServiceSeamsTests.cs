@@ -1349,5 +1349,9 @@ public sealed class ArbiterInstallServiceSeamsTests
             AsyncWrites++;
             return _inner.WriteAsync(origin, key, cancellationToken);
         }
+
+        /// <inheritdoc />
+        public ValueTask DeleteAsync(string origin, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException("This credential store does not support key deletion.");
     }
 }

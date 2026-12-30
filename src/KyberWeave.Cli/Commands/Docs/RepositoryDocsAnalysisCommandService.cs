@@ -5,6 +5,7 @@ using KyberWeave.Core.Diagnostics;
 using KyberWeave.Core.Docs.Analysis;
 using KyberWeave.Core.Docs.Analysis.Glossary;
 using KyberWeave.Core.Docs.Analysis.Model;
+using KyberWeave.Core.Docs.Analysis.Persistence;
 using KyberWeave.Core.Docs.Analysis.Review;
 using KyberWeave.Core.Docs.Graph;
 using KyberWeave.Core.Docs.Model;
@@ -216,5 +217,26 @@ internal sealed class RepositoryDocsAnalysisCommandService : IDocsAnalysisComman
 
         public void SaveEmbeddings(IReadOnlyCollection<StoredEmbedding> embeddings) =>
             throw new InvalidOperationException("The analysis cache is unavailable.");
+
+        public IReadOnlyDictionary<string, PersistedClaim> LoadClaims(IReadOnlyCollection<string> claimIds) =>
+            new Dictionary<string, PersistedClaim>(StringComparer.Ordinal);
+
+        public void SaveClaims(IReadOnlyCollection<PersistedClaim> claims) =>
+            throw new InvalidOperationException("This analysis persistence provider does not store claims.");
+
+        public IReadOnlyDictionary<string, PersistedCandidateFingerprint> LoadCandidateFingerprints(
+            IReadOnlyCollection<string> candidateIds) =>
+            new Dictionary<string, PersistedCandidateFingerprint>(StringComparer.Ordinal);
+
+        public void SaveCandidateFingerprints(IReadOnlyCollection<PersistedCandidateFingerprint> candidates) =>
+            throw new InvalidOperationException("This analysis persistence provider does not store candidate fingerprints.");
+
+        public void SaveVerdicts(IReadOnlyCollection<AnalysisVerdict> verdicts) =>
+            throw new InvalidOperationException("This analysis persistence provider is read-only for verdicts.");
+
+        public void SaveReviewImport(
+            IReadOnlyCollection<PersistedClaim> claims,
+            IReadOnlyCollection<PersistedCandidateFingerprint> candidates,
+            IReadOnlyCollection<AnalysisVerdict> verdicts) => SaveVerdicts(verdicts);
     }
 }
