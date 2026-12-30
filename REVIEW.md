@@ -347,8 +347,10 @@ Governing rule: [`AGENTS.md`](AGENTS.md#seams-only-an-adapter-touches-a-resource
   fields counts as data and is not a finding.
 - **A file in the wrong project or folder is a finding.** Code goes where `AGENTS.md` and the area's
   `architecture.md` under `docs/` put it.
-- **`KyberWeave.Contracts` holds interfaces only.** A DTO or model added there is a finding; it
-  belongs in `KyberWeave.Domain`.
+- **`KyberWeave.Contracts` is for interfaces.** A DTO or model a change adds there is a finding; it
+  belongs in `KyberWeave.Domain`, which this repository uses where the shipped C# standard has
+  `Contracts.Models`. This rule is about what a change adds: the data types already declared there
+  predate it and move to `KyberWeave.Domain` in a separate change.
 - **A test that reaches the real disk, a real clock or a real program in a unit project is a
   finding** for `test-adequacy`, even when it passes: it spends the 120-second budget and proves
   nothing the contract suite does not. The fix is the fake, not a longer timeout.
