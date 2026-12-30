@@ -231,7 +231,8 @@ public static partial class SuppressionScan
         if (IgnoresSlopwatch().IsMatch(text))
             return "slopwatch-ignore comment";
 
-        if (SuppressesSlopwatch().IsMatch(text))
+        // A comment may sit between any two parts of an attribute, so block comments are taken out before matching.
+        if (SuppressesSlopwatch().IsMatch(BlockComment().Replace(text, " ")))
             return "SlopwatchSuppress attribute";
 
         if (DisablesSlopDetector().IsMatch(text))
@@ -284,8 +285,12 @@ public static partial class SuppressionScan
     ///     slopwatch's attribute, alone or in a list, optionally targeted or qualified. The name may also open the line, as
     ///     it does when a list is written over several lines, or follow the end of a comment, or end it or be followed by a comment, with its arguments later.
     /// </summary>
-    [GeneratedRegex(@"(?:^|[\[,]|\*/)\s*(?:(?:assembly|module|return|method|type|field|property)\s*:\s*)?(?:[\w.:]+[.:])?SlopwatchSuppress(?:Attribute)?\s*(?:\(|$|/[/*])", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"(?:^|[\[,]|\*/)\s*(?:(?:assembly|module|return|method|type|field|property)\s*:\s*)?(?:\w+\s*(?:\.|::)\s*)*SlopwatchSuppress(?:Attribute)?\s*(?:\(|$|/[/*])", RegexOptions.CultureInvariant)]
     private static partial Regex SuppressesSlopwatch();
+
+    /// <summary>A block comment that opens and closes on one line.</summary>
+    [GeneratedRegex(@"/\*.*?\*/", RegexOptions.CultureInvariant)]
+    private static partial Regex BlockComment();
 
     /// <summary>AI-SLOP-Detector's line and block ignore comments.</summary>
     [GeneratedRegex(@"\bslop-disable(?:-next-line)?\b", RegexOptions.CultureInvariant)]

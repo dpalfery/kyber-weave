@@ -143,6 +143,8 @@ public sealed class SuppressionScanTests
     [InlineData("[SlopwatchSuppress", "SlopwatchSuppress attribute")]
     [InlineData("[SlopwatchSuppress /* why */ (\"SW001\", \"x\")]", "SlopwatchSuppress attribute")]
     [InlineData("[SlopwatchSuppress // why", "SlopwatchSuppress attribute")]
+    [InlineData("[assembly /* why */ : SlopwatchSuppress(\"SW001\", \"x\")]", "SlopwatchSuppress attribute")]
+    [InlineData("[Slopwatch /* why */ . SlopwatchSuppress(\"SW001\", \"x\")]", "SlopwatchSuppress attribute")]
     [InlineData("[assembly: /* why */ SlopwatchSuppress(\"SW001\", \"x\")]", "SlopwatchSuppress attribute")]
     [InlineData("opened on an earlier line */ SlopwatchSuppress(\"SW001\", \"x\")]", "SlopwatchSuppress attribute")]
     [InlineData("[SlopwatchSuppress /* a */ /* b */ (\"SW001\", \"x\")]", "SlopwatchSuppress attribute")]
