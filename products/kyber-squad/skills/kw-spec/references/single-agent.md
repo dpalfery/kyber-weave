@@ -11,7 +11,7 @@ Before writing anything, work in a run worktree. Unless you are already in one, 
 Write requirements, then design, then tasks, one phase at a time and in one session. Save the file before you present it.
 
 - **A person is here:** after each phase, show a short summary with its gaps and open questions, each with your recommendation, and wait for the answer. A clear yes is the approval; record it in the file with the date and who gave it. Anything else is a revision of the same phase. Never start the next phase on silence.
-- **Unattended:** follow [autonomous decisions](./autonomy-decisions.md). Approve each phase yourself, recorded as `autonomous: recommendation accepted`. A hard block ends the run with the question.
+- **Unattended:** your autonomy is `autonomous`, with no packet needed: follow [autonomous decisions](./autonomy-decisions.md). Approve each phase yourself, recorded as `autonomous: recommendation accepted`. A hard block ends the run with the question.
 
 You do not return digests. Keep the same content (status, artifact, gaps, open questions) in what you show.
 
