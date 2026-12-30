@@ -396,6 +396,20 @@ public sealed class TieredRosterConductorContractTests
         Assert.Contains("prompt file", line, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// The dispatch hook strips <c>FAILED_ATTEMPTS:</c> and writes the count only for a planned task, and a developer
+    /// agent otherwise allows itself three attempts, so the skill must put both limits in the dispatch body.
+    /// </summary>
+    [Fact]
+    public void TheShortBugSkillLimitsADelegatedFixToOneCountedAttempt()
+    {
+        string line = LineContaining(
+            Read("products/kyber-squad/skills/kw-bug-crusher/SKILL.md"),
+            "docs_build_task_prompt_for_agent_dispatch");
+
+        Assert.Contains("In the body, state the failed-fix count, allow one attempt", line, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void TheShortBugSkillMakesThePlanningTriggersBinding()
     {
