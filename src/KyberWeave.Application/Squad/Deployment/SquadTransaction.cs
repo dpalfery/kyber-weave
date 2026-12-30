@@ -2810,6 +2810,11 @@ public sealed class SquadTransaction : ISquadTransaction
                     throw new InvalidDataException(
                         "Squad transaction intent contains a non-portable path.");
 
+                // Checked before the root is compared or used, which would throw a different error for such a value.
+                if (file.PhysicalRoot is not { } physicalRoot || !Path.IsPathFullyQualified(physicalRoot))
+                    throw new InvalidDataException(
+                        $"Squad transaction intent names a root for '{file.RelativePath}' that is not a full path.");
+
                 // A project's journal is inside the project, so a cloned repository could carry one. A global
                 // journal is in the user's home and names each harness's own root, which may have moved since.
                 if (scope != SquadDeploymentScope.Global && !_semantics.AreSame(file.PhysicalRoot, targetRoot))
