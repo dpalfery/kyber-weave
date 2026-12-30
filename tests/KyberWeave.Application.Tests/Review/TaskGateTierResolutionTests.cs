@@ -125,6 +125,8 @@ public sealed class TaskGateTierResolutionTests : IDisposable
         ReviewCommandResult result = await GatesAsync("dev-easy", "T2", "cobol");
 
         Assert.Equal(0, result.ExitCode);
+        Assert.NotNull(result.Epilogue);
+        Assert.Contains(result.Epilogue, line => line.Contains("TASK_GATE: PASS — agent=dev-easy gates=4", StringComparison.Ordinal));
     }
 
     /// <summary>Runs the agent-gate path the CLI's <c>review gates --agent ... --task ...</c> hands its arguments to.</summary>
