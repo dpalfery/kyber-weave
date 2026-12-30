@@ -75,7 +75,7 @@ public sealed class ScriptedStoreDatabase(string databasePath, IRelationalStoreF
             return response.Length == 0 ? [] : [(T)(object)response];
         }
 
-        return typeof(T) == typeof(int) ? [(T)(object)0] : [];
+        return [];
     }
 
     /// <inheritdoc />
