@@ -7,17 +7,15 @@ internal static class SquadSkillPaths
 
     /// <summary>
     /// Returns how many leading segments name the skill's own folder (<c>.claude/skills/&lt;name&gt;</c> is three),
-    /// or null when the path is not inside a skill folder.
+    /// or null when the path is not inside a skill folder. The skills folder is at the top of the deployment root, or
+    /// directly inside the harness's dot folder; one further down belongs to an agent or a skill.
     /// </summary>
     /// <param name="segments">The path's segments, without empty ones.</param>
     public static int? SkillFolderDepth(IReadOnlyList<string> segments)
     {
-        for (int index = 0; index < segments.Count - 1; index++)
-        {
-            if (string.Equals(segments[index], SkillsFolder, StringComparison.Ordinal))
-                return index + 2;
-        }
-
-        return null;
+        int index = segments.Count > 0 && segments[0].StartsWith('.') ? 1 : 0;
+        return segments.Count > index + 1 && string.Equals(segments[index], SkillsFolder, StringComparison.Ordinal)
+            ? index + 2
+            : null;
     }
 }

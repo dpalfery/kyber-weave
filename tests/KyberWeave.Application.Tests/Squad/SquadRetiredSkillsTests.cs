@@ -117,6 +117,9 @@ public sealed class SquadRetiredSkillsTests
     [InlineData(".claude/skills/csharp-dev/SKILL.md", true)]
     [InlineData(".claude/agents/csharp-dev/references/x.md", false)]
     [InlineData(".claude/skills/kw-setup/references/csharp-dev/x.md", false)]
+    [InlineData(".agents/agents/architect/references/skills/csharp-dev/x.md", false)]
+    [InlineData("agents/architect/references/skills/csharp-dev/x.md", false)]
+    [InlineData("agents/skills/csharp-dev/x.md", false)]
     [InlineData("csharp-dev/SKILL.md", false)]
     public void MalformedTechnologyPathMatchesOnlyWhenItStillNamesTheSkill(string path, bool retired)
     {
