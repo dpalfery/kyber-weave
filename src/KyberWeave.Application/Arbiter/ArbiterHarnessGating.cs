@@ -34,7 +34,6 @@ public sealed class ArbiterHarnessGating : IArbiterHarnessGating
     private const string ClaudeUserHookCommand = "kyber-weave-arbiter hook --harness claude --scope global";
     private const string AgentToolName = "Agent";
     private const string InstallCommandPrefix = "kyber-weave arbiter install";
-    private const string DispatchHookCommand = "kyber-weave-arbiter hook";
 
     // These harnesses keep their global hook in a shim file rather than inside a JSON file they share.
     private static readonly IReadOnlySet<SquadTarget> ShimTargets = new HashSet<SquadTarget>
@@ -152,7 +151,7 @@ public sealed class ArbiterHarnessGating : IArbiterHarnessGating
         // Prompt insertion is not an Arbiter action: a host with the Arbiter off still installs the dispatch hook
         // so a worker starts with its task prompt. A deployment that predates the hook, or one rendered without it,
         // is the one case the operator has to fix.
-        bool installedHook = HasProjectDispatchHook(root, installed.Token);
+        bool installedHook = ArbiterPromptHooks.ProjectDispatchHookInstalled(_store, _files, root, installed.Token);
         string trust = ArbiterHookWiring.TrustSteps.TryGetValue(installed.Target, out string? step)
             ? $" Trust: {step}"
             : string.Empty;
@@ -187,87 +186,9 @@ public sealed class ArbiterHarnessGating : IArbiterHarnessGating
     /// </summary>
     private bool UserHookInsertsPrompt(Installed installed)
     {
-        if (installed.Target != SquadTarget.Copilot || installed.HookPath is null)
-        {
-            return false;
-        }
-
-        try
-        {
-            return _files.FileExists(installed.HookPath)
-                && RunsBeforeDispatch(
-                    _files.ReadAllText(installed.HookPath),
-                    _environment.OperatingSystem == OperatingSystemKind.Windows ? "powershell" : "bash",
-                    ArbiterHookWiring.HookCommandLine(HarnessRegistry.CopilotCli.Token, SquadDeploymentScope.Global));
-        }
-        catch (Exception ex) when (FileFailure.Is(ex) || ex is JsonException)
-        {
-            return false;
-        }
-    }
-
-    /// <summary>
-    /// Whether a Copilot hook file runs <paramref name="command"/> on <c>preToolUse</c> for the <c>task</c> tool, the
-    /// one event that can still change the dispatch.
-    /// </summary>
-    /// <remarks>
-    /// Copilot reads a matcher as <c>^(?:matcher)$</c> and runs the field named for the host's shell, so the check
-    /// does both.
-    /// </remarks>
-    private static bool RunsBeforeDispatch(string content, string shellField, string command) =>
-        JsonNode.Parse(content) is JsonObject root
-        && root["hooks"] is JsonObject hooks
-        && hooks["preToolUse"] is JsonArray entries
-        && entries.OfType<JsonObject>().Any(entry =>
-            MatchesWholeToolName(entry["matcher"], "task")
-            && string.Equals(Text(entry[shellField])?.Trim(), command, StringComparison.Ordinal));
-
-    // Only an absent matcher selects every tool; one that is not text selects none.
-    private static bool MatchesWholeToolName(JsonNode? matcher, string toolName) =>
-        matcher is null
-        || (Text(matcher) is string pattern && HookMatcher.Matches($"^(?:{pattern})$", toolName));
-
-    /// <summary>
-    /// Whether the project deployment carries the dispatch hook that expands a task id into the worker's prompt.
-    /// </summary>
-    /// <remarks>
-    /// The hook is a command line inside whichever file the harness reads: an agent body on Claude and Copilot, a
-    /// shared hook file on Cursor, Codex, Factory and Devin, a plugin shim on Pi, Kilo and OpenCode. The receipt names
-    /// every file or block Squad owns for the target, so the check reads those and asks whether the command is in
-    /// one. A receipt that cannot be read is reported as a missing hook, as every other unreadable install fact is.
-    /// </remarks>
-    private bool HasProjectDispatchHook(string root, string token)
-    {
-        try
-        {
-            SquadReceipt? receipt = _store.ReadReceipt(root, SquadDeploymentScope.Project);
-            if (receipt is null)
-            {
-                return false;
-            }
-
-            IEnumerable<string> paths = receipt.Files
-                .Where(file => string.Equals(file.Target, token, StringComparison.Ordinal))
-                .Select(file => file.RelativePath)
-                .Concat(receipt.Blocks
-                    .Where(block => string.Equals(block.Target, token, StringComparison.Ordinal))
-                    .Select(block => block.RelativePath));
-            foreach (string relative in paths.Distinct(StringComparer.Ordinal))
-            {
-                string path = Path.Combine(root, relative.Replace('/', Path.DirectorySeparatorChar));
-                if (_files.FileExists(path)
-                    && _files.ReadAllText(path).Contains(DispatchHookCommand, StringComparison.Ordinal))
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
-        catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException or JsonException or InvalidDataException or InvalidOperationException)
-        {
-            return false;
-        }
+        return installed.Target == SquadTarget.Copilot
+            && installed.HookPath is not null
+            && ArbiterPromptHooks.UserCopilotHookInsertsPrompt(_files, _environment, installed.HookPath);
     }
 
     private HarnessGatingRow RowFor(
