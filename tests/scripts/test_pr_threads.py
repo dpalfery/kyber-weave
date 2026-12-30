@@ -149,8 +149,14 @@ class ListTests(unittest.TestCase):
         self.assertEqual(["please also fix X", "@alice review", "@bob review this null check",
                           "Changes requested: Y"],
                          [c["body"] for c in found["human_comments"]])
-        self.assertEqual(["**Status:** 12 Issues Found", "new"], [c["body"] for c in found["summaries"]])
+        self.assertEqual(["**Status:** 12 Issues Found", "old", "new"], [c["body"] for c in found["summaries"]])
         self.assertEqual(1, len(found["our_comments"]))
+
+    def test_a_request_written_under_our_own_review_trigger_is_not_dropped(self):
+        gh = FakeGh()
+        gh.notes += [note("@kilocode-bot review\nPlease also check X", "dev", mine=True)]
+        self.assertEqual(["@kilocode-bot review\nPlease also check X"],
+                         [c["body"] for c in pt.inventory(request(gh))["human_comments"]])
 
     def test_marks_a_thread_where_we_spoke_last(self):
         ours = comment(9, f"Which one?\n\n{pt.FOOTER}", "dev", "User", mine=True)

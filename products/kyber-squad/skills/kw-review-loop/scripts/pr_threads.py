@@ -21,7 +21,7 @@ OUTCOMES = ("fixed", "answered", "open")
 SECURITY_LOGINS = ("github-advanced-security",)
 HISTORY_MARKER = "<!-- kilo-review-history"
 # "@kilocode-bot review" and the like, posted by the agent's own account to ask for another review.
-BOT_TRIGGER = re.compile(r"[@/][\w-]+ (?:full )?review\s*(?:\n|$)")
+BOT_TRIGGER = re.compile(r"[@/][\w-]+ (?:full )?review(?:\s*\n\s*Head:[^\n]*)?\s*")
 MAX_BODY = 6000
 SETTLE_SECONDS = 10
 GH_TIMEOUT_SECONDS = 60
@@ -223,13 +223,13 @@ def clip(text):
 def outside_threads(request):
     """Text with no thread to answer in: bot summaries, people's comments, and our own answers."""
     comments, reviews = request.pages("comments", COMMENT_NODE), request.pages("reviews", COMMENT_NODE)
-    # A bot restates its open findings in each review, so only its newest one counts.
-    newest = {login(r): r for r in reviews if is_bot(r) and r["body"].strip()}
+    # A later review need not repeat an earlier finding, so every review with text is listed.
+    bot_reviews = [r for r in reviews if is_bot(r) and r["body"].strip()]
     others = [c for c in comments + reviews if not is_bot(c) and c["body"].strip()]
     groups = {
-        "summaries": [c for c in comments if is_bot(c)] + list(newest.values()),
+        "summaries": [c for c in comments if is_bot(c)] + bot_reviews,
         "human_comments": [c for c in others if not is_ours(c)
-                           and not (c["viewerDidAuthor"] and BOT_TRIGGER.match(c["body"].strip()))],
+                           and not (c["viewerDidAuthor"] and BOT_TRIGGER.fullmatch(c["body"].strip()))],
         "our_comments": [c for c in others if is_ours(c)],
     }
     return {name: [{"author": login(c), "updated": c["updatedAt"], "url": c["url"], "body": clip(c["body"])}
