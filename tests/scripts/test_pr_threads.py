@@ -23,7 +23,7 @@ HEAD = "a" * 40
 
 
 def comment(cid, body="finding", author="kilo-code-bot", kind="Bot", mine=False):
-    return {"databaseId": cid, "body": body, "viewerDidAuthor": mine,
+    return {"databaseId": cid, "url": f"u{cid}", "body": body, "viewerDidAuthor": mine,
             "author": {"login": author, "__typename": kind}}
 
 
@@ -176,6 +176,11 @@ class ListTests(unittest.TestCase):
     def test_long_text_is_cut_and_the_history_block_dropped(self):
         self.assertEqual("now", pt.clip(f"now\n{pt.HISTORY_MARKER} old -->"))
         self.assertLess(len(pt.clip("x" * 9000)), 6100)
+
+    def test_a_cut_comment_comes_with_the_address_of_the_rest(self):
+        gh = FakeGh([thread(1, comment(2, "y" * 9000, "ann", "User"), body="x" * 9000)])
+        found = pt.inventory(request(gh))["open_threads"][0]
+        self.assertEqual(("u1", "u2"), (found["url"], found["replies"][0]["url"]))
 
     def test_reports_findings_already_answered_with_evidence(self):
         ours = comment(9, f"Not changed: the caller checks it\n\n{pt.FOOTER}", "dev", "User", mine=True)

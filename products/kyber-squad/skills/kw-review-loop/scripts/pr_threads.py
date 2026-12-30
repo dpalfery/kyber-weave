@@ -49,7 +49,7 @@ query($owner: String!, $name: String!, $pr: Int!, $cursor: String) {
   }
 }
 """
-REPLY_NODE = "databaseId body viewerDidAuthor author { login __typename }"
+REPLY_NODE = "databaseId url body viewerDidAuthor author { login __typename }"
 THREAD_NODE = """id isResolved isOutdated path line
           comments(first: 100) {
             pageInfo { hasNextPage endCursor }
@@ -254,8 +254,8 @@ def inventory(request):
             "comment_id": first["databaseId"], "path": thread["path"], "line": thread["line"],
             "outdated": thread["isOutdated"], "author": login(first),
             "kind": "human" if has_human(thread) else "security" if is_security(thread) else "bot",
-            "left_open_by_us": left_open(thread), "body": clip(first["body"]),
-            "replies": [{"author": login(c), "body": clip(c["body"])} for c in comments[1:]],
+            "left_open_by_us": left_open(thread), "url": first["url"], "body": clip(first["body"]),
+            "replies": [{"author": login(c), "url": c["url"], "body": clip(c["body"])} for c in comments[1:]],
         })
     return {
         "repo": request.repo, "pr": request.number, "state": pull["state"], "draft": pull["isDraft"],
