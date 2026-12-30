@@ -526,7 +526,7 @@ public sealed class SquadDeploymentStateRecoveryTests : InMemoryDeploymentStateT
             string claim = Assert.Single(
                 CaptureTree(root),
                 pair => IsClaim(pair.Key) && pair.Value.Kind == TreeEntryKind.Directory).Key;
-            child = Path.Combine(ToPlatformPath(root, claim), "child.txt");
+            child = Path.Combine(ToPlatformPath(root, claim), "child.tmp");
             Files.WriteAllText(child, "written after the claim");
             throw new InjectedSquadTransactionFailure();
         });
@@ -535,7 +535,64 @@ public sealed class SquadDeploymentStateRecoveryTests : InMemoryDeploymentStateT
             TransactionAt(root, observer).Execute(scenario.Plan));
 
         Assert.Contains($"'{live}' (kept at", failure.Message, StringComparison.Ordinal);
+        SquadDeploymentConflictException refusal = Assert.ThrowsAny<SquadDeploymentConflictException>(() =>
+            TransactionAt(root).Recover(root, SquadDeploymentScope.Project));
+        Assert.Contains($"'{live}' (kept at", refusal.Message, StringComparison.Ordinal);
         Assert.Equal("written after the claim", Files.ReadAllText(child));
+    }
+
+    /// <summary>
+    ///     A program that had a file open can write to it after the claim, before or after the new version is
+    ///     published. The rollback and every later recovery restore the original, and keep and name the edit.
+    /// </summary>
+    [Theory]
+    [InlineData("target", SquadTransactionCheckpointKind.OriginalClaimed)]
+    [InlineData("target", SquadTransactionCheckpointKind.AfterImagePublished)]
+    [InlineData("lock", SquadTransactionCheckpointKind.OriginalClaimed)]
+    [InlineData("lock", SquadTransactionCheckpointKind.AfterImagePublished)]
+    [InlineData("receipt", SquadTransactionCheckpointKind.OriginalClaimed)]
+    [InlineData("receipt", SquadTransactionCheckpointKind.AfterImagePublished)]
+    public void AnEditMadeToAClaimedFileIsKeptAndNamed(string subject, SquadTransactionCheckpointKind editedAt)
+    {
+        string root = NewScope().Path;
+        ClaimMutationScenario scenario = CreateClaimMutationScenario(root, subject, "file");
+        SortedDictionary<string, TreeEntry> before = CaptureTree(root);
+        string target = ToPlatformPath(root, scenario.LiveRelativePath);
+        HashSet<string> earlier = [];
+        CheckpointObserver observer = new(checkpoint =>
+        {
+            string[] claims = [.. CaptureTree(root).Keys.Where(IsClaim)];
+            if (checkpoint.RelativePath == scenario.Subject &&
+                checkpoint.Kind == SquadTransactionCheckpointKind.ActiveTransitionWritten)
+                earlier.UnionWith(claims);
+            if (checkpoint.RelativePath != scenario.Subject || checkpoint.Kind != editedAt)
+                return;
+
+            string claim = Assert.Single(claims, path => !earlier.Contains(path));
+            Files.WriteAllText(ToPlatformPath(root, claim), "written through an open handle");
+            throw new InjectedSquadTransactionFailure();
+        });
+
+        SquadDeploymentConflictException failure = Assert.ThrowsAny<SquadDeploymentConflictException>(() =>
+            TransactionAt(root, observer).Execute(scenario.Plan));
+
+        Assert.Contains($"'{target}' (kept at", failure.Message, StringComparison.Ordinal);
+        AssertRecoveryKeepsAndNamesTheEditOf(root, before, target);
+    }
+
+    /// <summary>The same edit is kept when the run was killed, so that recovery is the first to see it.</summary>
+    [Theory]
+    [InlineData("file-delete")]
+    [InlineData("lock-delete")]
+    [InlineData("receipt-delete")]
+    public void RecoverKeepsAndNamesAnEditMadeToAClaimedFile(string scenario)
+    {
+        string root = NewScope().Path;
+        SortedDictionary<string, TreeEntry> before =
+            InterruptADeletion(root, scenario, out string claim, out string target);
+        Files.WriteAllText(claim, "written through an open handle");
+
+        AssertRecoveryKeepsAndNamesTheEditOf(root, before, target);
     }
 
     /// <summary>

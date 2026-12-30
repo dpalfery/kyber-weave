@@ -306,7 +306,7 @@ public sealed class SquadTransaction : ISquadTransaction
                 string? keptEdits;
                 try
                 {
-                    ResolveActiveClaims(
+                    IReadOnlySet<string> unpublished = ResolveActiveClaims(
                         intent,
                         journalDirectory,
                         workDirectory,
@@ -316,7 +316,8 @@ public sealed class SquadTransaction : ISquadTransaction
                         intent,
                         workDirectory,
                         lockPath,
-                        receiptPath);
+                        receiptPath,
+                        unpublished);
                     keptEdits = conflicts.Count > 0
                         ? null
                         : DescribeKeptEdits(intent, journalDirectory, workDirectory, lockPath, receiptPath);
@@ -500,13 +501,13 @@ public sealed class SquadTransaction : ISquadTransaction
                 workDirectory,
                 lockPath,
                 receiptPath);
-            ResolveActiveClaims(
+            IReadOnlySet<string> unpublished = ResolveActiveClaims(
                 intent,
                 journalDirectory,
                 workDirectory,
                 lockPath,
                 receiptPath);
-            IReadOnlyList<string> conflicts = RestoreIntent(intent, workDirectory, lockPath, receiptPath);
+            IReadOnlyList<string> conflicts = RestoreIntent(intent, workDirectory, lockPath, receiptPath, unpublished);
             if (conflicts.Count > 0)
                 throw new SquadDeploymentConflictException(
                     "Squad deployment paths changed after their transaction after-images " +
@@ -1392,11 +1393,16 @@ public sealed class SquadTransaction : ISquadTransaction
                 $"Squad after-image '{displayPath}' failed verification.");
     }
 
+    /// <remarks>
+    ///     <c>unpublished</c> holds the live paths <see cref="ResolveActiveClaims" /> left missing. Nothing was
+    ///     published there, so a missing entry is what the transaction left and not a conflict.
+    /// </remarks>
     private IReadOnlyList<string> RestoreIntent(
         IntentDocument intent,
         string workDirectory,
         string lockPath,
-        string receiptPath)
+        string receiptPath,
+        IReadOnlySet<string> unpublished)
     {
         if (intent.Phase == TransactionPhase.Preparing)
             return Array.Empty<string>();
@@ -1430,7 +1436,7 @@ public sealed class SquadTransaction : ISquadTransaction
                 TargetWorkRelative("backups", file.Target, file.RelativePath),
                 ArtifactRole.TargetLinkMetadata,
                 TargetWorkRelative("links", file.Target, file.RelativePath),
-                file.AfterKind,
+                AfterKindAt(targetPath, file.AfterKind),
                 file.AfterSha256,
                 file.RelativePath,
                 conflicts);
@@ -1463,7 +1469,7 @@ public sealed class SquadTransaction : ISquadTransaction
             "state-originals/lock",
             ArtifactRole.StateLinkMetadata,
             "state-original-links/lock",
-            intent.LockAfterKind,
+            AfterKindAt(lockPath, intent.LockAfterKind),
             intent.LockAfterSha256,
             "squad.lock.yml",
             conflicts);
@@ -1477,11 +1483,14 @@ public sealed class SquadTransaction : ISquadTransaction
             "state-originals/receipt",
             ArtifactRole.StateLinkMetadata,
             "state-original-links/receipt",
-            intent.ReceiptAfterKind,
+            AfterKindAt(receiptPath, intent.ReceiptAfterKind),
             intent.ReceiptAfterSha256,
             "squad.receipt.json",
             conflicts);
         return conflicts.Distinct(StringComparer.Ordinal).ToArray();
+
+        OriginalEntryKind AfterKindAt(string path, OriginalEntryKind afterKind) =>
+            unpublished.Contains(path) ? OriginalEntryKind.Missing : afterKind;
     }
 
     /// <summary>
@@ -1522,7 +1531,7 @@ public sealed class SquadTransaction : ISquadTransaction
     /// <summary>
     ///     Names every claim that is the only copy of an edit, so it is not deleted with the transaction folder; null
     ///     when there is none. Call it once every live path holds its original again: a claim that differs from its
-    ///     live path was edited after the backup was taken.
+    ///     live path, or from what was claimed, was edited after the backup was taken.
     /// </summary>
     private string? DescribeKeptEdits(
         IntentDocument intent,
@@ -1544,6 +1553,7 @@ public sealed class SquadTransaction : ISquadTransaction
             string targetPath = ClaimTargetPath(intent, artifact, lockPath, receiptPath);
             if (TransactionSupport.GetEntryKind(_files, targetPath) != artifact.NodeKind ||
                 IsDirectoryHoldingEntries(claimPath, artifact.NodeKind) ||
+                !ArtifactFingerprintMatches(claimPath, artifact) ||
                 (!ArtifactFingerprintMatches(targetPath, artifact) && !LeadToTheSameDirectory()))
                 kept.Add($"'{targetPath}' (kept at '{claimPath}')");
 
@@ -1600,13 +1610,19 @@ public sealed class SquadTransaction : ISquadTransaction
                 StringComparison.Ordinal);
     }
 
-    private void ResolveActiveClaims(
+    /// <summary>
+    ///     Moves each claim back to its live path when nothing is there. A claimed file edited since it was claimed
+    ///     stays, so that the backup restores the original and the edit is kept and named.
+    /// </summary>
+    /// <returns>The live paths left missing for such a file.</returns>
+    private HashSet<string> ResolveActiveClaims(
         IntentDocument intent,
         string journalDirectory,
         string workDirectory,
         string lockPath,
         string receiptPath)
     {
+        HashSet<string> unpublished = new(StringComparer.Ordinal);
         foreach (IntentArtifact artifact in intent.Artifacts.Where(artifact =>
                      artifact is
                      {
@@ -1630,17 +1646,33 @@ public sealed class SquadTransaction : ISquadTransaction
                 continue;
             }
 
-            if (targetKind == OriginalEntryKind.Missing)
+            if (targetKind != OriginalEntryKind.Missing)
+                continue;
+
+            if (IsClaimedFile(artifact, claimKind) && !ArtifactFingerprintMatches(claimPath, artifact))
             {
-                _files.CreateDirectory(RequireDirectoryName(targetPath));
-                VerifyAndMoveArtifactNoOverwrite(
-                    artifact,
-                    claimPath,
-                    targetPath,
-                    artifact.Path);
+                unpublished.Add(targetPath);
+                continue;
             }
+
+            _files.CreateDirectory(RequireDirectoryName(targetPath));
+            VerifyAndMoveArtifactNoOverwrite(
+                artifact,
+                claimPath,
+                targetPath,
+                artifact.Path);
         }
+
+        return unpublished;
     }
+
+    /// <summary>
+    ///     Whether the entry is a claimed original that is still a file. A program that had it open can go on writing
+    ///     to it after the claim, so different content is an edit, not a damaged journal.
+    /// </summary>
+    private static bool IsClaimedFile(IntentArtifact artifact, OriginalEntryKind currentKind) =>
+        artifact is { Role: ArtifactRole.ClaimedOriginal, NodeKind: OriginalEntryKind.File } &&
+        currentKind == OriginalEntryKind.File;
 
     private void VerifyAndMoveArtifactNoOverwrite(
         IntentArtifact artifact,
@@ -3044,9 +3076,9 @@ public sealed class SquadTransaction : ISquadTransaction
         if (artifacts.Count == 0)
             throw new InvalidDataException("Squad prepared transaction has no verified artifacts.");
 
-        if (ContainsTemporaryArtifact(journalDirectory) ||
+        if (ContainsTemporaryArtifact(journalDirectory, artifacts) ||
             (!_semantics.AreSame(journalDirectory, workDirectory) &&
-             ContainsTemporaryArtifact(workDirectory)))
+             ContainsTemporaryArtifact(workDirectory, artifacts)))
             throw new InvalidDataException(
                 "Squad prepared transaction contains an unpublished temporary artifact.");
 
@@ -3125,7 +3157,7 @@ public sealed class SquadTransaction : ISquadTransaction
                 throw new InvalidDataException(
                     $"Squad prepared artifact '{relativePath}' is missing or has the wrong node kind.");
 
-            if (!ArtifactFingerprintMatches(path, artifact))
+            if (!IsClaimedFile(artifact, currentKind) && !ArtifactFingerprintMatches(path, artifact))
                 throw new InvalidDataException(
                     $"Squad prepared artifact '{relativePath}' failed length or digest verification.");
         }
@@ -3318,6 +3350,8 @@ public sealed class SquadTransaction : ISquadTransaction
         EnumerateTransactionTree(root, root, actualFiles, actualDirectories);
         if (excludeIntent)
             actualFiles.Remove(IntentFileName);
+        actualFiles.RemoveWhere(path => IsInsideClaimedDirectory(path, areaArtifacts));
+        actualDirectories.RemoveWhere(path => IsInsideClaimedDirectory(path, areaArtifacts));
 
         HashSet<string> expectedFiles = areaArtifacts.Where(artifact =>
                 artifact.NodeKind != OriginalEntryKind.Directory &&
@@ -3405,12 +3439,24 @@ public sealed class SquadTransaction : ISquadTransaction
         return fullPath;
     }
 
-    private bool ContainsTemporaryArtifact(string directory)
+    private bool ContainsTemporaryArtifact(string directory, IReadOnlyList<IntentArtifact> artifacts)
     {
         return _files.DirectoryExists(directory) &&
                EnumerateAllEntries(directory)
-                   .Any(path => Path.GetFileName(path).Contains("tmp", StringComparison.OrdinalIgnoreCase));
+                   .Any(path => Path.GetFileName(path).Contains("tmp", StringComparison.OrdinalIgnoreCase) &&
+                                !IsInsideClaimedDirectory(
+                                    Path.GetRelativePath(directory, path).Replace(Path.DirectorySeparatorChar, '/'),
+                                    artifacts));
     }
+
+    /// <summary>
+    ///     Whether the path is inside a claimed directory. A directory is claimed empty, so whatever it holds now is
+    ///     someone's edit, which <see cref="DescribeKeptEdits" /> names, and not a damaged journal.
+    /// </summary>
+    private static bool IsInsideClaimedDirectory(string relativePath, IEnumerable<IntentArtifact> artifacts) =>
+        artifacts.Any(artifact =>
+            artifact is { Role: ArtifactRole.ClaimedOriginal, NodeKind: OriginalEntryKind.Directory } &&
+            relativePath.StartsWith(artifact.Path + "/", StringComparison.Ordinal));
 
     private static bool IsDigest(string? digest) => IsLowerHex(digest, 64);
 

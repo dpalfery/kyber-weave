@@ -437,6 +437,13 @@ public abstract partial class InMemoryDeploymentStateTestBase
             return;
         }
 
+        if (string.Equals(mutation, "edit-bytes", StringComparison.Ordinal))
+        {
+            Assert.IsAssignableFrom<SquadDeploymentConflictException>(exception);
+            AssertRecoveryKeepsTheEditedClaim(fixturePath, scenario, original, observer);
+            return;
+        }
+
         InvalidDataException invalid = Assert.IsType<InvalidDataException>(exception);
         Assert.Contains("claim", invalid.Message, StringComparison.OrdinalIgnoreCase);
         SortedDictionary<string, TreeEntry> caughtTree = CaptureTree(fixturePath);
@@ -510,6 +517,11 @@ public abstract partial class InMemoryDeploymentStateTestBase
         AssertTreeEntryEqual(
             Assert.IsType<TreeEntry>(observer.MutatedClaimEntry),
             interrupted[observer.ClaimRelativePath]);
+        if (string.Equals(mutation, "edit-bytes", StringComparison.Ordinal))
+        {
+            AssertRecoveryKeepsTheEditedClaim(fixturePath, scenario, original, observer);
+            return;
+        }
 
         SquadTransaction recoveryTransaction = TransactionAt(fixturePath);
         Exception? firstRecovery = Record.Exception(() => recoveryTransaction.Recover(
@@ -524,6 +536,32 @@ public abstract partial class InMemoryDeploymentStateTestBase
         Assert.IsType<InvalidDataException>(secondRecovery);
         AssertTreesEqual(interrupted, afterFirstRecovery);
         AssertTreesEqual(afterFirstRecovery, CaptureTree(fixturePath));
+    }
+
+    /// <summary>
+    ///     Asserts that each recovery puts the original back at its path, and keeps and names the edited claim.
+    /// </summary>
+    private void AssertRecoveryKeepsTheEditedClaim(
+        string root,
+        ClaimMutationScenario scenario,
+        SortedDictionary<string, TreeEntry> original,
+        OriginalClaimTamperingObserver observer)
+    {
+        for (int attempt = 0; attempt < 2; attempt++)
+        {
+            SquadDeploymentConflictException refusal = Assert.ThrowsAny<SquadDeploymentConflictException>(() =>
+                TransactionAt(root).Recover(root, SquadDeploymentScope.Project));
+
+            Assert.Contains(
+                $"(kept at '{ToPlatformPath(root, observer.ClaimRelativePath)}')",
+                refusal.Message,
+                StringComparison.Ordinal);
+            SortedDictionary<string, TreeEntry> recovered = CaptureTree(root);
+            AssertTreeEntryEqual(original[scenario.LiveRelativePath], recovered[scenario.LiveRelativePath]);
+            AssertTreeEntryEqual(
+                Assert.IsType<TreeEntry>(observer.MutatedClaimEntry),
+                recovered[observer.ClaimRelativePath]);
+        }
     }
 
     /// <summary>An active-transition plan and the subject it publishes.</summary>
