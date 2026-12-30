@@ -103,11 +103,13 @@ public static class ServiceCollectionExtensions
     /// <param name="services">Service collection to populate.</param>
     private static void RegisterStoreCore(IServiceCollection services)
     {
+        services.TryAddSingleton<StoreDatabaseFactory>(static _ => static (path, circuitBreaker, fileSystem) =>
+            new SqliteStoreDatabase(path, circuitBreaker, fileSystem));
         services.TryAddSingleton(provider =>
         {
             IRelationalStoreFileSystem fileSystem = provider.GetRequiredService<IRelationalStoreFileSystem>();
             StoreLifecycle lifecycle = new(
-                new SqliteStoreDatabase(
+                provider.GetRequiredService<StoreDatabaseFactory>()(
                     CanonDbPath.Resolve(provider.GetService<DashOptions>()?.DatabasePath, null, null),
                     provider.GetRequiredService<ICircuitBreaker>(),
                     fileSystem),

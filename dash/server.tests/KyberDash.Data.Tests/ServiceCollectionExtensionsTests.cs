@@ -136,12 +136,15 @@ public sealed class ServiceCollectionExtensionsTests : IDisposable
     public void AddDashDataServices_ReadsOnlyFromTheDatabaseTheLifecycleOpened()
     {
         DashOptions options = new() { DatabasePath = Path.Combine(directory.Path, "opened.db") };
-        using ServiceProvider provider = new ServiceCollection()
-            .AddSingleton<IStoreDatabase>(new RecordingStoreDatabase(Path.Combine(directory.Path, "unopened.db")))
-            .AddDashDataServices(options)
-            .BuildServiceProvider();
+        FakeRelationalStoreFileSystem files = new();
+        ScriptedStoreDatabase hosts = new(Path.Combine(directory.Path, "unopened.db"), files);
+        ScriptedStoreDatabase opened = new(options.DatabasePath, files);
+        ServiceCollection services = new();
+        services.AddSingleton<IStoreDatabase>(hosts);
+        using ServiceProvider provider = BuildScriptedProvider(services, options, opened, files);
 
-        Assert.Same(provider.GetRequiredService<StoreLifecycle>().Database, provider.GetRequiredService<IStoreDatabase>());
+        Assert.Same(opened, provider.GetRequiredService<IStoreDatabase>());
+        Assert.Empty(hosts.ExecutedSql);
     }
 
     [Fact]
@@ -238,11 +241,13 @@ public sealed class ServiceCollectionExtensionsTests : IDisposable
     public void ResolvingOnlyTheReaderCreatesAMissingStore()
     {
         DashOptions options = new() { DatabasePath = Path.Combine(directory.Path, "reader-only", "canon.db") };
-        using ServiceProvider provider = BuildProvider(options);
+        FakeRelationalStoreFileSystem files = new();
+        ScriptedStoreDatabase database = new(options.DatabasePath, files);
+        using ServiceProvider provider = BuildScriptedProvider(new ServiceCollection(), options, database, files);
 
         Assert.Empty(provider.GetRequiredService<IRelationalStoreReader>().Harnesses());
 
-        Assert.True(File.Exists(options.DatabasePath));
+        Assert.Contains(database.ExecutedSql, static sql => sql.Contains("INSERT OR IGNORE INTO store_state", StringComparison.Ordinal));
         Assert.Null(provider.GetRequiredService<IStoreMaintenance>().LastRebuildInfo);
     }
 
@@ -250,10 +255,11 @@ public sealed class ServiceCollectionExtensionsTests : IDisposable
     public void ResolvingOnlyTheReaderRebuildsAnOlderStoreAndArmsOneReimport()
     {
         DashOptions options = new() { DatabasePath = Path.Combine(directory.Path, "older.db") };
-        RecordingStoreDatabase older = new(options.DatabasePath);
-        _ = older.OpenStore();
-        older.ExecuteStatements([SqlStatement.Of("UPDATE store_state SET schema_version = 24;")]);
-        using ServiceProvider provider = BuildProvider(options);
+        FakeRelationalStoreFileSystem files = FakeRelationalStoreFileSystem.WithDatabaseSet(options.DatabasePath);
+        ScriptedStoreDatabase older = new(options.DatabasePath, files);
+        older.EnqueueResponse("store_state");
+        older.EnqueueResponse("24\t5");
+        using ServiceProvider provider = BuildScriptedProvider(new ServiceCollection(), options, older, files);
 
         Assert.Empty(provider.GetRequiredService<IRelationalStoreReader>().Harnesses());
 
@@ -432,6 +438,21 @@ public sealed class ServiceCollectionExtensionsTests : IDisposable
         {
             File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         }
+    }
+
+    private static ServiceProvider BuildScriptedProvider(
+        ServiceCollection services,
+        DashOptions options,
+        ScriptedStoreDatabase database,
+        FakeRelationalStoreFileSystem files)
+    {
+        services.AddSingleton<IRelationalStoreFileSystem>(files);
+        services.AddSingleton<StoreDatabaseFactory>((path, _, _) =>
+        {
+            Assert.Equal(database.DatabasePath, Path.GetFullPath(path));
+            return database;
+        });
+        return services.AddDashDataServices(options).BuildServiceProvider();
     }
 
     private ServiceProvider BuildProvider(DashOptions options)
