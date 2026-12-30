@@ -158,6 +158,10 @@ public sealed record GateResult(
 
     /// <summary>Whether the gate was skipped as not applicable to the change.</summary>
     public bool NotApplicable => NotApplicableReason is not null;
+
+    /// <summary>Whether the gate stops the change: a blocking gate that applied and did not pass.</summary>
+    [JsonIgnore]
+    public bool Blocks => Blocking && !Passed && !NotApplicable;
 }
 
 /// <summary>How a deterministic gate ended, kept apart from whether it passed.</summary>

@@ -212,7 +212,7 @@ public sealed class RunDeliveryTests : IClassFixture<RunDeliveryRepositoryTempla
         (string? line, IReadOnlyList<string> notVerified) = RunEvidence.SummarizeTaskGates([passed, timedOut]);
         (string review, IReadOnlyList<string> pending) = RunEvidence.SummarizeReview(null);
 
-        Assert.Equal("Checks per task: 2 tasks, all passed (build, test).", line);
+        Assert.Equal("Checks per task: 2 tasks, none failed (build, test).", line);
         Assert.Equal(["The test check did not run to the end in 1 task (it ran past its time limit)."], notVerified);
         Assert.Equal("Review: no review result was recorded for this branch.", review);
         Assert.Empty(pending);
