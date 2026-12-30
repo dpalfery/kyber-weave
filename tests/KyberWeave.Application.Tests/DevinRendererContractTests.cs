@@ -208,10 +208,9 @@ public sealed class DevinRendererContractTests : IDisposable
     /// <summary>
     /// The Devin authoring role that remains a subagent holds <c>process.execute: allow</c> and
     /// must carry the harness-neutral initialise-before-edit sentence. <c>architect</c> owns it in
-    /// <c>plan-authoring</c>. <c>product-owner</c> was the other such role, but it is now a primary
-    /// shared identity: Devin lowers it to its canonical skill, a Devin skill carries no
-    /// <c>allowed-tools</c>, and the sentence lives in the skill's <c>spec-authoring</c> reference
-    /// instead of an agent body. The conductor pre-creates a missing destination only as fallback.
+    /// <c>plan-authoring</c>. <c>product-owner</c> was the other such role, but it is now a primary:
+    /// Devin lowers it to a skill, a Devin skill carries no <c>allowed-tools</c>, and the sentence
+    /// lives in the <c>spec-authoring</c> reference of the <c>kw-spec</c> skill it loads. The conductor pre-creates a missing destination only as fallback.
     /// </summary>
     [Fact]
     public async Task RenderAsync_Devin_AuthoringRolesCarryInitialiseBeforeEditInstruction()
@@ -230,7 +229,7 @@ public sealed class DevinRendererContractTests : IDisposable
         Assert.Equal(SquadInvocation.Primary, productOwner.Invocation);
         Assert.Empty(productOwner.Resources);
 
-        SquadSkill productOwnerSkill = Assert.Single(source.Skills, s => s.Name == "product-owner");
+        SquadSkill productOwnerSkill = Assert.Single(source.Skills, s => s.Name == "kw-spec");
         SquadResource specAuthoring = Assert.Single(
             productOwnerSkill.Resources,
             r => r.RelativePath == "references/spec-authoring.md");
@@ -247,15 +246,23 @@ public sealed class DevinRendererContractTests : IDisposable
             Encoding.UTF8.GetString(architectFile.Content.Span),
             StringComparison.Ordinal);
 
-        // product-owner is lowered to its canonical skill: no agent directory, and the sentence
-        // reaches Devin through the skill's own reference closure.
+        // product-owner is lowered to a skill: no agent directory, and the sentence reaches Devin
+        // through the reference closure of the kw-spec skill.
         Assert.DoesNotContain(
             result.Files,
             f => f.RelativePath.StartsWith(".devin/agents/product-owner/", StringComparison.Ordinal));
 
+        SquadDeploymentFile productOwnerEntryPoint = Assert.Single(
+            result.Files,
+            f => f.RelativePath == ".devin/skills/product-owner/SKILL.md");
+        Assert.Contains(
+            "Load the `kw-spec` skill",
+            Encoding.UTF8.GetString(productOwnerEntryPoint.Content.Span),
+            StringComparison.Ordinal);
+
         SquadDeploymentFile productOwnerSkillFile = Assert.Single(
             result.Files,
-            f => f.RelativePath == ".devin/skills/product-owner/references/spec-authoring.md");
+            f => f.RelativePath == ".devin/skills/kw-spec/references/spec-authoring.md");
         Assert.Contains(
             initialiseInstruction,
             Encoding.UTF8.GetString(productOwnerSkillFile.Content.Span),
