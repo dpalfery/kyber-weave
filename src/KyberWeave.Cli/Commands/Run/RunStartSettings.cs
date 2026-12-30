@@ -30,11 +30,9 @@ public sealed class RunStartSettings : CommandSettings
         "Becomes the branch's third segment.")]
     public string? Slug { get; set; }
 
-    /// <summary>The existing branch a resumed plan or pull request continues on.</summary>
-    [CommandOption("--resume <BRANCH>")]
-    [Description(
-        "Continue on an existing local or origin branch instead of creating one, and report whether it " +
-        "is behind the base.")]
+    /// <summary>The branch name or GitHub pull request number to resume.</summary>
+    [CommandOption("--resume <BRANCH-OR-PR>")]
+    [Description("Continue a branch or use gh to resolve a GitHub pull request number.")]
     public string? Resume { get; set; }
 
     /// <summary>The version of the binary that failed, for the three-way version comparison.</summary>

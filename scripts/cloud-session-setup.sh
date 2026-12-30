@@ -44,6 +44,7 @@ export DEBIAN_FRONTEND=noninteractive
 # squad reads products/kyber-squad when run from this repository's root, and the release's own
 # pack anywhere else. Deploy the release candidate's content, not whatever the clone holds.
 INSTALLER="$(cd "$(dirname "$0")" && pwd)/install.sh"
+REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$HOME" || exit 0
 
 report() {
@@ -81,6 +82,13 @@ fi
 SDK_VERSION="$(compatible_sdk_version || true)"
 DOTNET_NOTE="${SDK_VERSION:+.NET SDK $SDK_VERSION}"
 DOTNET_NOTE="${DOTNET_NOTE:-no compatible .NET SDK}"
+
+# The slopwatch gate is a repo-local .NET tool; unrestored it fails every C# task gate. The
+# manifest is found through this script's own folder, because the script has moved to $HOME by now;
+# there is none when the file is piped in.
+if [ -n "$SDK_VERSION" ] && [ -f "$REPO_ROOT/.config/dotnet-tools.json" ]; then
+    (cd "$REPO_ROOT" && dotnet tool restore) || DOTNET_NOTE="$DOTNET_NOTE; dotnet tool restore FAILED, so C# checks will fail until it succeeds"
+fi
 
 # The CodeGraph adapter and the analysis-persistence tests shell out to the sqlite3 CLI (the
 # deliberate trade in AGENTS.md); without it those tests fail here although CI passes them.

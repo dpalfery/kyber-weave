@@ -71,6 +71,41 @@ public sealed class SelfUpdaterArbiterRefreshTests : IDisposable
         Assert.Equal(["/kw/project"], refresher.RefreshedRoots);
     }
 
+    /// <summary>A prompt-only install lists no global target, so the receipt alone says there is a hook to refresh.</summary>
+    [Fact]
+    public async Task Update_RefreshesAnOwnedPromptHook_WhenTheRegistryCannotBeReadAndNoTargetIsListed()
+    {
+        InstallArbiter();
+        using ReleaseMapHandler handler = MapRelease("0.2.0", "osx-arm64", windows: false, withArbiter: true);
+        SelfUpdateHost host = CreateHost("0.1.0", "osx-arm64");
+        RecordingArbiterHookRefresher refresher = new();
+        OwnedPromptHookOnlyTargets targets = new();
+        List<string> log = [];
+
+        LoopbackFinishingProcess loopback = _world.Loopback(
+            handler,
+            host,
+            log.Add,
+            _ => null,
+            captureProcess: (_, _) => QuietSuccess,
+            arbiterHookRefresher: refresher,
+            arbiterTargets: targets);
+        using SelfUpdater updater = _world.CreateUpdater(
+            handler,
+            host,
+            _ => null,
+            log.Add,
+            captureProcess: (_, _) => QuietSuccess,
+            arbiterHookRefresher: refresher,
+            arbiterTargets: targets,
+            finishingProcess: loopback.Invoke);
+        SelfUpdateOutcome outcome = await updater.RunAsync(new SelfUpdateOptions("0.2.0", false, false));
+
+        Assert.Equal(0, outcome.ExitCode);
+        Assert.Equal(1, refresher.Calls);
+        Assert.Empty(refresher.RefreshedRoots);
+    }
+
     /// <summary>
     /// When no arbiter binary is installed, the refresh seam is never invoked.
     /// An update must not add a surface the owner did not choose.
@@ -729,6 +764,17 @@ public sealed class SelfUpdaterArbiterRefreshTests : IDisposable
         public IReadOnlyList<string> CollectEnabledProjectRoots() => [root];
 
         public IReadOnlyList<string> ReadGlobalTargets(string home) => [];
+
+        public bool OwnsGlobalPromptHook(string home) => false;
+    }
+
+    private sealed class OwnedPromptHookOnlyTargets : IArbiterRefreshTargets
+    {
+        public IReadOnlyList<string> CollectEnabledProjectRoots() => throw new IOException("registry locked");
+
+        public IReadOnlyList<string> ReadGlobalTargets(string home) => [];
+
+        public bool OwnsGlobalPromptHook(string home) => true;
     }
 
     private sealed class RecordingArbiterHookRefresher : IArbiterHookRefresher

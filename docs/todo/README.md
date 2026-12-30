@@ -4,7 +4,7 @@ title: Todos
 doc-type: index
 status: current
 owner: dpalfery
-last-reviewed: 2026-11-26
+last-reviewed: 2026-12-28
 ---
 
 # Todos
@@ -43,6 +43,7 @@ last-reviewed: YYYY-MM-DD
 
 | Todo | Component | Status | Description |
 |---|---|---|---|
+| [code-skeptic-whole-review-judge.md](code-skeptic-whole-review-judge.md) | KyberSquad | draft | Build the judge that scores the whole Code Skeptic review (tests, standards, plan, security, maintainability, bugs); the design is written and waits for three owner answers and twelve marks. |
 | [open-hill-climb-fixes.md](open-hill-climb-fixes.md) | KyberSquad | draft | Conductor defects still open after the 2026-11-28 hill climb and comparison run (docs-tool looping, checkout guard, race-test findings, review cost), each with fix ideas and the owner decision it needs |
 | [csharp-standards-remediation.md](csharp-standards-remediation.md) | CI Pipelines | draft | Bring the codebase in line with the 2026-11-26 C# and SQLite rules: a 699-violation analyzer ratchet, an opencode inventory pass on the local Qwen model, then up to three parallel fixers per wave. |
 | [slop-cleanup-backlog.md](slop-cleanup-backlog.md) | KyberDash | draft | Clean up existing slop reported by slopwatch (279), slop-scan (30) and AI-SLOP-Detector (766) in five prioritized batches, starting with C# and `dash/` catch blocks. |
@@ -111,7 +112,6 @@ last-reviewed: YYYY-MM-DD
 | [fast-loop-default-tray-cargo-test.md](fast-loop-default-tray-cargo-test.md) | ReviewCouncil | draft | The default `scripts/fast-loop.sh` path runs an unfiltered `cargo test` of the tray crate for a tray Rust change and bypasses proc-guard; decide whether to filter it, route it through proc-guard, or keep it as a documented exception. |
 | [task-gates-cannot-require-a-path.md](task-gates-cannot-require-a-path.md) | ReviewCouncil | draft | Only council gates accept `requires-paths`; the task-gate reader has no such key and the record the runner executes carries no field for it, so the `react`, `typescript` and `tauri` task-gate entries report a missing `dash/node_modules` as a failing gate rather than a gate that never started. |
 | [review-gates-paths-keeps-last-value.md](review-gates-paths-keeps-last-value.md) | ReviewCouncil | draft | `review gates --paths` given one comma-separated value keeps only its last element, so a run whose last path matches no gate's `include` selects no gates and its zero-gate report reads as a clean pass. |
-| [run-start-resume-refuses-a-pull-request-number.md](run-start-resume-refuses-a-pull-request-number.md) | KyberSquad | draft | `run start --resume` accepts a branch only: the `<branch-or-pr>` form the approved decision names refuses a number with exit `2`, because resolving one needs a network fetch of `pull/<n>/head`. |
 | [pi-grants-no-code-graph.md](pi-grants-no-code-graph.md) | KyberSquad | draft | The code graph is granted on Command Code, OpenCode, Kilo, Claude, ZCode and Devin but not on Pi, whose grant vehicle is a per-server adapter overlay whose second-server namespace mapping is identity by inference rather than by probe. |
 | [repo-provenance-second-worktree-unpinned.md](repo-provenance-second-worktree-unpinned.md) | DocGraph | draft | `repo=` exists to tell a second worktree of this repository apart from a foreign one, and no test creates a linked worktree to prove the different-`root=`/same-`repo=` pair. |
 | [run-start-command-undocumented.md](run-start-command-undocumented.md) | KyberSquad | draft | `kyber-weave run start` is described by two conductor run-speed decisions and appears in no canonical page, because the surface lands with a pull request that is still open. |
@@ -139,6 +139,7 @@ Archived under [`archive/todo/`](../archive/todo/). Kept for provenance, never c
 
 | Todo | Component | Status | Description |
 |---|---|---|---|
+| [run-start-resume-refuses-a-pull-request-number.md](../archive/todo/run-start-resume-refuses-a-pull-request-number.md) | KyberSquad | archived | Resume accepts a GitHub pull request number after checking its source branch and head. |
 | [kyberdash-engine-failure-skips-hook-refresh.md](../archive/todo/kyberdash-engine-failure-skips-hook-refresh.md) | Distribution | archived | KyberDash reconciliation failures still permit an eligible Arbiter hook refresh, while the update reports the original failure. |
 | [docs-dev-task-gate-entry.md](../archive/todo/docs-dev-task-gate-entry.md) | ReviewCouncil | archived | Documentation Markdown selects corpus validation and drift task gates; configuration-only work retains its check. |
 | [factory-file-source-even-token-split.md](../archive/todo/factory-file-source-even-token-split.md) | KyberDash | archived | Closed 2026-11-25: the even split of a session's token total across assistant calls is removed; Droid per-call tokens are not measured and the session total is stored once as session usage ([ADR 0055](../adr/0055-factory-capture-is-a-hooks-plugin-pipeline.md) amendment). |

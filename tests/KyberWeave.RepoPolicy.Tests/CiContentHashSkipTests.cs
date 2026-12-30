@@ -76,7 +76,7 @@ public sealed class CiContentHashSkipTests
     ];
 
     /// <summary>Jobs that decide whether to run from the path filter, never from a receipt.</summary>
-    private static readonly string[] JobsWithoutReceipts = ["changes", "pr-naming", "ci-summary"];
+    private static readonly string[] JobsWithoutReceipts = ["changes", "pr-naming", "slopwatch", "ci-summary"];
 
     /// <summary>Jobs that decide their own run from the path filter, and must have no job-level if.</summary>
     private static readonly string[] JobsWithNoJobLevelCondition =
@@ -88,7 +88,7 @@ public sealed class CiContentHashSkipTests
     /// </summary>
     private static readonly string[] WholeTree =
     [
-        ".agents/**", ".apm/**", ".claude/**", ".codex/**", ".commandcode/**", ".cursor/**",
+        ".agents/**", ".apm/**", ".claude/**", ".codex/**", ".commandcode/**", ".config/**", ".cursor/**",
         ".devin/**", ".factory/**", ".github/**", ".kilo/**", ".kyber-weave/**", ".opencode/**",
         ".pi/**", ".playwright-cli/**", ".slopwatch/**", ".vscode/**", "analyzers/**", "dash/**", "docs/**",
         "homebrew/**",

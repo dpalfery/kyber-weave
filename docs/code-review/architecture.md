@@ -781,9 +781,9 @@ suppression passes untouched, and a change that adds none passes.
 **Scanner ignores are listed for a reviewer, reason or not.** The AI-slop scanners accept any reason of the
 right length, so an author can silence one with a comment. The command therefore lists every added
 `slopwatch-ignore` comment, `[SlopwatchSuppress]` attribute, `slop-disable` comment and `@slop.ignore` (or `@ignore(reason=…)`)
-decorator, and every changed file under `.slopwatch/`, `slop-scan.config.json` or `.slopconfig.yaml`. A
+decorator, and every changed file under `.slopwatch/`, `slop-scan.config.json`, `slop-scan.baseline.json` or `.slopconfig.yaml`. A
 Markdown file is not searched for the ignore forms, because it can only describe them. slop-scan has no inline
-ignore, so its configuration file is the only way to silence it. In a review, pass `--base <merge base>`: the
+ignore, so its configuration and baseline files are the only ways to silence it. In a review, pass `--base <merge base>`: the
 default `HEAD` sees only uncommitted work.
 
 `--base <REF>` is the ref the working tree is diffed against, and defaults to `HEAD`. A suppression
@@ -816,6 +816,35 @@ not one of them, so a host scaffolded from the catalogue got the gate for the ot
 closed that gap: the agent it named is deleted, and the
 [record of the vocabulary question](../archive/todo/sql-database-architect-is-not-a-catalogue-developer-slug.md)
 is archived.
+
+### The AI-slop scanners
+
+This repository runs two scanners that catch the shortcuts a model takes to get a check green. They cost
+no model tokens. Both run at developer finish and in the review list.
+
+| Gate | Finds | Developer finish | Review list | Blocks |
+|---|---|---|---|---|
+| `slopwatch` | C#: empty catches, skipped tests, warnings silenced with no restore, delays in tests | Changed files | Whole tree | Yes |
+| `slop-scan` | dash TypeScript: empty or error-hiding catches, pass-through wrappers, duplicated test setup | All of `dash/`, new or worse findings only | The same | No |
+
+- **Versions are pinned in the repository.** slopwatch is in `.config/dotnet-tools.json`; run `dotnet tool
+  restore` once per machine. slop-scan is a dev dependency of `dash/`. A check never downloads anything.
+- **slopwatch runs with `--fail-on warning`.** By default it passes a silenced warning or a test delay.
+- **Changed files are passed as patterns (`-p`), not files (`-f`).** `-f` fails on a deleted file.
+- **slopwatch keeps an empty baseline.** Accept a finding beside the code, with
+  `// slopwatch-ignore: <rule> reason: <why>`. That one comment satisfies the suppression gate too.
+- **slopwatch does not flag a `#pragma` that is later restored.** The suppression gate does, unless it states
+  a reason, so the two run together.
+- **slop-scan compares with `dash/slop-scan.baseline.json`.** After fixing a finding, or accepting one on
+  purpose, run `npm --prefix dash run slop:baseline`.
+- **An edit to either tool's baseline or settings is listed for the reviewer** by `kyber-weave review
+  suppressions . --base <merge base>`. It is a warning, so a developer's finish check passes without showing it.
+- **CI runs slopwatch only,** over the whole tree on Linux and Windows. `CI Summary` requires it.
+
+AI-SLOP-Detector was tried and dropped. Its two noisy rules cannot be turned off for TypeScript, so it reports
+hundreds of existing items. It missed an empty catch added on purpose, and none of its other findings was a
+shortcut. The measurements are in the
+[slop backlog](../todo/slop-cleanup-backlog.md#pilot-2026-12-27). `SlopScannerPolicyTests` pins the setup.
 
 ### Council gates
 
