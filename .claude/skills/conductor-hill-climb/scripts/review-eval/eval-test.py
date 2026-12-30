@@ -203,6 +203,11 @@ class Replies(Case):
         text = self.merged(lines, "F019 F003 | Major | f.cs:1 | both")
         self.assertEqual(text.strip(), "- **Major — `f.cs:1`** (F002, F019, F003): both")
 
+    def test_merge_numbers_written_without_zeros_are_the_same_numbers(self):
+        lines = ["- **Major — `a`** (F001): one", "- **Major — `b`** (F002): two"]
+        text = self.merged(lines, "F1 F2 | Major | f.cs:1 | both")
+        self.assertEqual(text.strip(), "- **Major — `f.cs:1`** (F001, F002): both")
+
     def test_an_unknown_severity_keeps_the_findings_as_they_were(self):
         lines = ["- **Minor — `a`** (F001): one", "- **Minor — `b`** (F002): two"]
         text = self.merged(lines, "F001 F002 | Moderate | f.cs:1 | both")

@@ -374,7 +374,7 @@ def merge(out, tree, pack, lines):
             if severity.capitalize() not in SEVERITIES:
                 print(f"{out.name}: the merge gave {numbers.strip()} the severity {severity!r}; its findings are kept as they were", flush=True)
                 continue
-            taken = {waiting[n] for n in re.findall(r"F\d+", numbers) if n in waiting}
+            taken = {waiting[n] for n in map(padded, re.findall(r"F\d+", numbers)) if n in waiting}
             mine = [n for n, line in waiting.items() if line in taken]
             for n in mine:
                 del waiting[n]
