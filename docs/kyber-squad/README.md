@@ -49,10 +49,10 @@ Modifying local developer environments or repository-level agent configurations 
 
 ## Canonical, packaged, and rendered skill surfaces
 
-The canonical product contains the canonical `SKILL.md` files under `skills/`. `kw-review-loop`
-is authored in Kyber-Squad;
+The canonical product contains the canonical `SKILL.md` files under `skills/`. `kw-review-loop` and `kw-plan-and-execute`
+are authored in Kyber-Squad;
 every imported skill except the four explicitly evolved skills (`bug-crusher`, `code-review`,
-`product-owner`, and `create-pull-request`) matches
+`kw-spec`, and `create-pull-request`) matches
 the designated canonical copy byte for byte. It also retains the supplemental references, scripts, provider
 instructions, and metadata files under
 `products/kyber-squad/skills/`. Recursive APM and Agent Plugins packages carry every file and

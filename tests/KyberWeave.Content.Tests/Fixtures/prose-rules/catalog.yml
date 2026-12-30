@@ -278,6 +278,8 @@ rules:
   - id: C1-primary-sessions
     statement: The reader must never run the full test suite.
     stated-in:
+      - products/kyber-squad/agents/kw-conductor-v4.md
+      - products/kyber-squad/skills/kw-plan-and-execute/SKILL.md
       - path: products/kyber-squad/skills/bug-crusher/SKILL.md
         section: 3. TRIVIAL path — fix, verify, review
       - path: products/kyber-squad/skills/kw-bug-crusher/SKILL.md
@@ -417,7 +419,7 @@ rules:
       - products/kyber-squad/agents/docs-dev.md
       - products/kyber-squad/agents/review-lens.md
       - products/kyber-squad/agents/review-triage.md
-      - products/kyber-squad/skills/product-owner/SKILL.md
+      - products/kyber-squad/skills/kw-spec/SKILL.md
     controls:
       - products/kyber-squad/skills/task-gate/references/rework.md
       - products/kyber-squad/agents/conductor/references/autonomy.md
@@ -1389,7 +1391,7 @@ rules:
       - products/kyber-squad/agents/research-agent.md
       - products/kyber-squad/agents/review-lens.md
       - products/kyber-squad/agents/review-triage.md
-      - products/kyber-squad/skills/product-owner/SKILL.md
+      - products/kyber-squad/skills/kw-spec/SKILL.md
       - path: docs/docgraph/mcp-runbook.md
         section: The worktree limitation, per role
       - path: docs/kyber-squad/onboarding.md
@@ -1404,7 +1406,7 @@ rules:
       absent-from:
         - products/kyber-squad/skills/delivery-execution/SKILL.md
         - products/kyber-squad/agents/architect.md
-        - products/kyber-squad/skills/product-owner/SKILL.md
+        - products/kyber-squad/skills/kw-spec/SKILL.md
   - id: run-start-check-shell-or-dispatch
     statement: The run-start check runs in the orchestrator's own shell, or is dispatched to a worker when the harness gives the orchestrator no shell.
     stated-in:
@@ -1487,7 +1489,7 @@ rules:
         anchor: "ESCALATION: hard_block"
       - path: products/kyber-squad/agents/architect/references/autonomy-decisions.md
         anchor: "ESCALATION: hard_block"
-      - path: products/kyber-squad/skills/product-owner/references/autonomy-decisions.md
+      - path: products/kyber-squad/skills/kw-spec/references/autonomy-decisions.md
         anchor: "ESCALATION: hard_block"
     controls:
       - products/kyber-squad/skills/task-gate/references/rework.md
@@ -1599,7 +1601,7 @@ rules:
     stated-in:
       - path: products/kyber-squad/agents/architect/references/autonomy-decisions.md
         anchor: "## Three checks per open decision"
-      - path: products/kyber-squad/skills/product-owner/references/autonomy-decisions.md
+      - path: products/kyber-squad/skills/kw-spec/references/autonomy-decisions.md
         anchor: "## Three checks per open decision"
     controls:
       - products/kyber-squad/agents/conductor/references/autonomy.md
@@ -1626,7 +1628,7 @@ rules:
     statement: The specialist never asks the user directly; it returns a digest that the conductor relays.
     stated-in:
       - products/kyber-squad/agents/architect.md
-      - products/kyber-squad/skills/product-owner/SKILL.md
+      - products/kyber-squad/skills/kw-spec/SKILL.md
     controls:
       - products/kyber-squad/skills/task-gate/references/rework.md
       - products/kyber-squad/skills/code-review/references/lenses/performance.md
@@ -1638,7 +1640,7 @@ rules:
         anchor: "AUTONOMOUS_APPROVAL"
       - path: products/kyber-squad/agents/architect.md
         anchor: "AUTONOMOUS_APPROVAL"
-      - path: products/kyber-squad/skills/product-owner/SKILL.md
+      - path: products/kyber-squad/skills/kw-spec/SKILL.md
         anchor: "AUTONOMOUS_APPROVAL"
     controls:
       - products/kyber-squad/skills/task-gate/references/rework.md
@@ -1660,7 +1662,7 @@ rules:
     statement: In autonomous mode, a tasks-phase review with no gaps and no open questions may be shown as one consolidated review covering tasks approval and approve and execute.
     stated-in:
       - products/kyber-squad/agents/conductor/references/spec-path.md
-      - products/kyber-squad/skills/product-owner/references/tasks-phase.md
+      - products/kyber-squad/skills/kw-spec/references/tasks-phase.md
     controls:
       - products/kyber-squad/agents/conductor/references/plan-path.md
       - products/kyber-squad/skills/task-gate/references/rework.md
@@ -1798,7 +1800,7 @@ rules:
     statement: The design scale, documentation-impact with its impact-components, is declared at authoring time.
     stated-in:
       - products/kyber-squad/agents/architect/references/plan-authoring.md
-      - products/kyber-squad/skills/product-owner/references/design-phase.md
+      - products/kyber-squad/skills/kw-spec/references/design-phase.md
     controls:
       - products/kyber-squad/agents/architect/references/arbiter-escalation.md
       - products/kyber-squad/skills/task-gate/references/rework.md
@@ -1806,7 +1808,7 @@ rules:
     statement: The Design harvest table, keyed by target component and target doc type, is written when the plan or design is authored.
     stated-in:
       - products/kyber-squad/agents/architect/references/plan-authoring.md
-      - path: products/kyber-squad/skills/product-owner/references/design-phase.md
+      - path: products/kyber-squad/skills/kw-spec/references/design-phase.md
         anchor: "## Design harvest"
       - path: docs/plans/README.md
         section: Plan Decisions and Closeout Policy
@@ -2046,7 +2048,7 @@ rules:
   - id: product-owner-headless
     statement: The product owner never asks the person directly; it returns a status with its gaps and open questions.
     stated-in:
-      - products/kyber-squad/skills/product-owner/SKILL.md
+      - products/kyber-squad/skills/kw-spec/SKILL.md
     controls:
       - products/kyber-squad/skills/task-gate/references/rework.md
     retired:
@@ -2055,7 +2057,7 @@ rules:
       seed-into: products/kyber-squad/shared/worker-baseline.md
       absent-from:
         - products/kyber-squad/agents/product-owner.md
-        - products/kyber-squad/skills/product-owner/SKILL.md
+        - products/kyber-squad/skills/kw-spec/SKILL.md
   - id: plan-prompt-precision
     statement: A worker prompt in a plan names files by path plus symbol, test classes by their fully qualified names, and the exact command to run.
     stated-in:
@@ -2137,7 +2139,7 @@ rules:
     statement: A test-first plan never splits one behaviour into a task that writes its failing tests and another task that implements it.
     stated-in:
       - products/kyber-squad/agents/architect/references/test-first-contract.md
-      - products/kyber-squad/skills/product-owner/references/tasks-phase.md
+      - products/kyber-squad/skills/kw-spec/references/tasks-phase.md
     controls:
       - products/kyber-squad/shared/worker-baseline.md
       - products/kyber-squad/agents/conductor/references/autonomy.md
@@ -2196,7 +2198,7 @@ rules:
     statement: A test-first plan never adds a stub task so that another task's tests compile.
     stated-in:
       - products/kyber-squad/agents/architect/references/test-first-contract.md
-      - products/kyber-squad/skills/product-owner/references/tasks-phase.md
+      - products/kyber-squad/skills/kw-spec/references/tasks-phase.md
     controls:
       - products/kyber-squad/agents/conductor/references/autonomy.md
       - products/kyber-squad/shared/worker-baseline.md
@@ -2278,7 +2280,7 @@ rules:
       - path: docs/kyber-squad/architecture.md
         section: The request, the trace, and the check
     controls:
-      - products/kyber-squad/skills/product-owner/references/spec-authoring.md
+      - products/kyber-squad/skills/kw-spec/references/spec-authoring.md
       - products/kyber-squad/shared/worker-baseline.md
   - id: a-check-finding-is-fixed-not-blocked
     statement: An agent that runs a check fixes every finding it can, including a warning or a pre-existing one, and re-runs the check until it is clean; BLOCKED is reserved for a finding outside its authority and names the finding, why it cannot be fixed and who can fix it.
@@ -2290,3 +2292,37 @@ rules:
     controls:
       - products/kyber-squad/shared/worker-baseline.md
       - products/kyber-squad/agents/conductor/references/autonomy.md
+  # ---------------------------------------------------------------- kw-conductor-v4
+  - id: lead-agent-routes-before-reading
+    statement: Before it picks a flow, the lead agent reads no code, loads no skill and starts no helper; at most it fetches the one story, ticket or pull request the request names, or reads the status of the spec it names.
+    stated-in:
+      - path: products/kyber-squad/agents/kw-conductor-v4.md
+        section: 1. Pick the flow
+    controls:
+      - products/kyber-squad/shared/worker-baseline.md
+      - products/kyber-squad/skills/task-gate/references/rework.md
+  - id: lead-agent-unattended-never-waits
+    statement: When no person is present, the lead agent never stops for approval; it decides, records the decision and continues.
+    stated-in:
+      - path: products/kyber-squad/agents/kw-conductor-v4.md
+        section: 2. Is a person here?
+    controls:
+      - products/kyber-squad/shared/worker-baseline.md
+      - products/kyber-squad/skills/task-gate/references/rework.md
+  - id: one-page-plan-is-not-saved
+    statement: The one-page plan lives in the session and the pull request description and is never saved as a file under the plan folder.
+    stated-in:
+      - products/kyber-squad/skills/kw-plan-and-execute/SKILL.md
+      - path: docs/kyber-squad/architecture.md
+        anchor: "A `kw-conductor-v4` plan is not saved."
+    controls:
+      - products/kyber-squad/shared/worker-baseline.md
+      - products/kyber-squad/agents/kw-conductor.md
+  - id: draft-spec-is-never-run
+    statement: A specification whose status is not Ready is not run; it goes back to be finished and approved.
+    stated-in:
+      - path: products/kyber-squad/skills/kw-plan-and-execute/references/run-a-spec.md
+        section: Before you start
+    controls:
+      - products/kyber-squad/shared/worker-baseline.md
+      - products/kyber-squad/skills/task-gate/references/rework.md

@@ -54,6 +54,9 @@ public sealed class SquadPackAndReleaseTests : IDisposable
         "dev-medium",
         "devops",
         "docs-dev",
+        "kw-conductor",
+        "kw-conductor-v4",
+        "plan-reviewer",
         "platform-researcher",
         "product-owner",
         "research-agent",
@@ -75,9 +78,10 @@ public sealed class SquadPackAndReleaseTests : IDisposable
         "dp-code-reviewer",
         "github-cli",
         "kw-bug-crusher",
+        "kw-plan-and-execute",
         "kw-review-loop",
+        "kw-spec",
         "lm-studio-cli",
-        "product-owner",
         "review-council",
         "security-review",
         "setup-dev-environment",
@@ -150,15 +154,15 @@ public sealed class SquadPackAndReleaseTests : IDisposable
         Assert.Contains(entryNames, name => name == "profiles/fallbacks.yml");
         Assert.Contains(entryNames, name => name == "mcp.json");
 
-        // Presence of all 15 canonical agents
-        Assert.Equal(15, CanonicalAgents.Length);
+        // Presence of all 18 canonical agents
+        Assert.Equal(18, CanonicalAgents.Length);
         foreach (string agent in CanonicalAgents)
         {
             Assert.Contains(entryNames, name => name == $"agents/{agent}.md");
         }
 
-        // Presence of all 19 canonical skills
-        Assert.Equal(19, CanonicalSkills.Length);
+        // Presence of every canonical skill
+        Assert.Equal(20, CanonicalSkills.Length);
         foreach (string skill in CanonicalSkills)
         {
             Assert.Contains(entryNames, name => name == $"skills/{skill}/SKILL.md" || name.StartsWith($"skills/{skill}/", StringComparison.Ordinal));
