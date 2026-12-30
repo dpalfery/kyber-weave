@@ -169,7 +169,8 @@ Step 6 asks one question with this context.
   when runs are routine.
 
 **Where the key comes from.** The `TYPESAFE_API_KEY` environment variable of the process
-first, then the OS credential store entry for the endpoint. The environment variable serves an
+first, then the OS credential store entry for the endpoint. A loopback endpoint needs no key and
+is sent none. The environment variable serves an
 endpoint other than TypeSafe's only when the user's own `~/.config/kyber-weave/arbiter.yml` names
 it. The key is never written to a configuration, hook or MCP file.
 

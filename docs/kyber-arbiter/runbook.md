@@ -548,8 +548,9 @@ both commands: install stops with an error naming the override file, and `--remo
 deletes nothing. The install only reads the override, never writes it, so a machine's
 real provider, model and endpoint stay as they are.
 
-**Environment key and stored key together.** `TYPESAFE_API_KEY` wins over a stored key, also
-for an endpoint your own `arbiter.yml` names. A machine that points at OpenRouter with an
+**Environment key and stored key together.** For a remote endpoint, `TYPESAFE_API_KEY` wins over
+a stored key, also for an endpoint your own `arbiter.yml` names. A loopback endpoint needs no key
+and is sent none. A machine that points at OpenRouter with an
 OpenRouter key in the credential store must not also export a TypeSafe key in that variable:
 the hook would send the TypeSafe key to OpenRouter, and the call would fail. Unset the
 variable, or put the OpenRouter key in it.

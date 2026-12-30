@@ -1048,7 +1048,8 @@ shipped rule's `enabled`, confidence/probability threshold, and
 `effects`, and set `shadow` on the rules that support it. Anything else is a hint to add a host rule. The per-user
 `~/.config/kyber-weave/arbiter.yml` override may hold `provider:` and nothing else. The key
 never appears in any configuration file: `ArbiterKeyResolver` reads `TYPESAFE_API_KEY`,
-then the OS credential-store entry for the endpoint origin. Full shape and merge rules are
+then the OS credential-store entry for the endpoint origin; a loopback endpoint needs no key, so
+it reads neither. Full shape and merge rules are
 in [configuration](../configuration.md).
 
 **Environment-key origin binding.** The environment key serves only the TypeSafe origin or
