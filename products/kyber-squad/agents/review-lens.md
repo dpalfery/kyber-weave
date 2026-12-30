@@ -79,7 +79,7 @@ Every finding is one block in this exact shape:
   suggestion: <the specific change that fixes it>
 ```
 
-**`excerpt`, `evidence`, `failure_scenario`, `kind` and `basis` are mandatory.** They are what separates a finding from an opinion, and the reviewer drops any finding missing one of them without reading the rest of it. `guidance` goes on every finding too, but a finding without it is still kept; it tells the adjudicator which host rule the finding rests on. If you cannot quote the code, name how you know, and describe a concrete way it fails, you do not have a finding yet — you have a suspicion, and the correct action is to not report it.
+**`excerpt`, `evidence`, `failure_scenario`, `kind` and `basis` are mandatory** in every finding you write. The first three are what separates a finding from an opinion, and the reviewer drops any finding missing one of those three without reading the rest of it. A missing `kind` or `basis` does not drop a finding; one with no `kind` is read as a defect. `guidance` goes on every finding too, but a finding without it is still kept; it tells the adjudicator which host rule the finding rests on. If you cannot quote the code, name how you know, and describe a concrete way it fails, you do not have a finding yet — you have a suspicion, and the correct action is to not report it.
 
 `failure_scenario` must be concrete. "Could cause problems under load" is not a scenario. "Two requests for the same tenant id arriving within the cache TTL both see the first tenant's rows" is.
 
