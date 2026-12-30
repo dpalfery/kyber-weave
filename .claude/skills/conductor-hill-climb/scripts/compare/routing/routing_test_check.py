@@ -63,11 +63,13 @@ class ParserCheck(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             path = pathlib.Path(folder, "prompts.tsv")
             for row in ("direct\tsometimes\tFix it.", "direct\tattended\tFix it.\tmaybe", "direct\tattended",
-                        " \tattended\tFix it.", "direct\tattended\t "):
+                        " \tattended\tFix it.", "direct\tattended\t ", "direct|\tattended\tFix it."):
                 path.write_text(row + "\n")
                 with self.assertRaises(SystemExit) as raised:
                     routing.load_prompts(path)
                 self.assertIn(row, str(raised.exception))
+            path.write_text("kw-spec | direct\tattended\tFix it.\n")
+            self.assertEqual(["kw-spec", "direct"], routing.load_prompts(path)[0][0])
 
 class CloneCheck(unittest.TestCase):
     def test_each_prompt_gets_its_own_checkout_that_cannot_push(self):

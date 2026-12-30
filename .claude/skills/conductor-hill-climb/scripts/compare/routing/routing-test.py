@@ -39,11 +39,12 @@ def load_prompts(path=HERE / "prompts.tsv"):
     for line in path.read_text().splitlines():
         if line and not line.startswith("#"):
             fields = line.split("\t")
-            if (len(fields) < 3 or not fields[0].strip() or fields[1] not in MODES or not fields[2].strip()
+            flows = [flow.strip() for flow in fields[0].split("|")]
+            if (len(fields) < 3 or not all(flows) or fields[1] not in MODES or not fields[2].strip()
                     or fields[3:] not in ([], ["must"])):
                 raise SystemExit(f"prompts.tsv: bad row, mode or flag in: {line}")
-            expected, mode, text, *flags = fields
-            rows.append((expected.split("|"), mode, text, bool(flags)))
+            _, mode, text, *flags = fields
+            rows.append((flows, mode, text, bool(flags)))
     return rows
 
 
