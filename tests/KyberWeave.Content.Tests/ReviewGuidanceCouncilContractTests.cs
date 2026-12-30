@@ -29,6 +29,8 @@ public sealed class ReviewGuidanceCouncilContractTests
 
     private static readonly Regex TypeScriptFileToken = new(@"\.ts\b", RegexOptions.CultureInvariant);
     private static readonly Regex CSharpFileToken = new(@"\.cs\b", RegexOptions.CultureInvariant);
+    private static readonly Regex RuleHeadingOrId =
+        new(@"^(### (\d+\.|Scope discipline)|- \*\*R\d+\*\*)", RegexOptions.CultureInvariant | RegexOptions.Multiline);
 
     private const string ProductRoot = "products/kyber-squad";
     private const string ChecklistRoot = ProductRoot + "/skills/code-review/references";
@@ -359,6 +361,35 @@ public sealed class ReviewGuidanceCouncilContractTests
     }
 
     /// <summary>Returns the text between the Config Reg markers, or empty when either is missing.</summary>
+    /// <summary>
+    /// Prevents a review rule from slipping past what the pull request review bot reads. Kilo normalises line
+    /// endings, trims, and keeps the first 20,000 characters of <c>REVIEW.md</c> less its 47-character truncation
+    /// note. Section 8, general UI rules, is the one section allowed to run past that point, so it stays last
+    /// among the rules and everything before it fits.
+    /// </summary>
+    [Fact]
+    public void EveryReviewRuleSitsWithinWhatTheReviewBotReads()
+    {
+        const int charactersTheBotKeeps = 19_953;
+        const string lastSectionHeading = "\n### 8. ";
+        const string firstReferenceHeading = "\n## How reviewers use this file\n";
+
+        string text = Corpus.ReadText(GuidanceFileName).ReplaceLineEndings("\n").Trim();
+        int lastSection = text.IndexOf(lastSectionHeading, StringComparison.Ordinal);
+        int reference = text.IndexOf(firstReferenceHeading, StringComparison.Ordinal);
+
+        Assert.True(
+            lastSection >= 0 && reference > lastSection,
+            $"'{GuidanceFileName}' needs section 8 followed by '{firstReferenceHeading.Trim()}'.");
+        Assert.True(
+            lastSection <= charactersTheBotKeeps,
+            $"The rules before section 8 run to {lastSection} characters; the review bot keeps " +
+            $"{charactersTheBotKeeps}. Shorten a rule without losing a condition, or ask the owner what moves down.");
+        Assert.False(
+            RuleHeadingOrId.IsMatch(text[(lastSection + lastSectionHeading.Length)..]),
+            $"'{GuidanceFileName}' states a rule after section 8, where the review bot does not read it.");
+    }
+
     private static string ConfigRegBlock(string text)
     {
         const string start = "<!-- KYBER_WEAVE_CONFIG_REG_START -->";
