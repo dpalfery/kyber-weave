@@ -230,11 +230,11 @@ replaces the earlier rule that held an unapproved change back from the remote.
 - **Never** merge. Assign the PR to the invoking user.
 
 Before the push, sync the remote head and base branch (merge, never rebase,
-never force-push). After the push, only when the host turned on the end-of-run
-council or a person asked for the self-review, run that review over the whole
-accumulated diff, fix what has a bounded fix, re-review the fix as a verifier
-cycle, and use that later verdict in the PR description. A pre-fix verdict is
-void.
+never force-push). After the push, run the self-review only when a person asked
+for it: review the whole accumulated diff, fix what has a bounded fix, re-review
+the fix as a verifier cycle, and use that later verdict in the PR description. A
+pre-fix verdict is void. The end-of-run council, when the host turned it on, is
+the separate review in section 5.
 
 ## 12. Removed by #424 — not reinstated
 
