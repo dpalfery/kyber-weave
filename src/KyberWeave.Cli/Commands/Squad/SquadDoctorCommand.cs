@@ -1,8 +1,10 @@
 using System.Text.Json;
+using KyberWeave.Application.Arbiter;
 using KyberWeave.Cli.Commands.Docs;
 using KyberWeave.Cli.Commands.Squad.Infrastructure;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Contracts.Services;
+using KyberWeave.Core.Arbiter;
 using KyberWeave.Core.Configuration;
 using KyberWeave.Core.Docs.Mcp;
 using KyberWeave.Core.FileSystem;
@@ -194,8 +196,8 @@ internal sealed class SquadDoctorCommand : AsyncCommand<SquadDoctorSettings>
             hasIssues = true;
         }
 
-        // 3b. Arbiter Probe — only when the host enabled the Arbiter. A missing binary or
-        // a version that differs from the CLI's is KW-ARB-BIN-001.
+        // 3b. Arbiter Probe — when the host enabled the Arbiter or an installed hook runs it. A
+        // missing binary or a version that differs from the CLI's is KW-ARB-BIN-001.
         if (await ReportArbiterBinaryAsync(workingDirectory, cancellationToken).ConfigureAwait(false))
         {
             hasIssues = true;
@@ -370,22 +372,22 @@ internal sealed class SquadDoctorCommand : AsyncCommand<SquadDoctorSettings>
     }
 
     /// <summary>
-    /// Probes the <c>kyber-weave-arbiter</c> binary when the host enabled the Arbiter.
+    /// Probes the <c>kyber-weave-arbiter</c> binary when the host enabled the Arbiter or an installed hook runs it.
     /// </summary>
     /// <remarks>
     /// <c>KW-ARB-BIN-001</c> is a warning that the binary is missing from <c>PATH</c> or its
-    /// version differs from the CLI's. A disabled Arbiter needs no binary, so it is reported
-    /// as skipped rather than failed. An unreadable configuration also skips: doctor already
-    /// reports genuine canonical-source defects elsewhere, and a missing config means the
-    /// product-default disabled Arbiter.
+    /// version differs from the CLI's. A dispatch hook runs the binary to give a worker its task
+    /// prompt even with the Arbiter off, and Copilot denies the dispatch when that command fails.
+    /// With the Arbiter off and no such hook, the probe is reported as skipped. An unreadable
+    /// configuration reads as the product-default disabled Arbiter.
     /// </remarks>
     /// <returns><see langword="true"/> when doctor should exit non-zero.</returns>
     private async Task<bool> ReportArbiterBinaryAsync(string workingDirectory, CancellationToken cancellationToken)
     {
-        if (!IsArbiterEnabled(workingDirectory))
+        if (!IsArbiterEnabled(workingDirectory) && !HasInstalledPromptHook(workingDirectory))
         {
             _console.Ansi.MarkupLine(
-                "  [grey]info[/] Kyber-Weave Arbiter: not checked (Arbiter is not enabled)");
+                "  [grey]info[/] Kyber-Weave Arbiter: not checked (Arbiter is not enabled and no installed hook runs it)");
             return false;
         }
 
@@ -406,6 +408,19 @@ internal sealed class SquadDoctorCommand : AsyncCommand<SquadDoctorSettings>
                 : $"The 'kyber-weave-arbiter' version '{arbiterResult.Version}' differs from the CLI version '{cliVersion}'.");
         _console.Ansi.MarkupLine($"  [red]fail[/] Kyber-Weave Arbiter [bold]KW-ARB-BIN-001[/]: {Markup.Escape(reason)}");
         return true;
+    }
+
+    /// <summary>Whether this project's dispatch hooks or the user-level Copilot hook run the Arbiter program.</summary>
+    private bool HasInstalledPromptHook(string workingDirectory)
+    {
+        if (ArbiterPromptHooks.ProjectDispatchHookInstalled(_stateStore, _files, workingDirectory))
+        {
+            return true;
+        }
+
+        string? userHook = ArbiterGlobalHookPaths.Resolve(SquadTarget.Copilot, _environment.HomeDirectory, _globalRoots);
+        return userHook is not null
+            && ArbiterPromptHooks.UserCopilotHookInsertsPrompt(_files, _environment, userHook);
     }
 
     /// <summary>Whether the repository configuration enables the Arbiter. An unreadable

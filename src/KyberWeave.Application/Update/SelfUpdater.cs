@@ -928,7 +928,7 @@ internal sealed class SelfUpdater : IDisposable
 
             string? home = ResolveHome();
             bool hasConfiguredGlobalTargets = !string.IsNullOrWhiteSpace(home)
-                && _arbiterTargets.ReadGlobalTargets(home).Count > 0;
+                && (_arbiterTargets.ReadGlobalTargets(home).Count > 0 || _arbiterTargets.OwnsGlobalPromptHook(home));
 
             if (!registryRead && !hasConfiguredGlobalTargets)
                 return;

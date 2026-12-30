@@ -456,10 +456,10 @@ Hook guards are not rules: hosts cannot tune a guard by id, but `arbiter.enabled
 | `KW-ARB-INSTALL-001` | Error | `--global` and `--project` were used together, or the target-scope input is otherwise invalid for the CLI; the install defaults to global and project scope is opt-in |
 | `KW-ARB-KEY-001` | Warning | Remote provider configured and no key resolves for its origin |
 | `KW-ARB-PROJECT-001` | Warning | The project enables Arbiter but a harness is not gated: no project hook, and no live global hook that evaluates under the project. Raised once per ungated harness, naming it; hint is its fix command (`kyber-weave arbiter install --project --target <token>`, or `kyber-weave arbiter install --target claude` for Claude). Reported by `arbiter doctor` |
-| `KW-ARB-GLOBAL-001` | Warning | The global Squad receipt owns a hook block, or a harness's own shim hook file, for a harness missing from `arbiter.global.targets`, so `kyber-weave update` never refreshes it. Agent and skill files do not count. Hint: `kyber-weave arbiter install --target <token>`. Reported by `arbiter doctor` |
+| `KW-ARB-GLOBAL-001` | Warning | The global Squad receipt owns a hook block, or a harness's own shim hook file, for a harness missing from `arbiter.global.targets`, so `kyber-weave update` never refreshes it. Agent and skill files do not count, nor does a Copilot hook file written with the Arbiter off, while the user configuration leaves the Arbiter off. Hint: `kyber-weave arbiter install --target <token>`. Reported by `arbiter doctor` |
 | `KW-ARB-LOG-001` | Warning | `artifacts/arbiter/` is not ignored by git |
 | `KW-SQUAD-SHADOW-001` | Warning | A project skill folder repeats an installed squad skill's name with different content, so a worker may read the project copy. Remedy: delete the project copy, or re-run `squad install`. Reported by `squad doctor` |
-| `KW-ARB-BIN-001` | Warning | `kyber-weave-arbiter` missing from `PATH`, or version differs from the CLI's |
+| `KW-ARB-BIN-001` | Warning | `kyber-weave-arbiter` missing from `PATH`, or version differs from the CLI's. `squad doctor` checks it when the Arbiter is on, a project dispatch hook that Squad installed runs it, or the user-level Copilot hook runs it |
 | `KW-ARB-GUARD-001` | Warning | No plan, spec, or todo index declared, so the Read guard protects nothing |
 | `KW-ARB-PARSE-001` | Warning | A dependency names no task in the artifact |
 | `KW-ARB-PARSE-002` | Info | A task lists no files, so its file-scope checks are skipped |

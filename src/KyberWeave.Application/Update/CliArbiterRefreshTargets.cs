@@ -1,5 +1,8 @@
+using System.Text.Json;
+using KyberWeave.Application.Arbiter;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.Configuration;
+using KyberWeave.Core.FileSystem;
 using KyberWeave.Core.Squad.Deployment;
 
 namespace KyberWeave.Application.Update;
@@ -32,4 +35,17 @@ internal sealed class CliArbiterRefreshTargets(
 
     /// <inheritdoc />
     public IReadOnlyList<string> ReadGlobalTargets(string home) => userConfig.ReadGlobalTargets(home);
+
+    /// <inheritdoc />
+    public bool OwnsGlobalPromptHook(string home)
+    {
+        try
+        {
+            return ArbiterPromptHooks.OwnsGlobalCopilotHook(state.ReadReceipt(home, SquadDeploymentScope.Global));
+        }
+        catch (Exception ex) when (FileFailure.Is(ex) || ex is JsonException or InvalidDataException or InvalidOperationException)
+        {
+            return false;
+        }
+    }
 }
