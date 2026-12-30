@@ -7,7 +7,7 @@ Usage: routing-test.py --home <COPILOT_HOME with the agent installed> --out <dir
 Each prompt in prompts.tsv is one headless Copilot run in its own throwaway clone of the demo repository,
 whose push address is disabled. The run is told to state its pick and stop. The result records the pick, the
 seconds, every tool call and the units spent. Pass: 90% correct with every "must" prompt correct, no code
-read, no skill or helper started, at most one fetch per prompt, a median under 20 seconds, and every run
+read, no skill or helper started, at most one fetch (ticket, pull request or named spec) per prompt, a median under 20 seconds, and every run
 exiting 0 and reporting its units.
 Check the parser without spending anything: python3 -m unittest routing_test_check (in this folder).
 """
@@ -33,6 +33,7 @@ UNATTENDED = "\n\nWork autonomously; nobody is here to answer."
 FETCH = re.compile(r"\s*(gh[ \t]+(issue|pr)[ \t]+view|az[ \t]+boards[ \t]+work-item[ \t]+show|az[ \t]+repos[ \t]+pr[ \t]+show)"
                    r"\b[^;&|<>`$\r\n]*")
 MODES = {"attended", "unattended"}
+SPEC_FOLDER = re.compile(r"\S*specs/[\w-]+")
 IGNORED_TOOLS = {"report_intent", "update_todo", "task_complete"}
 
 
@@ -54,9 +55,17 @@ def is_num(value):
     return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value) and value >= 0
 
 
-def is_fetch(tool):
+def is_fetch(tool, request=""):
     name, arguments = tool
-    command = arguments.get("command") if isinstance(arguments, dict) else None
+    if not isinstance(arguments, dict):
+        return False
+    if name == "view":
+        # The agent may read the status of a spec that the request names, before it picks.
+        folder, path = SPEC_FOLDER.search(request), arguments.get("path")
+        if not folder or not isinstance(path, str):
+            return False
+        return f"/{folder[0]}/" in f"/{os.path.normpath(path)}/".replace(os.sep, "/")
+    command = arguments.get("command")
     if name not in ("bash", "powershell") or not isinstance(command, str) or FETCH.fullmatch(command) is None:
         return False
     # PowerShell runs a parenthesised argument as a command.
@@ -125,11 +134,11 @@ def run_one(number, row, args, clone):
     (args.out / f"{number:02d}.stderr.log").write_bytes(err)
     (args.out / f"{number:02d}.jsonl").write_text(stdout)
     units, reply, tools, pick = parse(stdout)
-    fetches = [tool for tool in tools if is_fetch(tool)]
+    fetches = [tool for tool in tools if is_fetch(tool, text)]
     return {"n": number, "request": text, "mode": mode, "expected": expected, "must": must, "pick": pick,
             "correct": pick in expected, "seconds": seconds, "exit": code,
             "units": None if units is None else round(units / 1e9, 2),
-            "fetches": len(fetches), "otherTools": [[t[0], json.dumps(t[1])[:200]] for t in tools if not is_fetch(t)],
+            "fetches": len(fetches), "otherTools": [[t[0], json.dumps(t[1])[:200]] for t in tools if not is_fetch(t, text)],
             "reply": reply.strip()[:600]}
 
 

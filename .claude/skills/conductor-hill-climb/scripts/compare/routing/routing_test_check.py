@@ -59,6 +59,15 @@ class ParserCheck(unittest.TestCase):
         self.assertTrue(routing.is_fetch(("powershell", {"command": "gh pr view 12"})))
         self.assertFalse(routing.is_fetch(("powershell", {"command": "gh pr view (Remove-Item x)"})))
 
+    def test_reading_a_named_spec_is_a_fetch(self):
+        request = "Run the spec in 6-Docs/specs/driver-payouts. It is marked Ready."
+        inside = ("view", {"path": "/tmp/repo/6-Docs/specs/driver-payouts/requirements.md"})
+        self.assertTrue(routing.is_fetch(inside, request))
+        self.assertFalse(routing.is_fetch(inside, "Make the dashboard nicer."))
+        for path in ("/tmp/repo/src/Jobs.cs", "/tmp/repo/6-Docs/specs/driver-payouts/../../../src/Jobs.cs",
+                     "/tmp/repo/6-Docs/specs/driver-payouts-old/tasks.md"):
+            self.assertFalse(routing.is_fetch(("view", {"path": path}), request), path)
+
     def test_the_prompt_list_loads_with_its_must_pass_rows(self):
         rows = routing.load_prompts()
         self.assertEqual((20, 3), (len(rows), sum(row[3] for row in rows)))
