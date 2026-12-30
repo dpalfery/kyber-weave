@@ -58,7 +58,7 @@ public sealed class GateProgramsDoctorTests
     public async Task AScriptInTheRepositoryIsFoundThere()
     {
         _world.Files.CreateDirectory(Path.Combine(_world.Root, "scripts"));
-        string script = Path.Combine(_world.Root, "scripts/check.sh");
+        string script = Path.GetFullPath(Path.Combine(_world.Root, "scripts/check.sh"));
         _world.Files.WriteAllText(script, string.Empty);
 
         Assert.Empty(await Run([Gate("a", "scripts/check.sh")], program => program == script));
@@ -76,18 +76,40 @@ public sealed class GateProgramsDoctorTests
         Assert.Contains("'scripts/check.sh' (a)", check.Reason, StringComparison.Ordinal);
     }
 
-    /// <summary>A started program is looked up from the directory the gates are run from, not from the gate's working directory or the doctor's.</summary>
+    /// <summary>A gate starts a relative path from its working directory, so the same words can be present for one gate and not another.</summary>
     [Fact]
-    public async Task AScriptPathIsLookedUpFromTheRepositoryRootAlone()
+    public async Task ARelativeProgramIsLookedUpFromEachGatesWorkingDirectory()
     {
-        _world.Files.CreateDirectory(Path.Combine(_world.Root, "web"));
-        _world.Files.WriteAllText(Path.Combine(_world.Root, "web", "check.sh"), string.Empty);
+        string inWeb = Path.GetFullPath(Path.Combine(_world.Root, "web", "check.sh"));
 
-        // Everything would start except the path under the root, so only that lookup can report it.
-        string fromRoot = Path.Combine(_world.Root, "./check.sh");
-        DoctorCheck check = Assert.Single(await Run([new GateCommand("a", null, ["./check.sh"], "web")], program => program != fromRoot));
+        DoctorCheck check = Assert.Single(await Run(
+            [
+                new GateCommand("root", null, ["./check.sh"]),
+                new GateCommand("web", null, ["./check.sh"], "web"),
+                new GateCommand("api", null, ["./check.sh"], "api"),
+            ],
+            program => program == inWeb));
 
-        Assert.Contains("'./check.sh' (a)", check.Reason, StringComparison.Ordinal);
+        Assert.Contains("'./check.sh' (root), './check.sh' from 'api' (api)", check.Reason, StringComparison.Ordinal);
+        Assert.DoesNotContain("(web)", check.Reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AProgramGivenAsAFullPathIsNamedOnceWhateverDirectoryItsGatesUse()
+    {
+        DoctorCheck check = Assert.Single(await Run(
+            [new GateCommand("web", null, ["/opt/check"], "web"), new GateCommand("api", null, ["/opt/check"], "api")],
+            _ => false));
+
+        Assert.Contains("'/opt/check' (web, api)", check.Reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AProgramPathThatCannotBeResolvedIsReportedMissingInsteadOfThrowing()
+    {
+        DoctorCheck check = Assert.Single(await Run([Gate("a", "./a\0b")], _ => true));
+
+        Assert.Contains("(a)", check.Reason, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -161,6 +183,9 @@ public sealed class GateProgramsDoctorTests
     [Theory]
     [InlineData("dotnet", "slopwatch", "analyze")]
     [InlineData("dotnet", "tool", "run", "slopwatch")]
+    [InlineData("dotnet.exe", "slopwatch", "analyze")]
+    [InlineData("DotNet.EXE", "tool", "run", "slopwatch")]
+    [InlineData("/usr/share/dotnet/dotnet", "slopwatch", "analyze")]
     public async Task APinnedDotnetToolThatIsNotRestoredNamesTheRestoreCommand(params string[] run)
     {
         WriteManifest();

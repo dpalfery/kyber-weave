@@ -20,6 +20,47 @@ Write for a strong developer who is reading it for the first time.
 - **Short.** Cut anything the reader doesn't need in order to act or decide.
 - **Messages to the user** must also follow [How to respond to the user](products/kyber-squad/response-guidance.default.md).
 
+## How to open a pull request
+
+Read this before your first push. CI fails a pull request whose branch or title has the wrong
+shape, and a worktree the desktop app creates starts on a branch with the wrong shape
+(`claude/<words>-<id>`).
+
+| | Shape | Example |
+|---|---|---|
+| Branch | `<harness>/<type>/<slug>` | `claude/fix/arbiter-global-block-identity` |
+| Title | `<type>(<scope>): <summary> [<harness>]` | `fix(arbiter): qualify global block identity by target [claude]` |
+
+`<harness>` is the tool you run in (`claude`, `codex`, `cursor`, …), or `manual` for work done by
+hand. [`scripts/check-pr-name.sh`](scripts/check-pr-name.sh) lists every accepted harness and type,
+and the optional `<owner>.<agent>.` branch prefix.
+
+A git pre-push hook refuses a push of a badly named branch and says how to rename it. **A new
+clone has no hook until it has been built once**: `dotnet build src/KyberWeave.Contracts` installs
+it, as does any build that includes that project. It is not installed when `CI` is `true`, and a
+clone with its own `core.hooksPath` or pre-push hook is left alone; call
+`scripts/git-hooks/pre-push` from that hook.
+
+1. **Name the branch before the first push.** In a worktree that already has a generated name,
+   rename it: `git branch -m claude/<type>/<slug>`. Do not leave it for later: renaming a pull
+   request's branch on GitHub closes the pull request. When starting from nothing,
+   `kyber-weave run start --harness <harness> --type <type> --slug <slug>` creates a conforming
+   branch from the fetched base ([what it does](docs/cli-command-surface.md)).
+2. **Check the names yourself**, with the title you are about to use:
+
+   ```bash
+   bash scripts/check-pr-name.sh --branch "$(git branch --show-current)" --title "<title>"
+   ```
+
+3. **Run the checks** in [Before opening a PR](#before-opening-a-pr).
+4. **Open it against the base the branch started from** (the `run.base-branch` setting, or
+   `origin/HEAD` when no setting names one) and fill in every section of
+   [the pull request template](.github/PULL_REQUEST_TEMPLATE.md). A body passed on the command
+   line replaces the template, so copy its headings.
+5. **To merge**, it needs the `CI Summary` check green, a code-owner approval, every review
+   conversation resolved and the branch up to date with its base. A title fix re-runs the naming
+   check without a push. [`CONTRIBUTING.md`](CONTRIBUTING.md#workflow) has the full rules.
+
 ## Commands
 
 ### Code comments

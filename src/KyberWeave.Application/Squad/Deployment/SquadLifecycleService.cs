@@ -1,6 +1,7 @@
 using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
+using KyberWeave.Application.Arbiter;
 using KyberWeave.Contracts.Host;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Contracts.Services;
@@ -1421,7 +1422,9 @@ internal static class SquadLifecycleMetadata
             .ToList();
         if (arbiter?.Enabled == true)
         {
-            foreach (SquadDegradationRecord record in ArbiterHookWiring.TargetDegradations(targets, scope))
+            SquadTarget[] enforced = [.. targets.Where(target =>
+                !ArbiterDisabledTargets.Contains(arbiter.DisabledTargets, SquadTargetCatalog.GetToken(target)))];
+            foreach (SquadDegradationRecord record in ArbiterHookWiring.TargetDegradations(enforced, scope))
             {
                 degradations.Add(new SquadDegradation(record.Target, record.CanonicalIdentity, record.Code));
             }

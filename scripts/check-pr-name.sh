@@ -10,6 +10,9 @@
 #
 # Usage:
 #   scripts/check-pr-name.sh --title <title> --branch <branch> [--author <login>]
+#   scripts/check-pr-name.sh --branch-only --branch <branch>
+#
+# --branch-only judges the branch alone, for scripts/git-hooks/pre-push: a push has no title yet.
 #
 # Shapes:
 #   branch  [<owner>.<agent>.]<harness>/<type>/<slug>
@@ -28,7 +31,7 @@
 # so a human who names a branch `dependabot/...` is still judged.
 #
 # Exit codes:
-#   0  the branch and title conform, or the author is Dependabot
+#   0  what was asked about conforms, or the author is Dependabot
 #   1  one or both do not conform; stderr has one line per offending part, quoting it
 #   2  usage error: a flag is unknown, has no value, or is missing
 #
@@ -36,7 +39,7 @@
 
 set -euo pipefail
 
-readonly usage='usage: check-pr-name.sh --title <title> --branch <branch> [--author <login>]'
+readonly usage='usage: check-pr-name.sh (--title <title> | --branch-only) --branch <branch> [--author <login>]'
 
 # The harness tokens, in the order SquadTargetCatalog.All holds them: one line per
 # SquadTargetCatalog.GetToken in src/KyberWeave.Application/Squad/Deployment/SquadTargetCatalog.cs, then
@@ -166,6 +169,7 @@ branch=''
 author=''
 have_title=0
 have_branch=0
+branch_only=0
 
 while [ "$#" -gt 0 ]; do
   case "$1" in
@@ -180,6 +184,10 @@ while [ "$#" -gt 0 ]; do
       branch="$2"
       have_branch=1
       shift 2
+      ;;
+    --branch-only)
+      branch_only=1
+      shift
       ;;
     --author)
       [ "$#" -ge 2 ] || die_usage '--author needs a value'
@@ -196,7 +204,11 @@ while [ "$#" -gt 0 ]; do
   esac
 done
 
-[ "${have_title}" -eq 1 ] || die_usage '--title is required'
+if [ "${branch_only}" -eq 1 ]; then
+  [ "${have_title}" -eq 0 ] || die_usage '--branch-only takes no --title'
+else
+  [ "${have_title}" -eq 1 ] || die_usage '--title is required'
+fi
 [ "${have_branch}" -eq 1 ] || die_usage '--branch is required'
 
 # GitHub's Dependabot login, compared without case because GitHub logins are case-insensitive.
@@ -207,10 +219,16 @@ if [ "$(printf '%s' "${author}" | tr '[:upper:]' '[:lower:]')" = 'dependabot[bot
 fi
 
 check_branch
-check_title
+if [ "${branch_only}" -eq 0 ]; then
+  check_title
+fi
 
 if [ "${rejected}" -ne 0 ]; then
   exit 1
 fi
 
-printf 'check-pr-name: the branch and title conform to the naming rule.\n'
+if [ "${branch_only}" -eq 1 ]; then
+  printf 'check-pr-name: the branch conforms to the naming rule.\n'
+else
+  printf 'check-pr-name: the branch and title conform to the naming rule.\n'
+fi

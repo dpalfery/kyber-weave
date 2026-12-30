@@ -404,10 +404,28 @@
       "bound": "Started by the RunFastLoop helper's ProcessRunner.Run with a 30 s timeout that kills the tree. The script runs in a temporary repository with stub dotnet, npm and cargo first on PATH (each appends to a marker and exits), TMPDIR and HOME point into the temp directory, and the process table is a fixture, so no real build or test runs."
     },
     {
+      "file": "tests/KyberWeave.Integration.Tests/PrePushHookInstallTests.cs",
+      "text": "ProcessStartInfo startInfo = new(program)",
+      "count": 1,
+      "bound": "Started by the ProcessRunner.Run below with its 60 s timeout, which kills the child tree. The child is git (init, commit and push between two temp directories) or dotnet msbuild running the one hook install target; each exits on its own."
+    },
+    {
+      "file": "tests/KyberWeave.Integration.Tests/PrePushHookInstallTests.cs",
+      "text": "return await ProcessRunner.RunAsync(startInfo, string.Empty, TimeSpan.FromSeconds(60));",
+      "count": 1,
+      "bound": "ProcessRunner.RunAsync with a 60 s timeout: the child's tree is killed on expiry, both pipes are drained before the wait, and the awaited call surfaces a start failure."
+    },
+    {
+      "file": "tests/KyberWeave.RepoPolicy.Tests/PrePushHookTests.cs",
+      "text": "ProcessStartInfo startInfo = new(\"/bin/bash\")",
+      "count": 1,
+      "bound": "Started by the ProcessRunner.Run below with its 30 s timeout, which kills the child tree. The child is bash running scripts/git-hooks/pre-push with ref lines on stdin, in the repository root; it reads them, asks git at most two local questions and exits with its verdict."
+    },
+    {
       "file": "tests/KyberWeave.RepoPolicy.Tests/PrNamingScriptTests.cs",
       "text": "ProcessStartInfo startInfo = new(\"/bin/bash\")",
       "count": 1,
-      "bound": "Started by the ProcessRunner.Run below with its 30 s timeout, which kills the child tree. The child is bash running scripts/check-pr-name.sh with argv only (--title, --branch, --author), in the repository root, and the script reads its arguments and prints a verdict, so it exits at once."
+      "bound": "Started by the ProcessRunner.Run below with its 30 s timeout, which kills the child tree. The child is bash running scripts/check-pr-name.sh with argv only (--title, --branch, --author, --branch-only), in the repository root, and the script reads its arguments and prints a verdict, so it exits at once."
     },
     {
       "file": "tests/KyberWeave.Integration.Tests/RunStartPlannerTests.cs",
@@ -984,6 +1002,12 @@
       "text": "return await ProcessRunner.RunAsync(startInfo, string.Empty, TimeSpan.FromSeconds(30));",
       "count": 1,
       "bound": "ProcessRunner.RunAsync with a 30 s timeout: the child's tree is killed on expiry, both pipes are drained before the wait, and the awaited call surfaces a start failure."
+    },
+    {
+      "file": "tests/KyberWeave.RepoPolicy.Tests/PrePushHookTests.cs",
+      "text": "return await ProcessRunner.RunAsync(startInfo, refLines, TimeSpan.FromSeconds(30));",
+      "count": 1,
+      "bound": "Runs bash on scripts/git-hooks/pre-push with a 30 s timeout that kills the child tree; stdin is the few ref lines of the test, then closed."
     },
     {
       "file": "tests/KyberWeave.RepoPolicy.Tests/PrNamingScriptTests.cs",

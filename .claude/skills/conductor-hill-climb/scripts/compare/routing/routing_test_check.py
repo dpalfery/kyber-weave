@@ -156,6 +156,10 @@ def make_demo(folder):
     return demo
 
 
+POSIX_ONLY = unittest.skipUnless(os.name == "posix", "routing-test.py refuses to run on Windows")
+
+
+@POSIX_ONLY
 class CloneCheck(unittest.TestCase):
     def test_an_interrupt_stops_the_runs_in_flight(self):
         def interrupted(number, row, args, clone):
@@ -232,6 +236,16 @@ class CloneCheck(unittest.TestCase):
                          {urls for _, urls, _ in seen})
         self.assertEqual(["start", "start"], [content for _, _, content in seen])
 
+class PlatformCheck(unittest.TestCase):
+    def test_windows_is_refused_before_anything_starts(self):
+        with mock.patch.object(routing.os, "name", "nt"), mock.patch.object(routing.subprocess, "run") as run, \
+                mock.patch.object(routing.subprocess, "Popen") as popen, self.assertRaises(SystemExit) as raised:
+            routing.main()
+        self.assertIn("does not run on Windows", str(raised.exception))
+        run.assert_not_called()
+        popen.assert_not_called()
+
+
 class SummaryCheck(unittest.TestCase):
     GOOD = {"n": 1, "correct": True, "must": False, "seconds": 1.0, "exit": 0, "units": 2.0, "fetches": 0,
             "otherTools": []}
@@ -262,6 +276,7 @@ class SummaryCheck(unittest.TestCase):
         summary = routing.summarize("m", [self.GOOD, dict(self.GOOD, n=2, units=None)])
         self.assertEqual((False, None, None), (summary["passed"], summary["totalUnits"], summary["medianUnits"]))
 
+@POSIX_ONLY
 class OptionCheck(unittest.TestCase):
     def test_bad_option_values_are_usage_errors_before_anything_is_created(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -340,11 +355,12 @@ class TimeoutCheck(unittest.TestCase):
     def test_a_child_left_by_a_run_that_ended_is_stopped(self):
         self.assertEqual((0, False), self.time_out("exit 0", "sleep 60 >/dev/null 2>&1"))
 
+    @POSIX_ONLY
     def test_a_failed_process_listing_still_kills_the_run(self):
         for failure in (FileNotFoundError("ps"), subprocess.CalledProcessError(1, "ps")):
             process = mock.Mock(pid=999_999_999)
             with mock.patch.object(routing.subprocess, "run", side_effect=failure), \
-                    mock.patch.object(routing.os, "killpg", create=True), \
+                    mock.patch.object(routing.os, "killpg"), \
                     contextlib.redirect_stderr(io.StringIO()):
                 routing.kill_tree(process)
             process.kill.assert_called_once_with()

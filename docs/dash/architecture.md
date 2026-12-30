@@ -1302,7 +1302,10 @@ full; unchanged session/run/execution rows also avoid redundant writes.
 The C# canonical engine under `dash/server/` owns the relational SQLite layout:
 - **Storage & transport (`CanonDbPath`, `RelationalSchemaCatalog`, `SchemaDdlGenerator`, `StoreLifecycle`, `SqliteStoreDatabase`)**:
   reads and writes `canon.db` in process through `Microsoft.Data.Sqlite.Core` over the system SQLite
-  (avoiding the native `SQLitePCLRaw.lib.e_sqlite3` package) under `CanonDbPath.Resolve`.
+  (avoiding the native `SQLitePCLRaw.lib.e_sqlite3` package) under `CanonDbPath.Resolve`. On Windows
+  that library is `winsqlite3.dll`, which ships with the operating system, and nothing on the path
+  named `sqlite3.dll` is loaded. The engine refuses to start on a system SQLite older than 3.25 or
+  without the JSON functions.
 - **Ingestion & normalization (`CanonicalRecord`, `CanonValidation`, `CanonAdapters`, `CanonIngestPipeline`, `OtlpCollector`, `BoundedIngestWriter`)**:
   decodes OTLP JSON and Protobuf wires, validates token invariants, runs eight harness adapters,
   and routes unmatched traffic to quarantine.
@@ -3002,7 +3005,10 @@ pixels, lifecycle and loopback HTTP, and nothing else. It resolves the `kyberdas
 through a validated-path resolution and either **attaches to** the `kyberdash web` server
 published in `~/.kyberdash/server.json` (`{ pid, url, apiVersion }`) or, when there is no
 compatible one, launches exactly one `kyberdash web --no-open` child of its own
-(`dash/tray/src-tauri/src/supervisor.rs`); only a server it launched is one it reaps. It
+(`dash/tray/src-tauri/src/supervisor.rs`); only a server it launched is one it reaps. A
+force-killed or crashed tray reaps nothing, so the tray names itself to that child in
+`KYBERDASH_PARENT_PID` and the engine exits when that process does
+(`dash/server/KyberDash.Api/ParentProcessWatch.cs`). It
 polls the bounded loopback report and `/api/kyber/*` URLs to repaint the popover — a display
 poll, not a job cadence — and publishes `ViewState` snapshots through `get_view_state` and
 `view-state-changed`.

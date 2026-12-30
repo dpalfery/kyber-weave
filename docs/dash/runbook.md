@@ -1196,6 +1196,14 @@ argv; `JobSchedulerService` and `OtlpCollectorService` live in the engine and ar
 webview holds no network permission and no analysis logic of its own
 ([`rules/kyberdash-display-layer`](../rules/kyberdash-display-layer.md)).
 
+A server the tray launched does not outlive it. The tray passes its own process id in
+`KYBERDASH_PARENT_PID`, and `kyberdash-api` shuts down when that process exits, whether the
+tray quit, was force-killed or crashed. A shutdown still running after 10 seconds is ended.
+This holds when the tray launched the server through the `kyberdash` wrapper. A server you
+start yourself carries no such value and keeps running, including one that `kyberdash engine`
+starts to replace the tray's own. A server from a release without this behaviour ignores the
+value and can outlive the tray.
+
 The macOS menu bar and Windows notification area show one diagonal lightsaber, with
 its handle at the bottom left and blade pointing to the top right. The blade is green
 only when the shared coverage API reports a healthy, enabled, listening, unpaused

@@ -217,6 +217,27 @@ public sealed class PrNamingScriptTests
             $"Only the {DependabotAuthor} author is exempt, not the branch prefix. Exit {result.ExitCode}: {Output(result)}");
     }
 
+    /// <summary>A push has no title yet, so the pre-push hook asks about the branch alone.</summary>
+    [Theory]
+    [InlineData("claude/fix/arbiter-global-block-identity", 0)]
+    [InlineData("claude/stoic-goodall-d8d33d", 1)]
+    public async Task BranchOnlyJudgesTheBranchWithoutATitle(string branch, int exitCode)
+    {
+        ProcessResult result = await RunScript("--branch-only", "--branch", branch);
+
+        Assert.True(result.ExitCode == exitCode, Output(result));
+    }
+
+    /// <summary>A title CI passes must never be silently skipped, so the two flags cannot be combined.</summary>
+    [Fact]
+    public async Task BranchOnlyRefusesATitle()
+    {
+        ProcessResult result = await RunScript(
+            "--branch-only", "--branch", "claude/fix/a", "--title", "fix(a): b [claude]");
+
+        Assert.Equal(2, result.ExitCode);
+    }
+
     /// <summary>
     ///     The script exists and is checked in, so the CI job that calls it fails on a naming rule rather
     ///     than on a missing path.
@@ -229,10 +250,18 @@ public sealed class PrNamingScriptTests
         Assert.True(Corpus.Exists(ScriptPath), $"The pull request naming check is missing at '{path}'.");
     }
 
+    /// <summary>Runs the check on a pull request's title and branch.</summary>
+    private static Task<ProcessResult> RunCheck(string title, string branch, string? author = null)
+    {
+        return author is null
+            ? RunScript("--title", title, "--branch", branch)
+            : RunScript("--title", title, "--branch", branch, "--author", author);
+    }
+
     /// <summary>
-    ///     Runs the check through <c>bash</c> with a bounded wait, and returns what it wrote.
+    ///     Runs the script through <c>bash</c> with a bounded wait, and returns what it wrote.
     /// </summary>
-    private static async Task<ProcessResult> RunCheck(string title, string branch, string? author = null)
+    private static async Task<ProcessResult> RunScript(params string[] arguments)
     {
         SkipIfBashUnavailable();
 
@@ -246,15 +275,8 @@ public sealed class PrNamingScriptTests
             CreateNoWindow = true
         };
         startInfo.ArgumentList.Add(ScriptPath);
-        startInfo.ArgumentList.Add("--title");
-        startInfo.ArgumentList.Add(title);
-        startInfo.ArgumentList.Add("--branch");
-        startInfo.ArgumentList.Add(branch);
-        if (author is not null)
-        {
-            startInfo.ArgumentList.Add("--author");
-            startInfo.ArgumentList.Add(author);
-        }
+        foreach (string argument in arguments)
+            startInfo.ArgumentList.Add(argument);
 
         return await ProcessRunner.RunAsync(startInfo, string.Empty, TimeSpan.FromSeconds(30));
     }

@@ -14,7 +14,7 @@
 //   [extra-args]  inserted before the standard `web --no-open --port 0` arguments, so a
 //                 stand-in script's own path can ride along with the real binary's args.
 
-import { spawn } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -61,6 +61,17 @@ function waitForListeningUrl(child) {
   })
 }
 
+// `web` runs the engine as its own child. Ending only the command leaves the engine holding the
+// database on Windows, where the temporary directory then cannot be removed.
+function stopTree(child) {
+  if (process.platform === 'win32' && child.pid !== undefined) {
+    const taskkill = join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'taskkill.exe')
+    // Fall through when it could not run or failed: ending the command alone still beats nothing.
+    if (spawnSync(taskkill, ['/pid', String(child.pid), '/t', '/f']).status === 0) return
+  }
+  child.kill('SIGTERM')
+}
+
 async function stopChild(child) {
   if (!child || child.exitCode !== null || child.signalCode !== null) return
   await new Promise((resolve) => {
@@ -74,7 +85,7 @@ async function stopChild(child) {
     }
     child.once('exit', settle)
     child.once('error', settle)
-    child.kill('SIGTERM')
+    stopTree(child)
   })
 }
 
@@ -94,7 +105,7 @@ async function main() {
   const timeout = setTimeout(() => {
     timedOut = true
     if (child && !child.killed) {
-      child.kill('SIGTERM')
+      stopTree(child)
       const killTimer = setTimeout(() => {
         if (child && child.exitCode === null && child.signalCode === null) child.kill('SIGKILL')
       }, 1_000)
@@ -107,6 +118,7 @@ async function main() {
       env: {
         ...process.env,
         HOME: tempHome,
+        USERPROFILE: tempHome,
         KYBER_CANON_DB: missingCanonDb,
       },
     })
@@ -143,7 +155,7 @@ async function main() {
   } finally {
     clearTimeout(timeout)
     await stopChild(child)
-    await rm(tempHome, { recursive: true, force: true })
+    await rm(tempHome, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 })
   }
 }
 

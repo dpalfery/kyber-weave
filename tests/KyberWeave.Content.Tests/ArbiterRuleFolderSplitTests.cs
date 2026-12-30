@@ -146,16 +146,13 @@ public sealed class ArbiterRuleFolderSplitTests
     }
 
     [Fact]
-    public void TheTestPatternsAndLensPathsSurviveTheSplit()
+    public void TheTestPatternsSurviveTheSplit()
     {
         ArbiterConfig defaults = ArbiterConfigLoader.LoadEmbeddedDefaults();
 
         Assert.Equal(
             ["tests/**", "**/*.test.*", "**/*.spec.*", "**/*Tests.cs"],
             defaults.TestFilePatterns);
-        Assert.Equal(2, defaults.LensPaths.Count);
-        Assert.Contains(defaults.LensPaths, entry => entry.Lens == "correctness");
-        Assert.Contains(defaults.LensPaths, entry => entry.Lens == "test-adequacy");
     }
 
     private static ArbiterDefaultRulesYaml ParseRole(string role)

@@ -1555,6 +1555,225 @@ jobs:
           path: .receipt
           key: receipt-publish-smoke-${{ runner.os }}-${{ steps.fp.outputs.hash }}
 
+  # The release cross-builds win-x64 on Linux, where it cannot run, so this is where a Windows
+  # build is first started. See scripts/smoke-windows-sqlite.ps1 for what it guards.
+  windows-smoke:
+    name: Windows executables smoke (win-x64)
+    runs-on: windows-latest
+    needs: changes
+    if: needs.changes.outputs.dotnet == 'true' || needs.changes.outputs.dash == 'true'
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      # Content-hash receipts: this job hashes every input it reads, looks for a receipt under that
+      # fingerprint, and skips its work only when a fresh one proves this exact tree already passed
+      # here. Every way of failing to read a receipt runs the job in full.
+      - name: Compute input fingerprint
+        id: fp
+        shell: bash
+        env:
+          INPUT_HASH: ${{ hashFiles('.agents/**', '.apm/**', '.claude/**', '.codex/**', '.commandcode/**', '.config/**', '.cursor/**', '.devin/**', '.factory/**', '.github/**', '.kilo/**', '.kyber-weave/**', '.opencode/**', '.pi/**', '.playwright-cli/**', '.slopwatch/**', '.vscode/**', 'analyzers/**', 'dash/**', 'docs/**', 'homebrew/**', 'npm/**', 'products/**', 'samples/**', 'scripts/**', 'src/**', 'templates/**', 'tests/**', '.editorconfig', '.gitattributes', '.gitignore', '.gitleaks.toml', '.mcp.json', 'AGENTS.md', 'CLAUDE.md', 'CODE_OF_CONDUCT.md', 'CONTRIBUTING.md', 'Directory.Build.props', 'HANDOVER-WAVE4.md', 'HANDOVER.md', 'KyberWeave.Unit.slnf', 'KyberWeave.sln', 'KyberWeave.sln.DotSettings', 'LICENSE', 'NOTICE', 'README.md', 'REFACTOR-LAYERS.md', 'REVIEW.md', 'SECURITY.md', 'apm.yml', 'global.json', 'kilo.json') }}
+        run: |
+          set -euo pipefail
+          hash="${INPUT_HASH:-}"
+          if [ -z "${hash}" ]; then
+            # An empty fingerprint would put every run on one key. A per-run value always misses.
+            hash="empty-${GITHUB_RUN_ID}"
+          fi
+          printf 'hash=%s\n' "${hash}" >> "${GITHUB_OUTPUT}"
+
+      - name: Look up the receipt
+        id: receipt
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .receipt
+          # Exact key only: a restore-key would let a near-miss receipt skip work over input it never
+          # fingerprinted, while a miss costs one full run, which is the safe direction.
+          key: receipt-windows-smoke-${{ runner.os }}-${{ steps.fp.outputs.hash }}
+
+      # A cache entry is data, not proof. The verdict validates the receipt, then compares its age
+      # against the workflow's ceiling, and sets skip=true only when both hold.
+      - name: Decide the verdict
+        id: verdict
+        shell: bash
+        env:
+          RECEIPT_HIT: ${{ steps.receipt.outputs.cache-hit }}
+          INPUT_HASH: ${{ steps.fp.outputs.hash }}
+          EVENT_NAME: ${{ github.event_name }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          receipt=".receipt/receipt.json"
+          summary() { printf '%s\n' "$1" >> "${GITHUB_STEP_SUMMARY}"; }
+          finish() { printf 'skip=%s\n' "$1" >> "${GITHUB_OUTPUT}"; }
+
+          # A miss always runs the job in full. That is the mechanism's safe direction: every way of
+          # failing to read a receipt costs a re-run, never a skip over input nobody fingerprinted.
+          if [ "${RECEIPT_HIT}" != "true" ]; then
+            if [ "${EVENT_NAME}" = "pull_request" ] && [ "${HEAD_REPO}" != "${REPOSITORY}" ]; then
+              summary "- no prior receipt; a fork pull request reads no cache from the base repository (cache isolation), so the job runs in full"
+            else
+              summary "- no prior receipt; running in full"
+            fi
+            finish false
+            exit 0
+          fi
+
+          if [ ! -f "${receipt}" ]; then
+            summary "- the cache hit but held no receipt.json; running in full"
+            finish false
+            exit 0
+          fi
+
+          saved_at_epoch="$(jq -er '.saved_at_epoch' "${receipt}" 2>/dev/null || true)"
+          recorded_hash="$(jq -er '.input_hash' "${receipt}" 2>/dev/null || true)"
+          if [ -z "${saved_at_epoch}" ] || [ -z "${recorded_hash}" ]; then
+            summary "- the receipt is not JSON with saved_at_epoch and input_hash; running in full"
+            finish false
+            exit 0
+          fi
+
+          case "${saved_at_epoch}" in
+            '' | *[!0-9]*)
+              summary "- the receipt's saved_at_epoch '${saved_at_epoch}' is not a number of seconds; running in full"
+              finish false
+              exit 0
+              ;;
+          esac
+
+          now="$(date -u +%s)"
+          age=$((now - saved_at_epoch))
+          if [ "${age}" -lt 0 ]; then
+            summary "- the receipt is dated in the future (age ${age}s); running in full"
+            finish false
+            exit 0
+          fi
+
+          if [ "${recorded_hash}" != "${INPUT_HASH}" ]; then
+            summary "- the receipt's input_hash is not this run's fingerprint; running in full"
+            finish false
+            exit 0
+          fi
+
+          if [ "${age}" -gt "${RECEIPT_MAX_AGE_SECONDS}" ]; then
+            summary "- the receipt is ${age}s old, over the ${RECEIPT_MAX_AGE_SECONDS}s ceiling; running in full"
+            finish false
+            exit 0
+          fi
+
+          {
+            printf '%s\n' "- the receipt is ${age}s old, within the ${RECEIPT_MAX_AGE_SECONDS}s ceiling: this job already passed on these inputs, so its work steps are skipped"
+            printf '\n```json\n'
+            jq '.' "${receipt}"
+            printf '```\n'
+          } >> "${GITHUB_STEP_SUMMARY}"
+          finish true
+
+      - name: Setup Node
+        if: steps.verdict.outputs.skip != 'true'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: dash/.nvmrc
+
+      - name: Setup .NET
+        if: steps.verdict.outputs.skip != 'true'
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: Build and pack embedded web dashboard
+        if: steps.verdict.outputs.skip != 'true'
+        shell: bash
+        working-directory: dash
+        run: |
+          set -euo pipefail
+          npm --prefix web ci --no-audit --no-fund
+          npm --prefix web run build
+          node scripts/pack-sea-web.mjs dist/dash dist-sea/web.json
+
+      - name: Publish the win-x64 executables (self-contained single-file)
+        if: steps.verdict.outputs.skip != 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          publish() {
+            dotnet publish "$1" -c "${CONFIGURATION}" -r win-x64 --self-contained true \
+              -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o "$2"
+          }
+          for name in Cli Api Mcp; do
+            publish "dash/server/KyberDash.${name}/KyberDash.${name}.csproj" artifacts/dash-win-x64
+          done
+          publish src/KyberWeave.Cli/KyberWeave.Cli.csproj artifacts/cli-win-x64
+
+      - name: Run them against Windows' own SQLite
+        if: steps.verdict.outputs.skip != 'true'
+        shell: pwsh
+        run: scripts/smoke-windows-sqlite.ps1 -Dashboard artifacts/dash-win-x64 -KyberWeave artifacts/cli-win-x64/kyber-weave.exe
+
+      # The receipt is written only on the miss path, so a hit never refreshes saved_at_epoch and a job
+      # that keeps hitting ages out on schedule. A cache-reserve race must not fail a green job: the
+      # save is best-effort, and losing it only means the next run re-executes.
+      - name: Save the receipt
+        id: save
+        if: success() && steps.verdict.outputs.skip != 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        continue-on-error: true
+        shell: bash
+        env:
+          JOB_KEY: windows-smoke
+          INPUT_HASH: ${{ steps.fp.outputs.hash }}
+          ARTIFACT_DIGESTS: ""
+          ATTESTED: "false"
+          COMMIT_SHA: ${{ github.sha }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          mkdir -p .receipt
+          saved_at_epoch="$(date -u +%s)"
+          saved_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          if [ -n "${ARTIFACT_DIGESTS}" ]; then
+            digests="$(printf '%s' "${ARTIFACT_DIGESTS}" | jq -c '.')"
+          else
+            digests="null"
+          fi
+          jq -n \
+            --arg schema "1" \
+            --arg job "${JOB_KEY}" \
+            --arg input_hash "${INPUT_HASH}" \
+            --arg commit_sha "${COMMIT_SHA}" \
+            --arg run_id "${RUN_ID}" \
+            --arg run_url "${RUN_URL}" \
+            --arg attested "${ATTESTED}" \
+            --arg saved_at "${saved_at}" \
+            --argjson saved_at_epoch "${saved_at_epoch}" \
+            --argjson artifact_digests "${digests}" \
+            '{
+              schema: $schema,
+              job: $job,
+              input_hash: $input_hash,
+              commit_sha: $commit_sha,
+              run_id: $run_id,
+              run_url: $run_url,
+              artifact_digests: $artifact_digests,
+              attested: ($attested == "true"),
+              saved_at: $saved_at,
+              saved_at_epoch: $saved_at_epoch
+            }' > .receipt/receipt.json
+          jq '.' .receipt/receipt.json
+
+      - name: Store the receipt
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: success() && steps.verdict.outputs.skip != 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        continue-on-error: true
+        with:
+          path: .receipt
+          key: receipt-windows-smoke-${{ runner.os }}-${{ steps.fp.outputs.hash }}
+
   update-loop:
     name: Self-update and Squad install loop (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
@@ -2787,6 +3006,16 @@ jobs:
             $CLI skill scan "${skills_dir}" --fail-on critical --format sarif \
               > "kyber-weave-sarif/skills-${safe_name}.sarif" || EXIT_CODE=1
           done
+          # Skills kept outside .apm/skills get validate only: front matter, name and file
+          # references. git lists the folders, so a new one needs no edit here.
+          # samples/bad-skills is broken on purpose.
+          other_dirs="$(git ls-files '*/SKILL.md' \
+            | grep -v -e '^\.apm/skills/' -e '^samples/bad-skills/' \
+            | sed 's|/[^/]*/SKILL\.md$||' | sort -u)"
+          if [ -z "${other_dirs}" ]; then echo "no skills found outside .apm/skills" >&2; exit 1; fi
+          while IFS= read -r skills_dir; do
+            $CLI skill validate "${skills_dir}" --format table </dev/null || EXIT_CODE=1
+          done <<<"${other_dirs}"
           exit "${EXIT_CODE}"
 
       # Code scanning identifies a configuration by (workflow, category) and diffs the set
@@ -3522,7 +3751,7 @@ jobs:
         id: fp
         shell: bash
         env:
-          INPUT_HASH: ${{ hashFiles('dash/tray/**', 'dash/.nvmrc', '.github/workflows/ci.yml') }}
+          INPUT_HASH: ${{ hashFiles('dash/tray/**', 'dash/.nvmrc', 'dash/server/**', 'dash/server.tests/KyberDash.Presentation.Tests/**', 'global.json', 'Directory.Build.props', 'analyzers/**', '.editorconfig', '.github/workflows/ci.yml') }}
         run: |
           set -euo pipefail
           hash="${INPUT_HASH:-}"
@@ -3750,6 +3979,21 @@ jobs:
         working-directory: dash/tray/src-tauri
         run: cargo test
 
+      # The engine exits when the tray that launched it dies. The server suite runs on Linux only,
+      # so Windows' process model is proved here.
+      - name: Setup .NET
+        if: runner.os == 'Windows' && steps.verdict.outputs.skip != 'true'
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: Test the engine exits with its tray
+        if: runner.os == 'Windows' && steps.verdict.outputs.skip != 'true'
+        run: >
+          dotnet test dash/server.tests/KyberDash.Presentation.Tests
+          -c Release
+          --filter "FullyQualifiedName~ParentProcessWatchTests"
+
       - name: cargo build --release --locked
         if: runner.os == 'Linux' && steps.verdict.outputs.skip != 'true'
         working-directory: dash/tray/src-tauri
@@ -3829,6 +4073,7 @@ jobs:
       - gitleaks
       - sbom
       - publish-smoke
+      - windows-smoke
       - update-loop
       - codeql
       - skill-docs-gate
@@ -3856,6 +4101,7 @@ jobs:
           echo "| Squad filesystem contract (macOS, Windows) | ${{ needs.squad-filesystem-contract.result }} |" >> results.md
           echo "| SBOM (CycloneDX 1.6) | ${{ needs.sbom.result }} |" >> results.md
           echo "| Publish smoke | ${{ needs.publish-smoke.result }} |" >> results.md
+          echo "| Windows executables smoke | ${{ needs.windows-smoke.result }} |" >> results.md
           echo "| Update loop | ${{ needs.update-loop.result }} |" >> results.md
           echo "| CodeQL Analysis | ${{ needs.codeql.result }} |" >> results.md
           echo "| Skill and docs gate | ${{ needs.skill-docs-gate.result }} |" >> results.md
@@ -3878,6 +4124,7 @@ jobs:
             "${{ needs.squad-filesystem-contract.result }}" \
             "${{ needs.sbom.result }}" \
             "${{ needs.publish-smoke.result }}" \
+            "${{ needs.windows-smoke.result }}" \
             "${{ needs.update-loop.result }}" \
             "${{ needs.codeql.result }}" \
             "${{ needs.skill-docs-gate.result }}" \
