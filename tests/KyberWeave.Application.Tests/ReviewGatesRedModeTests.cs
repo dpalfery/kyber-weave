@@ -467,6 +467,25 @@ public sealed class ReviewGatesRedModeTests : IDisposable
         Assert.True(outcome.Passed, outcome.Reason);
     }
 
+    [Fact]
+    public void ASkippedAdvisoryGateIsNotNamedAsFailed()
+    {
+        (_, RedOutcome outcome) = ReviewGateReporting.ApplyRed(
+            new GateReport(
+                GateReport.CurrentSchema,
+                [
+                    new GateResult("slop-scan", false, 1, "2 findings"),
+                    new GateResult("lint", false, 0, "skipped", NotApplicableReason: "no files"),
+                ]),
+            [new PlannedTaskGate("slop-scan", false, 60, [], ["node", "slop-scan.js"]), new PlannedTaskGate("lint", false, 60, [], ["node", "lint.js"])],
+            new Dictionary<string, string>(StringComparer.Ordinal) { ["slop-scan"] = "2 findings added" },
+            ["src/A.ts"],
+            _ => null,
+            new DiagnosticReport());
+
+        Assert.EndsWith("advisory gates failed: slop-scan", outcome.EvidenceLine, StringComparison.Ordinal);
+    }
+
     /// <summary>The run skips its test gates after a build with missing symbols, so an advisory build is then the only evidence.</summary>
     [Fact]
     public void AnAdvisoryBuildThatFailsOnMissingSymbolsIsStillJudged()

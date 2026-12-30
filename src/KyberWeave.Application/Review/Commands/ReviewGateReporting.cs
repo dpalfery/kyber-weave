@@ -415,7 +415,7 @@ public static class ReviewGateReporting
             if (!outputs.TryGetValue(gate.Id, out string? output))
             {
                 // A gate that never ran to the end printed nothing to judge; an advisory one is still only advice.
-                if (!gate.Blocking && !gate.Passed)
+                if (!gate.Blocking && !gate.Passed && !gate.NotApplicable)
                     leftOut.Add(gate.Id);
                 continue;
             }
