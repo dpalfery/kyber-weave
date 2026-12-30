@@ -726,6 +726,21 @@ public sealed class DispatchPromptInsertionTests
         Assert.Contains("The gate failed on `dotnet build`.", sent, StringComparison.Ordinal);
     }
 
+    /// <summary>A conductor with no decision tool opens every dispatch with the Arbiter marker, above the technology.</summary>
+    [Fact]
+    public void ATechnologyHeaderBelowTheArbiterMarkerStillGetsThePrompt()
+    {
+        ScriptedPrompts prompts = new() { Prompt = "<host-facts>\ngates\n</host-facts>" };
+        const string task = "<task>\nAdd the flag.\n</task>";
+
+        DispatchInsertion insertion = DispatchPromptInsertion.Expand(
+            "KYBER-ARBITER: true\nTECHNOLOGY: csharp\n" + task, Context(prompts), "dev-easy");
+
+        Assert.Equal(DispatchInsertionKind.Inserted, insertion.Kind);
+        Assert.Equal(prompts.Prompt + "\n\n" + task, insertion.Text);
+        Assert.Equal("csharp", Assert.Single(prompts.Requests).Technology);
+    }
+
     [Fact]
     public async Task ADispatchWithATechnologyAndNoTaskGetsThatTechnologysParts()
     {

@@ -125,6 +125,46 @@ public sealed class ReviewGatesTaskGateNextStepTests
         Assert.Contains("--agent dev-easy --technology csharp ", lines[^1], StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("  ")]
+    public void AnAcceptedFailingRunLeavesOutABlankTechnology(string? technology)
+    {
+        IReadOnlyList<string> lines = TaskGateNextStep.AfterFailingRun(
+            accepted: true, "dev-easy", Paths, "add-flag", technology: technology);
+
+        Assert.DoesNotContain("--technology", lines[^1], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AnAcceptedFailingRunQuotesTheTechnologySoItCannotStartASecondCommand()
+    {
+        IReadOnlyList<string> lines = TaskGateNextStep.AfterFailingRun(
+            accepted: true, "dev-easy", Paths, "add-flag", technology: "a; echo pwned");
+
+        Assert.Contains("--technology " + ShellQuote.Quote("a; echo pwned") + " ", lines[^1], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AnAcceptedFailingRunJoinsATechnologyThatLooksLikeAnOption()
+    {
+        IReadOnlyList<string> lines = TaskGateNextStep.AfterFailingRun(
+            accepted: true, "dev-easy", Paths, "add-flag", technology: "-o");
+
+        Assert.Contains("--technology=-o ", lines[^1], StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AnAcceptedFailingRunJoinsAnAgentThatLooksLikeAnOption(bool fromPlan)
+    {
+        IReadOnlyList<string> lines = TaskGateNextStep.AfterFailingRun(accepted: true, "-o", Paths, "add-flag", fromPlan);
+
+        Assert.Contains("--agent=-o ", lines[^1], StringComparison.Ordinal);
+    }
+
     [Fact]
     public void AnAcceptedFailingRunQuotesEachChangedPathSoTheCopiedLineRunsOneCommand()
     {

@@ -1713,7 +1713,7 @@ still reports the root, a count of `0`, and unavailable revision markers when Gi
 read. It is also the one tool that always answers: under the stop rule every other tool can
 return `STATUS: TOOL_FAILURE`, and this one cannot, so a failure can be diagnosed.
 
-### `docs_build_task_prompt_for_agent_dispatch(taskId = null, technology = null, plan = null, priorResults = null, failedAttempts = 0, difficulty = null, projectPath = null)`
+### `docs_build_task_prompt_for_agent_dispatch(taskId = null, technology = null, plan = null, priorResults = null, failedAttempts = 0, difficulty = null, agent = null, projectPath = null)`
 
 The conductor's dispatch question: for this task, which agent do I dispatch, and is its prompt
 whole? It builds the same prompt `kyber-weave docs packet <task id>` prints, through the same
@@ -1731,7 +1731,8 @@ same question. Name `technology` instead of a task id for a dispatch that belong
 coding handoff the prompt then holds the parts from the host facts on, including the gates of the
 developer agent. For any other agent, such as a researcher, also name `agent`: its prompt holds the
 technology's rules, skills and standard, with no host facts, gates or leave to commit. Either way the
-caller writes its own `<task>` part below a first line of `TECHNOLOGY: <technology>`. Rate that dispatch with `difficulty`
+caller writes its own `<task>` part below a header block holding `TECHNOLOGY: <technology>` (after
+`KYBER-ARBITER: true` when the dispatch carries that line). Rate that dispatch with `difficulty`
 (`easy`, `medium` or `hard`; medium when omitted) and the reply names the matching developer agent,
 one tier up for each failed attempt. Any other word is refused. `difficulty` is ignored when a task
 id is given, because the task file holds that rating.

@@ -130,11 +130,12 @@ public sealed partial class PacketHostFacts(IFileSystem files) : IPacketHostFact
             ? $"review.technology-gates.{resolved.EntryKey}"
             : $"review.task-gates.{resolved.EntryKey}";
         // With no task file the gate runner cannot look the technology up, so the command has to carry it.
+        // The role can be a dispatch target nobody validated, and the line is pasted into a shell.
         string run = role is null
             ? string.Empty
             : task is null && !string.IsNullOrWhiteSpace(technology)
-                ? $"; `kyber-weave review gates . --agent {role} --technology {TaskGateNextStep.Quoted(technology)} --task {DispatchSlug} --paths <file>` runs them, one `--paths` per changed file"
-                : $"; `review gates --agent {role}` runs them";
+                ? $"; `kyber-weave review gates . {TaskGateNextStep.Option("--agent", role)}{TaskGateNextStep.TechnologyOption(technology)} --task {DispatchSlug} --paths <file>` runs them, one `--paths` per changed file"
+                : $"; `review gates {TaskGateNextStep.Option("--agent", role)}` runs them";
         text.AppendLine(CultureInfo.InvariantCulture, $"- Task gates for {forWhom} ({source}{run}):");
         foreach (ReviewTaskGate gate in resolved.Gates)
             text.AppendLine(CultureInfo.InvariantCulture, $"  - `{gate.Id}`: `{string.Join(' ', gate.Run)}`");

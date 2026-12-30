@@ -181,6 +181,6 @@ it. Three problems followed:
 - [ADR 0063](0063-the-task-file-is-tracked-and-the-plan-stays-authoritative.md) — the tracked task file, its digest and the plan's authority
 - [ADR 0064](0064-project-knowledge-lives-in-gates-and-standards-reached-through-tools.md) — project knowledge reached through tools rather than portable files
 - [Kyber-Squad architecture](../kyber-squad/architecture.md#the-tracked-task-file-and-the-inserted-task-prompt) — the task file, the prompt service and the delivery paths
-- [MCP runbook](../docgraph/mcp-runbook.md#docs_build_task_prompt_for_agent_dispatchtaskid--null-technology--null-plan--null-priorresults--null-failedattempts--0-difficulty--null-projectpath--null) — the dispatch tool's reply
+- [MCP runbook](../docgraph/mcp-runbook.md#docs_build_task_prompt_for_agent_dispatchtaskid--null-technology--null-plan--null-priorresults--null-failedattempts--0-difficulty--null-agent--null-projectpath--null) — the dispatch tool's reply
 - [Configuration](../configuration.md#task-prompt-budget) — the prompt budget and technology-keyed task gates
 - [The Arbiter's dispatch delivery path](../kyber-arbiter/architecture.md#dispatch-delivery-path) — which harness rewrites and which reads a file
