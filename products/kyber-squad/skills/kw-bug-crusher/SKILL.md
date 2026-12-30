@@ -39,7 +39,7 @@ If a test looks wrong, change it only when a written requirement or document pro
 
 ## Who does the work
 
-You, by default: another agent must reread the code. Hand work over only when that saves more than it costs.
+You, by default: another agent must reread the code. Hand work over only when that saves more than it costs. Line 1 of every dispatch is `KYBER-ARBITER: true`: without it the dispatch hook adds nothing.
 
 - **`bug-crusher-investigator`**: when the search is wide or noisy, or you are stuck and it runs on a stronger model. It is expensive: send it once, with the branch, folder, failing, `HEAD` and base versions, and raw output, not your summary. Its verdict is advice.
 - **`dev-easy`, `dev-medium` or `dev-hard`**: when you know the cause and the fix is long or needs a stronger model. Dispatch the one `docs_build_task_prompt_for_agent_dispatch` names for the technology and failed attempts. Head the dispatch `TECHNOLOGY:` and `FAILED_ATTEMPTS:`, then the cause, evidence, failing test and any prompt file to read first. In the body, state the failed-fix count, allow one attempt and ask for its output. Check the result yourself.

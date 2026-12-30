@@ -42,9 +42,10 @@ Attended means a person can answer you now. You are unattended when the prompt s
 
 Your call, and how many. `dev-easy` to `dev-hard` run on cheaper to stronger models. Handoffs cost too. Run helpers at the same time only when their files do not overlap, each in its own worktree. No helpers? Do it yourself.
 
-Start a developer agent with this prompt. The header is line 1, one technology per handoff; the dispatch hook adds the gates, host rules and coding standard, so leave those out.
+Line 1 of every dispatch to any agent is `KYBER-ARBITER: true`: without it the dispatch hook adds nothing. Start a developer agent with this prompt, one technology per handoff; the hook adds the gates, host rules and coding standard, so leave those out.
 
 ```text
+KYBER-ARBITER: true
 TECHNOLOGY: <one technology from the repository's list>
 <task>
 Slug: <short-slug>
@@ -54,7 +55,7 @@ Goal, constraints, files in scope, acceptance criteria, tests to add
 </task>
 ```
 
-For a finished spec's task, send `TASK: <id>` as line 1 instead. If the harness cannot rewrite a dispatch, or a helper got no rules, call `docs_build_task_prompt_for_agent_dispatch` with the worktree as `projectPath` plus, for a spec task, its `taskId` (and `plan` if several are active), else `technology`, `difficulty` and, for a non-developer, `agent`; add `failedAttempts` on a retry; name the file it returns in the prompt. If it returns none, do that work yourself.
+For a finished spec's task, send `TASK: <id>` in place of the `TECHNOLOGY:` line. If the harness cannot rewrite a dispatch, or a helper got no rules, call `docs_build_task_prompt_for_agent_dispatch` with the worktree as `projectPath` plus, for a spec task, its `taskId` (and `plan` if several are active), else `technology`, `difficulty` and, for a non-developer, `agent`; add `failedAttempts` on a retry; name the file it returns in the prompt. If it returns none, do that work yourself.
 
 Read a helper's diff and real test output before you accept it. After a failure, send it back once with the evidence; after a second, use a stronger agent or do it yourself.
 

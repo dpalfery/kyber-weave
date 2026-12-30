@@ -111,7 +111,9 @@ it. Three problems followed:
    that block, asks the prompt service to build the prompt, and returns the prompt with the text
    below the block kept unchanged, so a retry's failure report still reaches the worker. The
    conductor never holds the prompt text. The hook is installed with the Squad wiring whether or
-   not the Arbiter is enabled; with the Arbiter on, the rules judge the short dispatch first and
+   not the Arbiter is enabled. It inserts only into a dispatch whose header block carries `KYBER-ARBITER`
+   (amended 2026-12-30): the hook sees every dispatch of its harness, and that label is how it knows a Squad
+   agent sent one. With the Arbiter on, the rules judge the short dispatch first and
    the prompt is inserted after them. A prompt that cannot be built stops the dispatch with a
    reason that names `kyber-weave docs packet <task id>`, so no worker starts with only a task id.
    A dispatch that already holds an inserted prompt is left alone, so a second hook cannot wrap it
