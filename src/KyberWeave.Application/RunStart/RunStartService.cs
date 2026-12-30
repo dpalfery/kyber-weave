@@ -515,7 +515,7 @@ public sealed class RunStartService(
             ProcessRunResult result = await processes.RunAsync(new ProcessRunRequest
             {
                 Program = "gh",
-                Arguments = ["pr", "view", number, "--repo", "github.com/" + repository, "--json", "headRefName,headRefOid,isCrossRepository"],
+                Arguments = ["pr", "view", number, "--repo", "github.com/" + repository, "--json", "number,headRefName,headRefOid,isCrossRepository"],
                 WorkingDirectory = runner.RepositoryRoot,
                 Timeout = TimeSpan.FromSeconds(30),
                 MaxOutputBytes = 64 * 1024,
@@ -533,10 +533,14 @@ public sealed class RunStartService(
             }
 
             using JsonDocument answer = JsonDocument.Parse(result.StandardOutput);
-            if (!GhJson.TryRequiredText(answer.RootElement, "headRefName", out string branch, out _)
-                || !GhJson.TryRequiredText(answer.RootElement, "headRefOid", out string head, out _)
-                || !GhJson.TryRequiredBoolean(answer.RootElement, "isCrossRepository", out bool fork, out _))
-                return RefusePullRequest("GitHub CLI did not report a source branch and commit.");
+            if (!GhJson.TryRequiredNumber(answer.RootElement, "number", out int reported, out string? problem)
+                || !GhJson.TryRequiredText(answer.RootElement, "headRefName", out string branch, out problem)
+                || !GhJson.TryRequiredText(answer.RootElement, "headRefOid", out string head, out problem)
+                || !GhJson.TryRequiredBoolean(answer.RootElement, "isCrossRepository", out bool fork, out problem))
+                return RefusePullRequest($"GitHub CLI did not report a usable pull request: {problem}.");
+
+            if (!string.Equals(reported.ToString(CultureInfo.InvariantCulture), number, StringComparison.Ordinal))
+                return RefusePullRequest($"GitHub CLI answered for pull request #{reported.ToString(CultureInfo.InvariantCulture)}.");
 
             if (fork)
                 return RefusePullRequest("The source branch is in a fork. Pass its local branch name once checked out.");
