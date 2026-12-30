@@ -833,7 +833,7 @@ to logging only.
 `arbiter.rules`. A shadowed step-1 rule is evaluated and logged in full. Its entry records
 `shadow: true` and the effect it would have had as `would-effect`. The combined outcome uses the
 family's neutral effect (`keep`, `spawn`, `allow`), so no adapter ever sees a shadowed effect.
-Phase 1 shipped no rule in shadow. Phase 3 ships nine rules in shadow, listed under [phase 3 facts](#phase-3-facts-review-shortcuts-stores-and-comments); `KW-ARB-LENS-002` enforces.
+Phase 1 shipped no rule in shadow. Phase 3 ships seven rules in shadow, listed under [phase 3 facts](#phase-3-facts-review-shortcuts-stores-and-comments); `KW-ARB-LENS-002` enforces.
 
 **Model-targeting switch.** `arbiter.model-targeting.mode` is `off`, `shadow` (the default) or
 `enforce`. It owns the shadow state of `KW-ARB-DIFFICULTY-001` and `KW-ARB-LADDER-001`. A `shadow`
@@ -1048,17 +1048,22 @@ shipped rule's `enabled`, confidence/probability threshold, and
 `effects`, and set `shadow` on the rules that support it. Anything else is a hint to add a host rule. The per-user
 `~/.config/kyber-weave/arbiter.yml` override may hold `provider:` and nothing else. The key
 never appears in any configuration file: `ArbiterKeyResolver` reads `TYPESAFE_API_KEY`,
-then the OS credential-store entry for the endpoint origin. Full shape and merge rules are
+then the OS credential-store entry for the endpoint origin; a loopback endpoint needs no key, so
+it reads neither. Full shape and merge rules are
 in [configuration](../configuration.md).
 
 **Environment-key origin binding.** The environment key serves only the TypeSafe origin or
-the per-user override's origin: the key service compares the merged provider endpoint
-against the repository's, and passes the override endpoint — or nothing, when they match —
-as the binding every key lookup uses. A repository-configured endpoint therefore never
-widens the binding: a repository that points elsewhere cannot obtain the user's
-`TYPESAFE_API_KEY`. Install resolves its keys through that service
-(`IArbiterKeyService.TryResolveKey`, passed the un-merged repository configuration), and
-validates the override explicitly first, so a file that broke between planning and
+the origin of an endpoint the per-user override itself names. Reading the override reports
+whether the file set `provider.endpoint`, and every key lookup — the hook, `status`,
+`doctor`, the dry run, the docs tools and the MCP server's status — binds to that answer
+rather than comparing endpoints, so the result is the same on a configuration the override
+was already merged into, and when the repository names the same endpoint. A
+repository-configured endpoint therefore never widens the binding: a repository that points
+elsewhere cannot obtain the user's `TYPESAFE_API_KEY`. No key, from the environment or the
+store, is resolved for a plain-HTTP endpoint, whoever named it: the hook does not run the
+endpoint validator on a user override, so the resolver is the gate. Install resolves its keys through the
+key service (`IArbiterKeyService.TryResolveKeyAsync`, passed the override it already read),
+and validates the override explicitly first, so a file that broke between planning and
 verification fails closed with an error naming the override file instead of surfacing as
 a missing key. Uninstall never resolves a key: it derives the endpoint and origin from
 the effective provider (host configuration plus the per-user override) and deletes the
@@ -1087,7 +1092,7 @@ to a local Ollama 0.35 or later. Provider `none` is the default, and step 1 is t
 |---|---|---|---|---|
 | `jev-1.14.0` (TypeSafe, default) | `https://api.typesafe.ai/v1` | Required (`TYPESAFE_API_KEY` or the credential store) | 32,000 tokens for the state plus the longest question | Not published |
 | `jev-1.13.0` (TypeSafe) | `https://api.typesafe.ai/v1` | Required (`TYPESAFE_API_KEY` or the credential store) | 32,000 tokens for the state plus the longest question | 76.0% |
-| `typesafe/jev-1.14`, `typesafe/jev-1.13` (OpenRouter) | `https://openrouter.ai/api/v1` | Required (the credential store) | The same budget as the TypeSafe ids | Not published |
+| `typesafe/jev-1.14`, `typesafe/jev-1.13` (OpenRouter) | `https://openrouter.ai/api/v1` | Required (the credential store, or `TYPESAFE_API_KEY` when your own `arbiter.yml` names the endpoint) | The same budget as the TypeSafe ids | Not published |
 | `nimble` (Ollama, 9B) | `http://localhost:11434/v1` | None | About 8,000 tokens per question | 74.8% |
 | `tev1` (Ollama, 4B) | `http://localhost:11434/v1` | None | About 2,000 tokens | 73.3% |
 

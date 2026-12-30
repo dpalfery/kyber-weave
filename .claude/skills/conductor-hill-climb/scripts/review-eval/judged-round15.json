@@ -1,0 +1,603 @@
+[
+ {
+  "id": "S001",
+  "valid": "false",
+  "severity": "none",
+  "duplicate_of": null,
+  "matches": null,
+  "same_file": null,
+  "why": "The code does behave so (synth.ts:1051-1056 chunks before collapse), but synthesizeParallel is called only from synth.test.ts; production ingest uses synthesize/synthesizeEnvelopes (provider.ts:288,304,306), so no real run hits it.",
+  "case": "kw-253",
+  "reviewer": "helium",
+  "rated": "major",
+  "finding": "dash/src/synth/synth.ts:986: Synthesizer.synthesize collapses rawItems, while synthesizeParallel chunks parsedCalls before calling synthesizeSerial per chunk. A paired turn straddling a chunkSize boundary emits 2 records in parallel mode and 1 in serial mode, breaking the class's documented serial/parallel parity contract."
+ },
+ {
+  "id": "S002",
+  "valid": "real",
+  "severity": "major",
+  "duplicate_of": null,
+  "matches": [
+   "file-only-dedupe-drops-genuine-turns"
+  ],
+  "same_file": true,
+  "why": "twin-dedupe.ts:212-228 drops every later equal-counter file row in 60 s with no identity check, for all harnesses; the loader (claude.ts:397,413) and synth (synth.ts:846) also match on counters only. The side claims on source/native session and cache-read fallback in the synth key have no real producer.",
+  "case": "kw-253",
+  "reviewer": "sol",
+  "rated": "major",
+  "finding": "dash/src/providers/claude.ts:413, dash/src/canon/twin-dedupe.ts:219, dash/src/synth/synth.ts:846 and :904: The three collapse paths can discard genuine invocations. The loader skips intervening user prompts and accepts matching counters without checking invocation identity; invalid timestamps can bypass the skew check. The derived and synth paths bucket by counters, so distinct calls with vectors A, B, A can lose the second A. The synth key also omits envelope source and native session identity and ignores the effective cache-read fallback. The plan approves exact counters and skew for matching request/response halves, not dropping unrelated calls."
+ },
+ {
+  "id": "S003",
+  "valid": "real",
+  "severity": "major",
+  "duplicate_of": null,
+  "matches": [
+   "contract-bump-does-not-repair-history"
+  ],
+  "same_file": true,
+  "why": "registry.ts:20 forces a reread, but orchestrator.ts recordsForUncoveredCommit skips stored spans and store.ts commitSourceUnit only upserts, so old second halves and their children stay.",
+  "case": "kw-253",
+  "reviewer": "anchor:Q012",
+  "rated": "major",
+  "finding": "dash/src/refresh/registry.ts:20: Advancing the parser version re-reads old transcripts, but refresh only upserts records; it never removes obsolete duplicate spans. Existing stores therefore retain the old canonical rows and their children."
+ },
+ {
+  "id": "S004",
+  "valid": "real",
+  "severity": "major",
+  "duplicate_of": null,
+  "matches": [
+   "reader-and-parser-merge-rules-disagree"
+  ],
+  "same_file": true,
+  "why": "readers/claude.ts:145-152 compares with the last usage line of the merged group, providers/claude.ts:396-397 with the first kept call; 0/50/100 s gives one turn and two calls, and provider.ts matchingTurns pairs by position.",
+  "case": "kw-253",
+  "reviewer": "anchor:Q007",
+  "rated": "major",
+  "finding": "dash/src/synth/readers/claude.ts:149: For matching usage at 0, 50 and 100 seconds, the reader chains all three groups, but the provider compares against the first call and emits two. Positional pairing then leaves the second call without its content."
+ },
+ {
+  "id": "S005",
+  "valid": "false",
+  "severity": "none",
+  "duplicate_of": null,
+  "matches": null,
+  "same_file": null,
+  "why": "The overwrite at twin-dedupe.ts:177-181 needs a content-only row; synth and the OTLP base adapter always write parts (synth.ts:428-429, copilot.ts:605-606) and pre-parts rows held '{}' (tools/backfill.ts:7-12). Interleaving by order does occur in the flat map, but consumers read parts first (sessions.ts partsOf, outcome.ts), and those stay keeper-first.",
+  "case": "kw-253",
+  "reviewer": "sol",
+  "rated": "major",
+  "finding": "dash/src/canon/twin-dedupe.ts:180 and :290: Content fusion overwrites distinct legacy flat text when another half supplies text in the same bucket. Independently numbered parts can also interleave when contentFromParts sorts them, contrary to the plan\u2019s keeper-first requirement. On the mixed-source path, the same overlay can change an OTLP bucket that already has content, contrary to ADR 0009\u2019s precedence."
+ },
+ {
+  "id": "S006",
+  "valid": "false",
+  "severity": "none",
+  "duplicate_of": null,
+  "matches": null,
+  "same_file": null,
+  "why": "True of synthesize() read alone, but refresh always sets harnessId (orchestrator.ts ingestUnit) and so takes synthesizeEnvelopes, which passes env.harnessId (synth.ts:846); the fallback sets provider to the harness id, and loadClaudeCalls already merges pairs.",
+  "case": "kw-253",
+  "reviewer": "helium",
+  "rated": "major",
+  "finding": "dash/src/synth/synth.ts:903 (and 753): collapseCallAndTurns calls isCandidateCollapse(item.call) without a harnessId, and isCandidateCollapse never matches provider: 'claude'. Because loadClaudeCalls emits provider: 'claude', Synthesizer.synthesize and synthesizeParallel never collapse Claude Desktop paired calls, contradicting the claim that synth-layer deduplication covers both synthesis paths."
+ },
+ {
+  "id": "S007",
+  "valid": "real",
+  "severity": "minor",
+  "duplicate_of": null,
+  "matches": null,
+  "same_file": null,
+  "why": "synth.ts:760 harness.includes('desktop') matches the registered codex-desktop harness; its calls reach synthesizeEnvelopes, and Codex calls with equal small estimated counts (providers/codex.ts:1087-1112) can be merged although their turnIds differ. Rare.",
+  "case": "kw-253",
+  "reviewer": "terra",
+  "rated": "major",
+  "finding": "dash/src/synth/synth.ts:760: The desktop substring also selects codex-desktop. Equal-counter Codex invocations can therefore be collapsed despite not being Claude request/response pairs."
+ },
+ {
+  "id": "S008",
+  "valid": "false",
+  "severity": "none",
+  "duplicate_of": null,
+  "matches": null,
+  "same_file": null,
+  "why": "The id comparison at synth.ts:792 is as described, but Claude tool_use blocks always carry an id; '' is only a malformed-input fallback (readers/claude.ts:376), and the only other 'desktop' reader (codex) emits no toolCalls.",
+  "case": "kw-253",
+  "reviewer": "neon",
+  "rated": "major",
+  "finding": "dash/src/synth/synth.ts:792 \u2014 mergeReaderTurns deduplicates toolCalls by kt.id === dt.id, which silently drops donor tool calls whenever readClaudeSession (dash/src/synth/readers/claude.ts:378-386) emits distinct tool calls with id: ''."
+ },
+ {
+  "id": "S009",
+  "valid": "real",
+  "severity": "minor",
+  "duplicate_of": "S007",
+  "matches": null,
+  "same_file": null,
+  "why": "Same substring match at synth.ts:760 catches codex-desktop (registry.ts descriptor), outside the plan's request/response scope.",
+  "case": "kw-253",
+  "reviewer": "sol",
+  "rated": "major",
+  "finding": "dash/src/synth/synth.ts:760: The desktop substring opts Codex Desktop into Claude pairing. The refresh registry emits that harness ID (dash/src/refresh/registry.ts:154), so two real Codex calls with matching usage can collapse even though the plan scopes this change to the request/response defect."
+ },
+ {
+  "id": "S010",
+  "valid": "false",
+  "severity": "none",
+  "duplicate_of": null,
+  "matches": null,
+  "same_file": null,
+  "why": "No visible effect: synth.ts:423 already reads activeDurationMs ?? 0, nothing downstream reads webSearchRequests or toolSequence from canonical records, and concatenating the two halves' tool sequences is the intended merge.",
+  "case": "kw-253",
+  "reviewer": "helium",
+  "rated": "major",
+  "finding": "dash/src/synth/synth.ts:825: mergeParsedCalls fabricates activeDurationMs: 0 when both calls omit it (Math.max(keeper.activeDurationMs ?? 0, donor.activeDurationMs ?? 0)), drops higher donor.webSearchRequests instead of taking Math.max like loadClaudeCalls, and concatenates toolSequence without deduplicating identical entries (same toolSequence gap in loadClaudeCalls at dash/src/providers/claude.ts:401)."
+ },
+ {
+  "id": "S011",
+  "valid": "false",
+  "severity": "none",
+  "duplicate_of": "S008",
+  "matches": null,
+  "same_file": null,
+  "why": "Claude tool_use blocks always carry ids, so the empty-id case has no real producer (readers/claude.ts:376); a tool_use_id gets one tool_result, so the conflicting second result at synth.ts:798 does not occur either.",
+  "case": "kw-253",
+  "reviewer": "sol",
+  "rated": "major",
+  "finding": "dash/src/synth/synth.ts:793 and :798: Tool fusion treats empty IDs as proof of duplication. The Claude reader emits named calls without IDs (dash/src/synth/readers/claude.ts:384), so a second, different ID-less tool can vanish. The result filter similarly keeps the first result for an ID even if the donor carries the actual failure. These are losses of recorded evidence, not approved precedence."
+ },
+ {
+  "id": "S012",
+  "valid": "real",
+  "severity": "major",
+  "duplicate_of": "S002",
+  "matches": [
+   "file-only-dedupe-drops-genuine-turns"
+  ],
+  "same_file": true,
+  "why": "twin-dedupe.ts:212-228 drops all but the earliest equal-counter file row in the window for every harness; buildSessions, buildRuns and buildFindings all use it.",
+  "case": "kw-253",
+  "reviewer": "anchor:Q013",
+  "rated": "major",
+  "finding": "dash/src/canon/twin-dedupe.ts:212: The same heuristic drops genuine same-counter file turns for *every* harness, including retries. Session, run and finding totals are understated."
+ },
+ {
+  "id": "S013",
+  "valid": "false",
+  "severity": "none",
+  "duplicate_of": "S005",
+  "matches": null,
+  "same_file": null,
+  "why": "A content-only OTLP keeper with a bucket has no current producer: the base adapter stores parts with content (adapters/copilot.ts:605-606), Claude body logs set both (log-ingest.ts:36), and pre-parts rows held '{}' (tools/backfill.ts:7-12).",
+  "case": "kw-253",
+  "reviewer": "anchor:Q002",
+  "rated": "major",
+  "finding": "dash/src/canon/twin-dedupe.ts:180: Rebuilding content from donor parts overwrites a keeper\u2019s flat content in the same bucket. A content-only OTLP keeper can therefore lose its original text."
+ },
+ {
+  "id": "S014",
+  "valid": "real",
+  "severity": "minor",
+  "duplicate_of": null,
+  "matches": null,
+  "same_file": null,
+  "why": "The new test's transcript has no message.usage, so the reader yields one trailing turn, and only count and reportedInput are asserted (provider.test.ts:324-379); it passes without reader pairing. Reader, loader and synth merges do have their own unit tests.",
+  "case": "kw-253",
+  "reviewer": "sol",
+  "rated": "major",
+  "finding": "dash/src/synth/provider.test.ts:377: No integration test proves that Claude\u2019s paired transcript content reaches the correct canonical parent. The new fixture has no assistant usage boundaries and asserts only count and tokens. It would still pass with reader pairing removed."
+ },
+ {
+  "id": "S015",
+  "valid": "real",
+  "severity": "minor",
+  "duplicate_of": "S002",
+  "matches": null,
+  "same_file": null,
+  "why": "isContiguousPair (providers/claude.ts:413-440) compares session, model, counters and time, never message.id or intervening prompts, and runs for CLI files too. Two real requests with equal counters are rare because cached context grows.",
+  "case": "kw-253",
+  "reviewer": "anchor:Q008",
+  "rated": "major",
+  "finding": "dash/src/providers/claude.ts:397: Two separate Claude requests with identical counters are merged even when their message IDs and user prompts differ. This also affects Claude CLI sessions."
+ },
+ {
+  "id": "S016",
+  "valid": "real",
+  "severity": "minor",
+  "duplicate_of": "S007",
+  "matches": null,
+  "same_file": null,
+  "why": "The codex-desktop match at synth.ts:760 is real. The other two claims are false in practice: refresh passes harnessId to the envelope path, and synthesizeParallel has no production caller.",
+  "case": "kw-253",
+  "reviewer": "neon",
+  "rated": "major",
+  "finding": "dash/src/synth/synth.ts:753-761,903,986 \u2014 isCandidateCollapse uses harness.includes('desktop'), which erroneously collapses non-Claude harnesses such as codex-desktop; meanwhile collapseCallAndTurns calls isCandidateCollapse(item.call) without harnessId, so real Claude calls (provider: 'claude') never collapse in Synthesizer.synthesize, and Synthesizer.synthesizeParallel (dash/src/synth/synth.ts:1053) chunks before collapsing, breaking serial/parallel parity whenever a pair straddles a chunkSize boundary."
+ },
+ {
+  "id": "S017",
+  "valid": "false",
+  "severity": "none",
+  "duplicate_of": "S001",
+  "matches": null,
+  "same_file": null,
+  "why": "synthesizeParallel is called only by tests. Trailing reader turns were never passed in production: matchingTurns returns calls.map (provider.ts), so the array always has the calls' length.",
+  "case": "kw-253",
+  "reviewer": "sol",
+  "rated": "major",
+  "finding": "dash/src/synth/synth.ts:986 and :1054: Serial synthesis collapses across the whole batch; parallel synthesis collapses separately per chunk. A valid pair split across two chunks emits two parents instead of one, violating the documented parity contract. The serial refactor also stops scanning reader turns past the last call, so a trailing result that previously resolved an earlier tool call can be lost."
+ },
+ {
+  "id": "S018",
+  "valid": "real",
+  "severity": "major",
+  "duplicate_of": "S003",
+  "matches": [
+   "contract-bump-does-not-repair-history"
+  ],
+  "same_file": true,
+  "why": "recordsForUncoveredCommit returns false for any stored spanId and nothing deletes obsolete ones, so old duplicates and unfused keepers remain although the plan index calls the fix complete.",
+  "case": "kw-253",
+  "reviewer": "terra",
+  "rated": "major",
+  "finding": "dash/src/refresh/registry.ts:20: Version 3 causes a reread, but refresh skips existing span IDs and never removes obsolete ones. Historical duplicates and unfused keepers remain; the plan\u2019s completion claim at docs/plans/README.md:28 is premature."
+ },
+ {
+  "id": "S019",
+  "valid": "real",
+  "severity": "major",
+  "duplicate_of": "S003",
+  "matches": [
+   "contract-bump-does-not-repair-history"
+  ],
+  "same_file": false,
+  "why": "commitSourceUnit (store.ts:1229) only writes, so the obsolete second span survives the checkpoint advance; the pipeline test seeds one row and never checks a pair. Same failure as known, cited in store.ts rather than registry.ts/orchestrator.ts.",
+  "case": "kw-253",
+  "reviewer": "sol",
+  "rated": "major",
+  "finding": "dash/src/canon/store.ts:1236, dash/src/refresh/pipeline.test.ts:356: Version 3 invalidates Claude checkpoints, but refresh only upserts outgoing rows. An obsolete version-2 response span and its provenance remain after the checkpoint advances. ADR 0016 makes ordinary refresh additive, so a version bump alone cannot deliver the plan\u2019s historical repair; that needs explicit reconciliation consistent with the ADR. The test seeds one row, so it cannot detect the missing repair."
+ },
+ {
+  "id": "S020",
+  "valid": "real",
+  "severity": "minor",
+  "duplicate_of": "S002",
+  "matches": null,
+  "same_file": null,
+  "why": "providers/claude.ts:396-404 merges on counters and time only and ignores message ids and user lines between them. Plan D2 chose counter matching but does not address differing message ids; real collisions are rare.",
+  "case": "kw-253",
+  "reviewer": "anchor:Q006",
+  "rated": "major",
+  "finding": "dash/src/providers/claude.ts:396: Two genuine Claude calls with distinct message IDs but identical counters within 60 seconds are merged, even across a new user prompt. Turns and usage disappear. The plan\u2019s counter-matching decision does not excuse this data loss."
+ },
+ {
+  "id": "S021",
+  "valid": "real",
+  "severity": "minor",
+  "duplicate_of": "S007",
+  "matches": null,
+  "same_file": null,
+  "why": "synth.ts:760 includes('desktop') also selects codex-desktop, which has no request/response pairs.",
+  "case": "kw-253",
+  "reviewer": "helium",
+  "rated": "major",
+  "finding": "dash/src/synth/synth.ts:753: isCandidateCollapse matches harness.includes('desktop'), which collapses unrelated desktop harnesses such as codex-desktop even though only Claude Desktop emits paired request/response rows."
+ },
+ {
+  "id": "S022",
+  "valid": "real",
+  "severity": "major",
+  "duplicate_of": "S002",
+  "matches": [
+   "file-only-dedupe-drops-genuine-turns"
+  ],
+  "same_file": true,
+  "why": "twin-dedupe.ts:212-228 collapses file-only clusters for all harnesses, while the header at lines 20-24 still says two file rows are always kept.",
+  "case": "kw-253",
+  "reviewer": "helium",
+  "rated": "major",
+  "finding": "dash/src/canon/twin-dedupe.ts:212: collapseCluster now collapses any file-only cluster (otels.length === 0 && files.length > 1) across all harnesses, not just claude-desktop. That contradicts the module header comment (dash/src/canon/twin-dedupe.ts:20-23, \"two file rows could be genuine retries and are always kept\") and risks silently dropping genuine retries in non-Claude file-only harnesses."
+ },
+ {
+  "id": "S023",
+  "valid": "false",
+  "severity": "none",
+  "duplicate_of": "S005",
+  "matches": null,
+  "same_file": null,
+  "why": "Needs legacy rows with flat content and no parts; file rows always store both (synth.ts:428-429) and pre-parts rows held '{}' (tools/backfill.ts:7-12), so the overwrite has no real input.",
+  "case": "kw-253",
+  "reviewer": "terra",
+  "rated": "major",
+  "finding": "dash/src/canon/twin-dedupe.ts:180,290: When legacy content-only records share a bucket with donor content or parts, merging overwrites text instead of retaining both observations."
+ },
+ {
+  "id": "S024",
+  "valid": "real",
+  "severity": "major",
+  "duplicate_of": null,
+  "matches": [
+   "reader-and-parser-merge-rules-disagree",
+   "claude-reader-ignores-date-window"
+  ],
+  "same_file": true,
+  "why": "Last-versus-first comparison plus positional matchingTurns shifts content, and ClaudeContentReader.read(filePath) ignores the dateRange while calls are cut to the window (source-reader.ts sliceCallsToWindow). Its first part repeats S004, but the date-window part needs its own fix, so it is not marked a duplicate.",
+  "case": "kw-253",
+  "reviewer": "sol",
+  "rated": "major",
+  "finding": "dash/src/providers/claude.ts:397, dash/src/synth/readers/claude.ts:149, dash/src/synth/provider.ts:176: The Claude loader and reader disagree on turn boundaries. A missing model or timestamp can cause the reader to merge records the loader keeps separate. Three equal-usage records at 0, 50, and 100 seconds also produce one reader turn but two calls: the reader compares with the last record, while the loader compares with the first. Positional stitching then attaches content to the wrong call or leaves a call without content. Refresh compounds this by passing date-filtered calls to a reader that reads the whole file (dash/src/refresh/orchestrator.ts:350). Use shared turn identity for grouping and stitching rather than relying on array position."
+ },
+ {
+  "id": "S025",
+  "valid": "real",
+  "severity": "major",
+  "duplicate_of": "S004",
+  "matches": [
+   "reader-and-parser-merge-rules-disagree"
+  ],
+  "same_file": true,
+  "why": "readers/claude.ts:145-152 uses the latest merged usage line, providers/claude.ts:396 the first call; turn and call counts differ and positional pairing shifts content.",
+  "case": "kw-253",
+  "reviewer": "terra",
+  "rated": "major",
+  "finding": "dash/src/synth/readers/claude.ts:149: The reader compares against the latest merged line while the provider compares against the first. At 0, 50 and 100 seconds they produce one turn versus two calls; positional pairing then misattributes or loses content. Missing model or timestamp metadata can also make their boundaries diverge."
+ },
+ {
+  "id": "S026",
+  "valid": "false",
+  "severity": "none",
+  "duplicate_of": null,
+  "matches": null,
+  "same_file": null,
+  "why": "envelopesFor sets nativeSessionId from call.sessionId (provider.ts), and Claude and Codex always fill sessionId (file name fallback), so nothing pools under ''. Both also set cachedInputTokens equal to cacheReadInputTokens, which is in the key.",
+  "case": "kw-253",
+  "reviewer": "neon",
+  "rated": "major",
+  "finding": "dash/src/synth/synth.ts:764-775 \u2014 callCounterKey ignores envelope.nativeSessionId (bucketing all sessionId: undefined calls under '' across sessions) and omits cachedInputTokens."
+ },
+ {
+  "id": "S027",
+  "valid": "real",
+  "severity": "major",
+  "duplicate_of": "S004",
+  "matches": [
+   "reader-and-parser-merge-rules-disagree"
+  ],
+  "same_file": true,
+  "why": "splitClaudeTurns chains from the last usage line while loadClaudeCalls anchors on the first, so counts differ and positional matchingTurns misplaces all later content.",
+  "case": "kw-253",
+  "reviewer": "neon",
+  "rated": "major",
+  "finding": "dash/src/synth/readers/claude.ts:83,150 \u2014 isMatchingTurnUsage and splitClaudeTurns diverge from loadClaudeCalls/isContiguousPair (dash/src/providers/claude.ts:397-436): splitClaudeTurns scans backwards to the last usage line in prevMerged (single-linkage chaining, merging 3+ lines 50s apart into 1 turn while loadClaudeCalls anchors on the first call and emits 2), and isMatchingTurnUsage skips sessionId/model/timestamp checks when one side is undefined whereas loadClaudeCalls fills defaults; any count mismatch desynchronizes positional matchingTurns pairing (dash/src/synth/provider.ts:176-180) for all subsequent turns in the session."
+ },
+ {
+  "id": "S028",
+  "valid": "real",
+  "severity": "major",
+  "duplicate_of": "S002",
+  "matches": [
+   "file-only-dedupe-drops-genuine-turns"
+  ],
+  "same_file": true,
+  "why": "The file-only branch in twin-dedupe.ts:212-228 drops distinct equal-counter turns from derived totals; the loader and synth paths use the same counters-only test. D2 approves the criterion, not losing real turns.",
+  "case": "kw-253",
+  "reviewer": "terra",
+  "rated": "major",
+  "finding": "dash/src/canon/twin-dedupe.ts:219, dash/src/providers/claude.ts:397, dash/src/synth/synth.ts:867: Equal counters within 60 seconds can belong to distinct invocations. These paths discard them anyway, losing turn accounting and potentially content. Plan D2 approves counter-based matching, but not loss of real turns."
+ },
+ {
+  "id": "S029",
+  "valid": "false",
+  "severity": "none",
+  "duplicate_of": null,
+  "matches": null,
+  "same_file": null,
+  "why": "Git does not quote worktree paths in porcelain output: git's show_worktree_porcelain prints wt->path raw and quotes only the lock reason, so RunStartRunner.cs:323 receives the real path for non-ASCII names.",
+  "case": "kw-577",
+  "reviewer": "anchor:Q056",
+  "rated": "major",
+  "finding": "src/KyberWeave.Core/RunStart/RunStartRunner.cs:323: Git quotes porcelain paths containing characters such as non-ASCII text. The parser retains the quotes and escapes, so resume cannot find the existing worktree and Git refuses to create another."
+ },
+ {
+  "id": "S030",
+  "valid": "real",
+  "severity": "minor",
+  "duplicate_of": null,
+  "matches": null,
+  "same_file": null,
+  "why": "CodeGraphProvisioner.cs:181-183 runs sync then init, and CodeGraphFreshness.cs:226-227 gives each child its own 30s, while ADR 0062 says the whole refresh is bounded at 30 seconds and 'longer never'. The excess is normally small because sync refuses an uninitialised folder almost at once.",
+  "case": "kw-577",
+  "reviewer": "sol",
+  "rated": "major",
+  "finding": "src/KyberWeave.Core/Doctor/CodeGraphProvisioner.cs:168; src/KyberWeave.Mcp/CodeGraphFreshness.cs:227. The automatic docs-server refresh now runs sync and fallback init with a fresh 30-second allowance each. One refresh can exceed the 30-second total promised by architecture decision 0062."
+ },
+ {
+  "id": "S031",
+  "valid": "real",
+  "severity": "critical",
+  "duplicate_of": null,
+  "matches": [
+   "ensure-reverts-edits-made-during-sync"
+  ],
+  "same_file": true,
+  "why": "CodeGraphProvisioner.cs:343-358 restores from HEAD every tracked file that became dirty since dirtyBefore (line 215), with no check of who wrote it, so an edit saved during preparation is discarded. The runbook says a rewind only undoes what the index wrote.",
+  "case": "kw-577",
+  "reviewer": "sol",
+  "rated": "critical",
+  "finding": "src/KyberWeave.Core/Doctor/CodeGraphProvisioner.cs:346. doctor --ensure can silently discard an operator\u2019s edit. If the operator saves a previously clean tracked file while fallback init runs, the status comparison attributes the edit to CodeGraph and restores the file from HEAD. The runbook authorizes reverting CodeGraph\u2019s edits, not concurrent operator edits."
+ },
+ {
+  "id": "S032",
+  "valid": "false",
+  "severity": "none",
+  "duplicate_of": null,
+  "matches": null,
+  "same_file": null,
+  "why": "TryResult (McpLiveProbe.cs:300-322) does accept a null result or another id, but no real server produces that: the probed server is kyber-weave-mcp answering one request at a time. The later docs call still needs a tool result with a matching provenance root (lines 186-203), so the run would not pass overall.",
+  "case": "kw-577",
+  "reviewer": "sol",
+  "rated": "major",
+  "finding": "src/KyberWeave.Core/Doctor/McpLiveProbe.cs:158. A server reply with result: null, or a result for a different request ID, is enough to pass mcp.handshake and advance to the docs call. The probe has not established that the server answered initialize."
+ },
+ {
+  "id": "S033",
+  "valid": "false",
+  "severity": "none",
+  "duplicate_of": "S029",
+  "matches": null,
+  "same_file": null,
+  "why": "Same wrong premise as S029: git prints the worktree path raw in porcelain output (only the lock reason is quoted), so a tab in the path reaches RunStartRunner.cs:323 unescaped and Directory.Exists succeeds.",
+  "case": "kw-577",
+  "reviewer": "sol",
+  "rated": "major",
+  "finding": "src/KyberWeave.Core/RunStart/RunStartRunner.cs:323. Resume fails for a worktree whose path Git quotes in porcelain output, such as a path containing a tab. The parser returns Git\u2019s quoted spelling, the caller rejects it as nonexistent, and Git refuses the subsequent attempt to add a branch that is already checked out."
+ },
+ {
+  "id": "S034",
+  "valid": "real",
+  "severity": "major",
+  "duplicate_of": null,
+  "matches": null,
+  "same_file": null,
+  "why": "With --resume origin/x, resumeRef is origin/x (RunStartCommand.cs:182) and feeds completed tasks and alignment (lines 228, 241-243), but lines 273-279 return the worktree on local x without comparing the two. A diverged local branch gives a silent report of finished tasks the worktree lacks.",
+  "case": "kw-577",
+  "reviewer": "anchor:Q054",
+  "rated": "major",
+  "finding": "src/KyberWeave.Cli/Commands/Run/RunStartCommand.cs:273: With --resume origin/branch, a local branch held in a worktree may differ from its remote. The command returns the local worktree, but reads completed tasks and alignment from origin/branch at lines 228 and 241. It can therefore report tasks as completed that are absent from the returned worktree."
+ },
+ {
+  "id": "S035",
+  "valid": "false",
+  "severity": "none",
+  "duplicate_of": null,
+  "matches": null,
+  "same_file": null,
+  "why": "The substring match at CodeGraphProvisioner.cs:478-479 is broad, but no real producer is shown: the CLI's 'not initialized' errors all mean a missing index, and the finding relies on a hypothetical wrapper. codegraph init over an existing index only reports 'Already initialized'.",
+  "case": "kw-577",
+  "reviewer": "sol",
+  "rated": "major",
+  "finding": "src/KyberWeave.Core/Doctor/CodeGraphProvisioner.cs:479. Any nonzero child output containing not initialized triggers the missing-index path. A configured CodeGraph wrapper that reports Git integration not initialized can make doctor run init against an existing index and hide the actual failure."
+ },
+ {
+  "id": "S036",
+  "valid": "real",
+  "severity": "major",
+  "duplicate_of": null,
+  "matches": [
+   "ensure-hides-init-failure"
+  ],
+  "same_file": true,
+  "why": "When the fallback init fails or times out, CodeGraphProvisioner.cs:226-236 runs index and keeps its refusal as the result; lines 512-517 then print 'not set up' with 'codegraph init .' and drop the init timeout.",
+  "case": "kw-577",
+  "reviewer": "sol",
+  "rated": "major",
+  "finding": "src/KyberWeave.Core/Doctor/CodeGraphProvisioner.cs:228. If fallback init times out before creating the index, --ensure runs index anyway. Its missing-index refusal replaces the init timeout, so the report tells the operator to run init again without explaining why it failed."
+ },
+ {
+  "id": "S037",
+  "valid": "real",
+  "severity": "minor",
+  "duplicate_of": null,
+  "matches": null,
+  "same_file": null,
+  "why": "McpLiveProbe.cs:254 puts the root in shell double quotes unescaped, so $(...) or $ in a path is expanded when the fix is pasted; QuoteShellPath in CodeGraphProvisioner.cs:378 already exists for this. Such directory names are rare and a person must run the command.",
+  "case": "kw-577",
+  "reviewer": "terra",
+  "rated": "major",
+  "finding": "src/KyberWeave.Core/Doctor/McpLiveProbe.cs:254: The suggested shell command double-quotes the repository path but does not escape command substitution. Copying it for a path containing $(...) executes that substitution."
+ },
+ {
+  "id": "S038",
+  "valid": "real",
+  "severity": "major",
+  "duplicate_of": "S034",
+  "matches": null,
+  "same_file": null,
+  "why": "Same failure as S034: RunStartCommand.cs:273-279 returns the worktree on the local branch while completed tasks and revision come from origin/<branch> (lines 228, 242).",
+  "case": "kw-577",
+  "reviewer": "terra",
+  "rated": "major",
+  "finding": "src/KyberWeave.Cli/Commands/Run/RunStartCommand.cs:274: --resume origin/<branch> can return a worktree holding a divergent local branch while reporting the remote branch\u2019s revision and completed tasks."
+ },
+ {
+  "id": "S039",
+  "valid": "real",
+  "severity": "major",
+  "duplicate_of": "S036",
+  "matches": [
+   "ensure-hides-init-failure"
+  ],
+  "same_file": true,
+  "why": "Same failure as S036: CodeGraphProvisioner.cs:228-236 replaces the init result with index's 'not initialized' refusal, and lines 512-517 advise running init again without the cause.",
+  "case": "kw-577",
+  "reviewer": "anchor:Q058",
+  "rated": "major",
+  "finding": "src/KyberWeave.Core/Doctor/CodeGraphProvisioner.cs:225: If the new init times out or fails and the subsequent index reports \u201cnot initialized,\u201d the repair result replaces the actual initialization failure. Doctor tells the user to run codegraph init . again rather than reporting the timeout or other cause."
+ },
+ {
+  "id": "S040",
+  "valid": "false",
+  "severity": "none",
+  "duplicate_of": null,
+  "matches": null,
+  "same_file": null,
+  "why": "Provision (CodeGraphProvisioner.cs:167-168) already ran init without a restore; running init from the docs server is ADR 0062's decision and the restore is documented as --ensure only (mcp-runbook.md:1582). The installed codegraph 1.6.5 init writes only inside .codegraph/ and leaves a current .gitignore alone, so no edit is lost.",
+  "case": "kw-577",
+  "reviewer": "terra",
+  "rated": "critical",
+  "finding": "src/KyberWeave.Core/Doctor/CodeGraphProvisioner.cs:183: The new fallback runs init without preserving tracked file contents. Initialization can rewrite tracked files; --provision, also called by the documentation server, does not restore them. This risks losing edits and violates the server\u2019s read-only contract."
+ },
+ {
+  "id": "S041",
+  "valid": "real",
+  "severity": "major",
+  "duplicate_of": "S034",
+  "matches": null,
+  "same_file": null,
+  "why": "Same failure as S034: the held worktree is returned at RunStartCommand.cs:278 while completed tasks and alignment were computed from the remote ref at lines 228 and 241-243.",
+  "case": "kw-577",
+  "reviewer": "anchor:Q060",
+  "rated": "major",
+  "finding": "src/KyberWeave.Cli/Commands/Run/RunStartCommand.cs:278: Resuming origin/<branch> returns the local worktree, but completed tasks and alignment are calculated from the remote ref. If they differ, the report describes work absent from the returned checkout."
+ },
+ {
+  "id": "S042",
+  "valid": "real",
+  "severity": "minor",
+  "duplicate_of": "S037",
+  "matches": null,
+  "same_file": null,
+  "why": "Same failure as S037: McpLiveProbe.cs:254 and 260 print the root in double quotes without escaping command substitution. Real but needs an unusual directory name and a person pasting the line.",
+  "case": "kw-577",
+  "reviewer": "anchor:Q057",
+  "rated": "major",
+  "finding": "src/KyberWeave.Core/Doctor/McpLiveProbe.cs:254: The suggested shell command puts the repository path inside double quotes without escaping shell substitutions. A repository directory named repo-$(touch PWNED) makes copying the remedy execute touch PWNED. The remedy at line 260 has the same problem."
+ },
+ {
+  "id": "S043",
+  "valid": "real",
+  "severity": "minor",
+  "duplicate_of": "S037",
+  "matches": null,
+  "same_file": null,
+  "why": "Same failure as S037: McpLiveProbe.cs:254 and 260 interpolate the root in double quotes, so a literal $ in the path expands; the real launch passes it as one argument (line 99).",
+  "case": "kw-577",
+  "reviewer": "sol",
+  "rated": "major",
+  "finding": "src/KyberWeave.Core/Doctor/McpLiveProbe.cs:254,260. Both new startup remedies interpolate the checkout path inside shell double quotes. Copying either command for a checkout whose name contains a literal dollar sign can expand it and change the target. The probe\u2019s actual process launch passes the path as one argument; the printed commands do not preserve that protection."
+ },
+ {
+  "id": "S044",
+  "valid": "real",
+  "severity": "minor",
+  "duplicate_of": null,
+  "matches": null,
+  "same_file": null,
+  "why": "doctor accepts [path], but CodeGraphProvisioner.cs:517 prints 'codegraph init .' and McpLiveProbe.cs:134 prints a retry with no path, so run from another checkout they act on the wrong one, though the runbook says a fix line runs as written. The retry line is older than the change but in an edited file.",
+  "case": "kw-577",
+  "reviewer": "sol",
+  "rated": "major",
+  "finding": "src/KyberWeave.Core/Doctor/CodeGraphProvisioner.cs:517; src/KyberWeave.Core/Doctor/McpLiveProbe.cs:134. The printed retries lose the target of doctor [path]. From another checkout, codegraph init . can write to the wrong repository, and the increased-timeout retry checks the wrong repository. The runbook repeats those commands without a working-directory qualification."
+ }
+]

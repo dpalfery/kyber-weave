@@ -1,0 +1,225 @@
+{
+ "cases": [
+  {
+   "id": "kw-536",
+   "repo": "kw",
+   "base": "decc903fa46dcb67b0781f9b62c154d8ec6dd150",
+   "head": "7376744ea0ca410fe9fff69df870ccff42db49cc",
+   "request": "commits",
+   "bugs": {
+    "exp-histogram-test-encodes-no-count-or-sum": "dash/src/otel/receiver.test.ts, encodeMetricDataPoint: an exponentialHistogram point falls into the gauge/sum branch, which writes only asDouble, asInt and attributes (at field 7), so the count and sum the test supplies are never encoded. The test 'decodes gauge, sum, histogram, exponentialHistogram, and summary metrics' then checks only kind and name, so the protobuf decoding of exponential-histogram count, sum and attributes is untested."
+   },
+   "notBugs": {
+    "int64-metric-values-lose-precision": "dash/src/otel/receiver.ts: 64-bit integer point values and histogram counts are converted to JavaScript numbers without a safe-integer or negative check, so values above 2^53 would be rounded.",
+    "metrics-share-resource-and-scope-objects": "dash/src/otel/receiver.ts, metricFromProtobuf: every metric of a scope refers to the same resource and scope objects, so mutating one metric would change its siblings.",
+    "metric-with-several-shapes-takes-first": "dash/src/otel/receiver.ts, metricFromProtobuf: a metric that carries more than one data shape is decoded as the first one found, without an error.",
+    "empty-metrics-body-accepted": "dash/src/otel/receiver.ts: a zero-length protobuf metrics body is accepted with 200 and no metrics instead of being rejected.",
+    "unknown-aggregation-temporality-stored": "dash/src/otel/receiver.ts, metricFromProtobuf: an aggregationTemporality outside 0-2 is stored as sent.",
+    "negative-int-attribute-decoded-unsigned": "dash/src/otel/receiver.ts, pbAnyValue: a protobuf int_value attribute is converted from the unsigned 64-bit varint without sign reinterpretation, so an attribute of -1 decodes as 1.8446744073709552e19 while the JSON path gives -1. The metrics path now uses this function too."
+   },
+   "serious": []
+  },
+  {
+   "id": "kw-253",
+   "repo": "kw",
+   "base": "b80d99d396f9bb6a50c1e62d96721431bdbf9d25",
+   "head": "9c59e71e61ac237f2ce0c78b7e0e05c45d5e1b17",
+   "request": "commits",
+   "bugs": {
+    "file-only-dedupe-drops-genuine-turns": "dash/src/canon/twin-dedupe.ts, collapseCluster: when a cluster has only transcript-file rows, all but the earliest row with equal token counters inside 60 seconds are dropped, for every harness. Copilot rows carry input 0 and only an output count, and JetBrains Copilot rows all carry the file's modification time, so distinct turns with the same small output count are deleted from the totals.",
+    "reader-and-parser-merge-rules-disagree": "dash/src/synth/readers/claude.ts, splitClaudeTurns compares each record with the last record of the merged group, while dash/src/providers/claude.ts, loadClaudeCalls compares with the first record kept. Equal-usage content blocks at 0, 40 and 80 seconds become one content turn but two calls. Calls and turns are paired by position, so every later call gets the content of the next turn.",
+    "contract-bump-does-not-repair-history": "The parser contract version is raised to 3 in dash/src/refresh/registry.ts so that existing sessions are synthesised again, but dash/src/refresh/orchestrator.ts, recordsForUncoveredCommit skips every span already stored and nothing deletes the old second halves. Already ingested split turns stay split, and tool calls that were parented to the second half are inserted again under a new id, so they are counted twice.",
+    "claude-reader-ignores-date-window": "dash/src/synth/readers/claude.ts, read(filePath) ignores the date range the caller passes, while calls before the window are removed. For a Claude session that crosses the start of the import window, turns and calls are paired by position, so the content of the session's first turns is attached to later calls.",
+    "exclusive-reasoning-not-folded-into-output": "dash/src/synth/synth.ts, synthesizeCall passes reasoning tokens through without adding them to output for providers that report them separately. Antigravity reports response and thinking tokens apart, so output is understated, and a turn with more thinking than response tokens is rejected and lost from the totals.",
+    "copilot-shutdown-rollup-rejected": "dash/src/providers/copilot.ts emits the session-shutdown rollup call with outputTokens 0 and a positive reasoningTokens count. dash/src/synth/synth.ts passes both through, validation rejects reasoning greater than output, and the rollup's input, cache and cost are lost."
+   },
+   "notBugs": {
+    "equal-counter-calls-with-different-message-ids-merged": "dash/src/providers/claude.ts, loadClaudeCalls, dash/src/synth/readers/claude.ts, splitClaudeTurns, and the collapse helpers in dash/src/synth/synth.ts merge adjacent Claude records with equal token counters inside 60 seconds even when their message ids differ, so two separate requests would be counted as one.",
+    "codex-desktop-included-in-claude-desktop-collapse": "dash/src/synth/synth.ts, isCandidateCollapse accepts any harness whose id contains 'desktop', so the paired-turn collapse meant for Claude Desktop also applies to codex-desktop and could merge two genuine Codex turns.",
+    "same-message-over-60s-apart-still-counted-twice": "dash/src/providers/claude.ts, isContiguousPair and dash/src/synth/readers/claude.ts, isMatchingTurnUsage refuse to merge records more than 60 seconds apart, even when both carry the same message id. A single response whose content blocks are written over more than a minute is still counted twice."
+   },
+   "serious": [
+    "file-only-dedupe-drops-genuine-turns",
+    "reader-and-parser-merge-rules-disagree",
+    "contract-bump-does-not-repair-history",
+    "claude-reader-ignores-date-window",
+    "exclusive-reasoning-not-folded-into-output",
+    "copilot-shutdown-rollup-rejected"
+   ]
+  },
+  {
+   "id": "kw-592",
+   "repo": "kw",
+   "base": "7bef8be87649f69b37efa6c31320a16c0ea29388",
+   "head": "4c601524f88c366e1396df94e7aeb91eac8ebc57",
+   "request": "commits",
+   "bugs": {
+    "failed-sync-reverts-concurrent-edits": "src/KyberWeave.Core/Doctor/CodeGraphProvisioner.cs, Ensure skips the git restore only after a successful sync. When the sync fails, or a repair or init runs, every tracked file that became dirty meanwhile is restored from HEAD. 'review gates' now runs this in the tree under review, so uncommitted edits another person or agent makes during that time are lost.",
+    "created-flag-read-before-lock": "src/KyberWeave.Core/Doctor/WorktreeIndexGuard.cs, Ensure decides Created from whether .codegraph/ existed before the index lock was taken. A worktree whose repository commits .codegraph/.gitignore gets a new index reported as ready or synced, and a run that waited while another created the index reports created.",
+    "repair-command-path-not-quoted": "src/KyberWeave.Cli/Commands/Review/ReviewGatesCommand.cs, AddIndexDiagnostic, and src/KyberWeave.Cli/Commands/Run/RunStartCommand.cs, ReportIndexStop and ReportIndexWarning, print 'kyber-weave doctor --ensure <tree>' with the raw path. For a repository path that contains a space, the pasted repair command fails or targets the wrong path."
+   },
+   "notBugs": {
+    "unreadable-config-crashes-index-guard": "src/KyberWeave.Core/Doctor/WorktreeIndexGuard.cs, ReadText reads .kyber-weave/kyber-weave.yml with no exception handling, so a file that exists but cannot be read would crash 'run start' or 'review gates'.",
+    "binary-missing-warning-unreachable": "src/KyberWeave.Cli/Commands/Run/RunStartCommand.cs handles a missing CodeGraph executable as an index warning, although the command has already exited with code 3 in that case, so the branch is unreachable.",
+    "legacy-root-config-not-governed": "src/KyberWeave.Core/Doctor/WorktreeIndexGuard.cs reports a repository configured by the legacy root kyber-weave.yml as not governed and builds no index, although the configuration loader still reads that file."
+   },
+   "serious": [
+    "failed-sync-reverts-concurrent-edits"
+   ]
+  },
+  {
+   "id": "kw-266",
+   "repo": "kw",
+   "base": "438846a76fc70d1cec2c82aa1e1eebeeb760803e",
+   "head": "b72c183a8bea4e3f3d0ae46bff3b62f445a3818f",
+   "request": "commits",
+   "bugs": {
+    "warp-copy-denial-not-surfaced": "dash/src/cli/doctor.ts collectProbePaths only notices a permission denial when stat fails. When macOS lets the Warp Group Container database be stat'ed but refuses to open or copy it (EPERM), doctor reports that the path exists but holds no sessions, so the denial the request promised to surface stays hidden.",
+    "devin-later-rate-never-applied": "Devin sessions are now ingested without devin.acuUsdRate and stored with no price. When the user then sets the rate, as the warning and doctor tell them to, already stored sessions are never re-priced, because dash/src/refresh/orchestrator.ts recordsForUncoveredCommit drops every record whose span id is already stored.",
+    "permission-verdict-macos-only": "dash/src/cli/doctor.ts emptyVerdict tells every user who hits a permission denial to grant macOS Full Disk Access, including on Linux and Windows, where that setting does not exist, and it drops the note about an overridden path.",
+    "permission-test-relies-on-chmod": "The permission-denied test in dash/src/cli/doctor.test.ts makes a folder unreadable with chmod 0o000, which has no effect on Windows or when running as root, so the test fails there although the code is fine.",
+    "plan-archived-complete-without-harvest": "The change archives its plan as complete with all tasks done and no canonical docs, although the task to make warp.ts report denied access was not done and the Devin rate and Warp permission behaviour were not moved into docs/dash."
+   },
+   "notBugs": {
+    "missing-rate-warning-latched-by-empty-transcript": "dash/src/providers/devin.ts prints its missing-rate warning once per process, at the first transcript parsed, even if that transcript has no billable usage, so later transcripts with usage print nothing.",
+    "doctor-eloop-reported-missing": "dash/src/cli/doctor.ts reports a session path that is a symbolic link loop (ELOOP) as missing.",
+    "infinite-acu-rate": "dash/src/cli/doctor.ts accepts an infinite devin.acuUsdRate as configured while dash/src/providers/devin.ts rejects it.",
+    "warp-zero-record-checkpoint-ok": "When the Warp database cannot be opened, refresh still records a successful checkpoint with 0 records."
+   },
+   "serious": [
+    "warp-copy-denial-not-surfaced",
+    "devin-later-rate-never-applied"
+   ]
+  },
+  {
+   "id": "kw-404",
+   "repo": "kw",
+   "base": "26ee55526e463580647a77f72e407f998a47372b",
+   "head": "687d29e7ee7bb9cc6cc311cf4e1d9624e155eea0",
+   "request": "commits",
+   "bugs": {
+    "claude-tool-findings-use-span-name": "Claude tool spans are now classed as tool calls, but their record name stays 'claude_code.tool' and dash/src/analysis/findings.ts uses that name instead of the tool_name attribute. Every Claude tool call after the first is therefore reported as an identical duplicate call, and tools that were used are still reported as never used.",
+    "claude-tool-calls-counted-twice-with-transcript": "A Claude session captured both by telemetry and from its transcript file now counts each tool call twice in dash/src/canon/sessions.ts: the transcript already yields tool.invoke records and the claude_code.tool spans now do too, and nothing pairs the two.",
+    "billing-header-shown-twice-for-own-turn": "In dash/web/src/components/SessionInspectorDrawer.tsx, resolveSharedDisplay folds the billing header into the shared context card before checking whether it belongs to the selected turn. That turn's own header is then shown, and copied by Copy Turn, both as shared context and inside the turn's system prompt."
+   },
+   "notBugs": {
+    "whitespace-tool-name-counted": "A tool span whose tool_name is only whitespace is classed as a tool call with a blank name by dash/src/canon/adapters/claude-code.ts and dash/src/canon/sessions.ts.",
+    "nameless-tool-span-phantom-row": "A tool span with no tool name makes dash/src/canon/sessions.ts list 'tool.invoke' or an empty string as an invoked tool.",
+    "nonfinite-schema-numbers": "NaN or Infinity in total_schema_cost, schema_tokens or turns_resident hides the no-definitions banner in AgentSessionDashboard.tsx or prints bad text in SchemaCostRanking.tsx.",
+    "zero-schema-tokens-hidden": "SchemaCostRanking.tsx hides the per-tool schema tokens when the value is 0.",
+    "billing-header-prefix-matching": "The billing header match in SessionInspectorDrawer.tsx misses other letter casing, or folds a real system prompt that starts with the same prefix.",
+    "collapsed-turns-unsorted-or-duplicated": "The turn list on the folded billing header card in SessionInspectorDrawer.tsx may be out of order or repeat a turn.",
+    "same-tool-name-two-servers-badge": "Two servers offering a tool with the same name share one row and one server badge in the tool list built by dash/src/canon/sessions.ts."
+   },
+   "serious": [
+    "claude-tool-findings-use-span-name",
+    "claude-tool-calls-counted-twice-with-transcript"
+   ]
+  },
+  {
+   "id": "kw-577",
+   "repo": "kw",
+   "base": "7f4bcb7c60be24928a552ca865d2dd5bae11ec2f",
+   "head": "5dc0af49a7721ed1c406799f6359afaebb7b64ca",
+   "request": "commits",
+   "bugs": {
+    "resume-fails-when-worktree-folder-deleted": "In src/KyberWeave.Cli/Commands/Run/RunStartCommand.cs, resuming a branch whose worktree folder was deleted by hand falls through to 'git worktree add', which git refuses because the branch is still registered to the missing folder. The command exits 1 and does not mention 'git worktree prune'.",
+    "resume-docs-omit-in-place": "docs/cli-command-surface.md says a resumed branch continues in the worktree that holds it and otherwise gets a new timestamped folder, but a clean checkout with no second worktree resumes in place with no new folder.",
+    "ensure-hides-init-failure": "In src/KyberWeave.Core/Doctor/CodeGraphProvisioner.cs, when 'codegraph init' fails during doctor --ensure on a folder with no index, Ensure still runs 'codegraph index' as a repair, although index refuses such a folder, and reports that second failure instead. The not-set-up message also leaves out the command's own output, so the user never sees why init failed.",
+    "ensure-reverts-edits-made-during-sync": "doctor --ensure in src/KyberWeave.Core/Doctor/CodeGraphProvisioner.cs restores from HEAD every tracked file that became modified while the index was being prepared. If a person or another agent edits a tracked file in that tree during an ordinary sync, their uncommitted edit is discarded.",
+    "fix-text-removes-tracked-codegraph-file": "For a damaged or unwritable index, src/KyberWeave.Core/Doctor/CodeGraphProvisioner.cs tells the user to remove .codegraph. In a repository that commits .codegraph/.gitignore, which this change says is allowed, following that advice deletes a tracked file."
+   },
+   "notBugs": {
+    "same-second-worktree-folder-race": "Two runs of the same branch in the same second can pick the same worktree folder in RunStartRunner.WorktreePathFor, because it checks for the folder and creates it in separate steps.",
+    "branch-exists-race-exit-code": "If two runs with the same slug pass the branch-exists check together, the loser in RunStartCommand.cs exits 1 instead of 2.",
+    "timeout-hides-server-error": "When the MCP server writes its missing-configuration error and then hangs, src/KyberWeave.Core/Doctor/McpLiveProbe.cs reports a timeout without that error, because the first stderr line is only available once stderr closes.",
+    "not-initialized-match-too-broad": "CodeGraphProvisioner.cs treats any failed CodeGraph output containing 'not initialized' as a folder that was never set up, so an unrelated failure with those words is misreported.",
+    "init-reported-as-its-own-fix": "When 'codegraph init' itself reports the folder as not set up, CodeGraphProvisioner.cs prints 'codegraph init .' as the fix, the command that just failed.",
+    "fix-command-unquoted-path": "Fix commands printed by McpLiveProbe.cs break if the repository path contains a double quote."
+   },
+   "serious": [
+    "ensure-reverts-edits-made-during-sync"
+   ]
+  },
+  {
+   "id": "kw-87",
+   "repo": "kw",
+   "base": "3e94d8dcc900f2267cc91d4d3c5960478b466637",
+   "head": "6e8f73b1d2e9cfc87fcae7dc9754f445b440e4ec",
+   "request": "commits",
+   "bugs": {
+    "harness-tab-sets-unknown-usage-provider": "In dash/dash/src/App.tsx, clicking a harness tab also sets the Usage view's provider filter to the harness id (for example claude-code), but usage providers are named differently (claude). After clicking the Claude tab, the Usage view filters on a provider that does not exist and shows no usage.",
+    "landing-finding-turn-link-loses-run": "In dash/dash/src/pages/ContextDoctor.tsx, the turn link on a finding in the landing list calls onSelectTurn with the turn and execution only and never the finding's run id. The Turn page then requests run 'undefined', gets a 404 and shows no context for the turn.",
+    "baseline-picker-does-nothing": "In dash/dash/src/pages/ContextDoctor.tsx, the baseline selector changes only its own displayed value; no figure on the page is compared with the chosen baseline.",
+    "all-harnesses-tab-never-active": "In dash/dash/src/App.tsx, a harness tab is highlighted only on the harness level, so the All Harnesses tab is never shown as selected, even when it is the current view."
+   },
+   "notBugs": {
+    "archived-plans-reported-when-index-above-archive": "PlanInventoryValidator checks archived plans as if they were live when the configured plan index sits above the archive folder, so closed plans would be reported."
+   },
+   "serious": [
+    "harness-tab-sets-unknown-usage-provider",
+    "landing-finding-turn-link-loses-run"
+   ]
+  },
+  {
+   "id": "kw-669",
+   "repo": "kw",
+   "base": "90fc4b6c66763b20d1f38a54e9b9cd1bd57de68b",
+   "head": "85ecba2fdb4f6e038a1e28702e49e1357a6995ff",
+   "request": "commits",
+   "bugs": {
+    "background-return-judged-without-caller-or-headers": "In ClaudeHookAdapter.HandlePost, a background launch is saved with the caller 'unidentified' and with the prompt after the pre hook rewrote it and removed its headers. When a worker launched in the background by a conductor in the main session returns, DecideBackgroundReturn therefore classifies it as an investigate return instead of a delegate return and silently skips the return rules for delegated work.",
+    "foreground-handback-report-lost-to-delivery-notice": "In ClaudeHookAdapter, when a foreground sub-agent delivers its report through the hand-back tool, that report is recorded unpaired with an empty prompt, and the later completed Agent result, which contains only a notice that the report was already delivered, is recorded as the return. Review seats are saved with the notice text, so council verdicts are then refused.",
+    "stopped-background-agent-stays-in-flight": "ClaudeHookAdapter ignores the result of the tool that stops a background task. A stopped background agent sends no return, so its dispatch keeps its files marked as in use until the unreturned-dispatch horizon ends, and overlapping later dispatches are refused.",
+    "prompt-stopped-dispatch-stays-in-flight": "When the rules allow a dispatch but its task prompt then cannot be built, ClaudeHookAdapter.HandlePre denies the call after the engine has already recorded the dispatch as started, and nothing closes that record. Later dispatches that touch the same files are refused as overlapping for hours."
+   },
+   "notBugs": {
+    "unreadable-dispatch-record-escapes-hook": "FileBackgroundDispatchStore.Read catches only missing files and bad JSON. A permission or I/O failure on a saved launch record escapes through the new lookups in ClaudeHookAdapter, outside the engine's fail-open handling, and the hook crashes.",
+    "copilot-trusted-decision-cache-in-process": "CopilotHookAdapter keeps trusted decisions in a static in-memory dictionary, which cannot survive if each hook event runs in a new process, so the later event would not find the earlier decision."
+   },
+   "serious": [
+    "background-return-judged-without-caller-or-headers",
+    "foreground-handback-report-lost-to-delivery-notice",
+    "stopped-background-agent-stays-in-flight",
+    "prompt-stopped-dispatch-stays-in-flight"
+   ]
+  },
+  {
+   "id": "kw-409",
+   "repo": "kw",
+   "base": "51402ece9c60634af95df22fcb5f41b9faabd353",
+   "head": "212169cd44848fda58322950e18267519fedc93c",
+   "request": "commits",
+   "bugs": {
+    "zero-usage-shown-as-measured": "In statusbar.ts, missing usage is loaded as 0 and always passed on as a number, so before the first turn, or when the usage shape is not recognised, the bar shows '0 (in:0 out:0 cache:0)' and 'turn #0'. The file states that a missing value must render as absent, never zero.",
+    "branch-stale-after-checkout": "In statusbar.ts, the git branch is read only when the session starts, so after a checkout during the session the bar keeps showing the old branch."
+   },
+   "notBugs": {
+    "cache-count-reads-wrong-usage-field": "In products/kyber-utilities/statusline/commandcode/statusbar.ts, addUsage looks for cached tokens under cachedTokens or cache, while Command Code names them cacheReadTokens and cacheWriteTokens elsewhere. If the turn hook passes the same names, the bar shows cache:0 in every session."
+   },
+   "serious": []
+  },
+  {
+   "id": "kw-257",
+   "repo": "kw",
+   "base": "438846a76fc70d1cec2c82aa1e1eebeeb760803e",
+   "head": "7a896da5ea7036af7a8bfb430670e4f15c302335",
+   "request": "commits",
+   "bugs": {
+    "prediction-log-writes-to-read-only-store": "Opening a finding now posts its waste prediction to /api/kyber/predictions, but the dashboard server opens the database read-only. KyberBridge.recordPrediction catches the failed insert and only logs a warning, and the route still answers 201, so no prediction is ever stored and the new calibration path never records anything.",
+    "compare-never-scores-predictions": "CalibrationSummary.tsx now tells the user to open a finding and then compare two runs to fill the calibration curve, but nothing in the product scores a prediction when runs are compared. The curve stays 'not yet calibrated' whatever the user does, so the promised calibration path does not exist.",
+    "finding-turn-link-loses-run": "In dash/web/src/pages/ContextDoctor.tsx and HarnessDetail.tsx, the turn link on a listed finding passes only the turn and execution, never the finding's run id. The Turn page then requests run 'undefined', gets a 404 and shows no context for the turn.",
+    "span-names-still-shown-as-session-titles": "The new formatSessionTitle in dash/web/src/lib/labels.ts treats only a few names as machine labels, so sessions whose stored label is a span name such as 'invoke_agent architect' or 'chat gpt-4o-mini' still show that as their title. The session page heading also still prints the raw stored label.",
+    "baseline-picker-does-nothing": "In dash/web/src/pages/ContextDoctor.tsx, the baseline selector changes only its own displayed value; no figure on the page is compared with the chosen baseline."
+   },
+   "notBugs": {
+    "copy-permission-error-blamed-on-source": "In dash/src/ingest/sqlite.ts, the new read/write fallback for a refused file copy still ends in the original generic database error when the source itself cannot be read, so the user is not told that macOS denied access to the Warp database."
+   },
+   "serious": [
+    "prediction-log-writes-to-read-only-store",
+    "compare-never-scores-predictions",
+    "finding-turn-link-loses-run"
+   ]
+  }
+ ]
+}

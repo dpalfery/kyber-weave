@@ -59,9 +59,12 @@ internal sealed class QueuedHandler(params HttpResponseMessage[] responses) : Ht
 
     internal List<System.Net.Http.Headers.AuthenticationHeaderValue?> Authorizations { get; } = [];
 
+    internal List<Uri?> RequestUris { get; } = [];
+
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         Authorizations.Add(request.Headers.Authorization);
+        RequestUris.Add(request.RequestUri);
         return Task.FromResult(_responses.Dequeue());
     }
 }
