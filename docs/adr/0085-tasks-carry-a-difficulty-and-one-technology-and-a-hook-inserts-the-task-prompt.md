@@ -174,9 +174,9 @@ it. Three problems followed:
   step-up rule of the tiered roster is what corrects it.
 - The prompt budget is the cap on what a task may carry. Rules are never cut, so a task that
   cannot fit its rules is a signal that the task names too much, not that the budget should grow.
-- The `FAILED_ATTEMPTS` header is parsed and passed to the prompt service, which does not yet put
-  the count into the prompt; the tier step-up that reads it lands with the tiered roster. Until
-  then the count changes neither the prompt nor the agent.
+- The `FAILED_ATTEMPTS` count is put into the prompt and steps up the tier that is picked. With no
+  task, earlier results longer than a quarter of the prompt budget are named by path instead of
+  carried (amended 2026-12-30).
 
 ## Related
 

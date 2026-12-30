@@ -308,6 +308,23 @@ public sealed class TaskPromptServiceTests
     }
 
     [Fact]
+    public async Task LongEarlierResultsWithNoTaskAreNamedRatherThanCarried()
+    {
+        using DocFixture fixture = await ReadyAsync();
+        string results = $"{ScratchLayout.Root}/results.txt";
+        fixture.Write(results, new string('x', KyberWeaveConfig.DefaultTaskPromptBudget / 2));
+
+        TaskPromptResult result = BuildWithRequest(fixture, new TaskPromptRequest(
+            fixture.Root, Technology: "csharp", FailedAttempts: 1, PriorResultsPath: results));
+
+        Assert.True(result.Built, result.Refusal);
+        string earlier = Between(result.Prompt, "earlier-work");
+        Assert.StartsWith("FAILED_ATTEMPTS: 1", earlier.TrimStart(), StringComparison.Ordinal);
+        Assert.Contains("results.txt before you start.", earlier, StringComparison.Ordinal);
+        Assert.DoesNotContain("xxxxxxxxxx", result.Prompt, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task AFirstAttemptWithNoTaskHasNoEarlierWorkPart()
     {
         using DocFixture fixture = await ReadyAsync();

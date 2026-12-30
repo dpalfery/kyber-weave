@@ -233,7 +233,7 @@ public sealed class TaskPromptService(
         string? difficulty = rating.Difficulty;
 
         string? priorResults;
-        TaskPromptResult? priorRefusal = TryReadPriorResults(request, root, out priorResults);
+        TaskPromptResult? priorRefusal = TryReadPriorResults(request, root, out priorResults, out string priorFile);
         if (priorRefusal is not null)
         {
             return priorRefusal;
@@ -255,6 +255,8 @@ public sealed class TaskPromptService(
             requested, recorded, entry, difficulty, technology, request.FailedAttempts, removed);
         // With no task to rate, the agent the harness is about to start is the one that runs the gates.
         string? gateAgent = entry is null ? Clean(request.RoleAgent) ?? agent : agent;
+        int budget = config.TaskPromptBudget > 0 ? config.TaskPromptBudget : KyberWeaveConfig.DefaultTaskPromptBudget;
+        priorResults = ResultsToCarry(entry, priorResults, priorFile, budget);
         (Part? lead, string hostText) =
             RenderTaskTexts(root, config, taskId, technology, gateAgent, priorResults, entry, request.FailedAttempts);
 
@@ -263,7 +265,6 @@ public sealed class TaskPromptService(
         // to a developer alone: a researcher or a reviewer asked about one technology gets its rules and nothing to run.
         bool forDeveloper = entry is not null || gateAgent is null || DeveloperTiers.All.Contains(gateAgent, StringComparer.Ordinal);
         PromptContent content = ContentOf(lead, forDeveloper ? hostText : null, technology, config.Ontology, root, kwSkills);
-        int budget = config.TaskPromptBudget > 0 ? config.TaskPromptBudget : KyberWeaveConfig.DefaultTaskPromptBudget;
         (string prompt, IReadOnlyList<string> leftOut) = Fit(content, budget, reserve);
 
         // A dispatch that names only a technology gets a file too, keyed by that technology and the agent: on a fallback harness
@@ -407,9 +408,11 @@ public sealed class TaskPromptService(
     private TaskPromptResult? TryReadPriorResults(
         TaskPromptRequest request,
         string root,
-        out string? priorResults)
+        out string? priorResults,
+        out string priorFile)
     {
         priorResults = null;
+        priorFile = string.Empty;
         if (Clean(request.PriorResultsPath) is not { } priorPath)
         {
             return null;
@@ -426,6 +429,7 @@ public sealed class TaskPromptService(
         try
         {
             priorResults = files.ReadAllText(absolute);
+            priorFile = absolute;
         }
         catch (Exception ex) when (FileFailure.Is(ex))
         {
@@ -436,6 +440,17 @@ public sealed class TaskPromptService(
 
         return null;
     }
+
+    /// <summary>
+    /// The earlier results as the prompt carries them. With no task they stand in the first part, which the budget
+    /// never cuts, so a long report is named for the worker to read instead of crowding out its skills and standard.
+    /// </summary>
+    private static string? ResultsToCarry(PlanTaskFileEntry? entry, string? priorResults, string priorFile, int budget) =>
+        entry is null && Clean(priorResults) is { } results && results.Length > budget / 4
+            ? string.Create(
+                CultureInfo.InvariantCulture,
+                $"The earlier results are too long to include here ({results.Length} characters). Read {priorFile} before you start.")
+            : priorResults;
 
     /// <summary>
     /// The part the prompt opens with, and the host facts for the resolved agent. A planned task opens with its own
