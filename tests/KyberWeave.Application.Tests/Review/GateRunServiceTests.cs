@@ -253,6 +253,28 @@ public sealed class GateRunServiceTests
         Assert.Equal([Path.GetFullPath(Path.Combine(Root, expected))], _programs.Started);
     }
 
+    [Theory]
+    [InlineData("node")]
+    [InlineData("/opt/check")]
+    public async Task AProgramThatIsNotARelativePathStartsAsItsOwnProgram(string program)
+    {
+        _files.CreateDirectory(Path.Combine(Root, "web"));
+
+        await _service.RunAsync(Config(new ReviewGate("check", [program], WorkingDirectory: "web")), Root);
+
+        Assert.Equal([program.StartsWith('/') ? Path.GetFullPath(program) : program], _programs.Started);
+    }
+
+    /// <summary>A program no path can be made of is one that did not start, not the end of the run.</summary>
+    [Fact]
+    public async Task AProgramPathThatCannotBeResolvedIsReportedAsNotStarted()
+    {
+        GateReport report = await _service.RunAsync(Config(new ReviewGate("check", ["./a\0b"])), Root);
+
+        Assert.Equal(GateOutcome.NotStarted, Assert.Single(report.Gates).Outcome);
+        Assert.Empty(_programs.Started);
+    }
+
     private static ReviewConfig Config(params ReviewGate[] gates) => new() { Gates = gates };
 
     private static ReviewGate Gate(string id, int timeoutSeconds = 900) => new(id, [id], TimeoutSeconds: timeoutSeconds);

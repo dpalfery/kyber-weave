@@ -505,12 +505,12 @@ public sealed class GateRunService(
             return notStarted!;
         }
 
-        // A program written as a relative path means a file in the directory its gate starts in. .NET would look for it
-        // from this process's own directory instead, so it is started by its full path.
-        string program = ProcessRunner.ContainsDirectorySeparator(argv[0]) ? Resolve(workingDirectory, argv[0]) : argv[0];
-
         try
         {
+            // A program written as a relative path means a file in the directory its gate starts in. .NET would look for
+            // it from this process's own directory instead, so it is started by its full path.
+            string program = ProcessRunner.ContainsDirectorySeparator(argv[0]) ? Resolve(workingDirectory, argv[0]) : argv[0];
+
             ProcessResult process = await programs.RunAsync(
                 program, [.. argv.Skip(1)], workingDirectory, timeout, maxOutputBytes: null, stop).ConfigureAwait(false);
             return ToGateResult(id, blocking, failOnOutput, captureOutput, nameFailingTests, start, process);
@@ -523,7 +523,7 @@ public sealed class GateRunService(
         {
             return TimedOutResult(id, blocking, timeoutSeconds, start, ex);
         }
-        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException)
+        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or ArgumentException or PathTooLongException)
         {
             return NotStartedResult(id, blocking, argv[0], start, ex);
         }

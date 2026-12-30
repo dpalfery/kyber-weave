@@ -55,7 +55,7 @@ public static class GateProgramsProbe
                 // A relative path names a different file in each directory; a bare name is the same program everywhere.
                 .GroupBy(command => (
                     Program: command.Run[0],
-                    Directory: ProcessRunner.ContainsDirectorySeparator(command.Run[0]) ? command.WorkingDirectory ?? string.Empty : string.Empty))
+                    Directory: IsRelativePath(command.Run[0]) ? command.WorkingDirectory ?? string.Empty : string.Empty))
                 .Select(group => Describe(group.Key.Program, group, group.Key.Directory)),
         ];
 
@@ -107,10 +107,23 @@ public static class GateProgramsProbe
     private static bool IsPresent(string repositoryRoot, GateCommand gate, IProcessRunner programs)
     {
         string program = gate.Run[0];
-        return Find(programs, ProcessRunner.ContainsDirectorySeparator(program)
-            ? Path.GetFullPath(Path.Combine(repositoryRoot, gate.WorkingDirectory ?? string.Empty, program))
-            : program) is not null;
+        if (!ProcessRunner.ContainsDirectorySeparator(program))
+            return Find(programs, program) is not null;
+
+        try
+        {
+            string directory = Path.GetFullPath(Path.Combine(repositoryRoot, gate.WorkingDirectory ?? string.Empty));
+            return Find(programs, Path.GetFullPath(program, directory)) is not null;
+        }
+        catch (Exception ex) when (ex is ArgumentException or PathTooLongException)
+        {
+            // Words no path can be made of name nothing a gate could start.
+            return false;
+        }
     }
+
+    private static bool IsRelativePath(string program) =>
+        ProcessRunner.ContainsDirectorySeparator(program) && !Path.IsPathRooted(program);
 
     private static string? Find(IProcessRunner programs, string program)
     {
@@ -137,9 +150,12 @@ public static class GateProgramsProbe
         _ => null,
     };
 
-    /// <summary>Whether a gate's program is dotnet itself; Windows starts it under either spelling, in any case.</summary>
-    private static bool IsDotnet(string program) =>
-        program.Equals("dotnet", StringComparison.OrdinalIgnoreCase) || program.Equals("dotnet.exe", StringComparison.OrdinalIgnoreCase);
+    /// <summary>Whether a gate's program is dotnet itself, by name or by path, with or without Windows' <c>.exe</c>.</summary>
+    private static bool IsDotnet(string program)
+    {
+        string name = Path.GetFileName(program);
+        return name.Equals("dotnet", StringComparison.OrdinalIgnoreCase) || name.Equals("dotnet.exe", StringComparison.OrdinalIgnoreCase);
+    }
 
     /// <summary>
     ///     The commands pinned by the .NET tool manifests dotnet reads for a gate: in its directory and each one above it up

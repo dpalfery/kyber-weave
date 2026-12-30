@@ -95,6 +95,24 @@ public sealed class GateProgramsDoctorTests
     }
 
     [Fact]
+    public async Task AProgramGivenAsAFullPathIsNamedOnceWhateverDirectoryItsGatesUse()
+    {
+        DoctorCheck check = Assert.Single(await Run(
+            [new GateCommand("web", null, ["/opt/check"], "web"), new GateCommand("api", null, ["/opt/check"], "api")],
+            _ => false));
+
+        Assert.Contains("'/opt/check' (web, api)", check.Reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AProgramPathThatCannotBeResolvedIsReportedMissingInsteadOfThrowing()
+    {
+        DoctorCheck check = Assert.Single(await Run([Gate("a", "./a\0b")], _ => true));
+
+        Assert.Contains("(a)", check.Reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task ALookupThatFailsReportsTheProgramMissingInsteadOfThrowing()
     {
         DoctorCheck check = Assert.Single(await Run([Gate("a", "node")], _ => throw new FileNotFoundException("removed while probed")));
@@ -167,6 +185,7 @@ public sealed class GateProgramsDoctorTests
     [InlineData("dotnet", "tool", "run", "slopwatch")]
     [InlineData("dotnet.exe", "slopwatch", "analyze")]
     [InlineData("DotNet.EXE", "tool", "run", "slopwatch")]
+    [InlineData("/usr/share/dotnet/dotnet", "slopwatch", "analyze")]
     public async Task APinnedDotnetToolThatIsNotRestoredNamesTheRestoreCommand(params string[] run)
     {
         WriteManifest();
