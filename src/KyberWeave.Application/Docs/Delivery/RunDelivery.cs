@@ -820,6 +820,6 @@ public sealed partial class RunDelivery
     [GeneratedRegex(@"^\d{4}-\d{2}-\d{2}-", RegexOptions.CultureInvariant)]
     private static partial Regex DatePrefix();
 
-    [GeneratedRegex(@"^(?:git@github\.com:|https?://(?:[^/@]+@)?github\.com/|ssh://git@github\.com/)(?<owner>[^/]+)/(?<repo>[^/]+?)/?$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^(?:git@github\.com:|https?://(?:[^/@]+@)?github\.com(?::\d+)?/|ssh://git@github\.com(?::\d+)?/)(?<owner>[^/]+)/(?<repo>[^/]+?)/?$", RegexOptions.CultureInvariant)]
     private static partial Regex GitHubRemote();
 }

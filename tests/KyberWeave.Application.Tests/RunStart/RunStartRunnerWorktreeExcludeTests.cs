@@ -205,6 +205,29 @@ public sealed class RunStartRunnerWorktreeExcludeTests
         Assert.DoesNotContain("EnsureWorktreeFolderExcluded", runner.Calls);
     }
 
+    /// <summary>An origin URL may name the port it dials.</summary>
+    /// <returns>The completed test.</returns>
+    [Theory]
+    [InlineData("ssh://git@github.com:22/acme/project.git")]
+    [InlineData("https://github.com:443/acme/project.git")]
+    public async Task ANumberedResumeReadsAGitHubOriginThatNamesItsPort(string origin)
+    {
+        ScriptedProcessRunner processes = new ScriptedProcessRunner()
+            .Script("gh", new ProcessRunResult(1, "no pull request found", false));
+        ScriptedGitCommandRunner git = new((_, args) => args[0] switch
+        {
+            "remote" => new(0, origin, ""),
+            "rev-parse" when args[1] == "--abbrev-ref" => new(0, "origin/main", ""),
+            "rev-parse" when args[^1] is "refs/heads/42" or "refs/remotes/origin/42" => new(1, "", ""),
+            _ => new(0, "abc123", ""),
+        });
+
+        await Service(ScriptedRunner(git), processes).StartAsync(Request() with { Resume = "42" });
+
+        ProcessRunRequest lookup = Assert.Single(processes.Calls);
+        Assert.Contains("github.com/acme/project", lookup.Arguments);
+    }
+
     [Theory]
     [InlineData("42", false, false, null)]
     [InlineData("42", true, false, null)]
@@ -243,13 +266,7 @@ public sealed class RunStartRunnerWorktreeExcludeTests
                 new(branchExists ? 0 : 1, head, ""),
             _ => new(0, head, ""),
         });
-        _files.WriteAllText(Path.Combine(_files.Root, "codegraph"), string.Empty);
-        _files.WriteAllText(Path.Combine(_files.Root, "codegraph.EXE"), string.Empty);
-        RunStartRunner runner = new(git, _files,
-            new FakeProcessEnvironment(readVariable: key => key == "PATH" ? _files.Root : null),
-            new FakePathResolver(_files), Repository);
-
-        RunStartOutcome outcome = await Service(runner, processes).StartAsync(Request() with { Resume = resume });
+        RunStartOutcome outcome = await Service(ScriptedRunner(git), processes).StartAsync(Request() with { Resume = resume });
 
         if (failure is not null)
         {
@@ -271,6 +288,16 @@ public sealed class RunStartRunnerWorktreeExcludeTests
         Assert.Single(processes.Calls);
         Assert.Contains(git.Calls, call => call.Arguments[0] == (dirty ? "worktree" : "switch")
             && call.Arguments.Contains("--track") && call.Arguments[^1] == "refs/remotes/origin/" + branch);
+    }
+
+    /// <summary>The real runner over a scripted git, with CodeGraph on the path so the start reaches the branch.</summary>
+    private RunStartRunner ScriptedRunner(IGitCommandRunner git)
+    {
+        _files.WriteAllText(Path.Combine(_files.Root, "codegraph"), string.Empty);
+        _files.WriteAllText(Path.Combine(_files.Root, "codegraph.EXE"), string.Empty);
+        return new RunStartRunner(git, _files,
+            new FakeProcessEnvironment(readVariable: key => key == "PATH" ? _files.Root : null),
+            new FakePathResolver(_files), Repository);
     }
 
     private RunStartRunner Runner(string answer) => Runner((_, _) => new GitOutcome(0, answer + "\n", string.Empty));
