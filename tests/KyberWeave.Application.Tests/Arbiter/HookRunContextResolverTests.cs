@@ -76,11 +76,33 @@ public sealed class HookRunContextResolverTests
     [InlineData("docs/plans/2026-11-18-run.md")]
     public void AHandoffNamingTheRunAndWorkerWorktreesReadsTheWorkers(string? planFile)
     {
-        WritePlan(_runWorktree, "docs/plans/2026-11-18-run.md");
+        // The run's copy is the newer one, so only the Worktree line can choose the worker's.
         WritePlan(_taskWorktree, "docs/plans/2026-11-18-run.md");
+        WritePlan(_runWorktree, "docs/plans/2026-11-18-run.md");
         string dispatch = $"TASK: T1\n<task>\nRun worktree: {_runWorktree}\nWorktree: {_taskWorktree}\n</task>";
 
         string root = _planRoots.ResolvePlanRoot(_main, planFile, dispatch, _ => _git.Worktrees[_main]);
+
+        Assert.Equal(_taskWorktree, root);
+    }
+
+    /// <summary>The hooks take the async path, which picks among the named worktrees on its own.</summary>
+    [Theory]
+    [InlineData(null)]
+    [InlineData("docs/plans/2026-11-18-run.md")]
+    public async Task AnAsyncHandoffNamingTheRunAndWorkerWorktreesReadsTheWorkers(string? planFile)
+    {
+        // The run's copy is the newer one, so only the Worktree line can choose the worker's.
+        WritePlan(_taskWorktree, "docs/plans/2026-11-18-run.md");
+        WritePlan(_runWorktree, "docs/plans/2026-11-18-run.md");
+        string dispatch = $"TASK: T1\n<task>\nRun worktree: {_runWorktree}\nWorktree: {_taskWorktree}\n</task>";
+
+        string root = await _planRoots.ResolvePlanRootAsync(
+            _main,
+            planFile,
+            dispatch,
+            (_, _) => Task.FromResult<IReadOnlyList<string>>(_git.Worktrees[_main]),
+            TestContext.Current.CancellationToken);
 
         Assert.Equal(_taskWorktree, root);
     }
