@@ -84,4 +84,6 @@ After docs-dev reports and the gates pass:
 
 ## 7. Deliver
 
+Start no code review, by skill or by agent, unless the user asks for one: the declared gates are the check. `review-council: on` does not change that; the council belongs to the conductor and bug-crusher.
+
 Commit everything on the run branch, then call `docs_push_run_branch_and_open_draft_pull_request` with `projectPath` set to `where`, a one-sentence summary, and the documentation impact. It pushes the branch and opens a draft pull request against the base run start printed; never push or open the pull request any other way. If it refuses, fix what it names and call it again. Report the pull request link, the tests and gates you ran with their results, and anything you left undone.

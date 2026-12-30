@@ -6,7 +6,7 @@ status: current
 component: ReviewCouncil
 source-root: src/KyberWeave.Application/Review
 owner: dpalfery
-last-reviewed: 2026-12-27
+last-reviewed: 2026-12-29
 decided-by:
   - adr/0002-three-layer-review-council-verdict-engine
   - adr/0003-cross-file-duplication-and-prior-art-lenses
@@ -224,7 +224,7 @@ flowchart LR
 Every council path receives this selection. Step 2 gives each seat its rows. The refuter (step 3)
 gets the same sections as the seat it challenges. When a `code-reviewer` has no tool to start agents, it
 applies each lens itself and uses the same selection, and the report says the council ran
-in-process. The developer's pre-push self-review gate walks the recurring defect
+in-process. The pre-push self-review gate, run when a person asks for it, walks the recurring defect
 classes for the technologies present. If a host has no `REVIEW.md`, the reviewer reports that
 rather than skipping guidance silently, and the portable checks in the skill still run.
 
@@ -1285,17 +1285,21 @@ the same cycle and never counts as one.
 
 ## Quick review, sibling sweep and seat confidence
 
-**Quick review.** A change of at most 300 changed lines (added plus removed, from
-`git diff --numstat <base>...HEAD`) gets the quick review before its pull request is opened; a
-larger change gets the full pre-push council. The quick review is one pass by the session that
+**Review only on request.** No code review of a finished change runs before its pull request is
+opened unless a person asks for one or the host turned on the end-of-run council
+(`review.council.enabled`, off by default). Otherwise the declared deterministic gates are the
+check. The `code-review` skill's description says the same, because a harness offers a skill by
+its description: with the council off, one benchmark run still loaded the skill unprompted and
+started 74 review helpers.
+
+**Quick review.** The lighter review a person can ask for, meant for a change of at most 300 changed
+lines (added plus removed, from `git diff --numstat <base>...HEAD`). It is one pass by the session that
 made the change: no seats, no gates beyond what the root `AGENTS.md` requires before a pull
 request, and no verdict engine. It walks a fixed checklist (intent against the description, the
 changed lines' correctness, the sibling sweep below, contract-assertion strength under `REVIEW.md`
 R14, and the pre-push defect-class checklist), fixes every major-or-worse finding first, and puts
 one line in the pull request description: `Quick review: <n> findings, <m> fixed, open: <ids or
-none>`. It fires where a session reads the root `AGENTS.md` or the `create-pull-request` skill.
-A pull request opened from a web interface, or by a session that never read either, is not
-covered; bot review is the backstop there.
+none>`.
 
 **Sibling sweep.** When a diff changes a rule's wording in one file, the `documentation-accuracy`
 seat lists every other file carrying the same rule text, checks each one, and reports each sibling

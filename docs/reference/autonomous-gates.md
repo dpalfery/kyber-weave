@@ -4,7 +4,7 @@ title: Autonomous gates inventory
 doc-type: reference
 status: current
 owner: dpalfery
-last-reviewed: 2026-11-12
+last-reviewed: 2026-12-29
 ---
 
 # Autonomous gates inventory
@@ -69,11 +69,12 @@ flowchart LR
     Exec --> Mode["mode-change re-approval"]
     Mode --> TG["developer task-gate"]
     TG --> Draft["draft PR pushed (no gate)"]
-    Draft --> Council["whole-change council"]
-    Council --> PrePush["pre-push self-review (name only; runs after the draft push)"]
-    PrePush --> Val["docs validate / docs drift"]
-    Val --> Verdict["verdict rules 1-4"]
-    Verdict --> Delivery["verdict in PR description<br/>ready once required CI passes"]
+    Draft --> Val["docs validate / docs drift"]
+    Draft -.->|only if review.council.enabled| Council["whole-change council<br/>verdict rules 1-4"]
+    Draft -.->|only if a person asks| PrePush["pre-push self-review (runs after the draft push)"]
+    Council -.-> Val
+    PrePush -.-> Val
+    Val --> Delivery["ready once required CI passes<br/>(any verdict goes in the PR description)"]
 ```
 
 ## 1. Intake and promotion
@@ -115,6 +116,9 @@ flowchart LR
 
 ## 5. Whole-change council gate
 
+This gate runs only when the host turned on `review.council.enabled`. It is off by default, and then
+the run goes from the documentation closeout to delivery with no council.
+
 | Gate id / trigger | Owning specialist | Autonomous behavior | Disposition | Notes / irreversible-action justification |
 |---|---|---|---|---|
 | Whole-change `council` — `code-reviewer` over the accumulated diff at the end of the run, then again after each fix round (procedure steps 1–5, adversarial confirm, adjudication, `review verdict`) | `code-reviewer` (orchestrator and adjudicator), `review-lens` / `review-triage` seats | `auto-approve with provenance` on `APPROVE`; at the loop's hard stop the open findings are listed in the PR description as pending human review, and delivery continues | reduce | The draft pull request is pushed before this runs. The verdict goes in the PR description and does not gate ready-for-review; required CI does. The verdict's `fix:` lines start the review loop: every finding at or above `review.policy.fix-level` (default `minor`) and every failed blocking gate goes to its owning worker (after an `APPROVE` too), and the council re-reviews in verifier mode until the verdict prints `fix round: none`. The hard stop is 5 cycles, or 3 in a row without the critical and major count falling. Each cycle's gates run as `review gates . --base <base> --council --deadline --out <cycle>/gates.json`: `--deadline` bounds the run at `review.council-deadline-seconds` (default 600), and a gate that times out or that the deadline stops is NOT RUN, never a blocking failure. Without `--deadline` nothing changes for CI, task gates or `--gate` re-checks: a timed-out blocking gate still fails there. Council findings are reported rather than stopping delivery. |
@@ -125,6 +129,10 @@ flowchart LR
 | Gate id / trigger | Owning specialist | Autonomous behavior | Disposition | Notes / irreversible-action justification |
 |---|---|---|---|---|
 | Pre-push `self-review` — sync + whole-change council re-run over the final diff + defect-class checklist + evidence | `code-reviewer` skill procedure run by the delivery agent | `report` — the latest verdict and any open major-or-worse finding go in the PR description; the push is not stopped | reduce | The gate still fixes what has a bounded fix, re-reviews the fix as a verifier cycle, and uses that later verdict. A verdict computed before a fix is void. It no longer blocks the push: the draft pull request is pushed and required CI decides readiness. |
+
+This gate runs only when a person asks for it. No session starts it, or any other code review, on its
+own finished change; the declared deterministic gates are the check. The one exception is the end-of-run
+whole-change council above, on a host that turned on `review.council.enabled` (off by default).
 
 "Pre-push" is the name of this gate, kept for its heading and its references. It does not mean the
 gate runs before the push. The draft pull request is pushed first, and a draft push never waits for
@@ -182,7 +190,7 @@ conductor returns `STATUS: NEEDS_DECISION`.
 - **Blocking-gate failure → `REQUEST_CHANGES`** (verdict rule 1) — a failing
   blocking gate cannot be approved past.
 - **Standard review procedure** — the `code-reviewer` per-task ban, the
-  whole-change council, and the pre-push self-review sync/council/checklist/
+  whole-change council, and the on-request pre-push self-review's sync/council/checklist/
   evidence steps stay as written; only finding-severity gating changes per Q3.
 
 The opt-in operator channel ([ADR 0045](../adr/0045-conductor-operator-channel-opt-in.md)) supplements
@@ -222,10 +230,11 @@ replaces the earlier rule that held an unapproved change back from the remote.
 - **Never** merge. Assign the PR to the invoking user.
 
 Before the push, sync the remote head and base branch (merge, never rebase,
-never force-push). After the push, run the self-review council over the whole
-accumulated diff, fix what has a bounded fix, re-review the fix as a verifier
-cycle, and use that later verdict in the PR description. A pre-fix verdict is
-void.
+never force-push). After the push, run the self-review only when a person asked
+for it: review the whole accumulated diff, fix what has a bounded fix, re-review
+the fix as a verifier cycle, and use that later verdict in the PR description. A
+pre-fix verdict is void. The end-of-run council, when the host turned it on, is
+the separate review in section 5.
 
 ## 12. Removed by #424 — not reinstated
 
