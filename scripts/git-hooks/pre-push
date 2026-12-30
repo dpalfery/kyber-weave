@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+# pre-push - stop a push that would create or update a badly named branch.
+#
+# Git runs this through the small file the build puts in the clone's hooks folder (see
+# Install.targets). The rule itself lives in ../check-pr-name.sh, which CI also runs; here only the
+# branch is judged, because a push has no pull request title yet.
+#
+# Git passes the remote's name as $1 and one line per pushed ref on stdin:
+#   <local ref> <local sha> <remote ref> <remote sha>
+# The remote ref is judged, because it is the name a pull request would carry.
+
+set -euo pipefail
+
+readonly remote="${1:-origin}"
+readonly check="${BASH_SOURCE[0]%/*}/../check-pr-name.sh"
+
+# The remote's default branch. The clone usually knows it; when it does not (a remote added by hand),
+# ask the remote, which only happens for a branch that would otherwise be refused.
+is_default_branch() {
+  local name
+  name="$(git symbolic-ref --quiet --short "refs/remotes/${remote}/HEAD" 2>/dev/null || true)"
+  name="${name#"${remote}"/}"
+  if [ -z "${name}" ]; then
+    name="$(git ls-remote --symref "${remote}" HEAD 2>/dev/null |
+      awk '$1 == "ref:" { sub("refs/heads/", "", $2); print $2; exit }' || true)"
+  fi
+  [ "$1" = "${name}" ]
+}
+
+rejected=0
+
+while read -r local_ref local_sha remote_ref remote_sha; do
+  # Tags and other refs never head a pull request, and an all-zero local sha is a deletion.
+  if [[ "${remote_ref}" != refs/heads/* || "${local_sha}" =~ ^0+$ ]]; then
+    continue
+  fi
+
+  branch="${remote_ref#refs/heads/}"
+  if [[ "${branch}" == main ]]; then
+    continue
+  fi
+
+  # Dependabot creates its branches on GitHub, so one that already exists there is its own. A new
+  # dependabot/ branch pushed from a clone is someone else's and is judged like any other.
+  if [[ "${branch}" == dependabot/* && ! "${remote_sha}" =~ ^0+$ ]]; then
+    continue
+  fi
+
+  if reason="$(bash "${check}" --branch-only --branch "${branch}" 2>&1)" || is_default_branch "${branch}"; then
+    continue
+  fi
+  rejected=1
+
+  # Renaming fixes it only when the rejected name is the local branch's own.
+  current="$(git branch --show-current)"
+  {
+    printf '%s\n' "${reason}"
+    if [[ "${local_ref}" == "${remote_ref}" || ("${local_ref}" == HEAD && "${current}" == "${branch}") ]]; then
+      printf 'pre-push: nothing was pushed. Rename the branch, then push again, for example:\n'
+      printf '  git branch -m %s claude/fix/short-description\n' "${branch}"
+      printf '  git push -u %s claude/fix/short-description\n' "${remote}"
+    else
+      printf 'pre-push: nothing was pushed. Push to a conforming name instead, for example:\n'
+      printf '  git push -u %s %s:refs/heads/claude/fix/short-description\n' "${remote}" "${local_ref}"
+    fi
+    printf 'Use your own harness, type and words: <harness>/<type>/<slug> (AGENTS.md, "How to open a pull request").\n'
+  } >&2
+done
+
+exit "${rejected}"

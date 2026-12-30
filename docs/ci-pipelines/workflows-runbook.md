@@ -327,6 +327,14 @@ exemption follows the author, not the branch prefix. `kyber-weave run start` cre
 this shape, so a run taken with it starts with a name that can pass
 ([`run start`](../cli-command-surface.md#run--run-start)).
 
+**The same branch rule runs before a push.** `scripts/git-hooks/pre-push` calls the script with
+`--branch-only`, so a badly named branch is refused before a pull request exists. It lets through
+`main`, the remote's default branch, tags, deletions and an existing `dependabot/` branch. A clone
+gets the hook from its first build that includes `KyberWeave.Contracts`
+(`scripts/git-hooks/Install.targets`). It gets none when `CI` is `true` or it has no `.git`, and a
+clone with its own `core.hooksPath` or pre-push hook is left alone. CI stays the enforcement, because `git push --no-verify` and a branch
+made through GitHub's API never run the hook.
+
 **`CI Summary` needs it.** The summary job lists `pr-naming` in `needs:` and fails on its result
 like any other job, so a pull request can never look green without having run the check. The job
 skips on every other event, and that is safe because a push to `main` and the schedule have no

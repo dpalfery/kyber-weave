@@ -2787,6 +2787,16 @@ jobs:
             $CLI skill scan "${skills_dir}" --fail-on critical --format sarif \
               > "kyber-weave-sarif/skills-${safe_name}.sarif" || EXIT_CODE=1
           done
+          # Skills kept outside .apm/skills get validate only: front matter, name and file
+          # references. git lists the folders, so a new one needs no edit here.
+          # samples/bad-skills is broken on purpose.
+          other_dirs="$(git ls-files '*/SKILL.md' \
+            | grep -v -e '^\.apm/skills/' -e '^samples/bad-skills/' \
+            | sed 's|/[^/]*/SKILL\.md$||' | sort -u)"
+          if [ -z "${other_dirs}" ]; then echo "no skills found outside .apm/skills" >&2; exit 1; fi
+          while IFS= read -r skills_dir; do
+            $CLI skill validate "${skills_dir}" --format table </dev/null || EXIT_CODE=1
+          done <<<"${other_dirs}"
           exit "${EXIT_CODE}"
 
       # Code scanning identifies a configuration by (workflow, category) and diffs the set
