@@ -396,6 +396,15 @@ public sealed class TieredRosterConductorContractTests
         Assert.Contains("prompt file", line, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void TheShortBugSkillMakesThePlanningTriggersBinding()
+    {
+        string skill = Read("products/kyber-squad/skills/kw-bug-crusher/SKILL.md");
+
+        Assert.Contains("only the fixed rules and planning triggers are absolute", skill, StringComparison.Ordinal);
+        Assert.Contains("Before each fix or dispatch, check these.", skill, StringComparison.Ordinal);
+    }
+
     /// <summary>
     /// The skill covers only the bug, and a host sees the skill without the architecture page, so the skill must say
     /// that run setup, delivery and planning stay with the agent that loaded it.

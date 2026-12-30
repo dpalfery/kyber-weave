@@ -9,7 +9,7 @@ metadata:
 
 # Bug Crusher
 
-Find the cause of one bug, fix it with the smallest correct change, and prove it. Write no plan file before moving up. Use your judgement; only the fixed rules are absolute.
+Find one bug's cause, make the smallest correct fix, and prove it. Write no plan file before moving up. Use your judgement; only the fixed rules and planning triggers are absolute.
 
 Before you start, finish your repository's run setup and have the user's report with its raw error text.
 
@@ -22,16 +22,16 @@ Only the reported symptom, from the reported steps, counts. If the code or a pas
 ## Find the cause
 
 - Start where the bad value or state is created, not where it crashes.
-- Check recent commits on those files. Many new bugs arrive with one.
+- Check recent commits on those files.
 - Form one hypothesis and run the cheapest check that could prove it wrong. Change one thing at a time.
 - You have the cause when you can point to the line and explain every symptom.
-- If the bug came back, find out why the last fix did not hold.
+- If the bug came back, find why the last fix failed.
 - Name the wrong assumption behind the bug, then search the rest of the class and its callers for it. Fix every place that shares it; report other bugs.
 
 ## Fix and prove
 
 1. Use a test that already fails on this bug, or write one and see it fail for the right reason before you fix anything. For a config, environment or build fault, skip the test and say why.
-2. Fix the cause, not the symptom. Follow nearby patterns and do not refactor. Touching several files or adding a test file is fine.
+2. Fix the cause, not the symptom. Follow nearby patterns and do not refactor.
 3. Run the reproduction again, then the tests around the change.
 4. Commit the fix, with its test when you wrote one.
 
@@ -39,14 +39,14 @@ If a test looks wrong, change it only when a written requirement or document pro
 
 ## Who does the work
 
-You do, by default: another agent has to read the same code again. Hand work over only when that saves more than it costs.
+You, by default: another agent must reread the code. Hand work over only when that saves more than it costs.
 
 - **`bug-crusher-investigator`**: when the search is wide or noisy, or you are stuck and it runs on a stronger model. It is expensive: send it once, with the branch, folder, failing, `HEAD` and base versions, and raw output, not your summary. Its verdict is advice.
 - **`dev-easy`, `dev-medium` or `dev-hard`**: when you know the cause and the fix is long or needs a stronger model. Dispatch the one `docs_build_task_prompt_for_agent_dispatch` names for the technology and failed attempts. Head the dispatch `TECHNOLOGY:` and `FAILED_ATTEMPTS:`, then the cause, evidence, failing test and any prompt file to read first. Check the result yourself.
 
 ## Move up to planning
 
-Stop with `TOO_LARGE` only when one of these is true:
+Before each fix or dispatch, check these. Stop with `TOO_LARGE` if, and only if, one is true:
 
 - The cause is still unknown after a real attempt, including the investigator if it would help.
 - Two fixes have failed, whoever wrote them.
