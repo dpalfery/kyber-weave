@@ -1,5 +1,7 @@
 using System.Text.Json;
+using KyberWeave.Application.Arbiter;
 using KyberWeave.Arbiter.Hooks;
+using KyberWeave.Contracts.Repositories;
 using KyberWeave.Contracts.Services;
 using KyberWeave.Core.Arbiter;
 using KyberWeave.Core.Configuration;
@@ -91,6 +93,19 @@ public sealed class ArbiterDisabledTargetsRuntimeTests
         }
 
         Assert.Equal(refused, stdout.ToString().Length > 0);
+    }
+
+    /// <summary>An event that names no directory names no project, so the user list alone decides.</summary>
+    [Theory]
+    [InlineData(DisabledProject, true)]
+    [InlineData("arbiter:\n  enabled: true\n", false)]
+    public void IsOffForEvent_WithNoWorkingDirectory_AsksTheUserList(string user, bool off)
+    {
+        using InMemoryArbiterHost host = InMemoryArbiterHost.Create();
+        host.Write(host.InHome(".kyber-weave", "kyber-weave.yml"), user);
+
+        Assert.Equal(off, ArbiterDisabledTargets.IsOffForEvent(
+            host.Files, host.Get<IHostConfigLoader>(), workingDirectory: null, host.HomeDirectory, "claude", TextWriter.Null));
     }
 
     [Fact]

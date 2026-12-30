@@ -20,7 +20,7 @@ namespace KyberWeave.Application.Arbiter;
 /// </summary>
 /// <remarks>
 /// A receipt-owned hook that also inserts the task prompt is kept, because insertion is Squad's and not an Arbiter
-/// action: it loses only its Arbiter-only entries. The target is listed in the scope's
+/// action: it loses only its Arbiter-only entries. A project with no configuration keeps none, since its hook cannot insert. The target is listed in the scope's
 /// <c>arbiter.disabled-targets</c>, so the kept hook inserts and evaluates nothing.
 /// </remarks>
 public sealed class ArbiterUninstaller : IArbiterUninstaller
@@ -126,15 +126,17 @@ public sealed class ArbiterUninstaller : IArbiterUninstaller
     {
         SquadReceipt? receipt = _stateStore.ReadReceipt(root, SquadDeploymentScope.Global);
 
-        // Off before anything is deleted: a kept hook must never be left evaluating.
-        ArbiterDisabledTargets.Set(_files, UserHostConfigPath.Of(root), targetToken, disabled: true);
+        // Off before anything is deleted: a kept hook must never be left evaluating. The user config is created when
+        // there is none, so a later install cannot turn the kept hook back on.
+        ArbiterDisabledTargets.Set(
+            _files, UserHostConfigPath.Of(root), targetToken, disabled: true, createIfMissing: true);
 
         if (receipt is not null)
         {
             List<StrippedHook> stripped = RemoveGlobalFiles(root, target, targetToken, receipt);
-            Dictionary<SquadOwnedFile, string> rewritten = stripped.ToDictionary(
-                hook => hook.File,
-                hook => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(hook.Content))));
+            Dictionary<SquadOwnedFile, string> rewritten = [];
+            foreach (StrippedHook hook in stripped)
+                rewritten[hook.File] = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(hook.Content)));
 
             foreach (SquadOwnedBlock block in receipt.Blocks)
             {
@@ -266,22 +268,26 @@ public sealed class ArbiterUninstaller : IArbiterUninstaller
     {
         SquadReceipt? receipt = _stateStore.ReadReceipt(root, SquadDeploymentScope.Project);
 
+        // A project hook cannot insert without a project configuration, so without one there is nothing to keep, and
+        // none is written: `docs init` would then treat the repository as already set up.
+        string configPath = ArbiterDisabledTargets.ProjectConfigPath(_files, root);
+        bool configured = _files.FileExists(configPath);
+
         // Off before anything is deleted: a kept hook must never be left evaluating.
-        ArbiterDisabledTargets.Set(
-            _files, ArbiterDisabledTargets.ProjectConfigPath(_files, root), targetToken, disabled: true);
-        RemoveOwnedFiles(root, target, receipt);
-        RemoveOwnedBlocks(root, target, receipt);
+        ArbiterDisabledTargets.Set(_files, configPath, targetToken, disabled: true);
+        RemoveOwnedFiles(root, target, receipt, configured);
+        RemoveOwnedBlocks(root, target, receipt, configured);
 
         if (receipt is not null)
         {
             List<SquadOwnedFile> remainingFiles = receipt.Files
                 .Where(file => !string.Equals(file.Target, targetToken, StringComparison.Ordinal)
                     || !IsArbiterOwnedFile(target, file.RelativePath)
-                    || KeepsFile(target, SquadDeploymentScope.Project, file.RelativePath))
+                    || (configured && KeepsFile(target, SquadDeploymentScope.Project, file.RelativePath)))
                 .ToList();
             List<SquadOwnedBlock> remainingBlocks = receipt.Blocks
                 .Where(block => !string.Equals(block.Target, targetToken, StringComparison.Ordinal)
-                    || KeepsBlock(target, SquadDeploymentScope.Project))
+                    || (configured && KeepsBlock(target, SquadDeploymentScope.Project)))
                 .ToList();
 
             string receiptPath = _stateStore.ResolveReceiptPath(root, SquadDeploymentScope.Project);
@@ -632,7 +638,7 @@ public sealed class ArbiterUninstaller : IArbiterUninstaller
             && string.Equals(block.Target, targetToken, StringComparison.Ordinal));
     }
 
-    private void RemoveOwnedFiles(string root, SquadTarget target, SquadReceipt? receipt)
+    private void RemoveOwnedFiles(string root, SquadTarget target, SquadReceipt? receipt, bool configured)
     {
         if (receipt is not null)
         {
@@ -641,7 +647,7 @@ public sealed class ArbiterUninstaller : IArbiterUninstaller
             {
                 if (!string.Equals(file.Target, token, StringComparison.Ordinal)
                     || !IsArbiterOwnedFile(target, file.RelativePath)
-                    || KeepsFile(target, SquadDeploymentScope.Project, file.RelativePath))
+                    || (configured && KeepsFile(target, SquadDeploymentScope.Project, file.RelativePath)))
                     continue;
 
                 string path = Path.Combine(root, file.RelativePath.Replace('/', Path.DirectorySeparatorChar));
@@ -741,7 +747,7 @@ public sealed class ArbiterUninstaller : IArbiterUninstaller
                || receipt.Files.Any(file => IsArbiterArtifactPath(file.RelativePath) && Counts(file.Target));
     }
 
-    private void RemoveOwnedBlocks(string root, SquadTarget target, SquadReceipt? receipt)
+    private void RemoveOwnedBlocks(string root, SquadTarget target, SquadReceipt? receipt, bool configured)
     {
         if (!OwnedBlocks.TryGetValue(target, out SquadHookBlockFormat format))
             return;
@@ -749,7 +755,7 @@ public sealed class ArbiterUninstaller : IArbiterUninstaller
         string relative = SquadHookJsonBlock.RelativePath(format);
         if (receipt is not null
             && (!ReceiptOwnsBlock(receipt, SquadTargetCatalog.GetToken(target), relative)
-                || KeepsBlock(target, SquadDeploymentScope.Project)))
+                || (configured && KeepsBlock(target, SquadDeploymentScope.Project))))
         {
             return;
         }

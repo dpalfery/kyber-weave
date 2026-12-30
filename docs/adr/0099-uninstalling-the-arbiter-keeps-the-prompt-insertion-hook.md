@@ -36,8 +36,10 @@ the Arbiter until the next `squad update`.
    others are left in place. Without one the hooks are deleted as before, except the user-level Copilot hook file,
    which only loses its worker guard entries.
 2. **The target is listed in `arbiter.disabled-targets`** in the project's configuration, or the user configuration
-   for a global uninstall, and the file is created when there is none, so a later install cannot turn a kept hook back
-   on. A kept hook inserts the prompt and evaluates nothing for a listed target, the worker guard refuses nothing, and
+   for a global uninstall. A global uninstall creates the user configuration when there is none, so a later install
+   cannot turn a kept hook back on. A project with no configuration keeps no hook and gets no file, because a project
+   hook cannot insert without one, and a file holding only the list would make `docs init` treat the repository as
+   already set up. A kept hook inserts the prompt and evaluates nothing for a listed target, the worker guard refuses nothing, and
    the Copilot conductor guard says nothing. A project that sets `arbiter.enabled: true` overrides the user list, and
    the guards treat a project configuration that cannot be read as not off.
 3. **A listed target renders as with the Arbiter off**, so `squad update` writes nothing the uninstall removed.
@@ -52,8 +54,7 @@ the Arbiter until the next `squad update`.
 
 ## Consequences
 
-- A project uninstall now edits or creates the project's configuration file, which the whole team shares when it is
-  committed.
+- A project uninstall now edits the project's configuration file, which the whole team shares when it is committed.
 - The worker guard reads that configuration before it judges a call, including a call it would have allowed.
 - A hook in an agent file stays there until the next `squad update`, silenced by the list. The conductor guard still
   does not read `arbiter.enabled`.

@@ -168,10 +168,7 @@ public sealed class WorkerGuard(
         }
     }
 
-    /// <summary>
-    /// The stray-write refusal, unless the project turns the Arbiter off. The configuration is read only when
-    /// there is something to refuse, so an ordinary write costs no YAML parse.
-    /// </summary>
+    /// <summary>The stray-write refusal, unless the project turns the Arbiter off.</summary>
     private string? WriteRefusal(WorkerGuardRules.ToolCall call, string home)
     {
         string? refusal = call.WritePath is null

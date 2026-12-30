@@ -60,7 +60,8 @@ public static class ArbiterDisabledTargets
     /// <summary>
     /// Whether the Arbiter is off for a harness in the repository a hook event names, as the agent-file guards ask it.
     /// Anything that cannot be read is not off, so the guard's answer stands, and the log says why: an unreadable
-    /// project may turn the Arbiter on, which overrides the user list.
+    /// project may turn the Arbiter on, which overrides the user list. An event with no working directory names no
+    /// project, so the user list alone decides.
     /// </summary>
     /// <param name="files">Reads the user config.</param>
     /// <param name="hostConfig">Loads the project config.</param>
@@ -94,22 +95,13 @@ public static class ArbiterDisabledTargets
                 return false;
             }
 
-            ArbiterConfig? project = loaded?.Config?.Arbiter;
-            if (IsOff(files, project, home, harnessOrTarget))
+            bool off = IsOff(files, loaded?.Config?.Arbiter, home, harnessOrTarget, out string? unreadable);
+            if (unreadable is not null)
             {
-                return true;
+                Note(log, unreadable);
             }
 
-            if (!string.IsNullOrWhiteSpace(home))
-            {
-                _ = Read(files, UserHostConfigPath.Of(home), out string? unreadable);
-                if (unreadable is not null)
-                {
-                    Note(log, unreadable);
-                }
-            }
-
-            return false;
+            return off;
         }
         catch (Exception ex) when (ex is not OutOfMemoryException && ex is not OperationCanceledException)
         {
@@ -152,8 +144,14 @@ public static class ArbiterDisabledTargets
     /// <param name="project">The project's Arbiter section, or null when none loads.</param>
     /// <param name="home">The operator's home.</param>
     /// <param name="harnessOrTarget">A hook harness token such as <c>copilot-cli</c>, or a Squad target token.</param>
-    public static bool IsOff(IFileSystem files, ArbiterConfig? project, string home, string harnessOrTarget)
+    public static bool IsOff(IFileSystem files, ArbiterConfig? project, string home, string harnessOrTarget) =>
+        IsOff(files, project, home, harnessOrTarget, out _);
+
+    // As above, also saying why the user list could not be read, when it was the list that would have decided.
+    private static bool IsOff(
+        IFileSystem files, ArbiterConfig? project, string home, string harnessOrTarget, out string? unreadable)
     {
+        unreadable = null;
         ArgumentNullException.ThrowIfNull(files);
 
         if (project is not null && Contains(project.DisabledTargets, harnessOrTarget))
@@ -163,19 +161,20 @@ public static class ArbiterDisabledTargets
 
         return project?.ExplicitlyEnabled != true
             && !string.IsNullOrWhiteSpace(home)
-            && Contains(Read(files, UserHostConfigPath.Of(home)), harnessOrTarget);
+            && Contains(Read(files, UserHostConfigPath.Of(home), out unreadable), harnessOrTarget);
     }
 
     /// <summary>
-    /// Adds or removes a target in one config file. Turning the Arbiter off creates a missing file, so a kept hook
-    /// stays off after another install writes an enabled configuration; turning it on leaves a missing file missing.
+    /// Adds or removes a target in one config file. A missing file is left missing unless the caller asks for it.
     /// </summary>
     /// <param name="files">Reads and writes the config file.</param>
     /// <param name="configPath">The project or user <c>kyber-weave.yml</c>.</param>
     /// <param name="target">The Squad target token.</param>
     /// <param name="disabled">Whether the Arbiter is to be off for the target.</param>
+    /// <param name="createIfMissing">Whether turning the Arbiter off writes a file that is not there.</param>
     /// <exception cref="InvalidDataException">The file cannot be edited as text.</exception>
-    public static void Set(IWritableFileSystem files, string configPath, string target, bool disabled)
+    public static void Set(
+        IWritableFileSystem files, string configPath, string target, bool disabled, bool createIfMissing = false)
     {
         ArgumentNullException.ThrowIfNull(files);
         ArgumentException.ThrowIfNullOrWhiteSpace(configPath);
@@ -184,7 +183,7 @@ public static class ArbiterDisabledTargets
         bool exists = files.FileExists(configPath);
         if (!exists)
         {
-            if (!disabled)
+            if (!disabled || !createIfMissing)
             {
                 return;
             }

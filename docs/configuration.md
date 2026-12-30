@@ -653,8 +653,9 @@ under `~/.kyber-weave/arbiter/projects/<root-key>/`, while the target registry r
 user config at `arbiter.global.targets`.
 
 `arbiter.disabled-targets` lists the harness targets the Arbiter is off for, such as `[copilot, kilo]`. It is valid
-in a project config and in the user config. `arbiter uninstall` adds the target to the file of its scope, creating the
-file when there is none, and `arbiter install` removes it. For a listed target the dispatch hook inserts the task prompt
+in a project config and in the user config. `arbiter uninstall` adds the target to the file of its scope, and
+`arbiter install` removes it. A global uninstall creates the user file when there is none; a project uninstall never
+creates the project's. For a listed target the dispatch hook inserts the task prompt
 and evaluates nothing, and the worker and conductor guards say nothing
 ([uninstall keeps prompt insertion](kyber-arbiter/architecture.md#uninstall-keeps-prompt-insertion)). The user list
 does not apply in a project that sets `arbiter.enabled: true`.

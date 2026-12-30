@@ -115,8 +115,8 @@ stdout — logging goes to stderr. The exit code is 0.
 `arbiter uninstall --target <t>` removes only Squad-owned arbiter files/blocks for that
 target (owned plugin/extension files, owned hook blocks); it defaults to user/global scope
 and removes the target from `arbiter.global.targets` in `~/.kyber-weave/kyber-weave.yml`.
-The hooks that also insert the task prompt stay, and the target is listed in
-`arbiter.disabled-targets` so they evaluate nothing
+The target is listed in `arbiter.disabled-targets`, and where Squad installs a hook with
+the Arbiter off to insert the task prompt, that hook stays and evaluates nothing
 ([what is kept](architecture.md#uninstall-keeps-prompt-insertion)). `arbiter install` for the
 target turns it on again.
 Use `--project` to uninstall from a repository scope instead. `--remove-key` deletes the

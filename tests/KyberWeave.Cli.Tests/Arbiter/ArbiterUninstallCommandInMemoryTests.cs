@@ -134,6 +134,7 @@ public sealed class ArbiterUninstallCommandInMemoryTests : IDisposable
         WriteFile(nonOwned, "// operator-owned plugin, never touched\n");
         string modelTargets = Path.Combine(host, "artifacts", "arbiter", "model-targets.kilo.json");
         WriteFile(modelTargets, "{}");
+        WriteFile(Path.Combine(host, ".kyber-weave", "kyber-weave.yml"), "arbiter:\n  enabled: true\n");
         WriteProjectReceipt(
             host,
             OwnedFile(".kilo/plugin/kyber-arbiter.ts", "kilo"),

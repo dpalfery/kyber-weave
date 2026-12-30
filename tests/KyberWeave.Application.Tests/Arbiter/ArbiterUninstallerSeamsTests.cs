@@ -298,6 +298,8 @@ public sealed class ArbiterUninstallerSeamsTests
         string modelTargets = ProjectRoot + "/artifacts/arbiter/model-targets.opencode.json";
         _files.CreateDirectory(ProjectRoot + "/artifacts/arbiter");
         _files.WriteAllText(modelTargets, "{}");
+        _files.CreateDirectory(ProjectRoot + "/.kyber-weave");
+        _files.WriteAllText(ProjectRoot + "/.kyber-weave/kyber-weave.yml", "arbiter:\n  enabled: true\n");
 
         FakeSquadStateStore store = new(new FakeSquadUserPaths(Home), _files);
         store.AddStateDirectory(ProjectRoot, SquadDeploymentScope.Project, StateDirectory);
