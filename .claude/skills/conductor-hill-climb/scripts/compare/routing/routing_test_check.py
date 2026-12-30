@@ -1,12 +1,16 @@
 """Offline check of routing-test.py's parser and prompt list: no Copilot run, no spend."""
+import argparse
 import contextlib
 import importlib.util
 import io
 import json
+import os
 import pathlib
+import signal
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from unittest import mock
 
@@ -124,6 +128,34 @@ class OptionCheck(unittest.TestCase):
                         self.assertRaises(SystemExit) as raised:
                     routing.main()
                 self.assertEqual((2, False), (raised.exception.code, out.exists()), option)
+
+
+def is_running(pid):
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    return True
+
+
+class TimeoutCheck(unittest.TestCase):
+    @unittest.skipUnless(os.name == "posix", "the stand-in for copilot is a shell script")
+    def test_a_timed_out_run_takes_its_children_with_it(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = pathlib.Path(folder)
+            (root / "copilot").write_text("#!/bin/sh\nsleep 60 &\necho $! > child.pid\nwait\n")
+            (root / "copilot").chmod(0o755)
+            args = argparse.Namespace(home=root, out=root, path=root, model="m", timeout=2)
+            result = routing.run_one(1, (["direct"], "attended", "Fix it.", False), args, root)
+            child = int((root / "child.pid").read_text())
+        for _ in range(50):
+            if not is_running(child):
+                break
+            time.sleep(0.1)
+        running = is_running(child)
+        if running:
+            os.kill(child, signal.SIGKILL)
+        self.assertEqual((124, False), (result["exit"], running))
 
 
 if __name__ == "__main__":

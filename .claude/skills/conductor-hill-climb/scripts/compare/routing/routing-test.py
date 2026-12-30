@@ -13,12 +13,14 @@ Check the parser without spending anything: python3 -m unittest routing_test_che
 """
 import argparse
 import concurrent.futures as futures
+import contextlib
 import json
 import math
 import os
 import pathlib
 import re
 import shutil
+import signal
 import statistics
 import subprocess
 import sys
@@ -82,6 +84,22 @@ def parse(stdout):
     return units, reply, tools, picks.pop() if len(picks) == 1 else None
 
 
+def kill_tree(process):
+    """Kill a run and everything it started: killing only the launcher can leave the real run spending."""
+    if os.name == "posix":
+        listing = subprocess.run(["ps", "-A", "-o", "pid=,ppid="], capture_output=True, text=True, check=True).stdout
+        pairs = [line.split() for line in listing.splitlines()]
+        family = [str(process.pid)]
+        for parent in family:
+            family += [pid for pid, ppid in pairs if ppid == parent]
+        for pid in family[1:]:
+            with contextlib.suppress(ProcessLookupError):
+                os.kill(int(pid), signal.SIGKILL)
+    else:
+        subprocess.run(["taskkill", "/T", "/F", "/PID", str(process.pid)], capture_output=True)
+    process.kill()
+
+
 def run_one(number, row, args, clone):
     expected, mode, text, must = row
     prompt = text + (UNATTENDED if mode == "unattended" else "") + STOP
@@ -91,13 +109,20 @@ def run_one(number, row, args, clone):
     command = ["copilot", "-p", prompt, "--agent", "kw-conductor-v4", "--model", args.model,
                "--allow-all", "--no-ask-user", "--output-format", "json"]
     started = time.monotonic()
-    try:
-        done = subprocess.run(command, cwd=clone, env=env, capture_output=True, timeout=args.timeout)
-        stdout, code = done.stdout.decode(errors="replace"), done.returncode
-        (args.out / f"{number:02d}.stderr.log").write_bytes(done.stderr)
-    except subprocess.TimeoutExpired as error:
-        stdout, code = (error.stdout or b"").decode(errors="replace"), 124
+    with subprocess.Popen(command, cwd=clone, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as process:
+        try:
+            out, err = process.communicate(timeout=args.timeout)
+            code = process.returncode
+        except subprocess.TimeoutExpired:
+            kill_tree(process)
+            code = 124
+            try:
+                out, err = process.communicate(timeout=10)
+            except subprocess.TimeoutExpired as error:  # an orphan still holds the pipe
+                out, err = error.stdout or b"", error.stderr or b""
     seconds = round(time.monotonic() - started, 1)
+    stdout = out.decode(errors="replace")
+    (args.out / f"{number:02d}.stderr.log").write_bytes(err)
     (args.out / f"{number:02d}.jsonl").write_text(stdout)
     units, reply, tools, pick = parse(stdout)
     fetches = [tool for tool in tools if is_fetch(tool)]
