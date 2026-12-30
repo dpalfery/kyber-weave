@@ -528,7 +528,7 @@ public sealed partial class DocsTools
 
         text.Append("prompt file: none\n");
         text.Append(string.IsNullOrWhiteSpace(taskId)
-            ? $"\nThe prompt text is not returned. Dispatch the agent above with `TECHNOLOGY: {prompt.Technology}` as line 1 and your own <task> part below it, with a short slug for the task gate; the dispatch hook replaces that line with the prompt."
+            ? $"\nThe prompt text is not returned. Dispatch the agent above with `TECHNOLOGY: {prompt.Technology}` in the header block at the top (after `KYBER-ARBITER: true` when you send that line) and your own <task> part below it, with a short slug for the task gate; the dispatch hook replaces the header block with the prompt."
             : "\nThe prompt text is not returned. Dispatch the agent above with the task id and the dispatch hook inserts it; a worker that starts without it runs 'kyber-weave docs packet <task id>'.");
         return text.ToString();
     }
