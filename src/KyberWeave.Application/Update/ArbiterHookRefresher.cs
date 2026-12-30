@@ -232,7 +232,7 @@ internal sealed class ArbiterHookRefresher(
     {
         try
         {
-            KyberWeaveConfigLoadResult userConfig = configs.TryLoadUserConfig(home);
+            KyberWeaveConfigLoadResult userConfig = configs.TryLoadUserArbiterConfig(home);
             if (userConfig.Success && userConfig.Config?.Arbiter is { } arbiter)
             {
                 return Wiring(arbiter);

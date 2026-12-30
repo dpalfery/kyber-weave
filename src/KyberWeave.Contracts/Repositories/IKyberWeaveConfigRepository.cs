@@ -43,4 +43,12 @@ public interface IKyberWeaveConfigRepository
     /// <param name="homeDirectory">The operator's home directory.</param>
     /// <param name="configPath">An explicit config file, absolute or relative to the home; null uses the user config file.</param>
     KyberWeaveConfigLoadResult TryLoadUserConfig(string homeDirectory, string? configPath = null);
+
+    /// <summary>
+    /// Attempts to load only the <c>arbiter:</c> section of the per-user config file, which is all the user-level hook
+    /// reads. Every other member of the returned config is the product default, so an invalid setting elsewhere in the
+    /// file does not turn the Arbiter off. A missing file loads as the product defaults.
+    /// </summary>
+    /// <param name="homeDirectory">The operator's home directory.</param>
+    KyberWeaveConfigLoadResult TryLoadUserArbiterConfig(string homeDirectory);
 }

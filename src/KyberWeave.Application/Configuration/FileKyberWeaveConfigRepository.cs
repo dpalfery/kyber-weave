@@ -1,6 +1,8 @@
 using KyberWeave.Contracts.Paths;
 using KyberWeave.Contracts.Repositories;
+using KyberWeave.Core.Arbiter;
 using KyberWeave.Core.Configuration;
+using KyberWeave.Core.FileSystem;
 using YamlDotNet.Core;
 
 namespace KyberWeave.Data.Configuration;
@@ -138,6 +140,25 @@ public sealed class FileKyberWeaveConfigRepository(
             return new KyberWeaveConfigLoadResult(success: false, error: ex.Message, configPath: path);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return new KyberWeaveConfigLoadResult(success: false, error: ex.Message, configPath: path);
+        }
+    }
+
+    /// <inheritdoc />
+    public KyberWeaveConfigLoadResult TryLoadUserArbiterConfig(string homeDirectory)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(homeDirectory);
+        string path = UserHostConfigPath.Of(FullPath(homeDirectory));
+
+        try
+        {
+            KyberWeaveConfig config = files.FileExists(path)
+                ? new KyberWeaveConfig { Arbiter = ArbiterConfigLoader.LoadUserConfig(files.ReadAllText(path)) }
+                : KyberWeaveConfigDefaults.Product;
+            return new KyberWeaveConfigLoadResult(success: true, config: config, configPath: path);
+        }
+        catch (Exception ex) when (FileFailure.Is(ex) || ex is YamlException or InvalidOperationException)
         {
             return new KyberWeaveConfigLoadResult(success: false, error: ex.Message, configPath: path);
         }

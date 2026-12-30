@@ -112,6 +112,23 @@ public sealed class ArbiterGlobalHookRefreshTests
         Assert.Equal(enabled, refreshed.Contains("worker-guard", StringComparison.Ordinal));
     }
 
+    /// <summary>
+    /// The hook reads only the user configuration's <c>arbiter:</c> section, so the refresh does too: an invalid
+    /// setting elsewhere in the file does not cost the worker guard.
+    /// </summary>
+    [Theory]
+    [InlineData("worker-roster: technology\n")]
+    [InlineData("review:\n  gates: [~]\n")]
+    public async Task AnInvalidSectionOutsideTheArbiterStillAddsTheWorkerGuard(string other)
+    {
+        (string hookPath, ArbiterHookRefresher refresher) = CopilotRefresh("arbiter:\n  enabled: true\n" + other);
+        Write(hookPath, "{\"version\": 1, \"hooks\": {}}");
+
+        _ = await refresher.RefreshAsync([]);
+
+        Assert.Contains("worker-guard", _state.Files.ReadAllText(hookPath), StringComparison.Ordinal);
+    }
+
     /// <summary>A refresh never takes the worker guard out of a file that already carries it.</summary>
     [Fact]
     public async Task ACopilotHookThatCarriesTheWorkerGuardKeepsIt()
