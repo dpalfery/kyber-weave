@@ -432,6 +432,11 @@ class Coverage(Case):
             self.quietly(review_eval.listing, out, self.work, out / "pack", case, {"hits": [], "failed": {}})
         self.assertIn("unlisted", review_eval.unfinished(out))
 
+    def test_an_id_written_without_its_zeros_is_the_same_id(self):
+        self.assertEqual(review_eval.block_entries("B1 | a.cs:1 | x\nB00 | - | y"), ["B01 | a.cs:1 | x", "B00 | - | y"])
+        self.put("f.cs", "var x = 1;\n")
+        self.assertEqual([a[0] for a in review_eval.answers(self.work, "C7 | holds | f.cs:1 | `var x = 1;` | fine")], ["C007"])
+
     def test_runs_built_on_a_listed_run_keep_its_gaps(self):
         self.put("cases/a/pack/request.md", "do it\n")
         self.put("runs/listed-a-1/pack/check-1.md", "C001 | B01 | f:1 | x | y\n")

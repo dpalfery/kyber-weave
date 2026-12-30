@@ -294,13 +294,18 @@ def in_loop(out, tree, pack, checks):
             ask = "These have no answer, or the code you quoted is not in the file you named. Answer them again, with code copied exactly from one place.\n\n"
             second = launch(out, step, ask + "\n".join(again), tree, pack, agent=False, model=CHECK_MODEL, session=session)
             redo = {a[0] for a in answers(tree, second)}
-            reply = "\n".join(l for l in reply.splitlines() if not (m := re.match(r"\W*(C\d+) ", l)) or m[1] not in redo) + "\n" + second
+            reply = "\n".join(l for l in reply.splitlines() if not (m := re.match(r"\W*(C\d+) ", l)) or padded(m[1]) not in redo) + "\n" + second
         replies.append(reply)
         held, shortened = session_tokens(session)
         print(f"{out.name} {step}: {n + len(now)} of {len(checks)} checks, {len(again)} asked again, session holds {held} tokens{', history was shortened' if shortened else ''}", flush=True)
         if held > LOOP_TOKENS or shortened:
             session = None
     return "\n".join(replies)
+
+
+def padded(token):
+    """An id as it was handed out: "B1" is B01 and "C7" is C007."""
+    return re.sub(r"^([BCF])0*(\d+)", lambda m: f"{m[1]}{int(m[2]):0{2 if m[1] == 'B' else 3}}", token)
 
 
 def quoted(tree, place, code):
@@ -318,7 +323,7 @@ def answers(tree, reply):
         code, reason = m.groups() if (m := re.match(r"(`+.*`+) \| (.*)", rest)) else (rest, "")
         verdict = verdict.strip("*` ").lower()
         if verdict in ("holds", "broken"):
-            yield number, verdict, place.strip("` "), code, reason, quoted(tree, place, code)
+            yield padded(number), verdict, place.strip("` "), code, reason, quoted(tree, place, code)
 
 
 def checking(out, tree, pack, checks, size=CHECK_BATCH, loop=False):
@@ -342,7 +347,7 @@ def checking(out, tree, pack, checks, size=CHECK_BATCH, loop=False):
         # Reports on one file go to one agent, so that it can see which are the same problem.
         ordered = sorted(reports.items(), key=lambda r: r[1][2])
         reply = in_batches(out, "confirm", [f"{f} | {a[2]} | {a[3]} | {a[4]}" for f, a in ordered], ask, CONFIRM_MODEL)
-        verdicts = {m[1]: m[2] for m in re.finditer(r"(?m)^\W*(F\d+) \| (.+)$", reply)}
+        verdicts = {padded(m[1]): m[2] for m in re.finditer(r"(?m)^\W*(F\d+) \| (.+)$", reply)}
         for number, a in ordered:
             verdict = verdicts.get(number, "")
             real = re.match(r"\W*real\W*\| \W*(\w+)\W*\| (\S+) \| (.+)", verdict, re.I)
@@ -432,16 +437,21 @@ def listing(out, tree, pack, case, scan):
     ready = [f"{block_at(name, line)} | {name}:{line} | {text} | {where}" for name, line, text, where in front.ready_checks(diff, scan["hits"])]
     (pack / "ready.md").write_text("\n".join(ready) + "\n")
     prompt = (HERE / "list.md").read_text().format(PACK=pack, TREE=tree)
-    entries = re.findall(r"(?m)^\W*(B\d+ \|.+)$", launch(out, "list", prompt, tree, pack, agent=False, model=LIST_MODEL))
+    entries = block_entries(launch(out, "list", prompt, tree, pack, agent=False, model=LIST_MODEL))
     missing = sorted({"B00", *ids} - {e.split(" ")[0] for e in entries})
     if missing:
         print(f"{out.name}: no checks for {missing}, asking again", flush=True)
-        entries += re.findall(r"(?m)^\W*(B\d+ \|.+)$", launch(out, "list2", f"{prompt}\nThis time write checks only for: {', '.join(missing)}.", tree, pack, agent=False, model=LIST_MODEL))
+        entries += block_entries(launch(out, "list2", f"{prompt}\nThis time write checks only for: {', '.join(missing)}.", tree, pack, agent=False, model=LIST_MODEL))
         if unlisted := sorted(set(missing) - {e.split(" ")[0] for e in entries}):
             (out / "unlisted.failed").write_text(" ".join(unlisted) + "\n")
             print(f"{out.name}: still no checks for {unlisted}; this run will not be counted", flush=True)
     print(f"{out.name}: {len(ready)} ready-made checks, {len(entries)} from the list maker, {len(blocks)} blocks", flush=True)
     return ready + entries
+
+
+def block_entries(reply):
+    """The checks a list reply writes, each under the block id as blocks.md has it."""
+    return [padded(entry) for entry in re.findall(r"(?m)^\W*(B\d+ \|.+)$", reply)]
 
 
 def numbered(entries):
