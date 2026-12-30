@@ -69,7 +69,7 @@ def parse(stdout):
         data = event.get("data") if isinstance(event, dict) else None
         if not isinstance(data, dict):
             continue
-        if is_num(data.get("totalNanoAiu")):
+        if event.get("type") == "session.usage_checkpoint" and is_num(data.get("totalNanoAiu")):
             units = max(units or 0, data["totalNanoAiu"])
         if event.get("type") == "assistant.message" and isinstance(data.get("content"), str):
             reply += data["content"] + "\n"

@@ -37,6 +37,12 @@ class ParserCheck(unittest.TestCase):
         for value in (True, -1):
             self.assertIsNone(routing.parse(event("session.usage_checkpoint", totalNanoAiu=value))[0], value)
 
+    def test_only_a_usage_checkpoint_reports_the_units(self):
+        other = event("session.fusion_completed", totalNanoAiu=9_000_000_000)
+        checkpoint = event("session.usage_checkpoint", totalNanoAiu=2_000_000_000)
+        self.assertIsNone(routing.parse(other)[0])
+        self.assertEqual(2_000_000_000, routing.parse(f"{checkpoint}\n{other}")[0])
+
     def test_two_different_picks_count_as_none(self):
         reply = event("assistant.message", content="Flow: kw-spec\nFlow: kw-plan-and-execute")
         self.assertIsNone(routing.parse(reply)[3])
