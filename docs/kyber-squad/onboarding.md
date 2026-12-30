@@ -1755,7 +1755,7 @@ is still packed when no loaded file references it. See the
 Both archive formats recurse through each skill directory. They contain all canonical `SKILL.md`
 files plus their retained supplemental resources, together with the Kyber-Weave skills from
 `.apm/skills/` and their resource files, in each archive.
-Retained local skill references must resolve in the extracted package. The APM archive additionally contains the 15 canonical
+Retained local skill references must resolve in the extracted package. The APM archive additionally contains the 18 canonical
 agents with their 10 owned reference files; the Agent Plugins archive never contains agents or
 agent-owned resources. A fresh deployment renders every file an owner's Markdown links reach —
 beside the principal by default, or in the sibling `.github/agent-references/` directory for Copilot

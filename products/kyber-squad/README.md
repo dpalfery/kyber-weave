@@ -48,6 +48,7 @@ products/kyber-squad/
 │   ├── docs-dev/                       # Progressive-disclosure references (Markdown)
 │   ├── kw-conductor.md                 # Experimental single-agent delivery
 │   ├── kw-conductor-v4.md              # Experimental lead agent: picks the flow, plans briefly, delivers
+│   ├── plan-reviewer.md
 │   ├── platform-researcher.md
 │   ├── product-owner.md
 │   ├── research-agent.md
@@ -59,6 +60,7 @@ products/kyber-squad/
     ├── azure-cli/
     ├── azure-naming/
     ├── bug-crusher/
+    ├── change-scope/
     ├── code-review/
     ├── code-review-loop/
     ├── create-pull-request/
@@ -110,7 +112,7 @@ target (see [Resource Closures](#5-resource-closures-and-progressive-disclosure)
 
 The canonical skill directories under `skills/` adhere to the Agent Skills open standard
 (`SKILL.md`, optional `scripts/`, `references/`, and asset files). `code-review-loop`,
-and `kilo-review-loop` are authored in Kyber-Squad. Every imported raw `SKILL.md` except the five
+`kilo-review-loop` and `kw-plan-and-execute` are authored in Kyber-Squad. Every imported raw `SKILL.md` except the five
 explicitly evolved skills (`bug-crusher`, `code-review`, `kw-spec`,
 `create-pull-request`, and `pr-review-fix-comments`) is byte-identical to the designated
 canonical copy; the retired `create-pull-request-github` is folded into `create-pull-request`. The canonical
@@ -198,8 +200,8 @@ expected. Like `conductor` it declares no `model-profile`.
 `kw-conductor-v4` is an experimental lead agent for any request. It picks one flow from the request alone
 (`kw-review-loop`, `kw-bug-crusher`, `kw-spec` or `kw-plan-and-execute`, or a tiny edit it makes itself), plans on
 about one page in the session, codes or delegates by its own judgement, and delivers a draft pull request
-whose description carries the plan. The declared gates are its only check: it starts no code review unless
-the user asks. It writes no file under the plan folder. `kw-plan-and-execute` also
+whose description carries the plan. It starts no code review unless the user asks: the declared gates, the
+tests it runs and a reread of the request are its checks. It writes no file under the plan folder. `kw-plan-and-execute` also
 runs a finished spec, and `kw-spec` writes one. See
 [ADR 0096](../../docs/adr/0096-one-lead-agent-picks-the-flow-and-plans-in-the-session.md).
 

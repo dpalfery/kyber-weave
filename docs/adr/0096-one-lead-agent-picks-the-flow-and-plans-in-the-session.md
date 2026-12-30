@@ -44,7 +44,8 @@ features. A person also has to know which agent or skill fits a bug, a review co
 6. **With a person present it shows the plan and waits; unattended it never stops for approval.**
 7. **A formal spec stays a person's choice.** `kw-spec` writes one and `kw-plan-and-execute` runs it without
    planning it again.
-8. **The declared gates are the only check on the code.** It reads no diff as a reviewer and starts no review
+8. **There is no code review.** The code is checked by the declared gates, the tests it runs and a reread of the
+   request against evidence; it reads a helper's diff before accepting it, and starts no review
    agent, even where a repository's rules ask for one by change size, unless the user asks. In the benchmark
    the review council ran in both `kw-conductor-v4` runs on MAI Code 2; the one that finished used 167 units.
    This stands until the replacement code reviewer is ready.
