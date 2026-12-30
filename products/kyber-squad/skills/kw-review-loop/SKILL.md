@@ -30,7 +30,10 @@ A bare number means the current repository. Choose the provider in this order:
 3. The one provider whose MCP server is connected.
 4. Otherwise ask the user and stop.
 
-For Azure DevOps, read [providers/azure-devops.md](providers/azure-devops.md) and use it for steps 1, 5 and 6.
+For Azure DevOps, read [providers/azure-devops.md](providers/azure-devops.md) and use its tools for all pull request
+reads, replies and draft changes throughout the loop and Finish. In step 4, set the quoted `branch` variable from
+`sourceRefName` returned by `repo_pull_request` (already a full `refs/heads/...` ref), then use the normal push below;
+the example's `gh pr view` lookup is GitHub-only.
 For GitHub, use `gh` and [scripts/pr_threads.py](scripts/pr_threads.py) in this skill's folder;
 `pr_threads.py` below means `python3 <that path>` (on Windows, `python` or `py -3`). Give every `gh pr` and `pr_threads.py` command
 `--repo <owner/name>`: a link can point at another repository.
