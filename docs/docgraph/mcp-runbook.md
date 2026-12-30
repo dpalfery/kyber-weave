@@ -1987,7 +1987,7 @@ that need it. Gates declared for another operating system are left out.
 
 | Reason names | Meaning | Fix |
 |---|---|---|
-| A program | It is not on `PATH`. A relative path such as `scripts/check.sh` is looked up from the repository root, where the gates are run from, not from the gate's `working-directory` | Install it and put it on `PATH`, or write the script's path from the repository root |
+| A program | It is not on `PATH`. A relative path such as `scripts/check.sh` is looked up from the repository root, where the gates are run from, not from the gate's `working-directory`, and needs execute permission on Unix | Install it and put it on `PATH`, or write the script's path from the repository root |
 | `dotnet <tool>`, not restored | A `dotnet-tools.json`, or `.config/dotnet-tools.json`, in the gate's directory or one above it in the repository pins the tool, and `dotnet` refuses to run it there | `dotnet tool restore`, from the directory the reason names |
 | `dotnet <tool>`, could not be checked | The pinned tool did not answer `--version` within 20 seconds, or did not start | Run the tool by hand to see its own error |
 

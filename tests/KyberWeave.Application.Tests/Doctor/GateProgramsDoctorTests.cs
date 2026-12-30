@@ -58,9 +58,22 @@ public sealed class GateProgramsDoctorTests
     public async Task AScriptInTheRepositoryIsFoundThere()
     {
         _world.Files.CreateDirectory(Path.Combine(_world.Root, "scripts"));
-        _world.Files.WriteAllText(Path.Combine(_world.Root, "scripts", "check.sh"), string.Empty);
+        string script = Path.Combine(_world.Root, "scripts/check.sh");
+        _world.Files.WriteAllText(script, string.Empty);
 
-        Assert.Empty(await Run([Gate("a", "scripts/check.sh")], _ => false));
+        Assert.Empty(await Run([Gate("a", "scripts/check.sh")], program => program == script));
+    }
+
+    /// <summary>The path lookup refuses a file without execute permission, as starting it would.</summary>
+    [Fact]
+    public async Task AScriptThatCannotBeStartedIsReportedEvenThoughTheFileExists()
+    {
+        _world.Files.CreateDirectory(Path.Combine(_world.Root, "scripts"));
+        _world.Files.WriteAllText(Path.Combine(_world.Root, "scripts/check.sh"), string.Empty);
+
+        DoctorCheck check = Assert.Single(await Run([Gate("a", "scripts/check.sh")], _ => false));
+
+        Assert.Contains("'scripts/check.sh' (a)", check.Reason, StringComparison.Ordinal);
     }
 
     /// <summary>A started program is looked up from the directory the gates are run from, not from the gate's working directory or the doctor's.</summary>
@@ -70,7 +83,9 @@ public sealed class GateProgramsDoctorTests
         _world.Files.CreateDirectory(Path.Combine(_world.Root, "web"));
         _world.Files.WriteAllText(Path.Combine(_world.Root, "web", "check.sh"), string.Empty);
 
-        DoctorCheck check = Assert.Single(await Run([new GateCommand("a", null, ["./check.sh"], "web")], _ => true));
+        // Everything would start except the path under the root, so only that lookup can report it.
+        string fromRoot = Path.Combine(_world.Root, "./check.sh");
+        DoctorCheck check = Assert.Single(await Run([new GateCommand("a", null, ["./check.sh"], "web")], program => program != fromRoot));
 
         Assert.Contains("'./check.sh' (a)", check.Reason, StringComparison.Ordinal);
     }

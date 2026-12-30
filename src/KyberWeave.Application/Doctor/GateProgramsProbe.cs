@@ -27,8 +27,8 @@ public static class GateProgramsProbe
     /// <param name="repositoryRoot">The repository root.</param>
     /// <param name="commands">The commands the repository's gates start.</param>
     /// <param name="operatingSystem">This machine's operating system, which leaves out gates declared for another.</param>
-    /// <param name="files">Reads the tool manifest and finds a script inside the repository.</param>
-    /// <param name="programs">Finds a program on the path and starts a pinned .NET tool.</param>
+    /// <param name="files">Reads the tool manifests.</param>
+    /// <param name="programs">Finds a program by name or path and starts a pinned .NET tool.</param>
     /// <param name="cancellationToken">Cancels a started tool.</param>
     /// <returns>One check naming everything missing, or none when nothing is.</returns>
     public static async Task<IReadOnlyList<DoctorCheck>> RunAsync(
@@ -50,7 +50,7 @@ public static class GateProgramsProbe
         List<string> missing =
         [
             .. applicable
-                .Where(command => !IsPresent(repositoryRoot, command.Run[0], files, programs))
+                .Where(command => !IsPresent(repositoryRoot, command.Run[0], programs))
                 .GroupBy(command => command.Run[0], StringComparer.Ordinal)
                 .Select(group => Describe(group.Key, group)),
         ];
@@ -98,10 +98,8 @@ public static class GateProgramsProbe
     ///     Whether the program would start. A relative path is looked up from the repository root, where the gates are run
     ///     from: .NET starts it relative to the launching process's directory, never the gate's working directory.
     /// </summary>
-    private static bool IsPresent(string repositoryRoot, string program, IDoctorFileSystem files, IProcessRunner programs) =>
-        program.AsSpan().ContainsAny('/', '\\') && !Path.IsPathRooted(program)
-            ? files.FileExists(Path.Combine(repositoryRoot, program))
-            : Find(programs, program) is not null;
+    private static bool IsPresent(string repositoryRoot, string program, IProcessRunner programs) =>
+        Find(programs, program.AsSpan().ContainsAny('/', '\\') ? Path.Combine(repositoryRoot, program) : program) is not null;
 
     private static string? Find(IProcessRunner programs, string program)
     {
