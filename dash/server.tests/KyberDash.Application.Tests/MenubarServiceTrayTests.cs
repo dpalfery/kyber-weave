@@ -28,6 +28,7 @@ public sealed class MenubarServiceTrayTests : IDisposable
     private int delayCalls;
     private int pkillExitCode;
     private bool quitStopsTray = true;
+    private string? runningBinary;
 
     /// <summary>Deletes the scratch state directory.</summary>
     public void Dispose()
@@ -248,7 +249,26 @@ public sealed class MenubarServiceTrayTests : IDisposable
         await QuitForInstallAsync(service);
 
         Assert.False(trayRunning);
-        Assert.Equal([["-f", InstallPattern], ["-9", "-f", InstallPattern]], PkillArguments());
+        Assert.Equal(["-f", InstallPattern], PkillArguments()[0]);
+        Assert.Contains(PkillArguments(), args => args.SequenceEqual(["-9", "-f", ExpectedPattern(@"KyberDash\.app")]));
+    }
+
+    [Fact]
+    public async Task InstallNeverSendsSigkillToATrayOutsideTheInstalledAppCopies()
+    {
+        trayRunning = true;
+        quitStopsTray = false;
+        onlySigkillStopsTray = true;
+        runningBinary = "/src/kyber-weave/target/KyberDash.app/Contents/MacOS/kyberdash-tray";
+        MenubarService service = Create(TrayPlatform.MacOS);
+
+        TrayInstallException failure = await Assert.ThrowsAsync<TrayInstallException>(() => QuitForInstallAsync(service));
+
+        Assert.Equal("quit", failure.Step);
+        Assert.True(trayRunning);
+        string[][] forced = [.. PkillArguments().Where(args => args[0] == "-9")];
+        Assert.NotEmpty(forced);
+        Assert.All(forced, args => Assert.DoesNotMatch(new System.Text.RegularExpressions.Regex(args[^1]), runningBinary));
     }
 
     [Fact]
@@ -263,7 +283,7 @@ public sealed class MenubarServiceTrayTests : IDisposable
 
         Assert.Equal("quit", failure.Step);
         Assert.Contains("would not stop", failure.Message, StringComparison.Ordinal);
-        Assert.Equal([["-f", InstallPattern], ["-9", "-f", InstallPattern]], PkillArguments());
+        Assert.Contains(PkillArguments(), args => args[0] == "-9");
         Assert.True(PgrepCallsAfterKill() > 2, "each signal must be followed by a grace wait");
     }
 
@@ -610,7 +630,9 @@ public sealed class MenubarServiceTrayTests : IDisposable
 
         if (fileName == "/usr/bin/pkill")
         {
-            bool stops = killStopsTray && (!onlySigkillStopsTray || arguments[0] == "-9");
+            bool forced = arguments[0] == "-9";
+            bool matches = !forced || runningBinary is null || System.Text.RegularExpressions.Regex.IsMatch(runningBinary, arguments[^1]);
+            bool stops = killStopsTray && matches && (!onlySigkillStopsTray || forced);
             if (stops && killTakesPolls > 0)
             {
                 pendingPolls = killTakesPolls;

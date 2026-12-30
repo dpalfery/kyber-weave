@@ -339,7 +339,7 @@ public partial class MenubarService : IMenubarService
         bool gone;
         try
         {
-            (gone, kill) = await KillTrayAsync(pattern, StillRunningAsync, cancellationToken).ConfigureAwait(false);
+            (gone, kill) = await KillTrayAsync(pattern, [pattern], StillRunningAsync, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception exception) when (exception is Win32Exception or IOException or UnauthorizedAccessException or TimeoutException)
         {
@@ -507,9 +507,14 @@ public partial class MenubarService : IMenubarService
     }
 
     /// <summary>Sends SIGTERM, then SIGKILL if the tray outlives the grace wait, and waits again.</summary>
+    /// <remarks>
+    /// SIGKILL cannot be handled, so <paramref name="forcePatterns"/> may be narrower than
+    /// <paramref name="pattern"/>: each names a binary the caller owns, anchored to the start of the command line.
+    /// </remarks>
     /// <returns>Whether the tray exited, and the last <c>pkill</c> result; a failed <c>pkill</c> ends the attempt.</returns>
     private async Task<(bool Exited, ProcessResult Kill)> KillTrayAsync(
         string pattern,
+        IEnumerable<string> forcePatterns,
         Func<CancellationToken, Task<bool>> isRunning,
         CancellationToken cancellationToken)
     {
@@ -524,9 +529,16 @@ public partial class MenubarService : IMenubarService
             return (true, kill);
         }
 
-        kill = await runTool("/usr/bin/pkill", ["-9", "-f", pattern], QuitTimeout, cancellationToken).ConfigureAwait(false);
-        bool exited = !PkillFailed(kill)
-            && await TrayProcesses.WaitForTrayExitAsync(isRunning, delay, TrayPollInterval, KillGrace, cancellationToken).ConfigureAwait(false);
+        foreach (string forcePattern in forcePatterns)
+        {
+            kill = await runTool("/usr/bin/pkill", ["-9", "-f", forcePattern], QuitTimeout, cancellationToken).ConfigureAwait(false);
+            if (PkillFailed(kill))
+            {
+                return (false, kill);
+            }
+        }
+
+        bool exited = await TrayProcesses.WaitForTrayExitAsync(isRunning, delay, TrayPollInterval, KillGrace, cancellationToken).ConfigureAwait(false);
         return (exited, kill);
     }
 
@@ -806,7 +818,18 @@ public partial class MenubarService : IMenubarService
             }
         }
 
-        foreach (string pattern in new[] { TrayProcessPattern, LegacyMenubarProcessPattern })
+        // SIGTERM goes to every process that looks like a tray; SIGKILL only to one started from an app copy above,
+        // so a developer's own tray, or an editor with such a path in its arguments, is never force-killed.
+        string[] installedTrays =
+        [
+            .. candidates.Select(copy => AnchoredCommandLinePattern(Path.Combine(copy, "Contents", "MacOS", "kyberdash-tray"))),
+        ];
+
+        foreach ((string pattern, string[] forcePatterns) in new (string, string[])[]
+        {
+            (TrayProcessPattern, installedTrays),
+            (LegacyMenubarProcessPattern, []),
+        })
         {
             if (!await PatternRunningAsync(pattern, cancellationToken).ConfigureAwait(false))
             {
@@ -825,7 +848,7 @@ public partial class MenubarService : IMenubarService
                 continue;
             }
 
-            (bool killed, ProcessResult kill) = await KillTrayAsync(pattern, c => PatternRunningAsync(pattern, c), cancellationToken).ConfigureAwait(false);
+            (bool killed, ProcessResult kill) = await KillTrayAsync(pattern, forcePatterns, c => PatternRunningAsync(pattern, c), cancellationToken).ConfigureAwait(false);
             if (PkillFailed(kill))
             {
                 throw new TrayInstallException(
