@@ -41,6 +41,7 @@ public sealed class ArbiterDisabledTargetsConfigTests
     [InlineData("arbiter:\n  disabled-targets: # why\n    - kilo\n  enabled: true\n", "arbiter:\n  # why\n  enabled: true\n")]
     [InlineData("arbiter:\n  disabled-targets: [ # why\n    kilo\n    ] # end\n", "arbiter:\n  # why\n  # end\n")]
     [InlineData("arbiter:\n  disabled-targets: [ # why\n    pi, kilo\n    ] # end\n", "arbiter:\n  disabled-targets: ['pi'] # why\n  # end\n")]
+    [InlineData("arbiter:\n  disabled-targets: [ # why\n    # mid\n    pi, kilo\n    ] # end\n", "arbiter:\n  disabled-targets: ['pi'] # why\n    # mid\n  # end\n")]
     public void With_RemovesATarget_KeepingTheRestOfTheFile(string before, string expected)
     {
         Assert.Equal(expected, ArbiterDisabledTargets.With(before, "kilo", disabled: false));

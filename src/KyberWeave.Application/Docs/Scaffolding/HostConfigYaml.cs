@@ -712,7 +712,8 @@ public static partial class HostConfigYaml
     /// <summary>
     /// Returns <paramref name="yaml"/> with <c>arbiter.disabled-targets</c> set to <paramref name="targets"/>, written as
     /// one line; an empty list removes the key. The rest of the file is kept verbatim, with the list's own comment lines
-    /// and the comment on its key line or closing bracket; a comment after one item goes with the item.
+    /// and the comments on its key line and closing bracket, each on a line of its own when the key line cannot hold it;
+    /// a comment after one item goes with the item.
     /// </summary>
     /// <exception cref="InvalidDataException">The <c>arbiter:</c> key holds an inline value, which cannot be edited as text.</exception>
     public static string WithArbiterDisabledTargets(string yaml, IReadOnlyList<string> targets)
@@ -759,27 +760,7 @@ public static partial class HostConfigYaml
                 continue;
             }
 
-            int last = LastLineOfSequence(lines, i, blockEnd, blockIndent, rest);
-            string keyComment = CommentOf(rest);
-            string closingComment = last > i && rest.StartsWith('[') ? CommentOf(lines[last]) : string.Empty;
-
-            List<string> commentLines = [];
-            for (int remove = last; remove >= i; remove--)
-            {
-                if (remove > i && lines[remove].TrimStart().StartsWith('#'))
-                    commentLines.Insert(0, lines[remove]);
-                lines.RemoveAt(remove);
-            }
-
-            // The key line takes one comment; any other, and both when the key goes, stays on a line of its own.
-            List<string> comments = [.. new[] { keyComment, closingComment }.Where(text => text.Length > 0)];
-            string inline = written is not null && comments.Count > 0 ? comments[0] : string.Empty;
-            commentLines.InsertRange(
-                0, comments.Skip(inline.Length > 0 ? 1 : 0).Select(text => blockIndent + text.TrimStart()));
-            if (written is not null)
-                commentLines.Insert(0, blockIndent + written + inline);
-            for (int insert = 0; insert < commentLines.Count; insert++)
-                lines.Insert(i + insert, commentLines[insert]);
+            ReplaceSequence(lines, i, LastLineOfSequence(lines, i, blockEnd, blockIndent, rest), rest, blockIndent, written);
             return lines.ToText();
         }
 
@@ -788,6 +769,33 @@ public static partial class HostConfigYaml
 
         lines.Insert(arbiter + 1, blockIndent + written);
         return lines.ToText();
+    }
+
+    // Writes the list over the lines its sequence took, or just takes them out, keeping their comments.
+    private static void ReplaceSequence(
+        HostConfigLines lines, int key, int last, string rest, string blockIndent, string? written)
+    {
+        string keyComment = CommentOf(rest);
+        string closingComment = last > key && rest.StartsWith('[') ? CommentOf(lines[last]) : string.Empty;
+
+        List<string> commentLines = [];
+        for (int remove = last; remove >= key; remove--)
+        {
+            if (remove > key && lines[remove].TrimStart().StartsWith('#'))
+                commentLines.Insert(0, lines[remove]);
+            lines.RemoveAt(remove);
+        }
+
+        // The key line takes one comment; any other, and both when the key goes, stays on a line of its own.
+        string inline = written is null ? string.Empty : keyComment.Length > 0 ? keyComment : closingComment;
+        if (keyComment.Length > 0 && inline.Length == 0)
+            commentLines.Insert(0, blockIndent + keyComment.TrimStart());
+        if (closingComment.Length > 0 && (written is null || keyComment.Length > 0))
+            commentLines.Add(blockIndent + closingComment.TrimStart());
+        if (written is not null)
+            commentLines.Insert(0, blockIndent + written + inline);
+        for (int insert = 0; insert < commentLines.Count; insert++)
+            lines.Insert(key + insert, commentLines[insert]);
     }
 
     private static bool OpensBlock(string line, string name) =>
