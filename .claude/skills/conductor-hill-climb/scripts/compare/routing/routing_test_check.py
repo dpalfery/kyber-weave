@@ -61,7 +61,8 @@ class ParserCheck(unittest.TestCase):
     def test_a_bad_row_stops_the_load_with_the_row_in_the_message(self):
         with tempfile.TemporaryDirectory() as folder:
             path = pathlib.Path(folder, "prompts.tsv")
-            for row in ("direct\tsometimes\tFix it.", "direct\tattended\tFix it.\tmaybe", "direct\tattended"):
+            for row in ("direct\tsometimes\tFix it.", "direct\tattended\tFix it.\tmaybe", "direct\tattended",
+                        " \tattended\tFix it.", "direct\tattended\t "):
                 path.write_text(row + "\n")
                 with self.assertRaises(SystemExit) as raised:
                     routing.load_prompts(path)
