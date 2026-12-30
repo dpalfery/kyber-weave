@@ -1,5 +1,6 @@
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Contracts.Services;
+using KyberWeave.Core.Diagnostics;
 using KyberWeave.Core.Docs.Validation;
 using KyberWeave.Core.Review;
 using KyberWeave.Tests;
@@ -80,13 +81,62 @@ public sealed class TaskGateTierResolutionTests : IDisposable
         Assert.Contains(result.Epilogue, line => line.Contains($"TASK_GATE: PASS — agent={agent} gates=4", StringComparison.Ordinal));
     }
 
+    /// <summary>A change that is in no plan has no task to read the technology from, so the caller names it.</summary>
+    [Fact]
+    public async Task ANamedTechnologyRunsItsGatesWhenTheTaskIsInNoPlan()
+    {
+        ReviewCommandResult result = await GatesAsync("dev-easy", "add-flag", "react", ["src/App.tsx"]);
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.NotNull(result.Epilogue);
+        Assert.Contains(result.Epilogue, line => line.Contains("TASK_GATE: PASS — agent=dev-easy gates=4", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task ANamedTechnologyWithNoGatesFailsTheRun()
+    {
+        ReviewCommandResult result = await GatesAsync("dev-easy", "add-flag", "cobol", ["src/App.tsx"]);
+
+        Assert.NotEqual(0, result.ExitCode);
+        Assert.NotNull(result.Report);
+        Assert.Contains(
+            result.Report.Items,
+            diagnostic => diagnostic.Severity == Severity.Error && diagnostic.Message.Contains("cobol", StringComparison.Ordinal));
+    }
+
+    /// <summary>A named technology with no gates of its own runs the gates of the one its standard builds on.</summary>
+    [Fact]
+    public async Task ANamedTechnologyRunsItsParentsGates()
+    {
+        string standard = Path.Combine(_repo, "6-Docs", "standards", "preact", "preact.standards.md");
+        _services.Files.CreateDirectory(Path.GetDirectoryName(standard) ?? _repo);
+        _services.Files.WriteAllText(standard, "---\nbuilds-on: react\n---\n\n# Preact standard\n");
+
+        ReviewCommandResult result = await GatesAsync("dev-easy", "add-flag", "preact", ["src/App.tsx"]);
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.NotNull(result.Epilogue);
+        Assert.Contains(result.Epilogue, line => line.Contains("TASK_GATE: PASS — agent=dev-easy gates=4", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task APlannedTasksOwnTechnologyWinsOverTheNamedOne()
+    {
+        ReviewCommandResult result = await GatesAsync("dev-easy", "T2", "cobol");
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.NotNull(result.Epilogue);
+        Assert.Contains(result.Epilogue, line => line.Contains("TASK_GATE: PASS — agent=dev-easy gates=4", StringComparison.Ordinal));
+    }
+
     /// <summary>Runs the agent-gate path the CLI's <c>review gates --agent ... --task ...</c> hands its arguments to.</summary>
-    private Task<ReviewCommandResult> GatesAsync(string agent) =>
+    private Task<ReviewCommandResult> GatesAsync(
+        string agent, string task = "T2", string? technology = null, IReadOnlyList<string>? paths = null) =>
         _services.ReviewGates.RunAsync(
             new ReviewGatesRequest(
-                _repo, null, null, agent, null, [], [], All: false, Deadline: false, Council: false,
-                StopOnFailure: false, Full: false, TaskSlug: "T2", Fix: false, Red: false,
-                HumanOutput: true, Interactive: false),
+                _repo, null, null, agent, null, paths ?? [], [], All: false, Deadline: false, Council: false,
+                StopOnFailure: false, Full: false, TaskSlug: task, Fix: false, Red: false,
+                HumanOutput: true, Interactive: false, Technology: technology),
             new ScriptedProcessRunner(),
             TextWriter.Null,
             CancellationToken.None);
