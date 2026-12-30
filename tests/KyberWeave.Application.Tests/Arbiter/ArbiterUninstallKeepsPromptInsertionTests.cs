@@ -202,6 +202,39 @@ public sealed class ArbiterUninstallKeepsPromptInsertionTests
         Assert.False(_files.FileExists(ProjectConfig));
     }
 
+    /// <summary>A configured project keeps the plugin, and the model targets entry is still dropped on a rerun.</summary>
+    [Fact]
+    public void UninstallProject_Configured_RunAgainAfterAFailedReceiptWrite_Finishes()
+    {
+        const string Plugin = ".kilo/plugin/kyber-arbiter.ts";
+        const string ModelTargets = "artifacts/arbiter/model-targets.kilo.json";
+        foreach (string relative in new[] { Plugin, ModelTargets })
+        {
+            _files.CreateDirectory(Path.GetDirectoryName(ProjectRoot + "/" + relative)!);
+            _files.WriteAllText(ProjectRoot + "/" + relative, "{}");
+        }
+
+        _files.WriteAllText(ProjectConfig, "arbiter:\n  enabled: true\n");
+        FakeSquadStateStore store = ProjectStore(
+            [new SquadOwnedFile(Plugin, Digest, "kilo", Adopted: false), new SquadOwnedFile(ModelTargets, Digest, "kilo", Adopted: false)]);
+        SquadReceipt before = store.ReadReceipt(ProjectRoot, SquadDeploymentScope.Project)!;
+        ArbiterUninstaller uninstaller = Uninstaller(store);
+        bool armed = true;
+        _files.FailWhen(operation => armed && operation.Path?.EndsWith("receipt.json", StringComparison.Ordinal) == true
+            && operation.Name.StartsWith("Write", StringComparison.Ordinal));
+        Assert.Throws<IOException>(() => uninstaller.Uninstall(ProjectRoot, SquadDeploymentScope.Project, "kilo"));
+        armed = false;
+        // The fake takes a serialized receipt before it is written; put back what is still on disk.
+        store.Add(before);
+
+        Assert.True(uninstaller.HasDeployment(ProjectRoot, SquadTarget.Kilo, SquadDeploymentScope.Project));
+        uninstaller.Uninstall(ProjectRoot, SquadDeploymentScope.Project, "kilo");
+
+        Assert.True(_files.FileExists(ProjectRoot + "/" + Plugin));
+        Assert.Equal(Plugin, Assert.Single(store.ReadReceipt(ProjectRoot, SquadDeploymentScope.Project)!.Files).RelativePath);
+        Assert.False(uninstaller.HasDeployment(ProjectRoot, SquadTarget.Kilo, SquadDeploymentScope.Project));
+    }
+
     /// <summary>A global install with no receipt is found where its uninstall deletes it.</summary>
     [Theory]
     [InlineData("kilo", "plugin/kyber-arbiter.ts")]
