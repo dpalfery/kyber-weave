@@ -319,9 +319,9 @@ def checking(out, tree, pack, checks, size=CHECK_BATCH, loop=False):
         verdicts = {m[1]: m[2] for m in re.finditer(r"(?m)^\W*(F\d+) \| (.+)$", reply)}
         for number, a in ordered:
             verdict = verdicts.get(number, "")
-            if real := re.match(r"\W*real\W*\| \W*(\w+)\W*\| (\S+) \| (.+)", verdict):
+            if real := re.match(r"\W*real\W*\| \W*(\w+)\W*\| (\S+) \| (.+)", verdict, re.I):
                 lines.append(f"- **{real[1].capitalize()} — `{real[2].strip('`')}`** ({number}, {a[0]}): {real[3]}")
-            elif not verdict or not re.match(r"\W*(refuted|same as)", verdict):
+            elif not verdict or not re.match(r"\W*(refuted|same as)", verdict, re.I):
                 lines.append(f"- **Major — `{a[2]}`** ({number}, {a[0]}) (not confirmed): {a[4]}")
     print(f"{out.name}: {len(checks)} checks, {len(broken)} reported broken, {len(lines)} left after the second look, unanswered or without real code {left or 'none'}", flush=True)
     merge(out, tree, pack, lines)
@@ -333,19 +333,27 @@ MERGED = re.compile(r"(?m)^\W*((?:[FC]\d+[ ,]*)+)\| \W*(\w+)\W*\| ([^|]+?) \| (.
 def merge(out, tree, pack, lines):
     """Join repeated findings. Critical and major ones are the review; the rest go to notes.md."""
     (pack / "confirmed.md").write_text("\n".join(lines) + "\n")
-    waiting = {re.search(r"\((F\d+)", line)[1]: line for line in lines}
+    # A line that was joined before carries several numbers, and any of them names it.
+    waiting = {number: line for line in lines for number in re.findall(r"F\d+", re.search(r"\(((?:[FC]\d+[, ]*)+)\)", line)[1])}
     joined = []
     if len(lines) > 1:
         reply = launch(out, "merge", (HERE / "merge.md").read_text().format(PACK=pack), tree, pack, agent=False)
         for numbers, severity, place, text in MERGED.findall(reply):
-            mine = [n for n in re.findall(r"F\d+", numbers) if waiting.pop(n, None)]
+            if severity.capitalize() not in ("Critical", "Major", "Minor"):
+                print(f"{out.name}: the merge gave {numbers.strip()} the severity {severity!r}; its findings are kept as they were", flush=True)
+                continue
+            taken = {waiting[n] for n in re.findall(r"F\d+", numbers) if n in waiting}
+            mine = [n for n, line in waiting.items() if line in taken]
+            for n in mine:
+                del waiting[n]
             if mine:
                 joined.append(f"- **{severity.capitalize()} — `{place.replace('`', '')}`** ({', '.join(mine)}): {text}")
-    joined += waiting.values()  # a finding the merge forgot is kept as it was
+    kept = list(dict.fromkeys(waiting.values()))
+    joined += kept  # a finding the merge forgot is kept as it was
     minor = [line for line in joined if line.startswith("- **Minor")]
     (out / "review.md").write_text("\n".join(line for line in joined if line not in minor) + "\n")
     (out / "notes.md").write_text("\n".join(minor) + "\n")
-    print(f"{out.name}: {len(joined) - len(minor)} critical or major findings, {len(minor)} minor notes, {len(waiting)} kept unmerged", flush=True)
+    print(f"{out.name}: {len(joined) - len(minor)} critical or major findings, {len(minor)} minor notes, {len(kept)} kept unmerged", flush=True)
 
 
 def listing(out, tree, pack, case):
@@ -395,8 +403,27 @@ def plan_of(tree, pack):
     return "The plan is " + ", ".join(f"`{tree / n}`" for n in plans) + "." if plans else "No plan was handed over with this change."
 
 
+# The one form plain.md and skeptic-task.md ask for: - **Major** — `path/File.cs:12`: what goes wrong
+SEVERITY_FIRST = r"\s*(?:[-*]|\d+\.)\s*\W*(critical|major|minor)\b\W*(.+)$"
+PLACE_APART = r"\W*(critical|major|minor)\W+`([^`]+)`[\s:*]*(.+)"
+
+
+def findings_in(source, pattern):
+    """The findings of a saved reply. A reply that cannot be read is never taken for one with nothing to report."""
+    text = re.split(r"(?mi)^\W*CHECKED\b", source.read_text())[0]
+    found = [m.groups() for line in text.splitlines() if (m := re.match(pattern, line, re.I))]
+    if not found and not re.search(r"(?mi)^\W*no findings\.?\W*$", text):
+        sys.exit(f'{source}: no finding in the agreed form and no "No findings." line, so it cannot be read')
+    return found
+
+
 def run(kind, case_id, number="1"):
     case_dir, out = WORK / "cases" / case_id, WORK / "runs" / f"{kind}-{case_id}-{number}"
+    if kind in ("second", "verify"):  # on the review an earlier skeptic run saved
+        source = WORK / "runs" / f"{os.environ.get('KW_REVIEW_SECOND_OF', 'skeptic')}-{case_id}-{number}/review.md"
+        found = findings_in(source, SEVERITY_FIRST)
+    elif kind == "joined":
+        found = [f for n in "123" for f in findings_in(WORK / f"runs/plain-{case_id}-{n}/review.md", PLACE_APART)]
     out.mkdir(parents=True)
     tree, pack = case_dir / "tree", out / "pack"
     shutil.copytree(case_dir / "pack", pack)
@@ -408,13 +435,12 @@ def run(kind, case_id, number="1"):
         skill = SKILL.read_text().split("---\n", 2)[2]
         launch(out, "review", skill + (HERE / "skeptic-task.md").read_text().format(PACK=pack, TREE=tree, PLAN=plan_of(tree, pack)), tree, pack, agent=False, docs=True)
         return
-    if kind in ("second", "verify"):  # on the review an earlier skeptic run saved
-        source = WORK / "runs" / f"{os.environ.get('KW_REVIEW_SECOND_OF', 'skeptic')}-{case_id}-{number}/review.md"
-        review = re.split(r"(?mi)^\W*CHECKED\b", source.read_text())[0]
-        found = re.findall(r"(?mi)^\s*(?:[-*]|\d+\.)\s*\W*(critical|major|minor)\b\W*(.+)$", review)
+    if kind in ("second", "verify"):
         if found:
             (pack / "findings.md").write_text("\n".join(f"F{n:03} | {s.capitalize()} | {t.replace('**', '')}" for n, (s, t) in enumerate(found, 1)) + "\n")
             launch(out, kind, (HERE / {"second": "second-look.md", "verify": "verify.md"}[kind]).read_text().format(PACK=pack, TREE=tree), tree, pack, agent=False, docs=True)
+        else:
+            (out / f"{kind}.md").write_text("No findings to check.\n")
         return
     if kind == "listed":
         checking(out, tree, pack, numbered(listing(out, tree, pack, CASES[case_id])))
@@ -427,8 +453,7 @@ def run(kind, case_id, number="1"):
         checking(out, tree, pack, sorted(saved), size=len(saved) if kind == "single" else CHECK_BATCH, loop=kind == "loop")
         return
     if kind == "joined":
-        found = [re.match(r"\W*(critical|major|minor)\W+`([^`]+)`[\s:*]*(.+)", l, re.I) for n in "123" for l in (WORK / f"runs/plain-{case_id}-{n}/review.md").read_text().splitlines()]
-        merge(out, tree, pack, [f"- **{m[1].capitalize()} — `{m[2]}`** (F{n:03}): {m[3]}" for n, m in enumerate(filter(None, found), 1)])
+        merge(out, tree, pack, [f"- **{s.capitalize()} — `{place}`** (F{n:03}): {text}" for n, (s, place, text) in enumerate(found, 1)])
         return
     if kind == "replay":  # only the checking step, on the list an earlier run saved
         saved = "".join(p.read_text() for p in sorted((WORK / f"runs/listcheck-{case_id}-1/pack").glob("checks-*.md")))

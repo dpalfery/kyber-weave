@@ -119,5 +119,56 @@ class Completion(Case):
         self.assertIsNone(review_eval.unfinished(self.work / "runs/v2-a-1"))
 
 
+class Replies(Case):
+    def case(self):
+        self.put("cases/a/pack/request.md", "do it\n")
+
+    def test_the_form_the_prompts_ask_for_is_the_form_the_parsers_read(self):
+        for name in ("plain.md", "skeptic-task.md"):
+            example = next(line for line in (review_eval.HERE / name).read_text().splitlines() if line.startswith("- **"))
+            reply = self.put("reply.md", example)
+            self.assertEqual(len(review_eval.findings_in(reply, review_eval.SEVERITY_FIRST)), 1, name)
+            self.assertEqual(review_eval.findings_in(reply, review_eval.PLACE_APART)[0][1], "path/File.cs:12", name)
+
+    def test_a_reply_that_cannot_be_read_stops_the_run(self):
+        self.case()
+        self.put("runs/skeptic-a-1/review.md", "| path/File.cs:12 | major | wrong |\n")
+        with self.assertRaises(SystemExit):
+            review_eval.run("second", "a")
+        self.assertFalse((self.work / "runs/second-a-1").exists())
+
+    def test_nothing_to_report_is_a_finished_judging_run(self):
+        self.case()
+        self.put("runs/skeptic-a-1/review.md", "No findings.\n")
+        review_eval.run("second", "a")
+        self.assertIsNone(review_eval.unfinished(self.work / "runs/second-a-1"))
+
+    def test_a_refuted_report_stays_refuted_in_any_case(self):
+        self.put("tree/f.cs", "var x = 1;\n")
+        pack = self.work / "out/pack"
+        pack.mkdir(parents=True)
+        replies = {"check": "C001 | BROKEN | f.cs:1 | `var x = 1;` | wrong", "confirm": "F001 | Refuted | f.cs:1 | `var x = 1;` | fine"}
+        with mock.patch.object(review_eval, "in_batches", lambda out, step, *a, **k: replies[step]):
+            self.quietly(review_eval.checking, self.work / "out", self.work / "tree", pack, ["C001 | B01 | f.cs:1 | x | y"])
+        self.assertEqual((self.work / "out/review.md").read_text().strip(), "")
+
+    def merged(self, lines, reply):
+        out = self.work / "out"
+        (out / "pack").mkdir(parents=True)
+        with mock.patch.object(review_eval, "launch", return_value=reply):
+            self.quietly(review_eval.merge, out, self.work, out / "pack", lines)
+        return (out / "review.md").read_text() + (out / "notes.md").read_text()
+
+    def test_any_number_of_a_joined_line_names_it(self):
+        lines = ["- **Major — `a`** (F002, F019): one", "- **Major — `b`** (F003): two"]
+        text = self.merged(lines, "F019 F003 | Major | f.cs:1 | both")
+        self.assertEqual(text.strip(), "- **Major — `f.cs:1`** (F002, F019, F003): both")
+
+    def test_an_unknown_severity_keeps_the_findings_as_they_were(self):
+        lines = ["- **Minor — `a`** (F001): one", "- **Minor — `b`** (F002): two"]
+        text = self.merged(lines, "F001 F002 | Moderate | f.cs:1 | both")
+        self.assertEqual(text.strip().splitlines(), lines)
+
+
 if __name__ == "__main__":
     unittest.main()
