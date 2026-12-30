@@ -24,6 +24,7 @@ import signal
 import statistics
 import subprocess
 import sys
+import threading
 import time
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -36,6 +37,7 @@ MODES = {"attended", "unattended"}
 SPEC_FOLDER = re.compile(r"\S*specs/[\w-]+")
 IGNORED_TOOLS = {"report_intent", "update_todo", "task_complete"}
 LIVE = set()  # runs in flight, so that an interrupt can stop them
+STOPPING = threading.Event()  # set on an interrupt, for a run that was still starting and not yet in LIVE
 
 
 def load_prompts(path=HERE / "prompts.tsv"):
@@ -135,6 +137,9 @@ def run_one(number, row, args, clone):
                           stderr=subprocess.PIPE, start_new_session=True) as process:
         LIVE.add(process)
         try:
+            # Checked after joining LIVE: an interrupt that missed this run there is seen here.
+            if STOPPING.is_set():
+                kill_tree(process)
             out, err = process.communicate(timeout=args.timeout)
             code = process.returncode
         except subprocess.TimeoutExpired:
@@ -234,6 +239,7 @@ def main():
         try:
             results = list(pool.map(lambda item: run_one(item[0], item[1], args, clones[item[0]]), rows))
         except KeyboardInterrupt:
+            STOPPING.set()
             for process in list(LIVE):
                 kill_tree(process)
             raise

@@ -10,6 +10,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from unittest import mock
@@ -106,9 +107,11 @@ class CloneCheck(unittest.TestCase):
                     "--demo", str(make_demo(folder)), "--only", "1"]
             with mock.patch.object(routing, "run_one", interrupted), mock.patch.object(sys, "argv", argv), \
                     mock.patch.object(routing, "LIVE", set()), mock.patch.object(routing.signal, "signal"), \
+                    mock.patch.object(routing, "STOPPING", threading.Event()) as stopping, \
                     mock.patch.object(routing, "kill_tree") as kill, self.assertRaises(KeyboardInterrupt):
                 routing.main()
         kill.assert_called_once_with("a run")
+        self.assertTrue(stopping.is_set())
 
     def test_each_prompt_gets_its_own_checkout_that_cannot_push(self):
         seen = []
@@ -168,6 +171,19 @@ def is_running(pid):
 
 
 class TimeoutCheck(unittest.TestCase):
+    @unittest.skipUnless(os.name == "posix", "the stand-in for copilot is a shell script")
+    def test_a_run_still_starting_at_an_interrupt_is_stopped(self):
+        stopping = threading.Event()
+        stopping.set()
+        with tempfile.TemporaryDirectory() as folder:
+            root = pathlib.Path(folder)
+            (root / "copilot").write_text("#!/bin/sh\nexec sleep 60\n")
+            (root / "copilot").chmod(0o755)
+            args = argparse.Namespace(home=root, out=root, path=root, model="m", timeout=20)
+            with mock.patch.object(routing, "STOPPING", stopping):
+                result = routing.run_one(1, (["direct"], "attended", "Fix it.", False), args, root)
+        self.assertEqual(-signal.SIGKILL, result["exit"])
+
     def time_out(self, ending):
         """Run a stand-in copilot that leaves a child behind; return the exit code and whether the child lives."""
         with tempfile.TemporaryDirectory() as folder:
