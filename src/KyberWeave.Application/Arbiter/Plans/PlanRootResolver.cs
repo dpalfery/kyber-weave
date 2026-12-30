@@ -93,8 +93,8 @@ public sealed class PlanRootResolver(
         if (planFile is null)
         {
             // A return whose headers were stripped: the worktree its body names, when exactly one is named.
-            List<string> named = [.. others.Where(worktree => Names(text, worktree))];
-            return named.Count == 1 ? named[0] : hookRoot;
+            List<string>? named = WorkerFirst(text, [.. others.Where(worktree => Names(text, worktree))]);
+            return named is [string only] ? only : hookRoot;
         }
 
         List<string> holding = [.. others.Where(worktree => Holds(worktree, planFile))];
@@ -108,7 +108,12 @@ public sealed class PlanRootResolver(
             return holding[0];
         }
 
-        List<string> namedHolding = [.. holding.Where(worktree => Names(text, worktree))];
+        List<string>? namedHolding = WorkerFirst(text, [.. holding.Where(worktree => Names(text, worktree))]);
+        if (namedHolding is null)
+        {
+            return hookRoot;
+        }
+
         if (namedHolding.Count == 1)
         {
             return namedHolding[0];
@@ -207,8 +212,8 @@ public sealed class PlanRootResolver(
         if (planFile is null)
         {
             // A return whose headers were stripped: the worktree its body names, when exactly one is named.
-            List<string> named = [.. others.Where(worktree => Names(text, worktree))];
-            return named.Count == 1 ? named[0] : hookRoot;
+            List<string>? named = WorkerFirst(text, [.. others.Where(worktree => Names(text, worktree))]);
+            return named is [string only] ? only : hookRoot;
         }
 
         List<string> holding = [.. others.Where(worktree => Holds(worktree, planFile))];
@@ -222,7 +227,12 @@ public sealed class PlanRootResolver(
             return holding[0];
         }
 
-        List<string> namedHolding = [.. holding.Where(worktree => Names(text, worktree))];
+        List<string>? namedHolding = WorkerFirst(text, [.. holding.Where(worktree => Names(text, worktree))]);
+        if (namedHolding is null)
+        {
+            return hookRoot;
+        }
+
         if (namedHolding.Count == 1)
         {
             return namedHolding[0];
@@ -278,6 +288,31 @@ public sealed class PlanRootResolver(
         {
             return false;
         }
+    }
+
+    /// <summary>
+    /// A handoff can name two worktrees: the run's and the one the worker is in. The worker's line says which to read.
+    /// Null when such lines name different worktrees: the caller then picks none.
+    /// </summary>
+    private List<string>? WorkerFirst(string text, List<string> named)
+    {
+        if (named.Count < 2)
+        {
+            return named;
+        }
+
+        // Line by line, taking the longest match because a worktree nested in another names both.
+        List<string> workers = [.. text.Split('\n')
+            .Where(line => line.TrimStart().StartsWith("Worktree:", StringComparison.OrdinalIgnoreCase))
+            .Select(line => named.Where(worktree => Names(line, worktree)).MaxBy(worktree => worktree.Length))
+            .OfType<string>()
+            .Distinct(StringComparer.Ordinal)];
+        return workers.Count switch
+        {
+            0 => named,
+            1 => workers,
+            _ => null,
+        };
     }
 
     /// <summary>

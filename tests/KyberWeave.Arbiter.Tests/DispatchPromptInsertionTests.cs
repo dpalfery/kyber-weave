@@ -382,6 +382,26 @@ public sealed class DispatchPromptInsertionTests
     }
 
     /// <summary>
+    /// A conductor with no task file writes its own task part under a technology header. The header becomes the
+    /// built prompt, the task part survives below it, and the dispatched agent reaches the prompt service.
+    /// </summary>
+    [Fact]
+    public void ATechnologyHeaderWithAHandWrittenTaskPartKeepsThatPartBelowTheBuiltPrompt()
+    {
+        ScriptedPrompts prompts = new() { Prompt = "<host-facts>\ngates\n</host-facts>" };
+        const string task = "<task>\nAdd the flag.\n</task>";
+
+        DispatchInsertion insertion = DispatchPromptInsertion.Expand(
+            "TECHNOLOGY: csharp\n" + task, Context(prompts), "dev-easy");
+
+        Assert.Equal(DispatchInsertionKind.Inserted, insertion.Kind);
+        Assert.Equal(prompts.Prompt + "\n\n" + task, insertion.Text);
+        TaskPromptRequest request = Assert.Single(prompts.Requests);
+        Assert.Equal("csharp", request.Technology);
+        Assert.Equal("dev-easy", request.RoleAgent);
+    }
+
+    /// <summary>
     /// Every served harness has a path to the prompt: one listed as rewriting must insert it in its adapter, and one
     /// not listed takes the prompt file instead. A harness listed without an insertion would leave the worker with
     /// the short dispatch and no prompt at all.
@@ -704,6 +724,21 @@ public sealed class DispatchPromptInsertionTests
         Assert.StartsWith(TaskPrompt, sent, StringComparison.Ordinal);
         Assert.Contains("## Failure from attempt 2", sent, StringComparison.Ordinal);
         Assert.Contains("The gate failed on `dotnet build`.", sent, StringComparison.Ordinal);
+    }
+
+    /// <summary>A conductor with no decision tool opens every dispatch with the Arbiter marker, above the technology.</summary>
+    [Fact]
+    public void ATechnologyHeaderBelowTheArbiterMarkerStillGetsThePrompt()
+    {
+        ScriptedPrompts prompts = new() { Prompt = "<host-facts>\ngates\n</host-facts>" };
+        const string task = "<task>\nAdd the flag.\n</task>";
+
+        DispatchInsertion insertion = DispatchPromptInsertion.Expand(
+            "KYBER-ARBITER: true\nTECHNOLOGY: csharp\n" + task, Context(prompts), "dev-easy");
+
+        Assert.Equal(DispatchInsertionKind.Inserted, insertion.Kind);
+        Assert.Equal(prompts.Prompt + "\n\n" + task, insertion.Text);
+        Assert.Equal("csharp", Assert.Single(prompts.Requests).Technology);
     }
 
     [Fact]

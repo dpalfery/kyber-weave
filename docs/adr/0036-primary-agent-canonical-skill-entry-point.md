@@ -17,6 +17,10 @@ Supersedes the "every agent/skill name intersection is a distinct-body collision
 requirements. Does not change how a subagent shared identity projects, and does not change the
 native single-projection rule for shared identities beyond the primary case it now carves out.
 
+Amended 2026-12-27: the skill `product-owner` was renamed `kw-spec`, so `bug-crusher` is the one identity
+this record still covers. The `product-owner` agent loads `kw-spec` and lowers from its own body, like
+`conductor`.
+
 ## Context
 
 `product-owner` and `bug-crusher` each exist twice: as a canonical agent and as a canonical skill of
@@ -44,7 +48,7 @@ fail-closed throw and the `role-` prefix does not exist for this shape.
 1. **A primary shared identity reuses its canonical skill as its entry point.** The identity is
    declared in `profiles/fallbacks.yml` under `role-skill` `shared-identities`, alongside the
    subagent shared identities, and is resolved from source at render time. `product-owner` and
-   `bug-crusher` are the first two.
+   `bug-crusher` were the first two; since 2026-12-27 `bug-crusher` is the only one.
 
 2. **The canonical skill is emitted on every target and is never suppressed.** A primary shared
    identity's skill carries the role, so suppressing it — as a subagent shared identity does, because

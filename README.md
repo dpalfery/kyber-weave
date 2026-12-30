@@ -186,7 +186,7 @@ profiles, and capability profiles. Generated target trees and APM packages are n
 
 **The compiler & lowering engine.** Normalizes definitions into AgentIR, enforces a semantic
 permission lattice (`deny < ask < allow`), and applies deterministic role-skill lowering (with
-shared `product-owner` and `bug-crusher` identities and prefixed `role-*` collision namespaces)
+a shared `bug-crusher` identity and prefixed `role-*` collision namespaces)
 for harnesses without native agent primitives.
 
 **Transactional deployment.** Atomic, write-ahead deployments with cross-process OS mutex

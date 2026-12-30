@@ -73,7 +73,8 @@ When assigned a specification closeout:
 
 1. Read `<docs-root>/specs/README.md`, the specification's `requirements.md`, `design.md` and
    `tasks.md`, and the implementation, test, and review evidence.
-2. Verify every task is checked off, the tests those tasks specified pass when run, and
+2. Verify every task but this closeout is checked off (tick the closeout's own box once steps 3
+   and 4 are done), the tests those tasks specified pass when run, and
    every requirement ID is traceable to delivered work. A green summary from an earlier
    session is not evidence.
 3. Migrate the durable content into canonical documentation before anything is moved:

@@ -5,7 +5,7 @@ doc-type: architecture
 component: KyberSquad
 source-root: src/KyberWeave.Domain/Squad
 owner: dpalfery
-last-reviewed: 2026-12-06
+last-reviewed: 2026-12-27
 status: current
 decided-by:
   - adr/0093-kw-skills-load-on-demand-through-kw-docs
@@ -289,15 +289,15 @@ runs the CLI gates. `architect-devin` and `architect-copilot` now match the shar
 
 Harnesses differ in their native agent support. Platforms that lack native subagent execution
 receive role-skill lowering, converting agents into executable skills with prefixed naming to avoid
-distinct-body collisions. The primary shared identities reuse the canonical skill as their entry
-point, so no `role-` projection is generated for them:
+distinct-body collisions. The primary shared identity reuses the canonical skill as its entry
+point, so no `role-` projection is generated for it:
 
 ```mermaid
 flowchart TD
     Intersection{"Agent & Skill Name\nIntersection Check"}
 
-    Intersection -->|"Two Primary Shared Identities\n(product-owner, bug-crusher)"| SharedPath["Thin Wrapper: Canonical Skill\nIs the Entry Point"]
-    Intersection -->|"No Skill Collision\n(conductor and the developer tiers)"| UnoccupiedPath["Unoccupied Identity"]
+    Intersection -->|"Primary Shared Identity\n(bug-crusher)"| SharedPath["Thin Wrapper: Canonical Skill\nIs the Entry Point"]
+    Intersection -->|"No Skill Collision\n(conductor, product-owner and the developer tiers)"| UnoccupiedPath["Unoccupied Identity"]
 
     SharedPath --> SharedCheck{"Target Native\nAgent Support?"}
     SharedCheck -->|"Yes"| SharedNative["Emit Native Agent + Canonical Skill\n(Entry Point; No Duplicate)"]
@@ -314,7 +314,7 @@ flowchart TD
 
 ### Resolution Rules
 
-1. **Primary Shared Identities (`product-owner`, `bug-crusher`)**:
+1. **Primary Shared Identity (`bug-crusher`)**:
    - The agent body is a thin wrapper that loads and follows the same-name canonical skill; the
      skill carries the role. The two bodies differ by design, and the source validator permits
      that only for a `primary`-invocation shared identity.
@@ -325,15 +325,16 @@ flowchart TD
    - No `role-<name>` projection is generated, and no skill projection is suppressed.
 2. **Distinct-Body Collisions**:
    - None ships. The removal deleted every per-technology agent that shared its name with a skill, so the
-     only identities both namespaces carry are the two primary shared identities above.
+     only identity both namespaces carry is the primary shared identity above.
    - The rule stays in the renderer and the validator because a host may add its own agent beside a
      skill of the same name: on fallback targets the canonical skill stays at `<name>`, and the agent
      instruction body is projected to `role-<name>`.
    - `role-` is reserved exclusively for generated projections; no canonical source file may use the `role-` prefix.
 3. **Unoccupied Identities**:
    - Agents with no matching skill name lower directly to `<name>` as a skill on fallback targets.
-   - `conductor` follows this rule because it has no canonical skill. The fallback profile's
-     `shared-identities` list names only the two primary shared identities above, and the canonical
+   - `conductor` follows this rule because it has no canonical skill, and so does `product-owner`,
+     whose skill is named `kw-spec`. The fallback profile's `shared-identities` list names only
+     the primary shared identity above, and the canonical
      catalog carries no version aliases.
 
 ### Native Branch: Pi with Primary-Agent Lowering
@@ -346,7 +347,7 @@ session prompt. Rendering `conductor` as a subagent instead would place it at de
 delegated specialists to depth 2 — where Pi's default `maxSubagentDepth: 2` removes the nested
 delegation that `architect` and `code-reviewer` need. Lowering it to a top-level skill keeps it at
 depth 0, where the extension's `Agent` tool is available, and its specialists' nested rosters
-still work. The two primary shared identities lower the same way, except that their canonical skill
+still work. The primary shared identity lowers the same way, except that its canonical skill
 already exists and is reused as the entry point rather than a lowered copy being emitted.
 
 ### Native Branch: Claude with a Primary-Agent Entry-Point Skill
@@ -364,8 +365,8 @@ non-shared primary the entry-point skill is derived from the agent: it is byte-i
 subagent body and carries exactly three frontmatter keys — `name`, `description` (collapsed to one
 line), and `license: MIT`. Its resources project beside it as with other skills.
 
-**A primary shared identity reuses its canonical skill as the entry point.** For `product-owner`
-and `bug-crusher` the canonical skill already occupies `.claude/skills/<name>/SKILL.md` and carries
+**A primary shared identity reuses its canonical skill as the entry point.** For
+`bug-crusher` the canonical skill already occupies `.claude/skills/<name>/SKILL.md` and carries
 the role, so the renderer emits the subagent file plus the canonical skill and does **not** emit a
 duplicate entry-point skill ([ADR 0036](../adr/0036-primary-agent-canonical-skill-entry-point.md)).
 Emitting both would project one identity twice and would overwrite the role-carrying skill with the
@@ -967,9 +968,8 @@ and validates.
 - **Codex primary-agent entry points**: the renderer keeps every native agent at
   `.codex/agents/<name>.toml`. For a primary agent without a same-name canonical skill, it also
   derives `.codex/skills/<name>/SKILL.md` from the agent's description and instruction body, and
-  projects the agent's resource closure beside that skill. The declared primary shared identities
-  `product-owner` and `bug-crusher` reuse their canonical skills as entry points instead of
-  producing duplicate skills. A same-name canonical skill on an identity not declared shared is
+  projects the agent's resource closure beside that skill. The declared primary shared identity
+  `bug-crusher` reuses its canonical skill as the entry point instead of producing a duplicate. A same-name canonical skill on an identity not declared shared is
   an unresolved path collision; rendering fails closed rather than overwriting or renaming either
   artifact. Global scope removes the `.codex/` prefix from both output roots.
 - **Target-scoped projection inputs**: each canonical agent declares exact `copilot-tools`, and may
@@ -1239,11 +1239,12 @@ and validates.
   `STATUS: PLAN_WRITE_ERROR` on a plan it had already drafted. Two grants produce that failure
   together — on Devin, `ask` narrows to withheld on subagents, and the shared profiles hold
   `process.execute: deny` (`architect`) or `deny` (`product-planning`). `architect-devin` and
-  `product-planning-devin` mirror their shared profiles with `process.execute: allow`. Both roles
+  `product-planning-devin` mirror their shared profiles with `process.execute: allow`; only `architect`
+  names one today, because `product-owner` became a primary agent, which Devin lowers to a skill with
+  no `allowed-tools`. Both roles
   carry the matching initialise-before-edit instruction: `architect` in its plan-authoring
-  reference, and `product-owner` in its agent body and the skill's spec-authoring reference
-  (it cannot own an agent sidecar: a same-named skill already occupies the ZCode skills
-  directory that sidecar would need). Each tells the role to initialise a destination that
+  reference, and `product-owner` through the spec-authoring reference of the
+  `kw-spec` skill it loads. Each tells the role to initialise a destination that
   does not exist before editing. `architect`'s `PLAN_READY`
   contract and `product-owner`'s `SPEC_FINALIZED` contract require the read-only MCP tools
   `docs_validate_governed_document_schema` and
@@ -1252,8 +1253,8 @@ and validates.
   grants `process.execute: allow` on every target, for archival `git mv` and the two docs checks
   (ADR 0028, amended 2026-10-26), so on Devin it receives `exec` and its companions and records no
   `safety-narrowed`. On Antigravity it receives `run_command` beside `write_to_file` and records no
-  `capability-not-isolable` (ADR 0022). With `filesystem.write: allow` beside the shell, these three roles
-  (`architect`, `product-owner`, and `docs-dev`) also no longer raise `capability-not-isolable` on Devin. The conductor's `intake-path`, `plan-path`,
+  `capability-not-isolable` (ADR 0022). With `filesystem.write: allow` beside the shell, these two roles
+  (`architect` and `docs-dev`) also no longer raise `capability-not-isolable` on Devin. The conductor's `intake-path`, `plan-path`,
   and `spec-path` references pre-create an empty destination before dispatching, and again before
   redispatching a role that reported a write error on a nonexistent file — the harness-neutral
   fallback for any harness that withholds file creation from subagents.
@@ -1285,12 +1286,13 @@ and validates.
   contract in [requirements](requirements.md) (KS-001 and the render requirement). The
   earlier 48-file Copilot tree that omitted resources is historical, not current
   behaviour.
-- **Skill canonical bytes and retained resources**: `code-review-loop` and `kilo-review-loop` are
-  authored in Kyber-Squad.
+- **Skill canonical bytes and retained resources**: `kw-review-loop` and
+  `kw-plan-and-execute` are authored in Kyber-Squad.
   Every imported canonical raw `SKILL.md` except the
-  five explicitly evolved skills (`bug-crusher`, `code-review`, `product-owner`,
-  `create-pull-request`, and `pr-review-fix-comments`) still matches the canonical bytes;
-  `create-pull-request-github` is retired into `create-pull-request`. Canonical source and both
+  four explicitly evolved skills (`bug-crusher`, `code-review`, `kw-spec`,
+  and `create-pull-request`) still matches the canonical bytes;
+  `create-pull-request-github` is retired into `create-pull-request`, and `code-review-loop`,
+  `kilo-review-loop` and `pr-review-fix-comments` are retired into `kw-review-loop`. Canonical source and both
   recursive package formats retain every skill resource under
   `products/kyber-squad/skills/` beside each `SKILL.md`, and resolve the retained references. The
   `response-format` skill is retired (see [response preferences](#response-preferences-injected-at-deploy)). Every retained resource
@@ -1883,6 +1885,11 @@ New data files use the `.yml` extension, as every YAML file in the repository do
   `task-file: none`, which keeps `KW-DOC-TASKS-006` quiet. `docs-dev` has one body for both flows, so
   its task-file steps live in `products/kyber-squad/agents/docs-dev/references/task-file.md`. It reads
   that page for a specification closeout and for a plan closeout without the key.
+- **A `kw-conductor-v4` plan is not saved.** The one-page plan lives in the session and in the pull request
+  description, so there is no plan file, index row, harvest or archive step. A handoff names only a
+  technology on its first line and carries its own `<task>`; the dispatch hook adds the gates, host rules
+  and standard. A finished spec still has its `tasks.yml`, and its tasks go out by task id. It starts no code
+  review unless the user asks: the declared gates, the tests it runs and a reread of the request are its checks.
 - **What a prompt carries.** Files as path plus symbol, full test class names, the exact commands
   to run, the acceptance criteria, and the technology's own rules, skills and standard. Line
   numbers are hints at most, because an earlier task on the same file moves them. The measured
@@ -2024,6 +2031,25 @@ The file has a shelf life of exactly one plan. `docs-dev` removes it with `git r
 that archives the plan, so it never reaches `main` — this repository squash merges, and nothing
 durable is lost because the archived plan keeps the decisions, tasks and test contract. A file left
 behind fails `docs validate --merge-ready`.
+
+### `kw-bug-crusher`: one bug in the lead agent's own session
+
+The `kw-bug-crusher` skill guides a lead agent through one bug: reproduce, find the cause, prove it with a
+failing test, fix, verify. It runs in the session that loads it and has no agent of its own. It writes no plan
+file and requires no other agent, because a hand-off makes a second agent read the same code again. It may start
+`bug-crusher-investigator` or a developer tier when that saves more than it costs. The loading agent owns
+run start, the tooling check, gates, the documentation-impact review and delivery.
+
+The skill ends with one result block:
+
+| Result | Meaning | What the lead agent does next |
+|---|---|---|
+| `FIXED` | The reproduction and the tests around the change pass, and the fix is committed | Gates, review and delivery |
+| `BLOCKED` | The bug did not reproduce, is already fixed, or a test conflicts with no written proof of which is right | Reports what is missing |
+| `TOO_LARGE` | The cause is still unknown, two fixes failed, or the fix changes security, a public API or stored data | Plans from the evidence in the block, without a second investigation |
+
+The number of files never makes a bug `TOO_LARGE`. The `bug-crusher` workflow is separate: it keeps its own
+investigator-first path and file-count tripwires.
 
 ## 10. Plan and specification lifecycle: documentation impact, design harvest, every-change review, closeout
 
@@ -2502,13 +2528,11 @@ are shipped in shadow until enforced (see the [Arbiter architecture](../kyber-ar
 - **Code review.** Every lens and refutation dispatch of one review carries `REVIEW_RUN: <id>`, so the
   findings of one review share a store and a repeated finding is refuted as a duplicate
   (`KW-ARB-DUP-001`). A refutation of a finding dropped as a nitpick is skipped (`KW-ARB-NITPICK-002`).
-- **Review loops.** `kilo-review-loop` and `code-review-loop` read bot-authored issue comments and
-  review bodies as well as inline threads. A bot's PR-level summary is classified row by row
-  (`KW-ARB-COMMENT-001`, summary mode). After pushing, the loop posts one PR comment that links the
-  summary and lists **Fixed**, **Already fixed**, **Nitpick** and **Not changed** rows. While
-  `KW-ARB-COMMENT-001` is in shadow the Arbiter hands every summary row back as `real`, so the loop acts
-  on each row as it would without the Arbiter. A summary has
-  no thread, so nothing is resolved; inline threads keep reply-and-resolve.
+- **Review loop.** `kw-review-loop` does not call the Arbiter. `KW-ARB-COMMENT-001` ships in shadow and
+  hands every comment back as `real`, so a call per comment changed nothing; the agent decides each
+  comment against the code. No shipped skill calls `arbiter_classify_bot_review_comment` now, so the rule
+  gathers no shadow data from Squad runs. The tool and its CLI form still work. After pushing, the loop
+  answers a bot's summary findings in one PR comment, because a summary has no thread to resolve.
 - **Known gap.** The fixing-commit check for summary rows (Requirement 20.5) is not delivered. An
   `already-fixed` answer for a summary row rests on the model alone.
 
@@ -2609,7 +2633,7 @@ task without one — and `failed attempts` is how many attempts at that task alr
 A failed attempt moves the next attempt exactly one tier up and never down. A failure on `dev-hard`
 stays on `dev-hard`, where the existing circuit-breaker applies unchanged: the limit of three rework
 dispatches per failure cluster, and above it architect mediation. A dispatch that belongs to no task
-has no rating, so it starts on `dev-medium` and moves to `dev-hard` on its second attempt. A task
+has no rating unless the caller gives one, so it starts on `dev-medium` and moves to `dev-hard` on its second attempt. A task
 whose role is `docs-dev` or `devops` keeps that role and is never stepped up.
 
 One step up, never a jump to `dev-hard` on the third try, is the owner's choice of the existing
@@ -2669,7 +2693,10 @@ the rule writes nothing.
 ### What a tiered dispatch carries
 
 The conductor dispatches the task id, the task's technology where the dispatch belongs to no task,
-and the failed-attempt count, plus the prior-results file when earlier reports matter. The dispatch
+and the failed-attempt count, plus the prior-results file when earlier reports matter. A dispatch that
+belongs to no task also carries a `<task>` part the dispatcher writes, and the dispatcher may name a
+`difficulty` to the dispatch tool to choose the tier. Its prompt prints the gate command with
+`--technology`, because the gate runner has no task file to read the technology from. The dispatch
 hook replaces the task id with the whole prompt before the worker starts, so the conductor never
 reads or retypes it, and every other line of the dispatch survives. The prompt's parts, its tags and
 the harness-by-harness delivery path are in
