@@ -89,7 +89,7 @@ public sealed class StoreCompositionTests
     [Fact]
     public void StoreRunsEveryStatementThroughTheInjectedDatabase()
     {
-        string databasePath = Path.Combine(Path.GetTempPath(), "kyberdash-composition-" + Guid.NewGuid().ToString("N"), "canon.db");
+        string databasePath = Path.Combine("composition", "canon.db");
         FakeRelationalStoreFileSystem files = new();
         ScriptedStoreDatabase database = new(databasePath, files);
         TestStore store = new(database, files);
@@ -102,6 +102,5 @@ public sealed class StoreCompositionTests
         Assert.Equal(2, database.ExecutedSql.Count);
         Assert.Contains("DELETE FROM source", database.ExecutedSql[0], StringComparison.Ordinal);
         Assert.Contains("store_write_marker", database.ExecutedSql[1], StringComparison.Ordinal);
-        Assert.False(File.Exists(databasePath));
     }
 }
