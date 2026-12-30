@@ -411,6 +411,11 @@ public sealed class SquadHookJsonBlockTests
     [InlineData(SquadHookBlockFormat.Devin, """{"SubagentStop":[]}""")]
     [InlineData(SquadHookBlockFormat.Antigravity, """{"my-group":{"enabled":false}}""")]
     [InlineData(SquadHookBlockFormat.Antigravity, """{"my-group":{"PreToolUse":[]}}""")]
+    [InlineData(SquadHookBlockFormat.Claude, """{"hooks":{"subagentStop":[]}}""")]
+    [InlineData(SquadHookBlockFormat.Cursor, """{"version":1,"hooks":{"POSTTOOLUSE":[]}}""")]
+    [InlineData(SquadHookBlockFormat.Codex, """{"hooks":{"postToolUse":[]}}""")]
+    [InlineData(SquadHookBlockFormat.Factory, """{"sessionEnd":[]}""")]
+    [InlineData(SquadHookBlockFormat.Devin, """{"postToolUse":[]}""")]
     public void IsEmptyIsFalseWhenAnythingSquadDidNotWriteRemains(SquadHookBlockFormat format, string json) =>
         Assert.False(SquadHookJsonBlock.IsEmpty(format, json));
 

@@ -61,6 +61,9 @@ public static class SquadHookJsonBlock
     // The lower-case spellings a Claude settings file held before the PascalCase fix.
     private static readonly string[] LegacyClaudeContainers = ["preToolUse", "postToolUse"];
 
+    // Cursor's own spellings, which Squad writes into a new file.
+    private static readonly string[] CursorContainers = ["preToolUse", "postToolUse"];
+
     private const string MissingReason = "missing";
 
     private const string ModifiedReason = "modified";
@@ -213,18 +216,20 @@ public static class SquadHookJsonBlock
     }
 
     /// <summary>
-    /// Whether a property is one of the format's own hook containers holding no entry. Casing is ignored because
-    /// Cursor's containers are camel-case and older Claude files hold that spelling too.
+    /// Whether a property is one of the format's own hook containers holding no entry. Names match exactly: a
+    /// spelling Squad never wrote is the user's content. Cursor is read in both casings, and older Claude files
+    /// hold the two lower-case tool containers.
     /// </summary>
     private static bool IsEmptySquadContainer(SquadHookBlockFormat format, KeyValuePair<string, JsonNode?> property)
     {
         string[] names = format switch
         {
             SquadHookBlockFormat.Antigravity => [],
-            SquadHookBlockFormat.Claude => ClaudeContainers,
+            SquadHookBlockFormat.Claude => [.. ClaudeContainers, .. LegacyClaudeContainers],
+            SquadHookBlockFormat.Cursor => [.. PreAndPostContainers, .. CursorContainers],
             _ => RootContainerNames(format),
         };
-        return property.Value is JsonArray { Count: 0 } && names.Contains(property.Key, StringComparer.OrdinalIgnoreCase);
+        return property.Value is JsonArray { Count: 0 } && names.Contains(property.Key, StringComparer.Ordinal);
     }
 
     /// <summary>

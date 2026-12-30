@@ -110,6 +110,22 @@ public sealed class SquadUninstallKeepsUserContentTests
             JsonNode.Parse(_state.Files.ReadAllText(CursorHooks))));
     }
 
+    [Fact]
+    public void UninstallKeepsAHookListTheUserSpelledInAnUnsupportedCasing()
+    {
+        InstallClaudeAndCursor(ClaudeBlock());
+        JsonObject settings = JsonNode.Parse(_state.Files.ReadAllText(ClaudeSettings))!.AsObject();
+        settings["hooks"]!["subagentStop"] = new JsonArray();
+        _state.Files.WriteAllText(ClaudeSettings, settings.ToJsonString());
+
+        Uninstall();
+
+        Assert.True(_state.Files.FileExists(ClaudeSettings), "The user's settings file was deleted.");
+        Assert.True(JsonNode.DeepEquals(
+            JsonNode.Parse("""{"hooks":{"subagentStop":[]}}"""),
+            JsonNode.Parse(_state.Files.ReadAllText(ClaudeSettings))));
+    }
+
     private void AddUserSettings()
     {
         JsonObject settings = JsonNode.Parse(_state.Files.ReadAllText(ClaudeSettings))!.AsObject();
