@@ -66,4 +66,17 @@ public sealed class RunEvidenceAdvisoryGateTests
             "Review: approved after 1 round; no blocking check ran; advisory findings: slop-scan; no open findings.",
             RunEvidence.SummarizeReview(review).Line);
     }
+
+    [Fact]
+    public void TheReviewLineNamesAdviceBesideAFailedBlockingCheck()
+    {
+        KyberWeave.Core.Docs.Delivery.ReviewEvidence review = new(
+            1,
+            new ReviewOutcome(ReviewVerdict.RequestChanges, RiskGrade.Low, [], [], []),
+            [new GateResult("build", true, 1, "failed"), new GateResult("slop-scan", false, 1, "2 findings")]);
+
+        Assert.Equal(
+            "Review: changes still requested after 1 round; 1 of its 2 checks failed; advisory findings: slop-scan; no open findings.",
+            RunEvidence.SummarizeReview(review).Line);
+    }
 }

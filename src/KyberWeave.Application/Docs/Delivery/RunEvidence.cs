@@ -133,8 +133,11 @@ public static partial class RunEvidence
         string verdict = review.Outcome.Verdict == ReviewVerdict.Approve ? "approved" : "changes still requested";
         string gates = ranGates == 0 ? string.Empty
             : failedGates > 0 ? $"; {failedGates.ToString(CultureInfo.InvariantCulture)} of its {Count(ranGates, "check")} failed"
-            : advisory.Count > 0 ? $"; {(review.Gates.Any(gate => gate.Blocking && !gate.NotApplicable) ? "its blocking checks passed" : "no blocking check ran")}; advisory findings: {string.Join(", ", advisory)}"
-            : $"; its {Count(ranGates, "check")} passed";
+            : advisory.Count == 0 ? $"; its {Count(ranGates, "check")} passed"
+            : review.Gates.Any(gate => gate.Blocking && !gate.NotApplicable) ? "; its blocking checks passed"
+            : "; no blocking check ran";
+        if (advisory.Count > 0)
+            gates += $"; advisory findings: {string.Join(", ", advisory)}";
         string findings = pending.Count == 0 ? "; no open findings"
             : review.Outcome.Verdict == ReviewVerdict.Approve ? $"; {BySeverity(review.Outcome.Accepted)} left for you, listed below"
             : $"; {Count(pending.Count, "finding")} open, listed below";
