@@ -37,8 +37,8 @@
       },
       "Markdig": {
         "type": "Transitive",
-        "resolved": "1.6.0",
-        "contentHash": "rJEpDfPM8wrfXUgkNejjg2bJN9bciy44uVyRwKUI+92CnSmbaLeJTLPYcCdvgM4RFsKrhs8d2H2hO78yZpMl3g=="
+        "resolved": "1.8.0",
+        "contentHash": "FSbvOVANd1gIM1kPUaMnAQra4kxmvy/OVj3tS7ZpijDH5rk8Hs253y7aMpmQwGy8myOXM/a6VMcACu45hzP/OQ=="
       },
       "Microsoft.Data.Sqlite.Core": {
         "type": "Transitive",
@@ -83,7 +83,7 @@
           "KyberWeave.Data": "[0.1.0, )",
           "KyberWeave.Domain": "[0.1.0, )",
           "KyberWeave.Kernel": "[0.1.0, )",
-          "Markdig": "[1.6.0, )",
+          "Markdig": "[1.8.0, )",
           "Microsoft.Extensions.DependencyInjection.Abstractions": "[10.0.16, )",
           "YamlDotNet": "[18.1.2, )"
         }
@@ -117,7 +117,7 @@
       "kyberweave.kernel": {
         "type": "Project",
         "dependencies": {
-          "Markdig": "[1.6.0, )",
+          "Markdig": "[1.8.0, )",
           "YamlDotNet": "[18.1.2, )"
         }
       }
