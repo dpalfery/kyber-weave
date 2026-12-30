@@ -556,7 +556,8 @@ variable, or put the OpenRouter key in it.
 
 **When no key is sent.** A loopback endpoint needs no key and is sent none, and no key, environment
 or stored, is sent over plain HTTP. `setup` refuses a non-loopback `http` endpoint, and `install`
-refuses one that would need a key, with `KW-ARB-CONFIG-010` before they prompt for or write anything.
+refuses one that the run or your override would ask a model at, with `KW-ARB-CONFIG-010` before
+they prompt for or write anything.
 
 Exit `2` for client-input errors, `1` for operational failures, `0` for
 success or no-op.

@@ -1072,9 +1072,10 @@ public sealed class ArbiterInstallServiceSeamsTests
     /// dry run too.
     /// </summary>
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task Prepare_PlainHttpOverrideEndpoint_StopsBeforeTheKeyIsTouched(bool dryRun)
+    [InlineData(true, "systemone")]
+    [InlineData(false, "systemone")]
+    [InlineData(true, null)]
+    public async Task Prepare_PlainHttpOverrideEndpoint_StopsBeforeTheKeyIsTouched(bool dryRun, string? providerOption)
     {
         RecordingStore store = new();
         FakeArbiterUserSettings settings = new()
@@ -1085,7 +1086,7 @@ public sealed class ArbiterInstallServiceSeamsTests
         ArbiterInstallService service = Service(settings, store: store);
 
         ArbiterInstallPrepared prepared = await service.PrepareAsync(
-            Request(pathOption: null, projectScope: false, providerOption: "systemone", arbiterKey: "typed-key", dryRun: dryRun),
+            Request(pathOption: null, projectScope: false, providerOption: providerOption, arbiterKey: "typed-key", dryRun: dryRun),
             TestContext.Current.CancellationToken);
 
         Assert.Equal(1, prepared.ExitCode);

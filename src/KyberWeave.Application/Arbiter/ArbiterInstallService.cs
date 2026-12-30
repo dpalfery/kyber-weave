@@ -128,8 +128,10 @@ public sealed class ArbiterInstallService(
 
         ArbiterProviderKind providerKind = ReportProviderChoice(request, existingKind, effective.Provider.Kind, events);
         bool needsKey = providerKind == ArbiterProviderKind.Systemone && !IsLoopbackEndpoint(endpoint);
-        // No key resolves for plain HTTP, so stop before a key is prompted for, stored or a hook deployed.
-        if (needsKey && RuleValidator.CheckEndpoint(endpoint, filePath: null) is { Code: RuleValidator.PlainHttpEndpoint } plainHttp)
+        // No key resolves for plain HTTP, so stop before a key is prompted for, stored or a hook deployed. The
+        // hook runs the override's kind, which may ask a model when this run demands no key.
+        bool asksModel = needsKey || effective.Provider.Kind == ArbiterProviderKind.Systemone;
+        if (asksModel && RuleValidator.CheckEndpoint(endpoint, filePath: null) is { Code: RuleValidator.PlainHttpEndpoint } plainHttp)
         {
             events.Add(new ArbiterInstallError($"{plainHttp.Code}: {plainHttp.Message} {plainHttp.Hint}"));
             context = InstallContext.Stopped(1);
