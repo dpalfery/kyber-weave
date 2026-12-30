@@ -431,6 +431,27 @@ public sealed class ReviewGatesRedModeTests : IDisposable
         Assert.False(judged.Gates[1].Passed);
     }
 
+    /// <summary>Advice is left out, so a task with no test gate has nothing left to judge: RED does not apply, and nothing passed.</summary>
+    [Fact]
+    public void AFailedAdvisoryGateAloneLeavesRedNotApplicableWithoutAPassedGate()
+    {
+        GateReport ran = new(GateReport.CurrentSchema, [new GateResult("slop-scan", false, 1, "2 findings")]);
+
+        (GateReport judged, RedOutcome outcome) = ReviewGateReporting.ApplyRed(
+            ran,
+            [new PlannedTaskGate("slop-scan", false, 60, [], ["node", "slop-scan.js", "delta"])],
+            new Dictionary<string, string>(StringComparer.Ordinal) { ["slop-scan"] = "2 findings added" },
+            ["src/A.ts"],
+            _ => null,
+            new DiagnosticReport());
+
+        Assert.True(outcome.Passed, outcome.Reason);
+        Assert.False(judged.Gates[0].Passed);
+        IReadOnlyList<string> lines = ReviewGateReporting.RedLines(outcome, "dev-easy", judged, "red.json", 1);
+        Assert.StartsWith("TASK_GATE: NONE_APPLICABLE ", lines[0], StringComparison.Ordinal);
+        Assert.Equal("RED_EVIDENCE: not applicable — no selected gate runs tests; advisory gates failed: slop-scan", lines[1]);
+    }
+
     /// <summary>The run skips its test gates after a build with missing symbols, so an advisory build is then the only evidence.</summary>
     [Fact]
     public void AnAdvisoryBuildThatFailsOnMissingSymbolsIsStillJudged()
