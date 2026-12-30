@@ -2409,10 +2409,11 @@ public sealed class SquadTransaction : ISquadTransaction
                 string folder = Path.Combine(file.PhysicalRoot, Path.Combine(segments[..depth]));
                 try
                 {
-                    if (Enumerable.Range(1, depth - 1).Any(ancestor =>
+                    // The folder itself counts too: one that is now a link is as little the deployment's as its parents.
+                    if (Enumerable.Range(1, depth).Any(length =>
                             TransactionSupport.GetEntryKind(
                                 _files,
-                                Path.Combine(file.PhysicalRoot, Path.Combine(segments[..ancestor]))) ==
+                                Path.Combine(file.PhysicalRoot, Path.Combine(segments[..length]))) ==
                             OriginalEntryKind.DirectorySymbolicLink))
                     {
                         if (reported.Add(folder))

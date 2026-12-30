@@ -143,6 +143,60 @@ public sealed class SquadDeploymentStateUpdateTests : InMemoryDeploymentStateTes
         Assert.True(Files.DirectoryExists(theirs));
     }
 
+    /// <summary>The same holds when the skill's own folder is the link.</summary>
+    [Fact]
+    public void ASkillFolderThatIsNowALinkIsLeftAloneWithAWarning()
+    {
+        string skill = ToPlatformPath(Root, ".codex/skills/gone");
+        string theirs = ToPlatformPath(Root, "operator-data");
+        CheckpointObserver observer = new(checkpoint =>
+        {
+            if (checkpoint.Kind != SquadTransactionCheckpointKind.Committed)
+                return;
+
+            Files.DeleteTreeNoFollow(skill);
+            Files.CreateDirectory(theirs);
+            Files.CreateDirectoryLink(skill, theirs);
+        });
+
+        SquadTransaction transaction = ExecuteUpdateDropping([".codex/skills/gone/SKILL.md"], () => { }, observer);
+
+        Assert.Single(transaction.Warnings, warning => warning.Contains("left alone", StringComparison.Ordinal));
+        Assert.True(Files.DirectoryExists(theirs));
+        Assert.NotNull(Files.GetLinkTarget(skill));
+    }
+
+    /// <summary>A root that is not a full path is refused like any other malformed journal field.</summary>
+    [Theory]
+    [InlineData("")]
+    [InlineData("relative/path")]
+    public void RecoverRefusesAJournalWhoseRootIsNotAFullPath(string physicalRoot)
+    {
+        IReadOnlyDictionary<string, TreeEntry>? interrupted = null;
+        CheckpointObserver observer = new(checkpoint =>
+        {
+            if (checkpoint.Kind == SquadTransactionCheckpointKind.AfterImagePublished)
+                interrupted ??= CaptureTree(Root);
+        });
+        ExecuteUpdateDropping([".codex/skills/gone/SKILL.md"], () => { }, observer);
+        RestoreTree(Root, Assert.IsAssignableFrom<IReadOnlyDictionary<string, TreeEntry>>(interrupted));
+
+        string journal = Path.Combine(
+            StoreAt(Root).ResolveTransactionDirectory(Root, SquadDeploymentScope.Project),
+            "intent.json");
+        JsonNode intent = JsonNode.Parse(Files.ReadAllText(journal))!;
+        foreach (JsonNode? file in intent["files"]!.AsArray())
+            file!["physicalRoot"] = physicalRoot;
+        Files.WriteAllText(journal, intent.ToJsonString());
+        SortedDictionary<string, TreeEntry> project = CaptureTree(Root);
+
+        InvalidDataException refusal = Assert.Throws<InvalidDataException>(() =>
+            TransactionAt(Root).Recover(Root, SquadDeploymentScope.Project));
+
+        Assert.Contains("not a full path", refusal.Message, StringComparison.Ordinal);
+        AssertTreesEqual(project, CaptureTree(Root));
+    }
+
     /// <summary>
     ///     A project's journal can arrive with a cloned repository, so recovery refuses one that names a root other
     ///     than the project, before it touches anything.
