@@ -178,7 +178,8 @@ def resharper(tree, files):
     """The project's own analyzers stay off: its build already runs them, and Sonar's licence limits giving its output to an AI.
 
     One run at a time on a machine: parallel runs fail on JetBrains' shared licence file."""
-    for solution, names in solutions(tree, files).items():
+    owned = solutions(tree, files)
+    for solution, names in owned.items():
         with tempfile.TemporaryDirectory() as temp:
             out = pathlib.Path(temp) / "out.sarif"
             done = subprocess.run([JB, "inspectcode", str(tree / solution), "--include=" + ";".join(f"**/{pathlib.PurePath(n).name}" for n in names), f"-o={out}", "-f=Sarif", "-e=SUGGESTION",
@@ -193,6 +194,9 @@ def resharper(tree, files):
                     where = hit["locations"][0]["physicalLocation"]
                     path = (tree / solution.parent / urllib.parse.unquote(where["artifactLocation"]["uri"])).resolve()
                     yield path, where["region"]["startLine"], hit["ruleId"], hit["level"], hit["message"]["text"]
+    covered = {name for names in owned.values() for name in names}
+    if missed := [name for name in files if name not in covered]:  # said after the others are reported
+        raise RuntimeError(f"not inspected, no solution holds them: {', '.join(missed)}")
 
 
 def slopwatch(tree, files):

@@ -323,6 +323,12 @@ class Tools(Case):
         where = {"physicalLocation": {"artifactLocation": {"uri": "My%20File.cs"}, "region": {"startLine": 1}}}
         self.assertEqual([hit[0].name for hit in self.analysed(self.result([where]))], ["My File.cs"])
 
+    def test_a_file_in_no_solution_is_reported_as_not_inspected(self):
+        self.put("src/a/A.sln", "")
+        with mock.patch.object(front.subprocess, "run") as run, self.assertRaisesRegex(RuntimeError, "tools/X.cs"):
+            list(front.resharper(self.work, ["tools/X.cs"]))
+        run.assert_not_called()
+
     def test_a_result_with_no_location_is_passed_over(self):
         where = {"physicalLocation": {"artifactLocation": {"uri": "a.cs"}, "region": {"startLine": 1}}}
         self.assertEqual(len(self.analysed(self.result([]), self.result([where]))), 1)
