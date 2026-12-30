@@ -189,8 +189,15 @@ class ListTests(unittest.TestCase):
     def test_a_cursor_that_does_not_move_ends_the_read(self):
         gh = FakeGh([thread(1)])
         gh.stuck_cursor = True
-        with self.assertRaises(pt.InputError):
+        with self.assertRaises(pt.GhError):
             pt.inventory(request(gh))
+
+    def test_a_thread_with_unreadable_comments_is_an_error_not_a_traceback(self):
+        whole = thread(1)["comments"]
+        for comments in (None, {**whole, "nodes": None}, {"nodes": []}):
+            with self.subTest(comments=comments):
+                gh = FakeGh([{**thread(1), "comments": comments}])
+                self.assertEqual(2, pt.main(["list", "7", "--repo", "o/r"], gh=gh))
 
     def test_unreadable_pull_request_is_an_error_not_an_empty_list(self):
         def gh(*_):
@@ -414,6 +421,12 @@ class WaitTests(unittest.TestCase):
             return gh(*args)
         code, answer = self.wait(failing)
         self.assertEqual((2, "unreadable", 1), (code, answer["result"], answer["run"]))
+
+    def test_a_stuck_cursor_after_a_finished_review_is_unreadable_too(self):
+        gh = FakeGh([thread(1)], runs=[check()])
+        gh.stuck_cursor = True
+        code, answer = self.wait(gh)
+        self.assertEqual((2, "unreadable"), (code, answer["result"]))
 
     def test_a_push_while_the_review_settles_ends_the_wait(self):
         gh = FakeGh([thread(1)], runs=[check()])

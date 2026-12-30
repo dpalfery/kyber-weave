@@ -113,7 +113,7 @@ def read_pages(field, fetch, cursor=None):
         except (KeyError, TypeError) as error:
             raise GhError(f"GitHub returned no readable {field}") from error
         if not cursor or cursor in seen:
-            raise InputError(f"GitHub announced another page of {field} but gave no new cursor")
+            raise GhError(f"GitHub announced another page of {field} but gave no new cursor")
         seen.add(cursor)
 
 
@@ -153,14 +153,20 @@ class PullRequest:
 
         cursor = thread["comments"]["pageInfo"].get("endCursor")
         if not cursor:
-            raise InputError("GitHub announced more comments on a thread but gave no cursor")
+            raise GhError("GitHub announced more comments on a thread but gave no cursor")
         return read_pages("comments", fetch, cursor)
 
     def threads(self):
         found = self.pages("reviewThreads", THREAD_NODE)
         for thread in found:
-            if thread["comments"]["pageInfo"]["hasNextPage"]:
-                thread["comments"]["nodes"] += self.replies_after(thread)
+            try:
+                comments = thread["comments"]
+                if not isinstance(comments["nodes"], list):
+                    raise TypeError("comments are not a list")
+                if comments["pageInfo"]["hasNextPage"]:
+                    comments["nodes"] += self.replies_after(thread)
+            except (KeyError, TypeError) as error:
+                raise GhError("GitHub returned a thread with no readable comments") from error
         return [t for t in found if t["comments"]["nodes"]]
 
     def head(self):
