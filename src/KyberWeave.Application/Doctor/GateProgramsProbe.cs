@@ -126,8 +126,8 @@ public static class GateProgramsProbe
     };
 
     /// <summary>
-    ///     The commands pinned by the .NET tool manifests in a gate's directory and each one above it up to the repository
-    ///     root, in either place dotnet reads one; empty when there is none.
+    ///     The commands pinned by the .NET tool manifests dotnet reads for a gate: in its directory and each one above it up
+    ///     to the repository root or a manifest marked <c>isRoot</c>, in either place; empty when there is none.
     /// </summary>
     private static HashSet<string> PinnedDotnetTools(string repositoryRoot, string workingDirectory, IDoctorFileSystem files)
     {
@@ -135,28 +135,30 @@ public static class GateProgramsProbe
         for (string directory = workingDirectory; ; directory = Path.GetDirectoryName(directory) ?? string.Empty)
         {
             string full = Path.Combine(repositoryRoot, directory);
-            names.UnionWith(ManifestCommands(Path.Combine(full, ".config", "dotnet-tools.json"), files));
-            names.UnionWith(ManifestCommands(Path.Combine(full, "dotnet-tools.json"), files));
-            if (directory.Length == 0)
+            if (AddManifestCommands(Path.Combine(full, ".config", "dotnet-tools.json"), files, names)
+                || AddManifestCommands(Path.Combine(full, "dotnet-tools.json"), files, names)
+                || directory.Length == 0)
+            {
                 return names;
+            }
         }
     }
 
-    private static HashSet<string> ManifestCommands(string manifest, IDoctorFileSystem files)
+    /// <summary>Adds the commands one manifest pins; true when it is marked as the root, where dotnet stops searching.</summary>
+    private static bool AddManifestCommands(string manifest, IDoctorFileSystem files, HashSet<string> names)
     {
-        HashSet<string> names = new(StringComparer.Ordinal);
         if (!files.FileExists(manifest))
-            return names;
+            return false;
 
         try
         {
             using JsonDocument document = JsonDocument.Parse(files.ReadAllText(manifest));
-            if (document.RootElement.ValueKind != JsonValueKind.Object
-                || !document.RootElement.TryGetProperty("tools", out JsonElement tools)
-                || tools.ValueKind != JsonValueKind.Object)
-            {
-                return names;
-            }
+            if (document.RootElement.ValueKind != JsonValueKind.Object)
+                return false;
+
+            bool isRoot = document.RootElement.TryGetProperty("isRoot", out JsonElement root) && root.ValueKind == JsonValueKind.True;
+            if (!document.RootElement.TryGetProperty("tools", out JsonElement tools) || tools.ValueKind != JsonValueKind.Object)
+                return isRoot;
 
             foreach (JsonProperty tool in tools.EnumerateObject())
             {
@@ -172,12 +174,12 @@ public static class GateProgramsProbe
                     .Select(command => command.GetString()!));
             }
 
-            return names;
+            return isRoot;
         }
         catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
         {
             // An unreadable manifest pins nothing this check can name; dotnet reports the file itself when a gate runs.
-            return names;
+            return false;
         }
     }
 

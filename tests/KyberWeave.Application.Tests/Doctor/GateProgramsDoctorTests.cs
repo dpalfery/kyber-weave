@@ -131,6 +131,31 @@ public sealed class GateProgramsDoctorTests
         Assert.DoesNotContain("(root)", check.Reason, StringComparison.Ordinal);
     }
 
+    /// <summary>dotnet searches upwards from the gate's directory and stops at a manifest marked as the root.</summary>
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public async Task EveryDirectoryUpToARootManifestIsSearched(bool middleIsRoot, bool rootToolIsSeen)
+    {
+        WriteManifest();
+        _world.Files.CreateDirectory(Path.Combine(_world.Root, "web", ".config"));
+        _world.Files.WriteAllText(
+            Path.Combine(_world.Root, "web", ".config", "dotnet-tools.json"),
+            """{"version":1,"isRoot":MIDDLE,"tools":{"webtool":{"version":"1.0.0","commands":["webtool"]}}}"""
+                .Replace("MIDDLE", middleIsRoot ? "true" : "false", StringComparison.Ordinal));
+
+        DoctorCheck check = Assert.Single(await Run(
+            [
+                new GateCommand("middle", null, ["dotnet", "webtool"], "web/sub"),
+                new GateCommand("top", null, ["dotnet", "slopwatch"], "web/sub"),
+            ],
+            _ => true,
+            () => new ProcessRunResult(1, "Run \"dotnet tool restore\" to make the command available.", false)));
+
+        Assert.Contains("'dotnet webtool' (middle)", check.Reason, StringComparison.Ordinal);
+        Assert.Equal(rootToolIsSeen, check.Reason!.Contains("(top)", StringComparison.Ordinal));
+    }
+
     [Theory]
     [InlineData("dotnet", "slopwatch", "analyze")]
     [InlineData("dotnet", "tool", "run", "slopwatch")]
