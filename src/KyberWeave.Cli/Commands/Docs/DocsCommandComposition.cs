@@ -193,7 +193,7 @@ internal static class DocsCommandComposition
             message,
             "embeddings",
             Hint: mode == DocsAnalysisEmbeddingMode.Required
-                ? "Create the narrow .kyber-weave/.gitignore cache entry and ensure sqlite3 is available."
+                ? "Create the narrow .kyber-weave/.gitignore cache entry and ensure the system SQLite library is available."
                 : "Lexical analysis remains active; configure safe persistence to enable embeddings."));
 
     private static void DisposeIfOwned(object value)

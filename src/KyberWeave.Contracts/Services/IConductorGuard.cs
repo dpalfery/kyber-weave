@@ -21,4 +21,13 @@ public interface IConductorGuard
         string? allowedMcpServer = null,
         string? copilotHome = null,
         string? homeDirectory = null);
+
+    /// <summary>
+    /// Whether the Arbiter was uninstalled for Copilot here (<c>arbiter.disabled-targets</c>), so the guard an agent file
+    /// still carries must say nothing. A configuration that cannot be read is not off.
+    /// </summary>
+    /// <param name="workingDirectory">The event's working directory, or null when it names none.</param>
+    /// <param name="homeDirectory">The operator's home, or null for the user profile.</param>
+    /// <param name="log">Receives the reason the guard stays on despite an unreadable configuration, or null to drop it.</param>
+    bool IsArbiterOff(string? workingDirectory, string? homeDirectory = null, TextWriter? log = null);
 }

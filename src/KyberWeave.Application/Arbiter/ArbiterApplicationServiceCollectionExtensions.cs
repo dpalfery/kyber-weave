@@ -85,7 +85,9 @@ public static class ArbiterApplicationServiceCollectionExtensions
             sp.GetRequiredService<IPathResolver>(),
             sp.GetRequiredService<IProcessEnvironment>()));
         services.TryAddSingleton<IClaudeHookCoverage>(sp => new Core.Arbiter.ClaudeHookCoverage(sp.GetRequiredService<IFileSystem>()));
-        services.TryAddSingleton<IProjectDispatchHookProbe>(sp => new Core.Arbiter.ProjectDispatchHookProbe(sp.GetRequiredService<IFileSystem>()));
+        services.TryAddSingleton<IProjectDispatchHookProbe>(sp => new Core.Arbiter.ProjectDispatchHookProbe(
+            sp.GetRequiredService<IFileSystem>(),
+            sp.GetRequiredService<IProcessEnvironment>()));
         services.TryAddSingleton<IPlanRootResolver>(sp => new Core.Arbiter.Plans.PlanRootResolver(
             sp.GetRequiredService<IGitRepositoryFacts>(),
             sp.GetRequiredService<IPlanFileResolver>(),

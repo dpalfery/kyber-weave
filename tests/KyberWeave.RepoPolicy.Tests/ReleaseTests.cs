@@ -1034,12 +1034,13 @@ public sealed class ReleaseTests
         // that published without one would fail the post-publish inventory check.
         // Issue #417: the per-artifact SBOMs and their attestations gate the
         // release the same way, so the release job waits for both new jobs.
+        // The win-x64 archives must also have started on Windows.
         // The needs list is a set: GitHub runs jobs from the DAG, not file order,
         // so a reorder must stay green while a dropped edge must go red.
         string releaseJob = WorkflowFile.ReadReleaseJob("release");
         HashSet<string> needs = ParseNeedsSet(releaseJob);
         HashSet<string> expectedNeeds = new(
-            ["version", "build", "build-kyberdash", "build-tray", "pack-squad", "sbom", "artifact-sboms", "attest-sbom"],
+            ["version", "build", "build-kyberdash", "build-tray", "pack-squad", "sbom", "artifact-sboms", "attest-sbom", "smoke-windows"],
             StringComparer.Ordinal);
         Assert.Equal(expectedNeeds, needs);
     }

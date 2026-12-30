@@ -1,4 +1,5 @@
 using System.Text.Json;
+using KyberWeave.Application.Arbiter;
 using KyberWeave.Arbiter.Hooks.Adapters;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Contracts.Services;
@@ -19,6 +20,9 @@ namespace KyberWeave.Arbiter.Hooks;
 /// process. One top-level catch turns any exception into an allow: the host logs
 /// <c>KW-ARB-HOOK-001</c> with the reason and writes the harness's allow document,
 /// because a host that cannot decide must not block the dispatch (ADR 0072).
+/// One failure is not allowed through: a project config file that is there but does
+/// not load stops a task dispatch, because the worker would otherwise start with only
+/// its header lines and nobody would be told (ADR 0072, decision 3).
 /// </remarks>
 public sealed class HookCommand : IArbiterHookHost
 {
@@ -145,10 +149,13 @@ public sealed class HookCommand : IArbiterHookHost
             if (scope == HookScope.Global)
             {
                 KyberWeaveConfig? projectConfig = _hostConfig.LoadProject(repoRoot);
-                if (projectConfig is { Arbiter.ExplicitlyEnabled: false })
+                if (projectConfig is not null
+                    && (projectConfig.Arbiter.ExplicitlyEnabled == false
+                        || ArbiterDisabledTargets.Contains(projectConfig.Arbiter.DisabledTargets, adapter.HarnessToken)))
                 {
                     await log.WriteLineAsync(
-                        "Arbiter global scope: deferred-to-project (project opts out: arbiter.enabled: false).")
+                        "Arbiter global scope: deferred-to-project (project opts out: arbiter.enabled: false or " +
+                        "arbiter.disabled-targets).")
                         .ConfigureAwait(false);
                     // The Arbiter is off, but prompt insertion is not an Arbiter action: the dispatch still gets its
                     // prompt. A project hook may insert it too; a dispatch already carrying the prompt is left alone.
@@ -167,9 +174,9 @@ public sealed class HookCommand : IArbiterHookHost
                         bool projectHookCovers;
                         try
                         {
-                            projectHookCovers = _projectHooks.CoversHarness(repoRoot, adapter.HarnessToken);
+                            projectHookCovers = _projectHooks.CoversHarness(repoRoot, adapter.HarnessToken, caller);
                         }
-                        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+                        catch (Exception ex) when (ex is not OutOfMemoryException && ex is not OperationCanceledException)
                         {
                             // A present file that cannot be read is not "no hook", and it must not become a bare
                             // allow: the worker would keep only the header lines. Log the failure and insert.
@@ -224,7 +231,7 @@ public sealed class HookCommand : IArbiterHookHost
                     {
                         config = _hostConfig.Load(repoRoot, scope, home);
                     }
-                    catch (InvalidOperationException ex)
+                    catch (InvalidOperationException ex) when (ex is not ProjectConfigLoadException)
                     {
                         // A missing or broken user config gives no rules to evaluate. It must not become a bare allow:
                         // a global install with the Arbiter off writes no user config, and the worker would keep only
@@ -247,10 +254,13 @@ public sealed class HookCommand : IArbiterHookHost
                 config = _hostConfig.Load(repoRoot);
             }
 
-            if (!config.Arbiter.Enabled)
+            bool uninstalled = ArbiterDisabledTargets.Contains(config.Arbiter.DisabledTargets, adapter.HarnessToken);
+            if (!config.Arbiter.Enabled || uninstalled)
             {
                 await log.WriteLineAsync(
-                    "Arbiter is disabled (arbiter.enabled: false): allowing without evaluation.").ConfigureAwait(false);
+                    uninstalled
+                        ? $"Arbiter is off for {adapter.HarnessToken} (arbiter.disabled-targets): allowing without evaluation."
+                        : "Arbiter is disabled (arbiter.enabled: false): allowing without evaluation.").ConfigureAwait(false);
                 // Prompt insertion is not an Arbiter action: a host with the Arbiter off still expands the dispatch.
                 // A harness whose protocol has no silent answer (Antigravity writes {} for every event) still
                 // receives its allow document here.
@@ -286,6 +296,11 @@ public sealed class HookCommand : IArbiterHookHost
 
             return 0;
         }
+        catch (ProjectConfigLoadException failure)
+        {
+            return await StopOnUnloadableProjectConfigAsync(adapter, payload, caller, failure, stdout, log)
+                .ConfigureAwait(false);
+        }
         catch (Exception ex) when (ex is not OutOfMemoryException && ex is not OperationCanceledException)
         {
             // Hook entry point: fail open so the dispatch continues, and log the failure.
@@ -296,6 +311,47 @@ public sealed class HookCommand : IArbiterHookHost
                 "The dispatch continues without an Arbiter decision.").ConfigureAwait(false);
             return WriteDisabledAllow(adapter, payload, stdout);
         }
+    }
+
+    /// <summary>
+    /// Stops the dispatch whose task prompt cannot be built because the project's config file does not load. The answer
+    /// goes through the adapter's prompt insertion, so it is the harness's own deny document and only a dispatch that
+    /// would have been given a prompt is stopped. Every other event is allowed, as for any other host failure.
+    /// </summary>
+    private async Task<int> StopOnUnloadableProjectConfigAsync(
+        IHarnessHookAdapter adapter,
+        JsonElement payload,
+        string? caller,
+        ProjectConfigLoadException failure,
+        TextWriter stdout,
+        TextWriter log)
+    {
+        string reason = $"{FailClosedCode}: the worker was not started, because the project config " +
+            $"'{failure.ConfigPath}' could not be loaded: {failure.Error} Fix that file, then dispatch again. " +
+            "Tell the user which file it is and what the error says.";
+        await log.WriteLineAsync(failure.Message).ConfigureAwait(false);
+        try
+        {
+            HookContext context = new(
+                failure.RepositoryRoot,
+                _newDecisionId,
+                log,
+                adapter.ObservesReturns,
+                BuildDispatchPrompt: _ => new DispatchPromptExpansion(false, string.Empty, reason));
+            string? stop = adapter.RenderPromptInsertion(payload, caller, context);
+            if (stop is not null)
+            {
+                await stdout.WriteAsync(HookDecisionDocuments.WithUserMessage(stop, reason)).ConfigureAwait(false);
+                return 0;
+            }
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException && ex is not OperationCanceledException)
+        {
+            await log.WriteLineAsync($"{FailClosedCode}: the dispatch could not be stopped ({OneLine(ex.Message)}).")
+                .ConfigureAwait(false);
+        }
+
+        return WriteDisabledAllow(adapter, payload, stdout);
     }
 
     private static JsonElement ParsePayload(string stdin)

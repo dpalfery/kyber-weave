@@ -4,7 +4,7 @@ title: The Arbiter blocks only on machine facts and confident model answers
 doc-type: adr
 status: current
 owner: dpalfery
-last-reviewed: 2026-11-12
+last-reviewed: 2026-12-30
 component: KyberArbiter
 decided-by: []
 supersedes: []
@@ -12,6 +12,7 @@ code-refs:
   - ArbiterTriggerFamilies
   - ArbiterEvaluator
   - HookCommand
+  - ProjectConfigLoadException
   - HeaderBlock
   - PlanFacts
   - GateReportFacts
@@ -27,6 +28,9 @@ Accepted, 2026-11-12. It replaces decisions 1, 3, 8 and 23 of
 [ADR 0053](0053-kyber-arbiter-three-step-decision-gates.md) where they made the Arbiter block on
 text it could not read or on its own failure; ADR 0053 is amended in place to match. The rule
 ids, the ledger, the decision record schema and the three-step model are unchanged.
+
+Amended 2026-12-30: decision 3 no longer covers a project config file that does not load. Allowing
+it started workers with only their header lines, and only a log line said why.
 
 ## Context
 
@@ -59,6 +63,13 @@ question over raw text with calibrated probabilities.
    the hook host or the process all allow. `undecidable` maps to the proceeding effect in every
    trigger family. The ledger event and the decision record still say what happened, and the hook
    logs `KW-ARB-HOOK-001` for errors.
+
+   **One exception.** A project's `kyber-weave.yml` that is there but does not load stops a
+   dispatch the hook would give a task prompt. The deny names the file and the parse error, and the
+   hook logs `KW-ARB-HOOK-001`. The failure is a machine fact under decision 1: a file on disk that
+   a deterministic parser refuses, whether for its YAML, for a value it does not accept or because
+   it cannot be read. A missing project config, a missing or bad user config, a dispatch the hook
+   gives no task prompt and every other event still allow.
 4. **Parsers keep what they dislike.** A header value that fails validation, a repeated name, a
    name in another case and a header line after the block are kept as raw values. A loose
    `PLAN_FILE` that resolves to a file inside the repository reads that plan, because the file

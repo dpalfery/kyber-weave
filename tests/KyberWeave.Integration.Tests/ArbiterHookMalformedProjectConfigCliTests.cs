@@ -6,14 +6,14 @@ using Xunit;
 namespace KyberWeave.Integration.Tests;
 
 /// <summary>
-/// The Arbiter's hook command, run through its real composition on a real project folder, fails closed with
-/// <c>KW-ARB-HOOK-001</c> when the project's configuration is malformed at global scope. Regression test for Kilo review
-/// comments 5 and 6 on PR #527; the rule itself is covered in memory by the unit project.
+/// The Arbiter's hook command, run through its real composition on a real project folder, stops a task dispatch with
+/// <c>KW-ARB-HOOK-001</c> when the project's configuration is malformed at global scope. The rule itself is covered in
+/// memory by the unit project.
 /// </summary>
 public sealed class ArbiterHookMalformedProjectConfigCliTests
 {
     [Fact]
-    public async Task GlobalScope_MalformedProjectConfig_FailsClosedWithKwArbHook001()
+    public async Task GlobalScope_MalformedProjectConfig_DeniesTheDispatchWithKwArbHook001()
     {
         using TempDirectory projectDir = new();
         using TempDirectory homeDir = new();
@@ -42,9 +42,12 @@ public sealed class ArbiterHookMalformedProjectConfigCliTests
             stdout,
             stderr);
 
-        string combined = stdout.ToString() + stderr.ToString();
         Assert.Equal(0, exit);
-        Assert.Contains("KW-ARB-HOOK-001", combined, StringComparison.Ordinal);
-        Assert.Contains("failed to load project config", combined, StringComparison.OrdinalIgnoreCase);
+        JsonNode answer = JsonNode.Parse(stdout.ToString())!;
+        Assert.Equal("deny", (string?)answer["hookSpecificOutput"]!["permissionDecision"]);
+        string message = (string)answer["systemMessage"]!;
+        Assert.Contains("KW-ARB-HOOK-001", message, StringComparison.Ordinal);
+        Assert.Contains(Path.Combine(".kyber-weave", "kyber-weave.yml"), message, StringComparison.Ordinal);
+        Assert.Contains("failed to load project config", stderr.ToString(), StringComparison.Ordinal);
     }
 }

@@ -181,7 +181,10 @@ internal static class SquadCommandComposition
     public static SquadArbiterWiring ResolveArbiterWiring(Core.Arbiter.ArbiterConfig arbiter)
     {
         ArgumentNullException.ThrowIfNull(arbiter);
-        return new SquadArbiterWiring(arbiter.Enabled, Core.Arbiter.ArbiterHookTimeout.SecondsFor(arbiter.Provider.TimeoutMs));
+        return new SquadArbiterWiring(arbiter.Enabled, Core.Arbiter.ArbiterHookTimeout.SecondsFor(arbiter.Provider.TimeoutMs))
+        {
+            DisabledTargets = arbiter.DisabledTargets
+        };
     }
 
     /// <summary>

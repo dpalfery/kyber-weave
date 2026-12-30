@@ -320,7 +320,8 @@ public sealed class ArbiterInstallService(
         try
         {
             desiredText = HostConfigYaml.WithArbiterProviderKind(
-                HostConfigYaml.WithArbiterEnabled(existingText),
+                HostConfigYaml.WithArbiterEnabled(
+                    ArbiterDisabledTargets.With(existingText, request.TargetToken, disabled: false)),
                 kindName);
         }
         catch (InvalidDataException ex)
@@ -365,7 +366,8 @@ public sealed class ArbiterInstallService(
         {
             desiredText = HostConfigYaml.WithArbiterGlobalTargets(
                 HostConfigYaml.WithArbiterProviderKind(
-                    HostConfigYaml.WithArbiterEnabled(existingText),
+                    HostConfigYaml.WithArbiterEnabled(
+                        ArbiterDisabledTargets.With(existingText, request.TargetToken, disabled: false)),
                     kindName),
                 globalTargets);
         }
@@ -469,7 +471,10 @@ public sealed class ArbiterInstallService(
 
         return new SquadArbiterWiring(
             configLoad.Config.Arbiter.Enabled,
-            ArbiterHookTimeout.SecondsFor(configLoad.Config.Arbiter.Provider.TimeoutMs));
+            ArbiterHookTimeout.SecondsFor(configLoad.Config.Arbiter.Provider.TimeoutMs))
+        {
+            DisabledTargets = configLoad.Config.Arbiter.DisabledTargets
+        };
     }
 
     /// <summary>Reports the render's outcome; false means it failed and its errors are recorded.</summary>

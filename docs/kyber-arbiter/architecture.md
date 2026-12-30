@@ -5,7 +5,7 @@ doc-type: architecture
 component: KyberArbiter
 source-root: src/KyberWeave.Domain/Arbiter
 owner: dpalfery
-last-reviewed: 2026-12-27
+last-reviewed: 2026-12-30
 status: current
 decided-by:
   - adr/0053-kyber-arbiter-three-step-decision-gates
@@ -73,7 +73,8 @@ below set by [ADR 0072](../adr/0072-the-arbiter-blocks-only-on-machine-facts-and
   error or timeout, a request over budget, an answer below its floor, and an exception inside the
   evaluator or the hook host are all "cannot decide". `undecidable` maps to the proceeding effect in
   every trigger family, and the decision record keeps the `undecidable` answer with its provider
-  status, so the audit trail shows what happened.
+  status, so the audit trail shows what happened. The one exception is a project config file that
+  does not load, which denies a task dispatch (ADR 0072, decision 3).
 
 An agent that writes `plan_file:` instead of `PLAN_FILE:`, or a path with a space, no longer
 stops a run: the header tier keeps the raw value, the plan lookup tries it against the file on
@@ -324,7 +325,10 @@ One service now answers those questions once per hook invocation.
   unreadable is an input the Arbiter could not read, not a finding: the guard or rule *escalates* (or
   warns, where the harness has no escalation channel) with the precise reason and the path it tried,
   and the dispatch continues. Only a positive finding — a machine fact or a confident model answer
-  that names a violation — blocks. Security checks stay fail-closed: a path that escapes the
+  that names a violation — blocks. A project config file that is there but does not load is such a
+  fact: it denies a task dispatch
+  ([ADR 0072](../adr/0072-the-arbiter-blocks-only-on-machine-facts-and-confident-model-answers.md),
+  decision 3). Security checks stay fail-closed: a path that escapes the
   repository or its worktrees, a plan outside them, and a credential failure are still refusals.
   Each guard and rule applies the same policy, and the prompt guard's "no prompt" refusal is one of
   them: a missing task file warns instead of stopping the dispatch.
@@ -482,7 +486,8 @@ model targets file, `KW-ARB-KEY-001` for a missing key,
 `KW-ARB-LOG-001` for an un-ignored log directory,
 `KW-ARB-BIN-001` for a missing binary, `KW-ARB-GUARD-001` for undeclared planning indexes,
 `KW-ARB-PARSE-001`…`-005` for plan parsing and reading, `KW-ARB-AUDIT-001`…`-004` for the ledger audit,
-and `KW-ARB-HOOK-001` for a hook or evaluator error, which allows and is logged.
+and `KW-ARB-HOOK-001` for a hook or evaluator error, which allows and is logged, except that a project
+config file that does not load denies a task dispatch.
 `KW-ARB-CONFIG-016` warns when the provider timeout in force cannot fit the rendered hook timeout. See the
 [rule reference](../ci-pipelines/rule-reference.md).
 
@@ -616,8 +621,8 @@ flowchart LR
     C -.->|"scoped: judges only an event<br/>whose task is that technology<br/>or builds on it"| D
 ```
 
-A folder file is YAML with no frontmatter and may hold `rules`, `test-file-patterns` and
-`lens-paths`; a rule keeps the shape it had in the shipped file. A file that cannot be read,
+A folder file is YAML with no frontmatter and may hold `rules` and `test-file-patterns`; a rule
+keeps the shape it had in the shipped file. A file that cannot be read,
 does not parse, or names a trigger the Arbiter does not know is reported by
 `kyber-weave arbiter validate` as `KW-ARB-CONFIG-017` naming the file and the rule, and the
 shipped rules for that folder stay in force. A rule that reads a fact its trigger does not
@@ -852,7 +857,7 @@ retarget reach the dispatch. The mode also controls the `KW-ARB-MODEL-001` docto
 | Primary outcome not `allow` | Secondary not delivered | `would-effect` and the evidence `suppressed: primary <outcome>` |
 | No hook and no `serve` call | Nothing runs, nothing logged | None |
 | `serve` call | Outcome labelled advisory | `source: serve` |
-| Invalid new configuration | **Known gap.** The config loader throws on an invalid `arbiter:` key, so the whole hook allows without evaluating and logs `KW-ARB-HOOK-001`. The design intended to skip only the affected rule. | `validate` and `doctor` name `KW-ARB-CONFIG-012` to `-015` |
+| Invalid new configuration | The config loader refuses the file, so no rule is evaluated and a task dispatch is denied with the file and the error ([ADR 0072](../adr/0072-the-arbiter-blocks-only-on-machine-facts-and-confident-model-answers.md), decision 3). The design intended to skip only the affected rule. | The deny, the hook log (`KW-ARB-HOOK-001`), and `validate` and `doctor` naming `KW-ARB-CONFIG-012` to `-015` |
 | Model targets table missing or unreadable | The dispatch is kept on its model | `model.reason: model-targets-unreadable`; `KW-ARB-MODEL-001` at doctor time |
 | Claude model write throws | The dispatch runs with its routing header stripped and no model field | `delivered: false`, `model.reason: model-write-failed`; hook log line `model-write-failed` |
 | Run store write fails | The store reports `unavailable` and never throws; the append is best-effort | The store status; see [phase 3 facts](#phase-3-facts-review-shortcuts-stores-and-comments) |
@@ -1457,12 +1462,34 @@ Arbiter is enabled, because a worker needs its task prompt either way. With the 
 - The file still needs `kyber-weave-arbiter` on `PATH`: Copilot denies a `task` dispatch when a `preToolUse` command
   fails. `kyber-weave squad doctor` probes the program (`KW-ARB-BIN-001`) when this file or a project dispatch hook runs
   it, whatever `arbiter.enabled` says.
-- `kyber-weave arbiter uninstall --target copilot` deletes the file, prompt insertion included. Run
-  `kyber-weave squad update --global` to write it again.
+- `kyber-weave arbiter uninstall --target copilot` keeps the file, removes its worker guard entries, and lists
+  `copilot` in the user configuration's `arbiter.disabled-targets`, so the file inserts the prompt and evaluates no
+  rule.
 - The global Squad receipt owns the file, so `squad uninstall` removes it.
 
 No other harness gets a user-level hook from a global install with the Arbiter off. A worker there starts with only
 the header lines and runs `docs packet` for its task.
+
+### Uninstall keeps prompt insertion
+
+`arbiter uninstall` removes the Arbiter's own artifacts and keeps the hooks Squad writes with the Arbiter off, because
+they insert the task prompt ([ADR 0099](../adr/0099-uninstalling-the-arbiter-keeps-the-prompt-insertion-hook.md)).
+
+| Scope | Kept | Deleted |
+| --- | --- | --- |
+| Project | the Copilot hook file, the Kilo, OpenCode, Pi and Command Code plugin files, the Codex and Cursor hook blocks | the Claude, Factory, Devin and Antigravity hook blocks, and the model targets files |
+| Global | the Copilot hook file, without its worker guard entries | every other Arbiter file and block, and the model targets files |
+
+The target is added to `arbiter.disabled-targets` in the configuration of that scope. A global uninstall creates the
+user configuration when there is none. A project with no configuration keeps no hook and gets no file: a project hook
+cannot insert without one. For a listed target the dispatch hook only inserts, the worker guard refuses nothing, the Copilot conductor guard
+says nothing, and `squad update` renders it as with the Arbiter off. `arbiter install` for the target removes it from
+the list. A listing in the user configuration does not apply in a project that sets `arbiter.enabled: true`, and the two
+guards ignore it where the project configuration cannot be read. Hooks in agent files stay, silent, until the next
+`squad update`.
+
+The table describes what the Squad receipt owns; a hook it does not own is left in place. Without a receipt the
+Arbiter's hooks are deleted, except the global Copilot hook file, which only loses its worker guard entries.
 
 ### Dispatch delivery path
 
@@ -1573,13 +1600,18 @@ flowchart TD
 - **Unmarked dispatches** keep their existing behaviour: an `Explore` dispatch passes through, and an
   unmarked `architect` dispatch is refused by `KW-ARB-PLANNER-001`. The user-level hook runs the same adapter
   and engine as a project hook, so the answer is the same.
-- **Other harnesses** keep deferring when the project enables Arbiter, logging
+- **Other harnesses** defer when the project enables Arbiter and carries a hook for them, logging
   `deferred-to-project (<harness>: no per-dispatch probe; the project's own <harness> hooks decide)`.
-  Antigravity, OpenCode, Factory, Cursor and Pi defer only when the project carries its own hook for them
+  Antigravity, OpenCode, Factory, Cursor, Pi, Command Code and Copilot defer only when the project carries its own
+  hook for them
   (`ProjectDispatchHookProbe`: an Arbiter `PreToolUse` entry on `invoke_subagent` in `.agents/hooks.json`; on
   `Task` in `.factory/hooks.json`, or its `settings.json` `hooks` key when `hooks.json` is absent; a
-  `preToolUse` entry on `Task` in `.cursor/hooks.json`; or the shim `.opencode/plugins/kyber-arbiter.ts` or
-  `.pi/extensions/kyber-arbiter.ts`). Without one, the user-level hook inserts the task prompt without
+  `preToolUse` entry on `Task` in `.cursor/hooks.json`; the shim `.opencode/plugins/kyber-arbiter.ts`,
+  `.pi/extensions/kyber-arbiter.ts` or `.commandcode/mods/kyber-arbiter.ts`; for Copilot CLI a `preToolUse` entry
+  on `task` in `.github/hooks/kyber-arbiter.json`, in the field named for the host's shell; or for Copilot in VS
+  Code a `PreToolUse` entry in the frontmatter of the calling agent, `.github/agents/<agent>.agent.md`). A Copilot
+  entry counts only when its command is exactly the line Kyber-Squad renders for the project; the other JSON harnesses
+  accept any command that contains the hook call. Codex, Devin and Kilo are not checked yet and always defer. Without one, the user-level hook inserts the task prompt without
   evaluating, as it does for a project that opts out, so the worker never starts with only the header lines.
 
 The probe reads Claude Code's documented precedence (project sub-agents outrank user sub-agents; personal

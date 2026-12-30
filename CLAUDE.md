@@ -3,6 +3,9 @@
 See [`AGENTS.md`](AGENTS.md) for how to work in this repository — commands, the gates that
 must pass, and where to go for each area.
 
+Before your first push, follow [How to open a pull request](AGENTS.md#how-to-open-a-pull-request):
+CI rejects the branch name a new desktop worktree starts with.
+
 JEV = [TypeSafe](https://typesafe.ai)'s decision model, the Arbiter's judge; see
 [`docs/kyber-arbiter/jev-decision-model.md`](docs/kyber-arbiter/jev-decision-model.md).
 

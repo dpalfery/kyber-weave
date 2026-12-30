@@ -1,0 +1,49 @@
+<Project>
+
+  <!--
+    Installs the pre-push branch name check into this clone on its first build, so no contributor or
+    coding tool has a separate step to remember. Skipped in CI, where nothing is pushed by hand.
+
+    The hook is copied into git's own hooks folder rather than named by core.hooksPath, which would
+    stop git running the post-checkout hook `kyber-weave doctor` keeps there. A clone that already
+    sets core.hooksPath, or already has a pre-push hook, is left as it is.
+  -->
+  <Target Name="InstallRepositoryPrePushHook" BeforeTargets="BeforeBuild" Condition="'$(CI)' != 'true'">
+    <PropertyGroup>
+      <_HookRepoRoot>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..', '..'))</_HookRepoRoot>
+    </PropertyGroup>
+
+    <!-- A source archive has no .git, and a build there has nothing to install into. -->
+    <Exec Condition="Exists('$(_HookRepoRoot).git')" Command="git config --get core.hooksPath" WorkingDirectory="$(_HookRepoRoot)"
+          ConsoleToMSBuild="true" IgnoreExitCode="true" IgnoreStandardErrorWarningFormat="true" StandardOutputImportance="low" StandardErrorImportance="low">
+      <Output TaskParameter="ConsoleOutput" PropertyName="_ConfiguredHooksPath" />
+    </Exec>
+    <Exec Condition="Exists('$(_HookRepoRoot).git') And '$(_ConfiguredHooksPath)' == ''" Command="git rev-parse --git-common-dir" WorkingDirectory="$(_HookRepoRoot)"
+          ConsoleToMSBuild="true" IgnoreExitCode="true" IgnoreStandardErrorWarningFormat="true" StandardOutputImportance="low" StandardErrorImportance="low">
+      <Output TaskParameter="ConsoleOutput" PropertyName="_HookGitDir" />
+    </Exec>
+
+    <PropertyGroup Condition="'$(_HookGitDir)' != ''">
+      <_HookGitDirFull>$([System.IO.Path]::Combine('$(_HookRepoRoot)', '$(_HookGitDir)'))</_HookGitDirFull>
+      <_PrePushHook>$([System.IO.Path]::Combine('$(_HookGitDirFull)', 'hooks', 'pre-push'))</_PrePushHook>
+    </PropertyGroup>
+
+    <Copy Condition="'$(_PrePushHook)' != '' And Exists('$(_HookGitDirFull)') And !Exists('$(_PrePushHook)')"
+          SourceFiles="$(MSBuildThisFileDirectory)pre-push.shim" DestinationFiles="$(_PrePushHook)" ContinueOnError="true" />
+
+    <!--
+      Says so whenever this clone ends up without the check, whatever the reason: its own hooks path or
+      hook, a copy that failed, or a git that could not be run. A message, not a warning, because
+      warnings fail this build and someone's own hook is not an error.
+    -->
+    <ReadLinesFromFile Condition="'$(_PrePushHook)' != '' And Exists('$(_PrePushHook)')" File="$(_PrePushHook)">
+      <Output TaskParameter="Lines" PropertyName="_PrePushHookText" />
+    </ReadLinesFromFile>
+    <PropertyGroup>
+      <_PrePushHookRunsCheck>$(_PrePushHookText.Contains('scripts/git-hooks/pre-push'))</_PrePushHookRunsCheck>
+    </PropertyGroup>
+    <Message Importance="high" Condition="Exists('$(_HookRepoRoot).git') And '$(_PrePushHookRunsCheck)' != 'True'"
+             Text="The pre-push branch name check is not installed in this clone (it has its own core.hooksPath or pre-push hook, or the hook could not be written). Call scripts/git-hooks/pre-push from your hook to get it." />
+  </Target>
+
+</Project>

@@ -138,7 +138,9 @@ internal sealed class ArbiterHookRefresher(
             try
             {
                 // An unlisted harness only gets its hook's own content refreshed: the worker guard is never added to it.
-                SquadArbiterWiring wiring = listed ? globalWiring : globalWiring with { Enabled = false };
+                bool off = !listed || (targetToken is not null
+                    && ArbiterDisabledTargets.Contains(globalWiring.DisabledTargets, targetToken));
+                SquadArbiterWiring wiring = off ? globalWiring with { Enabled = false } : globalWiring;
                 if (RefreshGlobalHook(hookPath, targetToken, wiring, out string? newContent, out IReadOnlyList<SquadHookOwnedEntry>? newOwnedEntries))
                 {
                     globalRefreshed++;
@@ -227,7 +229,10 @@ internal sealed class ArbiterHookRefresher(
     }
 
     private static SquadArbiterWiring Wiring(ArbiterConfig arbiter) =>
-        new(arbiter.Enabled, ArbiterHookTimeout.SecondsFor(arbiter.Provider.TimeoutMs));
+        new(arbiter.Enabled, ArbiterHookTimeout.SecondsFor(arbiter.Provider.TimeoutMs))
+        {
+            DisabledTargets = arbiter.DisabledTargets
+        };
 
     private void ReportUnreadableUserConfig(string? reason) =>
         log?.Invoke($"warning: could not read the user configuration; refreshing global hooks with the defaults: {reason}");

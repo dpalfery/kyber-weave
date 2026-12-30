@@ -59,7 +59,7 @@ public sealed class ArbiterUninstallCommandSeamTests : IDisposable
         Assert.Equal(0, exit);
         Assert.Equal((Home, SquadDeploymentScope.Global, "claude"), Assert.Single(_uninstaller.Uninstalled));
         Assert.Equal((Home, "claude"), Assert.Single(_userConfig.Removed));
-        Assert.Contains($"Removed Arbiter hooks for target 'claude' from {Home}.", _console.Output, StringComparison.Ordinal);
+        Assert.Contains($"Uninstalled the Arbiter for target 'claude' from {Home}.", _console.Output, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -512,6 +512,46 @@ public sealed class ReleaseReceiptSkipTests
     }
 
     [Fact]
+    public void TheWindowsSmokeTestsWhateverArchivesTheRunBuilt()
+    {
+        List<string> blocks = StepBlocks(ReadJob("smoke-windows"));
+
+        // No step is gated. A prediction of what the builders uploaded, from a receipt that can
+        // expire between jobs or from one leg of a matrix, can disagree with what they did.
+        Assert.DoesNotContain(blocks, b => Regex.IsMatch(b, @"^        if:", RegexOptions.Multiline));
+
+        string download = RequiredStep(blocks, "Download the win-x64 archives this run built");
+        Assert.Contains("pattern: binaries*-win-x64", download, StringComparison.Ordinal);
+        Assert.Contains("path: smoke-download\n", download, StringComparison.Ordinal);
+        Assert.Contains("merge-multiple: true", download, StringComparison.Ordinal);
+
+        string smoke = RequiredStep(blocks, "Run them against Windows' own SQLite");
+        Assert.True(blocks.IndexOf(download) < blocks.IndexOf(smoke), "The archives must be downloaded before they run.");
+        Assert.Contains("$cli = 'smoke-download/kyber-weave-win-x64.zip'", smoke, StringComparison.Ordinal);
+        Assert.Contains("$dash = 'smoke-download/kyberdash-win-x64.zip'", smoke, StringComparison.Ordinal);
+        Assert.Contains("if ($downloaded.Count -eq 0)", smoke, StringComparison.Ordinal);
+        Assert.Contains("throw \"Expected $cli and $dash", smoke, StringComparison.Ordinal);
+        Assert.Contains("scripts/smoke-windows-sqlite.ps1", smoke, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheWindowsSmokeOnPullRequestsRunsItsScriptAfterItsVerdict()
+    {
+        string workflow = CheckoutCorpusSource.Checkout.ReadText(".github/workflows/ci.yml");
+        Match job = Regex.Match(workflow, @"\n  windows-smoke:\n(.*?)(?=\n  [A-Za-z0-9_-]+:\n|\z)", RegexOptions.Singleline);
+        Assert.True(job.Success, "ci.yml has no 'windows-smoke' job.");
+
+        List<string> blocks = StepBlocks(job.Groups[1].Value);
+        string smoke = RequiredStep(blocks, "Run them against Windows' own SQLite");
+        Assert.Contains("scripts/smoke-windows-sqlite.ps1", smoke, StringComparison.Ordinal);
+
+        // A step before the verdict reads an empty output, so its gate would always pass.
+        int verdict = blocks.FindIndex(b => b.Contains("id: verdict", StringComparison.Ordinal));
+        int firstGated = blocks.FindIndex(b => b.Contains("steps.verdict.outputs.skip", StringComparison.Ordinal));
+        Assert.True(verdict >= 0 && firstGated > verdict, "'windows-smoke' must decide its verdict before any step reads it.");
+    }
+
+    [Fact]
     public void NeedsEdgesAndDisplayNamesKeepTheirContract()
     {
         // job key | sorted needs | display name — pinned so the receipt wiring
@@ -523,12 +563,13 @@ public sealed class ReleaseReceiptSkipTests
             "approve|version|Approve release (David Palfery must approve)",
             "build|approve,version|Publish ${{ matrix.rid }}",
             "build-kyberdash|approve,version|Build KyberDash ${{ matrix.rid }}",
+            "smoke-windows|approve,build,build-kyberdash,version|Smoke win-x64 archives on Windows",
             "pack-squad|approve,version|Package Kyber-Squad",
             "build-tray|approve,version|Build tray ${{ matrix.rid }}",
             "sbom|approve,version|Generate SBOM",
             "artifact-sboms|build,build-kyberdash,build-tray,pack-squad,version|Generate per-artifact SBOMs",
             "attest-sbom|artifact-sboms,build,build-kyberdash,build-tray,pack-squad,sbom,version|Attest SBOMs",
-            "release|artifact-sboms,attest-sbom,build,build-kyberdash,build-tray,pack-squad,sbom,version|Publish GitHub Release",
+            "release|artifact-sboms,attest-sbom,build,build-kyberdash,build-tray,pack-squad,sbom,smoke-windows,version|Publish GitHub Release",
             "gh-packages|build,version|Publish GitHub Packages",
         };
 

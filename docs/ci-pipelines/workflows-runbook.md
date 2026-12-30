@@ -327,6 +327,14 @@ exemption follows the author, not the branch prefix. `kyber-weave run start` cre
 this shape, so a run taken with it starts with a name that can pass
 ([`run start`](../cli-command-surface.md#run--run-start)).
 
+**The same branch rule runs before a push.** `scripts/git-hooks/pre-push` calls the script with
+`--branch-only`, so a badly named branch is refused before a pull request exists. It lets through
+`main`, the remote's default branch, tags, deletions and an existing `dependabot/` branch. A clone
+gets the hook from its first build that includes `KyberWeave.Contracts`
+(`scripts/git-hooks/Install.targets`). It gets none when `CI` is `true` or it has no `.git`, and a
+clone with its own `core.hooksPath` or pre-push hook is left alone. CI stays the enforcement, because `git push --no-verify` and a branch
+made through GitHub's API never run the hook.
+
 **`CI Summary` needs it.** The summary job lists `pr-naming` in `needs:` and fails on its result
 like any other job, so a pull request can never look green without having run the check. The job
 skips on every other event, and that is safe because a push to `main` and the schedule have no
@@ -385,8 +393,8 @@ direction throughout.
 | `Decide the verdict` (`id: verdict`) | Validates the receipt, compares its age against `RECEIPT_MAX_AGE_SECONDS`, and sets `skip` to `true` only when both hold. |
 | `Save the receipt`, `Store the receipt` | Writes `.receipt/receipt.json` and saves it under the same key. Reached only on the miss path. |
 
-Fourteen jobs carry the pattern: `build-test`, `integration-test`, `squad-filesystem-contract`,
-`sbom`, `publish-smoke`, `update-loop`, `skill-docs-gate`, `ts-gates`, `dash-e2e`, `tray-rust`,
+Fifteen jobs carry the pattern: `build-test`, `integration-test`, `squad-filesystem-contract`,
+`sbom`, `publish-smoke`, `windows-smoke`, `update-loop`, `skill-docs-gate`, `ts-gates`, `dash-e2e`, `tray-rust`,
 `codeql`, `trivy`, `semgrep` and `gitleaks`. `changes`, `pr-naming`, `slopwatch` and `ci-summary` do
 not: their run is decided by the event or by the path filter.
 
@@ -415,7 +423,7 @@ Four sets, fixed per job, each pinned by `CiContentHashSkipTests`:
 
 | Set | Covers | Jobs |
 |---|---|---|
-| Whole tree | Every tracked top-level entry: 28 directories as `<dir>/**` and 24 root files by exact name | `build-test`, `integration-test`, `squad-filesystem-contract`, `publish-smoke`, `update-loop`, `skill-docs-gate`, `codeql`, `trivy`, `semgrep`, `gitleaks` |
+| Whole tree | Every tracked top-level entry: 28 directories as `<dir>/**` and 24 root files by exact name | `build-test`, `integration-test`, `squad-filesystem-contract`, `publish-smoke`, `windows-smoke`, `update-loop`, `skill-docs-gate`, `codeql`, `trivy`, `semgrep`, `gitleaks` |
 | SBOM | Every alternation of the `changes` job's sbom filter: the lockfiles, `**/*.csproj`, `**/Directory.*.props`, `global.json`, the three SBOM scripts, `dash/tray/vendor/**` and both workflow files | `sbom` |
 | Dash | `dash/**`, `global.json`, `Directory.Build.props`, `analyzers/**`, `.editorconfig` and `ci.yml` | `ts-gates`, `dash-e2e` |
 | Tray | `dash/tray/**`, `dash/.nvmrc` and `ci.yml` | `tray-rust` |
@@ -480,6 +488,14 @@ The seven build and SBOM jobs gate every step on `steps.verdict.outputs.skip != 
 four: the checkout, the cache restore, the verdict itself, and `build-tray`'s `if: always()`
 keychain cleanup, which must run even when the build failed. The two publish jobs gate only their
 publishing steps; their verification always runs.
+
+`smoke-windows` starts the win-x64 archives on Windows before `release` publishes them; no build job
+can, because they are cross-built on Linux. It restores no receipt and gates no step: it downloads
+whatever win-x64 archives this run built and tests them. A chain hit builds none, and the job passes
+with nothing to test; a run that built only one of the two it starts fails there. `release` publishes
+only with every expected archive present, so an archive it did not test cannot ship.
+The pull request counterpart is the
+`windows-smoke` job in `ci.yml`. Both run `scripts/smoke-windows-sqlite.ps1`.
 
 The verdict is slimmer than a CI job's because the key is already bound to one version, so there is
 no `input_hash` to compare: the file must exist, carry a `saved_at_epoch` in digits only and not
