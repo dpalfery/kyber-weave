@@ -21,6 +21,13 @@ public sealed class ArbiterDisabledTargetsConfigTests
     [InlineData("arbiter:\n  disabled-targets: [pi]\n", "arbiter:\n  disabled-targets: ['pi', 'kilo']\n")]
     [InlineData("arbiter:\n  disabled-targets:\n    - pi\n  enabled: true\n", "arbiter:\n  disabled-targets: ['pi', 'kilo']\n  enabled: true\n")]
     [InlineData("docs: {}\n", "docs: {}\n\narbiter:\n  disabled-targets: ['kilo']\n")]
+    [InlineData("arbiter:\n  disabled-targets: ['', pi]\n", "arbiter:\n  disabled-targets: ['pi', 'kilo']\n")]
+    [InlineData("arbiter:\n  disabled-targets: ['a #b']\n", "arbiter:\n  disabled-targets: ['a #b', 'kilo']\n")]
+    [InlineData("arbiter:\n  disabled-targets: [ # why\n    pi, # ]\n    ]\n  enabled: true\n", "arbiter:\n  disabled-targets: ['pi', 'kilo'] # why\n  enabled: true\n")]
+    [InlineData("arbiter:\n  disabled-targets: [\n    pi\n    ] # [\n  enabled: true\n", "arbiter:\n  disabled-targets: ['pi', 'kilo'] # [\n  enabled: true\n")]
+    [InlineData("arbiter:\n  disabled-targets: # why\n    # first\n    - pi\n  enabled: true\n", "arbiter:\n  disabled-targets: ['pi', 'kilo'] # why\n    # first\n  enabled: true\n")]
+    [InlineData("arbiter:\r\n  disabled-targets:\r\n    - pi\r\n  enabled: true\r\n", "arbiter:\r\n  disabled-targets: ['pi', 'kilo']\r\n  enabled: true\r\n")]
+    [InlineData("\"arbiter\":\n  enabled: true\n", "\"arbiter\":\n  disabled-targets: ['kilo']\n  enabled: true\n")]
     public void With_AddsATarget_KeepingTheRestOfTheFile(string before, string expected)
     {
         Assert.Equal(expected, ArbiterDisabledTargets.With(before, "kilo", disabled: true));
@@ -33,6 +40,16 @@ public sealed class ArbiterDisabledTargetsConfigTests
     public void With_RemovesATarget_KeepingTheRestOfTheFile(string before, string expected)
     {
         Assert.Equal(expected, ArbiterDisabledTargets.With(before, "kilo", disabled: false));
+    }
+
+    /// <summary>A list that cannot be edited as text is reported, never half rewritten or silently left.</summary>
+    [Theory]
+    [InlineData("arbiter:\n  disabled-targets: [pi\n", true)]
+    [InlineData("arbiter: {disabled-targets: [pi]}\n", true)]
+    [InlineData("arbiter: {disabled-targets: [kilo]}\n", false)]
+    public void With_AListItCannotEdit_Throws(string yaml, bool disabled)
+    {
+        Assert.Throws<InvalidDataException>(() => ArbiterDisabledTargets.With(yaml, "kilo", disabled));
     }
 
     public static TheoryData<string, SquadDeploymentScope> Harnesses

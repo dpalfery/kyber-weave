@@ -213,7 +213,10 @@ public static class ArbiterDisabledTargets
         List<string> targets;
         try
         {
-            targets = KyberWeaveYamlParser.Parse(yaml).Arbiter?.DisabledTargets?.ToList() ?? [];
+            // A blank entry names no target, and the editor refuses to write one back.
+            targets = KyberWeaveYamlParser.Parse(yaml).Arbiter?.DisabledTargets
+                ?.Where(entry => !string.IsNullOrWhiteSpace(entry))
+                .ToList() ?? [];
         }
         catch (YamlException ex)
         {

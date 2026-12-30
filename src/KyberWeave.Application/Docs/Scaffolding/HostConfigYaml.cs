@@ -214,10 +214,14 @@ public static partial class HostConfigYaml
 
     /// <summary>
     /// Net change in <c>[]</c> nesting across <paramref name="text"/>, ignoring brackets
-    /// inside quoted scalars so a path like <c>"a[b]"</c> does not skew the depth.
+    /// inside quoted scalars so a path like <c>"a[b]"</c> does not skew the depth, and inside a comment.
     /// </summary>
-    private static int FlowBracketDepth(string text)
+    private static int FlowBracketDepth(string text) => FlowBracketDepth(text, out _);
+
+    // As above, also answering where the line's comment starts, or -1.
+    private static int FlowBracketDepth(string text, out int comment)
     {
+        comment = -1;
         int depth = 0;
         char quote = '\0';
         for (int i = 0; i < text.Length; i++)
@@ -249,6 +253,12 @@ public static partial class HostConfigYaml
 
                 if (c == '"') quote = '\0';
                 continue;
+            }
+
+            if (c == '#' && (i == 0 || char.IsWhiteSpace(text[i - 1])))
+            {
+                comment = i;
+                break;
             }
 
             if (c is '\'' or '"')
@@ -701,7 +711,8 @@ public static partial class HostConfigYaml
 
     /// <summary>
     /// Returns <paramref name="yaml"/> with <c>arbiter.disabled-targets</c> set to <paramref name="targets"/>, written as
-    /// one line; an empty list removes the key. The rest of the file is kept verbatim.
+    /// one line; an empty list removes the key. The rest of the file is kept verbatim, with the list's own comment lines
+    /// and the comment on its key line or closing bracket; a comment after one item goes with the item.
     /// </summary>
     /// <exception cref="InvalidDataException">The <c>arbiter:</c> key holds an inline value, which cannot be edited as text.</exception>
     public static string WithArbiterDisabledTargets(string yaml, IReadOnlyList<string> targets)
@@ -720,13 +731,15 @@ public static partial class HostConfigYaml
             ? null
             : "disabled-targets: [" + string.Join(", ", targets.Select(QuoteScalar)) + "]";
 
-        int arbiter = IndexOfTopLevelKey(lines, "arbiter");
+        // Found however the key is written, quoted included; only a block mapping under it can be edited as text.
+        int arbiter = IndexOfTopLevelSetting(lines, "arbiter");
+        if (arbiter >= 0 && !OpensBlock(lines[arbiter], "arbiter"))
+            throw new InvalidDataException("arbiter holds an inline value. Write it as a block mapping first.");
+
         if (arbiter < 0)
         {
             if (written is null)
                 return yaml;
-            if (IndexOfTopLevelSetting(lines, "arbiter") >= 0)
-                throw new InvalidDataException("arbiter holds an inline value. Write it as a block mapping first.");
 
             if (lines.Count > 0 && lines[^1].Trim().Length > 0)
                 lines.Add(string.Empty);
@@ -746,12 +759,23 @@ public static partial class HostConfigYaml
                 continue;
             }
 
-            int last = LastLineOfSequence(lines, i, blockEnd, blockIndent, SplitScalarAndSuffix(rest).Value);
+            int last = LastLineOfSequence(lines, i, blockEnd, blockIndent, rest);
+            string comment = CommentOf(rest);
+            if (comment.Length == 0 && rest.StartsWith('['))
+                comment = CommentOf(lines[last]);
+
+            List<string> commentLines = [];
             for (int remove = last; remove >= i; remove--)
+            {
+                if (remove > i && lines[remove].TrimStart().StartsWith('#'))
+                    commentLines.Insert(0, lines[remove]);
                 lines.RemoveAt(remove);
+            }
 
             if (written is not null)
-                lines.Insert(i, blockIndent + written);
+                commentLines.Insert(0, blockIndent + written + comment);
+            for (int insert = 0; insert < commentLines.Count; insert++)
+                lines.Insert(i + insert, commentLines[insert]);
             return lines.ToText();
         }
 
@@ -760,6 +784,24 @@ public static partial class HostConfigYaml
 
         lines.Insert(arbiter + 1, blockIndent + written);
         return lines.ToText();
+    }
+
+    private static bool OpensBlock(string line, string name) =>
+        TrySplitKeyedLine(line.TrimStart('\uFEFF'), name, out _, out _, out string rest)
+        && (rest.Length == 0 || rest[0] == '#');
+
+    // The line's trailing comment with the space ahead of it, or empty.
+    private static string CommentOf(string text)
+    {
+        _ = FlowBracketDepth(text, out int comment);
+        if (comment < 0)
+            return string.Empty;
+
+        int start = comment;
+        while (start > 0 && char.IsWhiteSpace(text[start - 1]))
+            start--;
+
+        return start == 0 ? " " + text[comment..] : text[start..];
     }
 
     // The last line of the sequence that starts on the key line: the closing bracket of a flow list, or the last item
