@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using KyberWeave.Application.Arbiter;
 using KyberWeave.Core.Arbiter;
 using KyberWeave.Core.Arbiter.ModelTargets;
 using KyberWeave.Core.Squad.Deployment;
@@ -60,7 +61,8 @@ public static class ArbiterModelTargetsFile
         foreach (SquadTarget target in request.Targets)
         {
             string harness = SquadTargetCatalog.GetToken(target);
-            if (!ArbiterHookWiring.HookedTargets.Contains(harness))
+            if (!ArbiterHookWiring.HookedTargets.Contains(harness)
+                || ArbiterDisabledTargets.Contains(request.Arbiter.DisabledTargets, harness))
             {
                 continue;
             }

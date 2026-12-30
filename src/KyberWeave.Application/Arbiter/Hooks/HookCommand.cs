@@ -1,4 +1,5 @@
 using System.Text.Json;
+using KyberWeave.Application.Arbiter;
 using KyberWeave.Arbiter.Hooks.Adapters;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Contracts.Services;
@@ -145,10 +146,13 @@ public sealed class HookCommand : IArbiterHookHost
             if (scope == HookScope.Global)
             {
                 KyberWeaveConfig? projectConfig = _hostConfig.LoadProject(repoRoot);
-                if (projectConfig is { Arbiter.ExplicitlyEnabled: false })
+                if (projectConfig is not null
+                    && (projectConfig.Arbiter.ExplicitlyEnabled == false
+                        || ArbiterDisabledTargets.Contains(projectConfig.Arbiter.DisabledTargets, adapter.HarnessToken)))
                 {
                     await log.WriteLineAsync(
-                        "Arbiter global scope: deferred-to-project (project opts out: arbiter.enabled: false).")
+                        "Arbiter global scope: deferred-to-project (project opts out: arbiter.enabled: false or " +
+                        "arbiter.disabled-targets).")
                         .ConfigureAwait(false);
                     // The Arbiter is off, but prompt insertion is not an Arbiter action: the dispatch still gets its
                     // prompt. A project hook may insert it too; a dispatch already carrying the prompt is left alone.
@@ -247,10 +251,13 @@ public sealed class HookCommand : IArbiterHookHost
                 config = _hostConfig.Load(repoRoot);
             }
 
-            if (!config.Arbiter.Enabled)
+            bool uninstalled = ArbiterDisabledTargets.Contains(config.Arbiter.DisabledTargets, adapter.HarnessToken);
+            if (!config.Arbiter.Enabled || uninstalled)
             {
                 await log.WriteLineAsync(
-                    "Arbiter is disabled (arbiter.enabled: false): allowing without evaluation.").ConfigureAwait(false);
+                    uninstalled
+                        ? $"Arbiter is off for {adapter.HarnessToken} (arbiter.disabled-targets): allowing without evaluation."
+                        : "Arbiter is disabled (arbiter.enabled: false): allowing without evaluation.").ConfigureAwait(false);
                 // Prompt insertion is not an Arbiter action: a host with the Arbiter off still expands the dispatch.
                 // A harness whose protocol has no silent answer (Antigravity writes {} for every event) still
                 // receives its allow document here.

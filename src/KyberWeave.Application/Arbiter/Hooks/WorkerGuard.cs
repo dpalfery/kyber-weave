@@ -1,3 +1,4 @@
+using KyberWeave.Application.Arbiter;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Contracts.Services;
 using KyberWeave.Core.Arbiter;
@@ -132,7 +133,9 @@ public sealed class WorkerGuard(
                              ?? ShellCheckoutRefusal(call, home)
                              ?? SecretRefusal(call)
                              ?? CommandRefusal(call, home);
-            if (reason is not null)
+            // `arbiter uninstall` leaves the agent files alone, so their guard hooks still run until the next
+            // `squad update`. The configuration is read only when there is something to refuse.
+            if (reason is not null && !UninstalledFor(harness, call.Cwd, home))
             {
                 stdout.Write(WorkerGuardRules.Deny(harness, reason));
             }
@@ -170,6 +173,14 @@ public sealed class WorkerGuard(
             ? null
             : checkouts.StrayWriteRefusal(call.WritePath, call.Cwd ?? string.Empty, home);
         return refusal is not null && ArbiterTurnedOff(call.Cwd) ? null : refusal;
+    }
+
+    private bool UninstalledFor(string harness, string? workingDirectory, string home)
+    {
+        HostConfigLoadResult? loaded =
+            string.IsNullOrWhiteSpace(workingDirectory) ? null : hostConfig.TryLoad(workingDirectory);
+        return ArbiterDisabledTargets.IsOff(
+            files, loaded is { Success: true } ? loaded.Config?.Arbiter : null, home, harness);
     }
 
     private bool ArbiterTurnedOff(string? workingDirectory)

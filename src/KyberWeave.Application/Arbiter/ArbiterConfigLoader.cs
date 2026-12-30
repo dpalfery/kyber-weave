@@ -256,6 +256,7 @@ public static class ArbiterConfigLoader
         {
             Enabled = enabled,
             ExplicitlyEnabled = section?.Enabled,
+            DisabledTargets = section?.DisabledTargets ?? defaults.DisabledTargets,
             Provider = MergeProvider(defaults.Provider, section?.Provider),
             Rules = ModelTargetingRules.Apply(rules, modelTargeting.Mode),
             TestFilePatterns = testFilePatterns,
@@ -289,6 +290,7 @@ public static class ArbiterConfigLoader
         {
             Enabled = merged.Enabled,
             ExplicitlyEnabled = merged.ExplicitlyEnabled,
+            DisabledTargets = merged.DisabledTargets,
             Global = new ArbiterGlobalConfig(targets),
             Provider = MergeProvider(ArbiterProviderConfig.DefaultNone, section?.Provider),
             Rules = merged.Rules,

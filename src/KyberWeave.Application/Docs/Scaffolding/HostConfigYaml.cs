@@ -699,6 +699,103 @@ public static partial class HostConfigYaml
         return InsertGlobalBlock(lines, arbiter, blockIndent, blockEnd, targets);
     }
 
+    /// <summary>
+    /// Returns <paramref name="yaml"/> with <c>arbiter.disabled-targets</c> set to <paramref name="targets"/>, written as
+    /// one line; an empty list removes the key. The rest of the file is kept verbatim.
+    /// </summary>
+    /// <exception cref="InvalidDataException">The <c>arbiter:</c> key holds an inline value, which cannot be edited as text.</exception>
+    public static string WithArbiterDisabledTargets(string yaml, IReadOnlyList<string> targets)
+    {
+        ArgumentNullException.ThrowIfNull(yaml);
+        ArgumentNullException.ThrowIfNull(targets);
+        foreach (string target in targets)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(target);
+            if (target.Any(char.IsControl))
+                throw new ArgumentException("Target tokens may not contain control characters.", nameof(targets));
+        }
+
+        HostConfigLines lines = HostConfigLines.Read(yaml);
+        string? written = targets.Count == 0
+            ? null
+            : "disabled-targets: [" + string.Join(", ", targets.Select(QuoteScalar)) + "]";
+
+        int arbiter = IndexOfTopLevelKey(lines, "arbiter");
+        if (arbiter < 0)
+        {
+            if (written is null)
+                return yaml;
+            if (IndexOfTopLevelSetting(lines, "arbiter") >= 0)
+                throw new InvalidDataException("arbiter holds an inline value. Write it as a block mapping first.");
+
+            if (lines.Count > 0 && lines[^1].Trim().Length > 0)
+                lines.Add(string.Empty);
+
+            lines.Add("arbiter:");
+            lines.Add(DefaultIndent + written);
+            return lines.ToText();
+        }
+
+        int blockEnd = EndOfBlock(lines, arbiter);
+        string blockIndent = BlockIndent(lines, arbiter, blockEnd);
+        for (int i = arbiter + 1; i < blockEnd; i++)
+        {
+            if (!TrySplitKeyedLine(lines[i], "disabled-targets", out string indent, out _, out string rest)
+                || !string.Equals(indent, blockIndent, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            int last = LastLineOfSequence(lines, i, blockEnd, blockIndent, SplitScalarAndSuffix(rest).Value);
+            for (int remove = last; remove >= i; remove--)
+                lines.RemoveAt(remove);
+
+            if (written is not null)
+                lines.Insert(i, blockIndent + written);
+            return lines.ToText();
+        }
+
+        if (written is null)
+            return yaml;
+
+        lines.Insert(arbiter + 1, blockIndent + written);
+        return lines.ToText();
+    }
+
+    // The last line of the sequence that starts on the key line: the closing bracket of a flow list, or the last item
+    // of a block list.
+    private static int LastLineOfSequence(HostConfigLines lines, int key, int blockEnd, string keyIndent, string value)
+    {
+        if (value.StartsWith('['))
+        {
+            int depth = 0;
+            for (int i = key; i < blockEnd; i++)
+            {
+                depth += FlowBracketDepth(i == key ? value : lines[i]);
+                if (depth == 0)
+                    return i;
+            }
+
+            throw new InvalidDataException("arbiter.disabled-targets has unbalanced brackets. Fix the list by hand.");
+        }
+
+        int last = key;
+        for (int i = key + 1; i < blockEnd; i++)
+        {
+            string trimmed = lines[i].TrimStart();
+            if (trimmed.Length == 0 || trimmed[0] == '#')
+                continue;
+
+            int indent = lines[i].Length - trimmed.Length;
+            if (indent < keyIndent.Length || (indent == keyIndent.Length && trimmed[0] != '-'))
+                break;
+
+            last = i;
+        }
+
+        return last;
+    }
+
     /// <summary>Returns <paramref name="yaml"/> with <paramref name="target"/> removed from <c>arbiter.global.targets</c>.</summary>
     public static string WithoutArbiterGlobalTarget(string yaml, string target)
     {

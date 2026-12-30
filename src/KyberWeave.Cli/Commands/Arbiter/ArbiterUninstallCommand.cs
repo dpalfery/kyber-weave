@@ -15,7 +15,8 @@ namespace KyberWeave.Cli.Commands.Arbiter;
 
 /// <summary>
 /// Removes Arbiter-owned files and hook blocks for one harness target. Only receipt-owned
-/// artifacts go: standalone shim/plugin files and owned hook-block entries. The stored key
+/// artifacts go: standalone shim/plugin files and owned hook-block entries, except the hooks that also
+/// insert Squad's task prompt, which stay with the Arbiter turned off for the target. The stored key
 /// survives unless <c>--remove-key</c> is given; an unknown target exits 2 naming the roster;
 /// a root with no deployment exits 0 as a no-op.
 /// </summary>
@@ -192,6 +193,9 @@ public sealed class ArbiterUninstallCommand(
         console.MarkupLine(
             $"[green]Removed Arbiter hooks for target '[bold]{Markup.Escape(SquadTargetCatalog.GetToken(target))}[/]' " +
             $"from [bold]{Markup.Escape(root)}[/].[/]");
+        console.MarkupLine(
+            "[grey]Squad's task prompt insertion stays where this harness has it. " +
+            "arbiter.disabled-targets keeps the Arbiter off for this target until you install it again.[/]");
         return 0;
     }
 

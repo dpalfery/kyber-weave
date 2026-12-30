@@ -1,10 +1,14 @@
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using KyberWeave.Contracts.Paths;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Contracts.Services;
 using KyberWeave.Core.Arbiter;
+using KyberWeave.Core.Configuration;
 using KyberWeave.Core.FileSystem;
 using KyberWeave.Core.Squad.Deployment;
+using YamlDotNet.Core;
 
 namespace KyberWeave.Application.Arbiter;
 
@@ -13,6 +17,11 @@ namespace KyberWeave.Application.Arbiter;
 /// owned hook blocks beneath one deployment root. Shared files are never deleted, only scrubbed;
 /// agent frontmatter, MCP grants, and every non-arbiter entry stay byte-identical.
 /// </summary>
+/// <remarks>
+/// A receipt-owned hook that also inserts the task prompt is kept, because insertion is Squad's and not an Arbiter
+/// action: it loses only its Arbiter-only entries. The target is listed in the scope's
+/// <c>arbiter.disabled-targets</c>, so the kept hook inserts and evaluates nothing.
+/// </remarks>
 public sealed class ArbiterUninstaller : IArbiterUninstaller
 {
     private static readonly IReadOnlyDictionary<SquadTarget, string[]> OwnedFiles =
@@ -115,18 +124,13 @@ public sealed class ArbiterUninstaller : IArbiterUninstaller
     private void UninstallGlobal(string root, SquadTarget target, string targetToken)
     {
         SquadReceipt? receipt = _stateStore.ReadReceipt(root, SquadDeploymentScope.Global);
+
+        // Off before anything is deleted: a kept hook must never be left evaluating.
+        ArbiterDisabledTargets.Set(_files, UserHostConfigPath.Of(root), targetToken, disabled: true);
+
         if (receipt is not null)
         {
-            foreach (SquadOwnedFile file in receipt.Files)
-            {
-                if (!string.Equals(file.Target, targetToken, StringComparison.Ordinal)
-                    || !IsArbiterOwnedFile(target, file.RelativePath))
-                    continue;
-
-                string path = ResolveGlobalFilePath(root, target, file.RelativePath);
-                if (_files.FileExists(path))
-                    _files.DeleteFile(path);
-            }
+            Dictionary<SquadOwnedFile, string> rewritten = RemoveGlobalFiles(root, target, targetToken, receipt);
 
             foreach (SquadOwnedBlock block in receipt.Blocks)
             {
@@ -145,7 +149,9 @@ public sealed class ArbiterUninstaller : IArbiterUninstaller
 
             List<SquadOwnedFile> remainingFiles = receipt.Files
                 .Where(file => !string.Equals(file.Target, targetToken, StringComparison.Ordinal)
-                    || !IsArbiterOwnedFile(target, file.RelativePath))
+                    || !IsArbiterOwnedFile(target, file.RelativePath)
+                    || KeepsFile(target, SquadDeploymentScope.Global, file.RelativePath))
+                .Select(file => rewritten.TryGetValue(file, out string? sha256) ? file with { Sha256 = sha256 } : file)
                 .ToList();
             List<SquadOwnedBlock> remainingBlocks = receipt.Blocks
                 .Where(block => !string.Equals(block.Target, targetToken, StringComparison.Ordinal))
@@ -177,7 +183,35 @@ public sealed class ArbiterUninstaller : IArbiterUninstaller
             return;
         }
 
-        // Unreceipted fallback:
+        UninstallUnreceiptedGlobal(root, target);
+    }
+
+    // Deletes the target's Arbiter files, and answers the new digest of each kept one that was rewritten.
+    private Dictionary<SquadOwnedFile, string> RemoveGlobalFiles(
+        string root, SquadTarget target, string targetToken, SquadReceipt receipt)
+    {
+        Dictionary<SquadOwnedFile, string> rewritten = [];
+        foreach (SquadOwnedFile file in receipt.Files)
+        {
+            if (!string.Equals(file.Target, targetToken, StringComparison.Ordinal)
+                || !IsArbiterOwnedFile(target, file.RelativePath))
+                continue;
+
+            string path = ResolveGlobalFilePath(root, target, file.RelativePath);
+            if (!_files.FileExists(path))
+                continue;
+
+            if (!KeepsFile(target, SquadDeploymentScope.Global, file.RelativePath))
+                _files.DeleteFile(path);
+            else if (RemoveWorkerGuard(path) is { } content)
+                rewritten[file] = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(content)));
+        }
+
+        return rewritten;
+    }
+
+    private void UninstallUnreceiptedGlobal(string root, SquadTarget target)
+    {
         if (target == SquadTarget.Claude)
         {
             string settingsPath = ResolveGlobalBlockPath(root, SquadTarget.Claude, "settings.json");
@@ -191,6 +225,18 @@ public sealed class ArbiterUninstaller : IArbiterUninstaller
             string blockPath = ResolveGlobalBlockPath(root, target, SquadHookJsonBlock.RelativePath(format));
             if (_files.FileExists(blockPath))
                 RemoveHookBlocks(format, blockPath);
+            return;
+        }
+
+        if (target == SquadTarget.Copilot)
+        {
+            foreach (string rel in GlobalOwnedFiles[target])
+            {
+                string hookPath = ResolveGlobalFilePath(root, target, rel);
+                if (_files.FileExists(hookPath))
+                    RemoveWorkerGuard(hookPath);
+            }
+
             return;
         }
 
@@ -208,6 +254,10 @@ public sealed class ArbiterUninstaller : IArbiterUninstaller
     private void UninstallProject(string root, SquadTarget target, string targetToken)
     {
         SquadReceipt? receipt = _stateStore.ReadReceipt(root, SquadDeploymentScope.Project);
+
+        // Off before anything is deleted: a kept hook must never be left evaluating.
+        ArbiterDisabledTargets.Set(
+            _files, ArbiterDisabledTargets.ProjectConfigPath(_files, root), targetToken, disabled: true);
         RemoveOwnedFiles(root, target, receipt);
         RemoveOwnedBlocks(root, target, receipt);
 
@@ -215,10 +265,12 @@ public sealed class ArbiterUninstaller : IArbiterUninstaller
         {
             List<SquadOwnedFile> remainingFiles = receipt.Files
                 .Where(file => !string.Equals(file.Target, targetToken, StringComparison.Ordinal)
-                    || !IsArbiterOwnedFile(target, file.RelativePath))
+                    || !IsArbiterOwnedFile(target, file.RelativePath)
+                    || KeepsFile(target, SquadDeploymentScope.Project, file.RelativePath))
                 .ToList();
             List<SquadOwnedBlock> remainingBlocks = receipt.Blocks
-                .Where(block => !string.Equals(block.Target, targetToken, StringComparison.Ordinal))
+                .Where(block => !string.Equals(block.Target, targetToken, StringComparison.Ordinal)
+                    || KeepsBlock(target, SquadDeploymentScope.Project))
                 .ToList();
 
             string receiptPath = _stateStore.ResolveReceiptPath(root, SquadDeploymentScope.Project);
@@ -317,118 +369,142 @@ public sealed class ArbiterUninstaller : IArbiterUninstaller
     public bool HasDeployment(string root, SquadTarget target, SquadDeploymentScope scope)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(root);
-        ISquadStateStore stateStore = _stateStore;
-        ISquadGlobalRootResolver globalRoots = _globalRoots;
         string full = _paths.GetFullPath(root, _environment.CurrentDirectory);
         string token = SquadTargetCatalog.GetToken(target);
 
-        if (scope == SquadDeploymentScope.Global)
+        return scope == SquadDeploymentScope.Global
+            ? HasGlobalDeployment(full, target, token)
+            : HasProjectDeployment(full, target, token);
+    }
+
+    private bool HasGlobalDeployment(string full, SquadTarget target, string token)
+    {
+        SquadReceipt? globalReceipt = _stateStore.ReadReceipt(full, SquadDeploymentScope.Global);
+        if (globalReceipt is not null)
         {
-            SquadReceipt? globalReceipt = stateStore.ReadReceipt(full, SquadDeploymentScope.Global);
-            if (globalReceipt is not null)
-            {
-                return globalReceipt.Blocks.Any(block => string.Equals(block.Target, token, StringComparison.Ordinal))
-                       || globalReceipt.Files.Any(file =>
-                           string.Equals(file.Target, token, StringComparison.Ordinal)
-                           && IsArbiterOwnedFile(target, file.RelativePath));
-            }
-
-            if (target == SquadTarget.Claude)
-            {
-                string claudeRoot;
-                try
-                {
-                    claudeRoot = globalRoots.ResolveGlobalRoot(SquadTarget.Claude);
-                }
-                catch (ArgumentException)
-                {
-                    claudeRoot = Path.Combine(full, ".claude");
-                }
-
-                string settingsPath = Path.Combine(claudeRoot, "settings.json");
-                if (!_files.FileExists(settingsPath))
-                    return false;
-
-                try
-                {
-                    string before = _files.ReadAllText(settingsPath);
-                    return !string.Equals(
-                        SquadHookJsonBlock.NormalizeContent(before),
-                        SquadHookJsonBlock.RemoveContent(SquadHookBlockFormat.Claude, before),
-                        StringComparison.Ordinal);
-                }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidOperationException)
-                {
-                    return true;
-                }
-            }
-
-            if (OwnedBlocks.TryGetValue(target, out SquadHookBlockFormat format))
-            {
-                string targetRoot;
-                try
-                {
-                    targetRoot = globalRoots.ResolveGlobalRoot(target);
-                }
-                catch (ArgumentException)
-                {
-                    targetRoot = full;
-                }
-
-                string relativePath = SquadHookJsonBlock.RelativePath(format);
-                string candidate1 = Path.Combine(targetRoot, relativePath);
-                string candidate2 = Path.Combine(full, relativePath);
-                string path = _files.FileExists(candidate1) ? candidate1 : candidate2;
-                if (!_files.FileExists(path) && relativePath.StartsWith("." + token + "/", StringComparison.OrdinalIgnoreCase))
-                {
-                    string candidate3 = Path.Combine(targetRoot, relativePath[(token.Length + 2)..]);
-                    if (_files.FileExists(candidate3))
-                        path = candidate3;
-                }
-
-                if (!_files.FileExists(path))
-                    return false;
-
-                try
-                {
-                    string before = _files.ReadAllText(path);
-                    return !string.Equals(
-                        SquadHookJsonBlock.NormalizeContent(before),
-                        SquadHookJsonBlock.RemoveContent(format, before),
-                        StringComparison.Ordinal);
-                }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidOperationException)
-                {
-                    return true;
-                }
-            }
-
-            if (OwnedFiles.TryGetValue(target, out string[]? globalFiles))
-            {
-                string targetRoot;
-                try
-                {
-                    targetRoot = globalRoots.ResolveGlobalRoot(target);
-                }
-                catch (ArgumentException)
-                {
-                    targetRoot = full;
-                }
-
-                return globalFiles.Any(rel =>
-                    _files.FileExists(Path.Combine(targetRoot, rel)) || _files.FileExists(Path.Combine(full, rel)));
-            }
-
-            return false;
+            bool off = IsUninstalled(UserHostConfigPath.Of(full), token);
+            return globalReceipt.Blocks.Any(block => string.Equals(block.Target, token, StringComparison.Ordinal))
+                   || globalReceipt.Files.Any(file =>
+                       string.Equals(file.Target, token, StringComparison.Ordinal)
+                       && IsArbiterOwnedFile(target, file.RelativePath)
+                       && !(off && KeepsFile(target, SquadDeploymentScope.Global, file.RelativePath)));
         }
 
-        // Project scope:
-        SquadReceipt? receipt = stateStore.ReadReceipt(full, SquadDeploymentScope.Project);
+        if (target == SquadTarget.Claude)
+        {
+            string claudeRoot;
+            try
+            {
+                claudeRoot = _globalRoots.ResolveGlobalRoot(SquadTarget.Claude);
+            }
+            catch (ArgumentException)
+            {
+                claudeRoot = Path.Combine(full, ".claude");
+            }
+
+            string settingsPath = Path.Combine(claudeRoot, "settings.json");
+            if (!_files.FileExists(settingsPath))
+                return false;
+
+            try
+            {
+                string before = _files.ReadAllText(settingsPath);
+                return !string.Equals(
+                    SquadHookJsonBlock.NormalizeContent(before),
+                    SquadHookJsonBlock.RemoveContent(SquadHookBlockFormat.Claude, before),
+                    StringComparison.Ordinal);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidOperationException)
+            {
+                return true;
+            }
+        }
+
+        if (OwnedBlocks.TryGetValue(target, out SquadHookBlockFormat format))
+        {
+            string targetRoot;
+            try
+            {
+                targetRoot = _globalRoots.ResolveGlobalRoot(target);
+            }
+            catch (ArgumentException)
+            {
+                targetRoot = full;
+            }
+
+            string relativePath = SquadHookJsonBlock.RelativePath(format);
+            string candidate1 = Path.Combine(targetRoot, relativePath);
+            string candidate2 = Path.Combine(full, relativePath);
+            string path = _files.FileExists(candidate1) ? candidate1 : candidate2;
+            if (!_files.FileExists(path) && relativePath.StartsWith("." + token + "/", StringComparison.OrdinalIgnoreCase))
+            {
+                string candidate3 = Path.Combine(targetRoot, relativePath[(token.Length + 2)..]);
+                if (_files.FileExists(candidate3))
+                    path = candidate3;
+            }
+
+            if (!_files.FileExists(path))
+                return false;
+
+            try
+            {
+                string before = _files.ReadAllText(path);
+                return !string.Equals(
+                    SquadHookJsonBlock.NormalizeContent(before),
+                    SquadHookJsonBlock.RemoveContent(format, before),
+                    StringComparison.Ordinal);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidOperationException)
+            {
+                return true;
+            }
+        }
+
+        if (target == SquadTarget.Copilot && IsUninstalled(UserHostConfigPath.Of(full), token))
+            return false;
+
+        if (OwnedFiles.TryGetValue(target, out string[]? globalFiles))
+        {
+            string targetRoot;
+            try
+            {
+                targetRoot = _globalRoots.ResolveGlobalRoot(target);
+            }
+            catch (ArgumentException)
+            {
+                targetRoot = full;
+            }
+
+            return globalFiles.Any(rel =>
+                _files.FileExists(Path.Combine(targetRoot, rel)) || _files.FileExists(Path.Combine(full, rel)));
+        }
+
+        return false;
+    }
+
+    private bool HasProjectDeployment(string full, SquadTarget target, string token)
+    {
+        SquadReceipt? receipt = _stateStore.ReadReceipt(full, SquadDeploymentScope.Project);
+
+        string configPath = ArbiterDisabledTargets.ProjectConfigPath(_files, full);
+        bool uninstalled = IsUninstalled(configPath, token);
+
+        // Claude's hooks sit in agent frontmatter, which names no file of the Arbiter's own.
+        if (target == SquadTarget.Claude
+            && !uninstalled
+            && receipt is not null
+            && receipt.Files.Any(file => string.Equals(file.Target, token, StringComparison.Ordinal))
+            && EnablesArbiter(configPath))
+        {
+            return true;
+        }
 
         if (OwnedFiles.TryGetValue(target, out string[]? files)
             && files.Any(relative =>
                 _files.FileExists(Path.Combine(full, relative))
-                && (receipt is null || ReceiptOwnsFile(receipt, token, relative))))
+                && (receipt is null
+                    || (ReceiptOwnsFile(receipt, token, relative)
+                        && !(uninstalled && KeepsFile(target, SquadDeploymentScope.Project, relative))))))
         {
             return true;
         }
@@ -437,8 +513,12 @@ public sealed class ArbiterUninstaller : IArbiterUninstaller
             return false;
 
         string projRelativePath = SquadHookJsonBlock.RelativePath(projFormat);
-        if (receipt is not null && !ReceiptOwnsBlock(receipt, token, projRelativePath))
+        if (receipt is not null
+            && (!ReceiptOwnsBlock(receipt, token, projRelativePath)
+                || (uninstalled && KeepsBlock(target, SquadDeploymentScope.Project))))
+        {
             return false;
+        }
 
         string projPath = Path.Combine(full, projRelativePath);
         if (!_files.FileExists(projPath))
@@ -457,6 +537,62 @@ public sealed class ArbiterUninstaller : IArbiterUninstaller
         {
             return true;
         }
+    }
+
+    // The hooks Squad writes with the Arbiter off, because they also insert the task prompt: the project hook file or
+    // plugin of five harnesses and the hook block of two, and at user level only Copilot's hook file.
+    private static bool KeepsFile(SquadTarget target, SquadDeploymentScope scope, string relativePath)
+    {
+        string normalized = relativePath.Replace('\\', '/');
+        if (scope == SquadDeploymentScope.Global)
+        {
+            return target == SquadTarget.Copilot
+                   && GlobalOwnedFiles[target].Any(path => normalized.EndsWith(path, StringComparison.Ordinal));
+        }
+
+        return OwnedFiles.TryGetValue(target, out string[]? paths)
+               && paths.Contains(normalized, StringComparer.Ordinal);
+    }
+
+    private static bool KeepsBlock(SquadTarget target, SquadDeploymentScope scope) =>
+        scope == SquadDeploymentScope.Project && target is SquadTarget.Codex or SquadTarget.Cursor;
+
+    private bool IsUninstalled(string configPath, string targetToken) =>
+        ArbiterDisabledTargets.Contains(ArbiterDisabledTargets.Read(_files, configPath), targetToken);
+
+    // A config that cannot be read is not proof the Arbiter is off.
+    private bool EnablesArbiter(string configPath)
+    {
+        try
+        {
+            return _files.FileExists(configPath)
+                   && KyberWeaveYamlParser.Parse(_files.ReadAllText(configPath)).Arbiter?.Enabled == true;
+        }
+        catch (Exception ex) when (FileFailure.Is(ex) || ex is YamlException or InvalidOperationException)
+        {
+            return true;
+        }
+    }
+
+    // Returns the new text, or null when the file carried no worker guard.
+    private string? RemoveWorkerGuard(string path)
+    {
+        string existing = _files.ReadAllText(path);
+        string content;
+        try
+        {
+            content = ArbiterPromptHooks.WithoutCopilotWorkerGuard(existing);
+        }
+        catch (JsonException ex)
+        {
+            throw new InvalidOperationException($"Arbiter hook removal failed: '{path}' does not parse as JSON.", ex);
+        }
+
+        if (string.Equals(existing, content, StringComparison.Ordinal))
+            return null;
+
+        _files.WriteAllTextAtomic(path, content);
+        return content;
     }
 
     private static bool ReceiptOwnsFile(SquadReceipt receipt, string targetToken, string relativePath)
@@ -481,7 +617,8 @@ public sealed class ArbiterUninstaller : IArbiterUninstaller
             foreach (SquadOwnedFile file in receipt.Files)
             {
                 if (!string.Equals(file.Target, token, StringComparison.Ordinal)
-                    || !IsArbiterOwnedFile(target, file.RelativePath))
+                    || !IsArbiterOwnedFile(target, file.RelativePath)
+                    || KeepsFile(target, SquadDeploymentScope.Project, file.RelativePath))
                     continue;
 
                 string path = Path.Combine(root, file.RelativePath.Replace('/', Path.DirectorySeparatorChar));
@@ -569,14 +706,17 @@ public sealed class ArbiterUninstaller : IArbiterUninstaller
             || string.Equals(name, ArbiterHookFileName, StringComparison.Ordinal);
     }
 
-    private static bool HasArbiterArtifacts(SquadReceipt receipt, string? excludeTargetToken) =>
-        receipt.Blocks.Any(block =>
-            excludeTargetToken is null
-            || !string.Equals(block.Target, excludeTargetToken, StringComparison.Ordinal))
-        || receipt.Files.Any(file =>
-            IsArbiterArtifactPath(file.RelativePath)
-            && (excludeTargetToken is null
-                || !string.Equals(file.Target, excludeTargetToken, StringComparison.Ordinal)));
+    // A target that was uninstalled keeps only the hooks that insert the prompt, which need no key.
+    private bool HasArbiterArtifacts(SquadReceipt receipt, string? excludeTargetToken, string configPath)
+    {
+        IReadOnlyList<string> uninstalled = ArbiterDisabledTargets.Read(_files, configPath);
+        bool Counts(string target) =>
+            !string.Equals(target, excludeTargetToken, StringComparison.Ordinal)
+            && !ArbiterDisabledTargets.Contains(uninstalled, target);
+
+        return receipt.Blocks.Any(block => Counts(block.Target))
+               || receipt.Files.Any(file => IsArbiterArtifactPath(file.RelativePath) && Counts(file.Target));
+    }
 
     private void RemoveOwnedBlocks(string root, SquadTarget target, SquadReceipt? receipt)
     {
@@ -584,8 +724,12 @@ public sealed class ArbiterUninstaller : IArbiterUninstaller
             return;
 
         string relative = SquadHookJsonBlock.RelativePath(format);
-        if (receipt is not null && !ReceiptOwnsBlock(receipt, SquadTargetCatalog.GetToken(target), relative))
+        if (receipt is not null
+            && (!ReceiptOwnsBlock(receipt, SquadTargetCatalog.GetToken(target), relative)
+                || KeepsBlock(target, SquadDeploymentScope.Project)))
+        {
             return;
+        }
 
         string path = Path.Combine(root, relative);
         if (_files.FileExists(path))
@@ -611,13 +755,14 @@ public sealed class ArbiterUninstaller : IArbiterUninstaller
             }
 
             SquadReceipt? globalReceipt = stateStore.ReadReceipt(home, SquadDeploymentScope.Global);
-            if (globalReceipt is not null && HasArbiterArtifacts(globalReceipt, token))
+            if (globalReceipt is not null && HasArbiterArtifacts(globalReceipt, token, UserHostConfigPath.Of(home)))
             {
                 return true;
             }
 
             SquadReceipt? currentProjectReceipt = stateStore.ReadReceipt(full, SquadDeploymentScope.Project);
-            if (currentProjectReceipt is not null && HasArbiterArtifacts(currentProjectReceipt, token))
+            if (currentProjectReceipt is not null && HasArbiterArtifacts(
+                    currentProjectReceipt, token, ArbiterDisabledTargets.ProjectConfigPath(_files, full)))
             {
                 return true;
             }
@@ -637,16 +782,17 @@ public sealed class ArbiterUninstaller : IArbiterUninstaller
                     _paths.GetFullPath(project.Path, _environment.CurrentDirectory),
                     full);
 
+                string projectConfig = ArbiterDisabledTargets.ProjectConfigPath(_files, project.Path);
                 if (isCurrent)
                 {
-                    if (HasArbiterArtifacts(projReceipt, token))
+                    if (HasArbiterArtifacts(projReceipt, token, projectConfig))
                     {
                         return true;
                     }
                 }
                 else
                 {
-                    if (HasArbiterArtifacts(projReceipt, excludeTargetToken: null))
+                    if (HasArbiterArtifacts(projReceipt, excludeTargetToken: null, projectConfig))
                     {
                         return true;
                     }

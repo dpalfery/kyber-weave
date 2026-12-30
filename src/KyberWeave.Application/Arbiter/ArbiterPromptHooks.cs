@@ -170,6 +170,43 @@ public static class ArbiterPromptHooks
         return content.Contains(WorkerGuardVerb, StringComparison.Ordinal);
     }
 
+    // The fields a Copilot hook entry may name its command in.
+    private static readonly string[] CommandFields = ["bash", "powershell", "command"];
+
+    /// <summary>
+    /// The Copilot hook file without its worker guard entries, which are the Arbiter's. Every other entry is kept, so
+    /// the file still inserts the task prompt.
+    /// </summary>
+    /// <param name="content">The hook file's text.</param>
+    /// <returns>The same text when it carries no worker guard.</returns>
+    /// <exception cref="JsonException">The text is not JSON.</exception>
+    public static string WithoutCopilotWorkerGuard(string content)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+
+        if (JsonNode.Parse(content) is not JsonObject root || root["hooks"] is not JsonObject hooks)
+        {
+            return content;
+        }
+
+        bool removed = false;
+        foreach (JsonArray entries in hooks.Select(pair => pair.Value).OfType<JsonArray>())
+        {
+            for (int index = entries.Count - 1; index >= 0; index--)
+            {
+                if (entries[index] is JsonObject entry
+                    && CommandFields.Any(field =>
+                        Text(entry[field])?.Contains(WorkerGuardVerb, StringComparison.Ordinal) == true))
+                {
+                    entries.RemoveAt(index);
+                    removed = true;
+                }
+            }
+        }
+
+        return removed ? root.ToJsonString() : content;
+    }
+
     private static string ShellField(IProcessEnvironment environment) =>
         environment.OperatingSystem == OperatingSystemKind.Windows ? "powershell" : "bash";
 

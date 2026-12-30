@@ -112,6 +112,12 @@ public sealed record ArbiterConfig
     /// <summary>Whether <c>arbiter.enabled</c> was explicitly set in the configuration.</summary>
     public bool? ExplicitlyEnabled { get; init; }
 
+    /// <summary>
+    /// The harnesses the Arbiter is off for in this scope (<c>arbiter.disabled-targets</c>), which <c>arbiter
+    /// uninstall</c> records. Their dispatch hooks only insert the task prompt.
+    /// </summary>
+    public IReadOnlyList<string> DisabledTargets { get; init; } = [];
+
     /// <summary>Global scope configuration.</summary>
     public ArbiterGlobalConfig Global { get; init; } = new([]);
 
