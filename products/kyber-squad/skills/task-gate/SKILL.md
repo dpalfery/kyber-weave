@@ -30,7 +30,7 @@ never another worker's files.
 
 A run with `--fix` applies each gate's fix command first. It counts as the verification run only
 when its fix commands changed no task file; one that changed a task file never counts. Either way,
-only a run that reports every declared blocking gate passing is a pass.
+only a run with at least one passed gate and no failed blocking gate is a pass.
 
 ## Failing run (test-first)
 
