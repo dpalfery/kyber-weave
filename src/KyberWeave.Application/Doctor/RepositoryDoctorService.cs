@@ -198,7 +198,7 @@ public sealed class RepositoryDoctorService(
     /// </remarks>
     private async Task<DoctorCheck> NestedWorktreesCheckAsync(string repositoryRoot, CancellationToken cancellationToken)
     {
-        CodeGraphPorts ports = await codeGraph.ForRepositoryAsync(repositoryRoot, cancellationToken).ConfigureAwait(false);
+        ICodeGraphPorts ports = await codeGraph.ForRepositoryAsync(repositoryRoot, cancellationToken).ConfigureAwait(false);
         return NestedWorktreesResult(ports.Resolver);
     }
 

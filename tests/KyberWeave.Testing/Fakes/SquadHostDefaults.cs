@@ -86,8 +86,9 @@ internal static class SquadHostDefaults
     public static SquadTransaction ResolveTransaction(
         SquadStateStore? stateStore = null,
         ISquadUserPaths? userPaths = null,
-        ISquadTransactionObserver? observer = null) =>
-        RealSquadDeployment.Transaction(stateStore ?? ResolveStateStore(userPaths), observer);
+        ISquadTransactionObserver? observer = null,
+        ISquadGlobalRootResolver? globalRoots = null) =>
+        RealSquadDeployment.Transaction(stateStore ?? ResolveStateStore(userPaths), observer, globalRoots);
 
     /// <summary>
     /// Creates a lifecycle service over the physical adapters, replacing whichever collaborators are given.
@@ -148,7 +149,7 @@ internal static class SquadHostDefaults
             RealSquadServices.SourceLoader(),
             RealSquadServices.PresetValidator(),
             RealSquadDeployment.Planner,
-            RealSquadDeployment.TransactionFactory(stateStore),
+            RealSquadDeployment.TransactionFactory(stateStore, globalRoots),
             new SquadResponseGuidanceReader(new PhysicalFileSystem()),
             new FactoryHooksShadowing(new PhysicalFileSystem()),
             new SquadCanonicalProfileStore(stateStore.UserPaths, new PhysicalFileSystem()),

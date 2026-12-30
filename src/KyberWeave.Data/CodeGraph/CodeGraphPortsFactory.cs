@@ -18,7 +18,7 @@ public sealed class CodeGraphPortsFactory(
     CodeGraphIndexStaleness staleness) : ICodeGraphPortsFactory
 {
     /// <inheritdoc />
-    public CodeGraphPorts ForRepository(string repositoryRoot)
+    public ICodeGraphPorts ForRepository(string repositoryRoot)
     {
         string databasePath = DatabasePathFor(repositoryRoot);
         CodeGraphResolverAdapter adapter = new(databasePath, files, paths, environment, processes, staleness);
@@ -26,7 +26,7 @@ public sealed class CodeGraphPortsFactory(
     }
 
     /// <inheritdoc />
-    public async Task<CodeGraphPorts> ForRepositoryAsync(
+    public async Task<ICodeGraphPorts> ForRepositoryAsync(
         string repositoryRoot,
         CancellationToken cancellationToken = default)
     {

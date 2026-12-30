@@ -63,6 +63,7 @@ public abstract class SquadHarnessRenderer : ISquadRenderer
     /// <inheritdoc />
     public Task<SquadRenderResult> RenderAsync(
         SquadRenderRequest request,
+        ISquadGlobalRootResolver? globalRoots = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -107,9 +108,7 @@ public abstract class SquadHarnessRenderer : ISquadRenderer
             // thirteen harnesses share, so a rule written once cannot reach twelve of them.
             // The root resolver answers once per target for this render: the worker baseline's skills
             // path and a harness's own links and probes must read the same root.
-            request = request.GlobalRoots is null
-                ? request
-                : request with { GlobalRoots = new MemoizedSquadGlobalRoots(request.GlobalRoots) };
+            ISquadGlobalRootResolver? roots = globalRoots is null ? null : new MemoizedSquadGlobalRoots(globalRoots);
 
             SquadSource renderSource = SquadWorkerBaselineInjector.Apply(
                 RestrictDelegatesToRoster(
@@ -121,8 +120,8 @@ public abstract class SquadHarnessRenderer : ISquadRenderer
                     request.WorkerRoster),
                 SquadWorkerBaselineInjector.BindSkillsRoot(
                     request.RequireWorkerBaselineBlock(),
-                    ResolveSkillsRoot(Spec, request)));
-            return Task.FromResult(Render(new SquadHarnessRenderContext(Spec, request, renderSource)));
+                    ResolveSkillsRoot(Spec, request.Scope, roots)));
+            return Task.FromResult(Render(new SquadHarnessRenderContext(Spec, request, renderSource, roots)));
         }
         catch (OperationCanceledException canceled) when (canceled.CancellationToken.IsCancellationRequested)
         {
@@ -148,15 +147,18 @@ public abstract class SquadHarnessRenderer : ISquadRenderer
     /// null when a global render has no resolver or the resolver refuses the target; the install step
     /// reports that failure, and the worker baseline then omits the path rather than guess one.
     /// </summary>
-    private static string? ResolveSkillsRoot(SquadHarnessSpec spec, SquadRenderRequest request)
+    private static string? ResolveSkillsRoot(
+        SquadHarnessSpec spec,
+        SquadDeploymentScope scope,
+        ISquadGlobalRootResolver? globalRoots)
     {
-        string skills = spec.ResolveDirectory("skills", request.Scope);
-        if (request.Scope == SquadDeploymentScope.Project)
+        string skills = spec.ResolveDirectory("skills", scope);
+        if (scope == SquadDeploymentScope.Project)
         {
             return skills;
         }
 
-        if (request.GlobalRoots is null)
+        if (globalRoots is null)
         {
             return null;
         }
@@ -164,7 +166,7 @@ public abstract class SquadHarnessRenderer : ISquadRenderer
         string root;
         try
         {
-            root = request.GlobalRoots.ResolveGlobalRoot(spec.Target);
+            root = globalRoots.ResolveGlobalRoot(spec.Target);
         }
         catch (ArgumentException)
         {
@@ -172,7 +174,7 @@ public abstract class SquadHarnessRenderer : ISquadRenderer
         }
 
         string path = $"{root.Replace('\\', '/').TrimEnd('/')}/{skills}";
-        string? home = request.GlobalRoots.HomeDirectory?.Replace('\\', '/').TrimEnd('/');
+        string? home = globalRoots.HomeDirectory?.Replace('\\', '/').TrimEnd('/');
         return home is { Length: > 0 } && path.StartsWith(home + "/", StringComparison.Ordinal)
             ? $"~{path[home.Length..]}"
             : path;
@@ -358,8 +360,13 @@ public sealed class SquadHarnessRenderContext
     private string[]? _capabilityVocabulary;
     private readonly Dictionary<Type, object> _harnessState = [];
 
-    public SquadHarnessRenderContext(SquadHarnessSpec spec, SquadRenderRequest request, SquadSource source)
+    public SquadHarnessRenderContext(
+        SquadHarnessSpec spec,
+        SquadRenderRequest request,
+        SquadSource source,
+        ISquadGlobalRootResolver? globalRoots)
     {
+        GlobalRoots = globalRoots;
         Spec = spec;
         Request = request;
         Source = source;
@@ -368,6 +375,9 @@ public sealed class SquadHarnessRenderContext
     public SquadHarnessSpec Spec { get; }
 
     public SquadRenderRequest Request { get; }
+
+    /// <summary>Resolves each target's global root, or null when the render call was given none.</summary>
+    public ISquadGlobalRootResolver? GlobalRoots { get; }
 
     public SquadSource Source { get; }
 

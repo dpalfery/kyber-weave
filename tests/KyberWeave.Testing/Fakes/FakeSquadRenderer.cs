@@ -83,6 +83,7 @@ public sealed class FakeSquadRenderer : ISquadRenderer
 
     private readonly Lock _gate = new();
     private readonly List<SquadRenderRequest> _renderRequests = [];
+    private readonly List<ISquadGlobalRootResolver?> _renderGlobalRoots = [];
     private readonly List<SquadRenderResult> _results = [];
 
     /// <summary>A fake that renders nothing and succeeds, advertising every target or the ones named.</summary>
@@ -158,6 +159,18 @@ public sealed class FakeSquadRenderer : ISquadRenderer
     }
 
     /// <summary>How many renders the fake ran.</summary>
+    /// <summary>The root resolver each render call was given, in call order.</summary>
+    internal IReadOnlyList<ISquadGlobalRootResolver?> RenderGlobalRoots
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return [.. _renderGlobalRoots];
+            }
+        }
+    }
+
     internal int RenderCount => RenderRequests.Count;
 
     /// <summary>Every answer the fake returned, in call order.</summary>
@@ -196,6 +209,7 @@ public sealed class FakeSquadRenderer : ISquadRenderer
 
     public async Task<SquadRenderResult> RenderAsync(
         SquadRenderRequest request,
+        ISquadGlobalRootResolver? globalRoots = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -203,6 +217,7 @@ public sealed class FakeSquadRenderer : ISquadRenderer
         lock (_gate)
         {
             _renderRequests.Add(request);
+            _renderGlobalRoots.Add(globalRoots);
         }
 
         if (Fault is not null)
@@ -211,7 +226,7 @@ public sealed class FakeSquadRenderer : ISquadRenderer
         }
 
         SquadRenderResult result = Inner is not null
-            ? await Inner.RenderAsync(request, cancellationToken).ConfigureAwait(false)
+            ? await Inner.RenderAsync(request, globalRoots, cancellationToken).ConfigureAwait(false)
             : Respond is not null ? Respond(request) : RenderCatalog(request);
 
         lock (_gate)

@@ -1,3 +1,4 @@
+using KyberWeave.Contracts.Services;
 using KyberWeave.Arbiter;
 using KyberWeave.Arbiter.Mcp;
 using Microsoft.Extensions.DependencyInjection;
@@ -66,7 +67,7 @@ static async Task<int> ServeAsync(string[] args)
                 services.GetService<ILoggerFactory>())));
 
         using IHost host = builder.Build();
-        _ = host.Services.GetRequiredService<ArbiterServeContext>();
+        _ = host.Services.GetRequiredService<IArbiterServeContext>();
         await host.RunAsync().ConfigureAwait(false);
         return 0;
     }

@@ -1,3 +1,4 @@
+using KyberWeave.Contracts.Repositories;
 using System.Text.Json;
 using KyberWeave.Cli.Commands.Run;
 using KyberWeave.Contracts.Services;
@@ -348,7 +349,10 @@ public sealed class RunStartCommandConsoleTests : IDisposable
 
         public RunStartOutcome Outcome { get; set; } = new(RunStartStatus.Started, [], null);
 
-        public Task<RunStartOutcome> StartAsync(RunStartRequest request, CancellationToken cancellationToken = default)
+        public Task<RunStartOutcome> StartAsync(
+            RunStartRequest request,
+            IProcessRunner? indexExecutor = null,
+            CancellationToken cancellationToken = default)
         {
             Requests.Add(request);
             return Task.FromResult(Outcome);

@@ -73,7 +73,7 @@ public sealed class RepositoryDocsAnalysisReader : IDocsAnalysisReader
         KyberWeaveConfig config = LoadConfig();
         DocumentSet documents = _documents.Create(_repositoryRoot, config.Ontology).Load();
         cancellationToken.ThrowIfCancellationRequested();
-        CodeGraphPorts codeGraphPorts = await _codeGraph.ForRepositoryAsync(_repositoryRoot, cancellationToken)
+        ICodeGraphPorts codeGraphPorts = await _codeGraph.ForRepositoryAsync(_repositoryRoot, cancellationToken)
             .ConfigureAwait(false);
         ICodeGraphResolver codeGraph = codeGraphPorts.Resolver;
         DocGraphProjection graph = DocGraphProjectionBuilder.Build(

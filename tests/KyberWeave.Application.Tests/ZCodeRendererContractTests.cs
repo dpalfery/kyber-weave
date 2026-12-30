@@ -325,12 +325,12 @@ public sealed class ZCodeRendererContractTests
         SquadArbiterWiring? arbiter)
     {
         SquadRendererRegistry registry = tree.Registry([new ZCodeRenderer()]);
+        ISquadGlobalRootResolver? globalRoots = scope == SquadDeploymentScope.Global ? new FixedGlobalRoots(tree.Files.Root) : null;
         return await registry.RenderAsync(tree.Prepare(new SquadRenderRequest(
             tree.ProductRoot,
             [SquadTarget.ZCode],
             scope,
-            GlobalRoots: scope == SquadDeploymentScope.Global ? new FixedGlobalRoots(tree.Files.Root) : null,
-            Arbiter: arbiter)));
+            Arbiter: arbiter), globalRoots), globalRoots);
     }
 
     /// <summary>Resolves each target's global root to a folder under a fixed base, so no home folder is read.</summary>

@@ -50,7 +50,7 @@ public sealed class ReviewDuplicatesService(
             return ReviewCommandResultFactory.Reported(1, report);
 
         ReviewDuplicates options = config.Review.Duplicates;
-        CodeGraphPorts graph = graphs.ForRepository(root);
+        ICodeGraphPorts graph = graphs.ForRepository(root);
         DuplicateReport duplicates = detector.Analyze(root, graph.Resolver, graph.Enumerator, options);
 
         if (!duplicates.IndexAvailable)

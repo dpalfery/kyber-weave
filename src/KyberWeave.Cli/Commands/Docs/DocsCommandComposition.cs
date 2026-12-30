@@ -108,7 +108,7 @@ internal static class DocsCommandComposition
     {
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(codeGraph);
-        CodeGraphPorts ports = await codeGraph.ForRepositoryAsync(settings.Path, cancellationToken).ConfigureAwait(false);
+        ICodeGraphPorts ports = await codeGraph.ForRepositoryAsync(settings.Path, cancellationToken).ConfigureAwait(false);
         return ports.Resolver;
     }
 

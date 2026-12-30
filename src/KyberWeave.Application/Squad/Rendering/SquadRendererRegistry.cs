@@ -53,6 +53,7 @@ public sealed class SquadRendererRegistry : ISquadRenderer
     /// <inheritdoc />
     public async Task<SquadRenderResult> RenderAsync(
         SquadRenderRequest request,
+        ISquadGlobalRootResolver? globalRoots = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -84,13 +85,17 @@ public sealed class SquadRendererRegistry : ISquadRenderer
         List<string> errors = [];
         List<SquadRenderedBlock> blocks = [];
 
-        request = _inputs?.Prepare(request) ?? request;
+        // The root resolver answers once per target for this render, so preparation and every renderer
+        // read the same root.
+        ISquadGlobalRootResolver? roots = globalRoots is null ? null : new MemoizedSquadGlobalRoots(globalRoots);
+        request = _inputs?.Prepare(request, roots) ?? request;
         SquadSource sharedSource = request.RequireSource();
 
         foreach (IGrouping<ISquadRenderer, SquadTarget> group in request.Targets.GroupBy(target => _byTarget[target]))
         {
             SquadRenderResult partial = await group.Key.RenderAsync(
                 request with { Targets = group.ToArray(), PreloadedSource = sharedSource },
+                roots,
                 cancellationToken).ConfigureAwait(false);
 
             files.AddRange(partial.Files);

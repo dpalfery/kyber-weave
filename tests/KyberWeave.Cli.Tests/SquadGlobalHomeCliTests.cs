@@ -1293,7 +1293,7 @@ public sealed class SquadGlobalHomeCliTests : IDisposable
         SquadHomeFile record = new(SquadResponseGuidanceDeployer.FileName, new string('a', 64));
         bool ran = false;
 
-        _state.Transaction().Execute(plan, leasedPlan =>
+        _state.Transaction(globalRoots: _roots).Execute(plan, leasedPlan =>
         {
             ran = true;
             _ = Assert.Throws<LeaseTimeoutException>(() => HoldHomeLease().Dispose());
@@ -1324,7 +1324,7 @@ public sealed class SquadGlobalHomeCliTests : IDisposable
         SquadDeploymentPlan plan = PlanGlobalReceiptRewrite();
 
         InvalidOperationException failure = Assert.Throws<InvalidOperationException>(() =>
-            _state.Transaction().Execute(
+            _state.Transaction(globalRoots: _roots).Execute(
                 plan,
                 _ => throw new InvalidOperationException("the callback broke its contract")));
 
@@ -1334,7 +1334,7 @@ public sealed class SquadGlobalHomeCliTests : IDisposable
             "A callback that failed before the commit must leave the receipt exactly as it was.");
 
         // The next run neither finds an unfinished transaction nor a lease still held.
-        _state.Transaction().Execute(PlanGlobalReceiptRewrite());
+        _state.Transaction(globalRoots: _roots).Execute(PlanGlobalReceiptRewrite());
     }
 
     #endregion
@@ -1421,7 +1421,7 @@ public sealed class SquadGlobalHomeCliTests : IDisposable
 
     private void RewriteGlobalReceiptWithoutGuidance()
     {
-        _state.Transaction().Execute(PlanGlobalReceiptRewrite());
+        _state.Transaction(globalRoots: _roots).Execute(PlanGlobalReceiptRewrite());
     }
 
     /// <summary>A plan that re-plans the files already deployed over the global receipt, ready to commit.</summary>

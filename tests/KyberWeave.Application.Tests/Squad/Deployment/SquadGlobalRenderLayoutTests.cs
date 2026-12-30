@@ -44,11 +44,10 @@ public sealed class SquadGlobalRenderLayoutTests
                 Tree.Prepare(new SquadRenderRequest(
                     Tree.ProductRoot,
                     [target],
-                    SquadDeploymentScope.Global,
-                    GlobalRoots: globalRoots)
+                    SquadDeploymentScope.Global)
                 {
                     PreloadedSource = CanonicalSquadTree.SharedSource
-                }));
+                }, globalRoots), globalRoots);
 
             if (legacyPrefixes.TryGetValue(target, out string? prefix))
                 foreach (SquadDeploymentFile file in result.Files)

@@ -528,7 +528,7 @@ public sealed class ReviewGatesService(
                 GateReport written,
                 DiagnosticReport report)
             {
-                CodeGraphPorts graph = graphs.ForRepository(root);
+                ICodeGraphPorts graph = graphs.ForRepository(root);
                 DuplicateReport duplicates = duplicateDetection.Analyze(root, graph.Resolver, graph.Enumerator, config.Review.Duplicates);
                 ReviewReportWriter.TryWrite(
                     files,

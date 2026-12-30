@@ -50,11 +50,16 @@ public static class SquadDeploymentPlanRules
     /// <param name="semantics">The filesystem's containment rules.</param>
     /// <returns>The absolute path the file resolves to.</returns>
     /// <param name="plan">The deployment plan.</param>
-    public static string ResolvePhysicalPath(this SquadDeploymentPlan plan, SquadOwnedFile file, IFileSystemPathSemantics semantics)
+    /// <param name="globalRoots">Resolves global roots; required when the plan was made with per-target roots.</param>
+    public static string ResolvePhysicalPath(
+        this SquadDeploymentPlan plan,
+        SquadOwnedFile file,
+        ISquadGlobalRootResolver? globalRoots,
+        IFileSystemPathSemantics semantics)
     {
         ArgumentNullException.ThrowIfNull(file);
 
-        return plan.ResolvePhysicalPath(file.Target, file.RelativePath, semantics);
+        return plan.ResolvePhysicalPath(file.Target, file.RelativePath, globalRoots, semantics);
     }
 
     /// <summary>
@@ -67,9 +72,15 @@ public static class SquadDeploymentPlanRules
     /// <param name="semantics">The filesystem's containment rules.</param>
     /// <returns>The absolute path the file resolves to.</returns>
     /// <param name="plan">The deployment plan.</param>
-    public static string ResolvePhysicalPath(this SquadDeploymentPlan plan, string target, string relativePath, IFileSystemPathSemantics semantics)
+    /// <param name="globalRoots">Resolves global roots; required when the plan was made with per-target roots.</param>
+    public static string ResolvePhysicalPath(
+        this SquadDeploymentPlan plan,
+        string target,
+        string relativePath,
+        ISquadGlobalRootResolver? globalRoots,
+        IFileSystemPathSemantics semantics)
     {
-        return SquadPathPolicy.ResolveFile(plan.ResolvePhysicalRoot(target), relativePath, semantics);
+        return SquadPathPolicy.ResolveFile(plan.ResolvePhysicalRoot(target, globalRoots), relativePath, semantics);
     }
 
     /// <summary>Resolves the physical root directory for a bare target token.</summary>
@@ -89,10 +100,26 @@ public static class SquadDeploymentPlanRules
     /// </remarks>
     /// <param name="plan">The deployment plan.</param>
     /// <param name="target">The bare target token.</param>
-    public static string ResolvePhysicalRoot(this SquadDeploymentPlan plan, string target)
+    /// <param name="globalRoots">
+    ///     Resolves global roots. Ignored for a plan made without per-target roots, and required for one
+    ///     made with them.
+    /// </param>
+    /// <exception cref="InvalidOperationException">
+    ///     The plan was made with per-target global roots and <paramref name="globalRoots" /> is null.
+    /// </exception>
+    public static string ResolvePhysicalRoot(
+        this SquadDeploymentPlan plan,
+        string target,
+        ISquadGlobalRootResolver? globalRoots)
     {
         ArgumentNullException.ThrowIfNull(plan);
-        return ResolvePhysicalRoot(plan.Scope, plan.PhysicalRootPath, plan.GlobalRoots, target, plan.IsSingleRootLayout);
+        if (!plan.UsesPerTargetRoots)
+            globalRoots = null;
+        else if (globalRoots is null && plan is { Scope: SquadDeploymentScope.Global, IsSingleRootLayout: false })
+            throw new InvalidOperationException(
+                "This plan was made with per-target global roots, so applying it needs the globalRoots resolver.");
+
+        return ResolvePhysicalRoot(plan.Scope, plan.PhysicalRootPath, globalRoots, target, plan.IsSingleRootLayout);
     }
 
     private static string ResolvePhysicalRoot(

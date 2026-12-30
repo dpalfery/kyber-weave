@@ -2,6 +2,8 @@ using KyberWeave.Arbiter.Hooks;
 using KyberWeave.Core.Arbiter;
 using KyberWeave.Core.Configuration;
 
+using KyberWeave.Contracts.Services;
+
 namespace KyberWeave.Arbiter.Mcp;
 
 /// <summary>The collaborators one serve process answers with. The composition root builds it; tests inject fakes.</summary>
@@ -17,4 +19,4 @@ public sealed record ArbiterServeContext(
     TextWriter Log,
     Func<string, KyberWeaveConfig> LoadConfig,
     Func<KyberWeaveConfig, CancellationToken, Task<bool>> KeyResolvedAsync,
-    Func<KyberWeaveConfig, ArbiterProviderConfig>? EffectiveProvider = null);
+    Func<KyberWeaveConfig, ArbiterProviderConfig>? EffectiveProvider = null) : IArbiterServeContext;

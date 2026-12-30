@@ -403,12 +403,13 @@ public sealed class SquadLifecycleRenderWarningFilterTests
             _state.Files.WriteAllText(
                 Path.Combine(_copilotHome, "mcp-config.json"),
                 SquadOperatorChannelFixture.ServerPresentConfig);
+            ISquadGlobalRootResolver roots = SquadOperatorChannelFixture.GlobalRoots(_copilotHome, _userHome);
             SquadRenderResult result = await NewRegistry().RenderAsync(new SquadRenderRequest(
                 _corpus,
                 [SquadTarget.Copilot],
                 SquadDeploymentScope.Global,
-                GlobalRoots: SquadOperatorChannelFixture.GlobalRoots(_copilotHome, _userHome),
-                EnvironmentReader: SquadOperatorChannelFixture.CreateEnvironmentReader(gateValue, _copilotHome)));
+                OperatorChannelEnvironment: SquadOperatorChannel.ReadEnvironment(
+                    SquadOperatorChannelFixture.CreateEnvironmentReader(gateValue, _copilotHome))), roots);
             return SquadOperatorChannelFixture.ConductorText(result).Length;
         }
 

@@ -102,7 +102,7 @@ internal sealed partial class InMemoryArbiterHost
 
     /// <summary>The serve tools over a serve context and the host's in-memory file and triage ports.</summary>
     /// <param name="context">The serve context.</param>
-    internal ArbiterTools Tools(ArbiterServeContext context) =>
+    internal ArbiterTools Tools(IArbiterServeContext context) =>
         new(new ArbiterServeService(
             context,
             Get<IFileTextFacts>(),

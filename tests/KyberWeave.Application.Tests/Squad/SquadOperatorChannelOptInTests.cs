@@ -83,14 +83,15 @@ public sealed class SquadOperatorChannelOptInTests
         CanonicalSquadTree? tree = null)
     {
         CanonicalSquadTree used = tree ?? Tree;
+        ISquadGlobalRootResolver globalRoots = roots ?? SquadOperatorChannelFixture.GlobalRoots(copilotHome, homeDirectory);
         SquadRenderRequest request = used.Prepare(new SquadRenderRequest(
             used.ProductRoot,
             targets,
             scope,
-            GlobalRoots: roots ?? SquadOperatorChannelFixture.GlobalRoots(copilotHome, homeDirectory),
             PreloadedSource: Source.Value,
-            EnvironmentReader: SquadOperatorChannelFixture.CreateEnvironmentReader(gateValue, copilotHome, serverName)));
-        SquadRenderResult result = await used.Registry(SquadHostDefaults.CreateRenderers()).RenderAsync(request);
+            OperatorChannelEnvironment: SquadOperatorChannel.ReadEnvironment(
+                SquadOperatorChannelFixture.CreateEnvironmentReader(gateValue, copilotHome, serverName))), globalRoots);
+        SquadRenderResult result = await used.Registry(SquadHostDefaults.CreateRenderers()).RenderAsync(request, globalRoots);
         Assert.True(result.Success, string.Join("; ", result.Errors));
         return result;
     }

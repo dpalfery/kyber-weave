@@ -1072,7 +1072,7 @@ public sealed class CopilotRendererTests
         SquadRenderValidationException exception =
             await Assert.ThrowsAsync<SquadRenderValidationException>(() => registry.RenderAsync(request));
 
-        Assert.Contains("GlobalRoots", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("globalRoots", exception.Message, StringComparison.Ordinal);
     }
 
     private const string MinimalCapabilitiesYaml = """
@@ -1144,10 +1144,9 @@ public sealed class CopilotRendererTests
             sourceDirectory,
             [SquadTarget.Copilot],
             scope,
-            GlobalRoots: globalRoots,
-            PreloadedSource: shipped ? TestSquadCorpus.CanonicalSource : null));
+            PreloadedSource: shipped ? TestSquadCorpus.CanonicalSource : null), globalRoots);
 
-        SquadRenderResult result = await registry.RenderAsync(request);
+        SquadRenderResult result = await registry.RenderAsync(request, globalRoots);
         Assert.True(result.Success, string.Join("; ", result.Errors));
         return result;
     }

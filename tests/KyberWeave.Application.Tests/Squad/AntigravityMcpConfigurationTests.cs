@@ -625,10 +625,13 @@ public sealed class AntigravityMcpConfigurationTests
 
         public IReadOnlyCollection<SquadTarget> SupportedTargets => inner.SupportedTargets;
 
-        public Task<SquadRenderResult> RenderAsync(SquadRenderRequest request, CancellationToken cancellationToken = default)
+        public Task<SquadRenderResult> RenderAsync(
+            SquadRenderRequest request,
+            ISquadGlobalRootResolver? globalRoots = null,
+            CancellationToken cancellationToken = default)
         {
             LastRequest = request;
-            return inner.RenderAsync(request, cancellationToken);
+            return inner.RenderAsync(request, globalRoots, cancellationToken);
         }
     }
 

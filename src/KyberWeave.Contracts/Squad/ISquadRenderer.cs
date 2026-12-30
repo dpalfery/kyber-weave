@@ -18,8 +18,14 @@ public interface ISquadRenderer
     /// <summary>The targets this renderer can produce native output for.</summary>
     IReadOnlyCollection<SquadTarget> SupportedTargets { get; }
 
-    /// <summary>Renders canonical Squad source into harness-native deployment files.</summary>
+    /// <summary>Renders the request's targets.</summary>
+    /// <param name="request">What to render.</param>
+    /// <param name="globalRoots">
+    /// Resolves each target's per-user global root; needed only where global output embeds that root.
+    /// </param>
+    /// <param name="cancellationToken">Cancels the render.</param>
     Task<SquadRenderResult> RenderAsync(
         SquadRenderRequest request,
+        ISquadGlobalRootResolver? globalRoots = null,
         CancellationToken cancellationToken = default);
 }

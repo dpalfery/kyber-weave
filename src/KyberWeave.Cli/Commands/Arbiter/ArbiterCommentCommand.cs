@@ -163,7 +163,7 @@ public sealed class ArbiterCommentCommand(
             return new NoneProvider();
         }
 
-        ArbiterProviderCreation? creation = await dryRun
+        IArbiterProviderCreation? creation = await dryRun
             .CreateProviderAsync(config, null, report, cancellationToken)
             .ConfigureAwait(false);
         return creation?.Provider ?? (report.HasErrors ? null : new NoneProvider());

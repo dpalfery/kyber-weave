@@ -20,7 +20,7 @@ public sealed class ArbiterServeContextFactory(
     IProcessEnvironment process) : IArbiterServeContextFactory
 {
     /// <inheritdoc/>
-    public ArbiterServeContext Create(IReadOnlyList<string> args, TextWriter log)
+    public IArbiterServeContext Create(IReadOnlyList<string> args, TextWriter log)
     {
         string repoRoot = roots.Resolve(
             args,

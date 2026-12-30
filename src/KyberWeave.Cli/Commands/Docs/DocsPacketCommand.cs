@@ -199,7 +199,7 @@ public sealed class DocsPacketCommand(
         DocsPacketSettings settings,
         CancellationToken cancellationToken)
     {
-        CodeGraphPorts ports = await codeGraph.ForRepositoryAsync(root, cancellationToken).ConfigureAwait(false);
+        ICodeGraphPorts ports = await codeGraph.ForRepositoryAsync(root, cancellationToken).ConfigureAwait(false);
         DocumentIndex index = DocumentIndex.Build(
             documents.Create(root, config.Ontology).Load(),
             ports.Resolver);

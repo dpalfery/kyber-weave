@@ -59,7 +59,7 @@ public sealed class TaskPromptServiceFactory(
 
         string root = paths.GetFullPath(repositoryRoot, environment.CurrentDirectory);
         DocumentSet loaded = documents.Create(root, config.Ontology).Load();
-        CodeGraphPorts codeGraphPorts = await codeGraph.ForRepositoryAsync(root, cancellationToken).ConfigureAwait(false);
+        ICodeGraphPorts codeGraphPorts = await codeGraph.ForRepositoryAsync(root, cancellationToken).ConfigureAwait(false);
         DocumentIndex index = DocumentIndex.Build(loaded, codeGraphPorts.Resolver);
         return new TaskPromptService(
             tasks,

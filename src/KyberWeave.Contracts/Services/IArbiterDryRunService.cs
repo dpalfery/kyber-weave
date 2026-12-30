@@ -11,12 +11,15 @@ public interface IArbiterEvaluatorSession : IDisposable
     IArbiterEvaluator Evaluator { get; }
 }
 
-/// <summary>The provider a dry run asks, with the resolver it asks for its key.</summary>
-/// <param name="Provider">The provider; ownership transfers to the caller.</param>
-/// <param name="KeyResolver">The resolver the provider asks for its key.</param>
-public sealed record ArbiterProviderCreation(
-    IArbiterProvider Provider,
-    Func<Uri, CancellationToken, Task<string?>> KeyResolver);
+/// <summary>A built Arbiter provider and the resolver for its credential.</summary>
+public interface IArbiterProviderCreation
+{
+    /// <summary>The provider that answers evaluations.</summary>
+    IArbiterProvider Provider { get; }
+
+    /// <summary>Resolves the API key sent to an endpoint.</summary>
+    Func<Uri, CancellationToken, Task<string?>> KeyResolver { get; }
+}
 
 /// <summary>Builds the provider and the offline evaluator the <c>arbiter eval</c> dry run and the comment surfaces use.</summary>
 public interface IArbiterDryRunService
@@ -30,7 +33,7 @@ public interface IArbiterDryRunService
     /// <param name="report">Receives the diagnostic when the override or endpoint is unusable.</param>
     /// <param name="cancellationToken">Cancels the key resolution.</param>
     /// <returns>The provider and its key resolver, or null when the override or endpoint is unusable.</returns>
-    Task<ArbiterProviderCreation?> CreateProviderAsync(
+    Task<IArbiterProviderCreation?> CreateProviderAsync(
         KyberWeaveConfig config,
         string? providerOverride,
         DiagnosticReport report,

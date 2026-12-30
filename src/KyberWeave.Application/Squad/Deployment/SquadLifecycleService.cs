@@ -890,7 +890,7 @@ public sealed class SquadLifecycleService : ISquadLifecycleService
             if (!plan.Receipt.Files.Contains(previous))
                 continue;
 
-            string fullPath = plan.ResolvePhysicalPath(previous, _pathSemantics);
+            string fullPath = plan.ResolvePhysicalPath(previous, _globalRoots, _pathSemantics);
             if (!_files.FileExists(fullPath))
                 continue;
 
@@ -1123,16 +1123,15 @@ internal static class SquadRenderStageFactory
             renderScope,
             userScopeDir,
             translation,
-            effectiveGlobalRoots,
             loadedPresets.Count > 0 ? loadedPresets : null,
             null,
-            environmentReader,
+            environmentReader is null ? null : SquadOperatorChannel.ReadEnvironment(environmentReader),
             arbiter,
             WorkerRoster: workerRoster,
             DocsServerCommand: docsServerCommand);
 
         SquadRenderResult renderResult =
-            await renderer.RenderAsync(renderRequest, cancellationToken).ConfigureAwait(false);
+            await renderer.RenderAsync(renderRequest, effectiveGlobalRoots, cancellationToken).ConfigureAwait(false);
         if (!renderResult.Success || renderResult.Errors.Count > 0)
         {
             string error = renderResult.Errors.Count > 0

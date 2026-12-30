@@ -23,7 +23,7 @@ public sealed class FileSquadRenderInputReader(
     IProcessEnvironment processEnvironment) : ISquadRenderInputReader
 {
     /// <inheritdoc />
-    public SquadRenderRequest Prepare(SquadRenderRequest request)
+    public SquadRenderRequest Prepare(SquadRenderRequest request, ISquadGlobalRootResolver? globalRoots = null)
     {
         ArgumentNullException.ThrowIfNull(request);
         if (request.DiskInputs is not null)
@@ -56,18 +56,17 @@ public sealed class FileSquadRenderInputReader(
             baselineFailure = exception;
         }
 
-        ISquadGlobalRootResolver? roots = request.GlobalRoots is null
-            ? null
-            : new MemoizedSquadGlobalRoots(request.GlobalRoots);
-        Func<string, string?> environment = request.EnvironmentReader ?? processEnvironment.GetVariable;
+        ISquadGlobalRootResolver? roots = globalRoots is null ? null : new MemoizedSquadGlobalRoots(globalRoots);
+        IReadOnlyDictionary<string, string?> variables = request.OperatorChannelEnvironment
+            ?? SquadOperatorChannel.ReadEnvironment(processEnvironment.GetVariable);
+        Func<string, string?> environment = name => variables.GetValueOrDefault(name);
         (bool declared, string? overlayText, Exception? overlayFailure) =
             ReadOperatorChannel(request, environment, roots, source);
 
         return request with
         {
-            EnvironmentReader = environment,
+            OperatorChannelEnvironment = variables,
             PreloadedSource = source,
-            GlobalRoots = roots,
             DiskInputs = new SquadRenderDiskInputs(
                 sourceFailure,
                 baselineBlock,

@@ -117,12 +117,12 @@ public sealed class ArbiterGlobalPluginDirRenderingTests
         string home = ArbiterTestRoots.Under("home");
         _files.CreateDirectory(home);
 
+        FixedGlobalRoots globalRoots = new(home, globalRootFactory);
         SquadRenderResult result = await _fixture.Registry([renderer]).RenderAsync(new SquadRenderRequest(
             SourceDirectory: _fixture.Path,
             Targets: [target],
             Scope: SquadDeploymentScope.Global,
-            GlobalRoots: new FixedGlobalRoots(home, globalRootFactory),
-            Arbiter: new SquadArbiterWiring(Enabled: true, HookTimeoutSeconds: 10)).Prepared(_fixture));
+            Arbiter: new SquadArbiterWiring(Enabled: true, HookTimeoutSeconds: 10)).Prepared(_fixture, globalRoots), globalRoots);
 
         Assert.True(result.Success, string.Join(';', result.Errors));
 

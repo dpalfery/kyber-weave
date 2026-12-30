@@ -1,3 +1,4 @@
+using KyberWeave.Contracts.Services;
 using System.Reflection;
 using KyberWeave.Arbiter.Hooks;
 using KyberWeave.Arbiter.Mcp;

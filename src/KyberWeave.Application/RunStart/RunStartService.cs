@@ -39,7 +39,10 @@ public sealed class RunStartService(
     private const string OriginBranchRefPrefix = "refs/remotes/" + RunStartPlanner.Remote + "/";
 
     /// <inheritdoc />
-    public async Task<RunStartOutcome> StartAsync(RunStartRequest request, CancellationToken cancellationToken = default)
+    public async Task<RunStartOutcome> StartAsync(
+        RunStartRequest request,
+        IProcessRunner? indexExecutor = null,
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
 
@@ -202,7 +205,7 @@ public sealed class RunStartService(
             repository is null ? null : new RunStartPlace(repository, worktreePath ?? repositoryRoot, clock.GetUtcNow(), autonomy));
 
         IndexPreparation indexPreparation = await PrepareIndexAsync(
-            request.IndexExecutor,
+            indexExecutor,
             worktreePath ?? repositoryRoot,
             target,
             messages,
@@ -410,11 +413,11 @@ public sealed class RunStartService(
         // A new worktree has no index of its own, so the index goes where the run works. A failure here does not
         // undo the branch: the operator repairs the index and the run continues in that tree.
         // Every index child is bounded, whichever runner was handed in: a stalled codegraph must not hang run start.
-        IProcessRunner indexExecutor = new DefaultTimeoutProcessRunner(requestedExecutor ?? processes, DoctorOptions.Defaults.IndexTimeout);
+        IProcessRunner boundedExecutor = new DefaultTimeoutProcessRunner(requestedExecutor ?? processes, DoctorOptions.Defaults.IndexTimeout);
         WorktreeIndexOutcome index = await worktreeIndex.EnsureAsync(
             indexTree,
             DoctorOptions.Defaults,
-            indexExecutor,
+            boundedExecutor,
             environment.TempDirectory,
             cancellationToken: cancellationToken).ConfigureAwait(false);
         string indexLabel = IndexLabel(index);

@@ -143,6 +143,7 @@ public abstract partial class InMemoryDeploymentStateTestBase : SquadStateDocume
             Semantics,
             new InProcessLease(State.LeaseHost),
             new FakeIdGenerator(),
+            null,
             observer);
 
     /// <summary>Writes a text file under a root, creating its directory.</summary>

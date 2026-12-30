@@ -107,11 +107,10 @@ public sealed class SquadRenderSeamContractTests
             _tree.ProductRoot,
             [SquadTarget.Copilot, SquadTarget.Claude],
             SquadDeploymentScope.Global,
-            GlobalRoots: globalRoots,
-            EnvironmentReader: onReader).Prepared(_tree);
+            OperatorChannelEnvironment: SquadOperatorChannel.ReadEnvironment(onReader)).Prepared(_tree, globalRoots);
 
         SquadRendererRegistry registry = _tree.Registry([new CopilotRenderer(), new ClaudeRenderer()]);
-        SquadRenderResult result = await registry.RenderAsync(request);
+        SquadRenderResult result = await registry.RenderAsync(request, globalRoots);
 
         Assert.True(result.Success, string.Join("; ", result.Errors));
 
@@ -153,11 +152,10 @@ public sealed class SquadRenderSeamContractTests
             _tree.ProductRoot,
             [SquadTarget.Copilot, SquadTarget.Claude],
             SquadDeploymentScope.Global,
-            GlobalRoots: globalRoots,
-            EnvironmentReader: nullReader).Prepared(_tree);
+            OperatorChannelEnvironment: SquadOperatorChannel.ReadEnvironment(nullReader)).Prepared(_tree, globalRoots);
 
         SquadRendererRegistry registry = _tree.Registry([new CopilotRenderer(), new ClaudeRenderer()]);
-        SquadRenderResult result = await registry.RenderAsync(request);
+        SquadRenderResult result = await registry.RenderAsync(request, globalRoots);
 
         Assert.True(result.Success, string.Join("; ", result.Errors));
 
