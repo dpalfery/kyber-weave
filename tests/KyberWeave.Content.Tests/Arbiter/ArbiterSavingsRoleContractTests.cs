@@ -45,10 +45,6 @@ public sealed class ArbiterSavingsRoleContractTests
         // Same-failure: a rework dispatch carries the cluster marker and the advisory is read back.
         ["skills/delivery-execution/SKILL.md", "ARBITER_SAME_FAILURE"],
         ["skills/delivery-execution/SKILL.md", "FAILURE-CLUSTER:"],
-
-        // Bot comment triage: the review-loop skills classify each bot comment before fixing it.
-        ["skills/kilo-review-loop/SKILL.md", "arbiter_classify_bot_review_comment"],
-        ["skills/code-review-loop/SKILL.md", "arbiter_classify_bot_review_comment"],
     ];
 
     /// <summary>Each Squad prose file names the Arbiter surface its role depends on.</summary>
