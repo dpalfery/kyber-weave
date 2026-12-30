@@ -33,7 +33,7 @@ Only the reported symptom, from the reported steps, counts. If the code or a pas
 1. Use a test that already fails on this bug, or write one and see it fail for the right reason before you fix anything. For a config, environment or build fault, skip the test and say why.
 2. Fix the cause, not the symptom. Follow nearby patterns and do not refactor. Touching several files or adding a test file is fine.
 3. Run the reproduction again, then the tests around the change.
-4. Commit the fix with its test.
+4. Commit the fix, with its test when you wrote one.
 
 If a test looks wrong, change it only when a written requirement or document proves it, and quote that proof. Otherwise stop with `BLOCKED` and report the conflict.
 
