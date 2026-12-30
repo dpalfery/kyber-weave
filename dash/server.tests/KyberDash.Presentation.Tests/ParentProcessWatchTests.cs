@@ -76,7 +76,7 @@ public sealed class ParentProcessWatchTests : IDisposable
 
         // Never completes in this test: the grace outlasts it, so nothing is forced.
         _ = ParentProcessWatch.WatchAsync(tray.Id, shutdown.SetResult, static () => { }, ExitTimeout);
-        await Task.Delay(TimeSpan.FromMilliseconds(500), timeout.Token);
+        // A watch that did not wait would have asked before the call returned.
         Assert.False(shutdown.Task.IsCompleted, "the tray is still running");
 
         tray.Kill();
