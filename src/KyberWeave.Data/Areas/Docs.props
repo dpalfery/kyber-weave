@@ -4,6 +4,7 @@
     <!-- The documentation analysis cache runs SQLite in process. The provider registers the system library. -->
     <PackageReference Include="Microsoft.Data.Sqlite.Core" Version="11.0.1" />
     <PackageReference Include="SQLitePCLRaw.provider.sqlite3" Version="3.0.5" />
+    <PackageReference Include="SQLitePCLRaw.provider.winsqlite3" Version="3.0.5" />
   </ItemGroup>
 
 </Project>
