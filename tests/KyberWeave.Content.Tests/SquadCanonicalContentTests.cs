@@ -612,7 +612,8 @@ public sealed class SquadCanonicalContentTests
     [InlineData("kw-conductor-v4", "", "`git remote get-url --push --all origin` names only its head repository")]
     [InlineData("kw-spec", "references/single-agent.md", "kyber-weave run start")]
     [InlineData("kw-spec", "references/single-agent.md", "your autonomy is `autonomous`, with no packet needed")]
-    [InlineData("kw-plan-and-execute", "references/run-a-spec.md", "a dependency on it means on all its sub-tasks")]
+    [InlineData("kw-plan-and-execute", "references/run-a-spec.md", "A dependency on a numbered parent means that task and all its sub-tasks")]
+    [InlineData("kw-review-loop", "", "refused for that (`KW-ARB-RUN-001`), do that work yourself")]
     [InlineData("kw-conductor-v4", "", "add `failedAttempts` on a retry")]
     public void TheLeadAgentFlowsDoNotContradictEachOther(string identity, string resource, string phrase)
     {
