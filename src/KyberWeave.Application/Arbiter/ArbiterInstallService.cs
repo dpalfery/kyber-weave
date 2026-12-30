@@ -14,6 +14,7 @@ using KyberWeave.Core.FileSystem;
 using KyberWeave.Core.Squad.Deployment;
 using KyberWeave.Core.Squad.Release;
 using KyberWeave.Core.Squad.Rendering;
+using KyberWeave.Domain.Arbiter;
 
 namespace KyberWeave.Application.Arbiter;
 

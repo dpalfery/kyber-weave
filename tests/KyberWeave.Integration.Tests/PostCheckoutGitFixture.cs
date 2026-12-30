@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Globalization;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.Processes;
+using KyberWeave.Domain.Processes;
 
 namespace KyberWeave.Integration.Tests;
 

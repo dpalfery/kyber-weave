@@ -1,9 +1,9 @@
 using System.Security.Cryptography;
 using System.Text;
-using KyberWeave.Contracts.Services;
 using KyberWeave.Core.Configuration;
 using KyberWeave.Core.Docs.Validation;
 using KyberWeave.Core.Squad.Deployment;
+using KyberWeave.Domain.Docs;
 using KyberWeave.Testing.Squad;
 using KyberWeave.Tests.FileSystem;
 using Xunit;

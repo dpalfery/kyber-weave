@@ -3,6 +3,7 @@ using System.Globalization;
 using KyberWeave.Contracts.Docs;
 using KyberWeave.Contracts.Paths;
 using KyberWeave.Contracts.Repositories;
+using KyberWeave.Domain.Git;
 
 namespace KyberWeave.Mcp;
 

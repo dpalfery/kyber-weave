@@ -1,13 +1,7 @@
-using KyberWeave.Core.Arbiter.Plans;
 using KyberWeave.Core.Diagnostics;
+using KyberWeave.Domain.Arbiter;
 
 namespace KyberWeave.Contracts.Services;
-
-/// <summary>One plan file, parsed, with the execution digest a task file records.</summary>
-/// <param name="ResolvedPath">The absolute path the plan was read from.</param>
-/// <param name="Document">What the parser understood.</param>
-/// <param name="Digest">The execution digest, or null when the parse dropped content or found no task.</param>
-public sealed record ArbiterPlanRead(string ResolvedPath, PlanDocument Document, string? Digest);
 
 /// <summary>Reads one plan file and parses it for the <c>arbiter plan</c> listing.</summary>
 public interface IArbiterPlanService

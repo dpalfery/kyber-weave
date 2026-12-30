@@ -9,6 +9,7 @@ using KyberWeave.Core.Arbiter.Rules;
 using KyberWeave.Core.Configuration;
 using KyberWeave.Core.Diagnostics;
 using KyberWeave.Data.Arbiter;
+using KyberWeave.Domain.Arbiter;
 using KyberWeave.Tests.Arbiter;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;

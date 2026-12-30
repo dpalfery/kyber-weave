@@ -4,6 +4,7 @@ using KyberWeave.Core.Configuration;
 using KyberWeave.Core.Diagnostics;
 using KyberWeave.Core.Processes;
 using KyberWeave.Domain.Doctor;
+using KyberWeave.Domain.Host;
 
 namespace KyberWeave.Core.Review;
 

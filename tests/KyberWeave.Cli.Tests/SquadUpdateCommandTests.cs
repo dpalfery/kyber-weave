@@ -2,6 +2,7 @@ using KyberWeave.Cli.Commands.Squad;
 using KyberWeave.Cli.Commands.Squad.Infrastructure;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.Squad.Deployment;
+using KyberWeave.Domain.Squad;
 using KyberWeave.Tests.Fakes;
 using Spectre.Console.Testing;
 using Xunit;

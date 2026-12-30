@@ -4,6 +4,7 @@ using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.CodeGraph;
 using KyberWeave.Core.Processes;
 using KyberWeave.Data.CodeGraph;
+using KyberWeave.Domain.Processes;
 using KyberWeave.Tests.Fakes;
 using KyberWeave.Tests.FileSystem;
 using Xunit;

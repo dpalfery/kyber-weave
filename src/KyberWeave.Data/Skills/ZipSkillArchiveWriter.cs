@@ -1,5 +1,6 @@
 using System.IO.Compression;
 using KyberWeave.Contracts.Repositories;
+using KyberWeave.Domain.Skills;
 
 namespace KyberWeave.Data.Skills;
 

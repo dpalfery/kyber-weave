@@ -1,5 +1,6 @@
 using System.Text;
 using KyberWeave.Contracts.Host;
+using KyberWeave.Domain.Host;
 using YamlDotNet.Core;
 using YamlDotNet.RepresentationModel;
 

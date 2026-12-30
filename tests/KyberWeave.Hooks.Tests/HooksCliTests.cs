@@ -1,4 +1,6 @@
 using KyberWeave.Contracts.Repositories;
+using KyberWeave.Domain.Host;
+using KyberWeave.Domain.Processes;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 

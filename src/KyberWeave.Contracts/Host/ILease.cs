@@ -1,3 +1,5 @@
+using KyberWeave.Domain.Host;
+
 namespace KyberWeave.Contracts.Host;
 
 /// <summary>A named cross-process lease: only one owner holds a given name at a time, on this machine.</summary>

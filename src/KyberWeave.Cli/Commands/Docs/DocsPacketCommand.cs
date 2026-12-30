@@ -13,6 +13,8 @@ using KyberWeave.Core.Docs.Model;
 using KyberWeave.Core.Docs.Search;
 using KyberWeave.Core.Docs.Validation;
 using KyberWeave.Core.FileSystem;
+using KyberWeave.Domain.Docs;
+using KyberWeave.Domain.Host;
 using Spectre.Console;
 using Spectre.Console.Cli;
 

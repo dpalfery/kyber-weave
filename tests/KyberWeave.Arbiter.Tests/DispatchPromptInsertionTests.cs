@@ -12,6 +12,8 @@ using KyberWeave.Core.Docs.Validation;
 using KyberWeave.Core.Squad.Deployment;
 using KyberWeave.Core.Squad.Model;
 using KyberWeave.Core.Squad.Rendering;
+using KyberWeave.Domain.Arbiter;
+using KyberWeave.Domain.Docs;
 using KyberWeave.Tests.Arbiter;
 using KyberWeave.Tests.Fakes;
 using KyberWeave.Tests.FileSystem;

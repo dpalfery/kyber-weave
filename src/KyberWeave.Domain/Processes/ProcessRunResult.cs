@@ -1,4 +1,4 @@
-namespace KyberWeave.Contracts.Repositories;
+namespace KyberWeave.Domain.Processes;
 
 /// <summary>How a child process ended.</summary>
 /// <param name="ExitCode">The exit code; meaningless when <paramref name="TimedOut"/> is true.</param>

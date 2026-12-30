@@ -1,6 +1,6 @@
 using System.Diagnostics;
 
-namespace KyberWeave.Contracts.Repositories;
+namespace KyberWeave.Domain.Processes;
 
 /// <summary>Everything the process seam needs to start one program and collect its result.</summary>
 public sealed record ProcessRunRequest

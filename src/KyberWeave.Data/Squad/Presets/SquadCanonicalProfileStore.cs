@@ -2,6 +2,7 @@ using System.Text;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.FileSystem;
 using KyberWeave.Core.Squad.Deployment;
+using KyberWeave.Domain.Files;
 using YamlDotNet.Core;
 using YamlDotNet.RepresentationModel;
 

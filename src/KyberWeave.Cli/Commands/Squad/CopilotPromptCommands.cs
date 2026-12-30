@@ -7,6 +7,7 @@ using KyberWeave.Contracts.Paths;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.Docs.Mcp;
 using KyberWeave.Domain.CopilotPrompt;
+using KyberWeave.Domain.Host;
 using KyberWeave.Kernel.FileSystem;
 using Spectre.Console;
 using Spectre.Console.Cli;

@@ -1,4 +1,4 @@
-namespace KyberWeave.Contracts.Docs;
+namespace KyberWeave.Domain.Docs;
 
 /// <summary>What one CodeGraph check means for the tool call that asked for it.</summary>
 /// <param name="Failure">The block a tool returns instead of its own answer, or null.</param>

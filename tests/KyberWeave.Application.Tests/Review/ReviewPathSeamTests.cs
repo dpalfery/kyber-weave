@@ -7,6 +7,7 @@ using KyberWeave.Core.Diagnostics;
 using KyberWeave.Core.Docs.Scaffolding;
 using KyberWeave.Core.Review;
 using KyberWeave.Domain.CodeGraph;
+using KyberWeave.Domain.Host;
 using KyberWeave.Tests.Fakes;
 using KyberWeave.Tests.FileSystem;
 using Xunit;

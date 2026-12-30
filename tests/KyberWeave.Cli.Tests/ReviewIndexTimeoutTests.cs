@@ -6,6 +6,7 @@ using KyberWeave.Core.Arbiter.Rules;
 using KyberWeave.Core.Configuration;
 using KyberWeave.Core.Processes;
 using KyberWeave.Core.Review;
+using KyberWeave.Domain.Processes;
 using KyberWeave.Tests.Arbiter;
 using KyberWeave.Tests.Fakes;
 using Microsoft.Extensions.DependencyInjection;

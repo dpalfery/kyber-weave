@@ -5,6 +5,7 @@ using KyberWeave.Contracts.Paths;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.Arbiter.Facts;
 using KyberWeave.Core.FileSystem;
+using KyberWeave.Domain.Files;
 
 namespace KyberWeave.Core.Arbiter.Stores;
 

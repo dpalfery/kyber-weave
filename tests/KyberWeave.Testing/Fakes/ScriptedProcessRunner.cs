@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Text;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.Processes;
+using KyberWeave.Domain.Processes;
 
 namespace KyberWeave.Tests.Fakes;
 

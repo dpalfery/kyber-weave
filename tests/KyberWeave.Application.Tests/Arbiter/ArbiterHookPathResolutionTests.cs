@@ -8,6 +8,7 @@ using KyberWeave.Contracts.Services;
 using KyberWeave.Core.Arbiter;
 using KyberWeave.Core.Diagnostics;
 using KyberWeave.Core.RunStart;
+using KyberWeave.Domain.Arbiter;
 using KyberWeave.Tests.Fakes;
 using KyberWeave.Tests.FileSystem;
 using Xunit;

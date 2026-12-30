@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.Processes;
+using KyberWeave.Domain.Processes;
 using Xunit;
 
 namespace KyberWeave.Tests.Processes;

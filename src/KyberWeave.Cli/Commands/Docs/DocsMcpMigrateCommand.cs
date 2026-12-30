@@ -3,6 +3,7 @@ using KyberWeave.Contracts.Repositories;
 using KyberWeave.Contracts.Services;
 using KyberWeave.Core.Diagnostics;
 using KyberWeave.Core.Docs.Mcp;
+using KyberWeave.Domain.Host;
 using Spectre.Console;
 using Spectre.Console.Cli;
 

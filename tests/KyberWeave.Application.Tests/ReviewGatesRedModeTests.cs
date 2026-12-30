@@ -3,6 +3,7 @@ using System.Text.Json;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.Diagnostics;
 using KyberWeave.Core.Review;
+using KyberWeave.Domain.Processes;
 using KyberWeave.Tests.Fakes;
 using KyberWeave.Tests.FileSystem;
 using Microsoft.Extensions.DependencyInjection;
@@ -856,7 +857,7 @@ public sealed class ReviewGatesRedModeTests : IDisposable
         using InMemoryReviewServices services = new(_services.Files);
         services.Processes.Script(
             "dotnet",
-            new KyberWeave.Contracts.Repositories.ProcessRunResult(1, string.Empty, TimedOut: false)
+            new KyberWeave.Domain.Processes.ProcessRunResult(1, string.Empty, TimedOut: false)
             {
                 StandardOutput = $"{reportedFile}(12,17): error CS0246: The type or namespace name 'WidgetRepository' could not be found\nBuild FAILED.",
             });

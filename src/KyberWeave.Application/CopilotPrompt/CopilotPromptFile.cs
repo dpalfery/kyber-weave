@@ -1,6 +1,7 @@
 using KyberWeave.Contracts.Host;
 using KyberWeave.Contracts.Paths;
 using KyberWeave.Core.FileSystem;
+using KyberWeave.Domain.Host;
 using YamlDotNet.Core;
 using YamlDotNet.RepresentationModel;
 

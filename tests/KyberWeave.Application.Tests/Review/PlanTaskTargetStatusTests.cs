@@ -2,6 +2,7 @@ using KyberWeave.Contracts.Repositories;
 using KyberWeave.Contracts.Services;
 using KyberWeave.Core.Configuration;
 using KyberWeave.Core.Docs.Validation;
+using KyberWeave.Domain.Arbiter;
 using KyberWeave.Tests;
 using Xunit;
 

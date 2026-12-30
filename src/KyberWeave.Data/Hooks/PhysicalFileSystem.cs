@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.FileSystem;
+using KyberWeave.Domain.Files;
 
 namespace KyberWeave.Data.Hooks;
 

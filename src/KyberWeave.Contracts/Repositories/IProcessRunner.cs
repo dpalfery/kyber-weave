@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
 using KyberWeave.Core.Processes;
+using KyberWeave.Domain.Processes;
 
 namespace KyberWeave.Contracts.Repositories;
 

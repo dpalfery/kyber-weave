@@ -2,6 +2,7 @@ using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.Arbiter.Credentials;
 using KyberWeave.Data;
 using KyberWeave.Data.Arbiter.Credentials;
+using KyberWeave.Domain.Host;
 using KyberWeave.Tests.Fakes;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;

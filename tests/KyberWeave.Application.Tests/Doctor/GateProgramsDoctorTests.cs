@@ -1,6 +1,8 @@
 using KyberWeave.Application.Doctor;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Domain.Doctor;
+using KyberWeave.Domain.Host;
+using KyberWeave.Domain.Processes;
 using KyberWeave.Tests;
 using KyberWeave.Tests.Doctor;
 using Xunit;

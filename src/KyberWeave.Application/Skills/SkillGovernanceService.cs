@@ -9,6 +9,7 @@ using KyberWeave.Core.Skills.Parsing;
 using KyberWeave.Core.Skills.Routing;
 using KyberWeave.Core.Skills.Security;
 using KyberWeave.Core.Skills.Validation;
+using KyberWeave.Domain.Skills;
 
 namespace KyberWeave.Application.Skills;
 

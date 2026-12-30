@@ -1,3 +1,5 @@
+using KyberWeave.Domain.Processes;
+
 namespace KyberWeave.Contracts.Repositories;
 
 /// <summary>

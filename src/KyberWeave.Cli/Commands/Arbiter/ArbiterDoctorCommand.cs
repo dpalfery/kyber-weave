@@ -1,6 +1,7 @@
 using KyberWeave.Application.Arbiter;
 using KyberWeave.Contracts.Services;
 using KyberWeave.Core.Diagnostics;
+using KyberWeave.Domain.Arbiter;
 using Spectre.Console;
 using Spectre.Console.Cli;
 
