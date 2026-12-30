@@ -183,14 +183,21 @@ class OptionCheck(unittest.TestCase):
 
 
 def is_running(pid):
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    return True
+    """A zombie has stopped, though it still takes signals until something reaps it."""
+    state = subprocess.run(["ps", "-o", "stat=", "-p", str(pid)], capture_output=True, text=True).stdout.strip()
+    return bool(state) and not state.startswith("Z")
 
 
 class TimeoutCheck(unittest.TestCase):
+    @unittest.skipUnless(os.name == "posix", "only POSIX keeps zombies")
+    def test_an_unreaped_process_is_not_running(self):
+        with subprocess.Popen(["true"]) as child:
+            for _ in range(50):
+                if not is_running(child.pid):
+                    break
+                time.sleep(0.1)
+            self.assertFalse(is_running(child.pid))
+
     @unittest.skipUnless(os.name == "posix", "the stand-in for copilot is a shell script")
     def test_a_run_still_starting_at_an_interrupt_is_stopped(self):
         stopping = threading.Event()
