@@ -154,7 +154,10 @@ class PullRequest:
             answer = read_json(self.gh, *args)
             return answer["data"]["node"]
 
-        return read_pages("comments", fetch, cursor)
+        found = read_pages("comments", fetch, cursor)
+        if not cursor and not found:
+            raise GhError("GitHub returned a thread with no comments")
+        return found
 
     def replies_after(self, thread):
         cursor = thread["comments"]["pageInfo"].get("endCursor")

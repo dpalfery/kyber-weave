@@ -44,7 +44,7 @@ class FakeGh:
         self.items, self.page_size, self.runs = list(threads), page_size, list(runs)
         self.notes, self.reviews = [note(summary, "kilo-code-bot", "Bot")], []
         self.status, self.later, self.stuck_cursor, self.compared = "ahead", {}, False, []
-        self.joined = []  # comments that arrive after the threads were first read
+        self.joined, self.emptied = [], False  # what a second read of a thread returns
         self.head, self.on_pr, self.resolves, self.compare_error = HEAD, True, True, None
         self.thread_reads, self.replies, self.resolved, self.fail_replies = 0, [], [], set()
 
@@ -58,7 +58,7 @@ class FakeGh:
             found = next(t for t in self.items if t["id"] == fields["id"])
             return json.dumps({"data": {"node": {"comments": {
                 "pageInfo": {"hasNextPage": False, "endCursor": "1"},
-                "nodes": [*found["comments"]["nodes"], *self.joined]}}}})
+                "nodes": [] if self.emptied else [*found["comments"]["nodes"], *self.joined]}}}})
         if "on PullRequestReviewThread" in text:
             pages = self.later[fields["id"]]  # the pages after the first, which ends at cursor "1"
             number = int(fields["cursor"]) - 1
@@ -263,6 +263,13 @@ class ReplyTests(unittest.TestCase):
         self.assertEqual(0, self.send(gh, [outcome(1)]))
         self.assertEqual((1, []), (len(gh.replies), gh.resolved))
         self.assertIn("leave open", self.lines[0])
+
+    def test_a_second_read_that_comes_back_empty_fails_that_thread_only(self):
+        gh = FakeGh([thread(1), thread(2)])
+        gh.emptied = True
+        self.assertEqual(1, self.send(gh, [outcome(1), outcome(2)]))
+        self.assertEqual((2, []), (len(gh.replies), gh.resolved))
+        self.assertEqual(2, sum(line.startswith("FAIL") for line in self.lines))
 
     def test_a_person_past_the_first_hundred_comments_is_still_seen(self):
         gh = FakeGh([thread(1, cut=True)])
