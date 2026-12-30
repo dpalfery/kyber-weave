@@ -68,5 +68,56 @@ class Cost(Case):
         self.assertIn("total 1.6", self.quietly(review_eval.report))
 
 
+def finished(findings=0, blocks=""):
+    return f"```text\nSTATUS: REVIEW_DONE\nFINDINGS: {findings}\n```\n{blocks}"
+
+
+class Completion(Case):
+    def launch(self, exit_code):
+        def fake(command, stdout, **_):
+            stdout.write(json.dumps({"type": "assistant.message", "data": {"content": "partial"}}) + "\n")
+            return subprocess.CompletedProcess(command, exit_code)
+
+        out = self.work / "runs/plain-a-1"
+        out.mkdir(parents=True)
+        with mock.patch.object(review_eval.subprocess, "run", fake):
+            self.quietly(review_eval.launch, out, "review", "prompt", self.work, self.work, False)
+        return out
+
+    def test_a_failed_launch_is_not_used_and_not_counted(self):
+        with self.assertRaises(SystemExit):
+            self.launch(1)
+        out = self.work / "runs/plain-a-1"
+        self.put("runs/plain-a-1/review.md", "an earlier turn\n")
+        self.assertIn("FAILED", review_eval.unfinished(out))
+
+    def test_a_finished_launch_is_counted(self):
+        self.assertIsNone(review_eval.unfinished(self.launch(0)))
+
+    def test_the_judging_steps_are_complete_on_their_own_reply(self):
+        for kind in ("second", "verify"):
+            self.put(f"runs/{kind}-a-1/{kind}.md", "F001 | keep\n")
+            self.assertIsNone(review_eval.unfinished(self.work / f"runs/{kind}-a-1"))
+
+    def test_an_empty_reply_is_incomplete(self):
+        self.put("runs/plain-a-1/review.md", "\n")
+        self.assertEqual(review_eval.unfinished(self.work / "runs/plain-a-1"), "INCOMPLETE")
+
+    def test_a_reviewer_that_reports_failure_is_not_counted(self):
+        self.put("runs/v2-a-1/review.md", "STATUS: REVIEW_FAILED\ncannot read the pack\n")
+        self.assertEqual(review_eval.unfinished(self.work / "runs/v2-a-1"), "INCOMPLETE")
+
+    def test_a_finding_count_that_disagrees_is_not_counted(self):
+        self.put("runs/v2-a-1/review.md", finished(2, "- id: one\n  severity: minor\n"))
+        self.assertEqual(review_eval.unfinished(self.work / "runs/v2-a-1"), "INCOMPLETE")
+
+    def test_serious_findings_need_verdicts(self):
+        self.put("runs/v2-a-1/review.md", finished(1, "- id: one\n  severity: major\n"))
+        self.put("runs/v2-a-1/verify.md", "looks fine to me\n")
+        self.assertEqual(review_eval.unfinished(self.work / "runs/v2-a-1"), "INCOMPLETE")
+        self.put("runs/v2-a-1/verify.md", "- id: one\n  verdict: refuted\n")
+        self.assertIsNone(review_eval.unfinished(self.work / "runs/v2-a-1"))
+
+
 if __name__ == "__main__":
     unittest.main()

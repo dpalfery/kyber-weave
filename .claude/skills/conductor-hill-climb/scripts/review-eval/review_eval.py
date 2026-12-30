@@ -172,12 +172,17 @@ def launch(out, step, prompt, tree, pack, agent, model=MODEL, session=None, docs
                *([f"--resume={session}" if log.exists() else f"--session-id={session}"] if session else [])]
     before = len(list(events(log))) if log.exists() else 0
     start = time.time()
+    code = None
     try:
         with open(log, "a") as stdout, open(out / f"{step}.err", "a") as stderr:
             code = subprocess.run(command, cwd=tree, env={**os.environ, "COPILOT_HOME": str(home)},
                                   stdin=subprocess.DEVNULL, stdout=stdout, stderr=stderr, timeout=3600).returncode
     finally:
         marker.unlink()
+        if code != 0:  # kept on disk so that report never counts this run, whatever an earlier turn saved
+            (out / f"{step}.failed").write_text("copilot did not finish\n" if code is None else f"copilot exit {code}\n")
+    if code != 0:
+        sys.exit(f"{out.name} {step}: copilot exit {code}; its reply is not used, see {out / f'{step}.err'}")
     replies = [e["data"]["content"] for e in list(events(log))[before:] if e.get("type") == "assistant.message" and data_of(e).get("content")]
     reply = replies[-1] if replies else ""
     with open(out / f"{step}.md", "a") as text:
@@ -430,21 +435,48 @@ def run(kind, case_id, number="1"):
         checking(out, tree, pack, saved.splitlines())
         return
     reply = launch(out, "review", f"MODE: review\nTREE: {tree}\nPACK: {pack}", tree, pack, agent=True)
-    if re.search(r"severity:\s*(critical|major)", reply):
+    if re.search(SERIOUS, reply):
         (pack / "findings.md").write_text(reply)
         launch(out, "verify", f"MODE: verify\nTREE: {tree}\nPACK: {pack}\nCheck only the critical and major findings.", tree, pack, agent=True)
+
+
+SERIOUS = r"severity:\s*(critical|major)"
+
+
+def reviewed(reply):
+    """True when the reviewer says it finished and every finding it counts is there."""
+    count = re.search(r"(?m)^\W*FINDINGS:\s*(\d+)", reply)
+    done = re.search(r"(?m)^\W*STATUS:\s*REVIEW_DONE\b(?!\s*\|)", reply)
+    return bool(done and count) and int(count[1]) == len(re.findall(r"(?m)^\s*(?:- )?id:", reply))
+
+
+def unfinished(out):
+    """Why a run cannot be counted, or None."""
+    def reply(name):
+        path = out / name
+        return path.read_text().strip() if path.exists() else ""
+
+    kind = out.name.split("-")[0]
+    if failed := sorted(path.stem for path in out.glob("*.failed")):
+        return f"FAILED at {', '.join(failed)}"
+    if kind in ("listcheck", "listed", "replay", "remerge", "joined", "single", "loop"):
+        complete = (out / "review.md").exists() or (out / "notes.md").exists()
+    elif kind in ("second", "verify"):
+        complete = bool(reply(f"{kind}.md"))
+    elif kind == "v2":
+        review, verdicts = reply("review.md"), reply("verify.md")
+        serious = len(re.findall(SERIOUS, review))
+        complete = reviewed(review) and len(re.findall(r"verdict:\s*(?:confirmed|refuted)\b(?!\s*\|)", verdicts)) >= serious
+    else:
+        complete = bool(reply("review.md"))
+    return None if complete else "INCOMPLETE"
 
 
 def report():
     totals = {}
     for out in sorted(p for p in (WORK / "runs").iterdir() if p.is_dir()):
-        steps = [log.stem for log in out.glob("*.jsonl")]
-        replies = {step: (out / f"{step}.md").read_text() if (out / f"{step}.md").exists() else "" for step in steps}
-        needs_verify = out.name.startswith("v2") and re.search(r"severity:\s*(critical|major)", replies.get("review", ""))
-        if out.name.startswith(("listcheck", "listed", "replay", "remerge", "joined", "single", "loop")):
-            replies["review"] = (out / "review.md").read_text() if (out / "review.md").exists() else ""
-        if not replies.get("review") and not (out / "notes.md").exists() or (needs_verify and not replies.get("verify")):
-            print(out.name, "INCOMPLETE, left out of the median")
+        if why := unfinished(out):
+            print(out.name, f"{why}, left out of the median")
             continue
         used = {log.stem: cost(log) for log in sorted(out.glob("*.jsonl"))}
         if unknown := [step for step, units in used.items() if units is None]:
