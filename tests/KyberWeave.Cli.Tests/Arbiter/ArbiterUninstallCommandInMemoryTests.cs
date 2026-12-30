@@ -120,12 +120,12 @@ public sealed class ArbiterUninstallCommandInMemoryTests : IDisposable
     }
 
     /// <summary>
-    /// The kilo uninstall removes the receipt-owned plugin file and owned blocks,
-    /// and never touches a neighboring non-owned file. A bulk delete would pass
-    /// the owned assertion and still destroy the operator's own plugin.
+    /// The kilo uninstall removes the receipt-owned model-targets file, keeps the plugin
+    /// that inserts the task prompt, and never touches a neighboring non-owned file. A bulk
+    /// delete would pass the removal assertion and still destroy the operator's own plugin.
     /// </summary>
     [Fact]
-    public async Task Uninstall_KiloTarget_RemovesOnlyReceiptOwnedPluginFile()
+    public async Task Uninstall_KiloTarget_RemovesTheModelTargets_KeepingThePromptPlugin()
     {
         string host = NewDir("uninstall-owned");
         string owned = Path.Combine(host, ".kilo", "plugin", "kyber-arbiter.ts");

@@ -280,11 +280,11 @@ public sealed class ArbiterUninstallerSeamsTests
     }
 
     /// <summary>
-    /// At project scope the Squad agent and skill files stay on disk and stay recorded, while the
-    /// Arbiter plugin file alone is deleted and dropped from the receipt.
+    /// At project scope the Squad agent and skill files and the plugin that inserts the task prompt stay on disk and
+    /// stay recorded, while the Arbiter's model-targets file is deleted.
     /// </summary>
     [Fact]
-    public void UninstallProject_RemovesOnlyTheArbitersPluginFile_KeepingSquadFileEntries()
+    public void UninstallProject_KeepsThePromptPlugin_AndSquadFiles_RemovingTheModelTargets()
     {
         string pluginPath = ProjectRoot + "/.opencode/plugins/kyber-arbiter.ts";
         _files.CreateDirectory(ProjectRoot + "/.opencode/agents");

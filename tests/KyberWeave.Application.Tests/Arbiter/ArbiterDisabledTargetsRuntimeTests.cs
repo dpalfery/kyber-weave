@@ -134,6 +134,8 @@ public sealed class ArbiterDisabledTargetsRuntimeTests
     [InlineData("copilot-cli", HookScope.Global, "copilot", "")]
     [InlineData("copilot-cli", HookScope.Global, "", "copilot")]
     [InlineData("copilot-vscode", HookScope.Project, "copilot", "")]
+    [InlineData("copilot-vscode", HookScope.Global, "copilot", "")]
+    [InlineData("copilot-vscode", HookScope.Global, "", "copilot")]
     public async Task KeptHook_ForADisabledTarget_StillInsertsTheTaskPrompt(
         string harness, HookScope scope, string projectList, string userList)
     {

@@ -122,6 +122,21 @@ public sealed class ArbiterInstallServiceSeamsTests
         Assert.Contains("disabled-targets: ['kilo']", prepared.Plan?.DesiredConfigText, StringComparison.Ordinal);
     }
 
+    /// <summary>A project install edits the project's list, at its own call site.</summary>
+    [Fact]
+    public async Task Prepare_RemovesTheInstalledTargetFromTheProjectsDisabledList()
+    {
+        _files.CreateDirectory(WorkingDirectory + "/.kyber-weave");
+        _files.WriteAllText(
+            WorkingDirectory + "/.kyber-weave/kyber-weave.yml",
+            "arbiter:\n  enabled: true\n  disabled-targets: [claude, kilo]\n");
+        ArbiterInstallService service = Service();
+
+        ArbiterInstallPrepared prepared = await service.PrepareAsync(Request(pathOption: null, projectScope: true));
+
+        Assert.Contains("disabled-targets: ['kilo']", prepared.Plan?.DesiredConfigText, StringComparison.Ordinal);
+    }
+
     /// <summary>An absolute option is its own root, whatever the working directory is.</summary>
     [Fact]
     public async Task Prepare_KeepsAnAbsoluteProjectPathUnchanged()
