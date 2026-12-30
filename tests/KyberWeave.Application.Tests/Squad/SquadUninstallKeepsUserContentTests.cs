@@ -93,6 +93,23 @@ public sealed class SquadUninstallKeepsUserContentTests
         AssertOnlyUserSettingsRemain();
     }
 
+    [Fact]
+    public void UninstallKeepsACursorFileWhoseHooksValueTheUserSetToNull()
+    {
+        InstallClaudeAndCursor(ClaudeBlock());
+        JsonObject hooksFile = JsonNode.Parse(_state.Files.ReadAllText(CursorHooks))!.AsObject();
+        hooksFile["preToolUse"] = hooksFile["hooks"]!["preToolUse"]!.DeepClone();
+        hooksFile["hooks"] = null;
+        _state.Files.WriteAllText(CursorHooks, hooksFile.ToJsonString());
+
+        Uninstall();
+
+        Assert.True(_state.Files.FileExists(CursorHooks), "The user's hooks file was deleted.");
+        Assert.True(JsonNode.DeepEquals(
+            JsonNode.Parse("""{"version":1,"hooks":null}"""),
+            JsonNode.Parse(_state.Files.ReadAllText(CursorHooks))));
+    }
+
     private void AddUserSettings()
     {
         JsonObject settings = JsonNode.Parse(_state.Files.ReadAllText(ClaudeSettings))!.AsObject();

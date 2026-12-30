@@ -205,8 +205,7 @@ public static class SquadHookJsonBlock
         return ParseObject(json).All(property => property.Key switch
         {
             "hooks" when minimal.ContainsKey("hooks") =>
-                property.Value is null
-                || (property.Value is JsonObject hooks && hooks.All(child => IsEmptySquadContainer(format, child))),
+                property.Value is JsonObject hooks && hooks.All(child => IsEmptySquadContainer(format, child)),
             _ when minimal.TryGetPropertyValue(property.Key, out JsonNode? written) =>
                 JsonNode.DeepEquals(property.Value, written),
             _ => !minimal.ContainsKey("hooks") && IsEmptySquadContainer(format, property),
