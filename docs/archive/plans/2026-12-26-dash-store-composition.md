@@ -150,7 +150,7 @@ Coupling here is an **estimate**: the measured types of the members that move, p
 | `SessionFigureMath`, `ToolFigureMath` | Figure arithmetic | nothing, static | not registered | 76, 34 |
 | `SqlText`, `StoredVocabulary`, `RecordColumnSql`, `RecordContentSql`, `StoreWriteMarker`, `ProjectionWriteSql` | SQL text and row parsing | nothing, static | not registered | 31 or less each |
 
-Registration is split between `RegisterStoreCore` and `RegisterStoreReaders`, both in the data layer's `ServiceCollectionExtensions`, which goes from 40 to about 75 coupled types (estimate). Every registration is a singleton through `TryAddSingleton`, as today, so a host or test that registers its own implementation first keeps it.
+Registration is split between `RegisterStoreCore` and `RegisterStoreReaders`, both in the data layer's `ServiceCollectionExtensions`, which goes from 40 to about 75 coupled types (estimate). Every registration is a singleton through `TryAddSingleton`, as today, so a host or test that registers its own implementation first keeps it. The one exception is `IStoreDatabase`, added with `AddSingleton`: it always resolves to the database the lifecycle opened, so a host that registers its own does not replace it.
 
 This is separation rather than relocation: only `StoreLifecycle` can write or rebuild, only `SqliteStoreDatabase` can open the file, readers have no way to write, and each reader sees another only through an interface with the few methods it needs.
 
