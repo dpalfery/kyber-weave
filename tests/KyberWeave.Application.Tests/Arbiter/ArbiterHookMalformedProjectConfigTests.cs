@@ -1,3 +1,4 @@
+using System.Security;
 using System.Text.Json;
 using KyberWeave.Arbiter.Hooks;
 using KyberWeave.Core.Configuration;
@@ -58,20 +59,23 @@ public sealed class ArbiterHookMalformedProjectConfigTests : IDisposable
         Assert.Equal(reason, document.RootElement.GetProperty("systemMessage").GetString());
     }
 
-    // The parser reports a null mapping key with another exception than a syntax error.
+    // A security refusal is not an IOException, and it must not slip past the loader into a bare allow.
     [Fact]
-    public async Task AConfigTheParserCannotBuild_StopsTheTaskDispatchToo()
+    public async Task AConfigTheProcessMayNotRead_StopsTheTaskDispatchToo()
     {
-        _scenario.Project.WriteRepoConfig("ontology:\n  required-keys:\n    ~:\n      - audience\n");
+        string config = _scenario.Project.WriteRepoConfig("arbiter:\n  enabled: true\n");
+        _scenario.Project.Files.FailWhen(
+            operation => operation.Name == "ReadAllText" && operation.Path == config,
+            new SecurityException("locked down"));
         string payload = ArbiterGlobalHookScenario.Dispatch(
             _scenario.ProjectRoot, "toolu-broken-2", "conductor", "dev-medium", TaskDispatch);
 
         HookRun run = await _scenario.RunProject(payload, "conductor");
 
         using JsonDocument document = JsonDocument.Parse(run.Stdout);
-        Assert.Equal(
-            "deny",
-            document.RootElement.GetProperty("hookSpecificOutput").GetProperty("permissionDecision").GetString());
+        JsonElement decision = document.RootElement.GetProperty("hookSpecificOutput");
+        Assert.Equal("deny", decision.GetProperty("permissionDecision").GetString());
+        Assert.Contains("locked down", decision.GetProperty("permissionDecisionReason").GetString(), StringComparison.Ordinal);
     }
 
     [Fact]
