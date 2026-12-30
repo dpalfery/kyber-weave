@@ -41,10 +41,10 @@ internal sealed class FakeArbiterUserSettings : IArbiterUserSettings
         ArbiterProviderConfig merged = Override(repository, homeDirectory);
         if (!ArbiterUserSettings.EndpointsEqual(merged.Endpoint, repository.Endpoint))
         {
-            _ = _named.Add(merged.Endpoint);
+            _ = _named.Add(merged.Endpoint.Trim());
         }
 
-        bool endpointOverridden = EndpointOverridden ?? _named.Contains(merged.Endpoint);
+        bool endpointOverridden = EndpointOverridden ?? _named.Contains(merged.Endpoint.Trim());
         return new ArbiterUserProviderResolution(merged, endpointOverridden);
     }
 }
