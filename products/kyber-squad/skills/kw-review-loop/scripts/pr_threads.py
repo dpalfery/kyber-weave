@@ -413,7 +413,8 @@ def reviewer_run(request, reviewer, sha, ignored):
         names = sorted({r["name"] for r in mine})
         if len(names) > 1:
             raise InputError(f"{reviewer} publishes several checks; pass one as --reviewer: {', '.join(names)}")
-    mine = [r for r in mine if r["id"] not in ignored]
+    # Only a run newer than the crashed ones: an older success on the same commit is not the retry.
+    mine = [r for r in mine if r["id"] > max(ignored, default=0)]
     return max(mine, key=lambda r: r["id"], default=None)
 
 
@@ -444,8 +445,11 @@ def wait(request, reviewer, sha, timeout, interval, ignored=(), clock=time.monot
                 result["findings"] = inventory(request)
                 if request.head() != sha:  # those findings may be about the newer commit
                     return 5, moved
-                return 0, result
-            note = "the review is still running" if run else "the reviewer never started"
+                if (reviewer_run(request, reviewer, sha, ignored) or run)["id"] == run["id"]:
+                    return 0, result
+                unread, note = None, "a newer review of this commit started"
+            else:
+                note = "the review is still running" if run else "the reviewer never started"
         except GhError as error:
             note = f"last read failed: {error}"  # a passing outage must not end the wait
         remaining = deadline - clock()

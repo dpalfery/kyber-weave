@@ -473,6 +473,16 @@ class WaitTests(unittest.TestCase):
         self.assertEqual((0, 9), (code, answer["run"]))
         self.assertGreaterEqual(self.now, pt.SETTLE_SECONDS)
 
+    def test_a_retry_is_not_answered_by_an_older_success(self):
+        gh = FakeGh(runs=[[check(run=1), check(conclusion="failure", run=2)]])
+        self.assertEqual(4, self.wait(gh, ignored=[2])[0])
+
+    def test_a_review_restarted_while_settling_is_waited_for(self):
+        newer = check(status="in_progress", conclusion=None, run=2)
+        gh = FakeGh(runs=[check(run=1), newer, newer, check(run=2)])
+        code, answer = self.wait(gh)
+        self.assertEqual((0, 2), (code, answer["run"]))
+
     def test_neutral_is_finished(self):
         self.assertEqual(0, self.wait(FakeGh(runs=[check(conclusion="neutral")]))[0])
 
