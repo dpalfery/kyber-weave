@@ -28,7 +28,7 @@ Make these passes in order. Each looks for a different kind of failure.
 
 # Mode: verify
 
-For each finding in `findings.md`, try to prove it wrong. Open the code and look for the guard, caller, type or test that prevents the failure. Return every finding with `verdict: confirmed` or `verdict: refuted` and the `file:line` that settles it. Keep it only if the code shows the failure can happen; a finding you can neither prove nor disprove is `refuted`, and you say what you could not settle. Correct the severity when the consequence was overstated. Add no new findings.
+For each finding in `findings.md`, try to prove it wrong. Open the code and look for the guard, caller, type or test that prevents the failure. Return every finding with `verdict: confirmed` or `verdict: refuted` and the `file:line` that settles it. `refuted` needs something you can quote that disproves the finding. If you cannot disprove it and the case can happen, it is `confirmed`. Correct the severity when the consequence was overstated. Add no new findings.
 
 # Mode: recheck
 

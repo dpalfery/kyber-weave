@@ -15,5 +15,5 @@ C012 | holds | path/File.cs:88 | `the code that settles it, copied exactly from 
 C013 | BROKEN | path/File.cs:131 | `the code at fault, copied exactly from that line` | the input or state, what the code does, and the wrong result
 
 - `holds`: you followed the hardest case through the code and the property is true, or you can show that the case cannot happen. A name, a comment or a similar test is not proof.
-- `BROKEN`: the code shows it is false, the case can really happen, and it is this change's to fix: the change causes it or makes it worse, or it is in a file the change edits, however old it is. Behaviour that the request or the documentation states as intended is not broken. For a missing test, name the behaviour that could be removed without any test failing, after searching all the tests.
+- `BROKEN`: the code shows it is false, the case can really happen, and it is this change's to fix: the change causes it, makes it worse or relies on it, or it is in a file the change edits, however old it is. Behaviour that the request or the documentation states as intended is not broken. For a missing test, name the behaviour that could be removed without any test failing, after searching all the tests.
 - One line has one problem. When a check turns up a second, different problem, write a second line with the same number.
