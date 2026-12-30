@@ -4,7 +4,6 @@ using KyberWeave.Cli.Commands.Squad;
 using KyberWeave.Core.Squad.Deployment;
 using KyberWeave.Core.Squad.Release;
 using KyberWeave.Testing.Squad;
-using KyberWeave.Tests.Fakes;
 using KyberWeave.Tests.Corpus;
 using Xunit;
 
