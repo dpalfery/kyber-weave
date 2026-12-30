@@ -97,7 +97,7 @@ public sealed class FakeKyberWeaveConfigRepository : IKyberWeaveConfigRepository
     /// Makes every read of <paramref name="fullPath"/> fail until the returned scope is disposed, so a test can reach
     /// the result the real repository reports for a file that exists but cannot be read.
     /// </summary>
-    /// <param name="fullPath">The full path of a file the fake holds.</param>
+    /// <param name="fullPath">The full path to refuse.</param>
     /// <param name="error">The failure the read throws; an <see cref="IOException"/> when null.</param>
     /// <returns>A scope that restores the read when disposed.</returns>
     public IDisposable FailReads(string fullPath, Exception? error = null)
@@ -219,10 +219,14 @@ public sealed class FakeKyberWeaveConfigRepository : IKyberWeaveConfigRepository
 
         try
         {
-            KyberWeaveConfig config = _files.ContainsKey(path)
-                ? new KyberWeaveConfig { Arbiter = ArbiterConfigLoader.LoadUserConfig(ReadFile(path)) }
+            KyberWeaveConfig config = ReadText(path) is string yaml
+                ? new KyberWeaveConfig { Arbiter = ArbiterConfigLoader.LoadUserConfig(yaml) }
                 : KyberWeaveConfigDefaults.Product;
             return KyberWeaveConfigLoadResultFactory.Ok(config, path);
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return KyberWeaveConfigLoadResultFactory.Ok(KyberWeaveConfigDefaults.Product, path);
         }
         catch (Exception ex) when (FileFailure.Is(ex) || ex is YamlException or InvalidOperationException)
         {
