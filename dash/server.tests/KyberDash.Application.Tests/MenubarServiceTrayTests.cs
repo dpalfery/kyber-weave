@@ -29,6 +29,7 @@ public sealed class MenubarServiceTrayTests : IDisposable
     private int pkillExitCode;
     private bool quitStopsTray = true;
     private string? runningBinary;
+    private readonly HashSet<string> installedBinaries = new(StringComparer.Ordinal);
 
     /// <summary>Deletes the scratch state directory.</summary>
     public void Dispose()
@@ -251,6 +252,21 @@ public sealed class MenubarServiceTrayTests : IDisposable
         Assert.False(trayRunning);
         Assert.Equal(["-f", InstallPattern], PkillArguments()[0]);
         Assert.Contains(PkillArguments(), args => args.SequenceEqual(["-9", "-f", ExpectedPattern(@"KyberDash\.app")]));
+    }
+
+    [Fact]
+    public async Task InstallAsksOnlyTheAppCopiesThatExistToQuit()
+    {
+        string binary = Path.Combine(state.Path, "KyberDash.app", "Contents", "MacOS", "kyberdash-tray");
+        _ = installedBinaries.Add(binary);
+        trayRunning = true;
+        MenubarService service = Create(TrayPlatform.MacOS);
+
+        await QuitForInstallAsync(service);
+
+        (string File, string[] Args) quit = Assert.Single(calls, call => call.Args.SequenceEqual(["--quit"]));
+        Assert.Equal(binary, quit.File);
+        Assert.Empty(PkillArguments());
     }
 
     [Fact]
@@ -595,7 +611,8 @@ public sealed class MenubarServiceTrayTests : IDisposable
         {
             started.Add(path);
             startDetached(path);
-        });
+        },
+        trayBinaryExists: installedBinaries.Contains);
 
     /// <summary>Writes the tray record and, unless told not to, the binary it names; returns the binary's path.</summary>
     private string RecordInstall(TrayPlatform platform, bool createBinary = true, string appName = "KyberDash.app")

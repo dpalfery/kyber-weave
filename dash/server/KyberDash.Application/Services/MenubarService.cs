@@ -76,6 +76,7 @@ public partial class MenubarService : IMenubarService
     private readonly Func<TimeSpan, CancellationToken, Task> delay;
     private readonly Action<string> startDetached;
     private readonly TimeProvider timeProvider;
+    private readonly Func<string, bool> trayBinaryExists;
 
     /// <summary>
     /// Initializes a new <see cref="MenubarService"/> that runs the real system tools on the real platform.
@@ -96,13 +97,15 @@ public partial class MenubarService : IMenubarService
     /// <param name="delay">Waits between quit polls; <see cref="Task.Delay(TimeSpan, CancellationToken)"/> when <see langword="null"/>.</param>
     /// <param name="startDetached">Starts the Windows tray executable without waiting for it; a real process start when <see langword="null"/>.</param>
     /// <param name="timeProvider">Clock supplying install and Trash timestamps; defaults to <see cref="TimeProvider.System"/>.</param>
+    /// <param name="trayBinaryExists">Whether an app copy has a tray binary to ask to quit before an install; the real file system when <see langword="null"/>.</param>
     public MenubarService(
         IServerStateRepository serverState,
         TrayToolRunner? runTool,
         TrayPlatform? platform,
         Func<TimeSpan, CancellationToken, Task>? delay,
         Action<string>? startDetached = null,
-        TimeProvider? timeProvider = null)
+        TimeProvider? timeProvider = null,
+        Func<string, bool>? trayBinaryExists = null)
     {
         ArgumentNullException.ThrowIfNull(serverState);
         this.serverState = serverState;
@@ -111,6 +114,7 @@ public partial class MenubarService : IMenubarService
         this.delay = delay ?? Task.Delay;
         this.startDetached = startDetached ?? StartProcessDetached;
         this.timeProvider = timeProvider ?? TimeProvider.System;
+        this.trayBinaryExists = trayBinaryExists ?? File.Exists;
     }
 
     private static void StartProcessDetached(string path)
@@ -797,7 +801,7 @@ public partial class MenubarService : IMenubarService
         foreach (string copy in candidates)
         {
             string bin = Path.Combine(copy, "Contents", "MacOS", "kyberdash-tray");
-            if (!File.Exists(bin))
+            if (!trayBinaryExists(bin))
             {
                 continue;
             }
