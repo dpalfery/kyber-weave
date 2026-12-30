@@ -196,9 +196,9 @@ def resharper(tree, files):
                 raise RuntimeError(f"no report for {solution}: {(done.stdout + done.stderr)[-400:]}")
             for run in json.loads(out.read_text(encoding="utf-8-sig"))["runs"]:
                 for hit in run["results"]:
-                    if not hit.get("locations"):  # about no line, so about no added line
+                    where = (hit.get("locations") or [{}])[0].get("physicalLocation") or {}
+                    if "region" not in where:  # about no line, so about no added line
                         continue
-                    where = hit["locations"][0]["physicalLocation"]
                     path = (tree / solution.parent / urllib.parse.unquote(where["artifactLocation"]["uri"])).resolve()
                     yield path, where["region"]["startLine"], hit["ruleId"], hit["level"], hit["message"]["text"]
     covered = {name for names in owned.values() for name in names}

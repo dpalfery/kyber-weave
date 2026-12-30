@@ -330,6 +330,8 @@ class Selection(Case):
         self.assertTrue(self.triggered("sql-read", "a.cs", 'var q = "select id from t order by id";'))
         self.assertTrue(self.triggered("sql-write", "a.cs", '"insert into t values (1)"'))
         self.assertTrue(self.triggered("sql-delete", "a.cs", '"delete from t"'))
+        self.assertTrue(self.triggered("sql-delete", "a.cs", '"truncate orders;"'))
+        self.assertFalse(self.triggered("sql-delete", "a.cs", "var UNTRUNCATED = 1;"))
         self.assertFalse(self.triggered("sql-read", "a.cs", "var ids = rows.Select(r => r.Id);"))
 
     def test_a_solution_owns_only_what_is_under_its_folder_or_its_tests(self):
@@ -344,6 +346,10 @@ class Selection(Case):
 
     def test_a_migration_gets_the_sql_questions(self):
         self.assertIn("sql", front.questions(self.work, ["src/Migrations/20260101_AddOrders.cs"]))
+
+    def test_a_svelte_runes_module_gets_the_svelte_questions(self):
+        self.put("package.json", '{"dependencies": {"svelte": "5"}}')
+        self.assertIn("svelte", front.questions(self.work, ["src/lib/state.svelte.js"]))
 
     def test_a_change_that_only_deletes_still_gets_the_general_questions(self):
         self.assertIn("often-missed", front.questions(self.work, []))
@@ -389,7 +395,8 @@ class Tools(Case):
 
     def test_a_result_with_no_location_is_passed_over(self):
         where = {"physicalLocation": {"artifactLocation": {"uri": "a.cs"}, "region": {"startLine": 1}}}
-        self.assertEqual(len(self.analysed(self.result([]), self.result([where]))), 1)
+        others = [self.result([]), self.result([{"logicalLocations": []}]), self.result([{"physicalLocation": {"artifactLocation": {"uri": "a.cs"}}}])]
+        self.assertEqual(len(self.analysed(*others, self.result([where]))), 1)
 
 
 class Coverage(Case):
