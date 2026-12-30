@@ -313,7 +313,7 @@ One service now answers those questions once per hook invocation.
   plan, else the worktree that holds it, with the worktree the dispatch names winning over the newest
   plan when several do.
 
-- **Adapters are the only readers of raw harness JSON.** `IHarnessHookAdapter.Describe` turns one
+- **Adapters are the only readers of raw harness JSON.** `HarnessHookEventReader.Read` turns one
   payload into a typed `HookEvent`: cwd, agent identity and type, tool name and arguments, session and
   call ids, and the dispatch prompt when the event carries one. The plugin shim's envelope
   (`PluginEnvelope`) and the conductor guard's Copilot payload are read by the same kind of adapter.
