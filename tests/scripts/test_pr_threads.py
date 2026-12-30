@@ -28,7 +28,8 @@ def comment(cid, body="finding", author="kilo-code-bot", kind="Bot", mine=False)
 
 def thread(cid, *more, resolved=False, cut=False, **first):
     return {"id": f"T{cid}", "isResolved": resolved, "isOutdated": False, "path": "a.cs", "line": 3,
-            "comments": {"pageInfo": {"hasNextPage": cut}, "nodes": [comment(cid, **first), *more]}}
+            "comments": {"pageInfo": {"hasNextPage": cut, "endCursor": "1" if cut else None},
+                         "nodes": [comment(cid, **first), *more]}}
 
 
 def note(body, author="ann", kind="User", mine=False):
@@ -40,7 +41,7 @@ class FakeGh:
     def __init__(self, threads=(), page_size=100, runs=(), summary="**Status:** 12 Issues Found"):
         self.items, self.page_size, self.runs = list(threads), page_size, list(runs)
         self.notes, self.reviews = [note(summary, "kilo-code-bot", "Bot")], []
-        self.status = "ahead"
+        self.status, self.later, self.stuck_cursor = "ahead", {}, False
         self.head, self.on_pr, self.resolves, self.compare_error = HEAD, True, True, None
         self.thread_reads, self.replies, self.resolved, self.fail_replies = 0, [], [], set()
 
@@ -50,6 +51,10 @@ class FakeGh:
         if "resolveReviewThread" in text:
             self.resolved.append(fields["id"])
             return json.dumps({"data": {"resolveReviewThread": {"thread": {"isResolved": self.resolves}}}})
+        if "on PullRequestReviewThread" in text:
+            later = self.later[fields["id"]]
+            return json.dumps({"data": {"node": {"comments": {
+                "pageInfo": {"hasNextPage": False, "endCursor": "2"}, "nodes": later}}}})
         if "reviewThreads" in text:
             self.thread_reads += 1
             return self.page("reviewThreads", self.items, text, fields)
@@ -87,6 +92,8 @@ class FakeGh:
             assert wanted in text, f"the {field} query does not ask for {wanted}"
         start = int(fields.get("cursor", 0))
         end = start + self.page_size
+        if self.stuck_cursor:
+            end, items = 0, [*items, None]
         return self.pull({field: {"pageInfo": {"hasNextPage": end < len(items), "endCursor": str(end)},
                                   "nodes": items[start:end]}})
 
@@ -165,6 +172,19 @@ class ListTests(unittest.TestCase):
             found = pt.inventory(request(FakeGh([thread(1, ours, resolved=True)])))
             self.assertEqual(count, len(found["answered_before"]))
 
+    def test_a_page_github_did_not_fill_is_an_error_not_a_traceback(self):
+        for connection in (None, {"nodes": None, "pageInfo": {"hasNextPage": False}}, {"nodes": []}):
+            with self.subTest(connection=connection):
+                def gh(*_, connection=connection):
+                    return FakeGh.pull({"reviewThreads": connection})
+                self.assertEqual(2, pt.main(["list", "7", "--repo", "o/r"], gh=gh))
+
+    def test_a_cursor_that_does_not_move_ends_the_read(self):
+        gh = FakeGh([thread(1)])
+        gh.stuck_cursor = True
+        with self.assertRaises(pt.InputError):
+            pt.inventory(request(gh))
+
     def test_unreadable_pull_request_is_an_error_not_an_empty_list(self):
         def gh(*_):
             return json.dumps({"data": {"repository": {"pullRequest": None}}})
@@ -195,8 +215,11 @@ class ReplyTests(unittest.TestCase):
         self.assertEqual(["T3"], gh.resolved)
         self.assertEqual(3, len(gh.replies))
 
-    def test_a_thread_too_long_to_read_whole_is_not_resolved(self):
+    def test_a_person_past_the_first_hundred_comments_is_still_seen(self):
         gh = FakeGh([thread(1, cut=True)])
+        gh.later = {"T1": [comment(101, "I disagree", "ann", "User")]}
+        found = pt.inventory(request(gh))["open_threads"][0]
+        self.assertEqual(("human", "I disagree"), (found["kind"], found["replies"][-1]["body"]))
         self.send(gh, [outcome(1)])
         self.assertEqual([], gh.resolved)
 

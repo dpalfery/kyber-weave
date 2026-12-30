@@ -49,12 +49,27 @@ query($owner: String!, $name: String!, $pr: Int!, $cursor: String) {
   }
 }
 """
+REPLY_NODE = "databaseId body viewerDidAuthor author { login __typename }"
 THREAD_NODE = """id isResolved isOutdated path line
           comments(first: 100) {
-            pageInfo { hasNextPage }
-            nodes { databaseId body viewerDidAuthor author { login __typename } }
-          }"""
+            pageInfo { hasNextPage endCursor }
+            nodes { REPLY }
+          }""".replace("REPLY", REPLY_NODE)
 COMMENT_NODE = "body url updatedAt viewerDidAuthor author { login __typename }"
+
+# The comments of one thread after the first hundred.
+REPLIES_QUERY = """
+query($id: ID!, $cursor: String) {
+  node(id: $id) {
+    ... on PullRequestReviewThread {
+      comments(first: 100, after: $cursor) {
+        pageInfo { hasNextPage endCursor }
+        nodes { REPLY }
+      }
+    }
+  }
+}
+""".replace("REPLY", REPLY_NODE)
 
 RESOLVE = "mutation($id:ID!){resolveReviewThread(input:{threadId:$id}){thread{isResolved}}}"
 
@@ -85,6 +100,23 @@ def read_json(gh, *args):
         raise GhError(f"gh returned something that is not JSON: {error}") from error
 
 
+def read_pages(field, fetch, cursor=None):
+    """Every node of one GraphQL connection. fetch(cursor) returns the object that holds field."""
+    found, seen = [], {cursor}
+    while True:
+        try:
+            page = fetch(cursor)[field]
+            found += page["nodes"]
+            if not page["pageInfo"]["hasNextPage"]:
+                return found
+            cursor = page["pageInfo"]["endCursor"]
+        except (KeyError, TypeError) as error:
+            raise GhError(f"GitHub returned no readable {field}") from error
+        if not cursor or cursor in seen:
+            raise InputError(f"GitHub announced another page of {field} but gave no new cursor")
+        seen.add(cursor)
+
+
 class PullRequest:
     """One pull request, reached only through the gh callable it is given."""
 
@@ -110,18 +142,26 @@ class PullRequest:
         return node
 
     def pages(self, field, node):
-        text, found, cursor = PAGE_QUERY.replace("FIELD", field).replace("NODE", node), [], None
-        while True:
-            page = self.query(text, cursor)[field]
-            found += page["nodes"]
-            if not page["pageInfo"]["hasNextPage"]:
-                return found
-            cursor = page["pageInfo"]["endCursor"]
-            if not cursor:
-                raise InputError(f"GitHub announced another page of {field} but gave no cursor")
+        text = PAGE_QUERY.replace("FIELD", field).replace("NODE", node)
+        return read_pages(field, lambda cursor: self.query(text, cursor))
+
+    def replies_after(self, thread):
+        def fetch(cursor):
+            answer = read_json(self.gh, "api", "graphql", "-f", f"query={REPLIES_QUERY}",
+                               "-f", f"id={thread['id']}", "-f", f"cursor={cursor}")
+            return answer["data"]["node"]
+
+        cursor = thread["comments"]["pageInfo"].get("endCursor")
+        if not cursor:
+            raise InputError("GitHub announced more comments on a thread but gave no cursor")
+        return read_pages("comments", fetch, cursor)
 
     def threads(self):
-        return [t for t in self.pages("reviewThreads", THREAD_NODE) if t["comments"]["nodes"]]
+        found = self.pages("reviewThreads", THREAD_NODE)
+        for thread in found:
+            if thread["comments"]["pageInfo"]["hasNextPage"]:
+                thread["comments"]["nodes"] += self.replies_after(thread)
+        return [t for t in found if t["comments"]["nodes"]]
 
     def head(self):
         return read_json(self.gh, "api", f"repos/{self.repo}/pulls/{self.number}")["head"]["sha"]
@@ -150,10 +190,8 @@ def is_ours(comment):
 
 
 def has_human(thread):
-    """A person took part. The account the agent uses counts too, unless the footer is there.
-    A thread too long to read whole counts as a person's, so it is never resolved on a guess."""
-    return thread["comments"]["pageInfo"]["hasNextPage"] or any(
-        not is_bot(c) and not is_ours(c) for c in thread["comments"]["nodes"])
+    """A person took part. The account the agent uses counts too, unless the footer is there."""
+    return any(not is_bot(c) and not is_ours(c) for c in thread["comments"]["nodes"])
 
 
 def is_security(thread):
