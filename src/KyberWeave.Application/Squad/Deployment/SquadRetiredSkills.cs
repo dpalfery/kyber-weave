@@ -59,21 +59,14 @@ public static class SquadRetiredSkills
 
     /// <summary>Returns the retired skill a receipt-relative path belongs to, or null.</summary>
     /// <remarks>
-    /// True only when one full path segment equals a retired skill name. Substring matching would
-    /// flag lookalikes such as <c>csharp-dev-extra</c> as retired state.
+    /// Only the segment directly under the <c>skills</c> folder counts, and it must equal a retired name:
+    /// an agent's reference folder may share a retired skill's name, and <c>csharp-dev-extra</c> is another skill.
     /// </remarks>
     public static SquadRetiredSkill? FindByPath(string relativePath)
     {
         ArgumentNullException.ThrowIfNull(relativePath);
-        foreach (string segment in relativePath.Split(['/', '\\'], StringSplitOptions.RemoveEmptyEntries))
-        {
-            if (Find(segment) is { } skill)
-            {
-                return skill;
-            }
-        }
-
-        return null;
+        string[] segments = relativePath.Split(['/', '\\'], StringSplitOptions.RemoveEmptyEntries);
+        return SquadSkillPaths.SkillFolderDepth(segments) is { } depth ? Find(segments[depth - 1]) : null;
     }
 
     /// <summary>Returns the receipt files that still claim a retired skill, each with that skill.</summary>

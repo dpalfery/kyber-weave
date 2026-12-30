@@ -1540,7 +1540,9 @@ of the list tells the agent never to load a KW skill through its harness's own s
 `name` is the skill's name as the list gives it; `projectPath` routes to a worktree as for every tool. The name
 must match `^[a-z0-9]+(-[a-z0-9]+)*$` and be one the catalog listed before any path is built from it, files are
 read only through the contained, link-free enumeration, and materialization writes only beneath its own folder, so a
-caller cannot steer the tool to another path. A blank name is answered with usage.
+caller cannot steer the tool to another path. A blank name is answered with usage. A shipped skill also answers to its
+old name, without the `kw-` prefix, and the reply's `skill:` line gives the new one
+([ADR 0097](../adr/0097-every-skill-this-repository-ships-is-named-kw.md)).
 
 The reply is the provenance line, then:
 

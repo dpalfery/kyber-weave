@@ -359,6 +359,20 @@ public abstract class FileSystemContractTests : IDisposable
     }
 
     [Fact]
+    public void GetLinkTargetOfADirectoryLinkWhoseTargetIsMissingStillReportsTheTarget()
+    {
+        IWritableFileSystem files = Starting(out string root);
+        string link = At(root, "dangling");
+        string missing = At(root, "missing-target");
+        files.CreateDirectoryLink(link, missing);
+
+        string? written = files.GetLinkTarget(link);
+
+        Assert.NotNull(written);
+        Assert.Equal(missing, Path.GetFullPath(written, root));
+    }
+
+    [Fact]
     public void GetFinalLinkTargetResolvesEveryHop()
     {
         IWritableFileSystem files = Starting(out string root);

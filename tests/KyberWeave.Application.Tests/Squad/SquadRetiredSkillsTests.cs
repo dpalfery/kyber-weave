@@ -4,8 +4,8 @@ using Xunit;
 namespace KyberWeave.Tests;
 
 /// <summary>
-/// A receipt path that merely contains a retired skill name as a substring is not
-/// retained retired state: only a full path segment counts. Each retired skill also
+/// A receipt path is retained retired state only when the folder directly under
+/// <c>skills</c> has exactly a retired skill's name. Each retired skill also
 /// carries the place its content moved to, which doctor reports with the warning.
 /// </summary>
 public sealed class SquadRetiredSkillsTests
@@ -114,6 +114,13 @@ public sealed class SquadRetiredSkillsTests
     [InlineData("skills/CSharp-Dev/SKILL.md", false)]
     [InlineData("skills\\csharp-dev\\SKILL.md", true)]
     [InlineData("skills/csharp-dev/SKILL.md\r", true)]
+    [InlineData(".claude/skills/csharp-dev/SKILL.md", true)]
+    [InlineData(".claude/agents/csharp-dev/references/x.md", false)]
+    [InlineData(".claude/skills/kw-setup/references/csharp-dev/x.md", false)]
+    [InlineData(".agents/agents/architect/references/skills/csharp-dev/x.md", false)]
+    [InlineData("agents/architect/references/skills/csharp-dev/x.md", false)]
+    [InlineData("agents/skills/csharp-dev/x.md", false)]
+    [InlineData("csharp-dev/SKILL.md", false)]
     public void MalformedTechnologyPathMatchesOnlyWhenItStillNamesTheSkill(string path, bool retired)
     {
         Assert.Equal(retired, SquadRetiredSkills.IsRetiredSkillPath(path));

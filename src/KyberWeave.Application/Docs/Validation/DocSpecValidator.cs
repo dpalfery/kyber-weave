@@ -93,6 +93,9 @@ public sealed class DocSpecValidator
     /// <summary>A pool skill folder holds no <c>SKILL.md</c>, or holds one behind a symbolic link.</summary>
     public const string SkillPoolMalformedFolder = "KW-DOC-SKILL-007";
 
+    /// <summary>A scope's skills list names a shipped skill by its old name, without the <c>kw-</c> prefix. A warning.</summary>
+    public const string SkillListOldName = "KW-DOC-SKILL-008";
+
     /// <summary>
     /// The scalar keys the required-key matrix can demand beyond the base set.
     /// </summary>
