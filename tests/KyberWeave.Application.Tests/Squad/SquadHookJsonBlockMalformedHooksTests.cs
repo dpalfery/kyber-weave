@@ -16,6 +16,21 @@ public sealed class SquadHookJsonBlockMalformedHooksTests
         Assert.False(SquadHookJsonBlock.IsEmpty(format, json));
 
     [Theory]
+    [InlineData(SquadHookBlockFormat.Factory, "{\"hooks\":null}")]
+    [InlineData(SquadHookBlockFormat.Devin, "{\"hooks\":\"oops\"}")]
+    [InlineData(SquadHookBlockFormat.Antigravity, "{\"hooks\":{}}")]
+    public void IsEmptyIsFalseForAHooksKeyInAFormatThatHasNone(SquadHookBlockFormat format, string json) =>
+        Assert.False(SquadHookJsonBlock.IsEmpty(format, json));
+
+    [Theory]
+    [InlineData(SquadHookBlockFormat.Claude, "{\"hooks\":{\"PreToolUse\":null}}")]
+    [InlineData(SquadHookBlockFormat.Cursor, "{\"version\":1,\"hooks\":{\"preToolUse\":{}}}")]
+    [InlineData(SquadHookBlockFormat.Factory, "{\"PostToolUse\":null}")]
+    [InlineData(SquadHookBlockFormat.Devin, "{\"PreToolUse\":\"oops\"}")]
+    public void IsEmptyIsFalseWhenAContainerIsNotAnArray(SquadHookBlockFormat format, string json) =>
+        Assert.False(SquadHookJsonBlock.IsEmpty(format, json));
+
+    [Theory]
     [InlineData(SquadHookBlockFormat.Cursor, "{}")]
     [InlineData(SquadHookBlockFormat.Codex, "{\"hooks\":{}}")]
     public void IsEmptyIsTrueWhenHooksIsAbsentOrEmpty(SquadHookBlockFormat format, string json) =>

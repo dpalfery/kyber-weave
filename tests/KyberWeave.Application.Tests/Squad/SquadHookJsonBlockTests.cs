@@ -428,6 +428,9 @@ public sealed class SquadHookJsonBlockTests
     [InlineData(SquadHookBlockFormat.Factory, """{"PostToolUse":[],"SessionEnd":[]}""")]
     [InlineData(SquadHookBlockFormat.Devin, """{"PostToolUse":[]}""")]
     [InlineData(SquadHookBlockFormat.Antigravity, "{}")]
+    [InlineData(SquadHookBlockFormat.Claude, """{"hooks":{"preToolUse":[]}}""")]
+    [InlineData(SquadHookBlockFormat.Cursor, """{"version":1,"hooks":{"preToolUse":[]}}""")]
+    [InlineData(SquadHookBlockFormat.Cursor, """{"version":1,"hooks":{"PreToolUse":[],"PostToolUse":[]}}""")]
     public void IsEmptyIsTrueWhenOnlySquadsOwnEmptyContainersRemain(SquadHookBlockFormat format, string json) =>
         Assert.True(SquadHookJsonBlock.IsEmpty(format, json));
 
