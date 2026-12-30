@@ -86,7 +86,7 @@ Every developer worker ends its task by running the deterministic `task-gate` an
 
 An implementation worker whose change itself adds or alters the handling of a value that arrives from outside the system's trust boundary (request input, file content, environment, an external service's response), where it is parsed, converted, or passed to a file or collection API, fills the input-site table for that change before it reports done. Rows read from the application's own database through an existing repository pattern are not such a value, and a change with no new parse or convert site has none: the worker writes one line, `Input sites: none`, in its report and creates no file.
 
-The table's columns and cell values are defined once, in the correctness lens of the code-review skill (references/lenses/correctness.md); the worker uses them unchanged.
+The table's columns and cell values are defined once, in the correctness lens of the code-review skill; the worker uses them unchanged.
 
 Every THROWS or accepted wrong cell is fixed before the worker reports done, and each fixed cell is covered by a test that fails without the fix; a fixed cell that no test covers yet goes on the worker's COVERAGE_GAPS line, and the conductor sends it back to the developer tier before the task clears its exit gate.
 

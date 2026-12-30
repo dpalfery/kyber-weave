@@ -37,7 +37,7 @@ Every review cycle after the first runs in this mode, and it is the reason this 
 
 A verifier cycle reviews the fix delta `git diff <prior head>...<head>`, re-seats only the
 lenses `review seats` prints for it, and passes `--prior <prior cycle folder>`. The
-`code-review` skill's `references/verifier-cycle.md` holds what the commands narrow and the
+`code-review` skill's verifier-cycle reference holds what the commands narrow and the
 rules; this list is the order.
 
 1. The gate run (step 3) prints the cycle at the top of its output; `kyber-weave review cycle . --task <task-id>` gives the same answer without running gates. Its `prior:` folder

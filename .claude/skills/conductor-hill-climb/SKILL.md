@@ -154,7 +154,7 @@ evidence.
   there, never the deployed copies under `~/.copilot`.
 - **Code fixes** go to workers in small pieces of about 20 minutes each. Verify each
   result and keep a branch ledger.
-- **Tests**: run only the touched tests (`scripts/fast-loop.sh --touched`), never the
+- **Tests**: run only the touched tests (the repository's fast loop, `--touched`), never the
   full suite. CI covers the rest.
 - Commit each fix on its own with a message that names the run that found it.
 
