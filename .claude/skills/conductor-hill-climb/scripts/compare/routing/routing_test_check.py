@@ -32,6 +32,8 @@ class ParserCheck(unittest.TestCase):
     def test_reads_units_tools_and_pick_and_skips_what_is_not_an_event(self):
         lines = ["not json", "3", '{"type": "x", "data": [1]}',
                  event("tool.execution_start", toolName="report_intent", arguments={}),
+                 event("tool.execution_start", toolName="update_todo", arguments={}),
+                 event("tool.execution_start", toolName="task_complete", arguments={}),
                  event("tool.execution_start", toolName="bash", arguments={"command": "gh issue view 414"}),
                  event("assistant.message", content="Flow: `kw-spec`, because you asked."),
                  event("session.usage_checkpoint", totalNanoAiu=2_000_000_000)]
@@ -54,12 +56,13 @@ class ParserCheck(unittest.TestCase):
 
     def test_only_a_lone_read_only_view_is_a_fetch(self):
         request = "Fix the comments on PR 12."
+        origin = "https://github.com/o/r.git"
         for command in ("gh pr view 12 --comments", "gh pr view --repo o/r 12",
                         "gh pr view https://github.com/o/r/pull/12", "az repos pr show --id 12"):
-            self.assertTrue(routing.is_fetch(bash(command), request), command)
+            self.assertTrue(routing.is_fetch(bash(command), request, origin), command)
         for suffix in ("/", "/files", "?plain=1", "#discussion_r5"):
             command = f"gh pr view https://github.com/o/r/pull/12{suffix}"
-            self.assertTrue(routing.is_fetch(bash(command), request), command)
+            self.assertTrue(routing.is_fetch(bash(command), request, origin), command)
         for command in ("gh pr view 13", "gh issue view 414", "gh pr view", "gh pr view 12 13"):
             self.assertFalse(routing.is_fetch(bash(command), request), command)
         for command in ("gh issue view 414 && cat src/Jobs.cs", "gh pr merge 12", "gh pr view $(cat x)", "cat a",
@@ -80,14 +83,42 @@ class ParserCheck(unittest.TestCase):
         for number in ("500", "0246", "3", "6"):
             self.assertFalse(routing.is_fetch(bash(f"gh issue view {number}"), unrelated), number)
 
+    def test_a_view_of_another_repository_is_not_a_fetch(self):
+        request, origin = "Fix the comments on PR 12.", "git@github.com:o/r.git"
+        for command in ("gh pr view 12 --repo victim/other", "gh pr view 12 -Rvictim/other",
+                        "gh pr view 12 --repo=victim/other", "gh pr view https://github.com/victim/other/pull/12",
+                        "gh pr view https://example.invalid/o/r/pull/12",
+                        "az repos pr show --id 12 --org https://dev.azure.com/victim"):
+            self.assertFalse(routing.is_fetch(bash(command), request, origin), command)
+        self.assertTrue(routing.is_fetch(bash("gh pr view 12 --repo o/r"), request, origin))
+        azure = "https://dev.azure.com/acme/shop/_git/shop"
+        command = "az repos pr show --id 12 --org https://dev.azure.com/acme"
+        self.assertTrue(routing.is_fetch(bash(command), request, azure))
+        named = "Fix the comments on https://github.com/x/y/pull/12"
+        self.assertTrue(routing.is_fetch(bash("gh pr view 12 --repo x/y"), named, origin))
+
     def test_reading_a_named_spec_is_a_fetch(self):
         request = "Run the spec in 6-Docs/specs/driver-payouts. It is marked Ready."
-        inside = ("view", {"path": "/tmp/repo/6-Docs/specs/driver-payouts/requirements.md"})
-        self.assertTrue(routing.is_fetch(inside, request))
-        self.assertFalse(routing.is_fetch(inside, "Make the dashboard nicer."))
-        for path in ("/tmp/repo/src/Jobs.cs", "/tmp/repo/6-Docs/specs/driver-payouts/../../../src/Jobs.cs",
-                     "/tmp/repo/6-Docs/specs/driver-payouts-old/tasks.md"):
-            self.assertFalse(routing.is_fetch(("view", {"path": path}), request), path)
+
+        with tempfile.TemporaryDirectory() as folder:
+            clone = pathlib.Path(folder, "07-repo")
+            spec = clone / "6-Docs/specs/driver-payouts"
+            spec.mkdir(parents=True)
+            (clone / "src").mkdir()
+
+            def reads(path, asked=request):
+                return routing.is_fetch(("view", {"path": str(path)}), asked, clone=clone)
+
+            self.assertTrue(reads(spec / "requirements.md"))
+            self.assertTrue(reads("6-Docs/specs/driver-payouts/tasks.md"))
+            self.assertFalse(reads(spec / "requirements.md", "Make the dashboard nicer."))
+            for path in (clone / "src/Jobs.cs", spec / "../../../src/Jobs.cs",
+                         clone / "6-Docs/specs/driver-payouts-old/tasks.md",
+                         pathlib.Path(folder, "elsewhere/6-Docs/specs/driver-payouts/notes.md")):
+                self.assertFalse(reads(path), path)
+            if os.name == "posix":
+                (spec / "code").symlink_to(clone / "src")
+                self.assertFalse(reads(spec / "code/Jobs.cs"))
 
     def test_the_prompt_list_loads_with_its_must_pass_rows(self):
         rows = routing.load_prompts()
@@ -111,7 +142,9 @@ def make_demo(folder):
     git = ["git", "-C", str(demo), "-c", "user.name=t", "-c", "user.email=t@example.invalid",
            "-c", "commit.gpgsign=false"]
     subprocess.run(["git", "init", "-q", "-b", "main", str(demo)], check=True)
-    subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "start"], check=True)
+    (demo / "a.txt").write_text("start")
+    subprocess.run([*git, "add", "a.txt"], check=True)
+    subprocess.run([*git, "commit", "-q", "-m", "start"], check=True)
     subprocess.run([*git, "remote", "add", "origin", "https://example.invalid/demo.git"], check=True)
     return demo
 
@@ -129,30 +162,68 @@ class CloneCheck(unittest.TestCase):
                     mock.patch.object(routing, "LIVE", set()), mock.patch.object(routing.signal, "signal") as handlers, \
                     mock.patch.object(routing, "STOPPING", threading.Event()) as stopping, \
                     mock.patch.object(routing, "kill_tree") as kill, self.assertRaises(KeyboardInterrupt):
+                steps = mock.Mock()
+                steps.attach_mock(handlers, "signal")
+                steps.attach_mock(kill, "kill")
                 routing.main()
         kill.assert_called_once_with("a run")
-        self.assertIn(mock.call(signal.SIGINT, signal.SIG_IGN), handlers.call_args_list)
+        order = steps.mock_calls
+        ignored = order.index(mock.call.signal(signal.SIGINT, signal.SIG_IGN))
+        self.assertLess(ignored, order.index(mock.call.kill("a run")))
+        for name in ("SIGTERM", "SIGHUP"):
+            if hasattr(signal, name):
+                passed_on = mock.call.signal(getattr(signal, name), signal.default_int_handler)
+                self.assertLess(order.index(passed_on), ignored, name)
         self.assertTrue(stopping.is_set())
+
+    def test_a_failed_run_stops_the_runs_that_have_not_started(self):
+        started, first, third = [], threading.Event(), threading.Event()
+
+        def failing(number, row, args, clone):
+            started.append(number)
+            if number == 1:  # still running when run 2 fails, so the free worker could take run 3
+                first.set()
+                third.wait(1)
+                return {}
+            if number == 2:
+                first.wait(5)
+                raise OSError("disk full")
+            third.set()
+            return {}
+
+        with tempfile.TemporaryDirectory() as folder:
+            argv = ["routing-test", "--home", folder, "--out", str(pathlib.Path(folder, "out")),
+                    "--demo", str(make_demo(folder)), "--only", "1,2,3", "--jobs", "2"]
+            with mock.patch.object(routing, "run_one", failing), mock.patch.object(sys, "argv", argv), \
+                    mock.patch.object(routing.signal, "signal"), \
+                    mock.patch.object(routing, "STOPPING", threading.Event()), self.assertRaises(OSError):
+                routing.main()
+        self.assertEqual([1, 2], sorted(started))
 
     def test_each_prompt_gets_its_own_checkout_that_cannot_push(self):
         seen = []
 
         def fake_run(number, row, args, clone):
-            url = subprocess.run(["git", "-C", str(clone), "remote", "get-url", "--push", "origin"],
-                                 check=True, capture_output=True, text=True).stdout.strip()
-            seen.append((clone, url))
+            urls = tuple(subprocess.run(["git", "-C", str(clone), "remote", "get-url", *push, "origin"],
+                                        check=True, capture_output=True, text=True).stdout.strip()
+                         for push in ([], ["--push"]))
+            seen.append((clone, urls, (clone / "a.txt").read_text()))
+            with (clone / "a.txt").open("a") as file:  # in place, as a hardlinked copy would share it
+                file.write("changed")
             return {"n": number, "request": row[2], "pick": None, "correct": False, "must": row[3], "seconds": 1.0,
                     "exit": 0, "units": 1.0, "fetches": 0, "otherTools": []}
 
         with tempfile.TemporaryDirectory() as folder:
             demo, out = make_demo(folder), pathlib.Path(folder, "out")
-            argv = ["routing-test", "--home", folder, "--out", str(out), "--demo", str(demo), "--only", "1,2"]
+            argv = ["routing-test", "--home", folder, "--out", str(out), "--demo", str(demo), "--only", "1,2", "--jobs", "1"]
             with mock.patch.object(routing, "run_one", fake_run), mock.patch.object(sys, "argv", argv), \
                     mock.patch.object(routing.signal, "signal"), contextlib.redirect_stdout(io.StringIO()):
                 routing.main()
 
-        self.assertEqual(2, len({clone for clone, _ in seen}))
-        self.assertEqual({"disabled://routing-test"}, {url for _, url in seen})
+        self.assertEqual(2, len({clone for clone, _, _ in seen}))
+        self.assertEqual({("https://example.invalid/demo.git", "disabled://routing-test")},
+                         {urls for _, urls, _ in seen})
+        self.assertEqual(["start", "start"], [content for _, _, content in seen])
 
 class SummaryCheck(unittest.TestCase):
     GOOD = {"n": 1, "correct": True, "must": False, "seconds": 1.0, "exit": 0, "units": 2.0, "fetches": 0,
@@ -161,6 +232,19 @@ class SummaryCheck(unittest.TestCase):
     def test_a_complete_clean_run_passes_with_its_totals(self):
         summary = routing.summarize("m", [self.GOOD, dict(self.GOOD, n=2)])
         self.assertEqual((True, 4.0, 2.0), (summary["passed"], summary["totalUnits"], summary["medianUnits"]))
+
+    def test_each_pass_condition_alone_fails_the_test(self):
+        clean = [dict(self.GOOD, n=n) for n in range(1, 11)]
+        self.assertTrue(routing.summarize("m", [*clean[:9], dict(clean[9], correct=False)])["passed"])
+        for change, rows, field, value in (
+                ({"correct": False}, 2, "correct", 8),
+                ({"correct": False, "must": True}, 1, "missedMustPass", [1]),
+                ({"seconds": 20.0}, 10, "medianSeconds", 20.0),
+                ({"fetches": 2}, 1, "maxFetches", 2),
+                ({"otherTools": [["bash", "cat a"]]}, 1, "promptsWithOtherTools", [1])):
+            results = [dict(row, **change) if row["n"] <= rows else row for row in clean]
+            summary = routing.summarize("m", results)
+            self.assertEqual((False, value), (summary["passed"], summary[field]), change)
 
     def test_a_failed_process_cannot_pass(self):
         summary = routing.summarize("m", [self.GOOD, dict(self.GOOD, n=2, exit=124)])
@@ -175,7 +259,8 @@ class OptionCheck(unittest.TestCase):
     def test_bad_option_values_are_usage_errors_before_anything_is_created(self):
         with tempfile.TemporaryDirectory() as folder:
             out = pathlib.Path(folder, "out")
-            for option in (["--only", "abc"], ["--timeout", "0"], ["--timeout", "-5"]):
+            for option in (["--only", "abc"], ["--only", "99"], ["--timeout", "0"], ["--timeout", "-5"],
+                           ["--jobs", "0"], ["--path", str(pathlib.Path(folder, "missing"))]):
                 argv = ["routing-test", "--home", folder, "--out", str(out), "--demo", folder, *option]
                 with mock.patch.object(sys, "argv", argv), contextlib.redirect_stderr(io.StringIO()), \
                         self.assertRaises(SystemExit) as raised:
@@ -198,6 +283,7 @@ class TimeoutCheck(unittest.TestCase):
                     break
                 time.sleep(0.1)
             self.assertFalse(is_running(child.pid))
+        self.assertTrue(is_running(os.getpid()))
 
     @unittest.skipUnless(os.name == "posix", "the stand-in for copilot is a shell script")
     def test_a_run_still_starting_at_an_interrupt_is_stopped(self):
@@ -207,18 +293,18 @@ class TimeoutCheck(unittest.TestCase):
             root = pathlib.Path(folder)
             (root / "copilot").write_text("#!/bin/sh\nexec sleep 60\n")
             (root / "copilot").chmod(0o755)
-            args = argparse.Namespace(home=root, out=root, path=root, model="m", timeout=20)
+            args = argparse.Namespace(home=root, out=root, path=root, model="m", timeout=20, origin="")
             with mock.patch.object(routing, "STOPPING", stopping):
                 result = routing.run_one(1, (["direct"], "attended", "Fix it.", False), args, root)
         self.assertEqual(-signal.SIGKILL, result["exit"])
 
-    def time_out(self, ending):
+    def time_out(self, ending, start="sleep 60"):
         """Run a stand-in copilot that leaves a child behind; return the exit code and whether the child lives."""
         with tempfile.TemporaryDirectory() as folder:
             root = pathlib.Path(folder)
-            (root / "copilot").write_text(f"#!/bin/sh\nsleep 60 &\necho $! > child.pid\n{ending}\n")
+            (root / "copilot").write_text(f"#!/bin/sh\n{start} &\necho $! > child.pid\n{ending}\n")
             (root / "copilot").chmod(0o755)
-            args = argparse.Namespace(home=root, out=root, path=root, model="m", timeout=2)
+            args = argparse.Namespace(home=root, out=root, path=root, model="m", timeout=2, origin="")
             result = routing.run_one(1, (["direct"], "attended", "Fix it.", False), args, root)
             child = int((root / "child.pid").read_text())
         for _ in range(50):
@@ -237,6 +323,15 @@ class TimeoutCheck(unittest.TestCase):
     @unittest.skipUnless(os.name == "posix", "the stand-in for copilot is a shell script")
     def test_a_child_outliving_the_launcher_is_stopped_too(self):
         self.assertEqual((124, False), self.time_out("exit 0"))
+
+    @unittest.skipUnless(os.name == "posix", "the stand-in for copilot is a shell script")
+    def test_a_child_that_left_the_process_group_is_stopped_too(self):
+        leaves = f'"{sys.executable}" -c "import os, time; os.setsid(); time.sleep(60)"'
+        self.assertEqual((124, False), self.time_out("wait", leaves))
+
+    @unittest.skipUnless(os.name == "posix", "the stand-in for copilot is a shell script")
+    def test_a_child_left_by_a_run_that_ended_is_stopped(self):
+        self.assertEqual((0, False), self.time_out("exit 0", "sleep 60 >/dev/null 2>&1"))
 
     def test_a_failed_process_listing_still_kills_the_run(self):
         for failure in (FileNotFoundError("ps"), subprocess.CalledProcessError(1, "ps")):

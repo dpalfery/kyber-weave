@@ -40,6 +40,10 @@ TARGET = re.compile(r"""(?:^|\s)["']?(?:--id[\s=]+["']?|https://\S*?/(?:pull|iss
 NAMED = re.compile(r"(?:\b(?P<word>story|ticket|issue|bug|work item|pull request|PR)(?:\s*#|\s+)|#"
                    r"|/(?P<path>pull|issues|pullrequest|edit)/)(?P<number>\d+)\b", re.IGNORECASE)
 PULL_REQUEST_LABELS = {"pr", "pull request", "pull", "pullrequest"}
+# The two names that place a ticket or pull request: owner and repository, or organisation and project.
+PLACE_URL = re.compile(r"""(?<![\w-])(?:github\.com[:/]|dev\.azure\.com/)([\w.-]+)/([\w.-]+?)(?:\.git)?(?=[/?#"'\s]|$)""",
+                       re.IGNORECASE)
+PLACE_FLAG = re.compile(r"""(?<!\S)(--repo|-R|--org|--organization|--project|-p)(?:\s*=\s*|\s+|(?<=-R))["']?([^\s"']+)""")
 SPEC_FOLDER = re.compile(r"\S*specs/[\w-]+")
 IGNORED_TOOLS = {"report_intent", "update_todo", "task_complete"}
 LIVE = set()  # runs in flight, so that an interrupt can stop them
@@ -74,16 +78,40 @@ def named(request):
     return found
 
 
-def is_fetch(tool, request=""):
+def names_another_place(command, known):
+    """Whether a view names a repository, organisation or project that neither the request nor the origin does."""
+    places = {(first.lower(), second.lower()) for first, second in PLACE_URL.findall(known)}
+    urls = re.findall(r"""https?://[^\s"']+""", command)
+    if any(PLACE_URL.search(url) is None and not re.fullmatch(r"https://dev\.azure\.com/[\w.-]+/?", url) for url in urls):
+        return True
+    if any((first.lower(), second.lower()) not in places for first, second in PLACE_URL.findall(command)):
+        return True
+    for flag, value in PLACE_FLAG.findall(command):
+        parts = value.lower().rstrip("/").split("/")
+        if flag in ("--repo", "-R"):
+            if tuple(parts[-2:]) not in places:
+                return True
+        elif flag in ("--org", "--organization"):
+            if parts[-1] not in {first for first, _ in places}:
+                return True
+        elif parts[-1] not in {second for _, second in places}:
+            return True
+    return False
+
+
+def is_fetch(tool, request="", origin="", clone=None):
     name, arguments = tool
     if not isinstance(arguments, dict):
         return False
     if name == "view":
         # The agent may read the status of a spec that the request names, before it picks.
         folder, path = SPEC_FOLDER.search(request), arguments.get("path")
-        if not folder or not isinstance(path, str):
+        if not folder or clone is None or not isinstance(path, str):
             return False
-        return f"/{folder[0]}/" in f"/{os.path.normpath(path)}/".replace(os.sep, "/")
+        # Inside this run's own checkout, after links are followed, so that a link cannot lead to code.
+        root = os.path.realpath(clone)
+        spec = os.path.normpath(os.path.join(root, folder[0].lstrip("/")))
+        return os.path.realpath(os.path.join(root, path)).startswith(spec + os.sep)
     command = arguments.get("command")
     if name not in ("bash", "powershell") or not isinstance(command, str) or FETCH.fullmatch(command) is None:
         return False
@@ -91,6 +119,8 @@ def is_fetch(tool, request=""):
     if name == "powershell" and "(" in command:
         return False
     # The agent may look at the ticket or pull request the request names, and no other.
+    if names_another_place(command, f"{request} {origin}"):
+        return False
     kind = "pr" if re.match(r"\s*(gh[ \t]+pr|az[ \t]+repos)", command) else "item"
     targets = {(kind, number) for number in TARGET.findall(command)}
     return bool(targets) and targets <= named(request)
@@ -163,6 +193,10 @@ def run_one(number, row, args, clone):
                 kill_tree(process)
             out, err = process.communicate(timeout=args.timeout)
             code = process.returncode
+            # A run can end and leave a child that holds no pipe and is still spending.
+            if os.name == "posix":
+                with contextlib.suppress(OSError):
+                    os.killpg(process.pid, signal.SIGKILL)
         except subprocess.TimeoutExpired:
             kill_tree(process)
             code = 124
@@ -177,11 +211,12 @@ def run_one(number, row, args, clone):
     (args.out / f"{number:02d}.stderr.log").write_bytes(err)
     (args.out / f"{number:02d}.jsonl").write_text(stdout)
     units, reply, tools, pick = parse(stdout)
-    fetches = [tool for tool in tools if is_fetch(tool, text)]
+    fetched = [is_fetch(tool, text, args.origin, clone) for tool in tools]
     return {"n": number, "request": text, "mode": mode, "expected": expected, "must": must, "pick": pick,
             "correct": pick in expected, "seconds": seconds, "exit": code,
             "units": None if units is None else round(units / 1e9, 2),
-            "fetches": len(fetches), "otherTools": [[t[0], json.dumps(t[1])[:200]] for t in tools if not is_fetch(t, text)],
+            "fetches": sum(fetched),
+            "otherTools": [[t[0], json.dumps(t[1])[:200]] for t, fetch in zip(tools, fetched) if not fetch],
             "reply": reply.strip()[:600]}
 
 
@@ -248,6 +283,7 @@ def main():
     origin = subprocess.run(["git", "-C", args.demo, "remote", "get-url", "origin"],
                             check=True, capture_output=True, text=True).stdout.strip()
     subprocess.run(["git", "-C", str(clone), "remote", "set-url", "origin", origin], check=True)
+    args.origin = origin
     subprocess.run(["git", "-C", str(clone), "remote", "set-url", "--push", "origin", "disabled://routing-test"],
                    check=True)
     clones = copy_clones(clone, args.out, [n for n, _ in rows])
@@ -256,10 +292,19 @@ def main():
     for name in ("SIGTERM", "SIGHUP"):
         if hasattr(signal, name):
             signal.signal(getattr(signal, name), signal.default_int_handler)
+    def run_unless_stopped(item):
+        if STOPPING.is_set():
+            raise RuntimeError("not started: an earlier run failed")
+        try:
+            return run_one(item[0], item[1], args, clones[item[0]])
+        except BaseException:
+            STOPPING.set()
+            raise
+
     with futures.ThreadPoolExecutor(args.jobs) as pool:
         try:
-            results = list(pool.map(lambda item: run_one(item[0], item[1], args, clones[item[0]]), rows))
-        except KeyboardInterrupt:
+            results = list(pool.map(run_unless_stopped, rows))
+        except BaseException:
             # A second Ctrl-C must not cut the cleanup short and leave runs behind.
             for name in ("SIGINT", "SIGTERM", "SIGHUP"):
                 if hasattr(signal, name):
