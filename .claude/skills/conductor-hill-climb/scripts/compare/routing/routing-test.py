@@ -7,7 +7,8 @@ Usage: routing-test.py --home <COPILOT_HOME with the agent installed> --out <dir
 Each prompt in prompts.tsv is one headless Copilot run in its own throwaway clone of the demo repository,
 whose push address is disabled. The run is told to state its pick and stop. The result records the pick, the
 seconds, every tool call and the units spent. Pass: 90% correct with every "must" prompt correct, no code
-read, no skill or helper started, at most one fetch per prompt, and a median under 20 seconds.
+read, no skill or helper started, at most one fetch per prompt, a median under 20 seconds, and every run
+exiting 0 and reporting its units.
 Check the parser without spending anything: python3 -m unittest routing_test_check (in this folder).
 """
 import argparse
@@ -108,6 +109,26 @@ def copy_clones(template, out, numbers):
     return clones
 
 
+def summarize(model, results):
+    """A failed run or one without units fails the whole test, and leaves no unit totals to compare."""
+    units = [r["units"] for r in results if r["units"] is not None]
+    complete = len(units) == len(results)
+    correct = sum(r["correct"] for r in results)
+    summary = {"model": model, "correct": correct, "total": len(results),
+               "medianSeconds": statistics.median(r["seconds"] for r in results),
+               "medianUnits": statistics.median(units) if complete else None,
+               "totalUnits": round(sum(units), 2) if complete else None,
+               "promptsWithoutUnits": [r["n"] for r in results if r["units"] is None],
+               "failedRuns": [r["n"] for r in results if r["exit"] != 0],
+               "missedMustPass": [r["n"] for r in results if r["must"] and not r["correct"]],
+               "maxFetches": max(r["fetches"] for r in results),
+               "promptsWithOtherTools": [r["n"] for r in results if r["otherTools"]]}
+    summary["passed"] = (correct >= 0.9 * len(results) and not summary["missedMustPass"] and summary["medianSeconds"] < 20
+                         and summary["maxFetches"] <= 1 and not summary["promptsWithOtherTools"]
+                         and not summary["failedRuns"] and not summary["promptsWithoutUnits"])
+    return summary
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--home", required=True, type=lambda p: pathlib.Path(p).resolve())
@@ -147,17 +168,7 @@ def main():
     for r in results:
         print(f"{r['n']:>2} {'ok ' if r['correct'] else 'BAD'} {str(r['pick']):<20} {r['seconds']:>6}s "
               f"{str(r['units']):>6}u fetch={r['fetches']} other={len(r['otherTools'])}  {r['request'][:60]}")
-    correct = sum(r["correct"] for r in results)
-    units = [r["units"] for r in results if r["units"] is not None]
-    summary = {"model": args.model, "correct": correct, "total": len(results),
-               "medianSeconds": statistics.median(r["seconds"] for r in results),
-               "medianUnits": statistics.median(units) if units else None, "totalUnits": round(sum(units), 2) if units else None,
-               "promptsWithoutUnits": [r["n"] for r in results if r["units"] is None],
-               "missedMustPass": [r["n"] for r in results if r["must"] and not r["correct"]],
-               "maxFetches": max(r["fetches"] for r in results),
-               "promptsWithOtherTools": [r["n"] for r in results if r["otherTools"]]}
-    summary["passed"] = (correct >= 0.9 * len(results) and not summary["missedMustPass"] and summary["medianSeconds"] < 20
-                         and summary["maxFetches"] <= 1 and not summary["promptsWithOtherTools"])
+    summary = summarize(args.model, results)
     (args.out / "results.json").write_text(json.dumps({"summary": summary, "results": results}, indent=1))
     print(json.dumps(summary, indent=1))
     return 0 if summary["passed"] else 1

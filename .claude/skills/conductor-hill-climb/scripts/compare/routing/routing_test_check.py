@@ -76,6 +76,22 @@ class CloneCheck(unittest.TestCase):
         self.assertEqual(2, len({clone for clone, _ in seen}))
         self.assertEqual({"disabled://routing-test"}, {url for _, url in seen})
 
+class SummaryCheck(unittest.TestCase):
+    GOOD = {"n": 1, "correct": True, "must": False, "seconds": 1.0, "exit": 0, "units": 2.0, "fetches": 0,
+            "otherTools": []}
+
+    def test_a_complete_clean_run_passes_with_its_totals(self):
+        summary = routing.summarize("m", [self.GOOD, dict(self.GOOD, n=2)])
+        self.assertEqual((True, 4.0, 2.0), (summary["passed"], summary["totalUnits"], summary["medianUnits"]))
+
+    def test_a_failed_process_cannot_pass(self):
+        summary = routing.summarize("m", [self.GOOD, dict(self.GOOD, n=2, exit=124)])
+        self.assertEqual((False, [2]), (summary["passed"], summary["failedRuns"]))
+
+    def test_a_run_without_units_cannot_pass_or_total(self):
+        summary = routing.summarize("m", [self.GOOD, dict(self.GOOD, n=2, units=None)])
+        self.assertEqual((False, None, None), (summary["passed"], summary["totalUnits"], summary["medianUnits"]))
+
 
 if __name__ == "__main__":
     unittest.main()
