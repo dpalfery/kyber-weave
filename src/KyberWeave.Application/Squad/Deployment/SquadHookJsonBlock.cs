@@ -196,7 +196,10 @@ public static class SquadHookJsonBlock
     /// Removing Squad's hooks deletes a file Squad created only when this is true, and some of these files are
     /// the harness's whole settings file. Anything unrecognized is therefore the user's content and answers false:
     /// another top-level key, another hook container even when empty, or a value of an unexpected shape.
+    /// Content that is not a JSON object gets no answer: the call throws, so no caller can delete on it.
     /// </remarks>
+    /// <exception cref="JsonException">The content is not valid JSON.</exception>
+    /// <exception cref="InvalidOperationException">The root is not a JSON object.</exception>
     public static bool IsEmpty(SquadHookBlockFormat format, string? json)
     {
         if (string.IsNullOrWhiteSpace(json))
