@@ -99,7 +99,7 @@ public sealed class GateReportFactsOverSeamsTests
     }
 
     [Fact]
-    public void ARunWithOnlyAnAdvisoryFailureAgreesWithItsNoneApplicableDigestAndASkippedOneDoesNot()
+    public void ARunInWhichNothingPassedOrBlockedAgreesWithItsNoneApplicableDigest()
     {
         GateReport advisory = new(GateReport.CurrentSchema, [new GateResult("slop-scan", false, 1, "advice")]);
         _ = Write(ReportPath, advisory);
@@ -113,7 +113,8 @@ public sealed class GateReportFactsOverSeamsTests
         Assert.True(Facts().Agrees(digest, Root));
 
         _ = Write(ReportPath, new GateReport(GateReport.CurrentSchema, [new GateResult("build", true, 0, "skipped", NotApplicableReason: "no files")]));
-        Assert.False(Facts().Agrees(digest, Root));
+        Assert.True(Facts().Agrees(digest, Root));
+        Assert.False(Facts().Agrees(Claim(ReportPath), Root));
 
         _ = Write(ReportPath, new GateReport(GateReport.CurrentSchema, [new GateResult("build", true, 1, "failed")]));
         Assert.False(Facts().Agrees(digest, Root));

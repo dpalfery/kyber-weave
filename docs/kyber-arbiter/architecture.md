@@ -447,7 +447,7 @@ worker, or one resolved against the event's working directory — and answers th
 means the claim was `PASS` and the report corroborates it: at least one gate passed and no blocking gate failed
 ([an advisory gate](../code-review/architecture.md#advisory-task-gates) never contradicts a pass).
 `disagrees` means the report contradicts the claim, and it includes a claim no report can back — any
-status other than `PASS`, except a `NONE_APPLICABLE` over a run whose only results are advisory failures, and a `PASS` over a run whose every gate was not applicable, because a
+status other than `PASS`, except a `NONE_APPLICABLE` over a run in which no gate passed and no blocking gate failed (every gate skipped, or advisory and failing), and a `PASS` over a run whose every gate was not applicable, because a
 skipped gate is evidence neither way (`KW-REVIEW-026`). `missing` means the claim names no readable
 report, or the return carries no claim at all. A task owes no gate, and the rule answers `no-gates-declared`, when no resolved gate applies to it: it has no gate with no `include` and none whose `include` matches a file of the task. A task whose files are not known keeps the declared answer. `verified` allows and `disagrees` escalates: the report
 contradicting the claim is a machine fact. `missing` is the parser failing to read a line, so step 0
