@@ -71,6 +71,11 @@ class ParserCheck(unittest.TestCase):
     def test_only_a_number_the_request_presents_as_a_ticket_or_pull_request_is_named(self):
         for request in ("complete user story 414", "Look at #414.", "see https://github.com/o/r/issues/414"):
             self.assertTrue(routing.is_fetch(bash("gh issue view 414"), request), request)
+        self.assertTrue(routing.is_fetch(bash("az boards work-item show --id 414"), "complete user story 414"))
+        for command, request in (("gh issue view 12", "Fix the comments on PR 12."),
+                                 ("gh pr view 414", "complete user story 414"),
+                                 ("az repos pr show --id 7", "Ticket 7 is stuck.")):
+            self.assertFalse(routing.is_fetch(bash(command), request), command)
         unrelated = 'Opening a job gives a 500 error, error CS0246, "Expected 3" in 6-Docs/specs.'
         for number in ("500", "0246", "3", "6"):
             self.assertFalse(routing.is_fetch(bash(f"gh issue view {number}"), unrelated), number)

@@ -38,8 +38,9 @@ MODES = {"attended", "unattended"}
 TARGET = re.compile(r"""(?:^|\s)["']?(?:--id[\s=]+["']?|https://\S*?/(?:pull|issues|pullrequest|edit)/)?#?(\d+)"""
                     r"""(?=["']?(?:\s|$)|[/?#])""")
 # A number that a request presents as a ticket or pull request, so that "a 500 error" names none.
-NAMED = re.compile(r"(?:\b(?:story|ticket|issue|bug|work item|pull request|PR)\s+#?|#|/(?:pull|issues|pullrequest|edit)/)"
-                   r"(\d+)\b", re.IGNORECASE)
+NAMED = re.compile(r"(?:\b(?P<word>story|ticket|issue|bug|work item|pull request|PR)(?:\s*#|\s+)|#"
+                   r"|/(?P<path>pull|issues|pullrequest|edit)/)(?P<number>\d+)\b", re.IGNORECASE)
+PULL_REQUEST_LABELS = {"pr", "pull request", "pull", "pullrequest"}
 SPEC_FOLDER = re.compile(r"\S*specs/[\w-]+")
 IGNORED_TOOLS = {"report_intent", "update_todo", "task_complete"}
 LIVE = set()  # runs in flight, so that an interrupt can stop them
@@ -64,6 +65,16 @@ def is_num(value):
     return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value) and value >= 0
 
 
+def named(request):
+    """The (kind, number) pairs a request presents. The kind is "pr" or "item"; a bare #12 can be either."""
+    found = set()
+    for match in NAMED.finditer(request):
+        label = (match["word"] or match["path"] or "").lower()
+        kinds = ("pr", "item") if not label else ("pr",) if label in PULL_REQUEST_LABELS else ("item",)
+        found |= {(kind, match["number"]) for kind in kinds}
+    return found
+
+
 def is_fetch(tool, request=""):
     name, arguments = tool
     if not isinstance(arguments, dict):
@@ -81,8 +92,9 @@ def is_fetch(tool, request=""):
     if name == "powershell" and "(" in command:
         return False
     # The agent may look at the ticket or pull request the request names, and no other.
-    targets = set(TARGET.findall(command))
-    return bool(targets) and targets <= set(NAMED.findall(request))
+    kind = "pr" if re.match(r"\s*(gh[ \t]+pr|az[ \t]+repos)", command) else "item"
+    targets = {(kind, number) for number in TARGET.findall(command)}
+    return bool(targets) and targets <= named(request)
 
 
 def parse(stdout):
