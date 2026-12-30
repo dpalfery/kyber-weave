@@ -318,6 +318,8 @@ def reply_body(repo, item):
         text = f"Fixed in {commit_link(repo, item)}: {text}"
     elif item["outcome"] == "answered":
         text = f"Already fixed in {commit_link(repo, item)}: {text}" if item["commit"] else f"Not changed: {text}"
+    else:  # a recommendation may itself start "Not changed: ", which gist() would read as an answer
+        text = f"Needs a decision: {text}"
     return f"{text}\n\n{FOOTER}"
 
 

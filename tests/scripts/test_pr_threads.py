@@ -264,6 +264,11 @@ class ReplyTests(unittest.TestCase):
         self.assertIn("Fixed in [`abc1234`](https://github.com/o/r/commit/abc1234)", gh.replies[0][1])
         self.assertTrue(all(pt.FOOTER in body for _, body in gh.replies))
 
+    def test_a_recommendation_is_never_read_back_as_an_answer(self):
+        for text in ("Not changed: keep it", "Fixed in [`abc1234`] elsewhere, is that enough?"):
+            with self.subTest(text=text):
+                self.assertEqual(("open", ""), pt.gist(pt.reply_body("o/r", outcome(1, "open", text))))
+
     def test_never_resolves_a_persons_thread_or_dismisses_a_security_finding(self):
         gh = FakeGh([thread(1, author="ann", kind="User"), thread(2, author="github-advanced-security"),
                      thread(3, author="github-advanced-security")])
