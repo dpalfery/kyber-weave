@@ -75,6 +75,20 @@ public sealed class SuppressionSeamTests
     }
 
     [Fact]
+    public async Task AScannerConfigurationListThatGitCannotProduceFailsTheScan()
+    {
+        _files.CreateDirectory("/work/repo");
+        ScriptedProcessRunner programs = new ScriptedProcessRunner()
+            .Script("git", new ProcessRunResult(0, string.Empty, false), DiffArgv)
+            .Script("git", new ProcessRunResult(128, "fatal: bad pathspec", false) { StandardError = "fatal: bad pathspec" }, ConfigArgv);
+
+        SuppressionScanResult result = await Scanner(programs).ScanAsync("repo", "origin/main", CancellationToken.None);
+
+        Assert.False(result.Succeeded);
+        Assert.Contains("the changed scanner configuration could not be listed", result.Failure, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task AnAddedIgnoreAndAnUntrackedScannerConfigurationReachTheResult()
     {
         const string diff = "diff --git a/src/A.cs b/src/A.cs\n--- a/src/A.cs\n+++ b/src/A.cs\n@@ -0,0 +7 @@\n+// slopwatch-ignore: SW003 why\n";

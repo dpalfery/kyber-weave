@@ -280,8 +280,11 @@ public static partial class SuppressionScan
     [GeneratedRegex(@"\bslopwatch-ignore\b", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
     private static partial Regex IgnoresSlopwatch();
 
-    /// <summary>slopwatch's attribute, alone or in a list, optionally qualified.</summary>
-    [GeneratedRegex(@"[\[,]\s*(?:[\w.:]+[.:])?SlopwatchSuppress(?:Attribute)?\s*\(", RegexOptions.CultureInvariant)]
+    /// <summary>
+    ///     slopwatch's attribute, alone or in a list, optionally targeted or qualified. The name may also open the line, as
+    ///     it does when a list is written over several lines.
+    /// </summary>
+    [GeneratedRegex(@"(?:^|[\[,])\s*(?:(?:assembly|module|return|method|type|field|property)\s*:\s*)?(?:[\w.:]+[.:])?SlopwatchSuppress(?:Attribute)?\s*\(", RegexOptions.CultureInvariant)]
     private static partial Regex SuppressesSlopwatch();
 
     /// <summary>AI-SLOP-Detector's line and block ignore comments.</summary>
