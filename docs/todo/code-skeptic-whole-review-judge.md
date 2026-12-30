@@ -10,7 +10,7 @@ last-reviewed: 2026-12-28
 
 # Build a judge that scores the whole Code Skeptic review
 
-**Next action: the owner answers the three questions and marks twelve findings, then the judge is built.**
+**Next action: the owner answers the three questions and makes twelve marks on eleven sample findings, then the judge is built.**
 The design is written. No judge code exists, no judge has run, and there are no scores.
 
 The Code Skeptic is a low-cost, single-agent code reviewer (skill `kw-code-skeptic`, added in
@@ -64,8 +64,8 @@ Each run makes a fresh folder on purpose: an old one stays tied to the checkout 
 ## Steps after the yes
 
 1. Save the owner's twelve marks beside the sheet.
-2. Build the judge in `judge/`: split each finding into claims, two blind judges, a third for disagreements, and matching to the known lists as a separate step.
-3. Run it on the twelve marked findings. It must match at least 10 and must not swap "wrong" and "worth fixing". Record the real price.
+2. Build the judge in `judge/`: one agent splits the findings into claims once, two blind judges answer the same list, a third for disagreements, and matching to the known lists as a separate step.
+3. Run it on the eleven marked findings, using the split on the sheet. It must match at least 10 of the 12 marks and must not swap "wrong" and "worth fixing". Record the real price.
 4. Label one change, report the price, then label the other nine.
 5. Judge the newest reviewer (`run100`), then the other two if agreed.
 6. Record the scores, the agreement between judges and the cost in `RESULTS.md`, and commit.

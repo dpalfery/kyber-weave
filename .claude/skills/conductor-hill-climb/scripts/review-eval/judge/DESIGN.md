@@ -22,9 +22,15 @@ A share caught needs a list of what should have been found. Today only bugs have
 
 ## What the judge answers
 
-Every finding is split into its claims, minor ones and test-gap rows included. For each claim:
+Every finding is split into claims first, minor ones and test-gap rows included.
 
-1. **Is it true in the code?** Yes, no, or cannot tell. "Wrong" means the code contradicts the claim, and nothing else.
+- **One claim is one problem that one fix would settle.** A cause and its effect are one claim. The same fault in several places is one claim: it is true if it holds in at least one of them, and the judge names the places where it does not. A test-gap row is one claim, however many cases it lists.
+- **The split is made once, before any judging.** A separate agent that is neither a judge nor a labeller makes it from the review text alone, in the reviewer's own words. It is saved as a numbered list, and every judge gets that same list.
+- **Judges never change the split.** A judge who finds it wrong says so and answers anyway. If the list is corrected, both judges answer the changed claims again.
+
+For each claim:
+
+1. **Is it true in the code?** Yes, no, or cannot tell. "Wrong" means the code contradicts the claim, and nothing else. After "cannot tell", questions 2 to 4 are skipped.
 2. **Can it happen?** Name the caller, file, program or user action. Input from outside that an attacker controls can always happen.
 3. **Is it by design?** Quote the plan, request, comment or decision that chose it. A decision does not excuse lost user data or a security hole.
 4. **Does it matter?** Critical, major, minor or nitpick, by what goes wrong in use.
@@ -32,15 +38,19 @@ Every finding is split into its claims, minor ones and test-gap rows included. F
 
 The judge does not see who wrote the finding, the severity the reviewer gave, or the list of known problems. Matching findings to the lists is a separate step afterwards.
 
-For counting, a claim lands in the first group that fits: wrong, by design, cannot happen, nitpick, worth fixing.
+For counting, a claim lands in the first group that fits: wrong, cannot tell, by design, cannot happen, nitpick, worth fixing. Shares are of claims, not of findings.
+
+**"Cannot tell" is never hidden.** It counts neither as false nor as worth fixing, and its number is always shown. It makes the false figure a range: the low end leaves these claims out of the false ones, the high end counts them all as false. The target is met only if the high end is under 10%.
 
 ## When a score is trusted
 
 - Two judges answer separately. A third settles what they disagree on.
+- "Cannot tell" is an answer like any other: two judges agree on it only if both give it. If all three answer question 1 differently, the claim ends as "cannot tell".
 - **"True in the code" needs 95% agreement**, because a judge that wobbles more than that cannot measure "under 10% false". The other answers need 85%.
 - Agreement is also shown for the rare answers alone. If nearly everything is true, two judges can agree 95% of the time and still never agree on what is wrong.
 - The same problem reported by two reviewers must get the same answers.
-- The judge must match David on at least 10 of the 12 marks in [calibration.html](calibration.html), and may never call "wrong" what he would fix, or the reverse. A match means that David's pick is one of the answers the judge gave: a finding can be both by design and impossible, and either pick is right. Twelve marks can expose a bad judge; they cannot prove a good one.
+- The judge must match David on at least 10 of the 12 marks in [calibration.html](calibration.html) (11 findings, one of them split into two claims), and may never call "wrong" what he would fix, or the reverse. A match means that David's pick is one of the answers the judge gave: a finding can be both by design and impossible, and either pick is right. Twelve marks can expose a bad judge; they cannot prove a good one.
+- If David marks "Can't tell", that mark is left out, because it gives nothing to compare with. With 11 marks left the judge must match 9, and with 10 left also 9. With fewer than 10 he is asked to mark a few more findings. If the judge says "cannot tell" where David decided, that is a miss.
 - The sheet takes one pick for each claim, so it tests only that overall call. The 95% and 85% above are measured between the two judges, one question at a time, and need no marks. The area a claim is put in is checked only between the judges, never against David.
 - Below any of these, the score is shown as "not trusted". The instructions are corrected and tested again on other findings.
 
@@ -49,7 +59,7 @@ For counting, a claim lands in the first group that fits: wrong, by design, cann
 | Target | What is shown |
 |---|---|
 | 90% caught | Plan, standards and tests: a share, with the size of the list, that can meet or miss the target. Bugs and maintainability: a share marked "at most", which can miss the target but never prove it. Security: a count of problems caught and missed, left out of this target because ten changes hold too few |
-| Under 10% false | Wrong, cannot happen and by design, each apart and added up. With about 110 findings the margin is about 6 points either way |
+| Under 10% false | Wrong, cannot happen and by design, each apart and added up, as a range when some claims are "cannot tell". With about 110 claims the margin is about 6 points either way |
 | Few nitpicks | Nitpicks for each review |
 | Under $3.00 a review | Already recorded: $0.21, $0.53 and $0.22 on average for the three reviewers. The judge's own cost is kept apart |
 | Nothing new on the second run after fixes | **Cannot be read from the saved reviews.** It needs the findings fixed and the changes reviewed again |

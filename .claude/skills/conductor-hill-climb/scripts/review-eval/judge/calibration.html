@@ -1,4 +1,4 @@
-<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mark 12 review findings</title><style>
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>12 marks on 11 review findings</title><style>
 :root{color-scheme:light dark;--bg:#f7f7f5;--card:#fff;--fg:#1d1f21;--dim:#5b6066;--line:#d9dbd8;--acc:#0b6b57;--code:#f0f1ee}
 @media(prefers-color-scheme:dark){:root{--bg:#17191a;--card:#202324;--fg:#e8eae8;--dim:#a3a9a7;--line:#393e3f;--acc:#5cc9ac;--code:#191c1d}}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 system-ui,sans-serif;padding:24px 16px 110px}
@@ -9,8 +9,8 @@ fieldset{border:0;padding:0;margin:0;display:flex;flex-wrap:wrap;gap:8px}legend{
 label{border:1px solid var(--line);border-radius:6px;padding:8px 12px;cursor:pointer;font-size:15px;display:flex;gap:7px;align-items:center}label:has(:checked){border-color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc)}input{accent-color:var(--acc)}
 footer{position:fixed;inset:auto 0 0;background:var(--card);border-top:1px solid var(--line);padding:12px 16px}footer div{max-width:760px;margin:auto;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
 button{background:var(--acc);color:var(--card);border:0;border-radius:6px;padding:10px 16px;font:600 15px system-ui;cursor:pointer}#out{flex:1 1 220px;min-width:0;font:13px ui-monospace,monospace;color:var(--fg);background:var(--code);border:1px solid var(--line);border-radius:6px;padding:9px}
-:focus-visible{outline:2px solid var(--acc);outline-offset:2px}</style></head><body><main><h1>Mark 12 review findings</h1>
-<p>Pick one answer for each, going by your gut. If several fit, pick the one that decides it for you; any that fits will count. Findings are reworded in plain language and code is shortened. When done, copy your answers and paste them in the chat.</p><section><h2><span>1</span> A malformed metric is accepted</h2><p>The metrics endpoint accepts a badly encoded gauge. If the gauge field has the wrong wire type, it is treated as missing. The metric is stored as “unknown” with no values, and the sender is told it worked.</p><pre tabindex="0"><code>function pbBytes(message, field) {
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}</style></head><body><main><h1>Mark 11 review findings</h1>
+<p>There are 12 marks, because finding 7 has two parts. Pick one answer for each, going by your gut. If several fit, pick the one that decides it for you; any that fits will count. Findings are reworded in plain language and code is shortened. When done, copy your answers and paste them in the chat.</p><section><h2><span>1</span> A malformed metric is accepted</h2><p>The metrics endpoint accepts a badly encoded gauge. If the gauge field has the wrong wire type, it is treated as missing. The metric is stored as “unknown” with no values, and the sender is told it worked.</p><pre tabindex="0"><code>function pbBytes(message, field) {
   const first = message?.get(field)?.[0]
   return first instanceof Uint8Array ? first : undefined   // wrong type → &quot;absent&quot;
 }
