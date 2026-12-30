@@ -437,16 +437,20 @@ public sealed class ReviewGatesRedModeTests : IDisposable
     {
         GateReport ran = new(GateReport.CurrentSchema, [new GateResult("slop-scan", false, 1, "2 findings")]);
 
+        DiagnosticReport report = new();
+
         (GateReport judged, RedOutcome outcome) = ReviewGateReporting.ApplyRed(
             ran,
             [new PlannedTaskGate("slop-scan", false, 60, [], ["node", "slop-scan.js", "delta"])],
             new Dictionary<string, string>(StringComparer.Ordinal) { ["slop-scan"] = "2 findings added" },
             ["src/A.ts"],
             _ => null,
-            new DiagnosticReport());
+            report);
 
         Assert.True(outcome.Passed, outcome.Reason);
         Assert.False(judged.Gates[0].Passed);
+        // No failing run exists, so the advice must not say one was recorded.
+        Assert.DoesNotContain("failing run is recorded", Assert.Single(report.Items).Hint, StringComparison.Ordinal);
         IReadOnlyList<string> lines = ReviewGateReporting.RedLines(outcome, "dev-easy", judged, "red.json", 1);
         Assert.StartsWith("TASK_GATE: NONE_APPLICABLE ", lines[0], StringComparison.Ordinal);
         Assert.Equal("RED_EVIDENCE: not applicable — no selected gate runs tests; advisory gates did not pass: slop-scan", lines[1]);

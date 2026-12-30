@@ -469,12 +469,16 @@ public static class ReviewGateReporting
 
         if (outcome.Passed)
         {
+            // Only a run where RED does not apply passes with nothing accepted, missing or failing.
+            bool notApplicable = outcome.AcceptedGates.Count == 0 && outcome.MissingSymbols.Count == 0 && outcome.FailingTests.Count == 0;
             report.Add(new Diagnostic(
                 RedAccepted,
                 Severity.Info,
                 outcome.EvidenceLine,
                 "review gates --red",
-                Hint: "The failing run is recorded in this run's report; now implement the task and run the task gate again without --red."));
+                Hint: notApplicable
+                    ? "No failing run is needed here; implement the task and run the task gate again without --red."
+                    : "The failing run is recorded in this run's report; now implement the task and run the task gate again without --red."));
         }
         else
         {
