@@ -142,7 +142,7 @@ def ready_checks(diff, hits):
     for current, new, line, row in hunk_rows(diff):
         if current:
             row_files[current] = new
-        if row.startswith("+"):
+        if current and row.startswith("+"):
             comment = re.match(r"\+\s*(//|/\*|\*|#(?!pragma|\[)|--)", row)
             for t in TRIGGERS:
                 if comment and t["id"] != "silenced":  # a warning is silenced in a comment
