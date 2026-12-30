@@ -1,3 +1,4 @@
+using System.Security;
 using KyberWeave.Application.Arbiter;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Contracts.Services;
@@ -197,6 +198,27 @@ public sealed class ArbiterHarnessGatingSeamsTests
         HarnessGatingRow row = Assert.Single(report.Rows, row => row.Token == "copilot");
         Assert.DoesNotContain("gated by the global hook", row.State, StringComparison.Ordinal);
         Assert.DoesNotContain("copilot", unlisted.UnlistedGlobalTokens);
+    }
+
+    /// <summary>
+    /// A locked-down root raises <see cref="SecurityException"/>. That is a file that could not be read, so the report
+    /// still has a row for the harness and calls its hook no gate.
+    /// </summary>
+    [Theory]
+    [InlineData("copilot", "/kw/home/.copilot/hooks", "kyber-arbiter.json")]
+    [InlineData("cursor", "/kw/home/.cursor", "hooks.json")]
+    public void Build_ReportsTheRow_WhenReadingTheHookIsASecurityFailure(string token, string directory, string fileName)
+    {
+        _files.CreateDirectory($"/kw/home/.{token}");
+        _files.CreateDirectory(directory);
+        _files.WriteAllText($"{directory}/{fileName}", $"kyber-weave-arbiter hook --harness {token} --scope global");
+        _files.FailWhen(operation => IsReadOf(operation, fileName), new SecurityException("locked down"));
+        FakeSquadStateStore store = StoreOwning($"hooks/{fileName}", token);
+
+        HarnessGatingReport report = Gating(store).Build(Root, Home, KyberWeaveConfigDefaults.Product, [token]);
+
+        HarnessGatingRow row = Assert.Single(report.Rows, row => row.Token == token);
+        Assert.DoesNotContain("gated by the global hook", row.State, StringComparison.Ordinal);
     }
 
     /// <summary>Every seam the report reads through is required, so a missing one fails at construction, not on a read.</summary>

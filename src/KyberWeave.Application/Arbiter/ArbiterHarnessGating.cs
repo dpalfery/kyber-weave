@@ -5,6 +5,7 @@ using KyberWeave.Contracts.Repositories;
 using KyberWeave.Contracts.Services;
 using KyberWeave.Core.Arbiter;
 using KyberWeave.Core.Configuration;
+using KyberWeave.Core.FileSystem;
 using KyberWeave.Core.Squad.Deployment;
 using KyberWeave.Core.Squad.Rendering;
 
@@ -315,7 +316,7 @@ public sealed class ArbiterHarnessGating : IArbiterHarnessGating
                     $"kyber-weave-arbiter hook --harness {installed.Token} --scope global",
                     StringComparison.Ordinal);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (FileFailure.Is(ex))
         {
             return false;
         }
@@ -430,7 +431,7 @@ public sealed class ArbiterHarnessGating : IArbiterHarnessGating
                 && !CopilotRenderer.CarriesWorkerGuard(_files.ReadAllText(hookPath))
                 && _configs.TryLoadUserConfig(home).Config?.Arbiter.Enabled != true;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (FileFailure.Is(ex))
         {
             return true;
         }
