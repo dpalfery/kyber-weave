@@ -60,6 +60,8 @@ Discover continuation support from the current harness's exposed tools; do not a
 3. implements the behaviour without weakening those tests;
 4. runs the task gate again, and its passing report is the one the digest names.
 
+A task whose Test contract row marks its RED evidence `Not applicable` skips step 2; its packet says so.
+
 The proof of test-first is those two machine-written reports in the task's scratch folder, the failing run older than the passing one, and the Arbiter records on each return whether they show it (`KW-ARB-MODE-002`). No task writes only failing tests for another to implement, and no task adds a stub so another task's tests compile; a task whose deliverable is tests goes to a developer tier like any other. A worker whose test project does not compile because of another task's tests reports the `NOT VERIFIED` line its task gate prints (`KW-REVIEW-053`) and never builds a private runner project.
 
 Follow the build once, test many pattern for rapid iteration: build or compile once, then execute targeted tests using the pre-computed direct assembly test runner the host's test standard gives in its `## Completion` section:

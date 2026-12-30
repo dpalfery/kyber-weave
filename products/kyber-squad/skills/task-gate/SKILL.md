@@ -39,7 +39,8 @@ In a test-first task, after writing the tests and before implementing, run the g
 not overwrite it. It passes only when tests ran and failed, or when the build failed only on symbols
 missing from this task's own files; otherwise it prints `RED_REJECTED: <reason>`. Do not add a stub
 to make the tests compile. The two reports, failing run first, are the proof the Arbiter reads; the
-digest names only the passing one.
+digest names only the passing one. A packet that says the task has no failing run means no `--red`
+run: the passing report is the whole proof.
 
 ## Fix pass for .NET work
 

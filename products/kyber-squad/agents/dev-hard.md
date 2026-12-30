@@ -54,7 +54,7 @@ inside them, stop and report it as an open question. Never edit secrets or deplo
 5. Look up current library documentation for any library you configure or call in a way that is new
    to this repository. Use the standard for which libraries this repository takes.
 6. In test-first mode, write the task's tests first, following the standard's Testing section, and
-   run the task gate so it fails on them.
+   run the task gate so it fails on them, unless your packet says the task has no failing run.
 7. Implement the change. Match the repository's existing naming and layout unless the standard says
    otherwise.
 8. Run the task gate on your changed files. Fix what fails and run it again.
