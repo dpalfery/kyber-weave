@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using KyberWeave.Arbiter.Hooks;
 using KyberWeave.Contracts.Paths;
 using KyberWeave.Contracts.Repositories;
@@ -17,7 +18,12 @@ namespace KyberWeave.Application.Arbiter;
 /// </summary>
 public static class ArbiterPromptHooks
 {
-    private const string DispatchHookCommand = "kyber-weave-arbiter hook";
+    // A shared file or an agent body holds the command line. A plugin shim spawns the program by arguments instead:
+    // "kyber-weave-arbiter", "hook" for Bun, and "kyber-weave-arbiter", ["hook" for Node.
+    private static readonly Regex RunsDispatchHook = new(
+        """kyber-weave-arbiter hook|['"`]kyber-weave-arbiter['"`]\s*,\s*\[?\s*['"`]hook['"`]""",
+        RegexOptions.CultureInvariant,
+        TimeSpan.FromSeconds(1));
 
     /// <summary>
     /// Whether the user-level Copilot hook file at <paramref name="hookPath"/> runs the global hook before a
@@ -51,7 +57,7 @@ public static class ArbiterPromptHooks
     /// Whether the project deployment carries the dispatch hook that expands a task id into the worker's prompt.
     /// </summary>
     /// <remarks>
-    /// The hook is a command line inside whichever file the harness reads: an agent body on Claude and Copilot, a
+    /// The hook is a command line, or a spawn call, inside whichever file the harness reads: an agent body on Claude and Copilot, a
     /// shared hook file on Cursor, Codex, Factory and Devin, a plugin shim on Pi, Kilo and OpenCode. The receipt names
     /// every file or block Squad owns, so the check reads those and asks whether the command is in one. A receipt that
     /// cannot be read is reported as a missing hook, as every other unreadable install fact is.
@@ -83,9 +89,7 @@ public static class ArbiterPromptHooks
                     .Select(block => block.RelativePath));
             foreach (string relative in paths.Distinct(StringComparer.Ordinal))
             {
-                string path = Path.Combine(root, relative.Replace('/', Path.DirectorySeparatorChar));
-                if (files.FileExists(path)
-                    && files.ReadAllText(path).Contains(DispatchHookCommand, StringComparison.Ordinal))
+                if (FileRunsDispatchHook(files, Path.Combine(root, relative.Replace('/', Path.DirectorySeparatorChar))))
                 {
                     return true;
                 }
@@ -93,7 +97,20 @@ public static class ArbiterPromptHooks
 
             return false;
         }
-        catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException or JsonException or InvalidDataException or InvalidOperationException)
+        catch (Exception ex) when (FileFailure.Is(ex) || ex is JsonException or InvalidDataException or InvalidOperationException)
+        {
+            return false;
+        }
+    }
+
+    // One file that cannot be read must not hide a hook in another.
+    private static bool FileRunsDispatchHook(IWritableFileSystem files, string path)
+    {
+        try
+        {
+            return files.FileExists(path) && RunsDispatchHook.IsMatch(files.ReadAllText(path));
+        }
+        catch (Exception ex) when (FileFailure.Is(ex))
         {
             return false;
         }

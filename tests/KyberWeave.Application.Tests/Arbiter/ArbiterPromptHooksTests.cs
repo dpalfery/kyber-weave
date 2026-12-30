@@ -1,0 +1,100 @@
+using System.Security;
+using KyberWeave.Application.Arbiter;
+using KyberWeave.Core.Squad.Deployment;
+using KyberWeave.Core.Squad.Rendering;
+using KyberWeave.Testing.Squad;
+using Xunit;
+
+namespace KyberWeave.Tests.Arbiter;
+
+/// <summary>Which project deployments carry a hook that runs the Arbiter program.</summary>
+public sealed class ArbiterPromptHooksTests
+{
+    private readonly InMemorySquadState _state = new();
+
+    public static TheoryData<string, string> ProjectShims => new()
+    {
+        { ".opencode/plugins/kyber-arbiter.ts", ArbiterPluginShim.Render("opencode") },
+        { ".pi/extensions/kyber-arbiter.ts", PiRenderer.RenderArbiterExtension(30, SquadDeploymentScope.Project) },
+        { ".commandcode/mods/kyber-arbiter.ts", CommandCodeRenderer.RenderArbiterMod(30, SquadDeploymentScope.Project) },
+    };
+
+    [Theory]
+    [MemberData(nameof(ProjectShims))]
+    public void AProjectShimThatSpawnsTheProgramByArgumentsIsFound(string relativePath, string shim)
+    {
+        string root = Seed([relativePath], [], (relativePath, shim));
+
+        Assert.True(Installed(root));
+    }
+
+    [Fact]
+    public void AHookInASharedFileOwnedAsABlockIsFound()
+    {
+        const string path = ".codex/hooks.json";
+        string root = Seed(
+            [],
+            [new SquadOwnedBlock(path, "codex", CreatedFile: true, [new SquadOwnedBlockEntry("hooks", new string('a', 64))])],
+            (path, """{"hooks":{"PreToolUse":[{"hooks":[{"command":"kyber-weave-arbiter hook --harness codex"}]}]}}"""));
+
+        Assert.True(Installed(root));
+    }
+
+    [Fact]
+    public void AnUnreadableFileDoesNotHideALaterHook()
+    {
+        string root = Seed(
+            ["locked.md", "hook.md"],
+            [],
+            ("locked.md", "text"),
+            ("hook.md", "kyber-weave-arbiter hook --harness copilot-vscode"));
+        _state.Files.FailWhen(
+            operation => operation.Name == "ReadAllText" && operation.Path!.EndsWith("locked.md", StringComparison.Ordinal),
+            new UnauthorizedAccessException());
+
+        Assert.True(Installed(root));
+    }
+
+    [Fact]
+    public void AReceiptThatALockedDownRootRefusesReadsAsNoHook()
+    {
+        string root = Seed(["hook.md"], [], ("hook.md", "kyber-weave-arbiter hook"));
+        _state.Files.FailWhen(
+            operation => operation.Path?.EndsWith(".json", StringComparison.Ordinal) == true,
+            new SecurityException());
+
+        Assert.False(Installed(root));
+    }
+
+    private bool Installed(string root) =>
+        ArbiterPromptHooks.ProjectDispatchHookInstalled(_state.Store, _state.Files, root);
+
+    private string Seed(
+        string[] owned,
+        SquadOwnedBlock[] blocks,
+        params (string RelativePath, string Content)[] files)
+    {
+        string root = Path.Combine(_state.Files.Root, "work", "project");
+        foreach ((string relativePath, string content) in files)
+        {
+            string path = Path.Combine(root, relativePath);
+            _state.Files.CreateDirectory(Path.GetDirectoryName(path)!);
+            _state.Files.WriteAllText(path, content);
+        }
+
+        SquadReceipt receipt = new(
+            Schema: blocks.Length == 0 ? "kyber-squad.receipt/v1" : SquadStateSchemas.ReceiptSchemaV3,
+            Scope: SquadDeploymentScope.Project,
+            TargetRoot: ".",
+            InstalledAtUtc: DateTimeOffset.UnixEpoch,
+            Degradations: [],
+            Files: [.. owned.Select(path => new SquadOwnedFile(path, new string('a', 64), "copilot", Adopted: false))])
+        {
+            Blocks = blocks,
+        };
+        string receiptPath = _state.Store.ResolveReceiptPath(root, SquadDeploymentScope.Project);
+        _state.Files.CreateDirectory(Path.GetDirectoryName(receiptPath)!);
+        _state.Files.WriteAllText(receiptPath, _state.Store.SerializeReceipt(receipt));
+        return root;
+    }
+}
