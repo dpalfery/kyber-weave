@@ -104,6 +104,7 @@ class SummaryCheck(unittest.TestCase):
     def test_a_failed_process_cannot_pass(self):
         summary = routing.summarize("m", [self.GOOD, dict(self.GOOD, n=2, exit=124)])
         self.assertEqual((False, [2]), (summary["passed"], summary["failedRuns"]))
+        self.assertEqual((None, None), (summary["totalUnits"], summary["medianUnits"]))
 
     def test_a_run_without_units_cannot_pass_or_total(self):
         summary = routing.summarize("m", [self.GOOD, dict(self.GOOD, n=2, units=None)])

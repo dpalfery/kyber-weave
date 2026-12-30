@@ -116,7 +116,7 @@ def copy_clones(template, out, numbers):
 def summarize(model, results):
     """A failed run or one without units fails the whole test, and leaves no unit totals to compare."""
     units = [r["units"] for r in results if r["units"] is not None]
-    complete = len(units) == len(results)
+    complete = len(units) == len(results) and all(r["exit"] == 0 for r in results)
     correct = sum(r["correct"] for r in results)
     summary = {"model": model, "correct": correct, "total": len(results),
                "medianSeconds": statistics.median(r["seconds"] for r in results),
