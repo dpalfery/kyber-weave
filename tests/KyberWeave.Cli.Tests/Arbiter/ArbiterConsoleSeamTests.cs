@@ -260,14 +260,14 @@ public sealed class ArbiterConsoleSeamTests
             Task.FromResult<string?>(null);
 
         public Task<string?> ResolveKeyAsync(
-            KyberWeaveConfig config, ArbiterProviderConfig effectiveProvider, string endpoint, CancellationToken cancellationToken) =>
+            ArbiterUserProviderResolution effective, string endpoint, CancellationToken cancellationToken) =>
             Task.FromResult<string?>(null);
 
         public Task<string?> TryResolveKeyAsync(KyberWeaveConfig config, string endpoint, CancellationToken cancellationToken) =>
             Task.FromResult<string?>(null);
 
         public Task<string?> TryResolveKeyAsync(
-            KyberWeaveConfig config, ArbiterProviderConfig effectiveProvider, string endpoint, CancellationToken cancellationToken) =>
+            ArbiterUserProviderResolution effective, string endpoint, CancellationToken cancellationToken) =>
             Task.FromResult<string?>(null);
 
         public Func<Uri, CancellationToken, Task<string?>> CreateKeyResolverAsync(KyberWeaveConfig config) =>
