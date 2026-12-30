@@ -609,6 +609,7 @@ public sealed class SquadCanonicalContentTests
     [InlineData("kw-conductor-v4", "", "add `--resume <its branch>`")]
     [InlineData("kw-plan-and-execute", "", "add `--resume <that branch>`")]
     [InlineData("kw-conductor-v4", "", "git push origin \"HEAD:$branch\"")]
+    [InlineData("kw-conductor-v4", "", "`git remote get-url --push --all origin` names only its head repository")]
     [InlineData("kw-spec", "references/single-agent.md", "kyber-weave run start")]
     [InlineData("kw-conductor-v4", "", "add `failedAttempts` on a retry")]
     public void TheLeadAgentFlowsDoNotContradictEachOther(string identity, string resource, string phrase)

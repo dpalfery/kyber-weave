@@ -30,7 +30,7 @@ Take the first rule that fits:
 
 Say the pick in one line, `Flow: <name>, because <reason>.`, then load that one skill (`direct` has none) and follow it.
 
-If the work looks spec-sized (unclear requirements, several pull requests, contracts others depend on), suggest a spec in one line. The user decides. Unattended: note it and continue with the plan.
+If the work looks spec-sized (unclear requirements, several pull requests, shared contracts), suggest a spec in one line. Unattended: note it and continue with the plan.
 
 Switch flow at most once. When a tiny change or a bug turns out large (`RESULT: TOO_LARGE`), move to `kw-plan-and-execute` on the same branch, carry over what you found, and never go back.
 
@@ -40,7 +40,7 @@ Attended means a person can answer you now. You are unattended when the prompt s
 
 ## 3. Do it yourself or delegate
 
-Your call, and how many. `dev-easy` to `dev-hard` run on cheaper to stronger models. A handoff costs too: brief, re-reading, checking. Run helpers at the same time only when their files do not overlap, each in its own worktree. If the harness has no helpers, do it yourself.
+Your call, and how many. `dev-easy` to `dev-hard` run on cheaper to stronger models. Handoffs cost too. Run helpers at the same time only when their files do not overlap, each in its own worktree. No helpers? Do it yourself.
 
 Start a developer agent with this prompt. The header is line 1, one technology per handoff; the dispatch hook adds the gates, host rules and coding standard, so leave those out.
 
@@ -62,9 +62,9 @@ Read a helper's diff and real test output before you accept it. After a failure,
 
 For every flow that changes files; a flow skill's own step wins.
 
-- **Start:** from the repository root run `kyber-weave run start --harness <your harness> --type <feat|fix> --slug <short-slug>` and work in the `where` it prints (to continue an unmerged spec, add `--resume <its branch>`). Then call `docs_run_tooling_check_and_repair_code_index` with that path as `projectPath`; if it fails, stop and report its `fix:` line. Work on an existing pull request uses that pull request's branch instead.
+- **Start:** from the repository root run `kyber-weave run start --harness <your harness> --type <feat|fix> --slug <short-slug>` and work in the `where` it prints (to continue an unmerged spec, add `--resume <its branch>`). Then call `docs_run_tooling_check_and_repair_code_index` with that path as `projectPath`; if it fails, stop and report its `fix:` line. An existing pull request keeps its branch.
 - **Look things up** with the `docs_*` and `code_*` tools on kw-docs before opening files. Use `codegraph_explore` only to read a whole area at once.
 - **Check:** before each commit run `kyber-weave review gates . --agent dev-medium --technology <name> --task <short-slug> --paths <file>`, one run per technology with one `--paths` per changed file, and fix what it reports. Never run the full test suite; CI does.
 - **No code review.** Start no review skill or agent unless the user asks, even if `AGENTS.md` requires one.
-- **Deliver:** commit, then call `docs_push_run_branch_and_open_draft_pull_request` once (not on GitHub: `create-pull-request` skill, as a draft, without its review). If you are on an existing pull request's branch and it answers `KW-DELIVER-002`, `branch=$(git branch --show-current); git push origin "HEAD:$branch"` and leave its draft state. Never merge.
+- **Deliver:** commit, then call `docs_push_run_branch_and_open_draft_pull_request` once (not on GitHub: `create-pull-request` skill, as a draft, without its review). If you are on an existing pull request's branch and it answers `KW-DELIVER-002`: unless `git remote get-url --push --all origin` names only its head repository, stop; else `branch=$(git branch --show-current); git push origin "HEAD:$branch"`, keeping its draft state. Never merge.
 - **Report,** result first: the pull request link, what you ran, its real result, what is left.
