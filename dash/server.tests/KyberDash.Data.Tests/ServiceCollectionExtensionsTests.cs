@@ -289,6 +289,26 @@ public sealed class ServiceCollectionExtensionsTests : IDisposable
     }
 
     [Fact]
+    public void NarrowReadersAnswerFromTheHostsWideReader()
+    {
+        DashOptions options = new() { DatabasePath = Path.Combine(directory.Path, "unused-reader", "canon.db") };
+        InMemoryRelationalStore hostReader = new();
+        InMemoryRelationalStore hostToolReader = new();
+        ServiceCollection services = new();
+        services.AddSingleton<IRelationalStoreReader>(hostReader);
+        services.AddSingleton<ISessionToolReader>(hostToolReader);
+        using ServiceProvider provider = services.AddDashDataServices(options).BuildServiceProvider();
+
+        Assert.Same(hostReader, provider.GetRequiredService<ISessionRecordReader>());
+        Assert.Same(hostReader, provider.GetRequiredService<IRecordDetailReader>());
+        Assert.Same(hostReader, provider.GetRequiredService<IStoredFieldsReader>());
+        Assert.Same(hostReader, provider.GetRequiredService<ISessionSectionReader>());
+        Assert.Same(hostReader, provider.GetRequiredService<ISessionFigureReader>());
+        Assert.Same(hostToolReader, provider.GetRequiredService<ISessionToolReader>());
+        Assert.False(File.Exists(options.DatabasePath));
+    }
+
+    [Fact]
     public void AddDashDataServices_LeavesAPreRegisteredFileSystemInPlace()
     {
         StubRelationalStoreFileSystem fileSystem = new();

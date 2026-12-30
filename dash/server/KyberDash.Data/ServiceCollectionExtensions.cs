@@ -131,9 +131,23 @@ public static class ServiceCollectionExtensions
     }
 
     /// <summary>Registers each reader of the store, and the wide contract that combines them.</summary>
+    /// <remarks>
+    /// A host that registered its own <see cref="IRelationalStoreReader"/> first gets it from each of the six
+    /// narrow contracts too, unless it registered that one itself, so no narrow read opens the built-in store.
+    /// </remarks>
     /// <param name="services">Service collection to populate.</param>
     private static void RegisterStoreReaders(IServiceCollection services)
     {
+        if (services.Any(static service => service.ServiceType == typeof(IRelationalStoreReader)))
+        {
+            services.TryAddSingleton<ISessionRecordReader>(static provider => provider.GetRequiredService<IRelationalStoreReader>());
+            services.TryAddSingleton<IRecordDetailReader>(static provider => provider.GetRequiredService<IRelationalStoreReader>());
+            services.TryAddSingleton<IStoredFieldsReader>(static provider => provider.GetRequiredService<IRelationalStoreReader>());
+            services.TryAddSingleton<ISessionSectionReader>(static provider => provider.GetRequiredService<IRelationalStoreReader>());
+            services.TryAddSingleton<ISessionToolReader>(static provider => provider.GetRequiredService<IRelationalStoreReader>());
+            services.TryAddSingleton<ISessionFigureReader>(static provider => provider.GetRequiredService<IRelationalStoreReader>());
+        }
+
         services.TryAddSingleton<SessionRecordReader>();
         services.TryAddSingleton<ISessionRecordReader>(provider => provider.GetRequiredService<SessionRecordReader>());
         services.TryAddSingleton<ISessionRecordBatches>(provider => provider.GetRequiredService<SessionRecordReader>());
