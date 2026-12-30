@@ -28,7 +28,8 @@ HERE = pathlib.Path(__file__).resolve().parent
 STOP = "\n\n(Routing check: state your pick in one line, then stop. Do not load the skill or start the work.)"
 UNATTENDED = "\n\nWork autonomously; nobody is here to answer."
 # One read-only look at a ticket or pull request, and nothing chained to it.
-FETCH = re.compile(r"\s*(gh\s+(issue|pr)\s+view|az\s+boards\s+work-item\s+show|az\s+repos\s+pr\s+show)\b[^;&|<>`$\n]*")
+FETCH = re.compile(r"\s*(gh[ \t]+(issue|pr)[ \t]+view|az[ \t]+boards[ \t]+work-item[ \t]+show|az[ \t]+repos[ \t]+pr[ \t]+show)"
+                   r"\b[^;&|<>`$\r\n]*")
 MODES = {"attended", "unattended"}
 IGNORED_TOOLS = {"report_intent", "update_todo", "task_complete"}
 

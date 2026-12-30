@@ -49,7 +49,8 @@ class ParserCheck(unittest.TestCase):
 
     def test_only_a_lone_read_only_view_is_a_fetch(self):
         self.assertTrue(routing.is_fetch(bash("gh pr view 12 --comments")))
-        for command in ("gh issue view 414 && cat src/Jobs.cs", "gh pr merge 12", "gh pr view $(cat x)", "cat a"):
+        for command in ("gh issue view 414 && cat src/Jobs.cs", "gh pr merge 12", "gh pr view $(cat x)", "cat a",
+                        "gh pr view 12\rRemove-Item x", "gh pr\nview 12"):
             self.assertFalse(routing.is_fetch(bash(command)), command)
         self.assertTrue(routing.is_fetch(("powershell", {"command": "gh pr view 12"})))
         self.assertFalse(routing.is_fetch(("powershell", {"command": "gh pr view (Remove-Item x)"})))
