@@ -277,6 +277,13 @@ public sealed class RunStartRunnerWorktreeExcludeTests
         ScriptedProcessRunner processes = new ScriptedProcessRunner()
             .Script("gh", said, "pr", "view", "42",
                 "--repo", "github.com/acme/project", "--json", "number,headRefName,headRefOid,isCrossRepository");
+        bool placedBranch = false;
+        GitOutcome Place()
+        {
+            placedBranch = true;
+            return new(0, "", "");
+        }
+
         ScriptedGitCommandRunner git = new((_, args) => args[0] switch
         {
             "rev-parse" when args[1] == "--abbrev-ref" => new(0, "origin/main", ""),
@@ -286,11 +293,13 @@ public sealed class RunStartRunnerWorktreeExcludeTests
             "worktree" when args[1] == "list" => new(0, $"worktree {Repository}\n", ""),
             "rev-list" => new(0, "0\t0", ""),
             "rev-parse" when args[1] == "--git-path" => new(0, ExcludeAnswer, ""),
+            "switch" => Place(),
+            "worktree" => Place(),
             "rev-parse" when args[^1] == $"refs/heads/{branch}" => scenario switch
             {
                 "conflicting local" => new(0, "local-tip", ""),
                 "local at head" => new(0, head, ""),
-                _ => new(1, "", ""),
+                _ => new(placedBranch ? 0 : 1, head, ""),
             },
             "rev-parse" when args[^1] == $"refs/remotes/origin/{branch}" => new(0, scenario == "stale origin" ? "other-tip" : head, ""),
             "rev-parse" when args[^1] == $"refs/heads/{requestedBranch}" || args[^1] == $"refs/remotes/origin/{requestedBranch}" =>
@@ -328,8 +337,44 @@ public sealed class RunStartRunnerWorktreeExcludeTests
             return;
         }
 
-        Assert.Contains("--track", placed);
-        Assert.Equal("refs/remotes/origin/" + branch, placed[^1]);
+        Assert.Equal(head, placed[^1]);
+        Assert.True(git.Called("branch", "--set-upstream-to=refs/remotes/origin/" + branch, branch));
+    }
+
+    /// <summary>A branch that moves between the check and the placement is reported, never started.</summary>
+    /// <returns>The completed test.</returns>
+    [Fact]
+    public async Task ABranchThatMovesWhileItIsPlacedDoesNotStartTheRun()
+    {
+        const string branch = "codex/fix/feature";
+        const string head = "0123456789abcdef0123456789abcdef01234567";
+        string json = $$"""{"number":42,"headRefName":"{{branch}}","headRefOid":"{{head}}","isCrossRepository":false}""";
+        ScriptedProcessRunner processes = new ScriptedProcessRunner().Script("gh", new ProcessRunResult(0, json, false));
+        bool switched = false;
+        GitOutcome Switch()
+        {
+            switched = true;
+            return new(0, "", "");
+        }
+
+        ScriptedGitCommandRunner git = new((_, args) => args[0] switch
+        {
+            "switch" => Switch(),
+            "remote" => new(0, "git@github.com:acme/project.git", ""),
+            "check-ref-format" => new(0, args[^1], ""),
+            "status" => new(0, "", ""),
+            "worktree" => new(0, $"worktree {Repository}\n", ""),
+            "rev-list" => new(0, "0\t0", ""),
+            "rev-parse" when args[1] == "--abbrev-ref" => new(0, "origin/main", ""),
+            "rev-parse" when args[^1] is "refs/heads/42" or "refs/remotes/origin/42" => new(1, "", ""),
+            "rev-parse" when args[^1] == $"refs/heads/{branch}" => new(0, switched ? "moved-tip" : head, ""),
+            _ => new(0, head, ""),
+        });
+
+        RunStartOutcome outcome = await Service(ScriptedRunner(git), processes).StartAsync(Request() with { Resume = "42" });
+
+        Assert.Equal(RunStartStatus.ToolFailure, outcome.Status);
+        Assert.Contains(outcome.Messages, m => m.Text.Contains("moved while it was being placed", StringComparison.Ordinal));
     }
 
     /// <summary>The real runner over a scripted git, with CodeGraph on the path so the start reaches the branch.</summary>

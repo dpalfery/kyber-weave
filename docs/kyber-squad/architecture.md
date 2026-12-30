@@ -2089,7 +2089,7 @@ archive.
 
 ### Run start: fetch and branch first
 
-For a numbered resume, `run start` verifies the fetched origin branch and any local tip against the pull request head.
+For a numbered resume, `run start` verifies the fetched origin branch and any local tip against the pull request head. It creates a missing local branch from that commit, not from a ref a concurrent fetch can move, and it does not report the run started if the branch no longer holds that commit after placement.
 
 A run does not investigate, plan, or write a file until it is on the branch its work belongs on.
 `kyber-weave run start` is that step, and both entry points `conductor` and `bug-crusher` run it
