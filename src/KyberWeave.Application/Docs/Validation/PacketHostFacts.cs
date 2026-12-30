@@ -134,8 +134,8 @@ public sealed partial class PacketHostFacts(IFileSystem files) : IPacketHostFact
         string run = role is null
             ? string.Empty
             : task is null && !string.IsNullOrWhiteSpace(technology)
-                ? $"; `kyber-weave review gates . --agent {TaskGateNextStep.Quoted(role)}{TaskGateNextStep.TechnologyOption(technology)} --task {DispatchSlug} --paths <file>` runs them, one `--paths` per changed file"
-                : $"; `review gates --agent {TaskGateNextStep.Quoted(role)}` runs them";
+                ? $"; `kyber-weave review gates . {TaskGateNextStep.Option("--agent", role)}{TaskGateNextStep.TechnologyOption(technology)} --task {DispatchSlug} --paths <file>` runs them, one `--paths` per changed file"
+                : $"; `review gates {TaskGateNextStep.Option("--agent", role)}` runs them";
         text.AppendLine(CultureInfo.InvariantCulture, $"- Task gates for {forWhom} ({source}{run}):");
         foreach (ReviewTaskGate gate in resolved.Gates)
             text.AppendLine(CultureInfo.InvariantCulture, $"  - `{gate.Id}`: `{string.Join(' ', gate.Run)}`");

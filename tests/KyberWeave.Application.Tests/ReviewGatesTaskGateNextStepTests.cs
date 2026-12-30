@@ -155,6 +155,16 @@ public sealed class ReviewGatesTaskGateNextStepTests
         Assert.Contains("--technology=-o ", lines[^1], StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AnAcceptedFailingRunJoinsAnAgentThatLooksLikeAnOption(bool fromPlan)
+    {
+        IReadOnlyList<string> lines = TaskGateNextStep.AfterFailingRun(accepted: true, "-o", Paths, "add-flag", fromPlan);
+
+        Assert.Contains("--agent=-o ", lines[^1], StringComparison.Ordinal);
+    }
+
     [Fact]
     public void AnAcceptedFailingRunQuotesEachChangedPathSoTheCopiedLineRunsOneCommand()
     {

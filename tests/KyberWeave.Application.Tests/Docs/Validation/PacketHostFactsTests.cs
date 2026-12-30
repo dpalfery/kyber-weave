@@ -76,6 +76,18 @@ public sealed class PacketHostFactsTests
         Assert.DoesNotContain("--agent " + role, facts, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("T1")]
+    public void TheGateCommandJoinsARoleThatLooksLikeAnOption(string? taskId)
+    {
+        KyberWeaveConfig config = Config("review:\n  technology-gates:\n    csharp:\n      - id: tests\n        run: [echo, tests]\n");
+
+        string facts = _hostFacts.Render(_root, config, "-o", taskId, technology: "csharp");
+
+        Assert.Contains("--agent=-o", facts, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void TheGateCommandQuotesAHostileTechnology()
     {
