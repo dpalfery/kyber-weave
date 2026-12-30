@@ -612,7 +612,7 @@ public sealed class ArbiterUninstaller : IArbiterUninstaller
     // when it had none.
     private (SquadOwnedBlock Block, string? Content) WithoutGuards(SquadTarget target, string path, SquadOwnedBlock block)
     {
-        List<string> removed = [];
+        List<(string Container, string Sha256)> removed = [];
         string content;
         try
         {
@@ -626,7 +626,25 @@ public sealed class ArbiterUninstaller : IArbiterUninstaller
             throw new InvalidOperationException($"Arbiter hook removal failed: '{path}' does not parse as a hook file.", ex);
         }
 
-        return (block with { Entries = [.. block.Entries.Where(entry => !removed.Contains(entry.Sha256))] }, content);
+        return (WithoutRecords(block, removed), content);
+    }
+
+    // A record names its entry by location, "/hooks/PostToolUse/0". Two containers can hold the same entry, so a removal
+    // drops one record of its own container, never every record with its digest.
+    internal static SquadOwnedBlock WithoutRecords(
+        SquadOwnedBlock block, IReadOnlyList<(string Container, string Sha256)> removed)
+    {
+        List<SquadOwnedBlockEntry> kept = [.. block.Entries];
+        foreach ((string container, string sha256) in removed)
+        {
+            int index = kept.FindIndex(entry =>
+                string.Equals(entry.Sha256, sha256, StringComparison.Ordinal)
+                && entry.Container.Split('/').SkipLast(1).LastOrDefault() == container);
+            if (index >= 0)
+                kept.RemoveAt(index);
+        }
+
+        return block with { Entries = kept };
     }
 
     // Whether uninstall would still cut a guard entry from a kept block. An unreadable file is not proof it would not.

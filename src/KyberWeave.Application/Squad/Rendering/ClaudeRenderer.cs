@@ -220,26 +220,27 @@ public sealed class ClaudeRenderer : SquadHarnessRenderer
 
         if (context.EnabledArbiter is not { } arbiter)
         {
-            // Arbiter off: the one action left is inserting the prompt, which only the dispatch call needs.
+            // Arbiter off: the dispatch call alone, before and after. The return entry is for a project that turns the
+            // Arbiter on in its configuration, so a dispatch the pre-launch check records is also closed.
+            SquadRenderedBlockEntry DispatchEntry(string container) => new(
+                container,
+                new JsonObject
+                {
+                    ["matcher"] = DispatchMatcher,
+                    ["hooks"] = new JsonArray(
+                        new JsonObject
+                        {
+                            ["type"] = "command",
+                            ["command"] = ArbiterHookWiring.HookCommandLine(SquadTarget.Claude, context.Scope),
+                            ["timeout"] = context.DispatchHookTimeoutSeconds
+                        })
+                });
+
             context.Blocks.Add(new SquadRenderedBlock(
                 HarnessRegistry.ClaudeToken,
                 "settings.json",
                 SquadHookBlockFormat.Claude,
-                [
-                    new SquadRenderedBlockEntry(
-                        "PreToolUse",
-                        new JsonObject
-                        {
-                            ["matcher"] = "^(Agent|Task)$",
-                            ["hooks"] = new JsonArray(
-                                new JsonObject
-                                {
-                                    ["type"] = "command",
-                                    ["command"] = ArbiterHookWiring.HookCommandLine(SquadTarget.Claude, context.Scope),
-                                    ["timeout"] = context.DispatchHookTimeoutSeconds
-                                })
-                        })
-                ]));
+                [DispatchEntry("PreToolUse"), DispatchEntry("PostToolUse")]));
             return;
         }
 

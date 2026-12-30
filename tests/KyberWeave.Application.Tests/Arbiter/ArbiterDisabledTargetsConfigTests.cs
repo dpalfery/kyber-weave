@@ -149,6 +149,46 @@ public sealed class ArbiterDisabledTargetsConfigTests
         }
     }
 
+    /// <summary>
+    /// A kept block keeps the ownership record of every entry it still holds. The armed Claude block holds the same
+    /// entry before and after a dispatch, so cutting one must not drop the other's record.
+    /// </summary>
+    [Theory]
+    [InlineData("claude", SquadDeploymentScope.Global)]
+    [InlineData("factory", SquadDeploymentScope.Project)]
+    [InlineData("factory", SquadDeploymentScope.Global)]
+    public async Task CuttingTheGuards_KeepsTheRecordOfEveryEntryLeft(string token, SquadDeploymentScope scope)
+    {
+        using ArbiterSquadFixture fixture = ArbiterSquadFixture.CreateInMemory(new InMemoryFileSystem());
+        SquadRenderedBlock block = Assert.Single(
+            (await ResultAsync(fixture, token, scope, new SquadArbiterWiring(true, 30))).Blocks ?? []);
+        (string armed, IReadOnlyList<SquadHookOwnedEntry> owned) = SquadHookJsonBlock.SpliceContent(
+            block.Format,
+            existing: null,
+            Entries(block, "PreToolUse"),
+            Entries(block, "PostToolUse"),
+            Entries(block, "SubagentStop"),
+            Entries(block, "SessionStart"),
+            Entries(block, "SessionEnd"));
+        List<(string Container, string Sha256)> removed = [];
+
+        string left = SquadHookJsonBlock.RemoveArbiterOnlyContent(block.Format, armed, removed);
+        SquadOwnedBlock kept = ArbiterUninstaller.WithoutRecords(
+            new SquadOwnedBlock(
+                block.RelativePath,
+                token,
+                CreatedFile: true,
+                [.. owned.Select(entry => new SquadOwnedBlockEntry(entry.Location, entry.Digest))]),
+            removed);
+
+        Assert.Equal(2, kept.Entries.Count);
+        Assert.Empty(SquadHookJsonBlock.FindDrift(
+            block.Format, left, kept.Entries.ToDictionary(entry => entry.Container, entry => entry.Sha256)));
+    }
+
+    private static List<JsonNode> Entries(SquadRenderedBlock block, string container) =>
+        [.. block.Entries.Where(entry => entry.Container == container).Select(entry => entry.Entry.DeepClone())];
+
     private static async Task<string> RenderAsync(
         ArbiterSquadFixture fixture, string token, SquadDeploymentScope scope, SquadArbiterWiring arbiter)
     {

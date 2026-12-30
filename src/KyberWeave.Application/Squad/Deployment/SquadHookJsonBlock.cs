@@ -590,16 +590,16 @@ public static class SquadHookJsonBlock
     }
 
     /// <summary>
-    /// The file's text with Squad's entries cut down to what a render writes with the Arbiter off: the dispatch hook, on
-    /// <c>PreToolUse</c> alone for Claude and on <c>PostToolUse</c> too for Factory. Only those two blocks hold more
-    /// than that with the Arbiter on. User entries are untouched.
+    /// The file's text with Squad's entries cut down to what a render writes with the Arbiter off: the dispatch hook on
+    /// <c>PreToolUse</c> and <c>PostToolUse</c>. Only the Factory and Claude blocks hold more than that with the Arbiter
+    /// on. User entries are untouched.
     /// </summary>
     /// <param name="format">The shared hook-file shape.</param>
     /// <param name="existing">The file's text.</param>
-    /// <param name="removedDigests">Takes the digest of every entry removed, so its ownership record can be dropped.</param>
+    /// <param name="removed">Takes the container and digest of every entry removed, so its ownership record can be dropped.</param>
     /// <returns>The new text, or <paramref name="existing"/> itself when nothing was removed.</returns>
     public static string RemoveArbiterOnlyContent(
-        SquadHookBlockFormat format, string existing, ICollection<string>? removedDigests = null)
+        SquadHookBlockFormat format, string existing, ICollection<(string Container, string Sha256)>? removed = null)
     {
         ArgumentNullException.ThrowIfNull(existing);
 
@@ -616,7 +616,7 @@ public static class SquadHookJsonBlock
 
         JsonObject root = ParseOrMinimal(format, existing);
         JsonObject containers = root["hooks"] as JsonObject ?? root;
-        bool removed = false;
+        bool changed = false;
         foreach ((string name, JsonNode? node) in containers.ToList())
         {
             if (node is not JsonArray array)
@@ -624,9 +624,7 @@ public static class SquadHookJsonBlock
                 continue;
             }
 
-            bool dispatchContainer = format == SquadHookBlockFormat.Claude
-                ? string.Equals(name, PreToolUseContainer, StringComparison.Ordinal)
-                : PreAndPostContainers.Contains(name, StringComparer.Ordinal);
+            bool dispatchContainer = PreAndPostContainers.Contains(name, StringComparer.Ordinal);
             int before = array.Count;
             for (int index = array.Count - 1; index >= 0; index--)
             {
@@ -637,9 +635,9 @@ public static class SquadHookJsonBlock
                     continue;
                 }
 
-                removedDigests?.Add(CanonicalDigest(entry));
+                removed?.Add((name, CanonicalDigest(entry)));
                 array.RemoveAt(index);
-                removed = true;
+                changed = true;
             }
 
             if (before > 0 && array.Count == 0)
@@ -648,7 +646,7 @@ public static class SquadHookJsonBlock
             }
         }
 
-        return removed ? Serialize(root) : existing;
+        return changed ? Serialize(root) : existing;
     }
 
     private static bool IsDispatchHook(JsonObject entry, string dispatchMatcher) =>
