@@ -4,7 +4,7 @@ title: Every skill this repository ships or uses is named kw-<what it does>
 doc-type: adr
 status: current
 owner: dpalfery
-last-reviewed: 2026-12-27
+last-reviewed: 2026-12-30
 component: KyberSquad
 decided-by: []
 code-refs:
@@ -25,6 +25,10 @@ Amended 2026-12-30: thirteen skills were renamed, without merging or retiring an
 `kw-docs-integrity-review`, `kw-docs-onboarding`, `kw-model-profile`, `kw-review-council`, `kw-security-review`,
 `kw-setup-dev-environment` and `kw-spec-conductor`.
 
+Amended 2026-12-30: the nine on-demand skills Kyber-Weave shipped are withdrawn. Their guidance moved into the
+standard templates, and this repository keeps them, unchanged but for the name, as `dp-` skills in
+`docs/standards/skills` for its own use. Points 1 and 6 say so.
+
 ## Context
 
 A lead agent picks one skill from the user's prompt, using only each skill's name and description. Squad installs 28
@@ -41,17 +45,17 @@ every skill starts with `kw-`, that older term no longer tells the two apart, so
 
 1. **The name is `kw-<what it does>`, and the folder has the same name.** This covers every skill the repository ships
    or uses: `products/kyber-squad/skills`, `.apm/skills`, `products/kyber-squad/standards/skills`,
-   `docs/standards/skills` and `.claude/skills`.
+   `docs/standards/skills` and `.claude/skills`. A skill in one of the last two roots that is kept for this
+   repository and never shipped is named `dp-<what it does>` instead, so its name says it does not ship.
 2. **No skill has the name of an agent or an MCP server.** The servers are `kw-docs`, `kw-dash` and `kw-arbiter`.
    Existing agents keep their names.
 3. **The description says when to use the skill, in at most 350 characters.**
 4. **Other people's repositories are not bound.** A skill in a user's own repository may have any valid name.
 5. **A listed skill gets no alias when it is renamed.** An alias would put both names in the list, which is the problem
    being fixed. Release notes and `squad doctor` name the replacement.
-6. **A shipped on-demand skill answers to its old name for two minor releases after its rename ships.** Users' own
-   `<scope>.skills.yml` files hold those names. `KwSkillNames.Renamed` lists each old name
-   with its new one, so a new skill never answers to a name it did not have; the entry is deleted when the two releases
-   are over. `docs validate` reports an old name as the warning `KW-DOC-SKILL-008`. A repository skill that has the exact name always wins.
+6. **A withdrawn on-demand skill is a warning, not an alias.** Users' own `<scope>.skills.yml` files hold the old
+   names. `KwSkillNames.Withdrawn` lists them, and `docs validate` reports one that neither pool has as the warning
+   `KW-DOC-SKILL-008`, which says the standard template states the guidance. A repository skill with the name wins.
 7. **An update leaves no empty skill folder behind.** `squad update` and `squad uninstall` delete each folder they
    empty inside `skills/<name>`. A folder that still holds a file stays.
 

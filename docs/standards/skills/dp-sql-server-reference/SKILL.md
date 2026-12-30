@@ -1,5 +1,5 @@
 ---
-name: sql-server-reference
+name: dp-sql-server-reference
 description: "Reference for SQL Server and Azure SQL T-SQL work: establish the target engine version, ground version-specific behaviour and syntax in Microsoft Learn with a cited page, inspect the existing schema, indexes and constraints before proposing a change, and use the Microsoft Learn reference index. Load before writing or changing SQL Server schema, T-SQL, stored procedures or index design."
 ---
 

@@ -113,7 +113,7 @@ public sealed class KwSkillCatalogTests
     [Fact]
     public void AListedNameThatIsNoSkillReportsTheUnknownNameRule()
     {
-        Put("docs/standards/csharp/csharp.skills.yml", "- go-gates\n");
+        Put("docs/standards/csharp/csharp.skills.yml", "- no-such-skill\n");
 
         KwSkillList list = _catalog.SkillsFor("csharp", null);
 
@@ -267,40 +267,27 @@ public sealed class KwSkillCatalogTests
     }
 
     [Fact]
-    public void AShippedSkillAnswersToItsOldNameWithAWarningAndIsListedOnce()
+    public void AWithdrawnSkillIsReportedAsGoneAndDoesNotLoad()
     {
-        Shipped("kw-go-gates", "Go gates.", "SHIPPED BODY");
-        Put("docs/standards/csharp/csharp.skills.yml", "- go-gates\n- kw-go-gates\n");
+        Put("docs/standards/csharp/csharp.skills.yml", "- go-gates\n");
 
         KwSkillList list = _catalog.SkillsFor("csharp", null);
-        KwSkillLoadResult loaded = _catalog.Load("go-gates");
 
-        Assert.Equal([new KwSkillEntry("kw-go-gates", "Go gates.", KwSkillSource.Shipped)], list.Entries);
+        Assert.Empty(list.Entries);
         KwSkillProblem problem = Assert.Single(list.Problems);
         Assert.Contains("KW-DOC-SKILL-008", problem.Message, StringComparison.Ordinal);
-        Assert.Equal(KwSkillLoadOutcome.Found, loaded.Outcome);
-        Assert.Equal("kw-go-gates", loaded.Name);
-        Assert.Equal("SHIPPED BODY", loaded.Body.Trim());
+        Assert.Contains("no longer ships", problem.Message, StringComparison.Ordinal);
+        Assert.Equal(KwSkillLoadOutcome.Unknown, _catalog.Load("go-gates").Outcome);
     }
 
     [Fact]
-    public void AShippedSkillThatWasNeverRenamedAnswersOnlyToItsOwnName()
+    public void ARepositorySkillWithAWithdrawnNameStillLoads()
     {
-        Shipped("kw-brand-new", "Never had another name.", "SHIPPED BODY");
-
-        Assert.Equal(KwSkillLoadOutcome.Found, _catalog.Load("kw-brand-new").Outcome);
-        Assert.Equal(KwSkillLoadOutcome.Unknown, _catalog.Load("brand-new").Outcome);
-    }
-
-    [Fact]
-    public void ARepositorySkillKeepsItsOwnNameAndGetsNoOldName()
-    {
-        Shipped("kw-go-gates", "Go gates.", "SHIPPED BODY");
         Skill("go-gates", "Ours.", "OUR BODY");
-        Skill("kw-private", "Private.");
+        Put("docs/standards/csharp/csharp.skills.yml", "- go-gates\n");
 
+        Assert.Empty(_catalog.SkillsFor("csharp", null).Problems);
         Assert.Equal("OUR BODY", _catalog.Load("go-gates").Body.Trim());
-        Assert.Equal(KwSkillLoadOutcome.Unknown, _catalog.Load("private").Outcome);
     }
 
     [Fact]

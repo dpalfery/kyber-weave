@@ -581,6 +581,16 @@ argument so the two do not collide.
 
 ## Upgrading
 
+### On-demand skills that no longer ship
+
+Kyber-Weave no longer ships the on-demand skills the standard templates used to list:
+`aws-cli-queries`, `azure-resource-inspection`, `dotnet-build-diagnostics`, `go-gates`,
+`maui-environment-doctor`, `pylance-tooling`, `rust-cross-build`, `sql-server-reference` and
+`tauri-v2-reference`. The templates now state that guidance. If a `<name>.skills.yml` of yours
+still lists one and you have no skill of that name in `standards/skills/`, `docs validate` warns
+(`KW-DOC-SKILL-008`). Run `kyber-weave docs standards diff` to see the added text, then remove the
+name. A copy `docs init` placed in your repository is yours: nothing deletes it, and it still loads.
+
 ### Retired skills
 
 These skills were renamed so that each one Kyber-Squad installs starts with `kw-`. There is no

@@ -122,7 +122,7 @@ strings and nothing else; `[]` is a valid empty list.
 | `KW-DOC-SKILL-005` | Warning | A legacy `<scope>.skills.md` remains | Move real guidance into a KW skill, list it, delete the file |
 | `KW-DOC-SKILL-006` | Error | A technology or role is named `skills` (the pool folder's name) | Rename the scope |
 | `KW-DOC-SKILL-007` | Error | A pool skill folder holds no `SKILL.md`, or holds one behind a symbolic link (never followed) | Add a real `SKILL.md`, or replace the link with the file |
-| `KW-DOC-SKILL-008` | Warning | A listed name is a shipped skill's old name, without the `kw-` prefix | Write the new name |
+| `KW-DOC-SKILL-008` | Warning | A listed name is an on-demand skill Kyber-Weave no longer ships | Remove the name; the standard template states its guidance |
 
 `kyber-weave docs standards migrate` writes `[]` for a missing `.skills.yml` and does not
 convert a `.skills.md`. Never put a KW skill in a harness skills folder.

@@ -5,7 +5,7 @@ doc-type: architecture
 component: KyberSquad
 source-root: src/KyberWeave.Domain/Squad
 owner: dpalfery
-last-reviewed: 2026-12-28
+last-reviewed: 2026-12-30
 status: current
 decided-by:
   - adr/0093-kw-skills-load-on-demand-through-kw-docs
@@ -2743,9 +2743,10 @@ nothing else, so a skill copies between them unchanged. The decision and its rej
 - **Shipped pool.** `products/kyber-squad/standards/skills/<name>/`, embedded in the `KyberWeave.Application`
   assembly as `KwSkills/<name>/<relative path>` with `skills.manifest.yml` listing each skill and its files
   (the embedded-resource seam reads by name only, so the manifest is the enumeration; `KwSkillPoolContentTests`
-  pins manifest = tree). Nine skills ship: `dotnet-build-diagnostics`, `aws-cli-queries`,
-  `azure-resource-inspection`, `go-gates`, `maui-environment-doctor`, `pylance-tooling`, `rust-cross-build`,
-  `sql-server-reference` and `tauri-v2-reference`.
+  pins manifest = tree). No skill ships today: the manifest is empty, and each standard template states its own
+  guidance. The nine that shipped before are listed in `KwSkillNames.Withdrawn`, so a host list that still names
+  one gets the `KW-DOC-SKILL-008` warning instead of an unknown-name error
+  ([ADR 0097](../adr/0097-every-skill-this-repository-ships-is-named-kw.md)).
 - **Repository over shipped.** A repository skill wins the whole name over the shipped skill of the same name,
   in the list's description and in `load_skill`. `docs init` copies the shipped skills named by the
   `.skills.yml` files it writes (with the parent's) into the repository pool, and never overwrites a skill folder
@@ -2770,8 +2771,9 @@ skills. The main conductor session is never dispatched, so the `conductor` role 
 that role is dispatched as a sub-agent.
 
 Every shipped `<scope>.skills.md` was migrated: real guidance (build diagnostics, cloud CLI queries, cross-build
-notes, doctor commands, reference indexes) became the nine skills above, and prose that pointed at a harness skill
-or repeated the standard was deleted with its folder left on an empty list. A legacy `<scope>.skills.md` in a host
+notes, doctor commands, reference indexes) became nine on-demand skills, whose guidance has since moved into the
+standard templates, and prose that pointed at a harness skill or repeated the standard was deleted. Every shipped
+list is empty. A legacy `<scope>.skills.md` in a host
 repository is reported by `KW-DOC-SKILL-005` and left in place; `docs standards migrate` writes `[]` for a missing
 `.skills.yml` and does not convert it.
 

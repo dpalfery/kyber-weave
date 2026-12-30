@@ -1,5 +1,5 @@
 ---
-name: azure-resource-inspection
+name: dp-azure-resource-inspection
 description: "Inspect Azure resources read-only: configuration, topology, health and runtime state, using the Azure MCP Server, the Azure Resources tools and the Microsoft Docs tools. Cross-checks observations against Microsoft documentation and reports each fact with its resource and any uncertainty. Load when you need the current state of Azure resources or must verify an Azure behaviour before a decision."
 ---
 

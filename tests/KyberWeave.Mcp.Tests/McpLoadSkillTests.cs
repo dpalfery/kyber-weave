@@ -1,10 +1,13 @@
 using System.Reflection;
 using System.Text.RegularExpressions;
 
+using KyberWeave.Contracts.Host;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.Configuration;
 using KyberWeave.Core.Docs.Search;
 using KyberWeave.Tests;
+using KyberWeave.Tests.Fakes;
+using Microsoft.Extensions.DependencyInjection;
 using ModelContextProtocol.Server;
 using Xunit;
 
@@ -75,9 +78,15 @@ public sealed class McpLoadSkillTests : IDisposable
     [Fact]
     public async Task AShippedSkillReportsItsMaterializedFolder()
     {
-        string reply = await Load(Tools(_server), "go-gates");
+        FakeEmbeddedResources shipped = new FakeEmbeddedResources()
+            .Add("KwSkills/skills.manifest.yml", "skills:\n  - name: kw-shipped\n    files:\n      - SKILL.md\n")
+            .Add("KwSkills/kw-shipped/SKILL.md", "---\nname: kw-shipped\ndescription: Shipped.\n---\n\nBody.\n");
 
-        Assert.Contains("skill: go-gates\n", reply, StringComparison.Ordinal);
+        string reply = await Load(
+            Tools(_server, services: _server.McpServices(services => services.AddSingleton<IEmbeddedResources>(shipped))),
+            "kw-shipped");
+
+        Assert.Contains("skill: kw-shipped\n", reply, StringComparison.Ordinal);
         Assert.Contains("source: shipped\n", reply, StringComparison.Ordinal);
         Assert.Contains("folder: ", reply, StringComparison.Ordinal);
         Assert.DoesNotContain("(not materialized", reply, StringComparison.Ordinal);
@@ -238,7 +247,7 @@ public sealed class McpLoadSkillTests : IDisposable
         Assert.DoesNotContain("SERVER BODY MARKER", reply, StringComparison.Ordinal);
     }
 
-    private static DocsTools Tools(DocFixture fixture, DocsRootRegistry? roots = null)
+    private static DocsTools Tools(DocFixture fixture, DocsRootRegistry? roots = null, IServiceProvider? services = null)
     {
         KyberWeaveConfig config = fixture.Config().Load(fixture.Root);
         DocumentIndexHost host = new(
@@ -250,7 +259,7 @@ public sealed class McpLoadSkillTests : IDisposable
             fixture.Environment,
             config.Ontology.DocsRoots,
             config.Ontology.ResolvedCatalogPath);
-        return DocsToolsComposition.Create(host, roots: roots, services: fixture.McpServices());
+        return DocsToolsComposition.Create(host, roots: roots, services: services ?? fixture.McpServices());
     }
 
     private static void WriteSkill(DocFixture fixture, string name, string description, string body) =>

@@ -1,5 +1,5 @@
 ---
-name: rust-cross-build
+name: dp-rust-cross-build
 description: "Cross-build a Rust crate for a target triple with a locked release build, and confirm that no OpenSSL dependency is pulled into the build. Load when preparing a Rust release build for another target or when checking that a Rust build does not depend on openssl-sys."
 ---
 

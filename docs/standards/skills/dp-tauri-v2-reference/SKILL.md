@@ -1,5 +1,5 @@
 ---
-name: tauri-v2-reference
+name: dp-tauri-v2-reference
 description: "Index of the official Tauri v2 documentation for commands, events, state, sidecars, permissions, capabilities, command scopes, CSP, isolation and the process model. Verify version-sensitive Tauri behaviour against these pages instead of memory. Load when writing or reviewing Tauri v2 code, capabilities or security configuration."
 ---
 

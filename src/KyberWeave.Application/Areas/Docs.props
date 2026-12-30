@@ -123,7 +123,7 @@
 
   <ItemGroup>
     <!--
-      The shipped KW skill pool: skills.manifest.yml and one folder per skill. The catalog enumerates
+      The shipped KW skill pool: skills.manifest.yml and one folder per skill (none ship today). The catalog enumerates
       the pool through the manifest and asks for each file as KwSkills/<name>/<relative path>.
       RecursiveDir ends in the platform separator, so the catalog's reader normalizes it.
     -->

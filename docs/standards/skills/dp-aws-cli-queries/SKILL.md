@@ -1,5 +1,5 @@
 ---
-name: aws-cli-queries
+name: dp-aws-cli-queries
 description: "Query AWS resources read-only with the AWS CLI or an AWS MCP server. Confirms the account and role before any query, prefers describe, list and get forms, shapes output with --query, and reports the observed fact with its identifier and time. Load before any AWS query or when inspecting AWS resources."
 ---
 

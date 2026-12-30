@@ -65,13 +65,13 @@ internal sealed class KwSkillRulesValidator(string repoRoot, IFileSystem files, 
         {
             if (known.Contains(name, StringComparer.Ordinal)) continue;
 
-            if (catalog.CurrentName(name, known) is { } current)
+            if (KwSkillNames.Withdrawn.Contains(name))
             {
                 report.Add(new Diagnostic(
-                    DocSpecValidator.SkillListOldName, Severity.Warning,
-                    $"'{name}' is listed in '{relativeFile}' under its old name; the skill is now '{current}'.",
+                    DocSpecValidator.SkillListWithdrawnName, Severity.Warning,
+                    $"'{name}' is listed in '{relativeFile}', but Kyber-Weave no longer ships that skill.",
                     scope, relativeFile,
-                    $"Write '- {current}' instead. The old name stops working in a later release."));
+                    "The standard template now states its guidance: compare yours with 'kyber-weave docs standards diff', then remove the name from the list."));
                 continue;
             }
 

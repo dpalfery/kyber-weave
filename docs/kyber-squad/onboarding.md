@@ -5,7 +5,7 @@ doc-type: onboarding
 component: KyberSquad
 source-root: src/KyberWeave.Domain/Squad
 owner: dpalfery
-last-reviewed: 2026-12-06
+last-reviewed: 2026-12-30
 status: current
 decided-by:
   - adr/0067-copilot-system-prompt-override-is-machine-wide
@@ -1050,7 +1050,7 @@ bytes match the release, `kyber-weave squad install --global --adopt` claims it 
 Kyber-Squad also uses **KW skills**: guidance an agent loads on demand through the kw-docs `load_skill` tool. They
 are a different kind of skill from the harness skills above and `squad install` and `squad update` never write one
 into a harness skills folder, global or project. They live in the repository's `standards/skills/` folder (and a
-shipped pool inside the binary), so there is nothing to deploy and nothing for `squad status` to track.
+shipped pool inside the binary, empty today), so there is nothing to deploy and nothing for `squad status` to track.
 
 What you do see is a list. Every dispatched agent whose technology or role has skills assigned carries a
 `<kw-skills>` part in its prompt: an opening line, then one `- <name>: <description>` line per skill. A skill is
@@ -1060,8 +1060,8 @@ assigned in `standards/<technology-or-role>/<name>.skills.yml`, a plain YAML lis
 - **Add a skill.** Create `<docs-root>/standards/skills/<name>/SKILL.md` with `name` (equal to the folder) and
   `description`, then list the name in the `.skills.yml` of each technology or role that should see it. A repository
   skill beats a shipped skill of the same name.
-- **Check it.** `kyber-weave docs validate .` reports a malformed list, a listed name with no folder, a shipped skill
-  listed under its old name (a warning), a `SKILL.md`
+- **Check it.** `kyber-weave docs validate .` reports a malformed list, a listed name with no folder, a listed skill
+  that no longer ships (a warning), a `SKILL.md`
   with no `name` or `description`, a `name` that differs from its folder and a legacy `.skills.md`
   ([the rules](../ci-pipelines/rule-reference.md#kw-skills--docs-validate)).
 - **Upgrade a repository.** `kyber-weave docs standards migrate` writes `[]` for a missing `.skills.yml`. It does

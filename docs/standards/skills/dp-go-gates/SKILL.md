@@ -1,5 +1,5 @@
 ---
-name: go-gates
+name: dp-go-gates
 description: "Run the Go quality gates in order (gofmt, go vet, staticcheck, go build, go mod tidy, then targeted go test with race detection), check the other OS with GOOS, and run govulncheck before an upgrade. Load when verifying a Go change or before handing a Go change to delivery."
 ---
 

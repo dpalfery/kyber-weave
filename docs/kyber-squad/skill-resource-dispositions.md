@@ -5,7 +5,7 @@ doc-type: reference
 status: current
 component: KyberSquad
 owner: dpalfery
-last-reviewed: 2026-12-27
+last-reviewed: 2026-12-30
 ---
 
 # Skill-resource dispositions and policy-line ledger
@@ -287,6 +287,25 @@ references (dal-dev's three and csharp-dev's `aspnetcore-webapi.md` / `bff-yarp.
 | `skills/maui-dev/references/dependency-injection.md` | 50 | `Never register a ViewModel as Singleton` | duplicate | maui § Dependency injection | `AddTransient<LoginViewModel>` | — |
 | `skills/maui-dev/references/dependency-injection.md` | 112 | `to prevent null dependency injection on unexpected platforms` | migrated | maui § Dependency injection | `always ends in an` | — |
 | `skills/maui-dev/references/dependency-injection.md` | 120 | `retains stale data between navigations` | duplicate | maui § Dependency injection | `AddTransient<LoginViewModel>` | — |
+
+## On-demand skills withdrawn
+
+Decided 2026-12-30: Squad ships no on-demand skill. Each one's guidance was copied into the standard template
+that listed it; the skill itself is unchanged apart from its name and stays in this repository for its own use.
+The local build diagnostics of `dotnet-build-diagnostics` are in the C# standard only, not in `github-actions`.
+A host's existing standards files are not rewritten: `kyber-weave docs standards diff` shows the added text.
+
+| Withdrawn skill | Guidance now in | Kept here as |
+|---|---|---|
+| `aws-cli-queries` | `standards/aws/aws.standards.md`: Commands, Read-only inspection | `docs/standards/skills/dp-aws-cli-queries` |
+| `azure-resource-inspection` | `standards/azure/azure.standards.md`: Commands, Inspecting resources | `docs/standards/skills/dp-azure-resource-inspection` |
+| `dotnet-build-diagnostics` | `standards/csharp/csharp.standards.md`: Commands, Build diagnostics; the CI-failure part is also in `github-actions` | `docs/standards/skills/dp-dotnet-build-diagnostics` |
+| `go-gates` | `standards/go/go.standards.md`: Commands and Cross-platform | `docs/standards/skills/dp-go-gates` |
+| `maui-environment-doctor` | `standards/maui/maui.standards.md`: Commands, Environment diagnosis; the licence limits also in `maui.rules.md` | `docs/standards/skills/dp-maui-environment-doctor` |
+| `pylance-tooling` | `standards/python/python.standards.md`: Pylance tooling | `docs/standards/skills/dp-pylance-tooling` |
+| `rust-cross-build` | `standards/rust/rust.standards.md`: Cross-platform, the cross-build procedure | `docs/standards/skills/dp-rust-cross-build` |
+| `sql-server-reference` | `standards/sql-server/sql-server.standards.md`: Coding standards: Ground and inspect first, Hand-off, Reference pages | `docs/standards/skills/dp-sql-server-reference` |
+| `tauri-v2-reference` | `standards/tauri/tauri.standards.md`: Commands, Official documentation | `docs/standards/skills/dp-tauri-v2-reference` |
 
 ## Open follow-ups
 

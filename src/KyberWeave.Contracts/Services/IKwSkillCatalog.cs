@@ -91,16 +91,9 @@ public interface IKwSkillCatalog
     /// <param name="roleAgent">The agent name, or null for none; mapped to a role folder.</param>
     KwSkillList SkillsFor(string? technology, string? roleAgent);
 
-    /// <summary>Loads one skill. A renamed shipped skill also answers to its old name.</summary>
-    /// <param name="name">The skill name; trimmed before use. The result carries the current name.</param>
+    /// <summary>Loads one skill.</summary>
+    /// <param name="name">The skill name; trimmed before use.</param>
     KwSkillLoadResult Load(string name);
-
-    /// <summary>Gets the name a skill goes by now: the name itself when a skill has it, the <c>kw-</c> name
-    /// when it is a shipped skill's old name, or null when no skill answers to it.</summary>
-    /// <param name="name">The name asked for.</param>
-    /// <param name="known">What <see cref="Names"/> answered. The caller passes it so that asking about many
-    /// names reads the pools once.</param>
-    string? CurrentName(string name, IReadOnlyList<string> known);
 
     /// <summary>Gets every skill name in either pool, in ordinal order.</summary>
     IReadOnlyList<string> Names();

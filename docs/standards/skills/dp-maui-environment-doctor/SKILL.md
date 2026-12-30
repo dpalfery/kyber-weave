@@ -1,5 +1,5 @@
 ---
-name: maui-environment-doctor
+name: dp-maui-environment-doctor
 description: "Diagnose a .NET MAUI build that fails from SDK, workload, Android or iOS toolchain, emulator or tooling setup rather than from a code bug. Runs maui-check, verifies workloads and SDK versions, cleans and builds per target framework, and lists the steps a person must run. Load when a MAUI build fails from environment setup, not application code."
 ---
 

@@ -1,5 +1,5 @@
 ---
-name: dotnet-build-diagnostics
+name: dp-dotnet-build-diagnostics
 description: "Diagnose and speed up .NET builds: find why a build rebuilds unexpectedly or runs slowly, capture and replay a binlog, read a diagnostic text log, and triage a .NET build that fails in CI but passes locally, including common MSBuild error symptoms. Load when a dotnet build is slow, rebuilds with nothing changed, fails in CI, or needs a binlog or diagnostic log read."
 ---
 
