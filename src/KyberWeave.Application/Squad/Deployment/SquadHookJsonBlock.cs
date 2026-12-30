@@ -61,6 +61,9 @@ public static class SquadHookJsonBlock
     // The lower-case spellings a Claude settings file held before the PascalCase fix.
     private static readonly string[] LegacyClaudeContainers = ["preToolUse", "postToolUse"];
 
+    // Cursor's own spellings, which Squad writes into a new file.
+    private static readonly string[] CursorContainers = ["preToolUse", "postToolUse"];
+
     private const string MissingReason = "missing";
 
     private const string ModifiedReason = "modified";
@@ -185,13 +188,18 @@ public static class SquadHookJsonBlock
         return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(node.ToJsonString())));
     }
 
-    /// <summary>Whether any hook remains anywhere in <paramref name="json"/>.</summary>
+    /// <summary>
+    /// Whether <paramref name="json"/> holds nothing except what Squad itself writes into a new hook file:
+    /// the format's minimal document and Squad's own hook containers, empty.
+    /// </summary>
     /// <remarks>
-    /// This looks beyond Squad's owned containers on purpose: uninstall deletes the file only
-    /// when no hook at all remains, and the user's hooks may live beside Squad's — notably in
-    /// another Antigravity group. Non-array values (like a group's <c>enabled</c> flag) are
-    /// not hooks and are ignored.
+    /// Removing Squad's hooks deletes a file Squad created only when this is true, and some of these files are
+    /// the harness's whole settings file. Anything unrecognized is therefore the user's content and answers false:
+    /// another top-level key, another hook container even when empty, or a value of an unexpected shape.
+    /// Content that is not a JSON object gets no answer: the call throws, so no caller can delete on it.
     /// </remarks>
+    /// <exception cref="JsonException">The content is not valid JSON.</exception>
+    /// <exception cref="InvalidOperationException">The root is not a JSON object.</exception>
     public static bool IsEmpty(SquadHookBlockFormat format, string? json)
     {
         if (string.IsNullOrWhiteSpace(json))
@@ -199,39 +207,34 @@ public static class SquadHookJsonBlock
             return true;
         }
 
-        JsonObject root = ParseObject(json);
-        if (format == SquadHookBlockFormat.Antigravity)
+        JsonObject minimal = MinimalDocument(format);
+        return ParseObject(json).All(property => property.Key switch
         {
-            foreach ((_, JsonNode? value) in root)
-            {
-                if (value is JsonArray array && array.Count > 0)
-                {
-                    return false;
-                }
+            "hooks" when minimal.ContainsKey("hooks") =>
+                property.Value is JsonObject hooks && hooks.All(child => IsEmptySquadContainer(format, child)),
+            _ when minimal.TryGetPropertyValue(property.Key, out JsonNode? written) =>
+                JsonNode.DeepEquals(property.Value, written),
+            // Only formats that keep containers at the root. Squad creates a Cursor file with its containers
+            // under "hooks", so root-level ones are the user's and the file is kept.
+            _ => !minimal.ContainsKey("hooks") && IsEmptySquadContainer(format, property),
+        });
+    }
 
-                if (value is JsonObject group && group.Any(child => child.Value is JsonArray childArray && childArray.Count > 0))
-                {
-                    return false;
-                }
-            }
-
-            return true;
-        }
-
-        bool nested = format is SquadHookBlockFormat.Cursor or SquadHookBlockFormat.Codex or SquadHookBlockFormat.Claude;
-        if (nested && root["hooks"] is not null and not JsonObject)
+    /// <summary>
+    /// Whether a property is one of the format's own hook containers holding no entry. Names match exactly: a
+    /// spelling Squad never wrote is the user's content. Cursor is read in both casings, and older Claude files
+    /// hold the two lower-case tool containers.
+    /// </summary>
+    private static bool IsEmptySquadContainer(SquadHookBlockFormat format, KeyValuePair<string, JsonNode?> property)
+    {
+        string[] names = format switch
         {
-            // A hooks value of the wrong shape is the user's content, not an empty block: never report it deletable.
-            return false;
-        }
-
-        JsonObject? parent = nested ? root["hooks"] as JsonObject : root;
-        if (parent is null)
-        {
-            return true;
-        }
-
-        return parent.All(child => child.Value is not JsonArray array || array.Count == 0);
+            SquadHookBlockFormat.Antigravity => [],
+            SquadHookBlockFormat.Claude => [.. ClaudeContainers, .. LegacyClaudeContainers],
+            SquadHookBlockFormat.Cursor => [.. PreAndPostContainers, .. CursorContainers],
+            _ => RootContainerNames(format),
+        };
+        return property.Value is JsonArray { Count: 0 } && names.Contains(property.Key, StringComparer.Ordinal);
     }
 
     /// <summary>

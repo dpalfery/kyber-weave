@@ -6,7 +6,7 @@ status: current
 component: ReviewCouncil
 source-root: src/KyberWeave.Application/Review
 owner: dpalfery
-last-reviewed: 2026-12-26
+last-reviewed: 2026-12-29
 decided-by:
   - adr/0002-three-layer-review-council-verdict-engine
   - adr/0003-cross-file-duplication-and-prior-art-lenses
@@ -224,7 +224,7 @@ flowchart LR
 Every council path receives this selection. Step 2 gives each seat its rows. The refuter (step 3)
 gets the same sections as the seat it challenges. When a `code-reviewer` has no tool to start agents, it
 applies each lens itself and uses the same selection, and the report says the council ran
-in-process. The developer's pre-push self-review gate walks the recurring defect
+in-process. The pre-push self-review gate, run when a person asks for it, walks the recurring defect
 classes for the technologies present. If a host has no `REVIEW.md`, the reviewer reports that
 rather than skipping guidance silently, and the portable checks in the skill still run.
 
@@ -622,7 +622,7 @@ review:
 | `os` | no | every platform | `windows` or `unix`; a gate on another platform is skipped (`KW-REVIEW-026`) |
 | `run` | yes | none | The verifying command, argv |
 | `fix` | no | none | The command `--fix` runs before `run`; when written it must not be empty |
-| `blocking` | no | `true` | Whether a failure fails the run |
+| `blocking` | no | `true` | Whether a failure fails the run; `false` makes the gate [advisory](#advisory-task-gates) |
 | `timeout` | no | `900` seconds | After this the runner kills the process tree; must be positive |
 | `working-directory` | no | the repository root | Repository-relative directory the gate starts in; must exist and stay inside the root |
 | `fail-on-output` | no | `false` | When `true`, the gate also fails if the command exits zero but writes anything other than whitespace to standard output; a non-zero exit fails as always. For tools that list problems and still exit zero, such as `gofmt -l` |
@@ -750,6 +750,18 @@ never choose what executes. The `--no-build` in the example is deliberate: the g
 `dotnet-build`, which writes the per-task artifacts directory this gate then reuses, so the classes run
 against the binaries the build produced.
 
+### Advisory task gates
+
+A task gate with `blocking: false` gives advice. When it fails, times out or cannot start, the run prints a
+warning (`KW-REVIEW-022` or `KW-REVIEW-033`) and still ends with the passing digest: the worker is not told to
+fix it, it uses up no fix cycle, and `failed=` lists blocking gates only. The gate report records the real
+result, and the Arbiter accepts the `PASS` claim over it. Under `--red` a failed advisory gate that runs no
+tests is left out of the judgement, unless it is a build that failed on the new tests' missing symbols. When that leaves nothing to judge and no selected gate runs tests, RED is not applicable and the status is `NONE_APPLICABLE`. The pull request's check line names it as an advisory finding, and one that
+did not run to the end is listed as not verified.
+
+At least one gate must still pass. A run whose only result is an advisory failure reports `NONE_APPLICABLE`,
+never `PASS`, and the Arbiter accepts that claim.
+
 ### The suppression gate
 
 `kyber-weave review suppressions [path]` fails a change that adds a warning suppression without saying
@@ -762,7 +774,17 @@ suppression passes untouched, and a change that adds none passes.
 |---|---|---|
 | `KW-REVIEW-036` | Error | A suppression the change added states no reason; the file, the line and the form are named |
 | `KW-REVIEW-037` | Error | The change could not be read, so nothing was scanned — a failure, never a pass |
+| `KW-REVIEW-064` | Warning | The change adds an AI-slop scanner ignore, or adds, edits or deletes a scanner's baseline or configuration. Never fails the command |
+| `KW-REVIEW-065` | Warning | An untracked file is over the 10 MB scan budget or cannot be read, so its lines were not scanned. Never fails the command |
 | `KW-REVIEW-028` | Error | The `--base` ref or the path is refused before anything is read (exit `2`) |
+
+**Scanner ignores are listed for a reviewer, reason or not.** The AI-slop scanners accept any reason of the
+right length, so an author can silence one with a comment. The command therefore lists every added
+`slopwatch-ignore` comment, `[SlopwatchSuppress]` attribute, `slop-disable` comment and `@slop.ignore` (or `@ignore(reason=…)`)
+decorator, and every changed file under `.slopwatch/`, `slop-scan.config.json`, `slop-scan.baseline.json` or `.slopconfig.yaml`. A
+Markdown file is not searched for the ignore forms, because it can only describe them. slop-scan has no inline
+ignore, so its configuration and baseline files are the only ways to silence it. In a review, pass `--base <merge base>`: the
+default `HEAD` sees only uncommitted work.
 
 `--base <REF>` is the ref the working tree is diffed against, and defaults to `HEAD`. A suppression
 found on a context line satisfies nothing, and an empty change is a pass. The command needs no
@@ -794,6 +816,35 @@ not one of them, so a host scaffolded from the catalogue got the gate for the ot
 closed that gap: the agent it named is deleted, and the
 [record of the vocabulary question](../archive/todo/sql-database-architect-is-not-a-catalogue-developer-slug.md)
 is archived.
+
+### The AI-slop scanners
+
+This repository runs two scanners that catch the shortcuts a model takes to get a check green. They cost
+no model tokens. Both run at developer finish and in the review list.
+
+| Gate | Finds | Developer finish | Review list | Blocks |
+|---|---|---|---|---|
+| `slopwatch` | C#: empty catches, skipped tests, warnings silenced with no restore, delays in tests | Changed files | Whole tree | Yes |
+| `slop-scan` | dash TypeScript: empty or error-hiding catches, pass-through wrappers, duplicated test setup | All of `dash/`, new or worse findings only | The same | No |
+
+- **Versions are pinned in the repository.** slopwatch is in `.config/dotnet-tools.json`; run `dotnet tool
+  restore` once per machine. slop-scan is a dev dependency of `dash/`. A check never downloads anything.
+- **slopwatch runs with `--fail-on warning`.** By default it passes a silenced warning or a test delay.
+- **Changed files are passed as patterns (`-p`), not files (`-f`).** `-f` fails on a deleted file.
+- **slopwatch keeps an empty baseline.** Accept a finding beside the code, with
+  `// slopwatch-ignore: <rule> reason: <why>`. That one comment satisfies the suppression gate too.
+- **slopwatch does not flag a `#pragma` that is later restored.** The suppression gate does, unless it states
+  a reason, so the two run together.
+- **slop-scan compares with `dash/slop-scan.baseline.json`.** After fixing a finding, or accepting one on
+  purpose, run `npm --prefix dash run slop:baseline`.
+- **An edit to either tool's baseline or settings is listed for the reviewer** by `kyber-weave review
+  suppressions . --base <merge base>`. It is a warning, so a developer's finish check passes without showing it.
+- **CI runs slopwatch only,** over the whole tree on Linux and Windows. `CI Summary` requires it.
+
+AI-SLOP-Detector was tried and dropped. Its two noisy rules cannot be turned off for TypeScript, so it reports
+hundreds of existing items. It missed an empty catch added on purpose, and none of its other findings was a
+shortcut. The measurements are in the
+[slop backlog](../todo/slop-cleanup-backlog.md#pilot-2026-12-27). `SlopScannerPolicyTests` pins the setup.
 
 ### Council gates
 
@@ -1234,17 +1285,21 @@ the same cycle and never counts as one.
 
 ## Quick review, sibling sweep and seat confidence
 
-**Quick review.** A change of at most 300 changed lines (added plus removed, from
-`git diff --numstat <base>...HEAD`) gets the quick review before its pull request is opened; a
-larger change gets the full pre-push council. The quick review is one pass by the session that
+**Review only on request.** No code review of a finished change runs before its pull request is
+opened unless a person asks for one or the host turned on the end-of-run council
+(`review.council.enabled`, off by default). Otherwise the declared deterministic gates are the
+check. The `code-review` skill's description says the same, because a harness offers a skill by
+its description: with the council off, one benchmark run still loaded the skill unprompted and
+started 74 review helpers.
+
+**Quick review.** The lighter review a person can ask for, meant for a change of at most 300 changed
+lines (added plus removed, from `git diff --numstat <base>...HEAD`). It is one pass by the session that
 made the change: no seats, no gates beyond what the root `AGENTS.md` requires before a pull
 request, and no verdict engine. It walks a fixed checklist (intent against the description, the
 changed lines' correctness, the sibling sweep below, contract-assertion strength under `REVIEW.md`
 R14, and the pre-push defect-class checklist), fixes every major-or-worse finding first, and puts
 one line in the pull request description: `Quick review: <n> findings, <m> fixed, open: <ids or
-none>`. It fires where a session reads the root `AGENTS.md` or the `create-pull-request` skill.
-A pull request opened from a web interface, or by a session that never read either, is not
-covered; bot review is the backstop there.
+none>`.
 
 **Sibling sweep.** When a diff changes a rule's wording in one file, the `documentation-accuracy`
 seat lists every other file carrying the same rule text, checks each one, and reports each sibling

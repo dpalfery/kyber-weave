@@ -12,4 +12,12 @@ public interface IArbiterRefreshTargets
     /// <param name="home">The user's home directory.</param>
     /// <returns>The configured targets; empty when none.</returns>
     IReadOnlyList<string> ReadGlobalTargets(string home);
+
+    /// <summary>
+    /// Whether the global Squad install owns a hook that only inserts prompts, which a refresh covers without a
+    /// configured target.
+    /// </summary>
+    /// <param name="home">The user's home directory.</param>
+    /// <returns><see langword="true"/> when it does; <see langword="false"/> when not, or when that cannot be read.</returns>
+    bool OwnsGlobalPromptHook(string home);
 }

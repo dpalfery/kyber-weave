@@ -193,7 +193,7 @@ public sealed class ProjectDispatchHookProbe(IFileSystem files) : IProjectDispat
     }
 
     // A commented-out spawn line is not a hook. Strings are left intact so a quote inside a command is not a comment.
-    private static string WithoutComments(string source)
+    internal static string WithoutComments(string source)
     {
         StringBuilder code = new(source.Length);
         bool inLine = false;

@@ -127,4 +127,109 @@ public sealed class TaskTestDigestTests
 
         Assert.Equal(["format-style: FAIL — no test summary or compile error in its output; its last lines:", "  two", "  three", "  four"], lines);
     }
+
+    /// <summary>A scanner prints advice after each finding, so its last lines alone would not say which line to fix.</summary>
+    [Fact]
+    public void AScannerFailureNamesEachFileAndLine()
+    {
+        string root = "/" + new string('r', 150);
+        string output = $"""
+            {root}/src/Seed.cs(7,9): error SW003: Empty catch block swallows exceptions without handling
+                Code: catch {"{ }"}
+                Fix: Add proper exception handling
+
+            tests/SeedTests.cs(4,6): warning SW004: Test uses Task.Delay(1000)
+                Fix: Replace Task.Delay
+
+            Scan complete: 2 issue(s) found
+            """;
+
+        IReadOnlyList<string> lines = TaskTestDigest.Lines("slopwatch", passed: false, output, null);
+
+        Assert.Equal("slopwatch: FAIL — 2 findings:", lines[0]);
+        Assert.EndsWith("/src/Seed.cs(7,9): error SW003: Empty catch block swallows exceptions without handling", lines[1], StringComparison.Ordinal);
+        Assert.Equal("  tests/SeedTests.cs(4,6): warning SW004: Test uses Task.Delay(1000)", lines[2]);
+        Assert.Contains("/src/Seed.cs(7,9): error SW003", TaskTestDigest.FailingSummary(output), StringComparison.Ordinal);
+    }
+
+    /// <summary>The count is only useful when it is complete: analyzer codes differ in case, and a project error has no line.</summary>
+    [Fact]
+    public void AnAnalyzerFailureCountsEveryCodeAndErrorsWithoutALine()
+    {
+        const string output = """
+            src/A.cs(3,5): error CA1822: Member can be marked static
+            tests/ATests.cs(9,9): error xUnit2013: Do not use Assert.Equal() to check for collection size
+            src/A.csproj : error NU1101: Unable to find package Nope
+            """;
+
+        IReadOnlyList<string> lines = TaskTestDigest.Lines("dotnet-build", passed: false, output, null);
+
+        Assert.Equal(
+            [
+                "dotnet-build: FAIL — 3 findings:",
+                "  src/A.cs(3,5): error CA1822: Member can be marked static",
+                "  tests/ATests.cs(9,9): error xUnit2013: Do not use Assert.Equal() to check for collection size",
+                "  src/A.csproj : error NU1101: Unable to find package Nope",
+            ],
+            lines);
+    }
+
+    /// <summary>A warning may have nothing to do with the failure, so it must not replace the lines that explain it.</summary>
+    [Fact]
+    public void WarningsAloneKeepTheLastLines()
+    {
+        IReadOnlyList<string> lines = TaskTestDigest.Lines(
+            "publish", passed: false, "src/A.cs(3,5): warning CA1822: Member can be marked static\nThe disk is full", null);
+
+        Assert.Equal(["publish: FAIL — 1 finding:", "  src/A.cs(3,5): warning CA1822: Member can be marked static", "  The disk is full"], lines);
+    }
+
+    [Fact]
+    public void ErrorsAreListedBeforeWarnings()
+    {
+        IReadOnlyList<string> lines = TaskTestDigest.Lines(
+            "scan", passed: false, "a.cs(1,1): warning SW004: Delay\nb.cs(2,2): error SW003: Empty catch", null);
+
+        Assert.Equal(["scan: FAIL — 2 findings:", "  b.cs(2,2): error SW003: Empty catch", "  a.cs(1,1): warning SW004: Delay"], lines);
+    }
+
+    /// <summary>The severity is the word before the code, not any mention of an error in the message.</summary>
+    [Fact]
+    public void AWarningWhoseMessageMentionsAnErrorIsStillAWarning()
+    {
+        IReadOnlyList<string> lines = TaskTestDigest.Lines(
+            "publish", passed: false, "src/A.cs(3,5): warning CA1: Logs 'failed: error 5'\nThe disk is full", null);
+
+        Assert.Equal(["publish: FAIL — 1 finding:", "  src/A.cs(3,5): warning CA1: Logs 'failed: error 5'", "  The disk is full"], lines);
+    }
+
+    [Fact]
+    public void APassingRunDoesNotReportItsWarnings()
+    {
+        Assert.Equal(["build: PASS"], TaskTestDigest.Lines("build", passed: true, "src/A.cs(3,5): warning CA1822: Static", null));
+    }
+
+    [Fact]
+    public void TwoLongPathsThatShortenAlikeAreStillTwoFindings()
+    {
+        string tail = new string('d', 100) + "/A.cs(1,1): error SW003: Empty catch";
+
+        IReadOnlyList<string> lines = TaskTestDigest.Lines("scan", passed: false, $"/one/{tail}\n/two/{tail}", null);
+
+        Assert.Equal("scan: FAIL — 2 findings:", lines[0]);
+        Assert.Equal(3, lines.Count);
+    }
+
+    [Fact]
+    public void ARepeatedFindingCountsOnceAndTheRestAreCounted()
+    {
+        IEnumerable<string> findings = Enumerable.Range(1, TaskTestDigest.MaxItems + 2).Select(line => $"a.cs({line},1): error SW003: Empty catch");
+        string output = string.Join('\n', findings.Concat(findings));
+
+        IReadOnlyList<string> lines = TaskTestDigest.Lines("scan", passed: false, output, null);
+
+        Assert.Equal($"scan: FAIL — {TaskTestDigest.MaxItems + 2} findings:", lines[0]);
+        Assert.Equal(TaskTestDigest.MaxItems + 2, lines.Count);
+        Assert.Equal("  and 2 more", lines[^1]);
+    }
 }
