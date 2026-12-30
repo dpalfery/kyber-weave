@@ -297,6 +297,21 @@ public sealed class MenubarServiceTrayTests : IDisposable
     }
 
     [Fact]
+    public async Task InstallReportsWhyPkillFailed()
+    {
+        trayRunning = true;
+        quitStopsTray = false;
+        killStopsTray = false;
+        pkillExitCode = 2;
+        MenubarService service = Create(TrayPlatform.MacOS);
+
+        TrayInstallException failure = await Assert.ThrowsAsync<TrayInstallException>(() => QuitForInstallAsync(service));
+
+        Assert.Equal("quit", failure.Step);
+        Assert.Contains("pkill broke", failure.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task QuitStillReportsFailureWhenTheKilledTrayNeverDisappears()
     {
         _ = RecordInstall(TrayPlatform.MacOS);

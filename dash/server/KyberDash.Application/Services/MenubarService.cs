@@ -825,7 +825,14 @@ public partial class MenubarService : IMenubarService
                 continue;
             }
 
-            (bool killed, _) = await KillTrayAsync(pattern, c => PatternRunningAsync(pattern, c), cancellationToken).ConfigureAwait(false);
+            (bool killed, ProcessResult kill) = await KillTrayAsync(pattern, c => PatternRunningAsync(pattern, c), cancellationToken).ConfigureAwait(false);
+            if (PkillFailed(kill))
+            {
+                throw new TrayInstallException(
+                    "quit",
+                    FirstNonEmpty(kill.StandardError, string.Create(CultureInfo.InvariantCulture, $"pkill exited {kill.ExitCode}")));
+            }
+
             if (!killed)
             {
                 throw new TrayInstallException(
