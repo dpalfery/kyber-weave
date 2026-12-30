@@ -1,0 +1,203 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+using KyberWeave.Arbiter.Hooks;
+using KyberWeave.Contracts.Repositories;
+using KyberWeave.Core.Arbiter;
+using KyberWeave.Core.FileSystem;
+using KyberWeave.Core.Squad.Deployment;
+using KyberWeave.Core.Squad.Rendering;
+
+namespace KyberWeave.Application.Arbiter;
+
+/// <summary>
+/// Reads whether an installed hook runs the Arbiter program to give a worker its task prompt. Such a hook needs the
+/// program whether or not the Arbiter is enabled.
+/// </summary>
+public static class ArbiterPromptHooks
+{
+    private const string WorkerGuardVerb = "worker-guard";
+
+    // A shared file or an agent body holds the command line. A plugin shim spawns the program by arguments instead:
+    // "kyber-weave-arbiter", "hook" for Bun, and "kyber-weave-arbiter", ["hook" for Node.
+    private static readonly Regex RunsDispatchHook = new(
+        """kyber-weave-arbiter hook|['"`]kyber-weave-arbiter['"`]\s*,\s*\[?\s*['"`]hook['"`]""",
+        RegexOptions.CultureInvariant,
+        TimeSpan.FromSeconds(1));
+
+    /// <summary>
+    /// Whether the user-level Copilot hook file at <paramref name="hookPath"/> runs the global hook before a
+    /// <c>task</c> dispatch. A file that is missing, unreadable or malformed reads as no hook.
+    /// </summary>
+    /// <param name="files">Reads the hook file.</param>
+    /// <param name="environment">Names the host's operating system, which picks the shell field Copilot runs.</param>
+    /// <param name="hookPath">The user-level hook file.</param>
+    public static bool UserCopilotHookInsertsPrompt(
+        IWritableFileSystem files, IProcessEnvironment environment, string hookPath)
+    {
+        ArgumentNullException.ThrowIfNull(files);
+        ArgumentNullException.ThrowIfNull(environment);
+        ArgumentException.ThrowIfNullOrWhiteSpace(hookPath);
+
+        try
+        {
+            return files.FileExists(hookPath)
+                && RunsBeforeDispatch(
+                    files.ReadAllText(hookPath),
+                    ShellField(environment),
+                    ArbiterHookWiring.HookCommandLine(HarnessRegistry.CopilotCli.Token, SquadDeploymentScope.Global));
+        }
+        catch (Exception ex) when (FileFailure.Is(ex) || ex is JsonException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Whether the project deployment carries the dispatch hook that expands a task id into the worker's prompt.
+    /// </summary>
+    /// <remarks>
+    /// The hook is a command line, or a spawn call, inside whichever file the harness reads: an agent body on Claude and Copilot, a
+    /// shared hook file on Cursor, Codex, Factory and Devin, a plugin shim on Pi, Kilo and OpenCode. The receipt names
+    /// every file or block Squad owns, so the check reads those and asks whether the command is in one. A receipt that
+    /// cannot be read is reported as a missing hook, as every other unreadable install fact is.
+    /// </remarks>
+    /// <param name="store">Reads the project receipt.</param>
+    /// <param name="files">Reads the owned files.</param>
+    /// <param name="root">The project root.</param>
+    /// <param name="token">The harness to read, or <see langword="null"/> for any harness.</param>
+    public static bool ProjectDispatchHookInstalled(
+        ISquadStateStore store, IWritableFileSystem files, string root, string? token = null)
+    {
+        ArgumentNullException.ThrowIfNull(store);
+        ArgumentNullException.ThrowIfNull(files);
+        ArgumentException.ThrowIfNullOrWhiteSpace(root);
+
+        try
+        {
+            SquadReceipt? receipt = store.ReadReceipt(root, SquadDeploymentScope.Project);
+            if (receipt is null)
+            {
+                return false;
+            }
+
+            IEnumerable<string> paths = receipt.Files
+                .Where(file => token is null || string.Equals(file.Target, token, StringComparison.Ordinal))
+                .Select(file => file.RelativePath)
+                .Concat(receipt.Blocks
+                    .Where(block => token is null || string.Equals(block.Target, token, StringComparison.Ordinal))
+                    .Select(block => block.RelativePath));
+            foreach (string relative in paths.Distinct(StringComparer.Ordinal))
+            {
+                if (FileRunsDispatchHook(files, Path.Combine(root, relative.Replace('/', Path.DirectorySeparatorChar))))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+        catch (Exception ex) when (FileFailure.Is(ex) || ex is JsonException or InvalidDataException or InvalidOperationException)
+        {
+            return false;
+        }
+    }
+
+    // One file that cannot be read must not hide a hook in another.
+    private static bool FileRunsDispatchHook(IWritableFileSystem files, string path)
+    {
+        try
+        {
+            if (!files.FileExists(path))
+            {
+                return false;
+            }
+
+            string text = files.ReadAllText(path);
+            // A commented-out spawn line in a plugin shim is not a hook. The other owned files are not TypeScript.
+            return RunsDispatchHook.IsMatch(
+                path.EndsWith(".ts", StringComparison.Ordinal) ? ProjectDispatchHookProbe.WithoutComments(text) : text);
+        }
+        catch (Exception ex) when (FileFailure.Is(ex) || ex is RegexMatchTimeoutException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>Whether the global Squad receipt owns the user-level Copilot hook file.</summary>
+    /// <param name="receipt">The global receipt, or null when there is none.</param>
+    public static bool OwnsGlobalCopilotHook(SquadReceipt? receipt) =>
+        receipt is not null && receipt.Files.Any(file =>
+            string.Equals(file.Target, SquadTargetCatalog.GetToken(SquadTarget.Copilot), StringComparison.Ordinal)
+            && string.Equals(file.RelativePath, "hooks/kyber-arbiter.json", StringComparison.Ordinal));
+
+    /// <summary>
+    /// Whether a Copilot hook file runs the worker guard as Squad renders it, so it gates something. The check is
+    /// strict, so a report never claims a gate that does not run: the host's shell field is the rendered line, under the
+    /// rendered matcher or none.
+    /// </summary>
+    /// <param name="content">The hook file's text.</param>
+    /// <param name="environment">Names the host's operating system, which picks the shell field Copilot runs.</param>
+    public static bool CopilotHookRunsWorkerGuard(string content, IProcessEnvironment environment)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+        ArgumentNullException.ThrowIfNull(environment);
+
+        try
+        {
+            string field = ShellField(environment);
+            string guard = ArbiterHookWiring.WorkerGuardCommandLine(HarnessRegistry.CopilotCli.Token);
+            return PreToolUseEntries(content).Any(entry =>
+                (entry["matcher"] is null || Text(entry["matcher"]) == ".*")
+                && string.Equals(Text(entry[field])?.Trim(), guard, StringComparison.Ordinal));
+        }
+        catch (Exception ex) when (ex is JsonException or ArgumentException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Whether a Copilot hook file names the worker guard at all, so a refresh keeps it. The check is lenient, so a
+    /// refresh never removes a guard someone edited by hand; it rewrites the whole file in the rendered form.
+    /// </summary>
+    /// <param name="content">The hook file's text.</param>
+    public static bool CopilotHookCarriesWorkerGuard(string content)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+
+        // Just the command's name: any spelling of the program, its flags or its quoting still counts.
+        return content.Contains(WorkerGuardVerb, StringComparison.Ordinal);
+    }
+
+    private static string ShellField(IProcessEnvironment environment) =>
+        environment.OperatingSystem == OperatingSystemKind.Windows ? "powershell" : "bash";
+
+    private static IEnumerable<JsonObject> PreToolUseEntries(string content) =>
+        JsonNode.Parse(content) is JsonObject root
+        && root["hooks"] is JsonObject hooks
+        && hooks["preToolUse"] is JsonArray entries
+            ? entries.OfType<JsonObject>()
+            : [];
+
+    /// <summary>
+    /// Whether a Copilot hook file runs <paramref name="command"/> on <c>preToolUse</c> for the <c>task</c> tool, the
+    /// one event that can still change the dispatch.
+    /// </summary>
+    /// <remarks>
+    /// Copilot reads a matcher as <c>^(?:matcher)$</c> and runs the field named for the host's shell, so the check
+    /// does both.
+    /// </remarks>
+    private static bool RunsBeforeDispatch(string content, string shellField, string command) =>
+        PreToolUseEntries(content).Any(entry =>
+            MatchesWholeToolName(entry["matcher"], "task")
+            && string.Equals(Text(entry[shellField])?.Trim(), command, StringComparison.Ordinal));
+
+    // Only an absent matcher selects every tool; one that is not text selects none.
+    private static bool MatchesWholeToolName(JsonNode? matcher, string toolName) =>
+        matcher is null
+        || (Text(matcher) is string pattern && HookMatcher.Matches($"^(?:{pattern})$", toolName));
+
+    private static string? Text(JsonNode? node) =>
+        node is JsonValue value && value.TryGetValue(out string? text) ? text : null;
+}

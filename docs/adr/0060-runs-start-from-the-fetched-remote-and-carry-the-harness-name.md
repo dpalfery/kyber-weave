@@ -4,7 +4,7 @@ title: Runs start from the fetched remote and carry the harness name
 doc-type: adr
 status: current
 owner: dpalfery
-last-reviewed: 2026-11-23
+last-reviewed: 2026-12-28
 code-refs:
   - RunStartCommand
   - RunStartPlanner
@@ -54,7 +54,7 @@ checkout somebody has already moved.
    naming job and then `CI Summary` — which is the only way a corrected title can turn the required
    check green with nothing to push.
 4. **One command does the whole step (D21).** `kyber-weave run start --harness <token> --type
-   <type> --slug <slug> [--resume <branch>] [--failing-version <version>] [--json]` names the
+   <type> --slug <slug> [--resume <branch-or-pr>] [--failing-version <version>] [--json]` names the
    branch, resolves the base, reads the three versions and the divergence *before* it switches
    anything, and creates the branch with `--no-track`. Its exit codes separate the outcomes a
    caller acts on differently: `0` ready, `1` a tool failure while `stop-on-tool-failure` is on,
@@ -96,9 +96,9 @@ checkout somebody has already moved.
 
 ## Known Limits
 
-- `--resume` accepts a local branch or `origin/<branch>`. A numeric pull request reference is
-  refused with exit `2` rather than resolved: no pull request is fetched or looked up, so the
-  caller passes the branch the pull request already owns.
+- `--resume` accepts local and `origin` branches. A number with no matching branch uses `gh`
+  to resolve a pull request on a github.com origin. Forks and heads that cannot be verified
+  against the fetched origin branch are refused with exit `2`.
 - Presence of `codegraph` on `PATH` is what exit `3` measures, not its version. A binary that is
   present and misbehaves is a tool failure (exit `1`), because only an absent binary has an install
   as its remedy.

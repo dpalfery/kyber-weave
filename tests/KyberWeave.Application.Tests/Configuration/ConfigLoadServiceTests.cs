@@ -55,5 +55,8 @@ public sealed class ConfigLoadServiceTests
 
         public KyberWeaveConfigLoadResult TryLoadUserConfig(string homeDirectory, string? configPath = null) =>
             KyberWeaveConfigLoadResultFactory.Ok(config, configPath);
+
+        public KyberWeaveConfigLoadResult TryLoadUserArbiterConfig(string homeDirectory) =>
+            KyberWeaveConfigLoadResultFactory.Ok(config, null);
     }
 }
