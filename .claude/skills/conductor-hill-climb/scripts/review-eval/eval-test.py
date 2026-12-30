@@ -321,8 +321,8 @@ class Selection(Case):
 
     def test_an_extension_in_capitals_is_still_code(self):
         self.assertTrue(self.triggered("catch", "Program.CS", "catch {}"))
-        with mock.patch.object(front, "resharper", return_value=iter([])) as tool:
-            tool.__name__ = "resharper"
+        with mock.patch.object(front, "resharper", return_value=iter([])) as tool, mock.patch.object(front, "slopwatch", return_value=iter([])) as other:
+            tool.__name__, other.__name__ = "resharper", "slopwatch"
             front.collect(self.work, patch_for("Program.CS", ["x"]))
         tool.assert_called_once()
 
@@ -333,6 +333,10 @@ class Selection(Case):
         self.assertTrue(self.triggered("sql-delete", "a.cs", '"truncate orders;"'))
         self.assertFalse(self.triggered("sql-delete", "a.cs", "var UNTRUNCATED = 1;"))
         self.assertFalse(self.triggered("sql-read", "a.cs", "var ids = rows.Select(r => r.Id);"))
+
+    def test_a_folder_that_only_starts_alike_is_not_the_solutions(self):
+        self.put("src/server/A.sln", "")
+        self.assertEqual(front.solutions(self.work, ["src/server2/Foo.cs"]), {})
 
     def test_a_solution_owns_only_what_is_under_its_folder_or_its_tests(self):
         self.put("src/server/A.sln", "")
