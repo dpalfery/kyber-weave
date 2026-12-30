@@ -187,20 +187,6 @@ public sealed class ParentProcessWatchTests : IDisposable
         return Path.Combine(dash, "server", "KyberDash.Cli", "bin", configuration, framework.Name, "kyberdash.dll");
     }
 
-    /// <summary>
-    /// The engine loads a library named <c>sqlite3</c>, which no Windows release ships and Windows
-    /// does not provide: without this it takes whatever is on the machine's path, and on a CI
-    /// runner that one crashes. Windows' own SQLite, under that name, is what these tests run on.
-    /// </summary>
-    private string WindowsSqliteDirectory()
-    {
-        string directory = Directory.CreateDirectory(Path.Combine(_state, "native")).FullName;
-        string library = Path.Combine(directory, "sqlite3.dll");
-        if (!File.Exists(library))
-            File.Copy(Path.Combine(Environment.SystemDirectory, "winsqlite3.dll"), library);
-        return directory;
-    }
-
     /// <summary>A process that only waits, standing in for the tray.</summary>
     private Process StartStandInTray()
     {
@@ -232,8 +218,6 @@ public sealed class ParentProcessWatchTests : IDisposable
         startInfo.Environment["USERPROFILE"] = _state;
         foreach (string variable in (string[])["APPDATA", "LOCALAPPDATA", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME"])
             startInfo.Environment[variable] = Directory.CreateDirectory(Path.Combine(_state, variable)).FullName;
-        if (OperatingSystem.IsWindows())
-            startInfo.Environment["PATH"] = WindowsSqliteDirectory() + Path.PathSeparator + Environment.GetEnvironmentVariable("PATH");
         startInfo.Environment[ParentPidVariable] = trayPid.ToString(System.Globalization.CultureInfo.InvariantCulture);
         Process process = Start(startInfo);
         process.ErrorDataReceived += (_, line) =>
