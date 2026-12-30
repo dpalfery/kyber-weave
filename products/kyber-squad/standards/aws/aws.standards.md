@@ -38,6 +38,16 @@ would change, not of correctness.
 - The infrastructure tool's preview command is the review step; apply runs only after a
   reviewed preview.
 
+### Read-only inspection
+
+- Use the profile or role the task names; do not assume the default profile is the target.
+- Use an AWS MCP server or the AWS CLI, whichever the harness offers. A tool server is the
+  first choice where it answers the question.
+- Shape CLI output with `--query` and `--output json`, so a report quotes facts, not a wall of
+  JSON.
+- Report the resource, its identifier, the fact observed, the revision or time it was
+  observed, and anything that could not be confirmed.
+
 ## Security and data handling
 
 - Never print, log or commit an access key, secret key, session token or secret value.

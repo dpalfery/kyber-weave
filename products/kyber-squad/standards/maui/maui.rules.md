@@ -28,3 +28,5 @@ last-reviewed: 2026-11-22
 ## Security and data handling
 
 - Never edit signing keys or publish credentials.
+- Never accept an Android SDK or Xcode licence, or install Xcode's command-line tools: those
+  need a person at the machine.

@@ -199,7 +199,36 @@ build a minimal `ServiceCollection` with the ViewModel and substitutes; never st
 
 ## Commands
 
-_Nothing specific yet._
+### Environment diagnosis
+
+For a build that fails from SDK, workload, emulator or tooling setup rather than a code bug:
+
+1. `dotnet tool install -g Redth.Net.Maui.Check`, then `maui-check --non-interactive`; read its
+   output before any manual fix.
+2. `dotnet workload list` must show maui, maui-android, maui-ios and maui-maccatalyst (and
+   maui-windows on Windows). Fix with `dotnet workload restore`; if that is not enough,
+   `dotnet workload install maui-android maui-ios maui-maccatalyst`.
+3. `dotnet --version` and `dotnet sdk check` must match the project's `<TargetFrameworks>`;
+   never hard-code a version.
+4. Android: `$ANDROID_SDK_ROOT` is set; `sdkmanager --list | grep build-tools` (PowerShell:
+   `sdkmanager --list | Select-String build-tools`) shows the build tools; `java -version` and
+   `$JAVA_HOME` agree on the JDK the toolchain expects (17 for .NET 8, 9 and 10).
+5. iOS (macOS): `xcodebuild -version` and `xcode-select --print-path`. If `maui-check` reports
+   Xcode incompatible, update Xcode. Accepting the Android SDK licences
+   (`sdkmanager --licenses`) or the Xcode licence (`sudo xcodebuild -license accept`), and
+   installing Xcode's command-line tools (`xcode-select --install`), need a person at the
+   machine. Finish the other checks first, then stop and report every one of these the owner
+   must run.
+6. Clean (`dotnet clean`, remove `bin/` and `obj/`) and build each target framework separately
+   to isolate platform errors.
+7. No emulator: `emulator -list-avds`, start one with `emulator -avd <name>`, then
+   `adb devices`; `adb kill-server && adb start-server` if the list is empty.
+8. Reload the IDE solution after workload or SDK changes.
+9. Still failing: `dotnet build --verbosity diagnostic 2>&1 | tee build-diag.log` and search
+   `error MSB` and `error NU`. Escalate (a known-good environment or an issue) when
+   `maui-check` passes but a clean build still fails, or the failure began after an OS or Xcode
+   update (that needs a new workload or SDK). If an empty new MAUI project also fails, file an
+   issue at dotnet/maui with `dotnet --info` and the `maui-check` output.
 
 ## Security and data handling
 
