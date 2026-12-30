@@ -297,8 +297,11 @@ public static partial class SuppressionScan
     [GeneratedRegex(@"\bslop-disable(?:-next-line)?\b", RegexOptions.CultureInvariant)]
     private static partial Regex DisablesSlopDetector();
 
-    /// <summary>AI-SLOP-Detector's Python decorator.</summary>
-    [GeneratedRegex(@"@\s*slop\.ignore\b", RegexOptions.CultureInvariant)]
+    /// <summary>
+    ///     AI-SLOP-Detector's Python decorator, under each name it honours. Imported bare as <c>ignore</c> it is taken for
+    ///     the detector's only with a <c>reason</c> argument, or when the arguments start on a later line.
+    /// </summary>
+    [GeneratedRegex(@"@\s*slop(?:_detector)?\.ignore\b|^\s*@\s*ignore\s*\(\s*(?:$|.*\breason\s*=)", RegexOptions.CultureInvariant)]
     private static partial Regex IgnoresSlopDetector();
 
     /// <summary>One added line, with the number it carries in the file as the change leaves it.</summary>

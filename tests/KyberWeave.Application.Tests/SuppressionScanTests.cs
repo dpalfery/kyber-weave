@@ -160,6 +160,9 @@ public sealed class SuppressionScanTests
     [InlineData("// slop-disable-next-line js_empty_catch fp: probed on purpose", "slop-disable comment")]
     [InlineData("# slop-disable all", "slop-disable comment")]
     [InlineData("@slop.ignore(reason=\"x\", rules=[\"nesting\"])", "slop.ignore decorator")]
+    [InlineData("@ignore(reason=\"x\")", "slop.ignore decorator")]
+    [InlineData("@ignore(", "slop.ignore decorator")]
+    [InlineData("@slop_detector.ignore(reason=\"x\")", "slop.ignore decorator")]
     public void AnAddedScannerIgnoreIsListedEvenWhenItStatesAReason(string line, string form)
     {
         SuppressionCandidates candidates = SuppressionScan.FromDiff(AddedDiff(3, line));

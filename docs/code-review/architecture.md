@@ -779,7 +779,7 @@ suppression passes untouched, and a change that adds none passes.
 
 **Scanner ignores are listed for a reviewer, reason or not.** The AI-slop scanners accept any reason of the
 right length, so an author can silence one with a comment. The command therefore lists every added
-`slopwatch-ignore` comment, `[SlopwatchSuppress]` attribute, `slop-disable` comment and `@slop.ignore`
+`slopwatch-ignore` comment, `[SlopwatchSuppress]` attribute, `slop-disable` comment and `@slop.ignore` (or `@ignore(reason=…)`)
 decorator, and every changed file under `.slopwatch/`, `slop-scan.config.json` or `.slopconfig.yaml`. A
 Markdown file is not searched for the ignore forms, because it can only describe them. slop-scan has no inline
 ignore, so its configuration file is the only way to silence it. In a review, pass `--base <merge base>`: the
