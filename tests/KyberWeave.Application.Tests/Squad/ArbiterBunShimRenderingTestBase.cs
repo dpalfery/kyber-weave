@@ -10,7 +10,10 @@ public abstract class ArbiterBunShimRenderingTestBase : ArbiterShimRenderingTest
     private protected ArbiterBunShimRenderingTestBase(ISquadRenderer renderer, SquadTarget target, string shimPath)
         : base(renderer, target, shimPath)
     {
+        Target = target;
     }
+
+    private SquadTarget Target { get; }
 
     /// <summary>The shim writes both phases of the plugin-event envelope with every field the hook reads.</summary>
     [Fact]
@@ -56,6 +59,21 @@ public abstract class ArbiterBunShimRenderingTestBase : ArbiterShimRenderingTest
         Assert.True(emptyCheck >= 0, "shim must test for empty stdout");
         Assert.True(parse > emptyCheck, "the empty-stdout check must precede parsing the decision");
         Assert.Contains("{ decision: \"allow\" }", content, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The plugin sees every tool call. It starts the hook only for the calls that start a helper, so a shell or file
+    /// call costs no process and cannot be blocked by a hook that does not start.
+    /// </summary>
+    [Fact]
+    public async Task RenderAsync_Shim_StartsTheHookOnlyForCallsThatStartAHelper()
+    {
+        string content = await ShimContentAsync();
+
+        string tools = Target == SquadTarget.OpenCode ? "[\"task\",\"subagent\"]" : "[\"task\"]";
+        string name = Target == SquadTarget.OpenCode ? "event.tool" : "input.tool";
+        string skip = $"if (!{tools}.includes({name})) {{";
+        Assert.Equal(2, content.Split(skip).Length - 1);
     }
 
     /// <summary>Without an Arbiter wiring there is no shim, under its own path or any other.</summary>

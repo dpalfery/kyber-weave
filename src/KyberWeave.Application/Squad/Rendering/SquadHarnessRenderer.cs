@@ -440,10 +440,11 @@ public sealed class SquadHarnessRenderContext
     /// </summary>
     /// <remarks>
     /// Prompt insertion is not an Arbiter action: the hook is installed whenever a wiring is configured, enabled or
-    /// not, because a host with the Arbiter off still dispatches workers and still needs their prompts. The hook
-    /// process reads the host configuration and either judges the short dispatch first or only inserts.
+    /// not, at project and at user scope, because a host with the Arbiter off still dispatches workers and still needs
+    /// their prompts. The hook process reads the host configuration and either judges the short dispatch first or only
+    /// inserts. An instance render installs none.
     /// </remarks>
-    public bool DispatchHooks => Scope == SquadDeploymentScope.Project && Request.Arbiter is not null;
+    public bool DispatchHooks => Scope != SquadDeploymentScope.Instance && Request.Arbiter is not null;
 
     /// <summary>The timeout a dispatch hook carries, from the wiring this render was given.</summary>
     public int DispatchHookTimeoutSeconds => Request.Arbiter?.HookTimeoutSeconds ?? 0;
@@ -765,7 +766,7 @@ public sealed class SquadHarnessRenderContext
 
     /// <summary>
     /// Adds Squad's owned block for a shared hook file whose containers are <c>PreToolUse</c> and
-    /// <c>PostToolUse</c> matcher groups, when the request enables Arbiter. Files are untouched
+    /// <c>PostToolUse</c> matcher groups, when the request enables Arbiter or installs the dispatch hook. Files are untouched
     /// either way: the block travels separately for the deployment plan to splice. Under global
     /// scope the file sits directly beneath the harness's global root, so the harness's project
     /// directory (<c>.codex/</c>, <c>.agents/</c> and so on) is dropped from the path.
@@ -775,26 +776,21 @@ public sealed class SquadHarnessRenderContext
     /// <param name="includeSubagentStop">
     /// Adds a <c>SubagentStop</c> entry: a matcher-less group with the same command and timeout.
     /// Factory asks for it because it fires a hook when a background subagent stops; Claude
-    /// renders its own global block with the same entry, because it fires the event too.
-    /// </param>
-    /// <param name="installWhenDisabled">
-    /// Installs the block even with the Arbiter off, for the harness whose adapter also inserts a dispatch prompt.
-    /// A harness whose adapter cannot rewrite the dispatch keeps its disabled render unchanged and takes the prompt
-    /// file instead.
+    /// renders its own global block with the same entry, because it fires the event too. Arbiter on only.
     /// </param>
     /// <param name="includeWorkerGuardHooks">
     /// Adds the worker guard's own groups: a <c>PreToolUse</c> group matching every tool, a <c>SessionStart</c> and
     /// <c>SessionEnd</c> with no matcher, and a second <c>PostToolUse</c> group on the dispatch matcher. Factory needs
-    /// the session events because its tool-call payload names no calling sub-agent.
+    /// the session events because its tool-call payload names no calling sub-agent. Arbiter on only: these run on
+    /// every tool call.
     /// </param>
     public void AddArbiterMatcherGroupBlock(
         SquadHookBlockFormat format,
         string matcher,
         bool includeSubagentStop = false,
-        bool installWhenDisabled = false,
         bool includeWorkerGuardHooks = false)
     {
-        if (EnabledArbiter is null && !(installWhenDisabled && DispatchHooks))
+        if (EnabledArbiter is null && !DispatchHooks)
         {
             return;
         }
@@ -808,14 +804,14 @@ public sealed class SquadHarnessRenderContext
             new SquadRenderedBlockEntry("PreToolUse", MatcherGroup(matcher, commandLine, timeoutSeconds)),
             new SquadRenderedBlockEntry("PostToolUse", MatcherGroup(matcher, commandLine, timeoutSeconds))
         ];
-        if (includeSubagentStop)
+        if (includeSubagentStop && EnabledArbiter is not null)
         {
             entries.Add(new SquadRenderedBlockEntry(
                 "SubagentStop",
                 MatcherGroup(matcher: null, commandLine, timeoutSeconds)));
         }
 
-        if (includeWorkerGuardHooks)
+        if (includeWorkerGuardHooks && EnabledArbiter is not null)
         {
             string workerGuard = ArbiterHookWiring.WorkerGuardCommandLine(Token);
             entries.Add(new SquadRenderedBlockEntry(

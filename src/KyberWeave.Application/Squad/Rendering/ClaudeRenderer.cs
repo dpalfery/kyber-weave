@@ -213,8 +213,33 @@ public sealed class ClaudeRenderer : SquadHarnessRenderer
 
     private protected override void RenderArbiter(SquadHarnessRenderContext context)
     {
-        if (context.EnabledArbiter is not { } arbiter || context.Scope != SquadDeploymentScope.Global)
+        if (context.Scope != SquadDeploymentScope.Global || !context.DispatchHooks)
         {
+            return;
+        }
+
+        if (context.EnabledArbiter is not { } arbiter)
+        {
+            // Arbiter off: the one action left is inserting the prompt, which only the dispatch call needs.
+            context.Blocks.Add(new SquadRenderedBlock(
+                HarnessRegistry.ClaudeToken,
+                "settings.json",
+                SquadHookBlockFormat.Claude,
+                [
+                    new SquadRenderedBlockEntry(
+                        "PreToolUse",
+                        new JsonObject
+                        {
+                            ["matcher"] = "^(Agent|Task)$",
+                            ["hooks"] = new JsonArray(
+                                new JsonObject
+                                {
+                                    ["type"] = "command",
+                                    ["command"] = ArbiterHookWiring.HookCommandLine(SquadTarget.Claude, context.Scope),
+                                    ["timeout"] = context.DispatchHookTimeoutSeconds
+                                })
+                        })
+                ]));
             return;
         }
 
