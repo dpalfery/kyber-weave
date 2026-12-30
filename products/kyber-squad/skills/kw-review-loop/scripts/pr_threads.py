@@ -57,7 +57,7 @@ THREAD_NODE = """id isResolved isOutdated path line
           }""".replace("REPLY", REPLY_NODE)
 COMMENT_NODE = "body url updatedAt viewerDidAuthor author { login __typename }"
 
-# The comments of one thread after the first hundred.
+# The comments of one thread, for those past the first hundred and for a second look before resolving.
 REPLIES_QUERY = """
 query($id: ID!, $cursor: String) {
   node(id: $id) {
@@ -145,16 +145,22 @@ class PullRequest:
         text = PAGE_QUERY.replace("FIELD", field).replace("NODE", node)
         return read_pages(field, lambda cursor: self.query(text, cursor))
 
-    def replies_after(self, thread):
-        def fetch(cursor):
-            answer = read_json(self.gh, "api", "graphql", "-f", f"query={REPLIES_QUERY}",
-                               "-f", f"id={thread['id']}", "-f", f"cursor={cursor}")
+    def replies(self, thread_id, cursor=None):
+        """One thread's comments from cursor on, or all of them without one."""
+        def fetch(after):
+            args = ["api", "graphql", "-f", f"query={REPLIES_QUERY}", "-f", f"id={thread_id}"]
+            if after:
+                args += ["-f", f"cursor={after}"]
+            answer = read_json(self.gh, *args)
             return answer["data"]["node"]
 
+        return read_pages("comments", fetch, cursor)
+
+    def replies_after(self, thread):
         cursor = thread["comments"]["pageInfo"].get("endCursor")
         if not cursor:
             raise GhError("GitHub announced more comments on a thread but gave no cursor")
-        return read_pages("comments", fetch, cursor)
+        return self.replies(thread["id"], cursor)
 
     def threads(self):
         found = self.pages("reviewThreads", THREAD_NODE)
@@ -363,6 +369,9 @@ def reply(request, items, apply, out=print):
                 if not posted:
                     request.gh("api", f"repos/{request.repo}/pulls/{request.number}/comments/{cid}/replies",
                                "-f", f"body={body}")
+                if resolve:  # a person may have joined since the threads were read
+                    resolve = may_resolve(item["outcome"],
+                                          {**thread, "comments": {"nodes": request.replies(thread["id"])}})
                 if resolve:
                     done = read_json(request.gh, "api", "graphql", "-f", f"query={RESOLVE}",
                                      "-f", f"id={thread['id']}")
