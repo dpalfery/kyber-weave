@@ -41,11 +41,12 @@ public static class ArbiterPromptHooks
 
         try
         {
+            string command = ArbiterHookWiring.HookCommandLine(HarnessRegistry.CopilotCli.Token, SquadDeploymentScope.Global);
             return files.FileExists(hookPath)
                 && RunsBeforeDispatch(
                     files.ReadAllText(hookPath),
                     ShellField(environment),
-                    ArbiterHookWiring.HookCommandLine(HarnessRegistry.CopilotCli.Token, SquadDeploymentScope.Global));
+                    line => string.Equals(line, command, StringComparison.Ordinal));
         }
         catch (Exception ex) when (FileFailure.Is(ex) || ex is JsonException)
         {
@@ -170,7 +171,7 @@ public static class ArbiterPromptHooks
         return content.Contains(WorkerGuardVerb, StringComparison.Ordinal);
     }
 
-    private static string ShellField(IProcessEnvironment environment) =>
+    internal static string ShellField(IProcessEnvironment environment) =>
         environment.OperatingSystem == OperatingSystemKind.Windows ? "powershell" : "bash";
 
     private static IEnumerable<JsonObject> PreToolUseEntries(string content) =>
@@ -181,17 +182,18 @@ public static class ArbiterPromptHooks
             : [];
 
     /// <summary>
-    /// Whether a Copilot hook file runs <paramref name="command"/> on <c>preToolUse</c> for the <c>task</c> tool, the
-    /// one event that can still change the dispatch.
+    /// Whether a Copilot hook file runs the wanted command on <c>preToolUse</c> for the <c>task</c> tool, the one event
+    /// that can still change the dispatch.
     /// </summary>
     /// <remarks>
     /// Copilot reads a matcher as <c>^(?:matcher)$</c> and runs the field named for the host's shell, so the check
     /// does both.
     /// </remarks>
-    private static bool RunsBeforeDispatch(string content, string shellField, string command) =>
+    internal static bool RunsBeforeDispatch(string content, string shellField, Func<string, bool> isWanted) =>
         PreToolUseEntries(content).Any(entry =>
             MatchesWholeToolName(entry["matcher"], "task")
-            && string.Equals(Text(entry[shellField])?.Trim(), command, StringComparison.Ordinal));
+            && Text(entry[shellField])?.Trim() is { } command
+            && isWanted(command));
 
     // Only an absent matcher selects every tool; one that is not text selects none.
     private static bool MatchesWholeToolName(JsonNode? matcher, string toolName) =>

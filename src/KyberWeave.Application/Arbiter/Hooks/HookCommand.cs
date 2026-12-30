@@ -171,7 +171,7 @@ public sealed class HookCommand : IArbiterHookHost
                         bool projectHookCovers;
                         try
                         {
-                            projectHookCovers = _projectHooks.CoversHarness(repoRoot, adapter.HarnessToken);
+                            projectHookCovers = _projectHooks.CoversHarness(repoRoot, adapter.HarnessToken, caller);
                         }
                         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
                         {

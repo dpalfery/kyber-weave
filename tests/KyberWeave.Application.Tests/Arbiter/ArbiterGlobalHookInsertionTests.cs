@@ -3,9 +3,11 @@ using System.Text.Json.Nodes;
 using KyberWeave.Arbiter.Hooks;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Contracts.Services;
+using KyberWeave.Core.Arbiter;
 using KyberWeave.Core.Configuration;
 using KyberWeave.Core.Docs.Search;
 using KyberWeave.Core.Docs.Validation;
+using KyberWeave.Tests.Fakes;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -224,6 +226,51 @@ public sealed class ArbiterGlobalHookInsertionTests
         Assert.DoesNotContain(PiNoHookLog, run.Stderr, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("copilot-cli", "copilot-cli/pre-task-object.json", "toolArgs", null)]
+    [InlineData("copilot-vscode", "copilot-vscode/pre-runsubagent-dispatch.json", "tool_input", "conductor")]
+    public async Task GlobalScope_CopilotWithoutAProjectHook_InsertsTheTaskPrompt(
+        string harness, string fixture, string argumentsKey, string? caller)
+    {
+        using ArbiterGlobalHookScenario scenario = ArbiterGlobalHookScenario.Create();
+        UseTheRealProbe(scenario);
+        string payload = CopilotDispatch(scenario.ProjectRoot, fixture, argumentsKey);
+
+        HookRun run = await RunGlobal(scenario.Project, harness, payload, new ScriptedPrompts(), caller);
+
+        Assert.Equal(0, run.Exit);
+        Assert.Contains($"no project {harness} hook", run.Stderr, StringComparison.Ordinal);
+        Assert.Contains("Nothing was left out.", run.Stdout, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("copilot-cli", "copilot-cli/pre-task-object.json", "toolArgs", null)]
+    [InlineData("copilot-vscode", "copilot-vscode/pre-runsubagent-dispatch.json", "tool_input", "conductor")]
+    public async Task GlobalScope_CopilotWithItsProjectHook_DefersToIt(
+        string harness, string fixture, string argumentsKey, string? caller)
+    {
+        using ArbiterGlobalHookScenario scenario = ArbiterGlobalHookScenario.Create();
+        UseTheRealProbe(scenario);
+        scenario.WriteProjectFile(
+            ".github/hooks/kyber-arbiter.json",
+            """
+            { "version": 1, "hooks": { "preToolUse": [
+              { "type": "command", "matcher": "task", "bash": "kyber-weave-arbiter hook --harness copilot-cli" }
+            ] } }
+            """);
+        scenario.WriteProjectFile(
+            ".github/agents/conductor.agent.md",
+            "---\nname: conductor\nhooks:\n  PreToolUse:\n  - type: command\n"
+            + "    command: kyber-weave-arbiter hook --harness copilot-vscode --caller conductor\n---\n\nBody.\n");
+        string payload = CopilotDispatch(scenario.ProjectRoot, fixture, argumentsKey);
+
+        HookRun run = await RunGlobal(scenario.Project, harness, payload, new ScriptedPrompts(), caller);
+
+        Assert.Equal(0, run.Exit);
+        Assert.Contains(ArbiterGlobalHookScenario.DeferredLog, run.Stderr, StringComparison.Ordinal);
+        Assert.DoesNotContain("Nothing was left out.", run.Stdout, StringComparison.Ordinal);
+    }
+
     /// <summary>
     /// The whole path over the real prompt service: the hook passes on the agent the harness is starting, so a
     /// handoff with no task file carries that agent's gates, and the task part its dispatcher wrote survives.
@@ -253,14 +300,25 @@ public sealed class ArbiterGlobalHookInsertionTests
         InMemoryArbiterHost host,
         string harness,
         string payload,
-        ITaskPromptServiceFactory prompts)
+        ITaskPromptServiceFactory prompts,
+        string? caller = null)
     {
         HookCommand command = host.HookCommand(host.Registry(host.Engine()), prompts: prompts);
         using StringWriter stdout = new();
         using StringWriter stderr = new();
-        int exit = await command.RunAsync(harness, null, payload, stdout, stderr, HookScope.Global, host.HomeDirectory);
+        int exit = await command.RunAsync(harness, caller, payload, stdout, stderr, HookScope.Global, host.HomeDirectory);
         return new HookRun(exit, stdout.ToString(), stderr.ToString());
     }
+
+    private static void UseTheRealProbe(ArbiterGlobalHookScenario scenario) =>
+        scenario.ProjectHooks.Inner = new ProjectDispatchHookProbe(scenario.Project.Files, new FakeProcessEnvironment());
+
+    private static string CopilotDispatch(string root, string fixture, string argumentsKey) =>
+        ArbiterGlobalHookScenario.Fixture(root, fixture, payload =>
+        {
+            payload["cwd"] = root;
+            payload[argumentsKey]!["prompt"] = TaskDispatch;
+        });
 
     private static string AntigravityDispatch(string root, string prompt) =>
         ArbiterGlobalHookScenario.Fixture(root, "antigravity/real-pre-conductor-marked.json", payload =>

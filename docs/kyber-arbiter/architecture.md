@@ -1580,11 +1580,14 @@ flowchart TD
   and engine as a project hook, so the answer is the same.
 - **Other harnesses** keep deferring when the project enables Arbiter, logging
   `deferred-to-project (<harness>: no per-dispatch probe; the project's own <harness> hooks decide)`.
-  Antigravity, OpenCode, Factory, Cursor and Pi defer only when the project carries its own hook for them
+  Antigravity, OpenCode, Factory, Cursor, Pi, Command Code and Copilot defer only when the project carries its own
+  hook for them
   (`ProjectDispatchHookProbe`: an Arbiter `PreToolUse` entry on `invoke_subagent` in `.agents/hooks.json`; on
   `Task` in `.factory/hooks.json`, or its `settings.json` `hooks` key when `hooks.json` is absent; a
-  `preToolUse` entry on `Task` in `.cursor/hooks.json`; or the shim `.opencode/plugins/kyber-arbiter.ts` or
-  `.pi/extensions/kyber-arbiter.ts`). Without one, the user-level hook inserts the task prompt without
+  `preToolUse` entry on `Task` in `.cursor/hooks.json`; the shim `.opencode/plugins/kyber-arbiter.ts`,
+  `.pi/extensions/kyber-arbiter.ts` or `.commandcode/mods/kyber-arbiter.ts`; for Copilot CLI a `preToolUse` entry
+  on `task` in `.github/hooks/kyber-arbiter.json`, in the field named for the host's shell; or for Copilot in VS
+  Code a `PreToolUse` entry in the frontmatter of the calling agent, `.github/agents/<agent>.agent.md`). Without one, the user-level hook inserts the task prompt without
   evaluating, as it does for a project that opts out, so the worker never starts with only the header lines.
 
 The probe reads Claude Code's documented precedence (project sub-agents outrank user sub-agents; personal

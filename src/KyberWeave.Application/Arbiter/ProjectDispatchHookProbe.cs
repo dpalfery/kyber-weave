@@ -2,8 +2,11 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using KyberWeave.Application.Arbiter;
 using KyberWeave.Arbiter.Hooks;
 using KyberWeave.Contracts.Repositories;
+using KyberWeave.Core.Parsing;
+using YamlDotNet.Core;
 
 namespace KyberWeave.Core.Arbiter;
 
@@ -12,7 +15,7 @@ namespace KyberWeave.Core.Arbiter;
 /// whether to defer a dispatch or to answer it itself.
 /// </summary>
 /// <remarks>
-/// Six harnesses have a project hook file this probe reads. Antigravity keeps a <c>PreToolUse</c> matcher
+/// Eight harnesses have a project hook file this probe reads. Antigravity keeps a <c>PreToolUse</c> matcher
 /// group for <c>invoke_subagent</c> in <c>.agents/hooks.json</c>. Factory keeps its event map in
 /// <c>.factory/hooks.json</c>, falling back to the <c>hooks</c> key of <c>.factory/settings.json</c> when that
 /// file is absent, and dispatches on <c>Task</c>. Cursor keeps a <c>hooks.preToolUse</c> list in
@@ -20,13 +23,18 @@ namespace KyberWeave.Core.Arbiter;
 /// entry's command runs the project-scope hook. The JSON files are read as JSONC: a comment or a trailing
 /// comma must not hide a hook the file declares. OpenCode keeps the plugin shim at
 /// <c>.opencode/plugins/kyber-arbiter.ts</c>, Pi at <c>.pi/extensions/kyber-arbiter.ts</c>, and Command
-/// Code its project mod at <c>.commandcode/mods/kyber-arbiter.ts</c>. Every other
+/// Code its project mod at <c>.commandcode/mods/kyber-arbiter.ts</c>. Copilot CLI keeps
+/// <c>.github/hooks/kyber-arbiter.json</c> and runs the field named for the host's shell. Copilot in VS Code declares
+/// the hook in the calling agent's frontmatter, <c>.github/agents/&lt;caller&gt;.agent.md</c>, so a call that names no
+/// agent is not covered. Every other
 /// harness reports true, which keeps today's deferral. A missing or malformed file is not a project hook.
 /// A file that is present but cannot be read throws. The hook host logs that failure and still inserts the
 /// task prompt, because it could not prove a project hook and a bare allow would leave only the header lines.
 /// </remarks>
 /// <param name="files">The file system the project hook files are read through.</param>
-public sealed class ProjectDispatchHookProbe(IFileSystem files) : IProjectDispatchHookProbe
+/// <param name="environment">Names the host's operating system, which picks the shell field Copilot CLI runs.</param>
+public sealed class ProjectDispatchHookProbe(IFileSystem files, IProcessEnvironment environment)
+    : IProjectDispatchHookProbe
 {
     private const string AntigravityToken = HarnessRegistry.AntigravityToken;
     private const string FactoryToken = HarnessRegistry.FactoryToken;
@@ -34,6 +42,10 @@ public sealed class ProjectDispatchHookProbe(IFileSystem files) : IProjectDispat
     private const string OpenCodeToken = HarnessRegistry.OpenCodeToken;
     private const string PiToken = HarnessRegistry.PiToken;
     private const string CommandCodeToken = HarnessRegistry.CommandCodeToken;
+    private const string CopilotCliToken = HarnessRegistry.CopilotCliToken;
+    private const string CopilotVsCodeToken = HarnessRegistry.CopilotVsCodeToken;
+    private const string CopilotCliHookPath = ".github/hooks/kyber-arbiter.json";
+    private const string CopilotAgentsPath = ".github/agents";
     private const string AntigravityHookPath = ".agents/hooks.json";
     private const string FactoryHookPath = ".factory/hooks.json";
     private const string FactorySettingsPath = ".factory/settings.json";
@@ -48,6 +60,8 @@ public sealed class ProjectDispatchHookProbe(IFileSystem files) : IProjectDispat
     private const string AntigravityCommandMarker = $"kyber-weave-arbiter hook --harness {HarnessRegistry.AntigravityToken}";
     private const string FactoryCommandMarker = $"kyber-weave-arbiter hook --harness {HarnessRegistry.FactoryToken}";
     private const string CursorCommandMarker = $"kyber-weave-arbiter hook --harness {HarnessRegistry.CursorToken}";
+    private const string CopilotCliCommandMarker = $"kyber-weave-arbiter hook --harness {HarnessRegistry.CopilotCliToken}";
+    private const string CopilotVsCodeCommandMarker = $"kyber-weave-arbiter hook --harness {HarnessRegistry.CopilotVsCodeToken}";
     private const string ScopeFlag = "--scope";
     private const string ScopeEqualsGlobal = "--scope=global";
     private const string GlobalScopeValue = "global";
@@ -75,7 +89,7 @@ public sealed class ProjectDispatchHookProbe(IFileSystem files) : IProjectDispat
     };
 
     /// <inheritdoc />
-    public bool CoversHarness(string projectRoot, string harnessToken)
+    public bool CoversHarness(string projectRoot, string harnessToken, string? caller = null)
     {
         ArgumentNullException.ThrowIfNull(projectRoot);
         ArgumentNullException.ThrowIfNull(harnessToken);
@@ -110,7 +124,68 @@ public sealed class ProjectDispatchHookProbe(IFileSystem files) : IProjectDispat
             return ShimCovers(projectRoot, CommandCodeModPath);
         }
 
+        if (string.Equals(harnessToken, CopilotCliToken, StringComparison.Ordinal))
+        {
+            return CopilotCliCovers(projectRoot);
+        }
+
+        if (string.Equals(harnessToken, CopilotVsCodeToken, StringComparison.Ordinal))
+        {
+            return CopilotVsCodeCovers(projectRoot, caller);
+        }
+
         return true;
+    }
+
+    private bool CopilotCliCovers(string projectRoot)
+    {
+        if (ReadIfPresent(Path.Combine(projectRoot, CopilotCliHookPath)) is not { } text)
+        {
+            return false;
+        }
+
+        try
+        {
+            return ArbiterPromptHooks.RunsBeforeDispatch(
+                text,
+                ArbiterPromptHooks.ShellField(environment),
+                command => IsProjectHook(command, CopilotCliCommandMarker));
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
+    // The conductor guard's lowercase preToolUse entry is a different key, so it does not count.
+    private bool CopilotVsCodeCovers(string projectRoot, string? caller)
+    {
+        // The caller names a file, so anything that is more than a file name is not one of the project's agents.
+        if (string.IsNullOrWhiteSpace(caller)
+            || !string.Equals(Path.GetFileName(caller), caller, StringComparison.Ordinal)
+            || ReadIfPresent(Path.Combine(projectRoot, CopilotAgentsPath, $"{caller}.agent.md")) is not { } text)
+        {
+            return false;
+        }
+
+        try
+        {
+            FrontmatterReadResult agent = MarkdownFrontmatterReader.Read(text);
+            return MarkdownFrontmatterReader.Deserializer.Deserialize<object?>(agent.Yaml)
+                    is IDictionary<object, object> frontmatter
+                && frontmatter.TryGetValue("hooks", out object? hooks)
+                && hooks is IDictionary<object, object> events
+                && events.TryGetValue("PreToolUse", out object? entries)
+                && entries is IList<object> list
+                && list.OfType<IDictionary<object, object>>().Any(entry =>
+                    entry.TryGetValue("command", out object? command)
+                    && command is string line
+                    && IsProjectHook(line, CopilotVsCodeCommandMarker));
+        }
+        catch (YamlException)
+        {
+            return false;
+        }
     }
 
     private bool AntigravityCovers(string projectRoot)

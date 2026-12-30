@@ -21,6 +21,9 @@ public sealed class FakeProjectDispatchHookProbe : IProjectDispatchHookProbe
     /// <summary>Gets or sets the answer for every call; null answers from <see cref="Cover"/> and <see cref="Uncover"/>.</summary>
     public Func<string, string, bool>? Answer { get; set; }
 
+    /// <summary>Gets or sets a probe that answers every call in the fake's place, caller included.</summary>
+    public IProjectDispatchHookProbe? Inner { get; set; }
+
     /// <summary>Marks a harness as covered by a project hook.</summary>
     /// <param name="harnessToken">The harness token the project covers.</param>
     /// <returns>This fake, for chaining.</returns>
@@ -40,9 +43,11 @@ public sealed class FakeProjectDispatchHookProbe : IProjectDispatchHookProbe
     }
 
     /// <inheritdoc />
-    public bool CoversHarness(string projectRoot, string harnessToken)
+    public bool CoversHarness(string projectRoot, string harnessToken, string? caller = null)
     {
         Calls.Add((projectRoot, harnessToken));
-        return Answer?.Invoke(projectRoot, harnessToken) ?? _answers.GetValueOrDefault(harnessToken, true);
+        return Inner?.CoversHarness(projectRoot, harnessToken, caller)
+            ?? Answer?.Invoke(projectRoot, harnessToken)
+            ?? _answers.GetValueOrDefault(harnessToken, true);
     }
 }

@@ -57,9 +57,12 @@ hook's behaviour depends on the harness:
   `Arbiter global scope: deferred-to-project (<harness>: no per-dispatch probe; the project's own <harness> hooks decide).`
   Those harnesses have no per-dispatch probe yet, so a project with no hook for that harness is not gated there.
   `arbiter doctor` reports it as `ungated`.
-- **Antigravity, OpenCode, Factory, Cursor and Pi** with no project hook of their own (no Arbiter entry in
-  `.agents/hooks.json`, `.factory/hooks.json` or `.cursor/hooks.json`, no `.opencode/plugins/kyber-arbiter.ts`
-  or `.pi/extensions/kyber-arbiter.ts`) log
+- **Antigravity, OpenCode, Factory, Cursor, Pi, Command Code and Copilot** with no project hook of their own
+  (no Arbiter entry in `.agents/hooks.json`, `.factory/hooks.json` or `.cursor/hooks.json`, no
+  `.opencode/plugins/kyber-arbiter.ts`, `.pi/extensions/kyber-arbiter.ts` or
+  `.commandcode/mods/kyber-arbiter.ts`, and for Copilot no `task` entry in `.github/hooks/kyber-arbiter.json`
+  on the command line, or no `PreToolUse` entry in the calling agent's `.github/agents/<agent>.agent.md` in VS
+  Code) log
   `Arbiter global scope: no project <harness> hook; inserting the task prompt without evaluation.`
   The worker gets its task prompt; the dispatch is still not gated, as above. With a project hook they defer.
 
