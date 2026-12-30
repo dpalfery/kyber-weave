@@ -137,6 +137,7 @@ public sealed class PrePushHookTests
             throw SkipException.ForSkip("Shell script tests require /bin/bash on a POSIX environment.");
 
         using TempDirectory temp = new();
+        // This stands in for git, so $1 is the subcommand; the flags the hook passes follow it.
         string git = Path.Combine(temp.Path, "git");
         await File.WriteAllTextAsync(
             git,
