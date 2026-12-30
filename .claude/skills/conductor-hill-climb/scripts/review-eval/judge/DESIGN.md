@@ -41,13 +41,14 @@ For counting, a claim lands in the first group that fits: wrong, by design, cann
 - Agreement is also shown for the rare answers alone. If nearly everything is true, two judges can agree 95% of the time and still never agree on what is wrong.
 - The same problem reported by two reviewers must get the same answers.
 - The judge must match David on at least 10 of the 12 marks in [calibration.html](calibration.html), and may never call "wrong" what he would fix, or the reverse. A match means that David's pick is one of the answers the judge gave: a finding can be both by design and impossible, and either pick is right. Twelve marks can expose a bad judge; they cannot prove a good one.
+- The sheet takes one pick for each claim, so it tests only that overall call. The 95% and 85% above are measured between the two judges, one question at a time, and need no marks. The area a claim is put in is checked only between the judges, never against David.
 - Below any of these, the score is shown as "not trusted". The instructions are corrected and tested again on other findings.
 
 ## How it shows the targets
 
 | Target | What is shown |
 |---|---|
-| 90% caught | One share for each area, with the size of the list and "at most" where the list is incomplete |
+| 90% caught | Plan, standards and tests: a share, with the size of the list, that can meet or miss the target. Bugs and maintainability: a share marked "at most", which can miss the target but never prove it. Security: a count of problems caught and missed, left out of this target because ten changes hold too few |
 | Under 10% false | Wrong, cannot happen and by design, each apart and added up. With about 110 findings the margin is about 6 points either way |
 | Few nitpicks | Nitpicks for each review |
 | Under $3.00 a review | Already recorded: $0.21, $0.53 and $0.22 on average for the three reviewers. The judge's own cost is kept apart |
