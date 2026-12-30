@@ -9,7 +9,8 @@ namespace KyberWeave.Core.Squad.Deployment;
 /// moved elsewhere, so doctor names every one it finds. <c>second-brain</c> moved to the
 /// Kyber-Docs skills deployed by <c>docs init</c>. The technology skills' rules moved into the
 /// standards templates a worker receives through
-/// <c>docs_get_coding_standard_for_technology</c>. The remedy is the same either way: delete the
+/// <c>docs_get_coding_standard_for_technology</c>. The three comment-fixing skills merged into
+/// <c>kw-review-loop</c>. The remedy is the same either way: delete the
 /// stale directory, then run <c>squad update</c> to reconcile the receipt.
 /// </remarks>
 public static class SquadRetiredSkills
@@ -27,6 +28,9 @@ public static class SquadRetiredSkills
         "The workflow moved to the Kyber-Docs skills (`" + NewHomeSkillPrefix + "*`, see `" +
         NewHomeSkill + "`); run `docs init` to deploy them.";
 
+    private const string ReviewLoopNewHome =
+        "The `kw-review-loop` skill replaces it; `squad update` deploys that skill.";
+
     /// <summary>Every retired skill doctor reports, each with where its content went.</summary>
     public static IReadOnlyList<SquadRetiredSkill> RetiredSkills { get; } =
     [
@@ -39,7 +43,10 @@ public static class SquadRetiredSkills
         TechnologySkill("python-dev", "python"),
         TechnologySkill("go-dev", "go"),
         TechnologySkill("github-devops", "github-actions", "csharp"),
-        TechnologySkill("csp-security", "csharp")
+        TechnologySkill("csp-security", "csharp"),
+        new SquadRetiredSkill("code-review-loop", ReviewLoopNewHome),
+        new SquadRetiredSkill("kilo-review-loop", ReviewLoopNewHome),
+        new SquadRetiredSkill("pr-review-fix-comments", ReviewLoopNewHome)
     ];
 
     /// <summary>Every retired skill name doctor reports.</summary>

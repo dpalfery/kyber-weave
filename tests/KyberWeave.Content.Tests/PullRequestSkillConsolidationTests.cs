@@ -17,7 +17,7 @@ namespace KyberWeave.Tests;
 /// <summary>
 /// Pins the single provider-aware <c>create-pull-request</c> skill that replaced
 /// <c>create-pull-request-github</c>, the delivery of every provider file and script it and
-/// <c>pr-review-fix-comments</c> route to, and the removal of one host project's facts from
+/// <c>kw-review-loop</c> route to, and the removal of one host project's facts from
 /// canonical Squad source.
 /// </summary>
 /// <remarks>
@@ -31,7 +31,7 @@ public sealed class PullRequestSkillConsolidationTests
     private static readonly ICorpusSource Corpus = CheckoutCorpusSource.Checkout;
 
     private const string CombinedSkill = "create-pull-request";
-    private const string ReviewSkill = "pr-review-fix-comments";
+    private const string ReviewSkill = "kw-review-loop";
     private const string RetiredSkill = "create-pull-request-github";
 
     private static readonly MarkdownPipeline Pipeline = new MarkdownPipelineBuilder()
@@ -50,7 +50,7 @@ public sealed class PullRequestSkillConsolidationTests
     private static readonly string[] ReviewSkillResources =
     [
         "providers/azure-devops.md",
-        "providers/github.md"
+        "scripts/pr_threads.py"
     ];
 
     /// <summary>
@@ -241,7 +241,7 @@ public sealed class PullRequestSkillConsolidationTests
     [Theory]
     [InlineData(CombinedSkill)]
     [InlineData(ReviewSkill)]
-    public void ProviderSelectionMatchesPrReviewFixCommentsAndLinksBothProviders(string skillName)
+    public void ProviderSelectionMatchesAcrossSkillsAndLinksEachProviderResource(string skillName)
     {
         SquadSource source = CanonicalSquadTree.SharedSource;
         SquadSkill skill = Assert.Single(source.Skills, candidate => candidate.Name == skillName);
@@ -260,7 +260,7 @@ public sealed class PullRequestSkillConsolidationTests
         }
 
         string[] links = LinkTargets(selection.Body);
-        foreach (string provider in ReviewSkillResources)
+        foreach (string provider in SelectionLinks(skillName))
         {
             Assert.True(
                 links.Contains(provider, StringComparer.Ordinal),
@@ -373,6 +373,14 @@ public sealed class PullRequestSkillConsolidationTests
         ReviewSkill => ReviewSkillResources,
         _ => throw new ArgumentOutOfRangeException(nameof(skillName), skillName, "Not a provider-aware skill.")
     };
+
+    /// <summary>
+    /// The files Provider Selection must link: a file per provider, except that the review loop
+    /// reaches GitHub through its script.
+    /// </summary>
+    private static string[] SelectionLinks(string skillName) => skillName == ReviewSkill
+        ? ReviewSkillResources
+        : ["providers/azure-devops.md", "providers/github.md"];
 
     private static void AssertSectionStates(Section[] sections, string heading)
     {
