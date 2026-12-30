@@ -348,6 +348,23 @@ public class StoreInterfaceShapeTests
     }
 
     [Fact]
+    public void WideReader_IsExactlyTheSixRoleReaders()
+    {
+        Type[] roles =
+        [
+            typeof(IRecordDetailReader),
+            typeof(ISessionFigureReader),
+            typeof(ISessionRecordReader),
+            typeof(ISessionSectionReader),
+            typeof(ISessionToolReader),
+            typeof(IStoredFieldsReader),
+        ];
+
+        Assert.Equal(roles, typeof(IRelationalStoreReader).GetInterfaces().OrderBy(static role => role.Name, StringComparer.Ordinal));
+        Assert.Empty(typeof(IRelationalStoreReader).GetMethods());
+    }
+
+    [Fact]
     public void StoredFieldsInventoryView_ModelsCatalogTableEntriesCountsAndMissingParentKeys()
     {
         StoredTableInventory table = new(
