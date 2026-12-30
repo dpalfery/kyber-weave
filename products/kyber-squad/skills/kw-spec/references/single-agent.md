@@ -8,6 +8,8 @@ Before writing anything, work in a run worktree. Unless you are already in one, 
 
 ## Phase by phase
 
+Before writing, start the run and tooling check if your agent instructions have not already done so: `kyber-weave run start --harness <your harness> --type feat --slug <short-slug>`, then `docs_run_tooling_check_and_repair_code_index` with the printed `where` as `projectPath`. To continue a spec committed on a branch the base does not have yet, add `--resume <that branch>`. Work only in that run worktree. A failed check stops the run; report its `fix:` line. If the required tools are unavailable, stop before writing and report what is missing.
+
 Write requirements, then design, then tasks, one phase at a time and in one session. Save the file before you present it.
 
 - **A person is here:** after each phase, show a short summary with its gaps and open questions, each with your recommendation, and wait for the answer. A clear yes is the approval; record it in the file with the date and who gave it. Anything else is a revision of the same phase. Never start the next phase on silence.
