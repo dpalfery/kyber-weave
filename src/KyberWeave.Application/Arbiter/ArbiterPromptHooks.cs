@@ -108,9 +108,17 @@ public static class ArbiterPromptHooks
     {
         try
         {
-            return files.FileExists(path) && RunsDispatchHook.IsMatch(files.ReadAllText(path));
+            if (!files.FileExists(path))
+            {
+                return false;
+            }
+
+            string text = files.ReadAllText(path);
+            // A commented-out spawn line in a plugin shim is not a hook. The other owned files are not TypeScript.
+            return RunsDispatchHook.IsMatch(
+                path.EndsWith(".ts", StringComparison.Ordinal) ? ProjectDispatchHookProbe.WithoutComments(text) : text);
         }
-        catch (Exception ex) when (FileFailure.Is(ex))
+        catch (Exception ex) when (FileFailure.Is(ex) || ex is RegexMatchTimeoutException)
         {
             return false;
         }

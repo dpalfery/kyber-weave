@@ -1,4 +1,5 @@
 using System.Security;
+using System.Text.RegularExpressions;
 using KyberWeave.Application.Arbiter;
 using KyberWeave.Core.Squad.Deployment;
 using KyberWeave.Core.Squad.Rendering;
@@ -24,6 +25,28 @@ public sealed class ArbiterPromptHooksTests
     public void AProjectShimThatSpawnsTheProgramByArgumentsIsFound(string relativePath, string shim)
     {
         string root = Seed([relativePath], [], (relativePath, shim));
+
+        Assert.True(Installed(root));
+    }
+
+    [Theory]
+    [InlineData("""// spawnSync("kyber-weave-arbiter", ["hook", "--harness", "pi"], {});""")]
+    [InlineData("""/* Bun.spawn(["kyber-weave-arbiter", "hook"]) */""")]
+    public void ACommentedOutSpawnIsNotAHook(string shim)
+    {
+        const string path = ".pi/extensions/kyber-arbiter.ts";
+        string root = Seed([path], [], (path, shim));
+
+        Assert.False(Installed(root));
+    }
+
+    [Fact]
+    public void AFileThatTimesOutTheMatchDoesNotHideALaterHook()
+    {
+        string root = Seed(["slow.md", "hook.md"], [], ("slow.md", "text"), ("hook.md", "kyber-weave-arbiter hook"));
+        _state.Files.FailWhen(
+            operation => operation.Name == "ReadAllText" && operation.Path!.EndsWith("slow.md", StringComparison.Ordinal),
+            new RegexMatchTimeoutException());
 
         Assert.True(Installed(root));
     }
