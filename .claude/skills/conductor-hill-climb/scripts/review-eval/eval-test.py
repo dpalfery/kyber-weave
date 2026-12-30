@@ -170,5 +170,56 @@ class Replies(Case):
         self.assertEqual(text.strip().splitlines(), lines)
 
 
+class Inputs(Case):
+    def cases(self, *entries):
+        path = self.put("cases.json", json.dumps({"cases": list(entries)}))
+        patch = mock.patch.object(review_eval, "CASE_FILE", path)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def entry(self, **changes):
+        return {"id": "one", "repo": "kw", "base": "b", "head": "h", "request": "first-commit", **changes}
+
+    def test_a_usable_case_loads(self):
+        self.cases(self.entry())
+        self.assertEqual(list(review_eval.load_cases()), ["one"])
+
+    def test_a_case_that_could_leave_the_work_folder_or_hide_another_is_refused(self):
+        for entries in ([self.entry(id="../../victim")], [self.entry(id="/tmp/victim")], [self.entry(repo="../kw")], [self.entry(), self.entry()], [{"id": "one"}]):
+            self.cases(*entries)
+            with self.assertRaises(SystemExit, msg=entries):
+                review_eval.load_cases()
+
+    def test_a_bad_case_file_does_not_stop_the_report(self):
+        (self.work / "runs").mkdir()
+        self.cases({})
+        self.quietly(review_eval.report)
+
+    def test_an_unknown_kind_starts_nothing(self):
+        with mock.patch.object(review_eval, "launch") as launch, self.assertRaises(SystemExit):
+            review_eval.run("plian", "a")
+        launch.assert_not_called()
+
+    def test_runs_that_need_saved_checks_stop_without_them(self):
+        self.put("cases/a/pack/request.md", "do it\n")
+        for kind in ("replay", "single", "loop"):
+            with self.assertRaises(SystemExit, msg=kind):
+                review_eval.run(kind, "a")
+            self.assertFalse((self.work / f"runs/{kind}-a-1").exists())
+
+    def test_replay_checks_what_the_listed_run_saved(self):
+        self.put("cases/a/pack/request.md", "do it\n")
+        self.put("runs/listed-a-1/pack/check-1.md", "C001 | B01 | f:1 | x | y\n")
+        with mock.patch.object(review_eval, "checking") as checking:
+            review_eval.run("replay", "a")
+        self.assertEqual(checking.call_args[0][3], ["C001 | B01 | f:1 | x | y"])
+
+    def test_a_broken_scan_is_named(self):
+        for text in ('{"hits": [', '{"hits": [{}], "failed": {}}', "[]"):
+            self.put("scans/a.json", text)
+            with self.assertRaisesRegex(SystemExit, "a.json", msg=text):
+                review_eval.scan_of("a")
+
+
 if __name__ == "__main__":
     unittest.main()

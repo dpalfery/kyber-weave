@@ -30,7 +30,8 @@ STRONG_MODEL = os.environ.get("KW_REVIEW_STRONG_MODEL", "claude-sonnet-5.6")
 BUDGET = float(os.environ.get("KW_REVIEW_BUDGET", "inf"))
 RESERVE = float(os.environ.get("KW_REVIEW_RESERVE", "50"))  # held back for each launch still running; one has cost 49.7
 SKILL = pathlib.Path(os.environ.get("KW_REVIEW_SKILL", HERE.parents[2] / "kw-code-skeptic/SKILL.md"))  # another version of the skeptic, to compare
-CASES = {c["id"]: c for c in json.loads(pathlib.Path(os.environ.get("KW_REVIEW_CASES", HERE / "cases.json")).read_text())["cases"]}
+CASE_FILE = pathlib.Path(os.environ.get("KW_REVIEW_CASES", HERE / "cases.json"))
+KINDS = ("v2", "plain", "strong", "listed", "replay", "remerge", "joined", "single", "loop", "skeptic", "second", "verify")
 CHARTERS = HERE.parents[4] / "products/kyber-squad/skills/code-review/references/lenses"
 
 # Checklist triggers: patterns looked for in added lines of code files.
@@ -66,6 +67,22 @@ def rules_for(clone, base, files):
     return "".join(keep) or text  # an older REVIEW.md without these headings is given whole
 
 
+def load_cases():
+    """The cases by id. An id and a repository name become folders under the work folder, so neither may name a path."""
+    try:
+        listed = json.loads(CASE_FILE.read_text())["cases"]
+        cases = {}
+        for case in listed:
+            if not all(isinstance(case[key], str) for key in ("id", "repo", "base", "head", "request")):
+                raise ValueError(f"a value that is not text in {case}")
+            if not re.fullmatch(r"\w[\w.-]*", case["id"]) or case["repo"] not in REPOS or case["id"] in cases:
+                raise ValueError(f"a repeated id, or an id or repository that cannot be used: {case['id']!r}, {case['repo']!r}")
+            cases[case["id"]] = case
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        sys.exit(f"{CASE_FILE}: {type(error).__name__}: {error}")
+    return cases
+
+
 def base_of(case):
     return case["base"] if case["base"] != "merge-base" else git(WORK / f"{case['repo']}.git", "merge-base", case["head"], "main").strip()
 
@@ -80,11 +97,14 @@ def request_for(case, clone, base):
 
 
 def prepare(*ids):
+    cases = load_cases()
+    if unknown := [i for i in ids if i not in cases]:
+        sys.exit(f"no case {', '.join(unknown)} in {CASE_FILE}")
     for name, source in REPOS.items():
         clone = WORK / f"{name}.git"
         if not clone.exists():
             git(source, "clone", "-q", "--bare", "--shared", str(source), str(clone))
-    for case in (CASES[i] for i in ids or CASES):
+    for case in (cases[i] for i in ids or cases):
         clone, out = WORK / f"{case['repo']}.git", WORK / "cases" / case["id"]
         base = base_of(case)
         if out.exists():
@@ -356,7 +376,31 @@ def merge(out, tree, pack, lines):
     print(f"{out.name}: {len(joined) - len(minor)} critical or major findings, {len(minor)} minor notes, {len(kept)} kept unmerged", flush=True)
 
 
-def listing(out, tree, pack, case):
+def scan_of(case_id):
+    """What the free checks found for a case."""
+    scan = WORK / "scans" / f"{case_id}.json"
+    if not scan.exists():
+        return {"hits": [], "failed": {"all": "not run"}}
+    try:
+        found = json.loads(scan.read_text())
+        usable = isinstance(found["failed"], dict) and all({"tool", "rule", "file", "line", "message"} <= hit.keys() for hit in found["hits"])
+    except (ValueError, KeyError, TypeError, AttributeError):
+        usable = False
+    if not usable:
+        sys.exit(f"{scan}: not a result of the free checks; run front.py again")
+    return found
+
+
+def saved_checks(case_id):
+    """The checks listed run 1 of a case handed out, in number order."""
+    pack = WORK / f"runs/listed-{case_id}-1/pack"
+    saved = sorted(line for path in pack.glob("check-*.md") for line in path.read_text().splitlines() if line.strip())
+    if not saved:
+        sys.exit(f"{pack}: no saved checks; run listed {case_id} first")
+    return saved
+
+
+def listing(out, tree, pack, case, scan):
     """Build the list: ready-made checks from the script first, then what one agent adds for every block."""
     diff = (pack / "diff.patch").read_text()
     files = list(front.added_lines(diff))
@@ -369,17 +413,15 @@ def listing(out, tree, pack, case):
         rules = "This repository has no REVIEW.md. Follow its AGENTS.md.\n"
     (pack / "rules.md").write_text(rules)
     (pack / "questions.md").write_text("\n\n".join(front.questions(tree, files).values()))
-    scan = WORK / "scans" / f"{case['id']}.json"
-    hits = json.loads(scan.read_text()) if scan.exists() else {"hits": [], "failed": {"all": "not run"}}
-    if hits["failed"]:
-        print(f"{out.name}: free checks that did not run: {hits['failed']}", flush=True)
+    if scan["failed"]:
+        print(f"{out.name}: free checks that did not run: {scan['failed']}", flush=True)
 
     def block_at(name, line):
         """The block that holds a line, else the last one before it in the same file, else the whole change."""
         before = [i for i, (file, start, _) in zip(ids, blocks) if file == name and start <= line]
         return before[-1] if before else "B00"
 
-    ready = [f"{block_at(name, line)} | {name}:{line} | {text} | {where}" for name, line, text, where in front.ready_checks(diff, hits["hits"])]
+    ready = [f"{block_at(name, line)} | {name}:{line} | {text} | {where}" for name, line, text, where in front.ready_checks(diff, scan["hits"])]
     (pack / "ready.md").write_text("\n".join(ready) + "\n")
     prompt = (HERE / "list.md").read_text().format(PACK=pack, TREE=tree)
     entries = re.findall(r"(?m)^\W*(B\d+ \|.+)$", launch(out, "list", prompt, tree, pack, agent=False, model=LIST_MODEL))
@@ -418,12 +460,21 @@ def findings_in(source, pattern):
 
 
 def run(kind, case_id, number="1"):
+    if kind not in KINDS:
+        sys.exit(f"no kind of run {kind!r}; use one of {', '.join(KINDS)}")
     case_dir, out = WORK / "cases" / case_id, WORK / "runs" / f"{kind}-{case_id}-{number}"
     if kind in ("second", "verify"):  # on the review an earlier skeptic run saved
         source = WORK / "runs" / f"{os.environ.get('KW_REVIEW_SECOND_OF', 'skeptic')}-{case_id}-{number}/review.md"
         found = findings_in(source, SEVERITY_FIRST)
     elif kind == "joined":
         found = [f for n in "123" for f in findings_in(WORK / f"runs/plain-{case_id}-{n}/review.md", PLACE_APART)]
+    elif kind == "listed":
+        cases = load_cases()
+        if case_id not in cases:
+            sys.exit(f"no case {case_id} in {CASE_FILE}")
+        case, scan = cases[case_id], scan_of(case_id)
+    elif kind in ("replay", "single", "loop"):
+        saved = saved_checks(case_id)
     out.mkdir(parents=True)
     tree, pack = case_dir / "tree", out / "pack"
     shutil.copytree(case_dir / "pack", pack)
@@ -443,21 +494,19 @@ def run(kind, case_id, number="1"):
             (out / f"{kind}.md").write_text("No findings to check.\n")
         return
     if kind == "listed":
-        checking(out, tree, pack, numbered(listing(out, tree, pack, CASES[case_id])))
+        checking(out, tree, pack, numbered(listing(out, tree, pack, case, scan)))
         return
     if kind == "remerge":  # only the last step, on an earlier full run
         merge(out, tree, pack, [l for l in (WORK / f"runs/listed-{case_id}-1/review.md").read_text().splitlines() if l.startswith("- ")])
         return
     if kind in ("single", "loop"):
-        saved = [line for p in (WORK / f"runs/listed-{case_id}-1/pack").glob("check-*.md") for line in p.read_text().splitlines()]
-        checking(out, tree, pack, sorted(saved), size=len(saved) if kind == "single" else CHECK_BATCH, loop=kind == "loop")
+        checking(out, tree, pack, saved, size=len(saved) if kind == "single" else CHECK_BATCH, loop=kind == "loop")
         return
     if kind == "joined":
         merge(out, tree, pack, [f"- **{s.capitalize()} — `{place}`** (F{n:03}): {text}" for n, (s, place, text) in enumerate(found, 1)])
         return
     if kind == "replay":  # only the checking step, on the list an earlier run saved
-        saved = "".join(p.read_text() for p in sorted((WORK / f"runs/listcheck-{case_id}-1/pack").glob("checks-*.md")))
-        checking(out, tree, pack, saved.splitlines())
+        checking(out, tree, pack, saved)
         return
     reply = launch(out, "review", f"MODE: review\nTREE: {tree}\nPACK: {pack}", tree, pack, agent=True)
     if re.search(SERIOUS, reply):

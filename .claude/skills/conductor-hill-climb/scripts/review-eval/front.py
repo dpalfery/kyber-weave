@@ -210,5 +210,8 @@ def collect(tree, diff):
 
 if __name__ == "__main__":
     found = collect(sys.argv[1], pathlib.Path(sys.argv[2]).read_text())
-    pathlib.Path(sys.argv[3]).write_text(json.dumps(found, indent=1))
+    target = pathlib.Path(sys.argv[3])
+    partial = target.with_name(target.name + ".partial")  # a scan that is stopped must not leave half a result
+    partial.write_text(json.dumps(found, indent=1))
+    partial.replace(target)
     print(sys.argv[3], len(found["hits"]), "hits", found["seconds"], "FAILED " + json.dumps(found["failed"]) if found["failed"] else "")
