@@ -36,7 +36,12 @@ For each claim:
 4. **Does it matter?** Critical, major, minor or nitpick, by what goes wrong in use.
 5. **Which area?** One of the six. The headings in the reviews do not match them.
 
-The judge does not see who wrote the finding, the severity the reviewer gave, or the list of known problems. Matching findings to the lists is a separate step afterwards.
+The judge does not see who wrote the finding, the severity the reviewer gave, or the list of known problems. Matching claims to the lists is a separate step afterwards:
+
+- **A claim matches a list item only if both describe the same failure in the same file.** A related problem, or another failure in that file, is not a match. The right failure in the wrong file is noted, but does not count as caught.
+- **One claim can match several items, and several claims can match one item.** Each item counts as caught once.
+- **Only a claim judged true can match.** If a claim judged wrong describes a listed item, one of the two is mistaken, and both are checked again.
+- Two agents match separately, without seeing who wrote the review, and a third settles what they disagree on. They need 85% agreement, like the judges' other answers.
 
 For counting, a claim lands in the first group that fits: wrong, cannot tell, by design, cannot happen, nitpick, worth fixing. Shares are of claims, not of findings.
 
