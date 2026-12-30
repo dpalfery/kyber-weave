@@ -195,8 +195,8 @@ archive, and manages their transactional deployment, drift tracking, and lifecyc
 harness targets. All thirteen renderers are implemented and registered (`copilot`, `cursor`, `claude`,
 `codex`, `antigravity`, `opencode`, `kilo`, `pi`, `factory`, `warp`, `zcode`, `devin`, and `commandcode`).
 
-Every raw `SKILL.md` except the five explicitly evolved skills (`bug-crusher`, `code-review`, `product-owner`,
-`create-pull-request`, and `pr-review-fix-comments`) matches the canonical
+Every raw `SKILL.md` except the four explicitly evolved skills (`bug-crusher`, `code-review`, `product-owner`,
+and `create-pull-request`) matches the canonical
 bytes; the retired `create-pull-request-github` skill is folded into `create-pull-request`.
 Canonical storage preserves every supplemental resource beside each `SKILL.md`. Each release archive
 adds the `.apm/skills` skills and their resource files. Renderers project every file a Markdown link reaches beside the rendered

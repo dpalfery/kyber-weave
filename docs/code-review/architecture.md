@@ -583,7 +583,8 @@ lens prompt. That is the injection surface closed at the point the value is writ
 
 `review.task-gates` is the developer exit gate's counterpart to `review.gates`: a map from an
 agent slug to that agent's ordered gates, and `review.technology-gates` is the same map keyed by
-the technology the task names, which is what the tiered developer roster uses. `kyber-weave review
+the technology the task names, which is what the tiered developer roster uses. A change that is in no
+plan names it with `--technology <name>`. `kyber-weave review
 gates --agent <slug>` runs the first of those that resolves — the agent's own entry, then the task
 technology's, then the entry of the technology agent the shipped map names, then the parent
 technology's — against the files the agent changed. Both are optional; when no route declares a

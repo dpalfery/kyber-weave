@@ -1,5 +1,6 @@
 using KyberWeave.Core.Configuration;
 using KyberWeave.Core.Docs.Validation;
+using KyberWeave.Core.Processes;
 using KyberWeave.Tests.FileSystem;
 using Xunit;
 
@@ -44,6 +45,81 @@ public sealed class PacketHostFactsTests
         Assert.Contains("-m \"Task: T4\"", facts, StringComparison.Ordinal);
         Assert.Contains("return the sha as COMMIT", facts, StringComparison.Ordinal);
         Assert.Contains("never push", facts, StringComparison.Ordinal);
+    }
+
+    /// <summary>The gate runner reads a planned task's technology from its plan; with no task the command must carry it.</summary>
+    [Theory]
+    [InlineData(null, "kyber-weave review gates . --agent dev-easy --technology csharp --task <slug> --paths <file>")]
+    [InlineData("T1", "`review gates --agent dev-easy` runs them")]
+    public void TheGateCommandCarriesTheTechnologyOnlyWhenNoTaskNamesIt(string? taskId, string command)
+    {
+        KyberWeaveConfig config = KyberWeaveConfigAssembler.FromYaml(
+            "review:\n  technology-gates:\n    csharp:\n      - id: tests\n        run: [echo, tests]\n");
+
+        string facts = _hostFacts.Render(_root, config, "dev-easy", taskId, technology: "csharp");
+
+        Assert.Contains(command, facts, StringComparison.Ordinal);
+    }
+
+    /// <summary>The printed command is pasted into a shell, and the role was not necessarily validated.</summary>
+    [Theory]
+    [InlineData(null)]
+    [InlineData("T1")]
+    public void TheGateCommandQuotesAHostileRole(string? taskId)
+    {
+        const string role = "dev-easy; git push #";
+        KyberWeaveConfig config = Config("review:\n  technology-gates:\n    csharp:\n      - id: tests\n        run: [echo, tests]\n");
+
+        string facts = _hostFacts.Render(_root, config, role, taskId, technology: "csharp");
+
+        Assert.Contains("--agent " + ShellQuote.Quote(role), facts, StringComparison.Ordinal);
+        Assert.DoesNotContain("--agent " + role, facts, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("T1")]
+    public void TheGateCommandJoinsARoleThatLooksLikeAnOption(string? taskId)
+    {
+        KyberWeaveConfig config = Config("review:\n  technology-gates:\n    csharp:\n      - id: tests\n        run: [echo, tests]\n");
+
+        string facts = _hostFacts.Render(_root, config, "-o", taskId, technology: "csharp");
+
+        Assert.Contains("--agent=-o", facts, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheGateCommandQuotesAHostileTechnology()
+    {
+        const string technology = "csharp; echo pwned";
+        KyberWeaveConfig config = Config("review:\n  task-gates:\n    dev-easy:\n      - id: tests\n        run: [echo, tests]\n");
+
+        string facts = _hostFacts.Render(_root, config, "dev-easy", null, technology: technology);
+
+        Assert.Contains("--technology " + ShellQuote.Quote(technology), facts, StringComparison.Ordinal);
+        Assert.DoesNotContain("--technology " + technology, facts, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ABlankTechnologyPrintsTheCommandWithoutTheOption()
+    {
+        KyberWeaveConfig config = Config("review:\n  task-gates:\n    dev-easy:\n      - id: tests\n        run: [echo, tests]\n");
+
+        string facts = _hostFacts.Render(_root, config, "dev-easy", null, technology: "  ");
+
+        Assert.Contains("`review gates --agent dev-easy` runs them", facts, StringComparison.Ordinal);
+        Assert.DoesNotContain("--technology", facts, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void WithNoTaskIdTheSectionPointsAtTheSlugTheDispatchNames()
+    {
+        string facts = _hostFacts.Render(_root, Config(), "dev-easy", null, technology: "csharp");
+
+        Assert.DoesNotContain("<task-id>", facts, StringComparison.Ordinal);
+        Assert.Contains("`.agent_scratchpad/<slug>/`", facts, StringComparison.Ordinal);
+        Assert.Contains("-m \"Task: <slug>\"", facts, StringComparison.Ordinal);
+        Assert.Contains("`<slug>` is the short slug your dispatch names", facts, StringComparison.Ordinal);
     }
 
     [Fact]

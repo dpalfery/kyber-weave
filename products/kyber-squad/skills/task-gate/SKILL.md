@@ -11,7 +11,8 @@ metadata:
 
 The task gate is the exit check a developer agent runs on its own work before it reports a task
 done: the review gates declared for the agent in `.kyber-weave/kyber-weave.yml`, run by
-`kyber-weave review gates . --agent <self> --task <task-id>`. It is deterministic,
+`kyber-weave review gates . --agent <self> --task <task-id>`, plus
+`--technology <name>` and one `--paths` per changed file when the task is in no plan. It is deterministic,
 so the result is the gates' output and not the agent's opinion of its change. It covers one task and
 never inspects files the task did not change.
 

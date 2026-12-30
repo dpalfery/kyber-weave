@@ -1281,12 +1281,13 @@ and validates.
   contract in [requirements](requirements.md) (KS-001 and the render requirement). The
   earlier 48-file Copilot tree that omitted resources is historical, not current
   behaviour.
-- **Skill canonical bytes and retained resources**: `code-review-loop` and `kilo-review-loop` are
+- **Skill canonical bytes and retained resources**: `kw-review-loop` is
   authored in Kyber-Squad.
   Every imported canonical raw `SKILL.md` except the
-  five explicitly evolved skills (`bug-crusher`, `code-review`, `product-owner`,
-  `create-pull-request`, and `pr-review-fix-comments`) still matches the canonical bytes;
-  `create-pull-request-github` is retired into `create-pull-request`. Canonical source and both
+  four explicitly evolved skills (`bug-crusher`, `code-review`, `product-owner`,
+  and `create-pull-request`) still matches the canonical bytes;
+  `create-pull-request-github` is retired into `create-pull-request`, and `code-review-loop`,
+  `kilo-review-loop` and `pr-review-fix-comments` are retired into `kw-review-loop`. Canonical source and both
   recursive package formats retain every skill resource under
   `products/kyber-squad/skills/` beside each `SKILL.md`, and resolve the retained references. The
   `response-format` skill is retired (see [response preferences](#response-preferences-injected-at-deploy)). Every retained resource
@@ -2498,13 +2499,11 @@ are shipped in shadow until enforced (see the [Arbiter architecture](../kyber-ar
 - **Code review.** Every lens and refutation dispatch of one review carries `REVIEW_RUN: <id>`, so the
   findings of one review share a store and a repeated finding is refuted as a duplicate
   (`KW-ARB-DUP-001`). A refutation of a finding dropped as a nitpick is skipped (`KW-ARB-NITPICK-002`).
-- **Review loops.** `kilo-review-loop` and `code-review-loop` read bot-authored issue comments and
-  review bodies as well as inline threads. A bot's PR-level summary is classified row by row
-  (`KW-ARB-COMMENT-001`, summary mode). After pushing, the loop posts one PR comment that links the
-  summary and lists **Fixed**, **Already fixed**, **Nitpick** and **Not changed** rows. While
-  `KW-ARB-COMMENT-001` is in shadow the Arbiter hands every summary row back as `real`, so the loop acts
-  on each row as it would without the Arbiter. A summary has
-  no thread, so nothing is resolved; inline threads keep reply-and-resolve.
+- **Review loop.** `kw-review-loop` does not call the Arbiter. `KW-ARB-COMMENT-001` ships in shadow and
+  hands every comment back as `real`, so a call per comment changed nothing; the agent decides each
+  comment against the code. No shipped skill calls `arbiter_classify_bot_review_comment` now, so the rule
+  gathers no shadow data from Squad runs. The tool and its CLI form still work. After pushing, the loop
+  answers a bot's summary findings in one PR comment, because a summary has no thread to resolve.
 - **Known gap.** The fixing-commit check for summary rows (Requirement 20.5) is not delivered. An
   `already-fixed` answer for a summary row rests on the model alone.
 
@@ -2605,7 +2604,7 @@ task without one — and `failed attempts` is how many attempts at that task alr
 A failed attempt moves the next attempt exactly one tier up and never down. A failure on `dev-hard`
 stays on `dev-hard`, where the existing circuit-breaker applies unchanged: the limit of three rework
 dispatches per failure cluster, and above it architect mediation. A dispatch that belongs to no task
-has no rating, so it starts on `dev-medium` and moves to `dev-hard` on its second attempt. A task
+has no rating unless the caller gives one, so it starts on `dev-medium` and moves to `dev-hard` on its second attempt. A task
 whose role is `docs-dev` or `devops` keeps that role and is never stepped up.
 
 One step up, never a jump to `dev-hard` on the third try, is the owner's choice of the existing
@@ -2665,7 +2664,10 @@ the rule writes nothing.
 ### What a tiered dispatch carries
 
 The conductor dispatches the task id, the task's technology where the dispatch belongs to no task,
-and the failed-attempt count, plus the prior-results file when earlier reports matter. The dispatch
+and the failed-attempt count, plus the prior-results file when earlier reports matter. A dispatch that
+belongs to no task also carries a `<task>` part the dispatcher writes, and the dispatcher may name a
+`difficulty` to the dispatch tool to choose the tier. Its prompt prints the gate command with
+`--technology`, because the gate runner has no task file to read the technology from. The dispatch
 hook replaces the task id with the whole prompt before the worker starts, so the conductor never
 reads or retypes it, and every other line of the dispatch survives. The prompt's parts, its tags and
 the harness-by-harness delivery path are in
