@@ -190,6 +190,7 @@ request's CI and bot review, cost is the run's AI units from `score-run.py`.
   picks for each labelled request in `prompts.tsv`, and what the pick costs. A full run reports its
   spend only at the end, so this is the only place routing cost shows. Run it before a `kwv4` run.
   `python3 -m unittest routing_test_check` in that folder checks its parser without spending anything.
+  It refuses to run on Windows, where a `copilot` run it started could survive it and keep spending.
 - **Copilot homes.** Each non-kyber mode runs in a signed-in Copilot home (`COPILOT_HOME`), which
   decides the servers and agents the run sees. `control` has its own (`KW_CONTROL_HOME`). The three
   `kw*` modes default to one shared home (`KW_HOME`). Keep `kwconductor` and `kwv4` in the same home,

@@ -10,6 +10,7 @@ seconds, every tool call and the units spent. Pass: 90% correct with every "must
 read, no skill or helper started, at most one fetch (of the ticket, pull request or spec the request names) per prompt, a median under 20 seconds, and every run
 exiting 0 and reporting its units.
 Check the parser without spending anything: python3 -m unittest routing_test_check (in this folder).
+macOS and Linux only: on Windows a run it started can outlive it and keep spending, so it refuses to start there.
 """
 import argparse
 import concurrent.futures as futures
@@ -163,28 +164,24 @@ def parse(stdout):
 def kill_tree(process):
     """Kill a run and everything it started: killing only the launcher can leave the real run spending.
 
-    On POSIX each run leads its own process group, which still holds a child whose parent has exited. The walk
-    over parent links also finds a child that moved to another group. Windows has the parent links only.
-    Finding the children is best effort. The run itself is killed whatever happens.
+    Each run leads its own process group, which still holds a child whose parent has exited. The walk over parent
+    links also finds a child that moved to another group. Finding the children is best effort. The run itself is
+    killed whatever happens.
     """
     try:
-        if os.name == "posix":
-            listing = subprocess.run(["ps", "-A", "-o", "pid=,ppid="], capture_output=True, text=True, check=True).stdout
-            pairs = [fields for fields in (line.split() for line in listing.splitlines()) if len(fields) == 2]
-            family = [str(process.pid)]
-            for parent in family:
-                family += [pid for pid, ppid in pairs if ppid == parent]
-            for pid in family[1:]:
-                with contextlib.suppress(OSError, ValueError):
-                    os.kill(int(pid), signal.SIGKILL)
-        else:
-            subprocess.run(["taskkill", "/T", "/F", "/PID", str(process.pid)], capture_output=True)
+        listing = subprocess.run(["ps", "-A", "-o", "pid=,ppid="], capture_output=True, text=True, check=True).stdout
+        pairs = [fields for fields in (line.split() for line in listing.splitlines()) if len(fields) == 2]
+        family = [str(process.pid)]
+        for parent in family:
+            family += [pid for pid, ppid in pairs if ppid == parent]
+        for pid in family[1:]:
+            with contextlib.suppress(OSError, ValueError):
+                os.kill(int(pid), signal.SIGKILL)
     except (OSError, subprocess.SubprocessError) as error:
         print(f"could not stop a timed-out run's child processes: {error}", file=sys.stderr)
     finally:
-        if os.name == "posix":
-            with contextlib.suppress(OSError):
-                os.killpg(process.pid, signal.SIGKILL)
+        with contextlib.suppress(OSError):
+            os.killpg(process.pid, signal.SIGKILL)
         process.kill()
 
 
@@ -207,9 +204,8 @@ def run_one(number, row, args, clone):
             out, err = process.communicate(timeout=args.timeout)
             code = process.returncode
             # A run can end and leave a child that holds no pipe and is still spending.
-            if os.name == "posix":
-                with contextlib.suppress(OSError):
-                    os.killpg(process.pid, signal.SIGKILL)
+            with contextlib.suppress(OSError):
+                os.killpg(process.pid, signal.SIGKILL)
         except subprocess.TimeoutExpired:
             kill_tree(process)
             code = 124
@@ -262,6 +258,10 @@ def summarize(model, results):
 
 
 def main():
+    # Before anything starts: without process groups, a run left behind cannot be found and keeps spending.
+    if os.name == "nt":
+        sys.exit("routing-test.py does not run on Windows: it cannot reliably stop the copilot processes it starts, "
+                 "and one left behind keeps spending. Run it on macOS or Linux.")
     parser = argparse.ArgumentParser()
     parser.add_argument("--home", required=True, type=lambda p: pathlib.Path(p).resolve())
     parser.add_argument("--out", required=True, type=lambda p: pathlib.Path(p).resolve())

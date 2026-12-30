@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Text.Json;
 using KyberWeave.Contracts.Repositories;
+using KyberWeave.Core.Processes;
 using KyberWeave.Domain.Doctor;
 using KyberWeave.Kernel.FileSystem;
 
@@ -50,9 +51,12 @@ public static class GateProgramsProbe
         List<string> missing =
         [
             .. applicable
-                .Where(command => !IsPresent(repositoryRoot, command.Run[0], programs))
-                .GroupBy(command => command.Run[0], StringComparer.Ordinal)
-                .Select(group => Describe(group.Key, group)),
+                .Where(command => !IsPresent(repositoryRoot, command, programs))
+                // A relative path names a different file in each directory; a bare name is the same program everywhere.
+                .GroupBy(command => (
+                    Program: command.Run[0],
+                    Directory: IsRelativePath(command.Run[0]) ? command.WorkingDirectory ?? string.Empty : string.Empty))
+                .Select(group => Describe(group.Key.Program, group, group.Key.Directory)),
         ];
 
         // dotnet reads the manifest from the directory a gate starts in, so one tool can be restored in one and not another.
@@ -93,15 +97,33 @@ public static class GateProgramsProbe
             string.Join(", ", named.Select(tool => Describe("dotnet " + tool.Key.Tool, tool)));
     }
 
-    private static string Describe(string program, IEnumerable<GateCommand> gates) =>
-        $"'{program}' ({string.Join(", ", gates.Select(gate => gate.GateId).Distinct(StringComparer.Ordinal))})";
+    private static string Describe(string program, IEnumerable<GateCommand> gates, string directory = "")
+    {
+        string from = directory.Length == 0 ? string.Empty : $" from '{directory}'";
+        return $"'{program}'{from} ({string.Join(", ", gates.Select(gate => gate.GateId).Distinct(StringComparer.Ordinal))})";
+    }
 
-    /// <summary>
-    ///     Whether the program would start. A relative path is looked up from the repository root, where the gates are run
-    ///     from: .NET starts it relative to the launching process's directory, never the gate's working directory.
-    /// </summary>
-    private static bool IsPresent(string repositoryRoot, string program, IProcessRunner programs) =>
-        Find(programs, program.AsSpan().ContainsAny('/', '\\') ? Path.Combine(repositoryRoot, program) : program) is not null;
+    /// <summary>Whether the program would start. A relative path is looked up where the gate run starts it: in the gate's working directory.</summary>
+    private static bool IsPresent(string repositoryRoot, GateCommand gate, IProcessRunner programs)
+    {
+        string program = gate.Run[0];
+        if (!ProcessRunner.ContainsDirectorySeparator(program))
+            return Find(programs, program) is not null;
+
+        try
+        {
+            string directory = Path.GetFullPath(Path.Combine(repositoryRoot, gate.WorkingDirectory ?? string.Empty));
+            return Find(programs, Path.GetFullPath(program, directory)) is not null;
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            // Words no path can be made of name nothing a gate could start.
+            return false;
+        }
+    }
+
+    private static bool IsRelativePath(string program) =>
+        ProcessRunner.ContainsDirectorySeparator(program) && !Path.IsPathRooted(program);
 
     private static string? Find(IProcessRunner programs, string program)
     {
@@ -122,10 +144,18 @@ public static class GateProgramsProbe
     /// </summary>
     private static string? PinnedTool(IReadOnlyList<string> run, HashSet<string> pinned) => run switch
     {
-        ["dotnet", "tool", "run", var name, ..] => pinned.Contains(name) ? name : null,
-        ["dotnet", var name, ..] => pinned.Contains("dotnet-" + name) ? "dotnet-" + name : pinned.Contains(name) ? name : null,
+        [var program, "tool", "run", var name, ..] when IsDotnet(program) => pinned.Contains(name) ? name : null,
+        [var program, var name, ..] when IsDotnet(program) =>
+            pinned.Contains("dotnet-" + name) ? "dotnet-" + name : pinned.Contains(name) ? name : null,
         _ => null,
     };
+
+    /// <summary>Whether a gate's program is dotnet itself, by name or by path, with or without Windows' <c>.exe</c>.</summary>
+    private static bool IsDotnet(string program)
+    {
+        string name = Path.GetFileName(program);
+        return name.Equals("dotnet", StringComparison.OrdinalIgnoreCase) || name.Equals("dotnet.exe", StringComparison.OrdinalIgnoreCase);
+    }
 
     /// <summary>
     ///     The commands pinned by the .NET tool manifests dotnet reads for a gate: in its directory and each one above it up

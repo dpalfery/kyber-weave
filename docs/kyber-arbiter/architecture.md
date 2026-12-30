@@ -5,7 +5,7 @@ doc-type: architecture
 component: KyberArbiter
 source-root: src/KyberWeave.Domain/Arbiter
 owner: dpalfery
-last-reviewed: 2026-12-27
+last-reviewed: 2026-12-30
 status: current
 decided-by:
   - adr/0053-kyber-arbiter-three-step-decision-gates
@@ -616,8 +616,8 @@ flowchart LR
     C -.->|"scoped: judges only an event<br/>whose task is that technology<br/>or builds on it"| D
 ```
 
-A folder file is YAML with no frontmatter and may hold `rules`, `test-file-patterns` and
-`lens-paths`; a rule keeps the shape it had in the shipped file. A file that cannot be read,
+A folder file is YAML with no frontmatter and may hold `rules` and `test-file-patterns`; a rule
+keeps the shape it had in the shipped file. A file that cannot be read,
 does not parse, or names a trigger the Arbiter does not know is reported by
 `kyber-weave arbiter validate` as `KW-ARB-CONFIG-017` naming the file and the rule, and the
 shipped rules for that folder stay in force. A rule that reads a fact its trigger does not

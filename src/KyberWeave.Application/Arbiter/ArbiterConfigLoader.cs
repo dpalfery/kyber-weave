@@ -29,7 +29,6 @@ public static class ArbiterConfigLoader
     {
         "rules",
         "test-file-patterns",
-        "lens-paths",
     };
 
     /// <summary>The keys one rule entry in a folder rules file may write.</summary>
@@ -73,8 +72,7 @@ public static class ArbiterConfigLoader
     /// <summary>What one folder rules file contributes: its rules, and the retrieval settings the config form supports.</summary>
     private sealed record FolderRulesDocument(
         List<ArbiterRule> Rules,
-        List<string> TestFilePatterns,
-        List<ArbiterLensPathEntry> LensPaths);
+        List<string> TestFilePatterns);
 
     /// <summary>The prefix every shipped rule id carries. Host rules must not use it.</summary>
     internal const string ShippedIdPrefix = "KW-ARB-";
@@ -141,19 +139,16 @@ public static class ArbiterConfigLoader
         IReadOnlyList<ArbiterRule> baseRules = defaults.Rules;
         IReadOnlyList<Diagnostic> folderFindings = [];
         IReadOnlyList<string> testFilePatterns = defaults.TestFilePatterns;
-        IReadOnlyList<ArbiterLensPathEntry> lensPaths = defaults.LensPaths;
         IReadOnlyDictionary<string, string> folderParents = defaults.RuleFolderParents;
         if (enabled && folders is not null && baseRules.Count > 0)
         {
             (IReadOnlyList<ArbiterRule> loaded,
                 IReadOnlyList<Diagnostic> findings,
                 IReadOnlyList<string> folderPatterns,
-                IReadOnlyList<ArbiterLensPathEntry> folderLensPaths,
                 IReadOnlyDictionary<string, string> parents) = LoadRuleFolders(baseRules, folders);
             baseRules = loaded;
             folderFindings = findings;
             testFilePatterns = MergeTestFilePatterns(defaults.TestFilePatterns, folderPatterns);
-            lensPaths = MergeLensPaths(defaults.LensPaths, folderLensPaths);
             folderParents = parents;
         }
 
@@ -174,7 +169,7 @@ public static class ArbiterConfigLoader
         }
 
         rules.AddRange(hostRules);
-        return Compose(defaults, section, enabled, rules, testFilePatterns, folderParents, lensPaths, folderFindings);
+        return Compose(defaults, section, enabled, rules, testFilePatterns, folderParents, folderFindings);
     }
 
     private static ArbiterRuleYaml FirstOverride(ArbiterYamlSection? section, string ruleId) =>
@@ -247,7 +242,6 @@ public static class ArbiterConfigLoader
         List<ArbiterRule> rules,
         IReadOnlyList<string> testFilePatterns,
         IReadOnlyDictionary<string, string> folderParents,
-        IReadOnlyList<ArbiterLensPathEntry> lensPaths,
         IReadOnlyList<Diagnostic> folderFindings)
     {
         ArbiterModelTargetingConfig modelTargeting = ArbiterConfigMergeSupport.MergeModelTargeting(defaults.ModelTargeting, section?.ModelTargeting);
@@ -261,7 +255,6 @@ public static class ArbiterConfigLoader
             Rules = ModelTargetingRules.Apply(rules, modelTargeting.Mode),
             TestFilePatterns = testFilePatterns,
             RuleFolderParents = folderParents,
-            LensPaths = lensPaths,
             ModelTargeting = modelTargeting,
             RuleFolderFindings = folderFindings,
             Stores = ArbiterConfigMergeSupport.MergeStores(defaults.Stores, section?.Stores),
@@ -296,7 +289,6 @@ public static class ArbiterConfigLoader
             Rules = merged.Rules,
             TestFilePatterns = merged.TestFilePatterns,
             RuleFolderParents = merged.RuleFolderParents,
-            LensPaths = merged.LensPaths,
             ModelTargeting = merged.ModelTargeting,
             RuleFolderFindings = merged.RuleFolderFindings,
             Stores = merged.Stores,
@@ -355,7 +347,6 @@ public static class ArbiterConfigLoader
     internal static (IReadOnlyList<ArbiterRule> Rules,
         IReadOnlyList<Diagnostic> Findings,
         IReadOnlyList<string> TestFilePatterns,
-        IReadOnlyList<ArbiterLensPathEntry> LensPaths,
         IReadOnlyDictionary<string, string> Parents) LoadRuleFolders(
         IReadOnlyList<ArbiterRule> shipped,
         RuleFolderRequest request)
@@ -366,7 +357,6 @@ public static class ArbiterConfigLoader
         List<ArbiterRule> rules = [.. shipped];
         List<Diagnostic> findings = [];
         List<string> testFilePatterns = [];
-        List<ArbiterLensPathEntry> lensPaths = [];
         Dictionary<string, string> parents = new(StringComparer.Ordinal);
         HashSet<string> applied = new(StringComparer.Ordinal);
         IReadOnlySet<string> shippedIds = new HashSet<string>(
@@ -375,7 +365,7 @@ public static class ArbiterConfigLoader
         foreach (string role in RoleFolders)
         {
             if (applied.Add(role))
-                TryApplyFolder(rules, request, role, technology: null, shippedIds, findings, testFilePatterns, lensPaths);
+                TryApplyFolder(rules, request, role, technology: null, shippedIds, findings, testFilePatterns);
         }
 
         foreach (string technology in request.Technologies
@@ -393,11 +383,11 @@ public static class ArbiterConfigLoader
             foreach (string folder in chain)
             {
                 if (applied.Add(folder))
-                    TryApplyFolder(rules, request, folder, folder, shippedIds, findings, testFilePatterns, lensPaths);
+                    TryApplyFolder(rules, request, folder, folder, shippedIds, findings, testFilePatterns);
             }
         }
 
-        return (rules, findings, testFilePatterns, lensPaths, parents);
+        return (rules, findings, testFilePatterns, parents);
     }
 
     /// <summary>
@@ -530,8 +520,7 @@ public static class ArbiterConfigLoader
         string? technology,
         IReadOnlySet<string> shippedIds,
         List<Diagnostic> findings,
-        List<string> testFilePatterns,
-        List<ArbiterLensPathEntry> lensPaths)
+        List<string> testFilePatterns)
     {
         FolderRulesSource? source = FindFolderRulesFile(request, name);
         if (source is null)
@@ -552,7 +541,6 @@ public static class ArbiterConfigLoader
 
         findings.AddRange(fileFindings);
         testFilePatterns.AddRange(document.TestFilePatterns);
-        lensPaths.AddRange(document.LensPaths);
 
         List<ArbiterRule> loaded = document.Rules;
         if (loaded.Count == 0)
@@ -712,14 +700,7 @@ public static class ArbiterConfigLoader
                     ? []
                     : [.. document.TestFilePatterns
                         .Where(pattern => !string.IsNullOrWhiteSpace(pattern))
-                        .Select(pattern => pattern.Trim())],
-                document?.LensPaths is null
-                    ? []
-                    : [.. document.LensPaths
-                        .Where(entry => !string.IsNullOrWhiteSpace(entry.Lens))
-                        .Select(entry => new ArbiterLensPathEntry(
-                            entry.Lens?.Trim() ?? string.Empty,
-                            entry.NotApplicableWhenAllMatch is null ? [] : [.. entry.NotApplicableWhenAllMatch]))]);
+                        .Select(pattern => pattern.Trim())]);
             return true;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -835,7 +816,7 @@ public static class ArbiterConfigLoader
             $"'{path}' has an unknown {scope} key '{key}'.",
             key,
             path,
-            "Check the key against the rule file shape: rules, test-file-patterns and lens-paths at top level.");
+            "Check the key against the rule file shape: rules and test-file-patterns at top level.");
 
     private static Diagnostic UnreadableFolderFile(string path, string cause) =>
         new(
@@ -1457,15 +1438,6 @@ public static class ArbiterConfigLoader
                 $"arbiter.provider.kind '{kind}' is not supported. Use none or systemone."),
         };
 
-    internal static IReadOnlyList<ArbiterLensPathEntry> ParseLensPaths(List<ArbiterLensPathYaml>? entries)
-    {
-        if (entries is null)
-            return [];
-        return entries.Select(entry => new ArbiterLensPathEntry(
-            entry.Lens ?? string.Empty,
-            entry.NotApplicableWhenAllMatch is null ? [] : [.. entry.NotApplicableWhenAllMatch])).ToList();
-    }
-
     /// <summary>The shipped test patterns plus the folder files' patterns, in order, without repeats.</summary>
     private static IReadOnlyList<string> MergeTestFilePatterns(
         IReadOnlyList<string> defaults,
@@ -1473,30 +1445,6 @@ public static class ArbiterConfigLoader
         folderPatterns.Count == 0
             ? defaults
             : [.. defaults.Concat(folderPatterns).Distinct(StringComparer.Ordinal)];
-
-    /// <summary>
-    /// The shipped lens paths plus the folder files' entries. A folder entry for a lens the defaults already hold replaces
-    /// that row, so a host can correct a lens's applicability where it declares the lens's rules.
-    /// </summary>
-    private static IReadOnlyList<ArbiterLensPathEntry> MergeLensPaths(
-        IReadOnlyList<ArbiterLensPathEntry> defaults,
-        IReadOnlyList<ArbiterLensPathEntry> folderPaths)
-    {
-        if (folderPaths.Count == 0)
-            return defaults;
-
-        List<ArbiterLensPathEntry> merged = [.. defaults];
-        foreach (ArbiterLensPathEntry entry in folderPaths)
-        {
-            int index = merged.FindIndex(existing => string.Equals(existing.Lens, entry.Lens, StringComparison.Ordinal));
-            if (index < 0)
-                merged.Add(entry);
-            else
-                merged[index] = entry;
-        }
-
-        return merged;
-    }
 }
 
 /// <summary>The per-section mergers that fold the host YAML over the shipped defaults.</summary>
@@ -1623,7 +1571,6 @@ internal static class ArbiterEmbeddedDefaultsLoader
         Assembly assembly = typeof(ArbiterConfigLoader).Assembly;
         List<ArbiterRule> rules = [];
         List<string> testFilePatterns = [];
-        List<ArbiterLensPathEntry> lensPaths = [];
 
         foreach (string resource in resources)
         {
@@ -1667,9 +1614,6 @@ internal static class ArbiterEmbeddedDefaultsLoader
 
             if (document?.TestFilePatterns is not null)
                 testFilePatterns.AddRange(document.TestFilePatterns);
-
-            if (document?.LensPaths is not null)
-                lensPaths.AddRange(ArbiterConfigLoader.ParseLensPaths(document.LensPaths));
         }
 
         if (rules.Count == 0)
@@ -1681,7 +1625,6 @@ internal static class ArbiterEmbeddedDefaultsLoader
         return new ArbiterConfig
         {
             TestFilePatterns = testFilePatterns,
-            LensPaths = lensPaths,
             Rules = rules,
         };
     }
@@ -1694,20 +1637,10 @@ internal sealed class ArbiterDefaultRulesYaml
     public List<ArbiterRuleYaml>? Rules { get; set; }
 
     public List<string>? TestFilePatterns { get; set; }
-
-    public List<ArbiterLensPathYaml>? LensPaths { get; set; }
 }
 
 /// <summary>The one key the Arbiter reads from a scope folder's standard frontmatter.</summary>
 internal sealed class StandardBuildsOnYaml
 {
     public string? BuildsOn { get; set; }
-}
-
-/// <summary>One <c>lens-paths</c> row in the embedded rules.</summary>
-internal sealed class ArbiterLensPathYaml
-{
-    public string? Lens { get; set; }
-
-    public List<string>? NotApplicableWhenAllMatch { get; set; }
 }
