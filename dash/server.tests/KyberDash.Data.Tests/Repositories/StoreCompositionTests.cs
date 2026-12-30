@@ -51,6 +51,8 @@ public sealed class StoreCompositionTests
         typeof(ProjectionWriteSql),
         typeof(SessionFigureMath),
         typeof(ToolFigureMath),
+        typeof(StoredTimestamp),
+        typeof(RelationalStoreVersions),
     };
 
     [Theory]
@@ -61,6 +63,7 @@ public sealed class StoreCompositionTests
 
         Assert.True(helper.IsAbstract && helper.IsSealed);
         Assert.All(helper.GetFields(Declared), static field => Assert.True(field.IsLiteral || field.IsInitOnly, field.Name));
+        Assert.DoesNotContain(helper.GetFields(Declared), static field => field.FieldType == typeof(IStoreDatabase));
         Assert.DoesNotContain(
             helper.GetMethods(Declared).SelectMany(static method => method.GetParameters()),
             static parameter => parameter.ParameterType == typeof(IStoreDatabase));
