@@ -35,7 +35,8 @@ findings Kilo and CodeRabbit raised across about 100 pull requests from 30 Sep t
    out of bounds for a review. Equally, flag unrelated edits *in* the diff (see
    [Scope discipline](#scope-discipline)).
 6. **Style and wording nits are nitpicks**: not reported, never fixed (see *What not to flag*).
-   A comment or document statement that is wrong or misleading, or a document that no longer matches the code, is **major**.
+   A comment or document statement that is wrong or misleading, or a document that no longer matches the code, is **major**,
+   even with no effect at runtime: the *cosmetic* grade in rule 7 never covers it.
 7. **Severity follows consequence**: data loss, wrong figures shown to the user, silent failure,
    or a crash path → critical when it ships silently or corrupts data, otherwise major. Wrong only
    in an edge case with a visible failure → minor. Cosmetic only → a nitpick, not reported.
@@ -171,8 +172,8 @@ Most of the Major CodeRabbit findings were here.
 
 - SQLite copy/open fallbacks: a failed cache copy must not drop committed WAL rows; check the
   fingerprint/checkpoint before opening a source immutable.
-- The KyberDash product database is never migrated in place (no `ALTER TABLE`). Any other migration
-  is idempotent, checks the column exists before `ALTER TABLE`, and says what a re-run does.
+- The KyberDash product database is never migrated in place, and no database here takes an
+  `ALTER TABLE` migration.
 - `~` is expanded before `path.join`; env-configured directories are normalised.
 - Zero-record checkpoints are not reused as proof that records were committed.
 - Case folding can change string length (`İ`); never reuse offsets from a lower-cased copy on
