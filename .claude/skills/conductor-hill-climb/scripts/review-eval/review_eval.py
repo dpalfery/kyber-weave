@@ -111,18 +111,36 @@ def prepare(*ids):
 def events(path):
     for line in path.read_text(errors="replace").splitlines():
         try:
-            yield json.loads(line)
+            event = json.loads(line)
         except ValueError:
-            pass
+            continue
+        if isinstance(event, dict):
+            yield event
+
+
+def data_of(event):
+    data = event.get("data")
+    return data if isinstance(data, dict) else {}
 
 
 def cost(path):
-    units = [(e.get("data") or {}).get("totalNanoAiu") for e in events(path) if e.get("type") == "session.usage_checkpoint"]
-    return max((u for u in units if u), default=0) / 1e9
+    """The units a log reports, or None when it holds no usage figure: absent is not zero."""
+    units = [data_of(e).get("totalNanoAiu") for e in events(path) if e.get("type") == "session.usage_checkpoint"]
+    units = [u for u in units if isinstance(u, (int, float))]
+    return max(units) / 1e9 if units else None
 
 
 def spent():
-    return sum(cost(p) for p in (WORK / "runs").glob("*/*.jsonl"))
+    """Units used so far. A stopped log with output but no usage figure is charged the reserve, never nothing."""
+    running = {p.stem for p in (WORK / "runs").glob("*.running")}  # those are reserved for separately
+    total = 0.0
+    for log in (WORK / "runs").glob("*/*.jsonl"):
+        used = cost(log)
+        if used is not None:
+            total += used
+        elif log.stat().st_size and f"{log.parent.name}-{log.stem}" not in running:
+            total += RESERVE
+    return total
 
 
 def reserve_budget(name):
@@ -131,8 +149,9 @@ def reserve_budget(name):
     with open(WORK / "runs/.lock", "w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         running = list((WORK / "runs").glob("*.running"))
-        if spent() + RESERVE * (len(running) + 1) > BUDGET:
-            sys.exit(f"budget: {spent():.1f} spent, {len(running)} running, limit {BUDGET}; not started")
+        used = spent()
+        if used + RESERVE * (len(running) + 1) > BUDGET:
+            sys.exit(f"budget: {used:.1f} spent, {len(running)} running, limit {BUDGET}; not started")
         marker = WORK / "runs" / f"{name}.running"
         marker.touch()
     return marker
@@ -159,11 +178,12 @@ def launch(out, step, prompt, tree, pack, agent, model=MODEL, session=None, docs
                                   stdin=subprocess.DEVNULL, stdout=stdout, stderr=stderr, timeout=3600).returncode
     finally:
         marker.unlink()
-    replies = [e["data"]["content"] for e in list(events(log))[before:] if e.get("type") == "assistant.message" and (e.get("data") or {}).get("content")]
+    replies = [e["data"]["content"] for e in list(events(log))[before:] if e.get("type") == "assistant.message" and data_of(e).get("content")]
     reply = replies[-1] if replies else ""
     with open(out / f"{step}.md", "a") as text:
         text.write(reply + "\n")
-    print(f"{out.name} {step}: exit {code}, {cost(log):.1f} units, {time.time() - start:.0f}s, {len(reply)} chars", flush=True)
+    used = cost(log)
+    print(f"{out.name} {step}: exit {code}, {'unknown' if used is None else f'{used:.1f}'} units, {time.time() - start:.0f}s, {len(reply)} chars", flush=True)
     return reply
 
 
@@ -222,8 +242,8 @@ def in_batches(out, step, items, prompt, model, size=CHECK_BATCH):
 def session_tokens(session):
     """Tokens a session holds after its last turn, and whether Copilot shortened its history."""
     seen = list(events(WORK / "home/session-state" / session / "events.jsonl"))
-    held = [e["data"].get("currentTokens") or 0 for e in seen if e.get("type") == "session.shutdown"]
-    return held[-1] if held else 0, any("compaction" in e.get("type", "") for e in seen)
+    held = [data_of(e).get("currentTokens") or 0 for e in seen if e.get("type") == "session.shutdown"]
+    return held[-1] if held else 0, any("compaction" in str(e.get("type", "")) for e in seen)
 
 
 def in_loop(out, tree, pack, checks):
@@ -426,9 +446,12 @@ def report():
         if not replies.get("review") and not (out / "notes.md").exists() or (needs_verify and not replies.get("verify")):
             print(out.name, "INCOMPLETE, left out of the median")
             continue
-        parts = {log.stem: round(cost(log), 1) for log in sorted(out.glob("*.jsonl"))}
-        totals.setdefault(out.name.split("-")[0], []).append(sum(parts.values()))
-        print(out.name, parts)
+        used = {log.stem: cost(log) for log in sorted(out.glob("*.jsonl"))}
+        if unknown := [step for step, units in used.items() if units is None]:
+            print(out.name, f"no usage figure for {', '.join(unknown)}, left out of the median")
+            continue
+        totals.setdefault(out.name.split("-")[0], []).append(sum(used.values()))
+        print(out.name, {step: round(units, 1) for step, units in used.items()})
     for kind, values in totals.items():
         print(f"{kind}: {len(values)} runs, median {statistics.median(values):.1f}, total {sum(values):.1f}")
 
