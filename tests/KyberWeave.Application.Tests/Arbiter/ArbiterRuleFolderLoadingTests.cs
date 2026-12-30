@@ -370,6 +370,8 @@ public sealed class ArbiterRuleFolderLoadingTests
         lens-paths:
           -
         """)]
+    [InlineData("lens-paths:")]
+    [InlineData("lens-paths: none")]
     public void ARulesFileThatStillHasLensPathsLoadsItsRulesAndIsWarned(string lensPaths)
     {
         string path = WriteFolder("conductor", lensPaths + "\n" + """

@@ -10,6 +10,7 @@ public sealed class ProgramPathCandidatesTests
     [Theory]
     [InlineData("./tools/check")]
     [InlineData("./tools/check.v2")]
+    [InlineData("./tools/check.exe")]
     public void OnWindowsAPathAlsoMeansItsExe(string program) =>
         Assert.Equal([program, program + ".exe"], ProcessRunner.PathCandidates(program, windows: true));
 

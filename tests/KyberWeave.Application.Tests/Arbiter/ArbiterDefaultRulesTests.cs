@@ -11,7 +11,7 @@ namespace KyberWeave.Tests.Arbiter;
 /// <summary>
 /// Contract for task 1.2 (shipped rules): the shipped rules in the embedded
 /// <c>default-rules.yml</c> equal the catalogue, validate with zero errors, and carry
-/// the test-file patterns, the <c>LENS-001</c> path table and the tuned thresholds.
+/// the test-file patterns and the tuned thresholds.
 /// Also covers <c>KW-ARB-CONFIG-002/-003/-004/-006/-007/-008</c>.
 /// RED: the embedded rules resource and <c>RuleValidator</c> do not exist yet.
 /// </summary>
