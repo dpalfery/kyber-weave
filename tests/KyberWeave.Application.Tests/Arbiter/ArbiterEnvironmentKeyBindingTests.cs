@@ -76,6 +76,7 @@ public sealed class ArbiterEnvironmentKeyBindingTests : IDisposable
             "conductor", "dev-medium", "Implement the parser.", config, TestContext.Current.CancellationToken);
 
         string? sent = Assert.Single(_transport.Authorizations)?.Parameter;
+        Assert.Equal(ForeignOrigin, SentOrigin());
         Assert.Equal(served ? EnvironmentKey : null, sent);
         Assert.Equal(served, _host.Credentials.Reads.Count == 0);
     }
@@ -93,6 +94,7 @@ public sealed class ArbiterEnvironmentKeyBindingTests : IDisposable
 
         ArbiterDoctorLine line = Assert.Single(result.Lines, line => line.Subject == "Key");
         Assert.Equal(served ? ArbiterDoctorStatus.Ok : ArbiterDoctorStatus.Warn, line.Status);
+        Assert.Contains(ForeignOrigin, line.Message, StringComparison.Ordinal);
         Assert.Equal(served, report.Items.All(diagnostic => diagnostic.Code != ArbiterKeyResolver.MissingKeyCode));
     }
 
@@ -105,6 +107,7 @@ public sealed class ArbiterEnvironmentKeyBindingTests : IDisposable
         DiagnosticReport report = new();
         Assert.True(_host.Get<IArbiterConfigResolver>().TryResolve(
             _host.WorkingDirectory, null, report, out KyberWeaveConfig config, out _));
+        Assert.Equal(ForeignEndpoint, config.Arbiter.Provider.Endpoint);
 
         ArbiterProviderCreation? creation = await _host.Get<IArbiterDryRunService>().CreateProviderAsync(
             config, null, report, TestContext.Current.CancellationToken);
@@ -113,7 +116,7 @@ public sealed class ArbiterEnvironmentKeyBindingTests : IDisposable
         Assert.NotNull(creation);
         Assert.Equal(
             served ? EnvironmentKey : null,
-            await creation.KeyResolver(new Uri(ForeignEndpoint), TestContext.Current.CancellationToken));
+            await creation.KeyResolver(new Uri(config.Arbiter.Provider.Endpoint), TestContext.Current.CancellationToken));
     }
 
     [Theory]
@@ -128,6 +131,18 @@ public sealed class ArbiterEnvironmentKeyBindingTests : IDisposable
         using IDisposable? owned = provider as IDisposable;
 
         Assert.Equal(served, provider is not null);
+        if (provider is null)
+        {
+            return;
+        }
+
+        _ = await provider.AskStep1Async(
+            [ArbiterProviderTestSupport.Rule()],
+            ArbiterProviderTestSupport.Facts(),
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.Equal(EnvironmentKey, Assert.Single(_transport.Authorizations)?.Parameter);
+        Assert.Equal(ForeignOrigin, SentOrigin());
     }
 
     [Fact]
@@ -157,6 +172,8 @@ public sealed class ArbiterEnvironmentKeyBindingTests : IDisposable
         Assert.Contains($"origin={ForeignOrigin}", status, StringComparison.Ordinal);
         Assert.Equal(served, status.Contains("key: found", StringComparison.Ordinal));
     }
+
+    private string SentOrigin() => Assert.Single(_transport.RequestUris)!.GetLeftPart(UriPartial.Authority);
 
     private static ArbiterProviderConfig Provider(string endpoint) =>
         new(ArbiterProviderKind.Systemone, endpoint, ArbiterProviderTestSupport.Model, 5000);
