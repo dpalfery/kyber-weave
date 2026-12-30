@@ -346,6 +346,22 @@ public sealed class GateReportFactsOverSeamsTests
         Assert.False(Facts().FailingRunFirst(Claim(red), Root));
     }
 
+    /// <summary>An advisory-only report agrees as NONE_APPLICABLE, but it passed nothing to have failed first.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AnAdvisoryOnlyRunHasNoFailingRunProofEitherWay(bool olderFailingRun)
+    {
+        if (olderFailingRun)
+            _ = Write("/repo/artifacts/task-gate-red.json", FailingRun());
+        _clock.Advance(TimeSpan.FromMinutes(20));
+        _ = Write(ReportPath, new GateReport(GateReport.CurrentSchema, [new GateResult("slop-scan", false, 1, "advice")]));
+        string claim = Claim(ReportPath, "NONE_APPLICABLE");
+
+        Assert.True(Facts().Agrees(claim, Root));
+        Assert.Null(Facts().FailingRunFirst(claim, Root));
+    }
+
     [Fact]
     public void AFolderThatCannotBeListedLeavesTheProofUndecided()
     {

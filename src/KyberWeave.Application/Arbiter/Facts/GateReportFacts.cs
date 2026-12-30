@@ -237,6 +237,10 @@ public sealed class GateReportFacts(
 
         DigestClaim claim = ReadClaim(returnedText, repositoryRoot)
             ?? throw new InvalidOperationException("A return that agreed with its report carries no readable claim.");
+        // An advisory-only run agrees with NONE_APPLICABLE, yet passed nothing that could have failed first.
+        if (!string.Equals(claim.Claimed, PassedStatus, StringComparison.Ordinal))
+            return null;
+
         string? path = Resolve(claim.ReportPath, repositoryRoot);
         if ((path is null || !store.FileExists(path)) && claim.WholeLinePath is not null)
             path = Resolve(claim.WholeLinePath, repositoryRoot) ?? path;
