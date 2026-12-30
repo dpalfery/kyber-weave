@@ -136,7 +136,8 @@ public sealed class ArbiterGlobalHookRefreshTests
     public async Task ACopilotHookThatCarriesTheWorkerGuardKeepsIt()
     {
         (string hookPath, ArbiterHookRefresher refresher) = CopilotRefresh(enabled: false);
-        Write(hookPath, "{\"bash\": \"kyber-weave-arbiter worker-guard --harness copilot-cli\"}");
+        // Spaced by hand: the same command, so still the guard.
+        Write(hookPath, """{"version":1,"hooks":{"preToolUse":[{"bash":"kyber-weave-arbiter  worker-guard --harness copilot-cli"}]}}""");
 
         _ = await refresher.RefreshAsync([]);
 

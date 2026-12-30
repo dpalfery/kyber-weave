@@ -489,15 +489,6 @@ public sealed class CopilotRenderer : SquadHarnessRenderer
         return new SquadDeploymentFile(relativePath, stream.ToArray(), "copilot");
     }
 
-    /// <summary>Whether a rendered Copilot CLI hook file carries the worker guard, so it was rendered with the Arbiter on.</summary>
-    /// <param name="content">The hook file's text.</param>
-    public static bool CarriesWorkerGuard(string content)
-    {
-        ArgumentNullException.ThrowIfNull(content);
-        return content.Contains(
-            ArbiterHookWiring.WorkerGuardCommandLine(HarnessRegistry.CopilotCli.Token), StringComparison.Ordinal);
-    }
-
     private static void WriteCliHookEntry(Utf8JsonWriter writer, string? matcher, string command, int timeoutSeconds)
     {
         writer.WriteStartObject();

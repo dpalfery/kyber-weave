@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using KyberWeave.Application.Arbiter;
 using KyberWeave.Arbiter.Hooks;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Contracts.Services;
@@ -354,7 +355,7 @@ internal sealed class ArbiterHookRefresher(
                         timeoutSeconds,
                         SquadDeploymentScope.Global,
                         "hooks/kyber-arbiter.json",
-                        includeWorkerGuard: wiring.Enabled || CopilotRenderer.CarriesWorkerGuard(before)).Content.Span),
+                        includeWorkerGuard: wiring.Enabled || ArbiterPromptHooks.CopilotHookRunsWorkerGuard(before)).Content.Span),
                 SquadTarget.CommandCode => CommandCodeRenderer.RenderArbiterMod(timeoutSeconds, SquadDeploymentScope.Global),
                 _ => string.Empty
             };

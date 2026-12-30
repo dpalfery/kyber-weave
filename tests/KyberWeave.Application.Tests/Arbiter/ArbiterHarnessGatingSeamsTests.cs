@@ -102,13 +102,13 @@ public sealed class ArbiterHarnessGatingSeamsTests
     /// global targets forgot. Reporting it would tell the operator to turn the Arbiter on.
     /// </summary>
     [Theory]
-    [InlineData("kyber-weave-arbiter hook --harness copilot-cli --scope global", false)]
-    [InlineData("kyber-weave-arbiter hook --harness copilot-cli --scope global; kyber-weave-arbiter worker-guard --harness copilot-cli", true)]
-    public void Build_CountsACopilotHookOwned_OnlyWhenItWasRenderedWithTheArbiterOn(string content, bool owned)
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Build_CountsACopilotHookOwned_OnlyWhenItWasRenderedWithTheArbiterOn(bool owned)
     {
         _files.CreateDirectory("/kw/home/.copilot");
         _files.CreateDirectory("/kw/home/.copilot/hooks");
-        _files.WriteAllText("/kw/home/.copilot/hooks/kyber-arbiter.json", content);
+        _files.WriteAllText("/kw/home/.copilot/hooks/kyber-arbiter.json", RenderedHook(includeWorkerGuard: owned));
         FakeSquadStateStore store = StoreOwning("hooks/kyber-arbiter.json", "copilot");
 
         HarnessGatingReport report = Gating(store).Build(Root, Home, KyberWeaveConfigDefaults.Product, []);
@@ -120,13 +120,13 @@ public sealed class ArbiterHarnessGatingSeamsTests
     /// A Copilot hook file rendered with the Arbiter off gates nothing, so the report must not call it a live gate.
     /// </summary>
     [Theory]
-    [InlineData("kyber-weave-arbiter hook --harness copilot-cli --scope global", false)]
-    [InlineData("kyber-weave-arbiter hook --harness copilot-cli --scope global; kyber-weave-arbiter worker-guard --harness copilot-cli", true)]
-    public void Build_CallsACopilotHookAGate_OnlyWhenItWasRenderedWithTheArbiterOn(string content, bool gates)
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Build_CallsACopilotHookAGate_OnlyWhenItWasRenderedWithTheArbiterOn(bool gates)
     {
         _files.CreateDirectory("/kw/home/.copilot");
         _files.CreateDirectory("/kw/home/.copilot/hooks");
-        _files.WriteAllText("/kw/home/.copilot/hooks/kyber-arbiter.json", content);
+        _files.WriteAllText("/kw/home/.copilot/hooks/kyber-arbiter.json", RenderedHook(includeWorkerGuard: gates));
         FakeSquadStateStore store = StoreOwning("hooks/kyber-arbiter.json", "copilot");
 
         HarnessGatingReport report = Gating(store).Build(Root, Home, KyberWeaveConfigDefaults.Product, ["copilot"]);
@@ -381,9 +381,11 @@ public sealed class ArbiterHarnessGatingSeamsTests
             new ArbiterHarnessGating(store, new FakeSquadGlobalRootResolver(Home), new NoClaudeHooks(), _files, new NoDeployment(), _paths, _environment, null!));
     }
 
-    private static string RenderedPromptHook() => Encoding.UTF8.GetString(
+    private static string RenderedPromptHook() => RenderedHook(includeWorkerGuard: false);
+
+    private static string RenderedHook(bool includeWorkerGuard) => Encoding.UTF8.GetString(
         CopilotRenderer.RenderCliHooksFile(
-            30, SquadDeploymentScope.Global, "hooks/kyber-arbiter.json", includeWorkerGuard: false).Content.Span);
+            30, SquadDeploymentScope.Global, "hooks/kyber-arbiter.json", includeWorkerGuard).Content.Span);
 
     private ArbiterHarnessGating DeployedGating(FakeSquadStateStore store, FakeProcessEnvironment? environment = null) =>
         new(store, new FakeSquadGlobalRootResolver(Home), new NoClaudeHooks(), _files, new CopilotDeployment(), _paths,

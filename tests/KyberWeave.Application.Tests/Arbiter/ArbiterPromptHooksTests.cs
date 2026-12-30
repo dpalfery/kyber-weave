@@ -89,6 +89,16 @@ public sealed class ArbiterPromptHooksTests
         Assert.False(Installed(root));
     }
 
+    [Theory]
+    [InlineData("""{"hooks":{"preToolUse":[{"bash":"kyber-weave-arbiter worker-guard --harness copilot-cli"}]}}""", true)]
+    [InlineData("""{"hooks":{"preToolUse":[{"powershell":" kyber-weave-arbiter   worker-guard  --harness copilot-cli "}]}}""", true)]
+    [InlineData("""{"hooks":{"preToolUse":[{"bash":"echo kyber-weave-arbiter worker-guard --harness copilot-cli"}]}}""", false)]
+    [InlineData("""{"hooks":{"postToolUse":[{"bash":"kyber-weave-arbiter worker-guard --harness copilot-cli"}]}}""", false)]
+    [InlineData("kyber-weave-arbiter worker-guard --harness copilot-cli", false)]
+    [InlineData("""{"hooks":{},"hooks":{}}""", false)]
+    public void TheWorkerGuardIsReadFromTheCommandCopilotRuns(string content, bool runs) =>
+        Assert.Equal(runs, ArbiterPromptHooks.CopilotHookRunsWorkerGuard(content));
+
     private bool Installed(string root) =>
         ArbiterPromptHooks.ProjectDispatchHookInstalled(_state.Store, _state.Files, root);
 

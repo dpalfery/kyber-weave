@@ -16,6 +16,8 @@ namespace KyberWeave.Application.Arbiter;
 /// </summary>
 public static class ArbiterPromptHooks
 {
+    private static readonly string[] ShellFields = ["bash", "powershell"];
+
     // A shared file or an agent body holds the command line. A plugin shim spawns the program by arguments instead:
     // "kyber-weave-arbiter", "hook" for Bun, and "kyber-weave-arbiter", ["hook" for Node.
     private static readonly Regex RunsDispatchHook = new(
@@ -123,6 +125,37 @@ public static class ArbiterPromptHooks
     }
 
     /// <summary>
+    /// Whether a Copilot hook file runs the worker guard on <c>preToolUse</c>, so it was rendered with the Arbiter on.
+    /// A command that only mentions the guard, and a file that is not hook JSON, do not run it.
+    /// </summary>
+    /// <param name="content">The hook file's text.</param>
+    public static bool CopilotHookRunsWorkerGuard(string content)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+
+        try
+        {
+            string[] guard = Words(ArbiterHookWiring.WorkerGuardCommandLine(HarnessRegistry.CopilotCli.Token));
+            return PreToolUseEntries(content).Any(entry => ShellFields.Any(field =>
+                Text(entry[field]) is { } command && Words(command).SequenceEqual(guard, StringComparer.Ordinal)));
+        }
+        catch (Exception ex) when (ex is JsonException or ArgumentException)
+        {
+            return false;
+        }
+    }
+
+    private static string[] Words(string command) =>
+        command.Split([' ', '\t'], StringSplitOptions.RemoveEmptyEntries);
+
+    private static IEnumerable<JsonObject> PreToolUseEntries(string content) =>
+        JsonNode.Parse(content) is JsonObject root
+        && root["hooks"] is JsonObject hooks
+        && hooks["preToolUse"] is JsonArray entries
+            ? entries.OfType<JsonObject>()
+            : [];
+
+    /// <summary>
     /// Whether a Copilot hook file runs <paramref name="command"/> on <c>preToolUse</c> for the <c>task</c> tool, the
     /// one event that can still change the dispatch.
     /// </summary>
@@ -131,10 +164,7 @@ public static class ArbiterPromptHooks
     /// does both.
     /// </remarks>
     private static bool RunsBeforeDispatch(string content, string shellField, string command) =>
-        JsonNode.Parse(content) is JsonObject root
-        && root["hooks"] is JsonObject hooks
-        && hooks["preToolUse"] is JsonArray entries
-        && entries.OfType<JsonObject>().Any(entry =>
+        PreToolUseEntries(content).Any(entry =>
             MatchesWholeToolName(entry["matcher"], "task")
             && string.Equals(Text(entry[shellField])?.Trim(), command, StringComparison.Ordinal));
 
