@@ -329,6 +329,12 @@ public sealed class SquadTransaction : ISquadTransaction
                     throw;
                 }
 
+                if (keptEdits is not null)
+                {
+                    retainTransaction = true;
+                    throw new SquadDeploymentConflictException(keptEdits, failure);
+                }
+
                 if (failure is InvalidDataException or LeafClaimConflictException)
                 {
                     retainTransaction = true;
@@ -343,12 +349,6 @@ public sealed class SquadTransaction : ISquadTransaction
                         $"were published: {string.Join(", ", conflicts)}. " +
                         "The verified journal was retained for recovery.",
                         failure);
-                }
-
-                if (keptEdits is not null)
-                {
-                    retainTransaction = true;
-                    throw new SquadDeploymentConflictException(keptEdits, failure);
                 }
 
                 // The rollback is complete, so a kill while the artifacts are deleted must be finished forward, as
@@ -475,6 +475,7 @@ public sealed class SquadTransaction : ISquadTransaction
                 workDirectory,
                 identity.Key,
                 root,
+                scope,
                 _stateStore.ResolveStateAuthorityRoot(root, scope),
                 _stateStore.ResolveHomeCreationBoundary(),
                 _stateStore.ResolveHomeStateDirectory());
@@ -1546,9 +1547,12 @@ public sealed class SquadTransaction : ISquadTransaction
                 (!ArtifactFingerprintMatches(targetPath, artifact) && !LeadToTheSameDirectory()))
                 kept.Add($"'{targetPath}' (kept at '{claimPath}')");
 
-            // Claiming rewrites a relative directory link so that it still resolves from the transaction folder.
+            // Claiming rewrites a relative directory link so that it still resolves from the transaction folder. An
+            // absolute link is claimed as it was, so one that differs from the live link is an edit.
             bool LeadToTheSameDirectory() =>
                 artifact.NodeKind == OriginalEntryKind.DirectorySymbolicLink &&
+                !Path.IsPathRooted(artifact.LinkTarget) &&
+                !Path.IsPathRooted(_files.GetLinkTarget(targetPath)) &&
                 _files.GetFinalLinkTarget(claimPath) is { } claimed &&
                 _files.GetFinalLinkTarget(targetPath) is { } live &&
                 _semantics.AreSame(claimed, live);
@@ -2384,8 +2388,9 @@ public sealed class SquadTransaction : ISquadTransaction
 
     /// <summary>
     ///     Removes the folders of deleted skill files, deepest first and only while each is empty, up to and
-    ///     including the skill's own folder. The <c>skills</c> folder and everything above it stay. The deployment
-    ///     is already committed, so a folder that cannot be removed is a warning, never a failure.
+    ///     including the skill's own folder. The <c>skills</c> folder and everything above it stay, and so does a
+    ///     folder reached through a link: it may not be the one the deployment emptied. The deployment is already
+    ///     committed, so a folder that cannot be removed is a warning, never a failure.
     /// </summary>
     private void RemoveEmptiedSkillFolders(IntentDocument intent)
     {
@@ -2404,6 +2409,17 @@ public sealed class SquadTransaction : ISquadTransaction
                 string folder = Path.Combine(file.PhysicalRoot, Path.Combine(segments[..depth]));
                 try
                 {
+                    if (Enumerable.Range(1, depth - 1).Any(ancestor =>
+                            TransactionSupport.GetEntryKind(
+                                _files,
+                                Path.Combine(file.PhysicalRoot, Path.Combine(segments[..ancestor]))) ==
+                            OriginalEntryKind.DirectorySymbolicLink))
+                    {
+                        if (reported.Add(folder))
+                            _warnings.Add($"The skill folder '{folder}' was left alone because a link leads to it.");
+                        break;
+                    }
+
                     string resolved = SquadPathPolicy.ResolveFile(
                         file.PhysicalRoot,
                         string.Join('/', segments[..depth]),
@@ -2416,7 +2432,7 @@ public sealed class SquadTransaction : ISquadTransaction
                     exception is IOException or UnauthorizedAccessException or SquadPathContainmentException)
                 {
                     if (reported.Add(folder))
-                        _warnings.Add($"The empty skill folder '{folder}' could not be removed ({exception.Message}). Delete it by hand.");
+                        _warnings.Add($"The skill folder '{folder}' could not be removed ({exception.Message}). If it is empty, delete it by hand.");
                     break;
                 }
             }
@@ -2767,6 +2783,7 @@ public sealed class SquadTransaction : ISquadTransaction
         string workDirectory,
         string expectedRootKey,
         string targetRoot,
+        SquadDeploymentScope scope,
         string stateAuthorityRoot,
         string homeBoundary,
         string homeStateDirectory)
@@ -2792,6 +2809,12 @@ public sealed class SquadTransaction : ISquadTransaction
                     !fileIdentities.Add(normalized))
                     throw new InvalidDataException(
                         "Squad transaction intent contains a non-portable path.");
+
+                // A project's journal is inside the project, so a cloned repository could carry one. A global
+                // journal is in the user's home and names each harness's own root, which may have moved since.
+                if (scope != SquadDeploymentScope.Global && !_semantics.AreSame(file.PhysicalRoot, targetRoot))
+                    throw new InvalidDataException(
+                        $"Squad transaction intent places '{file.RelativePath}' outside the deployment root.");
 
                 foreach (string directory in file.MissingParentDirectories)
                     _ = SquadPathPolicy.NormalizeRelativePath(directory);

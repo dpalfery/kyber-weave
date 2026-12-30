@@ -397,9 +397,62 @@ public sealed class SquadDeploymentStateRecoveryTests : InMemoryDeploymentStateT
                 Put(target, original);
         });
 
+        SquadDeploymentConflictException failure = Assert.ThrowsAny<SquadDeploymentConflictException>(() =>
+            TransactionAt(root, observer).Execute(scenario.Plan));
+
+        Assert.Contains($"'{target}' (kept at", failure.Message, StringComparison.Ordinal);
+        AssertRecoveryKeepsAndNamesTheEditOf(root, before, target);
+    }
+
+    /// <summary>A link respelled as an absolute path is an edit, although it leads to the same directory.</summary>
+    [Fact]
+    public void ADirectoryLinkRespelledAsAnAbsolutePathIsKeptAndNamed()
+    {
+        string root = NewScope().Path;
+        ClaimMutationScenario scenario = CreateClaimMutationScenario(root, "lock", "directory-link");
+        SortedDictionary<string, TreeEntry> before = CaptureTree(root);
+        string target = ToPlatformPath(root, scenario.LiveRelativePath);
+        TreeEntry original = before[scenario.LiveRelativePath];
+        string absolute = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(target)!, original.LinkTarget!));
+        CheckpointObserver observer = new(checkpoint =>
+        {
+            if (checkpoint.Kind == SquadTransactionCheckpointKind.Prepared)
+                Put(target, original with { LinkTarget = absolute });
+            else if (checkpoint.Kind == SquadTransactionCheckpointKind.OriginalClaimed &&
+                     checkpoint.RelativePath == scenario.Subject)
+                Put(target, original);
+        });
+
         Assert.ThrowsAny<Exception>(() => TransactionAt(root, observer).Execute(scenario.Plan));
 
         AssertRecoveryKeepsAndNamesTheEditOf(root, before, target);
+    }
+
+    /// <summary>
+    ///     A file that lands in a folder just before the folder is claimed is kept and named, even when something
+    ///     else has put an empty folder back at the path by then.
+    /// </summary>
+    [Fact]
+    public void AFileInAClaimedFolderIsKeptWhenAnEmptyFolderTakesItsPlace()
+    {
+        string root = NewScope().Path;
+        ClaimMutationScenario scenario = CreateClaimMutationScenario(root, "lock", "directory");
+        string target = ToPlatformPath(root, scenario.LiveRelativePath);
+        CheckpointObserver observer = new(checkpoint =>
+        {
+            if (checkpoint.Kind == SquadTransactionCheckpointKind.Prepared)
+                Files.WriteAllText(Path.Combine(target, "notes.txt"), "the user's notes");
+            else if (checkpoint.Kind == SquadTransactionCheckpointKind.OriginalClaimed &&
+                     checkpoint.RelativePath == scenario.Subject)
+                Files.CreateDirectory(target);
+        });
+
+        SquadDeploymentConflictException failure = Assert.ThrowsAny<SquadDeploymentConflictException>(() =>
+            TransactionAt(root, observer).Execute(scenario.Plan));
+
+        Assert.Contains($"'{target}' (kept at", failure.Message, StringComparison.Ordinal);
+        string notes = Assert.Single(CaptureTree(root).Keys, path => path.EndsWith("/notes.txt", StringComparison.Ordinal));
+        Assert.Equal("the user's notes", Files.ReadAllText(ToPlatformPath(root, notes)));
     }
 
     /// <summary>Deleting the folder as told must not lose a second edit, so the message names every kept copy.</summary>

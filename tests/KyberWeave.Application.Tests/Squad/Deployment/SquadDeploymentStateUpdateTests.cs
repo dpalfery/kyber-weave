@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Json.Nodes;
 using KyberWeave.Core.Squad.Deployment;
 using KyberWeave.Core.Squad.Rendering;
 using KyberWeave.Tests.Fakes;
@@ -114,27 +115,70 @@ public sealed class SquadDeploymentStateUpdateTests : InMemoryDeploymentStateTes
         Assert.False(Files.FileExists(Path.Combine(folder, "SKILL.md")));
     }
 
-    /// <summary>A skills folder that a link now sends outside the project is left alone, with a warning.</summary>
-    [Fact]
-    public void AnEmptiedSkillFolderThatNowLeadsOutsideTheProjectIsAWarning()
+    /// <summary>
+    ///     A folder that a link now leads to may never have been the skill's, so it is left alone, with a warning,
+    ///     whether the link leaves the project or not.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ASkillFolderThatALinkNowLeadsToIsLeftAloneWithAWarning(bool insideTheProject)
     {
         string skills = ToPlatformPath(Root, ".codex/skills");
-        string outside = NewScope().Path;
-        string outsideSkill = Path.Combine(outside, "gone");
+        string elsewhere = insideTheProject ? ToPlatformPath(Root, "operator-data") : NewScope().Path;
+        string theirs = Path.Combine(elsewhere, "gone");
         CheckpointObserver observer = new(checkpoint =>
         {
             if (checkpoint.Kind != SquadTransactionCheckpointKind.Committed)
                 return;
 
             Files.DeleteTreeNoFollow(skills);
-            Files.CreateDirectory(outsideSkill);
-            Files.CreateDirectoryLink(skills, outside);
+            Files.CreateDirectory(theirs);
+            Files.CreateDirectoryLink(skills, elsewhere);
         });
 
         SquadTransaction transaction = ExecuteUpdateDropping([".codex/skills/gone/SKILL.md"], () => { }, observer);
 
-        Assert.Single(transaction.Warnings, warning => warning.Contains("could not be removed", StringComparison.Ordinal));
-        Assert.True(Files.DirectoryExists(outsideSkill));
+        Assert.Single(transaction.Warnings, warning => warning.Contains("left alone", StringComparison.Ordinal));
+        Assert.True(Files.DirectoryExists(theirs));
+    }
+
+    /// <summary>
+    ///     A project's journal can arrive with a cloned repository, so recovery refuses one that names a root other
+    ///     than the project, before it touches anything.
+    /// </summary>
+    [Theory]
+    [InlineData(SquadTransactionCheckpointKind.AfterImagePublished)]
+    [InlineData(SquadTransactionCheckpointKind.Committed)]
+    public void RecoverRefusesAJournalThatNamesAnotherRoot(SquadTransactionCheckpointKind interruptedAt)
+    {
+        IReadOnlyDictionary<string, TreeEntry>? interrupted = null;
+        CheckpointObserver observer = new(checkpoint =>
+        {
+            if (checkpoint.Kind == interruptedAt)
+                interrupted ??= CaptureTree(Root);
+        });
+        ExecuteUpdateDropping([".codex/skills/gone/SKILL.md"], () => { }, observer);
+        RestoreTree(Root, Assert.IsAssignableFrom<IReadOnlyDictionary<string, TreeEntry>>(interrupted));
+
+        string outside = NewScope().Path;
+        Files.CreateDirectory(ToPlatformPath(outside, ".codex/skills/gone"));
+        string journal = Path.Combine(
+            StoreAt(Root).ResolveTransactionDirectory(Root, SquadDeploymentScope.Project),
+            "intent.json");
+        JsonNode intent = JsonNode.Parse(Files.ReadAllText(journal))!;
+        foreach (JsonNode? file in intent["files"]!.AsArray())
+            file!["physicalRoot"] = outside;
+        Files.WriteAllText(journal, intent.ToJsonString());
+        SortedDictionary<string, TreeEntry> project = CaptureTree(Root);
+        SortedDictionary<string, TreeEntry> elsewhere = CaptureTree(outside);
+
+        InvalidDataException refusal = Assert.Throws<InvalidDataException>(() =>
+            TransactionAt(Root).Recover(Root, SquadDeploymentScope.Project));
+
+        Assert.Contains("outside the deployment root", refusal.Message, StringComparison.Ordinal);
+        AssertTreesEqual(project, CaptureTree(Root));
+        AssertTreesEqual(elsewhere, CaptureTree(outside));
     }
 
     /// <summary>The skills folder itself stays even when the last skill in it goes.</summary>
