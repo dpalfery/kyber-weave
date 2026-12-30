@@ -1476,10 +1476,9 @@ they insert the task prompt ([ADR 0099](../adr/0099-uninstalling-the-arbiter-kee
 | Global | the Copilot hook file, without its worker guard entries | every other Arbiter file and block, and the model targets files |
 
 The target is added to `arbiter.disabled-targets` in the configuration of that scope. For a listed target the dispatch
-hook only inserts, the worker guard refuses nothing, and `squad update` renders it as with the Arbiter off.
-`arbiter install` for the target removes it from the list. Hooks in agent files stay until the next `squad update`;
-the Copilot conductor guard among them does not read the list and keeps denying until then. A hook the receipt does
-not own is deleted as before.
+hook only inserts, the worker guard refuses nothing, the Copilot conductor guard says nothing, and `squad update`
+renders it as with the Arbiter off. `arbiter install` for the target removes it from the list. Hooks in agent files
+stay, silent, until the next `squad update`. A hook the receipt does not own is deleted as before.
 
 ### Dispatch delivery path
 

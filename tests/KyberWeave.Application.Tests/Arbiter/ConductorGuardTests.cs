@@ -26,6 +26,31 @@ public sealed class ConductorGuardTests : IDisposable
 
     private IConductorGuard Guard => _host.Get<IConductorGuard>();
 
+    /// <summary>
+    /// An agent file keeps the guard until the next <c>squad update</c>, so an uninstalled Arbiter must silence it at once.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AnArbiterUninstalledForCopilot_SilencesTheGuard(bool listedByProject)
+    {
+        string config = listedByProject
+            ? Path.Combine(Cwd, ".kyber-weave", "kyber-weave.yml")
+            : _host.InHome(".kyber-weave", "kyber-weave.yml");
+        _host.Write(config, "arbiter:\n  disabled-targets: [copilot]\n");
+        string payload = Event("edit", new { path = "src/a.cs" });
+
+        using StringWriter stdout = new();
+        Guard.Run(payload, stdout, TextWriter.Null, copilotHome: CopilotHome, homeDirectory: _host.HomeDirectory);
+        using StringWriter fast = new();
+        bool answered = ConductorGuard.TryAnswer(
+            payload, fast, TextWriter.Null, null, out _, cwd => Guard.IsArbiterOff(cwd, _host.HomeDirectory));
+
+        Assert.True(answered);
+        Assert.Equal(string.Empty, stdout.ToString());
+        Assert.Equal(string.Empty, fast.ToString());
+    }
+
     [Theory]
     [InlineData("edit")]
     [InlineData("create")]

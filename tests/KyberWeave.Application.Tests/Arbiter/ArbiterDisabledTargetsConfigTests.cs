@@ -1,3 +1,5 @@
+using System.Text;
+using System.Text.Json.Nodes;
 using KyberWeave.Application.Arbiter;
 using KyberWeave.Core.Squad.Deployment;
 using KyberWeave.Core.Squad.Rendering;
@@ -68,7 +70,72 @@ public sealed class ArbiterDisabledTargetsConfigTests
         Assert.Equal(off, disabled);
     }
 
+    /// <summary>
+    /// Uninstall keeps exactly the hooks Squad writes with the Arbiter off, and what it leaves of each is what that
+    /// render writes: the only difference the Arbiter makes to a kept file is the Copilot worker guard it strips.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Harnesses))]
+    public async Task Uninstall_KeepsExactlyTheHooksTheArbiterOffRenderWrites(string token, SquadDeploymentScope scope)
+    {
+        using ArbiterSquadFixture fixture = ArbiterSquadFixture.CreateInMemory(new InMemoryFileSystem());
+        Assert.True(SquadTargetCatalog.TryResolve(token, out SquadTarget target));
+
+        SquadRenderResult on = await ResultAsync(fixture, token, scope, new SquadArbiterWiring(true, 30));
+        SquadRenderResult off = await ResultAsync(fixture, token, scope, new SquadArbiterWiring(false, 30));
+
+        foreach (SquadDeploymentFile file in on.Files.Where(file =>
+                     Path.GetFileName(file.RelativePath).StartsWith("kyber-arbiter.", StringComparison.Ordinal)))
+        {
+            Assert.Equal(
+                off.Files.Any(other => other.RelativePath == file.RelativePath),
+                ArbiterUninstaller.KeepsFile(target, scope, file.RelativePath));
+        }
+
+        foreach (SquadDeploymentFile kept in off.Files.Where(file => ArbiterUninstaller.KeepsFile(target, scope, file.RelativePath)))
+        {
+            string armed = Encoding.UTF8.GetString(on.Files.Single(file => file.RelativePath == kept.RelativePath).Content.Span);
+            string left = target == SquadTarget.Copilot && scope == SquadDeploymentScope.Global
+                ? ArbiterPromptHooks.WithoutCopilotWorkerGuard(armed)
+                : armed;
+            string written = Encoding.UTF8.GetString(kept.Content.Span);
+            if (kept.RelativePath.EndsWith(".json", StringComparison.Ordinal))
+            {
+                Assert.True(JsonNode.DeepEquals(JsonNode.Parse(written), JsonNode.Parse(left)), left);
+            }
+            else
+            {
+                Assert.Equal(written, left);
+            }
+        }
+
+        if (ArbiterUninstaller.KeepsBlock(target, scope))
+        {
+            Assert.Equal(Blocks(off), Blocks(on));
+        }
+
+        foreach (string path in (on.Blocks ?? []).Select(block => block.RelativePath))
+        {
+            Assert.Equal(
+                (off.Blocks ?? []).Any(other => other.RelativePath == path),
+                ArbiterUninstaller.KeepsBlock(target, scope));
+        }
+    }
+
     private static async Task<string> RenderAsync(
+        ArbiterSquadFixture fixture, string token, SquadDeploymentScope scope, SquadArbiterWiring arbiter)
+    {
+        SquadRenderResult result = await ResultAsync(fixture, token, scope, arbiter);
+        IEnumerable<string> files = result.Files.Select(file =>
+            $"{file.RelativePath}\n{Encoding.UTF8.GetString(file.Content.Span)}");
+        return string.Join('\n', files.Concat(Blocks(result)).Order(StringComparer.Ordinal));
+    }
+
+    private static IEnumerable<string> Blocks(SquadRenderResult result) =>
+        (result.Blocks ?? []).SelectMany(block => block.Entries.Select(entry =>
+            $"{block.RelativePath} {entry.Container} {entry.Entry.ToJsonString()}"));
+
+    private static async Task<SquadRenderResult> ResultAsync(
         ArbiterSquadFixture fixture, string token, SquadDeploymentScope scope, SquadArbiterWiring arbiter)
     {
         Assert.True(SquadTargetCatalog.TryResolve(token, out SquadTarget target));
@@ -87,11 +154,6 @@ public sealed class ArbiterDisabledTargetsConfigTests
             Arbiter: arbiter,
             GlobalRoots: new FakeSquadGlobalRootResolver("/kw/home")).Prepared(fixture));
         Assert.True(result.Success, string.Join("; ", result.Errors));
-
-        IEnumerable<string> files = result.Files.Select(file =>
-            $"{file.RelativePath}\n{System.Text.Encoding.UTF8.GetString(file.Content.Span)}");
-        IEnumerable<string> blocks = (result.Blocks ?? []).SelectMany(block => block.Entries.Select(entry =>
-            $"{block.RelativePath} {entry.Container} {entry.Entry.ToJsonString()}"));
-        return string.Join('\n', files.Concat(blocks).Order(StringComparer.Ordinal));
+        return result;
     }
 }

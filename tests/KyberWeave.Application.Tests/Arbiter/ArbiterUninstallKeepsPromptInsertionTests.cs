@@ -99,6 +99,37 @@ public sealed class ArbiterUninstallKeepsPromptInsertionTests
         Assert.False(Uninstaller(store).HasDeployment(Home, SquadTarget.Copilot, SquadDeploymentScope.Global));
     }
 
+    /// <summary>
+    /// The user-level hook Squad wrote with the Arbiter off is not an Arbiter install, so there is nothing to uninstall.
+    /// </summary>
+    [Theory]
+    [InlineData(null)]
+    [InlineData("arbiter:\n  enabled: false\n")]
+    public void HasDeployment_AUserHookTheArbiterNeverTurnedOn_IsNotADeployment(string? config)
+    {
+        _files.WriteAllText(CopilotGlobalHook, CopilotHooks(includeWorkerGuard: false));
+        if (config is not null)
+        {
+            _files.WriteAllText(UserConfig, config);
+        }
+
+        Assert.False(Uninstaller(GlobalStore()).HasDeployment(Home, SquadTarget.Copilot, SquadDeploymentScope.Global));
+        Assert.False(Uninstaller(new FakeSquadStateStore(new FakeSquadUserPaths(Home), _files))
+            .HasDeployment(Home, SquadTarget.Copilot, SquadDeploymentScope.Global));
+    }
+
+    /// <summary>A worker guard is the Arbiter's whatever the configuration says, with or without a receipt.</summary>
+    [Fact]
+    public void HasDeployment_AWorkerGuardLeftWithTheArbiterOff_IsADeployment()
+    {
+        _files.WriteAllText(CopilotGlobalHook, CopilotHooks(includeWorkerGuard: true));
+        _files.WriteAllText(UserConfig, "arbiter:\n  enabled: false\n");
+        FakeSquadStateStore unreceipted = new(new FakeSquadUserPaths(Home), _files);
+
+        Assert.True(Uninstaller(GlobalStore()).HasDeployment(Home, SquadTarget.Copilot, SquadDeploymentScope.Global));
+        Assert.True(Uninstaller(unreceipted).HasDeployment(Home, SquadTarget.Copilot, SquadDeploymentScope.Global));
+    }
+
     private static string CopilotHooks(bool includeWorkerGuard) =>
         Encoding.UTF8.GetString(CopilotRenderer.RenderCliHooksFile(
             10, SquadDeploymentScope.Global, "hooks/kyber-arbiter.json", includeWorkerGuard).Content.Span);

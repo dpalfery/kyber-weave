@@ -144,9 +144,10 @@ public static class Composition
             }
 
             string? allowedMcpServer = OptionValue(args, "--allow-mcp");
-            if (ConductorGuard.TryAnswer(stdinText, stdout, stderr, allowedMcpServer, out int answered))
+            if (ConductorGuard.TryAnswer(
+                    stdinText, stdout, stderr, allowedMcpServer, out int answered, cwd => GuardIsOff(services, cwd)))
             {
-                // Decided from the event alone: no container is built for it.
+                // Decided from the event alone: a container is built only to ask whether a deny or reminder still applies.
                 return answered;
             }
 
@@ -229,6 +230,20 @@ public static class Composition
     /// <param name="text">The raw stdin text, or null when the read failed.</param>
     /// <param name="payload">The cloned root element when the text parses.</param>
     /// <returns>True when the text is a JSON payload.</returns>
+    // Unanswerable is not off: the guard fails closed, so its answer stands.
+    private static bool GuardIsOff(Func<IServiceProvider>? services, string? workingDirectory)
+    {
+        try
+        {
+            return (services ?? ArbiterContainer.CreateGuards).Invoke()
+                .GetRequiredService<IConductorGuard>().IsArbiterOff(workingDirectory);
+        }
+        catch (Exception ex) when (IsBoundaryFailure(ex))
+        {
+            return false;
+        }
+    }
+
     private static bool TryParsePayload(string? text, out JsonElement payload)
     {
         payload = default;

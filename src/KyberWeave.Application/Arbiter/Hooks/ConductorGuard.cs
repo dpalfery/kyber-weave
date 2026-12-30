@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using KyberWeave.Application.Arbiter;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Contracts.Services;
 using KyberWeave.Core.Configuration;
@@ -16,6 +17,7 @@ namespace KyberWeave.Arbiter.Hooks;
 /// <remarks>
 /// The hook is scoped to the conductor by the agent file, so it needs no configuration; it reads the
 /// repository's, best effort, only for the planning directories its Config Reg names. It
+/// writes nothing once the Arbiter is uninstalled for Copilot (<c>arbiter.disabled-targets</c>), and
 /// writes nothing for a permitted tool, which leaves Copilot's normal permission flow in charge.
 /// A deny is always explicit: Copilot runs the tool when a hook times out, prints nothing, or
 /// prints invalid JSON, so an unreadable event is denied rather than ignored.
@@ -25,6 +27,7 @@ namespace KyberWeave.Arbiter.Hooks;
 /// <param name="hostConfig">Loads the repository's configuration, for its planning directories.</param>
 /// <param name="links">Finds symbolic links on a path the conductor is asked to read.</param>
 /// <param name="process">The operator's home and Copilot's home variable.</param>
+/// <param name="files">Reads the user configuration, which can list Copilot as uninstalled.</param>
 /// <param name="runContexts">Resolves the repository and its worktrees once per event; null reads them from the event's
 /// own directory, which is the behaviour of a guard built without the resolver.</param>
 public sealed class ConductorGuard(
@@ -33,6 +36,7 @@ public sealed class ConductorGuard(
     IHostConfigLoader hostConfig,
     IFileLinkProbe links,
     IProcessEnvironment process,
+    IFileSystem files,
     IHookRunContextResolver? runContexts = null) : IConductorGuard
 {
     /// <summary>The workflow explanation appended to every model-facing message.</summary>
@@ -66,6 +70,10 @@ public sealed class ConductorGuard(
                 copilotHome ?? ResolveCopilotHome(),
                 homeDirectory ?? process.HomeDirectory,
                 log);
+            if (answer is not null && IsArbiterOff(hookEvent.Cwd, homeDirectory))
+            {
+                answer = null;
+            }
         }
         catch (Exception ex) when (ex is not OutOfMemoryException && ex is not OperationCanceledException)
         {
@@ -77,17 +85,36 @@ public sealed class ConductorGuard(
         return Respond(answer, stdout, log);
     }
 
+    /// <inheritdoc/>
+    public bool IsArbiterOff(string? workingDirectory, string? homeDirectory = null)
+    {
+        HostConfigLoadResult? loaded =
+            string.IsNullOrWhiteSpace(workingDirectory) ? null : hostConfig.TryLoad(workingDirectory);
+        return ArbiterDisabledTargets.IsOff(
+            files,
+            loaded is { Success: true } ? loaded.Config?.Arbiter : null,
+            homeDirectory ?? process.HomeDirectory,
+            HarnessRegistry.CopilotCliToken);
+    }
+
     /// <summary>
-    /// Answers the event when no file, git or configuration read can change the answer, so a process builds no container
-    /// for it. Returns false when the guard must read, and when the event is unreadable, so the guard reports it.
+    /// Answers the event when no file, git or configuration read can change what the guard would say, so a process builds
+    /// no container for it. Returns false when the guard must read, and when the event is unreadable, so the guard reports it.
     /// </summary>
     /// <param name="stdin">The hook event as JSON.</param>
     /// <param name="stdout">Receives the decision document, and nothing else.</param>
     /// <param name="log">Receives diagnostics.</param>
     /// <param name="allowedMcpServer">An MCP server whose tools the conductor may call, or null.</param>
     /// <param name="exitCode">The process exit code when the event was answered.</param>
+    /// <param name="arbiterOff">Asked with the event's working directory before the guard says anything; true silences it.</param>
     /// <returns>True when the event was answered.</returns>
-    public static bool TryAnswer(string stdin, TextWriter stdout, TextWriter log, string? allowedMcpServer, out int exitCode)
+    public static bool TryAnswer(
+        string stdin,
+        TextWriter stdout,
+        TextWriter log,
+        string? allowedMcpServer,
+        out int exitCode,
+        Func<string?, bool>? arbiterOff = null)
     {
         ArgumentNullException.ThrowIfNull(stdin);
         ArgumentNullException.ThrowIfNull(stdout);
@@ -107,6 +134,12 @@ public sealed class ConductorGuard(
         {
             exitCode = 0;
             return false;
+        }
+
+        // Only an answer that would say something needs the configuration, so a permitted call still reads nothing.
+        if (answer is not null && arbiterOff?.Invoke(hookEvent.Cwd) == true)
+        {
+            answer = null;
         }
 
         exitCode = Respond(answer, stdout, log);

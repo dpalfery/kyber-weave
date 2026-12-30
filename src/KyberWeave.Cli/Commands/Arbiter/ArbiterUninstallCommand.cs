@@ -191,7 +191,7 @@ public sealed class ArbiterUninstallCommand(
             return 1;
 
         console.MarkupLine(
-            $"[green]Removed Arbiter hooks for target '[bold]{Markup.Escape(SquadTargetCatalog.GetToken(target))}[/]' " +
+            $"[green]Uninstalled the Arbiter for target '[bold]{Markup.Escape(SquadTargetCatalog.GetToken(target))}[/]' " +
             $"from [bold]{Markup.Escape(root)}[/].[/]");
         console.MarkupLine(
             "[grey]Squad's task prompt insertion stays where this harness has it. " +

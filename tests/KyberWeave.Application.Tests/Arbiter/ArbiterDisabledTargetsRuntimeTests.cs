@@ -1,6 +1,8 @@
 using System.Text.Json;
+using KyberWeave.Arbiter.Hooks;
 using KyberWeave.Contracts.Services;
 using KyberWeave.Core.Arbiter;
+using KyberWeave.Core.Configuration;
 using Xunit;
 
 namespace KyberWeave.Tests.Arbiter;
@@ -88,6 +90,93 @@ public sealed class ArbiterDisabledTargetsRuntimeTests
         }
 
         Assert.Equal(refused, stdout.ToString().Length > 0);
+    }
+
+    /// <summary>
+    /// The point of keeping a hook: a marked dispatch still gets its task prompt after uninstall, at either scope,
+    /// whichever configuration lists the target, on each token Squad's Copilot hooks pass.
+    /// </summary>
+    [Theory]
+    [InlineData("claude", HookScope.Project, "claude", "")]
+    [InlineData("claude", HookScope.Global, "claude", "")]
+    [InlineData("claude", HookScope.Global, "", "claude")]
+    [InlineData("copilot-cli", HookScope.Project, "copilot", "")]
+    [InlineData("copilot-cli", HookScope.Global, "copilot", "")]
+    [InlineData("copilot-cli", HookScope.Global, "", "copilot")]
+    [InlineData("copilot-vscode", HookScope.Project, "copilot", "")]
+    public async Task KeptHook_ForADisabledTarget_StillInsertsTheTaskPrompt(
+        string harness, HookScope scope, string projectList, string userList)
+    {
+        using ArbiterGlobalHookScenario scenario = ArbiterGlobalHookScenario.Create();
+        scenario.Project.WriteRepoConfig(projectList.Length > 0
+            ? $"arbiter:\n  enabled: true\n  disabled-targets: [{projectList}]\n"
+            : "arbiter:\n  provider:\n    kind: none\n");
+        if (userList.Length > 0)
+        {
+            scenario.WriteHomeFile(
+                ".kyber-weave/kyber-weave.yml", $"arbiter:\n  enabled: true\n  disabled-targets: [{userList}]\n");
+        }
+
+        FixedPrompts prompts = new();
+        HookCommand command = scenario.Project.HookCommand(
+            scenario.Project.Registry(scenario.Project.Engine()), prompts: prompts);
+        using StringWriter stdout = new();
+        using StringWriter stderr = new();
+
+        int exit = await command.RunAsync(
+            harness,
+            null,
+            MarkedDispatch(harness, scenario.ProjectRoot),
+            stdout,
+            stderr,
+            scope,
+            scope == HookScope.Global ? scenario.Home : null);
+
+        Assert.Equal(0, exit);
+        Assert.Contains("Implement the parser from the plan.", stdout.ToString(), StringComparison.Ordinal);
+        Assert.Equal(0, ArbiterGlobalHookScenario.DecisionLines(scenario.Project));
+    }
+
+    private static string MarkedDispatch(string harness, string root)
+    {
+        const string Prompt = "KYBER-ARBITER: true\nPLAN_FILE: docs/plans/plan.md\nTASK: T3\n\nDo it.";
+        return harness switch
+        {
+            "copilot-cli" => JsonSerializer.Serialize(new
+            {
+                sessionId = "s-1",
+                timestamp = 1789345600,
+                cwd = root,
+                toolName = "task",
+                toolArgs = new { description = "T3", prompt = Prompt, agent_type = "dev-medium" },
+            }),
+            "copilot-vscode" => JsonSerializer.Serialize(new
+            {
+                session_id = "s-1",
+                cwd = root,
+                hook_event_name = "PreToolUse",
+                tool_name = "runSubagent",
+                tool_use_id = "toolu_vs",
+                tool_input = new { description = "T3", prompt = Prompt, agentName = "dev-medium" },
+            }),
+            _ => ArbiterGlobalHookScenario.Dispatch(root, "toolu_marked", agentType: null, "dev-medium", Prompt),
+        };
+    }
+
+    private sealed class FixedPrompts : ITaskPromptServiceFactory, ITaskPromptService
+    {
+        public ITaskPromptService ForRepository(string repositoryRoot, KyberWeaveConfig config) => this;
+
+        public Task<ITaskPromptService> ForRepositoryAsync(
+            string repositoryRoot, KyberWeaveConfig config, CancellationToken cancellationToken = default) =>
+            Task.FromResult<ITaskPromptService>(this);
+
+        public TaskPromptResult Build(TaskPromptRequest request, KyberWeaveConfig config) => new(
+            true, "Implement the parser from the plan.", "dev-medium", "medium", "plan", request.Technology, [], null);
+
+        public Task<TaskPromptResult> BuildAsync(
+            TaskPromptRequest request, KyberWeaveConfig config, CancellationToken cancellationToken = default) =>
+            Task.FromResult(Build(request, config));
     }
 
     private static string Dispatch(ArbiterGlobalHookScenario scenario) =>

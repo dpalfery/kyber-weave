@@ -382,12 +382,14 @@ public sealed class ArbiterUninstaller : IArbiterUninstaller
         SquadReceipt? globalReceipt = _stateStore.ReadReceipt(full, SquadDeploymentScope.Global);
         if (globalReceipt is not null)
         {
-            bool off = IsUninstalled(UserHostConfigPath.Of(full), token);
+            bool off = IsOff(UserHostConfigPath.Of(full), token);
             return globalReceipt.Blocks.Any(block => string.Equals(block.Target, token, StringComparison.Ordinal))
                    || globalReceipt.Files.Any(file =>
                        string.Equals(file.Target, token, StringComparison.Ordinal)
                        && IsArbiterOwnedFile(target, file.RelativePath)
-                       && !(off && KeepsFile(target, SquadDeploymentScope.Global, file.RelativePath)));
+                       && !(off
+                            && KeepsFile(target, SquadDeploymentScope.Global, file.RelativePath)
+                            && !RunsWorkerGuard(ResolveGlobalFilePath(full, target, file.RelativePath))));
         }
 
         if (target == SquadTarget.Claude)
@@ -460,8 +462,13 @@ public sealed class ArbiterUninstaller : IArbiterUninstaller
             }
         }
 
-        if (target == SquadTarget.Copilot && IsUninstalled(UserHostConfigPath.Of(full), token))
-            return false;
+        if (target == SquadTarget.Copilot)
+        {
+            bool on = !IsOff(UserHostConfigPath.Of(full), token);
+            return GlobalOwnedFiles[target]
+                .Select(relative => ResolveGlobalFilePath(full, target, relative))
+                .Any(path => _files.FileExists(path) && (on || RunsWorkerGuard(path)));
+        }
 
         if (OwnedFiles.TryGetValue(target, out string[]? globalFiles))
         {
@@ -541,7 +548,7 @@ public sealed class ArbiterUninstaller : IArbiterUninstaller
 
     // The hooks Squad writes with the Arbiter off, because they also insert the task prompt: the project hook file or
     // plugin of five harnesses and the hook block of two, and at user level only Copilot's hook file.
-    private static bool KeepsFile(SquadTarget target, SquadDeploymentScope scope, string relativePath)
+    internal static bool KeepsFile(SquadTarget target, SquadDeploymentScope scope, string relativePath)
     {
         string normalized = relativePath.Replace('\\', '/');
         if (scope == SquadDeploymentScope.Global)
@@ -554,11 +561,33 @@ public sealed class ArbiterUninstaller : IArbiterUninstaller
                && paths.Contains(normalized, StringComparer.Ordinal);
     }
 
-    private static bool KeepsBlock(SquadTarget target, SquadDeploymentScope scope) =>
+    internal static bool KeepsBlock(SquadTarget target, SquadDeploymentScope scope) =>
         scope == SquadDeploymentScope.Project && target is SquadTarget.Codex or SquadTarget.Cursor;
 
     private bool IsUninstalled(string configPath, string targetToken) =>
         ArbiterDisabledTargets.Contains(ArbiterDisabledTargets.Read(_files, configPath), targetToken);
+
+    // At user level a kept hook is the Arbiter's only while the Arbiter is on for the target; otherwise it only inserts
+    // the prompt. The project probe does not ask this: the doctor reads it to find a broken prompt hook.
+    private bool IsOff(string configPath, string targetToken) =>
+        IsUninstalled(configPath, targetToken) || !EnablesArbiter(configPath);
+
+    // Whether uninstall would still strip a worker guard. An unreadable file is not proof it has none.
+    private bool RunsWorkerGuard(string path)
+    {
+        if (!_files.FileExists(path))
+            return false;
+
+        try
+        {
+            string existing = _files.ReadAllText(path);
+            return !string.Equals(existing, ArbiterPromptHooks.WithoutCopilotWorkerGuard(existing), StringComparison.Ordinal);
+        }
+        catch (Exception ex) when (FileFailure.Is(ex) || ex is JsonException)
+        {
+            return true;
+        }
+    }
 
     // A config that cannot be read is not proof the Arbiter is off.
     private bool EnablesArbiter(string configPath)

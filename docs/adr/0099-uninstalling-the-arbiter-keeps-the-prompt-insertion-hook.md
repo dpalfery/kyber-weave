@@ -12,6 +12,7 @@ code-refs:
   - ArbiterUninstaller
   - ArbiterDisabledTargets
   - HookCommand
+  - ConductorGuard
 ---
 
 # ADR 0099: Uninstalling the Arbiter keeps the hook that inserts the task prompt and turns the Arbiter off for the target
@@ -33,8 +34,8 @@ the Arbiter until the next `squad update`.
    OpenCode, Pi and Command Code plugin files, and the Codex and Cursor hook blocks. At user scope it is the Copilot
    hook file, which loses its worker guard entries. Only entries the Squad receipt owns are kept.
 2. **The target is listed in `arbiter.disabled-targets`** in the project's configuration, or the user configuration
-   for a global uninstall. A kept hook inserts the prompt and evaluates nothing for a listed target, and the worker
-   guard refuses nothing.
+   for a global uninstall. A kept hook inserts the prompt and evaluates nothing for a listed target, the worker guard
+   refuses nothing, and the Copilot conductor guard says nothing.
 3. **A listed target renders as with the Arbiter off**, so `squad update` writes nothing the uninstall removed.
 4. **`arbiter install` for the target removes it from the list.**
 
@@ -48,5 +49,5 @@ the Arbiter until the next `squad update`.
 ## Consequences
 
 - A project uninstall now edits the project's configuration file, which the whole team shares when it is committed.
-- The conductor guard in a Copilot agent file does not read the list, as it does not read `arbiter.enabled`. It
-  leaves the file at the next `squad update`.
+- A hook in an agent file stays there until the next `squad update`, silenced by the list. The conductor guard still
+  does not read `arbiter.enabled`.
