@@ -117,7 +117,7 @@ public sealed class ClaudeRenderer : SquadHarnessRenderer
     /// documents matching a <c>PreToolUse</c> or <c>PostToolUse</c> hook on it and reading
     /// <c>tool_input.message</c> [F1].
     /// </remarks>
-    private const string DispatchMatcher = "^(Agent|Task)$";
+    internal const string DispatchMatcher = "^(Agent|Task)$";
     private const string ReadGuardMatcher = "^(Read|Grep|Glob|Bash|PowerShell)$";
     private const string HandbackMatcher = "^SubagentHandback$";
 

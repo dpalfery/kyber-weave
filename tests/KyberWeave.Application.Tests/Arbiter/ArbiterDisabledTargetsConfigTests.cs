@@ -133,7 +133,12 @@ public sealed class ArbiterDisabledTargetsConfigTests
 
         if (ArbiterUninstaller.KeepsBlock(target, scope))
         {
-            Assert.Equal(Blocks(off), Blocks(on));
+            foreach (SquadRenderedBlock block in on.Blocks ?? [])
+            {
+                SquadRenderedBlock written = Assert.Single(off.Blocks ?? [], other => other.RelativePath == block.RelativePath);
+                string left = SquadHookJsonBlock.RemoveArbiterOnlyContent(block.Format, Document(block));
+                Assert.True(JsonNode.DeepEquals(JsonNode.Parse(Document(written)), JsonNode.Parse(left)), left);
+            }
         }
 
         foreach (string path in (on.Blocks ?? []).Select(block => block.RelativePath))
@@ -151,6 +156,17 @@ public sealed class ArbiterDisabledTargetsConfigTests
         IEnumerable<string> files = result.Files.Select(file =>
             $"{file.RelativePath}\n{Encoding.UTF8.GetString(file.Content.Span)}");
         return string.Join('\n', files.Concat(Blocks(result)).Order(StringComparer.Ordinal));
+    }
+
+    private static string Document(SquadRenderedBlock block)
+    {
+        JsonObject containers = [];
+        foreach (IGrouping<string, SquadRenderedBlockEntry> group in block.Entries.GroupBy(entry => entry.Container))
+        {
+            containers[group.Key] = new JsonArray([.. group.Select(entry => entry.Entry.DeepClone())]);
+        }
+
+        return containers.ToJsonString();
     }
 
     private static IEnumerable<string> Blocks(SquadRenderResult result) =>

@@ -138,19 +138,27 @@ public sealed class ArbiterUninstaller : IArbiterUninstaller
             foreach (StrippedHook hook in stripped)
                 rewritten[hook.File] = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(hook.Content)));
 
+            List<SquadOwnedBlock> keptBlocks = [];
+            List<(string Path, string Content)> trimmed = [];
             foreach (SquadOwnedBlock block in receipt.Blocks)
             {
                 if (!string.Equals(block.Target, targetToken, StringComparison.Ordinal))
                     continue;
 
                 string path = ResolveGlobalBlockPath(root, target, block.RelativePath);
-                if (_files.FileExists(path))
+                if (!_files.FileExists(path))
+                    continue;
+
+                if (!KeepsBlock(target, SquadDeploymentScope.Global))
                 {
-                    SquadHookBlockFormat blockFormat = OwnedBlocks.TryGetValue(target, out SquadHookBlockFormat fmt)
-                        ? fmt
-                        : SquadHookBlockFormat.Claude;
-                    RemoveHookBlocks(blockFormat, path);
+                    RemoveHookBlocks(SquadHookBlockFormat.Claude, path);
+                    continue;
                 }
+
+                (SquadOwnedBlock kept, string? content) = WithoutGuards(target, path, block);
+                keptBlocks.Add(kept);
+                if (content is not null)
+                    trimmed.Add((path, content));
             }
 
             List<SquadOwnedFile> remainingFiles = receipt.Files
@@ -159,9 +167,11 @@ public sealed class ArbiterUninstaller : IArbiterUninstaller
                     || KeepsFile(target, SquadDeploymentScope.Global, file.RelativePath))
                 .Select(file => rewritten.TryGetValue(file, out string? sha256) ? file with { Sha256 = sha256 } : file)
                 .ToList();
-            List<SquadOwnedBlock> remainingBlocks = receipt.Blocks
-                .Where(block => !string.Equals(block.Target, targetToken, StringComparison.Ordinal))
-                .ToList();
+            List<SquadOwnedBlock> remainingBlocks =
+            [
+                .. receipt.Blocks.Where(block => !string.Equals(block.Target, targetToken, StringComparison.Ordinal)),
+                .. keptBlocks,
+            ];
 
             string receiptPath = _stateStore.ResolveReceiptPath(root, SquadDeploymentScope.Global);
             if (remainingFiles.Count == 0 && remainingBlocks.Count == 0 && receipt.HomeFiles.Count == 0)
@@ -189,6 +199,8 @@ public sealed class ArbiterUninstaller : IArbiterUninstaller
             // Last, so a run that fails before this leaves the guard in the file and the next one finishes the job.
             foreach (StrippedHook hook in stripped)
                 _files.WriteAllTextAtomic(hook.Path, hook.Content);
+            foreach ((string path, string content) in trimmed)
+                _files.WriteAllTextAtomic(path, content);
 
             return;
         }
@@ -216,7 +228,7 @@ public sealed class ArbiterUninstaller : IArbiterUninstaller
 
             if (!KeepsFile(target, SquadDeploymentScope.Global, file.RelativePath))
                 _files.DeleteFile(path);
-            else if (WithoutWorkerGuard(path) is { } content)
+            else if (path.EndsWith(".json", StringComparison.Ordinal) && WithoutWorkerGuard(path) is { } content)
                 stripped.Add(new StrippedHook(file, path, content));
         }
 
@@ -276,7 +288,8 @@ public sealed class ArbiterUninstaller : IArbiterUninstaller
         // Off before anything is deleted: a kept hook must never be left evaluating.
         ArbiterDisabledTargets.Set(_files, configPath, targetToken, disabled: true);
         RemoveOwnedFiles(root, target, receipt, configured);
-        RemoveOwnedBlocks(root, target, receipt, configured);
+        IReadOnlyDictionary<SquadOwnedBlock, SquadOwnedBlock> keptBlocks =
+            RemoveOwnedBlocks(root, target, receipt, configured);
 
         if (receipt is not null)
         {
@@ -288,6 +301,7 @@ public sealed class ArbiterUninstaller : IArbiterUninstaller
             List<SquadOwnedBlock> remainingBlocks = receipt.Blocks
                 .Where(block => !string.Equals(block.Target, targetToken, StringComparison.Ordinal)
                     || (configured && KeepsBlock(target, SquadDeploymentScope.Project)))
+                .Select(block => keptBlocks.GetValueOrDefault(block, block))
                 .ToList();
 
             string receiptPath = _stateStore.ResolveReceiptPath(root, SquadDeploymentScope.Project);
@@ -400,7 +414,11 @@ public sealed class ArbiterUninstaller : IArbiterUninstaller
         if (globalReceipt is not null)
         {
             bool off = IsOff(UserHostConfigPath.Of(full), token);
-            return globalReceipt.Blocks.Any(block => string.Equals(block.Target, token, StringComparison.Ordinal))
+            return globalReceipt.Blocks.Any(block =>
+                       string.Equals(block.Target, token, StringComparison.Ordinal)
+                       && !(off
+                            && KeepsBlock(target, SquadDeploymentScope.Global)
+                            && !BlockHoldsGuards(target, ResolveGlobalBlockPath(full, target, block.RelativePath))))
                    || globalReceipt.Files.Any(file =>
                        string.Equals(file.Target, token, StringComparison.Ordinal)
                        && IsArbiterOwnedFile(target, file.RelativePath)
@@ -504,7 +522,11 @@ public sealed class ArbiterUninstaller : IArbiterUninstaller
         // the disk no longer shows it. Without this, running it again would report nothing to uninstall.
         if (receipt is not null
             && (uninstalled || !configured)
-            && ReceiptOwnsRemovable(receipt, target, token, configured))
+            && (ReceiptOwnsRemovable(receipt, target, token, configured)
+                || (configured
+                    && KeepsBlock(target, SquadDeploymentScope.Project)
+                    && BlockHoldsGuards(
+                        target, Path.Combine(full, SquadHookJsonBlock.RelativePath(OwnedBlocks[target]))))))
         {
             return true;
         }
@@ -529,13 +551,22 @@ public sealed class ArbiterUninstaller : IArbiterUninstaller
             return true;
         }
 
+        return HasRemovableProjectBlock(full, target, token, receipt, uninstalled);
+    }
+
+    // Whether a project uninstall would change the target's hook block file.
+    private bool HasRemovableProjectBlock(
+        string full, SquadTarget target, string token, SquadReceipt? receipt, bool uninstalled)
+    {
         if (!OwnedBlocks.TryGetValue(target, out SquadHookBlockFormat projFormat))
             return false;
 
         string projRelativePath = SquadHookJsonBlock.RelativePath(projFormat);
         if (receipt is not null
             && (!ReceiptOwnsBlock(receipt, token, projRelativePath)
-                || (uninstalled && KeepsBlock(target, SquadDeploymentScope.Project))))
+                || (uninstalled
+                    && KeepsBlock(target, SquadDeploymentScope.Project)
+                    && !BlockHoldsGuards(target, Path.Combine(full, projRelativePath)))))
         {
             return false;
         }
@@ -559,15 +590,15 @@ public sealed class ArbiterUninstaller : IArbiterUninstaller
         }
     }
 
-    // The hooks Squad writes with the Arbiter off, because they also insert the task prompt: the project hook file or
-    // plugin of five harnesses and the hook block of two, and at user level only Copilot's hook file.
+    // The hooks Squad writes with the Arbiter off, because they also insert the task prompt: every hook file, plugin
+    // and hook block. Claude's project hooks sit in agent files, so it has no project block to keep.
     internal static bool KeepsFile(SquadTarget target, SquadDeploymentScope scope, string relativePath)
     {
         string normalized = relativePath.Replace('\\', '/');
         if (scope == SquadDeploymentScope.Global)
         {
-            return target == SquadTarget.Copilot
-                   && GlobalOwnedFiles[target].Any(path => normalized.EndsWith(path, StringComparison.Ordinal));
+            return GlobalOwnedFiles.TryGetValue(target, out string[]? globalPaths)
+                   && globalPaths.Any(path => normalized.EndsWith(path, StringComparison.Ordinal));
         }
 
         return OwnedFiles.TryGetValue(target, out string[]? paths)
@@ -575,7 +606,46 @@ public sealed class ArbiterUninstaller : IArbiterUninstaller
     }
 
     internal static bool KeepsBlock(SquadTarget target, SquadDeploymentScope scope) =>
-        scope == SquadDeploymentScope.Project && target is SquadTarget.Codex or SquadTarget.Cursor;
+        OwnedBlocks.ContainsKey(target) && (scope == SquadDeploymentScope.Global || target != SquadTarget.Claude);
+
+    // A kept block with its guard entries cut, the ownership record to match, and the file's new text, which is null
+    // when it had none.
+    private (SquadOwnedBlock Block, string? Content) WithoutGuards(SquadTarget target, string path, SquadOwnedBlock block)
+    {
+        List<string> removed = [];
+        string content;
+        try
+        {
+            string existing = _files.ReadAllText(path);
+            content = SquadHookJsonBlock.RemoveArbiterOnlyContent(OwnedBlocks[target], existing, removed);
+            if (string.Equals(existing, content, StringComparison.Ordinal))
+                return (block, null);
+        }
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException)
+        {
+            throw new InvalidOperationException($"Arbiter hook removal failed: '{path}' does not parse as a hook file.", ex);
+        }
+
+        return (block with { Entries = [.. block.Entries.Where(entry => !removed.Contains(entry.Sha256))] }, content);
+    }
+
+    // Whether uninstall would still cut a guard entry from a kept block. An unreadable file is not proof it would not.
+    private bool BlockHoldsGuards(SquadTarget target, string path)
+    {
+        if (!OwnedBlocks.TryGetValue(target, out SquadHookBlockFormat format) || !_files.FileExists(path))
+            return false;
+
+        try
+        {
+            string existing = _files.ReadAllText(path);
+            return !string.Equals(
+                existing, SquadHookJsonBlock.RemoveArbiterOnlyContent(format, existing), StringComparison.Ordinal);
+        }
+        catch (Exception ex) when (FileFailure.Is(ex) || ex is JsonException or InvalidOperationException)
+        {
+            return true;
+        }
+    }
 
     private bool IsUninstalled(string configPath, string targetToken) =>
         ArbiterDisabledTargets.Contains(ArbiterDisabledTargets.Read(_files, configPath), targetToken);
@@ -588,7 +658,7 @@ public sealed class ArbiterUninstaller : IArbiterUninstaller
     // Whether uninstall would still strip a worker guard. An unreadable file is not proof it has none.
     private bool RunsWorkerGuard(string path)
     {
-        if (!_files.FileExists(path))
+        if (!path.EndsWith(".json", StringComparison.Ordinal) || !_files.FileExists(path))
             return false;
 
         try
@@ -766,22 +836,43 @@ public sealed class ArbiterUninstaller : IArbiterUninstaller
                || receipt.Files.Any(file => IsArbiterArtifactPath(file.RelativePath) && Counts(file.Target));
     }
 
-    private void RemoveOwnedBlocks(string root, SquadTarget target, SquadReceipt? receipt, bool configured)
+    // Deletes the target's hook block, or cuts the guard entries from one that stays. Answers the ownership records
+    // that changed.
+    private Dictionary<SquadOwnedBlock, SquadOwnedBlock> RemoveOwnedBlocks(
+        string root, SquadTarget target, SquadReceipt? receipt, bool configured)
     {
+        Dictionary<SquadOwnedBlock, SquadOwnedBlock> changed = [];
         if (!OwnedBlocks.TryGetValue(target, out SquadHookBlockFormat format))
-            return;
+            return changed;
 
+        string token = SquadTargetCatalog.GetToken(target);
         string relative = SquadHookJsonBlock.RelativePath(format);
-        if (receipt is not null
-            && (!ReceiptOwnsBlock(receipt, SquadTargetCatalog.GetToken(target), relative)
-                || (configured && KeepsBlock(target, SquadDeploymentScope.Project))))
-        {
-            return;
-        }
+        if (receipt is not null && !ReceiptOwnsBlock(receipt, token, relative))
+            return changed;
 
         string path = Path.Combine(root, relative);
-        if (_files.FileExists(path))
+        if (!_files.FileExists(path))
+            return changed;
+
+        if (receipt is null || !configured || !KeepsBlock(target, SquadDeploymentScope.Project))
+        {
             RemoveHookBlocks(format, path);
+            return changed;
+        }
+
+        foreach (SquadOwnedBlock block in receipt.Blocks.Where(block =>
+                     string.Equals(block.Target, token, StringComparison.Ordinal)
+                     && string.Equals(block.RelativePath, relative, StringComparison.Ordinal)))
+        {
+            (SquadOwnedBlock kept, string? content) = WithoutGuards(target, path, block);
+            if (content is null)
+                continue;
+
+            _files.WriteAllTextAtomic(path, content);
+            changed[block] = kept;
+        }
+
+        return changed;
     }
 
     /// <inheritdoc />
