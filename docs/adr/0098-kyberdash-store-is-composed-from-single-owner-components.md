@@ -1,5 +1,5 @@
 ---
-id: adr/0096-kyberdash-store-is-composed-from-single-owner-components
+id: adr/0098-kyberdash-store-is-composed-from-single-owner-components
 title: The KyberDash store is composed from single-owner components
 doc-type: adr
 status: current
@@ -17,7 +17,7 @@ code-refs:
   - RelationalStoreReader
 ---
 
-# ADR 0096: The KyberDash store is composed from single-owner components
+# ADR 0098: The KyberDash store is composed from single-owner components
 
 ## Status
 

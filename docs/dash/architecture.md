@@ -1413,7 +1413,7 @@ Catalog rules, enforced by `RelationalSchemaCatalogTests`:
 
 Each store contract has its own class in `dash/server/KyberDash.Data/Repositories/`. A component
 receives what it needs through its constructor and no component inherits from another
-([ADR 0096](../adr/0096-kyberdash-store-is-composed-from-single-owner-components.md)).
+([ADR 0098](../adr/0098-kyberdash-store-is-composed-from-single-owner-components.md)).
 
 | Component | Contract | Owns |
 |---|---|---|

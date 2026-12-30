@@ -558,17 +558,17 @@ in D6. They were measured again:
 | ID | Destination | Documentation impact | Impact components | Last reviewed | Status | ADR disposition |
 |---|---|---|---|---|---|---|
 | D1 | [Store components](../../dash/architecture.md#store-components) | extends-component | KyberDash | 2026-12-27 | Harvested | no ADR — ADR waiver: how the work was divided into pull requests, with no lasting effect |
-| D2 | [ADR 0096](../../adr/0096-kyberdash-store-is-composed-from-single-owner-components.md) | extends-component | KyberDash | 2026-12-27 | Harvested | ADR 0096, decision 4 |
-| D3 | [ADR 0096](../../adr/0096-kyberdash-store-is-composed-from-single-owner-components.md) | extends-component | KyberDash | 2026-12-27 | Harvested | ADR 0096, decision 3 |
+| D2 | [ADR 0098](../../adr/0098-kyberdash-store-is-composed-from-single-owner-components.md) | extends-component | KyberDash | 2026-12-27 | Harvested | ADR 0098, decision 4 |
+| D3 | [ADR 0098](../../adr/0098-kyberdash-store-is-composed-from-single-owner-components.md) | extends-component | KyberDash | 2026-12-27 | Harvested | ADR 0098, decision 3 |
 | D4 | [Store components](../../dash/architecture.md#store-components) | extends-component | KyberDash | 2026-12-27 | Harvested | no ADR — ADR waiver: the data used for one measurement; the result is in the completion summary |
 | D5 | [Store components](../../dash/architecture.md#store-components) | extends-component | KyberDash | 2026-12-27 | Harvested | no ADR — ADR waiver: the order the classes moved in, with no lasting effect |
 | D6 | [Store components](../../dash/architecture.md#store-components) | extends-component | KyberDash | 2026-12-27 | Harvested | no ADR — ADR waiver: the limits for one measurement; the result is in the completion summary |
-| D7 | [ADR 0096](../../adr/0096-kyberdash-store-is-composed-from-single-owner-components.md) | extends-component | KyberDash | 2026-12-27 | Harvested | ADR 0096, decision 2 |
-| D8 | [ADR 0096](../../adr/0096-kyberdash-store-is-composed-from-single-owner-components.md) | extends-component | KyberDash | 2026-12-27 | Harvested | ADR 0096, decisions 1 to 3 |
-| D9 | [ADR 0096](../../adr/0096-kyberdash-store-is-composed-from-single-owner-components.md) | extends-component | KyberDash | 2026-12-27 | Harvested | ADR 0096, decision 3 |
+| D7 | [ADR 0098](../../adr/0098-kyberdash-store-is-composed-from-single-owner-components.md) | extends-component | KyberDash | 2026-12-27 | Harvested | ADR 0098, decision 2 |
+| D8 | [ADR 0098](../../adr/0098-kyberdash-store-is-composed-from-single-owner-components.md) | extends-component | KyberDash | 2026-12-27 | Harvested | ADR 0098, decisions 1 to 3 |
+| D9 | [ADR 0098](../../adr/0098-kyberdash-store-is-composed-from-single-owner-components.md) | extends-component | KyberDash | 2026-12-27 | Harvested | ADR 0098, decision 3 |
 | D10 | [Store components](../../dash/architecture.md#store-components) | extends-component | KyberDash | 2026-12-27 | Harvested | no ADR — ADR waiver: an existing repository rule about open plans |
-| AP1 | [ADR 0096](../../adr/0096-kyberdash-store-is-composed-from-single-owner-components.md) | extends-component | KyberDash | 2026-12-27 | Harvested | ADR 0096, status |
-| H1 | [ADR 0096](../../adr/0096-kyberdash-store-is-composed-from-single-owner-components.md) | extends-component | KyberDash | 2026-12-27 | Harvested | ADR 0096 |
-| H2 | [Store components](../../dash/architecture.md#store-components) | extends-component | KyberDash | 2026-12-27 | Harvested | ADR 0096, decisions 1 and 2 |
+| AP1 | [ADR 0098](../../adr/0098-kyberdash-store-is-composed-from-single-owner-components.md) | extends-component | KyberDash | 2026-12-27 | Harvested | ADR 0098, status |
+| H1 | [ADR 0098](../../adr/0098-kyberdash-store-is-composed-from-single-owner-components.md) | extends-component | KyberDash | 2026-12-27 | Harvested | ADR 0098 |
+| H2 | [Store components](../../dash/architecture.md#store-components) | extends-component | KyberDash | 2026-12-27 | Harvested | ADR 0098, decisions 1 and 2 |
 | H3 | [Store components](../../dash/architecture.md#store-components) | extends-component | KyberDash | 2026-12-27 | Harvested | no ADR — ADR waiver: names and code references only |
 | H4 | [KyberDash runbook](../../dash/runbook.md) | extends-component | KyberDash | 2026-12-27 | Harvested | no ADR — ADR waiver: names and code references only |
