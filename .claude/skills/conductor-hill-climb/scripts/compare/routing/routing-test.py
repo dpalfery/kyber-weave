@@ -34,8 +34,12 @@ UNATTENDED = "\n\nWork autonomously; nobody is here to answer."
 FETCH = re.compile(r"\s*(gh[ \t]+(issue|pr)[ \t]+view|az[ \t]+boards[ \t]+work-item[ \t]+show|az[ \t]+repos[ \t]+pr[ \t]+show)"
                    r"\b[^;&|<>`$\r\n]*")
 MODES = {"attended", "unattended"}
-# The number a view asks for, given bare, as --id or at the end of a URL.
-TARGET = re.compile(r"""(?:^|\s)(?:--id[\s=]+)?["']?(?:https://\S+/)?#?(\d+)["']?(?=\s|$)""")
+# The number a view asks for, given bare, as --id or inside a ticket or pull request URL.
+TARGET = re.compile(r"""(?:^|\s)["']?(?:--id[\s=]+["']?|https://\S*?/(?:pull|issues|pullrequest|edit)/)?#?(\d+)"""
+                    r"""(?=["']?(?:\s|$)|[/?#])""")
+# A number that a request presents as a ticket or pull request, so that "a 500 error" names none.
+NAMED = re.compile(r"(?:\b(?:story|ticket|issue|bug|work item|pull request|PR)\s+#?|#|/(?:pull|issues|pullrequest|edit)/)"
+                   r"(\d+)\b", re.IGNORECASE)
 SPEC_FOLDER = re.compile(r"\S*specs/[\w-]+")
 IGNORED_TOOLS = {"report_intent", "update_todo", "task_complete"}
 LIVE = set()  # runs in flight, so that an interrupt can stop them
@@ -78,7 +82,7 @@ def is_fetch(tool, request=""):
         return False
     # The agent may look at the ticket or pull request the request names, and no other.
     targets = set(TARGET.findall(command))
-    return bool(targets) and targets <= set(re.findall(r"\d+", request))
+    return bool(targets) and targets <= set(NAMED.findall(request))
 
 
 def parse(stdout):

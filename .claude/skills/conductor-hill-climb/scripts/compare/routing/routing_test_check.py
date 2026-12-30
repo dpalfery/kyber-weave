@@ -57,13 +57,23 @@ class ParserCheck(unittest.TestCase):
         for command in ("gh pr view 12 --comments", "gh pr view --repo o/r 12",
                         "gh pr view https://github.com/o/r/pull/12", "az repos pr show --id 12"):
             self.assertTrue(routing.is_fetch(bash(command), request), command)
+        for suffix in ("/", "/files", "?plain=1", "#discussion_r5"):
+            command = f"gh pr view https://github.com/o/r/pull/12{suffix}"
+            self.assertTrue(routing.is_fetch(bash(command), request), command)
         for command in ("gh pr view 13", "gh issue view 414", "gh pr view", "gh pr view 12 13"):
             self.assertFalse(routing.is_fetch(bash(command), request), command)
         for command in ("gh issue view 414 && cat src/Jobs.cs", "gh pr merge 12", "gh pr view $(cat x)", "cat a",
                         "gh pr view 12\rRemove-Item x", "gh pr\nview 12"):
-            self.assertFalse(routing.is_fetch(bash(command), request + " See 414."), command)
+            self.assertFalse(routing.is_fetch(bash(command), request + " See issue 414."), command)
         self.assertTrue(routing.is_fetch(("powershell", {"command": "gh pr view 12"}), request))
         self.assertFalse(routing.is_fetch(("powershell", {"command": "gh pr view 12 (Remove-Item x)"}), request))
+
+    def test_only_a_number_the_request_presents_as_a_ticket_or_pull_request_is_named(self):
+        for request in ("complete user story 414", "Look at #414.", "see https://github.com/o/r/issues/414"):
+            self.assertTrue(routing.is_fetch(bash("gh issue view 414"), request), request)
+        unrelated = 'Opening a job gives a 500 error, error CS0246, "Expected 3" in 6-Docs/specs.'
+        for number in ("500", "0246", "3", "6"):
+            self.assertFalse(routing.is_fetch(bash(f"gh issue view {number}"), unrelated), number)
 
     def test_reading_a_named_spec_is_a_fetch(self):
         request = "Run the spec in 6-Docs/specs/driver-payouts. It is marked Ready."
