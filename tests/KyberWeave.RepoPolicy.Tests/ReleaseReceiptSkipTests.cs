@@ -511,6 +511,25 @@ public sealed class ReleaseReceiptSkipTests
             StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(".github/workflows/release.yml", "smoke-windows")]
+    [InlineData(".github/workflows/ci.yml", "windows-smoke")]
+    public void TheWindowsSmokeRunsItsScriptAndOnlyAfterTheVerdict(string workflowPath, string job)
+    {
+        string workflow = CheckoutCorpusSource.Checkout.ReadText(workflowPath);
+        Match header = Regex.Match(workflow, $@"\n  {Regex.Escape(job)}:\n(.*?)(?=\n  [A-Za-z0-9_-]+:\n|\z)", RegexOptions.Singleline);
+        Assert.True(header.Success, $"{workflowPath} has no '{job}' job.");
+
+        List<string> blocks = StepBlocks(header.Groups[1].Value);
+        string smoke = RequiredStep(blocks, "Run them against Windows' own SQLite");
+        Assert.Contains("scripts/smoke-windows-sqlite.ps1", smoke, StringComparison.Ordinal);
+
+        // A step before the verdict reads an empty output, so its gate would always pass.
+        int verdict = blocks.FindIndex(b => b.Contains("id: verdict", StringComparison.Ordinal));
+        int firstGated = blocks.FindIndex(b => b.Contains("steps.verdict.outputs.skip", StringComparison.Ordinal));
+        Assert.True(verdict >= 0 && firstGated > verdict, $"'{job}' must decide its verdict before any step reads it.");
+    }
+
     [Fact]
     public void NeedsEdgesAndDisplayNamesKeepTheirContract()
     {
