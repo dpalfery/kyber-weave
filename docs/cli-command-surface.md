@@ -4,7 +4,7 @@ title: CLI command surface
 doc-type: reference
 status: current
 owner: dpalfery
-last-reviewed: 2026-12-27
+last-reviewed: 2026-12-28
 ---
 
 # CLI command surface
@@ -372,7 +372,7 @@ with the settings it reads in [Configuration § Onboarding](configuration.md#onb
 
 | Verb | Flags | What it does |
 |---|---|---|
-| [`run start`](kyber-squad/architecture.md#run-start-fetch-and-branch-first) | `--harness <TOKEN>` (required), `--type <TYPE>` (required), `--slug <SLUG>` (required), `--resume <BRANCH>`, `--failing-version <VERSION>`, `--json`, `--brief`, `--path <PATH>`, `--autonomy <MODE>` | The step before anyone investigates or plans: fetch `origin`, resolve the base, compare the failing build's version against `HEAD` and the base, and put the work on the branch it belongs on — in the checkout or in a worktree of its own. |
+| [`run start`](kyber-squad/architecture.md#run-start-fetch-and-branch-first) | `--harness <TOKEN>` (required), `--type <TYPE>` (required), `--slug <SLUG>` (required), `--resume <BRANCH-OR-PR>`, `--failing-version <VERSION>`, `--json`, `--brief`, `--path <PATH>`, `--autonomy <MODE>` | The step before anyone investigates or plans: fetch `origin`, resolve the base, compare the failing build's version against `HEAD` and the base, and put the work on the branch it belongs on — in the checkout or in a worktree of its own. |
 | [`run deliver`](docgraph/mcp-runbook.md#docs_push_run_branch_and_open_draft_pull_requestprojectpath-summary-notes-title-draft-documentationimpact-planfile) | `[path]`, `--summary <TEXT>` (required), `--notes <TEXT>`, `--title <TEXT>`, `--no-draft`, `--documentation-impact <TEXT>`, `--plan <FILE>`, `--docs-root` | The last step of a finished run: commit a still-staged plan archive, push the run branch (never forced), and create or update its draft pull request on GitHub with a description assembled from the run's records. Refuses, changing nothing, off a run branch, with uncommitted changes it does not own, with the plan not archived, or when `gh` is missing or signed out (`KW-DELIVER-*`). The docs server tool `docs_push_run_branch_and_open_draft_pull_request` runs the same step. |
 | [`run integrate`](#run--run-integrate) | `--task <ID>` (required), `--run-worktree <PATH>`, `--path <PATH>` | The last step of a developer task: fast-forward the run branch when it is an ancestor of the task branch, otherwise cherry-pick the task's commits onto it, copy `.agent_scratchpad/<task-id>/` into the run worktree, remove the task worktree and delete its branch, and print `INTEGRATED: <sha>` for the worker's digest. Holds the run worktree's lock as an exclusive operating-system open, so parallel tasks integrate one at a time. |
 
@@ -401,7 +401,7 @@ kyber-weave run start --harness <token> --type <type> --slug <slug> \
 6. Fetches with `git fetch origin --prune`.
 7. Resolves the base: `run.base-branch` when set, `origin/HEAD` otherwise. **`main` is never
    assumed**, so a repository whose default branch is `develop` is compared against `develop`.
-8. Refuses `--resume` naming neither a local branch nor `origin/<branch>` (exit `2`).
+8. Resolves `--resume` to a local branch, an `origin` branch, or a GitHub pull request number.
 9. Reads the versions and the divergence *before* switching anything, so the report describes the
    checkout as the operator left it. `--failing-version` is what makes "the defect is not the
    commit you are looking at" visible.
@@ -470,12 +470,12 @@ stale entry with `git worktree prune` first.
 |---|---|
 | `0` | Ready: the branch, or the resumed branch, is in place. |
 | `1` | A tool failure while `stop-on-tool-failure` is on — the fetch, the base, or the branch creation. With the setting off, a failed fetch only warns and the run continues from the base this checkout last fetched. |
-| `2` | Refused input: an unknown harness token, a type that is not conventional, a slug that is not lowercase hyphen-separated words, a new branch whose name already exists locally or on `origin` (continue it with `--resume`, or choose another slug), a `--resume` naming neither a local nor an `origin` branch, or a `--resume` naming a pull request number. |
+| `2` | Refused input: an unknown harness token, type or slug, an existing branch for a new run, or an unresolved `--resume` target. |
 | `3` | The `codegraph` binary is not on `PATH`. Its remedy is an install, so it is not reported as a failure (exit `1`). |
 
-**Known limit.** `--resume` accepts a local branch or `origin/<branch>`. A numeric pull request
-reference is **refused with exit `2`**, not resolved: no pull request is fetched or looked up.
-Pass the branch the pull request already owns.
+**Pull request numbers.** A positive number with no matching branch uses `gh` on the github.com `origin`.
+The fetched source branch and any local branch of that name must match the pull request head.
+Forks and unverified heads exit `2` before checkout.
 
 **The no-shell route.** A harness that gives the conductor no shell cannot run the command, so the
 conductor dispatches `devops` with the exact command and a `RUN-START: true` marker. The
@@ -843,7 +843,7 @@ risk. The three rules below mirror the contract in
 | `squad preset use`, `squad preset clear` | `2` for a client-input error (unknown preset name, missing `--target` with no receipt roster, undeployed global target); `1` when canonical profiles cannot be resolved (checkout, version snapshot, then newest snapshot all missed) or preset validation fails (unknown category/harness key, reported with file path and line) — before any file or state change in dry-run and apply |
 | `squad preset show` | `2` for a client-input error (unknown preset name, missing or invalid `--target`); `1` when canonical profiles cannot be resolved or preset validation fails |
 | `doctor` | `0` all checks pass; `1` a check failed; `2` a client-input error or a refused root; `3` the `codegraph` prerequisite is missing and installing it needs user approval. Exit `3` is checked before `1`. See [`doctor`](#doctor--repository-documentation-tooling). |
-| [`run start`](#run--run-start) | `0` the branch is in place; `1` a configuration failure, an unanswered onboarding setting, or a tool failure while `stop-on-tool-failure` is on; `2` refused input (harness token, type, slug, or a `--resume` naming no local or `origin` branch); `3` the `codegraph` prerequisite is missing. Initial argument validation runs before the configuration is loaded, configuration before the onboarding check, and onboarding before the binary is probed, so initial bad input (`2`) outranks configuration and onboarding (`1`), which outrank missing codegraph (`3`); `--resume` validation runs after fetch on the branch resolution path. |
+| [`run start`](#run--run-start) | `0` the branch is in place; `1` a configuration failure, an unanswered onboarding setting, or a tool failure while `stop-on-tool-failure` is on; `2` refused input (harness token, type, slug, or an unresolved `--resume` branch or pull request); `3` the `codegraph` prerequisite is missing. Initial argument validation runs before the configuration is loaded, configuration before the onboarding check, and onboarding before the binary is probed, so initial bad input (`2`) outranks configuration and onboarding (`1`), which outrank missing codegraph (`3`); `--resume` validation runs after fetch on the branch resolution path. |
 | `run deliver` | `0` the pull request was created or updated; `1` a refusal (`KW-DELIVER-*`) or a configuration failure. |
 | [`run integrate`](#run--run-integrate) | `0` the run branch holds the task's commits, already held them, or the task worktree is the run worktree; `1` the lock was held for longer than 120 seconds or git failed without a conflict; `2` refused input (an unresolvable or ambiguous worktree, the canonical checkout as either worktree, different repositories, no branch checked out, or uncommitted tracked changes in either worktree); `3` a conflict, aborted so the run branch is unchanged; `4` the commits are integrated but the scratchpad could not be copied, so `INTEGRATED: <sha>` is printed and the task worktree is left for the caller to remove. |
 | `docs onboarding` | `0` the answer is recorded (an answer already holding that value is a no-op at `0`); `2` an answer that is neither `done` nor `declined`, with nothing written; `1` no configuration to edit, or a file that could not be read or written |

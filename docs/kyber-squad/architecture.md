@@ -5,7 +5,7 @@ doc-type: architecture
 component: KyberSquad
 source-root: src/KyberWeave.Domain/Squad
 owner: dpalfery
-last-reviewed: 2026-12-27
+last-reviewed: 2026-12-28
 status: current
 decided-by:
   - adr/0093-kw-skills-load-on-demand-through-kw-docs
@@ -2119,6 +2119,8 @@ ends in `STATUS: CLOSEOUT_COMPLETE`, or `STATUS: BLOCKED` naming what stopped th
 archive.
 
 ### Run start: fetch and branch first
+
+For a numbered resume, `run start` verifies the fetched origin branch and any local tip against the pull request head. It creates a missing local branch from that commit, not from a ref a concurrent fetch can move, and it does not report the run started if the branch no longer holds that commit after placement.
 
 A run does not investigate, plan, or write a file until it is on the branch its work belongs on.
 `kyber-weave run start` is that step, and both entry points `conductor` and `bug-crusher` run it
