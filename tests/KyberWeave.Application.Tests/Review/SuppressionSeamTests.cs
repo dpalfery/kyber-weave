@@ -57,6 +57,8 @@ public sealed class SuppressionSeamTests
         Assert.True(result.Succeeded);
         Assert.Empty(result.Findings);
         Assert.All(programs.Calls, call => Assert.Equal("/work/repo", call.WorkingDirectory));
+        // The path lists grow with the change, so they are read under the same budget as the diff.
+        Assert.All(programs.Calls, call => Assert.Equal(SuppressionScan.MaxDiffBytes, call.MaxOutputBytes));
     }
 
     /// <summary>A change that only deletes lines, or the file, adds nothing to the diff scan, so git names it separately.</summary>

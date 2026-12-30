@@ -52,7 +52,7 @@ public sealed class SuppressionScanService(
 
         GitRunResult configResult = await RunGitAsync(
             root,
-            null,
+            SuppressionScan.MaxDiffBytes,
             cancellationToken,
             [.. ScannerConfigPrefixArguments, baseRef, "--", .. SuppressionScan.ScannerConfigPathspecs]).ConfigureAwait(false);
         if (!configResult.Succeeded)
@@ -60,7 +60,7 @@ public sealed class SuppressionScanService(
 
         GitRunResult untrackedResult = await RunGitAsync(
             root,
-            null,
+            SuppressionScan.MaxDiffBytes,
             cancellationToken,
             UntrackedArguments).ConfigureAwait(false);
         return FinishScan(root, added, configResult, untrackedResult);
@@ -162,7 +162,7 @@ public sealed class SuppressionScanService(
 
     private async Task<GitRunResult> RunGitAsync(
         string workingDirectory,
-        long? maxOutputBytes,
+        long maxOutputBytes,
         CancellationToken cancellationToken,
         params string[] arguments)
     {
