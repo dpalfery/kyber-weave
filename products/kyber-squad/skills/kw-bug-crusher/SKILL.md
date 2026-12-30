@@ -42,7 +42,7 @@ If a test looks wrong, change it only when a written requirement or document pro
 You do, by default: another agent has to read the same code again. Hand work over only when that saves more than it costs.
 
 - **`bug-crusher-investigator`**: when the search is wide or noisy, or you are stuck and it runs on a stronger model than yours. It is expensive, so send it once, with raw output and not your summary. Judge its evidence yourself; its verdict is advice.
-- **`dev-easy`, `dev-medium` or `dev-hard`**: when you know the cause and the fix is long, or needs a stronger model. Send the cause, evidence, failing test and technology. Check the result yourself.
+- **`dev-easy`, `dev-medium` or `dev-hard`**: when you know the cause and the fix is long or needs a stronger model. Dispatch the one `docs_build_task_prompt_for_agent_dispatch` names for the technology and failed attempts. Head the dispatch `TECHNOLOGY:` and `FAILED_ATTEMPTS:`, then the cause, evidence, failing test and any prompt file to read first. Check the result yourself.
 - **No sub-agents available**: do it all yourself.
 
 ## Move up to planning

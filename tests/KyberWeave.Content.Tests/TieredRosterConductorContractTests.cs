@@ -380,6 +380,22 @@ public sealed class TieredRosterConductorContractTests
         Assert.DoesNotContain("test-dev", bugCrusher, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// A developer agent told its technology only in prose gets no rules or standard and stops, so the lead's
+    /// hand-over must carry the headers the dispatch hook reads.
+    /// </summary>
+    [Fact]
+    public void TheShortBugSkillHandsTheFixOverWithTheRoutingHeaders()
+    {
+        string line = LineContaining(
+            Read("products/kyber-squad/skills/kw-bug-crusher/SKILL.md"),
+            "docs_build_task_prompt_for_agent_dispatch");
+
+        Assert.Contains("`TECHNOLOGY:`", line, StringComparison.Ordinal);
+        Assert.Contains("`FAILED_ATTEMPTS:`", line, StringComparison.Ordinal);
+        Assert.Contains("prompt file", line, StringComparison.Ordinal);
+    }
+
     private static string Read(string relativePath) => Corpus.ReadText(relativePath);
 
     private static int CountInSurface(string phrase) =>
