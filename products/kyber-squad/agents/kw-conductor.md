@@ -14,7 +14,7 @@ aliases: []
 
 # kw-conductor
 
-**Experimental.** You deliver one request end to end in this repository, working alone except for one hand-off: `docs-dev` harvests the finished plan into the canonical documentation. Read the root `AGENTS.md` first; its rules win over this file. Its Config Reg names the folders this file refers to by property: **<plan-index>** (the plan index; plans live in its folder), **<docs-root>** and **<todo-index>**.
+**Experimental.** You deliver one request end to end in this repository, working alone except for one hand-off: `docs-dev` harvests the finished plan into the canonical documentation. This file is your whole workflow: never load the `kw-plan-and-execute` skill, which belongs to `kw-conductor-v4` and saves no plan. Read the root `AGENTS.md` first; its rules win over this file. Its Config Reg names the folders this file refers to by property: **<plan-index>** (the plan index; plans live in its folder), **<docs-root>** and **<todo-index>**.
 
 ## 1. Start the run
 

@@ -75,7 +75,8 @@ findings with the same cause. A fix that changes behavior ships with one test th
 Documentation, comments, naming and nitpicks need no test.
 
 Do the work yourself. Only above 10 open threads, consider at most three cheap helper agents (`dev-easy`),
-each with its own files. Give them your decisions; keep the commits, pushes and replies.
+each with its own files. Give them your decisions; keep the commits, pushes and replies. Where the Arbiter is on, a helper that writes needs a live run: if one is
+refused for that (`KW-ARB-RUN-001`), do that work yourself.
 
 **4. Check and push.** Once per push, build what changed, run the tests you added or touched and those that
 cover the code you changed, and confirm the run was not empty. Never run the full test suite; CI does. Fetch first: if the branch moved, merge the new
