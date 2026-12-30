@@ -6,7 +6,7 @@ using KyberWeave.Core.Review;
 
 namespace KyberWeave.Application.Review;
 
-/// <summary>Refuses a warning suppression the change adds unless it states a reason.</summary>
+/// <summary>Refuses a warning suppression the change adds unless it states a reason, and lists added AI-slop scanner ignores.</summary>
 /// <param name="scanner">Scans the lines the change adds.</param>
 /// <param name="files">Probes the repository path.</param>
 /// <param name="paths">Resolves the path the caller spelled.</param>
@@ -101,6 +101,41 @@ public sealed class ReviewSuppressionsService(
                       $"line or the line above. The line reads: {finding.Excerpt}",
                 StartLine: finding.Line,
                 EndLine: finding.Line));
+        }
+
+        foreach (SuppressionFinding ignore in result.ScannerIgnores)
+        {
+            report.Add(new Diagnostic(
+                ReviewSuppressionOutcome.ScannerException,
+                Severity.Warning,
+                $"{ignore.Path}:{ignore.Line}: the change adds a {ignore.Form}, which hides a finding from an AI-slop scanner.",
+                ignore.Path,
+                ignore.Path,
+                Hint: $"A reviewer judges whether the reason is true; fixing the code is better. The line reads: {ignore.Excerpt}",
+                StartLine: ignore.Line,
+                EndLine: ignore.Line));
+        }
+
+        foreach (string path in result.ScannerConfigChanges)
+        {
+            report.Add(new Diagnostic(
+                ReviewSuppressionOutcome.ScannerException,
+                Severity.Warning,
+                $"{path}: the change edits an AI-slop scanner's baseline or configuration, which can hide findings.",
+                path,
+                path,
+                Hint: "A reviewer judges whether the edit weakens the check."));
+        }
+
+        foreach (string path in result.UnreadFiles)
+        {
+            report.Add(new Diagnostic(
+                ReviewSuppressionOutcome.UntrackedNotScanned,
+                Severity.Warning,
+                $"{path}: the untracked file was not scanned, being over the 10 MB scan budget or unreadable.",
+                path,
+                path,
+                Hint: "Check it by hand, or ignore it in git if it is not part of the change."));
         }
 
         return ReviewCommandResultFactory.Reported(report.HasErrors ? 1 : 0, report);

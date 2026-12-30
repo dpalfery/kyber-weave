@@ -6,7 +6,7 @@ status: current
 component: ReviewCouncil
 source-root: src/KyberWeave.Application/Review
 owner: dpalfery
-last-reviewed: 2026-12-26
+last-reviewed: 2026-12-27
 decided-by:
   - adr/0002-three-layer-review-council-verdict-engine
   - adr/0003-cross-file-duplication-and-prior-art-lenses
@@ -622,7 +622,7 @@ review:
 | `os` | no | every platform | `windows` or `unix`; a gate on another platform is skipped (`KW-REVIEW-026`) |
 | `run` | yes | none | The verifying command, argv |
 | `fix` | no | none | The command `--fix` runs before `run`; when written it must not be empty |
-| `blocking` | no | `true` | Whether a failure fails the run |
+| `blocking` | no | `true` | Whether a failure fails the run; `false` makes the gate [advisory](#advisory-task-gates) |
 | `timeout` | no | `900` seconds | After this the runner kills the process tree; must be positive |
 | `working-directory` | no | the repository root | Repository-relative directory the gate starts in; must exist and stay inside the root |
 | `fail-on-output` | no | `false` | When `true`, the gate also fails if the command exits zero but writes anything other than whitespace to standard output; a non-zero exit fails as always. For tools that list problems and still exit zero, such as `gofmt -l` |
@@ -750,6 +750,18 @@ never choose what executes. The `--no-build` in the example is deliberate: the g
 `dotnet-build`, which writes the per-task artifacts directory this gate then reuses, so the classes run
 against the binaries the build produced.
 
+### Advisory task gates
+
+A task gate with `blocking: false` gives advice. When it fails, times out or cannot start, the run prints a
+warning (`KW-REVIEW-022` or `KW-REVIEW-033`) and still ends with the passing digest: the worker is not told to
+fix it, it uses up no fix cycle, and `failed=` lists blocking gates only. The gate report records the real
+result, and the Arbiter accepts the `PASS` claim over it. Under `--red` a failed advisory gate that runs no
+tests is left out of the judgement, unless it is a build that failed on the new tests' missing symbols. When that leaves nothing to judge and no selected gate runs tests, RED is not applicable and the status is `NONE_APPLICABLE`. The pull request's check line names it as an advisory finding, and one that
+did not run to the end is listed as not verified.
+
+At least one gate must still pass. A run whose only result is an advisory failure reports `NONE_APPLICABLE`,
+never `PASS`, and the Arbiter accepts that claim.
+
 ### The suppression gate
 
 `kyber-weave review suppressions [path]` fails a change that adds a warning suppression without saying
@@ -762,7 +774,17 @@ suppression passes untouched, and a change that adds none passes.
 |---|---|---|
 | `KW-REVIEW-036` | Error | A suppression the change added states no reason; the file, the line and the form are named |
 | `KW-REVIEW-037` | Error | The change could not be read, so nothing was scanned — a failure, never a pass |
+| `KW-REVIEW-064` | Warning | The change adds an AI-slop scanner ignore, or adds, edits or deletes a scanner's baseline or configuration. Never fails the command |
+| `KW-REVIEW-065` | Warning | An untracked file is over the 10 MB scan budget or cannot be read, so its lines were not scanned. Never fails the command |
 | `KW-REVIEW-028` | Error | The `--base` ref or the path is refused before anything is read (exit `2`) |
+
+**Scanner ignores are listed for a reviewer, reason or not.** The AI-slop scanners accept any reason of the
+right length, so an author can silence one with a comment. The command therefore lists every added
+`slopwatch-ignore` comment, `[SlopwatchSuppress]` attribute, `slop-disable` comment and `@slop.ignore` (or `@ignore(reason=…)`)
+decorator, and every changed file under `.slopwatch/`, `slop-scan.config.json` or `.slopconfig.yaml`. A
+Markdown file is not searched for the ignore forms, because it can only describe them. slop-scan has no inline
+ignore, so its configuration file is the only way to silence it. In a review, pass `--base <merge base>`: the
+default `HEAD` sees only uncommitted work.
 
 `--base <REF>` is the ref the working tree is diffed against, and defaults to `HEAD`. A suppression
 found on a context line satisfies nothing, and an empty change is a pass. The command needs no
