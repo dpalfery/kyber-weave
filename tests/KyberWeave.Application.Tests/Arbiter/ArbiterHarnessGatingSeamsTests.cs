@@ -221,11 +221,13 @@ public sealed class ArbiterHarnessGatingSeamsTests
 
     /// <summary>
     /// Copilot matches a matcher against the whole tool name and runs what the command field names, so a matcher that
-    /// only occurs inside <c>task</c>, or a command that only prints the hook line, inserts nothing.
+    /// only occurs inside <c>task</c> or is not text, or a command other than the rendered hook line, inserts nothing.
     /// </summary>
     [Theory]
     [InlineData("\"matcher\":\"task\"", "\"matcher\":\"ask\"")]
     [InlineData("\"bash\":\"kyber-weave-arbiter", "\"bash\":\"echo kyber-weave-arbiter")]
+    [InlineData("\"matcher\":\"task\"", "\"matcher\":42")]
+    [InlineData("--scope global\"", "--scope globalX\"")]
     public void Build_ReportsAMissingPrompt_WhenTheUserLevelEntryNeverRunsTheHook(string written, string edited)
     {
         string content = RenderedPromptHook().Replace(written, edited, StringComparison.Ordinal);

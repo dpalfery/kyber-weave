@@ -219,8 +219,13 @@ public sealed class ArbiterHarnessGating : IArbiterHarnessGating
         && root["hooks"] is JsonObject hooks
         && hooks["preToolUse"] is JsonArray entries
         && entries.OfType<JsonObject>().Any(entry =>
-            HookMatcher.Matches(Text(entry["matcher"]) is string matcher ? $"^(?:{matcher})$" : null, "task")
-            && Text(entry[shellField])?.TrimStart().StartsWith(command, StringComparison.Ordinal) == true);
+            MatchesWholeToolName(entry["matcher"], "task")
+            && string.Equals(Text(entry[shellField])?.Trim(), command, StringComparison.Ordinal));
+
+    // Only an absent matcher selects every tool; one that is not text selects none.
+    private static bool MatchesWholeToolName(JsonNode? matcher, string toolName) =>
+        matcher is null
+        || (Text(matcher) is string pattern && HookMatcher.Matches($"^(?:{pattern})$", toolName));
 
     /// <summary>
     /// Whether the project deployment carries the dispatch hook that expands a task id into the worker's prompt.
