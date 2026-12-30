@@ -15,7 +15,8 @@ namespace KyberWeave.Application.Arbiter;
 /// <summary>
 /// Default arbiter uninstaller: deletes the renderers' arbiter-exclusive files and scrubs their
 /// owned hook blocks beneath one deployment root. Shared files are never deleted, only scrubbed;
-/// agent frontmatter, MCP grants, and every non-arbiter entry stay byte-identical.
+/// agent frontmatter, MCP grants, and every non-arbiter entry are kept. A hook file that loses an entry is rewritten
+/// as JSON, so its layout may change.
 /// </summary>
 /// <remarks>
 /// A receipt-owned hook that also inserts the task prompt is kept, because insertion is Squad's and not an Arbiter
@@ -130,7 +131,10 @@ public sealed class ArbiterUninstaller : IArbiterUninstaller
 
         if (receipt is not null)
         {
-            Dictionary<SquadOwnedFile, string> rewritten = RemoveGlobalFiles(root, target, targetToken, receipt);
+            List<StrippedHook> stripped = RemoveGlobalFiles(root, target, targetToken, receipt);
+            Dictionary<SquadOwnedFile, string> rewritten = stripped.ToDictionary(
+                hook => hook.File,
+                hook => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(hook.Content))));
 
             foreach (SquadOwnedBlock block in receipt.Blocks)
             {
@@ -180,17 +184,24 @@ public sealed class ArbiterUninstaller : IArbiterUninstaller
                 _files.WriteAllText(receiptPath, _stateStore.SerializeReceipt(updated));
             }
 
+            // Last, so a run that fails before this leaves the guard in the file and the next one finishes the job.
+            foreach (StrippedHook hook in stripped)
+                _files.WriteAllTextAtomic(hook.Path, hook.Content);
+
             return;
         }
 
         UninstallUnreceiptedGlobal(root, target);
     }
 
-    // Deletes the target's Arbiter files, and answers the new digest of each kept one that was rewritten.
-    private Dictionary<SquadOwnedFile, string> RemoveGlobalFiles(
+    private sealed record StrippedHook(SquadOwnedFile File, string Path, string Content);
+
+    // Deletes the target's Arbiter files. A kept one that loses its worker guard is not written here: its new text is
+    // answered, so the receipt can record it first.
+    private List<StrippedHook> RemoveGlobalFiles(
         string root, SquadTarget target, string targetToken, SquadReceipt receipt)
     {
-        Dictionary<SquadOwnedFile, string> rewritten = [];
+        List<StrippedHook> stripped = [];
         foreach (SquadOwnedFile file in receipt.Files)
         {
             if (!string.Equals(file.Target, targetToken, StringComparison.Ordinal)
@@ -203,11 +214,11 @@ public sealed class ArbiterUninstaller : IArbiterUninstaller
 
             if (!KeepsFile(target, SquadDeploymentScope.Global, file.RelativePath))
                 _files.DeleteFile(path);
-            else if (RemoveWorkerGuard(path) is { } content)
-                rewritten[file] = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(content)));
+            else if (WithoutWorkerGuard(path) is { } content)
+                stripped.Add(new StrippedHook(file, path, content));
         }
 
-        return rewritten;
+        return stripped;
     }
 
     private void UninstallUnreceiptedGlobal(string root, SquadTarget target)
@@ -233,8 +244,8 @@ public sealed class ArbiterUninstaller : IArbiterUninstaller
             foreach (string rel in GlobalOwnedFiles[target])
             {
                 string hookPath = ResolveGlobalFilePath(root, target, rel);
-                if (_files.FileExists(hookPath))
-                    RemoveWorkerGuard(hookPath);
+                if (_files.FileExists(hookPath) && WithoutWorkerGuard(hookPath) is { } content)
+                    _files.WriteAllTextAtomic(hookPath, content);
             }
 
             return;
@@ -470,23 +481,9 @@ public sealed class ArbiterUninstaller : IArbiterUninstaller
                 .Any(path => _files.FileExists(path) && (on || RunsWorkerGuard(path)));
         }
 
-        if (OwnedFiles.TryGetValue(target, out string[]? globalFiles))
-        {
-            string targetRoot;
-            try
-            {
-                targetRoot = _globalRoots.ResolveGlobalRoot(target);
-            }
-            catch (ArgumentException)
-            {
-                targetRoot = full;
-            }
-
-            return globalFiles.Any(rel =>
-                _files.FileExists(Path.Combine(targetRoot, rel)) || _files.FileExists(Path.Combine(full, rel)));
-        }
-
-        return false;
+        // The same resolution the unreceipted uninstall deletes through, so what is probed is what is removed.
+        return OwnedFiles.TryGetValue(target, out string[]? globalFiles)
+               && globalFiles.Any(relative => _files.FileExists(ResolveGlobalFilePath(full, target, relative)));
     }
 
     private bool HasProjectDeployment(string full, SquadTarget target, string token)
@@ -604,7 +601,8 @@ public sealed class ArbiterUninstaller : IArbiterUninstaller
     }
 
     // Returns the new text, or null when the file carried no worker guard.
-    private string? RemoveWorkerGuard(string path)
+    // The hook file's text without the worker guard, or null when it carries none.
+    private string? WithoutWorkerGuard(string path)
     {
         string existing = _files.ReadAllText(path);
         string content;
@@ -617,11 +615,7 @@ public sealed class ArbiterUninstaller : IArbiterUninstaller
             throw new InvalidOperationException($"Arbiter hook removal failed: '{path}' does not parse as JSON.", ex);
         }
 
-        if (string.Equals(existing, content, StringComparison.Ordinal))
-            return null;
-
-        _files.WriteAllTextAtomic(path, content);
-        return content;
+        return string.Equals(existing, content, StringComparison.Ordinal) ? null : content;
     }
 
     private static bool ReceiptOwnsFile(SquadReceipt receipt, string targetToken, string relativePath)

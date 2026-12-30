@@ -167,8 +167,8 @@ public static class ArbiterDisabledTargets
     }
 
     /// <summary>
-    /// Adds or removes a target in one config file. A missing file is left missing: with no config the Arbiter is off
-    /// already.
+    /// Adds or removes a target in one config file. Turning the Arbiter off creates a missing file, so a kept hook
+    /// stays off after another install writes an enabled configuration; turning it on leaves a missing file missing.
     /// </summary>
     /// <param name="files">Reads and writes the config file.</param>
     /// <param name="configPath">The project or user <c>kyber-weave.yml</c>.</param>
@@ -181,12 +181,19 @@ public static class ArbiterDisabledTargets
         ArgumentException.ThrowIfNullOrWhiteSpace(configPath);
         ArgumentException.ThrowIfNullOrWhiteSpace(target);
 
-        if (!files.FileExists(configPath))
+        bool exists = files.FileExists(configPath);
+        if (!exists)
         {
-            return;
+            if (!disabled)
+            {
+                return;
+            }
+
+            files.CreateDirectory(Path.GetDirectoryName(configPath)
+                ?? throw new IOException($"'{configPath}' has no folder."));
         }
 
-        string yaml = files.ReadAllText(configPath);
+        string yaml = exists ? files.ReadAllText(configPath) : string.Empty;
         string updated = With(yaml, target, disabled);
         if (!string.Equals(yaml, updated, StringComparison.Ordinal))
         {

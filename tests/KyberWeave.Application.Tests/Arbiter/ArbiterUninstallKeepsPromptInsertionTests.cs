@@ -1,6 +1,7 @@
 using System.Text;
 using KyberWeave.Application.Arbiter;
 using KyberWeave.Contracts.Repositories;
+using KyberWeave.Core.Configuration;
 using KyberWeave.Core.Squad.Deployment;
 using KyberWeave.Core.Squad.Rendering;
 using KyberWeave.Tests.Fakes;
@@ -128,6 +129,103 @@ public sealed class ArbiterUninstallKeepsPromptInsertionTests
 
         Assert.True(Uninstaller(GlobalStore()).HasDeployment(Home, SquadTarget.Copilot, SquadDeploymentScope.Global));
         Assert.True(Uninstaller(unreceipted).HasDeployment(Home, SquadTarget.Copilot, SquadDeploymentScope.Global));
+    }
+
+    /// <summary>
+    /// With no configuration to edit, the off list is still written: a later install writes an enabled configuration,
+    /// and the kept hook must not start evaluating again.
+    /// </summary>
+    [Theory]
+    [InlineData(SquadDeploymentScope.Project, ProjectConfig)]
+    [InlineData(SquadDeploymentScope.Global, UserConfig)]
+    public void Uninstall_WithNoConfiguration_CreatesOneThatKeepsTheArbiterOff(SquadDeploymentScope scope, string config)
+    {
+        FakeSquadStateStore store;
+        string root;
+        if (scope == SquadDeploymentScope.Global)
+        {
+            _files.WriteAllText(CopilotGlobalHook, CopilotHooks(includeWorkerGuard: true));
+            (store, root) = (GlobalStore(), Home);
+        }
+        else
+        {
+            _files.CreateDirectory(ProjectRoot + "/.github/hooks");
+            _files.WriteAllText(ProjectRoot + "/.github/hooks/kyber-arbiter.json", CopilotHooks(includeWorkerGuard: false));
+            (store, root) = (ProjectStore([new SquadOwnedFile(".github/hooks/kyber-arbiter.json", Digest, "copilot", Adopted: false)]), ProjectRoot);
+        }
+
+        ArbiterUninstaller uninstaller = Uninstaller(store);
+        uninstaller.Uninstall(root, scope, "copilot");
+
+        Assert.Equal(["copilot"], ArbiterDisabledTargets.Read(_files, config));
+        KyberWeaveConfig written = KyberWeaveConfigAssembler.FromYaml(_files.ReadAllText(config));
+        Assert.False(written.Arbiter.Enabled);
+        Assert.Equal(KyberWeaveConfigDefaults.Product.Ontology.DocsRoot, written.Ontology.DocsRoot);
+        Assert.False(uninstaller.HasDeployment(root, SquadTarget.Copilot, scope));
+    }
+
+    /// <summary>A global install with no receipt is found where its uninstall deletes it.</summary>
+    [Theory]
+    [InlineData("kilo", "plugin/kyber-arbiter.ts")]
+    [InlineData("opencode", "plugins/kyber-arbiter.ts")]
+    [InlineData("pi", "extensions/kyber-arbiter.ts")]
+    [InlineData("commandcode", "mods/kyber-arbiter.ts")]
+    public void HasDeployment_AGlobalPluginWithNoReceipt_IsFoundAndRemoved(string target, string relativePath)
+    {
+        SquadTargetCatalog.TryResolve(target, out SquadTarget parsed);
+        // Away from the home's own dot folder, as Kilo and OpenCode are (~/.config/...).
+        FakeSquadGlobalRootResolver roots = new(new Dictionary<SquadTarget, string> { [parsed] = Home + "/.config/" + target });
+        string path = Path.Combine(roots.ResolveGlobalRoot(parsed), relativePath);
+        _files.CreateDirectory(Path.GetDirectoryName(path)!);
+        _files.WriteAllText(path, "// shim");
+        ArbiterUninstaller uninstaller = new(
+            new FakeSquadStateStore(new FakeSquadUserPaths(Home), _files), roots, _files, new NoUserTargets(), _environment,
+            new FakePathResolver(_files));
+
+        Assert.True(uninstaller.HasDeployment(Home, parsed, SquadDeploymentScope.Global));
+        uninstaller.Uninstall(Home, SquadDeploymentScope.Global, target);
+
+        Assert.False(_files.FileExists(path));
+        Assert.False(uninstaller.HasDeployment(Home, parsed, SquadDeploymentScope.Global));
+    }
+
+    /// <summary>Whichever write fails, running the uninstall again finishes it, with the receipt matching the file.</summary>
+    [Theory]
+    [InlineData("receipt.json")]
+    [InlineData("kyber-arbiter.json")]
+    public void UninstallGlobal_RunAgainAfterAFailedWrite_Finishes(string failing)
+    {
+        _files.WriteAllText(CopilotGlobalHook, CopilotHooks(includeWorkerGuard: true));
+        FakeSquadStateStore store = GlobalStore();
+        ArbiterUninstaller uninstaller = Uninstaller(store);
+        bool armed = true;
+        _files.FailWhen(operation => armed
+            && operation.Name.StartsWith("Write", StringComparison.Ordinal)
+            && operation.Path?.EndsWith(failing, StringComparison.Ordinal) == true);
+        Assert.Throws<IOException>(() => uninstaller.Uninstall(Home, SquadDeploymentScope.Global, "copilot"));
+        armed = false;
+
+        Assert.True(uninstaller.HasDeployment(Home, SquadTarget.Copilot, SquadDeploymentScope.Global));
+        uninstaller.Uninstall(Home, SquadDeploymentScope.Global, "copilot");
+
+        string hook = _files.ReadAllText(CopilotGlobalHook);
+        Assert.DoesNotContain("worker-guard", hook, StringComparison.Ordinal);
+        Assert.False(uninstaller.HasDeployment(Home, SquadTarget.Copilot, SquadDeploymentScope.Global));
+    }
+
+    /// <summary>Only the guard command Squad renders is removed; a hook that mentions it or chains it is the user's.</summary>
+    [Fact]
+    public void WithoutCopilotWorkerGuard_LeavesEntriesThatOnlyMentionTheGuard()
+    {
+        const string Theirs = """
+            {"version":1,"hooks":{"preToolUse":[
+              {"type":"command","bash":"lint worker-guard-baseline.txt"},
+              {"type":"command","bash":"kyber-weave-arbiter hook --harness copilot-cli && kyber-weave-arbiter worker-guard --harness copilot-cli"},
+              {"type":"command","bash":"kyber-weave-arbiter hook --harness copilot-cli","powershell":"kyber-weave-arbiter worker-guard --harness copilot-cli"}
+            ]}}
+            """;
+
+        Assert.Equal(Theirs, ArbiterPromptHooks.WithoutCopilotWorkerGuard(Theirs));
     }
 
     private static string CopilotHooks(bool includeWorkerGuard) =>
