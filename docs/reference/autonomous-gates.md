@@ -70,8 +70,9 @@ flowchart LR
     Mode --> TG["developer task-gate"]
     TG --> Draft["draft PR pushed (no gate)"]
     Draft --> Council["whole-change council"]
-    Council --> PrePush["pre-push self-review (only when a person asks; runs after the draft push)"]
-    PrePush --> Val["docs validate / docs drift"]
+    Council --> Val["docs validate / docs drift"]
+    Council -.->|only if a person asks| PrePush["pre-push self-review (runs after the draft push)"]
+    PrePush -.-> Val
     Val --> Verdict["verdict rules 1-4"]
     Verdict --> Delivery["verdict in PR description<br/>ready once required CI passes"]
 ```
