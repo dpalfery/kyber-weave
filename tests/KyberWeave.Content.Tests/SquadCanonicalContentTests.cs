@@ -608,7 +608,8 @@ public sealed class SquadCanonicalContentTests
     [InlineData("kw-conductor-v4", "", "Run worktree: <the run's `where`>")]
     [InlineData("kw-conductor-v4", "", "add `--resume <its branch>`")]
     [InlineData("kw-plan-and-execute", "", "add `--resume <that branch>`")]
-    [InlineData("kw-conductor-v4", "", "refuses an existing pull request's branch (`KW-DELIVER-002`)")]
+    [InlineData("kw-conductor-v4", "", "`git push origin HEAD:<that branch>`")]
+    [InlineData("kw-conductor-v4", "", "add `failedAttempts` on a retry")]
     public void TheLeadAgentFlowsDoNotContradictEachOther(string identity, string resource, string phrase)
     {
         SquadSource source = TestSquadCorpus.CanonicalSource;
