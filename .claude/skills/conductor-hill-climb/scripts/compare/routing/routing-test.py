@@ -143,12 +143,18 @@ def main():
     args = parser.parse_args()
 
     rows = list(enumerate(load_prompts(), 1))
-    chosen = {int(n) for n in args.only.split(",") if n}
+    bad_only = f"--only takes prompt numbers from 1 to {len(rows)}"
+    try:
+        chosen = {int(n) for n in args.only.split(",") if n}
+    except ValueError:
+        parser.error(bad_only)
     if not chosen <= {n for n, _ in rows}:
-        parser.error(f"--only takes prompt numbers from 1 to {len(rows)}")
+        parser.error(bad_only)
     rows = [(n, row) for n, row in rows if not chosen or n in chosen]
     if args.jobs < 1:
         parser.error("--jobs must be at least 1")
+    if args.timeout < 1:
+        parser.error("--timeout must be at least 1")
     if args.path and not args.path.is_dir():
         parser.error(f"--path is not a folder: {args.path}")
 

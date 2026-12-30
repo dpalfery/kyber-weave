@@ -92,6 +92,17 @@ class SummaryCheck(unittest.TestCase):
         summary = routing.summarize("m", [self.GOOD, dict(self.GOOD, n=2, units=None)])
         self.assertEqual((False, None, None), (summary["passed"], summary["totalUnits"], summary["medianUnits"]))
 
+class OptionCheck(unittest.TestCase):
+    def test_bad_option_values_are_usage_errors_before_anything_is_created(self):
+        with tempfile.TemporaryDirectory() as folder:
+            out = pathlib.Path(folder, "out")
+            for option in (["--only", "abc"], ["--timeout", "0"], ["--timeout", "-5"]):
+                argv = ["routing-test", "--home", folder, "--out", str(out), "--demo", folder, *option]
+                with mock.patch.object(sys, "argv", argv), contextlib.redirect_stderr(io.StringIO()), \
+                        self.assertRaises(SystemExit) as raised:
+                    routing.main()
+                self.assertEqual((2, False), (raised.exception.code, out.exists()), option)
+
 
 if __name__ == "__main__":
     unittest.main()
