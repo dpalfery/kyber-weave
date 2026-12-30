@@ -1,5 +1,4 @@
 using System.Text.Json;
-using System.Text.Json.Nodes;
 using KyberWeave.Arbiter.Hooks.Adapters;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Contracts.Services;
@@ -335,7 +334,7 @@ public sealed class HookCommand : IArbiterHookHost
             string? stop = adapter.RenderPromptInsertion(payload, caller, context);
             if (stop is not null)
             {
-                await stdout.WriteAsync(WithUserMessage(stop, reason)).ConfigureAwait(false);
+                await stdout.WriteAsync(HookDecisionDocuments.WithUserMessage(stop, reason)).ConfigureAwait(false);
                 return 0;
             }
         }
@@ -346,19 +345,6 @@ public sealed class HookCommand : IArbiterHookHost
         }
 
         return WriteDisabledAllow(adapter, payload, stdout);
-    }
-
-    // Claude Code and the harnesses that share its answer shape give permissionDecisionReason to the model only.
-    // systemMessage is the field the user sees.
-    private static string WithUserMessage(string document, string message)
-    {
-        if (JsonNode.Parse(document) is not JsonObject answer || !answer.ContainsKey("hookSpecificOutput"))
-        {
-            return document;
-        }
-
-        answer["systemMessage"] = message;
-        return answer.ToJsonString();
     }
 
     private static JsonElement ParsePayload(string stdin)

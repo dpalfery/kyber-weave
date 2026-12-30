@@ -147,10 +147,7 @@ public sealed class ProjectDispatchHookProbe(IFileSystem files, IProcessEnvironm
 
         try
         {
-            return ArbiterPromptHooks.RunsBeforeDispatch(
-                text,
-                ArbiterPromptHooks.ShellField(environment),
-                ArbiterHookWiring.HookCommandLine(CopilotCliToken, SquadDeploymentScope.Project));
+            return ArbiterPromptHooks.ProjectCopilotHookInsertsPrompt(text, environment);
         }
         catch (JsonException)
         {
