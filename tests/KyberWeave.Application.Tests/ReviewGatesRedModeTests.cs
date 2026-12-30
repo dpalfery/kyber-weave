@@ -449,7 +449,7 @@ public sealed class ReviewGatesRedModeTests : IDisposable
         Assert.False(judged.Gates[0].Passed);
         IReadOnlyList<string> lines = ReviewGateReporting.RedLines(outcome, "dev-easy", judged, "red.json", 1);
         Assert.StartsWith("TASK_GATE: NONE_APPLICABLE ", lines[0], StringComparison.Ordinal);
-        Assert.Equal("RED_EVIDENCE: not applicable — no selected gate runs tests; advisory gates failed: slop-scan", lines[1]);
+        Assert.Equal("RED_EVIDENCE: not applicable — no selected gate runs tests; advisory gates did not pass: slop-scan", lines[1]);
     }
 
     /// <summary>A scanner that is not installed prints nothing, and is still only advice.</summary>
@@ -468,7 +468,7 @@ public sealed class ReviewGatesRedModeTests : IDisposable
     }
 
     [Fact]
-    public void ASkippedAdvisoryGateIsNotNamedAsFailed()
+    public void ASkippedAdvisoryGateIsNotNamedAsNotPassing()
     {
         (_, RedOutcome outcome) = ReviewGateReporting.ApplyRed(
             new GateReport(
@@ -483,7 +483,7 @@ public sealed class ReviewGatesRedModeTests : IDisposable
             _ => null,
             new DiagnosticReport());
 
-        Assert.EndsWith("advisory gates failed: slop-scan", outcome.EvidenceLine, StringComparison.Ordinal);
+        Assert.EndsWith("advisory gates did not pass: slop-scan", outcome.EvidenceLine, StringComparison.Ordinal);
     }
 
     /// <summary>The run skips its test gates after a build with missing symbols, so an advisory build is then the only evidence.</summary>

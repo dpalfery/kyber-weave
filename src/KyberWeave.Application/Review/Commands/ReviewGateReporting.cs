@@ -452,7 +452,7 @@ public static class ReviewGateReporting
             ? new RedOutcome(
                 true,
                 string.Empty,
-                $"RED_EVIDENCE: not applicable — no selected gate runs tests; advisory gates failed: {string.Join(", ", leftOut)}",
+                $"RED_EVIDENCE: not applicable — no selected gate runs tests; advisory gates did not pass: {string.Join(", ", leftOut)}",
                 [],
                 [],
                 new Dictionary<string, string>(StringComparer.Ordinal),
