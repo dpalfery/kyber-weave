@@ -652,6 +652,11 @@ logs `deferred-to-project` and lets the project-level decision win. Global state
 under `~/.kyber-weave/arbiter/projects/<root-key>/`, while the target registry remains in the
 user config at `arbiter.global.targets`.
 
+`arbiter.disabled-targets` lists the harness targets the Arbiter is off for, such as `[copilot, kilo]`. It is valid
+in a project config and in the user config. `arbiter uninstall` adds the target to the file of its scope, and
+`arbiter install` removes it. For a listed target the dispatch hook inserts the task prompt and evaluates nothing
+([uninstall keeps prompt insertion](kyber-arbiter/architecture.md#uninstall-keeps-prompt-insertion)).
+
 ### Savings keys
 
 These keys sit beside `provider`, `rules` and `stores`. The first four keys are read and

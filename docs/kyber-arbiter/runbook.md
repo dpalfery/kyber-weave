@@ -115,6 +115,10 @@ stdout — logging goes to stderr. The exit code is 0.
 `arbiter uninstall --target <t>` removes only Squad-owned arbiter files/blocks for that
 target (owned plugin/extension files, owned hook blocks); it defaults to user/global scope
 and removes the target from `arbiter.global.targets` in `~/.kyber-weave/kyber-weave.yml`.
+The hooks that also insert the task prompt stay, and the target is listed in
+`arbiter.disabled-targets` so they evaluate nothing
+([what is kept](architecture.md#uninstall-keeps-prompt-insertion)). `arbiter install` for the
+target turns it on again.
 Use `--project` to uninstall from a repository scope instead. `--remove-key` deletes the
 stored key and warns when another scope still shares the key; without it the key is untouched.
 
@@ -526,7 +530,7 @@ never stored in a file:
 ```bash
 kyber-weave arbiter install --target kilo --provider "" --arbiter-key "<key>"  # default global scope: config, hooks, provider, key, verify, trust step
 kyber-weave arbiter install --project --path . --target kilo --provider "" --key-stdin  # repo-scope opt-in; --path valid only with --project
-kyber-weave arbiter uninstall --target kilo  # default global scope: removes only Squad-owned files/blocks; add --project for repo scope; --remove-key to delete stored key
+kyber-weave arbiter uninstall --target kilo  # default global scope: removes only Squad-owned files/blocks, keeps prompt insertion; add --project for repo scope; --remove-key to delete stored key
 kyber-weave arbiter setup    # choose provider (none, TypeSafe cloud, local Ollama); stores the key in the OS credential store
 kyber-weave arbiter status   # provider, model, endpoint origin, whether a key resolves — never the value; reports by scope
 kyber-weave arbiter doctor   # warns on switched-off model rules, untuned models, missing keys, un-ignored log dirs, missing binaries, and missing or stale model targets files (KW-ARB-MODEL-001); notes post-dispatch advisory limitations

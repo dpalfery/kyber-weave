@@ -1,0 +1,52 @@
+---
+id: adr/0099-uninstalling-the-arbiter-keeps-the-prompt-insertion-hook
+title: Uninstalling the Arbiter keeps the hook that inserts the task prompt and turns the Arbiter off for the target
+doc-type: adr
+status: current
+owner: dpalfery
+last-reviewed: 2026-12-30
+component: KyberArbiter
+decided-by: []
+supersedes: []
+code-refs:
+  - ArbiterUninstaller
+  - ArbiterDisabledTargets
+  - HookCommand
+---
+
+# ADR 0099: Uninstalling the Arbiter keeps the hook that inserts the task prompt and turns the Arbiter off for the target
+
+## Status
+
+Accepted, 2026-12-30. It refines [ADR 0085](0085-tasks-carry-a-difficulty-and-one-technology-and-a-hook-inserts-the-task-prompt.md):
+prompt insertion is not an Arbiter action, so removing the Arbiter must leave it working.
+
+## Context
+
+One command, `kyber-weave-arbiter hook`, inserts a worker's task prompt and judges the dispatch. Squad writes that
+hook whether or not the Arbiter is on. `arbiter uninstall` deleted the hook file or block, so insertion stopped with
+the Arbiter until the next `squad update`.
+
+## Decision
+
+1. **The hooks Squad writes with the Arbiter off stay.** At project scope they are the Copilot hook file, the Kilo,
+   OpenCode, Pi and Command Code plugin files, and the Codex and Cursor hook blocks. At user scope it is the Copilot
+   hook file, which loses its worker guard entries. Only entries the Squad receipt owns are kept.
+2. **The target is listed in `arbiter.disabled-targets`** in the project's configuration, or the user configuration
+   for a global uninstall. A kept hook inserts the prompt and evaluates nothing for a listed target, and the worker
+   guard refuses nothing.
+3. **A listed target renders as with the Arbiter off**, so `squad update` writes nothing the uninstall removed.
+4. **`arbiter install` for the target removes it from the list.**
+
+## Alternatives Considered
+
+- **Delete the hook and tell the operator to run `squad update`.** Insertion stays broken until they do. Rejected.
+- **Set `arbiter.enabled: false`.** It turns the Arbiter off for every target, not the one named. Rejected.
+- **Render a separate insert-only command.** It needs every shim and block rewritten at uninstall time and a second
+  hook entry point. Rejected.
+
+## Consequences
+
+- A project uninstall now edits the project's configuration file, which the whole team shares when it is committed.
+- The conductor guard in a Copilot agent file does not read the list, as it does not read `arbiter.enabled`. It
+  leaves the file at the next `squad update`.
