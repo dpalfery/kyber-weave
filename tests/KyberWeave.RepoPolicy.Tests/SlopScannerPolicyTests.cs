@@ -177,7 +177,8 @@ public sealed class SlopScannerPolicyTests
 
         Assert.Matches(@"(?m)^\s*\(cd ""\$REPO_ROOT"" && dotnet tool restore\)", text);
         Assert.True(root >= 0, $"{script} does not resolve the repository root.");
-        Assert.True(home < 0 || root < home, $"{script} resolves the repository root after it has left the repository.");
+        Assert.True(home >= 0, $"{script} no longer leaves the repository with the 'cd \"$HOME\"' this test looks for.");
+        Assert.True(root < home, $"{script} resolves the repository root after it has left the repository.");
     }
 
     /// <summary>The Claude setup carries on after a failed restore, so the session's status line has to say so.</summary>
