@@ -100,11 +100,12 @@ def prepare(*ids):
     cases = load_cases()
     if unknown := [i for i in ids if i not in cases]:
         sys.exit(f"no case {', '.join(unknown)} in {CASE_FILE}")
-    for name, source in REPOS.items():
-        clone = WORK / f"{name}.git"
+    chosen = [cases[i] for i in ids or cases]
+    for name in sorted({case["repo"] for case in chosen}):  # a repository no chosen case uses may not be there
+        clone, source = WORK / f"{name}.git", REPOS[name]
         if not clone.exists():
             git(source, "clone", "-q", "--bare", "--shared", str(source), str(clone))
-    for case in (cases[i] for i in ids or cases):
+    for case in chosen:
         clone, out = WORK / f"{case['repo']}.git", WORK / "cases" / case["id"]
         base = base_of(case)
         if out.exists():

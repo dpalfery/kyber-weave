@@ -195,6 +195,12 @@ class Inputs(Case):
         self.cases({})
         self.quietly(review_eval.report)
 
+    def test_only_the_repositories_of_the_chosen_cases_are_cloned(self):
+        self.cases(self.entry(), self.entry(id="two", repo="demo"))
+        with mock.patch.object(review_eval, "git", return_value="") as git:
+            self.quietly(review_eval.prepare, "one")
+        self.assertEqual([call.args[0] for call in git.call_args_list if "clone" in call.args], [review_eval.REPOS["kw"]])
+
     def test_an_unknown_kind_starts_nothing(self):
         with mock.patch.object(review_eval, "launch") as launch, self.assertRaises(SystemExit):
             review_eval.run("plian", "a")
