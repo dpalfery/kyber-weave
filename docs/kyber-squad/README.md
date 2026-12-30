@@ -63,6 +63,10 @@ comments on an existing pull request: it checks each comment against the code, f
 with the fix commit, resolves the bot's threads, and repeats until the review bot is clean. It never
 merges, and it leaves a person's thread for that person to resolve.
 
+The [kw-bug-crusher skill](../../products/kyber-squad/skills/kw-bug-crusher/SKILL.md) guides a lead agent
+through one bug in its own session, without a plan file; its result contract is in the
+[architecture](architecture.md#kw-bug-crusher-one-bug-in-the-lead-agents-own-session).
+
 A fresh GitHub Copilot render projects skill resources beside their `SKILL.md` and agent resources
 into the sibling `.github/agent-references/` directory (so Copilot CLI's recursive `agents/**/*.md`
 scanner does not parse plain-Markdown references as custom agents), rewriting agent resource links
