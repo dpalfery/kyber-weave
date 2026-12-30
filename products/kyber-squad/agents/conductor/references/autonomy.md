@@ -57,7 +57,7 @@ The draft is marked ready once required CI passes. The deliver tool does not wai
 
 The council verdict goes in the PR description when there is one. It does not gate ready: required CI does. The council re-reviews after every fix round until the verdict prints `fix round: none`. The loop runs on the pushed branch: delivery never waits for it, and required CI alone decides ready. The verdict stops the loop after 5 review cycles, or after 3 cycles in a row in which the count of findings to fix does not fall; the findings still open are then listed in the pull request as pending human review, and delivery continues. The `delivery-execution` skill owns the loop itself.
 
-Human and bot review happens after the pull request is ready. A reviewer asking for changes at that point is ordinary PR review (`kilo-review-loop` or `pr-review-fix-comments`), not a conductor gate.
+Human and bot review happens after the pull request is ready. A reviewer asking for changes at that point is ordinary PR review (the `kw-review-loop` skill), not a conductor gate.
 
 Delivery requires DOCS_REVIEW: rows and, for plan/spec-backed work, CLOSEOUT_COMPLETE evidence; the draft PR carries both. Assign the PR to the invoking user, and request reviewers when the repository names them, so it is notified. CI minutes triggered by the push are expected cost, not the "spend" hard stop. Never merge.
 

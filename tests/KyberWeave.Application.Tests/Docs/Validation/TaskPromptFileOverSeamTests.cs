@@ -25,9 +25,21 @@ public sealed class TaskPromptFileOverSeamTests
         TaskPromptResult result = Build("warp");
 
         Assert.True(result.Built, result.Refusal);
-        string expected = $"{ScratchLayout.Root}/csharp/{TaskPromptService.PromptFileName}";
+        string expected = $"{ScratchLayout.Root}/csharp-dev-medium/{TaskPromptService.PromptFileName}";
         Assert.Equal(expected, result.PromptFile);
         Assert.Equal(result.Prompt, _disk.ReadAllText(Root + "/" + expected));
+    }
+
+    /// <summary>Two helpers in one technology but of different tiers get different gates, so neither may overwrite the other's file.</summary>
+    [Fact]
+    public void HelpersOfDifferentTiersInOneTechnologyGetTheirOwnFiles()
+    {
+        TaskPromptResult easy = Build("warp", "easy");
+        TaskPromptResult hard = Build("warp", "hard");
+
+        Assert.NotEqual(easy.PromptFile, hard.PromptFile);
+        Assert.Contains("gates of dev-easy", _disk.ReadAllText(Root + "/" + easy.PromptFile), StringComparison.Ordinal);
+        Assert.Contains("gates of dev-hard", _disk.ReadAllText(Root + "/" + hard.PromptFile), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -50,19 +62,19 @@ public sealed class TaskPromptFileOverSeamTests
         Assert.False(result.Built);
         Assert.Equal(TaskPromptRefusalKind.Finding, result.RefusalKind);
         Assert.Contains("could not be written", result.Refusal, StringComparison.Ordinal);
-        Assert.Contains($"{ScratchLayout.Root}/csharp/{TaskPromptService.PromptFileName}", result.Refusal, StringComparison.Ordinal);
+        Assert.Contains($"{ScratchLayout.Root}/csharp-dev-medium/{TaskPromptService.PromptFileName}", result.Refusal, StringComparison.Ordinal);
         Assert.Null(result.PromptFile);
     }
 
-    private TaskPromptResult Build(string harness) =>
+    private TaskPromptResult Build(string harness, string? difficulty = null) =>
         new TaskPromptService(
             new UnusedTasks(),
-            new UnusedHostFacts(),
+            new FixedHostFacts(),
             _disk,
             _ => null,
             new FakeProcessEnvironment(currentDirectory: Root),
             FixedKwSkillCatalog.Empty)
-        .Build(new TaskPromptRequest(Root, Technology: "csharp", Harness: harness), KyberWeaveConfigAssembler.FromYaml("ontology:\n  docs-root: docs\n"));
+        .Build(new TaskPromptRequest(Root, Technology: "csharp", Harness: harness, Difficulty: difficulty), KyberWeaveConfigAssembler.FromYaml("ontology:\n  docs-root: docs\n"));
 
     private sealed class UnusedTasks : IPlanTaskService
     {
@@ -88,9 +100,9 @@ public sealed class TaskPromptFileOverSeamTests
             throw new NotSupportedException();
     }
 
-    private sealed class UnusedHostFacts : IPacketHostFacts
+    private sealed class FixedHostFacts : IPacketHostFacts
     {
         public string Render(string repoRoot, KyberWeaveConfig config, string? role, string? taskId, IList<string>? diagnostics = null, string? technology = null) =>
-            throw new NotSupportedException();
+            $"gates of {role}";
     }
 }

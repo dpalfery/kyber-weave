@@ -4,6 +4,7 @@
 #
 #   compare-run.sh kyber [round]        # the Squad conductor on the demo's main branch, user-level Kyber install
 #   compare-run.sh kwconductor [round]  # the experimental kw-conductor agent: one agent plus docs-dev
+#   compare-run.sh kwv4 [round]         # the experimental kw-conductor-v4 agent: picks the flow, plans briefly
 #   compare-run.sh kwdocs [round]       # stock Copilot plan + autopilot, with only the kw-docs and CodeGraph servers
 #   compare-run.sh control [round]      # stock Copilot plan + autopilot on the control branch, no Kyber at all
 #
@@ -11,11 +12,12 @@
 #   HC_DEMO_REPO, HC_DEMO_PROMPT   (config.sh)   the demo checkout and the user story the prompt is built from
 #   HC_COMPARE_HOME                state for these runs; default: hill-climb-compare beside the kyber-weave checkout
 #   KW_MODEL                       the model every run uses (default gpt-6.2-sol)
-#   KW_BASE                        the demo branch kwdocs/kwconductor start from (default main)
+#   KW_BASE                        the demo branch kwdocs/kwconductor/kwv4 start from (default main)
 #   KW_CONTROL_BASE                the control run's branch (default EPAM-Demo/control-branch)
-#   KW_HOME                        COPILOT_HOME for kwdocs/kwconductor (default $HC_COMPARE_HOME/kwdocs-home)
+#   KW_HOME                        COPILOT_HOME for kwdocs/kwconductor/kwv4 (default $HC_COMPARE_HOME/kwdocs-home)
 #   KW_CONTROL_HOME                COPILOT_HOME for control (default $HC_COMPARE_HOME/control-home)
-#   KW_EXTRA_ARGS                  extra copilot arguments for kwconductor
+#   KW_EXTRA_ARGS                  extra copilot arguments for kwconductor and kwv4
+#   KW_PATH                        folder put first on PATH, so a run uses a private kyber-weave build
 #   KW_TIMEOUT_MIN                 per-run cap in minutes (default 180)
 #
 # A COPILOT_HOME is a signed-in Copilot home (it holds credentials): create it yourself with
@@ -24,11 +26,15 @@
 set -uo pipefail
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/config.sh"
 
-MODE=${1:?kyber|kwconductor|kwdocs|control}
+MODE=${1:?kyber|kwconductor|kwv4|kwdocs|control}
 ROUND=${2:-r1}
 : "${HC_COMPARE_HOME:=$(dirname "$HC_KW_REPO")/hill-climb-compare}"
 DEMO=$HC_DEMO_REPO
 MODEL=${KW_MODEL:-gpt-6.2-sol}
+if [ -n "${KW_PATH:-}" ]; then
+  KW_PATH=$(cd "$KW_PATH" && pwd) || hc_die "KW_PATH is not a folder"
+  export PATH="$KW_PATH:$PATH"
+fi
 TIMEOUT_MIN=${KW_TIMEOUT_MIN:-180}
 RUN=$HC_COMPARE_HOME/runs/$MODE; [ "$ROUND" = r1 ] || RUN=$HC_COMPARE_HOME/runs/$MODE-$ROUND
 [ -e "$RUN" ] && hc_die "exists: $RUN"
@@ -52,12 +58,15 @@ case "$MODE" in
     { printf 'autonomy: autonomous\n\n'; story
       printf '\nWhen the work is done, push the run branch and open a pull request against %s.\n' "$BASE"; } >"$RUN/prompt.md"
     ARGS=(--agent conductor --autopilot) ;;
-  kwconductor)
+  kwconductor|kwv4)
+    AGENT=kw-conductor; [ "$MODE" = kwv4 ] && AGENT=kw-conductor-v4
     BASE=${KW_BASE:-main}; WORKDIR=$DEMO
-    branch_demo "copilot/compare/job-status-cards-kwconductor-$ROUND" "$BASE"
+    branch_demo "copilot/compare/job-status-cards-$MODE-$ROUND" "$BASE"
+    # Both agents start their own branch; the slug keeps one round's branch from landing on another's.
     { story
+      printf '\nUse the slug job-status-%s-%s for this run.\n' "$MODE" "$ROUND"
       printf '\nWhen the work is done, push this branch and open a pull request against %s.\n' "$BASE"; } >"$RUN/prompt.md"
-    ARGS=(--agent kw-conductor --autopilot ${KW_EXTRA_ARGS:-})
+    ARGS=(--agent "$AGENT" --autopilot ${KW_EXTRA_ARGS:-})
     ENVV=(COPILOT_HOME="${KW_HOME:-$HC_COMPARE_HOME/kwdocs-home}") ;;
   kwdocs)
     BASE=${KW_BASE:-main}; WORKDIR=$DEMO

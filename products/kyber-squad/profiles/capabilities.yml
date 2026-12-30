@@ -144,8 +144,9 @@ profiles:
       delegate: allow
       decision.query: deny
   # Devin specification envelope: same reasoning as architect-devin, granting process.execute:
-  # allow so product-owner can initialize nonexistent spec phase files before editing and
-  # run documentation checks. Validation rejects assigning it as a shared profile.
+  # allow so a specification subagent can initialize nonexistent phase files before editing.
+  # No agent names it today: product-owner is primary, and Devin lowers a primary to a skill.
+  # Validation rejects assigning it as a shared profile.
   product-planning-devin:
     target: devin
     permissions:
@@ -257,6 +258,22 @@ profiles:
       filesystem.write: allow
       process.execute: allow
       network.read: deny
+      network.publish: deny
+      delegate: allow
+      decision.query: deny
+  # `root-fixer` for Copilot only, plus network.read. VS Code gives a worker a built-in tool only
+  # when the selected agent also lists it (ADR 0066), so `kw-conductor-v4` lists `web` for the
+  # research-agent and investigator it starts.
+  # ACCEPTED WIDENING: that lead agent can itself read the web on Copilot. No other target reads
+  # this profile, and `bug-crusher` and `kw-conductor` stay on `root-fixer`.
+  root-fixer-copilot:
+    target: copilot
+    permissions:
+      filesystem.read: allow
+      filesystem.search: allow
+      filesystem.write: allow
+      process.execute: allow
+      network.read: allow
       network.publish: deny
       delegate: allow
       decision.query: deny
