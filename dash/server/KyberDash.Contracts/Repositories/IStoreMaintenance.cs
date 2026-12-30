@@ -1,4 +1,6 @@
-namespace KyberDash.Data.Repositories;
+using KyberDash.Domain;
+
+namespace KyberDash.Contracts.Repositories;
 
 /// <summary>What an operator tool needs to know about, and do to, the store's file.</summary>
 public interface IStoreMaintenance

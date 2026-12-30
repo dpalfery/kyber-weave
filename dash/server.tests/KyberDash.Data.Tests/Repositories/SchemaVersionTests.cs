@@ -2,6 +2,7 @@ using System.Globalization;
 using KyberDash.Application.Tests.Fakes;
 using KyberDash.Core.Resilience;
 using KyberDash.Data.Repositories;
+using KyberDash.Domain;
 using KyberDash.Domain.Schema;
 using Xunit;
 

@@ -1,4 +1,4 @@
-namespace KyberDash.Data.Repositories;
+namespace KyberDash.Domain;
 
 /// <summary>
 /// Summary of an automatic destructive rebuild performed when opening an incompatible older
