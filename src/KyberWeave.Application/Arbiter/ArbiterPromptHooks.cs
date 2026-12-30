@@ -174,8 +174,10 @@ public static class ArbiterPromptHooks
     private static readonly string[] CommandFields = ["bash", "powershell", "command"];
 
     /// <summary>
-    /// The Copilot hook file without its worker guard entries, which are the Arbiter's. Every other entry is kept, so
-    /// the file still inserts the task prompt.
+    /// The Copilot hook file without its worker guard entries, which are the Arbiter's: those whose every command is
+    /// the guard command Squad renders. Every other entry is kept, so the file still inserts the task prompt, and one
+    /// that only mentions the guard is left alone. A file that loses an entry is rewritten as compact JSON, the form
+    /// Squad renders it in.
     /// </summary>
     /// <param name="content">The hook file's text.</param>
     /// <returns>The same text when it carries no worker guard.</returns>
@@ -189,14 +191,13 @@ public static class ArbiterPromptHooks
             return content;
         }
 
+        string guard = ArbiterHookWiring.WorkerGuardCommandLine(HarnessRegistry.CopilotCli.Token);
         bool removed = false;
         foreach (JsonArray entries in hooks.Select(pair => pair.Value).OfType<JsonArray>())
         {
             for (int index = entries.Count - 1; index >= 0; index--)
             {
-                if (entries[index] is JsonObject entry
-                    && CommandFields.Any(field =>
-                        Text(entry[field])?.Contains(WorkerGuardVerb, StringComparison.Ordinal) == true))
+                if (entries[index] is JsonObject entry && RunsOnly(entry, guard))
                 {
                     entries.RemoveAt(index);
                     removed = true;
@@ -205,6 +206,13 @@ public static class ArbiterPromptHooks
         }
 
         return removed ? root.ToJsonString() : content;
+    }
+
+    private static bool RunsOnly(JsonObject entry, string command)
+    {
+        List<string> commands = [.. CommandFields.Select(field => Text(entry[field])).OfType<string>()];
+        return commands.Count > 0
+            && commands.TrueForAll(text => string.Equals(text.Trim(), command, StringComparison.Ordinal));
     }
 
     private static string ShellField(IProcessEnvironment environment) =>
