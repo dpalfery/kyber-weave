@@ -114,8 +114,9 @@ public sealed class ArbiterGlobalHookRefreshTests
     }
 
     /// <summary>
-    /// The hook reads only the user configuration's <c>arbiter:</c> section, so the refresh does too: an invalid
-    /// setting elsewhere in the file does not cost the worker guard.
+    /// The hook reads only the user configuration's <c>arbiter:</c> section, so the refresh does too: a setting that
+    /// only another section's own loader rejects does not cost the worker guard. A file the YAML reader cannot bind as
+    /// a whole fails for the hook and the refresh alike.
     /// </summary>
     [Theory]
     [InlineData("worker-roster: technology\n")]
