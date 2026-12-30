@@ -47,8 +47,8 @@ and the optional `<owner>.<agent>.` branch prefix.
    ```
 
 3. **Run the checks** in [Before opening a PR](#before-opening-a-pr).
-4. **Open it against the base the branch started from** (`main`, unless the `run.base-branch`
-   setting says otherwise) and fill in every section of
+4. **Open it against the base the branch started from** (the `run.base-branch` setting, or
+   `origin/HEAD` when no setting names one) and fill in every section of
    [the pull request template](.github/PULL_REQUEST_TEMPLATE.md). A body passed on the command
    line replaces the template, so copy its headings.
 5. **To merge**, it needs the `CI Summary` check green, a code-owner approval, every review
