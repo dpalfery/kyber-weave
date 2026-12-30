@@ -145,7 +145,7 @@ public static class Composition
 
             string? allowedMcpServer = OptionValue(args, "--allow-mcp");
             if (ConductorGuard.TryAnswer(
-                    stdinText, stdout, stderr, allowedMcpServer, out int answered, cwd => GuardIsOff(services, cwd)))
+                    stdinText, stdout, stderr, allowedMcpServer, out int answered, cwd => GuardIsOff(services, cwd, stderr)))
             {
                 // Decided from the event alone: a container is built only to ask whether a deny or reminder still applies.
                 return answered;
@@ -231,15 +231,25 @@ public static class Composition
     /// <param name="payload">The cloned root element when the text parses.</param>
     /// <returns>True when the text is a JSON payload.</returns>
     // Unanswerable is not off: the guard fails closed, so its answer stands.
-    private static bool GuardIsOff(Func<IServiceProvider>? services, string? workingDirectory)
+    private static bool GuardIsOff(Func<IServiceProvider>? services, string? workingDirectory, TextWriter log)
     {
         try
         {
             return (services ?? ArbiterContainer.CreateGuards).Invoke()
-                .GetRequiredService<IConductorGuard>().IsArbiterOff(workingDirectory);
+                .GetRequiredService<IConductorGuard>().IsArbiterOff(workingDirectory, log: log);
         }
         catch (Exception ex) when (IsBoundaryFailure(ex))
         {
+            try
+            {
+                log.WriteLine($"{HookCommand.FailClosedCode}: conductor guard could not ask whether the Arbiter is off, so its answer stands: {OneLine(ex.Message)}");
+            }
+            // slopwatch-ignore: SW003 stderr write is best effort before the guard answer on stdout
+            catch (Exception logFault) when (IsBoundaryFailure(logFault))
+            {
+                // Stderr is best effort; the answer on stdout still stands.
+            }
+
             return false;
         }
     }

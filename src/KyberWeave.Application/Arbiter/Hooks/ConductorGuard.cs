@@ -61,19 +61,17 @@ public sealed class ConductorGuard(
         ArgumentNullException.ThrowIfNull(log);
 
         string? answer;
+        ConductorGuardEvent? read = null;
         try
         {
             ConductorGuardEvent hookEvent = ConductorHookEventReader.Read(stdin);
+            read = hookEvent;
             answer = Decide(
                 hookEvent,
                 allowedMcpServer,
                 copilotHome ?? ResolveCopilotHome(),
                 homeDirectory ?? process.HomeDirectory,
                 log);
-            if (answer is not null && IsArbiterOff(hookEvent.Cwd, homeDirectory))
-            {
-                answer = null;
-            }
         }
         catch (Exception ex) when (ex is not OutOfMemoryException && ex is not OperationCanceledException)
         {
@@ -82,20 +80,23 @@ public sealed class ConductorGuard(
             TryLog(log, $"conductor guard could not read the event: {ex.Message}");
         }
 
-        return Respond(answer, stdout, log);
+        return Respond(UnlessOff(answer, read, homeDirectory, log), stdout, log);
     }
 
     /// <inheritdoc/>
-    public bool IsArbiterOff(string? workingDirectory, string? homeDirectory = null)
-    {
-        HostConfigLoadResult? loaded =
-            string.IsNullOrWhiteSpace(workingDirectory) ? null : hostConfig.TryLoad(workingDirectory);
-        return ArbiterDisabledTargets.IsOff(
+    public bool IsArbiterOff(string? workingDirectory, string? homeDirectory = null, TextWriter? log = null) =>
+        ArbiterDisabledTargets.IsOffForEvent(
             files,
-            loaded is { Success: true } ? loaded.Config?.Arbiter : null,
+            hostConfig,
+            workingDirectory,
             homeDirectory ?? process.HomeDirectory,
-            HarnessRegistry.CopilotCliToken);
-    }
+            HarnessRegistry.CopilotCliToken,
+            log ?? TextWriter.Null);
+
+    // Nothing to say stays nothing, so an event the guard permits reads no configuration. An unreadable event names no
+    // directory to ask about, so its deny stands.
+    private string? UnlessOff(string? answer, ConductorGuardEvent? read, string? homeDirectory, TextWriter log) =>
+        answer is not null && read is not null && IsArbiterOff(read.Cwd, homeDirectory, log) ? null : answer;
 
     /// <summary>
     /// Answers the event when no file, git or configuration read can change what the guard would say, so a process builds
@@ -467,9 +468,11 @@ public sealed class ConductorGuard(
         ArgumentNullException.ThrowIfNull(log);
 
         string? answer;
+        ConductorGuardEvent? read = null;
         try
         {
             ConductorGuardEvent hookEvent = ConductorHookEventReader.Read(stdin);
+            read = hookEvent;
             answer = await DecideAsync(
                 hookEvent,
                 allowedMcpServer,
@@ -485,7 +488,7 @@ public sealed class ConductorGuard(
             TryLog(log, $"conductor guard could not read the event: {ex.Message}");
         }
 
-        return Respond(answer, stdout, log);
+        return Respond(UnlessOff(answer, read, homeDirectory, log), stdout, log);
     }
 
     private async Task<string?> DecideAsync(

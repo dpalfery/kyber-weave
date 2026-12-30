@@ -31,8 +31,11 @@ public static class ArbiterDisabledTargets
     /// <summary>The list in one config file; empty when the file is missing, unreadable or malformed.</summary>
     /// <param name="files">Reads the config file.</param>
     /// <param name="configPath">The project or user <c>kyber-weave.yml</c>.</param>
-    public static IReadOnlyList<string> Read(IFileSystem files, string configPath)
+    public static IReadOnlyList<string> Read(IFileSystem files, string configPath) => Read(files, configPath, out _);
+
+    private static List<string> Read(IFileSystem files, string configPath, out string? unreadable)
     {
+        unreadable = null;
         ArgumentNullException.ThrowIfNull(files);
         ArgumentException.ThrowIfNullOrWhiteSpace(configPath);
 
@@ -49,7 +52,82 @@ public static class ArbiterDisabledTargets
         }
         catch (Exception ex) when (FileFailure.Is(ex) || ex is YamlException or InvalidOperationException)
         {
+            unreadable = $"'{configPath}' cannot be read ({WorkerGuardRules.OneLine(ex.Message)})";
             return [];
+        }
+    }
+
+    /// <summary>
+    /// Whether the Arbiter is off for a harness in the repository a hook event names, as the agent-file guards ask it.
+    /// Anything that cannot be read is not off, so the guard's answer stands, and the log says why: an unreadable
+    /// project may turn the Arbiter on, which overrides the user list.
+    /// </summary>
+    /// <param name="files">Reads the user config.</param>
+    /// <param name="hostConfig">Loads the project config.</param>
+    /// <param name="workingDirectory">The event's working directory, or null.</param>
+    /// <param name="home">The operator's home.</param>
+    /// <param name="harnessOrTarget">A hook harness token or a Squad target token.</param>
+    /// <param name="log">Receives the reason the Arbiter stays on despite an unreadable file.</param>
+    public static bool IsOffForEvent(
+        IFileSystem files,
+        IHostConfigLoader hostConfig,
+        string? workingDirectory,
+        string home,
+        string harnessOrTarget,
+        TextWriter log)
+    {
+        ArgumentNullException.ThrowIfNull(files);
+        ArgumentNullException.ThrowIfNull(hostConfig);
+        ArgumentNullException.ThrowIfNull(log);
+
+        try
+        {
+            HostConfigLoadResult? loaded =
+                string.IsNullOrWhiteSpace(workingDirectory) ? null : hostConfig.TryLoad(workingDirectory);
+            if (loaded is { Success: false })
+            {
+                if (IsOff(files, project: null, home, harnessOrTarget))
+                {
+                    Note(log, $"the project configuration cannot be read ({WorkerGuardRules.OneLine(loaded.Error ?? "unknown error")})");
+                }
+
+                return false;
+            }
+
+            ArbiterConfig? project = loaded?.Config?.Arbiter;
+            if (IsOff(files, project, home, harnessOrTarget))
+            {
+                return true;
+            }
+
+            if (!string.IsNullOrWhiteSpace(home))
+            {
+                _ = Read(files, UserHostConfigPath.Of(home), out string? unreadable);
+                if (unreadable is not null)
+                {
+                    Note(log, unreadable);
+                }
+            }
+
+            return false;
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException && ex is not OperationCanceledException)
+        {
+            Note(log, WorkerGuardRules.OneLine(ex.Message));
+            return false;
+        }
+    }
+
+    private static void Note(TextWriter log, string why)
+    {
+        try
+        {
+            log.WriteLine($"{HookCommand.FailClosedCode}: the Arbiter stays on for this call: {why}.");
+        }
+        // slopwatch-ignore: SW003 a diagnostic is best effort; the guard's answer is already decided
+        catch (Exception ex) when (ex is IOException or ObjectDisposedException)
+        {
+            // The log stream is the only place to report to, so a failure to write it has nowhere to go.
         }
     }
 

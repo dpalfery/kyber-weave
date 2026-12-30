@@ -62,6 +62,7 @@ public sealed class ArbiterDisabledTargetsRuntimeTests
     [InlineData(DisabledProject, "", false)]
     [InlineData("", DisabledProject, false)]
     [InlineData("arbiter:\n  enabled: true\n", DisabledProject, true)]
+    [InlineData("arbiter: [\n", DisabledProject, true)]
     public void WorkerGuard_RefusesOnlyWhereTheArbiterStaysOn(string project, string user, bool refused)
     {
         using InMemoryArbiterHost host = InMemoryArbiterHost.Create();
@@ -90,6 +91,35 @@ public sealed class ArbiterDisabledTargetsRuntimeTests
         }
 
         Assert.Equal(refused, stdout.ToString().Length > 0);
+    }
+
+    [Fact]
+    public void WorkerGuard_ACallMadeWhileTheArbiterIsOff_SpendsNoBudget()
+    {
+        using InMemoryArbiterHost host = InMemoryArbiterHost.Create();
+        host.WriteRepoConfig(string.Empty);
+        string userConfig = host.InHome(".kyber-weave", "kyber-weave.yml");
+        host.Write(userConfig, DisabledProject);
+        string payload = JsonSerializer.Serialize(new
+        {
+            cwd = host.RepoRoot,
+            hook_event_name = "PreToolUse",
+            agent_id = "a-1",
+            agent_type = "dev-medium",
+            tool_name = "Bash",
+            tool_input = new { command = "dotnet test" },
+        });
+        DateTimeOffset now = new(2026, 11, 12, 9, 0, 0, TimeSpan.Zero);
+        ArbiterDispatchBudgetConfig budget = new(Minutes: 60, ToolCalls: 1);
+        using StringWriter stdout = new();
+        void Call() => host.Get<IWorkerGuard>().Run("claude", payload, stdout, TextWriter.Null, host.HomeDirectory, () => now, _ => budget);
+
+        Call();
+        Call();
+        host.Write(userConfig, string.Empty);
+        Call();
+
+        Assert.Equal(string.Empty, stdout.ToString());
     }
 
     /// <summary>
