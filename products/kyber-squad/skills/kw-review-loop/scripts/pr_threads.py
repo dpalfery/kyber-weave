@@ -324,14 +324,16 @@ def reply_body(repo, item):
 
 
 def already_said(thread, body):
-    """The same words are there, or our last word has the same outcome and nobody answered it."""
-    said = spoken(thread)
-    if any(is_ours(c) and c["body"].strip() == body for c in said):
+    """Since a person last spoke: the same words are there, or our last word has the same outcome."""
+    since = []
+    for c in spoken(thread):
+        since = [*since, c] if is_ours(c) else []
+    if any(c["body"].strip() == body for c in since):
         return True
     outcome, commit = gist(body)
-    if not said or not is_ours(said[-1]):
+    if not since:
         return False
-    before, cited = gist(said[-1]["body"])
+    before, cited = gist(since[-1]["body"])
     return before == outcome and bool(commit) == bool(cited) and (
         commit.startswith(cited) or cited.startswith(commit))  # one commit, cited at two lengths
 

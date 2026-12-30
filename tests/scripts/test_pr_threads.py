@@ -323,6 +323,12 @@ class ReplyTests(unittest.TestCase):
                 left = pt.inventory(request(gh))["open_threads"][0]["left_open_by_us"]
                 self.assertEqual(first["outcome"] == "open", left)
 
+    def test_the_same_answer_is_given_again_to_a_person_who_asks_again(self):
+        ours = comment(9, pt.reply_body("o/r", outcome(1, "answered")), "dev", "User", mine=True)
+        gh = FakeGh([thread(1, ours, comment(10, "are you sure?", "ann", "User"))])
+        self.send(gh, [outcome(1, "answered")])
+        self.assertEqual(1, len(gh.replies))
+
     def test_only_a_second_commit_earns_a_second_fixed_reply(self):
         ours = comment(9, pt.reply_body("o/r", outcome(1)), "dev", "User", mine=True)
         for commit, posts in (("abc1234def", 0), ("def5678", 1)):
