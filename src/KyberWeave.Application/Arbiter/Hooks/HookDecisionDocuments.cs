@@ -21,6 +21,24 @@ internal static class HookDecisionDocuments
             },
         }.ToJsonString();
 
+    /// <summary>
+    /// The same answer with <c>systemMessage</c> added where the harness reads <c>hookSpecificOutput</c>: there
+    /// <c>permissionDecisionReason</c> reaches the model only, and <c>systemMessage</c> is what the user sees. Any
+    /// other shape is returned as it is.
+    /// </summary>
+    /// <param name="document">A decision document.</param>
+    /// <param name="message">What the user should see.</param>
+    internal static string WithUserMessage(string document, string message)
+    {
+        if (JsonNode.Parse(document) is not JsonObject answer || !answer.ContainsKey("hookSpecificOutput"))
+        {
+            return document;
+        }
+
+        answer["systemMessage"] = message;
+        return answer.ToJsonString();
+    }
+
     /// <summary>The <c>PreToolUse</c> allow that replaces the call's complete input.</summary>
     /// <param name="updatedInput">The input to run instead, every field included.</param>
     internal static string PreToolUseAllow(JsonObject updatedInput) =>

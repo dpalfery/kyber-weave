@@ -53,15 +53,20 @@ hook's behaviour depends on the harness:
     dispatch to a project hook that may never fire, and a project hook may evaluate it too.
   - `Arbiter: dispatch already claimed by the global hook; not evaluated twice.` This is the project-scope hook
     yielding to a `global` claim, so the dispatch is evaluated once.
-- **Every other harness** logs
+- **Codex, Devin and Kilo** log
   `Arbiter global scope: deferred-to-project (<harness>: no per-dispatch probe; the project's own <harness> hooks decide).`
-  Those harnesses have no per-dispatch probe yet, so a project with no hook for that harness is not gated there.
-  `arbiter doctor` reports it as `ungated`.
-- **Antigravity, OpenCode, Factory, Cursor and Pi** with no project hook of their own (no Arbiter entry in
-  `.agents/hooks.json`, `.factory/hooks.json` or `.cursor/hooks.json`, no `.opencode/plugins/kyber-arbiter.ts`
-  or `.pi/extensions/kyber-arbiter.ts`) log
+  Nothing checks yet that the project has a hook for them, so a project with none is not gated there and the worker
+  gets no task prompt. `arbiter doctor` reports it as `ungated`.
+- **Antigravity, OpenCode, Factory, Cursor, Pi, Command Code and Copilot** with no project hook of their own
+  (no Arbiter entry in `.agents/hooks.json`, `.factory/hooks.json` or `.cursor/hooks.json`, no
+  `.opencode/plugins/kyber-arbiter.ts`, `.pi/extensions/kyber-arbiter.ts` or
+  `.commandcode/mods/kyber-arbiter.ts`, and for Copilot no `task` entry in `.github/hooks/kyber-arbiter.json`
+  on the command line, or no `PreToolUse` entry in the calling agent's `.github/agents/<agent>.agent.md` in VS
+  Code) log
   `Arbiter global scope: no project <harness> hook; inserting the task prompt without evaluation.`
-  The worker gets its task prompt; the dispatch is still not gated, as above. With a project hook they defer.
+  The worker gets its task prompt; the dispatch is still not gated. With a project hook they defer and log the
+  `deferred-to-project` line above. A Copilot entry counts only when its command is exactly the line Kyber-Squad
+  renders for the project, so a hand-edited command is treated as absent.
 
 With no project config, the user-level config is used and the per-root ledger lives under
 `~/.kyber-weave/arbiter/projects/<root-key>/`. The hook reads only its `arbiter:` section. When the file is
@@ -258,6 +263,13 @@ When it cannot decide, the dispatch proceeds and the reason is logged, never a b
 | An answer below the rule's confidence floor | Allowed | The step-1 row reads `undecidable` beside the confidence it scored |
 | An exception in the evaluator, the hook host, or the process | Allowed | The hook log (stderr) carries `KW-ARB-HOOK-001` with the message; the ledger event appended before evaluation stays |
 | A usage error (`--harness` missing or unknown) | Exit 1, which Claude and Copilot treat as non-blocking | stderr |
+| The project's `kyber-weave.yml` does not load | **A task dispatch is denied**; every other event is allowed | The deny names the file and the error, and the user sees it where the harness shows one; stderr carries `KW-ARB-HOOK-001` |
+
+The last row is the one exception to allow and log. Without it the worker would start with only its
+header lines. It covers broken YAML, a value the loader refuses (an invalid `arbiter:` key included)
+and a file that cannot be read. Only a dispatch with a `TASK:` or `TECHNOLOGY:` header is denied. A
+dispatch with neither goes through as written, without its role's skill list. Fix the file and
+dispatch again.
 
 Look for `KW-ARB-HOOK-001` in the hook output your harness keeps, and for `undecidable` and
 `not-evaluated` rows in `artifacts/arbiter/decisions.jsonl`, to see what went unjudged.

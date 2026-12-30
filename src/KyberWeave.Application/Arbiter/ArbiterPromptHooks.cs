@@ -26,6 +26,18 @@ public static class ArbiterPromptHooks
         TimeSpan.FromSeconds(1));
 
     /// <summary>
+    /// Whether a project's Copilot hook file runs the project hook before a <c>task</c> dispatch.
+    /// </summary>
+    /// <param name="content">The hook file's text.</param>
+    /// <param name="environment">Names the host's operating system, which picks the shell field Copilot runs.</param>
+    /// <exception cref="JsonException">The text is not JSON.</exception>
+    internal static bool ProjectCopilotHookInsertsPrompt(string content, IProcessEnvironment environment) =>
+        RunsBeforeDispatch(
+            content,
+            ShellField(environment),
+            ArbiterHookWiring.HookCommandLine(HarnessRegistry.CopilotCli.Token, SquadDeploymentScope.Project));
+
+    /// <summary>
     /// Whether the user-level Copilot hook file at <paramref name="hookPath"/> runs the global hook before a
     /// <c>task</c> dispatch. A file that is missing, unreadable or malformed reads as no hook.
     /// </summary>

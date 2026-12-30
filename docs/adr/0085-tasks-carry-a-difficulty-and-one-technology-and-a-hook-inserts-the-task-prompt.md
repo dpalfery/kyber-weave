@@ -4,7 +4,7 @@ title: Tasks carry a difficulty and one technology, and a hook inserts the task 
 doc-type: adr
 status: current
 owner: dpalfery
-last-reviewed: 2026-11-17
+last-reviewed: 2026-12-30
 component: KyberSquad
 decided-by: []
 supersedes: []
@@ -97,7 +97,9 @@ it. Three problems followed:
    A dispatch that names a technology and no task gets the parts from `<host-facts>` on, with the
    gates of the developer agent being dispatched, and the dispatcher writes its own `<task>` part
    below the header (amended 2026-12-27; before that it got no host facts). Any other agent gets the
-   parts from `<shared-rules>` on, because gates and leave to commit belong to a developer alone. A
+   parts from `<shared-rules>` on, because gates and leave to commit belong to a developer alone.
+   With no task, a dispatch that carries a failed-attempts count or earlier results opens with them in
+   `<earlier-work>` (amended 2026-12-30; before that both were dropped). A
    technology with no installed folder says so in that part and the rest is still built. The
    default budget is 60,000 characters, set by the top-level `task-prompt-budget` key. Past it,
    rules are never cut; the parent skills and the technology skills are cut first, then the
@@ -172,9 +174,9 @@ it. Three problems followed:
   step-up rule of the tiered roster is what corrects it.
 - The prompt budget is the cap on what a task may carry. Rules are never cut, so a task that
   cannot fit its rules is a signal that the task names too much, not that the budget should grow.
-- The `FAILED_ATTEMPTS` header is parsed and passed to the prompt service, which does not yet put
-  the count into the prompt; the tier step-up that reads it lands with the tiered roster. Until
-  then the count changes neither the prompt nor the agent.
+- The `FAILED_ATTEMPTS` count is put into the prompt and steps up the tier that is picked. With no
+  task, earlier results longer than a quarter of the prompt budget are named by path instead of
+  carried (amended 2026-12-30).
 
 ## Related
 
