@@ -139,7 +139,7 @@ public sealed class KwSkillValidationTests
             .Add("KwSkills/skills.manifest.yml", ShippedManifest.Replace("shipped-one", "kw-shipped-one", StringComparison.Ordinal));
 
         Diagnostic finding = Only(
-            Validate(fixture, Dotnet, Catalog(fixture, resources)), DocSpecValidator.SkillListOldName, Severity.Warning);
+            Validate(fixture, Dotnet, Catalog(fixture, resources)), "KW-DOC-SKILL-008", Severity.Warning);
 
         Assert.Contains("'kw-shipped-one'", finding.Message, StringComparison.Ordinal);
     }

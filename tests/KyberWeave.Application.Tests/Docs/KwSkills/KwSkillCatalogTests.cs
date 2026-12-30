@@ -277,7 +277,7 @@ public sealed class KwSkillCatalogTests
 
         Assert.Equal([new KwSkillEntry("kw-go-gates", "Go gates.", KwSkillSource.Shipped)], list.Entries);
         KwSkillProblem problem = Assert.Single(list.Problems);
-        Assert.Contains(DocSpecValidator.SkillListOldName, problem.Message, StringComparison.Ordinal);
+        Assert.Contains("KW-DOC-SKILL-008", problem.Message, StringComparison.Ordinal);
         Assert.Equal(KwSkillLoadOutcome.Found, loaded.Outcome);
         Assert.Equal("kw-go-gates", loaded.Name);
         Assert.Equal("SHIPPED BODY", loaded.Body.Trim());
