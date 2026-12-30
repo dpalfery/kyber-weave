@@ -129,8 +129,10 @@ public static partial class TaskTestDigest
                 .OrderByDescending(finding => finding.IsError),
         ];
 
+    /// <summary>The last lines that are not findings, which are already listed.</summary>
     private static IEnumerable<string> LastLines(string output) =>
-        output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).TakeLast(3).Select(Item);
+        output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Where(line => ReadFinding(line) is null).TakeLast(3).Select(Item);
 
     private static SourceFinding? ReadFinding(string outputLine)
     {

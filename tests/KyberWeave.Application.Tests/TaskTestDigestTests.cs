@@ -181,8 +181,7 @@ public sealed class TaskTestDigestTests
         IReadOnlyList<string> lines = TaskTestDigest.Lines(
             "publish", passed: false, "src/A.cs(3,5): warning CA1822: Member can be marked static\nThe disk is full", null);
 
-        Assert.Equal("publish: FAIL — 1 finding:", lines[0]);
-        Assert.Equal("  The disk is full", lines[^1]);
+        Assert.Equal(["publish: FAIL — 1 finding:", "  src/A.cs(3,5): warning CA1822: Member can be marked static", "  The disk is full"], lines);
     }
 
     [Fact]
@@ -201,7 +200,7 @@ public sealed class TaskTestDigestTests
         IReadOnlyList<string> lines = TaskTestDigest.Lines(
             "publish", passed: false, "src/A.cs(3,5): warning CA1: Logs 'failed: error 5'\nThe disk is full", null);
 
-        Assert.Equal("  The disk is full", lines[^1]);
+        Assert.Equal(["publish: FAIL — 1 finding:", "  src/A.cs(3,5): warning CA1: Logs 'failed: error 5'", "  The disk is full"], lines);
     }
 
     [Fact]
