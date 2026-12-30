@@ -28,7 +28,7 @@ and a list of skills, each inside its own tag:
 5. `<left-out>`: anything the prompt had no room for.
 
 If instead the prompt names a prompt file, read that file first; it holds the same
-parts.
+parts. For a request that names no planned task the file holds no `<task>`; the dispatch carries it.
 
 ## The one technology
 
