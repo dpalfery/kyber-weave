@@ -409,8 +409,16 @@ public static class ReviewGateReporting
         foreach (GateResult gate in ran.Gates)
         {
             PlannedTaskGate? plannedGate = planned.FirstOrDefault(candidate => string.Equals(candidate.Id, gate.Id, StringComparison.Ordinal));
-            if (plannedGate is null || !outputs.TryGetValue(gate.Id, out string? output))
+            if (plannedGate is null)
                 continue;
+
+            if (!outputs.TryGetValue(gate.Id, out string? output))
+            {
+                // A gate that never ran to the end printed nothing to judge; an advisory one is still only advice.
+                if (!gate.Blocking && !gate.Passed)
+                    leftOut.Add(gate.Id);
+                continue;
+            }
 
             RedGateObservation observation = new(
                 gate.Id,
