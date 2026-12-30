@@ -214,6 +214,8 @@ public static class SquadHookJsonBlock
                 property.Value is JsonObject hooks && hooks.All(child => IsEmptySquadContainer(format, child)),
             _ when minimal.TryGetPropertyValue(property.Key, out JsonNode? written) =>
                 JsonNode.DeepEquals(property.Value, written),
+            // Only formats that keep containers at the root. Squad creates a Cursor file with its containers
+            // under "hooks", so root-level ones are the user's and the file is kept.
             _ => !minimal.ContainsKey("hooks") && IsEmptySquadContainer(format, property),
         });
     }

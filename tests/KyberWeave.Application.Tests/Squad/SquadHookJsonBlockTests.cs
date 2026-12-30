@@ -404,6 +404,7 @@ public sealed class SquadHookJsonBlockTests
     [InlineData(SquadHookBlockFormat.Claude, """{"hooks":{"PreToolUse":{"note":"mine"}}}""")]
     [InlineData(SquadHookBlockFormat.Cursor, """{"version":1,"hooks":{},"note":"mine"}""")]
     [InlineData(SquadHookBlockFormat.Cursor, """{"version":2,"hooks":{}}""")]
+    [InlineData(SquadHookBlockFormat.Cursor, """{"version":1,"preToolUse":[]}""")]
     [InlineData(SquadHookBlockFormat.Codex, """{"description":"mine"}""")]
     [InlineData(SquadHookBlockFormat.Factory, """{"note":"mine"}""")]
     [InlineData(SquadHookBlockFormat.Factory, """{"hooks":{}}""")]
