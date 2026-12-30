@@ -133,7 +133,7 @@ public static class GateProgramsProbe
     /// </summary>
     private static HashSet<string> PinnedDotnetTools(string repositoryRoot, string workingDirectory, IDoctorFileSystem files)
     {
-        HashSet<string> names = new(StringComparer.Ordinal);
+        HashSet<string> names = new(StringComparer.OrdinalIgnoreCase);
         for (string directory = workingDirectory; ; directory = Path.GetDirectoryName(directory) ?? string.Empty)
         {
             string full = Path.Combine(repositoryRoot, directory);

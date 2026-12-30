@@ -176,6 +176,20 @@ public sealed class GateProgramsDoctorTests
         Assert.Equal("dotnet tool restore", check.Fix);
     }
 
+    /// <summary>dotnet matches a tool command without regard to case, so the gate's spelling need not be the manifest's.</summary>
+    [Fact]
+    public async Task APinnedToolSpelledInAnotherCaseIsStillChecked()
+    {
+        WriteManifest();
+
+        DoctorCheck check = Assert.Single(await Run(
+            [Gate("slopwatch", "dotnet", "SlopWatch")],
+            _ => true,
+            () => new ProcessRunResult(1, "Run \"dotnet tool restore\" to make the command available.", false)));
+
+        Assert.Contains("'dotnet SlopWatch' (slopwatch)", check.Reason, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task ARestoredDotnetToolReportsNothingWhateverItsVersionOptionReturns()
     {
