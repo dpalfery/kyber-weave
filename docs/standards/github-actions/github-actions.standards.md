@@ -260,10 +260,11 @@ are the rules a workflow edit has to keep.
 
 ### Docs and skill gates
 
-- Each skill directory is gated under the same three verbs (`skill validate`, `skill lint`,
-  `skill scan`), and each run uploads its own SARIF under a path-derived category. A new skill
-  needs a path in the array and its own upload step; the comment in `ci.yml` says what happens
-  otherwise.
+- Each skill directory under `.apm/skills` is gated under the same three verbs (`skill validate`,
+  `skill lint`, `skill scan`), and each run uploads its own SARIF under a path-derived category.
+  `ci.yml` reads the folder, so a new skill there needs only its own upload step.
+- Skills kept elsewhere get `skill validate` only. `ci.yml` lists their folders from git and leaves
+  out `samples/bad-skills`, which is broken on purpose.
 - The docs gate runs `docs validate . --merge-ready --base <base> --format table`, resolving the
   base from the pull request, the push's `before` SHA, or `origin/HEAD`.
 - **`docs drift` is deliberately absent from CI.** It needs a host-owned CodeGraph index, so
