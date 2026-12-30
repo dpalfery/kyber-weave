@@ -1617,11 +1617,14 @@ public sealed class SquadGlobalHomeCliTests : IDisposable
     {
         AssertExit(execution, 1);
 
-        // The console wraps long lines, so the path is matched with the line breaks removed.
-        string output = execution.Output.ReplaceLineEndings(string.Empty);
-        Assert.Contains(UserHostConfigPath.Of(_state.UserPaths.HomeDirectory), output, StringComparison.Ordinal);
-        Assert.Contains("review.gates", output, StringComparison.Ordinal);
+        // The console wraps long lines, so both sides are compared with the white space removed.
+        string expected =
+            $"{UserHostConfigPath.Of(_state.UserPaths.HomeDirectory)}: review.gates has an empty gate entry";
+        Assert.Contains(WithoutWhiteSpace(expected), WithoutWhiteSpace(execution.Output), StringComparison.Ordinal);
     }
+
+    private static string WithoutWhiteSpace(string text) =>
+        string.Concat(text.Where(character => !char.IsWhiteSpace(character)));
 
     private void WriteHomeConfig(string yaml)
     {
