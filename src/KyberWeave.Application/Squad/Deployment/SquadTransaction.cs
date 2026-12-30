@@ -1297,6 +1297,7 @@ public sealed class SquadTransaction : ISquadTransaction
         bool matchesExpected = expectedKind != OriginalEntryKind.Missing &&
                                artifact.NodeKind == currentKind &&
                                ArtifactFingerprintMatches(claimPath, artifact) &&
+                               !IsDirectoryHoldingEntries(claimPath, artifact.NodeKind) &&
                                (expectedKind != OriginalEntryKind.File || expectedSha256.Length == 0 ||
                                 string.Equals(
                                     TransactionSupport.Digest(_files.ReadAllBytes(claimPath)),
@@ -1541,6 +1542,7 @@ public sealed class SquadTransaction : ISquadTransaction
 
             string targetPath = ClaimTargetPath(intent, artifact, lockPath, receiptPath);
             if (TransactionSupport.GetEntryKind(_files, targetPath) != artifact.NodeKind ||
+                IsDirectoryHoldingEntries(claimPath, artifact.NodeKind) ||
                 (!ArtifactFingerprintMatches(targetPath, artifact) && !LeadToTheSameDirectory()))
                 kept.Add($"'{targetPath}' (kept at '{claimPath}')");
 
@@ -1561,6 +1563,13 @@ public sealed class SquadTransaction : ISquadTransaction
         return $"Edited while the deployment ran: {string.Join(", ", kept)}. Every deployed path holds its original " +
                $"again. Copy each kept version somewhere safe, then delete {folders}.";
     }
+
+    /// <summary>
+    ///     A directory is backed up as an empty one and fingerprinted as a directory only, so whatever a claimed one
+    ///     holds exists nowhere else and would be deleted with the transaction folder.
+    /// </summary>
+    private bool IsDirectoryHoldingEntries(string path, OriginalEntryKind kind) =>
+        kind == OriginalEntryKind.Directory && _files.EnumerateEntries(path).Any();
 
     private string ClaimTargetPath(
         IntentDocument intent,

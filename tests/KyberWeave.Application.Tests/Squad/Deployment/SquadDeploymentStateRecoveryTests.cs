@@ -433,6 +433,59 @@ public sealed class SquadDeploymentStateRecoveryTests : InMemoryDeploymentStateT
     }
 
     /// <summary>
+    ///     A directory is backed up as an empty one and fingerprinted as a directory only, so what it holds exists
+    ///     nowhere else: it is never taken into the transaction folder, which is deleted once the run is over.
+    /// </summary>
+    [Theory]
+    [InlineData("lock")]
+    [InlineData("receipt")]
+    public void ADirectoryHoldingFilesIsNeverTakenIntoTheTransaction(string subject)
+    {
+        string root = NewScope().Path;
+        ClaimMutationScenario scenario = CreateClaimMutationScenario(root, subject, "directory");
+        string child = Path.Combine(ToPlatformPath(root, scenario.LiveRelativePath), "child.txt");
+        Files.WriteAllText(child, "a file only the directory holds");
+
+        Exception? failure = Record.Exception(() => TransactionAt(root).Execute(scenario.Plan));
+
+        Assert.Equal("a file only the directory holds", Files.ReadAllText(child));
+        InvalidOperationException conflict = Assert.IsAssignableFrom<InvalidOperationException>(failure);
+        Assert.Contains("changed", conflict.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>A file put into a claimed directory is an edit, so a rollback keeps and names it.</summary>
+    [Theory]
+    [InlineData("lock")]
+    [InlineData("receipt")]
+    public void AFilePutIntoAClaimedDirectoryIsKeptAndNamed(string subject)
+    {
+        string root = NewScope().Path;
+        ClaimMutationScenario scenario = CreateClaimMutationScenario(root, subject, "directory");
+        string live = ToPlatformPath(root, scenario.LiveRelativePath);
+        string child = string.Empty;
+        CheckpointObserver observer = new(checkpoint =>
+        {
+            if (checkpoint.Kind != SquadTransactionCheckpointKind.AfterImagePublished ||
+                checkpoint.RelativePath != scenario.Subject)
+                return;
+
+            // A receipt is claimed after the lock, so the directory is what tells this claim from the other.
+            string claim = Assert.Single(
+                CaptureTree(root),
+                pair => IsClaim(pair.Key) && pair.Value.Kind == TreeEntryKind.Directory).Key;
+            child = Path.Combine(ToPlatformPath(root, claim), "child.txt");
+            Files.WriteAllText(child, "written after the claim");
+            throw new InjectedSquadTransactionFailure();
+        });
+
+        SquadDeploymentConflictException failure = Assert.ThrowsAny<SquadDeploymentConflictException>(() =>
+            TransactionAt(root, observer).Execute(scenario.Plan));
+
+        Assert.Contains($"'{live}' (kept at", failure.Message, StringComparison.Ordinal);
+        Assert.Equal("written after the claim", Files.ReadAllText(child));
+    }
+
+    /// <summary>
     ///     Claiming rewrites a relative directory link to resolve from the transaction folder. That is not an edit, so
     ///     recovery must still finish.
     /// </summary>
