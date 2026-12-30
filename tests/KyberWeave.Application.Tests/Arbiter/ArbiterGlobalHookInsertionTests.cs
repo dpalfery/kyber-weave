@@ -299,7 +299,7 @@ public sealed class ArbiterGlobalHookInsertionTests
         scenario.ProjectHooks.Uncover("factory");
         using DocFixture docs = PlanTaskFileProbe.CorpusInMemory(PlanTaskFileProbe.PlanMarkdown());
         const string task = "<task>\nSlug: add-flag\nAdd the flag.\n</task>";
-        string payload = FactoryDispatch(scenario.ProjectRoot, "TECHNOLOGY: csharp\n" + task, "dev-easy");
+        string payload = FactoryDispatch(scenario.ProjectRoot, "KYBER-ARBITER: true\nTECHNOLOGY: csharp\n" + task, "dev-easy");
 
         HookRun run = await RunGlobal(scenario.Project, "factory", payload, new RealPrompts(docs));
 
@@ -322,7 +322,7 @@ public sealed class ArbiterGlobalHookInsertionTests
         using DocFixture docs = PlanTaskFileProbe.CorpusInMemory(PlanTaskFileProbe.PlanMarkdown());
         string payload = FactoryDispatch(
             scenario.ProjectRoot,
-            "TECHNOLOGY: csharp\nFAILED_ATTEMPTS: 1\n<task>\nSlug: fix-flag\nFix the flag.\n</task>",
+            "KYBER-ARBITER: true\nTECHNOLOGY: csharp\nFAILED_ATTEMPTS: 1\n<task>\nSlug: fix-flag\nFix the flag.\n</task>",
             "dev-hard");
 
         HookRun run = await RunGlobal(scenario.Project, "factory", payload, new RealPrompts(docs));

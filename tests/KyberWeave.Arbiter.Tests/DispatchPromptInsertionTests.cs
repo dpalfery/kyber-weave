@@ -37,7 +37,7 @@ public sealed class DispatchPromptInsertionTests
 
     private const string RolePrompt = "<kw-skills>\nLoad a skill by name.\n- plan-authoring: write a plan\n</kw-skills>";
 
-    private const string RoleDispatch = "Review the plan for gaps.";
+    private const string RoleDispatch = "KYBER-ARBITER: true\n\nReview the plan for gaps.";
 
     private const string TaskDispatch =
         "KYBER-ARBITER: true\nPLAN_FILE: docs/plans/plan.md\nTASK: T3\n\nImplement the plan parser.";
@@ -392,7 +392,7 @@ public sealed class DispatchPromptInsertionTests
         const string task = "<task>\nAdd the flag.\n</task>";
 
         DispatchInsertion insertion = DispatchPromptInsertion.Expand(
-            "TECHNOLOGY: csharp\n" + task, Context(prompts), "dev-easy");
+            "KYBER-ARBITER: true\nTECHNOLOGY: csharp\n" + task, Context(prompts), "dev-easy");
 
         Assert.Equal(DispatchInsertionKind.Inserted, insertion.Kind);
         Assert.Equal(prompts.Prompt + "\n\n" + task, insertion.Text);
@@ -486,8 +486,27 @@ public sealed class DispatchPromptInsertionTests
         Assert.Equal(TaskPrompt + "\n\nImplement the plan parser.", InsertedPrompt(harness, stdout));
     }
 
+    /// <summary>
+    /// The hook is installed for every dispatch on a machine, so only a dispatch a Squad agent labelled gets
+    /// anything inserted. Another tool's dispatch, or a person's own, is left as it was sent.
+    /// </summary>
+    [Theory]
+    [InlineData("TASK: T3\n\nImplement the plan parser.")]
+    [InlineData("TECHNOLOGY: csharp\n\nResearch the caching options.")]
+    [InlineData("Review the plan for gaps.")]
+    [InlineData("Please read this first.\nKYBER-ARBITER: true")]
+    public void AnUnlabelledDispatchIsLeftAsItWasSent(string dispatch)
+    {
+        ScriptedPrompts prompts = new();
+
+        DispatchInsertion insertion = DispatchPromptInsertion.Expand(dispatch, Context(prompts), "dev-easy");
+
+        Assert.Equal(DispatchInsertionKind.None, insertion.Kind);
+        Assert.Empty(prompts.Requests);
+    }
+
     [Fact]
-    public async Task ARoleDispatchWithNoHeadersGetsItsRoleSkillsInserted()
+    public async Task ARoleDispatchWithOnlyTheLabelGetsItsRoleSkillsInserted()
     {
         ScriptedPrompts prompts = new() { Prompt = RolePrompt };
         IHarnessHookAdapter adapter = Adapter(new ScriptedHookDecisionEngine(), ClaudeHookAdapter.Token);
@@ -570,13 +589,11 @@ public sealed class DispatchPromptInsertionTests
         ScriptedPrompts prompts = new() { Prompt = RolePrompt };
         IHarnessHookAdapter adapter = Adapter(new ScriptedHookDecisionEngine(), harness);
 
-        // Antigravity's hook only reads a dispatch carrying the Arbiter marker, so its role dispatch carries it.
-        string dispatch = harness == "antigravity" ? "KYBER-ARBITER: true\n\n" + RoleDispatch : RoleDispatch;
-        string payload = Payload(harness, dispatch);
+        string payload = Payload(harness, RoleDispatch);
 
         string stdout = await adapter.HandleAsync(json(payload), payload, "conductor", DisabledConfig(), Context(prompts));
 
-        Assert.Equal(RolePrompt + "\n\n" + dispatch, InsertedPrompt(harness, stdout));
+        Assert.Equal(RolePrompt + "\n\n" + RoleDispatch, InsertedPrompt(harness, stdout));
         Assert.Equal("csharp-dev", Assert.Single(prompts.Requests).RoleAgent);
     }
 
@@ -744,7 +761,7 @@ public sealed class DispatchPromptInsertionTests
     [Fact]
     public async Task ADispatchWithATechnologyAndNoTaskGetsThatTechnologysParts()
     {
-        const string dispatch = "TECHNOLOGY: csharp\n\nResearch the caching options for the new endpoint.";
+        const string dispatch = "KYBER-ARBITER: true\nTECHNOLOGY: csharp\n\nResearch the caching options for the new endpoint.";
         ScriptedPrompts prompts = new();
         IHarnessHookAdapter adapter = Adapter(new ScriptedHookDecisionEngine(), ClaudeHookAdapter.Token);
 
@@ -1039,7 +1056,7 @@ public sealed class DispatchPromptInsertionTests
         ScriptedPrompts prompts = new() { Refusal = "no skills for this role" };
 
         (int exit, string stdout) = await Run(
-            Host(new ScriptedHookDecisionEngine(), DisabledConfig(), prompts), ClaudeHookAdapter.Token, Payload("claude", dispatch));
+            Host(new ScriptedHookDecisionEngine(), DisabledConfig(), prompts), ClaudeHookAdapter.Token, Payload("claude", "KYBER-ARBITER: true\n" + dispatch));
 
         Assert.Equal(0, exit);
         Assert.Equal(string.Empty, stdout);
@@ -1053,7 +1070,7 @@ public sealed class DispatchPromptInsertionTests
     public async Task ARetryFailureLineUnderTheHeadersSurvivesInsteadOfBeingReadAsAHeader()
     {
         const string dispatch =
-            "TASK: T3\nPLAN_FILE: docs/plans/plan.md\nFAILED_ATTEMPTS: 2\nError: build failed\n\nFix the build.";
+            "KYBER-ARBITER: true\nTASK: T3\nPLAN_FILE: docs/plans/plan.md\nFAILED_ATTEMPTS: 2\nError: build failed\n\nFix the build.";
         ScriptedPrompts prompts = new();
 
         (int exit, string stdout) = await Run(

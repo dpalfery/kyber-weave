@@ -4,7 +4,7 @@ using KyberWeave.Core.Arbiter.Facts;
 namespace KyberWeave.Arbiter.Hooks;
 
 /// <summary>
-/// Replaces a dispatch's identity line with the whole task prompt, keeping every other line the conductor wrote.
+/// Replaces a labelled dispatch's identity line with the whole task prompt, keeping every other line the conductor wrote.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -12,6 +12,10 @@ namespace KyberWeave.Arbiter.Hooks;
 /// <c>TASK: 2.9</c> into the prompt the task prompt service builds, so the worker
 /// starts with everything and the prompt never enters the conductor's context. A retry's header lines reach the
 /// prompt service and the failure report below them survives unchanged.
+/// </para>
+/// <para>
+/// Only a dispatch whose header block carries <c>KYBER-ARBITER:</c> gets anything inserted. The hook fires for every
+/// dispatch of the harness it is installed in, so the label is how it knows a Squad agent sent this one.
 /// </para>
 /// <para>
 /// The same call runs with the Arbiter on, after the rules judged the short dispatch, and with the Arbiter off,
@@ -74,7 +78,7 @@ public static partial class DispatchPromptInsertion
     /// A dispatch with no task or technology but a target gets a role-only prompt of that role's skills.
     /// </param>
     /// <returns>
-    /// <see cref="DispatchInsertionKind.None"/> when there is nothing to insert, the dispatch's new text when the
+    /// <see cref="DispatchInsertionKind.None"/> when the dispatch is unlabelled or there is nothing to insert, the dispatch's new text when the
     /// prompt was built, and the repair command when it could not be.
     /// </returns>
     public static DispatchInsertion Expand(string prompt, HookContext context, string? target = null)
@@ -88,6 +92,11 @@ public static partial class DispatchPromptInsertion
         }
 
         PromptHeaders headers = PromptHeaders.Parse(prompt);
+        if (!headers.Labelled)
+        {
+            return DispatchInsertion.None;
+        }
+
         if (headers.TaskId is null && headers.Technology is null)
         {
             return string.IsNullOrWhiteSpace(target)
@@ -181,6 +190,7 @@ public static partial class DispatchPromptInsertion
     }
 
     /// <summary>The leading header lines a dispatch wrote, and the text below them.</summary>
+    /// <param name="Labelled">Whether the block carries the <c>KYBER-ARBITER</c> label a Squad agent writes.</param>
     /// <param name="TaskId">The first <c>TASK</c> value, or null.</param>
     /// <param name="PlanFile">The first <c>PLAN_FILE</c> value, or null.</param>
     /// <param name="Technology">The first <c>TECHNOLOGY</c> value, or null.</param>
@@ -188,6 +198,7 @@ public static partial class DispatchPromptInsertion
     /// <param name="FailedAttempts">The first <c>FAILED_ATTEMPTS</c> value that parses, or zero.</param>
     /// <param name="Body">Every line below the header block, unchanged.</param>
     private sealed record PromptHeaders(
+        bool Labelled,
         string? TaskId,
         string? PlanFile,
         string? Technology,
@@ -227,6 +238,7 @@ public static partial class DispatchPromptInsertion
 
             string body = string.Join('\n', lines.Skip(index)).TrimStart('\n');
             return new PromptHeaders(
+                values.ContainsKey(DispatchHeaders.Marker),
                 Value(values, DispatchHeaders.Task),
                 Value(values, DispatchHeaders.PlanFile),
                 Value(values, DispatchHeaders.Technology),
