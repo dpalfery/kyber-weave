@@ -703,8 +703,13 @@ public sealed class MenubarServiceTrayTests : IDisposable
     /// production escaping cannot also change the expectation. Only the scratch directory prefix is escaped here.
     /// </summary>
     /// <param name="escapedAppName">The bundle name under the state directory, already regex-escaped.</param>
-    private string ExpectedPattern(string escapedAppName) =>
-        "^" + System.Text.RegularExpressions.Regex.Escape(state.Path) + "/" + escapedAppName + "/Contents/MacOS/kyberdash-tray( |$)";
+    private string ExpectedPattern(string escapedAppName)
+    {
+        // The service joins the path with the host's separator, so the expectation does too.
+        string separator = System.Text.RegularExpressions.Regex.Escape(Path.DirectorySeparatorChar.ToString());
+        string directory = System.Text.RegularExpressions.Regex.Escape(state.Path);
+        return "^" + string.Join(separator, directory, escapedAppName, "Contents", "MacOS", "kyberdash-tray") + "( |$)";
+    }
 
     private const string InstallPattern = "Contents/MacOS/kyberdash-tray";
 
