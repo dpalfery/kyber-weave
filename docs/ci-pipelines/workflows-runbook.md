@@ -482,9 +482,10 @@ keychain cleanup, which must run even when the build failed. The two publish job
 publishing steps; their verification always runs.
 
 `smoke-windows` starts the win-x64 archives on Windows before `release` publishes them; no build job
-can, because they are cross-built on Linux. It restores no receipt: it follows the `chain_skip`
-output of `build` and `build-kyberdash`, whose archives it downloads, so a receipt that expires
-between jobs cannot send it looking for files nothing uploaded. The pull request counterpart is the
+can, because they are cross-built on Linux. It restores no receipt and gates no step: it downloads
+whatever win-x64 archives this run built and tests them. A chain hit builds none, and `release`
+publishes only with every expected archive present, so an archive it did not test cannot ship.
+The pull request counterpart is the
 `windows-smoke` job in `ci.yml`. Both run `scripts/smoke-windows-sqlite.ps1`.
 
 The verdict is slimmer than a CI job's because the key is already bound to one version, so there is

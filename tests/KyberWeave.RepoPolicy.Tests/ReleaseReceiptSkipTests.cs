@@ -512,29 +512,19 @@ public sealed class ReleaseReceiptSkipTests
     }
 
     [Fact]
-    public void TheWindowsSmokeFollowsTheVerdictOfTheJobsThatMadeItsArchives()
+    public void TheWindowsSmokeTestsWhateverArchivesTheRunBuilt()
     {
-        const string upstreamMissed =
-            "if: needs.build.outputs.chain_skip != 'true' && needs.build-kyberdash.outputs.chain_skip != 'true'";
-
-        foreach (string builder in new[] { "build", "build-kyberdash" })
-        {
-            Assert.Contains("chain_skip: ${{ steps.verdict.outputs.skip }}", ReadJob(builder), StringComparison.Ordinal);
-        }
-
         List<string> blocks = StepBlocks(ReadJob("smoke-windows"));
 
-        // A verdict of its own could expire after the builders skipped, and then look for archives
-        // nothing uploaded. Every step but the checkout follows theirs.
-        foreach (string block in blocks.Where(b => !b.Contains("actions/checkout@", StringComparison.Ordinal)))
-        {
-            Assert.Contains(upstreamMissed, block, StringComparison.Ordinal);
-        }
+        // No step is gated. A prediction of what the builders uploaded, from a receipt that can
+        // expire between jobs or from one leg of a matrix, can disagree with what they did.
+        Assert.DoesNotContain(blocks, b => Regex.IsMatch(b, @"^        if:", RegexOptions.Multiline));
 
-        Assert.Contains(
-            "scripts/smoke-windows-sqlite.ps1",
-            RequiredStep(blocks, "Run them against Windows' own SQLite"),
-            StringComparison.Ordinal);
+        string download = RequiredStep(blocks, "Download the win-x64 archives this run built");
+        Assert.Contains("pattern: binaries*-win-x64", download, StringComparison.Ordinal);
+
+        string smoke = RequiredStep(blocks, "Run them against Windows' own SQLite");
+        Assert.Contains("scripts/smoke-windows-sqlite.ps1", smoke, StringComparison.Ordinal);
     }
 
     [Fact]
