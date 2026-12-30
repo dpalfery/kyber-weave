@@ -89,22 +89,26 @@ public sealed class ArbiterPromptHooksTests
         Assert.False(Installed(root));
     }
 
+    // The second column is whether the report counts a gate, the third whether a refresh keeps the guard. The report
+    // counts only what Squad renders, so it never claims a gate that does not run. A refresh keeps any spelling of the
+    // line, so it never removes a guard someone edited by hand.
     [Theory]
-    [InlineData("""{"hooks":{"preToolUse":[{"bash":"kyber-weave-arbiter worker-guard --harness copilot-cli"}]}}""", true)]
-    [InlineData("""{"hooks":{"preToolUse":[{"powershell":" kyber-weave-arbiter   worker-guard  --harness copilot-cli "}]}}""", true)]
-    [InlineData("""{"hooks":{"preToolUse":[{"bash":"echo kyber-weave-arbiter worker-guard --harness copilot-cli"}]}}""", false)]
-    [InlineData("""{"hooks":{"postToolUse":[{"bash":"kyber-weave-arbiter worker-guard --harness copilot-cli"}]}}""", false)]
-    [InlineData("kyber-weave-arbiter worker-guard --harness copilot-cli", false)]
-    [InlineData("""{"hooks":{},"hooks":{}}""", false)]
-    [InlineData("""{"hooks":{"preToolUse":[{"matcher":"no-such-tool","bash":"kyber-weave-arbiter worker-guard --harness copilot-cli"}]}}""", false)]
-    [InlineData("""{"hooks":{"preToolUse":[{"matcher":"view","bash":"kyber-weave-arbiter worker-guard --harness copilot-cli"}]}}""", true)]
-    [InlineData("""{"hooks":{"preToolUse":[{"bash":"kyber-weave-arbiter worker-guard --harness copilot-cli;"}]}}""", true)]
-    [InlineData("""{"hooks":{"preToolUse":[{"bash":"echo ready\nkyber-weave-arbiter worker-guard --harness copilot-cli"}]}}""", true)]
-    [InlineData("""{"hooks":{"preToolUse":[{"bash":"/usr/local/bin/kyber-weave-arbiter worker-guard --harness copilot-cli # guard"}]}}""", true)]
-    // A newline ends a shell command, so this runs the program with no arguments and never the guard.
-    [InlineData("""{"hooks":{"preToolUse":[{"bash":"kyber-weave-arbiter\nworker-guard --harness copilot-cli"}]}}""", false)]
-    public void TheWorkerGuardIsReadFromTheCommandCopilotRuns(string content, bool runs) =>
-        Assert.Equal(runs, ArbiterPromptHooks.CopilotHookRunsWorkerGuard(content));
+    [InlineData("""{"bash":"kyber-weave-arbiter worker-guard --harness copilot-cli"}""", true, true)]
+    [InlineData("""{"matcher":".*","bash":" kyber-weave-arbiter worker-guard --harness copilot-cli "}""", true, true)]
+    [InlineData("""{"matcher":"no-such-tool","bash":"kyber-weave-arbiter worker-guard --harness copilot-cli"}""", false, true)]
+    [InlineData("""{"bash":"kyber-weave-arbiter   worker-guard  --harness copilot-cli"}""", false, true)]
+    [InlineData("""{"bash":"exec kyber-weave-arbiter worker-guard --harness copilot-cli"}""", false, true)]
+    [InlineData("""{"bash":"echo 'kyber-weave-arbiter worker-guard --harness copilot-cli'"}""", false, true)]
+    [InlineData("""{"bash":"false && kyber-weave-arbiter worker-guard --harness copilot-cli"}""", false, true)]
+    [InlineData("""{"powershell":"kyber-weave-arbiter worker-guard --harness copilot-cli"}""", false, true)]
+    [InlineData("""{"bash":"kyber-weave-arbiter hook --harness copilot-cli --scope global"}""", false, false)]
+    public void AGateIsClaimedStrictlyAndAGuardIsKeptLeniently(string entry, bool runs, bool kept)
+    {
+        string content = $$$"""{"hooks":{"preToolUse":[{{{entry}}}]}}""";
+
+        Assert.Equal(runs, ArbiterPromptHooks.CopilotHookRunsWorkerGuard(content, _state.Environment));
+        Assert.Equal(kept, ArbiterPromptHooks.CopilotHookCarriesWorkerGuard(content));
+    }
 
     private bool Installed(string root) =>
         ArbiterPromptHooks.ProjectDispatchHookInstalled(_state.Store, _state.Files, root);

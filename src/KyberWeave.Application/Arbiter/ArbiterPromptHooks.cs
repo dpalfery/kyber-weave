@@ -16,11 +16,6 @@ namespace KyberWeave.Application.Arbiter;
 /// </summary>
 public static class ArbiterPromptHooks
 {
-    private static readonly string[] ShellFields = ["bash", "powershell"];
-
-    // The guard is rendered for every tool. A matcher that selects none of the common ones never runs it in practice.
-    private static readonly string[] GuardedTools = ["bash", "powershell", "view", "create", "edit", "task"];
-
     // A shared file or an agent body holds the command line. A plugin shim spawns the program by arguments instead:
     // "kyber-weave-arbiter", "hook" for Bun, and "kyber-weave-arbiter", ["hook" for Node.
     private static readonly Regex RunsDispatchHook = new(
@@ -47,7 +42,7 @@ public static class ArbiterPromptHooks
             return files.FileExists(hookPath)
                 && RunsBeforeDispatch(
                     files.ReadAllText(hookPath),
-                    environment.OperatingSystem == OperatingSystemKind.Windows ? "powershell" : "bash",
+                    ShellField(environment),
                     ArbiterHookWiring.HookCommandLine(HarnessRegistry.CopilotCli.Token, SquadDeploymentScope.Global));
         }
         catch (Exception ex) when (FileFailure.Is(ex) || ex is JsonException)
@@ -135,20 +130,24 @@ public static class ArbiterPromptHooks
             && string.Equals(file.RelativePath, "hooks/kyber-arbiter.json", StringComparison.Ordinal));
 
     /// <summary>
-    /// Whether a Copilot hook file runs the worker guard on <c>preToolUse</c>, so it was rendered with the Arbiter on.
-    /// A command that only mentions the guard, and a file that is not hook JSON, do not run it.
+    /// Whether a Copilot hook file runs the worker guard as Squad renders it, so it gates something. The check is
+    /// strict, so a report never claims a gate that does not run: the host's shell field is the rendered line, under the
+    /// rendered matcher or none.
     /// </summary>
     /// <param name="content">The hook file's text.</param>
-    public static bool CopilotHookRunsWorkerGuard(string content)
+    /// <param name="environment">Names the host's operating system, which picks the shell field Copilot runs.</param>
+    public static bool CopilotHookRunsWorkerGuard(string content, IProcessEnvironment environment)
     {
         ArgumentNullException.ThrowIfNull(content);
+        ArgumentNullException.ThrowIfNull(environment);
 
         try
         {
-            string[] guard = Words(ArbiterHookWiring.WorkerGuardCommandLine(HarnessRegistry.CopilotCli.Token));
+            string field = ShellField(environment);
+            string guard = ArbiterHookWiring.WorkerGuardCommandLine(HarnessRegistry.CopilotCli.Token);
             return PreToolUseEntries(content).Any(entry =>
-                GuardedTools.Any(tool => MatchesWholeToolName(entry["matcher"], tool))
-                && ShellFields.Any(field => Text(entry[field]) is { } command && RunsCommand(command, guard)));
+                (entry["matcher"] is null || Text(entry["matcher"]) == ".*")
+                && string.Equals(Text(entry[field])?.Trim(), guard, StringComparison.Ordinal));
         }
         catch (Exception ex) when (ex is JsonException or ArgumentException)
         {
@@ -156,25 +155,21 @@ public static class ArbiterPromptHooks
         }
     }
 
-    // Whether any command of a shell line starts with these words. What follows them (a redirect, a comment) changes
-    // nothing about which command runs.
-    private static bool RunsCommand(string line, string[] expected) =>
-        line.Split([';', '\n', '\r', '&', '|'], StringSplitOptions.RemoveEmptyEntries)
-            .Select(Words)
-            .Any(words => words.Length >= expected.Length
-                && string.Equals(ProgramName(words[0]), expected[0], StringComparison.Ordinal)
-                && words.Skip(1).Take(expected.Length - 1).SequenceEqual(expected.Skip(1), StringComparer.Ordinal));
-
-    private static string[] Words(string command) =>
-        command.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
-
-    // The program may be spelled with its folder, quotes or the Windows extension.
-    private static string ProgramName(string word)
+    /// <summary>
+    /// Whether a Copilot hook file names the worker guard at all, so a refresh keeps it. The check is lenient, so a
+    /// refresh never removes a guard someone edited by hand; it rewrites the whole file in the rendered form.
+    /// </summary>
+    /// <param name="content">The hook file's text.</param>
+    public static bool CopilotHookCarriesWorkerGuard(string content)
     {
-        string name = word.Trim('"', '\'');
-        name = name[(name.LastIndexOfAny(['/', '\\']) + 1)..];
-        return name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? name[..^4] : name;
+        ArgumentNullException.ThrowIfNull(content);
+
+        return string.Join(' ', content.Split([' ', '\t'], StringSplitOptions.RemoveEmptyEntries)).Contains(
+            ArbiterHookWiring.WorkerGuardCommandLine(HarnessRegistry.CopilotCli.Token), StringComparison.Ordinal);
     }
+
+    private static string ShellField(IProcessEnvironment environment) =>
+        environment.OperatingSystem == OperatingSystemKind.Windows ? "powershell" : "bash";
 
     private static IEnumerable<JsonObject> PreToolUseEntries(string content) =>
         JsonNode.Parse(content) is JsonObject root

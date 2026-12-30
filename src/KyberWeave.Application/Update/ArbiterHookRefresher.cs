@@ -369,7 +369,7 @@ internal sealed class ArbiterHookRefresher(
                         timeoutSeconds,
                         SquadDeploymentScope.Global,
                         "hooks/kyber-arbiter.json",
-                        includeWorkerGuard: wiring.Enabled || ArbiterPromptHooks.CopilotHookRunsWorkerGuard(before)).Content.Span),
+                        includeWorkerGuard: wiring.Enabled || ArbiterPromptHooks.CopilotHookCarriesWorkerGuard(before)).Content.Span),
                 SquadTarget.CommandCode => CommandCodeRenderer.RenderArbiterMod(timeoutSeconds, SquadDeploymentScope.Global),
                 _ => string.Empty
             };

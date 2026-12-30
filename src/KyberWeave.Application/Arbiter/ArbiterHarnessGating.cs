@@ -420,7 +420,7 @@ public sealed class ArbiterHarnessGating : IArbiterHarnessGating
 
         try
         {
-            return (!_files.FileExists(hookPath) || !ArbiterPromptHooks.CopilotHookRunsWorkerGuard(_files.ReadAllText(hookPath)))
+            return (!_files.FileExists(hookPath) || !ArbiterPromptHooks.CopilotHookRunsWorkerGuard(_files.ReadAllText(hookPath), _environment))
                 && _configs.TryLoadUserArbiterConfig(home).Config?.Arbiter.Enabled != true;
         }
         catch (Exception ex) when (FileFailure.Is(ex))
