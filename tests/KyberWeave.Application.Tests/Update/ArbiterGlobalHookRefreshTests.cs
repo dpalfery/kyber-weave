@@ -1,5 +1,6 @@
 using KyberWeave.Application.Update;
 using KyberWeave.Contracts.Repositories;
+using KyberWeave.Core.Arbiter;
 using KyberWeave.Core.Squad.Deployment;
 using KyberWeave.Data.Configuration;
 using KyberWeave.Testing.Squad;
@@ -142,7 +143,10 @@ public sealed class ArbiterGlobalHookRefreshTests
         const string Prefix = "warning: could not read the user configuration; refreshing global hooks with the defaults: ";
         string warning = Assert.Single(log, line => line.StartsWith(Prefix, StringComparison.Ordinal));
         Assert.NotEqual(Prefix, warning);
-        Assert.DoesNotContain("worker-guard", _state.Files.ReadAllText(hookPath), StringComparison.Ordinal);
+        string refreshed = _state.Files.ReadAllText(hookPath);
+        Assert.DoesNotContain("worker-guard", refreshed, StringComparison.Ordinal);
+        int defaultTimeout = ArbiterHookTimeout.SecondsFor(ArbiterConfigDefaults.Product.Provider.TimeoutMs);
+        Assert.Contains($"\"timeoutSec\":{defaultTimeout}}}", refreshed, StringComparison.Ordinal);
     }
 
     private (string HookPath, ArbiterHookRefresher Refresher) CopilotRefresh(bool enabled) =>
