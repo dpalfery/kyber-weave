@@ -69,12 +69,12 @@ flowchart LR
     Exec --> Mode["mode-change re-approval"]
     Mode --> TG["developer task-gate"]
     TG --> Draft["draft PR pushed (no gate)"]
-    Draft --> Council["whole-change council"]
-    Council --> Val["docs validate / docs drift"]
-    Council -.->|only if a person asks| PrePush["pre-push self-review (runs after the draft push)"]
+    Draft --> Val["docs validate / docs drift"]
+    Draft -.->|only if review.council.enabled| Council["whole-change council<br/>verdict rules 1-4"]
+    Draft -.->|only if a person asks| PrePush["pre-push self-review (runs after the draft push)"]
+    Council -.-> Val
     PrePush -.-> Val
-    Val --> Verdict["verdict rules 1-4"]
-    Verdict --> Delivery["verdict in PR description<br/>ready once required CI passes"]
+    Val --> Delivery["ready once required CI passes<br/>(any verdict goes in the PR description)"]
 ```
 
 ## 1. Intake and promotion
@@ -115,6 +115,9 @@ flowchart LR
 | Unresolved circuit-breakers | `conductor` | `report` — never blocks or parks anything. Listed in the draft pull request and final report as pending human review; delivery continues. Keeps rework on its cluster halted and is listed in the PR as an open finding | reduce | Non-fatal in autonomous mode by design: the draft pull request is the human review. Supervised mode is unchanged. |
 
 ## 5. Whole-change council gate
+
+This gate runs only when the host turned on `review.council.enabled`. It is off by default, and then
+the run goes from the documentation closeout to delivery with no council.
 
 | Gate id / trigger | Owning specialist | Autonomous behavior | Disposition | Notes / irreversible-action justification |
 |---|---|---|---|---|
