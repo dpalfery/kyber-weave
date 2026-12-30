@@ -117,10 +117,10 @@ public sealed class ArbiterKeyResolutionTests
     [Theory]
     // A hostname that merely begins "127." is not loopback. Reading it as loopback would
     // suppress the key for an endpoint the user's key must never reach.
-    [InlineData("http://127.0.0.1.evil.com/v1")]
-    [InlineData("http://127.0.evil/v1")]
-    [InlineData("http://127.1.2.3.4.5/v1")]
-    [InlineData("http://localhost.evil.com/v1")]
+    [InlineData("https://127.0.0.1.evil.com/v1")]
+    [InlineData("https://127.0.evil/v1")]
+    [InlineData("https://127.1.2.3.4.5/v1")]
+    [InlineData("https://localhost.evil.com/v1")]
     public async Task LookalikeLoopbackEndpointStillResolvesTheKey(string endpoint)
     {
         FakeCredentialStore store = new() { DefaultKey = SentinelKey };
@@ -128,6 +128,34 @@ public sealed class ArbiterKeyResolutionTests
         string? resolved = await ArbiterKeyResolver.ResolveAsync(endpoint, store, EnvReader(SentinelKey));
 
         Assert.Equal(SentinelKey, resolved);
+    }
+
+    [Theory]
+    [InlineData("http://openrouter.ai/api/v1")]
+    [InlineData("HTTP://proxy.example.com:8080/v1")]
+    [InlineData("http://127.0.0.1.evil.com/v1")]
+    public async Task PlainHttpEndpointTheUserNamedIsSentNoKey(string endpoint)
+    {
+        FakeCredentialStore store = new() { DefaultKey = SentinelKey };
+
+        string? resolved = await ArbiterKeyResolver.ResolveAsync(endpoint, store, EnvReader(SentinelKey), endpoint);
+
+        Assert.Null(resolved);
+        Assert.Empty(store.Reads);
+    }
+
+    [Fact]
+    public void TheUserSettingsFake_DoesNotCarryANamedEndpointToAnotherHome()
+    {
+        const string endpoint = "https://openrouter.ai/api/v1";
+        FakeArbiterUserSettings settings = new()
+        {
+            Override = (repository, home) => home == "/kw/a" ? repository with { Endpoint = endpoint } : repository,
+        };
+        ArbiterProviderConfig typeSafe = new(ArbiterProviderKind.Systemone, "https://api.typesafe.ai/v1", "nimble", 5000);
+
+        Assert.True(settings.Resolve(typeSafe, "/kw/a").EndpointOverridden);
+        Assert.False(settings.Resolve(typeSafe with { Endpoint = endpoint }, "/kw/b").EndpointOverridden);
     }
 
     [Theory]

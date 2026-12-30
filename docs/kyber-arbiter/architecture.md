@@ -1059,7 +1059,9 @@ whether the file set `provider.endpoint`, and every key lookup — the hook, `st
 rather than comparing endpoints, so the result is the same on a configuration the override
 was already merged into, and when the repository names the same endpoint. A
 repository-configured endpoint therefore never widens the binding: a repository that points
-elsewhere cannot obtain the user's `TYPESAFE_API_KEY`. Install resolves its keys through the
+elsewhere cannot obtain the user's `TYPESAFE_API_KEY`. No key, from the environment or the
+store, is resolved for a plain-HTTP endpoint, whoever named it: the hook does not run the
+endpoint validator on a user override, so the resolver is the gate. Install resolves its keys through the
 key service (`IArbiterKeyService.TryResolveKeyAsync`, passed the override it already read),
 and validates the override explicitly first, so a file that broke between planning and
 verification fails closed with an error naming the override file instead of surfacing as
