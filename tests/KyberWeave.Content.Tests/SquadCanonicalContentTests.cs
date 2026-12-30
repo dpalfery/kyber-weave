@@ -604,6 +604,11 @@ public sealed class SquadCanonicalContentTests
     [InlineData("kw-plan-and-execute", "references/run-a-spec.md", "Start no review agent or skill for it.")]
     [InlineData("kw-spec", "references/single-agent.md", "Unattended: do not ask")]
     [InlineData("docs-dev", "", "every task but this closeout is checked off")]
+    [InlineData("kw-conductor-v4", "", "wins over this file, except on code review")]
+    [InlineData("kw-conductor-v4", "", "Run worktree: <the run's `where`>")]
+    [InlineData("kw-conductor-v4", "", "add `--resume <its branch>`")]
+    [InlineData("kw-plan-and-execute", "", "add `--resume <that branch>`")]
+    [InlineData("kw-conductor-v4", "", "refuses an existing pull request's branch (`KW-DELIVER-002`)")]
     public void TheLeadAgentFlowsDoNotContradictEachOther(string identity, string resource, string phrase)
     {
         SquadSource source = TestSquadCorpus.CanonicalSource;
@@ -616,6 +621,19 @@ public sealed class SquadCanonicalContentTests
                 : Assert.Single(skill.Resources, candidate => candidate.RelativePath == resource).Content;
 
         Assert.Contains(phrase, text, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// VS Code gives a worker a built-in tool only when the selected agent lists it too (ADR 0066), and the
+    /// developers list the <c>execute</c> set.
+    /// </summary>
+    [Fact]
+    public void TheLeadAgentListsTheShellItsDevelopersInherit()
+    {
+        SquadSource source = TestSquadCorpus.CanonicalSource;
+
+        SquadAgent agent = Assert.Single(source.Agents, candidate => candidate.Name == "kw-conductor-v4");
+        Assert.Contains("execute", agent.CopilotTools);
     }
 
     /// <summary>The product-owner body carries no role instructions, so without this line it has none at all.</summary>

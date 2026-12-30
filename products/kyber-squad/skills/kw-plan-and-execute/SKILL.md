@@ -16,7 +16,7 @@ One agent plans on about one page, builds, checks and opens a draft pull request
 
 ## 1. Start
 
-Start the run and the tooling check if your agent instructions have not already done so: `kyber-weave run start --harness <your harness> --type <feat|fix> --slug <short-slug>`, then `docs_run_tooling_check_and_repair_code_index` with the printed `where` as `projectPath`. Work only there. A failed check stops the run; report its `fix:` line.
+Start the run and the tooling check if your agent instructions have not already done so: `kyber-weave run start --harness <your harness> --type <feat|fix> --slug <short-slug>`, then `docs_run_tooling_check_and_repair_code_index` with the printed `where` as `projectPath`. To run a spec committed on a branch the base does not have yet, add `--resume <that branch>`. Work only there. A failed check stops the run; report its `fix:` line.
 
 Read the ticket or story in full if there is one. Its acceptance criteria are yours.
 
