@@ -408,6 +408,7 @@ public sealed class TieredRosterConductorContractTests
         Assert.Contains("your repository's run setup", skill, StringComparison.Ordinal);
         Assert.Contains("`FIXED` still needs your repository's gates, documentation review and delivery", skill, StringComparison.Ordinal);
         Assert.Contains("plan from your result block", skill, StringComparison.Ordinal);
+        Assert.Contains("Write no plan file before moving up.", skill, StringComparison.Ordinal);
     }
 
     [Fact]

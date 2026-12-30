@@ -9,7 +9,7 @@ metadata:
 
 # Bug Crusher
 
-Find the cause of one bug, fix it with the smallest correct change, and prove it. Write no plan file. Use your judgement throughout; only the fixed rules are absolute.
+Find the cause of one bug, fix it with the smallest correct change, and prove it. Write no plan file before moving up. Use your judgement; only the fixed rules are absolute.
 
 Before you start, finish your repository's run setup and have the user's report with its raw error text.
 
