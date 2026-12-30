@@ -236,11 +236,17 @@ class ReplyTests(unittest.TestCase):
         self.send(gh, [new])
         self.assertEqual(1, len(gh.replies))
 
-    def test_a_bots_acknowledgement_does_not_reopen_our_question(self):
-        ours = comment(9, pt.reply_body("o/r", outcome(1, "open", "Which one?")), "dev", "User", mine=True)
-        gh = FakeGh([thread(1, ours, comment(10, "Thanks, noted"))])
-        self.send(gh, [outcome(1, "open", "Which do you want?")])
-        self.assertEqual([], gh.replies)
+    def test_a_bots_acknowledgement_does_not_reopen_what_we_said(self):
+        for first, again in ((outcome(1, "open", "Which one?"), outcome(1, "open", "Which do you want?")),
+                             (outcome(1), outcome(1, text="reworded")),
+                             (outcome(1, "answered"), outcome(1, "answered", "reworded"))):
+            with self.subTest(outcome=first["outcome"]):
+                ours = comment(9, pt.reply_body("o/r", first), "dev", "User", mine=True)
+                gh = FakeGh([thread(1, ours, comment(10, "Thanks, noted"))])
+                self.send(gh, [again])
+                self.assertEqual([], gh.replies)
+                left = pt.inventory(request(gh))["open_threads"][0]["left_open_by_us"]
+                self.assertEqual(first["outcome"] == "open", left)
 
     def test_only_a_second_commit_earns_a_second_fixed_reply(self):
         ours = comment(9, pt.reply_body("o/r", outcome(1)), "dev", "User", mine=True)

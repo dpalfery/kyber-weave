@@ -198,10 +198,15 @@ def is_security(thread):
     return login(thread["comments"]["nodes"][0]) in SECURITY_LOGINS
 
 
+def spoken(thread):
+    """Our comments and people's. A bot's "noted" answers nothing."""
+    return [c for c in thread["comments"]["nodes"] if is_ours(c) or not is_bot(c)]
+
+
 def left_open(thread):
     """We spoke last and meant to leave it open. A reply whose resolve failed is not that."""
-    last = thread["comments"]["nodes"][-1]
-    return is_ours(last) and not may_resolve(gist(last["body"])[0], thread)
+    said = spoken(thread)
+    return bool(said) and is_ours(said[-1]) and not may_resolve(gist(said[-1]["body"])[0], thread)
 
 
 def clip(text):
@@ -301,15 +306,13 @@ def reply_body(repo, item):
 
 def already_said(thread, body):
     """The same words are there, or our last word has the same outcome and nobody answered it."""
-    comments = thread["comments"]["nodes"]
-    if any(is_ours(c) and c["body"].strip() == body for c in comments):
+    said = spoken(thread)
+    if any(is_ours(c) and c["body"].strip() == body for c in said):
         return True
     outcome, commit = gist(body)
-    if outcome == "open":  # a bot's "noted" does not answer a question put to a person
-        comments = [c for c in comments if not is_bot(c)]
-    if not comments or not is_ours(comments[-1]):
+    if not said or not is_ours(said[-1]):
         return False
-    before, cited = gist(comments[-1]["body"])
+    before, cited = gist(said[-1]["body"])
     return before == outcome and bool(commit) == bool(cited) and (
         commit.startswith(cited) or cited.startswith(commit))  # one commit, cited at two lengths
 
