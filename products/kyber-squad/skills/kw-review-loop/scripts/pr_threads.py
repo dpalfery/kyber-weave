@@ -468,6 +468,9 @@ def parse(argv):
 
 
 def main(argv, gh=run_gh):
+    for stream in (sys.stdout, sys.stderr):  # a Windows pipe defaults to cp1252, which lacks the footer's emoji
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8")
     options = parse(argv)
     try:
         items = load_outcomes(options.outcomes) if options.command == "reply" else None

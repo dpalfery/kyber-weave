@@ -3,6 +3,7 @@
 Run: python3 -m unittest discover -s tests/scripts
 """
 import importlib.util
+import io
 import json
 import pathlib
 import re
@@ -217,6 +218,14 @@ class ListTests(unittest.TestCase):
             with self.subTest(comments=comments):
                 gh = FakeGh([{**thread(1), "comments": comments}])
                 self.assertEqual(2, pt.main(["list", "7", "--repo", "o/r"], gh=gh))
+
+    def test_prints_the_footer_emoji_on_a_console_that_is_not_utf8(self):
+        raw = io.BytesIO()
+        console = io.TextIOWrapper(raw, encoding="cp1252")
+        with unittest.mock.patch.object(pt.sys, "stdout", console):
+            self.assertEqual(0, pt.main(["list", "7", "--repo", "o/r"], gh=FakeGh(summary=pt.FOOTER)))
+            console.flush()
+        self.assertIn(pt.FOOTER, raw.getvalue().decode("utf-8"))
 
     def test_unreadable_pull_request_is_an_error_not_an_empty_list(self):
         def gh(*_):
