@@ -803,6 +803,42 @@ public sealed class DispatchPromptInsertionTests
     }
 
     /// <summary>
+    /// A global install with the Arbiter off may leave no user configuration at all. The real host configuration
+    /// then has no rules to give, and the dispatch must still get its prompt.
+    /// </summary>
+    [Theory]
+    [InlineData(null)]
+    [InlineData("arbiter: [unclosed")]
+    public async Task WithNoUsableUserConfigTheUserLevelCopilotHookStillInsertsThePrompt(string? userYaml)
+    {
+        const string Home = "/home/test";
+        InMemoryFileSystem files = new();
+        if (userYaml is not null)
+        {
+            files.CreateDirectory("/home");
+            files.CreateDirectory(Home);
+            files.CreateDirectory(Home + "/.kyber-weave");
+            files.WriteAllText(Home + "/.kyber-weave/kyber-weave.yml", userYaml);
+        }
+
+        ScriptedPrompts prompts = new();
+        ArbiterHostConfig hostConfig = new(
+            new ProjectOnly(DisabledConfig()), files, new FakeProcessEnvironment(homeDirectory: Home));
+        (int exit, string stdout) = await RunGlobal(
+            Host(new ScriptedHookDecisionEngine(), DisabledConfig(), prompts, hostConfig: hostConfig),
+            "copilot-cli",
+            Payload("copilot-cli", TaskDispatch));
+
+        Assert.Equal(0, exit);
+        Assert.Equal(TaskPrompt + "\n\nImplement the plan parser.", InsertedPrompt("copilot-cli", stdout));
+    }
+
+    private sealed class ProjectOnly(KyberWeaveConfig project) : IHostConfigLoader
+    {
+        public HostConfigLoadResult TryLoad(string repoRoot) => new(true, project, null, null);
+    }
+
+    /// <summary>
     /// A conductor run writes its plan and task file in its run worktree, while the Copilot CLI hook runs in the
     /// checkout the session started in. The prompt must be built from the worktree that holds the plan, or every
     /// worker dispatch is refused for a task file that exists only there.
