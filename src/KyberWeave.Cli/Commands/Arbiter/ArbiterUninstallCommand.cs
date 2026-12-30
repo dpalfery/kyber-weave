@@ -194,8 +194,8 @@ public sealed class ArbiterUninstallCommand(
             $"[green]Uninstalled the Arbiter for target '[bold]{Markup.Escape(SquadTargetCatalog.GetToken(target))}[/]' " +
             $"from [bold]{Markup.Escape(root)}[/].[/]");
         console.MarkupLine(
-            "[grey]Squad's task prompt insertion stays where this harness has it. " +
-            "arbiter.disabled-targets keeps the Arbiter off for this target until you install it again.[/]");
+            "[grey]Any hook kept for Squad's task prompt insertion has the Arbiter off " +
+            "(arbiter.disabled-targets) until you install it again.[/]");
         return 0;
     }
 
