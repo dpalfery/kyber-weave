@@ -128,22 +128,30 @@ internal sealed class StoreLifecycle : IStoreTransactions, IStoreMaintenance
     }
 
     /// <summary>Runs one write in turn, opening the store first when nothing has.</summary>
-    /// <remarks>The rebuild callback runs after the lock is released, so it may write to the store itself.</remarks>
+    /// <remarks>
+    /// The rebuild callback runs after the lock is released, so it may write to the store itself. It also runs
+    /// when the write fails: the store is already rebuilt and empty, and no later call would invoke it.
+    /// </remarks>
     private void RunExclusively(Action write)
     {
         Action? rebuildCallback = null;
-        lock (writeGate)
+        try
         {
-            if (!initialized)
+            lock (writeGate)
             {
-                rebuildCallback = Initialize();
-                initialized = true;
+                if (!initialized)
+                {
+                    rebuildCallback = Initialize();
+                    initialized = true;
+                }
+
+                write();
             }
-
-            write();
         }
-
-        rebuildCallback?.Invoke();
+        finally
+        {
+            rebuildCallback?.Invoke();
+        }
     }
 
     private Action? Initialize()

@@ -147,6 +147,23 @@ public class StoreRebuildTests
     }
 
     [Fact]
+    public void Execute_RunsTheRebuildCallbackWhenTheFirstWriteFails()
+    {
+        string dbPath = Path.Combine(NewNonExistentRoot(), "canon.db");
+        FakeRelationalStoreFileSystem fakeFs = FakeRelationalStoreFileSystem.WithDatabaseSet(dbPath);
+        ScriptedStoreDatabase database = new(dbPath, fakeFs);
+        database.EnqueueResponse("store_state");
+        database.EnqueueResponse("24\t5");
+        database.FailWritesContaining("'write'", new InvalidOperationException("busy"));
+        int callbacks = 0;
+        StoreLifecycle lifecycle = new(database, fakeFs, onRebuiltFromOlderSchema: () => callbacks++, log: static _ => { });
+
+        Assert.Throws<InvalidOperationException>(() => lifecycle.Execute([SqlStatement.Of("SELECT 'write';\n")]));
+
+        Assert.Equal(1, callbacks);
+    }
+
+    [Fact]
     public async Task Execute_ConcurrentFirstWritesOpenTheStoreOnce()
     {
         string dbPath = Path.Combine(NewNonExistentRoot(), "canon.db");

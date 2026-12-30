@@ -18,6 +18,7 @@ public sealed class ScriptedStoreDatabase(string databasePath, IRelationalStoreF
     private readonly Queue<string> responses = new();
     private readonly Queue<Exception> exceptions = new();
     private readonly Queue<Action<SqliteCommand>> rows = new();
+    private (string Fragment, Exception Exception)? writeFailure;
 
     /// <inheritdoc />
     public string DatabasePath { get; } = Path.GetFullPath(databasePath);
@@ -36,6 +37,11 @@ public sealed class ScriptedStoreDatabase(string databasePath, IRelationalStoreF
     /// <summary>Queues one row that the next read maps with its own mapper.</summary>
     /// <param name="selectRow">Sets the command that selects the row's literal values.</param>
     public void EnqueueRow(Action<SqliteCommand> selectRow) => rows.Enqueue(selectRow);
+
+    /// <summary>Fails every transactional write whose script contains <paramref name="fragment"/>.</summary>
+    /// <param name="fragment">Text the failing script contains.</param>
+    /// <param name="exception">Exception to throw.</param>
+    public void FailWritesContaining(string fragment, Exception exception) => writeFailure = (fragment, exception);
 
     /// <summary>Clears the recorded SQL.</summary>
     public void ClearRecordedSql() => executedSql.Clear();
@@ -81,6 +87,10 @@ public sealed class ScriptedStoreDatabase(string databasePath, IRelationalStoreF
         }
 
         RecordScript("PRAGMA foreign_keys = ON;\nBEGIN IMMEDIATE;\n", statements, "COMMIT;\n");
+        if (writeFailure is { } failure && executedSql[^1].Contains(failure.Fragment, StringComparison.Ordinal))
+        {
+            throw failure.Exception;
+        }
     }
 
     /// <inheritdoc />
