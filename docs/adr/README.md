@@ -4,7 +4,7 @@ title: Architecture decision records
 doc-type: index
 status: current
 owner: dpalfery
-last-reviewed: 2026-11-26
+last-reviewed: 2026-12-27
 ---
 
 # Architecture decision records
@@ -115,6 +115,7 @@ existing record.
 | [0094](0094-squad-inserts-the-kw-docs-entry-into-antigravitys-user-mcp-config.md) | [Squad inserts the kw-docs entry into Antigravity's user MCP config](0094-squad-inserts-the-kw-docs-entry-into-antigravitys-user-mcp-config.md) | Accepted | 2026-11-25 | `kyber-weave-mcp --any-repo` serves any initialized repository named per call by `projectPath` (conflicts with `--repo-root` and `--expect-root` refuse with `KW-MCP-ROOT-003`); Squad renders it into Antigravity agent files and, on global install and update, inserts one `kw-docs` entry into Antigravity's user MCP config by byte splice, never overwriting an entry or echoing contents. Narrows ADR 0052 decision 2 for this write only. Rejected: a pinned root, a per-repository `cwd`, leaving the file to the operator, overwriting an existing entry. |
 | [0095](0095-ci-jobs-skip-on-content-hash-receipts-only-with-a-complete-fingerprint.md) | [CI jobs skip on content-hash receipts only when the fingerprint covers the job's whole input set](0095-ci-jobs-skip-on-content-hash-receipts-only-with-a-complete-fingerprint.md) | Accepted | 2026-11-26 | A job skips on a content-hash receipt only when its whole input set is fingerprinted, the skip is invisible to the required check, and the receipt is inside one uniform four-hour ceiling; the release chain skips as one version-bound unit whose hit path re-verifies the published assets, manifest and both attestation types. |
 | [0096](0096-one-lead-agent-picks-the-flow-and-plans-in-the-session.md) | [One Lead Agent Picks the Flow, Plans in the Session and Delegates by Judgement](0096-one-lead-agent-picks-the-flow-and-plans-in-the-session.md) | Accepted | 2026-12-27 | `kw-conductor-v4` routes from the request alone, keeps its one-page plan out of the repository, and decides itself what to delegate; it ships experimental beside the other lead agents. |
+| [0097](0097-every-skill-this-repository-ships-is-named-kw.md) | [Every skill this repository ships or uses is named kw-`<what it does>`](0097-every-skill-this-repository-ships-is-named-kw.md) | Accepted | 2026-12-27 | Every skill is `kw-<what it does>`, matches its folder, clashes with no agent or MCP server, and has a description of at most 350 characters; listed skills get no alias, shipped on-demand skills answer to the old name for two minor releases, and users' own repositories are not bound. |
 | [0098](0098-kyberdash-store-is-composed-from-single-owner-components.md) | [The KyberDash store is composed from single-owner components](0098-kyberdash-store-is-composed-from-single-owner-components.md) | Accepted | 2026-12-27 | Each store contract has its own class, one lifecycle owns the file, the write lock and the initialized flag, no store class inherits from another, and the wide read contract is the sum of six small ones. |
 
 ## Writing one

@@ -1,6 +1,6 @@
 ---
 name: kw-bug-crusher
-description: "Find the cause of one bug, fix it and prove the fix. Use when something specific is broken: a failing test, a build error, a stack trace, a wrong result or a bad config value. Prefer it to `bug-crusher` unless the user names that one. Do not use for new features, refactoring, pull request comments, work that needs a plan first or a failure inside a planned run."
+description: "Find one bug's cause, fix it and prove the fix. Use when one thing is broken: a failing test, a build error, a stack trace, a wrong result or a bad config value. Prefer it to `bug-crusher` unless the user names that one. Do not use for new features, refactoring, pull request comments, work needing a plan first or a failure inside a planned run."
 license: MIT
 metadata:
   author: dpalfery

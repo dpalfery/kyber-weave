@@ -4,7 +4,7 @@ title: Kyber-Squad Ships the Kyber-Weave Skills Beside Its Own Skills
 doc-type: adr
 status: current
 owner: dpalfery
-last-reviewed: 2026-11-24
+last-reviewed: 2026-12-27
 component: KyberSquad
 code-refs:
   - SquadCompanionSkills
@@ -76,6 +76,7 @@ Four facts constrain the choice:
 8. **Where Squad is deployed, skip the docs-init skill.** A project that has Squad deployed and
    also runs `kyber-weave docs init` should pass `--no-skill`, because Squad already delivers the
    same skills.
+9. **Names follow [ADR 0097](0097-every-skill-this-repository-ships-is-named-kw.md).** A skill added to `.apm/skills/` is named `kw-<what it does>`.
 
 ## Alternatives considered
 

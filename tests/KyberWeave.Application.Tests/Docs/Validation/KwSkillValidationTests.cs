@@ -132,6 +132,19 @@ public sealed class KwSkillValidationTests
     }
 
     [Fact]
+    public void AShippedSkillsOldNameIsAWarningNamingTheNewOne()
+    {
+        using DocFixture fixture = Scope("- go-gates\n");
+        FakeEmbeddedResources resources = new FakeEmbeddedResources()
+            .Add("KwSkills/skills.manifest.yml", ShippedManifest.Replace("shipped-one", "kw-go-gates", StringComparison.Ordinal));
+
+        Diagnostic finding = Only(
+            Validate(fixture, Dotnet, Catalog(fixture, resources)), "KW-DOC-SKILL-008", Severity.Warning);
+
+        Assert.Contains("'kw-go-gates'", finding.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void AnEmptyListIsValid()
     {
         using DocFixture fixture = Scope("[]\n");

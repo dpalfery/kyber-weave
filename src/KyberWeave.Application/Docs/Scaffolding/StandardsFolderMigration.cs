@@ -831,10 +831,9 @@ public sealed partial class StandardsFolderMigration
     /// missing.
     /// </summary>
     /// <remarks>
-    /// The seam's link-target read answers null for a dangling link, because a target that does not exist
-    /// reads as no link at all. The parent's listing reports each child's kind without following it, so it
-    /// is what tells a dangling link from a regular file — and refusing a dangling link matters most,
-    /// since a write would otherwise rename over it and silently replace the host's link.
+    /// The parent's listing reports each child's kind without following it, so a link is a link whether or
+    /// not its target exists. Refusing a dangling link matters most, since a write would otherwise rename
+    /// over it and silently replace the host's link.
     /// </remarks>
     private bool IsLink(string path)
     {

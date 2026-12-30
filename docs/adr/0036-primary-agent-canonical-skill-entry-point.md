@@ -4,7 +4,7 @@ title: A Primary Agent Sharing a Canonical Skill Identity Reuses the Skill as It
 doc-type: adr
 status: current
 owner: dpalfery
-last-reviewed: 2026-11-05
+last-reviewed: 2026-12-27
 ---
 
 # ADR 0036: A Primary Agent Sharing a Canonical Skill Identity Reuses the Skill as Its Entry Point
@@ -110,6 +110,8 @@ fail-closed throw and the `role-` prefix does not exist for this shape.
   suppressed subagent identity withholds them.
 - **A canonical skill occupying a primary identity remains a fail-closed render error** unless the
   identity is declared shared first; adding one means revisiting this ADR.
+- **No new shared identity is added.** [ADR 0097](0097-every-skill-this-repository-ships-is-named-kw.md) gives every skill a `kw-` name that no agent has, so
+  `product-owner` and `bug-crusher` leave the shared list when their skills are renamed.
 
 ## Related
 

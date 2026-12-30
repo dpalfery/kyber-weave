@@ -267,6 +267,43 @@ public sealed class KwSkillCatalogTests
     }
 
     [Fact]
+    public void AShippedSkillAnswersToItsOldNameWithAWarningAndIsListedOnce()
+    {
+        Shipped("kw-go-gates", "Go gates.", "SHIPPED BODY");
+        Put("docs/standards/csharp/csharp.skills.yml", "- go-gates\n- kw-go-gates\n");
+
+        KwSkillList list = _catalog.SkillsFor("csharp", null);
+        KwSkillLoadResult loaded = _catalog.Load("go-gates");
+
+        Assert.Equal([new KwSkillEntry("kw-go-gates", "Go gates.", KwSkillSource.Shipped)], list.Entries);
+        KwSkillProblem problem = Assert.Single(list.Problems);
+        Assert.Contains("KW-DOC-SKILL-008", problem.Message, StringComparison.Ordinal);
+        Assert.Equal(KwSkillLoadOutcome.Found, loaded.Outcome);
+        Assert.Equal("kw-go-gates", loaded.Name);
+        Assert.Equal("SHIPPED BODY", loaded.Body.Trim());
+    }
+
+    [Fact]
+    public void AShippedSkillThatWasNeverRenamedAnswersOnlyToItsOwnName()
+    {
+        Shipped("kw-brand-new", "Never had another name.", "SHIPPED BODY");
+
+        Assert.Equal(KwSkillLoadOutcome.Found, _catalog.Load("kw-brand-new").Outcome);
+        Assert.Equal(KwSkillLoadOutcome.Unknown, _catalog.Load("brand-new").Outcome);
+    }
+
+    [Fact]
+    public void ARepositorySkillKeepsItsOwnNameAndGetsNoOldName()
+    {
+        Shipped("kw-go-gates", "Go gates.", "SHIPPED BODY");
+        Skill("go-gates", "Ours.", "OUR BODY");
+        Skill("kw-private", "Private.");
+
+        Assert.Equal("OUR BODY", _catalog.Load("go-gates").Body.Trim());
+        Assert.Equal(KwSkillLoadOutcome.Unknown, _catalog.Load("private").Outcome);
+    }
+
+    [Fact]
     public void LoadReturnsTheBodyBelowTheFrontmatterTheFolderAndReferencePathsSorted()
     {
         Skill("go-gates", "Run the Go gates.", "# Go gates\n\nRun them in order.");
@@ -550,11 +587,9 @@ public sealed class KwSkillCatalogTests
 
     private void Shipped(string name, string description, string body, string reference = "REF")
     {
-        if (!ManifestAdded)
-        {
-            _resources.Add("KwSkills/skills.manifest.yml", Manifest);
-            ManifestAdded = true;
-        }
+        Assert.False(ManifestAdded, "This helper ships one skill per test: its manifest names only the first.");
+        _resources.Add("KwSkills/skills.manifest.yml", Manifest.Replace("shipped-one", name, StringComparison.Ordinal));
+        ManifestAdded = true;
 
         _resources.Add(
             $"KwSkills/{name}/SKILL.md", $"---\nname: {name}\ndescription: {description}\n---\n\n{body}\n");

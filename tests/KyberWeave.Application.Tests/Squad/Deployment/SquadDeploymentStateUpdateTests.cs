@@ -1,7 +1,9 @@
 using System.Text;
+using System.Text.Json.Nodes;
 using KyberWeave.Core.Squad.Deployment;
 using KyberWeave.Core.Squad.Rendering;
 using KyberWeave.Tests.Fakes;
+using KyberWeave.Tests.FileSystem;
 using Xunit;
 
 namespace KyberWeave.Application.Tests.Squad.Deployment;
@@ -51,6 +53,226 @@ public sealed class SquadDeploymentStateUpdateTests : InMemoryDeploymentStateTes
         SquadOwnedFile retained = Assert.Single(plan.Receipt.Files);
         Assert.Equal(Digest("installed body"), retained.Sha256);
         Assert.False(retained.Adopted);
+    }
+
+    /// <summary>An update that drops a skill deletes the folders it emptied, and keeps any that still hold a file.</summary>
+    [Fact]
+    public void AnUpdateThatDropsSkillsRemovesOnlyTheFoldersItEmptied()
+    {
+        string[] dropped =
+        [
+            ".codex/skills/gone/SKILL.md",
+            ".codex/skills/gone/references/deep/a.md",
+            ".codex/skills/shared/SKILL.md",
+            ".codex/agents/old/notes.md"
+        ];
+
+        ExecuteUpdateDropping(dropped, () => Write(Root, ".codex/skills/shared/mine.md", "the operator's"));
+
+        Assert.False(Files.DirectoryExists(ToPlatformPath(Root, ".codex/skills/gone")));
+        Assert.True(Files.DirectoryExists(ToPlatformPath(Root, ".codex/skills")));
+        Assert.Equal("the operator's", Read(Root, ".codex/skills/shared/mine.md"));
+        Assert.True(Files.DirectoryExists(ToPlatformPath(Root, ".codex/agents/old")));
+    }
+
+    /// <summary>An uninstall deletes the skill folders it emptied, and keeps one that holds the operator's file.</summary>
+    [Fact]
+    public void AnUninstallRemovesOnlyTheSkillFoldersItEmptied()
+    {
+        string[] installed =
+        [
+            ".codex/skills/gone/SKILL.md",
+            ".codex/skills/gone/references/a.md",
+            ".codex/skills/shared/SKILL.md"
+        ];
+        foreach (string path in installed)
+            Write(Root, path, "body");
+        Write(Root, ".codex/skills/shared/mine.md", "the operator's");
+        SquadReceipt receipt = Receipt(
+            [.. installed.Select(path => new SquadOwnedFile(path, Digest("body"), "codex", false))]);
+
+        TransactionAt(Root).Execute(Planner.CreateUninstall(Root, SquadDeploymentScope.Project, receipt));
+
+        Assert.False(Files.DirectoryExists(ToPlatformPath(Root, ".codex/skills/gone")));
+        Assert.True(Files.DirectoryExists(ToPlatformPath(Root, ".codex/skills")));
+        Assert.Equal("the operator's", Read(Root, ".codex/skills/shared/mine.md"));
+        Assert.False(Files.FileExists(ToPlatformPath(Root, ".codex/skills/shared/SKILL.md")));
+    }
+
+    /// <summary>The update is committed by then, so a folder that will not go is a warning, not a failure.</summary>
+    [Fact]
+    public void AnEmptiedSkillFolderThatCannotBeRemovedIsAWarning()
+    {
+        string folder = ToPlatformPath(Root, ".codex/skills/gone");
+
+        SquadTransaction transaction = ExecuteUpdateDropping(
+            [".codex/skills/gone/SKILL.md", ".codex/skills/gone/notes.md"],
+            () => Files.FailWhen(
+                operation => operation.Name == nameof(InMemoryFileSystem.DeleteEmptyDirectory) && operation.Path == folder,
+                new UnauthorizedAccessException("the folder is locked")));
+
+        Assert.Single(transaction.Warnings, warning => warning.Contains("the folder is locked", StringComparison.Ordinal));
+        Assert.False(Files.FileExists(Path.Combine(folder, "SKILL.md")));
+    }
+
+    /// <summary>
+    ///     A folder that a link now leads to may never have been the skill's, so it is left alone, with a warning,
+    ///     whether the link leaves the project or not.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ASkillFolderThatALinkNowLeadsToIsLeftAloneWithAWarning(bool insideTheProject)
+    {
+        string skills = ToPlatformPath(Root, ".codex/skills");
+        string elsewhere = insideTheProject ? ToPlatformPath(Root, "operator-data") : NewScope().Path;
+        string theirs = Path.Combine(elsewhere, "gone");
+        CheckpointObserver observer = new(checkpoint =>
+        {
+            if (checkpoint.Kind != SquadTransactionCheckpointKind.Committed)
+                return;
+
+            Files.DeleteTreeNoFollow(skills);
+            Files.CreateDirectory(theirs);
+            Files.CreateDirectoryLink(skills, elsewhere);
+        });
+
+        SquadTransaction transaction = ExecuteUpdateDropping([".codex/skills/gone/SKILL.md"], () => { }, observer);
+
+        Assert.Single(transaction.Warnings, warning => warning.Contains("left alone", StringComparison.Ordinal));
+        Assert.True(Files.DirectoryExists(theirs));
+    }
+
+    /// <summary>The same holds when the skill's own folder is the link.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ASkillFolderThatIsNowALinkIsLeftAloneWithAWarning(bool toSomething)
+    {
+        string skill = ToPlatformPath(Root, ".codex/skills/gone");
+        string theirs = ToPlatformPath(Root, "operator-data");
+        CheckpointObserver observer = new(checkpoint =>
+        {
+            if (checkpoint.Kind != SquadTransactionCheckpointKind.Committed)
+                return;
+
+            Files.DeleteTreeNoFollow(skill);
+            if (toSomething)
+                Files.CreateDirectory(theirs);
+            Files.CreateDirectoryLink(skill, theirs);
+        });
+
+        SquadTransaction transaction = ExecuteUpdateDropping([".codex/skills/gone/SKILL.md"], () => { }, observer);
+
+        Assert.Single(transaction.Warnings, warning => warning.Contains("left alone", StringComparison.Ordinal));
+        Assert.Equal(toSomething, Files.DirectoryExists(theirs));
+        Assert.NotNull(Files.GetLinkTarget(skill));
+    }
+
+    /// <summary>A root that is not a full path is refused like any other malformed journal field.</summary>
+    [Theory]
+    [InlineData("")]
+    [InlineData("relative/path")]
+    [InlineData("\0")]
+    public void RecoverRefusesAJournalWhoseRootIsNotAFullPath(string physicalRoot)
+    {
+        IReadOnlyDictionary<string, TreeEntry>? interrupted = null;
+        CheckpointObserver observer = new(checkpoint =>
+        {
+            if (checkpoint.Kind == SquadTransactionCheckpointKind.AfterImagePublished)
+                interrupted ??= CaptureTree(Root);
+        });
+        ExecuteUpdateDropping([".codex/skills/gone/SKILL.md"], () => { }, observer);
+        RestoreTree(Root, Assert.IsAssignableFrom<IReadOnlyDictionary<string, TreeEntry>>(interrupted));
+
+        string journal = Path.Combine(
+            StoreAt(Root).ResolveTransactionDirectory(Root, SquadDeploymentScope.Project),
+            "intent.json");
+        JsonNode intent = JsonNode.Parse(Files.ReadAllText(journal))!;
+        foreach (JsonNode? file in intent["files"]!.AsArray())
+            // A NUL is in a full path that no file system can name.
+            file!["physicalRoot"] = physicalRoot == "\0" ? Root + physicalRoot : physicalRoot;
+        Files.WriteAllText(journal, intent.ToJsonString());
+        SortedDictionary<string, TreeEntry> project = CaptureTree(Root);
+
+        InvalidDataException refusal = Assert.Throws<InvalidDataException>(() =>
+            TransactionAt(Root).Recover(Root, SquadDeploymentScope.Project));
+
+        Assert.Contains("not a full path", refusal.Message, StringComparison.Ordinal);
+        AssertTreesEqual(project, CaptureTree(Root));
+    }
+
+    /// <summary>
+    ///     A project's journal can arrive with a cloned repository, so recovery refuses one that names a root other
+    ///     than the project, before it touches anything.
+    /// </summary>
+    [Theory]
+    [InlineData(SquadTransactionCheckpointKind.AfterImagePublished)]
+    [InlineData(SquadTransactionCheckpointKind.Committed)]
+    public void RecoverRefusesAJournalThatNamesAnotherRoot(SquadTransactionCheckpointKind interruptedAt)
+    {
+        IReadOnlyDictionary<string, TreeEntry>? interrupted = null;
+        CheckpointObserver observer = new(checkpoint =>
+        {
+            if (checkpoint.Kind == interruptedAt)
+                interrupted ??= CaptureTree(Root);
+        });
+        ExecuteUpdateDropping([".codex/skills/gone/SKILL.md"], () => { }, observer);
+        RestoreTree(Root, Assert.IsAssignableFrom<IReadOnlyDictionary<string, TreeEntry>>(interrupted));
+
+        string outside = NewScope().Path;
+        Files.CreateDirectory(ToPlatformPath(outside, ".codex/skills/gone"));
+        string journal = Path.Combine(
+            StoreAt(Root).ResolveTransactionDirectory(Root, SquadDeploymentScope.Project),
+            "intent.json");
+        JsonNode intent = JsonNode.Parse(Files.ReadAllText(journal))!;
+        foreach (JsonNode? file in intent["files"]!.AsArray())
+            file!["physicalRoot"] = outside;
+        Files.WriteAllText(journal, intent.ToJsonString());
+        SortedDictionary<string, TreeEntry> project = CaptureTree(Root);
+        SortedDictionary<string, TreeEntry> elsewhere = CaptureTree(outside);
+
+        InvalidDataException refusal = Assert.Throws<InvalidDataException>(() =>
+            TransactionAt(Root).Recover(Root, SquadDeploymentScope.Project));
+
+        Assert.Contains("outside the deployment root", refusal.Message, StringComparison.Ordinal);
+        AssertTreesEqual(project, CaptureTree(Root));
+        AssertTreesEqual(elsewhere, CaptureTree(outside));
+    }
+
+    /// <summary>The skills folder itself stays even when the last skill in it goes.</summary>
+    [Fact]
+    public void TheSkillsFolderStaysWhenItsLastSkillGoes()
+    {
+        ExecuteUpdateDropping([".codex/skills/gone/SKILL.md"], () => { });
+
+        Assert.False(Files.DirectoryExists(ToPlatformPath(Root, ".codex/skills/gone")));
+        Assert.True(Files.DirectoryExists(ToPlatformPath(Root, ".codex/skills")));
+    }
+
+    private SquadTransaction ExecuteUpdateDropping(
+        string[] dropped,
+        Action beforeExecute,
+        ISquadTransactionObserver? observer = null)
+    {
+        const string kept = ".codex/agents/conductor.toml";
+        foreach (string path in dropped.Append(kept))
+            Write(Root, path, "body");
+        SquadReceipt receipt = Receipt(
+            [.. dropped.Append(kept).Select(path => new SquadOwnedFile(path, Digest("body"), "codex", false))]);
+        SquadDeploymentPlan plan = Planner.CreateUpdate(
+            Root,
+            SquadDeploymentScope.Project,
+            Lock("1.2.4"),
+            [Rendered(kept, "body")],
+            receipt,
+            [],
+            false,
+            new FixedTimeProvider(InstalledAt.AddDays(1)));
+        beforeExecute();
+        SquadTransaction transaction = TransactionAt(Root, observer);
+        transaction.Execute(plan);
+        return transaction;
     }
 
     /// <summary>

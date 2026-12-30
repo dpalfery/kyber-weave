@@ -81,6 +81,9 @@ public abstract class SquadCrashSafetyFixture : IDisposable
     /// <summary>A receipt-owned file the host edited after installation, which must survive every flow.</summary>
     public const string EditedPath = ".codex/agents/edited.md";
 
+    /// <summary>A managed skill file the update no longer ships, so its folders must go with it.</summary>
+    public const string RetiredSkillPath = ".codex/skills/old-skill/references/old.md";
+
     /// <summary>A file Squad has never managed.</summary>
     public const string ForeignPath = "notes/operator.md";
 
@@ -169,6 +172,7 @@ public abstract class SquadCrashSafetyFixture : IDisposable
         Write(TwoPath, "installed two");
         Write(AdoptedPath, "adopted body");
         Write(EditedPath, "locally edited body");
+        Write(RetiredSkillPath, "old skill body");
         SquadStateStore store = StateStore;
         WriteText(store.ResolveLockPath(Root, Scope), store.SerializeLock(CodexLock("1.2.4")));
         WriteText(store.ResolveReceiptPath(Root, Scope), store.SerializeReceipt(BaselineReceipt()));
@@ -318,7 +322,8 @@ public abstract class SquadCrashSafetyFixture : IDisposable
                 new SquadOwnedFile(ConductorPath, Digest("installed body"), "codex", false),
                 new SquadOwnedFile(TwoPath, Digest("installed two"), "codex", false),
                 new SquadOwnedFile(AdoptedPath, Digest("adopted body"), "codex", true),
-                new SquadOwnedFile(EditedPath, Digest("installed edited body"), "codex", false)
+                new SquadOwnedFile(EditedPath, Digest("installed edited body"), "codex", false),
+                new SquadOwnedFile(RetiredSkillPath, Digest("old skill body"), "codex", false)
             ]);
 
     private static readonly DateTimeOffset InstalledAt = new(2026, 11, 17, 12, 0, 0, TimeSpan.Zero);
