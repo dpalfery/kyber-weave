@@ -45,6 +45,8 @@ class ParserCheck(unittest.TestCase):
         self.assertTrue(routing.is_fetch(bash("gh pr view 12 --comments")))
         for command in ("gh issue view 414 && cat src/Jobs.cs", "gh pr merge 12", "gh pr view $(cat x)", "cat a"):
             self.assertFalse(routing.is_fetch(bash(command)), command)
+        self.assertTrue(routing.is_fetch(("powershell", {"command": "gh pr view 12"})))
+        self.assertFalse(routing.is_fetch(("powershell", {"command": "gh pr view (Remove-Item x)"})))
 
     def test_the_prompt_list_loads_with_its_must_pass_rows(self):
         rows = routing.load_prompts()

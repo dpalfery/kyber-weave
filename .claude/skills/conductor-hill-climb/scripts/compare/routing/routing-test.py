@@ -52,7 +52,10 @@ def is_num(value):
 def is_fetch(tool):
     name, arguments = tool
     command = arguments.get("command") if isinstance(arguments, dict) else None
-    return name == "bash" and isinstance(command, str) and FETCH.fullmatch(command) is not None
+    if name not in ("bash", "powershell") or not isinstance(command, str) or FETCH.fullmatch(command) is None:
+        return False
+    # PowerShell runs a parenthesised argument as a command.
+    return name == "bash" or "(" not in command
 
 
 def parse(stdout):
