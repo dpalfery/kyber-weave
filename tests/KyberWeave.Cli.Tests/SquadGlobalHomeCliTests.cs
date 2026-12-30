@@ -113,6 +113,30 @@ public sealed class SquadGlobalHomeCliTests : IDisposable
     }
 
     [Fact]
+    public async Task UpdateGlobalNamesTheHomeConfigThatHoldsAnEmptyReviewGate()
+    {
+        string anchor = CreateDirectory("anchor");
+        AssertExit(await InstallGlobal(anchor), 0);
+        WriteHomeConfig("review: { gates: [~] }\n");
+
+        CommandExecution execution = await CaptureAsync(() =>
+            UpdateCommand(new RecordingProjectPicker(NoProjects), false).ExecuteAsync(null!, GlobalUpdate(anchor), CancellationToken.None));
+
+        AssertNamesTheEmptyGateAndTheHomeConfig(execution);
+    }
+
+    [Fact]
+    public async Task InstallGlobalNamesTheHomeConfigThatHoldsAnEmptyReviewGate()
+    {
+        string anchor = CreateDirectory("anchor");
+        WriteHomeConfig("review: { gates: [~] }\n");
+
+        CommandExecution execution = await InstallGlobal(anchor);
+
+        AssertNamesTheEmptyGateAndTheHomeConfig(execution);
+    }
+
+    [Fact]
     public async Task InstallGlobalReadsTheHomeConfigAsUserLevelSoItsArbiterGlobalBlockIsAccepted()
     {
         string anchor = CreateDirectory("anchor");
@@ -1587,6 +1611,16 @@ public sealed class SquadGlobalHomeCliTests : IDisposable
         string path = Path.Combine(_work, name);
         _state.Files.CreateDirectory(path);
         return path;
+    }
+
+    private void AssertNamesTheEmptyGateAndTheHomeConfig(CommandExecution execution)
+    {
+        AssertExit(execution, 1);
+
+        // The console wraps long lines, so the path is matched with the line breaks removed.
+        string output = execution.Output.ReplaceLineEndings(string.Empty);
+        Assert.Contains(UserHostConfigPath.Of(_state.UserPaths.HomeDirectory), output, StringComparison.Ordinal);
+        Assert.Contains("review.gates", output, StringComparison.Ordinal);
     }
 
     private void WriteHomeConfig(string yaml)
