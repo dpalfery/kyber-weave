@@ -522,8 +522,15 @@ public sealed class ReleaseReceiptSkipTests
 
         string download = RequiredStep(blocks, "Download the win-x64 archives this run built");
         Assert.Contains("pattern: binaries*-win-x64", download, StringComparison.Ordinal);
+        Assert.Contains("path: smoke-download\n", download, StringComparison.Ordinal);
+        Assert.Contains("merge-multiple: true", download, StringComparison.Ordinal);
 
         string smoke = RequiredStep(blocks, "Run them against Windows' own SQLite");
+        Assert.True(blocks.IndexOf(download) < blocks.IndexOf(smoke), "The archives must be downloaded before they run.");
+        Assert.Contains("$cli = 'smoke-download/kyber-weave-win-x64.zip'", smoke, StringComparison.Ordinal);
+        Assert.Contains("$dash = 'smoke-download/kyberdash-win-x64.zip'", smoke, StringComparison.Ordinal);
+        Assert.Contains("if ($downloaded.Count -eq 0)", smoke, StringComparison.Ordinal);
+        Assert.Contains("throw \"Expected $cli and $dash", smoke, StringComparison.Ordinal);
         Assert.Contains("scripts/smoke-windows-sqlite.ps1", smoke, StringComparison.Ordinal);
     }
 

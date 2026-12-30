@@ -618,9 +618,15 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $cli = 'smoke-download/kyber-weave-win-x64.zip'
           $dash = 'smoke-download/kyberdash-win-x64.zip'
-          if (-not ((Test-Path $cli) -and (Test-Path $dash))) {
-            Write-Host 'This run did not build both win-x64 archives, so there is nothing to smoke-test.'
+          # Nothing at all is a chain hit. Anything less than both, or in another place, is a fault:
+          # passing it would report archives as tested that never started.
+          $downloaded = @(Get-ChildItem smoke-download -Recurse -File -ErrorAction SilentlyContinue)
+          if ($downloaded.Count -eq 0) {
+            Write-Host 'This run built no win-x64 archives, so there is nothing to smoke-test.'
             exit 0
+          }
+          if (-not ((Test-Path $cli) -and (Test-Path $dash))) {
+            throw "Expected $cli and $dash, but this run downloaded: $($downloaded.FullName -join ', ')"
           }
           Expand-Archive $cli smoke/cli
           Expand-Archive $dash smoke/dash

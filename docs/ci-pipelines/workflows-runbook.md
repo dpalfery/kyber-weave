@@ -483,8 +483,9 @@ publishing steps; their verification always runs.
 
 `smoke-windows` starts the win-x64 archives on Windows before `release` publishes them; no build job
 can, because they are cross-built on Linux. It restores no receipt and gates no step: it downloads
-whatever win-x64 archives this run built and tests them. A chain hit builds none, and `release`
-publishes only with every expected archive present, so an archive it did not test cannot ship.
+whatever win-x64 archives this run built and tests them. A chain hit builds none, and the job passes
+with nothing to test; a run that built only one of the two it starts fails there. `release` publishes
+only with every expected archive present, so an archive it did not test cannot ship.
 The pull request counterpart is the
 `windows-smoke` job in `ci.yml`. Both run `scripts/smoke-windows-sqlite.ps1`.
 
