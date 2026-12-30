@@ -81,7 +81,7 @@ remote whose push URL (`git remote get-url --push <remote>`) is the pull request
 A branch name is data: put it in a variable and quote it, never paste it into a command.
 
 ```bash
-branch=$(gh pr view <n> --repo <owner/name> --json headRefName --jq .headRefName)
+branch=$(gh pr view <n> --repo <owner/name> --json headRefName --jq .headRefName)   # PowerShell: $branch = gh pr view ...
 git push <remote> "HEAD:$branch"
 ```
 
