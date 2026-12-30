@@ -518,8 +518,7 @@ public sealed class ProjectDispatchHookProbeTests
 
     [Theory]
     [InlineData("claude")]
-    [InlineData("codex")]
-    [InlineData("devin")]
+    [InlineData("zcode")]
     public void AnotherHarness_KeepsTheDeferral(string harness) =>
         Assert.True(_probe.CoversHarness(Root, harness));
 

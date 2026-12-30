@@ -17,20 +17,22 @@ namespace KyberWeave.Core.Arbiter;
 /// whether to defer a dispatch or to answer it itself.
 /// </summary>
 /// <remarks>
-/// Eight harnesses have a project hook file this probe reads. Antigravity keeps a <c>PreToolUse</c> matcher
+/// Every harness but Claude has a project hook file this probe reads. Antigravity keeps a <c>PreToolUse</c> matcher
 /// group for <c>invoke_subagent</c> in <c>.agents/hooks.json</c>. Factory keeps its event map in
 /// <c>.factory/hooks.json</c>, falling back to the <c>hooks</c> key of <c>.factory/settings.json</c> when that
 /// file is absent, and dispatches on <c>Task</c>. Cursor keeps a <c>hooks.preToolUse</c> list in
 /// <c>.cursor/hooks.json</c>, also dispatching on <c>Task</c>. A JSON harness is covered when a matching
 /// entry's command runs the project-scope hook. The JSON files are read as JSONC: a comment or a trailing
-/// comma must not hide a hook the file declares. OpenCode keeps the plugin shim at
+/// comma must not hide a hook the file declares. Codex keeps <c>.codex/hooks.json</c> and dispatches on
+/// <c>spawn_agent</c>, Devin <c>.devin/hooks.v1.json</c> on <c>run_subagent</c>, and Kilo the plugin shim at
+/// <c>.kilo/plugin/kyber-arbiter.ts</c>. OpenCode keeps the plugin shim at
 /// <c>.opencode/plugins/kyber-arbiter.ts</c>, Pi at <c>.pi/extensions/kyber-arbiter.ts</c>, and Command
 /// Code its project mod at <c>.commandcode/mods/kyber-arbiter.ts</c>. Copilot CLI keeps
 /// <c>.github/hooks/kyber-arbiter.json</c> and runs the field named for the host's shell. Copilot in VS Code declares
 /// the hook in the calling agent's frontmatter, <c>.github/agents/&lt;caller&gt;.agent.md</c>, so a call that names no
 /// agent is not covered. A Copilot command counts only when it is exactly the line Squad renders for the project: a
-/// line that merely mentions the hook does not run it. Every other
-/// harness reports true, which keeps today's deferral. A missing or malformed file is not a project hook.
+/// line that merely mentions the hook does not run it. Claude and an
+/// unknown harness report true, which keeps today's deferral. A missing or malformed file is not a project hook.
 /// A file that is present but cannot be read throws. The hook host logs that failure and still inserts the
 /// task prompt, because it could not prove a project hook and a bare allow would leave only the header lines.
 /// </remarks>
@@ -54,6 +56,13 @@ public sealed class ProjectDispatchHookProbe(IFileSystem files, IProcessEnvironm
     private const string FactorySettingsPath = ".factory/settings.json";
     private const string FactorySettingsHooksKey = "hooks";
     private const string CursorHookPath = ".cursor/hooks.json";
+    private const string CodexHookPath = ".codex/hooks.json";
+    private const string DevinHookPath = ".devin/hooks.v1.json";
+    private const string KiloShimPath = ".kilo/plugin/kyber-arbiter.ts";
+    private const string CodexDispatchTool = "spawn_agent";
+    private const string DevinDispatchTool = "run_subagent";
+    private const string CodexCommandMarker = $"kyber-weave-arbiter hook --harness {HarnessRegistry.CodexToken}";
+    private const string DevinCommandMarker = $"kyber-weave-arbiter hook --harness {HarnessRegistry.DevinToken}";
     private const string OpenCodeShimPath = ".opencode/plugins/kyber-arbiter.ts";
     private const string PiShimPath = ".pi/extensions/kyber-arbiter.ts";
     private const string CommandCodeModPath = ".commandcode/mods/kyber-arbiter.ts";
@@ -108,6 +117,21 @@ public sealed class ProjectDispatchHookProbe(IFileSystem files, IProcessEnvironm
         if (string.Equals(harnessToken, CursorToken, StringComparison.Ordinal))
         {
             return CursorCovers(projectRoot);
+        }
+
+        if (string.Equals(harnessToken, HarnessRegistry.CodexToken, StringComparison.Ordinal))
+        {
+            return CodexCovers(projectRoot);
+        }
+
+        if (string.Equals(harnessToken, HarnessRegistry.DevinToken, StringComparison.Ordinal))
+        {
+            return DevinCovers(projectRoot);
+        }
+
+        if (string.Equals(harnessToken, HarnessRegistry.KiloToken, StringComparison.Ordinal))
+        {
+            return ShimCovers(projectRoot, KiloShimPath);
         }
 
         if (string.Equals(harnessToken, OpenCodeToken, StringComparison.Ordinal))
@@ -233,6 +257,18 @@ public sealed class ProjectDispatchHookProbe(IFileSystem files, IProcessEnvironm
             && settings[FactorySettingsHooksKey] is JsonObject fallback
             && EventMapCoversDispatchTool(fallback, FactoryDispatchTool, FactoryCommandMarker);
     }
+
+    private bool CodexCovers(string projectRoot) =>
+        ReadIfPresent(Path.Combine(projectRoot, CodexHookPath)) is { } text
+        && ParseObject(text) is { } root
+        && root["hooks"] is JsonObject events
+        && EventMapCoversDispatchTool(events, CodexDispatchTool, CodexCommandMarker);
+
+    // Devin keeps its events at the top level of the file.
+    private bool DevinCovers(string projectRoot) =>
+        ReadIfPresent(Path.Combine(projectRoot, DevinHookPath)) is { } text
+        && ParseObject(text) is { } events
+        && EventMapCoversDispatchTool(events, DevinDispatchTool, DevinCommandMarker);
 
     private bool CursorCovers(string projectRoot)
     {

@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json.Nodes;
+using KyberWeave.Core.Arbiter;
 using KyberWeave.Core.Squad.Deployment;
 using KyberWeave.Core.Squad.Rendering;
 using KyberWeave.Tests.Fakes;
@@ -42,6 +43,62 @@ public sealed class ArbiterOffHookInstallRenderingTests : IDisposable
         { SquadTarget.CommandCode, SquadDeploymentScope.Project, "commandcode" },
         { SquadTarget.CommandCode, SquadDeploymentScope.Global, "commandcode" },
     };
+
+    /// <summary>
+    /// The user-level hook stands aside for a project only when the project has a hook of its own. The probe has to read
+    /// what the renderer writes, and to report nothing for a project that has none.
+    /// </summary>
+    [Theory]
+    [InlineData(SquadTarget.Antigravity, "antigravity")]
+    [InlineData(SquadTarget.Codex, "codex")]
+    [InlineData(SquadTarget.CommandCode, "commandcode")]
+    [InlineData(SquadTarget.Cursor, "cursor")]
+    [InlineData(SquadTarget.Devin, "devin")]
+    [InlineData(SquadTarget.Factory, "factory")]
+    [InlineData(SquadTarget.Kilo, "kilo")]
+    [InlineData(SquadTarget.OpenCode, "opencode")]
+    [InlineData(SquadTarget.Pi, "pi")]
+    public async Task CoversHarness_ReadsTheProjectHookTheRendererWrites(SquadTarget target, string harness)
+    {
+        const string root = "/kw/probed";
+        SquadRenderResult result = await _fixture.Registry([Renderer(target)]).RenderAsync(new SquadRenderRequest(
+            SourceDirectory: _fixture.Path,
+            Targets: [target],
+            Scope: SquadDeploymentScope.Project,
+            Arbiter: new SquadArbiterWiring(Enabled: false, HookTimeoutSeconds: 5)).Prepared(_fixture));
+        InMemoryFileSystem files = new();
+        files.CreateDirectory(root);
+        ProjectDispatchHookProbe probe = new(files, new FakeProcessEnvironment(currentDirectory: root));
+
+        Assert.False(probe.CoversHarness(root, harness));
+
+        foreach (SquadDeploymentFile file in result.Files)
+        {
+            Write(files, root, file.RelativePath, Encoding.UTF8.GetString(file.Content.Span));
+        }
+
+        foreach (SquadRenderedBlock block in result.Blocks ?? [])
+        {
+            // Cursor spells its containers in lower case.
+            List<JsonNode> Entries(string container) =>
+                [.. block.Entries
+                    .Where(entry => entry.Container.Equals(container, StringComparison.OrdinalIgnoreCase))
+                    .Select(entry => entry.Entry.DeepClone())];
+
+            string document = SquadHookJsonBlock.SpliceContent(
+                block.Format, existing: null, Entries("PreToolUse"), Entries("PostToolUse")).Content;
+            Write(files, root, block.RelativePath, document);
+        }
+
+        Assert.True(probe.CoversHarness(root, harness));
+    }
+
+    private static void Write(InMemoryFileSystem files, string root, string relativePath, string content)
+    {
+        string path = Path.Combine(root, relativePath);
+        files.CreateDirectory(Path.GetDirectoryName(path)!);
+        files.WriteAllText(path, content);
+    }
 
     [Theory]
     [MemberData(nameof(Harnesses))]
