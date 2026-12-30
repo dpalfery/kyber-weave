@@ -11,7 +11,7 @@ metadata:
 
 Find the cause of one bug, fix it with the smallest correct change, and prove it. Write no plan file. Use your judgement throughout; only the fixed rules are absolute.
 
-Before you start, the run's branch and folder exist, and you have the user's report with its raw error text.
+Before you start, finish your repository's run setup and have the user's report with its raw error text.
 
 ## Reproduce
 
@@ -43,7 +43,6 @@ You do, by default: another agent has to read the same code again. Hand work ove
 
 - **`bug-crusher-investigator`**: when the search is wide or noisy, or you are stuck and it runs on a stronger model than yours. It is expensive, so send it once, with raw output and not your summary. Judge its evidence yourself; its verdict is advice.
 - **`dev-easy`, `dev-medium` or `dev-hard`**: when you know the cause and the fix is long or needs a stronger model. Dispatch the one `docs_build_task_prompt_for_agent_dispatch` names for the technology and failed attempts. Head the dispatch `TECHNOLOGY:` and `FAILED_ATTEMPTS:`, then the cause, evidence, failing test and any prompt file to read first. Check the result yourself.
-- **No sub-agents available**: do it all yourself.
 
 ## Move up to planning
 
@@ -53,7 +52,7 @@ Stop with `TOO_LARGE` only when one of these is true:
 - Two fixes have failed, whoever wrote them.
 - The fix changes security behaviour or a public API, or needs a data migration. Saved files that would stop reading or change meaning count as a migration.
 
-The number of files is not a reason. Revert failed fixes and keep a good failing test. Move up once, with everything you found, so nobody repeats the investigation.
+The number of files is not a reason. Revert failed fixes and keep a good failing test. Move up once: plan from your result block, so nobody repeats the investigation.
 
 ## Fixed rules
 
@@ -64,7 +63,7 @@ The number of files is not a reason. Revert failed fixes and keep a good failing
 
 ## Finish
 
-End with this block, and paste real output:
+`FIXED` still needs your repository's gates, documentation review and delivery. End with this block, and paste real output:
 
 ```text
 RESULT:     FIXED | BLOCKED | TOO_LARGE

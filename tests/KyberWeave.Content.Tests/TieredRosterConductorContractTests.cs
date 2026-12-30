@@ -396,6 +396,20 @@ public sealed class TieredRosterConductorContractTests
         Assert.Contains("prompt file", line, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// The skill covers only the bug, and a host sees the skill without the architecture page, so the skill must say
+    /// that run setup, delivery and planning stay with the agent that loaded it.
+    /// </summary>
+    [Fact]
+    public void TheShortBugSkillSaysWhatStaysWithTheAgentThatLoadedIt()
+    {
+        string skill = Read("products/kyber-squad/skills/kw-bug-crusher/SKILL.md");
+
+        Assert.Contains("your repository's run setup", skill, StringComparison.Ordinal);
+        Assert.Contains("`FIXED` still needs your repository's gates, documentation review and delivery", skill, StringComparison.Ordinal);
+        Assert.Contains("plan from your result block", skill, StringComparison.Ordinal);
+    }
+
     private static string Read(string relativePath) => Corpus.ReadText(relativePath);
 
     private static int CountInSurface(string phrase) =>
