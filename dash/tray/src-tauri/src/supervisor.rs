@@ -169,6 +169,11 @@ pub enum Attempt {
 /// for a human — the tray uses whatever URL comes back (7.3).
 pub const SERVER_ARGS: [&str; 2] = ["web", "--no-open"];
 
+/// Names this tray to the server it launches, which exits when that process
+/// does. A tray that is force-killed or crashes runs no cleanup, so the server
+/// has to notice for itself.
+pub const PARENT_PID_ENV: &str = "KYBERDASH_PARENT_PID";
+
 /// The state file a running `kyberdash web` leaves for other processes.
 pub const SERVER_FILE: &str = "server.json";
 
@@ -467,6 +472,7 @@ impl Spawner for SystemServerSpawner {
         command
             .args(&self.leading_args)
             .args(args)
+            .env(PARENT_PID_ENV, std::process::id().to_string())
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::null());
@@ -627,6 +633,24 @@ mod tests {
                 killed: Arc::clone(&self.killed),
             }))
         }
+    }
+
+    #[test]
+    fn a_launched_server_is_told_which_tray_to_outlive() {
+        #[cfg(windows)]
+        let (shell, script) = ("cmd", ["/C", "echo %KYBERDASH_PARENT_PID%"]);
+        #[cfg(not(windows))]
+        let (shell, script) = ("sh", ["-c", "echo $KYBERDASH_PARENT_PID"]);
+        let mut spawner = SystemServerSpawner::new(script.map(String::from).to_vec());
+
+        let mut server = spawner.spawn(shell, &[]).expect("spawn a shell");
+        let line = server.next_line(Duration::from_secs(10));
+        server.kill_tree();
+
+        assert_eq!(
+            line.as_deref().map(str::trim),
+            Some(std::process::id().to_string().as_str())
+        );
     }
 
     #[derive(Default)]

@@ -1,0 +1,212 @@
+using System.Diagnostics;
+using KyberDash.Api;
+using Xunit;
+
+namespace KyberDash.Presentation.Tests;
+
+/// <summary>
+/// An engine a tray launched must not outlive that tray, including when the tray is hard-killed
+/// and runs no cleanup of its own. These start the real host and a real stand-in tray.
+/// </summary>
+[Collection(StartsProcesses.Name)]
+public sealed class ParentProcessWatchTests : IDisposable
+{
+    private const string ParentPidVariable = "KYBERDASH_PARENT_PID";
+
+    // Cold .NET start on a loaded CI runner, not a performance expectation.
+    private static readonly TimeSpan StartTimeout = TimeSpan.FromSeconds(60);
+    private static readonly TimeSpan ExitTimeout = TimeSpan.FromSeconds(30);
+
+    private readonly string _state = Directory.CreateTempSubdirectory("kyber-parent-watch-").FullName;
+    private readonly List<Process> _started = [];
+
+    [Fact]
+    public async Task EngineExitsWhenTheTrayThatLaunchedItIsKilled()
+    {
+        Process tray = StartStandInTray();
+        Process launched = StartHost(EngineAssembly, tray.Id);
+        int engine = await ReadEnginePidAsync(launched);
+        Assert.False(launched.HasExited, "the engine must run while its tray does");
+
+        tray.Kill();
+
+        await AssertExitsAsync(engine);
+    }
+
+    [Fact]
+    public async Task EngineLaunchedThroughTheCliExitsWhenTheTrayIsKilled()
+    {
+        // The tray may resolve `kyberdash`, which starts the engine as its own child: the tray's
+        // process is then not the engine's parent, and killing the CLI alone leaves the engine up.
+        Process tray = StartStandInTray();
+        Process cli = StartHost(CliAssembly(), tray.Id);
+        int engine = await ReadEnginePidAsync(cli);
+        Assert.NotEqual(cli.Id, engine);
+
+        cli.Kill();
+        tray.Kill();
+
+        await AssertExitsAsync(engine);
+    }
+
+    [Fact]
+    public async Task EngineExitsWhenTheTrayDiedBeforeItStarted()
+    {
+        Process tray = StartStandInTray();
+        tray.Kill();
+        using CancellationTokenSource trayGone = new(ExitTimeout);
+        await tray.WaitForExitAsync(trayGone.Token);
+
+        Process engine = StartHost(EngineAssembly, tray.Id);
+
+        using CancellationTokenSource timeout = new(StartTimeout);
+        await engine.WaitForExitAsync(timeout.Token);
+    }
+
+    [Fact]
+    public async Task AShutdownThatDoesNotFinishIsForced()
+    {
+        List<string> calls = [];
+        Process tray = StartStandInTray();
+        tray.Kill();
+        using CancellationTokenSource timeout = new(ExitTimeout);
+        await tray.WaitForExitAsync(timeout.Token);
+
+        await ParentProcessWatch
+            .WatchAsync(tray.Id, () => calls.Add("shutdown"), () => calls.Add("force"), TimeSpan.FromMilliseconds(1))
+            .WaitAsync(timeout.Token);
+
+        Assert.Equal(["shutdown", "force"], calls);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("0")]
+    [InlineData("-4")]
+    [InlineData("tray")]
+    public void AValueThatNamesNoProcessTiesTheEngineToNothing(string? value)
+    {
+        Assert.Null(ParentProcessWatch.ParsePid(value));
+    }
+
+    public void Dispose()
+    {
+        foreach (Process process in _started)
+        {
+            if (!process.HasExited)
+                process.Kill(entireProcessTree: true);
+            process.WaitForExit(ExitTimeout);
+            process.Dispose();
+        }
+
+        try
+        {
+            Directory.Delete(_state, recursive: true);
+        }
+        // slopwatch-ignore: SW003 leftover temp files are not a test failure
+        catch (IOException)
+        {
+        }
+    }
+
+    private static string EngineAssembly => Path.Combine(AppContext.BaseDirectory, "kyberdash-api.dll");
+
+    /// <summary>
+    /// The CLI from its own build output: the test directory lacks the framework assemblies it
+    /// loads, and only the CLI's own directory resolves the sibling engine as an install does.
+    /// </summary>
+    private static string CliAssembly()
+    {
+        DirectoryInfo framework = new(Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory));
+        string configuration = framework.Parent!.Name;
+        string dash = framework.Parent!.Parent!.Parent!.Parent!.Parent!.FullName;
+        return Path.Combine(dash, "server", "KyberDash.Cli", "bin", configuration, framework.Name, "kyberdash.dll");
+    }
+
+    /// <summary>A process that only waits, standing in for the tray.</summary>
+    private Process StartStandInTray()
+    {
+        ProcessStartInfo startInfo = OperatingSystem.IsWindows()
+            ? new ProcessStartInfo("ping", ["-n", "120", "127.0.0.1"])
+            : new ProcessStartInfo("sleep", ["120"]);
+        startInfo.RedirectStandardOutput = true;
+        return Start(startInfo);
+    }
+
+    private Process StartHost(string assembly, int trayPid)
+    {
+        ProcessStartInfo startInfo = new("dotnet")
+        {
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+        };
+        foreach (string argument in (string[])
+        [
+            assembly, "web", "--no-open", "--no-otlp", "--port", "0",
+            "--state-dir", _state, "--db", Path.Combine(_state, "canon.db"),
+        ])
+        {
+            startInfo.ArgumentList.Add(argument);
+        }
+
+        // The engine imports harness history from the home directory: give it an empty one.
+        startInfo.Environment["HOME"] = _state;
+        startInfo.Environment["USERPROFILE"] = _state;
+        startInfo.Environment[ParentPidVariable] = trayPid.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        Process process = Start(startInfo);
+        process.ErrorDataReceived += static (_, _) => { };
+        process.BeginErrorReadLine();
+        return process;
+    }
+
+    private Process Start(ProcessStartInfo startInfo)
+    {
+        Process process = Process.Start(startInfo)
+            ?? throw new InvalidOperationException($"could not start {startInfo.FileName}");
+        _started.Add(process);
+        return process;
+    }
+
+    private async Task<int> ReadEnginePidAsync(Process host)
+    {
+        using CancellationTokenSource timeout = new(StartTimeout);
+        while (await host.StandardOutput.ReadLineAsync(timeout.Token) is { } line)
+        {
+            if (!line.Contains("kyberdash.web.listening", StringComparison.Ordinal))
+                continue;
+
+            using System.Text.Json.JsonDocument announcement = System.Text.Json.JsonDocument.Parse(line);
+            int pid = announcement.RootElement.GetProperty("pid").GetInt32();
+            if (pid != host.Id)
+                _started.Add(Process.GetProcessById(pid));
+            return pid;
+        }
+
+        throw new InvalidOperationException("the host exited without announcing that it was listening");
+    }
+
+    private async Task AssertExitsAsync(int pid)
+    {
+        Process engine = _started.Single(process => process.Id == pid);
+        using CancellationTokenSource timeout = new(ExitTimeout);
+        try
+        {
+            await engine.WaitForExitAsync(timeout.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            Assert.Fail($"the engine (pid {pid}) is still running {ExitTimeout.TotalSeconds}s after its tray was killed");
+        }
+    }
+}
+
+/// <summary>
+/// Runs apart from every other test: macOS cannot create a socket already closed to child
+/// processes, so a process started mid-bind can inherit another test's port and keep it taken.
+/// </summary>
+[CollectionDefinition(Name, DisableParallelization = true)]
+public sealed class StartsProcesses
+{
+    public const string Name = "Starts processes";
+}

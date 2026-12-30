@@ -96,13 +96,40 @@ public static partial class Program
             shutdown.Cancel();
         };
         Console.CancelKeyPress += onCancel;
+        if (ParentProcessWatch.ParsePid(Environment.GetEnvironmentVariable(ParentProcessWatch.EnvironmentVariable)) is int parentPid)
+        {
+            // Not awaited: it lives as long as the process does, and ends it if the launcher dies.
+            _ = ParentProcessWatch.WatchAsync(
+                parentPid,
+                () => Cancel(shutdown),
+                static () => Environment.Exit(0),
+                ParentProcessWatch.ShutdownGrace);
+        }
+
         try
         {
             return await RunAsync(runtime, shutdown).ConfigureAwait(false);
         }
+        catch (OperationCanceledException) when (shutdown.IsCancellationRequested)
+        {
+            // Stopped while still starting.
+            return 0;
+        }
         finally
         {
             Console.CancelKeyPress -= onCancel;
+        }
+    }
+
+    private static void Cancel(CancellationTokenSource shutdown)
+    {
+        try
+        {
+            shutdown.Cancel();
+        }
+        // slopwatch-ignore: SW003 the host already returned and disposed the source, so there is nothing left to stop
+        catch (ObjectDisposedException)
+        {
         }
     }
 

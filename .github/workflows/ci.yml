@@ -3522,7 +3522,7 @@ jobs:
         id: fp
         shell: bash
         env:
-          INPUT_HASH: ${{ hashFiles('dash/tray/**', 'dash/.nvmrc', '.github/workflows/ci.yml') }}
+          INPUT_HASH: ${{ hashFiles('dash/tray/**', 'dash/.nvmrc', 'dash/server/**', 'dash/server.tests/KyberDash.Presentation.Tests/**', 'global.json', '.github/workflows/ci.yml') }}
         run: |
           set -euo pipefail
           hash="${INPUT_HASH:-}"
@@ -3749,6 +3749,21 @@ jobs:
         if: steps.verdict.outputs.skip != 'true'
         working-directory: dash/tray/src-tauri
         run: cargo test
+
+      # The engine exits when the tray that launched it dies. The server suite runs on Linux only,
+      # so Windows' process model is proved here.
+      - name: Setup .NET
+        if: runner.os == 'Windows' && steps.verdict.outputs.skip != 'true'
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: Test the engine exits with its tray
+        if: runner.os == 'Windows' && steps.verdict.outputs.skip != 'true'
+        run: >
+          dotnet test dash/server.tests/KyberDash.Presentation.Tests
+          -c Release
+          --filter "FullyQualifiedName~ParentProcessWatchTests"
 
       - name: cargo build --release --locked
         if: runner.os == 'Linux' && steps.verdict.outputs.skip != 'true'
