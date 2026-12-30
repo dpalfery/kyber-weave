@@ -6,7 +6,7 @@ status: current
 component: DocGraph
 source-root: src/KyberWeave.Mcp
 owner: dpalfery
-last-reviewed: 2026-11-28
+last-reviewed: 2026-12-27
 decided-by:
   - adr/0051-dotnet-cli-spawns-stdio-children-through-one-bounded-session
   - adr/0052-docs-branch-writes-repository-scope-mcp-configuration
@@ -1713,12 +1713,12 @@ still reports the root, a count of `0`, and unavailable revision markers when Gi
 read. It is also the one tool that always answers: under the stop rule every other tool can
 return `STATUS: TOOL_FAILURE`, and this one cannot, so a failure can be diagnosed.
 
-### `docs_build_task_prompt_for_agent_dispatch(taskId = null, technology = null, plan = null, priorResults = null, failedAttempts = 0, projectPath = null)`
+### `docs_build_task_prompt_for_agent_dispatch(taskId = null, technology = null, plan = null, priorResults = null, failedAttempts = 0, difficulty = null, agent = null, projectPath = null)`
 
 The conductor's dispatch question: for this task, which agent do I dispatch, and is its prompt
 whole? It builds the same prompt `kyber-weave docs packet <task id>` prints, through the same
 service, and answers with the facts the dispatch needs and **never the prompt text**: the agent,
-the difficulty in use and who rated it (`architect` or `default`), the one
+the difficulty in use and who rated it (`architect`, `default` or `caller`), the one
 technology the task names, what the prompt budget left out, the harness in use, and the prompt
 file's path when this harness gets a file. The prompt reaches the worker through the dispatch hook,
 which replaces the dispatch's header block before the worker starts, so the conductor never reads
@@ -1727,8 +1727,15 @@ or retypes it.
 `taskId` is written any natural way (`T1`, `t1`, `task 1`, `1`) and is resolved in the one plan
 that is Ready or In progress, or the one `plan` names. `priorResults` is the file a retry names,
 and `failedAttempts` is how many attempts already failed, so the tool and the hook are asked the
-same question. Name `technology` instead of a task id for a dispatch that belongs to no task,
-such as a research request: the reply then describes the parts from the shared rules on.
+same question. Name `technology` instead of a task id for a dispatch that belongs to no task. For a
+coding handoff the prompt then holds the parts from the host facts on, including the gates of the
+developer agent. For any other agent, such as a researcher, also name `agent`: its prompt holds the
+technology's rules, skills and standard, with no host facts, gates or leave to commit. Either way the
+caller writes its own `<task>` part below a header block holding `TECHNOLOGY: <technology>` (after
+`KYBER-ARBITER: true` when the dispatch carries that line). Rate that dispatch with `difficulty`
+(`easy`, `medium` or `hard`; medium when omitted) and the reply names the matching developer agent,
+one tier up for each failed attempt. Any other word is refused. `difficulty` is ignored when a task
+id is given, because the task file holds that rating.
 
 The tool never asks for the harness: it reads the name the MCP client sent in its `initialize`
 request (`clientInfo.name`), because a harness name the model types is a guess. A name that a live
@@ -1740,7 +1747,8 @@ the call, no file is written and the reply says `prompt file: none`. On ZCode, C
 Warp the hook cannot rewrite the dispatch — the rows in the
 [dispatch delivery path](../kyber-arbiter/architecture.md#dispatch-delivery-path) — and a client
 name that none of these has verified is treated the same way, so the prompt is written to
-`.agent_scratchpad/<task>/prompt.md` (untracked) and the reply carries that path, after
+`.agent_scratchpad/<task>/prompt.md` (untracked; the folder is `<technology>-<agent>` when there is
+no task) and the reply carries that path, after
 `harness: unknown MCP client '<name>'; the prompt file was written`. Name the path in the dispatch
 and tell the worker to read it first; that line means a new harness can be added to the register
 from evidence rather than guessed at.
@@ -1981,6 +1989,19 @@ so a server that stops answering is killed rather than left behind. The rule and
 `copilot.large-output-limit` is an advisory check that always passes. It is described in
 [The Copilot CLI large-output limit](#the-copilot-cli-large-output-limit).
 
+`review.gate-programs` is an advisory check that always passes, in every mode except `--post-checkout`. It appears only when this machine
+lacks something the gates in `.kyber-weave/kyber-weave.yml` start, and its reason names each program with the gates
+that need it. Gates declared for another operating system are left out.
+
+| Reason names | Meaning | Fix |
+|---|---|---|
+| A program | It is not on `PATH`. A relative path such as `scripts/check.sh` is looked up from the repository root, where the gates are run from, not from the gate's `working-directory`, and needs execute permission on Unix | Install it and put it on `PATH`, or write the script's path from the repository root |
+| `dotnet <tool>`, not restored | A `dotnet-tools.json`, or `.config/dotnet-tools.json`, in the gate's directory or one above it, up to the repository root or a manifest marked `isRoot`, pins the tool, and `dotnet` refuses to run it there | `dotnet tool restore`, from the directory the reason names |
+| `dotnet <tool>`, could not be checked | The pinned tool did not answer `--version` within 20 seconds, or did not start | Run the tool by hand to see its own error |
+
+To test a pinned tool, doctor runs `dotnet tool run <tool> --version` in the gate's `working-directory`, once per
+directory and tool. `dotnet` refuses a tool that was not restored, so the check downloads nothing.
+
 ### Output contract
 
 Each check prints one line. A passing check prints `PASS <check-id> <reason>`. A failing check
@@ -2120,7 +2141,7 @@ page. Setting it to `32000` keeps every CodeGraph answer inline.
 **The check: `copilot.large-output-limit`.** It is reported only when Copilot is in use: a Copilot CLI home exists
 (`$COPILOT_HOME`, else `~/.copilot`), or the repository holds the files the Squad Copilot target installs
 (`.github/agents/` or `.github/copilot-instructions.md`). It reads the variable from the environment `doctor` runs in.
-It is advisory: it always passes, in every mode, so it never changes the exit code and never stops a run. Doctor writes
+It is advisory: it always passes, in every mode except `--post-checkout`, which does not run it, so it never changes the exit code and never stops a run. Doctor writes
 nothing; it does not touch your shell profile.
 
 | Reason | Meaning | Fix |

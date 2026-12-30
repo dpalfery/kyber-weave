@@ -63,6 +63,16 @@ public sealed class CanonicalSquadTree
             .Where(agent => string.IsNullOrWhiteSpace(agent.ModelProfile))
             .Select(agent => agent.Name)];
 
+    /// <summary>
+    /// Gets the primary agents lowered from their own body, in source order: every primary except a
+    /// shared identity, whose canonical skill already is the entry point.
+    /// </summary>
+    public static IReadOnlyList<string> LoweredPrimaryAgentNames =>
+        [.. SharedSource.Agents
+            .Where(agent => agent.Invocation == SquadInvocation.Primary
+                            && !SquadSharedIdentityProjection.IsPrimarySharedIdentity(SharedSource, agent.Name))
+            .Select(agent => agent.Name)];
+
     /// <summary>Gets whether this checkout carries the shipped Squad source.</summary>
     public static bool Exists => CheckoutCorpusSource.Checkout.DirectoryExists(CorpusDirectory);
 

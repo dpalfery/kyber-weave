@@ -37,6 +37,11 @@ public sealed class ReviewGatesSettings : AnalysisSettings
     [Description("Task slug substituted for {task} in the agent's task gate commands. Requires --agent.")]
     public string? TaskSlug { get; set; }
 
+    [CommandOption("--technology <NAME>")]
+    [Description("The technology the change uses, so its gates in review.technology-gates run when the task is in no plan. " +
+                 "With --task and no --paths, the planned task's own technology wins. Requires --agent.")]
+    public string? Technology { get; set; }
+
     [CommandOption("--fix")]
     [Description("Run each task gate's fix command before its verify command. Requires --agent.")]
     public bool Fix { get; set; }
@@ -83,7 +88,7 @@ public sealed class ReviewGatesSettings : AnalysisSettings
     ///     Whether an option that only makes sense for one agent was given. <c>--paths</c> and <c>--base</c> also
     ///     scope the repository-wide council gates, so they are not agent-only.
     /// </summary>
-    public bool HasAgentOnlyOptions => TaskSlug is not null || Fix || Red;
+    public bool HasAgentOnlyOptions => TaskSlug is not null || Technology is not null || Fix || Red;
 }
 
 /// <summary>Settings for <c>review suppressions</c>.</summary>

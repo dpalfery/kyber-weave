@@ -1126,13 +1126,13 @@ public sealed class FactoryRendererContractTests : IDisposable
                 Assert.Contains(skillResult.Files, sf => sf.RelativePath == omitFile.RelativePath);
 
             // Skill-mode paths minus omit-mode paths are exactly each lowered primary's skill and
-            // resources. Both unpinned-entry primaries lower, so both contribute.
+            // resources. A shared identity reuses its canonical skill, so it contributes nothing.
             HashSet<string> skillPaths = new(skillResult.Files.Select(f => f.RelativePath));
             HashSet<string> omitPaths = new(omitResult.Files.Select(f => f.RelativePath));
             skillPaths.ExceptWith(omitPaths);
             string[] expectedSkillPaths =
             [
-                .. CanonicalSquadTree.UnpinnedAgentNames.SelectMany(name =>
+                .. CanonicalSquadTree.LoweredPrimaryAgentNames.SelectMany(name =>
                 {
                     SquadAgent agent = source.Agents.Single(a => a.Name == name);
                     return new[] { $".factory/skills/{name}/SKILL.md" }.Concat(

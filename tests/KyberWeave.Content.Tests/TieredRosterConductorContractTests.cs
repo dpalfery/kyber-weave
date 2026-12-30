@@ -380,6 +380,70 @@ public sealed class TieredRosterConductorContractTests
         Assert.DoesNotContain("test-dev", bugCrusher, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// A developer agent told its technology only in prose gets no rules or standard and stops, so the lead's
+    /// hand-over must carry the headers the dispatch hook reads.
+    /// </summary>
+    [Fact]
+    public void TheShortBugSkillHandsTheFixOverWithTheRoutingHeaders()
+    {
+        string line = LineContaining(
+            Read("products/kyber-squad/skills/kw-bug-crusher/SKILL.md"),
+            "docs_build_task_prompt_for_agent_dispatch");
+
+        Assert.Contains("`TECHNOLOGY:`", line, StringComparison.Ordinal);
+        Assert.Contains("`FAILED_ATTEMPTS:`", line, StringComparison.Ordinal);
+        Assert.Contains("prompt file", line, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The dispatch hook strips <c>FAILED_ATTEMPTS:</c> and writes the count only for a planned task, and a developer
+    /// agent otherwise allows itself three attempts, so the skill must put both limits in the dispatch body.
+    /// </summary>
+    [Fact]
+    public void TheShortBugSkillLimitsADelegatedFixToOneCountedAttempt()
+    {
+        string line = LineContaining(
+            Read("products/kyber-squad/skills/kw-bug-crusher/SKILL.md"),
+            "docs_build_task_prompt_for_agent_dispatch");
+
+        Assert.Contains("In the body, state the failed-fix count, allow one attempt", line, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheShortBugSkillMakesThePlanningTriggersBinding()
+    {
+        string skill = Read("products/kyber-squad/skills/kw-bug-crusher/SKILL.md");
+
+        Assert.Contains("only the fixed rules and planning triggers are absolute", skill, StringComparison.Ordinal);
+        Assert.Contains("Before each fix or dispatch, check these.", skill, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The skill covers only the bug, and a host sees the skill without the architecture page, so the skill must say
+    /// that run setup, delivery and planning stay with the agent that loaded it.
+    /// </summary>
+    [Fact]
+    public void TheShortBugSkillSaysWhatStaysWithTheAgentThatLoadedIt()
+    {
+        string skill = Read("products/kyber-squad/skills/kw-bug-crusher/SKILL.md");
+
+        Assert.Contains("your repository's run setup", skill, StringComparison.Ordinal);
+        Assert.Contains("`FIXED` still needs your repository's gates, documentation review and delivery", skill, StringComparison.Ordinal);
+        Assert.Contains("plan from your result block", skill, StringComparison.Ordinal);
+        Assert.Contains("Write no plan file before moving up.", skill, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheShortBugSkillSendsTheInvestigatorTheRunStartFacts()
+    {
+        string line = LineContaining(
+            Read("products/kyber-squad/skills/kw-bug-crusher/SKILL.md"),
+            "**`bug-crusher-investigator`**");
+
+        Assert.Contains("branch, folder, failing, `HEAD` and base versions", line, StringComparison.Ordinal);
+    }
+
     private static string Read(string relativePath) => Corpus.ReadText(relativePath);
 
     private static int CountInSurface(string phrase) =>

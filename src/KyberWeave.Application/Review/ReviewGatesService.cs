@@ -1034,9 +1034,10 @@ public sealed class ReviewGatesService(
             if (refusals.Count > 0)
                 return new AgentPrepared(null, ReviewGatesService.RefuseInput(report, refusals));
 
+            string? technology = target?.Entry.Technology ?? request.Technology;
             List<string> unreadableStandards = [];
             string? parentTechnology = TaskGateResolver.ParentTechnologyOrNone(
-                files, repoRoot, config, target?.Entry.Technology, unreadableStandards);
+                files, repoRoot, config, technology, unreadableStandards);
             if (unreadableStandards.Count > 0)
             {
                 // The task's gates may be keyed on the parent technology, so a standard this process may not read
@@ -1052,7 +1053,7 @@ public sealed class ReviewGatesService(
             TaskGateResolution resolved = TaskGateResolver.Resolve(
                 config.Review,
                 agent,
-                target?.Entry.Technology,
+                technology,
                 parentTechnology);
 
             IReadOnlyList<ReviewTaskGate> agentGates = resolved.Gates;
@@ -1090,7 +1091,7 @@ public sealed class ReviewGatesService(
                 "gates for, and review.task-gates has no entry for the agent, so its change has no executed evidence behind it.",
                 "review",
                 Hint: "Declare gates under review.technology-gates for the task's technology, or its parent, or under " +
-                      "review.task-gates for the agent."));
+                      "review.task-gates for the agent. For a change that is in no plan, name its technology with --technology."));
             ReviewReportWriter.TryWrite(
                 files,
                 pathResolver,
@@ -1262,7 +1263,7 @@ public sealed class ReviewGatesService(
                     fix.Id));
 
             report.AddMetric("gates", finalReport.Gates.Count);
-            report.AddMetric("failed", finalReport.Gates.Count(g => !g.Passed && !g.NotApplicable));
+            report.AddMetric("failed", finalReport.Gates.Count(g => g.Blocks));
 
             // A --fix run whose fixes changed a task file is not the verification run, so its report must not land where a
             // plain run's report is read as the task's evidence, even when --out names that path.
@@ -1315,7 +1316,7 @@ public sealed class ReviewGatesService(
             if (redOutcome is not null)
             {
                 epilogue.AddRange(ReviewGateReporting.RedLines(redOutcome, setup.Agent, finalReport, outPath, plan.RunCount));
-                epilogue.AddRange(TaskGateNextStep.AfterFailingRun(redOutcome.Passed, setup.Agent, changed, setup.TaskSlug, fromPlan: setup.Target is not null));
+                epilogue.AddRange(TaskGateNextStep.AfterFailingRun(redOutcome.Passed, setup.Agent, changed, setup.TaskSlug, fromPlan: setup.Target is not null, technology: setup.Target?.Entry.Technology is null ? request.Technology : null));
             }
             else
             {
@@ -1343,6 +1344,9 @@ public sealed class ReviewGatesService(
                 if (plannedGate is null || !outputs.TryGetValue(gate.Id, out string? output)
                     || (gate.Passed && !RedClassifier.IsTestGate(gate.Id, string.Join(' ', plannedGate.Run))))
                     continue;
+
+                if (!gate.Passed && !gate.Blocking)
+                    lines.Add($"{gate.Id} is advisory: its result below needs no fix and does not fail this run");
 
                 string? log = taskSlug is null ? null : $"{ScratchLayout.LogsDir(taskSlug)}/{gate.Id}{(red ? "-red" : string.Empty)}.log";
                 if (log is not null)

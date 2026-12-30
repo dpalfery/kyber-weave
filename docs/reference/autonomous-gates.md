@@ -24,7 +24,7 @@ Baseline: `main` at `2089297`. Sources read on that baseline:
 `products/kyber-squad/agents/code-reviewer.md`,
 `products/kyber-squad/agents/architect/references/autonomy-decisions.md`,
 `plan-authoring.md`,
-`products/kyber-squad/skills/product-owner/SKILL.md`,
+`products/kyber-squad/skills/kw-spec/SKILL.md`,
 `products/kyber-squad/skills/code-review/SKILL.md`,
 `review:` in `.kyber-weave/kyber-weave.yml`, and
 `src/KyberWeave.Application/Review/VerdictEngine.cs` with `review verdict`

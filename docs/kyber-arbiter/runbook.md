@@ -334,7 +334,7 @@ the conductor and code-reviewer.
 ## Reading a run-start refusal
 
 `KW-ARB-RUN-001` stops an orchestrator (`conductor` or `bug-crusher`) handing a specialist that writes
-project files (capability profile `worker`, `documentation` or `root-fixer`, or a planner:
+project files (capability profile `worker`, `documentation`, `root-fixer` or `root-fixer-copilot`, or a planner:
 `architect`, `architect-copilot`, `architect-devin`, `product-planning` or
 `product-planning-devin`) any work while no run is live for the repository. Without it, a conductor that skipped
 run start sent every developer to edit the canonical checkout on the default branch, and a conductor that
@@ -547,6 +547,17 @@ origin and still warns when another scope shares it. A malformed override fails 
 both commands: install stops with an error naming the override file, and `--remove-key` prints the error and
 deletes nothing. The install only reads the override, never writes it, so a machine's
 real provider, model and endpoint stay as they are.
+
+**Environment key and stored key together.** For a remote endpoint, `TYPESAFE_API_KEY` wins over
+a stored key, also for an endpoint your own `arbiter.yml` names. A machine that points at OpenRouter
+with an OpenRouter key in the credential store must not also export a TypeSafe key in that variable:
+the hook would send the TypeSafe key to OpenRouter, and the call would fail. Unset the
+variable, or put the OpenRouter key in it.
+
+**When no key is sent.** A loopback endpoint needs no key and is sent none, and no key, environment
+or stored, is sent over plain HTTP. `setup` refuses a non-loopback `http` endpoint, and `install`
+refuses one that the run or your override would ask a model at, with `KW-ARB-CONFIG-010` before
+they prompt for or write anything.
 
 Exit `2` for client-input errors, `1` for operational failures, `0` for
 success or no-op.

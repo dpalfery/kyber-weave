@@ -144,7 +144,7 @@ public sealed class CursorRendererContractTests
             .Where(agent => agent.Invocation == SquadInvocation.Primary)
             .ToArray();
 
-        // The corpus declares the conductor plus the two root wrappers; asserting non-empty
+        // The corpus declares several primary agents, the conductor among them; asserting non-empty
         // here keeps the loop below from silently vacuously passing if that ever changes to zero.
         Assert.NotEmpty(primaryAgents);
 
@@ -296,14 +296,14 @@ public sealed class CursorRendererContractTests
         }
 
         // Skill-mode paths minus omit-mode paths are exactly each lowered primary's skill and
-        // resources. Both unpinned-entry primaries lower, so both contribute.
+        // resources. A shared identity reuses its canonical skill, so it contributes nothing.
         HashSet<string> skillPaths = new(skillResult.Files.Select(f => f.RelativePath));
         HashSet<string> omitPaths = new(omitResult.Files.Select(f => f.RelativePath));
         skillPaths.ExceptWith(omitPaths);
 
         string[] expectedSkillPaths =
         [
-            .. CanonicalSquadTree.UnpinnedAgentNames.SelectMany(name =>
+            .. CanonicalSquadTree.LoweredPrimaryAgentNames.SelectMany(name =>
             {
                 SquadAgent agent = source.Agents.Single(a => a.Name == name);
                 return new[] { $".cursor/skills/{name}/SKILL.md" }.Concat(

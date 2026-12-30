@@ -36,7 +36,7 @@ public sealed class ReviewGatesCommand(
         string[] empty = new (string Option, string? Value)[]
             {
                 ("[path]", settings.Path), ("--config", settings.Config), ("--out", settings.Out),
-                ("--agent", settings.Agent)
+                ("--agent", settings.Agent), ("--technology", settings.Technology)
             }
             .Where(entry => entry.Value is { } given && string.IsNullOrWhiteSpace(given))
             .Select(entry => entry.Option)
@@ -104,7 +104,7 @@ public sealed class ReviewGatesCommand(
         if (settings.Agent is null && settings.HasAgentOnlyOptions)
         {
             WriteClientInputError(
-                "--task, --fix and --red apply only with --agent. Name the agent whose task " +
+                "--task, --technology, --fix and --red apply only with --agent. Name the agent whose task " +
                 "gates to run, or drop those options.");
             return ClientInputExitCode;
         }
@@ -148,7 +148,8 @@ public sealed class ReviewGatesCommand(
         settings.Fix,
         settings.Red,
         ReportRenderer.IsHuman(settings.FormatFor(ansi)),
-        !standard.IsInputRedirected);
+        !standard.IsInputRedirected,
+        settings.Technology);
 
     private void WriteClientInputError(string message)
     {
