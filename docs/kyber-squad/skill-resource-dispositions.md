@@ -166,9 +166,10 @@ it stands, not this ledger's quotations of what it used to say.
 | `skills/typescript-dev/references/esm-and-gates.md` | mixed | removed-with-skill | — | `standards/typescript/typescript.standards.md` → Naming and layout (Modules and packages, Cross-platform), Commands (Gates); `typescript.skills.md` → What this folder covers | Moved: moduleResolution specifier style, no `__dirname`, `import type`, one JSON import form, `engines.node` contract, dependencies vs devDependencies and lockfile via package manager, per-tsconfig typecheck, POSIX-only scripts, path.resolve comparison, LF checkouts, run every declared gate and name unrun OS; per-platform Node/toolchain procedure to skills.md. Duplicate: node: prefix, ESM, cross-platform path rules, suppression naming rule and the exact gate commands (Done checklist), never run the full suite (Done checklist and shared-rules). Superseded: the gate table (restates the Done checklist). |
 | `skills/typescript-dev/references/types-and-absent-values.md` | technique | removed-with-skill | — | `standards/typescript/typescript.standards.md` → Coding standards (Types, Absent is not zero) | Moved: JSON.parse-as is not narrowing, validator/guard guidance, replace `!` with a named decision, extra compiler flags, Number.isFinite, sum/average-with-missing shape, `?? 0` accumulator seed exception, nullable column = `T \| null`, no COALESCE. Duplicate (already in Types/Absent): no any/!/as, unknown narrowing, discriminated unions with never exhaustiveness, no `?? 0`/`\|\| 0`, aggregates report excluded members. Superseded: the 30-line guard and `Pricing` code samples (tutorial). |
 
-Ninety-eight rows: 47 `removed-with-skill` (the deleted technology skills, D2), 11
-`pointer-already-#126`, 40 `retain-in-place`. Delivery: 50 `rendered`, 1 `packaged-only`
-(`openai.yaml`), and `—` for the 47 removed files, which no longer ship.
+One hundred rows: 51 `removed-with-skill` (47 from the deleted technology skills, D2, and 4 from the
+comment-fixing skills that `kw-review-loop` replaces), 11 `pointer-already-#126`, 38 `retain-in-place`.
+Delivery: 48 `rendered`, 1 `packaged-only` (`openai.yaml`), and `—` for the 51 removed files, which no
+longer ship.
 
 ## Policy-line ledger
 
