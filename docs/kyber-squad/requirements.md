@@ -274,9 +274,9 @@ provably ours), and neither finding changes the verb's exit code.
 
 ## Render and knowledge-retention requirement
 
-`code-review-loop`, `kilo-review-loop` and `kw-plan-and-execute` are authored in Kyber-Squad. Every imported
-canonical raw `SKILL.md` except the five explicitly evolved skills (`bug-crusher`, `code-review`,
-`kw-spec`, `create-pull-request`, and `pr-review-fix-comments`) matches the
+`kw-review-loop` and `kw-plan-and-execute` are authored in Kyber-Squad. Every imported
+canonical raw `SKILL.md` except the four explicitly evolved skills (`bug-crusher`, `code-review`,
+`kw-spec`, and `create-pull-request`) matches the
 canonical bytes, as does every non-evolved agent body. The retired `create-pull-request-github`
 skill is folded into `create-pull-request`, and the three retired `-v3` agent identities are
 folded into their canonical counterparts and no longer exist as separate agents. Renderers project every file an
