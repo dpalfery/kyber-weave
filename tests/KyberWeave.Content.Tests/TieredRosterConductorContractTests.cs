@@ -410,6 +410,16 @@ public sealed class TieredRosterConductorContractTests
         Assert.Contains("plan from your result block", skill, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void TheShortBugSkillSendsTheInvestigatorTheRunStartFacts()
+    {
+        string line = LineContaining(
+            Read("products/kyber-squad/skills/kw-bug-crusher/SKILL.md"),
+            "**`bug-crusher-investigator`**");
+
+        Assert.Contains("branch, folder, failing, `HEAD` and base versions", line, StringComparison.Ordinal);
+    }
+
     private static string Read(string relativePath) => Corpus.ReadText(relativePath);
 
     private static int CountInSurface(string phrase) =>
