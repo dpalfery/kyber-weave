@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 // @ts-expect-error -- plain ESM script without type declarations
-import { toBaseline } from './slop-baseline.mjs'
+import { runScan, toBaseline } from './slop-baseline.mjs'
 
 describe('toBaseline', () => {
   it.each([null, {}, { findings: null }, { findings: [null] }, { findings: [42] }])('refuses a report without a list of findings: %j', (report) => {
@@ -20,5 +20,17 @@ describe('toBaseline', () => {
       fileScores: [],
       directoryScores: [],
     })
+  })
+})
+
+describe('runScan', () => {
+  it('kills a scanner that never finishes', () => {
+    let options: unknown
+    runScan('/dash', (_command: string, _args: string[], given: unknown) => {
+      options = given
+      return ''
+    })
+
+    expect(options).toMatchObject({ timeout: 300_000, killSignal: 'SIGKILL' })
   })
 })
