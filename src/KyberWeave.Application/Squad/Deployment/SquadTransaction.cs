@@ -2848,7 +2848,8 @@ public sealed class SquadTransaction : ISquadTransaction
                         "Squad transaction intent contains a non-portable path.");
 
                 // Checked before the root is compared or used, which would throw a different error for such a value.
-                if (file.PhysicalRoot is not { } physicalRoot || !Path.IsPathFullyQualified(physicalRoot))
+                if (file.PhysicalRoot is not { } physicalRoot || !Path.IsPathFullyQualified(physicalRoot) ||
+                    physicalRoot.Contains('\0', StringComparison.Ordinal))
                     throw new InvalidDataException(
                         $"Squad transaction intent names a root for '{file.RelativePath}' that is not a full path.");
 

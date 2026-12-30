@@ -170,6 +170,7 @@ public sealed class SquadDeploymentStateUpdateTests : InMemoryDeploymentStateTes
     [Theory]
     [InlineData("")]
     [InlineData("relative/path")]
+    [InlineData("\0")]
     public void RecoverRefusesAJournalWhoseRootIsNotAFullPath(string physicalRoot)
     {
         IReadOnlyDictionary<string, TreeEntry>? interrupted = null;
@@ -186,7 +187,8 @@ public sealed class SquadDeploymentStateUpdateTests : InMemoryDeploymentStateTes
             "intent.json");
         JsonNode intent = JsonNode.Parse(Files.ReadAllText(journal))!;
         foreach (JsonNode? file in intent["files"]!.AsArray())
-            file!["physicalRoot"] = physicalRoot;
+            // A NUL is in a full path that no file system can name.
+            file!["physicalRoot"] = physicalRoot == "\0" ? Root + physicalRoot : physicalRoot;
         Files.WriteAllText(journal, intent.ToJsonString());
         SortedDictionary<string, TreeEntry> project = CaptureTree(Root);
 
