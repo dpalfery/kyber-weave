@@ -1,0 +1,7 @@
+#!/bin/sh
+# kyber-weave-branch-name-hook. The build copies this into the clone's hooks folder, which every
+# worktree shares, so it runs the hook of the tree being pushed from and does nothing in a tree
+# that has none.
+hook="$(git rev-parse --show-toplevel)/scripts/git-hooks/pre-push"
+[ -f "$hook" ] || exit 0
+exec bash "$hook" "$@"
