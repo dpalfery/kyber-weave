@@ -58,6 +58,22 @@ public sealed class ArbiterHookMalformedProjectConfigTests : IDisposable
         Assert.Equal(reason, document.RootElement.GetProperty("systemMessage").GetString());
     }
 
+    // The parser reports a null mapping key with another exception than a syntax error.
+    [Fact]
+    public async Task AConfigTheParserCannotBuild_StopsTheTaskDispatchToo()
+    {
+        _scenario.Project.WriteRepoConfig("ontology:\n  required-keys:\n    ~:\n      - audience\n");
+        string payload = ArbiterGlobalHookScenario.Dispatch(
+            _scenario.ProjectRoot, "toolu-broken-2", "conductor", "dev-medium", TaskDispatch);
+
+        HookRun run = await _scenario.RunProject(payload, "conductor");
+
+        using JsonDocument document = JsonDocument.Parse(run.Stdout);
+        Assert.Equal(
+            "deny",
+            document.RootElement.GetProperty("hookSpecificOutput").GetProperty("permissionDecision").GetString());
+    }
+
     [Fact]
     public async Task ABrokenProjectConfig_StopsACursorDispatchInCursorsOwnShape()
     {

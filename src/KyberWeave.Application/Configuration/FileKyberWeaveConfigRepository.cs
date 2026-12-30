@@ -54,7 +54,7 @@ public sealed class FileKyberWeaveConfigRepository(
                 error: Located(ex),
                 configPath: path ?? configPath);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FileNotFoundException)
+        catch (Exception ex) when (FileFailure.Is(ex))
         {
             return new KyberWeaveConfigLoadResult(
                 success: false,
