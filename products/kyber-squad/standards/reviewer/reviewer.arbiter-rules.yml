@@ -202,7 +202,7 @@ rules:
       type: choice
       state: { severity: finding.severity, claim: finding.claim, failure-scenario: finding.failure-scenario }
       criteria:
-        too-high: "The stated impact is lower than the severity says. critical means data loss, a security hole, corruption or a silent break in behaviour; major means the change is wrong or fails under conditions a reasonable user reaches; minor means real but bounded: a narrow edge case, a misleading comment or document statement, a missing test for a stated behaviour, a maintainability problem; a purely stylistic point is a nitpick, not a minor finding. A file placed against the repository's documented structure is major."
+        too-high: "The stated impact is lower than the severity says. critical means data loss, a security hole, corruption or a silent break in behaviour; major means the change is wrong or fails under conditions a reasonable user reaches, or a comment or document statement is wrong or misleading; minor means real but bounded: a narrow edge case, a missing test for a stated behaviour, a maintainability problem; a purely stylistic point is a nitpick, not a minor finding. A file placed against the repository's documented structure is major."
         about-right: "The stated impact matches the severity, as critical, major and minor are defined above."
         too-low: "The stated impact is higher than the severity says, as critical, major and minor are defined above."
       confidence-at-least: 0.8

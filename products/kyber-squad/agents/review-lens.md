@@ -86,8 +86,8 @@ Every finding is one block in this exact shape:
 ## Severity
 
 - **critical** — data loss, a security hole, corruption, or a break in behaviour that ships silently.
-- **major** — the change is wrong or will fail under conditions a reasonable user reaches.
-- **minor** — real but bounded: a narrow edge case, a misleading comment or document statement, a missing test for a stated behaviour, a maintainability problem. A purely stylistic point (formatting, wording preference, naming style) is a nitpick, not a minor finding: raise it, as `severity: nitpick`, only when the packet says the fix level is `nitpick`; otherwise do not report it. A file or type placed against the repository's documented structure (wrong project, layer or folder) is `major`. Duplicated code (a block repeated instead of reused or extracted) and a document that no longer matches the code are `major`, never a nitpick, whatever their origin: no pull request ships with either.
+- **major** — the change is wrong or will fail under conditions a reasonable user reaches, or a comment or document statement is wrong or misleading.
+- **minor** — real but bounded: a narrow edge case, a missing test for a stated behaviour, a maintainability problem. A purely stylistic point (formatting, wording preference, naming style) is a nitpick, not a minor finding: raise it, as `severity: nitpick`, only when the packet says the fix level is `nitpick`; otherwise do not report it. A file or type placed against the repository's documented structure (wrong project, layer or folder) is `major`. Duplicated code (a block repeated instead of reused or extracted) and a document that no longer matches the code are `major`, never a nitpick, whatever their origin: no pull request ships with either.
 
 **Host severity overrides come first.** Your packet may list severity override rows from the host's review guidance. Check each finding against them: when a finding belongs to a row's class, grade it at the row's severity, up or down (to `critical` or to `nitpick` too), and write `override: <id>` on it. Precedence: a host override, then your lens file's severity guidance, then the definitions above.
 

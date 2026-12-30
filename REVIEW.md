@@ -35,7 +35,7 @@ findings Kilo and CodeRabbit raised across about 100 pull requests from 30 Sep t
    out of bounds for a review. Equally, flag unrelated edits *in* the diff (see
    [Scope discipline](#scope-discipline)).
 6. **Style and wording nits are nitpicks**: not reported, never fixed (see *What not to flag*).
-   A comment or document statement that is wrong or misleading is a real minor finding.
+   A comment or document statement that is wrong or misleading, or a document that no longer matches the code, is **major**.
 7. **Severity follows consequence**: data loss, wrong figures shown to the user, silent failure,
    or a crash path → critical when it ships silently or corrupts data, otherwise major. Wrong only
    in an edge case with a visible failure → minor. Cosmetic only → a nitpick, not reported.
@@ -131,8 +131,8 @@ Governing rule: [honest unobservability](docs/rules/honest-unobservability.md).
 - **R17** Two questions about a read path, answered by reading the diff rather than by measuring.
   **Does each endpoint's store read return only what its page renders** — no `Where`, `Skip` or
   `Take` in C# over a superset the read returned, and no content-text column
-  (`content_part_text`, tool-call input or result text) selected outside the content view, the
-  stored-fields inventory and the projection rebuild? **Is any expensive shared refresh reached
+  (`content_part_text`, tool-call input or result text) selected outside the content view, the section
+  reads (`RequestPromptPreviews`, `SpanPromptText`, `StoredFieldsRows`) and the projection rebuild? **Is any expensive shared refresh reached
   from a request single-flight or deferred to maintenance** — `ProjectIncrementalForReads` with
   its deferral on a GET, not `ProjectIncremental`? The shapes and their sanctioned exceptions are
   in [the read-model register](docs/dash/architecture.md#read-path-invariants-and-the-read-model-register);
@@ -171,8 +171,8 @@ Most of the Major CodeRabbit findings were here.
 
 - SQLite copy/open fallbacks: a failed cache copy must not drop committed WAL rows; check the
   fingerprint/checkpoint before opening a source immutable.
-- Migrations are idempotent and guarded: check the column exists before `ALTER TABLE`, and
-  note what a re-run does.
+- The KyberDash product database is never migrated in place (no `ALTER TABLE`). Any other migration
+  is idempotent, checks the column exists before `ALTER TABLE`, and says what a re-run does.
 - `~` is expanded before `path.join`; env-configured directories are normalised.
 - Zero-record checkpoints are not reused as proof that records were committed.
 - Case folding can change string length (`İ`); never reuse offsets from a lower-cased copy on
@@ -263,8 +263,7 @@ Governing standards: [`docs/standards/csharp`](docs/standards/csharp/README.md) 
 - Comments and documentation are written in English.
 - Documents agree with code *and with each other*: a status of `complete` with open
   sections, or an archived spec still linked from a live README row, is a finding. Check
-  that every relative link resolves after a move or archive
-  ([relocation over deletion](docs/rules/relocation-over-deletion.md)).
+  that every relative link resolves after a move or archive.
 - Doc comments describe what the code does, not what the author hoped: "keys **or** paths"
   when only paths are returned is wrong.
 - Ordering comments and sibling paths: see [§3](#3-failure-handling-that-hides-the-failure)
@@ -319,7 +318,7 @@ Governing standards: [`docs/standards/csharp`](docs/standards/csharp/README.md) 
   is never kept for the life of the process.
 - Cache keys and directory names built by sanitising strings cannot collide and handle every
   separator on every supported OS; prefer a hash over replacement.
-- Code that sets process-global state (environment, `Console.Out` and `Console.Error`, current
+- Tests never set environment variables. Code that sets other process-global state (`Console.Out` and `Console.Error`, current
   directory, statics) restores it, and no assertion reads such state as a precondition.
 - A capture scope outlives the work started inside it, or says plainly that it does not.
 - A regex or string rewrite that derives a fixture asserts that it matched, in every format the
@@ -355,7 +354,8 @@ Governing rule: [`AGENTS.md`](AGENTS.md#seams-only-an-adapter-touches-a-resource
   finding** for `test-adequacy`, even when it passes: it spends the 120-second budget and proves
   nothing the contract suite does not. The fix is the fake, not a longer timeout.
 - These rules are enforced by this guidance and by review, never by a build check, architecture
-  test or guard test (decision D11, [ADR 0089](docs/adr/0089-every-behaviour-is-testable-through-a-seam.md)).
+  test or guard test (decision D11, [ADR 0089](docs/adr/0089-every-behaviour-is-testable-through-a-seam.md)),
+  apart from one repository-policy scan for I/O in Domain.
   A missing entry in the seam register or the exceptions register is a `documentation-accuracy`
   finding in the same review that adds an adapter or a sealed framework type.
 
@@ -376,7 +376,7 @@ Governing rule: [`AGENTS.md`](AGENTS.md#seams-only-an-adapter-touches-a-resource
   by its impact instead.
 - Suggestions to add features, abstractions, or configurability the task did not ask for.
 - Problems in files the change does not edit, unless the change makes them worse or relies on them. A breach of a documented rule is the exception: it is
-  reported as pre-existing debt, blocks nothing, and becomes a todo.
+  reported as pre-existing debt, blocks nothing, and goes in the pull request notes (a todo only when a person asks).
 - Re-raising a finding the author already answered with a justified reason, unless the reason
   is demonstrably wrong.
 
@@ -468,15 +468,7 @@ only for an opinion the owner has stated.
 
 ## Finding format
 
-```text
-SEVERITY  critical | major | minor
-WHERE     <file>:<line> — quoted excerpt
-CLASS     <section number and name>
-FAILS     <input or state> → <wrong behaviour>
-FIX       <exact change>; test: <what proves it>
-GUIDANCE  <section ids>
-OVERRIDE  <severity override id, when one applies>
-```
+The council's seats use the shape in their agent file. Anyone else gives severity, file and line with a quote, section or rule id, input → wrong result, and the fix with its test.
 
 ## Maintaining this file
 
