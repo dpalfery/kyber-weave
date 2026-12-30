@@ -1401,7 +1401,10 @@ On Claude and Copilot in VS Code the caller is trusted, so gating does not depen
 marker — though Squad agents still write `KYBER-ARBITER: true` on every hooked dispatch,
 and `audit` reports a missing one. Hooks render at user scope by default (recording installed
 targets in `arbiter.global.targets`), or at project scope when `--project` is passed and
-`arbiter.enabled: true`. At runtime the global hook's behaviour depends on the harness and the project's
+`arbiter.enabled: true`. The dispatch hook that inserts a worker's task prompt does not need the Arbiter: a
+project install writes it with the Arbiter off on every harness in the
+[delivery table](#dispatch-delivery-path) whose renderer supports that, and so does a global Copilot install
+([below](#a-global-copilot-install-with-the-arbiter-off)). At runtime the global hook's behaviour depends on the harness and the project's
 configuration, as set out in [the user-level Claude hook](#the-user-level-claude-hook) below. Trust gates
 (Claude's workspace dialog, VS Code's trusted workspace plus `chat.useHooks`) are surfaced at install
 time — see the [runbook](runbook.md) and [Squad onboarding](../kyber-squad/onboarding.md).
@@ -1431,6 +1434,35 @@ sets `modifiedResponse` to the agent's response with the note appended, which Co
 replacing the response the parent reads; this delivery has not been confirmed on a live run. The note is
 therefore also kept, and the dispatching agent's next `task` `postToolUse` in the same session carries
 it once as `additionalContext`.
+
+### A global Copilot install with the Arbiter off
+
+`kyber-weave squad install --global` for Copilot writes `~/.copilot/hooks/kyber-arbiter.json` whether or not the
+Arbiter is enabled, because a worker needs its task prompt either way. With the Arbiter off:
+
+- The file registers only `kyber-weave-arbiter hook --harness copilot-cli --scope global`, on `preToolUse`,
+  `postToolUse` and `subagentStop`. That command inserts the prompt and evaluates no rule.
+- The file leaves out the worker guard, and the conductor's agent file leaves out the conductor guard. Both are
+  Arbiter actions.
+- `arbiter doctor` and `arbiter status` count a worker guard only in the form Squad renders. A refresh keeps the guard
+  whenever the file names `worker-guard`, then rewrites the file in the rendered form.
+- While the user configuration leaves the Arbiter off, `arbiter doctor` and `arbiter status` do not count the file as
+  a gate, and do not report it as an Arbiter hook missing from `arbiter.global.targets`.
+- To turn the Arbiter on, run `kyber-weave arbiter install --target copilot`, which adds the worker guard and lists
+  Copilot in `arbiter.global.targets`. `kyber-weave update` refreshes the harnesses in that list, and this file while
+  the global Squad receipt owns it. For an unlisted Copilot it updates the file but never adds the worker guard, so
+  setting `arbiter.enabled: true` by hand does not add it. The dispatch hook does start to evaluate rules then, except
+  in a project whose own configuration sets `arbiter.enabled`, and `arbiter doctor` reports Copilot as missing from the
+  list.
+- The file still needs `kyber-weave-arbiter` on `PATH`: Copilot denies a `task` dispatch when a `preToolUse` command
+  fails. `kyber-weave squad doctor` probes the program (`KW-ARB-BIN-001`) when this file or a project dispatch hook runs
+  it, whatever `arbiter.enabled` says.
+- `kyber-weave arbiter uninstall --target copilot` deletes the file, prompt insertion included. Run
+  `kyber-weave squad update --global` to write it again.
+- The global Squad receipt owns the file, so `squad uninstall` removes it.
+
+No other harness gets a user-level hook from a global install with the Arbiter off. A worker there starts with only
+the header lines and runs `docs packet` for its task.
 
 ### Dispatch delivery path
 
@@ -1567,7 +1599,8 @@ the trust step while that sub-agent is active. A matcher in the user-level `sett
 process for every shell call of every agent on the machine, and would fire twice beside a project agent-file hook.
 In the agent file exactly one file's hooks fire, because a project sub-agent of the same name outranks the user
 one. Rendering it there is an exception to the rule that user-scope agents carry no per-agent hooks
-([ADR 0071](../adr/0071-the-arbiter-enforces-the-architect-shell-allowlist-on-claude.md)).
+([ADR 0071](../adr/0071-the-arbiter-enforces-the-architect-shell-allowlist-on-claude.md)). The other exception is the
+conductor guard in the Copilot conductor's user-level agent file.
 
 ### Per-dispatch model sources
 

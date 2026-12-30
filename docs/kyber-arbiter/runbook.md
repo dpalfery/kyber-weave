@@ -64,7 +64,9 @@ hook's behaviour depends on the harness:
   The worker gets its task prompt; the dispatch is still not gated, as above. With a project hook they defer.
 
 With no project config, the user-level config is used and the per-root ledger lives under
-`~/.kyber-weave/arbiter/projects/<root-key>/`.
+`~/.kyber-weave/arbiter/projects/<root-key>/`. The hook reads only its `arbiter:` section. When the file is
+missing or that section does not load, the hook logs `KW-ARB-HOOK-001` with the path, evaluates no rule and
+still inserts the task prompt.
 
 **Claude's user-level block after updating.** A release with the Claude fix does not change the block on
 its own: `kyber-weave update` refreshes only the harnesses listed in `arbiter.global.targets`, and a machine
@@ -153,8 +155,9 @@ On Claude, the Arbiter denies an architect `Bash` or `PowerShell` call that fall
 beside `ReadGuard` and `ConductorGuard`; it is not a rule, so no decision or ledger event is written. The
 hook is a `PreToolUse` entry with matcher `^(Bash|PowerShell)$` in the architect's agent file, at project
 scope and at user scope. The user-scope copy is an exception to the rule that user-level agents carry no
-per-agent hooks: a matcher in the user-level `settings.json` would start the hook for every shell call of
-every agent on the machine. See [ADR 0071](../adr/0071-the-arbiter-enforces-the-architect-shell-allowlist-on-claude.md).
+per-agent hooks (the other is the Copilot conductor guard): a matcher in the user-level `settings.json`
+would start the hook for every shell call of every agent on the machine. See
+[ADR 0071](../adr/0071-the-arbiter-enforces-the-architect-shell-allowlist-on-claude.md).
 
 **What it denies.** The command is split on unquoted `&&`, `||`, `;`, `|` and newline, and each part must
 match a documented form. Anything else is denied before it runs, including:
@@ -475,7 +478,10 @@ dispatch climbs one rung, but only where the harness takes a per-dispatch model 
 conductor's prose carries the escalation.
 
 Copilot CLI, Claude and Factory run the worker guard: they are the harnesses whose user-level hooks see a
-subagent's own tool calls. Claude and Copilot name the subagent in the payload. Factory does not, so the guard
+subagent's own tool calls. A Copilot CLI hook file written with the Arbiter off does not carry it and
+[only inserts task prompts](architecture.md#a-global-copilot-install-with-the-arbiter-off) while the user
+configuration leaves the Arbiter off. `kyber-weave update` adds
+the guard once the Arbiter is enabled and `copilot` is in `arbiter.global.targets`, and never removes it. Claude and Copilot name the subagent in the payload. Factory does not, so the guard
 joins three events in a small session ledger under `~/.kyber-weave/arbiter/sessions/` (swept after two days):
 the root's `Task` dispatch names the type it started, the child's `SessionStart` names the parent through
 `calling_session_id`, and the dispatch's `PostToolUse` text names the child session and its type, which also
@@ -578,7 +584,12 @@ global Squad receipt, or has a project deployment. The lines are:
 Two diagnostics accompany them. `KW-ARB-PROJECT-001` (warning) is raised once per ungated harness while the
 project enables Arbiter. `KW-ARB-GLOBAL-001` (warning) is raised when the global Squad receipt owns a hook block,
 or a harness's own shim hook file, for a harness missing from `arbiter.global.targets`: `kyber-weave update` would
-never refresh it. Its hint is `kyber-weave arbiter install --target <token>`. Doctor no longer prints
+never refresh it. A Copilot hook file written with the Arbiter off does not count while the user
+configuration leaves the Arbiter off. The hint for `KW-ARB-GLOBAL-001` is `kyber-weave arbiter install --target <token>`.
+
+A line also names a user configuration that does not load, when the harness's global hook is listed or owned and
+the project leaves the Arbiter unset. For a Copilot project deployment with no dispatch hook of its own, a line
+says when the user-level hook inserts the prompt. Doctor no longer prints
 `Project hooks: installed.`, and status no longer prints `project overrides global`.
 
 Read-only inspection:
