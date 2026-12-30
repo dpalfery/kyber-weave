@@ -1713,7 +1713,7 @@ still reports the root, a count of `0`, and unavailable revision markers when Gi
 read. It is also the one tool that always answers: under the stop rule every other tool can
 return `STATUS: TOOL_FAILURE`, and this one cannot, so a failure can be diagnosed.
 
-### `docs_build_task_prompt_for_agent_dispatch(taskId = null, technology = null, plan = null, priorResults = null, failedAttempts = 0, difficulty = null, projectPath = null)`
+### `docs_build_task_prompt_for_agent_dispatch(taskId = null, technology = null, plan = null, priorResults = null, failedAttempts = 0, difficulty = null, agent = null, projectPath = null)`
 
 The conductor's dispatch question: for this task, which agent do I dispatch, and is its prompt
 whole? It builds the same prompt `kyber-weave docs packet <task id>` prints, through the same
