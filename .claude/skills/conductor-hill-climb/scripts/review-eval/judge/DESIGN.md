@@ -24,7 +24,7 @@ A share caught needs a list of what should have been found. Today only bugs have
 
 Every finding is split into claims first, minor ones and test-gap rows included.
 
-- **One claim is one problem that one fix would settle.** A cause and its effect are one claim. The same fault in several places is one claim: it is true if it holds in at least one of them, and the judge names the places where it does not. A test-gap row is one claim, however many cases it lists.
+- **One claim is one problem that one fix would settle.** A cause and its effect are one claim. The same fault in several places is one claim: it is true if it holds in at least one of them, and the judge names the places where it does not. In a test-gap row, each missing case is its own claim, so a row that is right about one case and wrong about another gets no more credit than it earned.
 - **The split is made once, before any judging.** A separate agent that is neither a judge nor a labeller makes it from the review text alone, in the reviewer's own words. It is saved as a numbered list, and every judge gets that same list.
 - **Judges never change the split.** A judge who finds it wrong says so and answers anyway. If the list is corrected, both judges answer the changed claims again.
 
@@ -43,7 +43,7 @@ The judge does not see who wrote the finding, the severity the reviewer gave, or
 - **Only a claim judged true can match.** If a claim judged wrong describes a listed item, one of the two is mistaken, and both are checked again.
 - Two agents match separately, without seeing who wrote the review, and a third settles what they disagree on. They need 85% agreement, like the judges' other answers.
 
-For counting, a claim lands in the first group that fits: wrong, cannot tell, by design, cannot happen, nitpick, worth fixing. Shares are of claims, not of findings.
+For counting, a claim lands in the first group that fits: wrong, cannot tell, by design, cannot happen, nitpick, worth fixing. Shares are of claims, not of findings. Because one test-gap row can hold many claims, every share is shown with and without them, so a long list of test gaps cannot hide false findings elsewhere.
 
 **"Cannot tell" is never hidden.** It counts neither as false nor as worth fixing, and its number is always shown. It makes the false figure a range: the low end leaves these claims out of the false ones, the high end counts them all as false. The target is met only if the high end is under 10%.
 
@@ -54,9 +54,10 @@ For counting, a claim lands in the first group that fits: wrong, cannot tell, by
 - **"True in the code" needs 95% agreement**, because a judge that wobbles more than that cannot measure "under 10% false". The other answers need 85%.
 - Agreement is also shown for the rare answers alone. If nearly everything is true, two judges can agree 95% of the time and still never agree on what is wrong.
 - The same problem reported by two reviewers must get the same answers.
-- The judge must match David on at least 10 of the 12 marks in [calibration.html](calibration.html) (11 findings, one of them split into two claims), and may never call "wrong" what he would fix, or the reverse. A match means that David's pick is one of the answers the judge gave: a finding can be both by design and impossible, and either pick is right. Twelve marks can expose a bad judge; they cannot prove a good one.
+- The judge must match David on at least 10 of the 12 marks in [calibration.html](calibration.html) (11 findings, one of them split into two claims; fewer matches are needed when he leaves marks undecided, as set out below), and may never call "wrong" what he would fix, or the reverse. A match means that David's pick is one of the answers the judge gave: a finding can be both by design and impossible, and either pick is right. Twelve marks can expose a bad judge; they cannot prove a good one.
 - If David marks "Can't tell", that mark is left out, because it gives nothing to compare with. With 11 marks left the judge must match 9, and with 10 left also 9. With fewer than 10 he is asked to mark a few more findings. If the judge says "cannot tell" where David decided, that is a miss.
-- The sheet takes one pick for each claim, so it tests only that overall call. The 95% and 85% above are measured between the two judges, one question at a time, and need no marks. The area a claim is put in is checked only between the judges, never against David.
+- One mark on the sheet covers a whole test-gap row with several cases. His pick matches if the judge gave that answer for any case in the row.
+- The sheet takes one pick for each mark, so it tests only that overall call. The 95% and 85% above are measured between the two judges, one question at a time, and need no marks. The area a claim is put in is checked only between the judges, never against David.
 - Below any of these, the score is shown as "not trusted". The instructions are corrected and tested again on other findings.
 
 ## How it shows the targets
@@ -64,14 +65,14 @@ For counting, a claim lands in the first group that fits: wrong, cannot tell, by
 | Target | What is shown |
 |---|---|
 | 90% caught | Plan, standards and tests: a share, with the size of the list, that can meet or miss the target. Bugs and maintainability: a share marked "at most", which can miss the target but never prove it. Security: a count of problems caught and missed, left out of this target because ten changes hold too few |
-| Under 10% false | Wrong, cannot happen and by design, each apart and added up, as a range when some claims are "cannot tell". With about 110 claims the margin is about 6 points either way |
+| Under 10% false | Wrong, cannot happen and by design, each apart and added up, as a range when some claims are "cannot tell". With 110 claims the margin would be about 6 points either way; the split sets the real number |
 | Few nitpicks | Nitpicks for each review |
 | Under $3.00 a review | Already recorded: $0.21, $0.53 and $0.22 on average for the three reviewers. The judge's own cost is kept apart |
 | Nothing new on the second run after fixes | **Cannot be read from the saved reviews.** It needs the findings fixed and the changes reviewed again |
 
 ## Cost, at list price
 
-- **Judging: $0.11 to $0.15 for each finding and judge.** Measured on the last three judges: 63 findings for $7 to $9.50, depending on the cache price. **Treat this as the least it will cost:** that judge gave one verdict for each finding, and this one answers five questions for each claim. Marking the calibration findings first gives the real price.
+- **Judging: $0.11 to $0.15 for each finding and judge.** Measured on the last three judges: 63 findings for $7 to $9.50, depending on the cache price. **Treat this as the least it will cost:** that judge gave one verdict for each finding, and this one answers five questions for each claim, with test-gap rows split into their cases. Marking the calibration findings first gives the real price.
 - The 30 reviews hold about 280 findings and 49 test-gap rows. Two judges, and a third on about a third of them, come to **at least $85 to $115**. The newest reviewer alone (about 110) is **at least $28 to $38**.
 - **Labelling: $40 to $80, a guess.** Two agents on ten changes. One change goes first, to replace the guess with a measured price.
 

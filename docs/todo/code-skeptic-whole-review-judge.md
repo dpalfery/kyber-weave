@@ -65,7 +65,7 @@ Each run makes a fresh folder on purpose: an old one stays tied to the checkout 
 
 1. Save the owner's twelve marks beside the sheet.
 2. Build the judge in `judge/`: one agent splits the findings into claims once, two blind judges answer the same list, a third for disagreements, and matching to the known lists as a separate step.
-3. Run it on the eleven marked findings, using the split on the sheet. It must match at least 10 of the 12 marks and must not swap "wrong" and "worth fixing". Record the real price.
+3. Run it on the eleven marked findings, using the split on the sheet. It must match at least 10 of the 12 marks (`judge/DESIGN.md` says what happens when a mark is "Can't tell") and must not swap "wrong" and "worth fixing". Record the real price.
 4. Label one change, report the price, then label the other nine.
 5. Judge the newest reviewer (`run100`), then the other two if agreed.
 6. Record the scores, the agreement between judges and the cost in `RESULTS.md`, and commit.
