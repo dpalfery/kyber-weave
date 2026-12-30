@@ -26,8 +26,9 @@ findings Kilo and CodeRabbit raised across about 100 pull requests from 30 Sep t
 1. **Every finding names a concrete failure**: the input or state, the code path, the wrong
    result. "Could be a problem" is not a finding.
 2. **Quote the code and verify it exists at that line** before reporting.
-3. **Review the diff, not the neighbourhood.** Pre-existing issues are reported only when the
-   change makes them worse or relies on them.
+3. **A file the change edits is the change's to own.** Report every real problem in it, whoever
+   wrote it and however old it is, and grade it like any other finding. "It was there before" and
+   "not my code" are never reasons to leave one out or unfixed.
 4. **Don't restate what a gate already enforces** (format, analyzers, lint, typecheck). A
    mechanical finding means the author's gate did not run — say that once.
 5. **Don't ask for scope creep.** Unrelated refactors, renames, and new features are
@@ -259,6 +260,7 @@ Governing standards: [`docs/standards/csharp`](docs/standards/csharp/README.md) 
 
 ### 11. Docs, plans, and agent files
 
+- Comments and documentation are written in English.
 - Documents agree with code *and with each other*: a status of `complete` with open
   sections, or an archived spec still linked from a live README row, is a finding. Check
   that every relative link resolves after a move or archive
@@ -326,7 +328,7 @@ Governing standards: [`docs/standards/csharp`](docs/standards/csharp/README.md) 
   remaining writer of the state it guarded.
 - A cache or temp root that grows per distinct key names its bound or its cleanup. (#468)
 
-### 15. Seams: direct resource access and logic in Domain
+### 15. Seams, file placement and logic in Domain
 
 Governing rule: [`AGENTS.md`](AGENTS.md#seams-only-an-adapter-touches-a-resource) and
 [the test standard](docs/standards/test/test.standards.md#the-seams-and-their-fakes).
@@ -336,12 +338,19 @@ Governing rule: [`AGENTS.md`](AGENTS.md#seams-only-an-adapter-touches-a-resource
   `Guid.NewGuid`, `Random`, `Mutex` or a network client reaches the resource around its seam, so no
   unit test can control it. Name the seam it should have taken
   ([the register](docs/reference/seams.md)) and ask for the in-memory test that proves the behaviour
-  through it. An adapter that grows a decision beyond translating the call is the same finding from
+  through it. The same goes for TypeScript: an in-memory workaround that stands in for the real
+  implementation in product code is a finding. An adapter that grows a decision beyond translating the call is the same finding from
   the other side.
 - **Logic in `KyberWeave.Domain` is a finding.** Domain holds data only: records, DTOs, property
   bags, value objects, enums, options and constants. A method that parses, validates, renders or
   decides belongs in `KyberWeave.Application`; a read-only property computed from the type's own
   fields counts as data and is not a finding.
+- **A file in the wrong project or folder is a finding.** Code goes where `AGENTS.md` and the area's
+  `architecture.md` under `docs/` put it.
+- **`KyberWeave.Contracts` is for interfaces.** A DTO or model a change adds there is a finding; it
+  belongs in `KyberWeave.Domain`, which this repository uses where the shipped C# standard has
+  `Contracts.Models`. This rule is about what a change adds: the data types already declared there
+  predate it and move to `KyberWeave.Domain` in a separate change.
 - **A test that reaches the real disk, a real clock or a real program in a unit project is a
   finding** for `test-adequacy`, even when it passes: it spends the 120-second budget and proves
   nothing the contract suite does not. The fix is the fake, not a longer timeout.
@@ -366,7 +375,7 @@ Governing rule: [`AGENTS.md`](AGENTS.md#seams-only-an-adapter-touches-a-resource
   not raised and never fixed, unless `review.policy.fix-level` is `nitpick`. A naming issue that causes a defect or breaks a documented public contract is graded
   by its impact instead.
 - Suggestions to add features, abstractions, or configurability the task did not ask for.
-- Pre-existing issues the change does not touch. A breach of a documented rule is the exception: it is
+- Problems in files the change does not edit, unless the change makes them worse or relies on them. A breach of a documented rule is the exception: it is
   reported as pre-existing debt, blocks nothing, and becomes a todo.
 - Re-raising a finding the author already answered with a justified reason, unless the reason
   is demonstrably wrong.
@@ -430,10 +439,10 @@ The sections named here are sections of this file. Only the technologies with a 
 | github-actions | `.github/workflows/*.yml`, `templates/github-actions/*.yml` | 7, 12 |
 | pulumi | Pulumi programs | 12 |
 | python | `*.py` and embedded Python | 2, 3, 4, 5, 12 |
-| react | `*.tsx`, `*.jsx`, React UI `.ts` | 1, 2, 8, 16 |
+| react | `*.tsx`, `*.jsx`, React UI `.ts` | 1, 2, 8, 15, 16 |
 | sql | `*.sql`, migrations | 4, 6 |
 | sqlite | `**/Sqlite*.cs`, `**/BaseSqliteRepository.cs`, `dash/server/KyberDash.Domain/Schema/**` | 4, 6 |
-| typescript | Node `*.ts`, `*.mts`, `*.cts`, `*.mjs` outside a React UI | 1, 2, 3, 4, 5, 6, 10, 12, 13, 14, 16 |
+| typescript | Node `*.ts`, `*.mts`, `*.cts`, `*.mjs` outside a React UI | 1, 2, 3, 4, 5, 6, 10, 12, 13, 14, 15, 16 |
 | rust | `*.rs`, `Cargo.toml`, `build.rs` outside Tauri | 3, 6 (no Kilo evidence) |
 | tauri | `src-tauri/**`, IPC, capabilities | 6, 12 (no Kilo evidence; also load the rust and react rows) |
 | go | `*.go`, `go.mod` | 3, 6 (no Kilo evidence) |
