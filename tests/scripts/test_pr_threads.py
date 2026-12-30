@@ -408,6 +408,13 @@ class WaitTests(unittest.TestCase):
     def test_matches_a_reviewer_by_check_name_when_the_app_is_shared(self):
         self.assertEqual(0, self.wait(FakeGh(runs=[check(slug="github-actions")]), "Kilo Code Review")[0])
 
+    def test_an_app_with_several_checks_needs_the_check_named(self):
+        build = {**check(run=9, slug="github-actions"), "name": "Build"}
+        review = {**check(status="in_progress", conclusion=None, slug="github-actions"), "name": "Review"}
+        with self.assertRaises(pt.InputError):
+            self.wait(FakeGh(runs=[[build, review]]), "github-actions")
+        self.assertEqual(4, self.wait(FakeGh(runs=[[build, review]]), "Review")[0])
+
     def test_an_unreadable_pull_request_ends_the_wait_at_once(self):
         def gh(*_):
             raise pt.GhError("gh: Not Found (HTTP 404)")

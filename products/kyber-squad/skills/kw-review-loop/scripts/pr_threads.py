@@ -398,8 +398,13 @@ def reviewer_run(request, reviewer, sha, ignored):
         if not answer["check_runs"] or len(runs) >= answer["total_count"]:
             break
         page += 1
-    mine = [r for r in runs if reviewer in ((r.get("app") or {}).get("slug"), r["name"])
-            and r["id"] not in ignored]
+    mine = [r for r in runs if r["name"] == reviewer]
+    if not mine:
+        mine = [r for r in runs if (r.get("app") or {}).get("slug") == reviewer]
+        names = sorted({r["name"] for r in mine})
+        if len(names) > 1:
+            raise InputError(f"{reviewer} publishes several checks; pass one as --reviewer: {', '.join(names)}")
+    mine = [r for r in mine if r["id"] not in ignored]
     return max(mine, key=lambda r: r["id"], default=None)
 
 
