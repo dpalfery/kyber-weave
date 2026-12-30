@@ -590,7 +590,11 @@ public sealed partial class SqliteAnalysisPersistence : IAnalysisPersistence
             if (SqliteProviderInitialized) return true;
             try
             {
-                raw.SetProvider(new SQLite3Provider_sqlite3());
+                // Windows has no `sqlite3` library, only its own `winsqlite3`: asking for the former
+                // loads whatever another program left on the path, which can crash the process.
+                raw.SetProvider(OperatingSystem.IsWindows()
+                    ? new SQLite3Provider_winsqlite3()
+                    : new SQLite3Provider_sqlite3());
                 SqliteProviderInitialized = true;
                 return true;
             }

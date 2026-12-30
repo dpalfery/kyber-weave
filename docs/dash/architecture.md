@@ -1302,7 +1302,9 @@ full; unchanged session/run/execution rows also avoid redundant writes.
 The C# canonical engine under `dash/server/` owns the relational SQLite layout:
 - **Storage & transport (`CanonDbPath`, `RelationalSchemaCatalog`, `SchemaDdlGenerator`, `StoreLifecycle`, `SqliteStoreDatabase`)**:
   reads and writes `canon.db` in process through `Microsoft.Data.Sqlite.Core` over the system SQLite
-  (avoiding the native `SQLitePCLRaw.lib.e_sqlite3` package) under `CanonDbPath.Resolve`.
+  (avoiding the native `SQLitePCLRaw.lib.e_sqlite3` package) under `CanonDbPath.Resolve`. On Windows
+  that library is `winsqlite3.dll`, which ships with the operating system; the engine needs SQLite
+  3.25 or newer, and nothing on the path named `sqlite3.dll` is loaded.
 - **Ingestion & normalization (`CanonicalRecord`, `CanonValidation`, `CanonAdapters`, `CanonIngestPipeline`, `OtlpCollector`, `BoundedIngestWriter`)**:
   decodes OTLP JSON and Protobuf wires, validates token invariants, runs eight harness adapters,
   and routes unmatched traffic to quarantine.

@@ -64,6 +64,7 @@ public sealed class CiContentHashSkipTests
         new("squad-filesystem-contract", "W", "${{ matrix.os }}"),
         new("sbom", "S", "${{ runner.os }}"),
         new("publish-smoke", "W", "${{ runner.os }}"),
+        new("windows-smoke", "W", "${{ runner.os }}"),
         new("update-loop", "W", "${{ matrix.os }}"),
         new("skill-docs-gate", "W", "${{ runner.os }}"),
         new("ts-gates", "D", "${{ runner.os }}"),

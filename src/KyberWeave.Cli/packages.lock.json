@@ -71,6 +71,14 @@
           "SQLitePCLRaw.core": "3.0.5"
         }
       },
+      "SQLitePCLRaw.provider.winsqlite3": {
+        "type": "Transitive",
+        "resolved": "3.0.5",
+        "contentHash": "V1Z/MmQMA8D0yCRnWEndX5x8TB5bh/W6m2aCgcamOAYEHkBISZApm5dUQh1A/7Z/fyrtr65kln+yh6vo+vKVkQ==",
+        "dependencies": {
+          "SQLitePCLRaw.core": "3.0.5"
+        }
+      },
       "YamlDotNet": {
         "type": "Transitive",
         "resolved": "18.1.2",
@@ -104,6 +112,7 @@
           "Microsoft.Data.Sqlite.Core": "[11.0.1, )",
           "Microsoft.Extensions.DependencyInjection.Abstractions": "[10.0.16, )",
           "SQLitePCLRaw.provider.sqlite3": "[3.0.5, )",
+          "SQLitePCLRaw.provider.winsqlite3": "[3.0.5, )",
           "YamlDotNet": "[18.1.2, )"
         }
       },

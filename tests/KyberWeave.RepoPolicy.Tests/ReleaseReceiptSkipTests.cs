@@ -86,7 +86,7 @@ public sealed class ReleaseReceiptSkipTests
         string workflow = ReadWorkflow();
         string[] chainAndPublishJobs =
         {
-            "build", "build-kyberdash", "pack-squad", "build-tray", "sbom",
+            "build", "build-kyberdash", "smoke-windows", "pack-squad", "build-tray", "sbom",
             "artifact-sboms", "attest-sbom", "release", "gh-packages",
         };
 
@@ -123,7 +123,7 @@ public sealed class ReleaseReceiptSkipTests
         // same guard every ci.yml verdict carries.
         string[] chainAndPublishJobs =
         {
-            "build", "build-kyberdash", "pack-squad", "build-tray", "sbom",
+            "build", "build-kyberdash", "smoke-windows", "pack-squad", "build-tray", "sbom",
             "artifact-sboms", "attest-sbom", "release", "gh-packages",
         };
 
@@ -155,7 +155,7 @@ public sealed class ReleaseReceiptSkipTests
     {
         string[] chainJobs =
         {
-            "build", "build-kyberdash", "pack-squad", "build-tray", "sbom",
+            "build", "build-kyberdash", "smoke-windows", "pack-squad", "build-tray", "sbom",
             "artifact-sboms", "attest-sbom",
         };
 
@@ -330,7 +330,7 @@ public sealed class ReleaseReceiptSkipTests
         // run_url so the log names it even then.
         string[] chainAndPublishJobs =
         {
-            "build", "build-kyberdash", "pack-squad", "build-tray", "sbom",
+            "build", "build-kyberdash", "smoke-windows", "pack-squad", "build-tray", "sbom",
             "artifact-sboms", "attest-sbom", "release", "gh-packages",
         };
 
@@ -523,12 +523,13 @@ public sealed class ReleaseReceiptSkipTests
             "approve|version|Approve release (David Palfery must approve)",
             "build|approve,version|Publish ${{ matrix.rid }}",
             "build-kyberdash|approve,version|Build KyberDash ${{ matrix.rid }}",
+            "smoke-windows|approve,build,build-kyberdash,version|Smoke win-x64 archives on Windows",
             "pack-squad|approve,version|Package Kyber-Squad",
             "build-tray|approve,version|Build tray ${{ matrix.rid }}",
             "sbom|approve,version|Generate SBOM",
             "artifact-sboms|build,build-kyberdash,build-tray,pack-squad,version|Generate per-artifact SBOMs",
             "attest-sbom|artifact-sboms,build,build-kyberdash,build-tray,pack-squad,sbom,version|Attest SBOMs",
-            "release|artifact-sboms,attest-sbom,build,build-kyberdash,build-tray,pack-squad,sbom,version|Publish GitHub Release",
+            "release|artifact-sboms,attest-sbom,build,build-kyberdash,build-tray,pack-squad,sbom,smoke-windows,version|Publish GitHub Release",
             "gh-packages|build,version|Publish GitHub Packages",
         };
 
