@@ -5,6 +5,7 @@ using KyberWeave.Contracts.Services;
 using KyberWeave.Core.Arbiter;
 using KyberWeave.Core.Configuration;
 using KyberWeave.Core.Squad.Deployment;
+using KyberWeave.Core.Squad.Rendering;
 using KyberWeave.Tests.Fakes;
 using KyberWeave.Tests.FileSystem;
 using Xunit;
@@ -180,6 +181,42 @@ public sealed class ArbiterHarnessGatingSeamsTests
     }
 
     /// <summary>
+    /// The user-level hook inserts the prompt for a project deployment that carries no dispatch hook of its own, so
+    /// the report must not say a worker would start with only its task id.
+    /// </summary>
+    [Fact]
+    public void Build_ReportsNoMissingPrompt_WhenTheUserLevelCopilotHookInsertsIt()
+    {
+        _files.CreateDirectory("/kw/home/.copilot");
+        _files.CreateDirectory("/kw/home/.copilot/hooks");
+        _files.WriteAllText(
+            "/kw/home/.copilot/hooks/kyber-arbiter.json", "kyber-weave-arbiter hook --harness copilot-cli --scope global");
+        FakeSquadStateStore store = StoreOwning("hooks/kyber-arbiter.json", "copilot");
+        ArbiterHarnessGating gating = new(
+            store, new FakeSquadGlobalRootResolver(Home), new NoClaudeHooks(), _files, new CopilotDeployment(), _paths,
+            _environment, _configs);
+
+        HarnessGatingReport report = gating.Build(Root, Home, KyberWeaveConfigDefaults.Product, []);
+
+        HarnessGatingRow row = Assert.Single(report.Rows, row => row.Token == "copilot");
+        Assert.False(row.Ungated);
+        Assert.Contains("the user-level hook inserts", row.State, StringComparison.Ordinal);
+    }
+
+    /// <summary>A user configuration that does not load is named, or the operator cannot see why no rule runs.</summary>
+    [Fact]
+    public void Build_NamesTheUserConfigThatDoesNotLoad()
+    {
+        _configs.WriteUserConfig(Home, "arbiter: [unclosed");
+        FakeSquadStateStore store = StoreOwning("hooks/kyber-arbiter.json", "copilot");
+
+        HarnessGatingReport report = Gating(store).Build(Root, Home, KyberWeaveConfigDefaults.Product, ["copilot"]);
+
+        HarnessGatingRow row = Assert.Single(report.Rows, row => row.Token == "copilot");
+        Assert.Contains(FakeKyberWeaveConfigRepository.UserConfigPath(Home), row.State, StringComparison.Ordinal);
+    }
+
+    /// <summary>
     /// A Copilot hook file that cannot be read was never verified, so the report must neither call it a live gate nor
     /// ask for it to be listed in the global targets.
     /// </summary>
@@ -271,6 +308,18 @@ public sealed class ArbiterHarnessGatingSeamsTests
             string homeDirectory,
             string eventName,
             string toolName) => [];
+    }
+
+    /// <summary>A Copilot project deployment exists, and it carries no dispatch hook.</summary>
+    private sealed class CopilotDeployment : IArbiterUninstaller
+    {
+        public void Uninstall(string root, SquadDeploymentScope scope, string target) =>
+            throw new InvalidOperationException("A gating report never uninstalls.");
+
+        public bool HasDeployment(string root, SquadTarget target, SquadDeploymentScope scope) =>
+            target == SquadTarget.Copilot && scope == SquadDeploymentScope.Project;
+
+        public bool AnotherTargetIsDeployed(string root, SquadTarget target) => false;
     }
 
     /// <summary>No project deployment exists, so no row comes from one.</summary>

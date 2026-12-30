@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using KyberWeave.Arbiter.Hooks;
 using KyberWeave.Contracts.Paths;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Contracts.Services;
@@ -106,6 +107,7 @@ public sealed class ArbiterHarnessGating : IArbiterHarnessGating
         ISquadGlobalRootResolver roots = _roots;
         ISquadStateStore store = _store;
         SquadReceipt? receipt = ReadGlobalReceipt(store, home);
+        KyberWeaveConfigLoadResult user = _configs.TryLoadUserArbiterConfig(home);
 
         List<HarnessGatingRow> rows = [];
         List<string> unlisted = [];
@@ -127,7 +129,19 @@ public sealed class ArbiterHarnessGating : IArbiterHarnessGating
             }
 
             Installed installed = new(target, token, listed, owned, deployed, hookPath);
-            rows.Add(RowFor(installed, root, home, config));
+            HarnessGatingRow row = RowFor(installed, root, home, config);
+            // The user-level hook reads the user configuration only while the project leaves the Arbiter unset.
+            if (!user.Success && config.Arbiter.ExplicitlyEnabled is null && (listed || owned) && !IsFallbackOnly(target))
+            {
+                string reason = (user.Error ?? "unknown error").ReplaceLineEndings(" ");
+                row = row with
+                {
+                    State = $"{row.State}; the user configuration does not load ({user.ConfigPath}: {reason})," +
+                        " so the user-level hook evaluates no rule",
+                };
+            }
+
+            rows.Add(row);
         }
 
         return new HarnessGatingReport(rows, unlisted);
@@ -144,6 +158,15 @@ public sealed class ArbiterHarnessGating : IArbiterHarnessGating
             : string.Empty;
         if (installed.Deployed && !installedHook)
         {
+            if (UserHookInsertsPrompt(installed))
+            {
+                return new HarnessGatingRow(
+                    installed.Token,
+                    $"{arbiterState}; the user-level hook inserts the worker's prompt.{trust}",
+                    null,
+                    Ungated: false);
+            }
+
             return new HarnessGatingRow(
                 installed.Token,
                 $"{arbiterState}; the dispatch hook that expands a task id into the worker's prompt is not installed," +
@@ -156,6 +179,30 @@ public sealed class ArbiterHarnessGating : IArbiterHarnessGating
             ? $"{arbiterState}; the dispatch hook is installed"
             : arbiterState;
         return new HarnessGatingRow(installed.Token, state + trust, null, Ungated: false);
+    }
+
+    /// <summary>
+    /// Whether the user-level Copilot hook inserts the prompt, which it does for a project with no dispatch hook of
+    /// its own whether or not it gates anything.
+    /// </summary>
+    private bool UserHookInsertsPrompt(Installed installed)
+    {
+        if (installed.Target != SquadTarget.Copilot || installed.HookPath is null)
+        {
+            return false;
+        }
+
+        try
+        {
+            return _files.FileExists(installed.HookPath)
+                && _files.ReadAllText(installed.HookPath).Contains(
+                    ArbiterHookWiring.HookCommandLine(HarnessRegistry.CopilotCli.Token, SquadDeploymentScope.Global),
+                    StringComparison.Ordinal);
+        }
+        catch (Exception ex) when (FileFailure.Is(ex))
+        {
+            return false;
+        }
     }
 
     /// <summary>
