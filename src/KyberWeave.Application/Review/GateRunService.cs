@@ -523,7 +523,7 @@ public sealed class GateRunService(
         {
             return TimedOutResult(id, blocking, timeoutSeconds, start, ex);
         }
-        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or ArgumentException or PathTooLongException)
+        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or ArgumentException or NotSupportedException or PathTooLongException)
         {
             return NotStartedResult(id, blocking, argv[0], start, ex);
         }

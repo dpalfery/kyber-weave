@@ -115,7 +115,7 @@ public static class GateProgramsProbe
             string directory = Path.GetFullPath(Path.Combine(repositoryRoot, gate.WorkingDirectory ?? string.Empty));
             return Find(programs, Path.GetFullPath(program, directory)) is not null;
         }
-        catch (Exception ex) when (ex is ArgumentException or PathTooLongException)
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
         {
             // Words no path can be made of name nothing a gate could start.
             return false;
