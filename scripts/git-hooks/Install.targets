@@ -30,6 +30,14 @@
 
     <Copy Condition="'$(_PrePushHook)' != '' And Exists('$(_HookGitDirFull)') And !Exists('$(_PrePushHook)')"
           SourceFiles="$(MSBuildThisFileDirectory)pre-push.shim" DestinationFiles="$(_PrePushHook)" ContinueOnError="true" />
+
+    <!-- A message, not a warning: warnings fail this build, and someone's own hook is not an error. -->
+    <ReadLinesFromFile Condition="'$(_PrePushHook)' != '' And Exists('$(_PrePushHook)')" File="$(_PrePushHook)">
+      <Output TaskParameter="Lines" PropertyName="_PrePushHookText" />
+    </ReadLinesFromFile>
+    <Message Importance="high"
+             Condition="'$(_ConfiguredHooksPath)' != '' Or ('$(_PrePushHookText)' != '' And !$(_PrePushHookText.Contains('kyber-weave-branch-name-hook')))"
+             Text="The pre-push branch name check is not installed: this clone has its own hooks path or pre-push hook. Call scripts/git-hooks/pre-push from that hook to get it." />
   </Target>
 
 </Project>
