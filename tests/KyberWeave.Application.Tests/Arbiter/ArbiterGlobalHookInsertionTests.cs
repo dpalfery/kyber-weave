@@ -296,6 +296,28 @@ public sealed class ArbiterGlobalHookInsertionTests
         Assert.EndsWith(task, prompt, StringComparison.Ordinal);
     }
 
+    /// <summary>A handoff after a failed fix has no planned task, and the worker still has to learn of that attempt.</summary>
+    [Fact]
+    public async Task ATechnologyOnlyRetryStillTellsTheWorkerAnAttemptFailed()
+    {
+        using ArbiterGlobalHookScenario scenario = ArbiterGlobalHookScenario.Create();
+        scenario.ProjectHooks.Uncover("factory");
+        using DocFixture docs = PlanTaskFileProbe.CorpusInMemory(PlanTaskFileProbe.PlanMarkdown());
+        string payload = FactoryDispatch(
+            scenario.ProjectRoot,
+            "TECHNOLOGY: csharp\nFAILED_ATTEMPTS: 1\n<task>\nSlug: fix-flag\nFix the flag.\n</task>",
+            "dev-hard");
+
+        HookRun run = await RunGlobal(scenario.Project, "factory", payload, new RealPrompts(docs));
+
+        Assert.Equal(0, run.Exit);
+        using JsonDocument document = JsonDocument.Parse(run.Stdout);
+        string? prompt = document.RootElement.GetProperty("hookSpecificOutput").GetProperty("updatedInput")
+            .GetProperty("prompt").GetString();
+        Assert.NotNull(prompt);
+        Assert.Contains("FAILED_ATTEMPTS: 1", prompt, StringComparison.Ordinal);
+    }
+
     private static async Task<HookRun> RunGlobal(
         InMemoryArbiterHost host,
         string harness,

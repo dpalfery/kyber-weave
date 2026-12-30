@@ -255,14 +255,14 @@ public sealed class TaskPromptService(
             requested, recorded, entry, difficulty, technology, request.FailedAttempts, removed);
         // With no task to rate, the agent the harness is about to start is the one that runs the gates.
         string? gateAgent = entry is null ? Clean(request.RoleAgent) ?? agent : agent;
-        (string? taskText, string hostText) =
+        (Part? lead, string hostText) =
             RenderTaskTexts(root, config, taskId, technology, gateAgent, priorResults, entry, request.FailedAttempts);
 
         IReadOnlyList<KwSkillEntry> kwSkills = skills.SkillsFor(technology, roleAgent).Entries;
         // A planned task keeps its host facts whoever works it. With no task, gate commands and leave to commit belong
         // to a developer alone: a researcher or a reviewer asked about one technology gets its rules and nothing to run.
         bool forDeveloper = entry is not null || gateAgent is null || DeveloperTiers.All.Contains(gateAgent, StringComparer.Ordinal);
-        PromptContent content = ContentOf(taskText, forDeveloper ? hostText : null, technology, config.Ontology, root, kwSkills);
+        PromptContent content = ContentOf(lead, forDeveloper ? hostText : null, technology, config.Ontology, root, kwSkills);
         int budget = config.TaskPromptBudget > 0 ? config.TaskPromptBudget : KyberWeaveConfig.DefaultTaskPromptBudget;
         (string prompt, IReadOnlyList<string> leftOut) = Fit(content, budget, reserve);
 
@@ -438,9 +438,10 @@ public sealed class TaskPromptService(
     }
 
     /// <summary>
-    /// The task text with the retry's failed-attempt count re-joined, and the host facts for the resolved agent.
+    /// The part the prompt opens with, and the host facts for the resolved agent. A planned task opens with its own
+    /// text; a dispatch with no task opens with what a retry carries, when it carries anything.
     /// </summary>
-    private (string? TaskText, string HostText) RenderTaskTexts(
+    private (Part? Lead, string HostText) RenderTaskTexts(
         string root,
         KyberWeaveConfig config,
         string? taskId,
@@ -450,17 +451,19 @@ public sealed class TaskPromptService(
         PlanTaskFileEntry? entry,
         int failedAttempts)
     {
-        string? taskText = entry is null ? null : PlanTaskPacket.Fill(entry, root, priorResults);
         // The dispatch header is routing metadata, so the count is put back where the worker reads it: a retry
         // starts knowing how many attempts already failed.
-        if (taskText is not null && failedAttempts > 0)
-        {
-            taskText = string.Create(
-                CultureInfo.InvariantCulture,
-                $"FAILED_ATTEMPTS: {failedAttempts}\n\n{taskText}");
-        }
+        string? attempts = failedAttempts > 0
+            ? string.Create(CultureInfo.InvariantCulture, $"FAILED_ATTEMPTS: {failedAttempts}")
+            : null;
+        // A task's own prompt has a slot for the earlier results. With no task they stand beside the count.
+        string?[] blocks = entry is null
+            ? [attempts, Clean(priorResults)]
+            : [attempts, PlanTaskPacket.Fill(entry, root, priorResults)];
+        string text = string.Join("\n\n", blocks.Where(block => block is not null));
+        Part? lead = entry is null && text.Length == 0 ? null : new Part(entry is null ? "earlier-work" : "task", text);
 
-        return (taskText, hostFacts.Render(root, config, agent, taskId, null, technology));
+        return (lead, hostFacts.Render(root, config, agent, taskId, null, technology));
     }
 
     /// <summary>
@@ -650,7 +653,7 @@ public sealed class TaskPromptService(
     }
 
     private PromptContent ContentOf(
-        string? taskText,
+        Part? lead,
         string? hostText,
         string? technology,
         OntologyConfig ontology,
@@ -660,19 +663,19 @@ public sealed class TaskPromptService(
         if (technology is null)
         {
             return new PromptContent(
-                taskText, hostText, null, null, false, null, null, null, kwSkills, null, [], null, null);
+                lead, hostText, null, null, false, null, null, null, kwSkills, null, [], null, null);
         }
 
         StandardsBundle? bundle = standardsFor(technology);
         if (bundle is null)
         {
             return new PromptContent(
-                taskText, hostText, technology, null, false, null, null, null, kwSkills, null, [], null, null);
+                lead, hostText, technology, null, false, null, null, null, kwSkills, null, [], null, null);
         }
 
         string? parent = Clean(bundle.Standard?.Frontmatter.BuildsOn);
         return new PromptContent(
-            taskText,
+            lead,
             hostText,
             technology,
             parent,
@@ -749,7 +752,7 @@ public sealed class TaskPromptService(
     private static (string Prompt, IReadOnlyList<string> LeftOut) Fit(PromptContent content, int budget, int reserve)
     {
         IReadOnlyDictionary<string, double> taskTokens = TextVectorizer.Vectorize(
-            string.Concat(content.Task ?? string.Empty, " ", content.Technology ?? string.Empty));
+            string.Concat(content.Lead?.Body ?? string.Empty, " ", content.Technology ?? string.Empty));
 
         HashSet<string> cut = new(StringComparer.Ordinal);
         List<string> leftOut = [];
@@ -824,8 +827,8 @@ public sealed class TaskPromptService(
     {
         List<Part> parts = [];
 
-        if (content.Task is not null)
-            parts.Add(new Part("task", content.Task));
+        if (content.Lead is not null)
+            parts.Add(content.Lead);
         if (content.HostFacts is not null)
             parts.Add(new Part("host-facts", content.HostFacts));
 
@@ -970,7 +973,7 @@ public sealed class TaskPromptService(
     /// "no ... file" text.
     /// </remarks>
     private sealed record PromptContent(
-        string? Task,
+        Part? Lead,
         string? HostFacts,
         string? Technology,
         string? Parent,
