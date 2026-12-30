@@ -41,7 +41,7 @@ TRIGGERS = {
     "performance": r"\bSELECT\b|(?i:\bselect\s[^;]*?\bfrom\b|\bdelete\s+from\b|\binsert\s+(or\s+\w+\s+)?into\b)",
     "blast-radius-revertibility": r"(?i:\bcreate\s+table\b|\balter\s+table\b)|SchemaVersion",
 }
-TECH = {".cs": [2, 3, 5, 6, 7, 9, 10, 12, 14, 15, 16], ".tsx": [1, 2, 8, 16], ".ts": [1, 2, 8, 16]}
+TECH = {".cs": [2, 3, 5, 6, 7, 9, 10, 12, 14, 15, 16], ".tsx": [1, 2, 8, 15, 16], ".ts": [1, 2, 8, 15, 16]}
 ALWAYS = [1, 3, 10, 11]
 
 

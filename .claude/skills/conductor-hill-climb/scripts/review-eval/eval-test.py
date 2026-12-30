@@ -354,6 +354,12 @@ class Selection(Case):
     def test_a_change_that_only_deletes_still_gets_the_general_questions(self):
         self.assertIn("often-missed", front.questions(self.work, []))
 
+    def test_a_typescript_pack_gets_the_seam_rules(self):
+        with mock.patch.object(review_eval, "git", return_value="### 15. Seams\nrule\n"):
+            for name in ("a.ts", "a.tsx"):
+                self.assertIn("Seams", review_eval.rules_for(self.work, "base", [name]), name)
+                self.assertIn(15, review_eval.TECH[pathlib.Path(name).suffix])
+
     def test_a_table_that_matches_nothing_still_filters(self):
         text = "## Ground rules\nx\n### 2. Other\ny\n### By technology\n| Technology | Files | Take these sections |\n|---|---|---|\n| csharp | `*.cs` | 2 |\n"
         rules, names = front.repository_rules(text, ["a.md"])
