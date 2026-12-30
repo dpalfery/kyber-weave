@@ -143,6 +143,7 @@ public sealed class SuppressionScanTests
     [InlineData("[SlopwatchSuppress", "SlopwatchSuppress attribute")]
     [InlineData("[SlopwatchSuppress /* why */ (\"SW001\", \"x\")]", "SlopwatchSuppress attribute")]
     [InlineData("[SlopwatchSuppress // why", "SlopwatchSuppress attribute")]
+    [InlineData("opened on an earlier line */ SlopwatchSuppress(\"SW001\", \"x\")]", "SlopwatchSuppress attribute")]
     [InlineData("[SlopwatchSuppress /* a */ /* b */ (\"SW001\", \"x\")]", "SlopwatchSuppress attribute")]
     [InlineData("[SlopwatchSuppress /* a comment that closes on the next line", "SlopwatchSuppress attribute")]
     [InlineData("[/* why */ SlopwatchSuppress(\"SW001\", \"x\")]", "SlopwatchSuppress attribute")]

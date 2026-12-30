@@ -282,9 +282,9 @@ public static partial class SuppressionScan
 
     /// <summary>
     ///     slopwatch's attribute, alone or in a list, optionally targeted or qualified. The name may also open the line, as
-    ///     it does when a list is written over several lines, or end it or be followed by a comment, with its arguments later.
+    ///     it does when a list is written over several lines, or follow the end of a comment, or end it or be followed by a comment, with its arguments later.
     /// </summary>
-    [GeneratedRegex(@"(?:^|[\[,])\s*(?:/\*.*?\*/\s*)*(?:(?:assembly|module|return|method|type|field|property)\s*:\s*)?(?:[\w.:]+[.:])?SlopwatchSuppress(?:Attribute)?\s*(?:\(|$|/[/*])", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"(?:^|[\[,]|\*/)\s*(?:(?:assembly|module|return|method|type|field|property)\s*:\s*)?(?:[\w.:]+[.:])?SlopwatchSuppress(?:Attribute)?\s*(?:\(|$|/[/*])", RegexOptions.CultureInvariant)]
     private static partial Regex SuppressesSlopwatch();
 
     /// <summary>AI-SLOP-Detector's line and block ignore comments.</summary>
