@@ -106,6 +106,12 @@ public sealed class GateReportFactsOverSeamsTests
         string digest = string.Join('\n', TaskGateNextStep.AfterRun(advisory, [], fixRun: false, "dev-easy", ["src/A.cs"], ReportPath, runCount: 1));
         Assert.True(Facts().Agrees(digest, Root));
 
+        GateReport mixed = new(
+            GateReport.CurrentSchema,
+            [new GateResult("build", true, 0, "skipped", NotApplicableReason: "no files"), new GateResult("slop-scan", false, 1, "advice")]);
+        _ = Write(ReportPath, mixed);
+        Assert.True(Facts().Agrees(digest, Root));
+
         _ = Write(ReportPath, new GateReport(GateReport.CurrentSchema, [new GateResult("build", true, 0, "skipped", NotApplicableReason: "no files")]));
         Assert.False(Facts().Agrees(digest, Root));
 

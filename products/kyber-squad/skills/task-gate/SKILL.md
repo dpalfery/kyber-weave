@@ -55,7 +55,7 @@ cap: after three cycles, stop even when a gate still fails, return the escalatio
 run a fourth.
 
 An advisory gate, one declared `blocking: false`, never needs a cycle: its failure prints as a warning and
-the run still passes. Read it, and fix it only when it names a real defect in this task's change.
+does not fail the run. The status is `PASS` when another gate passed, and `NONE_APPLICABLE` when none did. Read it, and fix it only when it names a real defect in this task's change.
 
 A gate that cannot run for a reason outside the task is not a failure to fix. Report it as skipped
 with its reason, and do not claim a pass for it.
