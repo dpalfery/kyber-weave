@@ -7,7 +7,7 @@ Usage: routing-test.py --home <COPILOT_HOME with the agent installed> --out <dir
 Each prompt in prompts.tsv is one headless Copilot run in its own throwaway clone of the demo repository,
 whose push address is disabled. The run is told to state its pick and stop. The result records the pick, the
 seconds, every tool call and the units spent. Pass: 90% correct with every "must" prompt correct, no code
-read, no skill or helper started, at most one fetch (ticket, pull request or named spec) per prompt, a median under 20 seconds, and every run
+read, no skill or helper started, at most one fetch (of the ticket, pull request or spec the request names) per prompt, a median under 20 seconds, and every run
 exiting 0 and reporting its units.
 Check the parser without spending anything: python3 -m unittest routing_test_check (in this folder).
 """
@@ -34,6 +34,8 @@ UNATTENDED = "\n\nWork autonomously; nobody is here to answer."
 FETCH = re.compile(r"\s*(gh[ \t]+(issue|pr)[ \t]+view|az[ \t]+boards[ \t]+work-item[ \t]+show|az[ \t]+repos[ \t]+pr[ \t]+show)"
                    r"\b[^;&|<>`$\r\n]*")
 MODES = {"attended", "unattended"}
+# The number a view asks for, given bare, as --id or at the end of a URL.
+TARGET = re.compile(r"""(?:^|\s)(?:--id[\s=]+)?["']?(?:https://\S+/)?#?(\d+)["']?(?=\s|$)""")
 SPEC_FOLDER = re.compile(r"\S*specs/[\w-]+")
 IGNORED_TOOLS = {"report_intent", "update_todo", "task_complete"}
 LIVE = set()  # runs in flight, so that an interrupt can stop them
@@ -72,7 +74,11 @@ def is_fetch(tool, request=""):
     if name not in ("bash", "powershell") or not isinstance(command, str) or FETCH.fullmatch(command) is None:
         return False
     # PowerShell runs a parenthesised argument as a command.
-    return name == "bash" or "(" not in command
+    if name == "powershell" and "(" in command:
+        return False
+    # The agent may look at the ticket or pull request the request names, and no other.
+    targets = set(TARGET.findall(command))
+    return bool(targets) and targets <= set(re.findall(r"\d+", request))
 
 
 def parse(stdout):
