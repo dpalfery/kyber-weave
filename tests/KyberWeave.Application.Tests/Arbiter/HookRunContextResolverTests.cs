@@ -86,14 +86,49 @@ public sealed class HookRunContextResolverTests
         Assert.Equal(_taskWorktree, root);
     }
 
-    [Fact]
-    public void WorktreeLinesThatDisagreeChooseNoWorktree()
+    [Theory]
+    [InlineData(null)]
+    [InlineData("docs/plans/2026-11-18-run.md")]
+    public void WorktreeLinesThatDisagreeChooseNoWorktree(string? planFile)
     {
-        string dispatch = $"TASK: T1\nWorktree: {_runWorktree}\nWorktree: {_taskWorktree}";
+        string dispatch = WriteDisagreeingHandoff();
 
-        string root = _planRoots.ResolvePlanRoot(_main, null, dispatch, _ => _git.Worktrees[_main]);
+        Assert.Equal(_main, _planRoots.ResolvePlanRoot(_main, planFile, dispatch, _ => _git.Worktrees[_main]));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("docs/plans/2026-11-18-run.md")]
+    public async Task AsyncWorktreeLinesThatDisagreeChooseNoWorktree(string? planFile)
+    {
+        string dispatch = WriteDisagreeingHandoff();
+
+        string root = await _planRoots.ResolvePlanRootAsync(
+            _main,
+            planFile,
+            dispatch,
+            (_, _) => Task.FromResult<IReadOnlyList<string>>(_git.Worktrees[_main]),
+            TestContext.Current.CancellationToken);
 
         Assert.Equal(_main, root);
+    }
+
+    [Fact]
+    public void AWorkerWorktreeNestedInTheRunWorktreeIsTheOneRead()
+    {
+        string nested = Path.Combine(_runWorktree, "nested");
+        _files.CreateDirectory(nested);
+        string dispatch = $"TASK: T1\nRun worktree: {_runWorktree}\nWorktree: {nested}";
+
+        // Git lists the outer worktree first.
+        Assert.Equal(nested, _planRoots.ResolvePlanRoot(_main, null, dispatch, _ => [_main, _runWorktree, nested]));
+    }
+
+    private string WriteDisagreeingHandoff()
+    {
+        WritePlan(_runWorktree, "docs/plans/2026-11-18-run.md");
+        WritePlan(_taskWorktree, "docs/plans/2026-11-18-run.md");
+        return $"TASK: T1\nWorktree: {_runWorktree}\nWorktree: {_taskWorktree}";
     }
 
     /// <summary>The hooks take the async path, which picks among the named worktrees on its own.</summary>
