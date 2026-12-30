@@ -144,8 +144,10 @@ public sealed class SquadDeploymentStateUpdateTests : InMemoryDeploymentStateTes
     }
 
     /// <summary>The same holds when the skill's own folder is the link.</summary>
-    [Fact]
-    public void ASkillFolderThatIsNowALinkIsLeftAloneWithAWarning()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ASkillFolderThatIsNowALinkIsLeftAloneWithAWarning(bool toSomething)
     {
         string skill = ToPlatformPath(Root, ".codex/skills/gone");
         string theirs = ToPlatformPath(Root, "operator-data");
@@ -155,14 +157,15 @@ public sealed class SquadDeploymentStateUpdateTests : InMemoryDeploymentStateTes
                 return;
 
             Files.DeleteTreeNoFollow(skill);
-            Files.CreateDirectory(theirs);
+            if (toSomething)
+                Files.CreateDirectory(theirs);
             Files.CreateDirectoryLink(skill, theirs);
         });
 
         SquadTransaction transaction = ExecuteUpdateDropping([".codex/skills/gone/SKILL.md"], () => { }, observer);
 
         Assert.Single(transaction.Warnings, warning => warning.Contains("left alone", StringComparison.Ordinal));
-        Assert.True(Files.DirectoryExists(theirs));
+        Assert.Equal(toSomething, Files.DirectoryExists(theirs));
         Assert.NotNull(Files.GetLinkTarget(skill));
     }
 

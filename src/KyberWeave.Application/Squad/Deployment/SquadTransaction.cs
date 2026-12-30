@@ -2446,11 +2446,10 @@ public sealed class SquadTransaction : ISquadTransaction
                 try
                 {
                     // The folder itself counts too: one that is now a link is as little the deployment's as its parents.
+                    // Any link, whatever it points at: one that leads nowhere does not count as a directory.
                     if (Enumerable.Range(1, depth).Any(length =>
-                            TransactionSupport.GetEntryKind(
-                                _files,
-                                Path.Combine(file.PhysicalRoot, Path.Combine(segments[..length]))) ==
-                            OriginalEntryKind.DirectorySymbolicLink))
+                            _files.GetLinkTarget(
+                                Path.Combine(file.PhysicalRoot, Path.Combine(segments[..length]))) is not null))
                     {
                         if (reported.Add(folder))
                             _warnings.Add($"The skill folder '{folder}' was left alone because a link leads to it.");
