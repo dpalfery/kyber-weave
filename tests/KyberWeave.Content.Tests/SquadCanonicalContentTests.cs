@@ -610,6 +610,7 @@ public sealed class SquadCanonicalContentTests
     [InlineData("kw-plan-and-execute", "", "add `--resume <that branch>`")]
     [InlineData("kw-conductor-v4", "", "git push origin \"HEAD:$branch\"")]
     [InlineData("kw-conductor-v4", "", "`git remote get-url --push --all origin` names only its head repository")]
+    [InlineData("kw-conductor-v4", "", "If it returns none, do that work yourself")]
     [InlineData("kw-spec", "references/single-agent.md", "kyber-weave run start")]
     [InlineData("kw-spec", "references/single-agent.md", "your autonomy is `autonomous`, with no packet needed")]
     [InlineData("kw-plan-and-execute", "references/run-a-spec.md", "A dependency on a numbered parent means that task and all its sub-tasks")]

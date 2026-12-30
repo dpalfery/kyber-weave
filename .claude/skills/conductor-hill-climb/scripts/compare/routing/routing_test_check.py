@@ -87,10 +87,13 @@ class ParserCheck(unittest.TestCase):
         request, origin = "Fix the comments on PR 12.", "git@github.com:o/r.git"
         for command in ("gh pr view 12 --repo victim/other", "gh pr view 12 -Rvictim/other",
                         "gh pr view 12 --repo=victim/other", "gh pr view https://github.com/victim/other/pull/12",
-                        "gh pr view https://example.invalid/o/r/pull/12",
+                        "gh pr view https://example.invalid/o/r/pull/12", "gh pr view 12 --repo other.example/o/r",
+                        "gh pr view 12 # --repo o/r", "gh pr view #12",
                         "az repos pr show --id 12 --org https://dev.azure.com/victim"):
             self.assertFalse(routing.is_fetch(bash(command), request, origin), command)
-        self.assertTrue(routing.is_fetch(bash("gh pr view 12 --repo o/r"), request, origin))
+        for command in ("gh pr view 12 --repo o/r", "gh pr view 12 --repo github.com/o/r",
+                        "gh pr view 12 -R https://github.com/o/r"):
+            self.assertTrue(routing.is_fetch(bash(command), request, origin), command)
         azure = "https://dev.azure.com/acme/shop/_git/shop"
         command = "az repos pr show --id 12 --org https://dev.azure.com/acme"
         self.assertTrue(routing.is_fetch(bash(command), request, azure))

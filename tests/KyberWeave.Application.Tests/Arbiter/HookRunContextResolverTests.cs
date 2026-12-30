@@ -71,6 +71,20 @@ public sealed class HookRunContextResolverTests
             context.TaskFile);
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("docs/plans/2026-11-18-run.md")]
+    public void AHandoffNamingTheRunAndWorkerWorktreesReadsTheWorkers(string? planFile)
+    {
+        WritePlan(_runWorktree, "docs/plans/2026-11-18-run.md");
+        WritePlan(_taskWorktree, "docs/plans/2026-11-18-run.md");
+        string dispatch = $"TASK: T1\n<task>\nRun worktree: {_runWorktree}\nWorktree: {_taskWorktree}\n</task>";
+
+        string root = _planRoots.ResolvePlanRoot(_main, planFile, dispatch, _ => _git.Worktrees[_main]);
+
+        Assert.Equal(_taskWorktree, root);
+    }
+
     [Fact]
     public void TheLiveRunRecordChoosesTheWorktreeWhenTheDispatchNamesNoPlan()
     {

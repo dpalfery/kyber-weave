@@ -93,7 +93,7 @@ public sealed class PlanRootResolver(
         if (planFile is null)
         {
             // A return whose headers were stripped: the worktree its body names, when exactly one is named.
-            List<string> named = [.. others.Where(worktree => Names(text, worktree))];
+            List<string> named = WorkerFirst(text, [.. others.Where(worktree => Names(text, worktree))]);
             return named.Count == 1 ? named[0] : hookRoot;
         }
 
@@ -108,7 +108,7 @@ public sealed class PlanRootResolver(
             return holding[0];
         }
 
-        List<string> namedHolding = [.. holding.Where(worktree => Names(text, worktree))];
+        List<string> namedHolding = WorkerFirst(text, [.. holding.Where(worktree => Names(text, worktree))]);
         if (namedHolding.Count == 1)
         {
             return namedHolding[0];
@@ -207,7 +207,7 @@ public sealed class PlanRootResolver(
         if (planFile is null)
         {
             // A return whose headers were stripped: the worktree its body names, when exactly one is named.
-            List<string> named = [.. others.Where(worktree => Names(text, worktree))];
+            List<string> named = WorkerFirst(text, [.. others.Where(worktree => Names(text, worktree))]);
             return named.Count == 1 ? named[0] : hookRoot;
         }
 
@@ -222,7 +222,7 @@ public sealed class PlanRootResolver(
             return holding[0];
         }
 
-        List<string> namedHolding = [.. holding.Where(worktree => Names(text, worktree))];
+        List<string> namedHolding = WorkerFirst(text, [.. holding.Where(worktree => Names(text, worktree))]);
         if (namedHolding.Count == 1)
         {
             return namedHolding[0];
@@ -278,6 +278,24 @@ public sealed class PlanRootResolver(
         {
             return false;
         }
+    }
+
+    /// <summary>
+    /// A handoff can name two worktrees: the run's and the one the worker is in. The worker's line says which to read.
+    /// </summary>
+    private List<string> WorkerFirst(string text, List<string> named)
+    {
+        if (named.Count < 2)
+        {
+            return named;
+        }
+
+        string workerLines = string.Join(
+            '\n',
+            text.Split('\n').Where(line => line.TrimStart().StartsWith("Worktree:", StringComparison.OrdinalIgnoreCase)));
+        // The longest, because a worktree nested in another names both.
+        string? worker = named.Where(worktree => Names(workerLines, worktree)).MaxBy(worktree => worktree.Length);
+        return worker is null ? named : [worker];
     }
 
     /// <summary>

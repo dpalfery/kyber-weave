@@ -97,7 +97,8 @@ def names_another_place(command, request, origin):
     for flag, value in PLACE_FLAG.findall(command):
         parts = value.lower().rstrip("/").split("/")
         if flag in ("--repo", "-R"):
-            if tuple(parts[-2:]) not in places:
+            # [HOST/]OWNER/REPO, or a URL: only github.com's repositories are known here.
+            if tuple(parts[-2:]) not in places or parts[:-2][-1:] not in ([], ["github.com"]):
                 return True
         elif flag in ("--org", "--organization"):
             if parts[-1] not in {first for first, _ in places}:
@@ -123,6 +124,9 @@ def is_fetch(tool, request="", origin="", clone=None):
         return os.path.realpath(os.path.join(root, path)) == os.path.join(spec, "tasks.md")
     command = arguments.get("command")
     if name not in ("bash", "powershell") or not isinstance(command, str) or FETCH.fullmatch(command) is None:
+        return False
+    # Both shells drop what follows a bare #, so a command holding one does not read what it shows.
+    if re.search(r"(?<!\S)#", command):
         return False
     # PowerShell runs a parenthesised argument as a command.
     if name == "powershell" and "(" in command:
