@@ -114,7 +114,7 @@ def prepare(*ids):
         git(clone, "worktree", "add", "-q", "--detach", str(out / "tree"), case["head"])
         pack = out / "pack"
         diff = git(clone, "diff", base, case["head"])
-        files = git(clone, "diff", "--name-only", base, case["head"]).split()
+        files = git(clone, "diff", "--name-only", "-z", base, case["head"]).split("\0")[:-1]
         (pack / "diff.patch").write_text(diff)
         (pack / "changed-files.txt").write_text(git(clone, "diff", "--stat=200", base, case["head"]))
         (pack / "request.md").write_text(request_for(case, clone, base))
@@ -228,8 +228,10 @@ def blocks_of(diff):
     """Changed code in order, cut into blocks of about BLOCK_LINES changed lines, each within one file."""
     blocks = []
     for part in re.split(r"(?m)^(?=diff --git )", diff):
-        name = re.search(r"(?m)^\+\+\+ b/(.+)$", part) or re.search(r"(?m)^--- a/(.+)$", part)
-        if not name or re.search(NOT_LISTED, name[1]):
+        head = part.split("\n@@", 1)[0].splitlines()
+        named = {row[:4]: front.header_path(row) for row in head if row.startswith(("--- ", "+++ "))}
+        name = named.get("+++ ") or named.get("--- ")  # a deleted file is named by the old header only
+        if not name or re.search(NOT_LISTED, name):
             continue
         text, changed, start, line = [], 0, None, 0
         for row in part.splitlines():
@@ -239,7 +241,7 @@ def blocks_of(diff):
             elif not line:
                 continue  # file header
             elif text and changed >= BLOCK_LINES and not row.startswith(("+", "-")) or changed >= 2 * BLOCK_LINES:
-                blocks.append((name[1], start, text))
+                blocks.append((name, start, text))
                 text, changed, start = [], 0, None
             if start is None:
                 start = line
@@ -247,7 +249,7 @@ def blocks_of(diff):
             changed += row.startswith(("+", "-"))
             line += not hunk and not row.startswith("-")
         if changed:
-            blocks.append((name[1], start, text))
+            blocks.append((name, start, text))
     return blocks
 
 
@@ -440,7 +442,8 @@ def numbered(entries):
 
 def plan_of(tree, pack):
     """The plans and specs the change itself adds or edits, as one line for the prompt."""
-    names = re.findall(r"(?m)^diff --git .* b/(.+\.md)$", (pack / "diff.patch").read_text(errors="replace"))
+    found = re.findall(r'(?m)^diff --git .*? ("?b/.+\.md"?)$', (pack / "diff.patch").read_text(errors="replace"))
+    names = [front.unquote(name)[2:] for name in found]
     plans = [n for n in names if re.search(r"/(plans|specs)/", n) and not n.endswith("README.md") and (tree / n).is_file()]
     return "The plan is " + ", ".join(f"`{tree / n}`" for n in plans) + "." if plans else "No plan was handed over with this change."
 

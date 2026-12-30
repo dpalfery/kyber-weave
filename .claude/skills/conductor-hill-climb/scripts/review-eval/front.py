@@ -32,6 +32,19 @@ UnusedMember.Local UnusedParameter.Local UnusedVariable NotAccessedVariable.Loca
 SCRIPT = (".ts", ".tsx", ".js", ".jsx", ".mjs")
 
 
+def unquote(name):
+    """A path as Git writes it in a diff: in quotes, with escaped bytes, when it has unusual characters."""
+    if len(name) > 1 and name.startswith('"') and name.endswith('"'):
+        return name[1:-1].encode().decode("unicode_escape").encode("latin-1").decode("utf-8", "replace")
+    return name
+
+
+def header_path(row):
+    """The file a "--- " or "+++ " header names, or None for /dev/null."""
+    name = unquote(row[4:].split("\t")[0])
+    return name[2:] if name.startswith(("a/", "b/")) else None
+
+
 def added_lines(diff):
     """File name to the set of line numbers the change adds."""
     files, current, line = {}, None, 0
@@ -39,7 +52,8 @@ def added_lines(diff):
         if row.startswith("diff --git "):
             current, line = None, 0
         elif not line and row.startswith("+++ "):
-            current = files.setdefault(row[6:], set()) if row.startswith("+++ b/") else None
+            name = header_path(row)
+            current = files.setdefault(name, set()) if name else None
         elif hunk := re.match(r"@@ -\S+ \+(\d+)", row):
             line = int(hunk[1])
         elif line and current is not None:
@@ -102,14 +116,14 @@ def repository_rules(text, files):
 def ready_checks(diff, hits):
     """Checks that follow from the text of the change alone, as (file, line, property, where to look)."""
     made, seen, row_files = [], {}, {}
-    current, line = None, 0
+    current, line, new = None, 0, False  # a plain "diff -u" patch has no Git header to set these
     for row in diff.splitlines():
         if row.startswith("diff --git "):
             current, line, new = None, 0, False
         elif not line and row.startswith("new file"):
             new = True
-        elif not line and row.startswith("+++ b/"):
-            current = row[6:]
+        elif not line and row.startswith("+++ ") and header_path(row):
+            current = header_path(row)
             row_files[current] = new
         elif hunk := re.match(r"@@ -\S+ \+(\d+)", row):
             line = int(hunk[1])

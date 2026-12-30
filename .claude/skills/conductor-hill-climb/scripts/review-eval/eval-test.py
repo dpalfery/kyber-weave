@@ -221,5 +221,28 @@ class Inputs(Case):
                 review_eval.scan_of("a")
 
 
+def patch_for(path, rows, header="+++ b/{}", new=False):
+    """A one-file diff that adds the rows."""
+    return "\n".join([f"diff --git a/{path} b/{path}", *(["new file mode 100644"] if new else []), "--- /dev/null",
+                      header.format(path), f"@@ -0,0 +1,{len(rows)} @@", *[f"+{row}" for row in rows]]) + "\n"
+
+
+QUOTED = 'diff --git "a/src/caf\\303\\251.cs" "b/src/caf\\303\\251.cs"\n--- "a/src/caf\\303\\251.cs"\n+++ "b/src/caf\\303\\251.cs"\n@@ -1 +1 @@\n-old\n+catch\n'
+
+
+class Paths(Case):
+    def test_a_quoted_path_is_read(self):
+        self.assertEqual(front.added_lines(QUOTED), {"src/caf\u00e9.cs": {1}})
+        self.assertIn("src/caf\u00e9.cs", [check[0] for check in front.ready_checks(QUOTED, [])])
+        self.assertEqual([block[0] for block in review_eval.blocks_of(QUOTED)], ["src/caf\u00e9.cs"])
+
+    def test_the_tab_after_a_name_with_spaces_is_not_part_of_it(self):
+        self.assertEqual(list(front.added_lines(patch_for("a b.cs", ["x"], header="+++ b/{}\t"))), ["a b.cs"])
+
+    def test_a_patch_without_git_headers_is_read(self):
+        diff = "--- a/x.cs\n+++ b/x.cs\n@@ -1 +1 @@\n-a\n+catch\n"
+        self.assertEqual([check[0] for check in front.ready_checks(diff, [])], ["x.cs"])
+
+
 if __name__ == "__main__":
     unittest.main()
