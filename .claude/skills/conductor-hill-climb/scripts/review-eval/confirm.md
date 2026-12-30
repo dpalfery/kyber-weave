@@ -2,7 +2,7 @@ You are the last check on a list of reported code problems before a developer sp
 
 Read `{PACK}/{REPORTS}`, one report on each line. The code after the change is in `{TREE}`, the whole change is `{PACK}/diff.patch`, what was asked is `{PACK}/request.md` and this repository's rules are `{PACK}/rules.md`.
 
-For each report, open the code and try to prove it wrong: look for a guard, a caller that rules the case out, a statement in the request or documentation that intends this behaviour, or a test that does cover it. Compare with the removed lines in the diff: a problem that was there before and is no worse is not this change's problem.
+For each report, open the code and try to prove it wrong: look for a guard, a caller that rules the case out, a statement in the request or documentation that intends this behaviour, or a test that does cover it. Compare with the removed lines in the diff: a problem that was there before is still this change's problem when it is in a file the change edits. In a file the change does not edit, it is not, unless the change makes it worse or relies on it.
 
 Write one line for each report, and nothing else:
 

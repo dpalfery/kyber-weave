@@ -223,6 +223,22 @@ public sealed class ArbiterSetupCommandTests : IDisposable
     }
 
     [Fact]
+    public async Task Setup_PlainHttpEndpoint_ExitsOneBeforeWritingAnything()
+    {
+        _keyStdinValue = "typed-key";
+
+        ArbiterCommandRun execution = await _host.RunAsync(token => _host.Command<ArbiterSetupCommand>().ExecuteAsync(
+            null!,
+            new ArbiterSettings { Endpoint = "http://proxy.example.com/v1", KeyStdin = true, Format = "json" },
+            token));
+
+        Assert.Equal(1, execution.ExitCode);
+        Assert.Contains("KW-ARB-CONFIG-010", execution.Output, StringComparison.Ordinal);
+        Assert.False(_host.Files.FileExists(ArbiterUserSettings.GetPath(_host.HomeDirectory)));
+        Assert.Null(await _store.ReadAsync("http://proxy.example.com", TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
     public async Task Setup_UnknownProvider_ExitsOne()
     {
         string host = NewDir("setup-bad-provider");

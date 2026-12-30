@@ -5,7 +5,7 @@ doc-type: todo
 component: KyberSquad
 status: draft
 owner: dpalfery
-last-reviewed: 2026-12-28
+last-reviewed: 2026-12-30
 ---
 
 # Build a judge that scores the whole Code Skeptic review
@@ -20,7 +20,7 @@ standards, plan, security, maintainability and bugs.
 
 ## Continue on another machine
 
-Check out the branch `claude/docs/code-skeptic-judge`. It builds on the branch of pull request 829. Everything needed is in
+Check out the branch `claude/docs/code-skeptic-judge`, or `main` once its pull request is merged. Everything needed is in
 `.claude/skills/conductor-hill-climb/scripts/review-eval/`:
 
 | File | What it is |
@@ -43,15 +43,13 @@ for n in 536 253 592 266 404 577 87 669 409 257; do
   git fetch origin "$(python3 -c "import json;print(next(c['head'] for c in json.load(open('.claude/skills/conductor-hill-climb/scripts/review-eval/cases-round13.json'))['cases'] if c['id']=='kw-$n'))")"
 done
 work="$(mktemp -d ~/kw-review-eval.XXXXXX)"
-KW_REVIEW_EVAL="$work" HC_KW_REPO="$PWD" HC_DEMO_REPO="$PWD" \
+KW_REVIEW_EVAL="$work" HC_KW_REPO="$PWD" \
   KW_REVIEW_CASES=.claude/skills/conductor-hill-climb/scripts/review-eval/cases-round13.json \
   python3 .claude/skills/conductor-hill-climb/scripts/review-eval/review_eval.py prepare
 echo "The ten changes are in $work/cases"
 ```
 
 Each run makes a fresh folder on purpose: an old one stays tied to the checkout that made it and fails from any other.
-
-`HC_DEMO_REPO` points at this repository because the runner always clones a second one, which these ten changes do not use.
 
 ## Decisions waiting for the owner
 

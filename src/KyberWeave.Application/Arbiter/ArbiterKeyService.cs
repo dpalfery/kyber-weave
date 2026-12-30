@@ -27,16 +27,15 @@ public sealed class ArbiterKeyService(
 
     /// <inheritdoc />
     public async Task<string?> ResolveKeyAsync(
-        KyberWeaveConfig config, ArbiterProviderConfig effectiveProvider, string endpoint, CancellationToken cancellationToken)
+        ArbiterUserProviderResolution effective, string endpoint, CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(config);
-        ArgumentNullException.ThrowIfNull(effectiveProvider);
+        ArgumentNullException.ThrowIfNull(effective);
         ArgumentException.ThrowIfNullOrWhiteSpace(endpoint);
         return await ArbiterKeyResolver.ResolveAsync(
             ArbiterUserSettings.NormalizeEndpoint(endpoint),
             store,
             environment.GetVariable,
-            UserOverrideEndpoint(config.Arbiter.Provider, effectiveProvider),
+            effective.OverrideEndpoint,
             cancellationToken).ConfigureAwait(false);
     }
 
@@ -57,14 +56,13 @@ public sealed class ArbiterKeyService(
 
     /// <inheritdoc />
     public async Task<string?> TryResolveKeyAsync(
-        KyberWeaveConfig config, ArbiterProviderConfig effectiveProvider, string endpoint, CancellationToken cancellationToken)
+        ArbiterUserProviderResolution effective, string endpoint, CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(config);
-        ArgumentNullException.ThrowIfNull(effectiveProvider);
+        ArgumentNullException.ThrowIfNull(effective);
         ArgumentException.ThrowIfNullOrWhiteSpace(endpoint);
         try
         {
-            return await ResolveKeyAsync(config, effectiveProvider, endpoint, cancellationToken).ConfigureAwait(false);
+            return await ResolveKeyAsync(effective, endpoint, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception exception) when (FileFailure.Is(exception) || exception is InvalidOperationException or System.ComponentModel.Win32Exception)
         {
@@ -85,9 +83,7 @@ public sealed class ArbiterKeyService(
     {
         try
         {
-            ArbiterProviderConfig repository = config.Arbiter.Provider;
-            ArbiterProviderConfig merged = userSettings.ApplyTo(repository, environment.HomeDirectory);
-            return UserOverrideEndpoint(repository, merged);
+            return userSettings.Resolve(config.Arbiter.Provider, environment.HomeDirectory).OverrideEndpoint;
         }
         catch (YamlException)
         {
@@ -97,14 +93,5 @@ public sealed class ArbiterKeyService(
         {
             return null;
         }
-    }
-
-    private static string? UserOverrideEndpoint(ArbiterProviderConfig repository, ArbiterProviderConfig merged)
-    {
-        string repositoryEndpoint = ArbiterUserSettings.NormalizeEndpoint(repository.Endpoint);
-        string mergedEndpoint = ArbiterUserSettings.NormalizeEndpoint(merged.Endpoint);
-        return mergedEndpoint.Length == 0 || string.Equals(mergedEndpoint, repositoryEndpoint, StringComparison.Ordinal)
-            ? null
-            : mergedEndpoint;
     }
 }

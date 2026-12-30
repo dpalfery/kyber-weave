@@ -347,8 +347,10 @@ Governing rule: [`AGENTS.md`](AGENTS.md#seams-only-an-adapter-touches-a-resource
   fields counts as data and is not a finding.
 - **A file in the wrong project or folder is a finding.** Code goes where `AGENTS.md` and the area's
   `architecture.md` under `docs/` put it.
-- **`KyberWeave.Contracts` holds interfaces only.** A DTO or model added there is a finding; it
-  belongs in `KyberWeave.Domain`.
+- **`KyberWeave.Contracts` is for interfaces.** A DTO or model a change adds there is a finding; it
+  belongs in `KyberWeave.Domain`, which this repository uses where the shipped C# standard has
+  `Contracts.Models`. This rule is about what a change adds: the data types already declared there
+  predate it and move to `KyberWeave.Domain` in a separate change.
 - **A test that reaches the real disk, a real clock or a real program in a unit project is a
   finding** for `test-adequacy`, even when it passes: it spends the 120-second budget and proves
   nothing the contract suite does not. The fix is the fake, not a longer timeout.
@@ -437,10 +439,10 @@ The sections named here are sections of this file. Only the technologies with a 
 | github-actions | `.github/workflows/*.yml`, `templates/github-actions/*.yml` | 7, 12 |
 | pulumi | Pulumi programs | 12 |
 | python | `*.py` and embedded Python | 2, 3, 4, 5, 12 |
-| react | `*.tsx`, `*.jsx`, React UI `.ts` | 1, 2, 8, 16 |
+| react | `*.tsx`, `*.jsx`, React UI `.ts` | 1, 2, 8, 15, 16 |
 | sql | `*.sql`, migrations | 4, 6 |
 | sqlite | `**/Sqlite*.cs`, `**/BaseSqliteRepository.cs`, `dash/server/KyberDash.Domain/Schema/**` | 4, 6 |
-| typescript | Node `*.ts`, `*.mts`, `*.cts`, `*.mjs` outside a React UI | 1, 2, 3, 4, 5, 6, 10, 12, 13, 14, 16 |
+| typescript | Node `*.ts`, `*.mts`, `*.cts`, `*.mjs` outside a React UI | 1, 2, 3, 4, 5, 6, 10, 12, 13, 14, 15, 16 |
 | rust | `*.rs`, `Cargo.toml`, `build.rs` outside Tauri | 3, 6 (no Kilo evidence) |
 | tauri | `src-tauri/**`, IPC, capabilities | 6, 12 (no Kilo evidence; also load the rust and react rows) |
 | go | `*.go`, `go.mod` | 3, 6 (no Kilo evidence) |

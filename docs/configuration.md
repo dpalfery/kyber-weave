@@ -629,7 +629,9 @@ Host rule ids must not start with `KW-ARB-`. The per-user
 `~/.config/kyber-weave/arbiter.yml` override may hold `provider:` and nothing else, and
 replaces the repository's provider field by field. The API key never appears here — or in
 any hook or MCP file: it resolves from `TYPESAFE_API_KEY`, then the OS credential store
-entry for the endpoint origin. To use OpenRouter, set `endpoint` to
+entry for the endpoint origin. A loopback endpoint needs no key and is sent none, and no key is sent over plain HTTP. The environment key serves an endpoint other than TypeSafe's
+only when your own `arbiter.yml` names it; one set only in the repository's configuration
+needs a stored key. To use OpenRouter, set `endpoint` to
 `https://openrouter.ai/api/v1` and `model` to `typesafe/jev-1.14` or `typesafe/jev-1.13`. See
 the [runbook](kyber-arbiter/runbook.md) for `setup`, `status`, and `doctor`.
 

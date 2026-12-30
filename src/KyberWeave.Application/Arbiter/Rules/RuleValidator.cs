@@ -589,7 +589,11 @@ public static class RuleValidator
             : $"Did you mean '{nearest}'? No other known {kind} is closer.";
     }
 
-    private static Diagnostic? CheckEndpoint(string endpoint, string? filePath)
+    /// <summary>
+    /// The finding for an endpoint the Arbiter cannot use: not an absolute http(s) URL, or plain HTTP off loopback.
+    /// <c>arbiter setup</c> and <c>install</c> ask before they prompt for or store a key.
+    /// </summary>
+    public static Diagnostic? CheckEndpoint(string endpoint, string? filePath)
     {
         if (!Uri.TryCreate(endpoint, UriKind.Absolute, out Uri? uri) ||
             (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))

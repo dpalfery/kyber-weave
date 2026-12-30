@@ -16,7 +16,7 @@ second agent try to refute what is broken. "replay" repeats only the checking on
 "loop" hands the same checks to one continuing session, a few at a time; the later steps are the same.
 "skeptic" is the kw-code-skeptic skill as one agent, with the plan and the docs tools; "second" has a second agent, with the docs tool, try to drop its findings.
 """
-import concurrent.futures, fcntl, functools, json, os, pathlib, re, shutil, statistics, subprocess, sys, time, uuid
+import concurrent.futures, fcntl, functools, json, math, os, pathlib, re, shutil, statistics, subprocess, sys, time, uuid
 
 import front
 
@@ -30,17 +30,18 @@ STRONG_MODEL = os.environ.get("KW_REVIEW_STRONG_MODEL", "claude-sonnet-5.6")
 BUDGET = float(os.environ.get("KW_REVIEW_BUDGET", "inf"))
 RESERVE = float(os.environ.get("KW_REVIEW_RESERVE", "50"))  # held back for each launch still running; one has cost 49.7
 SKILL = pathlib.Path(os.environ.get("KW_REVIEW_SKILL", HERE.parents[2] / "kw-code-skeptic/SKILL.md"))  # another version of the skeptic, to compare
-CASES = {c["id"]: c for c in json.loads(pathlib.Path(os.environ.get("KW_REVIEW_CASES", HERE / "cases.json")).read_text())["cases"]}
+CASE_FILE = pathlib.Path(os.environ.get("KW_REVIEW_CASES", HERE / "cases.json"))
+KINDS = ("v2", "plain", "strong", "listed", "replay", "remerge", "joined", "single", "loop", "skeptic", "second", "verify")
 CHARTERS = HERE.parents[4] / "products/kyber-squad/skills/code-review/references/lenses"
 
 # Checklist triggers: patterns looked for in added lines of code files.
 TRIGGERS = {
     "security": r"Process\.Start|ProcessStartInfo|ResolveLinkTarget|LinkTarget|ResolveLinks|Path\.Combine\(|innerHTML",
     "authz-tenancy": r"\[Authorize|\[AllowAnonymous|\[Http(Get|Post|Put|Delete|Patch)",
-    "performance": r"\bSELECT\b|\bDELETE FROM\b|\bINSERT (OR \w+ )?INTO\b",
-    "blast-radius-revertibility": r"CREATE TABLE|ALTER TABLE|SchemaVersion",
+    "performance": r"\bSELECT\b|(?i:\bselect\s[^;]*?\bfrom\b|\bdelete\s+from\b|\binsert\s+(or\s+\w+\s+)?into\b)",
+    "blast-radius-revertibility": r"(?i:\bcreate\s+table\b|\balter\s+table\b)|SchemaVersion",
 }
-TECH = {".cs": [2, 3, 5, 6, 7, 9, 10, 12, 14, 15, 16], ".tsx": [1, 2, 8, 16], ".ts": [1, 2, 8, 16]}
+TECH = {".cs": [2, 3, 5, 6, 7, 9, 10, 12, 14, 15, 16], ".tsx": [1, 2, 8, 15, 16], ".ts": [1, 2, 8, 15, 16]}
 ALWAYS = [1, 3, 10, 11]
 
 
@@ -56,7 +57,7 @@ def rules_for(clone, base, files):
         return "This repository has no REVIEW.md. Follow its AGENTS.md.\n"
     wanted = set(ALWAYS)
     for f in files:
-        wanted |= set(TECH.get(pathlib.Path(f).suffix, []))
+        wanted |= set(TECH.get(pathlib.Path(f).suffix.lower(), []))
     keep = []
     for part in re.split(r"(?m)^(?=#{2,3} )", text):
         head = part.splitlines()[0] if part else ""
@@ -64,6 +65,22 @@ def rules_for(clone, base, files):
         if head in ("## Ground rules", "## What not to flag", "### Scope discipline") or (number and int(number[1]) in wanted):
             keep.append(part)
     return "".join(keep) or text  # an older REVIEW.md without these headings is given whole
+
+
+def load_cases():
+    """The cases by id. An id and a repository name become folders under the work folder, so neither may name a path."""
+    try:
+        listed = json.loads(CASE_FILE.read_text())["cases"]
+        cases = {}
+        for case in listed:
+            if not all(isinstance(case[key], str) for key in ("id", "repo", "base", "head", "request")):
+                raise ValueError(f"a value that is not text in {case}")
+            if not re.fullmatch(r"\w[\w.-]*", case["id"]) or case["repo"] not in REPOS or case["id"] in cases:
+                raise ValueError(f"a repeated id, or an id or repository that cannot be used: {case['id']!r}, {case['repo']!r}")
+            cases[case["id"]] = case
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        sys.exit(f"{CASE_FILE}: {type(error).__name__}: {error}")
+    return cases
 
 
 def base_of(case):
@@ -80,11 +97,15 @@ def request_for(case, clone, base):
 
 
 def prepare(*ids):
-    for name, source in REPOS.items():
-        clone = WORK / f"{name}.git"
+    cases = load_cases()
+    if unknown := [i for i in ids if i not in cases]:
+        sys.exit(f"no case {', '.join(unknown)} in {CASE_FILE}")
+    chosen = [cases[i] for i in ids or cases]
+    for name in sorted({case["repo"] for case in chosen}):  # a repository no chosen case uses may not be there
+        clone, source = WORK / f"{name}.git", REPOS[name]
         if not clone.exists():
             git(source, "clone", "-q", "--bare", "--shared", str(source), str(clone))
-    for case in (CASES[i] for i in ids or CASES):
+    for case in chosen:
         clone, out = WORK / f"{case['repo']}.git", WORK / "cases" / case["id"]
         base = base_of(case)
         if out.exists():
@@ -94,7 +115,7 @@ def prepare(*ids):
         git(clone, "worktree", "add", "-q", "--detach", str(out / "tree"), case["head"])
         pack = out / "pack"
         diff = git(clone, "diff", base, case["head"])
-        files = git(clone, "diff", "--name-only", base, case["head"]).split()
+        files = git(clone, "diff", "--name-only", "-z", base, case["head"]).split("\0")[:-1]
         (pack / "diff.patch").write_text(diff)
         (pack / "changed-files.txt").write_text(git(clone, "diff", "--stat=200", base, case["head"]))
         (pack / "request.md").write_text(request_for(case, clone, base))
@@ -111,18 +132,36 @@ def prepare(*ids):
 def events(path):
     for line in path.read_text(errors="replace").splitlines():
         try:
-            yield json.loads(line)
+            event = json.loads(line)
         except ValueError:
-            pass
+            continue
+        if isinstance(event, dict):
+            yield event
+
+
+def data_of(event):
+    data = event.get("data")
+    return data if isinstance(data, dict) else {}
 
 
 def cost(path):
-    units = [(e.get("data") or {}).get("totalNanoAiu") for e in events(path) if e.get("type") == "session.usage_checkpoint"]
-    return max((u for u in units if u), default=0) / 1e9
+    """The units a log reports, or None when it holds no usage figure: absent is not zero."""
+    units = [data_of(e).get("totalNanoAiu") for e in events(path) if e.get("type") == "session.usage_checkpoint"]
+    units = [u for u in units if type(u) in (int, float) and math.isfinite(u) and u >= 0]  # JSON also allows true, NaN and -1
+    return max(units) / 1e9 if units else None
 
 
 def spent():
-    return sum(cost(p) for p in (WORK / "runs").glob("*/*.jsonl"))
+    """Units used so far. A stopped log with output but no usage figure is charged the reserve, never nothing."""
+    running = {p.stem for p in (WORK / "runs").glob("*.running")}  # those are reserved for separately
+    total = 0.0
+    for log in (WORK / "runs").glob("*/*.jsonl"):
+        used = cost(log)
+        if used is not None:
+            total += used
+        elif log.stat().st_size and f"{log.parent.name}-{log.stem}" not in running:
+            total += RESERVE
+    return total
 
 
 def reserve_budget(name):
@@ -131,8 +170,9 @@ def reserve_budget(name):
     with open(WORK / "runs/.lock", "w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         running = list((WORK / "runs").glob("*.running"))
-        if spent() + RESERVE * (len(running) + 1) > BUDGET:
-            sys.exit(f"budget: {spent():.1f} spent, {len(running)} running, limit {BUDGET}; not started")
+        used = spent()
+        if used + RESERVE * (len(running) + 1) > BUDGET:
+            sys.exit(f"budget: {used:.1f} spent, {len(running)} running, limit {BUDGET}; not started")
         marker = WORK / "runs" / f"{name}.running"
         marker.touch()
     return marker
@@ -153,22 +193,29 @@ def launch(out, step, prompt, tree, pack, agent, model=MODEL, session=None, docs
                *([f"--resume={session}" if log.exists() else f"--session-id={session}"] if session else [])]
     before = len(list(events(log))) if log.exists() else 0
     start = time.time()
+    code = None
     try:
         with open(log, "a") as stdout, open(out / f"{step}.err", "a") as stderr:
             code = subprocess.run(command, cwd=tree, env={**os.environ, "COPILOT_HOME": str(home)},
                                   stdin=subprocess.DEVNULL, stdout=stdout, stderr=stderr, timeout=3600).returncode
     finally:
         marker.unlink()
-    replies = [e["data"]["content"] for e in list(events(log))[before:] if e.get("type") == "assistant.message" and (e.get("data") or {}).get("content")]
+        if code != 0:  # kept on disk so that report never counts this run, whatever an earlier turn saved
+            (out / f"{step}.failed").write_text("copilot did not finish\n" if code is None else f"copilot exit {code}\n")
+    if code != 0:
+        sys.exit(f"{out.name} {step}: copilot exit {code}; its reply is not used, see {out / f'{step}.err'}")
+    replies = [e["data"]["content"] for e in list(events(log))[before:] if e.get("type") == "assistant.message" and isinstance(data_of(e).get("content"), str) and data_of(e)["content"]]
     reply = replies[-1] if replies else ""
     with open(out / f"{step}.md", "a") as text:
         text.write(reply + "\n")
-    print(f"{out.name} {step}: exit {code}, {cost(log):.1f} units, {time.time() - start:.0f}s, {len(reply)} chars", flush=True)
+    used = cost(log)
+    print(f"{out.name} {step}: exit {code}, {'unknown' if used is None else f'{used:.1f}'} units, {time.time() - start:.0f}s, {len(reply)} chars", flush=True)
     return reply
 
 
 DOCS_TOOLS = ["docs_answer_question_from_repo_documentation", "docs_get_coding_standard_for_technology"]
 BLOCK_LINES = 40  # changed lines in one block
+SEVERITIES = ("Critical", "Major", "Minor")
 CHECK_BATCH = int(os.environ.get("KW_REVIEW_CHECK_BATCH", "12"))  # checks or reports for one agent
 LOOP_STEP = int(os.environ.get("KW_REVIEW_LOOP_STEP", "5"))  # checks handed out in one turn of a looped session
 LOOP_TOKENS = 150_000  # a session longer than this is replaced; above 272,000 every token costs double
@@ -183,26 +230,28 @@ def blocks_of(diff):
     """Changed code in order, cut into blocks of about BLOCK_LINES changed lines, each within one file."""
     blocks = []
     for part in re.split(r"(?m)^(?=diff --git )", diff):
-        name = re.search(r"(?m)^\+\+\+ b/(.+)$", part) or re.search(r"(?m)^--- a/(.+)$", part)
-        if not name or re.search(NOT_LISTED, name[1]):
+        head = part.split("\n@@", 1)[0].splitlines()
+        named = {row[:4]: front.header_path(row) for row in head if row.startswith(("--- ", "+++ "))}
+        name = named.get("+++ ") or named.get("--- ")  # a deleted file is named by the old header only
+        if not name or re.search(NOT_LISTED, name):
             continue
-        text, changed, start, line = [], 0, None, 0
+        text, changed, start, line = [], 0, None, None  # a deleted file's hunk starts at line 0
         for row in part.splitlines():
             hunk = re.match(r"@@ -\S+ \+(\d+)", row)
             if hunk:
                 line = int(hunk[1])
-            elif not line:
+            elif line is None:
                 continue  # file header
             elif text and changed >= BLOCK_LINES and not row.startswith(("+", "-")) or changed >= 2 * BLOCK_LINES:
-                blocks.append((name[1], start, text))
+                blocks.append((name, start, text))
                 text, changed, start = [], 0, None
             if start is None:
                 start = line
             text.append(row if hunk else f"{line:5} {row}")
             changed += row.startswith(("+", "-"))
-            line += not hunk and not row.startswith("-")
+            line += not hunk and not row.startswith(("-", "\\"))
         if changed:
-            blocks.append((name[1], start, text))
+            blocks.append((name, start, text))
     return blocks
 
 
@@ -222,8 +271,8 @@ def in_batches(out, step, items, prompt, model, size=CHECK_BATCH):
 def session_tokens(session):
     """Tokens a session holds after its last turn, and whether Copilot shortened its history."""
     seen = list(events(WORK / "home/session-state" / session / "events.jsonl"))
-    held = [e["data"].get("currentTokens") or 0 for e in seen if e.get("type") == "session.shutdown"]
-    return held[-1] if held else 0, any("compaction" in e.get("type", "") for e in seen)
+    held = [data_of(e).get("currentTokens") or 0 for e in seen if e.get("type") == "session.shutdown"]
+    return held[-1] if held else 0, any("compaction" in str(e.get("type", "")) for e in seen)
 
 
 def in_loop(out, tree, pack, checks):
@@ -245,13 +294,18 @@ def in_loop(out, tree, pack, checks):
             ask = "These have no answer, or the code you quoted is not in the file you named. Answer them again, with code copied exactly from one place.\n\n"
             second = launch(out, step, ask + "\n".join(again), tree, pack, agent=False, model=CHECK_MODEL, session=session)
             redo = {a[0] for a in answers(tree, second)}
-            reply = "\n".join(l for l in reply.splitlines() if not (m := re.match(r"\W*(C\d+) ", l)) or m[1] not in redo) + "\n" + second
+            reply = "\n".join(l for l in reply.splitlines() if not (m := re.match(r"\W*(C\d+) ", l)) or padded(m[1]) not in redo) + "\n" + second
         replies.append(reply)
         held, shortened = session_tokens(session)
         print(f"{out.name} {step}: {n + len(now)} of {len(checks)} checks, {len(again)} asked again, session holds {held} tokens{', history was shortened' if shortened else ''}", flush=True)
         if held > LOOP_TOKENS or shortened:
             session = None
     return "\n".join(replies)
+
+
+def padded(token):
+    """An id as it was handed out: "B1" is B01 and "C7" is C007."""
+    return re.sub(r"^([BCF])0*(\d+)", lambda m: f"{m[1]}{int(m[2]):0{2 if m[1] == 'B' else 3}}", token)
 
 
 def quoted(tree, place, code):
@@ -269,7 +323,7 @@ def answers(tree, reply):
         code, reason = m.groups() if (m := re.match(r"(`+.*`+) \| (.*)", rest)) else (rest, "")
         verdict = verdict.strip("*` ").lower()
         if verdict in ("holds", "broken"):
-            yield number, verdict, place.strip("` "), code, reason, quoted(tree, place, code)
+            yield padded(number), verdict, place.strip("` "), code, reason, quoted(tree, place, code)
 
 
 def checking(out, tree, pack, checks, size=CHECK_BATCH, loop=False):
@@ -282,6 +336,8 @@ def checking(out, tree, pack, checks, size=CHECK_BATCH, loop=False):
         second = list(answers(tree, in_batches(out, "recheck", again, ask, CHECK_MODEL, size)))
         found = [a for a in found if a[0] in settled] + second
     left = sorted({c.split(" ")[0] for c in checks} - {a[0] for a in found if a[1] == "broken" or a[5]})
+    if left:  # the findings are still merged, to be read; the run is not one to count
+        (out / "unanswered.failed").write_text(" ".join(left) + "\n")
     broken = [a for a in found if a[1] == "broken"]
     reports = {f"F{n:03}": a for n, a in enumerate(broken, 1)}
     (out / "answers.json").write_text(json.dumps(found, indent=1))
@@ -291,12 +347,13 @@ def checking(out, tree, pack, checks, size=CHECK_BATCH, loop=False):
         # Reports on one file go to one agent, so that it can see which are the same problem.
         ordered = sorted(reports.items(), key=lambda r: r[1][2])
         reply = in_batches(out, "confirm", [f"{f} | {a[2]} | {a[3]} | {a[4]}" for f, a in ordered], ask, CONFIRM_MODEL)
-        verdicts = {m[1]: m[2] for m in re.finditer(r"(?m)^\W*(F\d+) \| (.+)$", reply)}
+        verdicts = {padded(m[1]): m[2] for m in re.finditer(r"(?m)^\W*(F\d+) \| (.+)$", reply)}
         for number, a in ordered:
             verdict = verdicts.get(number, "")
-            if real := re.match(r"\W*real\W*\| \W*(\w+)\W*\| (\S+) \| (.+)", verdict):
+            real = re.match(r"\W*real\W*\| \W*(\w+)\W*\| (\S+) \| (.+)", verdict, re.I)
+            if real and real[1].capitalize() in SEVERITIES:
                 lines.append(f"- **{real[1].capitalize()} — `{real[2].strip('`')}`** ({number}, {a[0]}): {real[3]}")
-            elif not verdict or not re.match(r"\W*(refuted|same as)", verdict):
+            elif not verdict or not re.match(r"\W*(refuted|same as)", verdict, re.I):
                 lines.append(f"- **Major — `{a[2]}`** ({number}, {a[0]}) (not confirmed): {a[4]}")
     print(f"{out.name}: {len(checks)} checks, {len(broken)} reported broken, {len(lines)} left after the second look, unanswered or without real code {left or 'none'}", flush=True)
     merge(out, tree, pack, lines)
@@ -308,22 +365,55 @@ MERGED = re.compile(r"(?m)^\W*((?:[FC]\d+[ ,]*)+)\| \W*(\w+)\W*\| ([^|]+?) \| (.
 def merge(out, tree, pack, lines):
     """Join repeated findings. Critical and major ones are the review; the rest go to notes.md."""
     (pack / "confirmed.md").write_text("\n".join(lines) + "\n")
-    waiting = {re.search(r"\((F\d+)", line)[1]: line for line in lines}
+    # A line that was joined before carries several numbers, and any of them names it.
+    waiting = {number: line for line in lines for number in re.findall(r"F\d+", re.search(r"\(((?:[FC]\d+[, ]*)+)\)", line)[1])}
     joined = []
     if len(lines) > 1:
         reply = launch(out, "merge", (HERE / "merge.md").read_text().format(PACK=pack), tree, pack, agent=False)
         for numbers, severity, place, text in MERGED.findall(reply):
-            mine = [n for n in re.findall(r"F\d+", numbers) if waiting.pop(n, None)]
+            if severity.capitalize() not in SEVERITIES:
+                print(f"{out.name}: the merge gave {numbers.strip()} the severity {severity!r}; its findings are kept as they were", flush=True)
+                continue
+            taken = {waiting[n] for n in map(padded, re.findall(r"F\d+", numbers)) if n in waiting}
+            mine = [n for n, line in waiting.items() if line in taken]
+            for n in mine:
+                del waiting[n]
             if mine:
                 joined.append(f"- **{severity.capitalize()} — `{place.replace('`', '')}`** ({', '.join(mine)}): {text}")
-    joined += waiting.values()  # a finding the merge forgot is kept as it was
+    kept = list(dict.fromkeys(waiting.values()))
+    joined += kept  # a finding the merge forgot is kept as it was
     minor = [line for line in joined if line.startswith("- **Minor")]
     (out / "review.md").write_text("\n".join(line for line in joined if line not in minor) + "\n")
     (out / "notes.md").write_text("\n".join(minor) + "\n")
-    print(f"{out.name}: {len(joined) - len(minor)} critical or major findings, {len(minor)} minor notes, {len(waiting)} kept unmerged", flush=True)
+    print(f"{out.name}: {len(joined) - len(minor)} critical or major findings, {len(minor)} minor notes, {len(kept)} kept unmerged", flush=True)
 
 
-def listing(out, tree, pack, case):
+def scan_of(case_id):
+    """What the free checks found for a case."""
+    scan = WORK / "scans" / f"{case_id}.json"
+    if not scan.exists():
+        return {"hits": [], "failed": {"all": "not run"}}
+    try:
+        found = json.loads(scan.read_text())
+        usable = isinstance(found["failed"], dict) and all(
+            type(hit["line"]) is int and all(isinstance(hit[key], str) for key in ("tool", "rule", "file", "message")) for hit in found["hits"])
+    except (ValueError, KeyError, TypeError, AttributeError):
+        usable = False
+    if not usable:
+        sys.exit(f"{scan}: not a result of the free checks; run front.py again")
+    return found
+
+
+def saved_checks(case_id):
+    """The checks listed run 1 of a case handed out, in number order."""
+    pack = WORK / f"runs/listed-{case_id}-1/pack"
+    saved = sorted(line for path in pack.glob("check-*.md") for line in path.read_text().splitlines() if line.strip())
+    if not saved:
+        sys.exit(f"{pack}: no saved checks; run listed {case_id} first")
+    return saved
+
+
+def listing(out, tree, pack, case, scan):
     """Build the list: ready-made checks from the script first, then what one agent adds for every block."""
     diff = (pack / "diff.patch").read_text()
     files = list(front.added_lines(diff))
@@ -336,26 +426,32 @@ def listing(out, tree, pack, case):
         rules = "This repository has no REVIEW.md. Follow its AGENTS.md.\n"
     (pack / "rules.md").write_text(rules)
     (pack / "questions.md").write_text("\n\n".join(front.questions(tree, files).values()))
-    scan = WORK / "scans" / f"{case['id']}.json"
-    hits = json.loads(scan.read_text()) if scan.exists() else {"hits": [], "failed": {"all": "not run"}}
-    if hits["failed"]:
-        print(f"{out.name}: free checks that did not run: {hits['failed']}", flush=True)
+    if scan["failed"]:
+        print(f"{out.name}: free checks that did not run: {scan['failed']}", flush=True)
 
     def block_at(name, line):
         """The block that holds a line, else the last one before it in the same file, else the whole change."""
         before = [i for i, (file, start, _) in zip(ids, blocks) if file == name and start <= line]
         return before[-1] if before else "B00"
 
-    ready = [f"{block_at(name, line)} | {name}:{line} | {text} | {where}" for name, line, text, where in front.ready_checks(diff, hits["hits"])]
+    ready = [f"{block_at(name, line)} | {name}:{line} | {text} | {where}" for name, line, text, where in front.ready_checks(diff, scan["hits"])]
     (pack / "ready.md").write_text("\n".join(ready) + "\n")
     prompt = (HERE / "list.md").read_text().format(PACK=pack, TREE=tree)
-    entries = re.findall(r"(?m)^\W*(B\d+ \|.+)$", launch(out, "list", prompt, tree, pack, agent=False, model=LIST_MODEL))
+    entries = block_entries(launch(out, "list", prompt, tree, pack, agent=False, model=LIST_MODEL))
     missing = sorted({"B00", *ids} - {e.split(" ")[0] for e in entries})
     if missing:
         print(f"{out.name}: no checks for {missing}, asking again", flush=True)
-        entries += re.findall(r"(?m)^\W*(B\d+ \|.+)$", launch(out, "list2", f"{prompt}\nThis time write checks only for: {', '.join(missing)}.", tree, pack, agent=False, model=LIST_MODEL))
+        entries += block_entries(launch(out, "list2", f"{prompt}\nThis time write checks only for: {', '.join(missing)}.", tree, pack, agent=False, model=LIST_MODEL))
+        if unlisted := sorted(set(missing) - {e.split(" ")[0] for e in entries}):
+            (out / "unlisted.failed").write_text(" ".join(unlisted) + "\n")
+            print(f"{out.name}: still no checks for {unlisted}; this run will not be counted", flush=True)
     print(f"{out.name}: {len(ready)} ready-made checks, {len(entries)} from the list maker, {len(blocks)} blocks", flush=True)
     return ready + entries
+
+
+def block_entries(reply):
+    """The checks a list reply writes, each under the block id as blocks.md has it."""
+    return [padded(entry) for entry in re.findall(r"(?m)^\W*(B\d+ \|.+)$", reply)]
 
 
 def numbered(entries):
@@ -365,16 +461,52 @@ def numbered(entries):
 
 def plan_of(tree, pack):
     """The plans and specs the change itself adds or edits, as one line for the prompt."""
-    names = re.findall(r"(?m)^diff --git .* b/(.+\.md)$", (pack / "diff.patch").read_text(errors="replace"))
+    found = re.findall(r'(?m)^diff --git .*? ("?b/.+\.md"?)$', (pack / "diff.patch").read_text(errors="replace"))
+    names = [front.unquote(name)[2:] for name in found]
     plans = [n for n in names if re.search(r"/(plans|specs)/", n) and not n.endswith("README.md") and (tree / n).is_file()]
     return "The plan is " + ", ".join(f"`{tree / n}`" for n in plans) + "." if plans else "No plan was handed over with this change."
 
 
+# The one form plain.md and skeptic-task.md ask for: - **Major** — `path/File.cs:12`: what goes wrong
+SEVERITY_FIRST = r"\s*(?:[-*]|\d+\.)\s*\W*(critical|major|minor)\b\W*(.+)$"
+PLACE_APART = r"\W*(critical|major|minor)\W+`([^`]+)`[\s:*]*(.+)"
+
+
+def findings_in(source, pattern):
+    """The findings of a saved reply. A reply that cannot be read is never taken for one with nothing to report."""
+    if not source.is_file():
+        sys.exit(f"{source}: no saved reply; make that run first")
+    text = source.read_text()  # whole: the report's headings may come in any order
+    found = [m.groups() for line in text.splitlines() if (m := re.match(pattern, line, re.I))]
+    if not found and not re.search(r"(?mi)^\W*no findings\.?\W*$", text):
+        sys.exit(f'{source}: no finding in the agreed form and no "No findings." line, so it cannot be read')
+    return found
+
+
 def run(kind, case_id, number="1"):
+    if kind not in KINDS:
+        sys.exit(f"no kind of run {kind!r}; use one of {', '.join(KINDS)}")
     case_dir, out = WORK / "cases" / case_id, WORK / "runs" / f"{kind}-{case_id}-{number}"
+    if kind in ("second", "verify"):  # on the review an earlier skeptic run saved
+        source = WORK / "runs" / f"{os.environ.get('KW_REVIEW_SECOND_OF', 'skeptic')}-{case_id}-{number}/review.md"
+        found = findings_in(source, SEVERITY_FIRST)
+    elif kind == "joined":
+        found = [f for n in "123" for f in findings_in(WORK / f"runs/plain-{case_id}-{n}/review.md", PLACE_APART)]
+    elif kind == "listed":
+        cases = load_cases()
+        if case_id not in cases:
+            sys.exit(f"no case {case_id} in {CASE_FILE}")
+        case, scan = cases[case_id], scan_of(case_id)
+    elif kind in ("replay", "single", "loop"):
+        saved = saved_checks(case_id)
     out.mkdir(parents=True)
     tree, pack = case_dir / "tree", out / "pack"
     shutil.copytree(case_dir / "pack", pack)
+    if kind in ("replay", "single", "loop", "remerge"):  # what the listed run left out is left out here too
+        gaps = ["unlisted.failed", *(["unanswered.failed"] if kind == "remerge" else [])]  # the others answer again
+        for gap in gaps:
+            if (marker := WORK / f"runs/listed-{case_id}-1/{gap}").exists():
+                shutil.copy(marker, out / gap)
     if kind in ("plain", "strong"):
         model = STRONG_MODEL if kind == "strong" else MODEL
         launch(out, "review", (HERE / "plain.md").read_text().format(PACK=pack, TREE=tree), tree, pack, agent=False, model=model)
@@ -383,52 +515,85 @@ def run(kind, case_id, number="1"):
         skill = SKILL.read_text().split("---\n", 2)[2]
         launch(out, "review", skill + (HERE / "skeptic-task.md").read_text().format(PACK=pack, TREE=tree, PLAN=plan_of(tree, pack)), tree, pack, agent=False, docs=True)
         return
-    if kind in ("second", "verify"):  # on the review an earlier skeptic run saved
-        source = WORK / "runs" / f"{os.environ.get('KW_REVIEW_SECOND_OF', 'skeptic')}-{case_id}-{number}/review.md"
-        review = re.split(r"(?mi)^\W*CHECKED\b", source.read_text())[0]
-        found = re.findall(r"(?mi)^\s*(?:[-*]|\d+\.)\s*\W*(critical|major|minor)\b\W*(.+)$", review)
+    if kind in ("second", "verify"):
         if found:
             (pack / "findings.md").write_text("\n".join(f"F{n:03} | {s.capitalize()} | {t.replace('**', '')}" for n, (s, t) in enumerate(found, 1)) + "\n")
             launch(out, kind, (HERE / {"second": "second-look.md", "verify": "verify.md"}[kind]).read_text().format(PACK=pack, TREE=tree), tree, pack, agent=False, docs=True)
+        else:
+            (out / f"{kind}.md").write_text("No findings to check.\n")
         return
     if kind == "listed":
-        checking(out, tree, pack, numbered(listing(out, tree, pack, CASES[case_id])))
+        checking(out, tree, pack, numbered(listing(out, tree, pack, case, scan)))
         return
     if kind == "remerge":  # only the last step, on an earlier full run
         merge(out, tree, pack, [l for l in (WORK / f"runs/listed-{case_id}-1/review.md").read_text().splitlines() if l.startswith("- ")])
         return
     if kind in ("single", "loop"):
-        saved = [line for p in (WORK / f"runs/listed-{case_id}-1/pack").glob("check-*.md") for line in p.read_text().splitlines()]
-        checking(out, tree, pack, sorted(saved), size=len(saved) if kind == "single" else CHECK_BATCH, loop=kind == "loop")
+        checking(out, tree, pack, saved, size=len(saved) if kind == "single" else CHECK_BATCH, loop=kind == "loop")
         return
     if kind == "joined":
-        found = [re.match(r"\W*(critical|major|minor)\W+`([^`]+)`[\s:*]*(.+)", l, re.I) for n in "123" for l in (WORK / f"runs/plain-{case_id}-{n}/review.md").read_text().splitlines()]
-        merge(out, tree, pack, [f"- **{m[1].capitalize()} — `{m[2]}`** (F{n:03}): {m[3]}" for n, m in enumerate(filter(None, found), 1)])
+        merge(out, tree, pack, [f"- **{s.capitalize()} — `{place}`** (F{n:03}): {text}" for n, (s, place, text) in enumerate(found, 1)])
         return
     if kind == "replay":  # only the checking step, on the list an earlier run saved
-        saved = "".join(p.read_text() for p in sorted((WORK / f"runs/listcheck-{case_id}-1/pack").glob("checks-*.md")))
-        checking(out, tree, pack, saved.splitlines())
+        checking(out, tree, pack, saved)
         return
     reply = launch(out, "review", f"MODE: review\nTREE: {tree}\nPACK: {pack}", tree, pack, agent=True)
-    if re.search(r"severity:\s*(critical|major)", reply):
+    if re.search(SERIOUS, reply):
         (pack / "findings.md").write_text(reply)
         launch(out, "verify", f"MODE: verify\nTREE: {tree}\nPACK: {pack}\nCheck only the critical and major findings.", tree, pack, agent=True)
+
+
+SERIOUS = r"(?i)severity:\s*(critical|major)"
+
+
+def id_blocks(reply):
+    """Each "- id:" block of a v2 reply, by its id."""
+    return {block.split("\n", 1)[0].strip(): block for block in re.split(r"(?m)^\s*(?:- )?id:[ \t]*", reply)[1:]}
+
+
+def reviewed(reply):
+    """True when the reviewer says it finished and every finding it counts is there."""
+    count = re.search(r"(?m)^\W*FINDINGS:\s*(\d+)", reply)
+    done = re.search(r"(?m)^\W*STATUS:\s*REVIEW_DONE\b(?!\s*\|)", reply)
+    ids = len(re.findall(r"(?m)^\s*(?:- )?id:", reply))
+    return bool(done and count) and int(count[1]) == ids == len(id_blocks(reply))  # an id used twice would hide a block
+
+
+def unfinished(out):
+    """Why a run cannot be counted, or None."""
+    def reply(name):
+        path = out / name
+        return path.read_text().strip() if path.exists() else ""
+
+    kind = out.name.split("-")[0]
+    if failed := sorted(path.stem for path in out.glob("*.failed")):
+        return f"FAILED at {', '.join(failed)}"
+    if kind in ("listcheck", "listed", "replay", "remerge", "joined", "single", "loop"):
+        complete = (out / "review.md").exists() or (out / "notes.md").exists()
+    elif kind in ("second", "verify"):
+        complete = bool(reply(f"{kind}.md"))
+    elif kind == "v2":
+        review = reply("review.md")
+        serious = {name for name, block in id_blocks(review).items() if re.search(SERIOUS, block)}
+        settled = {name for name, block in id_blocks(reply("verify.md")).items() if re.search(r"(?i)verdict:\s*(confirmed|refuted)\b(?!\s*\|)", block)}
+        complete = reviewed(review) and serious <= settled
+    else:
+        complete = bool(reply("review.md"))
+    return None if complete else "INCOMPLETE"
 
 
 def report():
     totals = {}
     for out in sorted(p for p in (WORK / "runs").iterdir() if p.is_dir()):
-        steps = [log.stem for log in out.glob("*.jsonl")]
-        replies = {step: (out / f"{step}.md").read_text() if (out / f"{step}.md").exists() else "" for step in steps}
-        needs_verify = out.name.startswith("v2") and re.search(r"severity:\s*(critical|major)", replies.get("review", ""))
-        if out.name.startswith(("listcheck", "listed", "replay", "remerge", "joined", "single", "loop")):
-            replies["review"] = (out / "review.md").read_text() if (out / "review.md").exists() else ""
-        if not replies.get("review") and not (out / "notes.md").exists() or (needs_verify and not replies.get("verify")):
-            print(out.name, "INCOMPLETE, left out of the median")
+        if why := unfinished(out):
+            print(out.name, f"{why}, left out of the median")
             continue
-        parts = {log.stem: round(cost(log), 1) for log in sorted(out.glob("*.jsonl"))}
-        totals.setdefault(out.name.split("-")[0], []).append(sum(parts.values()))
-        print(out.name, parts)
+        used = {log.stem: cost(log) for log in sorted(out.glob("*.jsonl"))}
+        if unknown := [step for step, units in used.items() if units is None]:
+            print(out.name, f"no usage figure for {', '.join(unknown)}, left out of the median")
+            continue
+        totals.setdefault(out.name.split("-")[0], []).append(sum(used.values()))
+        print(out.name, {step: round(units, 1) for step, units in used.items()})
     for kind, values in totals.items():
         print(f"{kind}: {len(values)} runs, median {statistics.median(values):.1f}, total {sum(values):.1f}")
 

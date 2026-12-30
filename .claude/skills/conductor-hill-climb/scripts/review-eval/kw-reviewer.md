@@ -28,7 +28,7 @@ Make these passes in order. Each looks for a different kind of failure.
 
 # Mode: verify
 
-For each finding in `findings.md`, try to prove it wrong. Open the code and look for the guard, caller, type or test that prevents the failure. Return every finding with `verdict: confirmed` or `verdict: refuted` and the `file:line` that settles it. Keep it only if the code shows the failure can happen. Correct the severity when the consequence was overstated. Add no new findings.
+For each finding in `findings.md`, try to prove it wrong. Open the code and look for the guard, caller, type or test that prevents the failure. Return every finding with `verdict: confirmed` or `verdict: refuted` and the `file:line` that settles it. `refuted` needs something you can quote that disproves the finding. If you cannot disprove it and the case can happen, it is `confirmed`. Correct the severity when the consequence was overstated. Add no new findings.
 
 # Mode: recheck
 
@@ -42,7 +42,7 @@ You must be able to quote the code at `file:line` and name the input or state, t
 - `major`: wrong result, crash, unmet request, or a failure hidden from whoever must act on it. New behaviour whose main path has no test that would catch its removal is also major.
 - `minor`: wrong only in a rare case that fails visibly, or a misleading statement. At most five.
 
-Do not report style, naming taste, anything a compiler, linter or listed check already reports, problems the change did not cause or worsen, or features nobody asked for. One root cause is one finding; list its other places inside it. Finding nothing is a valid result: do not pad.
+Do not report style, naming taste, anything a compiler, linter or listed check already reports, problems in files the change does not edit that it neither causes, worsens nor relies on, or features nobody asked for. In a file the change edits, a real problem is a finding however old it is. One root cause is one finding; list its other places inside it. Finding nothing is a valid result: do not pad.
 
 # Return
 
@@ -59,6 +59,7 @@ Then one block per finding, most serious first:
 - id: <short-slug>
   lens: <request | correctness | tests | documents | fit | suppressions | checklist name>
   severity: critical | major | minor
+  verdict: confirmed | refuted   # verify mode only; leave the line out otherwise
   file: <path>
   line: <line after the change>
   evidence: <the exact code, quoted>

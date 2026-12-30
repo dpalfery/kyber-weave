@@ -380,7 +380,7 @@ Set before the runs. `enforced` runs once on kw-253 and kw-577 with each of `gpt
 - Sol is the first reviewer to report `claude-reader-ignores-date-window`. Two serious bugs in kw-253 have still never been reported by anyone.
 - Every model answered every part. Neon answered all 23 parts of kw-577 and reported no findings at all; Helium reported only minor ones.
 - Two judges, one for each change. On 11 findings judged before they agreed on real or false for 8; the other 3 went from false to real, so the real shares may be a little high.
-- Findings are saved in `judged-round15.json`. One run each on two changes: small differences mean nothing.
+- Findings are saved in `judged-round15.json`. The number is not the test number: these are not findings of the fifteenth test below, which was not judged. One run each on two changes: small differences mean nothing.
 
 # Fifteenth test: gpt-6.2-sol without the loop, 2026-12-28
 
@@ -418,8 +418,9 @@ Set before the other eight runs. `skeptic` with the skill at the commit of this 
 | Terra, ten changes | Serious known bugs | All known bugs | Serious findings real | Judged critical or major | Median units |
 |---|---|---|---|---|---|
 | Without plan and standards | 11 of 21 | 15 of 38 | 28 of 49 (57%) | 14 | 21.2 |
-| With plan and standards | 11 of 21 | 14 of 38 | 33 of 45 (73%) | 13 | 22.5 |
+| With plan and standards | 11 of 21 | 13 of 38 | 33 of 45 (73%) | 13 | 22.5 |
 
+- One more known bug, `billing-header-shown-twice-for-own-turn`, appears only in a finding judged false (its second claim was judged true), so the all-known count leaves it out, as the earlier rounds would.
 - Gained `background-return-judged-without-caller-or-headers`, lost `ensure-reverts-edits-made-during-sync`. The other ten are the same, and the same nine serious bugs are missed by both.
 - **The rise from 57% to 73% is not established.** These judges disagreed with the earlier ones on 7 of 18 repeated findings: 5 went from false to real, 2 from real to false. On those 18 the same text gains three real findings from the judge alone. A share judged this way cannot measure a target of under 10% false.
 - 20 of the 33 real findings are minor in use, though reported as critical or major.
