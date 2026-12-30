@@ -520,8 +520,17 @@ public sealed class RunStartService(
                 Timeout = TimeSpan.FromSeconds(30),
                 MaxOutputBytes = 64 * 1024,
             }, cancellationToken).ConfigureAwait(false);
-            if (result.TimedOut || result.ExitCode != 0)
-                return RefusePullRequest("GitHub CLI lookup failed. Check the number, network, and gh authentication.");
+            if (result.TimedOut)
+                return RefusePullRequest("GitHub CLI lookup timed out after 30 seconds. Check the network and retry.");
+
+            if (result.ExitCode != 0)
+            {
+                string said = string.IsNullOrWhiteSpace(result.StandardError) ? result.StandardOutput : result.StandardError;
+                string firstLine = said.Trim().Split('\n')[0].Trim();
+                return RefusePullRequest(
+                    $"GitHub CLI lookup failed with exit code {result.ExitCode.ToString(CultureInfo.InvariantCulture)}" +
+                    $"{(firstLine.Length == 0 ? string.Empty : ": " + firstLine)}. Check the number, network, and gh authentication.");
+            }
 
             using JsonDocument answer = JsonDocument.Parse(result.StandardOutput);
             if (!GhJson.TryRequiredText(answer.RootElement, "headRefName", out string branch, out _)
