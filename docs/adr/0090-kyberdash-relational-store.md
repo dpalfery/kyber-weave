@@ -188,8 +188,8 @@ re-ingested from harness files. The owner's store held 17 harness ids
     No test opens a SQLite file. Store-interface suites run against
     `InMemoryRelationalStore`; adapter SQL is verified by passing
     the store an `IStoreDatabase` that records statements and returns canned
-    output, with DDL checked as text (its members are `ExecuteStatements`,
-    `ExecuteStatementsWithoutTransaction` and `QueryRows`); real-file behaviour is
+    output, with DDL checked as text (its members are `DatabasePath`,
+    `ExecuteStatements`, `ExecuteStatementsWithoutTransaction` and `QueryRows`); real-file behaviour is
     confirmed by the owner through re-ingest and the Copilot detail page
     (OD-8). This conflicts with [ADR 0089](0089-every-behaviour-is-testable-through-a-seam.md)
     decision 4 (one contract suite run against the fake and the real adapter
