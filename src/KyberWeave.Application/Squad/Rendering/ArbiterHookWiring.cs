@@ -319,11 +319,13 @@ public static class ArbiterHookWiring
 
     /// <summary>Produces the hook decisions for a render, under project scope.</summary>
     /// <remarks>
-    /// Hooks are produced only at <see cref="SquadDeploymentScope.Project"/>: a global install reads no project
-    /// configuration, so there is nowhere to enforce from (Req 22.4). With the Arbiter enabled every wired agent —
-    /// dispatcher or guarded — gets one hook per hooked target, in stable ordinal order so renders are
-    /// deterministic. With it off, only the dispatchers get one: the tools they call are dispatch calls, and the one
-    /// action left is prompt insertion, which runs with or without the Arbiter (Req 9.7).
+    /// Per-agent hooks are produced only at <see cref="SquadDeploymentScope.Project"/> (Req 22.4). A global install
+    /// carries its dispatch hook in the harness's own user-level hook file. The renderers write that file when the
+    /// Arbiter is enabled; with it off, only the Copilot renderer does.
+    /// With the Arbiter enabled every wired agent — dispatcher or guarded — gets one hook per hooked target, in
+    /// stable ordinal order so renders are deterministic. With it off, only the dispatchers get one: the tools they
+    /// call are dispatch calls, and the one action left is prompt insertion, which runs with or without the Arbiter
+    /// (Req 9.7).
     /// </remarks>
     public static IReadOnlyList<SquadArbiterHook> BuildHooks(
         SquadSource source,

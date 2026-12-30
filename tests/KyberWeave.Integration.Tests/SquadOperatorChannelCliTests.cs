@@ -319,7 +319,10 @@ public sealed class SquadOperatorChannelCliTests : IDisposable
         string? serverName = SquadOperatorChannelFixture.DefaultServerName)
     {
         return SquadTestCommands.Doctor(
-            new FakeProcessExecutor().WithProbeOutput("kyber-weave-mcp", "kyber-weave-mcp 1.2.3\n"),
+            // A global Copilot install writes the prompt hook, so doctor also probes the program it runs.
+            new FakeProcessExecutor()
+                .WithProbeOutput("kyber-weave-mcp", "kyber-weave-mcp 1.2.3\n")
+                .WithMatchingArbiterProbe(),
             h.UserPaths,
             Corpus.Root,
             h.GlobalRoots,

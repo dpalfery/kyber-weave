@@ -100,4 +100,7 @@ internal sealed class NoProjectsArbiterRefreshTargets : IArbiterRefreshTargets
 
     /// <inheritdoc />
     public IReadOnlyList<string> ReadGlobalTargets(string home) => [];
+
+    /// <inheritdoc />
+    public bool OwnsGlobalPromptHook(string home) => false;
 }

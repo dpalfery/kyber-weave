@@ -198,8 +198,9 @@ public static class ArbiterConfigLoader
 
         foreach (ArbiterRuleYaml entry in section.Rules)
         {
-            string id = entry.Id?.Trim() ?? string.Empty;
-            if (string.IsNullOrEmpty(id))
+            // YAML gives a null entry for an empty list item (`- ` or `~`), whatever the declared type says.
+            string id = entry is null ? string.Empty : entry.Id?.Trim() ?? string.Empty;
+            if (entry is null || string.IsNullOrEmpty(id))
                 throw new YamlException(
                     $"[{RuleValidator.MalformedSection}] arbiter.rules has an entry with no id. Every rule needs one.");
 
@@ -920,7 +921,7 @@ public static class ArbiterConfigLoader
             List<RuleDecideClause> clauses = new(entry.Decide.Count);
             foreach (ArbiterDecideClauseYaml clause in entry.Decide)
             {
-                if (string.IsNullOrWhiteSpace(clause.Answer))
+                if (clause is null || string.IsNullOrWhiteSpace(clause.Answer))
                 {
                     error = $"rule '{id}' has a decide entry with no answer.";
                     return false;
