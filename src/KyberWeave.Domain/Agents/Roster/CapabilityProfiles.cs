@@ -54,6 +54,9 @@ public static class CapabilityProfiles
     /// <summary>The profile of the root agent that fixes one bounded defect.</summary>
     public const string RootFixer = "root-fixer";
 
+    /// <summary>The <see cref="RootFixer"/> Copilot target envelope, which also reads the web.</summary>
+    public const string RootFixerCopilot = "root-fixer-copilot";
+
     /// <summary>The implementation target class.</summary>
     public const string Implementation = "implementation";
 
@@ -74,6 +77,7 @@ public static class CapabilityProfiles
             [PublishingWorker] = Implementation,
             [Documentation] = Implementation,
             [RootFixer] = Implementation,
+            [RootFixerCopilot] = Implementation,
             [Architect] = Planner,
             [ArchitectCopilot] = Planner,
             [ArchitectDevin] = Planner,
@@ -98,6 +102,7 @@ public static class CapabilityProfiles
         ProductPlanning,
         ProductPlanningDevin,
         RootFixer,
+        RootFixerCopilot,
     };
 
     /// <summary>The target class of <paramref name="capabilityProfile"/>, or <c>not-squad</c> when unknown.</summary>

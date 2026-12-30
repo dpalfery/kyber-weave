@@ -36,6 +36,7 @@ public sealed class ArbiterCanonicalSquadTests
         "read-only",
         "review-seat",
         "root-fixer",
+        "root-fixer-copilot",
         "worker",
     ];
 

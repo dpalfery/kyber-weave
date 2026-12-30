@@ -153,6 +153,7 @@ internal sealed class UpdateWorld : IDisposable
     /// <param name="arbiterHookRefresher">Refreshes rendered Arbiter hooks; none when null.</param>
     /// <param name="arbiterTargets">What the refresh covers; required with a refresher.</param>
     /// <param name="finishingProcess">Starts the hand-off child; the update system's when null.</param>
+    /// <param name="copilotPrompt">Refreshes the installed Copilot prompt; none when null.</param>
     /// <returns>The updater; the caller disposes it.</returns>
     internal SelfUpdater CreateUpdater(
         HttpMessageHandler handler,
@@ -164,7 +165,8 @@ internal sealed class UpdateWorld : IDisposable
         Func<string, IReadOnlyList<string>, ProcessResult>? captureProcess = null,
         IArbiterHookRefresher? arbiterHookRefresher = null,
         IArbiterRefreshTargets? arbiterTargets = null,
-        Func<string, IReadOnlyList<string>, bool, int>? finishingProcess = null) =>
+        Func<string, IReadOnlyList<string>, bool, int>? finishingProcess = null,
+        CopilotPromptRefresher? copilotPrompt = null) =>
         new(
             handler,
             host,
@@ -178,7 +180,8 @@ internal sealed class UpdateWorld : IDisposable
             captureProcess is { } capture ? (file, args, _) => Task.FromResult(capture(file, args)) : null,
             arbiterHookRefresher,
             finishingProcess,
-            arbiterTargets);
+            arbiterTargets,
+            copilotPrompt);
 
     /// <summary>Creates the stand-in for the installed binary an update hands off to.</summary>
     /// <param name="handler">The release transport.</param>
