@@ -182,7 +182,8 @@ failure. There are two sources, and neither copies the other.
 
 - **Host guidance.** `REVIEW.md` at the repository root, bound as `<review-guidance>` in Config
   Reg. It holds the defect classes this repository has actually been caught on. Each rule is
-  cited by id (`R2`–`R17`) or by section (`§N`). A new rule needs the same class of finding in
+  cited by id (`R2`–`R17`) or by section (`§N`, or the heading
+  where a section has no number). A new rule needs the same class of finding in
   three or more reviews, across at least two PRs; otherwise it becomes an example bullet under an
   existing section. Section 15 is the seam rule: direct resource access outside an adapter, logic
   in `KyberWeave.Domain`, and a unit test that reaches a real resource are findings for the

@@ -194,7 +194,7 @@ Everything from here down is council reference material.
 
 - **`code-reviewer` council**: each lens takes the sections that match it ([lens map](#lens-map)). The adjudicator discards any finding that does not meet the *Ground rules*.
 - Each review-lens seat returns `guidance: [<section ids>]` on every finding, for example `guidance: [R8, §1]`.
-- Rules tagged with an id (`R2`–`R17`) are cited by that id. Untagged bullets are cited by section number (`§N`). Never invent an id for an untagged bullet.
+- Rules tagged with an id (`R2`–`R17`) are cited by that id. Untagged bullets are cited by section number (`§N`), or by heading where a section has none (`Ground rules 6`, `Scope discipline`). Never invent an id for an untagged bullet.
 - A `NO FINDINGS` reply names the sections it checked.
 - A seat given guidance that returns no attestation is recorded as a council-coverage gap; its findings are not dropped.
 - *(low evidence)* marks a rule that rests on one PR or a thin body of evidence.
