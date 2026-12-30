@@ -6,13 +6,13 @@ Usage: front.py <code-folder> <diff.patch> <output.json>
 On its own it runs the free checks and keeps only what they say about the added lines. Runs ReSharper InspectCode and slopwatch on C#, and slop-scan on TypeScript and JavaScript. The code
 folder is built in place, so give it a copy that no reviewer reads. A tool that cannot run is
 reported in "failed": it never looks like a clean result.
-KW_JB, KW_SLOPWATCH and KW_SLOP_SCAN name the three programs.
+KW_JB, KW_SLOPWATCH and KW_SLOP_SCAN name the three programs. KW_SLOP_SCAN has no default: it is the full path of slop-scan.js.
 """
-import fnmatch, json, os, pathlib, re, subprocess, sys, tempfile, time
+import fnmatch, json, os, pathlib, re, subprocess, sys, tempfile, time, urllib.parse
 
 JB = os.environ.get("KW_JB", str(pathlib.Path.home() / ".dotnet/tools/jb"))
 SLOPWATCH = os.environ.get("KW_SLOPWATCH", "slopwatch")
-SLOP_SCAN = os.environ.get("KW_SLOP_SCAN", "slop-scan.js")
+SLOP_SCAN = os.environ.get("KW_SLOP_SCAN", "")
 HERE = pathlib.Path(__file__).resolve().parent
 TRIGGERS = json.loads((HERE / "triggers.json").read_text())
 TESTS = r"(^|/)[^/]*([Tt]ests?|__tests__)/|\.(spec|test)\.\w+$|_test\.\w+$"
@@ -188,8 +188,10 @@ def resharper(tree, files):
                 raise RuntimeError(f"no report for {solution}: {(done.stdout + done.stderr)[-400:]}")
             for run in json.loads(out.read_text(encoding="utf-8-sig"))["runs"]:
                 for hit in run["results"]:
+                    if not hit.get("locations"):  # about no line, so about no added line
+                        continue
                     where = hit["locations"][0]["physicalLocation"]
-                    path = (tree / solution.parent / where["artifactLocation"]["uri"]).resolve()
+                    path = (tree / solution.parent / urllib.parse.unquote(where["artifactLocation"]["uri"])).resolve()
                     yield path, where["region"]["startLine"], hit["ruleId"], hit["level"], hit["message"]["text"]
 
 
@@ -203,6 +205,8 @@ def slopwatch(tree, files):
 
 def slop_scan(tree, files):
     """Its report goes to a file: written to a pipe, slop-scan cuts it off at 64 KB."""
+    if not os.path.isabs(SLOP_SCAN):  # node would run a file of this name from whatever folder it starts in
+        raise RuntimeError("set KW_SLOP_SCAN to the full path of slop-scan.js")
     with tempfile.TemporaryFile("w+") as report:
         subprocess.run(["node", SLOP_SCAN, "scan", str(tree), "--json", "--ignore", "**/node_modules/**"], stdout=report, stderr=subprocess.PIPE, text=True, timeout=300)
         report.seek(0)

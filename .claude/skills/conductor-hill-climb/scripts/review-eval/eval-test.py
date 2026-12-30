@@ -296,5 +296,37 @@ class Selection(Case):
         self.assertEqual((names, "### 2. Other" in rules), ([], False))
 
 
+class Tools(Case):
+    def test_a_scanner_named_without_its_folder_is_not_run(self):
+        for name in ("", "slop-scan.js"):
+            with mock.patch.object(front, "SLOP_SCAN", name), mock.patch.object(front.subprocess, "run") as run:
+                found = front.collect(self.work, patch_for("a.ts", ["x"]))
+            run.assert_not_called()
+            self.assertIn("KW_SLOP_SCAN", found["failed"]["slop_scan"])
+
+    def analysed(self, *results):
+        """What the C# analyzer's report turns into, for a change that adds line 1 of "My File.cs"."""
+        self.put("A.sln", "")
+
+        def fake(command, **_):
+            out = next(arg[3:] for arg in command if arg.startswith("-o="))
+            pathlib.Path(out).write_text(json.dumps({"runs": [{"results": list(results)}]}))
+            return subprocess.CompletedProcess(command, 0, "", "")
+
+        with mock.patch.object(front.subprocess, "run", fake):
+            return list(front.resharper(self.work, ["My File.cs"]))
+
+    def result(self, locations):
+        return {"ruleId": "R", "level": "warning", "message": {"text": "m"}, "locations": locations}
+
+    def test_a_percent_encoded_path_matches_the_file(self):
+        where = {"physicalLocation": {"artifactLocation": {"uri": "My%20File.cs"}, "region": {"startLine": 1}}}
+        self.assertEqual([hit[0].name for hit in self.analysed(self.result([where]))], ["My File.cs"])
+
+    def test_a_result_with_no_location_is_passed_over(self):
+        where = {"physicalLocation": {"artifactLocation": {"uri": "a.cs"}, "region": {"startLine": 1}}}
+        self.assertEqual(len(self.analysed(self.result([]), self.result([where]))), 1)
+
+
 if __name__ == "__main__":
     unittest.main()
