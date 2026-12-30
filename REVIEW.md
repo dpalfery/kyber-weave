@@ -78,7 +78,7 @@ Check each when the diff touches the pattern.
 
 ### 5. Identity, dedup, and merge correctness
 
-- Merge only on positive identity: differing native IDs are different records; counter-only or time-proximity fusion only when IDs are absent.
+- Merge only on positive identity: differing native IDs are different records; counter-only or time-proximity fusion only when neither record has a native ID.
 - Positional matching never overrides explicit identity: identity first, position as fallback, one lookup shared by callers (drawer and detail view).
 - Dedup passes cover only sources that can produce twins; `isFileSource` is not evidence of one.
 - Merging counters compares *every* dimension, including `reasoning`.
@@ -99,9 +99,9 @@ Check each when the diff touches the pattern.
 
 ### 9. .NET / C# renderers and tool catalogs
 
-[C# standards](docs/standards/csharp/README.md) and the `code-review` skill's C# reference. Escaping: §12.
+[C# standards](docs/standards/csharp/csharp.standards.md) and the `code-review` skill's C# reference. Escaping: §12.
 
-- The tool catalog is an ordered, pinned list: a change updates the exact-order test deliberately, and sibling tools doing the same thing require the same capability (`filesystem.read`, `process.execute`).
+- The tool catalog is an ordered, pinned list: a change updates the exact-order test deliberately, and capabilities (`filesystem.read`, `process.execute`) stay consistent with sibling tools doing the same thing.
 - Link and Markdown rewriting handles titles and balanced parentheses (CommonMark), not just `[x](path)`.
 - Block-header appenders put a blank line before untrusted prompt text.
 - Digest comparisons compare like with like (SHA-256 hex of the body vs the body).
