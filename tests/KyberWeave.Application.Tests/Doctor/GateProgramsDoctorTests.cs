@@ -129,6 +129,8 @@ public sealed class GateProgramsDoctorTests
         Assert.Equal([(_world.Root, "slopwatch"), (web, "slopwatch"), (web, "webtool")], started);
         Assert.Contains("'dotnet slopwatch' (nested), 'dotnet webtool' (own); from 'web', run: dotnet tool restore", check.Reason, StringComparison.Ordinal);
         Assert.DoesNotContain("(root)", check.Reason, StringComparison.Ordinal);
+        // Run from the root, the command would not reach web's manifest, so no one-line fix is offered.
+        Assert.Null(check.Fix);
     }
 
     /// <summary>dotnet searches upwards from the gate's directory and stops at a manifest marked as the root.</summary>

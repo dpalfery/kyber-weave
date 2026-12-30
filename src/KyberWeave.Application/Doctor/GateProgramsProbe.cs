@@ -76,13 +76,15 @@ public static class GateProgramsProbe
         problems.AddRange(unrestored.Select(directory =>
             $"review gates start pinned .NET tools that are not restored here: {Named(directory)}; " +
             $"from {(directory.Key.Length == 0 ? "the repository root" : $"'{directory.Key}'")}, run: {RestoreCommand}"));
+        // The bare command restores only the manifests at and above where it is run; the reason names the other directories.
+        bool restoreFromRoot = unrestored.Count > 0 && unrestored.TrueForAll(directory => directory.Key.Length == 0);
         List<IGrouping<(string Directory, string Tool), GateCommand>> unknown = [.. In(ToolState.Unknown)];
         if (unknown.Count > 0)
             problems.Add($"these pinned .NET tools did not answer --version, so they could not be checked: {Named(unknown)}");
 
         return problems.Count == 0
             ? []
-            : [new DoctorCheck(CheckId, true, "warning: " + string.Join(". ", problems), unrestored.Count > 0 ? RestoreCommand : null)];
+            : [new DoctorCheck(CheckId, true, "warning: " + string.Join(". ", problems), restoreFromRoot ? RestoreCommand : null)];
 
         IEnumerable<IGrouping<(string Directory, string Tool), GateCommand>> In(ToolState state) =>
             tools.Where((_, index) => states[index] == state);
