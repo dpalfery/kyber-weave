@@ -1,5 +1,4 @@
 using System.Text.Json;
-using KyberWeave.Arbiter.Hooks;
 using KyberWeave.Contracts.Services;
 using KyberWeave.Core.Arbiter;
 using Xunit;
