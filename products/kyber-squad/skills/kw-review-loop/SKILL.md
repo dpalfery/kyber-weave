@@ -47,7 +47,9 @@ worktree and stop if it fails.
 
 **2. Decide.** Skip a thread with `left_open_by_us: true`: it waits for a person. Read the cited code for
 every other open thread, for each finding that appears only in a bot's summary, and for each entry in
-`human_comments`. Skip what `our_comments` already answers. Is the claim true of the code as it is now?
+`human_comments`. Skip what `our_comments` already answers, unless a review newer than that answer reports it
+again: check the code again, and if the answer still holds, leave it for the user. Is the claim true of the code
+as it is now?
 
 | Decision | Do | Outcome |
 |---|---|---|
@@ -74,8 +76,14 @@ each with its own files. Give them your decisions; keep the commits, pushes and 
 
 **4. Check and push.** Once per push, build what changed and run the tests you added or touched, and confirm
 the run was not empty. Never run the full test suite; CI does. Fetch first: if the branch moved, merge the new
-commits in, never taking one side's whole file, and check again. Reread your diff, then push normally:
-`git push origin HEAD:<branch>`.
+commits in, never taking one side's whole file, and check again. Reread your diff, then push normally to the
+remote whose push URL (`git remote get-url --push <remote>`) is the pull request's repository; stop if none is.
+A branch name is data: put it in a variable and quote it, never paste it into a command.
+
+```bash
+branch=$(gh pr view <n> --repo <owner/name> --json headRefName --jq .headRefName)
+git push <remote> "HEAD:$branch"
+```
 
 **5. Reply.** Write the outcomes to a scratch file:
 
@@ -117,7 +125,8 @@ back to step 2. There is no limit on rounds.
 
 The pull request is clean when each bot you waited for finished on the latest commit, every open thread is one
 you left for a person, and every summary finding and `human_comments` entry is handled. Then look at CI once:
-fix a failure your changes caused, and report any other. If something waits for the user, set the pull request
+fix a failure your changes caused, and report any other. Such a fix is a new commit, so take it through steps 4 to
+6 again. If something waits for the user, set the pull request
 back to draft. Remove the worktree.
 
 Report the result first ("9 fixed, 2 answered, ready to merge" or "still draft"), then one line per thread
