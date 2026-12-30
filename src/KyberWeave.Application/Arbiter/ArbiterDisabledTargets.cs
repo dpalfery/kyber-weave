@@ -87,11 +87,7 @@ public static class ArbiterDisabledTargets
                 string.IsNullOrWhiteSpace(workingDirectory) ? null : hostConfig.TryLoad(workingDirectory);
             if (loaded is { Success: false })
             {
-                if (IsOff(files, project: null, home, harnessOrTarget))
-                {
-                    Note(log, $"the project configuration cannot be read ({WorkerGuardRules.OneLine(loaded.Error ?? "unknown error")})");
-                }
-
+                Note(log, $"the project configuration cannot be read ({WorkerGuardRules.OneLine(loaded.Error ?? "unknown error")})");
                 return false;
             }
 

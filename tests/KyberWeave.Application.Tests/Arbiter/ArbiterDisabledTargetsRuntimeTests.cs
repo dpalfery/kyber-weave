@@ -108,6 +108,20 @@ public sealed class ArbiterDisabledTargetsRuntimeTests
             host.Files, host.Get<IHostConfigLoader>(), workingDirectory: null, host.HomeDirectory, "claude", TextWriter.Null));
     }
 
+    /// <summary>A project that cannot be read is logged even when the user list cannot be read either.</summary>
+    [Fact]
+    public void IsOffForEvent_WithBothConfigurationsUnreadable_SaysWhy()
+    {
+        using InMemoryArbiterHost host = InMemoryArbiterHost.Create();
+        host.Write(host.InWork(".kyber-weave", "kyber-weave.yml"), "arbiter: [\n");
+        host.Write(host.InHome(".kyber-weave", "kyber-weave.yml"), "arbiter: [\n");
+        using StringWriter log = new();
+
+        Assert.False(ArbiterDisabledTargets.IsOffForEvent(
+            host.Files, host.Get<IHostConfigLoader>(), host.WorkingDirectory, host.HomeDirectory, "claude", log));
+        Assert.Contains("the project configuration cannot be read", log.ToString(), StringComparison.Ordinal);
+    }
+
     [Fact]
     public void WorkerGuard_ACallMadeWhileTheArbiterIsOff_SpendsNoBudget()
     {
