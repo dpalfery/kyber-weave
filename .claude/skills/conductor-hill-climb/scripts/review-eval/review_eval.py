@@ -330,6 +330,8 @@ def checking(out, tree, pack, checks, size=CHECK_BATCH, loop=False):
         second = list(answers(tree, in_batches(out, "recheck", again, ask, CHECK_MODEL, size)))
         found = [a for a in found if a[0] in settled] + second
     left = sorted({c.split(" ")[0] for c in checks} - {a[0] for a in found if a[1] == "broken" or a[5]})
+    if left:  # the findings are still merged, to be read; the run is not one to count
+        (out / "unanswered.failed").write_text(" ".join(left) + "\n")
     broken = [a for a in found if a[1] == "broken"]
     reports = {f"F{n:03}": a for n, a in enumerate(broken, 1)}
     (out / "answers.json").write_text(json.dumps(found, indent=1))
@@ -432,6 +434,9 @@ def listing(out, tree, pack, case, scan):
     if missing:
         print(f"{out.name}: no checks for {missing}, asking again", flush=True)
         entries += re.findall(r"(?m)^\W*(B\d+ \|.+)$", launch(out, "list2", f"{prompt}\nThis time write checks only for: {', '.join(missing)}.", tree, pack, agent=False, model=LIST_MODEL))
+        if unlisted := sorted(set(missing) - {e.split(" ")[0] for e in entries}):
+            (out / "unlisted.failed").write_text(" ".join(unlisted) + "\n")
+            print(f"{out.name}: still no checks for {unlisted}; this run will not be counted", flush=True)
     print(f"{out.name}: {len(ready)} ready-made checks, {len(entries)} from the list maker, {len(blocks)} blocks", flush=True)
     return ready + entries
 
@@ -482,6 +487,11 @@ def run(kind, case_id, number="1"):
     out.mkdir(parents=True)
     tree, pack = case_dir / "tree", out / "pack"
     shutil.copytree(case_dir / "pack", pack)
+    if kind in ("replay", "single", "loop", "remerge"):  # what the listed run left out is left out here too
+        gaps = ["unlisted.failed", *(["unanswered.failed"] if kind == "remerge" else [])]  # the others answer again
+        for gap in gaps:
+            if (marker := WORK / f"runs/listed-{case_id}-1/{gap}").exists():
+                shutil.copy(marker, out / gap)
     if kind in ("plain", "strong"):
         model = STRONG_MODEL if kind == "strong" else MODEL
         launch(out, "review", (HERE / "plain.md").read_text().format(PACK=pack, TREE=tree), tree, pack, agent=False, model=model)

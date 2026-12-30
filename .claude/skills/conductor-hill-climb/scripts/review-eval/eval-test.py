@@ -350,5 +350,34 @@ class Tools(Case):
         self.assertEqual(len(self.analysed(self.result([]), self.result([where]))), 1)
 
 
+class Coverage(Case):
+    def test_a_run_with_an_unanswered_check_is_not_counted(self):
+        out = self.work / "runs/listed-a-1"
+        (out / "pack").mkdir(parents=True)
+        with mock.patch.object(review_eval, "in_batches", return_value=""):
+            self.quietly(review_eval.checking, out, self.work, out / "pack", ["C001 | B01 | f.cs:1 | x | y"])
+        self.assertIn("unanswered", review_eval.unfinished(out))
+
+    def test_a_run_with_an_unlisted_block_is_not_counted(self):
+        out = self.work / "runs/listed-a-1"
+        self.put("runs/listed-a-1/pack/diff.patch", patch_for("a.cs", ["x"]))
+        case = {"id": "a", "repo": "kw", "base": "b", "head": "h"}
+        with mock.patch.object(review_eval, "git", return_value=""), mock.patch.object(review_eval, "launch", return_value=""):
+            self.quietly(review_eval.listing, out, self.work, out / "pack", case, {"hits": [], "failed": {}})
+        self.assertIn("unlisted", review_eval.unfinished(out))
+
+    def test_runs_built_on_a_listed_run_keep_its_gaps(self):
+        self.put("cases/a/pack/request.md", "do it\n")
+        self.put("runs/listed-a-1/pack/check-1.md", "C001 | B01 | f:1 | x | y\n")
+        self.put("runs/listed-a-1/review.md", "- **Minor — `a`** (F001): one\n")
+        for gap in ("unlisted.failed", "unanswered.failed"):
+            self.put(f"runs/listed-a-1/{gap}", "B00\n")
+        with mock.patch.object(review_eval, "checking"), mock.patch.object(review_eval, "merge"):
+            review_eval.run("replay", "a")
+            review_eval.run("remerge", "a")
+        self.assertEqual([p.name for p in (self.work / "runs/replay-a-1").glob("*.failed")], ["unlisted.failed"])
+        self.assertEqual(len(list((self.work / "runs/remerge-a-1").glob("*.failed"))), 2)
+
+
 if __name__ == "__main__":
     unittest.main()
