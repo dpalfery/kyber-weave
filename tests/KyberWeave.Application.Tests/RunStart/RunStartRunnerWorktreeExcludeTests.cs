@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using KyberWeave.Application.RunStart;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Contracts.Services;
@@ -228,50 +229,82 @@ public sealed class RunStartRunnerWorktreeExcludeTests
         Assert.Contains("github.com/acme/project", lookup.Arguments);
     }
 
+    /// <summary>A numbered resume places the pull request's own branch, or refuses and says why.</summary>
+    /// <returns>The completed test.</returns>
     [Theory]
-    [InlineData("42", false, false, null)]
-    [InlineData("42", true, false, null)]
-    [InlineData("42", false, true, null)]
-    [InlineData("42", false, false, "404")]
-    [InlineData("42", false, false, "fork")]
-    [InlineData("42", false, false, "stale origin")]
-    [InlineData("42", false, false, "conflicting local")]
-    [InlineData("42", false, false, "invalid head")]
-    [InlineData("42", false, false, "malformed")]
-    [InlineData("feature", false, true, null)]
-    [InlineData("origin/42", false, true, null)]
-    public async Task ResumePlacesOnlyTheNamedBranch(string resume, bool dirty, bool branchExists, string? failure)
+    [InlineData("42", false, false, null, null)]
+    [InlineData("42", true, false, null, null)]
+    [InlineData("42", false, false, "local at head", null)]
+    [InlineData("42", true, false, "local at head", null)]
+    [InlineData("42", false, true, null, null)]
+    [InlineData("42", false, false, "404", "exit code 1: no pull request found")]
+    [InlineData("42", false, false, "timeout", "timed out")]
+    [InlineData("42", false, false, "fork", "in a fork")]
+    [InlineData("42", false, false, "stale origin", "does not match the pull request head")]
+    [InlineData("42", false, false, "conflicting local", "points elsewhere")]
+    [InlineData("42", false, false, "invalid head", "invalid branch name")]
+    [InlineData("42", false, false, "malformed", "unusable data")]
+    [InlineData("42", false, false, "other number", "answered for pull request #7")]
+    [InlineData("42", false, false, "no number", "'number' is missing")]
+    [InlineData("42", false, false, "no fork field", "'isCrossRepository' is missing")]
+    [InlineData("42", false, false, "numeric head", "'headRefOid' is not a string")]
+    [InlineData("42", false, false, "text fork", "'isCrossRepository' is not true or false")]
+    [InlineData("feature", false, true, null, null)]
+    [InlineData("origin/42", false, true, null, null)]
+    public async Task ResumePlacesOnlyTheNamedBranch(string resume, bool dirty, bool branchExists, string? scenario, string? refusal)
     {
         const string branch = "codex/fix/feature";
         const string head = "0123456789abcdef0123456789abcdef01234567";
         string requestedBranch = resume.Replace("origin/", string.Empty, StringComparison.Ordinal);
-        string reportedBranch = failure == "invalid head" ? "bad..branch" : branch;
-        string json = failure == "malformed" ? "{" :
-            $$"""{"headRefName":"{{reportedBranch}}","headRefOid":"{{head}}","isCrossRepository":{{(failure == "fork" ? "true" : "false")}}}""";
+        JsonObject answer = new()
+        {
+            ["number"] = scenario == "other number" ? 7 : 42,
+            ["headRefName"] = scenario == "invalid head" ? "bad..branch" : branch,
+            ["headRefOid"] = scenario == "numeric head" ? 1 : head,
+            ["isCrossRepository"] = scenario == "text fork" ? "false" : scenario == "fork",
+        };
+        if (scenario == "no number")
+            answer.Remove("number");
+        if (scenario == "no fork field")
+            answer.Remove("isCrossRepository");
+        string json = scenario == "malformed" ? "{" : answer.ToJsonString();
+        ProcessRunResult said = scenario switch
+        {
+            "404" => new(1, "no pull request found", false),
+            "timeout" => new(-1, string.Empty, TimedOut: true),
+            _ => new(0, json, false),
+        };
         ScriptedProcessRunner processes = new ScriptedProcessRunner()
-            .Script("gh", new ProcessRunResult(failure == "404" ? 1 : 0, json, false), "pr", "view", "42",
-                "--repo", "github.com/acme/project", "--json", "headRefName,headRefOid,isCrossRepository");
+            .Script("gh", said, "pr", "view", "42",
+                "--repo", "github.com/acme/project", "--json", "number,headRefName,headRefOid,isCrossRepository");
         ScriptedGitCommandRunner git = new((_, args) => args[0] switch
         {
             "rev-parse" when args[1] == "--abbrev-ref" => new(0, "origin/main", ""),
             "remote" => new(0, "git@github.com:acme/project.git", ""),
-            "check-ref-format" => failure == "invalid head" ? new(1, "", "") : new(0, branch, ""),
+            "check-ref-format" => scenario == "invalid head" ? new(1, "", "") : new(0, args[^1], ""),
             "status" => new(0, dirty ? " M README.md" : "", ""),
             "worktree" when args[1] == "list" => new(0, $"worktree {Repository}\n", ""),
             "rev-list" => new(0, "0\t0", ""),
             "rev-parse" when args[1] == "--git-path" => new(0, ExcludeAnswer, ""),
-            "rev-parse" when args[^1] == $"refs/heads/{branch}" => new(failure == "conflicting local" ? 0 : 1, "local-tip", ""),
-            "rev-parse" when args[^1] == $"refs/remotes/origin/{branch}" => new(0, failure == "stale origin" ? "other-tip" : head, ""),
+            "rev-parse" when args[^1] == $"refs/heads/{branch}" => scenario switch
+            {
+                "conflicting local" => new(0, "local-tip", ""),
+                "local at head" => new(0, head, ""),
+                _ => new(1, "", ""),
+            },
+            "rev-parse" when args[^1] == $"refs/remotes/origin/{branch}" => new(0, scenario == "stale origin" ? "other-tip" : head, ""),
             "rev-parse" when args[^1] == $"refs/heads/{requestedBranch}" || args[^1] == $"refs/remotes/origin/{requestedBranch}" =>
                 new(branchExists ? 0 : 1, head, ""),
             _ => new(0, head, ""),
         });
+
         RunStartOutcome outcome = await Service(ScriptedRunner(git), processes).StartAsync(Request() with { Resume = resume });
 
-        if (failure is not null)
+        if (refusal is not null)
         {
             Assert.Equal(RunStartStatus.RefusedInput, outcome.Status);
-            Assert.Contains(outcome.Messages, m => m.Text.Contains("#42", StringComparison.Ordinal));
+            Assert.Contains(outcome.Messages, m => m.Text.Contains("#42", StringComparison.Ordinal)
+                && m.Text.Contains(refusal, StringComparison.Ordinal));
             Assert.DoesNotContain(git.Calls, call => call.Arguments[0] is "switch" or "worktree");
             return;
         }
@@ -286,8 +319,17 @@ public sealed class RunStartRunnerWorktreeExcludeTests
         }
 
         Assert.Single(processes.Calls);
-        Assert.Contains(git.Calls, call => call.Arguments[0] == (dirty ? "worktree" : "switch")
-            && call.Arguments.Contains("--track") && call.Arguments[^1] == "refs/remotes/origin/" + branch);
+        IReadOnlyList<string> placed = Assert.Single(git.Calls, call => call.Arguments[0] == (dirty ? "worktree" : "switch")
+            && call.Arguments[1] != "list").Arguments;
+        if (scenario == "local at head")
+        {
+            Assert.Equal(branch, placed[^1]);
+            Assert.DoesNotContain("--track", placed);
+            return;
+        }
+
+        Assert.Contains("--track", placed);
+        Assert.Equal("refs/remotes/origin/" + branch, placed[^1]);
     }
 
     /// <summary>The real runner over a scripted git, with CodeGraph on the path so the start reaches the branch.</summary>
