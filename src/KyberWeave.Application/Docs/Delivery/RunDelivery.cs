@@ -657,7 +657,7 @@ public sealed partial class RunDelivery
         return index is null ? string.Empty : Path.GetDirectoryName(index)?.Replace('\\', '/') ?? string.Empty;
     }
 
-    /// <summary>Commits the todo folder, which the follow-up filing wrote after the review and nobody committed.</summary>
+    /// <summary>Commits the todo folder: a todo a person asked for can be written after the last task commit.</summary>
     private async Task<bool> CommitTodoFilesAsync(string todoFolder, DiagnosticReport report, CancellationToken cancellationToken)
     {
         const string message = "docs(todo): file the follow-up work this run found";

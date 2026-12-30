@@ -210,7 +210,7 @@ public sealed class ReviewGuidanceCouncilContractTests
     {
         string text = ReadProduct("agents/review-lens.md");
 
-        AssertContainsAll(text, "agents/review-lens.md", "guidance: <optional");
+        AssertContainsAll(text, "agents/review-lens.md", "guidance: <the REVIEW.md rule ids");
     }
 
     /// <summary>

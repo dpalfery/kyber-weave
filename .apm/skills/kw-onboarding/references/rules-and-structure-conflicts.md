@@ -39,10 +39,10 @@ Every statement in this assessment is either a rule or belongs in a standard.
   not match, the rule states the intent and the code is technical debt. The exception is a
   deliberate divergence, which must carry a code comment saying so. Never resolve a structure
   finding by rewriting the rule to describe the code, unless the user says the rule is wrong.
-- **Out-of-scope issues are filed, not fixed.** An issue an agent finds in a file it touched, but
-  outside its assigned scope, is filed as a todo (under **<todo-index>**). When the assigned scope
-  is finished, the user is asked whether to address the todo as a fresh pull request and run. A rule
-  that makes an agent "own every issue in a file it touches" contradicts this.
+- **Own what you touch; leave the rest to a person.** An agent fixes what is wrong in the code its
+  change edits or extends. Anything outside that is a note in the pull request, and becomes a todo
+  only when a person asks. A rule that tells an agent to defer what it finds in code it touches, or
+  to create todos on its own, contradicts this.
 - **The product's own gates are the gates.** Kyber-Weave's flow already defines where a run stops
   for a human (intake, plan approval, review, the `autonomy` setting). A rule that adds a stop or an
   "ask first" inside that flow, without saying how it relates to the flow's gates, stops autonomous
@@ -196,9 +196,9 @@ point to. Decide each candidate from phase B, and look for what no pattern catch
   standard that give different instructions for the same thing.
 - **Category 4:** misspelled headings or keywords; instructions that say what to "follow" or
   "consider" without naming the action or the file.
-- **Category 6:** rules about ownership of every issue in a touched file; "ask before" or "stop"
-  rules with no carve-out for an approved or autonomous run; approvals that duplicate the flow's
-  own gates.
+- **Category 6:** rules that defer what an agent finds in code it touches, or that have it create
+  todos unasked; "ask before" or "stop" rules with no carve-out for an approved or autonomous run;
+  approvals that duplicate the flow's own gates.
 - **Category 9:** apply the placement test to each statement in the always-loaded sources. For
   each statement that fails it, name the target standard (an existing technology standard, or a new
   one) and the one-line rule, if any, that should remain and point to it. Flag statements present in
