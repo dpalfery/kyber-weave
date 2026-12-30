@@ -141,6 +141,8 @@ public sealed class SuppressionScanTests
     [InlineData("[Fact, SlopwatchSuppressAttribute(\"SW001\", \"why\")]", "SlopwatchSuppress attribute")]
     [InlineData("SlopwatchSuppress(\"SW001\", \"the second line of a list\")]", "SlopwatchSuppress attribute")]
     [InlineData("[SlopwatchSuppress", "SlopwatchSuppress attribute")]
+    [InlineData("[SlopwatchSuppress /* why */ (\"SW001\", \"x\")]", "SlopwatchSuppress attribute")]
+    [InlineData("[SlopwatchSuppress // why", "SlopwatchSuppress attribute")]
     [InlineData("[assembly: SlopwatchSuppress(\"SW001\", \"why\")]", "SlopwatchSuppress attribute")]
     [InlineData("// slop-disable-next-line js_empty_catch fp: probed on purpose", "slop-disable comment")]
     [InlineData("# slop-disable all", "slop-disable comment")]
