@@ -415,6 +415,7 @@ public sealed class ArbiterHarnessGating : IArbiterHarnessGating
     /// Whether the user-level Copilot hook file only inserts task prompts: it was rendered with the Arbiter off and the
     /// user configuration still leaves it off. It then gates nothing and is not an Arbiter hook to list in the global
     /// targets. The hook reads that configuration on every dispatch, so turning the Arbiter on makes the same file a gate.
+    /// A file that cannot be read answers the same way: nothing shows it gates anything.
     /// </summary>
     private bool IsPromptOnlyCopilotHook(SquadTarget target, string hookPath, string home)
     {
@@ -431,7 +432,7 @@ public sealed class ArbiterHarnessGating : IArbiterHarnessGating
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            return false;
+            return true;
         }
     }
 

@@ -178,6 +178,27 @@ public sealed class ArbiterHarnessGatingSeamsTests
         Assert.DoesNotContain("gated by the global hook", row.State, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// A Copilot hook file that cannot be read was never verified, so the report must neither call it a live gate nor
+    /// ask for it to be listed in the global targets.
+    /// </summary>
+    [Fact]
+    public void Build_CallsAnUnreadableCopilotHookNoGate()
+    {
+        _files.CreateDirectory("/kw/home/.copilot");
+        _files.CreateDirectory("/kw/home/.copilot/hooks");
+        _files.WriteAllText("/kw/home/.copilot/hooks/kyber-arbiter.json", "kyber-weave-arbiter worker-guard");
+        _files.FailWhen(operation => IsReadOf(operation, "kyber-arbiter.json"), new IOException("locked"));
+        FakeSquadStateStore store = StoreOwning("hooks/kyber-arbiter.json", "copilot");
+
+        HarnessGatingReport report = Gating(store).Build(Root, Home, KyberWeaveConfigDefaults.Product, ["copilot"]);
+        HarnessGatingReport unlisted = Gating(store).Build(Root, Home, KyberWeaveConfigDefaults.Product, []);
+
+        HarnessGatingRow row = Assert.Single(report.Rows, row => row.Token == "copilot");
+        Assert.DoesNotContain("gated by the global hook", row.State, StringComparison.Ordinal);
+        Assert.DoesNotContain("copilot", unlisted.UnlistedGlobalTokens);
+    }
+
     /// <summary>Every seam the report reads through is required, so a missing one fails at construction, not on a read.</summary>
     [Fact]
     public void TheConstructorRefusesAMissingSeam()
@@ -190,6 +211,9 @@ public sealed class ArbiterHarnessGatingSeamsTests
         Assert.Throws<ArgumentNullException>(() =>
             new ArbiterHarnessGating(store, new FakeSquadGlobalRootResolver(Home), new NoClaudeHooks(), _files, new NoDeployment(), _paths, _environment, null!));
     }
+
+    private static bool IsReadOf(FileSystemOperation operation, string fileName) =>
+        operation.Name == "ReadAllText" && operation.Path?.EndsWith(fileName, StringComparison.Ordinal) == true;
 
     private ArbiterHarnessGating Gating(FakeSquadStateStore store) =>
         new(store, new FakeSquadGlobalRootResolver(Home), new NoClaudeHooks(), _files, new NoDeployment(), _paths, _environment, _configs);
