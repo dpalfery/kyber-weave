@@ -574,9 +574,11 @@ Two diagnostics accompany them. `KW-ARB-PROJECT-001` (warning) is raised once pe
 project enables Arbiter. `KW-ARB-GLOBAL-001` (warning) is raised when the global Squad receipt owns a hook block,
 or a harness's own shim hook file, for a harness missing from `arbiter.global.targets`: `kyber-weave update` would
 never refresh it. A Copilot hook file written with the Arbiter off does not count while the user
-configuration leaves the Arbiter off. A line also names a user configuration that does not load, when the
-harness's global hook is listed or owned and the project leaves the Arbiter unset. For a Copilot project
-deployment with no dispatch hook of its own, a line says when the user-level hook inserts the prompt. Its hint is `kyber-weave arbiter install --target <token>`. Doctor no longer prints
+configuration leaves the Arbiter off. The hint for `KW-ARB-GLOBAL-001` is `kyber-weave arbiter install --target <token>`.
+
+A line also names a user configuration that does not load, when the harness's global hook is listed or owned and
+the project leaves the Arbiter unset. For a Copilot project deployment with no dispatch hook of its own, a line
+says when the user-level hook inserts the prompt. Doctor no longer prints
 `Project hooks: installed.`, and status no longer prints `project overrides global`.
 
 Read-only inspection:

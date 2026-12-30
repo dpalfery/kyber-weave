@@ -215,6 +215,39 @@ public sealed class ArbiterHarnessGatingSeamsTests
         Assert.Contains(FakeKyberWeaveConfigRepository.UserConfigPath(Home), row.State, StringComparison.Ordinal);
     }
 
+    /// <summary>A user configuration that does not load gates nothing, whatever the hook file carries.</summary>
+    [Theory]
+    [InlineData("copilot", "/kw/home/.copilot/hooks", "kyber-arbiter.json", "kyber-weave-arbiter worker-guard --harness copilot-cli")]
+    [InlineData("cursor", "/kw/home/.cursor", "hooks.json", "kyber-weave-arbiter hook --harness cursor --scope global")]
+    public void Build_CallsNoHookAGate_WhenTheUserConfigDoesNotLoad(
+        string token, string directory, string fileName, string content)
+    {
+        _files.CreateDirectory($"/kw/home/.{token}");
+        _files.CreateDirectory(directory);
+        _files.WriteAllText($"{directory}/{fileName}", content);
+        _configs.WriteUserConfig(Home, "arbiter: [unclosed");
+        FakeSquadStateStore store = StoreOwning($"hooks/{fileName}", token);
+
+        HarnessGatingReport report = Gating(store).Build(Root, Home, KyberWeaveConfigDefaults.Product, [token]);
+
+        HarnessGatingRow row = Assert.Single(report.Rows, row => row.Token == token);
+        Assert.DoesNotContain("gated by the global hook", row.State, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// A deleted hook file gates nothing. Calling it an unlisted Arbiter hook would tell the operator to turn the
+    /// Arbiter on instead of writing the prompt hook again.
+    /// </summary>
+    [Fact]
+    public void Build_AsksForNoGlobalTarget_WhenTheRecordedCopilotHookIsGone()
+    {
+        FakeSquadStateStore store = StoreOwning("hooks/kyber-arbiter.json", "copilot");
+
+        HarnessGatingReport report = Gating(store).Build(Root, Home, KyberWeaveConfigDefaults.Product, []);
+
+        Assert.DoesNotContain("copilot", report.UnlistedGlobalTokens);
+    }
+
     /// <summary>
     /// A Copilot hook file that cannot be read was never verified, so the report must neither call it a live gate nor
     /// ask for it to be listed in the global targets.

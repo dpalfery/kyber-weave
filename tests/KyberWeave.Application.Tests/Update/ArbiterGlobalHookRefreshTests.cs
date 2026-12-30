@@ -1,6 +1,7 @@
 using KyberWeave.Application.Update;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.Arbiter;
+using KyberWeave.Core.Configuration;
 using KyberWeave.Core.Squad.Deployment;
 using KyberWeave.Data.Configuration;
 using KyberWeave.Testing.Squad;
@@ -151,7 +152,8 @@ public sealed class ArbiterGlobalHookRefreshTests
     public async Task AnUnreadableUserConfigIsReported_AndTheRefreshUsesTheDefaults()
     {
         List<string> log = [];
-        (string hookPath, ArbiterHookRefresher refresher) = CopilotRefresh("arbiter: [unclosed", log.Add);
+        (string hookPath, ArbiterHookRefresher refresher) = CopilotRefresh(
+            "arbiter:\n  enabled: true\n  rules: [~]\n  global:\n    targets: [copilot]\n", log.Add);
         Write(hookPath, "{\"version\": 1, \"hooks\": {}}");
 
         ArbiterHookRefreshResult result = await refresher.RefreshAsync([]);
@@ -176,6 +178,10 @@ public sealed class ArbiterGlobalHookRefreshTests
         userConfig.WriteGlobalTargets(home, ["copilot"]);
         FakeKyberWeaveConfigRepository configs = new();
         configs.WriteUserConfig(home, userYaml);
+        if (userYaml.Contains("targets:", StringComparison.Ordinal))
+        {
+            _state.Files.WriteAllText(UserHostConfigPath.Of(home), userYaml);
+        }
         string hookPath = Path.Combine(
             new SquadGlobalRoots(_ => null, home).ResolveGlobalRoot(SquadTarget.Copilot), "hooks", "kyber-arbiter.json");
         return (hookPath, new ArbiterHookRefresher(

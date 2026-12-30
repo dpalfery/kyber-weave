@@ -46,8 +46,9 @@ public interface IKyberWeaveConfigRepository
 
     /// <summary>
     /// Attempts to load only the <c>arbiter:</c> section of the per-user config file, which is all the user-level hook
-    /// reads. Every other member of the returned config is the product default, so an invalid setting elsewhere in the
-    /// file does not turn the Arbiter off. A missing file loads as the product defaults.
+    /// reads. Every other member of the returned config is the product default, so a setting another section rejects does
+    /// not turn the Arbiter off. A file the YAML reader cannot bind as a whole still fails, as it does for the hook. A
+    /// missing file loads as the product defaults.
     /// </summary>
     /// <param name="homeDirectory">The operator's home directory.</param>
     KyberWeaveConfigLoadResult TryLoadUserArbiterConfig(string homeDirectory);

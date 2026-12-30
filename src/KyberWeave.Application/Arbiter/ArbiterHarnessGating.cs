@@ -129,7 +129,7 @@ public sealed class ArbiterHarnessGating : IArbiterHarnessGating
             }
 
             Installed installed = new(target, token, listed, owned, deployed, hookPath);
-            HarnessGatingRow row = RowFor(installed, root, home, config);
+            HarnessGatingRow row = RowFor(installed, root, home, config, user.Success);
             // The user-level hook reads the user configuration only while the project leaves the Arbiter unset.
             if (!user.Success && config.Arbiter.ExplicitlyEnabled is null && (listed || owned) && !IsFallbackOnly(target))
             {
@@ -248,7 +248,8 @@ public sealed class ArbiterHarnessGating : IArbiterHarnessGating
         }
     }
 
-    private HarnessGatingRow RowFor(Installed installed, string root, string home, KyberWeaveConfig config)
+    private HarnessGatingRow RowFor(
+        Installed installed, string root, string home, KyberWeaveConfig config, bool userConfigLoads)
     {
         string token = installed.Token;
         if (IsFallbackOnly(installed.Target))
@@ -267,7 +268,7 @@ public sealed class ArbiterHarnessGating : IArbiterHarnessGating
             return PromptHookRow(
                 installed,
                 root,
-                live ? GlobalUserConfigState : NoProjectConfigState);
+                live && userConfigLoads ? GlobalUserConfigState : NoProjectConfigState);
         }
 
         if (installed.Target == SquadTarget.Claude)
@@ -463,7 +464,7 @@ public sealed class ArbiterHarnessGating : IArbiterHarnessGating
     /// Whether the user-level Copilot hook file only inserts task prompts: it was rendered with the Arbiter off and the
     /// user configuration still leaves it off. It then gates nothing and is not an Arbiter hook to list in the global
     /// targets. The hook reads that configuration on every dispatch, so turning the Arbiter on makes the same file a gate.
-    /// A file that cannot be read answers the same way: nothing shows it gates anything.
+    /// A file that is gone or cannot be read answers the same way: nothing shows it gates anything.
     /// </summary>
     private bool IsPromptOnlyCopilotHook(SquadTarget target, string hookPath, string home)
     {
@@ -474,8 +475,7 @@ public sealed class ArbiterHarnessGating : IArbiterHarnessGating
 
         try
         {
-            return _files.FileExists(hookPath)
-                && !CopilotRenderer.CarriesWorkerGuard(_files.ReadAllText(hookPath))
+            return (!_files.FileExists(hookPath) || !CopilotRenderer.CarriesWorkerGuard(_files.ReadAllText(hookPath)))
                 && _configs.TryLoadUserArbiterConfig(home).Config?.Arbiter.Enabled != true;
         }
         catch (Exception ex) when (FileFailure.Is(ex))
