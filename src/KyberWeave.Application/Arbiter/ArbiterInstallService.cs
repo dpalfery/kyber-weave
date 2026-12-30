@@ -7,6 +7,7 @@ using KyberWeave.Contracts.Repositories;
 using KyberWeave.Contracts.Services;
 using KyberWeave.Core.Arbiter;
 using KyberWeave.Core.Arbiter.Credentials;
+using KyberWeave.Core.Arbiter.Rules;
 using KyberWeave.Core.Configuration;
 using KyberWeave.Core.Docs.Scaffolding;
 using KyberWeave.Core.FileSystem;
@@ -126,6 +127,15 @@ public sealed class ArbiterInstallService(
         }
 
         ArbiterProviderKind providerKind = ReportProviderChoice(request, existingKind, effective.Provider.Kind, events);
+        bool needsKey = providerKind == ArbiterProviderKind.Systemone && !IsLoopbackEndpoint(endpoint);
+        // No key resolves for plain HTTP, so stop before a key is prompted for, stored or a hook deployed.
+        if (needsKey && RuleValidator.CheckEndpoint(endpoint, filePath: null) is { Code: RuleValidator.PlainHttpEndpoint } plainHttp)
+        {
+            events.Add(new ArbiterInstallError($"{plainHttp.Code}: {plainHttp.Message} {plainHttp.Hint}"));
+            context = InstallContext.Stopped(1);
+            return false;
+        }
+
         context = new InstallContext(
             0,
             root,
@@ -134,7 +144,7 @@ public sealed class ArbiterInstallService(
             KindName(providerKind),
             endpoint,
             origin,
-            providerKind == ArbiterProviderKind.Systemone && !IsLoopbackEndpoint(endpoint),
+            needsKey,
             effective);
         return true;
     }
