@@ -101,6 +101,8 @@ public sealed class ArbiterPromptHooksTests
     [InlineData("""{"bash":"echo 'kyber-weave-arbiter worker-guard --harness copilot-cli'"}""", false, true)]
     [InlineData("""{"bash":"false && kyber-weave-arbiter worker-guard --harness copilot-cli"}""", false, true)]
     [InlineData("""{"powershell":"kyber-weave-arbiter worker-guard --harness copilot-cli"}""", false, true)]
+    [InlineData("""{"bash":"\"kyber-weave-arbiter\" worker-guard --harness copilot-cli"}""", false, true)]
+    [InlineData("""{"powershell":"kyber-weave-arbiter.exe worker-guard --harness=copilot-cli"}""", false, true)]
     [InlineData("""{"bash":"kyber-weave-arbiter hook --harness copilot-cli --scope global"}""", false, false)]
     public void AGateIsClaimedStrictlyAndAGuardIsKeptLeniently(string entry, bool runs, bool kept)
     {

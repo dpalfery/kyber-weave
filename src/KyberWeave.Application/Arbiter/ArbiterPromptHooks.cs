@@ -16,6 +16,8 @@ namespace KyberWeave.Application.Arbiter;
 /// </summary>
 public static class ArbiterPromptHooks
 {
+    private const string WorkerGuardVerb = "worker-guard";
+
     // A shared file or an agent body holds the command line. A plugin shim spawns the program by arguments instead:
     // "kyber-weave-arbiter", "hook" for Bun, and "kyber-weave-arbiter", ["hook" for Node.
     private static readonly Regex RunsDispatchHook = new(
@@ -164,8 +166,8 @@ public static class ArbiterPromptHooks
     {
         ArgumentNullException.ThrowIfNull(content);
 
-        return string.Join(' ', content.Split([' ', '\t'], StringSplitOptions.RemoveEmptyEntries)).Contains(
-            ArbiterHookWiring.WorkerGuardCommandLine(HarnessRegistry.CopilotCli.Token), StringComparison.Ordinal);
+        // Just the command's name: any spelling of the program, its flags or its quoting still counts.
+        return content.Contains(WorkerGuardVerb, StringComparison.Ordinal);
     }
 
     private static string ShellField(IProcessEnvironment environment) =>
