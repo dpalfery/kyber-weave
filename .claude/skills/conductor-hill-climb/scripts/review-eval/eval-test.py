@@ -1,0 +1,459 @@
+#!/usr/bin/env python3
+"""Tests for the review evaluation scripts. Run: python3 eval-test.py
+
+No test starts an agent or a scanner: every outside program is replaced.
+"""
+import io, json, os, pathlib, subprocess, sys, tempfile, unittest
+from contextlib import redirect_stdout
+from unittest import mock
+
+WORK = pathlib.Path(tempfile.mkdtemp()).resolve()
+os.environ["KW_REVIEW_EVAL"] = str(WORK)
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+
+import front
+import review_eval
+
+
+def usage(nano):
+    return json.dumps({"type": "session.usage_checkpoint", "data": {"totalNanoAiu": nano}})
+
+
+class Case(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.work = pathlib.Path(temp.name).resolve()
+        patch = mock.patch.object(review_eval, "WORK", self.work)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def put(self, name, text):
+        path = self.work / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+        return path
+
+    def quietly(self, call, *args):
+        out = io.StringIO()
+        with redirect_stdout(out):
+            call(*args)
+        return out.getvalue()
+
+
+class Cost(Case):
+    def test_log_lines_of_another_shape_are_skipped(self):
+        log = self.put("runs/a/review.jsonl", "\n".join(["42", "[]", '{"type": "session.usage_checkpoint", "data": "x"}', usage(2e9)]))
+        self.assertEqual(review_eval.cost(log), 2.0)
+
+    def test_a_log_without_a_usage_figure_is_unknown_not_free(self):
+        log = self.put("runs/a/review.jsonl", '{"type": "other"}\n')
+        self.assertIsNone(review_eval.cost(log))
+        self.assertEqual(review_eval.spent(), review_eval.RESERVE)
+
+    def test_a_figure_that_is_no_amount_is_unknown(self):
+        for figure in ("true", "NaN", "Infinity", "-5"):
+            log = self.put("runs/a/review.jsonl", usage(0).replace("0}", figure + "}"))
+            self.assertIsNone(review_eval.cost(log), figure)
+
+    def test_a_running_log_is_not_charged_twice(self):
+        self.put("runs/a/review.jsonl", '{"type": "other"}\n')
+        self.put("runs/a-review.running", "")
+        self.assertEqual(review_eval.spent(), 0)
+
+    def test_the_budget_check_reads_the_history_once(self):
+        with mock.patch.object(review_eval, "spent", return_value=0.0) as spent:
+            review_eval.reserve_budget("a-review")
+        self.assertEqual(spent.call_count, 1)
+
+    def test_report_sums_before_rounding(self):
+        self.put("runs/plain-a-1/review.md", "No findings.\n")
+        for step in ["review", *[f"step{n}" for n in range(39)]]:
+            self.put(f"runs/plain-a-1/{step}.jsonl", usage(0.04e9))
+        self.assertIn("total 1.6", self.quietly(review_eval.report))
+
+
+def finished(findings=0, blocks=""):
+    return f"```text\nSTATUS: REVIEW_DONE\nFINDINGS: {findings}\n```\n{blocks}"
+
+
+class Completion(Case):
+    def launch(self, exit_code, content="partial"):
+        def fake(command, stdout, **_):
+            stdout.write(json.dumps({"type": "assistant.message", "data": {"content": content}}) + "\n")
+            return subprocess.CompletedProcess(command, exit_code)
+
+        out = self.work / "runs/plain-a-1"
+        out.mkdir(parents=True)
+        with mock.patch.object(review_eval.subprocess, "run", fake):
+            self.quietly(review_eval.launch, out, "review", "prompt", self.work, self.work, False)
+        return out
+
+    def test_a_failed_launch_is_not_used_and_not_counted(self):
+        with self.assertRaises(SystemExit):
+            self.launch(1)
+        out = self.work / "runs/plain-a-1"
+        self.put("runs/plain-a-1/review.md", "an earlier turn\n")
+        self.assertIn("FAILED", review_eval.unfinished(out))
+
+    def test_a_reply_that_is_not_text_is_no_reply(self):
+        self.assertEqual(review_eval.unfinished(self.launch(0, content=42)), "INCOMPLETE")
+
+    def test_a_finished_launch_is_counted(self):
+        self.assertIsNone(review_eval.unfinished(self.launch(0)))
+
+    def test_the_judging_steps_are_complete_on_their_own_reply(self):
+        for kind in ("second", "verify"):
+            self.put(f"runs/{kind}-a-1/{kind}.md", "F001 | keep\n")
+            self.assertIsNone(review_eval.unfinished(self.work / f"runs/{kind}-a-1"))
+
+    def test_an_empty_reply_is_incomplete(self):
+        self.put("runs/plain-a-1/review.md", "\n")
+        self.assertEqual(review_eval.unfinished(self.work / "runs/plain-a-1"), "INCOMPLETE")
+
+    def test_a_reviewer_that_reports_failure_is_not_counted(self):
+        self.put("runs/v2-a-1/review.md", "STATUS: REVIEW_FAILED\ncannot read the pack\n")
+        self.assertEqual(review_eval.unfinished(self.work / "runs/v2-a-1"), "INCOMPLETE")
+
+    def test_a_finding_count_that_disagrees_is_not_counted(self):
+        self.put("runs/v2-a-1/review.md", finished(2, "- id: one\n  severity: minor\n"))
+        self.assertEqual(review_eval.unfinished(self.work / "runs/v2-a-1"), "INCOMPLETE")
+
+    def test_a_severity_in_capitals_is_as_serious(self):
+        self.put("runs/v2-a-1/review.md", finished(1, "- id: one\n  severity: Major\n"))
+        self.assertEqual(review_eval.unfinished(self.work / "runs/v2-a-1"), "INCOMPLETE")
+
+    def test_an_id_used_twice_cannot_hide_a_finding(self):
+        self.put("runs/v2-a-1/review.md", finished(1, "- id: one\n  severity: major\n- id: one\n  severity: minor\n"))
+        self.assertEqual(review_eval.unfinished(self.work / "runs/v2-a-1"), "INCOMPLETE")
+
+    def test_each_serious_finding_needs_its_own_verdict(self):
+        self.put("runs/v2-a-1/review.md", finished(2, "- id: one\n  severity: major\n- id: two\n  severity: critical\n"))
+        self.put("runs/v2-a-1/verify.md", "- id: one\n  verdict: confirmed\n- id: one\n  verdict: confirmed\n")
+        self.assertEqual(review_eval.unfinished(self.work / "runs/v2-a-1"), "INCOMPLETE")
+
+    def test_serious_findings_need_verdicts(self):
+        self.put("runs/v2-a-1/review.md", finished(1, "- id: one\n  severity: major\n"))
+        self.put("runs/v2-a-1/verify.md", "looks fine to me\n")
+        self.assertEqual(review_eval.unfinished(self.work / "runs/v2-a-1"), "INCOMPLETE")
+        self.put("runs/v2-a-1/verify.md", "- id: one\n  verdict: refuted\n")
+        self.assertIsNone(review_eval.unfinished(self.work / "runs/v2-a-1"))
+
+
+class Replies(Case):
+    def case(self):
+        self.put("cases/a/pack/request.md", "do it\n")
+
+    def test_the_form_the_prompts_ask_for_is_the_form_the_parsers_read(self):
+        for name in ("plain.md", "skeptic-task.md"):
+            example = next(line for line in (review_eval.HERE / name).read_text().splitlines() if line.startswith("- **"))
+            reply = self.put("reply.md", example)
+            self.assertEqual(len(review_eval.findings_in(reply, review_eval.SEVERITY_FIRST)), 1, name)
+            self.assertEqual(review_eval.findings_in(reply, review_eval.PLACE_APART)[0][1], "path/File.cs:12", name)
+
+    def test_findings_after_the_checked_against_heading_are_read(self):
+        reply = self.put("reply.md", "CHECKED AGAINST\nthe plan\nTEST GAPS\n- **Minor** — `a.cs:1`: untested\n")
+        self.assertEqual(len(review_eval.findings_in(reply, review_eval.SEVERITY_FIRST)), 1)
+
+    def test_a_missing_reply_is_named(self):
+        self.case()
+        with self.assertRaisesRegex(SystemExit, "skeptic-a-1"):
+            review_eval.run("second", "a")
+
+    def test_an_unknown_severity_from_the_confirm_step_is_not_taken(self):
+        self.put("tree/f.cs", "var x = 1;\n")
+        pack = self.work / "out/pack"
+        pack.mkdir(parents=True)
+        replies = {"check": "C001 | BROKEN | f.cs:1 | `var x = 1;` | wrong", "confirm": "F001 | real | Blocker | f.cs:1 | bad"}
+        with mock.patch.object(review_eval, "in_batches", lambda out, step, *a, **k: replies[step]):
+            self.quietly(review_eval.checking, self.work / "out", self.work / "tree", pack, ["C001 | B01 | f.cs:1 | x | y"])
+        self.assertIn("**Major — `f.cs:1`** (F001, C001) (not confirmed)", (self.work / "out/review.md").read_text())
+
+    def test_a_reply_that_cannot_be_read_stops_the_run(self):
+        self.case()
+        self.put("runs/skeptic-a-1/review.md", "| path/File.cs:12 | major | wrong |\n")
+        with self.assertRaises(SystemExit):
+            review_eval.run("second", "a")
+        self.assertFalse((self.work / "runs/second-a-1").exists())
+
+    def test_nothing_to_report_is_a_finished_judging_run(self):
+        self.case()
+        self.put("runs/skeptic-a-1/review.md", "No findings.\n")
+        review_eval.run("second", "a")
+        self.assertIsNone(review_eval.unfinished(self.work / "runs/second-a-1"))
+
+    def test_a_refuted_report_stays_refuted_in_any_case(self):
+        self.put("tree/f.cs", "var x = 1;\n")
+        pack = self.work / "out/pack"
+        pack.mkdir(parents=True)
+        replies = {"check": "C001 | BROKEN | f.cs:1 | `var x = 1;` | wrong", "confirm": "F001 | Refuted | f.cs:1 | `var x = 1;` | fine"}
+        with mock.patch.object(review_eval, "in_batches", lambda out, step, *a, **k: replies[step]):
+            self.quietly(review_eval.checking, self.work / "out", self.work / "tree", pack, ["C001 | B01 | f.cs:1 | x | y"])
+        self.assertEqual((self.work / "out/review.md").read_text().strip(), "")
+
+    def merged(self, lines, reply):
+        out = self.work / "out"
+        (out / "pack").mkdir(parents=True)
+        with mock.patch.object(review_eval, "launch", return_value=reply):
+            self.quietly(review_eval.merge, out, self.work, out / "pack", lines)
+        return (out / "review.md").read_text() + (out / "notes.md").read_text()
+
+    def test_any_number_of_a_joined_line_names_it(self):
+        lines = ["- **Major — `a`** (F002, F019): one", "- **Major — `b`** (F003): two"]
+        text = self.merged(lines, "F019 F003 | Major | f.cs:1 | both")
+        self.assertEqual(text.strip(), "- **Major — `f.cs:1`** (F002, F019, F003): both")
+
+    def test_merge_numbers_written_without_zeros_are_the_same_numbers(self):
+        lines = ["- **Major — `a`** (F001): one", "- **Major — `b`** (F002): two"]
+        text = self.merged(lines, "F1 F2 | Major | f.cs:1 | both")
+        self.assertEqual(text.strip(), "- **Major — `f.cs:1`** (F001, F002): both")
+
+    def test_an_unknown_severity_keeps_the_findings_as_they_were(self):
+        lines = ["- **Minor — `a`** (F001): one", "- **Minor — `b`** (F002): two"]
+        text = self.merged(lines, "F001 F002 | Moderate | f.cs:1 | both")
+        self.assertEqual(text.strip().splitlines(), lines)
+
+
+class Inputs(Case):
+    def cases(self, *entries):
+        path = self.put("cases.json", json.dumps({"cases": list(entries)}))
+        patch = mock.patch.object(review_eval, "CASE_FILE", path)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def entry(self, **changes):
+        return {"id": "one", "repo": "kw", "base": "b", "head": "h", "request": "first-commit", **changes}
+
+    def test_a_usable_case_loads(self):
+        self.cases(self.entry())
+        self.assertEqual(list(review_eval.load_cases()), ["one"])
+
+    def test_a_case_that_could_leave_the_work_folder_or_hide_another_is_refused(self):
+        for entries in ([self.entry(id="../../victim")], [self.entry(id="/tmp/victim")], [self.entry(repo="../kw")], [self.entry(), self.entry()], [{"id": "one"}]):
+            self.cases(*entries)
+            with self.assertRaises(SystemExit, msg=entries):
+                review_eval.load_cases()
+
+    def test_a_bad_case_file_does_not_stop_the_report(self):
+        (self.work / "runs").mkdir()
+        self.cases({})
+        self.quietly(review_eval.report)
+
+    def test_only_the_repositories_of_the_chosen_cases_are_cloned(self):
+        self.cases(self.entry(), self.entry(id="two", repo="demo"))
+        with mock.patch.object(review_eval, "git", return_value="") as git:
+            self.quietly(review_eval.prepare, "one")
+        self.assertEqual([call.args[0] for call in git.call_args_list if "clone" in call.args], [review_eval.REPOS["kw"]])
+
+    def test_an_unknown_kind_starts_nothing(self):
+        with mock.patch.object(review_eval, "launch") as launch, self.assertRaises(SystemExit):
+            review_eval.run("plian", "a")
+        launch.assert_not_called()
+
+    def test_runs_that_need_saved_checks_stop_without_them(self):
+        self.put("cases/a/pack/request.md", "do it\n")
+        for kind in ("replay", "single", "loop"):
+            with self.assertRaises(SystemExit, msg=kind):
+                review_eval.run(kind, "a")
+            self.assertFalse((self.work / f"runs/{kind}-a-1").exists())
+
+    def test_replay_checks_what_the_listed_run_saved(self):
+        self.put("cases/a/pack/request.md", "do it\n")
+        self.put("runs/listed-a-1/pack/check-1.md", "C001 | B01 | f:1 | x | y\n")
+        with mock.patch.object(review_eval, "checking") as checking:
+            review_eval.run("replay", "a")
+        self.assertEqual(checking.call_args[0][3], ["C001 | B01 | f:1 | x | y"])
+
+    def test_a_broken_scan_is_named(self):
+        hit = {"tool": "t", "rule": "r", "file": "f", "line": "12", "message": "m"}
+        for text in ('{"hits": [', '{"hits": [{}], "failed": {}}', "[]", json.dumps({"hits": [hit], "failed": {}})):
+            self.put("scans/a.json", text)
+            with self.assertRaisesRegex(SystemExit, "a.json", msg=text):
+                review_eval.scan_of("a")
+
+
+def patch_for(path, rows, header="+++ b/{}", new=False):
+    """A one-file diff that adds the rows."""
+    return "\n".join([f"diff --git a/{path} b/{path}", *(["new file mode 100644"] if new else []), "--- /dev/null",
+                      header.format(path), f"@@ -0,0 +1,{len(rows)} @@", *[f"+{row}" for row in rows]]) + "\n"
+
+
+QUOTED = 'diff --git "a/src/caf\\303\\251.cs" "b/src/caf\\303\\251.cs"\n--- "a/src/caf\\303\\251.cs"\n+++ "b/src/caf\\303\\251.cs"\n@@ -1 +1 @@\n-old\n+catch\n'
+
+
+class Paths(Case):
+    def test_a_quoted_path_is_read(self):
+        self.assertEqual(front.added_lines(QUOTED), {"src/caf\u00e9.cs": {1}})
+        self.assertIn("src/caf\u00e9.cs", [check[0] for check in front.ready_checks(QUOTED, [])])
+        self.assertEqual([block[0] for block in review_eval.blocks_of(QUOTED)], ["src/caf\u00e9.cs"])
+
+    def test_a_deleted_file_is_listed(self):
+        diff = "diff --git a/a.cs b/a.cs\ndeleted file mode 100644\n--- a/a.cs\n+++ /dev/null\n@@ -1,2 +0,0 @@\n-one\n-two\n"
+        [(name, start, text)] = review_eval.blocks_of(diff)
+        self.assertEqual((name, start, len(text)), ("a.cs", 0, 3))
+
+    def test_a_missing_final_newline_does_not_move_the_line_numbers(self):
+        diff = "--- a/a.cs\n+++ b/a.cs\n@@ -1 +1 @@\n-old\n\\ No newline at end of file\n+new\n"
+        [(_, _, text)] = review_eval.blocks_of(diff)
+        self.assertEqual(text[-1], "    1 +new")
+
+    def test_the_tab_after_a_name_with_spaces_is_not_part_of_it(self):
+        self.assertEqual(list(front.added_lines(patch_for("a b.cs", ["x"], header="+++ b/{}\t"))), ["a b.cs"])
+
+    def test_a_hunk_with_no_file_header_is_passed_over(self):
+        self.assertEqual(front.ready_checks("@@ -0,0 +1 @@\n+catch\n", []), [])
+
+    def test_each_file_of_a_plain_patch_is_read(self):
+        one = "--- src/a.cs\n+++ src/a.cs\n@@ -1 +1 @@\n--- old\n+catch\n"
+        diff = one + one.replace("a.cs", "b.cs")
+        self.assertEqual(front.added_lines(diff), {"src/a.cs": {1}, "src/b.cs": {1}})
+        self.assertEqual([check[0] for check in front.ready_checks(diff, [])], ["src/a.cs", "src/b.cs"])
+
+    def test_a_patch_without_git_headers_is_read(self):
+        diff = "--- a/x.cs\n+++ b/x.cs\n@@ -1 +1 @@\n-a\n+catch\n"
+        self.assertEqual([check[0] for check in front.ready_checks(diff, [])], ["x.cs"])
+
+
+class Selection(Case):
+    def checks(self, path, *rows):
+        return [(check[1], check[2]) for check in front.ready_checks(patch_for(path, rows), [])]
+
+    def triggered(self, identifier, path, row):
+        wanted = next(t["check"] for t in front.TRIGGERS if t["id"] == identifier)
+        return wanted in [text for _, text in self.checks(path, row)]
+
+    def test_a_silenced_warning_in_a_comment_is_checked(self):
+        for row in ("// eslint-disable-next-line", "  // @ts-ignore", "/* eslint-disable */"):
+            self.assertTrue(self.triggered("silenced", "a.ts", row), row)
+        self.assertFalse(self.triggered("catch", "a.ts", "// catch nothing"))
+
+    def test_an_unchanged_line_raises_no_check(self):
+        diff = "diff --git a/a.cs b/a.cs\n--- a/a.cs\n+++ b/a.cs\n@@ -1,3 +1,2 @@\n // slopwatch-ignore SW001\n-// slopwatch-ignore SW002\n+var x = 1;\n"
+        self.assertEqual(front.ready_checks(diff, []), [])
+
+    def test_an_extension_in_capitals_is_still_code(self):
+        self.assertTrue(self.triggered("catch", "Program.CS", "catch {}"))
+        with mock.patch.object(front, "resharper", return_value=iter([])) as tool, mock.patch.object(front, "slopwatch", return_value=iter([])) as other:
+            tool.__name__, other.__name__ = "resharper", "slopwatch"
+            front.collect(self.work, patch_for("Program.CS", ["x"]))
+        tool.assert_called_once()
+
+    def test_sql_in_any_case_is_checked_and_linq_is_not_sql(self):
+        self.assertTrue(self.triggered("sql-read", "a.cs", 'var q = "select id from t order by id";'))
+        self.assertTrue(self.triggered("sql-write", "a.cs", '"insert into t values (1)"'))
+        self.assertTrue(self.triggered("sql-delete", "a.cs", '"delete from t"'))
+        self.assertTrue(self.triggered("sql-delete", "a.cs", '"truncate orders;"'))
+        self.assertFalse(self.triggered("sql-delete", "a.cs", "var UNTRUNCATED = 1;"))
+        self.assertFalse(self.triggered("sql-read", "a.cs", "var ids = rows.Select(r => r.Id);"))
+
+    def test_a_folder_that_only_starts_alike_is_not_the_solutions(self):
+        self.put("src/server/A.sln", "")
+        self.assertEqual(front.solutions(self.work, ["src/server2/Foo.cs"]), {})
+
+    def test_a_solution_owns_only_what_is_under_its_folder_or_its_tests(self):
+        self.put("src/server/A.sln", "")
+        self.put("src/server2/B.sln", "")
+        owned = front.solutions(self.work, ["src/server2/Foo.cs", "src/server.tests/T.cs"])
+        self.assertEqual({k.name: v for k, v in owned.items()}, {"B.sln": ["src/server2/Foo.cs"], "A.sln": ["src/server.tests/T.cs"]})
+
+    def test_a_manifest_with_no_dependencies_does_not_stop_the_questions(self):
+        self.put("package.json", '{"dependencies": null, "devDependencies": {"svelte": "5"}}')
+        self.assertIn("svelte", front.questions(self.work, ["src/routes/+page.ts"]))
+
+    def test_a_migration_gets_the_sql_questions(self):
+        self.assertIn("sql", front.questions(self.work, ["src/Migrations/20260101_AddOrders.cs"]))
+
+    def test_a_svelte_runes_module_gets_the_svelte_questions(self):
+        self.put("package.json", '{"dependencies": {"svelte": "5"}}')
+        self.assertIn("svelte", front.questions(self.work, ["src/lib/state.svelte.js"]))
+
+    def test_a_change_that_only_deletes_still_gets_the_general_questions(self):
+        self.assertIn("often-missed", front.questions(self.work, []))
+
+    def test_a_typescript_pack_gets_the_seam_rules(self):
+        with mock.patch.object(review_eval, "git", return_value="### 15. Seams\nrule\n"):
+            for name in ("a.ts", "a.tsx"):
+                self.assertIn("Seams", review_eval.rules_for(self.work, "base", [name]), name)
+                self.assertIn(15, review_eval.TECH[pathlib.Path(name).suffix])
+
+    def test_a_table_that_matches_nothing_still_filters(self):
+        text = "## Ground rules\nx\n### 2. Other\ny\n### By technology\n| Technology | Files | Take these sections |\n|---|---|---|\n| csharp | `*.cs` | 2 |\n"
+        rules, names = front.repository_rules(text, ["a.md"])
+        self.assertEqual((names, "### 2. Other" in rules), ([], False))
+
+
+class Tools(Case):
+    def test_a_scanner_named_without_its_folder_is_not_run(self):
+        for name in ("", "slop-scan.js"):
+            with mock.patch.object(front, "SLOP_SCAN", name), mock.patch.object(front.subprocess, "run") as run:
+                found = front.collect(self.work, patch_for("a.ts", ["x"]))
+            run.assert_not_called()
+            self.assertIn("KW_SLOP_SCAN", found["failed"]["slop_scan"])
+
+    def analysed(self, *results):
+        """What the C# analyzer's report turns into, for a change that adds line 1 of "My File.cs"."""
+        self.put("A.sln", "")
+
+        def fake(command, **_):
+            out = next(arg[3:] for arg in command if arg.startswith("-o="))
+            pathlib.Path(out).write_text(json.dumps({"runs": [{"results": list(results)}]}))
+            return subprocess.CompletedProcess(command, 0, "", "")
+
+        with mock.patch.object(front.subprocess, "run", fake):
+            return list(front.resharper(self.work, ["My File.cs"]))
+
+    def result(self, locations):
+        return {"ruleId": "R", "level": "warning", "message": {"text": "m"}, "locations": locations}
+
+    def test_a_percent_encoded_path_matches_the_file(self):
+        where = {"physicalLocation": {"artifactLocation": {"uri": "My%20File.cs"}, "region": {"startLine": 1}}}
+        self.assertEqual([hit[0].name for hit in self.analysed(self.result([where]))], ["My File.cs"])
+
+    def test_a_file_in_no_solution_is_reported_as_not_inspected(self):
+        self.put("src/a/A.sln", "")
+        with mock.patch.object(front.subprocess, "run") as run, self.assertRaisesRegex(RuntimeError, "tools/X.cs"):
+            list(front.resharper(self.work, ["tools/X.cs"]))
+        run.assert_not_called()
+
+    def test_a_result_with_no_location_is_passed_over(self):
+        where = {"physicalLocation": {"artifactLocation": {"uri": "a.cs"}, "region": {"startLine": 1}}}
+        others = [self.result([]), self.result([{"logicalLocations": []}]), self.result([{"physicalLocation": {"artifactLocation": {"uri": "a.cs"}}}])]
+        self.assertEqual(len(self.analysed(*others, self.result([where]))), 1)
+
+
+class Coverage(Case):
+    def test_a_run_with_an_unanswered_check_is_not_counted(self):
+        out = self.work / "runs/listed-a-1"
+        (out / "pack").mkdir(parents=True)
+        with mock.patch.object(review_eval, "in_batches", return_value=""):
+            self.quietly(review_eval.checking, out, self.work, out / "pack", ["C001 | B01 | f.cs:1 | x | y"])
+        self.assertIn("unanswered", review_eval.unfinished(out))
+
+    def test_a_run_with_an_unlisted_block_is_not_counted(self):
+        out = self.work / "runs/listed-a-1"
+        self.put("runs/listed-a-1/pack/diff.patch", patch_for("a.cs", ["x"]))
+        case = {"id": "a", "repo": "kw", "base": "b", "head": "h"}
+        with mock.patch.object(review_eval, "git", return_value=""), mock.patch.object(review_eval, "launch", return_value=""):
+            self.quietly(review_eval.listing, out, self.work, out / "pack", case, {"hits": [], "failed": {}})
+        self.assertIn("unlisted", review_eval.unfinished(out))
+
+    def test_an_id_written_without_its_zeros_is_the_same_id(self):
+        self.assertEqual(review_eval.block_entries("B1 | a.cs:1 | x\nB00 | - | y"), ["B01 | a.cs:1 | x", "B00 | - | y"])
+        self.put("f.cs", "var x = 1;\n")
+        self.assertEqual([a[0] for a in review_eval.answers(self.work, "C7 | holds | f.cs:1 | `var x = 1;` | fine")], ["C007"])
+
+    def test_runs_built_on_a_listed_run_keep_its_gaps(self):
+        self.put("cases/a/pack/request.md", "do it\n")
+        self.put("runs/listed-a-1/pack/check-1.md", "C001 | B01 | f:1 | x | y\n")
+        self.put("runs/listed-a-1/review.md", "- **Minor — `a`** (F001): one\n")
+        for gap in ("unlisted.failed", "unanswered.failed"):
+            self.put(f"runs/listed-a-1/{gap}", "B00\n")
+        with mock.patch.object(review_eval, "checking"), mock.patch.object(review_eval, "merge"):
+            review_eval.run("replay", "a")
+            review_eval.run("remerge", "a")
+        self.assertEqual([p.name for p in (self.work / "runs/replay-a-1").glob("*.failed")], ["unlisted.failed"])
+        self.assertEqual(len(list((self.work / "runs/remerge-a-1").glob("*.failed"))), 2)
+
+
+if __name__ == "__main__":
+    unittest.main()

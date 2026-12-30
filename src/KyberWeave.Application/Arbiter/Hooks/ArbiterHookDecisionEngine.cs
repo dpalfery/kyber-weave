@@ -1229,11 +1229,7 @@ internal sealed class ArbiterProviderComposer
     {
         try
         {
-            ArbiterProviderConfig repository = config.Arbiter.Provider;
-            ArbiterProviderConfig merged = _userSettings.ApplyTo(repository, _homeDirectory());
-            return string.Equals(merged.Endpoint, repository.Endpoint, StringComparison.Ordinal)
-                ? null
-                : merged.Endpoint;
+            return _userSettings.Resolve(config.Arbiter.Provider, _homeDirectory()).OverrideEndpoint;
         }
         catch (Exception exception) when (FileFailure.Is(exception) || exception is YamlException)
         {
