@@ -73,10 +73,11 @@ public sealed class StoreCompositionTests
         Type[] storeClasses =
         [
             .. product.GetTypes().Where(static type =>
-                type.IsClass && string.Equals(type.Namespace, typeof(StoreLifecycle).Namespace, StringComparison.Ordinal)),
+                type.IsClass && type.Namespace?.StartsWith(typeof(StoreLifecycle).Namespace!, StringComparison.Ordinal) is true),
         ];
 
         Assert.Contains(typeof(RecordWriter), storeClasses);
+        Assert.Contains(storeClasses, static type => type.IsNested);
         Assert.DoesNotContain(
             storeClasses,
             static type => type.BaseType?.Assembly.GetName().Name?.StartsWith("KyberDash.", StringComparison.Ordinal) is true);
