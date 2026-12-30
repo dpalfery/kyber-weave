@@ -465,7 +465,8 @@ public sealed partial class DocsTools
                 Bound.RepositoryRoot,
                 taskId,
                 plan,
-                Agent: string.IsNullOrWhiteSpace(taskId) ? agent : null,
+                // An agent alone would build a role-only prompt that no file or hook delivers, so it needs a technology.
+                Agent: string.IsNullOrWhiteSpace(taskId) && !string.IsNullOrWhiteSpace(technology) ? agent : null,
                 PriorResultsPath: priorResults,
                 Technology: technology,
                 FailedAttempts: failedAttempts,

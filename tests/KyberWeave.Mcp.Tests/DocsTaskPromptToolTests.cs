@@ -81,6 +81,19 @@ public sealed class DocsTaskPromptToolTests
     }
 
     [Fact]
+    public async Task AnAgentWithNoTaskOrTechnologyIsRefusedRatherThanAnsweredWithAFileNobodyWrote()
+    {
+        using DocFixture fixture = await DocsTaskPromptFixture.ReadyAsync();
+
+        string reply = await DocsTaskPromptFixture.Tools(fixture)
+            .BuildTaskPromptForClientAsync("warp", agent: "platform-researcher");
+
+        Assert.Contains("prompt: none", reply, StringComparison.Ordinal);
+        Assert.Contains("name a task id, or a technology", reply, StringComparison.Ordinal);
+        Assert.DoesNotContain("the prompt file was written", reply, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task TheCallersDifficultyChoosesTheAgentForADispatchThatBelongsToNoTask()
     {
         using DocFixture fixture = await DocsTaskPromptFixture.ReadyAsync();
