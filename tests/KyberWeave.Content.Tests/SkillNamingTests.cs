@@ -78,6 +78,24 @@ public sealed class SkillNamingTests
         ".claude/skills/product-owner"
     ];
 
+    /// <summary>
+    /// The shipped on-demand skills that had a name without the prefix, in ordinal order. Unlike
+    /// <see cref="OldNames"/> it does not shrink as they are renamed: a line leaves only with its
+    /// <see cref="KwSkillNames.Renamed"/> entry, two minor releases after the rename ships (ADR 0097 point 6).
+    /// </summary>
+    private static readonly string[] ShippedOnDemandBeforeThePrefix =
+    [
+        "aws-cli-queries",
+        "azure-resource-inspection",
+        "dotnet-build-diagnostics",
+        "go-gates",
+        "maui-environment-doctor",
+        "pylance-tooling",
+        "rust-cross-build",
+        "sql-server-reference",
+        "tauri-v2-reference"
+    ];
+
     /// <summary>Skills that have the prefix but still carry a description over the limit.</summary>
     private static readonly string[] LongDescriptions = [".apm/skills/kw-onboarding"];
 
@@ -107,19 +125,13 @@ public sealed class SkillNamingTests
     public void ANameNeedsThePrefixAndTheFullForm(string name, bool fits) =>
         Assert.Equal(fits, HasPrefix($".apm/skills/{name}"));
 
-    /// <summary>Users' own skill lists hold these names, so each must go on working when its skill is renamed.</summary>
+    /// <summary>Users' own skill lists hold these names, so each must go on working after its skill is renamed.</summary>
     [Fact]
-    public void EveryShippedOnDemandSkillWithAnOldNameHasItsNewNameRecorded()
+    public void ExactlyTheShippedOnDemandSkillsThatWereRenamedAnswerToTheirOldName()
     {
-        const string pool = "products/kyber-squad/standards/skills/";
-        string[] unrecorded =
-        [
-            .. OldNames.Where(folder => folder.StartsWith(pool, StringComparison.Ordinal))
-                .Select(NameOf)
-                .Where(name => !KwSkillNames.Renamed.ContainsKey(name))
-        ];
-
-        Assert.True(unrecorded.Length == 0, $"Add to KwSkillNames.Renamed: {string.Join(", ", unrecorded)}.");
+        Assert.Equal(
+            ShippedOnDemandBeforeThePrefix,
+            KwSkillNames.Renamed.Keys.Order(StringComparer.Ordinal));
         Assert.All(KwSkillNames.Renamed, rename => Assert.Equal(Prefix + rename.Key, rename.Value));
     }
 
