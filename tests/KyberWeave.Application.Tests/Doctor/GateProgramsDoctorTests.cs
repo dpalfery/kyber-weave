@@ -25,7 +25,8 @@ public sealed class GateProgramsDoctorTests
         Func<string, bool> found,
         Func<ProcessRunResult>? tool = null,
         OperatingSystemKind os = OperatingSystemKind.Unknown) =>
-        GateProgramsProbe.RunAsync(_world.Root, gates, os, _world.DoctorFiles, new Programs(found, tool), CancellationToken.None);
+        GateProgramsProbe.RunAsync(
+            _world.Root, gates, os, _world.DoctorFiles, new Programs(found, tool is null ? null : _ => tool()), CancellationToken.None);
 
     private void WriteManifest()
     {
@@ -60,6 +61,59 @@ public sealed class GateProgramsDoctorTests
         _world.Files.WriteAllText(Path.Combine(_world.Root, "scripts", "check.sh"), string.Empty);
 
         Assert.Empty(await Run([Gate("a", "scripts/check.sh")], _ => false));
+    }
+
+    /// <summary>A started program is looked up from the directory the gates are run from, not from the gate's working directory or the doctor's.</summary>
+    [Fact]
+    public async Task AScriptPathIsLookedUpFromTheRepositoryRootAlone()
+    {
+        _world.Files.CreateDirectory(Path.Combine(_world.Root, "web"));
+        _world.Files.WriteAllText(Path.Combine(_world.Root, "web", "check.sh"), string.Empty);
+
+        DoctorCheck check = Assert.Single(await Run([new GateCommand("a", null, ["./check.sh"], "web")], _ => true));
+
+        Assert.Contains("'./check.sh' (a)", check.Reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ALookupThatFailsReportsTheProgramMissingInsteadOfThrowing()
+    {
+        DoctorCheck check = Assert.Single(await Run([Gate("a", "node")], _ => throw new FileNotFoundException("removed while probed")));
+
+        Assert.Contains("'node' (a)", check.Reason, StringComparison.Ordinal);
+    }
+
+    /// <summary>dotnet reads the tool manifest from the directory a gate starts in upwards, so each directory is probed on its own.</summary>
+    [Fact]
+    public async Task APinnedToolIsCheckedInEachGatesWorkingDirectory()
+    {
+        WriteManifest();
+        _world.Files.CreateDirectory(Path.Combine(_world.Root, "web", ".config"));
+        _world.Files.WriteAllText(
+            Path.Combine(_world.Root, "web", ".config", "dotnet-tools.json"),
+            """{"version":1,"tools":{"webtool":{"version":"1.0.0","commands":["webtool"]}}}""");
+        List<(string? Directory, string Tool)> started = [];
+        Programs programs = new(_ => true, request =>
+        {
+            started.Add((request.WorkingDirectory, request.Arguments[2]));
+            return request.WorkingDirectory == _world.Root
+                ? new ProcessRunResult(0, string.Empty, false)
+                : new ProcessRunResult(1, "Run \"dotnet tool restore\" to make the command available.", false);
+        });
+
+        DoctorCheck check = Assert.Single(await GateProgramsProbe.RunAsync(
+            _world.Root,
+            [
+                Gate("root", "dotnet", "slopwatch"),
+                new GateCommand("nested", null, ["dotnet", "slopwatch"], "web"),
+                new GateCommand("own", null, ["dotnet", "webtool"], "web"),
+            ],
+            OperatingSystemKind.Unknown, _world.DoctorFiles, programs, CancellationToken.None));
+
+        string web = Path.Combine(_world.Root, "web");
+        Assert.Equal([(_world.Root, "slopwatch"), (web, "slopwatch"), (web, "webtool")], started);
+        Assert.Contains("'dotnet slopwatch' (nested), 'dotnet webtool' (own); from 'web', run: dotnet tool restore", check.Reason, StringComparison.Ordinal);
+        Assert.DoesNotContain("(root)", check.Reason, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -159,10 +213,10 @@ public sealed class GateProgramsDoctorTests
     }
 
     /// <summary>A process seam whose path holds the programs a test names; a started tool answers with the scripted result.</summary>
-    private sealed class Programs(Func<string, bool> found, Func<ProcessRunResult>? tool) : IProcessRunner
+    private sealed class Programs(Func<string, bool> found, Func<ProcessRunRequest, ProcessRunResult>? tool) : IProcessRunner
     {
         public Task<ProcessRunResult> RunAsync(ProcessRunRequest request, CancellationToken cancellationToken = default) =>
-            Task.FromResult((tool ?? throw new InvalidOperationException("unexpected start"))());
+            Task.FromResult((tool ?? throw new InvalidOperationException("unexpected start"))(request));
 
         public bool IsAlive(int processId) => false;
 
