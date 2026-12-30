@@ -45,7 +45,7 @@ public enum SquadSubagentDispatch
 
     /// <summary>
     /// Only the session a human started can dispatch, or nesting is unverified or off by default, so that
-    /// session seats the review council itself through the <c>review-council</c> skill.
+    /// session seats the review council itself through the <c>kw-review-council</c> skill.
     /// </summary>
     TopLevelOnly
 }

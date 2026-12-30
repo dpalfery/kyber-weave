@@ -8,7 +8,7 @@ namespace KyberWeave.Tests;
 
 /// <summary>
 /// The Kyber-Docs skill set: <c>second-brain</c> moved out of Squad to
-/// <c>.apm/skills/kyber-docs-onboarding-and-assessment</c>, the two remaining Kyber-Weave
+/// <c>.apm/skills/kw-docs-onboarding</c>, the two remaining Kyber-Weave
 /// documentation skills take <c>kyber-docs-*</c> names, no Kyber-Docs skill lives in Squad,
 /// the onboarding skill names its report states, and no skill embeds a literal <c>docs/</c> path.
 /// </summary>
@@ -34,9 +34,9 @@ public sealed class KyberDocsSkillSetTests
     /// directory: the directory is the install identity APM deploys.
     /// </summary>
     [Theory]
-    [InlineData("kyber-docs-authoring")]
-    [InlineData("kyber-docs-integrity-review")]
-    [InlineData("kyber-docs-onboarding-and-assessment")]
+    [InlineData("kw-docs-authoring")]
+    [InlineData("kw-docs-integrity-review")]
+    [InlineData("kw-docs-onboarding")]
     public void KyberDocsSkillShipsSkillMdWithMatchingName(string skillName)
     {
         string skillFile = $"{ApmSkillsRoot}/{skillName}/SKILL.md";
@@ -109,7 +109,7 @@ public sealed class KyberDocsSkillSetTests
     [Fact]
     public void OnboardingSkillNamesTheRemediator()
     {
-        string skill = Corpus.ReadText($"{ApmSkillsRoot}/kyber-docs-onboarding-and-assessment/SKILL.md");
+        string skill = Corpus.ReadText($"{ApmSkillsRoot}/kw-docs-onboarding/SKILL.md");
 
         Assert.Contains("docs-dev", skill, StringComparison.Ordinal);
     }
@@ -121,9 +121,9 @@ public sealed class KyberDocsSkillSetTests
     /// working. Same shape as the harvest contract's portable-files guard.
     /// </summary>
     [Theory]
-    [InlineData("kyber-docs-authoring")]
-    [InlineData("kyber-docs-integrity-review")]
-    [InlineData("kyber-docs-onboarding-and-assessment")]
+    [InlineData("kw-docs-authoring")]
+    [InlineData("kw-docs-integrity-review")]
+    [InlineData("kw-docs-onboarding")]
     public void NoLiteralDocsPathsInKyberDocsSkills(string skillName)
     {
         string skillRoot = $"{ApmSkillsRoot}/{skillName}";

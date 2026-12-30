@@ -208,7 +208,7 @@ request's CI and bot review, cost is the run's AI units from `score-run.py`.
    - defects fixed;
    - defects raised or ticketed, with links;
    - anything still open.
-2. Open one pull request from the climb branch with the `create-pull-request` skill.
+2. Open one pull request from the climb branch with the `kw-create-pull-request` skill.
    Its description carries the scorecard and the defect list.
 3. Leave the hill-climb build installed and say so.
    `kyber-weave update <released version>` returns to a real release.

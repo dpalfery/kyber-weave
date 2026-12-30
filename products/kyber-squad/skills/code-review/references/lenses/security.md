@@ -16,7 +16,7 @@ Real, exploitable vulnerabilities **newly introduced by this change**.
 
 ## Method — do not re-derive it
 
-The `security-review` skill is the reference implementation for this lens and you apply it
+The `kw-security-review` skill is the reference implementation for this lens and you apply it
 rather than restating it. It carries the three-phase analysis, the hard exclusion list, the
 established precedents, and the confidence threshold, and those have been tuned against
 false positives that would otherwise flood this council.
@@ -28,7 +28,7 @@ lens trustworthy:
   investigation, not a report. This is a lens-specific exception to the seat rule in
   `review-lens`: every other lens reports at the effective min-confidence its invocation names,
   but this lens keeps its own floor of 8 even when the invocation names a lower one, because the
-  `security-review` skill's threshold is tuned against false positives. An invocation floor
+  `kw-security-review` skill's threshold is tuned against false positives. An invocation floor
   above 8 still applies.
 - **The hard exclusions are hard.** Denial of service, resource exhaustion, rate limiting,
   missing hardening, theoretical races, outdated third-party libraries, log spoofing,
@@ -49,7 +49,7 @@ template rendering, and cross-site scripting. That includes a plan step, script 
 
 ## What this lens must not report
 
-- Anything on the `security-review` skill's hard exclusion list.
+- Anything on the `kw-security-review` skill's hard exclusion list.
 - Pre-existing exposure the change merely sits near.
 - Defence-in-depth suggestions with no concrete exploit path — the standard is an attack
   you can describe end to end, not a control you would have liked to see.

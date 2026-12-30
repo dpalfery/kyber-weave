@@ -2796,11 +2796,11 @@ jobs:
       # determine the alerts introduced by this pull request". Do not "tidy" it to match the
       # file name or the cli category below.
       # Intentional github/codeql-action v4 pin
-      - name: Upload skill scan SARIF (kyber-docs-authoring, legacy category)
+      - name: Upload skill scan SARIF (kw-docs-authoring, legacy category)
         if: always() && steps.verdict.outputs.skip != 'true'
         uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
-          sarif_file: kyber-weave-sarif/skills-_apm_skills_kyber-docs-authoring.sarif
+          sarif_file: kyber-weave-sarif/skills-_apm_skills_kw-docs-authoring.sarif
           category: kyber-weave-skills
 
       # The integrity-review and onboarding-and-assessment skills are new names on
@@ -2809,40 +2809,40 @@ jobs:
       # single `category` to every run that has no automationDetails of its own,
       # and refuses two runs that share a category.
       # Intentional github/codeql-action v4 pin
-      - name: Upload skill scan SARIF (kyber-docs-integrity-review)
+      - name: Upload skill scan SARIF (kw-docs-integrity-review)
         if: always() && steps.verdict.outputs.skip != 'true'
         uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
-          sarif_file: kyber-weave-sarif/skills-_apm_skills_kyber-docs-integrity-review.sarif
-          category: kyber-weave-skills-_apm_skills_kyber-docs-integrity-review
+          sarif_file: kyber-weave-sarif/skills-_apm_skills_kw-docs-integrity-review.sarif
+          category: kyber-weave-skills-_apm_skills_kw-docs-integrity-review
 
       # Intentional github/codeql-action v4 pin
-      - name: Upload skill scan SARIF (kyber-docs-onboarding-and-assessment)
+      - name: Upload skill scan SARIF (kw-docs-onboarding)
         if: always() && steps.verdict.outputs.skip != 'true'
         uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
-          sarif_file: kyber-weave-sarif/skills-_apm_skills_kyber-docs-onboarding-and-assessment.sarif
-          category: kyber-weave-skills-_apm_skills_kyber-docs-onboarding-and-assessment
+          sarif_file: kyber-weave-sarif/skills-_apm_skills_kw-docs-onboarding.sarif
+          category: kyber-weave-skills-_apm_skills_kw-docs-onboarding
 
       # The cli skill is new on this branch, so it has no prior configuration to preserve
       # and takes a path-derived category. A separate upload step, not one directory upload:
       # the action applies a single `category` to every run that has no automationDetails of
       # its own, and refuses two runs that share a category.
       # Intentional github/codeql-action v4 pin
-      - name: Upload skill scan SARIF (kyber-weave-cli)
+      - name: Upload skill scan SARIF (kw-cli)
         if: always() && steps.verdict.outputs.skip != 'true'
         uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
-          sarif_file: kyber-weave-sarif/skills-_apm_skills_kyber-weave-cli.sarif
-          category: kyber-weave-skills-_apm_skills_kyber-weave-cli
+          sarif_file: kyber-weave-sarif/skills-_apm_skills_kw-cli.sarif
+          category: kyber-weave-skills-_apm_skills_kw-cli
 
       # Intentional github/codeql-action v4 pin
-      - name: Upload skill scan SARIF (codegraph)
+      - name: Upload skill scan SARIF (kw-codegraph)
         if: always() && steps.verdict.outputs.skip != 'true'
         uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
-          sarif_file: kyber-weave-sarif/skills-_apm_skills_codegraph.sarif
-          category: kyber-weave-skills-_apm_skills_codegraph
+          sarif_file: kyber-weave-sarif/skills-_apm_skills_kw-codegraph.sarif
+          category: kyber-weave-skills-_apm_skills_kw-codegraph
 
       # Intentional github/codeql-action v4 pin
       - name: Upload skill scan SARIF (kw-onboarding)
@@ -2853,20 +2853,20 @@ jobs:
           category: kyber-weave-skills-_apm_skills_kw-onboarding
 
       # Intentional github/codeql-action v4 pin
-      - name: Upload skill scan SARIF (kyber-weave-model-profile)
+      - name: Upload skill scan SARIF (kw-model-profile)
         if: always() && steps.verdict.outputs.skip != 'true'
         uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
-          sarif_file: kyber-weave-sarif/skills-_apm_skills_kyber-weave-model-profile.sarif
-          category: kyber-weave-skills-_apm_skills_kyber-weave-model-profile
+          sarif_file: kyber-weave-sarif/skills-_apm_skills_kw-model-profile.sarif
+          category: kyber-weave-skills-_apm_skills_kw-model-profile
 
       # Intentional github/codeql-action v4 pin
-      - name: Upload skill scan SARIF (spec-conductor)
+      - name: Upload skill scan SARIF (kw-spec-conductor)
         if: always() && steps.verdict.outputs.skip != 'true'
         uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
-          sarif_file: kyber-weave-sarif/skills-_apm_skills_spec-conductor.sarif
-          category: kyber-weave-skills-_apm_skills_spec-conductor
+          sarif_file: kyber-weave-sarif/skills-_apm_skills_kw-spec-conductor.sarif
+          category: kyber-weave-skills-_apm_skills_kw-spec-conductor
 
       # --merge-ready adds KW-DOC-LIFECYCLE-003 (a plan or specification still open
       # fails the build) and KW-DOC-LIFECYCLE-004 (an archived entry the change

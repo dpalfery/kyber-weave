@@ -130,7 +130,7 @@ engine over different artifacts.
 
 ## Kyber-Weave ships a skill of its own
 
-`kyber-docs-authoring`, at `.apm/skills/kyber-docs-authoring/`, is the authoring skill
+`kw-docs-authoring`, at `.apm/skills/kw-docs-authoring/`, is the authoring skill
 [`docs init`](../docgraph/onboarding.md) deploys. It is governed by the gates on this
 page like any other — `skill validate` and `skill scan` clean, routing score 100/100 —
 which is the only honest way to ship a skill from a skill-governance tool.
@@ -150,7 +150,7 @@ same `SKILL.md` frontmatter but is checked by the `KW-DOC-SKILL` rules, not by `
 
 ### `codegraph`
 
-`codegraph`, at `.apm/skills/codegraph/`, makes the CodeGraph index usable in a repository. It
+`kw-codegraph`, at `.apm/skills/kw-codegraph/`, makes the CodeGraph index usable in a repository. It
 is registered here as the second shipped skill.
 
 - **Trigger:** use when the CodeGraph index (`.codegraph/`) is missing or stale, when codegraph
@@ -167,8 +167,8 @@ is registered here as the second shipped skill.
 repository, run by an agent together with the user.
 
 - **Trigger:** use when a user asks to set up, onboard, get started with, or configure Kyber-Weave
-  or Kyber-Squad. Documentation onboarding (`kyber-docs-onboarding-and-assessment`) and preset
-  authoring (`kyber-weave-model-profile`) are excluded; the skill hands over to both.
+  or Kyber-Squad. Documentation onboarding (`kw-docs-onboarding`) and preset
+  authoring (`kw-model-profile`) are excluded; the skill hands over to both.
 - **Behaviour:** an ordered walkthrough that skips what is already done: [`doctor --check`](../cli-command-surface.md#doctor--repository-documentation-tooling),
   the code index and the `kw-docs` and `codegraph` MCP servers, harness selection with `squad install`
   and `arbiter install`, one list of every setting with its default for the user to pick from, the
@@ -196,12 +196,12 @@ harness targets. All thirteen renderers are implemented and registered (`copilot
 `codex`, `antigravity`, `opencode`, `kilo`, `pi`, `factory`, `warp`, `zcode`, `devin`, and `commandcode`).
 
 Every raw `SKILL.md` except the four explicitly evolved skills (`bug-crusher`, `code-review`, `kw-spec`,
-and `create-pull-request`) matches the canonical
-bytes; the retired `create-pull-request-github` skill is folded into `create-pull-request`.
+and `kw-create-pull-request`) matches the canonical
+bytes; the retired `create-pull-request-github` skill is folded into `kw-create-pull-request`.
 Canonical storage preserves every supplemental resource beside each `SKILL.md`. Each release archive
 adds the `.apm/skills` skills and their resource files. Renderers project every file a Markdown link reaches beside the rendered
 principal, so those references resolve when deployed; every skill resource reaches its render
-except `skills/setup-dev-environment/agents/openai.yaml`, which stays packaged-only Codex
+except `skills/kw-setup-dev-environment/agents/openai.yaml`, which stays packaged-only Codex
 skill-UI metadata. The tracked root `.github/` self-deployment predates resource delivery. Every
 retained resource has a reviewed disposition in the
 [skill-resource dispositions audit](../kyber-squad/skill-resource-dispositions.md): non-policy

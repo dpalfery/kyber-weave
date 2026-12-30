@@ -64,7 +64,7 @@ public sealed class DocsInitCommandSeamTests : IDisposable
             "Next:\n" +
             "  1. Replace the example row in docs/catalog.md with your real components and owners.\n" +
             $"  2. Run kyber-weave docs validate {Root} to see what the corpus needs.\n" +
-            "  3. Ask your agent to apply the kyber-docs-authoring skill to the failing documents.\n" +
+            "  3. Ask your agent to apply the kw-docs-authoring skill to the failing documents.\n" +
             "  4. Declare your stacks in ontology.technologies and re-run, to scaffold a coding standard per technology under docs/standards/.\n",
             Output());
         Assert.Empty(_processes.Calls);
@@ -91,7 +91,7 @@ public sealed class DocsInitCommandSeamTests : IDisposable
         Assert.Equal(Root, call.WorkingDirectory);
         Assert.Equal(TimeSpan.FromMinutes(5), call.Timeout);
         Assert.Equal(string.Empty, call.StandardInput);
-        Assert.Contains("deployed kyber-docs-authoring skill → target CLAUDE", Output(), StringComparison.Ordinal);
+        Assert.Contains("deployed kw-docs-authoring skill → target CLAUDE", Output(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -105,7 +105,7 @@ public sealed class DocsInitCommandSeamTests : IDisposable
         int exit = await RunAsync(new DocsInitSettings { Path = Root, Target = "CLAUDE", NoMcpCheck = true });
 
         Assert.Equal(0, exit);
-        Assert.Contains("skipped  kyber-docs-authoring skill — apm exited 3: boom.", Output(), StringComparison.Ordinal);
+        Assert.Contains("skipped  kw-docs-authoring skill — apm exited 3: boom.", Output(), StringComparison.Ordinal);
         Assert.Contains("apm install dpalfery/kyber-weave --target CLAUDE", Output(), StringComparison.Ordinal);
     }
 

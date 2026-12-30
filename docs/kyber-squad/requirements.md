@@ -278,16 +278,16 @@ provably ours), and neither finding changes the verb's exit code.
 
 `kw-review-loop` and `kw-plan-and-execute` are authored in Kyber-Squad. Every imported
 canonical raw `SKILL.md` except the four explicitly evolved skills (`bug-crusher`, `code-review`,
-`kw-spec`, and `create-pull-request`) matches the
+`kw-spec`, and `kw-create-pull-request`) matches the
 canonical bytes, as does every non-evolved agent body. The retired `create-pull-request-github`
-skill is folded into `create-pull-request`, and the three retired `-v3` agent identities are
+skill is folded into `kw-create-pull-request`, and the three retired `-v3` agent identities are
 folded into their canonical counterparts and no longer exist as separate agents. Renderers project every file an
 owner's Markdown links reach so no link dangles — beside the principal by default, or in the sibling
 `.github/agent-references/` directory for Copilot agent resources (so Copilot CLI's recursive
 `agents/**/*.md` scanner does not parse them as agents) — so a fresh Copilot render emits one
 `.github/agents/<name>.agent.md` per agent, one `.github/skills/<name>/SKILL.md` per skill, and every
 file those principals link, with no dangling link; every skill resource reaches this render except
-`skills/setup-dev-environment/agents/openai.yaml`, which stays packaged-only Codex skill-UI
+`skills/kw-setup-dev-environment/agents/openai.yaml`, which stays packaged-only Codex skill-UI
 metadata. The tracked root `.github/`
 self-deployment predates resource delivery and is refreshed only by a release. Both recursive
 package formats retain all supplemental resources. Every retained resource has a reviewed

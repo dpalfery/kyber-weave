@@ -490,7 +490,7 @@ public static class DocsScaffoldTemplates
 
         Fill the mechanical keys in bulk with `status: draft`, get `docs validate` clean,
         then add `code-refs` selectively and promote to `current` as each component is
-        reviewed. The `kyber-docs-authoring` skill covers the whole procedure.
+        reviewed. The `kw-docs-authoring` skill covers the whole procedure.
 
         """;
     }

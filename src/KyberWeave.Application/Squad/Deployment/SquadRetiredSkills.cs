@@ -10,7 +10,7 @@ namespace KyberWeave.Core.Squad.Deployment;
 /// Kyber-Docs skills deployed by <c>docs init</c>. The technology skills' rules moved into the
 /// standards templates a worker receives through
 /// <c>docs_get_coding_standard_for_technology</c>. The three comment-fixing skills merged into
-/// <c>kw-review-loop</c>. The remedy is the same either way: delete the
+/// <c>kw-review-loop</c>. The rest were renamed to <c>kw-</c> names (ADR 0097). The remedy is the same every time: delete the
 /// stale directory, then run <c>squad update</c> to reconcile the receipt.
 /// </remarks>
 public static class SquadRetiredSkills
@@ -19,10 +19,10 @@ public static class SquadRetiredSkills
     public const string SecondBrain = "second-brain";
 
     /// <summary>The Kyber-Docs skill prefix that replaces <see cref="SecondBrain"/>.</summary>
-    public const string NewHomeSkillPrefix = "kyber-docs-";
+    public const string NewHomeSkillPrefix = "kw-docs-";
 
     /// <summary>The Kyber-Docs skill that now owns the retired skill's workflow.</summary>
-    public const string NewHomeSkill = "kyber-docs-onboarding-and-assessment";
+    public const string NewHomeSkill = "kw-docs-onboarding";
 
     private const string SecondBrainNewHome =
         "The workflow moved to the Kyber-Docs skills (`" + NewHomeSkillPrefix + "*`, see `" +
@@ -46,7 +46,20 @@ public static class SquadRetiredSkills
         TechnologySkill("csp-security", "csharp"),
         new SquadRetiredSkill("code-review-loop", ReviewLoopNewHome),
         new SquadRetiredSkill("kilo-review-loop", ReviewLoopNewHome),
-        new SquadRetiredSkill("pr-review-fix-comments", ReviewLoopNewHome)
+        new SquadRetiredSkill("pr-review-fix-comments", ReviewLoopNewHome),
+        Renamed("app-docs-standard", "kw-app-docs-standard"),
+        Renamed("kyber-docs-authoring", "kw-docs-authoring"),
+        Renamed("kyber-docs-integrity-review", "kw-docs-integrity-review"),
+        Renamed("kyber-docs-onboarding-and-assessment", "kw-docs-onboarding"),
+        Renamed("kyber-weave-cli", "kw-cli"),
+        Renamed("kyber-weave-model-profile", "kw-model-profile"),
+        Renamed("review-council", "kw-review-council"),
+        Renamed("spec-conductor", "kw-spec-conductor"),
+        RenamedCommonName("architecture-decision-record", "kw-architecture-decision-record"),
+        RenamedCommonName("codegraph", "kw-codegraph"),
+        RenamedCommonName("create-pull-request", "kw-create-pull-request"),
+        RenamedCommonName("security-review", "kw-security-review"),
+        RenamedCommonName("setup-dev-environment", "kw-setup-dev-environment")
     ];
 
     /// <summary>Every retired skill name doctor reports.</summary>
@@ -87,6 +100,17 @@ public static class SquadRetiredSkills
 
     /// <summary>Returns whether a receipt-relative path belongs to a retired skill.</summary>
     public static bool IsRetiredSkillPath(string relativePath) => FindByPath(relativePath) is not null;
+
+    /// <summary>Builds the entry for a skill that was renamed and whose old name is Squad's own.</summary>
+    private static SquadRetiredSkill Renamed(string name, string newName) =>
+        new(name, $"It was renamed `{newName}`; `squad update` deploys that skill.");
+
+    /// <summary>
+    /// Builds the entry for a renamed skill whose old name another tool or the user may well use, so
+    /// doctor reports it only where a deployment receipt shows Squad installed it.
+    /// </summary>
+    private static SquadRetiredSkill RenamedCommonName(string name, string newName) =>
+        Renamed(name, newName) with { OnlyWhenInstalled = true };
 
     /// <summary>
     /// Builds a technology skill's retirement entry. Its rules live in one or more standards

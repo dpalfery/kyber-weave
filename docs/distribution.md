@@ -742,7 +742,7 @@ sibling product repos — without Azure or container scans, which do not apply h
 | Trivy filesystem | Dependency, misconfig, secret, and license findings at HIGH/CRITICAL |
 | Semgrep Community | Additional SAST (`p/default`, ERROR) |
 | gitleaks | Secret scan of the full history fetch |
-| Skill and docs gate | Dogfoods the PR's CLI: `skill validate` / `lint` / `scan` on `.apm/skills/kyber-docs-authoring`, `.apm/skills/kyber-docs-integrity-review`, `.apm/skills/kyber-docs-onboarding-and-assessment`, and `.apm/skills/kyber-weave-cli`, plus `docs validate`. `codegraph`, `kw-onboarding` and `kyber-weave-model-profile` are gated only by the review council's `skill-*` gates, and `spec-conductor` by neither |
+| Skill and docs gate | Dogfoods the PR's CLI: `skill validate` / `lint` / `scan` on `.apm/skills/kw-docs-authoring`, `.apm/skills/kw-docs-integrity-review`, `.apm/skills/kw-docs-onboarding`, and `.apm/skills/kw-cli`, plus `docs validate`. `codegraph`, `kw-onboarding` and `kw-model-profile` are gated only by the review council's `skill-*` gates, and `kw-spec-conductor` by neither |
 
 CodeQL runs with zero `paths`/`paths-ignore` exclusions and zero `query-filters`: after retiring
 the TypeScript live-gate script (`opencode-live-gate/run.mjs`), no `js/http-to-file-access`

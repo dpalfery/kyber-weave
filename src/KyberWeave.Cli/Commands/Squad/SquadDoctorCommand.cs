@@ -980,7 +980,7 @@ internal sealed class SquadDoctorDiagnostics
         List<(SquadRetiredSkill Skill, string Path)> staleDirs = [];
         foreach (string skillsRoot in RetiredSkillSearchRoots(workingDirectory))
         {
-            foreach (SquadRetiredSkill skill in SquadRetiredSkills.RetiredSkills)
+            foreach (SquadRetiredSkill skill in SquadRetiredSkills.RetiredSkills.Where(skill => !skill.OnlyWhenInstalled))
             {
                 string staleDir = Path.Combine(skillsRoot, skill.Name);
                 if (_files.DirectoryExists(staleDir))

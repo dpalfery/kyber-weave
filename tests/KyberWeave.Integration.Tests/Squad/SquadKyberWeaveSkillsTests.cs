@@ -192,13 +192,13 @@ public sealed class SquadKyberWeaveSkillsTests : IClassFixture<SquadKyberWeavePa
 
     private static readonly string[] KyberWeaveSkillNames =
     [
-        "kyber-docs-authoring",
-        "kyber-docs-integrity-review",
-        "kyber-docs-onboarding-and-assessment",
-        "kyber-weave-cli",
-        "kyber-weave-model-profile",
+        "kw-cli",
+        "kw-docs-authoring",
+        "kw-docs-integrity-review",
+        "kw-docs-onboarding",
+        "kw-model-profile",
         "kw-onboarding",
-        "spec-conductor"
+        "kw-spec-conductor"
     ];
 
     private readonly SquadKyberWeavePackFixture _pack;

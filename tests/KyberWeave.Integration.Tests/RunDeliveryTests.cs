@@ -109,7 +109,7 @@ public sealed class RunDeliveryTests : IClassFixture<RunDeliveryRepositoryTempla
     public void TheEmbeddedTemplateIsTheSkillsTemplateByteForByte()
     {
         string product = Corpus.ReadText(
-            "products/kyber-squad/skills/create-pull-request/assets/pull-request-description.md");
+            "products/kyber-squad/skills/kw-create-pull-request/assets/pull-request-description.md");
 
         Assert.Equal(product, PullRequestDescription.Template(Resources));
     }

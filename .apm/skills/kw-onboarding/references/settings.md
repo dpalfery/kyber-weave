@@ -44,7 +44,7 @@ review.
 
 `onboarding` is not asked here: it records whether the repository's technologies, gates and
 coding standards were set up, and every run stops while it is unanswered. The
-`kyber-docs-onboarding-and-assessment` skill answers it (step 8).
+`kw-docs-onboarding` skill answers it (step 8).
 
 ## Group 2: reviews (config, `review:`)
 

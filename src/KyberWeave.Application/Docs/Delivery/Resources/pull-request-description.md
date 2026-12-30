@@ -1,5 +1,5 @@
 <!--
-The one pull request description format. The create-pull-request skill fills it by hand, and the
+The one pull request description format. The kw-create-pull-request skill fills it by hand, and the
 deliver tool on the kyber-weave docs server fills it from what the run recorded; neither keeps a
 second copy. Everything inside this comment is guidance and is never sent.
 

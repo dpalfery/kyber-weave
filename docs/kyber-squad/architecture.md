@@ -1211,7 +1211,7 @@ and validates.
   delegation would reach every profile rather than the canonical `delegates-to` roster.
   `DevinRenderer` emits neither and records `permission-not-expressible` naming the roster.
   The lowered conductor is unaffected, because it runs in the main session. The delegating roles
-  carry their own fallback: the conductor loads the `review-council` skill, which starts
+  carry their own fallback: the conductor loads the `kw-review-council` skill, which starts
   `code-reviewer`'s council seats from the main session, as on every harness whose sub-agents
   cannot dispatch ([ADR 0079](../adr/0079-the-reviewer-starts-its-own-seats-where-sub-agents-can-dispatch.md)); `architect` gathers its own sweeps and returns a live
   platform question as `STATUS: BLOCKED`, which the conductor puts to `platform-researcher` and answers.
@@ -1284,7 +1284,7 @@ and validates.
   `SquadResourceProjection.Append` places every file that owner's Markdown links reach beside
   the principal. A fresh Copilot render is one agent file per agent, one `SKILL.md` per skill, plus
   every file their authored relative links reach, resolving in the output; every skill resource
-  reaches this render except `skills/setup-dev-environment/agents/openai.yaml`, which stays
+  reaches this render except `skills/kw-setup-dev-environment/agents/openai.yaml`, which stays
   packaged-only Codex skill-UI metadata. That count is the current
   contract in [requirements](requirements.md) (KS-001 and the render requirement). The
   earlier 48-file Copilot tree that omitted resources is historical, not current
@@ -1293,8 +1293,8 @@ and validates.
   `kw-plan-and-execute` are authored in Kyber-Squad.
   Every imported canonical raw `SKILL.md` except the
   four explicitly evolved skills (`bug-crusher`, `code-review`, `kw-spec`,
-  and `create-pull-request`) still matches the canonical bytes;
-  `create-pull-request-github` is retired into `create-pull-request`, and `code-review-loop`,
+  and `kw-create-pull-request`) still matches the canonical bytes;
+  `create-pull-request-github` is retired into `kw-create-pull-request`, and `code-review-loop`,
   `kilo-review-loop` and `pr-review-fix-comments` are retired into `kw-review-loop`. Canonical source and both
   recursive package formats retain every skill resource under
   `products/kyber-squad/skills/` beside each `SKILL.md`, and resolve the retained references. The
@@ -1411,7 +1411,7 @@ configuration rather than requiring a hand edit.
 
 ### The harness token is substituted once, in the render pipeline
 
-Canonical `conductor`, `bug-crusher` and `create-pull-request` text that has to name the harness
+Canonical `conductor`, `bug-crusher` and `kw-create-pull-request` text that has to name the harness
 running it writes `{{harness}}`. `SquadHarnessRenderer.SubstituteHarnessToken` replaces it once per
 render with the target's catalogue token, over every surface a harness's prose travels on: each
 agent's description, instruction body and resources, and each skill's description, instruction body
@@ -2187,7 +2187,7 @@ What follows is why it is shaped that way
 - **The onboarding answer is checked first after configuration loads, ahead of tool checks and fetch.** A configured repository whose
   configuration carries no `onboarding:` value has never chosen the technologies, gates and
   standards the run will be held to, so the run stops there — before the CodeGraph probe and before
-  the fetch — creates no branch, and names the `kyber-docs-onboarding-and-assessment` skill and the
+  the fetch — creates no branch, and names the `kw-docs-onboarding` skill and the
   `docs onboarding` verb. Putting it first is the point: a failing fetch reported first would send
   the operator to repair a remote that was never what stood in the way. An autonomous run stops
   here too, asking nothing and writing nothing, because a run that wrote `declined` on the

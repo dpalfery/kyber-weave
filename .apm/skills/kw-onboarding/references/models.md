@@ -20,7 +20,7 @@ concrete model. A *preset* is a saved mapping the user can apply to a harness.
 - *Why*: models set the cost, speed and quality of every run; a model the user has no access to
   makes those agents fail.
 - *Options*: keep the current models, or change them for a named harness (the
-  `kyber-weave-model-profile` skill builds a preset with the user and applies it).
+  `kw-model-profile` skill builds a preset with the user and applies it).
 - *Cost and undo*: a preset is a file under `~/.kyber-weave/squad/presets/`, applied by
   rewriting that harness's agent files; `kyber-weave squad preset clear --target <install name>`
   (add `--global` for a global install) returns to the bundled models.

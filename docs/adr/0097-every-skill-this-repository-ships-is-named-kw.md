@@ -20,6 +20,11 @@ code-refs:
 Accepted, 2026-12-27. The rule binds new skills now. The skills that predate it are renamed, merged or retired in
 later pull requests; until then `SkillNamingTests` lists each one, and that list only shrinks.
 
+Amended 2026-12-30: thirteen skills were renamed, without merging or retiring any: `kw-app-docs-standard`,
+`kw-architecture-decision-record`, `kw-cli`, `kw-codegraph`, `kw-create-pull-request`, `kw-docs-authoring`,
+`kw-docs-integrity-review`, `kw-docs-onboarding`, `kw-model-profile`, `kw-review-council`, `kw-security-review`,
+`kw-setup-dev-environment` and `kw-spec-conductor`.
+
 ## Context
 
 A lead agent picks one skill from the user's prompt, using only each skill's name and description. Squad installs 28

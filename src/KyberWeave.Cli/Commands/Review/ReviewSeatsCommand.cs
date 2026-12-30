@@ -112,9 +112,9 @@ public sealed class ReviewSeatsSettings : AnalysisSettings
     [Description("Git ref the change is measured from. Defaults to origin/HEAD.")]
     public string? BaseRef { get; set; }
 
-    /// <summary>Whether each block names the seat file the seat writes, for the review-council skill.</summary>
+    /// <summary>Whether each block names the seat file the seat writes, for the kw-review-council skill.</summary>
     [CommandOption("--hand-back")]
-    [Description("Add a 'Seat file:' line to every block, so each seat writes its output there (the review-council skill's path).")]
+    [Description("Add a 'Seat file:' line to every block, so each seat writes its output there (the kw-review-council skill's path).")]
     public bool HandBack { get; set; }
 
     /// <summary>Whether a later cycle seats every applicable lens instead of only those the fix needs.</summary>

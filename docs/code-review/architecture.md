@@ -142,7 +142,7 @@ whether the tests would catch the change breaking is a judgement no gate makes.
 packet and the evidence path, and adjudicates and computes the verdict. A reviewer that holds a
 tool to start agents never applies a lens itself; only one with none applies them itself and says
 so. On a harness where a sub-agent cannot start sub-agents, the main session loads the
-`review-council` skill instead: the reviewer runs in hand-back mode and returns
+`kw-review-council` skill instead: the reviewer runs in hand-back mode and returns
 `STATUS: COUNCIL_SEATS_NEEDED` with the `review seats` dispatch blocks, the main session starts them, each
 seat writes its output to its own seat file, and the reviewer is re-invoked to adjudicate. The
 render tells each harness which path it is on. The reasons are in
@@ -167,7 +167,7 @@ is recorded like any other evidence, and it exits 0 whether or not it finds anyt
 | Host review guidance | `REVIEW.md` at the repository root, bound as `<review-guidance>` in Config Reg. Recurring defect classes, a lens map, and the attestation format (see [Review guidance](#review-guidance)) | `REVIEW.md` |
 | Technology checklists | 11 reference files, loaded as lens *modifiers*; each points at the host's `<technology>-coding-standard` and states no rule of its own | `products/kyber-squad/skills/code-review/references/` |
 | `dp-code-reviewer` | Skill — modes and the re-review loop | `products/kyber-squad/skills/dp-code-reviewer/SKILL.md` |
-| `security-review` | Skill — invoked by the security lens, not duplicated | `products/kyber-squad/skills/security-review/SKILL.md` |
+| `kw-security-review` | Skill — invoked by the security lens, not duplicated | `products/kyber-squad/skills/kw-security-review/SKILL.md` |
 | `GateRunService` | Runs declared gates, normalizes results | `src/KyberWeave.Application/Review/GateRunService.cs` |
 | `DuplicateDetector` | Clusters symbols by normalized body, from the CodeGraph index | `src/KyberWeave.Application/Review/DuplicateDetectionService.cs` |
 | `ICodeGraphSymbolEnumerator` | Optional CodeGraph port: every indexed symbol of one kind | `src/KyberWeave.Contracts/Repositories/ICodeGraphSymbolEnumerator.cs` |
@@ -525,13 +525,13 @@ narrows it to `deny` and the findings come back in the response instead. `networ
 stays `deny`. **The role that judges a change never ships it.**
 
 `delegate` on the reviewer is what lets it fan out the council; where a sub-agent cannot
-dispatch, the `review-council` skill starts its seats from the main session instead
+dispatch, the `kw-review-council` skill starts its seats from the main session instead
 ([ADR 0079](../adr/0079-the-reviewer-starts-its-own-seats-where-sub-agents-can-dispatch.md)).
 The grant is also what gives
 `delegate: deny` on the other subagent profiles a meaning it previously lacked: delegation is a
 per-role grant, not a property of being a subagent. The lens seats hold `deny`, so a council
 seat cannot re-enter the council. They hold the `review-seat` profile: read-only plus one
-write, their own seat file, which the `review-council` path needs so their findings never pass
+write, their own seat file, which the `kw-review-council` path needs so their findings never pass
 through the main session.
 
 ### Review evidence contract
@@ -1001,7 +1001,7 @@ Two facts about how the review is run complete the picture, and neither is enfor
 command:
 
 - **The reviewer starts its seats after its gates.** One `code-reviewer` dispatch runs the gates
-  and then every seat in parallel. Only on the `review-council` path does it report
+  and then every seat in parallel. Only on the `kw-review-council` path does it report
   `COUNCIL_SEATS_NEEDED` after its gates, for the main session to start the seats and re-invoke
   it. Either way it adjudicates and owns the verdict, and gates are not re-run to seat a lens.
   Nor does the reviewer run tests, deploy scripts or end-to-end suites the gates ran: it reads
@@ -1311,7 +1311,7 @@ sweep.
 names (strict 5, balanced 7, lenient 8), and 7 when none is named; the rubric bands describe
 certainty, not a cut-off. The reviewer never drops a finding for confidence itself, because the
 verdict engine does. The security lens is the one exception: it keeps its own floor of 8, tuned in
-the `security-review` skill against false positives.
+the `kw-security-review` skill against false positives.
 
 ## Gate applicability and Arbiter review gates
 
@@ -1370,7 +1370,7 @@ Every other lens is never skipped by this rule. In particular it never skips:
 
 The rule is enforced, not shadowed. Its skips appear in the decision log like any other enforced
 answer. The rule only applies where the hook runs, and the `LENS:` headers are what let it judge each
-spawn, whether code-reviewer or, on the `review-council` path, the main session dispatches it.
+spawn, whether code-reviewer or, on the `kw-review-council` path, the main session dispatches it.
 
 ### Nitpick filter, duplicates and the review run (phase 3)
 

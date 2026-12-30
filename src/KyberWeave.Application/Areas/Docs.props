@@ -7,14 +7,14 @@
 
   <ItemGroup>
     <!--
-      The one pull request description format, which the create-pull-request skill and the deliver
+      The one pull request description format, which the kw-create-pull-request skill and the deliver
       tool both fill. The binaries embed no Squad corpus, so this is a copy of the skill's file, and
       the build fails when the two differ: editing either alone cannot ship two formats.
 
       Paths are anchored at the project directory, because this file sits in Areas/.
     -->
     <EmbeddedResource Include="$(MSBuildProjectDirectory)\Docs\Delivery\Resources\pull-request-description.md" LogicalName="Delivery.pull-request-description.md" />
-    <CanonicalPullRequestDescription Include="$(MSBuildProjectDirectory)\..\..\products\kyber-squad\skills\create-pull-request\assets\pull-request-description.md" />
+    <CanonicalPullRequestDescription Include="$(MSBuildProjectDirectory)\..\..\products\kyber-squad\skills\kw-create-pull-request\assets\pull-request-description.md" />
     <ShippedPullRequestDescription Include="$(MSBuildProjectDirectory)\Docs\Delivery\Resources\pull-request-description.md" />
   </ItemGroup>
 
@@ -139,7 +139,7 @@
     </GetFileHash>
     <Error
       Condition="'$(_CanonicalPullRequestDescriptionHash)' != '$(_ShippedPullRequestDescriptionHash)'"
-      Text="The pull request description template shipped in KyberWeave.Application (src/KyberWeave.Application/Docs/Delivery/Resources/pull-request-description.md) has drifted from its canonical source (products/kyber-squad/skills/create-pull-request/assets/pull-request-description.md). Copy the canonical file over it." />
+      Text="The pull request description template shipped in KyberWeave.Application (src/KyberWeave.Application/Docs/Delivery/Resources/pull-request-description.md) has drifted from its canonical source (products/kyber-squad/skills/kw-create-pull-request/assets/pull-request-description.md). Copy the canonical file over it." />
   </Target>
 
 </Project>

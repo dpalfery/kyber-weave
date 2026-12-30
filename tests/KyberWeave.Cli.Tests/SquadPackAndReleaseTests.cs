@@ -66,25 +66,25 @@ public sealed class SquadPackAndReleaseTests : IDisposable
 
     private static readonly string[] CanonicalSkills =
     [
-        "app-docs-standard",
-        "architecture-decision-record",
         "azure-cli",
         "azure-naming",
         "bug-crusher",
         "change-scope",
         "code-review",
-        "create-pull-request",
         "delivery-execution",
         "dp-code-reviewer",
         "github-cli",
+        "kw-app-docs-standard",
+        "kw-architecture-decision-record",
         "kw-bug-crusher",
+        "kw-create-pull-request",
         "kw-plan-and-execute",
+        "kw-review-council",
         "kw-review-loop",
+        "kw-security-review",
+        "kw-setup-dev-environment",
         "kw-spec",
         "lm-studio-cli",
-        "review-council",
-        "security-review",
-        "setup-dev-environment",
         "task-gate"
     ];
 
@@ -201,7 +201,7 @@ public sealed class SquadPackAndReleaseTests : IDisposable
 
     /// <summary>
     /// The retired <c>second-brain</c> documentation-architecture skill moves to Kyber-Docs
-    /// (<c>.apm/skills/kyber-docs-onboarding-and-assessment</c>). The APM package ships the
+    /// (<c>.apm/skills/kw-docs-onboarding</c>). The APM package ships the
     /// Squad bundle, so no entry may carry it in any path.
     /// </summary>
     [Fact]

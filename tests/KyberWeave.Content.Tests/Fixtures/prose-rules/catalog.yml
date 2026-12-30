@@ -952,7 +952,7 @@ rules:
       - path: AGENTS.md
         section: Before opening a PR
       - products/kyber-squad/skills/code-review/SKILL.md
-      - products/kyber-squad/skills/create-pull-request/SKILL.md
+      - products/kyber-squad/skills/kw-create-pull-request/SKILL.md
     controls:
       - products/kyber-squad/skills/task-gate/references/rework.md
       - products/kyber-squad/agents/conductor/references/autonomy.md
@@ -964,7 +964,7 @@ rules:
         - path: AGENTS.md
           section: Before opening a PR
         - products/kyber-squad/skills/code-review/SKILL.md
-        - products/kyber-squad/skills/create-pull-request/SKILL.md
+        - products/kyber-squad/skills/kw-create-pull-request/SKILL.md
   - id: sibling-rule-staleness
     statement: When a change rewords a rule in one file, every sibling file that carries the same rule is checked and a stale one is reported.
     stated-in:
@@ -1794,14 +1794,14 @@ rules:
   - id: pr-documentation-impact-section
     statement: The pull request description carries a Documentation impact section.
     stated-in:
-      - products/kyber-squad/skills/create-pull-request/SKILL.md
+      - products/kyber-squad/skills/kw-create-pull-request/SKILL.md
     controls:
       - products/kyber-squad/skills/task-gate/references/rework.md
       - products/kyber-squad/shared/worker-baseline.md
   - id: closeout-before-delivery
     statement: For plan-backed work, a docs-dev closeout is required before delivery.
     stated-in:
-      - products/kyber-squad/skills/create-pull-request/SKILL.md
+      - products/kyber-squad/skills/kw-create-pull-request/SKILL.md
     controls:
       - products/kyber-squad/skills/task-gate/references/rework.md
       - products/kyber-squad/shared/worker-baseline.md
@@ -1846,42 +1846,42 @@ rules:
   - id: onboarding-assessment-mode
     statement: The onboarding skill has an owner-started assessment mode that reports each plan or specification as harvested, partial or not harvested.
     stated-in:
-      - .apm/skills/kyber-docs-onboarding-and-assessment/SKILL.md
+      - .apm/skills/kw-docs-onboarding/SKILL.md
     controls:
-      - .apm/skills/kyber-docs-authoring/SKILL.md
+      - .apm/skills/kw-docs-authoring/SKILL.md
       - products/kyber-squad/skills/task-gate/references/rework.md
   - id: doc-type-from-ontology
     statement: The authoring skill reads the closed set of document types from the documentation ontology rather than from a list of its own.
     stated-in:
-      - .apm/skills/kyber-docs-authoring/SKILL.md
+      - .apm/skills/kw-docs-authoring/SKILL.md
     controls:
-      - .apm/skills/kyber-docs-onboarding-and-assessment/SKILL.md
+      - .apm/skills/kw-docs-onboarding/SKILL.md
       - products/kyber-squad/skills/task-gate/references/rework.md
     retired:
       statement: When no document type fits, the answer is reference, the catch-all fallback.
       example: If no other doc type fits, the answer is `reference`, which is the correct fallback.
       seed-into: products/kyber-squad/shared/worker-baseline.md
       absent-from:
-        - .apm/skills/kyber-docs-authoring/SKILL.md
+        - .apm/skills/kw-docs-authoring/SKILL.md
   - id: misplaced-technology-remedy
     statement: When the technology key sits on a document that is not a coding standard or does not match its folder, the remedy is to set it to the folder's name for a registered standard, and to clear it anywhere else.
     stated-in:
-      - path: .apm/skills/kyber-docs-authoring/references/rules.md
+      - path: .apm/skills/kw-docs-authoring/references/rules.md
         anchor: "KW-DOC-SPEC-007"
     controls:
-      - .apm/skills/kyber-docs-onboarding-and-assessment/SKILL.md
+      - .apm/skills/kw-docs-onboarding/SKILL.md
       - products/kyber-squad/skills/task-gate/references/rework.md
   - id: provider-selection-order
     statement: The pull-request provider is chosen in this order, an explicit provider name, then the remote host, then a configured MCP server, and otherwise the user is asked.
     stated-in:
-      - products/kyber-squad/skills/create-pull-request/SKILL.md
+      - products/kyber-squad/skills/kw-create-pull-request/SKILL.md
       - products/kyber-squad/skills/kw-review-loop/SKILL.md
     controls:
       - products/kyber-squad/skills/task-gate/references/rework.md
   - id: pr-target-branch-asked
     statement: The skill never assumes the pull request's default target branch; it follows the host's convention or asks the user.
     stated-in:
-      - products/kyber-squad/skills/create-pull-request/SKILL.md
+      - products/kyber-squad/skills/kw-create-pull-request/SKILL.md
     controls:
       - products/kyber-squad/skills/kw-review-loop/SKILL.md
       - products/kyber-squad/skills/task-gate/references/rework.md
@@ -1890,7 +1890,7 @@ rules:
       example: Always branch from develop and open the pull request against develop.
       seed-into: products/kyber-squad/shared/worker-baseline.md
       absent-from:
-        - products/kyber-squad/skills/create-pull-request/SKILL.md
+        - products/kyber-squad/skills/kw-create-pull-request/SKILL.md
   # ---------------------------------------------------------------- the conductor's intake and relay
   - id: response-shape-order
     statement: A response opens with a title, then a bottom line of at most three sentences, then what needs a decision, in that order.

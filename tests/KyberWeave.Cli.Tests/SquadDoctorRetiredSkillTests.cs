@@ -43,7 +43,7 @@ public sealed class SquadDoctorRetiredSkillTests
         Assert.Contains("delete", normalizedOutput, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("squad update", normalizedOutput, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("docs init", normalizedOutput, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("kyber-docs-", normalizedOutput, StringComparison.Ordinal);
+        Assert.Contains("kw-docs-", normalizedOutput, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -71,7 +71,7 @@ public sealed class SquadDoctorRetiredSkillTests
         Assert.Contains("delete", normalizedOutput, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("squad update", normalizedOutput, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("docs init", normalizedOutput, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("kyber-docs-", normalizedOutput, StringComparison.Ordinal);
+        Assert.Contains("kw-docs-", normalizedOutput, StringComparison.Ordinal);
     }
 
     /// <summary>
