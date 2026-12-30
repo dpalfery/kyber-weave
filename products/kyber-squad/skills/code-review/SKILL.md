@@ -1,6 +1,6 @@
 ---
 name: code-review
-description: Use only when a person asks for a review of written code — a diff, a branch or a pull request — or when a review agent's own instructions name this skill. Never start it on your own finished change. Fans out a parallel council of specialist review lenses over the change, runs the host's declared deterministic gates, and computes an auditable Approve / Request-changes verdict. Do NOT use to check work before a commit, push or pull request (run the declared gates instead), for authoring or fixing work, for authoring tests, or for a standalone vulnerability scan — invoke the security-review skill for that.
+description: Use only when a person asks for a review of written code — a diff, a branch or a pull request — or when a review agent's own instructions name this skill. Never start it on your own finished change unless a person asks. Fans out a parallel council of specialist review lenses over the change, runs the host's declared deterministic gates, and computes an auditable Approve / Request-changes verdict. Unless a person asks, do NOT use to check work before a commit, push or pull request (run the declared gates instead). Do NOT use for authoring or fixing work unrelated to a review, for authoring tests, or for a standalone vulnerability scan — invoke the security-review skill for that.
 license: MIT
 ---
 
