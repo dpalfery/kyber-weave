@@ -42,25 +42,23 @@ public sealed class ConfiguredArbiterProviderFactory(
         ArgumentNullException.ThrowIfNull(repositoryProvider);
         ArgumentNullException.ThrowIfNull(homeDirectory);
 
-        ArbiterProviderConfig provider;
+        ArbiterUserProviderResolution effective;
         try
         {
-            provider = userSettings.ApplyTo(repositoryProvider, homeDirectory);
+            effective = userSettings.Resolve(repositoryProvider, homeDirectory);
         }
         catch (Exception exception) when (FileFailure.Is(exception) || exception is InvalidOperationException or YamlDotNet.Core.YamlException)
         {
-            provider = repositoryProvider;
+            effective = new ArbiterUserProviderResolution(repositoryProvider, EndpointOverridden: false);
         }
 
+        ArbiterProviderConfig provider = effective.Provider;
         if (provider.Kind == ArbiterProviderKind.None
             || !Uri.TryCreate(provider.Endpoint, UriKind.Absolute, out Uri? endpoint))
         {
             return null;
         }
 
-        string? userOverride = string.Equals(provider.Endpoint, repositoryProvider.Endpoint, StringComparison.Ordinal)
-            ? null
-            : provider.Endpoint;
         ICredentialStore? store;
         try
         {
@@ -75,7 +73,7 @@ public sealed class ConfiguredArbiterProviderFactory(
         {
             try
             {
-                return await ArbiterKeyResolver.ResolveAsync(uri.ToString(), store, environment.GetVariable, userOverride, token).ConfigureAwait(false);
+                return await ArbiterKeyResolver.ResolveAsync(uri.ToString(), store, environment.GetVariable, effective.OverrideEndpoint, token).ConfigureAwait(false);
             }
             catch (Exception exception) when (FileFailure.Is(exception) || exception is InvalidOperationException or System.ComponentModel.Win32Exception)
             {

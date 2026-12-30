@@ -349,6 +349,23 @@ public sealed class MultipleDocsRootTests
         Assert.Single(documents, d => d.RelativePath == "docs/catalog.md");
     }
 
+    /// <summary>
+    /// With the repository itself as the root, the default catalog path has to be spelled the way
+    /// the walk spells it, or the catalog loads twice and collides with its own id.
+    /// </summary>
+    [Fact]
+    public void TheDefaultCatalogOfARepositoryRootIsNotLoadedTwice()
+    {
+        WriteCatalog("catalog.md");
+
+        OntologyConfig config = OntologyConfig.ProductDefaults.WithDocsRoot(".");
+        IReadOnlyList<DocumentModel> documents = _fixture.Loader(config).Load().Documents;
+
+        Assert.DoesNotContain(Validate(config).Items, i => i.Code == DocSpecValidator.BadReference);
+        Assert.Single(documents, d => d.RelativePath == "catalog.md");
+        Assert.Equal("catalog.md", config.ResolvedCatalogPath);
+    }
+
     // --- docs init ------------------------------------------------------------------
 
     /// <summary>
@@ -382,6 +399,37 @@ public sealed class MultipleDocsRootTests
         string before = _fixture.Memory!.ReadAllText(configPath);
 
         await _fixture.Scaffolder().ScaffoldAsync(_fixture.Root, "automation");
+
+        Assert.Equal(before.TrimEnd('\r', '\n') + McpWiringFixture.AppendedDeclaration(), _fixture.Memory!.ReadAllText(configPath));
+    }
+
+    /// <summary>A comment on the key's own line is not its value: the list below it still is.</summary>
+    [Fact]
+    public async Task ScaffoldingLeavesASequenceUnderACommentedKeyIntact()
+    {
+        string configPath = WriteHostConfig(
+            "ontology:\n  docs-root: # our roots\n    - docs\n    - automation\n");
+        string before = _fixture.Memory!.ReadAllText(configPath);
+
+        await _fixture.Scaffolder().ScaffoldAsync(_fixture.Root);
+
+        Assert.Equal(before.TrimEnd('\r', '\n') + McpWiringFixture.AppendedDeclaration(), _fixture.Memory!.ReadAllText(configPath));
+    }
+
+    /// <summary>
+    /// The loader accepts any spelling of a root and hands <c>docs init</c> the canonical one, so
+    /// the listed entry has to be recognised however the operator wrote it.
+    /// </summary>
+    [Theory]
+    [InlineData("docs/", null)]
+    [InlineData("./docs", null)]
+    [InlineData("docs", "./docs")]
+    public async Task ScaffoldingRecognisesAListedRootInAnySpelling(string listed, string? requested)
+    {
+        string configPath = WriteHostConfig($"ontology:\n  docs-root:\n    - {listed}\n    - automation\n");
+        string before = _fixture.Memory!.ReadAllText(configPath);
+
+        await _fixture.Scaffolder().ScaffoldAsync(_fixture.Root, requested);
 
         Assert.Equal(before.TrimEnd('\r', '\n') + McpWiringFixture.AppendedDeclaration(), _fixture.Memory!.ReadAllText(configPath));
     }

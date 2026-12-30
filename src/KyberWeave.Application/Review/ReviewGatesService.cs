@@ -1263,7 +1263,7 @@ public sealed class ReviewGatesService(
                     fix.Id));
 
             report.AddMetric("gates", finalReport.Gates.Count);
-            report.AddMetric("failed", finalReport.Gates.Count(g => !g.Passed && !g.NotApplicable));
+            report.AddMetric("failed", finalReport.Gates.Count(g => g.Blocks));
 
             // A --fix run whose fixes changed a task file is not the verification run, so its report must not land where a
             // plain run's report is read as the task's evidence, even when --out names that path.
@@ -1344,6 +1344,9 @@ public sealed class ReviewGatesService(
                 if (plannedGate is null || !outputs.TryGetValue(gate.Id, out string? output)
                     || (gate.Passed && !RedClassifier.IsTestGate(gate.Id, string.Join(' ', plannedGate.Run))))
                     continue;
+
+                if (!gate.Passed && !gate.Blocking)
+                    lines.Add($"{gate.Id} is advisory: its result below needs no fix and does not fail this run");
 
                 string? log = taskSlug is null ? null : $"{ScratchLayout.LogsDir(taskSlug)}/{gate.Id}{(red ? "-red" : string.Empty)}.log";
                 if (log is not null)

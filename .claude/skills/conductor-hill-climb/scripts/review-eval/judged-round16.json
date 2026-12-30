@@ -1,0 +1,863 @@
+[
+ {
+  "id": "W001",
+  "valid": "real",
+  "severity": "major",
+  "duplicate_of": null,
+  "matches": [
+   "contract-bump-does-not-repair-history"
+  ],
+  "same_file": true,
+  "why": "refresh/registry.ts:20 bumps the contract to 3, but recordsForUncoveredCommit (orchestrator.ts) returns false for every span already stored and commitSourceUnit (store.ts) only writes, so old second halves and stale keeper content stay after the checkpoint advances; plan goal 5 promised repair. The new pipeline test seeds one legacy row, so it does not show repair.",
+  "case": "kw-253",
+  "reviewer": "anchor:Q011",
+  "rated": "major",
+  "finding": "dash/src/refresh/registry.ts:20: Bumping the parser version re-reads old transcripts but does not repair their stored rows. recordsForUncoveredCommit excludes existing span IDs (refresh/orchestrator.ts:475), and commitSourceUnit never removes obsolete ones (store.ts:1236). Old duplicate rows and stale content remain after the checkpoint advances. The new test seeds only one old row and checks the checkpoint, not repair (pipeline.test.ts:305)."
+ },
+ {
+  "id": "W002",
+  "valid": "real",
+  "severity": "critical",
+  "duplicate_of": null,
+  "matches": [
+   "file-only-dedupe-drops-genuine-turns"
+  ],
+  "same_file": true,
+  "why": "twin-dedupe.ts collapseCluster, otels.length === 0 branch, drops every file row after the earliest in a 60 s equal-counter cluster for all harnesses; counterKey has no model field, so calls to different models merge too. sessions.ts:375, runs.ts:430 and findings.ts:51 all consume the result. Copilot rows carry only small output counts, so ordinary turns vanish silently from totals.",
+  "case": "kw-253",
+  "reviewer": "plan",
+  "rated": "major",
+  "finding": "dash/src/canon/twin-dedupe.ts:212: File-only derived dedupe drops every matching row, including genuine separate invocations and calls to different models. Session, run and finding totals undercount."
+ },
+ {
+  "id": "W003",
+  "valid": "real",
+  "severity": "minor",
+  "duplicate_of": null,
+  "matches": null,
+  "same_file": null,
+  "why": "synth.ts collapseEnvelopeTurns buckets by counters and never checks adjacency, so a second A after a different turn B is merged within 60 s. Claude contexts grow, so equal counters are not expected there, but codex-desktop also takes this path and its character-estimated counts (codex.ts:1089-1121) can repeat for short turns; rare.",
+  "case": "kw-253",
+  "reviewer": "anchor:Q009",
+  "rated": "major",
+  "finding": "dash/src/synth/synth.ts:840: Counter bucketing also merges non-contiguous desktop calls: an A/B/A sequence loses the second A even when B is a different turn."
+ },
+ {
+  "id": "W004",
+  "valid": "real",
+  "severity": "minor",
+  "duplicate_of": null,
+  "matches": null,
+  "same_file": null,
+  "why": "synth.ts isCandidateCollapse accepts any harness id containing 'desktop', so codex-desktop envelopes (registry.ts:154, 652) are merged by callCounterKey, which ignores turnId. Codex estimates tokens from character counts when token_count has no info (codex.ts:1083-1121), so two short turns within 60 s can have equal small counters and one is lost; rare otherwise.",
+  "case": "kw-253",
+  "reviewer": "plan",
+  "rated": "major",
+  "finding": "dash/src/synth/synth.ts:760: The desktop check also applies to Codex Desktop. Two distinct Codex turns with equal counters are collapsed, despite Codex supplying distinct turn IDs."
+ },
+ {
+  "id": "W005",
+  "valid": "real",
+  "severity": "minor",
+  "duplicate_of": null,
+  "matches": null,
+  "same_file": null,
+  "why": "twin-dedupe.ts:177-181 spreads contentFromParts(newParts) last, so a parts-less keeper's same-bucket text is replaced by the donor's (before the change the keeper's text won); mergeDonors:288-292 likewise keeps only the second flat donor's value. Only legacy flat-content rows, which store.ts:358-363 keeps supported, are affected.",
+  "case": "kw-253",
+  "reviewer": "anchor:Q005",
+  "rated": "major",
+  "finding": "dash/src/canon/twin-dedupe.ts:180: Rebuilding content from parts overwrites same-bucket content on legacy records without parts. Likewise, two flat-content donors with the same key lose one value. Schema migration explicitly retains such records (store.ts:358)."
+ },
+ {
+  "id": "W006",
+  "valid": "false",
+  "severity": "none",
+  "duplicate_of": null,
+  "matches": null,
+  "same_file": null,
+  "why": "providers/claude.ts isContiguousPair does ignore message ids, but a genuine next Claude call in a session, above all after a new prompt, carries a larger input plus cache total, so all four counters being equal within 60 s is the split-record shape and not a separate call. The finding shows no input that produces the loss; plan D2 also chose this match.",
+  "case": "kw-253",
+  "reviewer": "anchor:Q006",
+  "rated": "major",
+  "finding": "dash/src/providers/claude.ts:396: Two genuine Claude calls with distinct message IDs but identical counters within 60 seconds are merged, even across a new user prompt. Turns and usage disappear. The plan\u2019s counter-matching decision does not excuse this data loss."
+ },
+ {
+  "id": "W007",
+  "valid": "real",
+  "severity": "major",
+  "duplicate_of": null,
+  "matches": [
+   "reader-and-parser-merge-rules-disagree"
+  ],
+  "same_file": true,
+  "why": "readers/claude.ts splitClaudeTurns compares with the last usage record in the merged group, while loadClaudeCalls compares with the kept first call's timestamp. Records at 0, 50 and 100 s give one turn and two calls, and matchingTurns (synth/provider.ts:163) pairs by position.",
+  "case": "kw-253",
+  "reviewer": "plan",
+  "rated": "major",
+  "finding": "dash/src/synth/readers/claude.ts:149: The reader chains matching records at 0, 50 and 100 seconds into one turn; the provider compares against the first timestamp and emits two calls. Positional pairing then attaches the third record\u2019s content to the first call and leaves the second without it."
+ },
+ {
+  "id": "W008",
+  "valid": "real",
+  "severity": "major",
+  "duplicate_of": "W001",
+  "matches": [
+   "contract-bump-does-not-repair-history"
+  ],
+  "same_file": true,
+  "why": "Same failure as W001: stored span ids are skipped by recordsForUncoveredCommit and nothing deletes the companion row, so history is not repaired as plan goal 5 and D4 promise. ADR 0016 item 6 does say reruns are additive.",
+  "case": "kw-253",
+  "reviewer": "plan",
+  "rated": "major",
+  "finding": "dash/src/refresh/registry.ts:20: The version bump re-reads old sources but does not repair their stored rows. recordsForUncoveredCommit excludes existing span IDs, and commitSourceUnit does not remove the old companion. Both legacy rows remain, while the keeper retains its old content. ADR 0016 specifies additive refresh; that decision conflicts with the plan\u2019s promised clean historical store. The new test seeds only one row and never checks stored results."
+ },
+ {
+  "id": "W009",
+  "valid": "real",
+  "severity": "minor",
+  "duplicate_of": "W005",
+  "matches": null,
+  "same_file": null,
+  "why": "With no parts on either row, twin-dedupe.ts:177-181 reduces to {...donor.content, ...record.content}, so the donor's text in a shared bucket is lost although its row is dropped; plan D3 says to keep distinct content from both halves. Limited to legacy flat-content rows; combining bucket text in the merge would settle W005 too.",
+  "case": "kw-253",
+  "reviewer": "plan",
+  "rated": "major",
+  "finding": "dash/src/canon/twin-dedupe.ts:177: When legacy file rows have flat content but no parts, merging two values for the same bucket retains only the keeper\u2019s text. This violates plan D3\u2019s content-preservation requirement."
+ },
+ {
+  "id": "W010",
+  "valid": "false",
+  "severity": "none",
+  "duplicate_of": "W006",
+  "matches": null,
+  "same_file": null,
+  "why": "Same claim as W006: a genuine later Claude call has a larger input plus cache total, so four equal counters across a new user request is not an input a real session is shown to produce; plan D2 also chose this match.",
+  "case": "kw-253",
+  "reviewer": "plan",
+  "rated": "major",
+  "finding": "dash/src/providers/claude.ts:397: Two distinct Claude invocations with equal counters within 60 seconds are merged even when their message IDs differ and a new user request intervenes. One invocation and its cost disappear. Plan D2 chooses counter matching, but this loses real data."
+ },
+ {
+  "id": "W011",
+  "valid": "false",
+  "severity": "none",
+  "duplicate_of": null,
+  "matches": null,
+  "same_file": null,
+  "why": "receiver.ts pbBytes does return undefined for a wrong wire type, so the metric falls to 'unknown', but no real OTLP exporter encodes the gauge submessage as a varint or fixed field. The decoder uses the shared helper traces and logs already use, and the bytes are still narrowed, not trusted.",
+  "case": "kw-536",
+  "reviewer": "plan",
+  "rated": "critical",
+  "finding": "dash/src/otel/receiver.ts:1389: pbMessage(message, 5) treats a gauge field with the wrong wire type as absent. A caller can send such a malformed metric; it becomes kind: 'unknown' with no points, yet the endpoint acknowledges it rather than rejecting the batch. This violates the TypeScript standard\u2019s Types at boundaries rule."
+ },
+ {
+  "id": "W012",
+  "valid": "real",
+  "severity": "minor",
+  "duplicate_of": null,
+  "matches": null,
+  "same_file": null,
+  "why": "receiver.ts pbAnyValue returns Number(int) for int_value without BigInt.asIntN, and PbReader.varint yields the unsigned 64-bit value, so -1 becomes about 1.8e19; decodeNumberDataPoint calls pbKeyValues for point attributes and the writer persists them. The helper is older than the change but is in the edited file, and negative integer attributes are uncommon.",
+  "case": "kw-536",
+  "reviewer": "plan",
+  "rated": "critical",
+  "finding": "dash/src/otel/receiver.ts:1306: Metric attributes use pbKeyValues, whose pbAnyValue returns Number(int) at line 1128 without signed conversion. An exporter\u2019s int64 attribute of -1 becomes approximately 18446744073709552000 and is persisted as that value."
+ },
+ {
+  "id": "W013",
+  "valid": "real",
+  "severity": "minor",
+  "duplicate_of": null,
+  "matches": [
+   "exp-histogram-test-encodes-no-count-or-sum"
+  ],
+  "same_file": true,
+  "why": "receiver.test.ts:1127 encodes count and sum only for histogram and summary, and the test at 1627 asserts only kinds and names, so exponential-histogram count, sum and field-1 attributes and the summary's values are unproved. The decoder itself is right for those fields, and gauge, sum and histogram values have their own tests.",
+  "case": "kw-536",
+  "reviewer": "plan",
+  "rated": "major",
+  "finding": "dash/src/otel/receiver.test.ts:1627: The test claiming to decode all five shapes checks only names and kinds. Its exponential-histogram fixture also omits the requested count and sum because line 1127 handles only histogram and summary. The plan\u2019s main decoding behavior for exponential histograms and summaries is therefore not proved."
+ },
+ {
+  "id": "W014",
+  "valid": "real",
+  "severity": "minor",
+  "duplicate_of": null,
+  "matches": null,
+  "same_file": null,
+  "why": "receiver.ts decodeQuantileOrBucketDataPoint maps a missing field 4 to null, but count (and the summary's sum) are plain proto3 scalars, so an encoder may omit a measured zero and it is stored as unknown. Zero-count points are uncommon and the result is a null, not a wrong number; an omitted histogram sum is genuinely optional.",
+  "case": "kw-536",
+  "reviewer": "plan",
+  "rated": "critical",
+  "finding": "dash/src/otel/receiver.ts:1357: countBits !== undefined ? Number(countBits) : null treats an omitted protobuf count as unknown. Proto3 omits a scalar count of zero, so a valid zero-count histogram or summary is stored as null. A summary\u2019s omitted zero sum is likewise lost."
+ },
+ {
+  "id": "W015",
+  "valid": "real",
+  "severity": "minor",
+  "duplicate_of": null,
+  "matches": null,
+  "same_file": null,
+  "why": "RepositoryDoctor.cs:76-78 turns failures into passing 'warning:' checks under stop-on-tool-failure: false, so the exit is 0, while code-reviewer.md:53 records the gap and tells seats only on a non-zero exit. Softened because review gates reports KW-REVIEW-038 on its own, seats report 'Index fallback:', and a missing binary still exits 3.",
+  "case": "kw-592",
+  "reviewer": "anchor:Q028",
+  "rated": "major",
+  "finding": "products/kyber-squad/agents/code-reviewer.md:53: With stop-on-tool-failure: false, doctor --ensure turns failed checks into warnings and exits zero. The instruction only treats a non-zero exit as an unavailable index, so the council can omit the coverage gap and dispatch seats without the warning."
+ },
+ {
+  "id": "W016",
+  "valid": "false",
+  "severity": "none",
+  "duplicate_of": null,
+  "matches": null,
+  "same_file": null,
+  "why": "WorktreeIndexGuard.cs ReadText has no catch, but reaching it needs an existing repository config the user cannot read plus --config to a different readable file; without --config, TryLoadConfig already reports the unreadable file and returns. No real host or user is shown to produce that state.",
+  "case": "kw-592",
+  "reviewer": "plan",
+  "rated": "major",
+  "finding": "src/KyberWeave.Core/Doctor/WorktreeIndexGuard.cs:78: File.ReadAllText can throw for an unreadable host configuration. For example, review gates --config <readable-alternate> can load its gates successfully, then crash on the unreadable repository configuration instead of warning and running them."
+ },
+ {
+  "id": "W017",
+  "valid": "real",
+  "severity": "minor",
+  "duplicate_of": null,
+  "matches": null,
+  "same_file": null,
+  "why": "RunStartCommand.cs returns ToolFailure at index.StopsRun before the JSON or WriteReport, and ReportIndexStop says no second run start is needed, yet conductor.md and intake-path.md require recording base, where, revision and the three versions. The stop is visible and a run start --resume recovers most facts, but the printed remedy does not say so.",
+  "case": "kw-592",
+  "reviewer": "plan",
+  "rated": "major",
+  "finding": "src/KyberWeave.Cli/Commands/Run/RunStartCommand.cs:351: An index failure returns before the run-start report is written. After the suggested repair, the conductor still lacks the base, revision and version facts it must record; the suggested continuation cannot recover that report."
+ },
+ {
+  "id": "W018",
+  "valid": "false",
+  "severity": "none",
+  "duplicate_of": null,
+  "matches": null,
+  "same_file": null,
+  "why": "ReviewGatesCommand.cs does return when the subdirectory yields no gates, but it warns with KW-REVIEW-020, and the index step is documented as running before a gate starts (docs/code-review/architecture.md:641), so with no gate there is nothing to index for. Subdirectory support is about the index root and works when gates load, from --config or a local config; config lookup is unchanged.",
+  "case": "kw-592",
+  "reviewer": "anchor:Q025",
+  "rated": "major",
+  "finding": "src/KyberWeave.Cli/Commands/Review/ReviewGatesCommand.cs:145: A review pointed at a subdirectory normally returns before reaching this root resolution. Configuration is loaded from the subdirectory at line 89; with no local config, it reports no gates and skips indexing, despite the stated subdirectory support."
+ },
+ {
+  "id": "W019",
+  "valid": "real",
+  "severity": "minor",
+  "duplicate_of": null,
+  "matches": null,
+  "same_file": null,
+  "why": "skills/code-review/SKILL.md now requires kyber-weave doctor --ensure . before any seat or gate, while its Gates section still says the listed commands 'are the only things this skill executes'. REVIEW.md:253 (R16) tells reviewers to flag self-contradiction in prompts; the likely harm is small because the order to index is explicit.",
+  "case": "kw-592",
+  "reviewer": "plan",
+  "rated": "major",
+  "finding": "products/kyber-squad/skills/code-review/SKILL.md:43: The new instruction requires running doctor, while line 63 says the listed gate commands are the only commands the skill executes. This contradicts the prompt contract (review rule R16)."
+ },
+ {
+  "id": "W020",
+  "valid": "real",
+  "severity": "major",
+  "duplicate_of": null,
+  "matches": [
+   "failed-sync-reverts-concurrent-edits"
+  ],
+  "same_file": true,
+  "why": "CodeGraphProvisioner.cs Ensure still calls RestoreWritten when onlySynced is false, and it runs git restore --source=HEAD on every tracked file that became dirty since the snapshot; ReviewGatesCommand now triggers this in the reviewed tree. Uncommitted edits made during an init or repair are lost, but the timing must coincide.",
+  "case": "kw-592",
+  "reviewer": "plan",
+  "rated": "critical",
+  "finding": "src/KyberWeave.Core/Doctor/CodeGraphProvisioner.cs:239: During initialization or repair, a tracked file edited by another user after the initial status snapshot is treated as an index-written file and restored from HEAD. The new automatic review-gate indexing makes this possible during an ordinary review. The sync fix does not protect initialization or repair."
+ },
+ {
+  "id": "W021",
+  "valid": "real",
+  "severity": "minor",
+  "duplicate_of": "W015",
+  "matches": null,
+  "same_file": null,
+  "why": "Same failure as W015: doctor --ensure exits 0 with 'warning:' reasons under stop-on-tool-failure: false (RepositoryDoctor.cs:76-78), and code-reviewer.md:53 acts only on a non-zero exit.",
+  "case": "kw-592",
+  "reviewer": "plan",
+  "rated": "major",
+  "finding": "products/kyber-squad/agents/code-reviewer.md:53: With stop-on-tool-failure: false, doctor --ensure converts failed checks to warnings and exits zero. The instruction only treats a non-zero exit as an unavailable index, so it can omit the coverage gap and dispatch seats without that warning."
+ },
+ {
+  "id": "W022",
+  "valid": "false",
+  "severity": "none",
+  "duplicate_of": null,
+  "matches": null,
+  "same_file": null,
+  "why": "code-reviewer.md:53 guards against a seat reading an index older than the diff, and the first sync has finished before step 2. The repeat sync in ReviewGatesCommand runs on an unchanged tree already indexed, so a seat reading during it still sees the current index; the repeat is documented as deliberate.",
+  "case": "kw-592",
+  "reviewer": "plan",
+  "rated": "major",
+  "finding": "products/kyber-squad/agents/code-reviewer.md:53: The reviewer waits for its first sync, but dispatches seats alongside review gates, which starts another sync at ReviewGatesCommand.cs:146. Seats can therefore read during a sync\u2014the race this instruction says to prevent."
+ },
+ {
+  "id": "W023",
+  "valid": "real",
+  "severity": "minor",
+  "duplicate_of": null,
+  "matches": null,
+  "same_file": null,
+  "why": "devin.ts:525-526 yields cost 0 with costIsEstimated, synth.ts:370 turns that into {published,no_rate}, sessions.ts:323 leaves Devin unrepriced, and SessionCostPanel.tsx:47 prints 'no published rate' / 'No published rate available for this model', which is the wrong reason. The wording comes from status no_rate, which synth.ts:371 would also give without the marker; stderr and doctor name the right setting.",
+  "case": "kw-266",
+  "reviewer": "plan",
+  "rated": "major",
+  "finding": "dash/src/providers/devin.ts:526: The estimated marker makes costBlockFor label the missing *configured ACU rate* as a missing *published model rate* (synth.ts:370). The session UI consequently says \u201cno published rate,\u201d not that Devin\u2019s rate needs configuration."
+ },
+ {
+  "id": "W024",
+  "valid": "real",
+  "severity": "major",
+  "duplicate_of": null,
+  "matches": [
+   "devin-later-rate-never-applied"
+  ],
+  "same_file": true,
+  "why": "source-reader.ts skips unchanged fingerprints and orchestrator.ts recordsForUncoveredCommit drops any record whose span id is stored, so sessions ingested without a rate stay unpriced after the user sets it as the warning and doctor advise.",
+  "case": "kw-266",
+  "reviewer": "anchor:Q042",
+  "rated": "major",
+  "finding": "dash/src/providers/devin.ts:525: After an unpriced transcript is ingested, setting devin.acuUsdRate does not price existing canonical records. Refresh reuses unchanged fingerprints (refresh/source-reader.ts:216), and even a reread excludes existing span IDs (refresh/orchestrator.ts:481)."
+ },
+ {
+  "id": "W025",
+  "valid": "false",
+  "severity": "none",
+  "duplicate_of": null,
+  "matches": null,
+  "same_file": null,
+  "why": "getTimestamp (devin.ts:303-307) does ignore step.timestamp, but nothing shows a Devin file that has it without metadata.created_at and without a sessions.db row: every timed fixture uses metadata.created_at, with sessions.db as fallback. Refresh would also record a MISSING_TIMESTAMP problem rather than hide it.",
+  "case": "kw-266",
+  "reviewer": "plan",
+  "rated": "major",
+  "finding": "dash/src/providers/devin.ts:304: getTimestamp ignores the supported step.timestamp field. A transcript with that timestamp but no matching sessions.db metadata produces an empty timestamp; refresh quarantines its calls instead of ingesting them."
+ },
+ {
+  "id": "W026",
+  "valid": "real",
+  "severity": "major",
+  "duplicate_of": "W024",
+  "matches": [
+   "devin-later-rate-never-applied"
+  ],
+  "same_file": true,
+  "why": "Same failure as W024: recordsForUncoveredCommit in orchestrator.ts filters stored span ids, so the later rate never reaches existing records while doctor.ts:359-363 stops reporting the gap.",
+  "case": "kw-266",
+  "reviewer": "plan",
+  "rated": "major",
+  "finding": "dash/src/providers/devin.ts:525: After an unpriced Devin session is refreshed, setting the suggested ACU rate does not update its existing canonical records: recordsForUncoveredCommit discards already-stored span IDs (refresh/orchestrator.ts:481). Doctor can report the rate configured while historical costs remain unpriced."
+ },
+ {
+  "id": "W027",
+  "valid": "real",
+  "severity": "major",
+  "duplicate_of": null,
+  "matches": [
+   "warp-copy-denial-not-surfaced"
+  ],
+  "same_file": true,
+  "why": "doctor.ts:189-190 returns as soon as existsSync succeeds, and warp.ts discoverFromDb still catches the openDatabase failure and returns [], so a stat-able but uncopyable database gets 'exists but holds no sessions' (doctor.ts:269). The doctor test uses a fake provider with a locked parent folder, as the finding says.",
+  "case": "kw-266",
+  "reviewer": "plan",
+  "rated": "major",
+  "finding": "dash/src/cli/doctor.ts:190: A Warp database can be stat-able but unreadable. Doctor returns immediately when existsSync succeeds, while discoverFromDb still swallows the SQLite failure (warp.ts:429). The reported copy failure can therefore remain \u201cholds no sessions.\u201d The new test exercises a fake provider with an inaccessible parent, not the real copy failure."
+ },
+ {
+  "id": "W028",
+  "valid": "real",
+  "severity": "minor",
+  "duplicate_of": null,
+  "matches": null,
+  "same_file": null,
+  "why": "Plan T2 and A3 say that when sessions.db/transcripts exist without a rate the verdict names the missing rate, not 'holds no sessions'; with only sessions.db present doctor.ts:351-353 goes to emptyVerdict and prints 'exists but holds no sessions' (line 269). Small harm, since a rate alone would not produce sessions there.",
+  "case": "kw-266",
+  "reviewer": "plan",
+  "rated": "major",
+  "finding": "dash/src/cli/doctor.ts:351: With sessions.db present, no transcript candidates, and no rate, doctor still says it holds no sessions. The rate hint is only added when candidates exist, contrary to plan T2."
+ },
+ {
+  "id": "W029",
+  "valid": "false",
+  "severity": "none",
+  "duplicate_of": "W025",
+  "matches": null,
+  "same_file": null,
+  "why": "Same claim as W025: the code ignores step.timestamp, but no evidence of a real Devin transcript with only that field and no sessions.db row, and the refresh reports MISSING_TIMESTAMP.",
+  "case": "kw-266",
+  "reviewer": "anchor:Q038",
+  "rated": "major",
+  "finding": "dash/src/providers/devin.ts:304: A transcript with a step-level timestamp but no metadata.created_at or matching sessions.db row loses its timestamp. Refresh consequently rejects the call as MISSING_TIMESTAMP (refresh/source-reader.ts:175)."
+ },
+ {
+  "id": "W030",
+  "valid": "real",
+  "severity": "minor",
+  "duplicate_of": null,
+  "matches": null,
+  "same_file": null,
+  "why": "warp.ts:95 probes Stable and Preview, but doctor.ts:351-356 consults accessError only when no candidate is found, so a denied Preview beside a readable Stable gives 'OK'. The text Details list prints the denied path as 'missing' (doctor.ts render loop), and only the JSON carries accessError.",
+  "case": "kw-266",
+  "reviewer": "anchor:Q041",
+  "rated": "major",
+  "finding": "dash/src/cli/doctor.ts:351: Permission errors are included in the verdict only when *no* candidates are found. If Warp Stable is readable but Preview is denied, doctor reports OK and hides the missing Preview data."
+ },
+ {
+  "id": "W031",
+  "valid": "real",
+  "severity": "major",
+  "duplicate_of": null,
+  "matches": [
+   "claude-tool-findings-use-span-name"
+  ],
+  "same_file": true,
+  "why": "findings.ts:645 uses r.name ('claude_code.tool') before any attribute, and args come from raw.arguments, which Claude spans lack, so all Claude tool calls in a session share one key and later ones are reported as identical duplicates.",
+  "case": "kw-404",
+  "reviewer": "plan",
+  "rated": "critical",
+  "finding": "dash/src/analysis/findings.ts:646: Claude\u2019s Bash and Task spans both become claude_code.tool; their absent arguments both hash as empty. The duplicate-call detector can falsely report them as identical."
+ },
+ {
+  "id": "W032",
+  "valid": "real",
+  "severity": "minor",
+  "duplicate_of": null,
+  "matches": null,
+  "same_file": null,
+  "why": "canon/ingest.ts quarantines and deletes 'unspecified' spans, and backfill.ts renormalizeRecords walks only stored records, so Claude tool spans quarantined before the fix are never reclassified and older sessions keep showing 0 tool calls. No note in the request or docs accepts this.",
+  "case": "kw-404",
+  "reviewer": "plan",
+  "rated": "major",
+  "finding": "dash/src/canon/adapters/claude-code.ts:325: The fix applies only during ingestion. Previously quarantined Claude tool spans remain absent from existing sessions; projection and renormalizeRecords do not recover those quarantine rows."
+ },
+ {
+  "id": "W033",
+  "valid": "real",
+  "severity": "minor",
+  "duplicate_of": null,
+  "matches": null,
+  "same_file": null,
+  "why": "SchemaCostRanking.tsx labels ranked.length as 'offered', and for a session declared unmeasurable the payload schema has no 'measurable' key (sessions.ts:1692), so invocation-only rows without a definition are counted as offered tools, now reachable for Claude. The banner suppression itself (AgentSessionDashboard.tsx:688) is the request's stated choice, not a fault.",
+  "case": "kw-404",
+  "reviewer": "plan",
+  "rated": "major",
+  "finding": "dash/web/src/components/AgentSessionDashboard.tsx:688: A priced row suppresses the warning even when the server declares schema cost unmeasurable. The ranking can then count invocation-only rows as offered tools and present an unsupported offered-tool total."
+ },
+ {
+  "id": "W034",
+  "valid": "real",
+  "severity": "major",
+  "duplicate_of": "W031",
+  "matches": [
+   "claude-tool-findings-use-span-name"
+  ],
+  "same_file": true,
+  "why": "findings.ts:376-378 attributeOf returns record.name for a tool.invoke whenever the keys include gen_ai.tool.name, so the call at line 509 yields 'claude_code.tool' and never tool_name; a used Bash tool can be reported dormant.",
+  "case": "kw-404",
+  "reviewer": "plan",
+  "rated": "critical",
+  "finding": "dash/src/analysis/findings.ts:509: attributeOf returns the span name claude_code.tool before reading tool_name. A called Bash tool can therefore be reported as dormant."
+ },
+ {
+  "id": "W035",
+  "valid": "false",
+  "severity": "none",
+  "duplicate_of": null,
+  "matches": null,
+  "same_file": null,
+  "why": "The server emits cache_hit_ratio whenever input is measured, above 0, and the harness exports a read counter (sessions.ts cacheHitRatio), and omits it on purpose otherwise. Only a hand-written fixture has the counters without the ratio; removing the section was requested.",
+  "case": "kw-404",
+  "reviewer": "plan",
+  "rated": "major",
+  "finding": "dash/web/src/components/AgentSessionDashboard.tsx:1135: Removing the totals component also removes its cache-ratio fallback. For the existing b1Session fixture, 1,200 cache-read / 4,200 input was measurable, but the remaining card shows \u2014 because cache_hit_ratio is absent."
+ },
+ {
+  "id": "W036",
+  "valid": "false",
+  "severity": "none",
+  "duplicate_of": null,
+  "matches": [
+   "billing-header-shown-twice-for-own-turn"
+  ],
+  "same_file": true,
+  "why": "Main claim false: the folding at SessionInspectorDrawer.tsx:2511 is by prefix, but claude-code.ts:76-80 stores each system block as its own part and nothing shows a real request whose billing-header block also holds prompt text. The secondary claim is true: the selected turn's own header is shown twice, because folding runs before the own-occurrence check.",
+  "case": "kw-404",
+  "reviewer": "plan",
+  "rated": "critical",
+  "finding": "dash/web/src/components/SessionInspectorDrawer.tsx:2511: Any system-prompt part beginning with the billing-header prefix is folded wholesale. If it also contains prompt text, earlier prompt text disappears from inspection and Copy Turn, contrary to ADR 0014\u2019s full-content contract. The selected turn\u2019s header can also appear twice."
+ },
+ {
+  "id": "W037",
+  "valid": "false",
+  "severity": "none",
+  "duplicate_of": "W036",
+  "matches": [
+   "billing-header-shown-twice-for-own-turn"
+  ],
+  "same_file": true,
+  "why": "Same main claim as W036: a string system prompt starting with the header and carrying more text is accepted by claude-code.ts:74 but no real producer is shown; dropping older header copies is the requested folding. The secondary claim, own header shown twice, is true.",
+  "case": "kw-404",
+  "reviewer": "anchor:Q046",
+  "rated": "critical",
+  "finding": "dash/web/src/components/SessionInspectorDrawer.tsx:2511-2521: Folding discards earlier matching parts from Copy Turn. A Claude system-prompt string can start with the billing header and contain additional prompt text, so this silently omits user content. The selected turn\u2019s header can also appear twice."
+ },
+ {
+  "id": "W038",
+  "valid": "real",
+  "severity": "minor",
+  "duplicate_of": null,
+  "matches": null,
+  "same_file": null,
+  "why": "CodeGraphFreshness.cs:160 calls Provision, whose PrepareIndex (CodeGraphProvisioner.cs:179-185) now runs init when sync says not initialized; docs/docgraph/architecture.md:216 says init rewrites tracked files, and only Ensure restores them (line 241). ADR 0062 says the server writes only .codegraph/. The edits are visible in git, and init on an absent folder already behaved so.",
+  "case": "kw-577",
+  "reviewer": "anchor:Q059",
+  "rated": "major",
+  "finding": "src/KyberWeave.Core/Doctor/CodeGraphProvisioner.cs:168: A documentation-server query calls Provision, which now runs init for an existing uninitialized .codegraph/ folder without the tracked-file protection used by --ensure. Initialization can rewrite tracked files; the query leaves those changes behind."
+ },
+ {
+  "id": "W039",
+  "valid": "real",
+  "severity": "minor",
+  "duplicate_of": null,
+  "matches": null,
+  "same_file": null,
+  "why": "McpLiveProbe.cs:254 puts root inside plain double quotes in a command the user is told to run, so $(...) or a backtick in the path is expanded by a POSIX shell; rules.md R13 asks for safe quoting and CodeGraphProvisioner.QuoteShellPath already exists. Needs a very unusual folder name.",
+  "case": "kw-577",
+  "reviewer": "plan",
+  "rated": "major",
+  "finding": "src/KyberWeave.Core/Doctor/McpLiveProbe.cs:254: The suggested shell command interpolates the repository path inside double quotes without escaping shell substitutions. A path containing $(...) executes that substitution when the user copies the fix. This violates review rule R13."
+ },
+ {
+  "id": "W040",
+  "valid": "real",
+  "severity": "minor",
+  "duplicate_of": "W039",
+  "matches": null,
+  "same_file": null,
+  "why": "Same fault as W039 at McpLiveProbe.cs:254, and line 260 does interpolate root the same way. Needs a repository folder name with shell syntax.",
+  "case": "kw-577",
+  "reviewer": "anchor:Q057",
+  "rated": "major",
+  "finding": "src/KyberWeave.Core/Doctor/McpLiveProbe.cs:254: The suggested shell command puts the repository path inside double quotes without escaping shell substitutions. A repository directory named repo-$(touch PWNED) makes copying the remedy execute touch PWNED. The remedy at line 260 has the same problem."
+ },
+ {
+  "id": "W041",
+  "valid": "real",
+  "severity": "minor",
+  "duplicate_of": "W038",
+  "matches": null,
+  "same_file": null,
+  "why": "Same as W038: the docs server's first call reaches Provision, and the new init fallback (CodeGraphProvisioner.cs:182-183) can rewrite tracked files with no restore, against ADR 0062 decision 6.",
+  "case": "kw-577",
+  "reviewer": "plan",
+  "rated": "major",
+  "finding": "src/KyberWeave.Core/Doctor/CodeGraphProvisioner.cs:183: The docs server calls this provisioner on its first tool call. In a checkout with only .codegraph/.gitignore, fallback init can rewrite tracked instruction files, without the preservation used by --ensure. That violates the server\u2019s read-only document contract and can overwrite edits in the rewritten block."
+ },
+ {
+  "id": "W042",
+  "valid": "real",
+  "severity": "minor",
+  "duplicate_of": null,
+  "matches": null,
+  "same_file": null,
+  "why": "RunStartCommand.cs:178-183 sets resumeRef to origin/<branch>, and completed tasks and alignment are read from it (lines 228, 241-243), but lines 273-279 return the local worktree without comparing its commit, so a stale local branch is reported with work it lacks. Needs an explicit origin/ resume with a local worktree behind the remote.",
+  "case": "kw-577",
+  "reviewer": "plan",
+  "rated": "major",
+  "finding": "src/KyberWeave.Cli/Commands/Run/RunStartCommand.cs:278: --resume origin/<branch> can reuse a local worktree whose branch differs from the fetched remote. Completed tasks and alignment were calculated from the remote ref, not the returned worktree, so the report can claim work is present when it is not."
+ },
+ {
+  "id": "W043",
+  "valid": "real",
+  "severity": "major",
+  "duplicate_of": null,
+  "matches": [
+   "landing-finding-turn-link-loses-run"
+  ],
+  "same_file": true,
+  "why": "ContextDoctor.tsx:154 forwards only (turnIdx, execId) and FindingList's callback type (FindingList.tsx:12) has no run id, so App.tsx:1061 opens the turn level with runId undefined and TurnDetail.tsx:59 fetches run 'undefined'.",
+  "case": "kw-87",
+  "reviewer": "anchor:Q093",
+  "rated": "major",
+  "finding": "dash/dash/src/pages/ContextDoctor.tsx:154: Clicking a finding\u2019s turn evidence drops its runId. Produced findings contain turn indices and run IDs (dash/kyber/analysis/findings.ts:421\u2013458), but TurnDetail receives no run ID and cannot resolve the originating session."
+ },
+ {
+  "id": "W044",
+  "valid": "real",
+  "severity": "minor",
+  "duplicate_of": null,
+  "matches": null,
+  "same_file": null,
+  "why": "DocumentLoader.cs:273-290 runs the link regex (line 341) over the whole body with no fence tracking, unlike SplitSections, and PlanInventoryValidator.cs:100 trusts the result, so a fenced example link to a plan counts as listing it. Rare: no document in this tree has such a fenced link today.",
+  "case": "kw-87",
+  "reviewer": "plan",
+  "rated": "major",
+  "finding": "src/KyberWeave.Core/Docs/Validation/PlanInventoryValidator.cs:100: BodyLinks comes from a regex that also extracts Markdown-looking text inside code fences. An example link can therefore make an otherwise unlisted plan appear listed."
+ },
+ {
+  "id": "W045",
+  "valid": "real",
+  "severity": "minor",
+  "duplicate_of": null,
+  "matches": null,
+  "same_file": null,
+  "why": "docs-root '.' is a supported root (DocsRootPath.RepositoryRoot, MultipleDocsRootTests.cs:82), DocsLayout.FolderIndex then gives './plans/README.md' while DocumentLoader.ToRelative gives 'plans/README.md', so the lookup at PlanInventoryValidator.cs:62 misses and the rule silently reports nothing. Only repositories with that uncommon root are affected.",
+  "case": "kw-87",
+  "reviewer": "plan",
+  "rated": "major",
+  "finding": "src/KyberWeave.Core/Docs/Validation/PlanInventoryValidator.cs:62: With docs-root: ., the registry derives ./plans/README.md, but the loader records plans/README.md. The lookup fails, silently disabling the rule despite an existing inventory."
+ },
+ {
+  "id": "W046",
+  "valid": "real",
+  "severity": "major",
+  "duplicate_of": "W043",
+  "matches": [
+   "landing-finding-turn-link-loses-run"
+  ],
+  "same_file": true,
+  "why": "Same defect as W043: ContextDoctor.tsx:154 drops the finding's run id and TurnDetail.tsx:58-59 fetches an undefined run.",
+  "case": "kw-87",
+  "reviewer": "plan",
+  "rated": "major",
+  "finding": "dash/dash/src/pages/ContextDoctor.tsx:154: Clicking a finding\u2019s turn evidence drops its run ID. TurnDetail then fetches an undefined run and cannot load the recorded context. The canonical findings builder supplies the run ID, but this callback does not forward it."
+ },
+ {
+  "id": "W047",
+  "valid": "false",
+  "severity": "none",
+  "duplicate_of": null,
+  "matches": null,
+  "same_file": null,
+  "why": "The order needed does not occur in use: a worker's hand-back is a tool call made before its SubagentStop, and the launch post fires at once, before a worker can finish a turn. The plan's Risks section also documents the early hand-back being recorded unpaired as accepted behaviour.",
+  "case": "kw-669",
+  "reviewer": "anchor:Q082",
+  "rated": "major",
+  "finding": "ClaudeHookAdapter.cs:374: If a fast worker stops before its launch event is processed, name-based recovery can close its pre-event. TrackBackgroundDispatch then treats that recovered row as an ordinary pairing (ArbiterHookDecisionEngine.cs:261) and cannot save the launch. The later hand-back remains unpaired, so its completion markers are lost."
+ },
+ {
+  "id": "W048",
+  "valid": "real",
+  "severity": "minor",
+  "duplicate_of": null,
+  "matches": null,
+  "same_file": null,
+  "why": "ArbiterHookDecisionEngine.cs:269-274 falls back to the prompt digest even when a call id was given and matched nothing, while the plan's T1 test case (5) says no record is saved then; ClaudeHookAdapter.cs:374 newly uses this path. The wrong pairing needs a lost pre event plus another open dispatch with the same target and stripped prompt, so it is rare.",
+  "case": "kw-669",
+  "reviewer": "anchor:Q080",
+  "rated": "critical",
+  "finding": "src/KyberWeave.Application/Arbiter/Hooks/Adapters/ClaudeHookAdapter.cs:374: When a launch\u2019s call ID has no matching pre-event, TrackBackgroundDispatch falls back to a prompt digest (ArbiterHookDecisionEngine.cs:272). Another open dispatch with the same stripped prompt can be claimed, so its files are released and its task can be marked complete by the wrong worker. The plan requires no record for an unmatched call ID."
+ },
+ {
+  "id": "W049",
+  "valid": "false",
+  "severity": "none",
+  "duplicate_of": null,
+  "matches": null,
+  "same_file": null,
+  "why": "Storing the executed prompt under the arbiter 'background/' folder for a week is documented behaviour (docs/kyber-arbiter/architecture.md:1340-1350) and plan decision D1 extends that store to Claude. The files use the same default permissions as the rest of the workspace, and nothing shows secrets in prompts or a shared-host use.",
+  "case": "kw-669",
+  "reviewer": "anchor:Q086",
+  "rated": "major",
+  "finding": "ClaudeHookAdapter.cs:374\u2013381: Launch tracking now persists the full Claude prompt. FileBackgroundDispatchStore.cs:29\u201333 writes it with ordinary filesystem permissions; on a shared Unix workspace with an accessible parent and a typical 022 umask, other local users can read prompt contents, including secrets."
+ },
+ {
+  "id": "W050",
+  "valid": "real",
+  "severity": "minor",
+  "duplicate_of": "W048",
+  "matches": null,
+  "same_file": null,
+  "why": "Same defect as W048: the digest fallback at ArbiterHookDecisionEngine.cs:272-274 can claim another open pre event when the launch's own call id matches none.",
+  "case": "kw-669",
+  "reviewer": "plan",
+  "rated": "critical",
+  "finding": "src/KyberWeave.Application/Arbiter/Hooks/Adapters/ClaudeHookAdapter.cs:374: The new launch path calls TrackBackgroundDispatch, whose digest fallback matches another open pre-event even when the supplied call ID differs (ArbiterHookDecisionEngine.cs:272). If the launch\u2019s pre-event was lost and another dispatch has the same prompt, the return can close and complete the wrong task."
+ },
+ {
+  "id": "W051",
+  "valid": "real",
+  "severity": "minor",
+  "duplicate_of": null,
+  "matches": null,
+  "same_file": null,
+  "why": "Decide returns AllowLoudly at ArbiterHookDecisionEngine.cs:586-590 before any ledger row is written, yet DecideBackgroundReturn saves LastResponseDigest at 334-336, so an identical later return is dropped at 324-328 as 'already recorded'. It needs a malformed override that is loudly reported, then repaired, then the same text again.",
+  "case": "kw-669",
+  "reviewer": "plan",
+  "rated": "major",
+  "finding": "ArbiterHookDecisionEngine.cs:333: A malformed user override makes Decide return before writing a ledger row, but line 336 still saves the response digest. A retry of that hand-back is then suppressed as already recorded."
+ },
+ {
+  "id": "W052",
+  "valid": "real",
+  "severity": "major",
+  "duplicate_of": null,
+  "matches": [
+   "background-return-judged-without-caller-or-headers"
+  ],
+  "same_file": true,
+  "why": "ClaudeHookAdapter.cs:374-383 saves PromptOf(payload) from PostToolUse, which is the prompt after HandlePre stripped or expanded it (lines 286-290), so DecideBackgroundReturn classifies without the task headers. ClaudeBackgroundReturnTests.cs:107-117 sends the original prompt and hides this.",
+  "case": "kw-669",
+  "reviewer": "plan",
+  "rated": "major",
+  "finding": "ClaudeHookAdapter.cs:381: Launch tracking saves the *rewritten* prompt. The pre-hook strips or expands task headers for developer agents, so return evaluation can lose the plan, task and technology needed to select rules. The tests reuse the original prompt instead."
+ },
+ {
+  "id": "W053",
+  "valid": "false",
+  "severity": "none",
+  "duplicate_of": null,
+  "matches": null,
+  "same_file": null,
+  "why": "The digests do differ (JSON at ClaudeHookAdapter.cs:413, message text at 493), but the order cannot occur: the hand-back happens inside the worker's run, before any completed result, and an agent with a saved record was launched in the background, whose Agent call answered async_launched. The real order is handled at line 404.",
+  "case": "kw-669",
+  "reviewer": "plan",
+  "rated": "major",
+  "finding": "ClaudeHookAdapter.cs:493: If completed arrives before hand-back, the former saves a digest of JSON while the latter hashes message text. They differ, so both events produce a return row for the same dispatch."
+ },
+ {
+  "id": "W054",
+  "valid": "real",
+  "severity": "minor",
+  "duplicate_of": null,
+  "matches": null,
+  "same_file": null,
+  "why": "Plan decision D6 does say to stop and report if the session changes more than the row's session field, and ArbiterEvaluator.cs:1303 with ArbiterDecisionQueries.cs:37-39 now also counts planless repeats by session. The effect in use is small and matches the documented meaning of REPEAT; the tree cannot show whether the worker reported it.",
+  "case": "kw-669",
+  "reviewer": "plan",
+  "rated": "major",
+  "finding": "docs/archive/plans/2026-11-23-claude-background-returns-pair-through-saved-store.md:52: The plan says to stop and report if adding the session changes more than the ledger row. It also changes planless repeat counts: ArbiterEvaluator.cs:1303 passes the session to ArbiterDecisionQueries.Repeat, which matches prior decisions by session."
+ },
+ {
+  "id": "W055",
+  "valid": "real",
+  "severity": "major",
+  "duplicate_of": null,
+  "matches": [
+   "zero-usage-shown-as-measured"
+  ],
+  "same_file": true,
+  "why": "readNumber returns 0 for missing state (statusbar.ts:151-154) and renderStatusBar always passes numbers (140-148), so hasUsage is always true and a fresh session or an unrecognised usage shape shows 0 tokens, against the file's own rule at lines 10-12.",
+  "case": "kw-409",
+  "reviewer": "plan",
+  "rated": "critical",
+  "finding": "products/kyber-utilities/statusline/commandcode/statusbar.ts:151\u2013161: Missing or invalid usage is initialized to zero. A fresh session, or a turn without usage, displays unmeasured tokens as 0, contrary to honest unobservability."
+ },
+ {
+  "id": "W056",
+  "valid": "false",
+  "severity": "none",
+  "duplicate_of": null,
+  "matches": null,
+  "same_file": null,
+  "why": "The bar has no width limit and the fixture's long names exceed 80 columns, but this is a documented choice: statusbar.ts:8-10 says the host truncates with an ellipsis at the terminal edge and the mod therefore keeps one segment and never a multi-line bar. The cut is visible and the host surface used here exposes no width.",
+  "case": "kw-409",
+  "reviewer": "plan",
+  "rated": "major",
+  "finding": "products/kyber-utilities/statusline/commandcode/statusbar.ts:84\u2013101: The bar is unbounded, although the host truncates at the terminal edge. With the supplied fixture\u2019s repository, branch and model names, an 80-column row cuts off tokens and turn\u2014the requested segments."
+ },
+ {
+  "id": "W057",
+  "valid": "false",
+  "severity": "none",
+  "duplicate_of": null,
+  "matches": null,
+  "same_file": null,
+  "why": "UtilitiesStatusLineActivationGuidance.cs:62 only prints a command the operator chooses to run, and the destination kyber-statusline.ts is a product-specific name whose existing copy would be an earlier version of this mod; replacing it is the wanted upgrade. No unrelated user mod plausibly has that name.",
+  "case": "kw-409",
+  "reviewer": "plan",
+  "rated": "major",
+  "finding": "src/KyberWeave.Cli/Commands/Utilities/UtilitiesStatusLineActivationGuidance.cs:62: The suggested cp silently overwrites an existing ~/.commandcode/mods/kyber-statusline.ts, potentially destroying a user\u2019s mod."
+ },
+ {
+  "id": "W058",
+  "valid": "real",
+  "severity": "major",
+  "duplicate_of": null,
+  "matches": [
+   "compare-never-scores-predictions"
+  ],
+  "same_file": true,
+  "why": "CalibrationSummary.tsx:51 tells the user to compare two runs to fill the curve, but scorePredictionAgainstPair (calibration.ts:249) has no caller outside tests and CompareRuns.tsx:320 only fetches a comparison.",
+  "case": "kw-257",
+  "reviewer": "plan",
+  "rated": "major",
+  "finding": "dash/web/src/components/analysis/CalibrationSummary.tsx:51: The advertised Compare path never scores predictions. Compare only fetches a comparison; it does not persist scores, so the curve remains uncalibrated."
+ },
+ {
+  "id": "W059",
+  "valid": "real",
+  "severity": "major",
+  "duplicate_of": null,
+  "matches": [
+   "prediction-log-writes-to-read-only-store"
+  ],
+  "same_file": true,
+  "why": "recordFindingPrediction posts to /api/kyber/predictions, web.ts:235 builds a default KyberBridge that opens the database readOnly, and bridge.recordPrediction catches the failed insert and returns the prediction, so routes.ts:748 answers 201 and nothing is stored.",
+  "case": "kw-257",
+  "reviewer": "anchor:Q063",
+  "rated": "major",
+  "finding": "dash/web/src/lib/kyberApi.ts:788: Inspecting a finding does not persist its prediction in the normal web dashboard. The dashboard constructs a default bridge (dash/src/cli/web.ts:235), which opens the database read-only (dash/src/server/bridge.ts:1102). The bridge catches the failed write and still returns success (bridge.ts:2784)."
+ },
+ {
+  "id": "W060",
+  "valid": "real",
+  "severity": "major",
+  "duplicate_of": "W058",
+  "matches": [
+   "compare-never-scores-predictions"
+  ],
+  "same_file": true,
+  "why": "Same defect as W058: the path text at CalibrationSummary.tsx:113 promises that Compare scores predictions, and no production code does.",
+  "case": "kw-257",
+  "reviewer": "anchor:Q067",
+  "rated": "major",
+  "finding": "dash/web/src/components/analysis/CalibrationSummary.tsx:113: Compare does not score predictions as instructed. Compare only fetches a comparison (dash/web/src/pages/CompareRuns.tsx:318); scorePredictionAgainstPair has no production caller. The advertised calibration path cannot populate the curve."
+ },
+ {
+  "id": "W061",
+  "valid": "false",
+  "severity": "none",
+  "duplicate_of": null,
+  "matches": null,
+  "same_file": null,
+  "why": "INSERT OR REPLACE would overwrite a scored row, but no product path has a writable bridge (web.ts:235 is read-only; injected bridges appear only in tests) and nothing in production ever writes a score, so there is no score to erase.",
+  "case": "kw-257",
+  "reviewer": "plan",
+  "rated": "major",
+  "finding": "dash/web/src/pages/FindingDetail.tsx:84: With a writable injected bridge, reopening a finding replaces its existing prediction with a pending one, erasing any recorded score and comparison."
+ },
+ {
+  "id": "W062",
+  "valid": "real",
+  "severity": "major",
+  "duplicate_of": "W059",
+  "matches": [
+   "prediction-log-writes-to-read-only-store"
+  ],
+  "same_file": true,
+  "why": "Same defect as W059: the POST fired from FindingDetail.tsx:84 reaches a read-only bridge whose failed insert is swallowed, and the route still answers 201.",
+  "case": "kw-257",
+  "reviewer": "plan",
+  "rated": "major",
+  "finding": "dash/web/src/pages/FindingDetail.tsx:84: Prediction logging fails in the normal web server: its bridge opens canon.db read-only. The POST nevertheless reports success, so no prediction is saved."
+ },
+ {
+  "id": "W063",
+  "valid": "false",
+  "severity": "none",
+  "duplicate_of": null,
+  "matches": null,
+  "same_file": null,
+  "why": "routes.ts:194 does replace sampleCount with the live session count, but deliberately: the comments above it say harness counts must not drift from /sessions (issue #194) and the change's API tests assert the live value. The in-repo consumers only use it as a session count, a sort key or a non-zero check, and get no wrong result.",
+  "case": "kw-257",
+  "reviewer": "plan",
+  "rated": "major",
+  "finding": "dash/src/server/routes.ts:194: The overlay replaces sampleCount with session count, although rollups define samples as the maximum of sessions, runs, and executions. API consumers receive a different metric under the existing name."
+ }
+]

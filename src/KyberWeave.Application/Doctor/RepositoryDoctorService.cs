@@ -91,7 +91,8 @@ public sealed class RepositoryDoctorService(
         // code is what a caller branches on, so the opt-out has to change the code and not only the wording. It applies
         // to the ensure run — the command a code-editing run starts with — and never to `--check`, whose reader asked
         // for a verdict. A missing binary still exits 3: installing it is the user's decision either way.
-        bool stops = mode != DoctorMode.Ensure || settings.Read(repositoryRoot).StopsOnToolFailure;
+        RepositoryToolSettings toolSettings = settings.Read(repositoryRoot);
+        bool stops = mode != DoctorMode.Ensure || toolSettings.StopsOnToolFailure;
         if (!stops)
             checks = [.. checks.Select(AsWarning)];
 
@@ -110,6 +111,12 @@ public sealed class RepositoryDoctorService(
 
         // Advisory only: a passing check with a warning, in every mode, so it never changes the exit code.
         checks = [.. checks, .. CopilotLargeOutputProbe.Run(repositoryRoot, home, environment, files.DirectoryExists, files.FileExists)];
+        checks =
+        [
+            .. checks,
+            .. await GateProgramsProbe.RunAsync(
+                repositoryRoot, toolSettings.GateCommands, processEnvironment.OperatingSystem, files, executor, cancellationToken).ConfigureAwait(false),
+        ];
 
         int exitCode = codegraph.BinaryMissing
             ? 3

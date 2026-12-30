@@ -625,6 +625,8 @@ public sealed class ReviewGatesAgentCommandTests : ReviewGatesCommandTestBase
         AssertExitCode(0, run);
         using JsonDocument report = ReadReport();
         Assert.False(GatePassed(report, "advisory"));
+        Assert.Contains("advisory is advisory: its result below needs no fix", run.Output, StringComparison.Ordinal);
+        Assert.Contains("TASK_GATE: NONE_APPLICABLE", run.Output, StringComparison.Ordinal);
     }
 
     // -----------------------------------------------------------------------------------------
