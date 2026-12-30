@@ -542,6 +542,7 @@ public sealed class ProjectDispatchHookProbeTests
     [InlineData("view", "bash", "kyber-weave-arbiter hook --harness copilot-cli")]
     [InlineData("task", "powershell", "kyber-weave-arbiter hook --harness copilot-cli")]
     [InlineData("task", "bash", "kyber-weave-arbiter worker-guard --harness copilot-cli")]
+    [InlineData("task", "bash", "echo kyber-weave-arbiter hook --harness copilot-cli")]
     public void CopilotCli_WhenNothingRunsTheProjectHookBeforeADispatch_DoesNotCover(
         string matcher, string shellField, string command)
     {
@@ -594,6 +595,8 @@ public sealed class ProjectDispatchHookProbeTests
     [InlineData("PostToolUse", "kyber-weave-arbiter hook --harness copilot-vscode --caller conductor")]
     [InlineData("PreToolUse", "kyber-weave-arbiter hook --harness copilot-vscode --caller conductor --scope global")]
     [InlineData("PreToolUse", "kyber-weave-arbiter guard")]
+    [InlineData("PreToolUse", "echo kyber-weave-arbiter hook --harness copilot-vscode --caller conductor")]
+    [InlineData("PreToolUse", "kyber-weave-arbiter hook --harness copilot-vscode --caller dev-easy")]
     public void CopilotVsCode_WhenTheAgentRunsNoProjectHookBeforeADispatch_DoesNotCover(string eventName, string command)
     {
         Write(ConductorAgentPath, AgentFile(eventName, command));

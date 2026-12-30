@@ -6,6 +6,8 @@ using KyberWeave.Application.Arbiter;
 using KyberWeave.Arbiter.Hooks;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.Parsing;
+using KyberWeave.Core.Squad.Deployment;
+using KyberWeave.Core.Squad.Rendering;
 using YamlDotNet.Core;
 
 namespace KyberWeave.Core.Arbiter;
@@ -26,7 +28,8 @@ namespace KyberWeave.Core.Arbiter;
 /// Code its project mod at <c>.commandcode/mods/kyber-arbiter.ts</c>. Copilot CLI keeps
 /// <c>.github/hooks/kyber-arbiter.json</c> and runs the field named for the host's shell. Copilot in VS Code declares
 /// the hook in the calling agent's frontmatter, <c>.github/agents/&lt;caller&gt;.agent.md</c>, so a call that names no
-/// agent is not covered. Every other
+/// agent is not covered. A Copilot command counts only when it is exactly the line Squad renders for the project: a
+/// line that merely mentions the hook does not run it. Every other
 /// harness reports true, which keeps today's deferral. A missing or malformed file is not a project hook.
 /// A file that is present but cannot be read throws. The hook host logs that failure and still inserts the
 /// task prompt, because it could not prove a project hook and a bare allow would leave only the header lines.
@@ -60,8 +63,6 @@ public sealed class ProjectDispatchHookProbe(IFileSystem files, IProcessEnvironm
     private const string AntigravityCommandMarker = $"kyber-weave-arbiter hook --harness {HarnessRegistry.AntigravityToken}";
     private const string FactoryCommandMarker = $"kyber-weave-arbiter hook --harness {HarnessRegistry.FactoryToken}";
     private const string CursorCommandMarker = $"kyber-weave-arbiter hook --harness {HarnessRegistry.CursorToken}";
-    private const string CopilotCliCommandMarker = $"kyber-weave-arbiter hook --harness {HarnessRegistry.CopilotCliToken}";
-    private const string CopilotVsCodeCommandMarker = $"kyber-weave-arbiter hook --harness {HarnessRegistry.CopilotVsCodeToken}";
     private const string ScopeFlag = "--scope";
     private const string ScopeEqualsGlobal = "--scope=global";
     private const string GlobalScopeValue = "global";
@@ -149,7 +150,7 @@ public sealed class ProjectDispatchHookProbe(IFileSystem files, IProcessEnvironm
             return ArbiterPromptHooks.RunsBeforeDispatch(
                 text,
                 ArbiterPromptHooks.ShellField(environment),
-                command => IsProjectHook(command, CopilotCliCommandMarker));
+                ArbiterHookWiring.HookCommandLine(CopilotCliToken, SquadDeploymentScope.Project));
         }
         catch (JsonException)
         {
@@ -160,10 +161,23 @@ public sealed class ProjectDispatchHookProbe(IFileSystem files, IProcessEnvironm
     // The conductor guard's lowercase preToolUse entry is a different key, so it does not count.
     private bool CopilotVsCodeCovers(string projectRoot, string? caller)
     {
-        // The caller names a file, so anything that is more than a file name is not one of the project's agents.
-        if (string.IsNullOrWhiteSpace(caller)
-            || !string.Equals(Path.GetFileName(caller), caller, StringComparison.Ordinal)
-            || ReadIfPresent(Path.Combine(projectRoot, CopilotAgentsPath, $"{caller}.agent.md")) is not { } text)
+        if (string.IsNullOrWhiteSpace(caller))
+        {
+            return false;
+        }
+
+        string expected;
+        try
+        {
+            expected = ArbiterHookWiring.HookCommandLine(CopilotVsCodeToken, caller, SquadDeploymentScope.Project);
+        }
+        catch (ArgumentException)
+        {
+            // Not a plain agent name, so no rendered hook names it and it is not safe to read a file by.
+            return false;
+        }
+
+        if (ReadIfPresent(Path.Combine(projectRoot, CopilotAgentsPath, $"{caller}.agent.md")) is not { } text)
         {
             return false;
         }
@@ -180,7 +194,7 @@ public sealed class ProjectDispatchHookProbe(IFileSystem files, IProcessEnvironm
                 && list.OfType<IDictionary<object, object>>().Any(entry =>
                     entry.TryGetValue("command", out object? command)
                     && command is string line
-                    && IsProjectHook(line, CopilotVsCodeCommandMarker));
+                    && string.Equals(line.Trim(), expected, StringComparison.Ordinal));
         }
         catch (YamlException)
         {
