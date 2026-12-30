@@ -78,13 +78,21 @@ def named(request):
     return found
 
 
-def names_another_place(command, known):
-    """Whether a view names a repository, organisation or project that neither the request nor the origin does."""
-    places = {(first.lower(), second.lower()) for first, second in PLACE_URL.findall(known)}
+def places_in(text):
+    return {(first.lower(), second.lower()) for first, second in PLACE_URL.findall(text)}
+
+
+def names_another_place(command, request, origin):
+    """Whether a view reads another repository or project than the request's URL names, or else the origin."""
+    home = places_in(origin)
+    places = places_in(request) or home
+    # A view that names none reads the origin's.
+    if not PLACE_URL.search(command) and not PLACE_FLAG.search(command) and not places <= home:
+        return True
     urls = re.findall(r"""https?://[^\s"']+""", command)
     if any(PLACE_URL.search(url) is None and not re.fullmatch(r"https://dev\.azure\.com/[\w.-]+/?", url) for url in urls):
         return True
-    if any((first.lower(), second.lower()) not in places for first, second in PLACE_URL.findall(command)):
+    if not places_in(command) <= places:
         return True
     for flag, value in PLACE_FLAG.findall(command):
         parts = value.lower().rstrip("/").split("/")
@@ -111,7 +119,8 @@ def is_fetch(tool, request="", origin="", clone=None):
         # Inside this run's own checkout, after links are followed, so that a link cannot lead to code.
         root = os.path.realpath(clone)
         spec = os.path.normpath(os.path.join(root, folder[0].lstrip("/")))
-        return os.path.realpath(os.path.join(root, path)).startswith(spec + os.sep)
+        # The status is recorded in tasks.md; the rest of the spec, and anything else in its folder, is not.
+        return os.path.realpath(os.path.join(root, path)) == os.path.join(spec, "tasks.md")
     command = arguments.get("command")
     if name not in ("bash", "powershell") or not isinstance(command, str) or FETCH.fullmatch(command) is None:
         return False
@@ -119,7 +128,7 @@ def is_fetch(tool, request="", origin="", clone=None):
     if name == "powershell" and "(" in command:
         return False
     # The agent may look at the ticket or pull request the request names, and no other.
-    if names_another_place(command, f"{request} {origin}"):
+    if names_another_place(command, request, origin):
         return False
     kind = "pr" if re.match(r"\s*(gh[ \t]+pr|az[ \t]+repos)", command) else "item"
     targets = {(kind, number) for number in TARGET.findall(command)}

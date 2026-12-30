@@ -73,7 +73,7 @@ class ParserCheck(unittest.TestCase):
 
     def test_only_a_number_the_request_presents_as_a_ticket_or_pull_request_is_named(self):
         for request in ("complete user story 414", "Look at #414.", "see https://github.com/o/r/issues/414"):
-            self.assertTrue(routing.is_fetch(bash("gh issue view 414"), request), request)
+            self.assertTrue(routing.is_fetch(bash("gh issue view 414"), request, "git@github.com:o/r.git"), request)
         self.assertTrue(routing.is_fetch(bash("az boards work-item show --id 414"), "complete user story 414"))
         for command, request in (("gh issue view 12", "Fix the comments on PR 12."),
                                  ("gh pr view 414", "complete user story 414"),
@@ -96,6 +96,8 @@ class ParserCheck(unittest.TestCase):
         self.assertTrue(routing.is_fetch(bash(command), request, azure))
         named = "Fix the comments on https://github.com/x/y/pull/12"
         self.assertTrue(routing.is_fetch(bash("gh pr view 12 --repo x/y"), named, origin))
+        for command in ("gh pr view 12 --repo o/r", "gh pr view 12"):  # the origin's, not the one asked about
+            self.assertFalse(routing.is_fetch(bash(command), named, origin), command)
 
     def test_reading_a_named_spec_is_a_fetch(self):
         request = "Run the spec in 6-Docs/specs/driver-payouts. It is marked Ready."
@@ -109,16 +111,18 @@ class ParserCheck(unittest.TestCase):
             def reads(path, asked=request):
                 return routing.is_fetch(("view", {"path": str(path)}), asked, clone=clone)
 
-            self.assertTrue(reads(spec / "requirements.md"))
+            self.assertTrue(reads(spec / "tasks.md"))
             self.assertTrue(reads("6-Docs/specs/driver-payouts/tasks.md"))
-            self.assertFalse(reads(spec / "requirements.md", "Make the dashboard nicer."))
+            self.assertFalse(reads(spec / "tasks.md", "Make the dashboard nicer."))
+            for other in ("requirements.md", "design.md", "example.cs"):
+                self.assertFalse(reads(spec / other), other)
             for path in (clone / "src/Jobs.cs", spec / "../../../src/Jobs.cs",
                          clone / "6-Docs/specs/driver-payouts-old/tasks.md",
                          pathlib.Path(folder, "elsewhere/6-Docs/specs/driver-payouts/notes.md")):
                 self.assertFalse(reads(path), path)
             if os.name == "posix":
-                (spec / "code").symlink_to(clone / "src")
-                self.assertFalse(reads(spec / "code/Jobs.cs"))
+                (spec / "tasks.md").symlink_to(clone / "src/Jobs.cs")
+                self.assertFalse(reads(spec / "tasks.md"))
 
     def test_the_prompt_list_loads_with_its_must_pass_rows(self):
         rows = routing.load_prompts()
