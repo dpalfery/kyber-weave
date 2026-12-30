@@ -17,6 +17,7 @@ Read, in the spec's folder: `tasks.md`, then `requirements.md` for the text of e
 - Do a task yourself or delegate it, as for any other work. A delegated task goes out as `TASK: <id>`, because the task file already holds its prompt.
 - Look up every criterion a task cites and work from its full text. Keep a measured criterion (a count, a limit, an amount) word for word, in the brief and in the test.
 - Use the development mode the spec records. Without one, work test-first.
+- A review task (`standard` mode has them) is step 5 applied to that work: reread its diff against its criteria yourself and record that as its evidence. Start no review agent or skill for it.
 - Tick a task's box when its evidence exists, in the same commit.
 
 ## When the spec is wrong

@@ -10,7 +10,7 @@ One agent plans on about one page, builds, checks and opens a draft pull request
 
 **Running as `conductor` or `kw-conductor`?** Stop here and follow your own instructions: they save a plan file, this skill does not.
 
-**Given a finished spec?** Read [run a spec](./references/run-a-spec.md) now. It replaces steps 2 and 3, because the spec is the plan.
+**Given a finished spec?** Read [run a spec](./references/run-a-spec.md) now. It replaces steps 2 and 3, because the spec is the plan, and its closeout task replaces step 6.
 
 **Moved up from a bug?** Plan from the evidence you already have, on the same branch. Skip step 1 and do not investigate again.
 
@@ -49,7 +49,7 @@ If the work turns out to need several pull requests, plan the first one and say 
 
 ## 4. Build
 
-Work through the checklist test-first: write the test, see it fail for the right reason, make it pass. Run only the tests you touch.
+Work through the checklist test-first: write the test, see it fail for the right reason, make it pass. A finished spec that records another development mode overrides this. Run only the tests you touch.
 
 Before you write code in a technology, call `docs_get_coding_standard_for_technology` for it once. A developer agent receives its standard with the handoff, so do not fetch it for work you delegate.
 
@@ -71,5 +71,5 @@ Call `docs_find_documents_citing_code_symbol` for the main symbols you changed a
 **No code review.** Step 5 is the only check. Start no review skill or agent unless the user asks, even if the repository's rules require one for a change this size.
 
 1. If you changed files since the gates last ran, run them again on those files.
-2. Commit, then call `docs_push_run_branch_and_open_draft_pull_request` with `projectPath`, a one-to-three-sentence `summary`, the plan as `notes` (goal, constraints, assumptions, and each acceptance criterion with its evidence), and the `documentationImpact`. If it refuses, fix what it names and call it again. It opens pull requests on GitHub only: for another host, use the `create-pull-request` skill. Never merge.
+2. Commit, then call `docs_push_run_branch_and_open_draft_pull_request` with `projectPath`, a one-to-three-sentence `summary`, the plan as `notes` (goal, constraints, assumptions, and each acceptance criterion with its evidence), and the `documentationImpact`. If it refuses, fix what it names and call it again. It opens pull requests on GitHub only: for another host, use the `create-pull-request` skill with Draft set, and skip its pre-open review. Never merge.
 3. Report the link, what you checked with its real result, your assumptions and anything left undone.

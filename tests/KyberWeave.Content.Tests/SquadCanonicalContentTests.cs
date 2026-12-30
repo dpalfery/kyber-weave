@@ -565,6 +565,8 @@ public sealed class SquadCanonicalContentTests
         Assert.Contains("**Running as `conductor` or `kw-conductor`?** Stop here", skill.InstructionBody, StringComparison.Ordinal);
         SquadAgent agent = Assert.Single(source.Agents, candidate => candidate.Name == "kw-conductor");
         Assert.Contains("never load the `kw-plan-and-execute` skill", agent.InstructionBody, StringComparison.Ordinal);
+        SquadAgent conductor = Assert.Single(source.Agents, candidate => candidate.Name == "conductor");
+        Assert.DoesNotContain("kw-plan-and-execute", conductor.InstructionBody, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -582,6 +584,40 @@ public sealed class SquadCanonicalContentTests
         Assert.Contains("kyber-weave review gates", agent.InstructionBody, StringComparison.Ordinal);
         SquadSkill skill = Assert.Single(source.Skills, candidate => candidate.Name == "kw-plan-and-execute");
         Assert.Contains("**No code review.**", skill.InstructionBody, StringComparison.Ordinal);
+        Assert.All(
+            ["review-council", "code-reviewer", "`code-review`", "review-lens", "review-triage"],
+            reviewer =>
+            {
+                Assert.DoesNotContain(reviewer, agent.InstructionBody, StringComparison.Ordinal);
+                Assert.DoesNotContain(reviewer, skill.InstructionBody, StringComparison.Ordinal);
+            });
+    }
+
+    /// <summary>
+    /// Each phrase closes a case where the lead agent's flow contradicted itself or a skill it hands to: a spec
+    /// task sent without its id, a review or approval it must not wait on, and a second documentation pass.
+    /// </summary>
+    [Theory]
+    [InlineData("kw-conductor-v4", "", "for a spec task, its `taskId`")]
+    [InlineData("kw-conductor-v4", "", "`create-pull-request` skill, as a draft, without its review")]
+    [InlineData("kw-plan-and-execute", "", "with Draft set, and skip its pre-open review")]
+    [InlineData("kw-plan-and-execute", "", "its closeout task replaces step 6")]
+    [InlineData("kw-plan-and-execute", "", "records another development mode overrides this")]
+    [InlineData("kw-plan-and-execute", "references/run-a-spec.md", "Start no review agent or skill for it.")]
+    [InlineData("kw-spec", "references/single-agent.md", "Unattended: do not ask")]
+    [InlineData("docs-dev", "", "every task but this closeout is checked off")]
+    public void TheLeadAgentFlowsDoNotContradictEachOther(string identity, string resource, string phrase)
+    {
+        SquadSource source = TestSquadCorpus.CanonicalSource;
+
+        SquadSkill? skill = source.Skills.SingleOrDefault(candidate => candidate.Name == identity);
+        string text = skill is null
+            ? Assert.Single(source.Agents, candidate => candidate.Name == identity).InstructionBody
+            : resource.Length == 0
+                ? skill.InstructionBody
+                : Assert.Single(skill.Resources, candidate => candidate.RelativePath == resource).Content;
+
+        Assert.Contains(phrase, text, StringComparison.Ordinal);
     }
 
     /// <summary>The product-owner body carries no role instructions, so without this line it has none at all.</summary>

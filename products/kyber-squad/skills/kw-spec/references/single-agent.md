@@ -15,7 +15,7 @@ You may have a shell. If so, work in the run's worktree and ignore the shell-les
 
 ## Finalize
 
-1. After the tasks phase is approved, ask once for **approve and execute**. You may ask for both together when the tasks phase has no gaps and no open questions.
+1. After the tasks phase is approved, get **approve and execute**. A person is here: ask once; you may ask for both together when the tasks phase has no gaps and no open questions. Unattended: do not ask; record it as `autonomous: recommendation accepted`.
 2. Run `kyber-weave docs tasks <spec-folder>/tasks.md --write` in the worktree. Without that task file the spec cannot be Ready.
 3. Record the approvals, set the spec to Ready in `tasks.md` and the index, and commit.
 

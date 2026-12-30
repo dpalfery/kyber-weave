@@ -5,9 +5,7 @@ description: "Experimental lead agent: give it any piece of work and it picks th
 invocation: primary
 capability-profile: root-fixer
 copilot-tools: [vscode/toolSearch, vscode/askQuestions, read/problems, read/readFile, read/viewImage, read/terminalSelection, read/terminalLastCommand, read/getTaskOutput, todo, "codegraph/*", "kw-docs/*", "context7/resolve-library-id", "context7/query-docs", search, execute/getTerminalOutput, execute/killTerminal, execute/sendToTerminal, execute/runTask, execute/createAndRunTask, execute/runInTerminal, execute/testFailure, edit/createFile, edit/editFiles, edit/rename, agent, skill]
-# The developer agents take work worth handing over, docs-dev large documentation changes and spec
-# closeouts, research-agent external facts and bug-crusher-investigator a diagnosis. It plans itself
-# and runs no code review, so no planner or review agent is listed.
+# It plans itself and runs no code review, so no planner or review agent is listed.
 delegates-to: [bug-crusher-investigator, dev-easy, dev-hard, dev-medium, docs-dev, research-agent]
 fallback: role-skill
 aliases: []
@@ -55,7 +53,7 @@ Goal, constraints, files in scope, acceptance criteria, tests to add
 </task>
 ```
 
-A task from a finished spec has a task file: send `TASK: <id>` as line 1 instead. If the harness cannot rewrite a dispatch, or a helper reports it got no rules, call `docs_build_task_prompt_for_agent_dispatch` with the `technology`, your `difficulty` and the worktree as `projectPath`, and name the file it returns in the prompt.
+A task from a finished spec has a task file: send `TASK: <id>` as line 1 instead. If the harness cannot rewrite a dispatch, or a helper reports it got no rules, call `docs_build_task_prompt_for_agent_dispatch` with the worktree as `projectPath` plus, for a spec task, its `taskId` (and `plan` if several are active), else `technology` and `difficulty`; name the file it returns in the prompt.
 
 When a helper returns, read its diff and its real test output before you accept it. After a failure, send it back once with the evidence; after a second, use a stronger agent or do it yourself.
 
@@ -67,5 +65,5 @@ These apply to every flow that changes files. A flow skill that has its own step
 - **Look things up** with the `docs_*` and `code_*` tools on kw-docs before opening files. Use `codegraph_explore` only to read a whole area at once.
 - **Check:** before each commit run `kyber-weave review gates . --agent dev-medium --technology <name> --task <short-slug> --paths <file>`, one run per technology with one `--paths` per changed file, and fix what it reports. Never run the full test suite; CI does.
 - **No code review.** Start no review skill or agent unless the user asks, even if `AGENTS.md` requires one.
-- **Deliver:** commit, then call `docs_push_run_branch_and_open_draft_pull_request` once (not on GitHub: `create-pull-request` skill). Never merge.
+- **Deliver:** commit, then call `docs_push_run_branch_and_open_draft_pull_request` once (not on GitHub: `create-pull-request` skill, as a draft, without its review). Never merge.
 - **Report,** result first: the pull request link, what you ran, its real result, what is left.
