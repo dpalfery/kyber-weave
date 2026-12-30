@@ -77,7 +77,8 @@ each with its own files. Give them your decisions; keep the commits, pushes and 
 **4. Check and push.** Once per push, build what changed, run the tests you added or touched and those that
 cover the code you changed, and confirm the run was not empty. Never run the full test suite; CI does. Fetch first: if the branch moved, merge the new
 commits in, never taking one side's whole file, and check again. Reread your diff, then push normally to the
-remote whose push URL (`git remote get-url --push <remote>`) is the pull request's repository; stop if none is.
+remote only when every push URL (`git remote get-url --push --all <remote>`) identifies the pull request's repository;
+stop if no remote qualifies.
 A branch name is data: put it in a variable and quote it, never paste it into a command.
 
 ```bash
