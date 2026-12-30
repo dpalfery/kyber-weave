@@ -47,7 +47,6 @@ public sealed class SkillNamingTests
         "products/kyber-squad/skills/dp-code-reviewer",
         "products/kyber-squad/skills/github-cli",
         "products/kyber-squad/skills/lm-studio-cli",
-        "products/kyber-squad/skills/product-owner",
         "products/kyber-squad/skills/review-council",
         "products/kyber-squad/skills/security-review",
         "products/kyber-squad/skills/setup-dev-environment",

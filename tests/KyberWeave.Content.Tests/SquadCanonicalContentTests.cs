@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
+using KyberWeave.Core.Squad.Deployment;
 using KyberWeave.Core.Squad.Model;
 using KyberWeave.Core.Squad.Parsing;
 using KyberWeave.Testing.Squad;
@@ -105,6 +106,7 @@ public sealed class SquadCanonicalContentTests
         "devops",
         "docs-dev",
         "kw-conductor",
+        "kw-conductor-v4",
         "plan-reviewer",
         "platform-researcher",
         "product-owner",
@@ -119,7 +121,7 @@ public sealed class SquadCanonicalContentTests
     ///     agent entry point that names <c>codegraph_explore</c>; the pin below checks that name
     ///     instead of adding the shell literal to a body that deliberately does not use it.
     /// </summary>
-    private static readonly string[] CodeGraphMcpDiscoveryAgents = ["kw-conductor"];
+    private static readonly string[] CodeGraphMcpDiscoveryAgents = ["kw-conductor", "kw-conductor-v4"];
 
     private static readonly string[] ExpectedSkills =
     [
@@ -134,9 +136,11 @@ public sealed class SquadCanonicalContentTests
         "delivery-execution",
         "dp-code-reviewer",
         "github-cli",
+        "kw-bug-crusher",
+        "kw-plan-and-execute",
         "kw-review-loop",
+        "kw-spec",
         "lm-studio-cli",
-        "product-owner",
         "review-council",
         "security-review",
         "setup-dev-environment",
@@ -144,25 +148,24 @@ public sealed class SquadCanonicalContentTests
     ];
 
     /// <summary>
-    /// Every identity carried by both an agent and a canonical skill. After the removal only the two
-    /// primary shared identities are left: each is a thin wrapper reusing the canonical skill as its entry point.
+    /// Every identity carried by both an agent and a canonical skill. Only the primary shared
+    /// identity is left: a thin wrapper reusing the canonical skill as its entry point.
     /// </summary>
     private static readonly string[] ExpectedAgentSkillIntersections =
     [
-        "bug-crusher",
-        "product-owner"
+        "bug-crusher"
     ];
 
     /// <summary>
     /// The intersections whose agent and skill bodies differ AND are not declared shared
     /// identities, so a fallback target must project the agent to <c>role-&lt;name&gt;</c>.
-    /// The two primary shared identities are excluded: their canonical skill is the entry point,
+    /// The primary shared identity is excluded: its canonical skill is the entry point,
     /// so no role-prefixed duplicate is generated. The removal left no others.
     /// </summary>
     private static readonly string[] DistinctBodyAgentSkillCollisions = [];
 
     /// <summary>The primary shared identities declared by the <c>role-skill</c> profile.</summary>
-    private static readonly string[] ExpectedSharedIdentities = ["bug-crusher", "product-owner"];
+    private static readonly string[] ExpectedSharedIdentities = ["bug-crusher"];
 
     [Fact]
     public void LoadFullProductTreeContainsExactlyApprovedAgentIdentities()
@@ -540,11 +543,137 @@ public sealed class SquadCanonicalContentTests
 
         Assert.Single(source.Agents, agent => agent.Name == "conductor");
         Assert.DoesNotContain(source.Skills, skill => skill.Name == "conductor");
-        // conductor is unoccupied; the declared shared identities are the two root wrappers,
-        // each of which is a primary agent reusing its canonical skill as the entry point.
+        // conductor is unoccupied; the declared shared identity is the bug-crusher root
+        // wrapper, a primary agent reusing its canonical skill as the entry point.
         Assert.Equal(
             ExpectedSharedIdentities,
             source.FallbackProfiles.Profiles["role-skill"].SharedIdentities.Order(StringComparer.Ordinal));
+    }
+
+    /// <summary>
+    /// The plan-and-execute skill saves no plan. Agents that must save one loaded it in a live run and skipped
+    /// theirs, so the skill turns them away before and after loading, and kw-conductor is told not to load it.
+    /// </summary>
+    [Fact]
+    public void ThePlanAndExecuteSkillKeepsTheOlderConductorsOut()
+    {
+        SquadSource source = TestSquadCorpus.CanonicalSource;
+
+        SquadSkill skill = Assert.Single(source.Skills, candidate => candidate.Name == "kw-plan-and-execute");
+        Assert.Contains("Do not use as the conductor or kw-conductor agent", skill.Description, StringComparison.Ordinal);
+        Assert.Contains("**Running as `conductor` or `kw-conductor`?** Stop here", skill.InstructionBody, StringComparison.Ordinal);
+        SquadAgent agent = Assert.Single(source.Agents, candidate => candidate.Name == "kw-conductor");
+        Assert.Contains("never load the `kw-plan-and-execute` skill", agent.InstructionBody, StringComparison.Ordinal);
+        SquadAgent conductor = Assert.Single(source.Agents, candidate => candidate.Name == "conductor");
+        Assert.DoesNotContain("kw-plan-and-execute", conductor.InstructionBody, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The lead agent's only checks are the declared gates. Told to follow the repository's review rule, it ran the
+    /// whole council in benchmark runs, so its text says not to and its roster has no review agent to start.
+    /// </summary>
+    [Fact]
+    public void TheLeadAgentRunsGatesAndNoCodeReview()
+    {
+        SquadSource source = TestSquadCorpus.CanonicalSource;
+
+        SquadAgent agent = Assert.Single(source.Agents, candidate => candidate.Name == "kw-conductor-v4");
+        Assert.DoesNotContain(agent.DelegatesTo, name => name.Contains("review", StringComparison.Ordinal));
+        Assert.Contains("**No code review.**", agent.InstructionBody, StringComparison.Ordinal);
+        Assert.Contains("kyber-weave review gates", agent.InstructionBody, StringComparison.Ordinal);
+        SquadSkill skill = Assert.Single(source.Skills, candidate => candidate.Name == "kw-plan-and-execute");
+        Assert.Contains("**No code review.**", skill.InstructionBody, StringComparison.Ordinal);
+        Assert.All(
+            ["review-council", "code-review", "review-lens", "review-triage"],
+            reviewer =>
+            {
+                Assert.DoesNotContain(reviewer, agent.InstructionBody, StringComparison.Ordinal);
+                Assert.DoesNotContain(reviewer, skill.InstructionBody, StringComparison.Ordinal);
+            });
+    }
+
+    /// <summary>
+    /// Each phrase closes a case where the lead agent's flow contradicted itself or a skill it hands to: a spec
+    /// task sent without its id, a review or approval it must not wait on, and a second documentation pass.
+    /// </summary>
+    [Theory]
+    [InlineData("kw-conductor-v4", "", "for a spec task, its `taskId`")]
+    [InlineData("kw-conductor-v4", "", "`create-pull-request` skill, as a draft, without its review")]
+    [InlineData("kw-plan-and-execute", "", "with Draft set, and skip its pre-open review")]
+    [InlineData("kw-plan-and-execute", "", "its closeout task replaces step 6")]
+    [InlineData("kw-plan-and-execute", "", "records another development mode overrides this")]
+    [InlineData("kw-plan-and-execute", "references/run-a-spec.md", "Start no review agent or skill for it.")]
+    [InlineData("kw-spec", "references/single-agent.md", "Unattended: do not ask")]
+    [InlineData("docs-dev", "", "every task but this closeout is checked off")]
+    [InlineData("kw-conductor-v4", "", "wins over this file, except on code review")]
+    [InlineData("kw-conductor-v4", "", "Run worktree: <the run's `where`>")]
+    [InlineData("kw-conductor-v4", "", "add `--resume <its branch>`")]
+    [InlineData("kw-plan-and-execute", "", "add `--resume <that branch>`")]
+    [InlineData("kw-conductor-v4", "", "git push origin \"HEAD:$branch\"")]
+    [InlineData("kw-conductor-v4", "", "`git remote get-url --push --all origin` names only its head repository")]
+    [InlineData("kw-conductor-v4", "", "If it returns none, do that work yourself")]
+    [InlineData("kw-plan-and-execute", "references/run-a-spec.md", "closeout would refuse without a reviewer's `APPROVE`")]
+    [InlineData("kw-spec", "references/single-agent.md", "kyber-weave run start")]
+    [InlineData("kw-spec", "references/single-agent.md", "your autonomy is `autonomous`, with no packet needed")]
+    [InlineData("kw-plan-and-execute", "references/run-a-spec.md", "A dependency on a numbered parent means that task and all its sub-tasks")]
+    [InlineData("kw-review-loop", "", "refused for that (`KW-ARB-RUN-001`), do that work yourself")]
+    [InlineData("kw-conductor-v4", "", "add `failedAttempts` on a retry")]
+    public void TheLeadAgentFlowsDoNotContradictEachOther(string identity, string resource, string phrase)
+    {
+        SquadSource source = TestSquadCorpus.CanonicalSource;
+
+        SquadSkill? skill = source.Skills.SingleOrDefault(candidate => candidate.Name == identity);
+        string text = skill is null
+            ? Assert.Single(source.Agents, candidate => candidate.Name == identity).InstructionBody
+            : resource.Length == 0
+                ? skill.InstructionBody
+                : Assert.Single(skill.Resources, candidate => candidate.RelativePath == resource).Content;
+
+        Assert.Contains(phrase, text, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// VS Code gives a worker a built-in tool only when the selected agent lists it too (ADR 0066), so the
+    /// lead agent lists every tool of every agent it starts.
+    /// </summary>
+    [Fact]
+    public void TheLeadAgentListsEveryToolItsHelpersInherit()
+    {
+        SquadSource source = TestSquadCorpus.CanonicalSource;
+
+        SquadAgent lead = Assert.Single(source.Agents, candidate => candidate.Name == "kw-conductor-v4");
+        foreach (string name in lead.DelegatesTo)
+        {
+            SquadAgent helper = Assert.Single(source.Agents, candidate => candidate.Name == name);
+            Assert.Empty(helper.CopilotTools.Except(lead.CopilotTools));
+        }
+    }
+
+    /// <summary>The product-owner body carries no role instructions, so without this line it has none at all.</summary>
+    [Fact]
+    public void TheProductOwnerAgentLoadsTheSpecificationSkill()
+    {
+        SquadSource source = TestSquadCorpus.CanonicalSource;
+
+        SquadAgent agent = Assert.Single(source.Agents, candidate => candidate.Name == "product-owner");
+        Assert.Single(source.Skills, skill => skill.Name == "kw-spec");
+        Assert.Contains("Load the `kw-spec` skill", agent.InstructionBody, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// A retired skill is matched by its folder name, and doctor says to delete that folder. Several harnesses
+    /// install an agent as a skill of the same name, so <c>product-owner</c> stays off the retired list although
+    /// its skill became <c>kw-spec</c>: listing it would have doctor name a file the current release installs.
+    /// </summary>
+    [Fact]
+    public void NoRetiredSkillSharesItsNameWithAShippedAgentOrSkill()
+    {
+        SquadSource source = TestSquadCorpus.CanonicalSource;
+
+        string[] shipped = [.. source.Agents.Select(agent => agent.Name), .. source.Skills.Select(skill => skill.Name)];
+
+        Assert.Contains("product-owner", shipped);
+        Assert.Empty(shipped.Intersect(SquadRetiredSkills.RetiredSkillNames, StringComparer.Ordinal));
     }
 
     [Fact]
@@ -745,8 +874,8 @@ public sealed class SquadCanonicalContentTests
     [Fact]
     public void ProductOwnerReportsDiscoveryInItsStructuredDigest()
     {
-        string skill = Corpus.ReadText("products/kyber-squad/skills/product-owner/SKILL.md");
-        AssertDiscoveryContract(skill, "product-owner");
+        string skill = Corpus.ReadText("products/kyber-squad/skills/kw-spec/SKILL.md");
+        AssertDiscoveryContract(skill, "kw-spec");
         Assert.Contains("\nDiscovery: codegraph N, docs N, direct reads N\n", skill, StringComparison.Ordinal);
     }
 
@@ -771,13 +900,13 @@ public sealed class SquadCanonicalContentTests
     {
         SquadSource source = TestSquadCorpus.CanonicalSource;
         SquadAgent productOwner = Assert.Single(source.Agents, agent => agent.Name == "product-owner");
-        string skillContract = ReadSkillContract("product-owner");
+        string skillContract = ReadSkillContract("kw-spec");
 
         // The root agent is a thin wrapper: the role contract lives in the canonical skill, so the
         // wrapper must not grow a second copy of the role's status markers.
         Assert.DoesNotContain("STATUS: PHASE_APPROVED", productOwner.InstructionBody, StringComparison.Ordinal);
         Assert.Empty(productOwner.Resources);
-        SquadSkill productOwnerSkill = Assert.Single(source.Skills, skill => skill.Name == "product-owner");
+        SquadSkill productOwnerSkill = Assert.Single(source.Skills, skill => skill.Name == "kw-spec");
         Assert.Single(
             productOwnerSkill.Resources,
             resource => resource.RelativePath == "references/spec-authoring.md");
@@ -980,7 +1109,7 @@ public sealed class SquadCanonicalContentTests
     public void ProductOwnerTextFollowsTheSpecificationTaskFileForm()
     {
         string ownerBody = $"{ProductRoot}/agents/product-owner.md";
-        string ownerSkill = $"{ProductRoot}/skills/product-owner";
+        string ownerSkill = $"{ProductRoot}/skills/kw-spec";
 
         Assert.True(Corpus.Exists(ownerBody), $"expected the product-owner body at '{ownerBody}'.");
         Assert.True(

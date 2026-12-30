@@ -19,7 +19,7 @@ created it,
 [`2026-09-28-skill-resource-dispositions.md`](../archive/plans/2026-09-28-skill-resource-dispositions.md).
 
 **D2 — a skill's own directory is a durable home, except for a technology.** Review lenses,
-product-owner phase references, PR provider files and scripts, the setup inventory, and
+`kw-spec` phase references, PR provider files and scripts, the setup inventory, and
 `setup-dev-environment/agents/openai.yaml` stay where they are, with a recorded reason: they
 are procedure for a role or a tool, not how a technology is written. A **technology skill is
 not a home** (owner decision, 2026-11-22): the per-technology skills `csharp-dev`, `dal-dev`,
@@ -131,6 +131,14 @@ it stands, not this ledger's quotations of what it used to say.
 | `skills/kilo-review-loop/scripts/post_replies.py` | script | removed-with-skill | — | `skills/kw-review-loop/SKILL.md` → scripts/pr_threads.py | Rewritten as `pr_threads.py`, which also lists threads and waits for a review. |
 | `skills/kw-review-loop/providers/azure-devops.md` | provider-guidance | retain-in-place | rendered | — | Provider-specific review-thread workflow; not a host-reversible policy (D2). |
 | `skills/kw-review-loop/scripts/pr_threads.py` | script | retain-in-place | rendered | — | Lists, answers and waits on GitHub review threads; linked from its `SKILL.md` and delivered beside the principal in every harness. |
+| `skills/kw-plan-and-execute/references/run-a-spec.md` | procedure | retain-in-place | rendered | — | How the lead agent delivers a finished spec; not a host-reversible policy (D2). |
+| `skills/kw-spec/references/autonomy-decisions.md` | procedure | retain-in-place | rendered | — | Autonomous-mode decision rule and hard-block escalation marker; not a host-reversible policy (D2). |
+| `skills/kw-spec/references/closeout-phase.md` | procedure | retain-in-place | rendered | — | Spec-closeout phase procedure; not a host-reversible policy (D2). |
+| `skills/kw-spec/references/design-phase.md` | procedure | retain-in-place | rendered | — | Spec-design phase procedure; not a host-reversible policy (D2). |
+| `skills/kw-spec/references/requirements-phase.md` | procedure | retain-in-place | rendered | — | Spec-requirements phase procedure; not a host-reversible policy (D2). |
+| `skills/kw-spec/references/single-agent.md` | procedure | retain-in-place | rendered | — | How a lead agent with no conductor above it writes and approves a spec itself; not a host-reversible policy (D2). |
+| `skills/kw-spec/references/spec-authoring.md` | procedure | retain-in-place | rendered | — | Spec start-or-resume procedure, including harness-neutral initialise-before-edit; not a host-reversible policy (D2). |
+| `skills/kw-spec/references/tasks-phase.md` | procedure | retain-in-place | rendered | — | Spec-tasks phase procedure; not a host-reversible policy (D2). |
 | `skills/maui-dev/SKILL.md` | procedure | removed-with-skill | — | none | Router table and "read only the relevant reference" instruction; superseded because the standards tool selects sections by topic, and the pointer to the declared standard is already how workers get it. |
 | `skills/maui-dev/references/app-lifecycle.md` | mixed | removed-with-skill | — | `standards/maui/maui.standards.md` → Coding standards › App lifecycle; `maui.rules.md` → Correctness | Moved Window event roles, never block the UI thread (ANR), OnAppearing guard and cancel, persist incrementally rather than rely on Stopped, thin platform hooks; Android back-button caveat folded into Navigation (guard covers iOS); window-state table and Preferences sample superseded (Preferences use in a ViewModel conflicts with the existing Settings rule). |
 | `skills/maui-dev/references/collectionview.md` | mixed | removed-with-skill | — | `standards/maui/maui.standards.md` → Coding standards › CollectionView; `maui.rules.md` → Correctness | Moved never-nest-in-ScrollView (added from framework knowledge, the skill only implied flat layouts), one-selection-path rule, RefreshView, threshold guard (and fixed the sample's bug that left the flag set), grouping, batching, EmptyView selector; x:DataType in templates was duplicate (already in MVVM, now extended); layout/selection-mode tables and SwipeView sample dropped as tutorial, SwipeView ancestor-binding kept as one binding bullet. |
@@ -142,12 +150,6 @@ it stands, not this ledger's quotations of what it used to say.
 | `skills/maui-dev/references/theming.md` | mixed | removed-with-skill | — | `standards/maui/maui.standards.md` → Coding standards › Theming; `maui.rules.md` → Correctness | Moved semantic named colours, no hex in pages, AppThemeBinding with resources, DynamicResource for runtime-changing colours, UserAppTheme toggle persisted via settings service, ConfigChanges.UiMode, API 29 limit, implicit styles; XAML samples and link list dropped as tutorial. |
 | `skills/pr-review-fix-comments/providers/azure-devops.md` | provider-guidance | removed-with-skill | — | `skills/kw-review-loop/SKILL.md` → providers/azure-devops.md | The tool map and thread status rules moved. |
 | `skills/pr-review-fix-comments/providers/github.md` | provider-guidance | removed-with-skill | — | `skills/kw-review-loop/SKILL.md` → The loop | GitHub access now goes through `scripts/pr_threads.py`. |
-| `skills/product-owner/references/autonomy-decisions.md` | procedure | retain-in-place | rendered | — | Autonomous-mode decision rule and hard-block escalation marker; not a host-reversible policy (D2). |
-| `skills/product-owner/references/closeout-phase.md` | procedure | retain-in-place | rendered | — | Spec-closeout phase procedure; not a host-reversible policy (D2). |
-| `skills/product-owner/references/design-phase.md` | procedure | retain-in-place | rendered | — | Spec-design phase procedure; not a host-reversible policy (D2). |
-| `skills/product-owner/references/requirements-phase.md` | procedure | retain-in-place | rendered | — | Spec-requirements phase procedure; not a host-reversible policy (D2). |
-| `skills/product-owner/references/spec-authoring.md` | procedure | retain-in-place | rendered | — | Spec start-or-resume procedure, including harness-neutral initialise-before-edit; not a host-reversible policy (D2). |
-| `skills/product-owner/references/tasks-phase.md` | procedure | retain-in-place | rendered | — | Spec-tasks phase procedure; not a host-reversible policy (D2). |
 | `skills/python-dev/SKILL.md` | procedure | removed-with-skill | — | `standards/python/python.skills.md` → What this folder covers | Routing table only; replaced by the rewritten folder-coverage list. The "fetch the standard first" text is the docs tool's own behavior, so it was dropped as superseded. |
 | `skills/python-dev/references/fact-grounded-coding.md` | procedure | removed-with-skill | — | `standards/python/python.skills.md` → Gathering facts; `python.rules.md`; `python.standards.md` → Coding standards / Bug fixes | Evidence ladder and Pylance tool routing moved to skills (tool-agnostic, tools named as available); the common-trap prohibitions moved to rules; repro-first and fix-the-producer moved to a Bug fixes subsection. Example workflows and answer-shape prose were condensed into those. |
 | `skills/python-dev/references/pylance-docs.md` | technique | removed-with-skill | — | `standards/python/python.skills.md` → Pylance documentation | Search-then-fetch workflow and "do not read referenced paths from disk" kept briefly; the generic "prefer official docs" lines were superseded as restatement. |
@@ -166,9 +168,9 @@ it stands, not this ledger's quotations of what it used to say.
 | `skills/typescript-dev/references/esm-and-gates.md` | mixed | removed-with-skill | — | `standards/typescript/typescript.standards.md` → Naming and layout (Modules and packages, Cross-platform), Commands (Gates); `typescript.skills.md` → What this folder covers | Moved: moduleResolution specifier style, no `__dirname`, `import type`, one JSON import form, `engines.node` contract, dependencies vs devDependencies and lockfile via package manager, per-tsconfig typecheck, POSIX-only scripts, path.resolve comparison, LF checkouts, run every declared gate and name unrun OS; per-platform Node/toolchain procedure to skills.md. Duplicate: node: prefix, ESM, cross-platform path rules, suppression naming rule and the exact gate commands (Done checklist), never run the full suite (Done checklist and shared-rules). Superseded: the gate table (restates the Done checklist). |
 | `skills/typescript-dev/references/types-and-absent-values.md` | technique | removed-with-skill | — | `standards/typescript/typescript.standards.md` → Coding standards (Types, Absent is not zero) | Moved: JSON.parse-as is not narrowing, validator/guard guidance, replace `!` with a named decision, extra compiler flags, Number.isFinite, sum/average-with-missing shape, `?? 0` accumulator seed exception, nullable column = `T \| null`, no COALESCE. Duplicate (already in Types/Absent): no any/!/as, unknown narrowing, discriminated unions with never exhaustiveness, no `?? 0`/`\|\| 0`, aggregates report excluded members. Superseded: the 30-line guard and `Pricing` code samples (tutorial). |
 
-One hundred rows: 51 `removed-with-skill` (47 from the deleted technology skills, D2, and 4 from the
-comment-fixing skills that `kw-review-loop` replaces), 11 `pointer-already-#126`, 38 `retain-in-place`.
-Delivery: 48 `rendered`, 1 `packaged-only` (`openai.yaml`), and `—` for the 51 removed files, which no
+One hundred and two rows: 51 `removed-with-skill` (47 from the deleted technology skills, D2, and 4 from the
+comment-fixing skills that `kw-review-loop` replaces), 11 `pointer-already-#126`, 40 `retain-in-place`.
+Delivery: 50 `rendered`, 1 `packaged-only` (`openai.yaml`), and `—` for the 51 removed files, which no
 longer ship.
 
 ## Policy-line ledger

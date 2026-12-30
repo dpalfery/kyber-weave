@@ -211,7 +211,8 @@ branch the answer came from.
 
 - **Persisted plans belong in docs.** Under `<docs-root>/plans` / `<plan-index>`; no hidden
   tool folders. Committed, not untracked — same for archived plans under
-  `<docs-root>/archive/plans`.
+  `<docs-root>/archive/plans`. A `kw-conductor-v4` plan is never saved: it lives in the session and
+  the pull request description.
 - **`TreatWarningsAsErrors` is on, with `AnalysisMode=all`.** Do not add to `NoWarn` in
   `Directory.Build.props` without a reason you can state.
 - **Rule ids are permanent (`KW-*`).** Add new ids; never reuse or renumber.

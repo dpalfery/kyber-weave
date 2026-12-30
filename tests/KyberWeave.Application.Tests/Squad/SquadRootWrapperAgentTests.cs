@@ -9,8 +9,7 @@ using Xunit;
 namespace KyberWeave.Tests;
 
 /// <summary>
-/// Pins the two primary shared identities — the <c>product-owner</c> and <c>bug-crusher</c> root
-/// wrappers — across every declared target.
+/// Pins the primary shared identity — the <c>bug-crusher</c> root wrapper — across every declared target.
 /// </summary>
 /// <remarks>
 /// A primary shared identity is the thin-wrapper shape: the agent body points at the same-name
@@ -22,7 +21,7 @@ namespace KyberWeave.Tests;
 /// </remarks>
 public sealed class SquadRootWrapperAgentTests
 {
-    private static readonly string[] RootWrapperIdentities = ["bug-crusher", "product-owner"];
+    private static readonly string[] RootWrapperIdentities = ["bug-crusher"];
 
     public static TheoryData<SquadTarget, string?, string> TargetProjections()
     {
