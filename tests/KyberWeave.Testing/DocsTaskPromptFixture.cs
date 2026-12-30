@@ -162,7 +162,7 @@ internal sealed class FixedKwSkillCatalog(Func<string?, string?, KwSkillList> sk
     public KwSkillLoadResult Load(string name) => KwSkillLoadResult.Unknown(name, Names());
 
     /// <inheritdoc />
-    public string? CurrentName(string name) => null;
+    public string? CurrentName(string name, IReadOnlyList<string> known) => null;
 
     /// <inheritdoc />
     public IReadOnlyList<string> Names() => [];

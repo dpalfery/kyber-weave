@@ -115,7 +115,7 @@ public sealed class KwSkillCatalog : IKwSkillCatalog
     public KwSkillLoadResult Load(string name)
     {
         string asked = name?.Trim() ?? string.Empty;
-        if (CurrentName(asked) is not { } wanted)
+        if (CurrentName(asked, Names()) is not { } wanted)
         {
             return KwSkillLoadResult.Unknown(asked, Names());
         }
@@ -165,10 +165,9 @@ public sealed class KwSkillCatalog : IKwSkillCatalog
     /// <remarks>
     /// Only shipped skills have old names. The fallback goes two minor releases after the rename ships (ADR 0097).
     /// </remarks>
-    public string? CurrentName(string name) => CurrentName(name, Names());
-
-    private string? CurrentName(string name, IReadOnlyList<string> known)
+    public string? CurrentName(string name, IReadOnlyList<string> known)
     {
+        ArgumentNullException.ThrowIfNull(known);
         if (!KwSkillNames.IsValid(name))
         {
             return null;

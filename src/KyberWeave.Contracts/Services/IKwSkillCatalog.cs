@@ -98,7 +98,9 @@ public interface IKwSkillCatalog
     /// <summary>Gets the name a skill goes by now: the name itself when a skill has it, the <c>kw-</c> name
     /// when it is a shipped skill's old name, or null when no skill answers to it.</summary>
     /// <param name="name">The name asked for.</param>
-    string? CurrentName(string name);
+    /// <param name="known">What <see cref="Names"/> answered. The caller passes it so that asking about many
+    /// names reads the pools once.</param>
+    string? CurrentName(string name, IReadOnlyList<string> known);
 
     /// <summary>Gets every skill name in either pool, in ordinal order.</summary>
     IReadOnlyList<string> Names();
