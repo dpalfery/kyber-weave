@@ -163,6 +163,8 @@ public sealed class SuppressionScanTests
     [InlineData("@ignore(reason=\"x\")", "slop.ignore decorator")]
     [InlineData("@ignore(", "slop.ignore decorator")]
     [InlineData("@slop_detector.ignore(reason=\"x\")", "slop.ignore decorator")]
+    [InlineData("@ignore(  # why", "slop.ignore decorator")]
+    [InlineData("@ignore(rules=[\"LDR\"],", "slop.ignore decorator")]
     public void AnAddedScannerIgnoreIsListedEvenWhenItStatesAReason(string line, string form)
     {
         SuppressionCandidates candidates = SuppressionScan.FromDiff(AddedDiff(3, line));
@@ -171,6 +173,15 @@ public sealed class SuppressionScanTests
 
         Assert.Equal(("src/A.cs", 3, form, line), (ignore.Path, ignore.Line, ignore.Form, ignore.Excerpt));
         Assert.Empty(candidates.Findings());
+    }
+
+    /// <summary>A closed <c>ignore</c> call with no reason is another library's: the detector honours none without one.</summary>
+    [Theory]
+    [InlineData("@ignore(\"slow\")")]
+    [InlineData("@ignore(errors)  # reason = none")]
+    public void AnotherIgnoreDecoratorIsNotListed(string line)
+    {
+        Assert.Empty(SuppressionScan.FromDiff(AddedDiff(3, line)).ScannerIgnores());
     }
 
     [Fact]
