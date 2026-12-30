@@ -201,7 +201,9 @@ def is_bot(comment):
 
 
 def is_ours(comment):
-    return bool(comment.get("viewerDidAuthor")) and FOOTER in comment["body"]
+    # The footer must be the last line: a person who quotes one of our replies is still a person.
+    last_line = comment["body"].rstrip().rsplit("\n", 1)[-1].strip()
+    return bool(comment.get("viewerDidAuthor")) and last_line == FOOTER
 
 
 def has_human(thread):
@@ -233,13 +235,13 @@ def outside_threads(request):
     """Text with no thread to answer in: bot summaries, people's comments, and our own answers."""
     comments, reviews = request.pages("comments", COMMENT_NODE), request.pages("reviews", COMMENT_NODE)
     # A later review need not repeat an earlier finding, so every review with text is listed.
-    bot_reviews = [r for r in reviews if is_bot(r) and r["body"].strip()]
-    others = [c for c in comments + reviews if not is_bot(c) and c["body"].strip()]
+    bot_reviews = [r for r in reviews if r["body"].strip()]
+    others = [c for c in comments + reviews if not is_bot(c) and not is_ours(c) and c["body"].strip()]
     groups = {
-        "summaries": [c for c in comments if is_bot(c)] + bot_reviews,
-        "human_comments": [c for c in others if not is_ours(c)
-                           and not (c["viewerDidAuthor"] and BOT_TRIGGER.fullmatch(c["body"].strip()))],
-        "our_comments": [c for c in others if is_ours(c)],
+        "summaries": [c for c in comments + bot_reviews if is_bot(c) and not is_ours(c)],
+        "human_comments": [c for c in others
+                           if not (c["viewerDidAuthor"] and BOT_TRIGGER.fullmatch(c["body"].strip()))],
+        "our_comments": [c for c in comments + reviews if is_ours(c)],
     }
     return {name: [{"author": login(c), "updated": c["updatedAt"], "url": c["url"], "body": clip(c["body"])}
                    for c in group] for name, group in groups.items()}

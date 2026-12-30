@@ -159,6 +159,20 @@ class ListTests(unittest.TestCase):
         self.assertEqual(["**Status:** 12 Issues Found", "old", "new"], [c["body"] for c in found["summaries"]])
         self.assertEqual(1, len(found["our_comments"]))
 
+    def test_a_person_quoting_our_reply_is_still_a_person(self):
+        quoted = f"> Not changed: it is fine\n> \n> {pt.FOOTER}\n\nI disagree"
+        gh = FakeGh([thread(1, comment(9, quoted, "dev", "User", mine=True))])
+        self.assertEqual("human", pt.inventory(request(gh))["open_threads"][0]["kind"])
+        pt.reply(request(gh), [outcome(1)], True, out=lambda _: None)
+        self.assertEqual([], gh.resolved)
+
+    def test_an_agent_that_is_a_bot_still_knows_its_own_comments(self):
+        gh = FakeGh(summary="**Status:** 1 Issue Found")
+        gh.notes.append(note(f"1 fixed\n\n{pt.FOOTER}", "our-app", "Bot", mine=True))
+        found = pt.inventory(request(gh))
+        self.assertEqual(["**Status:** 1 Issue Found"], [c["body"] for c in found["summaries"]])
+        self.assertEqual(1, len(found["our_comments"]))
+
     def test_a_request_written_under_our_own_review_trigger_is_not_dropped(self):
         gh = FakeGh()
         gh.notes += [note("@kilocode-bot review\nPlease also check X", "dev", mine=True)]
