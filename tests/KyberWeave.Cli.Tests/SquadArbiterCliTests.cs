@@ -339,6 +339,70 @@ public sealed class SquadArbiterCliTests
         Assert.DoesNotContain("KW-ARB-BIN-001", execution.Output, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task Doctor_WhenArbiterOffAndUserCopilotHookInsertsPrompts_ReportsAMissingBinary()
+    {
+        string workingDir = NewDir("arbiter-doctor-off-user-hook");
+        WriteArbiterConfig(workingDir, enabled: false, timeoutMs: 3000);
+        FakeSquadGlobalRootResolver roots = new(_state.UserPaths.HomeDirectory);
+        string hookPath = ArbiterGlobalHookPaths.Resolve(SquadTarget.Copilot, _state.UserPaths.HomeDirectory, roots)!;
+        _state.Files.CreateDirectory(Path.GetDirectoryName(hookPath)!);
+        _state.Files.WriteAllBytes(
+            hookPath,
+            CopilotRenderer.RenderCliHooksFile(30, SquadDeploymentScope.Global, "hooks/kyber-arbiter.json", includeWorkerGuard: false)
+                .Content.ToArray());
+
+        CommandExecution execution = await RunDoctorWithoutArbiterBinary(workingDir, roots);
+
+        Assert.Equal(1, execution.ExitCode);
+        Assert.Contains("KW-ARB-BIN-001", execution.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Doctor_WhenArbiterOffAndProjectDispatchHookIsInstalled_ReportsAMissingBinary()
+    {
+        string workingDir = NewDir("arbiter-doctor-off-project-hook");
+        WriteArbiterConfig(workingDir, enabled: false, timeoutMs: 3000);
+        SeedDeployment(
+            workingDir,
+            _state.Store,
+            (".codex/hooks.json", "{\"command\": \"kyber-weave-arbiter hook --harness codex --scope project\"}\n"));
+
+        CommandExecution execution = await RunDoctorWithoutArbiterBinary(workingDir);
+
+        Assert.Equal(1, execution.ExitCode);
+        Assert.Contains("KW-ARB-BIN-001", execution.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Doctor_WhenArbiterOffAndNoInstalledHookRunsIt_DoesNotProbeTheBinary()
+    {
+        string workingDir = NewDir("arbiter-doctor-off-no-hook");
+        WriteArbiterConfig(workingDir, enabled: false, timeoutMs: 3000);
+        SeedDeployment(workingDir, _state.Store, (".codex/agents/architect.toml", "name = \"architect\"\n"));
+
+        CommandExecution execution = await RunDoctorWithoutArbiterBinary(workingDir);
+
+        Assert.Equal(0, execution.ExitCode);
+        Assert.DoesNotContain("KW-ARB-BIN-001", execution.Output, StringComparison.Ordinal);
+    }
+
+    private async Task<CommandExecution> RunDoctorWithoutArbiterBinary(
+        string workingDir,
+        ISquadGlobalRootResolver? roots = null)
+    {
+        FakeProcessExecutor executor = new FakeProcessExecutor()
+            .WithProbeOutput("kyber-weave-mcp", "kyber-weave-mcp 1.2.3\n")
+            .WithFailure("kyber-weave-arbiter", "The 'kyber-weave-arbiter' executable is not available on PATH.");
+        SquadDoctorCommand command = SquadTestCommands.InMemoryDoctor(
+            _state, executor, workingDirectory: workingDir, globalRoots: roots, configs: _configs);
+
+        return await Capture(() => command.ExecuteAsync(
+            null!,
+            new SquadDoctorSettings { Path = workingDir, Global = false },
+            CancellationToken.None));
+    }
+
     /// <summary>
     /// <c>WithMatchingArbiterProbe</c> has to satisfy the real doctor comparison. A stub that
     /// trims the version on its own can drift and bring back <c>KW-ARB-BIN-001</c>.

@@ -34,4 +34,10 @@ public static class ReviewSuppressionOutcome
 
     /// <summary>The change could not be read, so no line was scanned.</summary>
     public const string ChangeUnreadable = "KW-REVIEW-037";
+
+    /// <summary>The change adds a scanner ignore or edits a scanner's configuration, for a reviewer to judge.</summary>
+    public const string ScannerException = "KW-REVIEW-064";
+
+    /// <summary>An untracked file was too large or could not be opened, so its lines were not scanned.</summary>
+    public const string UntrackedNotScanned = "KW-REVIEW-065";
 }

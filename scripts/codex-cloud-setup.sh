@@ -4,7 +4,7 @@
 
 set -Eeuo pipefail
 
-REPO_ROOT="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+REPO_ROOT="$(CDPATH="" cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 BIN_DIR="${KYBER_WEAVE_INSTALL_DIR:-$HOME/.local/bin}"
 CLI="$BIN_DIR/kyber-weave"
 PROFILE="$HOME/.bashrc"
@@ -57,6 +57,9 @@ if [[ -z "$SDK_VERSION" ]]; then
     echo "error: could not install a .NET 10.0.1xx-or-later SDK compatible with global.json" >&2
     exit 1
 fi
+
+# The slopwatch gate is a repo-local .NET tool; unrestored it fails every C# task gate.
+(cd "$REPO_ROOT" && dotnet tool restore)
 
 if ! command -v sqlite3 >/dev/null 2>&1; then
     if ! command -v apt-get >/dev/null 2>&1; then

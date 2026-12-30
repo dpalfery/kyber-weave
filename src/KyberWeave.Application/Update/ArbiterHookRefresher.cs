@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using KyberWeave.Application.Arbiter;
 using KyberWeave.Arbiter.Hooks;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Contracts.Services;
@@ -110,7 +111,7 @@ internal sealed class ArbiterHookRefresher(
             return (globalRefreshed, globalFailed);
         }
 
-        int globalTimeout = ResolveGlobalTimeout(home);
+        SquadArbiterWiring globalWiring = ResolveGlobalWiring(home);
         SquadReceipt? receipt = null;
         try
         {
@@ -125,7 +126,8 @@ internal sealed class ArbiterHookRefresher(
         List<SquadOwnedFile>? updatedFiles = receipt is not null ? new(receipt.Files) : null;
         List<SquadOwnedBlock>? updatedBlocks = receipt is not null ? new(receipt.Blocks) : null;
 
-        foreach ((string? targetToken, string? hookPath, string? hookRelativePath) in ResolveGlobalHookTargets(home))
+        foreach ((string? targetToken, string? hookPath, string? hookRelativePath, bool listed)
+            in ResolveGlobalHookTargets(home, receipt))
         {
             if (string.IsNullOrWhiteSpace(hookPath))
                 continue;
@@ -135,7 +137,9 @@ internal sealed class ArbiterHookRefresher(
 
             try
             {
-                if (RefreshGlobalHook(hookPath, targetToken, globalTimeout, out string? newContent, out IReadOnlyList<SquadHookOwnedEntry>? newOwnedEntries))
+                // An unlisted harness only gets its hook's own content refreshed: the worker guard is never added to it.
+                SquadArbiterWiring wiring = listed ? globalWiring : globalWiring with { Enabled = false };
+                if (RefreshGlobalHook(hookPath, targetToken, wiring, out string? newContent, out IReadOnlyList<SquadHookOwnedEntry>? newOwnedEntries))
                 {
                     globalRefreshed++;
 
@@ -225,29 +229,45 @@ internal sealed class ArbiterHookRefresher(
     private static SquadArbiterWiring Wiring(ArbiterConfig arbiter) =>
         new(arbiter.Enabled, ArbiterHookTimeout.SecondsFor(arbiter.Provider.TimeoutMs));
 
-    private int ResolveGlobalTimeout(string home)
+    private void ReportUnreadableUserConfig(string? reason) =>
+        log?.Invoke($"warning: could not read the user configuration; refreshing global hooks with the defaults: {reason}");
+
+    private SquadArbiterWiring ResolveGlobalWiring(string home)
     {
         try
         {
-            KyberWeaveConfigLoadResult userConfig = configs.TryLoadUserConfig(home);
+            KyberWeaveConfigLoadResult userConfig = configs.TryLoadUserArbiterConfig(home);
             if (userConfig.Success && userConfig.Config?.Arbiter is { } arbiter)
             {
-                return Wiring(arbiter).HookTimeoutSeconds;
+                return Wiring(arbiter);
             }
+
+            ReportUnreadableUserConfig(userConfig.Error);
         }
-        // slopwatch-ignore: SW003 unreadable user config falls back to the default hook timeout
         catch (Exception ex) when (FileFailure.Is(ex))
         {
-            // Fall back to default.
+            ReportUnreadableUserConfig(ex.Message);
         }
 
-        return Wiring(ArbiterConfigDefaults.Product).HookTimeoutSeconds;
+        // The product defaults: the default hook timeout and the Arbiter off. A Copilot hook file that already carries
+        // the worker guard keeps it, so an unreadable config never removes a guard.
+        return Wiring(ArbiterConfigDefaults.Product);
     }
 
-    private IEnumerable<(string TargetToken, string HookPath, string? RelativePath)> ResolveGlobalHookTargets(string home)
+    private IEnumerable<(string TargetToken, string HookPath, string? RelativePath, bool Listed)> ResolveGlobalHookTargets(
+        string home, SquadReceipt? receipt)
     {
         SquadGlobalRoots roots = new(_environmentReader, home);
-        foreach (string token in userConfig.ReadGlobalTargets(home))
+        IReadOnlyList<string> configured = userConfig.ReadGlobalTargets(home);
+        List<(string Token, bool Listed)> candidates = [.. configured.Select(token => (token, true))];
+        // A global install with the Arbiter off lists no target, so the receipt is what names its prompt hook.
+        if (ArbiterPromptHooks.OwnsGlobalCopilotHook(receipt)
+            && !configured.Any(token => SquadTargetCatalog.TryResolve(token, out SquadTarget named) && named == SquadTarget.Copilot))
+        {
+            candidates.Add((SquadTargetCatalog.GetToken(SquadTarget.Copilot), false));
+        }
+
+        foreach ((string token, bool listed) in candidates)
         {
             if (string.IsNullOrWhiteSpace(token))
                 continue;
@@ -261,7 +281,8 @@ internal sealed class ArbiterHookRefresher(
                 yield return (
                     SquadTargetCatalog.GetToken(target),
                     hookPath,
-                    RelativePathUnderGlobalRoot(roots, target, hookPath));
+                    RelativePathUnderGlobalRoot(roots, target, hookPath),
+                    listed);
             }
         }
     }
@@ -320,12 +341,13 @@ internal sealed class ArbiterHookRefresher(
     private bool RefreshGlobalHook(
         string hookPath,
         string? targetToken,
-        int timeoutSeconds,
+        SquadArbiterWiring wiring,
         out string? newContent,
         out IReadOnlyList<SquadHookOwnedEntry>? newOwnedEntries)
     {
         newContent = null;
         newOwnedEntries = null;
+        int timeoutSeconds = wiring.HookTimeoutSeconds;
 
         if (string.IsNullOrWhiteSpace(targetToken))
             return false;
@@ -336,13 +358,18 @@ internal sealed class ArbiterHookRefresher(
         if (target is SquadTarget.Kilo or SquadTarget.OpenCode or SquadTarget.Pi or SquadTarget.Copilot
             or SquadTarget.CommandCode)
         {
+            string before = files.FileExists(hookPath) ? files.ReadAllText(hookPath) : string.Empty;
             string rendered = target switch
             {
                 SquadTarget.Kilo => ArbiterPluginShim.Render(HarnessRegistry.KiloToken, SquadDeploymentScope.Global),
                 SquadTarget.OpenCode => ArbiterPluginShim.Render(HarnessRegistry.OpenCodeToken, SquadDeploymentScope.Global),
                 SquadTarget.Pi => PiRenderer.RenderArbiterExtension(timeoutSeconds, SquadDeploymentScope.Global),
                 SquadTarget.Copilot => Encoding.UTF8.GetString(
-                    CopilotRenderer.RenderCliHooksFile(timeoutSeconds, SquadDeploymentScope.Global, "hooks/kyber-arbiter.json").Content.Span),
+                    CopilotRenderer.RenderCliHooksFile(
+                        timeoutSeconds,
+                        SquadDeploymentScope.Global,
+                        "hooks/kyber-arbiter.json",
+                        includeWorkerGuard: wiring.Enabled || ArbiterPromptHooks.CopilotHookCarriesWorkerGuard(before)).Content.Span),
                 SquadTarget.CommandCode => CommandCodeRenderer.RenderArbiterMod(timeoutSeconds, SquadDeploymentScope.Global),
                 _ => string.Empty
             };
@@ -350,7 +377,6 @@ internal sealed class ArbiterHookRefresher(
             if (string.IsNullOrEmpty(rendered))
                 return false;
 
-            string before = files.FileExists(hookPath) ? files.ReadAllText(hookPath) : string.Empty;
             if (string.Equals(before, rendered, StringComparison.Ordinal))
                 return false;
 

@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using KyberWeave.Application.RunStart;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Contracts.Services;
@@ -6,6 +7,7 @@ using KyberWeave.Core.RunStart;
 using KyberWeave.Domain.Doctor;
 using KyberWeave.Tests.Fakes;
 using KyberWeave.Tests.FileSystem;
+using Microsoft.Extensions.Time.Testing;
 using Xunit;
 
 namespace KyberWeave.Application.Tests.RunStart;
@@ -204,6 +206,187 @@ public sealed class RunStartRunnerWorktreeExcludeTests
         Assert.DoesNotContain("EnsureWorktreeFolderExcluded", runner.Calls);
     }
 
+    /// <summary>An origin URL may name the port it dials.</summary>
+    /// <returns>The completed test.</returns>
+    [Theory]
+    [InlineData("ssh://git@github.com:22/acme/project.git")]
+    [InlineData("https://github.com:443/acme/project.git")]
+    public async Task ANumberedResumeReadsAGitHubOriginThatNamesItsPort(string origin)
+    {
+        ScriptedProcessRunner processes = new ScriptedProcessRunner()
+            .Script("gh", new ProcessRunResult(1, "no pull request found", false));
+        ScriptedGitCommandRunner git = new((_, args) => args[0] switch
+        {
+            "remote" => new(0, origin, ""),
+            "rev-parse" when args[1] == "--abbrev-ref" => new(0, "origin/main", ""),
+            "rev-parse" when args[^1] is "refs/heads/42" or "refs/remotes/origin/42" => new(1, "", ""),
+            _ => new(0, "abc123", ""),
+        });
+
+        await Service(ScriptedRunner(git), processes).StartAsync(Request() with { Resume = "42" });
+
+        ProcessRunRequest lookup = Assert.Single(processes.Calls);
+        Assert.Contains("github.com/acme/project", lookup.Arguments);
+    }
+
+    /// <summary>A numbered resume places the pull request's own branch, or refuses and says why.</summary>
+    /// <returns>The completed test.</returns>
+    [Theory]
+    [InlineData("42", false, false, null, null)]
+    [InlineData("42", true, false, null, null)]
+    [InlineData("42", false, false, "local at head", null)]
+    [InlineData("42", true, false, "local at head", null)]
+    [InlineData("42", false, true, null, null)]
+    [InlineData("42", false, false, "404", "exit code 1: no pull request found")]
+    [InlineData("42", false, false, "timeout", "timed out")]
+    [InlineData("42", false, false, "fork", "in a fork")]
+    [InlineData("42", false, false, "stale origin", "does not match the pull request head")]
+    [InlineData("42", false, false, "conflicting local", "points elsewhere")]
+    [InlineData("42", false, false, "invalid head", "invalid branch name")]
+    [InlineData("42", false, false, "malformed", "unusable data")]
+    [InlineData("42", false, false, "other number", "answered for pull request #7")]
+    [InlineData("42", false, false, "no number", "'number' is missing")]
+    [InlineData("42", false, false, "no fork field", "'isCrossRepository' is missing")]
+    [InlineData("42", false, false, "numeric head", "'headRefOid' is not a string")]
+    [InlineData("42", false, false, "text fork", "'isCrossRepository' is not true or false")]
+    [InlineData("feature", false, true, null, null)]
+    [InlineData("origin/42", false, true, null, null)]
+    public async Task ResumePlacesOnlyTheNamedBranch(string resume, bool dirty, bool branchExists, string? scenario, string? refusal)
+    {
+        const string branch = "codex/fix/feature";
+        const string head = "0123456789abcdef0123456789abcdef01234567";
+        string requestedBranch = resume.Replace("origin/", string.Empty, StringComparison.Ordinal);
+        JsonObject answer = new()
+        {
+            ["number"] = scenario == "other number" ? 7 : 42,
+            ["headRefName"] = scenario == "invalid head" ? "bad..branch" : branch,
+            ["headRefOid"] = scenario == "numeric head" ? 1 : head,
+            ["isCrossRepository"] = scenario == "text fork" ? "false" : scenario == "fork",
+        };
+        if (scenario == "no number")
+            answer.Remove("number");
+        if (scenario == "no fork field")
+            answer.Remove("isCrossRepository");
+        string json = scenario == "malformed" ? "{" : answer.ToJsonString();
+        ProcessRunResult said = scenario switch
+        {
+            "404" => new(1, "no pull request found", false),
+            "timeout" => new(-1, string.Empty, TimedOut: true),
+            _ => new(0, json, false),
+        };
+        ScriptedProcessRunner processes = new ScriptedProcessRunner()
+            .Script("gh", said, "pr", "view", "42",
+                "--repo", "github.com/acme/project", "--json", "number,headRefName,headRefOid,isCrossRepository");
+        bool placedBranch = false;
+        GitOutcome Place()
+        {
+            placedBranch = true;
+            return new(0, "", "");
+        }
+
+        ScriptedGitCommandRunner git = new((_, args) => args[0] switch
+        {
+            "rev-parse" when args[1] == "--abbrev-ref" => new(0, "origin/main", ""),
+            "remote" => new(0, "git@github.com:acme/project.git", ""),
+            "check-ref-format" => scenario == "invalid head" ? new(1, "", "") : new(0, args[^1], ""),
+            "status" => new(0, dirty ? " M README.md" : "", ""),
+            "worktree" when args[1] == "list" => new(0, $"worktree {Repository}\n", ""),
+            "rev-list" => new(0, "0\t0", ""),
+            "rev-parse" when args[1] == "--git-path" => new(0, ExcludeAnswer, ""),
+            "switch" => Place(),
+            "worktree" => Place(),
+            "rev-parse" when args[^1] == $"refs/heads/{branch}" => scenario switch
+            {
+                "conflicting local" => new(0, "local-tip", ""),
+                "local at head" => new(0, head, ""),
+                _ => new(placedBranch ? 0 : 1, head, ""),
+            },
+            "rev-parse" when args[^1] == $"refs/remotes/origin/{branch}" => new(0, scenario == "stale origin" ? "other-tip" : head, ""),
+            "rev-parse" when args[^1] == $"refs/heads/{requestedBranch}" || args[^1] == $"refs/remotes/origin/{requestedBranch}" =>
+                new(branchExists ? 0 : 1, head, ""),
+            _ => new(0, head, ""),
+        });
+
+        RunStartOutcome outcome = await Service(ScriptedRunner(git), processes).StartAsync(Request() with { Resume = resume });
+
+        if (refusal is not null)
+        {
+            Assert.Equal(RunStartStatus.RefusedInput, outcome.Status);
+            Assert.Contains(outcome.Messages, m => m.Text.Contains("#42", StringComparison.Ordinal)
+                && m.Text.Contains(refusal, StringComparison.Ordinal));
+            Assert.DoesNotContain(git.Calls, call => call.Arguments[0] is "switch" or "worktree");
+            return;
+        }
+
+        Assert.Equal(RunStartStatus.Started, outcome.Status);
+        Assert.Equal(branchExists ? requestedBranch : branch, outcome.Facts!.Branch);
+        if (branchExists)
+        {
+            Assert.Empty(processes.Calls);
+            Assert.True(git.Called("switch", requestedBranch));
+            return;
+        }
+
+        Assert.Single(processes.Calls);
+        IReadOnlyList<string> placed = Assert.Single(git.Calls, call => call.Arguments[0] == (dirty ? "worktree" : "switch")
+            && call.Arguments[1] != "list").Arguments;
+        if (scenario == "local at head")
+        {
+            Assert.Equal(branch, placed[^1]);
+            Assert.DoesNotContain("--track", placed);
+            return;
+        }
+
+        Assert.Equal(head, placed[^1]);
+        Assert.True(git.Called("branch", "--set-upstream-to=refs/remotes/origin/" + branch, branch));
+    }
+
+    /// <summary>A branch that moves between the check and the placement is reported, never started.</summary>
+    /// <returns>The completed test.</returns>
+    [Fact]
+    public async Task ABranchThatMovesWhileItIsPlacedDoesNotStartTheRun()
+    {
+        const string branch = "codex/fix/feature";
+        const string head = "0123456789abcdef0123456789abcdef01234567";
+        string json = $$"""{"number":42,"headRefName":"{{branch}}","headRefOid":"{{head}}","isCrossRepository":false}""";
+        ScriptedProcessRunner processes = new ScriptedProcessRunner().Script("gh", new ProcessRunResult(0, json, false));
+        bool switched = false;
+        GitOutcome Switch()
+        {
+            switched = true;
+            return new(0, "", "");
+        }
+
+        ScriptedGitCommandRunner git = new((_, args) => args[0] switch
+        {
+            "switch" => Switch(),
+            "remote" => new(0, "git@github.com:acme/project.git", ""),
+            "check-ref-format" => new(0, args[^1], ""),
+            "status" => new(0, "", ""),
+            "worktree" => new(0, $"worktree {Repository}\n", ""),
+            "rev-list" => new(0, "0\t0", ""),
+            "rev-parse" when args[1] == "--abbrev-ref" => new(0, "origin/main", ""),
+            "rev-parse" when args[^1] is "refs/heads/42" or "refs/remotes/origin/42" => new(1, "", ""),
+            "rev-parse" when args[^1] == $"refs/heads/{branch}" => new(0, switched ? "moved-tip" : head, ""),
+            _ => new(0, head, ""),
+        });
+
+        RunStartOutcome outcome = await Service(ScriptedRunner(git), processes).StartAsync(Request() with { Resume = "42" });
+
+        Assert.Equal(RunStartStatus.ToolFailure, outcome.Status);
+        Assert.Contains(outcome.Messages, m => m.Text.Contains("moved while it was being placed", StringComparison.Ordinal));
+    }
+
+    /// <summary>The real runner over a scripted git, with CodeGraph on the path so the start reaches the branch.</summary>
+    private RunStartRunner ScriptedRunner(IGitCommandRunner git)
+    {
+        _files.WriteAllText(Path.Combine(_files.Root, "codegraph"), string.Empty);
+        _files.WriteAllText(Path.Combine(_files.Root, "codegraph.EXE"), string.Empty);
+        return new RunStartRunner(git, _files,
+            new FakeProcessEnvironment(readVariable: key => key == "PATH" ? _files.Root : null),
+            new FakePathResolver(_files), Repository);
+    }
+
     private RunStartRunner Runner(string answer) => Runner((_, _) => new GitOutcome(0, answer + "\n", string.Empty));
 
     private RunStartRunner Runner(Func<string, IReadOnlyList<string>, GitOutcome> git) =>
@@ -214,16 +397,16 @@ public sealed class RunStartRunnerWorktreeExcludeTests
             new FakePathResolver(_files),
             Repository);
 
-    private RunStartService Service(IRunStartRunner runner) =>
+    private RunStartService Service(IRunStartRunner runner, IProcessRunner? processes = null) =>
         new(
             new StubRunners(runner),
-            new NoIndexGuard(),
+            new NoIndexGuard(processes is not null),
             new FakeRunStateStore(),
             _files,
             new FakeProcessEnvironment(currentDirectory: _files.Root),
             new FakeGitRepositoryFacts(),
-            new NoProcesses(),
-            TimeProvider.System);
+            processes ?? new NoProcesses(),
+            new FakeTimeProvider());
 
     private RunStartRequest Request() =>
         new(Repository, "claude/fix/x", null, KyberWeaveConfigDefaults.Product, null, null);
@@ -242,7 +425,7 @@ public sealed class RunStartRunnerWorktreeExcludeTests
         public IRunStartRunner Open(string repositoryRoot) => runner;
     }
 
-    private sealed class NoIndexGuard : IWorktreeIndexGuard
+    private sealed class NoIndexGuard(bool ready) : IWorktreeIndexGuard
     {
         public Task<WorktreeIndexOutcome> EnsureAsync(
             string root,
@@ -251,7 +434,7 @@ public sealed class RunStartRunnerWorktreeExcludeTests
             string lockDirectory,
             CodeGraphRestore restore = CodeGraphRestore.AllWrittenFiles,
             CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
+            ready ? Task.FromResult(new WorktreeIndexOutcome(WorktreeIndexStatus.Ready, false, false, [])) : throw new NotSupportedException();
     }
 
     private sealed class NoProcesses : IProcessRunner

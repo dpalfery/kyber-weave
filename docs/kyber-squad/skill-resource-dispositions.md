@@ -5,7 +5,7 @@ doc-type: reference
 status: current
 component: KyberSquad
 owner: dpalfery
-last-reviewed: 2026-11-22
+last-reviewed: 2026-12-27
 ---
 
 # Skill-resource dispositions and policy-line ledger
@@ -89,10 +89,10 @@ it stands, not this ledger's quotations of what it used to say.
 | `skills/code-review/references/lenses/supportability.md` | lens-criteria | retain-in-place | rendered | — | Review-lens criteria; not a host-reversible policy (D2). |
 | `skills/code-review/references/lenses/test-adequacy.md` | lens-criteria | retain-in-place | rendered | — | Review-lens criteria; not a host-reversible policy (D2). |
 | `skills/code-review/references/lenses/test-infrastructure.md` | lens-criteria | retain-in-place | rendered | — | Review-lens criteria; not a host-reversible policy (D2). |
-| `skills/code-review/references/pre-push.md` | procedure | retain-in-place | rendered | — | The pre-push self-review gate, read only when a session reviews its own change after the draft push. Split out of `SKILL.md` on 2026-11-13 so each review cycle reads only its own part. |
+| `skills/code-review/references/pre-push.md` | procedure | retain-in-place | rendered | — | The pre-push self-review gate, read only when a person asks a session to review its own change. Split out of `SKILL.md` on 2026-11-13 so each review cycle reads only its own part. |
 | `skills/code-review/references/pulumi.md` | review-pointer | pointer-already-#126 | rendered | the declared `<pulumi-coding-standard>` | Pointer-only since #126; resolves `<pulumi-coding-standard>` where declared. |
 | `skills/code-review/references/python.md` | review-pointer | pointer-already-#126 | rendered | the declared `<python-coding-standard>` | Pointer-only since #126; resolves `<python-coding-standard>` where declared. |
-| `skills/code-review/references/quick-review.md` | procedure | retain-in-place | rendered | — | The quick review of a change of at most 300 lines, read alone. Split out of `SKILL.md` on 2026-11-13 so each review cycle reads only its own part. |
+| `skills/code-review/references/quick-review.md` | procedure | retain-in-place | rendered | — | The quick review, read alone when a person asks for one. Split out of `SKILL.md` on 2026-11-13 so each review cycle reads only its own part. |
 | `skills/code-review/references/react.md` | review-pointer | pointer-already-#126 | rendered | the declared `<react-coding-standard>` | Pointer-only since #126; resolves `<react-coding-standard>` where declared. |
 | `skills/code-review/references/rust.md` | review-pointer | pointer-already-#126 | rendered | the declared `<rust-coding-standard>` | Pointer-only; names the `<rust-coding-standard>` registry token and reports "no Rust standard declared" when undeclared. Linked from `SKILL.md` under Technology checklists. |
 | `skills/code-review/references/sql.md` | review-pointer | pointer-already-#126 | rendered | the declared `<sql-server-coding-standard>` | Pointer-only since #126 (finding 7 verified this file directly); resolves `<sql-server-coding-standard>` where declared. |
