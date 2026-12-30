@@ -545,7 +545,8 @@ def reviewed(reply):
     """True when the reviewer says it finished and every finding it counts is there."""
     count = re.search(r"(?m)^\W*FINDINGS:\s*(\d+)", reply)
     done = re.search(r"(?m)^\W*STATUS:\s*REVIEW_DONE\b(?!\s*\|)", reply)
-    return bool(done and count) and int(count[1]) == len(id_blocks(reply))  # an id used twice counts once
+    ids = len(re.findall(r"(?m)^\s*(?:- )?id:", reply))
+    return bool(done and count) and int(count[1]) == ids == len(id_blocks(reply))  # an id used twice would hide a block
 
 
 def unfinished(out):

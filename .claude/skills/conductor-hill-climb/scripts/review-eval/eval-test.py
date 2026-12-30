@@ -123,6 +123,10 @@ class Completion(Case):
         self.put("runs/v2-a-1/review.md", finished(1, "- id: one\n  severity: Major\n"))
         self.assertEqual(review_eval.unfinished(self.work / "runs/v2-a-1"), "INCOMPLETE")
 
+    def test_an_id_used_twice_cannot_hide_a_finding(self):
+        self.put("runs/v2-a-1/review.md", finished(1, "- id: one\n  severity: major\n- id: one\n  severity: minor\n"))
+        self.assertEqual(review_eval.unfinished(self.work / "runs/v2-a-1"), "INCOMPLETE")
+
     def test_each_serious_finding_needs_its_own_verdict(self):
         self.put("runs/v2-a-1/review.md", finished(2, "- id: one\n  severity: major\n- id: two\n  severity: critical\n"))
         self.put("runs/v2-a-1/verify.md", "- id: one\n  verdict: confirmed\n- id: one\n  verdict: confirmed\n")
