@@ -690,6 +690,10 @@ public sealed class CopilotRendererTests
         "'research-agent', 'review-lens', 'review-triage']")]
     [InlineData("product-owner", "agents: ['research-agent']")]
     [InlineData(
+        "kw-conductor-v4",
+        "agents: ['bug-crusher-investigator', 'dev-easy', 'dev-hard', 'dev-medium', " +
+        "'docs-dev', 'research-agent']")]
+    [InlineData(
         "bug-crusher",
         "agents: ['architect', 'bug-crusher-investigator', 'code-reviewer', " +
         "'dev-easy', 'dev-hard', 'dev-medium', 'devops', 'docs-dev', " +

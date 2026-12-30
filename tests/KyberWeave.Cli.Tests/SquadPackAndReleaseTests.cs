@@ -54,6 +54,9 @@ public sealed class SquadPackAndReleaseTests : IDisposable
         "dev-medium",
         "devops",
         "docs-dev",
+        "kw-conductor",
+        "kw-conductor-v4",
+        "plan-reviewer",
         "platform-researcher",
         "product-owner",
         "research-agent",
@@ -152,8 +155,8 @@ public sealed class SquadPackAndReleaseTests : IDisposable
         Assert.Contains(entryNames, name => name == "profiles/fallbacks.yml");
         Assert.Contains(entryNames, name => name == "mcp.json");
 
-        // Presence of all 15 canonical agents
-        Assert.Equal(15, CanonicalAgents.Length);
+        // Presence of all 18 canonical agents
+        Assert.Equal(18, CanonicalAgents.Length);
         foreach (string agent in CanonicalAgents)
         {
             Assert.Contains(entryNames, name => name == $"agents/{agent}.md");

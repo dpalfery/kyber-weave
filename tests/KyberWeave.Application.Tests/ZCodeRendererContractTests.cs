@@ -382,43 +382,42 @@ public sealed class ZCodeRendererContractTests
     }
 
     [Fact]
-    public async Task RenderAsync_ZCode_LowersThePrimaryAgentToASlashCommand()
+    public async Task RenderAsync_ZCode_LowersEveryUnsharedPrimaryAgentToASlashCommand()
     {
         SquadSource source = CanonicalSource.Value;
-        // The conductor is the primary agent that is NOT a declared shared identity, so it is the
-        // one lowered to a slash command; the bug-crusher root wrapper reuses its canonical skill.
-        SquadAgent primary = Assert.Single(
-            source.Agents,
-            agent => agent.Name == "conductor");
-
         SquadRenderResult result = await RenderZCodeAsync(SharedTree, arbiter: new SquadArbiterWiring(true, 30));
 
-        SquadDeploymentFile command = Assert.Single(
-            result.Files, f => f.RelativePath == $".zcode/commands/{primary.Name}.md");
-        Assert.DoesNotContain(result.Files, f => f.RelativePath == $".zcode/agents/{primary.Name}.md");
-        Assert.DoesNotContain(result.Files, f => f.RelativePath == $".zcode/skills/{primary.Name}/SKILL.md");
+        // A primary agent that shares a name with a skill (the bug-crusher root wrapper) reuses that skill instead.
+        foreach (string name in CanonicalSquadTree.LoweredPrimaryAgentNames)
+        {
+            SquadAgent primary = Assert.Single(source.Agents, agent => agent.Name == name);
+            SquadDeploymentFile command = Assert.Single(
+                result.Files, f => f.RelativePath == $".zcode/commands/{primary.Name}.md");
+            Assert.DoesNotContain(result.Files, f => f.RelativePath == $".zcode/agents/{primary.Name}.md");
+            Assert.DoesNotContain(result.Files, f => f.RelativePath == $".zcode/skills/{primary.Name}/SKILL.md");
 
-        (Dictionary<string, string> scalars, Dictionary<string, List<string>> lists) =
-            ParseFrontmatter(DocumentText(command), primary.Name);
+            (Dictionary<string, string> scalars, Dictionary<string, List<string>> lists) =
+                ParseFrontmatter(DocumentText(command), primary.Name);
 
-        // A command's name comes from its path, not its frontmatter, and 'name' is not a
-        // SAFE_FRONTMATTER_KEY for commands — emitting it would raise an unknown-key warning.
-        Assert.DoesNotContain("name", scalars.Keys, StringComparer.Ordinal);
-        Assert.Equal(AsZCodeReadsIt(primary.Description), scalars["description"]);
-        Assert.All(
-            scalars.Keys.Concat(lists.Keys),
-            key => Assert.Contains(key, CommandSafeFrontmatterKeys, StringComparer.Ordinal));
+            // A command's name comes from its path, not its frontmatter, and 'name' is not a
+            // SAFE_FRONTMATTER_KEY for commands — emitting it would raise an unknown-key warning.
+            Assert.DoesNotContain("name", scalars.Keys, StringComparer.Ordinal);
+            Assert.Equal(AsZCodeReadsIt(primary.Description), scalars["description"]);
+            Assert.All(
+                scalars.Keys.Concat(lists.Keys),
+                key => Assert.Contains(key, CommandSafeFrontmatterKeys, StringComparer.Ordinal));
 
-        // The tool list is 'allowed-tools' on a command, not 'tools'.
-        Assert.Contains("allowed-tools", lists.Keys, StringComparer.Ordinal);
-        Assert.DoesNotContain("tools", lists.Keys, StringComparer.Ordinal);
-        Assert.Equal(ComputeExpectedTools(primary, source), lists["allowed-tools"]);
+            // The tool list is 'allowed-tools' on a command, not 'tools'.
+            Assert.Contains("allowed-tools", lists.Keys, StringComparer.Ordinal);
+            Assert.DoesNotContain("tools", lists.Keys, StringComparer.Ordinal);
+            Assert.Equal(ComputeExpectedTools(primary, source), lists["allowed-tools"]);
 
-        SquadDegradationRecord lowering = Assert.Single(
-            result.Degradations,
-            d => d.CanonicalIdentity == primary.Name && d.Code == "role-skill-fallback");
-        Assert.Equal(primary.BodyDigest, lowering.InstructionDigest);
-        Assert.Contains(".zcode/commands/", lowering.Details, StringComparison.Ordinal);
+            SquadDegradationRecord lowering = Assert.Single(
+                result.Degradations,
+                d => d.CanonicalIdentity == primary.Name && d.Code == "role-skill-fallback");
+            Assert.Equal(primary.BodyDigest, lowering.InstructionDigest);
+            Assert.Contains(".zcode/commands/", lowering.Details, StringComparison.Ordinal);
+        }
     }
 
     [Fact]

@@ -252,6 +252,14 @@ public sealed class DevinRendererContractTests : IDisposable
             result.Files,
             f => f.RelativePath.StartsWith(".devin/agents/product-owner/", StringComparison.Ordinal));
 
+        SquadDeploymentFile productOwnerEntryPoint = Assert.Single(
+            result.Files,
+            f => f.RelativePath == ".devin/skills/product-owner/SKILL.md");
+        Assert.Contains(
+            "Load the `kw-spec` skill",
+            Encoding.UTF8.GetString(productOwnerEntryPoint.Content.Span),
+            StringComparison.Ordinal);
+
         SquadDeploymentFile productOwnerSkillFile = Assert.Single(
             result.Files,
             f => f.RelativePath == ".devin/skills/kw-spec/references/spec-authoring.md");

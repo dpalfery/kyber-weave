@@ -72,15 +72,18 @@ public sealed class CodexRendererContractTests
         }
 
         // A primary agent that shares no name with a skill gets its own body as the entry-point skill.
-        SquadAgent conductor = Assert.Single(source.Agents, agent => agent.Name == "conductor");
-        SquadDeploymentFile entryPoint = Assert.Single(result.Files, f => f.RelativePath == $".codex/skills/{conductor.Name}/SKILL.md");
-        (_, string entryPointBody) = SplitFrontmatter(Encoding.UTF8.GetString(entryPoint.Content.Span), conductor.Name);
-        Assert.Equal(
-            Normalized(TestSquadCorpus.ExpectedRenderText(SquadTarget.Codex, conductor.InstructionBody)),
-            entryPointBody);
-        Assert.All(conductor.Resources, resource => Assert.Contains(
-            result.Files,
-            f => f.RelativePath == $".codex/skills/{conductor.Name}/{resource.RelativePath}"));
+        foreach (string name in CanonicalSquadTree.LoweredPrimaryAgentNames)
+        {
+            SquadAgent primary = Assert.Single(source.Agents, agent => agent.Name == name);
+            SquadDeploymentFile entryPoint = Assert.Single(result.Files, f => f.RelativePath == $".codex/skills/{name}/SKILL.md");
+            (_, string entryPointBody) = SplitFrontmatter(Encoding.UTF8.GetString(entryPoint.Content.Span), name);
+            Assert.Equal(
+                Normalized(TestSquadCorpus.ExpectedRenderText(SquadTarget.Codex, primary.InstructionBody)),
+                entryPointBody);
+            Assert.All(primary.Resources, resource => Assert.Contains(
+                result.Files,
+                f => f.RelativePath == $".codex/skills/{name}/{resource.RelativePath}"));
+        }
 
         Assert.Equal(
             source.Agents
