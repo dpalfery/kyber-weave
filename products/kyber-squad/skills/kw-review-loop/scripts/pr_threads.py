@@ -392,13 +392,17 @@ def wait(request, reviewer, sha, timeout, interval, ignored=(), clock=time.monot
     """Wait for one review of one commit. 'finished' never means the review found nothing."""
     if not re.fullmatch(r"[0-9a-f]{40}", sha):
         raise InputError("--sha must be the full 40-character commit hash")
+    if interval < 1 or timeout < 0:
+        raise InputError("--interval must be at least 1 and --timeout at least 0")
     reviewer = re.sub(r"\[bot\]$", "", reviewer)
     request.head()  # outside the loop: a missing gh or pull request is not worth waiting for
     deadline, note = clock() + timeout, "the reviewer never started"
+    moved = {"result": "moved", "note": "the pull request has a newer commit"}
+    unread = None  # the run that finished, while its findings cannot be read
     while True:
         try:
             if request.head() != sha:
-                return 5, {"result": "moved", "note": "the pull request has a newer commit"}
+                return 5, moved
             run = reviewer_run(request, reviewer, sha, ignored)
             if run and run["status"] == "completed":
                 finished = run["conclusion"] in ("success", "neutral")
@@ -406,15 +410,21 @@ def wait(request, reviewer, sha, timeout, interval, ignored=(), clock=time.monot
                           "conclusion": run["conclusion"]}
                 if not finished:
                     return 3, result
+                unread = run["id"]
                 sleep(SETTLE_SECONDS)  # the summary can land seconds after the check
                 result["findings"] = inventory(request)
+                if request.head() != sha:  # those findings may be about the newer commit
+                    return 5, moved
                 return 0, result
             note = "the review is still running" if run else "the reviewer never started"
         except GhError as error:
             note = f"last read failed: {error}"  # a passing outage must not end the wait
-        if clock() >= deadline:
+        remaining = deadline - clock()
+        if remaining <= 0:
+            if unread:  # not a timeout: asking for another review would not help
+                return 2, {"result": "unreadable", "run": unread, "note": note}
             return 4, {"result": "timeout", "note": note}
-        sleep(interval)
+        sleep(min(interval, remaining))
 
 
 def parse(argv):

@@ -397,6 +397,39 @@ class WaitTests(unittest.TestCase):
     def test_passing_outage_does_not_end_the_wait(self):
         self.assertEqual(0, self.wait(FakeGh(runs=[pt.GhError("HTTP 502"), check()]))[0])
 
+    def test_a_finished_review_that_cannot_be_read_is_not_a_timeout(self):
+        gh = FakeGh(runs=[check()])
+
+        def failing(*args):
+            if "reviewThreads" in " ".join(args):
+                raise pt.GhError("HTTP 502")
+            return gh(*args)
+        code, answer = self.wait(failing)
+        self.assertEqual((2, "unreadable", 1), (code, answer["result"], answer["run"]))
+
+    def test_a_push_while_the_review_settles_ends_the_wait(self):
+        gh = FakeGh([thread(1)], runs=[check()])
+
+        def pushed(*args):
+            if "reviewThreads" in " ".join(args):
+                gh.head = "b" * 40
+            return gh(*args)
+        self.assertEqual(5, self.wait(pushed)[0])
+
+    def test_a_wait_that_cannot_pace_itself_is_refused(self):
+        for extra in (["--interval", "0"], ["--interval", "-1"], ["--timeout", "-1"]):
+            with self.subTest(extra=extra):
+                arguments = ["wait", "7", "--repo", "o/r", "--reviewer", "kilo-code-bot", "--sha", HEAD, *extra]
+                self.assertEqual(2, pt.main(arguments, gh=FakeGh(runs=[check()])))
+
+    def test_the_wait_never_sleeps_past_its_deadline(self):
+        self.now = 0
+
+        def sleep(seconds):
+            self.now += seconds
+        pt.wait(request(FakeGh()), "kilo-code-bot", HEAD, 40, 30, clock=lambda: self.now, sleep=sleep)
+        self.assertEqual(40, self.now)
+
 
 class GhTests(unittest.TestCase):
     def test_a_missing_or_hung_gh_is_a_gh_error(self):
