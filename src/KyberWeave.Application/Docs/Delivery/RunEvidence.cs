@@ -98,17 +98,23 @@ public static partial class RunEvidence
         List<GateResult> applicable = [.. reports.SelectMany(report => report.Gates).Where(gate => !gate.NotApplicable)];
         string ran = string.Join(", ", applicable.Select(gate => gate.Id).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal));
         string tasks = reports.Count == 1 ? "1 task" : $"{reports.Count.ToString(CultureInfo.InvariantCulture)} tasks";
-        List<string> failed = [.. reports
-            .SelectMany(report => report.Gates.Where(gate => !gate.NotApplicable && !gate.Passed && gate.Outcome == GateOutcome.Completed))
-            .Select(gate => gate.Id).Distinct(StringComparer.Ordinal)];
+        List<GateResult> completedFailures = [.. applicable.Where(gate => !gate.Passed && gate.Outcome == GateOutcome.Completed)];
+        List<string> failed = [.. completedFailures.Where(gate => gate.Blocking).Select(gate => gate.Id).Distinct(StringComparer.Ordinal)];
+        List<string> advisory = [.. completedFailures.Where(gate => !gate.Blocking).Select(gate => gate.Id).Distinct(StringComparer.Ordinal)];
         List<string> notVerified = [.. reports
             .SelectMany(report => report.Gates.Where(gate => !gate.NotApplicable && gate.Outcome != GateOutcome.Completed))
             .GroupBy(gate => gate.Id, StringComparer.Ordinal)
             .Select(group => $"The {group.Key} check did not run to the end in {Count(group.Count(), "task")} ({Describe(group.First().Outcome)}).")];
 
-        string line = failed.Count == 0
-            ? $"Checks per task: {tasks}, all passed ({ran})."
-            : $"Checks per task: {tasks} ({ran}); failed: {string.Join(", ", failed)}.";
+        // "Passed" is claimed only for checks that ran and passed; a skipped or unstarted one is not among them.
+        List<GateResult> claimed = advisory.Count > 0 ? [.. applicable.Where(gate => gate.Blocking)] : applicable;
+        string passed = advisory.Count > 0
+            ? claimed.Count == 0 ? "no blocking check ran" : claimed.All(gate => gate.Passed) ? "all blocking checks passed" : "no blocking check failed"
+            : claimed.Count == 0 ? "no check ran" : claimed.All(gate => gate.Passed) ? "all passed" : "none failed";
+        string line = failed.Count > 0
+            ? $"Checks per task: {tasks} ({ran}); failed: {string.Join(", ", failed)}"
+            : $"Checks per task: {tasks}, {passed} ({ran})";
+        line += advisory.Count > 0 ? $"; advisory findings: {string.Join(", ", advisory)}." : ".";
         return (line, notVerified);
     }
 
@@ -120,13 +126,18 @@ public static partial class RunEvidence
 
         List<string> pending = [.. review.Outcome.Accepted.Select(finding =>
             $"{Capitalized(finding.Severity.ToString())}: {Plain(finding.Claim ?? finding.Id).TrimEnd('.')} ({finding.File}:{finding.Line.ToString(CultureInfo.InvariantCulture)}).")];
-        int failedGates = review.Gates.Count(gate => gate.Blocking && !gate.NotApplicable && !gate.Passed);
+        int failedGates = review.Gates.Count(gate => gate.Blocks);
+        List<string> advisory = [.. review.Gates.Where(gate => !gate.Blocking && !gate.NotApplicable && !gate.Passed).Select(gate => gate.Id)];
         int ranGates = review.Gates.Count(gate => !gate.NotApplicable);
         string rounds = review.Cycles == 1 ? "1 round" : $"{review.Cycles.ToString(CultureInfo.InvariantCulture)} rounds";
         string verdict = review.Outcome.Verdict == ReviewVerdict.Approve ? "approved" : "changes still requested";
         string gates = ranGates == 0 ? string.Empty
-            : failedGates == 0 ? $"; its {Count(ranGates, "check")} passed"
-            : $"; {failedGates.ToString(CultureInfo.InvariantCulture)} of its {Count(ranGates, "check")} failed";
+            : failedGates > 0 ? $"; {failedGates.ToString(CultureInfo.InvariantCulture)} of its {Count(ranGates, "check")} failed"
+            : advisory.Count == 0 ? $"; its {Count(ranGates, "check")} passed"
+            : review.Gates.Any(gate => gate.Blocking && !gate.NotApplicable) ? "; its blocking checks passed"
+            : "; no blocking check ran";
+        if (advisory.Count > 0)
+            gates += $"; advisory findings: {string.Join(", ", advisory)}";
         string findings = pending.Count == 0 ? "; no open findings"
             : review.Outcome.Verdict == ReviewVerdict.Approve ? $"; {BySeverity(review.Outcome.Accepted)} left for you, listed below"
             : $"; {Count(pending.Count, "finding")} open, listed below";

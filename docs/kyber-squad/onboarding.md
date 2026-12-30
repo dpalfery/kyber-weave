@@ -1298,7 +1298,8 @@ user/global scope, updates `~/.kyber-weave/kyber-weave.yml`, records the target 
 [Kyber Arbiter](../kyber-arbiter/runbook.md) decision-gate hooks through the existing Squad
 install pipeline. Use `--project` to opt into repository scope and `--path <PATH>` only with
 that flag. `squad install` and `squad update` render the same hooks when the project's
-`arbiter.enabled` is true. `--provider ""` means `none`; a second install is an idempotent
+`arbiter.enabled` is true. With it off, a global Copilot install still writes the hook that
+[inserts each worker's task prompt](../kyber-arbiter/architecture.md#a-global-copilot-install-with-the-arbiter-off). `--provider ""` means `none`; a second install is an idempotent
 no-op. The runtime `--scope global` hook resolves the project config first; when the project
 has `arbiter.enabled: true`, a Claude dispatch is evaluated under the project's configuration unless the
 project opts out or a project hook covers it, and other harnesses log `deferred-to-project` and let the project

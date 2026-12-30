@@ -1,0 +1,281 @@
+using KyberWeave.Application.Doctor;
+using KyberWeave.Contracts.Repositories;
+using KyberWeave.Domain.Doctor;
+using KyberWeave.Tests;
+using KyberWeave.Tests.Doctor;
+using Xunit;
+
+namespace KyberWeave.Application.Tests.Doctor;
+
+/// <summary>
+/// Pins the advisory doctor check for the programs the repository's review gates start: it names what this machine
+/// lacks and the fix, says nothing when all are present, and never fails.
+/// </summary>
+public sealed class GateProgramsDoctorTests
+{
+    private const string Manifest =
+        """{"version":1,"isRoot":true,"tools":{"slopwatch.cmd":{"version":"0.5.0","commands":["slopwatch"]}}}""";
+
+    private readonly InMemoryDoctorWorld _world = new();
+
+    private static GateCommand Gate(string id, params string[] run) => new(id, null, run);
+
+    private Task<IReadOnlyList<DoctorCheck>> Run(
+        IReadOnlyList<GateCommand> gates,
+        Func<string, bool> found,
+        Func<ProcessRunResult>? tool = null,
+        OperatingSystemKind os = OperatingSystemKind.Unknown) =>
+        GateProgramsProbe.RunAsync(
+            _world.Root, gates, os, _world.DoctorFiles, new Programs(found, tool is null ? null : _ => tool()), CancellationToken.None);
+
+    private void WriteManifest()
+    {
+        _world.Files.CreateDirectory(Path.Combine(_world.Root, ".config"));
+        _world.Files.WriteAllText(Path.Combine(_world.Root, ".config", "dotnet-tools.json"), Manifest);
+    }
+
+    [Fact]
+    public async Task AMissingProgramIsNamedOnceWithItsGatesAndStillPasses()
+    {
+        DoctorCheck check = Assert.Single(await Run([Gate("a", "uvx", "x"), Gate("b", "uvx", "y"), Gate("c", "node", "z")], name => name == "node"));
+
+        Assert.Equal("review.gate-programs", check.Id);
+        Assert.True(check.Passed);
+        Assert.StartsWith("warning: ", check.Reason, StringComparison.Ordinal);
+        Assert.Contains("'uvx' (a, b)", check.Reason, StringComparison.Ordinal);
+        Assert.DoesNotContain("node", check.Reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task EveryProgramPresentReportsNothing() =>
+        Assert.Empty(await Run([Gate("a", "node", "x")], _ => true));
+
+    [Fact]
+    public async Task AGateForAnotherOperatingSystemIsNotChecked() =>
+        Assert.Empty(await Run([new GateCommand("a", "windows", ["pwsh"])], _ => false, os: OperatingSystemKind.MacOS));
+
+    [Fact]
+    public async Task AScriptInTheRepositoryIsFoundThere()
+    {
+        _world.Files.CreateDirectory(Path.Combine(_world.Root, "scripts"));
+        string script = Path.Combine(_world.Root, "scripts/check.sh");
+        _world.Files.WriteAllText(script, string.Empty);
+
+        Assert.Empty(await Run([Gate("a", "scripts/check.sh")], program => program == script));
+    }
+
+    /// <summary>The path lookup refuses a file without execute permission, as starting it would.</summary>
+    [Fact]
+    public async Task AScriptThatCannotBeStartedIsReportedEvenThoughTheFileExists()
+    {
+        _world.Files.CreateDirectory(Path.Combine(_world.Root, "scripts"));
+        _world.Files.WriteAllText(Path.Combine(_world.Root, "scripts/check.sh"), string.Empty);
+
+        DoctorCheck check = Assert.Single(await Run([Gate("a", "scripts/check.sh")], _ => false));
+
+        Assert.Contains("'scripts/check.sh' (a)", check.Reason, StringComparison.Ordinal);
+    }
+
+    /// <summary>A started program is looked up from the directory the gates are run from, not from the gate's working directory or the doctor's.</summary>
+    [Fact]
+    public async Task AScriptPathIsLookedUpFromTheRepositoryRootAlone()
+    {
+        _world.Files.CreateDirectory(Path.Combine(_world.Root, "web"));
+        _world.Files.WriteAllText(Path.Combine(_world.Root, "web", "check.sh"), string.Empty);
+
+        // Everything would start except the path under the root, so only that lookup can report it.
+        string fromRoot = Path.Combine(_world.Root, "./check.sh");
+        DoctorCheck check = Assert.Single(await Run([new GateCommand("a", null, ["./check.sh"], "web")], program => program != fromRoot));
+
+        Assert.Contains("'./check.sh' (a)", check.Reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ALookupThatFailsReportsTheProgramMissingInsteadOfThrowing()
+    {
+        DoctorCheck check = Assert.Single(await Run([Gate("a", "node")], _ => throw new FileNotFoundException("removed while probed")));
+
+        Assert.Contains("'node' (a)", check.Reason, StringComparison.Ordinal);
+    }
+
+    /// <summary>dotnet reads the tool manifest from the directory a gate starts in upwards, so each directory is probed on its own.</summary>
+    [Fact]
+    public async Task APinnedToolIsCheckedInEachGatesWorkingDirectory()
+    {
+        WriteManifest();
+        _world.Files.CreateDirectory(Path.Combine(_world.Root, "web", ".config"));
+        _world.Files.WriteAllText(
+            Path.Combine(_world.Root, "web", ".config", "dotnet-tools.json"),
+            """{"version":1,"tools":{"webtool":{"version":"1.0.0","commands":["webtool"]}}}""");
+        List<(string? Directory, string Tool)> started = [];
+        Programs programs = new(_ => true, request =>
+        {
+            started.Add((request.WorkingDirectory, request.Arguments[2]));
+            return request.WorkingDirectory == _world.Root
+                ? new ProcessRunResult(0, string.Empty, false)
+                : new ProcessRunResult(1, "Run \"dotnet tool restore\" to make the command available.", false);
+        });
+
+        DoctorCheck check = Assert.Single(await GateProgramsProbe.RunAsync(
+            _world.Root,
+            [
+                Gate("root", "dotnet", "slopwatch"),
+                new GateCommand("nested", null, ["dotnet", "slopwatch"], "web"),
+                new GateCommand("own", null, ["dotnet", "webtool"], "web"),
+            ],
+            OperatingSystemKind.Unknown, _world.DoctorFiles, programs, CancellationToken.None));
+
+        string web = Path.Combine(_world.Root, "web");
+        Assert.Equal([(_world.Root, "slopwatch"), (web, "slopwatch"), (web, "webtool")], started);
+        Assert.Contains("'dotnet slopwatch' (nested), 'dotnet webtool' (own); from 'web', run: dotnet tool restore", check.Reason, StringComparison.Ordinal);
+        Assert.DoesNotContain("(root)", check.Reason, StringComparison.Ordinal);
+        // Run from the root, the command would not reach web's manifest, so no one-line fix is offered.
+        Assert.Null(check.Fix);
+    }
+
+    /// <summary>dotnet searches upwards from the gate's directory and stops at a manifest marked as the root.</summary>
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public async Task EveryDirectoryUpToARootManifestIsSearched(bool middleIsRoot, bool rootToolIsSeen)
+    {
+        WriteManifest();
+        _world.Files.CreateDirectory(Path.Combine(_world.Root, "web", ".config"));
+        _world.Files.WriteAllText(
+            Path.Combine(_world.Root, "web", ".config", "dotnet-tools.json"),
+            """{"version":1,"isRoot":MIDDLE,"tools":{"webtool":{"version":"1.0.0","commands":["webtool"]}}}"""
+                .Replace("MIDDLE", middleIsRoot ? "true" : "false", StringComparison.Ordinal));
+
+        DoctorCheck check = Assert.Single(await Run(
+            [
+                new GateCommand("middle", null, ["dotnet", "webtool"], "web/sub"),
+                new GateCommand("top", null, ["dotnet", "slopwatch"], "web/sub"),
+            ],
+            _ => true,
+            () => new ProcessRunResult(1, "Run \"dotnet tool restore\" to make the command available.", false)));
+
+        Assert.Contains("'dotnet webtool' (middle)", check.Reason, StringComparison.Ordinal);
+        Assert.Equal(rootToolIsSeen, check.Reason!.Contains("(top)", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("dotnet", "slopwatch", "analyze")]
+    [InlineData("dotnet", "tool", "run", "slopwatch")]
+    public async Task APinnedDotnetToolThatIsNotRestoredNamesTheRestoreCommand(params string[] run)
+    {
+        WriteManifest();
+
+        DoctorCheck check = Assert.Single(await Run(
+            [Gate("slopwatch", run)],
+            _ => true,
+            () => new ProcessRunResult(1, "Run \"dotnet tool restore\" to make the \"slopwatch\" command available.", false)));
+
+        Assert.True(check.Passed);
+        Assert.Contains("'dotnet slopwatch' (slopwatch)", check.Reason, StringComparison.Ordinal);
+        Assert.Contains("run: dotnet tool restore", check.Reason, StringComparison.Ordinal);
+        Assert.Equal("dotnet tool restore", check.Fix);
+    }
+
+    /// <summary>dotnet matches a tool command without regard to case, so the gate's spelling need not be the manifest's.</summary>
+    [Fact]
+    public async Task APinnedToolSpelledInAnotherCaseIsStillChecked()
+    {
+        WriteManifest();
+
+        DoctorCheck check = Assert.Single(await Run(
+            [Gate("slopwatch", "dotnet", "SlopWatch")],
+            _ => true,
+            () => new ProcessRunResult(1, "Run \"dotnet tool restore\" to make the command available.", false)));
+
+        Assert.Contains("'dotnet SlopWatch' (slopwatch)", check.Reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ARestoredDotnetToolReportsNothingWhateverItsVersionOptionReturns()
+    {
+        WriteManifest();
+
+        Assert.Empty(await Run([Gate("slopwatch", "dotnet", "slopwatch")], _ => true, () => new ProcessRunResult(2, "unknown option", false)));
+    }
+
+    [Fact]
+    public async Task ADotnetToolThatDoesNotAnswerIsReportedWithoutTheRestoreCommand()
+    {
+        WriteManifest();
+
+        DoctorCheck timedOut = Assert.Single(await Run([Gate("slopwatch", "dotnet", "slopwatch")], _ => true, () => new ProcessRunResult(-1, string.Empty, true)));
+        DoctorCheck unstartable = Assert.Single(await Run([Gate("slopwatch", "dotnet", "slopwatch")], _ => true, () => throw new IOException("denied")));
+
+        Assert.All([timedOut, unstartable], check =>
+        {
+            Assert.Contains("could not be checked: 'dotnet slopwatch' (slopwatch)", check.Reason, StringComparison.Ordinal);
+            Assert.DoesNotContain(GateProgramsProbe.RestoreCommand, check.Reason, StringComparison.Ordinal);
+            Assert.Null(check.Fix);
+        });
+    }
+
+    /// <summary>The .NET 10 SDK writes the manifest at the root, and <c>dotnet stryker</c> starts a command named <c>dotnet-stryker</c>.</summary>
+    [Fact]
+    public async Task ARootManifestAndAPrefixedCommandAreChecked()
+    {
+        _world.Files.CreateDirectory(_world.Root);
+        _world.Files.WriteAllText(
+            Path.Combine(_world.Root, "dotnet-tools.json"),
+            """{"version":1,"isRoot":true,"tools":{"dotnet-stryker":{"version":"4.8.1","commands":["dotnet-stryker"]}}}""");
+
+        DoctorCheck check = Assert.Single(await Run(
+            [Gate("mutation", "dotnet", "stryker")],
+            _ => true,
+            () => new ProcessRunResult(1, "Run \"dotnet tool restore\" to make the \"dotnet-stryker\" command available.", false)));
+
+        Assert.Contains("'dotnet dotnet-stryker' (mutation)", check.Reason, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("{ not json")]
+    [InlineData("""{"tools":[]}""")]
+    public async Task AnUnreadableToolManifestReportsNothing(string manifest)
+    {
+        WriteManifest();
+        _world.Files.WriteAllText(Path.Combine(_world.Root, ".config", "dotnet-tools.json"), manifest);
+
+        Assert.Empty(await Run([Gate("build", "dotnet", "build")], _ => true));
+    }
+
+    [Fact]
+    public async Task TheDoctorReadsTheGatesFromTheConfigurationAndKeepsItsExitCode()
+    {
+        _world.WriteGoverned(
+            """
+            review:
+              gates:
+                - id: council
+                  run: [absent-council, x]
+              task-gates:
+                dev-easy:
+                  - id: finish
+                    include: ["**/*.cs"]
+                    run: [absent-finish, x]
+            """);
+        _world.HealthyMcp(_world.Root);
+
+        DoctorReport report = await _world.Doctor.RunAsync(
+            _world.Root, DoctorMode.Provision, DoctorHarness.Options("kyber-weave-mcp"), DoctorHarness.Executor(_world.Root), _ => null, _world.Locks);
+
+        DoctorCheck check = DoctorHarness.CheckNamed(report, "review.gate-programs");
+        Assert.Contains("'absent-council' (council)", check.Reason, StringComparison.Ordinal);
+        Assert.Contains("'absent-finish' (finish)", check.Reason, StringComparison.Ordinal);
+        Assert.Equal(0, report.ExitCode);
+    }
+
+    /// <summary>A process seam whose path holds the programs a test names; a started tool answers with the scripted result.</summary>
+    private sealed class Programs(Func<string, bool> found, Func<ProcessRunRequest, ProcessRunResult>? tool) : IProcessRunner
+    {
+        public Task<ProcessRunResult> RunAsync(ProcessRunRequest request, CancellationToken cancellationToken = default) =>
+            Task.FromResult((tool ?? throw new InvalidOperationException("unexpected start"))(request));
+
+        public bool IsAlive(int processId) => false;
+
+        public string? FindOnPath(string program) => found(program) ? "/bin/" + program : null;
+    }
+}

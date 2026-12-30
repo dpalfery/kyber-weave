@@ -245,7 +245,7 @@ internal sealed class SquadInstallCommand : AsyncCommand<SquadInstallSettings>
             stateStore.UserPaths.HomeDirectory);
         if (!configResult.Success && scope != SquadDeploymentScope.Project)
         {
-            _output.WriteClientInputError(configResult.Error ?? "Failed to load configuration.");
+            _output.WriteClientInputError(SquadCommandRoots.DescribeConfigFailure(configResult));
             config = null;
             return null;
         }

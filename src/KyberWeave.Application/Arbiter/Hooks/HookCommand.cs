@@ -220,7 +220,26 @@ public sealed class HookCommand : IArbiterHookHost
                 else
                 {
                     await log.WriteLineAsync("Arbiter global scope: evaluating with the user config.").ConfigureAwait(false);
-                    config = _hostConfig.Load(repoRoot, scope, home);
+                    try
+                    {
+                        config = _hostConfig.Load(repoRoot, scope, home);
+                    }
+                    catch (InvalidOperationException ex)
+                    {
+                        // A missing or broken user config gives no rules to evaluate. It must not become a bare allow:
+                        // a global install with the Arbiter off writes no user config, and the worker would keep only
+                        // the header lines. Log the failure and insert.
+                        await log.WriteLineAsync($"{OneLine(ex.Message)} Inserting the task prompt without evaluation.")
+                            .ConfigureAwait(false);
+                        return AllowWithoutEvaluation(
+                            adapter,
+                            payload,
+                            caller,
+                            NewContext(
+                                adapter, repoRoot, runContext, home, HookScope.Project,
+                                projectConfig ?? KyberWeaveConfigDefaults.Product, log),
+                            stdout);
+                    }
                 }
             }
             else

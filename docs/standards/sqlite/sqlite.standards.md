@@ -45,7 +45,7 @@ that catalog, in parent-before-child order. A hand-written `CREATE TABLE` or
 writers.
 
 The store is opened through in-process ADO.NET (`Microsoft.Data.Sqlite.Core`,
-`BaseSqliteRepository`). `SQLitePCLRaw.provider.sqlite3` links against the system-provided
+`SqliteStoreDatabase`). `SQLitePCLRaw.provider.sqlite3` links against the system-provided
 dynamic library (`/usr/lib/libsqlite3.dylib` on macOS / system SQLite on Linux and Windows),
 keeping the vulnerable bundled binary `SQLitePCLRaw.lib.e_sqlite3` (advisory GHSA-2m69-gcr7-jv3q)
 out of the dependency graph while avoiding the multi-process spawning overhead of the CLI.
@@ -61,13 +61,12 @@ from harness files.
 When a change adds, removes, or retypes a column, table, index, or constraint:
 
 1. Change `RelationalSchemaCatalog`.
-2. Bump `SqliteRelationalStore.SchemaVersion` in the same change. The current value is
-   25. `DetectorVersion` (currently 5) is a separate stamp for detector logic and is not
-   a schema migration.
+2. Bump `RelationalStoreVersions.SchemaVersion` in the same change. `DetectorVersion` beside it
+   is a separate stamp for detector logic and is not a schema migration.
 3. Do not write an `ALTER TABLE`, a copy of the old file, or a backup. The owner rejected
    migrating or copying the previous database.
 
-On open, `SqliteRelationalStore` does the following.
+On open, `StoreLifecycle` does the following.
 
 - A `schema_version` lower than `SchemaVersion` deletes `canon.db`, `canon.db-wal`, and
   `canon.db-shm` without reading a data row. Operator settings reset to defaults.
@@ -93,7 +92,7 @@ and measured zero must stay distinguishable.
 
 Generated foreign keys are `ON DELETE CASCADE`. The open script sets
 `PRAGMA foreign_keys = ON`, `journal_mode = WAL`, `synchronous = NORMAL`, and
-`journal_size_limit` to `SqliteRelationalStore.WalSizeLimitBytes` (32 MiB).
+`journal_size_limit` to `SqliteStoreDatabase.WalSizeLimitBytes` (32 MiB).
 
 ### Binding values
 
@@ -120,7 +119,7 @@ scope the one calling page or pass consumes. A read whose result the caller then
 subsets or half-discards in C# is a defect: the query carries the shape, not the caller. A
 whole-corpus scan is maintenance work, so it lives behind a maintenance-named method —
 `AllSessionRecordsForMaintenance()` in
-[`SqliteRelationalStore.Reader.cs`](../../../dash/server/KyberDash.Data/Repositories/SqliteRelationalStore.Reader.cs)
+[`SessionRecordReader.cs`](../../../dash/server/KyberDash.Data/Repositories/SessionRecordReader.cs)
 is the worked example — and no request path calls one:
 `ArchitectureBoundaryTests.RequestPathsCannotReachMaintenanceReads` fails on a new caller. Three
 kinds of read are sanctioned rather than defects: those maintenance reads; the section-scoped

@@ -138,7 +138,7 @@ reads five rows per family, then commits nothing: the inventory stays in the wor
 Waves, in order. Each wave is one plan and one pull request:
 
 1. **Wave A: mechanical.** CA1062 (`src`, `dash/server`), CA2227, CA1001 and CA1063.
-2. **Wave B: SQL prerequisite.** Give `BaseSqliteRepository` a parameterized command path and read
+2. **Wave B: SQL prerequisite.** Give the KyberDash store database (`SqliteStoreDatabase`) a parameterized command path and read
    by column name, add `Microsoft.Data.Sqlite.Core` and `SQLitePCLRaw.provider.sqlite3` to the engine
    (same versions as `dash/server/KyberDash.Core`), and move `SqliteAnalysisPersistence` off the CLI.
    One fixer, no parallel slices: every later SQL slice depends on it. Then the `TextExpr` call sites,

@@ -492,10 +492,10 @@ public class ProjectionReadPathTests
         WriteSession(store, "sess-b", [Turn("span-b-1", "sess-b", 0)], "claude-code");
         WriteSession(store, "sess-c", [Turn("span-c-1", "sess-c", 0)], "claude-code");
         Assert.Equal(3, maintenance.ProjectIncremental().Built);
-        Assert.Equal(SqliteRelationalStore.DetectorVersion, store.GetStoreState()?.DetectorVersion);
+        Assert.Equal(RelationalStoreVersions.DetectorVersion, store.GetStoreState()?.DetectorVersion);
 
-        int staleDetector = SqliteRelationalStore.DetectorVersion - 1;
-        store.SetStoreState(new StoreStateView(SqliteRelationalStore.SchemaVersion, staleDetector));
+        int staleDetector = RelationalStoreVersions.DetectorVersion - 1;
+        store.SetStoreState(new StoreStateView(RelationalStoreVersions.SchemaVersion, staleDetector));
         WriteSession(store, "sess-a", [Turn("span-a-2", "sess-a", 1)], "claude-code");
         WriteSession(store, "sess-b", [Turn("span-b-2", "sess-b", 1)], "claude-code");
         WriteSession(store, "sess-c", [Turn("span-c-2", "sess-c", 1)], "claude-code");
@@ -514,7 +514,7 @@ public class ProjectionReadPathTests
         ProjectionPassReport full = maintenance.ProjectIncremental();
         Assert.Equal(3, full.Built);
         Assert.Empty(full.SkippedKeys);
-        Assert.Equal(SqliteRelationalStore.DetectorVersion, store.GetStoreState()?.DetectorVersion);
+        Assert.Equal(RelationalStoreVersions.DetectorVersion, store.GetStoreState()?.DetectorVersion);
         Assert.Null(store.GetProjectionDirtyState());
         Assert.True(engine.IsProjectionCurrent());
 
@@ -543,8 +543,8 @@ public class ProjectionReadPathTests
         WriteSession(store, "sess-b", [Turn("span-b-1", "sess-b", 0)], "claude-code");
         Assert.Equal(2, NewService(store, engine).ProjectIncremental().Built);
 
-        int staleDetector = SqliteRelationalStore.DetectorVersion - 1;
-        store.SetStoreState(new StoreStateView(SqliteRelationalStore.SchemaVersion, staleDetector));
+        int staleDetector = RelationalStoreVersions.DetectorVersion - 1;
+        store.SetStoreState(new StoreStateView(RelationalStoreVersions.SchemaVersion, staleDetector));
 
         Assert.Empty(engine.ProjectIncrementalForReads().RebuiltKeys);
         Assert.Empty(engine.ProjectIncrementalForReads().RebuiltKeys);
@@ -571,7 +571,7 @@ public class ProjectionReadPathTests
 
         WriteSession(store, "sess-a", [Turn("span-a-1", "sess-a", 0)], "claude-code");
         WriteSession(store, "sess-b", [Turn("span-b-1", "sess-b", 0)], "claude-code");
-        store.SetStoreState(new StoreStateView(SqliteRelationalStore.SchemaVersion, SqliteRelationalStore.DetectorVersion));
+        store.SetStoreState(new StoreStateView(RelationalStoreVersions.SchemaVersion, RelationalStoreVersions.DetectorVersion));
 
         ProjectionPassReport readPass = engine.ProjectIncrementalForReads();
         Assert.Equal(["sess-b"], readPass.DeferredKeys);
@@ -603,7 +603,7 @@ public class ProjectionReadPathTests
 
         WriteSession(store, "sess-a", [Turn("span-a-1", "sess-a", 0)], "claude-code");
         WriteSession(store, "sess-b", [Turn("span-b-1", "sess-b", 0)], "claude-code");
-        store.SetStoreState(new StoreStateView(SqliteRelationalStore.SchemaVersion, SqliteRelationalStore.DetectorVersion));
+        store.SetStoreState(new StoreStateView(RelationalStoreVersions.SchemaVersion, RelationalStoreVersions.DetectorVersion));
         store.ClearProjectionDirtyState();
 
         int writeBackCalls = 0;
@@ -645,8 +645,8 @@ public class ProjectionReadPathTests
         WriteSession(store, "sess-a", [Turn("span-a-1", "sess-a", 0)], "claude-code");
         Assert.Equal(1, NewService(store, engine).ProjectIncremental().Built);
 
-        int staleDetector = SqliteRelationalStore.DetectorVersion - 1;
-        store.SetStoreState(new StoreStateView(SqliteRelationalStore.SchemaVersion, staleDetector));
+        int staleDetector = RelationalStoreVersions.DetectorVersion - 1;
+        store.SetStoreState(new StoreStateView(RelationalStoreVersions.SchemaVersion, staleDetector));
         Assert.True(engine.IsProjectionCurrentForReads());
         Assert.False(engine.IsProjectionCurrent());
 

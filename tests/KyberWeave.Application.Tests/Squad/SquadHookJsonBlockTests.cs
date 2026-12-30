@@ -385,7 +385,7 @@ public sealed class SquadHookJsonBlockTests
     [InlineData(SquadHookBlockFormat.Factory)]
     [InlineData(SquadHookBlockFormat.Devin)]
     [InlineData(SquadHookBlockFormat.Antigravity)]
-    public void IsEmptyReportsWhetherAnyHookRemains(SquadHookBlockFormat format)
+    public void IsEmptyIsFalseForAUserHookAndTrueOnceSquadsOwnFileIsStripped(SquadHookBlockFormat format)
     {
         Assert.True(SquadHookJsonBlock.IsEmpty(format, null));
         Assert.False(SquadHookJsonBlock.IsEmpty(format, UserFileContent(format)));
@@ -396,6 +396,43 @@ public sealed class SquadHookJsonBlockTests
         Hooks.RemoveFile(format, path);
         Assert.True(SquadHookJsonBlock.IsEmpty(format, _files.ReadAllText(path)));
     }
+
+    [Theory]
+    [InlineData(SquadHookBlockFormat.Claude, """{"permissions":{"allow":[]}}""")]
+    [InlineData(SquadHookBlockFormat.Claude, """{"hooks":{},"model":"opus"}""")]
+    [InlineData(SquadHookBlockFormat.Claude, """{"hooks":{"Stop":[]}}""")]
+    [InlineData(SquadHookBlockFormat.Claude, """{"hooks":{"PreToolUse":{"note":"mine"}}}""")]
+    [InlineData(SquadHookBlockFormat.Cursor, """{"version":1,"hooks":{},"note":"mine"}""")]
+    [InlineData(SquadHookBlockFormat.Cursor, """{"version":2,"hooks":{}}""")]
+    [InlineData(SquadHookBlockFormat.Cursor, """{"version":1,"preToolUse":[]}""")]
+    [InlineData(SquadHookBlockFormat.Codex, """{"description":"mine"}""")]
+    [InlineData(SquadHookBlockFormat.Factory, """{"note":"mine"}""")]
+    [InlineData(SquadHookBlockFormat.Factory, """{"hooks":{}}""")]
+    [InlineData(SquadHookBlockFormat.Devin, """{"note":"mine"}""")]
+    [InlineData(SquadHookBlockFormat.Devin, """{"SubagentStop":[]}""")]
+    [InlineData(SquadHookBlockFormat.Antigravity, """{"my-group":{"enabled":false}}""")]
+    [InlineData(SquadHookBlockFormat.Antigravity, """{"my-group":{"PreToolUse":[]}}""")]
+    [InlineData(SquadHookBlockFormat.Claude, """{"hooks":{"subagentStop":[]}}""")]
+    [InlineData(SquadHookBlockFormat.Cursor, """{"version":1,"hooks":{"POSTTOOLUSE":[]}}""")]
+    [InlineData(SquadHookBlockFormat.Codex, """{"hooks":{"postToolUse":[]}}""")]
+    [InlineData(SquadHookBlockFormat.Factory, """{"sessionEnd":[]}""")]
+    [InlineData(SquadHookBlockFormat.Devin, """{"postToolUse":[]}""")]
+    public void IsEmptyIsFalseWhenAnythingSquadDidNotWriteRemains(SquadHookBlockFormat format, string json) =>
+        Assert.False(SquadHookJsonBlock.IsEmpty(format, json));
+
+    [Theory]
+    [InlineData(SquadHookBlockFormat.Claude, """{"hooks":{"PostToolUse":[],"SubagentStop":[]}}""")]
+    [InlineData(SquadHookBlockFormat.Claude, """{"hooks":{"postToolUse":[]}}""")]
+    [InlineData(SquadHookBlockFormat.Cursor, """{"version":1,"hooks":{"postToolUse":[]}}""")]
+    [InlineData(SquadHookBlockFormat.Codex, """{"hooks":{"PostToolUse":[]}}""")]
+    [InlineData(SquadHookBlockFormat.Factory, """{"PostToolUse":[],"SessionEnd":[]}""")]
+    [InlineData(SquadHookBlockFormat.Devin, """{"PostToolUse":[]}""")]
+    [InlineData(SquadHookBlockFormat.Antigravity, "{}")]
+    [InlineData(SquadHookBlockFormat.Claude, """{"hooks":{"preToolUse":[]}}""")]
+    [InlineData(SquadHookBlockFormat.Cursor, """{"version":1,"hooks":{"preToolUse":[]}}""")]
+    [InlineData(SquadHookBlockFormat.Cursor, """{"version":1,"hooks":{"PreToolUse":[],"PostToolUse":[]}}""")]
+    public void IsEmptyIsTrueWhenOnlySquadsOwnEmptyContainersRemain(SquadHookBlockFormat format, string json) =>
+        Assert.True(SquadHookJsonBlock.IsEmpty(format, json));
 
     [Fact]
     public void CursorEntryIsSquadOwnedWhenCommandCarriesHarnessSignature()

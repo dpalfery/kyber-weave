@@ -446,7 +446,7 @@ kyberdash kyber build --db ~/.kyberdash/canon.db
 
 A detector change needs no manual rebuild. Opening an existing store keeps its
 `store_state.detector_version` stamp, and while that stamp differs from this build's
-`SqliteRelationalStore.DetectorVersion` the store reads as out of date to the maintenance pass: the
+`RelationalStoreVersions.DetectorVersion` the store reads as out of date to the maintenance pass: the
 engine's maintenance tick (or `kyber build`, if you run it) rebuilds every session in full and only
 then restamps the detector version. Read requests in between serve the existing rows and project
 only new records, within their budgets; they never restamp the detector version.
@@ -783,8 +783,8 @@ The quarantine **list** stays light and never serves payloads.
 The Sessions **4 · Skills** section reads the `skills` block of the session payload. That block
 is built on projection and stored in the derived `session` row
 ([skills view contract](architecture.md#skills-view-contract)). The skills work set
-`SqliteRelationalStore.DetectorVersion` to **5**, and it is **9** today
-(`dash/server/KyberDash.Data/Repositories/SqliteRelationalStore.cs`), beside `SchemaVersion` **30**.
+`RelationalStoreVersions.DetectorVersion` to **5**, and it is **9** today
+(`dash/server/KyberDash.Data/Repositories/RelationalStoreVersions.cs`), beside `SchemaVersion` **30**.
 A store stamped with an older generation keeps serving its existing rows until the next maintenance
 pass, which rebuilds every session and restamps the store. A session row stored before the change
 has no `skills` key, so it renders "not yet projected" until then.
@@ -1949,7 +1949,7 @@ the endpoint, and `engine: unresponsive` when the holder never answers.
 
 **Re-projection after an upgrade.** The engine re-projects the store on its own start. The job host
 runs one maintenance tick at once, and when the store's detector stamp (`store_state.detector_version`) differs
-from this build's (`SqliteRelationalStore.DetectorVersion`), that tick projects the store to the new rules. You do not need `kyber build`.
+from this build's (`RelationalStoreVersions.DetectorVersion`), that tick projects the store to the new rules. You do not need `kyber build`.
 Rows from an older build, including OpenCode buckets that showed a measured zero, refresh on that tick.
 With a current stamp and no session a read request deferred, the tick does nothing.
 

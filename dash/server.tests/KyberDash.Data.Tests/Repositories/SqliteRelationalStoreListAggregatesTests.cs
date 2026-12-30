@@ -1,14 +1,11 @@
 using KyberDash.Contracts.Repositories;
-using KyberDash.Core.Resilience;
 using KyberDash.Data.Collector;
-using KyberDash.Data.Repositories;
-using Microsoft.Data.Sqlite;
 using Xunit;
 
 namespace KyberDash.Data.Tests.Repositories;
 
 /// <summary>
-/// <see cref="SqliteRelationalStore.SessionListFigures"/> must batch its per-session reads:
+/// <see cref="ISessionFigureReader.SessionListFigures"/> must batch its per-session reads:
 /// one <c>sqlite3</c> batch for sessions, one for the content-free record scalars, one for all
 /// projections, and at most one fallback batch for turns of sessions without a projection,
 /// regardless of session count up to one chunk of 240 sessions; past that, each further chunk adds
@@ -37,12 +34,13 @@ public sealed class SqliteRelationalStoreListAggregatesTests : IDisposable
     public void SessionListFigures_BatchTheListReadAndMatchPerSessionSummaryFigures()
     {
         string dbPath = Path.Combine(directory.Path, "list-figures", "canon.db");
-        CountingSqliteRelationalStore store = new(dbPath, new SqliteCircuitBreaker());
+        RecordingStoreDatabase database = new(dbPath);
+        TestStore store = database.OpenStore();
         SeedSessions(store);
 
-        store.ResetCount();
+        database.ClearRecordedSql();
         IReadOnlyList<SessionListFigure> figures = store.SessionListFigures(HarnessId);
-        int batches = store.QueryRowsCount;
+        int batches = database.ExecutedReads.Count;
 
         Assert.Equal(5, figures.Count);
         Assert.Equal(
@@ -101,7 +99,8 @@ public sealed class SqliteRelationalStoreListAggregatesTests : IDisposable
     public void SessionListFigures_ForMoreKeysThanOneChunkKeepStorageOrder()
     {
         string dbPath = Path.Combine(directory.Path, "list-figures-keyed", "canon.db");
-        CountingSqliteRelationalStore store = new(dbPath, new SqliteCircuitBreaker());
+        RecordingStoreDatabase database = new(dbPath);
+        TestStore store = database.OpenStore();
         SeedSessions(store, 300);
         IReadOnlyList<SessionListFigure> scoped = store.SessionListFigures(HarnessId);
 
@@ -113,14 +112,15 @@ public sealed class SqliteRelationalStoreListAggregatesTests : IDisposable
     private int BatchesFor(int sessionCount)
     {
         string dbPath = Path.Combine(directory.Path, $"list-figures-{sessionCount}", "canon.db");
-        CountingSqliteRelationalStore store = new(dbPath, new SqliteCircuitBreaker());
+        RecordingStoreDatabase database = new(dbPath);
+        TestStore store = database.OpenStore();
         SeedSessions(store, sessionCount);
-        store.ResetCount();
+        database.ClearRecordedSql();
         Assert.Equal(sessionCount, store.SessionListFigures(HarnessId).Count);
-        return store.QueryRowsCount;
+        return database.ExecutedReads.Count;
     }
 
-    private static void SeedSessions(SqliteRelationalStore store, int sessionCount = 5)
+    private static void SeedSessions(TestStore store, int sessionCount = 5)
     {
         DateTimeOffset t0 = new(2026, 11, 19, 10, 0, 0, TimeSpan.Zero);
         List<CollectedSession> sessions = [];
@@ -186,26 +186,5 @@ public sealed class SqliteRelationalStoreListAggregatesTests : IDisposable
                 Turns: [new StoredSessionTurn("sess-agg-1", 0, "span-agg-1")]),
         ]);
 
-    }
-
-    private sealed class CountingSqliteRelationalStore : SqliteRelationalStore
-    {
-        public CountingSqliteRelationalStore(string databasePath, ICircuitBreaker circuitBreaker)
-            : base(databasePath, circuitBreaker, PhysicalRelationalStoreFileSystem.Instance)
-        {
-        }
-
-        public int QueryRowsCount { get; private set; }
-
-        public void ResetCount() => QueryRowsCount = 0;
-
-        protected override IReadOnlyList<T> QueryRows<T>(
-            string sql,
-            IReadOnlyDictionary<string, object?> parameters,
-            Func<SqliteDataReader, T> map)
-        {
-            QueryRowsCount++;
-            return base.QueryRows(sql, parameters, map);
-        }
     }
 }

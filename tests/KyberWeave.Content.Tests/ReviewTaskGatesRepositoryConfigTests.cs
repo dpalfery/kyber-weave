@@ -56,7 +56,7 @@ public sealed class ReviewTaskGatesRepositoryConfigTests
         Assert.Equal(roles.Order(StringComparer.Ordinal), taskGates.Keys.Order(StringComparer.Ordinal));
         Assert.All(technologies, technology => Assert.NotEmpty(technologyGates[technology]));
         Assert.All(roles, role => Assert.NotEmpty(taskGates[role]));
-        Assert.Equal(["dash-typecheck", "dash-lint"], technologyGates["typescript"].Select(gate => gate.Id));
+        Assert.Equal(["dash-typecheck", "dash-lint", "slop-scan"], technologyGates["typescript"].Select(gate => gate.Id));
         Assert.Equal(["cargo-fmt", "cargo-clippy"], technologyGates["rust"].Select(gate => gate.Id));
         Assert.Equal(["review-config", "docs-validate", "docs-drift"], taskGates["docs-dev"].Select(gate => gate.Id));
     }
@@ -117,7 +117,8 @@ public sealed class ReviewTaskGatesRepositoryConfigTests
         string[] dashIds =
         [
             "dash-typecheck",
-            "dash-lint"
+            "dash-lint",
+            "slop-scan"
         ];
         foreach (string id in dashIds)
         {
@@ -321,6 +322,10 @@ public sealed class ReviewTaskGatesRepositoryConfigTests
                 if (gate.Run.Count == 0 || !IsDotnetCommand(gate.Run[0]))
                     continue;
 
+                // slopwatch only reads source: it builds nothing, so it has no obj/ tree to share.
+                if (gate.Id == "slopwatch")
+                    continue;
+
                 total++;
                 if (!HasPerTaskIsolation(gate))
                     offenders.Add($"{entry.Key}/{gate.Id}: [{string.Join(", ", gate.Run)}]");
@@ -382,7 +387,7 @@ public sealed class ReviewTaskGatesRepositoryConfigTests
     {
         IReadOnlyList<ReviewGate> gates = RepositoryReviewGates();
 
-        Assert.Equal(52, gates.Count);
+        Assert.Equal(54, gates.Count);
         List<string> missing = [];
         foreach (ReviewGate gate in gates)
             if (gate.Include.Count == 0)

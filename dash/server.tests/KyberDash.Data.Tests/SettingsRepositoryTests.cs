@@ -2,8 +2,8 @@ using System.Text.Json;
 using KyberDash.Application.Tests.Fakes;
 using KyberDash.Contracts.Repositories;
 using KyberDash.Core.Exceptions;
-using KyberDash.Core.Resilience;
 using KyberDash.Data.Repositories;
+using KyberDash.Data.Tests.Repositories;
 using KyberDash.Domain;
 using Microsoft.Data.Sqlite;
 using Xunit;
@@ -48,11 +48,11 @@ public sealed class SettingsRepositoryTests : IDisposable
     [InlineData("0\t0\t5\t0\tnotanint")]
     public void ReadSettings_FailsClosedOnCorruptCellsFromSqliteRelationalStore(string scriptedRow)
     {
-        ScriptedSqliteRelationalStore scripted = new(
+        ScriptedStoreDatabase scripted = new(
             Path.Combine(directory.Path, "corrupt.db"),
-            new SqliteCircuitBreaker());
-        scripted.EnqueueSettingsRow(scriptedRow);
-        SettingsRepository repository = new(scripted);
+            new FakeRelationalStoreFileSystem());
+        scripted.EnqueueRow(SettingsRow(scriptedRow));
+        SettingsRepository repository = new(StoreOver(scripted));
 
         Assert.Throws<StoredDataException>(() => repository.ReadSettings());
     }
@@ -60,17 +60,17 @@ public sealed class SettingsRepositoryTests : IDisposable
     [Fact]
     public void ReadSettings_PropagatesSqliteAndCircuitBreakerFaults()
     {
-        ScriptedSqliteRelationalStore executionFailing = new(
+        ScriptedStoreDatabase executionFailing = new(
             Path.Combine(directory.Path, "sqlite-fail.db"),
-            new SqliteCircuitBreaker());
+            new FakeRelationalStoreFileSystem());
         executionFailing.EnqueueException(new SqliteExecutionException("sqlite offline"));
-        Assert.Throws<SqliteExecutionException>(() => new SettingsRepository(executionFailing).ReadSettings());
+        Assert.Throws<SqliteExecutionException>(() => new SettingsRepository(StoreOver(executionFailing)).ReadSettings());
 
-        ScriptedSqliteRelationalStore breakerFailing = new(
+        ScriptedStoreDatabase breakerFailing = new(
             Path.Combine(directory.Path, "breaker-fail.db"),
-            new SqliteCircuitBreaker());
+            new FakeRelationalStoreFileSystem());
         breakerFailing.EnqueueException(new CircuitBreakerOpenException("breaker open"));
-        Assert.Throws<CircuitBreakerOpenException>(() => new SettingsRepository(breakerFailing).ReadSettings());
+        Assert.Throws<CircuitBreakerOpenException>(() => new SettingsRepository(StoreOver(breakerFailing)).ReadSettings());
     }
 
     [Theory]
@@ -82,11 +82,11 @@ public sealed class SettingsRepositoryTests : IDisposable
         bool expectedJobsPaused,
         bool expectedReceiverHosted)
     {
-        ScriptedSqliteRelationalStore scripted = new(
+        ScriptedStoreDatabase scripted = new(
             Path.Combine(directory.Path, "out-of-range.db"),
-            new SqliteCircuitBreaker());
-        scripted.EnqueueSettingsRow(scriptedRow);
-        SettingsRepository repository = new(scripted);
+            new FakeRelationalStoreFileSystem());
+        scripted.EnqueueRow(SettingsRow(scriptedRow));
+        SettingsRepository repository = new(StoreOver(scripted));
 
         SettingsView settings = repository.ReadSettings();
 
@@ -269,39 +269,14 @@ public sealed class SettingsRepositoryTests : IDisposable
         Assert.Equal("{}", Assert.Single(File.ReadAllLines(directory.Combine(SettingsRepository.AntigravityStatusLineRelativePath))));
     }
 
-    private class ScriptedSqliteRelationalStore : SqliteRelationalStore
+    private static TestStore StoreOver(ScriptedStoreDatabase database) =>
+        new(database, new FakeRelationalStoreFileSystem());
+
+    private static Action<SqliteCommand> SettingsRow(string row)
     {
-        private readonly Queue<Exception> handlers = new();
-        private readonly Queue<string> settingsRows = new();
-
-        public ScriptedSqliteRelationalStore(string databasePath, ICircuitBreaker circuitBreaker)
-            : base(databasePath, circuitBreaker, initialize: false, PhysicalRelationalStoreFileSystem.Instance)
+        string[] cells = row.Split('\t');
+        return command =>
         {
-        }
-
-        public void EnqueueException(Exception exception) => handlers.Enqueue(exception);
-
-        public void EnqueueSettingsRow(string row) => settingsRows.Enqueue(row);
-
-        protected override IReadOnlyList<T> QueryRows<T>(
-            string sql,
-            IReadOnlyDictionary<string, object?> parameters,
-            Func<SqliteDataReader, T> map)
-        {
-            if (handlers.Count > 0)
-            {
-                throw handlers.Dequeue();
-            }
-
-            if (settingsRows.Count == 0)
-            {
-                return [];
-            }
-
-            string[] cells = settingsRows.Dequeue().Split('\t');
-            using SqliteConnection connection = new("Data Source=:memory:");
-            connection.Open();
-            using SqliteCommand command = connection.CreateCommand();
             command.CommandText =
                 "SELECT $a AS scheduled, $b AS paused, $c AS minutes, $d AS hosted, $e AS port;";
             command.Parameters.AddWithValue("$a", cells[0]);
@@ -309,15 +284,7 @@ public sealed class SettingsRepositoryTests : IDisposable
             command.Parameters.AddWithValue("$c", cells[2]);
             command.Parameters.AddWithValue("$d", cells[3]);
             command.Parameters.AddWithValue("$e", cells[4]);
-            using SqliteDataReader reader = command.ExecuteReader();
-            List<T> rows = [];
-            while (reader.Read())
-            {
-                rows.Add(map(reader));
-            }
-
-            return rows;
-        }
+        };
     }
 
     private class StubOperationalStore : IOperationalStore

@@ -46,6 +46,7 @@ Default merge method is **squash**.
 Requires .NET SDK 10 (see `global.json`).
 
 ```bash
+dotnet tool restore
 dotnet restore KyberWeave.sln
 dotnet build KyberWeave.sln -c Release
 dotnet test tests/KyberWeave.<Project>.Tests/KyberWeave.<Project>.Tests.csproj -c Release --filter "FullyQualifiedName~<TestClass>"

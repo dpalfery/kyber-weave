@@ -384,8 +384,8 @@ public record AnalyticsExecutionResult(
     JsonElement Envelope);
 
 /// <summary>
-/// Rebuild summary of the most recent automatic destructive older-schema store rebuild, mirroring
-/// the data layer's <c>StoreRebuildInfo</c> without taking a data-layer reference.
+/// Rebuild summary of the most recent automatic destructive older-schema store rebuild, as the doctor's
+/// report carries it. Its fields match <see cref="StoreRebuildInfo"/>.
 /// </summary>
 /// <param name="DatabasePath">Full path to the rebuilt SQLite database file.</param>
 /// <param name="OldSchemaVersion">Schema version discovered in the pre-existing store.</param>

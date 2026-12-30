@@ -1,13 +1,14 @@
 using KyberDash.Core.Exceptions;
 using KyberDash.Core.Resilience;
 using KyberDash.Data.Repositories;
+using KyberDash.Data.Tests.Repositories;
 using Xunit;
 
 namespace KyberDash.Data.Tests;
 
 /// <summary>
 /// Polly v8 circuit-breaker behaviour for <see cref="SqliteCircuitBreaker"/> and the way
-/// <see cref="SqliteRelationalStore"/> hands every database call to it.
+/// <see cref="TestStore"/> hands every database call to it.
 /// </summary>
 public sealed class CircuitBreakerTests : IDisposable
 {
@@ -148,7 +149,7 @@ public sealed class CircuitBreakerTests : IDisposable
             MinimumThroughput = 5,
             BreakDuration = BreakDuration,
         });
-        SqliteRelationalStore store = new(Path.Combine(directory.Path, "tripping.db"), breaker, PhysicalRelationalStoreFileSystem.Instance);
+        TestStore store = new(Path.Combine(directory.Path, "tripping.db"), breaker, PhysicalRelationalStoreFileSystem.Instance);
         int failures = 0;
 
         for (int attempt = 0; attempt < 10 && breaker.State != DashCircuitState.Open; attempt++)
@@ -177,7 +178,7 @@ public sealed class CircuitBreakerTests : IDisposable
     public void Store_ReportsCircuitBreakerStateWithoutCallingSqlite()
     {
         SqliteCircuitBreaker breaker = NewBreaker();
-        SqliteRelationalStore store = new(Path.Combine(directory.Path, "healthy.db"), breaker, PhysicalRelationalStoreFileSystem.Instance);
+        TestStore store = new(Path.Combine(directory.Path, "healthy.db"), breaker, PhysicalRelationalStoreFileSystem.Instance);
         Trip(breaker);
 
         RemoveDatabase(store);
@@ -231,7 +232,7 @@ public sealed class CircuitBreakerTests : IDisposable
     }
 
     /// <summary>Removes the store's database and sidecars, so the next write fails on the new file.</summary>
-    private static void RemoveDatabase(SqliteRelationalStore store)
+    private static void RemoveDatabase(TestStore store)
     {
         foreach (string suffix in new[] { string.Empty, "-wal", "-shm", "-journal" })
         {

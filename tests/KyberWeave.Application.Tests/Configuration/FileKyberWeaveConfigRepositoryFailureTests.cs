@@ -40,6 +40,28 @@ public sealed class FileKyberWeaveConfigRepositoryFailureTests
         Assert.Equal(path, result.ConfigPath);
     }
 
+    /// <summary>
+    /// An inaccessible parent directory makes the existence probe answer false while the read is refused, and that is a
+    /// failure to report, not a missing file.
+    /// </summary>
+    [Fact]
+    public void ARefusedUserArbiterReadReturnsAFailureResult()
+    {
+        _files.FailWhen(
+            operation => operation.Name == nameof(InMemoryFileSystem.ReadAllText),
+            new UnauthorizedAccessException("denied"));
+        FileKyberWeaveConfigRepository repository = new(
+            new FakeRepositoryTreeProbe(),
+            _files,
+            new FakePathResolver(_files),
+            _environment);
+
+        KyberWeaveConfigLoadResult result = repository.TryLoadUserArbiterConfig(Home);
+
+        Assert.False(result.Success);
+        Assert.Equal("denied", result.Error);
+    }
+
     /// <summary>Makes every existence probe throw, as a file system whose parent directory denies listing may.</summary>
     private IDisposable FaultExistenceProbes()
     {

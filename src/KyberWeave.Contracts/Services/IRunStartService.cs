@@ -84,7 +84,7 @@ public sealed record RunStartFacts(
 /// <summary>Everything one run start needs from the command line and the loaded configuration.</summary>
 /// <param name="RepositoryRoot">The repository the run starts in.</param>
 /// <param name="Branch">The branch name the work gets.</param>
-/// <param name="Resume">The branch to resume, or null to start a new one.</param>
+/// <param name="Resume">The branch name or GitHub pull request number to resume, or null for a new run.</param>
 /// <param name="Config">The loaded repository configuration.</param>
 /// <param name="ConfigPath">The configuration file that was read, or null when the repository has none.</param>
 /// <param name="IndexExecutor">Runs the CodeGraph child that prepares the index; null for the bounded production executor.</param>

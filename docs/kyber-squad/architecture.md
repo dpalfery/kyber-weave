@@ -5,7 +5,7 @@ doc-type: architecture
 component: KyberSquad
 source-root: src/KyberWeave.Domain/Squad
 owner: dpalfery
-last-reviewed: 2026-12-27
+last-reviewed: 2026-12-28
 status: current
 decided-by:
   - adr/0093-kw-skills-load-on-demand-through-kw-docs
@@ -625,8 +625,13 @@ A hand-edited or missing owned entry is drift, reported by `squad status` and
 `squad doctor` naming the file and the container. `squad update` rewrites the block
 but preserves a drifted entry, reporting it, unless `--replace-managed` is given.
 `squad uninstall` removes only the owned entries and deletes the file only when
-Squad created it and no hook remains. It also drops each hook container and `hooks`
-object that this removal emptied, never one the user left empty. `squad uninstall <harness>`
+Squad created it and nothing remains except what Squad writes into a new file: the
+format's minimal document (such as Cursor's `version` key) and Squad's own hook
+containers, empty. Any other content, such as `permissions` or `model` in Claude's
+`settings.json`, is the user's, so the trimmed file is kept. `squad update` applies the
+same rule to a block it no longer renders. Uninstall also drops each hook container and `hooks`
+object that this removal emptied, never one the user left empty; an empty container under a
+name Squad writes does not by itself stop the deletion. `squad uninstall <harness>`
 does the same for a single harness: the other harnesses' files, blocks and degradations stay
 in the receipt, which is deleted only when nothing remains.
 
@@ -1311,9 +1316,10 @@ and validates.
 - **Arbiter hook wiring ([ADR 0053](../adr/0053-kyber-arbiter-three-step-decision-gates.md),
   [ADR 0054](../adr/0054-squad-owned-blocks-in-shared-hook-files.md))**:
   `ArbiterHookWiring` renders decision-gate hooks for the
-  [Kyber Arbiter](../kyber-arbiter/architecture.md) beside the agent deployment, in project
-  scope only and only when the project's `arbiter.enabled` is true. The architect shell guard
-  below is the one hook that renders at both scopes. Eleven targets are
+  [Kyber Arbiter](../kyber-arbiter/architecture.md) beside the agent deployment when
+  `arbiter.enabled` is true. Per-agent hooks render in project scope only, except two that render at both scopes: the
+  architect shell guard on `claude` and the conductor guard on `copilot`, both covered below. With the Arbiter off, the
+  only hook rendered is the one that inserts task prompts. Eleven targets are
   hooked: per-agent frontmatter hooks on `claude` (each dispatching agent plus the
   `/conductor` entry-point skill, with `--caller <agent>`, and a `^SubagentHandback$`
   pre-call hook on every agent a governed dispatcher can target, so a background return is
@@ -1341,8 +1347,12 @@ and validates.
   for either, `squad install` and `squad update` print the setup step — register the
   `kw-arbiter` server, launched as `kyber-weave-arbiter serve --repo-root <root>`, in the
   harness's own MCP configuration —
-  until which only the advisory marker fallback enforces there. A global install renders no
-  hooks except the architect shell guard described below. The `arbiter-not-enforced` records these targets produce, and their details codes,
+  until which only the advisory marker fallback enforces there. A global install writes two
+  per-agent hooks, both only with the Arbiter on: the architect shell guard on `claude`, described below, and the
+  conductor guard in the `copilot` conductor's agent file. With the Arbiter on, each harness's dispatch hook goes in
+  its own user-level hook file. With the Arbiter off, a global install writes no hooks except, on `copilot`, the
+  [hook file that inserts task prompts](../kyber-arbiter/architecture.md#a-global-copilot-install-with-the-arbiter-off).
+  The `arbiter-not-enforced` records these targets produce, and their details codes,
   are listed once in the [degradation taxonomy](requirements.md#degradation-taxonomy).
 
 - **Architect shell guard ([ADR 0071](../adr/0071-the-arbiter-enforces-the-architect-shell-allowlist-on-claude.md))**:
@@ -2116,6 +2126,8 @@ ends in `STATUS: CLOSEOUT_COMPLETE`, or `STATUS: BLOCKED` naming what stopped th
 archive.
 
 ### Run start: fetch and branch first
+
+For a numbered resume, `run start` verifies the fetched origin branch and any local tip against the pull request head. It creates a missing local branch from that commit, not from a ref a concurrent fetch can move, and it does not report the run started if the branch no longer holds that commit after placement.
 
 A run does not investigate, plan, or write a file until it is on the branch its work belongs on.
 `kyber-weave run start` is that step, and both entry points `conductor` and `bug-crusher` run it

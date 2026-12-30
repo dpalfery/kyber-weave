@@ -12,7 +12,7 @@ code-refs:
   - IRelationalStoreReader
   - CanonSessionProjectorEngine
   - KyberBridgeEngine
-  - SqliteRelationalStore
+  - RelationalStoreReader
   - AllSessionRecordsForMaintenance
   - ProjectIncrementalForReads
   - SessionListFigures

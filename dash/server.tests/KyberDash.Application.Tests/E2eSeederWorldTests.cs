@@ -106,7 +106,7 @@ public class E2eSeederWorldTests
         DetectorStaleAfterFirstPass projectionAfterFirstPass = new(projection, store);
         TranscriptIngestionService ingestion = new(store, store, new HarnessSourceRegistry(new InMemoryHarnessSqliteSource()), new FakeHarnessFileSystem(), Path.Combine(Path.GetPathRoot(Environment.CurrentDirectory) ?? "/", "kyberdash-di-test-home"), new ManualTimeProvider(new DateTimeOffset(2026, 11, 20, 12, 0, 0, TimeSpan.Zero)));
         E2eSeederService seeder = new(store, store, store, ingestion, projectionAfterFirstPass);
-        store.SetStoreState(new StoreStateView(SqliteRelationalStore.SchemaVersion, SqliteRelationalStore.DetectorVersion - 1));
+        store.SetStoreState(new StoreStateView(RelationalStoreVersions.SchemaVersion, RelationalStoreVersions.DetectorVersion - 1));
         List<string> writeBacks = [];
         store.BeforeProjectionWriteBack = writeBacks.Add;
 
@@ -114,7 +114,7 @@ public class E2eSeederWorldTests
             0,
             seeder.SeedWorld(E2eSeederService.HarnessCollectionWorld, directory.Combine("world.db"), repoRoot));
 
-        Assert.Equal(SqliteRelationalStore.DetectorVersion, store.GetStoreState()?.DetectorVersion);
+        Assert.Equal(RelationalStoreVersions.DetectorVersion, store.GetStoreState()?.DetectorVersion);
         Assert.Equal(
             [
                 nameof(InMemoryRelationalStore.ClearProjectionDirtyState),
@@ -150,7 +150,7 @@ public class E2eSeederWorldTests
             if (!staled)
             {
                 staled = true;
-                store.SetStoreState(new StoreStateView(SqliteRelationalStore.SchemaVersion, SqliteRelationalStore.DetectorVersion - 1));
+                store.SetStoreState(new StoreStateView(RelationalStoreVersions.SchemaVersion, RelationalStoreVersions.DetectorVersion - 1));
             }
 
             return report;

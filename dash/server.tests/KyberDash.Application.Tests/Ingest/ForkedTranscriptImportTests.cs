@@ -220,7 +220,7 @@ public class ForkedTranscriptImportTests
             if (string.Equals(batch.Source.Locator, RefuseLocator, StringComparison.Ordinal))
             {
                 throw new DashValidationException(
-                    SqliteRelationalStore.JsonTextRefusedCode,
+                    StoreErrorCodes.JsonTextRefusedCode,
                     "Refused JSON object or array text in 'content_part_text.part_text'.");
             }
 
@@ -232,7 +232,7 @@ public class ForkedTranscriptImportTests
             if (string.Equals(batch.Source.Locator, RefuseLocator, StringComparison.Ordinal))
             {
                 throw new DashValidationException(
-                    SqliteRelationalStore.JsonTextRefusedCode,
+                    StoreErrorCodes.JsonTextRefusedCode,
                     "Refused JSON object or array text in 'content_part_text.part_text'.");
             }
 

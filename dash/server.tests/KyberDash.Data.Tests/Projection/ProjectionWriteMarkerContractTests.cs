@@ -4,6 +4,7 @@ using KyberDash.Contracts.Repositories;
 using KyberDash.Core.Resilience;
 using KyberDash.Data.Collector;
 using KyberDash.Data.Repositories;
+using KyberDash.Data.Tests.Repositories;
 using KyberDash.Domain;
 using Xunit;
 using static KyberDash.Application.Tests.Fakes.StoreSeed;
@@ -14,7 +15,7 @@ namespace KyberDash.Data.Tests.Projection;
 /// Contract tests for the write-then-rebuild loop: a record-changing store write moves the
 /// records write marker and marks its sessions dirty, so the next
 /// <see cref="CanonProjectionService.ProjectIncremental"/> pass rebuilds exactly those sessions,
-/// on both <see cref="InMemoryRelationalStore"/> and <see cref="SqliteRelationalStore"/>.
+/// on both <see cref="InMemoryRelationalStore"/> and <see cref="TestStore"/>.
 /// </summary>
 public sealed class ProjectionWriteMarkerContractTests : IDisposable
 {
@@ -204,7 +205,7 @@ public sealed class ProjectionWriteMarkerContractTests : IDisposable
     {
         if (string.Equals(kind, "sqlite", StringComparison.Ordinal))
         {
-            SqliteRelationalStore sqlite = new(directory.Combine($"marker-{Guid.NewGuid():N}.db"), new SqliteCircuitBreaker(), PhysicalRelationalStoreFileSystem.Instance);
+            TestStore sqlite = new(directory.Combine($"marker-{Guid.NewGuid():N}.db"), new SqliteCircuitBreaker(), PhysicalRelationalStoreFileSystem.Instance);
             return new StoreUnderTest(sqlite, sqlite, sqlite, sqlite);
         }
 

@@ -197,7 +197,7 @@ public class ArchitectureBoundaryTests
 
     /// <summary>
     /// The maintenance-named whole-store read stays out of every request path.
-    /// <see cref="KyberDash.Contracts.Repositories.IRelationalStoreReader.AllSessionRecordsForMaintenance"/>
+    /// <see cref="KyberDash.Contracts.Repositories.ISessionRecordReader.AllSessionRecordsForMaintenance"/>
     /// materializes every stored record and child row in one query, so on a large store it is the
     /// very stall the purpose-named reads exist to remove.
     /// </summary>
@@ -218,8 +218,9 @@ public class ArchitectureBoundaryTests
         // The contract declaration, its adapter, and the maintenance consumers allowed to name it.
         string[] permitted =
         [
-            Path.Combine("KyberDash.Contracts", "Repositories", "IRelationalStoreReader.cs"),
-            Path.Combine("KyberDash.Data", "Repositories", "SqliteRelationalStore.Reader.cs"),
+            Path.Combine("KyberDash.Contracts", "Repositories", "ISessionRecordReader.cs"),
+            Path.Combine("KyberDash.Data", "Repositories", "SessionRecordReader.cs"),
+            Path.Combine("KyberDash.Data", "Repositories", "RelationalStoreReader.cs"),
             Path.Combine("KyberDash.Application", "CanonSessionProjectorEngine.cs"),
             Path.Combine("KyberDash.Cli", "Program.cs"),
             Path.Combine("KyberDash.Application", "Services", "DoctorService.cs"),

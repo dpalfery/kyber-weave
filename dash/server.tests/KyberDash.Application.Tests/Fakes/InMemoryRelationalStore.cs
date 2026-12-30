@@ -7896,7 +7896,7 @@ public class InMemoryRelationalStore :
     }
 
     /// <summary>
-    /// Mirrors <c>SqliteRelationalStore.AppendWriteMarkerAdvance</c> on the working copy: the
+    /// Mirrors <c>StoreWriteMarker.AppendWriteMarkerAdvance</c> on the working copy: the
     /// marker moves by one, and the write continues the dirty range when the range ends at the
     /// previous marker (a stored wildcard stays wildcard, otherwise keys merge) or restarts it at
     /// (previous, previous + 1) with only this write's keys. A <see langword="null"/>

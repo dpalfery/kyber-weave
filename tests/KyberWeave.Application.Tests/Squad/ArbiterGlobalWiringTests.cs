@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Json;
 using KyberWeave.Core.Squad.Deployment;
 using KyberWeave.Core.Squad.Rendering;
 using KyberWeave.Tests.Fakes;
@@ -93,42 +94,70 @@ public sealed class ArbiterGlobalWiringTests : IDisposable
         Assert.Equal(expectedReason, record.Details);
     }
 
+    /// <summary>
+    /// With the Arbiter off, a global Copilot install gains one file, the hook that inserts a worker's task prompt.
+    /// Every other rendered file is byte for byte what a render with no wiring produces.
+    /// </summary>
     [Fact]
-    public async Task RenderAsync_DisabledArbiterUnderGlobalScope_RendersByteForByteAsOmittingTheWiring()
+    public async Task RenderAsync_DisabledArbiterUnderGlobalScope_AddsOnlyTheCopilotDispatchHookFile()
     {
-        SquadRendererRegistry registry = _fixture.Registry([new CopilotRenderer()]);
+        const string hookPath = "hooks/kyber-arbiter.json";
 
-        SquadRenderResult omitted = await registry.RenderAsync(new SquadRenderRequest(
-            SourceDirectory: _fixture.Path,
-            Targets: [SquadTarget.Copilot],
-            Scope: SquadDeploymentScope.Global,
-            GlobalRoots: new FixedGlobalRoots(_fixture.Path),
-            Arbiter: null).Prepared(_fixture));
+        SquadRenderResult omitted = await RenderCopilotGloballyAsync(arbiter: null);
+        SquadRenderResult disabled = await RenderCopilotGloballyAsync(
+            new SquadArbiterWiring(Enabled: false, HookTimeoutSeconds: 5));
 
-        SquadRenderResult disabled = await registry.RenderAsync(new SquadRenderRequest(
-            SourceDirectory: _fixture.Path,
-            Targets: [SquadTarget.Copilot],
-            Scope: SquadDeploymentScope.Global,
-            GlobalRoots: new FixedGlobalRoots(_fixture.Path),
-            Arbiter: new SquadArbiterWiring(Enabled: false, HookTimeoutSeconds: 5)).Prepared(_fixture));
-
+        Assert.DoesNotContain(omitted.Files, file => file.RelativePath == hookPath);
         Assert.Equal(
-            omitted.Files.Select(file => (file.Target, file.RelativePath)).OrderBy(pair => pair.Target, StringComparer.Ordinal)
-                .ThenBy(pair => pair.RelativePath, StringComparer.Ordinal).ToList(),
-            disabled.Files.Select(file => (file.Target, file.RelativePath)).OrderBy(pair => pair.Target, StringComparer.Ordinal)
-                .ThenBy(pair => pair.RelativePath, StringComparer.Ordinal).ToList());
-
-        foreach ((SquadDeploymentFile expected, SquadDeploymentFile actual) in omitted.Files
-            .OrderBy(file => file.Target, StringComparer.Ordinal)
-            .ThenBy(file => file.RelativePath, StringComparer.Ordinal)
-            .Zip(disabled.Files
-                .OrderBy(file => file.Target, StringComparer.Ordinal)
-                .ThenBy(file => file.RelativePath, StringComparer.Ordinal)))
+            omitted.Files.Select(file => file.RelativePath).Append(hookPath).Order(StringComparer.Ordinal),
+            disabled.Files.Select(file => file.RelativePath).Order(StringComparer.Ordinal));
+        foreach (SquadDeploymentFile expected in omitted.Files)
         {
+            SquadDeploymentFile actual = Assert.Single(disabled.Files, file => file.RelativePath == expected.RelativePath);
             Assert.True(
                 expected.Content.Span.SequenceEqual(actual.Content.Span),
-                $"Global-scope render differs for {actual.Target}/{actual.RelativePath} when Arbiter is disabled.");
+                $"Global-scope render differs for {actual.RelativePath} when Arbiter is disabled.");
         }
+    }
+
+    /// <summary>
+    /// The hook file a disabled Arbiter renders holds the dispatch hook on each event and no worker guard, because
+    /// the guard is an Arbiter action.
+    /// </summary>
+    [Fact]
+    public async Task RenderAsync_DisabledArbiterUnderGlobalScope_CopilotHookFileInsertsPromptsWithoutTheWorkerGuard()
+    {
+        const string command = "kyber-weave-arbiter hook --harness copilot-cli --scope global";
+
+        SquadRenderResult disabled = await RenderCopilotGloballyAsync(
+            new SquadArbiterWiring(Enabled: false, HookTimeoutSeconds: 5));
+
+        SquadDeploymentFile hookFile = Assert.Single(
+            disabled.Files,
+            file => file.Target == "copilot" && file.RelativePath == "hooks/kyber-arbiter.json");
+        using JsonDocument document = JsonDocument.Parse(hookFile.Content);
+        JsonElement hooks = document.RootElement.GetProperty("hooks");
+        foreach (string eventName in new[] { "preToolUse", "postToolUse", "subagentStop" })
+        {
+            JsonElement entry = Assert.Single(hooks.GetProperty(eventName).EnumerateArray());
+            Assert.Equal(command, entry.GetProperty("bash").GetString());
+            Assert.Equal(command, entry.GetProperty("powershell").GetString());
+            Assert.Equal(5, entry.GetProperty("timeoutSec").GetInt32());
+        }
+
+        Assert.Equal("task", hooks.GetProperty("preToolUse")[0].GetProperty("matcher").GetString());
+    }
+
+    private async Task<SquadRenderResult> RenderCopilotGloballyAsync(SquadArbiterWiring? arbiter)
+    {
+        SquadRenderResult result = await _fixture.Registry([new CopilotRenderer()]).RenderAsync(new SquadRenderRequest(
+            SourceDirectory: _fixture.Path,
+            Targets: [SquadTarget.Copilot],
+            Scope: SquadDeploymentScope.Global,
+            GlobalRoots: new FixedGlobalRoots(_fixture.Path),
+            Arbiter: arbiter).Prepared(_fixture));
+        Assert.True(result.Success, string.Join("; ", result.Errors));
+        return result;
     }
 
     private sealed class FixedGlobalRoots(string root) : ISquadGlobalRootResolver
