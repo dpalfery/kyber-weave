@@ -1165,8 +1165,8 @@ public sealed class SquadDeploymentPlanner : ISquadDeploymentPlanner
     /// now a directory or the file no longer parses, so hand repair owns it.
     /// </summary>
     /// <remarks>
-    /// The file is deleted only when Squad created it and no hook remains: anything else
-    /// is the user's file with Squad's entries excised.
+    /// The file is deleted only when Squad created it and nothing but Squad's own content remains:
+    /// anything else is the user's file with Squad's entries excised.
     /// </remarks>
     private List<SquadOwnedBlock> PlanBlockRemovals(
         string root,
