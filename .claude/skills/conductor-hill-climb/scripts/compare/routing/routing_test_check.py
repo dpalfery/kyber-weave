@@ -84,7 +84,32 @@ class ParserCheck(unittest.TestCase):
             path.write_text("kw-spec | direct\tattended\tFix it.\n")
             self.assertEqual(["kw-spec", "direct"], routing.load_prompts(path)[0][0])
 
+def make_demo(folder):
+    """A one-commit repository with an origin, to stand in for the demo checkout."""
+    demo = pathlib.Path(folder, "demo")
+    git = ["git", "-C", str(demo), "-c", "user.name=t", "-c", "user.email=t@example.invalid",
+           "-c", "commit.gpgsign=false"]
+    subprocess.run(["git", "init", "-q", "-b", "main", str(demo)], check=True)
+    subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "start"], check=True)
+    subprocess.run([*git, "remote", "add", "origin", "https://example.invalid/demo.git"], check=True)
+    return demo
+
+
 class CloneCheck(unittest.TestCase):
+    def test_an_interrupt_stops_the_runs_in_flight(self):
+        def interrupted(number, row, args, clone):
+            routing.LIVE.add("a run")
+            raise KeyboardInterrupt
+
+        with tempfile.TemporaryDirectory() as folder:
+            argv = ["routing-test", "--home", folder, "--out", str(pathlib.Path(folder, "out")),
+                    "--demo", str(make_demo(folder)), "--only", "1"]
+            with mock.patch.object(routing, "run_one", interrupted), mock.patch.object(sys, "argv", argv), \
+                    mock.patch.object(routing, "LIVE", set()), mock.patch.object(routing.signal, "signal"), \
+                    mock.patch.object(routing, "kill_tree") as kill, self.assertRaises(KeyboardInterrupt):
+                routing.main()
+        kill.assert_called_once_with("a run")
+
     def test_each_prompt_gets_its_own_checkout_that_cannot_push(self):
         seen = []
 
@@ -96,15 +121,10 @@ class CloneCheck(unittest.TestCase):
                     "exit": 0, "units": 1.0, "fetches": 0, "otherTools": []}
 
         with tempfile.TemporaryDirectory() as folder:
-            demo, out = pathlib.Path(folder, "demo"), pathlib.Path(folder, "out")
-            git = ["git", "-C", str(demo), "-c", "user.name=t", "-c", "user.email=t@example.invalid",
-                   "-c", "commit.gpgsign=false"]
-            subprocess.run(["git", "init", "-q", "-b", "main", str(demo)], check=True)
-            subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "start"], check=True)
-            subprocess.run([*git, "remote", "add", "origin", "https://example.invalid/demo.git"], check=True)
+            demo, out = make_demo(folder), pathlib.Path(folder, "out")
             argv = ["routing-test", "--home", folder, "--out", str(out), "--demo", str(demo), "--only", "1,2"]
             with mock.patch.object(routing, "run_one", fake_run), mock.patch.object(sys, "argv", argv), \
-                    contextlib.redirect_stdout(io.StringIO()):
+                    mock.patch.object(routing.signal, "signal"), contextlib.redirect_stdout(io.StringIO()):
                 routing.main()
 
         self.assertEqual(2, len({clone for clone, _ in seen}))
@@ -148,11 +168,11 @@ def is_running(pid):
 
 
 class TimeoutCheck(unittest.TestCase):
-    @unittest.skipUnless(os.name == "posix", "the stand-in for copilot is a shell script")
-    def test_a_timed_out_run_takes_its_children_with_it(self):
+    def time_out(self, ending):
+        """Run a stand-in copilot that leaves a child behind; return the exit code and whether the child lives."""
         with tempfile.TemporaryDirectory() as folder:
             root = pathlib.Path(folder)
-            (root / "copilot").write_text("#!/bin/sh\nsleep 60 &\necho $! > child.pid\nwait\n")
+            (root / "copilot").write_text(f"#!/bin/sh\nsleep 60 &\necho $! > child.pid\n{ending}\n")
             (root / "copilot").chmod(0o755)
             args = argparse.Namespace(home=root, out=root, path=root, model="m", timeout=2)
             result = routing.run_one(1, (["direct"], "attended", "Fix it.", False), args, root)
@@ -164,12 +184,21 @@ class TimeoutCheck(unittest.TestCase):
         running = is_running(child)
         if running:
             os.kill(child, signal.SIGKILL)
-        self.assertEqual((124, False), (result["exit"], running))
+        return result["exit"], running
+
+    @unittest.skipUnless(os.name == "posix", "the stand-in for copilot is a shell script")
+    def test_a_timed_out_run_takes_its_children_with_it(self):
+        self.assertEqual((124, False), self.time_out("wait"))
+
+    @unittest.skipUnless(os.name == "posix", "the stand-in for copilot is a shell script")
+    def test_a_child_outliving_the_launcher_is_stopped_too(self):
+        self.assertEqual((124, False), self.time_out("exit 0"))
 
     def test_a_failed_process_listing_still_kills_the_run(self):
         for failure in (FileNotFoundError("ps"), subprocess.CalledProcessError(1, "ps")):
-            process = mock.Mock(pid=1)
+            process = mock.Mock(pid=999_999_999)
             with mock.patch.object(routing.subprocess, "run", side_effect=failure), \
+                    mock.patch.object(routing.os, "killpg", create=True), \
                     contextlib.redirect_stderr(io.StringIO()):
                 routing.kill_tree(process)
             process.kill.assert_called_once_with()

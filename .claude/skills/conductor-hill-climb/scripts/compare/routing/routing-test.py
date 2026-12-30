@@ -35,6 +35,7 @@ FETCH = re.compile(r"\s*(gh[ \t]+(issue|pr)[ \t]+view|az[ \t]+boards[ \t]+work-i
 MODES = {"attended", "unattended"}
 SPEC_FOLDER = re.compile(r"\S*specs/[\w-]+")
 IGNORED_TOOLS = {"report_intent", "update_todo", "task_complete"}
+LIVE = set()  # runs in flight, so that an interrupt can stop them
 
 
 def load_prompts(path=HERE / "prompts.tsv"):
@@ -96,6 +97,8 @@ def parse(stdout):
 def kill_tree(process):
     """Kill a run and everything it started: killing only the launcher can leave the real run spending.
 
+    On POSIX each run leads its own process group, which still holds a child whose parent has exited. The walk
+    over parent links also finds a child that moved to another group. Windows has the parent links only.
     Finding the children is best effort. The run itself is killed whatever happens.
     """
     try:
@@ -113,6 +116,9 @@ def kill_tree(process):
     except (OSError, subprocess.SubprocessError) as error:
         print(f"could not stop a timed-out run's child processes: {error}", file=sys.stderr)
     finally:
+        if os.name == "posix":
+            with contextlib.suppress(OSError):
+                os.killpg(process.pid, signal.SIGKILL)
         process.kill()
 
 
@@ -125,7 +131,9 @@ def run_one(number, row, args, clone):
     command = ["copilot", "-p", prompt, "--agent", "kw-conductor-v4", "--model", args.model,
                "--allow-all", "--no-ask-user", "--output-format", "json"]
     started = time.monotonic()
-    with subprocess.Popen(command, cwd=clone, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as process:
+    with subprocess.Popen(command, cwd=clone, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                          stderr=subprocess.PIPE, start_new_session=True) as process:
+        LIVE.add(process)
         try:
             out, err = process.communicate(timeout=args.timeout)
             code = process.returncode
@@ -136,6 +144,8 @@ def run_one(number, row, args, clone):
                 out, err = process.communicate(timeout=10)
             except subprocess.TimeoutExpired as error:  # an orphan still holds the pipe
                 out, err = error.stdout or b"", error.stderr or b""
+        finally:
+            LIVE.discard(process)
     seconds = round(time.monotonic() - started, 1)
     stdout = out.decode(errors="replace")
     (args.out / f"{number:02d}.stderr.log").write_bytes(err)
@@ -216,8 +226,17 @@ def main():
                    check=True)
     clones = copy_clones(clone, args.out, [n for n, _ in rows])
 
+    # A run in its own process group never sees the terminal's signals, so they are passed on here.
+    for name in ("SIGTERM", "SIGHUP"):
+        if hasattr(signal, name):
+            signal.signal(getattr(signal, name), signal.default_int_handler)
     with futures.ThreadPoolExecutor(args.jobs) as pool:
-        results = list(pool.map(lambda item: run_one(item[0], item[1], args, clones[item[0]]), rows))
+        try:
+            results = list(pool.map(lambda item: run_one(item[0], item[1], args, clones[item[0]]), rows))
+        except KeyboardInterrupt:
+            for process in list(LIVE):
+                kill_tree(process)
+            raise
 
     for r in results:
         print(f"{r['n']:>2} {'ok ' if r['correct'] else 'BAD'} {str(r['pick']):<20} {r['seconds']:>6}s "
