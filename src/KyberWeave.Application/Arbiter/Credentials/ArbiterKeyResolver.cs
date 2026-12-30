@@ -8,7 +8,8 @@ namespace KyberWeave.Core.Arbiter.Credentials;
 /// credential-store entry for the endpoint's origin, then no key. The environment key
 /// is bound to its origin — it serves only the TypeSafe origin or an origin named in
 /// the user override — so a repository whose configuration points elsewhere cannot
-/// obtain the user's key. A loopback endpoint needs no key and consults neither source.
+/// obtain the user's key. A loopback endpoint needs no key, and no key is ever sent over
+/// plain HTTP; both consult neither source.
 /// The key is returned, never logged, and never interpolated into an exception.
 /// </remarks>
 public static class ArbiterKeyResolver
@@ -34,7 +35,7 @@ public static class ArbiterKeyResolver
     /// the environment key may serve.
     /// </param>
     /// <param name="cancellationToken">Cancels the credential-store lookup.</param>
-    /// <returns>The key, or null when none resolves or the endpoint is loopback.</returns>
+    /// <returns>The key, or null when none resolves or the endpoint is loopback or plain HTTP.</returns>
     public static async Task<string?> ResolveAsync(
         string endpoint,
         ICredentialStore? store,
@@ -50,8 +51,9 @@ public static class ArbiterKeyResolver
             return null;
         }
 
+        // The hook does not validate a user override's endpoint, so plain HTTP is refused here.
         string? origin = GetOrigin(endpoint);
-        if (origin is null)
+        if (origin is null || origin.StartsWith("http://", StringComparison.Ordinal))
         {
             return null;
         }
