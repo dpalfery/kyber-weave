@@ -1,0 +1,175 @@
+{
+ "cases": [
+  {
+   "id": "kw-425",
+   "repo": "kw",
+   "base": "b88b028e3",
+   "head": "e69a69c2d",
+   "request": "first-commit",
+   "bugs": {
+    "default-export-shape": "entry.ts: the module's default export is the v1 hooks map while the v2 {id, setup} plugin object is only a named export, so OpenCode v2, which loads only the default export as {id, setup|effect}, rejects the plugin and nothing is captured.",
+    "context-fields-unmapped": "entry.ts toHookPayload: the v2 session context is spread as the host sends it (`system` as an array of parts, `tools` as a record) but the pipeline reads `systemPrompt` and `toolsText`, so the system prompt and tool definitions are never captured even with consent.",
+    "unbounded-events": "plugin.ts deliver: every event is pushed to `plugin.events`, which is never trimmed, and this change adds a context event per model request carrying the whole system prompt, tools and messages, so the host process's memory grows without limit in a long session.",
+    "empty-session-id": "entry.ts toHookPayload: a payload with neither session id spelling gets `sessionId: ''`, so unrelated events without an id are merged into one session/trace instead of being dropped or left unidentified.",
+    "non-string-attribute": "transport/otlp-sender.ts eventToSpan: values are written into `stringValue` without a type check, and the v2 `model` is an object, so the exported span carries a malformed attribute."
+   },
+   "notBugs": {},
+   "severity": {
+    "default-export-shape": "critical",
+    "context-fields-unmapped": "critical",
+    "unbounded-events": "major",
+    "empty-session-id": "major",
+    "non-string-attribute": "minor"
+   },
+   "source": {
+    "default-export-shape": "later-fix",
+    "context-fields-unmapped": "later-fix",
+    "unbounded-events": "later-fix",
+    "empty-session-id": "bot",
+    "non-string-attribute": "bot"
+   }
+  },
+  {
+   "id": "kw-473",
+   "repo": "kw",
+   "base": "f4608e243",
+   "head": "649e29f38",
+   "request": "first-commit",
+   "bugs": {
+    "record-failure-blocks-launch": "dash/src/install/menubar.ts installMacos: when recordInstall fails after the new app is already in place, the install throws, so the new tray is never launched although the old one was quit, leaving no tray running.",
+    "trash-name-loses-app-suffix": "dash/src/install/node-deps.ts nodeFs.trash: the copy is named `KyberDash.app <timestamp>`, so it no longer ends in .app and the user cannot open it as the promised recovery copy.",
+    "kill-after-last-attempt": "dash/src/install/menubar.ts launchWithRetry: pkill also runs after the final failed attempt, so a tray that is just slow to start is killed, and the error then tells the user to open it by hand."
+   },
+   "notBugs": {
+    "exists-permission-error": "menubar.ts knownCopies / nodeFs.exists: treating a permission error as 'absent' was rejected by the author; an existence check on these paths cannot realistically fail that way."
+   },
+   "severity": {
+    "record-failure-blocks-launch": "major",
+    "trash-name-loses-app-suffix": "minor",
+    "kill-after-last-attempt": "minor"
+   },
+   "source": {
+    "record-failure-blocks-launch": "bot",
+    "trash-name-loses-app-suffix": "bot",
+    "kill-after-last-attempt": "bot"
+   }
+  },
+  {
+   "id": "kw-561",
+   "repo": "kw",
+   "base": "cdcfb0d50",
+   "head": "bcc9e3d55",
+   "request": "commits",
+   "bugs": {
+    "tool-time-counted-twice": "dash/src/canon/sessions.ts buildSessionRow: the paired session's duration_ms sums counter records that include file tool.invoke records, whose time is already inside the parent call's active duration, so tool time is counted twice.",
+    "boundary-moved-by-bad-call": "dash/src/providers/droid.ts parse: the interval boundary is set to the call's time unconditionally, so an out-of-order call moves it back and inflates the next active duration, and a call without a timestamp clears it and loses the next one.",
+    "missing-record-id": "dash/src/synth/readers/droid.ts: an assistant entry with no id yields an empty native record id while the provider names the same call `msg-N`, and positional pairing is off, so that turn's content never joins its counters."
+   },
+   "notBugs": {
+    "label-machine-prefix": "naming.ts label pattern matching `droid:` ids: rejected; that prefix is a machine namespace and human titles come from the transcript.",
+    "one-source-tool-rule": "Using transcript tool records whenever any exist instead of merging both sources: rejected; it is the approved design in ADR 0055.",
+    "corrupt-line-skipped": "Skipping corrupt JSONL lines without a report: rejected; established behaviour and there is no channel for it."
+   },
+   "severity": {
+    "tool-time-counted-twice": "major",
+    "boundary-moved-by-bad-call": "major",
+    "missing-record-id": "minor"
+   },
+   "source": {
+    "tool-time-counted-twice": "bot",
+    "boundary-moved-by-bad-call": "bot",
+    "missing-record-id": "bot"
+   }
+  },
+  {
+   "id": "kw-795",
+   "repo": "kw",
+   "base": "6061ea633",
+   "head": "a7b54d57e",
+   "request": "first-commit",
+   "bugs": {
+    "locator-not-updated": "SquadReferenceLocator.cs Folders/Candidates: still searches only agents, droids and skills, so brief generation cannot find Copilot references now deployed under agent-references.",
+    "update-orphans-edited-agent": "SquadDeploymentPlanner.cs CreateUpdate: on upgrade from the old layout a locally edited (or unreadable) Copilot agent is kept while its unedited resources under agents/<owner>/ are deleted, so the kept agent's links are broken.",
+    "links-not-rewritten": "CopilotRenderer.cs RewriteResourceLinks via SquadResourceLinkRewriter.cs: only inline links that exactly equal the resource path are rewritten, so `./`-prefixed and reference-style links that the loader accepts still point under agents/ after the files moved, and at project scope they no longer resolve."
+   },
+   "notBugs": {
+    "edited-legacy-reference-stays": "A locally edited old reference file kept under agents/ is still scanned by Copilot: rejected by the author; the user can force a reinstall."
+   },
+   "severity": {
+    "locator-not-updated": "major",
+    "update-orphans-edited-agent": "major",
+    "links-not-rewritten": "major"
+   },
+   "source": {
+    "locator-not-updated": "bot",
+    "update-orphans-edited-agent": "bot",
+    "links-not-rewritten": "bot"
+   }
+  },
+  {
+   "id": "kw-667",
+   "repo": "kw",
+   "base": "da2a9a71a",
+   "head": "4ac113ed0",
+   "request": "commits",
+   "bugs": {
+    "remove-key-wrong-origin": "ArbiterUninstallCommand.cs RemoveKey: when the per-user override endpoint is not a valid http(s) URL the origin falls back to TypeSafe, so --remove-key deletes the TypeSafe credential, keeps the intended one and reports success.",
+    "install-invalid-endpoint": "ArbiterInstallService.cs Prepare: an invalid override endpoint silently falls back to the TypeSafe origin, so the install reports a missing TypeSafe key, or stores a supplied key under TypeSafe, instead of rejecting the endpoint."
+   },
+   "notBugs": {},
+   "severity": {
+    "remove-key-wrong-origin": "critical",
+    "install-invalid-endpoint": "major"
+   },
+   "source": {
+    "remove-key-wrong-origin": "bot",
+    "install-invalid-endpoint": "bot"
+   }
+  },
+  {
+   "id": "kw-741",
+   "repo": "kw",
+   "base": "c6ba454fb",
+   "head": "a465fcc7f",
+   "request": "commits",
+   "bugs": {
+    "scope-rule-ignores-extra-files": "FixPacketWriter.cs dispatch text and conductor.arbiter-rules.yml KW-ARB-DIFF-001: the packet tells a worker to edit another task's files, but the rule still compares changed files only with plan.task.files and never sees the extra ones, so a permitted cross-task fix can be judged outside the task and stop the run.",
+    "history-omits-extra-files": "FixPacketWriter.cs Text: earlier findings and commits are looked up only for the files findings are anchored on, so the other tasks' files the packet says to edit show no history even when an earlier cycle had findings there.",
+    "evidence-scan-uncapped": "FixPacketWriter.cs TouchedFiles: the citation regex runs on the raw finding.Evidence instead of the ReviewSeatInput.Clip-ped text used elsewhere, so a very long evidence string written by a reviewer makes the step take quadratic time."
+   },
+   "notBugs": {},
+   "severity": {
+    "scope-rule-ignores-extra-files": "major",
+    "history-omits-extra-files": "major",
+    "evidence-scan-uncapped": "minor"
+   },
+   "source": {
+    "scope-rule-ignores-extra-files": "bot",
+    "history-omits-extra-files": "bot",
+    "evidence-scan-uncapped": "bot"
+   }
+  },
+  {
+   "id": "kw-668-clean",
+   "repo": "kw",
+   "base": "da2a9a71a",
+   "head": "a027fa08e",
+   "request": "first-commit",
+   "bugs": {},
+   "notBugs": {},
+   "severity": {},
+   "source": {}
+  },
+  {
+   "id": "kw-292-clean",
+   "repo": "kw",
+   "base": "f2fa404cb",
+   "head": "aaf16bfe9",
+   "request": "first-commit",
+   "bugs": {},
+   "notBugs": {},
+   "severity": {},
+   "source": {}
+  }
+ ]
+}
