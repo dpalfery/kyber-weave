@@ -122,12 +122,12 @@ public sealed class CiContentHashSkipTests
 
     /// <summary>
     ///     The tray inputs: the crate, the Node pin outside <c>dash/tray/</c>, the engine and the test
-    ///     that the Windows leg runs against it, and this workflow.
+    ///     that the Windows leg runs against it, what .NET reads to build them, and this workflow.
     /// </summary>
     private static readonly string[] TrayInputs =
     [
         "dash/tray/**", "dash/.nvmrc", "dash/server/**", "dash/server.tests/KyberDash.Presentation.Tests/**",
-        "global.json", ".github/workflows/ci.yml",
+        "global.json", "Directory.Build.props", "analyzers/**", ".editorconfig", ".github/workflows/ci.yml",
     ];
 
     /// <summary>

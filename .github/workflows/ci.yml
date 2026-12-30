@@ -3522,7 +3522,7 @@ jobs:
         id: fp
         shell: bash
         env:
-          INPUT_HASH: ${{ hashFiles('dash/tray/**', 'dash/.nvmrc', 'dash/server/**', 'dash/server.tests/KyberDash.Presentation.Tests/**', 'global.json', '.github/workflows/ci.yml') }}
+          INPUT_HASH: ${{ hashFiles('dash/tray/**', 'dash/.nvmrc', 'dash/server/**', 'dash/server.tests/KyberDash.Presentation.Tests/**', 'global.json', 'Directory.Build.props', 'analyzers/**', '.editorconfig', '.github/workflows/ci.yml') }}
         run: |
           set -euo pipefail
           hash="${INPUT_HASH:-}"
