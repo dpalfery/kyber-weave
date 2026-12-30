@@ -382,14 +382,14 @@ public static class ProcessRunner
         program.Contains(Path.AltDirectorySeparatorChar, StringComparison.Ordinal);
 
     /// <summary>
-    /// The files a program written as a path can start: the path itself, and on Windows, where the launcher adds
-    /// <c>.exe</c> to a name that has no extension, that file too.
+    /// The files a program written as a path can start: the path itself, and on Windows, where the launcher also tries
+    /// the name with <c>.exe</c> added, that file too.
     /// </summary>
     /// <param name="program">The path as written.</param>
     /// <param name="windows">Whether the lookup is for Windows.</param>
-    /// <returns>The candidate paths, in the order to try them.</returns>
+    /// <returns>The candidate paths, in the order the launcher tries them.</returns>
     internal static string[] PathCandidates(string program, bool windows) =>
-        windows && !Path.HasExtension(program) ? [program, program + ".exe"] : [program];
+        windows ? [program, program + ".exe"] : [program];
 
     private static string[] ExecutableExtensions(string program)
     {
