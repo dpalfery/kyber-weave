@@ -93,7 +93,7 @@ public static partial class Program
         ConsoleCancelEventHandler onCancel = (_, e) =>
         {
             e.Cancel = true;
-            shutdown.Cancel();
+            Cancel(shutdown);
         };
         Console.CancelKeyPress += onCancel;
         if (ParentProcessWatch.ParsePid(Environment.GetEnvironmentVariable(ParentProcessWatch.EnvironmentVariable)) is int parentPid)
@@ -102,7 +102,7 @@ public static partial class Program
             _ = ParentProcessWatch.WatchAsync(
                 parentPid,
                 () => Cancel(shutdown),
-                static () => Environment.Exit(0),
+                static () => Environment.Exit(1),
                 ParentProcessWatch.ShutdownGrace);
         }
 

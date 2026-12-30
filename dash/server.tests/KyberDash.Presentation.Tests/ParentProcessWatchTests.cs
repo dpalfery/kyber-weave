@@ -19,6 +19,7 @@ public sealed class ParentProcessWatchTests : IDisposable
 
     private readonly string _state = Directory.CreateTempSubdirectory("kyber-parent-watch-").FullName;
     private readonly List<Process> _started = [];
+    private readonly System.Collections.Concurrent.ConcurrentQueue<string> _errors = new();
 
     [Fact]
     public async Task EngineExitsWhenTheTrayThatLaunchedItIsKilled()
@@ -42,6 +43,7 @@ public sealed class ParentProcessWatchTests : IDisposable
         Process cli = StartHost(CliAssembly(), tray.Id);
         int engine = await ReadEnginePidAsync(cli);
         Assert.NotEqual(cli.Id, engine);
+        Assert.False(_started.Single(process => process.Id == engine).HasExited, "the engine must run while its tray does");
 
         cli.Kill();
         tray.Kill();
@@ -61,6 +63,8 @@ public sealed class ParentProcessWatchTests : IDisposable
 
         using CancellationTokenSource timeout = new(StartTimeout);
         await engine.WaitForExitAsync(timeout.Token);
+        // A crash or a usage error also ends the process: only a clean exit shows the watch did it.
+        Assert.True(engine.ExitCode == 0, $"the engine exited {engine.ExitCode}: {Errors()}");
     }
 
     [Fact]
@@ -79,12 +83,45 @@ public sealed class ParentProcessWatchTests : IDisposable
         Assert.Equal(["shutdown", "force"], calls);
     }
 
+    [Fact]
+    public async Task AShutdownThatThrowsIsStillForced()
+    {
+        bool forced = false;
+        Process tray = StartStandInTray();
+        tray.Kill();
+        using CancellationTokenSource timeout = new(ExitTimeout);
+        await tray.WaitForExitAsync(timeout.Token);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => ParentProcessWatch
+            .WatchAsync(tray.Id, () => throw new InvalidOperationException(), () => forced = true, TimeSpan.FromMilliseconds(1))
+            .WaitAsync(timeout.Token));
+
+        Assert.True(forced);
+    }
+
+    [Fact]
+    public void TheTraysProcessIdIsRead()
+    {
+        Assert.Equal(123, ParentProcessWatch.ParsePid("123"));
+    }
+
+    [Fact]
+    public void TheEnginesOwnProcessIdTiesItToNothing()
+    {
+        Assert.Null(ParentProcessWatch.ParsePid(
+            Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+    }
+
     [Theory]
     [InlineData(null)]
     [InlineData("")]
     [InlineData("0")]
     [InlineData("-4")]
     [InlineData("tray")]
+    [InlineData(" 123")]
+    [InlineData("123 ")]
+    [InlineData("+123")]
+    [InlineData("99999999999999999999")]
     public void AValueThatNamesNoProcessTiesTheEngineToNothing(string? value)
     {
         Assert.Null(ParentProcessWatch.ParsePid(value));
@@ -94,9 +131,17 @@ public sealed class ParentProcessWatchTests : IDisposable
     {
         foreach (Process process in _started)
         {
-            if (!process.HasExited)
-                process.Kill(entireProcessTree: true);
-            process.WaitForExit(ExitTimeout);
+            try
+            {
+                if (!process.HasExited)
+                    process.Kill(entireProcessTree: true);
+                process.WaitForExit(ExitTimeout);
+            }
+            // slopwatch-ignore: SW003 a process that exited while being killed is already cleaned up, and the rest still must be
+            catch (Exception exception) when (exception is InvalidOperationException or System.ComponentModel.Win32Exception or AggregateException)
+            {
+            }
+
             process.Dispose();
         }
 
@@ -153,9 +198,15 @@ public sealed class ParentProcessWatchTests : IDisposable
         // The engine imports harness history from the home directory: give it an empty one.
         startInfo.Environment["HOME"] = _state;
         startInfo.Environment["USERPROFILE"] = _state;
+        foreach (string variable in (string[])["APPDATA", "LOCALAPPDATA", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME"])
+            startInfo.Environment[variable] = Directory.CreateDirectory(Path.Combine(_state, variable)).FullName;
         startInfo.Environment[ParentPidVariable] = trayPid.ToString(System.Globalization.CultureInfo.InvariantCulture);
         Process process = Start(startInfo);
-        process.ErrorDataReceived += static (_, _) => { };
+        process.ErrorDataReceived += (_, line) =>
+        {
+            if (line.Data is not null)
+                _errors.Enqueue(line.Data);
+        };
         process.BeginErrorReadLine();
         return process;
     }
@@ -183,8 +234,12 @@ public sealed class ParentProcessWatchTests : IDisposable
             return pid;
         }
 
-        throw new InvalidOperationException("the host exited without announcing that it was listening");
+        await host.WaitForExitAsync(timeout.Token);
+        throw new InvalidOperationException(
+            $"the host exited {host.ExitCode} without announcing that it was listening: {Errors()}");
     }
+
+    private string Errors() => string.Join(Environment.NewLine, _errors);
 
     private async Task AssertExitsAsync(int pid)
     {

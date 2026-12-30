@@ -22,10 +22,15 @@ public static class ParentProcessWatch
     /// <summary>How long an orderly shutdown may take before the engine is ended anyway.</summary>
     public static readonly TimeSpan ShutdownGrace = TimeSpan.FromSeconds(10);
 
-    /// <summary>The launcher's process id, or <see langword="null"/> when the value names none.</summary>
+    /// <summary>
+    /// The launcher's process id, or <see langword="null"/> when the value names none. This
+    /// process's own id names none: waiting on it would never end.
+    /// </summary>
     /// <param name="value">The raw environment value.</param>
     public static int? ParsePid(string? value) =>
-        int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out int pid) && pid > 0 ? pid : null;
+        int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out int pid) && pid > 0 && pid != Environment.ProcessId
+            ? pid
+            : null;
 
     /// <summary>
     /// Waits for <paramref name="parentPid"/> to exit, asks for a shutdown, and calls
@@ -51,13 +56,34 @@ public static class ParentProcessWatch
         }
         catch (Exception exception) when (exception is Win32Exception or InvalidOperationException)
         {
-            await Console.Error.WriteLineAsync(
-                $"kyberdash-api: cannot watch launcher process {parentPid.ToString(CultureInfo.InvariantCulture)}: {exception.Message}").ConfigureAwait(false);
+            await TryReportAsync(
+                $"cannot watch launcher process {parentPid.ToString(CultureInfo.InvariantCulture)}: {exception.Message}").ConfigureAwait(false);
             return;
         }
 
-        shutdown();
-        await Task.Delay(grace).ConfigureAwait(false);
-        forceExit();
+        try
+        {
+            shutdown();
+        }
+        finally
+        {
+            // A shutdown callback that throws must not cost the backstop.
+            await Task.Delay(grace).ConfigureAwait(false);
+            await TryReportAsync(
+                "shutdown did not finish after the launcher exited; ending the process").ConfigureAwait(false);
+            forceExit();
+        }
+    }
+
+    private static async Task TryReportAsync(string message)
+    {
+        try
+        {
+            await Console.Error.WriteLineAsync($"kyberdash-api: {message}").ConfigureAwait(false);
+        }
+        // slopwatch-ignore: SW003 the launcher held the other end of stderr, so a broken stream is expected and must not stop the exit
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ObjectDisposedException or InvalidOperationException)
+        {
+        }
     }
 }
