@@ -96,6 +96,13 @@ public sealed class ArbiterPromptHooksTests
     [InlineData("""{"hooks":{"postToolUse":[{"bash":"kyber-weave-arbiter worker-guard --harness copilot-cli"}]}}""", false)]
     [InlineData("kyber-weave-arbiter worker-guard --harness copilot-cli", false)]
     [InlineData("""{"hooks":{},"hooks":{}}""", false)]
+    [InlineData("""{"hooks":{"preToolUse":[{"matcher":"no-such-tool","bash":"kyber-weave-arbiter worker-guard --harness copilot-cli"}]}}""", false)]
+    [InlineData("""{"hooks":{"preToolUse":[{"matcher":"view","bash":"kyber-weave-arbiter worker-guard --harness copilot-cli"}]}}""", true)]
+    [InlineData("""{"hooks":{"preToolUse":[{"bash":"kyber-weave-arbiter worker-guard --harness copilot-cli;"}]}}""", true)]
+    [InlineData("""{"hooks":{"preToolUse":[{"bash":"echo ready\nkyber-weave-arbiter worker-guard --harness copilot-cli"}]}}""", true)]
+    [InlineData("""{"hooks":{"preToolUse":[{"bash":"/usr/local/bin/kyber-weave-arbiter worker-guard --harness copilot-cli # guard"}]}}""", true)]
+    // A newline ends a shell command, so this runs the program with no arguments and never the guard.
+    [InlineData("""{"hooks":{"preToolUse":[{"bash":"kyber-weave-arbiter\nworker-guard --harness copilot-cli"}]}}""", false)]
     public void TheWorkerGuardIsReadFromTheCommandCopilotRuns(string content, bool runs) =>
         Assert.Equal(runs, ArbiterPromptHooks.CopilotHookRunsWorkerGuard(content));
 

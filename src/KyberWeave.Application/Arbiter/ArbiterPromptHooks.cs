@@ -18,6 +18,9 @@ public static class ArbiterPromptHooks
 {
     private static readonly string[] ShellFields = ["bash", "powershell"];
 
+    // The guard is rendered for every tool. A matcher that selects none of the common ones never runs it in practice.
+    private static readonly string[] GuardedTools = ["bash", "powershell", "view", "create", "edit", "task"];
+
     // A shared file or an agent body holds the command line. A plugin shim spawns the program by arguments instead:
     // "kyber-weave-arbiter", "hook" for Bun, and "kyber-weave-arbiter", ["hook" for Node.
     private static readonly Regex RunsDispatchHook = new(
@@ -143,8 +146,9 @@ public static class ArbiterPromptHooks
         try
         {
             string[] guard = Words(ArbiterHookWiring.WorkerGuardCommandLine(HarnessRegistry.CopilotCli.Token));
-            return PreToolUseEntries(content).Any(entry => ShellFields.Any(field =>
-                Text(entry[field]) is { } command && Words(command).SequenceEqual(guard, StringComparer.Ordinal)));
+            return PreToolUseEntries(content).Any(entry =>
+                GuardedTools.Any(tool => MatchesWholeToolName(entry["matcher"], tool))
+                && ShellFields.Any(field => Text(entry[field]) is { } command && RunsCommand(command, guard)));
         }
         catch (Exception ex) when (ex is JsonException or ArgumentException)
         {
@@ -152,8 +156,25 @@ public static class ArbiterPromptHooks
         }
     }
 
+    // Whether any command of a shell line starts with these words. What follows them (a redirect, a comment) changes
+    // nothing about which command runs.
+    private static bool RunsCommand(string line, string[] expected) =>
+        line.Split([';', '\n', '\r', '&', '|'], StringSplitOptions.RemoveEmptyEntries)
+            .Select(Words)
+            .Any(words => words.Length >= expected.Length
+                && string.Equals(ProgramName(words[0]), expected[0], StringComparison.Ordinal)
+                && words.Skip(1).Take(expected.Length - 1).SequenceEqual(expected.Skip(1), StringComparer.Ordinal));
+
     private static string[] Words(string command) =>
-        command.Split([' ', '\t'], StringSplitOptions.RemoveEmptyEntries);
+        command.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+
+    // The program may be spelled with its folder, quotes or the Windows extension.
+    private static string ProgramName(string word)
+    {
+        string name = word.Trim('"', '\'');
+        name = name[(name.LastIndexOfAny(['/', '\\']) + 1)..];
+        return name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? name[..^4] : name;
+    }
 
     private static IEnumerable<JsonObject> PreToolUseEntries(string content) =>
         JsonNode.Parse(content) is JsonObject root
