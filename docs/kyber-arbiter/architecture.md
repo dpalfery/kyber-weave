@@ -833,7 +833,7 @@ to logging only.
 `arbiter.rules`. A shadowed step-1 rule is evaluated and logged in full. Its entry records
 `shadow: true` and the effect it would have had as `would-effect`. The combined outcome uses the
 family's neutral effect (`keep`, `spawn`, `allow`), so no adapter ever sees a shadowed effect.
-Phase 1 shipped no rule in shadow. Phase 3 ships nine rules in shadow, listed under [phase 3 facts](#phase-3-facts-review-shortcuts-stores-and-comments); `KW-ARB-LENS-002` enforces.
+Phase 1 shipped no rule in shadow. Phase 3 ships seven rules in shadow, listed under [phase 3 facts](#phase-3-facts-review-shortcuts-stores-and-comments); `KW-ARB-LENS-002` enforces.
 
 **Model-targeting switch.** `arbiter.model-targeting.mode` is `off`, `shadow` (the default) or
 `enforce`. It owns the shadow state of `KW-ARB-DIFFICULTY-001` and `KW-ARB-LADDER-001`. A `shadow`
