@@ -5,7 +5,7 @@ doc-type: todo
 component: KyberDash
 status: draft
 owner: dpalfery
-last-reviewed: 2026-12-26
+last-reviewed: 2026-12-27
 ---
 
 > **Status 2026-12-26 (branch `slop-cleanup-all-batches`): batches 1–4
@@ -49,7 +49,8 @@ commands above regenerate them. `slopwatch init` was also run, but the
 committed `.slopwatch/baseline.json` has since been regenerated empty
 (`"entries": []`), so it grandfathers no detections: `slopwatch analyze`
 without `--no-baseline` reports every detection it finds, not only new
-ones. The other two scanners have no baseline and report everything.
+ones. When these counts were taken, the other two scanners had no
+baseline and reported everything; slop-scan has had one since 2026-12-27.
 
 ## Headline counts
 
@@ -67,14 +68,35 @@ not fixed. The actionable core is much smaller: about 250 slopwatch
 catch/suppression/warning findings, 30 slop-scan findings, and the
 non-heuristic AI-SLOP-Detector patterns.
 
+## Pilot, 2026-12-27
+
+Measured on an Apple silicon Mac, before turning the scanners on.
+
+| Scanner | Version | Whole scope | Changed files | Result |
+|---|---|---|---|---|
+| slopwatch | 0.5.0 | 12 to 16 s | About 1 s for 25 files | 0 findings |
+| slop-scan | 0.3.0, the newest on npm | 1 to 3 s | Not supported; compares with a baseline | 9 known findings |
+| AI-SLOP-Detector | 3.24.2 | About 2 s | Not supported | 675 findings |
+
+- **slopwatch and slop-scan now run as checks**, described in the
+  [review architecture](../code-review/architecture.md#the-ai-slop-scanners). slop-scan 0.3.0 reports 9 findings where
+  the earlier run, recorded as 0.4.0, reported 5.
+- **AI-SLOP-Detector was dropped** by the owner's decision on 2026-12-27. 647 of its 675 findings come from `js_god_function` and
+  `js_empty_arrow`. Listing them under `patterns.disabled` changes nothing, and `--disable` rejects
+  both as unknown. It missed an empty catch added on purpose, and it exits 0 whatever it finds.
+- **Its other 28 findings were checked against the code, and none is a shortcut.** slop-scan reports none of them.
+  - 20 `js_callback_hell`: a count of nested blocks, in ordinary components and tests; 12 are in test files.
+  - 6 `js_console_log`: deliberate error logs in `dash/e2e/otel-tray-bridge.ts`, a test helper.
+  - 1 `js_dead_code`: a hoisted function declared below a `return` in `dash/tray/ui/src/App.tsx`.
+  - 1 `js_double_equals`: a `== null` check in `dash/web/src/test-utils/elementTree.ts`.
+
 ## Priority batches
 
 Work one batch per pull request. For each batch: fix, run the owning
-scanner, then update the baseline only for detections deliberately kept
-(`slopwatch analyze --update-baseline`; commit the new baseline). For
-JS/TS batches, take an AI-SLOP-Detector `snapshot` before and `prove`
-after, so a finding that disappears by suppression or deletion is not
-mistaken for a fix.
+scanner. To keep a C# detection on purpose, put
+`// slopwatch-ignore: <rule> reason: <why>` beside the code; a test fails
+if slopwatch's baseline gains an entry. For slop-scan, run
+`npm --prefix dash run slop:baseline` and commit the file.
 
 ### Batch 1 — C# empty catch blocks (slopwatch SW003, 155 errors)
 
@@ -84,8 +106,8 @@ tests. Worst files: `src/KyberWeave.Cli/Commands/Squad/SquadSettings.cs`
 `tests/KyberWeave.Integration.Tests/AnalysisPersistenceTests.cs` (5),
 `src/KyberWeave.Arbiter/Composition.cs` (5),
 `src/KyberWeave.Data/Hooks/Arbiter/FileHookSnapshotStore.cs` (5).
-Fix by handling, logging, or propagating. Suppress only with a
-`[SlopwatchSuppress]` justification of 20+ characters.
+Fix by handling, logging, or propagating. Suppress only with the
+`// slopwatch-ignore` comment described above.
 
 ### Batch 2 — `dash/` catch blocks flagged by both JS/TS scanners
 
@@ -116,8 +138,8 @@ finding. Low risk; do with Batch 2.
 
 SW002 pragma suppressions (61: 36 in `src/`, 22 in tests, 3 in `dash/`)
 and SW004 `Task.Delay` in tests (38, 30 of them in tests). Each needs a
-look: some suppressions are legitimate and should become
-`[SlopwatchSuppress]` with a real justification; the delays need proper
+look: some suppressions are legitimate and should get a
+`// slopwatch-ignore` comment with a real reason; the delays need proper
 synchronization. Do not batch-accept these.
 
 ### Batch 5 — Project-file suppressions (owner decision first)
@@ -132,12 +154,15 @@ will surface the warnings as errors. Get a decision before touching this
 batch; it may belong with
 [csharp-standards-remediation.md](csharp-standards-remediation.md).
 
-### Deferred — AI-SLOP-Detector heuristics
+### Closed — AI-SLOP-Detector heuristics
 
+The tool was dropped, so these counts from the first run are a record, not work to do:
 `js_god_function` (436), `js_empty_arrow` (199), `js_double_equals`
 (37), `js_callback_hell` (19), `js_console_log` (6), `js_dead_code` (1).
-Revisit only file-by-file when a file is already being changed; do not
-run a blanket refactor. The single skipped test
+
+### Open — the skipped test
+
+The single skipped test
 (`tests/KyberWeave.Content.Tests/RetrievalSourceDocumentTests.cs:112`,
 slopwatch SW001) remains skipped and is suppressed with a justification
 at line 111, pending a ranking fix; it was not fixed.

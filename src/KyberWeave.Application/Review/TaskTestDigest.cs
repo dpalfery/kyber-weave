@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+
 namespace KyberWeave.Core.Review;
 
 /// <summary>
@@ -10,7 +12,7 @@ namespace KyberWeave.Core.Review;
 /// <see cref="RedClassifier.ParseErrors"/>, the same readers the failing-run classifier uses, so the short form and the
 /// evidence never disagree about what failed.
 /// </remarks>
-public static class TaskTestDigest
+public static partial class TaskTestDigest
 {
     /// <summary>The most failing tests or compile errors listed for one gate; the rest are counted.</summary>
     public const int MaxItems = 10;
@@ -19,6 +21,9 @@ public static class TaskTestDigest
     public const int MaxLineLength = 200;
 
     private const int LinesSearchedAfterName = 8;
+
+    /// <summary>The longest path shown for a source finding; a longer one keeps its end, which names the file.</summary>
+    private const int MaxPathLength = 90;
 
     /// <summary>The short form of one gate's run.</summary>
     /// <param name="gateId">The gate's id.</param>
@@ -40,9 +45,8 @@ public static class TaskTestDigest
 
     /// <summary>
     ///     What a failed gate's recorded summary says: the same totals and each failing test with the first line of its
-    ///     error, or the compile errors, joined onto one line because a gate result's summary is one line in
-    ///     <c>gates.json</c> and in the printed report. Null when the output names neither a failing test nor a compile
-    ///     error, so the caller keeps the summary it had.
+    ///     error, or the compile errors, or the source lines a scanner named, joined onto one line because a gate result's summary is one line in
+    ///     <c>gates.json</c> and in the printed report. Null when the output names none of them, so the caller keeps the summary it had.
     /// </summary>
     /// <param name="output">What the gate's command printed, standard output then standard error.</param>
     public static string? FailingSummary(string output)
@@ -50,7 +54,7 @@ public static class TaskTestDigest
         ArgumentNullException.ThrowIfNull(output);
 
         Parsed parsed = Parse(output, passed: false);
-        return parsed.Errors.Count == 0 && parsed.Run is null
+        return parsed.Errors.Count == 0 && parsed.Run is null && parsed.Findings.Count == 0
             ? null
             : string.Join(" | ", Body(gateId: null, passed: false, output, parsed).Select(line => line.Trim()));
     }
@@ -79,10 +83,20 @@ public static class TaskTestDigest
                 lines.Add(Item(FirstErrorLine(outputLines, testName) is { } error ? $"{testName} — {error}" : testName));
             AddRemainder(lines, failing.Count);
         }
+        else if (parsed.Findings.Count > 0)
+        {
+            lines.Add($"{name}FAIL — {parsed.Findings.Count} finding{(parsed.Findings.Count == 1 ? string.Empty : "s")}:");
+            lines.AddRange(parsed.Findings.Take(MaxItems).Select(finding => Item(finding.Text)));
+            AddRemainder(lines, parsed.Findings.Count);
+
+            // Warnings alone may not be why the command failed, so its last lines stay visible.
+            if (!parsed.Findings.Any(finding => finding.IsError))
+                lines.AddRange(LastLines(output));
+        }
         else if (!passed)
         {
             lines.Add($"{name}FAIL — no test summary or compile error in its output; its last lines:");
-            lines.AddRange(output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).TakeLast(3).Select(Item));
+            lines.AddRange(LastLines(output));
         }
         else
         {
@@ -96,10 +110,46 @@ public static class TaskTestDigest
     {
         IReadOnlyList<CompileError> errors = passed ? [] : RedClassifier.ParseErrors(output);
         RedLanguage? runner = RedLanguages.All.FirstOrDefault(language => language.ReadTests(output) is not null);
-        return new Parsed(errors, runner, runner?.ReadTests(output));
+        return new Parsed(errors, runner, runner?.ReadTests(output), passed ? [] : SourceFindings(output));
     }
 
-    private sealed record Parsed(IReadOnlyList<CompileError> Errors, RedLanguage? Runner, TestRunSummary? Run);
+    private sealed record Parsed(
+        IReadOnlyList<CompileError> Errors, RedLanguage? Runner, TestRunSummary? Run, IReadOnlyList<SourceFinding> Findings);
+
+    private sealed record SourceFinding(string Text, bool IsError);
+
+    /// <summary>
+    /// Each line in the compiler's form, <c>path(line,column): error CODE: message</c>, or <c>path : error CODE: message</c>
+    /// for a finding about a whole file, such as a package restore error.
+    /// Scanners such as slopwatch print it too, followed by advice, so the last lines alone would lose the position.
+    /// </summary>
+    private static SourceFinding[] SourceFindings(string output) =>
+        [
+            // Compared as whole lines: two long paths can shorten to the same text.
+            .. output.Split('\n').Select(line => line.Trim()).Distinct().Select(ReadFinding).OfType<SourceFinding>()
+                .OrderByDescending(finding => finding.IsError),
+        ];
+
+    /// <summary>The last lines that are not findings, which are already listed.</summary>
+    private static IEnumerable<string> LastLines(string output) =>
+        output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Where(line => ReadFinding(line) is null).TakeLast(3).Select(Item);
+
+    private static SourceFinding? ReadFinding(string outputLine)
+    {
+        // Only the position is a pattern. Matching the path as one too would rescan a long line from every character.
+        string line = outputLine.Trim();
+        Match position = SourcePosition().Match(line);
+        return position is { Success: true, Index: > 0 }
+            ? new SourceFinding(ShortPath(line[..position.Index]) + line[position.Index..], position.Groups["severity"].Value == "error")
+            : null;
+    }
+
+    private static string ShortPath(string path) =>
+        path.Length <= MaxPathLength ? path : "…" + path[^(MaxPathLength - 1)..];
+
+    [GeneratedRegex(@"(?:\(\d+(?:,\d+)*\)| ): (?<severity>error|warning) [A-Za-z]+\d*: ", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
+    private static partial Regex SourcePosition();
 
     /// <summary>
     /// The first line after the one naming <paramref name="name"/> that says what went wrong: runners print the test's

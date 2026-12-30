@@ -24,7 +24,8 @@ public sealed class SuppressionSeamTests
     private static readonly string[] ConfigArgv =
         [
             "diff", "--name-only", "-z", "--no-ext-diff", "--no-renames", "--relative", "origin/main", "--",
-            ":(glob)**/.slopwatch/**", ":(glob)**/slop-scan.config.json", ":(glob)**/.slopconfig.yaml",
+            ":(glob)**/.slopwatch/**", ":(glob)**/slop-scan.config.json",
+            ":(glob)**/slop-scan.baseline.json", ":(glob)**/.slopconfig.yaml",
         ];
 
     private readonly InMemoryFileSystem _files = new();
