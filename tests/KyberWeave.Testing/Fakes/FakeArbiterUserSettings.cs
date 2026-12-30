@@ -18,7 +18,7 @@ internal sealed class FakeArbiterUserSettings : IArbiterUserSettings
     /// </summary>
     public bool? EndpointOverridden { get; init; }
 
-    private readonly HashSet<string> _named = new(StringComparer.Ordinal);
+    private readonly HashSet<(string Home, string Endpoint)> _named = [];
 
     /// <summary>The home directories the factory asked about, in order.</summary>
     public List<string> Asked { get; } = [];
@@ -41,10 +41,10 @@ internal sealed class FakeArbiterUserSettings : IArbiterUserSettings
         ArbiterProviderConfig merged = Override(repository, homeDirectory);
         if (!ArbiterUserSettings.EndpointsEqual(merged.Endpoint, repository.Endpoint))
         {
-            _ = _named.Add(merged.Endpoint.Trim());
+            _ = _named.Add((homeDirectory, merged.Endpoint.Trim()));
         }
 
-        bool endpointOverridden = EndpointOverridden ?? _named.Contains(merged.Endpoint.Trim());
+        bool endpointOverridden = EndpointOverridden ?? _named.Contains((homeDirectory, merged.Endpoint.Trim()));
         return new ArbiterUserProviderResolution(merged, endpointOverridden);
     }
 }
