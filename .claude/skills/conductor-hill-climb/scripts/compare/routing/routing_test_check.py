@@ -50,6 +50,15 @@ class ParserCheck(unittest.TestCase):
         rows = routing.load_prompts()
         self.assertEqual((20, 3), (len(rows), sum(row[3] for row in rows)))
 
+    def test_a_bad_row_stops_the_load_with_the_row_in_the_message(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = pathlib.Path(folder, "prompts.tsv")
+            for row in ("direct\tsometimes\tFix it.", "direct\tattended\tFix it.\tmaybe", "direct\tattended"):
+                path.write_text(row + "\n")
+                with self.assertRaises(SystemExit) as raised:
+                    routing.load_prompts(path)
+                self.assertIn(row, str(raised.exception))
+
 class CloneCheck(unittest.TestCase):
     def test_each_prompt_gets_its_own_checkout_that_cannot_push(self):
         seen = []

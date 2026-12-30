@@ -33,13 +33,14 @@ MODES = {"attended", "unattended"}
 IGNORED_TOOLS = {"report_intent", "update_todo", "task_complete"}
 
 
-def load_prompts():
+def load_prompts(path=HERE / "prompts.tsv"):
     rows = []
-    for line in (HERE / "prompts.tsv").read_text().splitlines():
+    for line in path.read_text().splitlines():
         if line and not line.startswith("#"):
-            expected, mode, text, *flags = line.split("\t")
-            if mode not in MODES or flags not in ([], ["must"]):
-                raise SystemExit(f"prompts.tsv: bad mode or flag in: {line}")
+            fields = line.split("\t")
+            if len(fields) < 3 or fields[1] not in MODES or fields[3:] not in ([], ["must"]):
+                raise SystemExit(f"prompts.tsv: bad row, mode or flag in: {line}")
+            expected, mode, text, *flags = fields
             rows.append((expected.split("|"), mode, text, bool(flags)))
     return rows
 
