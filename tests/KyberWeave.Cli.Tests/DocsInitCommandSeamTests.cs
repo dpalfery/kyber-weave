@@ -136,6 +136,11 @@ public sealed class DocsInitCommandSeamTests : IDisposable
     {
         _files.CreateDirectory("/kw/work/repo/.claude/skills/kyber-weave-docs");
         _files.CreateDirectory("/kw/work/repo/.agents/skills/doc-corpus-integrity-review");
+        string[] renamed = ["kyber-docs-authoring", "kyber-docs-integrity-review", "kyber-docs-onboarding-and-assessment"];
+        foreach (string name in renamed)
+        {
+            _files.CreateDirectory($"/kw/work/repo/.agents/skills/{name}");
+        }
 
         int exit = await RunAsync(new DocsInitSettings { Path = Root, Target = "claude,agent-skills,other", NoSkill = true, NoMcpCheck = true });
 
@@ -144,6 +149,10 @@ public sealed class DocsInitCommandSeamTests : IDisposable
         Assert.Contains("Retired skill 'kyber-weave-docs' still present at /kw/work/repo/.claude/skills/kyber-weave-docs.", output, StringComparison.Ordinal);
         Assert.Contains("rm -rf \"/kw/work/repo/.claude/skills/kyber-weave-docs\"", output, StringComparison.Ordinal);
         Assert.Contains("Retired skill 'doc-corpus-integrity-review' still present at /kw/work/repo/.agents/skills/doc-corpus-integrity-review.", output, StringComparison.Ordinal);
+        foreach (string name in renamed)
+        {
+            Assert.Contains($"Retired skill '{name}' still present at /kw/work/repo/.agents/skills/{name}.", output, StringComparison.Ordinal);
+        }
     }
 
     [Fact]

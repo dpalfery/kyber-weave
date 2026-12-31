@@ -109,6 +109,7 @@ public sealed class SquadDoctorRetiredSkillTests
         CommandExecution execution = await RunProjectDoctor(workingDir);
         string normalizedOutput = Normalize(execution.Output);
 
+        Assert.Equal(0, execution.ExitCode);
         Assert.Contains("Retired skill 'review-council'", normalizedOutput, StringComparison.Ordinal);
         Assert.Contains("`kw-review-council`", normalizedOutput, StringComparison.Ordinal);
     }
@@ -125,6 +126,7 @@ public sealed class SquadDoctorRetiredSkillTests
 
         CommandExecution execution = await RunProjectDoctor(workingDir);
 
+        Assert.Equal(0, execution.ExitCode);
         Assert.DoesNotContain("security-review", Normalize(execution.Output), StringComparison.Ordinal);
     }
 
@@ -139,8 +141,49 @@ public sealed class SquadDoctorRetiredSkillTests
         CommandExecution execution = await RunProjectDoctor(workingDir);
         string normalizedOutput = Normalize(execution.Output);
 
+        Assert.Equal(0, execution.ExitCode);
         Assert.Contains("still claims retired 'security-review'", normalizedOutput, StringComparison.Ordinal);
         Assert.Contains("`kw-security-review`", normalizedOutput, StringComparison.Ordinal);
+    }
+
+    /// <summary><c>docs init</c> deploys the Kyber-Docs skills too, so a renamed one's remedy names it.</summary>
+    [Fact]
+    public async Task Doctor_ProjectWorkspaceWithRenamedDocsSkillDir_NamesDocsInit()
+    {
+        string workingDir = _state.CreateRoot("doctor-renamed-docs");
+        _state.Files.CreateDirectory(Path.Combine(workingDir, ".claude", "skills", "kyber-docs-authoring"));
+
+        CommandExecution execution = await RunProjectDoctor(workingDir);
+        string normalizedOutput = Normalize(execution.Output);
+
+        Assert.Equal(0, execution.ExitCode);
+        Assert.Contains("`kw-docs-authoring`; `squad update` or `docs init`", normalizedOutput, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Every renamed skill names its replacement. A common old name is reported only from a receipt, so a
+    /// user's own folder of that name is left alone.
+    /// </summary>
+    [Theory]
+    [InlineData("app-docs-standard", "kw-app-docs-standard", false)]
+    [InlineData("kyber-docs-authoring", "kw-docs-authoring", false)]
+    [InlineData("kyber-docs-integrity-review", "kw-docs-integrity-review", false)]
+    [InlineData("kyber-docs-onboarding-and-assessment", "kw-docs-onboarding", false)]
+    [InlineData("kyber-weave-cli", "kw-cli", false)]
+    [InlineData("kyber-weave-model-profile", "kw-model-profile", false)]
+    [InlineData("review-council", "kw-review-council", false)]
+    [InlineData("spec-conductor", "kw-spec-conductor", false)]
+    [InlineData("architecture-decision-record", "kw-architecture-decision-record", true)]
+    [InlineData("codegraph", "kw-codegraph", true)]
+    [InlineData("create-pull-request", "kw-create-pull-request", true)]
+    [InlineData("security-review", "kw-security-review", true)]
+    [InlineData("setup-dev-environment", "kw-setup-dev-environment", true)]
+    public void ARenamedSkillNamesItsReplacement(string oldName, string newName, bool onlyWhenInstalled)
+    {
+        SquadRetiredSkill skill = Assert.IsType<SquadRetiredSkill>(SquadRetiredSkills.Find(oldName));
+
+        Assert.StartsWith($"It was renamed `{newName}`;", skill.NewHome, StringComparison.Ordinal);
+        Assert.Equal(onlyWhenInstalled, skill.OnlyWhenInstalled);
     }
 
     private async Task<CommandExecution> RunProjectDoctor(string workingDir)
