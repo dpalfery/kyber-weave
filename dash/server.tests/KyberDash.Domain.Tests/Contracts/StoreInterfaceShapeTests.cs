@@ -196,6 +196,7 @@ public class StoreInterfaceShapeTests
                 nameof(IProjectionStore.GetExecution),
                 nameof(IProjectionStore.ListExecutionsForRun),
                 nameof(IProjectionStore.ListExecutions),
+                nameof(IProjectionStore.ListExecutionsForRuns),
                 nameof(IProjectionStore.ListExecutionsByHarness),
                 nameof(IProjectionStore.ReplaceExecutions),
                 nameof(IProjectionStore.DeleteExecutionsForRuns),
