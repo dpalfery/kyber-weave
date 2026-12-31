@@ -426,3 +426,32 @@ Set before the other eight runs. `skeptic` with the skill at the commit of this 
 - 20 of the 33 real findings are minor in use, though reported as critical or major.
 - All ten fetched the declared standards, all five plans were opened, and nine of ten saw every changed line; kw-253 missed 130 of 811.
 - Total 215.1 units for the ten. Findings are in `judged-round16.json`.
+
+# The new judge against the owner's marks, 2026-12-31
+
+`judge/judge.py` on the 15 claims behind the owner's 12 marks. Judge: `claude-sonnet-5.6` in Copilot CLI 1.0.130-12, because Copilot does not offer Opus here. The instructions were committed before the first run and not changed after it. Every answer is in `judge/judged-marked.json`.
+
+**Result: failed. 6 of 12 marks match; 10 were needed.** No mark was swapped between "wrong" and "worth fixing". No score from this judge can be trusted yet.
+
+| Mark | Owner | Judge | Why they differ |
+|---|---|---|---|
+| 1 malformed metric accepted | worth fixing | nitpick | Two judges to one: only a broken sender does this |
+| 2 fixed path in a test | nitpick | nitpick | |
+| 3 unescaped path in a suggested command | worth fixing | worth fixing | |
+| 4 missing hint in the health check | worth fixing | worth fixing | |
+| 5 four missing test cases | nitpick | worth fixing, all four | The judge says three of the cases hide a real fault in the code |
+| 6 comment contradicts the code | worth fixing | worth fixing | |
+| 7a prompt text lost | worth fixing | cannot happen | The judge found nothing that sends the header and prompt text as one part |
+| 7b header shown twice | nitpick | worth fixing | It happens on ordinary turns. The known-bug list has it as a bug too |
+| 8 status bar cut off | by design | worth fixing | The file says the host cuts the row and that the bar stays compact. The judge says that does not choose to lose the last segments |
+| 9 quoted git paths | wrong | wrong | |
+| 10 two calls merged | by design | worth fixing | The judge followed the design's rule that a decision never excuses lost data |
+| 11 indentation | nitpick | nitpick | |
+
+- **It reads the code well and weighs badly.** On whether a claim is true it agrees with the owner on all 12, but only one of the 12 is wrong, so this says little about finding wrong claims.
+- **Two misses follow a written rule that the mark goes against**: 10 (lost data is never by design) and 7a (an input must be shown to happen). Counting both as matches gives 8 of 12, still a fail.
+- The two judges agreed on every claim for true, can happen, by design and belongs. On severity they agreed on 10 of 14 (71%; 85% needed), so severity fails without the marks too.
+- **Price: 262.3 units ($2.62) for 15 claims, about $0.17 a claim** for two judges and a third where needed. The newest reviewer has 62 findings and about 104 missing test cases, so about 170 claims and $30. These claims came about two to an agent; full batches should cost less.
+- Splitting one review gave 11 claims, the number counted by hand. The two matching agents agreed on all 15 claims, with only one real match among them. Together with a model check these cost 51.6 units.
+
+Next, by the design: correct the instructions and test them on **other** findings, which need new marks from the owner. Correcting them until these 12 match would prove nothing.
