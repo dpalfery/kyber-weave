@@ -119,22 +119,11 @@ public sealed class ScriptedStoreDatabase(string databasePath, IRelationalStoreF
         StringBuilder script = new(prologue);
         foreach (IStoreStatement statement in statements)
         {
-            script.Append(RenderStatement(statement));
+            script.Append(StatementParameters.Render(statement, RenderLiteral));
         }
 
         script.Append(epilogue);
         executedSql.Add(script.ToString());
-    }
-
-    private static string RenderStatement(IStoreStatement statement)
-    {
-        string sql = StoreStatementText.Of(statement);
-        foreach ((string name, object? value) in StatementParameters.Of(statement))
-        {
-            sql = sql.Replace(name, RenderLiteral(value), StringComparison.Ordinal);
-        }
-
-        return sql;
     }
 
     private static string RenderLiteral(object? value) => value switch
