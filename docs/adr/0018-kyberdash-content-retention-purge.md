@@ -21,7 +21,7 @@ recorded a purge cutoff on every pass without deleting anything.
 
 ## Context
 
-[ADR 0014](0014-unclipped-turn-inspection-and-copy-out-protocol.md) requires unclipped plaintext in the Context Inspector and a 14-day rolling retention window so that local `canon.db` does not accumulate unbounded prompt text. The spine plan answered Q3 the same way: persist content, then purge it; do not invent a hashes-only store.
+[ADR 0014](0014-unclipped-turn-inspection-and-copy-out-protocol.md) requires unclipped plaintext in the Context Inspector. As first written it also required a 14-day rolling retention window, so that local `canon.db` would not accumulate unbounded prompt text; since 2026-12-31 it leaves retention to the operator's setting that this record describes. The spine plan had answered Q3 the same way as the original: persist content, then purge it; do not invent a hashes-only store.
 
 The dedicated `kyber purge-content` CLI named in ADR 0014 was not shipped. Retention had to land without racing the schema-11 checkpoint migration (`store.ts` / `source-state.ts`) and without deleting `records.raw`.
 
