@@ -80,7 +80,9 @@ public class DevinSqliteConversationSourceTests
 
         Assert.Equal("s2", listed.Id);
         Assert.Equal(DateTimeOffset.FromUnixTimeSeconds(1_790_506_646), listed.LastActivityUtc);
-        Assert.Contains("1790506646000", Assert.Single(problems).Message, StringComparison.Ordinal);
+        CollectedProblem problem = Assert.Single(problems);
+        Assert.Equal("DEVIN_SESSION_UNREADABLE", problem.Code);
+        Assert.Contains("1790506646000", problem.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -98,6 +100,7 @@ public class DevinSqliteConversationSourceTests
 
         Assert.Equal("s2", Assert.Single(listed).Id);
         CollectedProblem problem = Assert.Single(problems);
+        Assert.Equal("DEVIN_SESSION_UNREADABLE", problem.Code);
         Assert.Contains("s1", problem.Message, StringComparison.Ordinal);
         Assert.Equal(DatabasePath, problem.Location);
     }

@@ -60,8 +60,10 @@ public sealed partial class HarnessQueryContractTests : IDisposable
         Assert.Equal(expected.Keys.ToHashSet(), Parameters().Matches(sql).Select(static match => match.Value).ToHashSet());
         Assert.All(command.Parameters.Cast<SqliteParameter>(), static parameter => Assert.Equal(SqliteType.Text, parameter.SqliteType));
         Assert.DoesNotMatch(@"(?i)json_each\s*\((?!\$)", sql);
+
+        // SQLite refuses a query that names a table or column the database does not have.
         using IHarnessSqliteDatabase database = OpenEmptyHarnessDatabase();
-        Assert.NotNull(database.Query((IHarnessQuery)query).ToList());
+        Assert.Null(Record.Exception(() => database.Query((IHarnessQuery)query).ToList()));
     }
 
     /// <summary>An id comes from a file the product does not own, so refusing one would end the read of that file.</summary>

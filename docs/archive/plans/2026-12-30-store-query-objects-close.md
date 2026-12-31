@@ -51,7 +51,7 @@ Paths are under `dash/server/`.
   and one `<harness>Queries.cs` file for each of the four harnesses.
 - [x] **T2: `MicrosoftDataSqliteHarnessSource`.** One method makes every command. The code that numbered `?` markers is gone.
 - [x] **T3: the text path.** Delete `SqlStatement`, `TextSqlQueries`, `HarnessSqliteQuery` and the list of allowed files.
-- [x] **T4: tests.** The fakes and recorders match on the type of a query instead of its text.
+- [x] **T4: tests.** The fakes and recorders match on the name of a query instead of its text.
 - [x] **T5: documentation.** ADR 0100, the sqlite rules, the architecture page, and the todo to the archive.
 
 ## Test plan
@@ -81,7 +81,8 @@ Checked:
   lists, conversation lists, problems and 433 exports were equal, and so was the time.
 - Every real Devin session on that machine was skipped while listing, because Devin stores its dates as whole Unix
   seconds and the reader expected text. Its exports were compared by asking for each session directly. The reader now
-  reads those numbers: four of the five sessions import, and the fifth is larger than the 64 MiB export limit.
+  reads those numbers. Four of the five sessions imported at that time. The fifth, about 70 MB, was over the export
+  limit, which was 64 MiB then. The limit is 128 MiB now, and all five fit.
 - A query whose SQL names a value that it does not bind is still refused. The error is now the one of the SQLite library.
 
 ## Closeout mapping
