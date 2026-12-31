@@ -358,6 +358,26 @@ public sealed class SquadArbiterCliTests
         Assert.Contains("KW-ARB-BIN-001", execution.Output, StringComparison.Ordinal);
     }
 
+    /// <summary>Every harness with hooks now gets a user-level one with the Arbiter off, and each needs the program.</summary>
+    [Theory]
+    [InlineData(SquadTarget.Claude, "{\"command\": \"kyber-weave-arbiter hook --harness claude --scope global\"}\n")]
+    [InlineData(SquadTarget.Cursor, "{\"command\": \"kyber-weave-arbiter hook --harness cursor --scope global\"}\n")]
+    [InlineData(SquadTarget.OpenCode, "spawn('kyber-weave-arbiter', ['hook', '--harness', 'opencode', '--scope', 'global']);\n")]
+    public async Task Doctor_WhenArbiterOffAndAUserHookRunsTheProgram_ReportsAMissingBinary(SquadTarget target, string hook)
+    {
+        string workingDir = NewDir($"arbiter-doctor-off-user-{target}");
+        WriteArbiterConfig(workingDir, enabled: false, timeoutMs: 3000);
+        FakeSquadGlobalRootResolver roots = new(_state.UserPaths.HomeDirectory);
+        string hookPath = ArbiterGlobalHookPaths.Resolve(target, _state.UserPaths.HomeDirectory, roots)!;
+        _state.Files.CreateDirectory(Path.GetDirectoryName(hookPath)!);
+        _state.Files.WriteAllText(hookPath, hook);
+
+        CommandExecution execution = await RunDoctorWithoutArbiterBinary(workingDir, roots);
+
+        Assert.Equal(1, execution.ExitCode);
+        Assert.Contains("KW-ARB-BIN-001", execution.Output, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task Doctor_WhenArbiterOffAndProjectDispatchHookIsInstalled_ReportsAMissingBinary()
     {

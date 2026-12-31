@@ -247,8 +247,10 @@ public sealed class SquadOwnedBlockStatusTests
     {
         GlobalBlockDeployment installed = InstallGlobalBlocks();
 
+        // The installed blocks run the Arbiter program, so a healthy home has it.
         FakeProcessExecutor executor = new FakeProcessExecutor()
-            .WithProbeOutput("kyber-weave-mcp", "kyber-weave-mcp 1.2.3\n");
+            .WithProbeOutput("kyber-weave-mcp", "kyber-weave-mcp 1.2.3\n")
+            .WithMatchingArbiterProbe();
         SquadDoctorCommand command = SquadTestCommands.InMemoryDoctor(
             _state,
             executor,

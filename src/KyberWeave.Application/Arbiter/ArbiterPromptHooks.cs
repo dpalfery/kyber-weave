@@ -115,6 +115,22 @@ public static class ArbiterPromptHooks
         }
     }
 
+    /// <summary>
+    /// Whether any harness's user-level hook or plugin runs the dispatch hook, so the program has to be installed. The
+    /// Copilot file is read strictly, by the shell field the host runs.
+    /// </summary>
+    /// <param name="files">Reads the user-level hook files.</param>
+    /// <param name="environment">Names the host's operating system.</param>
+    /// <param name="globalRoots">Resolves each harness's user folder.</param>
+    /// <param name="home">The user's home directory.</param>
+    public static bool UserDispatchHookInstalled(
+        IWritableFileSystem files, IProcessEnvironment environment, ISquadGlobalRootResolver globalRoots, string home) =>
+        Enum.GetValues<SquadTarget>().Any(target =>
+            ArbiterGlobalHookPaths.Resolve(target, home, globalRoots) is { } path
+            && (target == SquadTarget.Copilot
+                ? UserCopilotHookInsertsPrompt(files, environment, path)
+                : FileRunsDispatchHook(files, path)));
+
     // One file that cannot be read must not hide a hook in another.
     private static bool FileRunsDispatchHook(IWritableFileSystem files, string path)
     {

@@ -410,18 +410,10 @@ internal sealed class SquadDoctorCommand : AsyncCommand<SquadDoctorSettings>
         return true;
     }
 
-    /// <summary>Whether this project's dispatch hooks or the user-level Copilot hook run the Arbiter program.</summary>
-    private bool HasInstalledPromptHook(string workingDirectory)
-    {
-        if (ArbiterPromptHooks.ProjectDispatchHookInstalled(_stateStore, _files, workingDirectory))
-        {
-            return true;
-        }
-
-        string? userHook = ArbiterGlobalHookPaths.Resolve(SquadTarget.Copilot, _environment.HomeDirectory, _globalRoots);
-        return userHook is not null
-            && ArbiterPromptHooks.UserCopilotHookInsertsPrompt(_files, _environment, userHook);
-    }
+    /// <summary>Whether this project's dispatch hooks or a user-level hook run the Arbiter program.</summary>
+    private bool HasInstalledPromptHook(string workingDirectory) =>
+        ArbiterPromptHooks.ProjectDispatchHookInstalled(_stateStore, _files, workingDirectory)
+        || ArbiterPromptHooks.UserDispatchHookInstalled(_files, _environment, _globalRoots, _environment.HomeDirectory);
 
     /// <summary>Whether the repository configuration enables the Arbiter. An unreadable
     /// configuration reads as disabled, the product default.</summary>
