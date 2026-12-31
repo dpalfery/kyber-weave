@@ -1234,7 +1234,7 @@ public partial class CanonSessionProjectorEngine
         }
     }
 
-    /// <summary>Detects a session's findings and stores them in place of the ones it had.</summary>
+    /// <summary>Works out a session's findings. It stores nothing: they are written together with the session's projection.</summary>
     /// <param name="sessionId">Session the findings belong to.</param>
     /// <param name="sessionRecords">Records of the session.</param>
     /// <param name="identities">Identities of all sessions.</param>
@@ -1242,7 +1242,7 @@ public partial class CanonSessionProjectorEngine
     /// All records of the session when the text of some was deleted, else <see langword="null"/>. Without the text a
     /// detector misses what it found before, so <see cref="TextDeletion.JoinFindings"/> decides what stays.
     /// </param>
-    /// <returns>How many findings the session has.</returns>
+    /// <returns>All findings the session has.</returns>
     private IReadOnlyList<StoredFinding> DeriveFindings(
         string sessionId,
         IReadOnlyList<CanonicalRecord> sessionRecords,
