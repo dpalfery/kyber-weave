@@ -125,7 +125,7 @@ internal sealed class SessionToolReader : ISessionToolReader
                 static reader => (
                     reader.GetString(reader.GetOrdinal("call_id")),
                     reader.GetString(reader.GetOrdinal("tool_name")),
-                    reader.IsDBNull(reader.GetOrdinal("succeeded")) ? null : reader.GetInt64(reader.GetOrdinal("succeeded")) == 1L,
+                    SqlText.ReadNullableFlag(reader, "tool_call_outcome", "succeeded"),
                     reader.IsDBNull(reader.GetOrdinal("message")) ? null : reader.GetString(reader.GetOrdinal("message")),
                     reader.GetString(reader.GetOrdinal("harness_id")),
                     StoredVocabulary.ParseSourceKind(reader.GetString(reader.GetOrdinal("source_kind")))));
@@ -207,7 +207,7 @@ internal sealed class SessionToolReader : ISessionToolReader
                 Position: reader.GetInt32(reader.GetOrdinal("position")),
                 ToolName: reader.GetString(reader.GetOrdinal("tool_name")),
                 CostTokens: reader.GetInt64(reader.GetOrdinal("cost_tokens")),
-                Invoked: reader.GetInt64(reader.GetOrdinal("invoked")) == 1L,
+                Invoked: SqlText.ReadFlag(reader, "session_schema_ranked_tool", "invoked"),
                 ServerName: SqlText.ReadNullableString(reader, "server_name")));
 
     private IReadOnlyList<StoredSchemaServerTokens> ReadSessionSchemaServers(string sessionKey) =>
