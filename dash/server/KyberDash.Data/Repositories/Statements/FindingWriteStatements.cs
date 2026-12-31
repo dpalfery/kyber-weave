@@ -129,7 +129,7 @@ internal sealed record InsertFindingEvidenceLink : IStoreStatement
     public required string SpanId { get; init => field = StoreValue.Text("finding_evidence_link", "span_id", value); }
 
     /// <summary>Turn it points at.</summary>
-    public required int TurnIndex { get; init; }
+    public required int TurnIndex { get; init => field = StoreValue.NotNegative(value); }
 
     /// <summary>What it shows.</summary>
     public required string Description { get; init => field = StoreValue.Text("finding_evidence_link", "description", value); }

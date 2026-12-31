@@ -677,18 +677,19 @@ public static class SettingsCleanDoctorReportTests
             Assert.Contains("**dormant-tool-schema**", output, StringComparison.Ordinal);
         }
 
-        /// <summary>A blank filter names nothing, so the findings list ignores it as the rest of the report does.</summary>
+        /// <summary>The list shows the findings of the report, which already applied the filters, and no other stored one.</summary>
         [Theory]
-        [InlineData("")]
-        [InlineData(" ")]
-        public void BlankRunAndSessionFiltersAreIgnored(string blank)
+        [InlineData("markdown")]
+        [InlineData("text")]
+        public void OnlyTheFindingsOfTheReportAreListed(string format)
         {
             Harness harness = new(populated: true);
+            harness.Store.ReplaceFindings([harness.Finding, harness.Finding with { FindingId = "finding-2", DetectorId = "not-in-the-report" }]);
 
-            (int exitCode, string output) = harness.Reports.GenerateReport("markdown", sessionId: blank, runId: blank);
+            (_, string output) = harness.Reports.GenerateReport(format);
 
-            Assert.Equal(0, exitCode);
-            Assert.Contains("**dormant-tool-schema**", output, StringComparison.Ordinal);
+            Assert.Contains("dormant-tool-schema", output, StringComparison.Ordinal);
+            Assert.DoesNotContain("not-in-the-report", output, StringComparison.Ordinal);
         }
 
         [Fact]
@@ -744,7 +745,17 @@ public static class SettingsCleanDoctorReportTests
         }
 
         [Fact]
-        public void LimitIsClampedToOneHundred()
+        public void EveryFilterReachesTheQuery()
+        {
+            Harness harness = new(populated: true);
+
+            _ = harness.Reports.GenerateReport("text", "codex", "sess-1", "run-1", 7);
+
+            harness.Query.Verify(service => service.GetReport("codex", "sess-1", "run-1", 7), Times.Once);
+        }
+
+        [Fact]
+        public void LimitIsClampedToTwoHundred()
         {
             Harness harness = new(populated: true);
 
@@ -773,6 +784,7 @@ public static class SettingsCleanDoctorReportTests
                         sessionCount = 3,
                         findingCount = 1,
                         harnessCount = 1,
+                        findings = populated ? new[] { new { id = "finding-1" } } : [],
                     }));
                 if (populated)
                 {
@@ -1183,31 +1195,7 @@ public static class SettingsCleanDoctorReportTests
             InMemoryRelationalStore store = new();
             FakePricingRepository pricing = new();
 
-            WriteRichSession(
-                store,
-                sessionId: "sess-recent",
-                harnessId: "claude-code",
-                startedAt: FixedNow.AddDays(-2),
-                inputTokens: 1_000,
-                cacheReadTokens: 800,
-                reportedCostUsd: 0.25,
-                toolResultText: new string('a', 14_000));
-            WriteRichSession(
-                store,
-                sessionId: "sess-old",
-                harnessId: "codex",
-                startedAt: FixedNow.AddDays(-20),
-                inputTokens: 1_000,
-                cacheReadTokens: 0,
-                reportedCostUsd: 0.75,
-                toolResultText: new string('b', 14_000));
-
-            _ = new CanonProjectionService(
-                store,
-                store,
-                store,
-                new CanonSessionProjectorEngine(store, store, store, pricing, new FakeTextTokenizer()),
-                new CanonRollupsEngine(store, store, store, pricing)).ProjectAll();
+            ProjectRecentAndOldSessions(store, pricing);
 
             KyberBridgeEngine bridge = CreateBridge(store, pricing: pricing);
             DashboardQueryService queryService = new(bridge);
@@ -1253,6 +1241,63 @@ public static class SettingsCleanDoctorReportTests
             Assert.Equal(runForOld.RunId, runScoped.GetProperty("scope").GetProperty("runId").GetString());
             Assert.Equal(1, runScoped.GetProperty("sessionCount").GetInt32());
             Assert.Equal("sess-old", runScoped.GetProperty("latestSession").GetProperty("sessionId").GetString());
+
+            int findingsOfRun = store.ListFindings(sessionId: "sess-old").Count;
+            Assert.NotEqual(0, findingsOfRun);
+            Assert.Equal(findingsOfRun, runScoped.GetProperty("findingCount").GetInt32());
+            Assert.Equal(findingsOfRun, queryService.GetFindings(runId: runForOld.RunId).GetProperty("total").GetInt32());
+            Assert.Equal(0, queryService.GetFindings(runId: runForOld.RunId, sessionId: "sess-recent").GetProperty("total").GetInt32());
+        }
+
+        /// <summary>The printed report lists findings of the harness, session and window its summary counts.</summary>
+        [Fact]
+        public void PrintedReportListsTheFindingsItsSummaryCounts()
+        {
+            InMemoryRelationalStore store = new();
+            FakePricingRepository pricing = new();
+            ProjectRecentAndOldSessions(store, pricing);
+            ReportService reports = new(new DashboardQueryService(CreateBridge(store, pricing: pricing)), store);
+
+            string Print(string? harness = null, string? sessionId = null) =>
+                reports.GenerateReport("markdown", harness, sessionId, limit: 50).Output;
+
+            Assert.NotEmpty(store.ListFindings(sessionId: "sess-old"));
+            Assert.Contains("- **findings:** 0", Print(harness: "codex"), StringComparison.Ordinal);
+            Assert.Contains("_No findings recorded._", Print(harness: "codex"), StringComparison.Ordinal);
+            Assert.DoesNotContain("_No findings recorded._", Print(harness: "claude-code"), StringComparison.Ordinal);
+            Assert.DoesNotContain("_No findings recorded._", Print(sessionId: " sess-recent "), StringComparison.Ordinal);
+            Assert.DoesNotContain("_No findings recorded._", Print(sessionId: " "), StringComparison.Ordinal);
+            Assert.Contains("_No findings recorded._", Print(sessionId: "sess-other"), StringComparison.Ordinal);
+        }
+
+        /// <summary>Stores a Claude Code session two days old and a Codex session twenty days old, and projects both.</summary>
+        private static void ProjectRecentAndOldSessions(InMemoryRelationalStore store, FakePricingRepository pricing)
+        {
+            WriteRichSession(
+                store,
+                sessionId: "sess-recent",
+                harnessId: "claude-code",
+                startedAt: FixedNow.AddDays(-2),
+                inputTokens: 1_000,
+                cacheReadTokens: 800,
+                reportedCostUsd: 0.25,
+                toolResultText: new string('a', 14_000));
+            WriteRichSession(
+                store,
+                sessionId: "sess-old",
+                harnessId: "codex",
+                startedAt: FixedNow.AddDays(-20),
+                inputTokens: 1_000,
+                cacheReadTokens: 0,
+                reportedCostUsd: 0.75,
+                toolResultText: new string('b', 14_000));
+
+            _ = new CanonProjectionService(
+                store,
+                store,
+                store,
+                new CanonSessionProjectorEngine(store, store, store, pricing, new FakeTextTokenizer()),
+                new CanonRollupsEngine(store, store, store, pricing)).ProjectAll();
         }
 
         [Fact]

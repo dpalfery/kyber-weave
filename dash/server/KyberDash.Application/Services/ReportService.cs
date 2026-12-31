@@ -51,11 +51,7 @@ public class ReportService : IReportService
         int boundedLimit = Math.Clamp(limit, 1, 200);
         JsonElement report = query.GetReport(harness, sessionId, runId, boundedLimit);
         IReadOnlyList<StoredHarnessRollup> rollups = projections.ListHarnessRollups();
-        IReadOnlyList<StoredFindingKey> scoped = projections.ListFindingKeys(
-            string.IsNullOrWhiteSpace(runId) ? null : runId,
-            string.IsNullOrWhiteSpace(sessionId) ? null : sessionId);
-        IReadOnlyList<StoredFinding> findings = projections.FindingsByIds(
-            [.. scoped.Take(boundedLimit).Select(static finding => finding.FindingId)]);
+        IReadOnlyList<StoredFinding> findings = projections.FindingsByIds(ReadFindingIds(report));
 
         return format.Trim().ToUpperInvariant() switch
         {
@@ -214,6 +210,14 @@ public class ReportService : IReportService
         yield return ("harnesses", ReadNumber(report, "harnessCount"));
         yield return ("generated", ReadString(report, "generatedAt"));
     }
+
+    /// <summary>Reads the ids of the findings the report lists, so every format applies the same filters and window.</summary>
+    private static List<string> ReadFindingIds(JsonElement report) =>
+        report.ValueKind == JsonValueKind.Object
+            && report.TryGetProperty("findings", out JsonElement findings)
+            && findings.ValueKind == JsonValueKind.Array
+            ? [.. findings.EnumerateArray().Select(static finding => finding.GetProperty("id").GetString()).OfType<string>()]
+            : [];
 
     private static string ReadNumber(JsonElement report, string property) =>
         report.TryGetProperty(property, out JsonElement value) && value.ValueKind == JsonValueKind.Number

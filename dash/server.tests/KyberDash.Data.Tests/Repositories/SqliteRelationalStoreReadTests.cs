@@ -1959,6 +1959,21 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
         Assert.Equivalent(memoryProj.GetPrediction("pred-missing"), sqliteProj.GetPrediction("pred-missing"), strict: true);
     }
 
+    /// <summary>A run's findings are the ones that name it and the ones of its sessions, on both stores.</summary>
+    [Fact]
+    public void FindingsOfARun_IncludeThoseOfItsSessions()
+    {
+        TestStore sqlite = new(Path.Combine(directory.Path, "run-findings", "canon.db"), new SqliteCircuitBreaker(), PhysicalRelationalStoreFileSystem.Instance);
+        InMemoryRelationalStore memory = new();
+        SeedPopulatedStores(sqlite, memory);
+
+        AssertFindingKeyParity(memory, sqlite, "run-cc", "sess-unproj");
+        AssertFindingKeyParity(memory, sqlite, "run-cp", "sess-unproj");
+        Assert.Equal(["find-1", "find-3"], sqlite.ListFindingKeys(runId: "run-cc").Select(static finding => finding.FindingId));
+        Assert.Equal(["find-3"], sqlite.ListFindingKeys("run-cc", "sess-unproj").Select(static finding => finding.FindingId));
+        Assert.Empty(sqlite.ListFindingKeys("run-cp", "sess-unproj"));
+    }
+
     /// <summary>The key read names the same findings as the full read, in the same order, on both stores.</summary>
     private static void AssertFindingKeyParity(
         IProjectionStore memory,
@@ -2784,6 +2799,18 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
                 EvidenceLinks: [],
                 RunId: "run-cp",
                 SessionId: "sess-copilot"),
+            new StoredFinding(
+                FindingId: "find-3",
+                DetectorId: "prefix-cache-break",
+                Title: "Cache miss",
+                Mechanism: "Prompt drift",
+                Confidence: "medium",
+                Recommendation: "Keep prefix stable",
+                OutcomeRiskCaveat: "Medium",
+                RankScore: 60.0,
+                EvidenceLinks: [],
+                RunId: "sess-unproj",
+                SessionId: "sess-unproj"),
         ];
         sqlite.ReplaceFindings(findings);
         memory.ReplaceFindings(findings);

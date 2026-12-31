@@ -568,9 +568,10 @@ public class SqliteRelationalStoreWriteTests
         AssertConstraintViolated(() => store.WriteBatch(nullSignalsBatch), database);
 
         // The operation of a record is checked before its name, so an unknown one is what the error names.
-        AssertConstraintViolated(
-            () => store.WriteBatch(nullSignalsBatch with { Records = [validRecord with { Op = (RecordOp)99, Name = "{}" }] }),
-            database);
+        DashValidationException unknownOperation = Assert.Throws<DashValidationException>(
+            () => store.WriteBatch(nullSignalsBatch with { Records = [validRecord with { Op = (RecordOp)99, Name = "{}" }] }));
+        Assert.Equal("STORE_CONSTRAINT_VIOLATED", unknownOperation.Code);
+        Assert.Contains("RecordOp '99'", unknownOperation.Message, StringComparison.Ordinal);
 
         Assert.All((double[])[double.NaN, double.PositiveInfinity, double.NegativeInfinity], amount =>
             AssertConstraintViolated(

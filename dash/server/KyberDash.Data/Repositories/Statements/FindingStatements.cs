@@ -29,8 +29,20 @@ internal static class FindingSql
         LEFT JOIN finding_session fs ON fs.finding_id = f.finding_id
         """;
 
+    /// <summary>
+    /// Keeps the findings of one run. A derived run groups sessions and is not named on the finding rows, so these
+    /// are the findings that name the run or any of its sessions.
+    /// </summary>
+    internal const string OfRun = """
+        WHERE (fr.run_id = $runId OR fs.session_id IN (
+            SELECT es.session_id FROM execution e
+            JOIN execution_session es ON es.execution_id = e.execution_id
+            WHERE e.run_id = $runId))
+        AND ($sessionId IS NULL OR fs.session_id = $sessionId)
+        """;
+
     /// <summary>Makes the statement that reads findings by the filters given.</summary>
-    /// <param name="runId">Run a finding must have, or <see langword="null"/> for any.</param>
+    /// <param name="runId">Run a finding must belong to, or <see langword="null"/> for any.</param>
     /// <param name="sessionId">Session a finding must have, or <see langword="null"/> for any.</param>
     /// <returns>The statement.</returns>
     internal static IStoreStatement FindingsFor(string? runId, string? sessionId) =>
@@ -39,7 +51,7 @@ internal static class FindingSql
         : new AllFindings();
 
     /// <summary>Makes the statement that reads the keys of findings by the filters given.</summary>
-    /// <param name="runId">Run a finding must have, or <see langword="null"/> for any.</param>
+    /// <param name="runId">Run a finding must belong to, or <see langword="null"/> for any.</param>
     /// <param name="sessionId">Session a finding must have, or <see langword="null"/> for any.</param>
     /// <returns>The statement.</returns>
     internal static IStoreStatement KeysFor(string? runId, string? sessionId) =>
@@ -58,7 +70,7 @@ internal sealed record AllFindings : IStoreStatement;
 /// <summary>Reads the details of one run's findings, best rank first.</summary>
 [StoreSql($"""
     {FindingSql.Findings}
-    WHERE fr.run_id = $runId AND ($sessionId IS NULL OR fs.session_id = $sessionId)
+    {FindingSql.OfRun}
     ORDER BY f.rank_score DESC, f.rowid ASC
     """)]
 internal sealed record FindingsOfRun : IStoreStatement
@@ -119,7 +131,7 @@ internal sealed record AllFindingKeys : IStoreStatement;
 /// <summary>Reads the keys of one run's findings, best rank first.</summary>
 [StoreSql($"""
     {FindingSql.Keys}
-    WHERE fr.run_id = $runId AND ($sessionId IS NULL OR fs.session_id = $sessionId)
+    {FindingSql.OfRun}
     ORDER BY f.rank_score DESC, f.rowid ASC
     """)]
 internal sealed record FindingKeysOfRun : IStoreStatement

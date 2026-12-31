@@ -560,7 +560,7 @@ public interface IProjectionStore
     StoredFinding? GetFinding(string findingId);
 
     /// <summary>Lists diagnostic findings optionally filtered by <paramref name="runId"/> or <paramref name="sessionId"/>.</summary>
-    /// <param name="runId">Optional run identifier filter.</param>
+    /// <param name="runId">Optional run filter. It keeps the findings that name the run or any session of its executions.</param>
     /// <param name="sessionId">Optional session identifier filter.</param>
     IReadOnlyList<StoredFinding> ListFindings(string? runId = null, string? sessionId = null);
 
@@ -568,7 +568,7 @@ public interface IProjectionStore
     /// Lists the findings <see cref="ListFindings"/> would, in the same order, without their text or evidence.
     /// Count, filter or page over these, then read the findings shown with <see cref="FindingsByIds"/>.
     /// </summary>
-    /// <param name="runId">Optional run identifier filter.</param>
+    /// <param name="runId">Optional run filter. It keeps the findings that name the run or any session of its executions.</param>
     /// <param name="sessionId">Optional session identifier filter.</param>
     IReadOnlyList<StoredFindingKey> ListFindingKeys(string? runId = null, string? sessionId = null);
 
