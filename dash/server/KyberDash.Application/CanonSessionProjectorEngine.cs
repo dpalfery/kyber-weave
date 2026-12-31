@@ -507,12 +507,19 @@ public partial class CanonSessionProjectorEngine
         DirtyProjectionState? dirtyState = operationalStore.GetProjectionDirtyState();
         IncrementalPlan incremental = ResolveIncrementalPlan(forReads, previousState, dirtyState, currentMarker);
         int? detectorVersion = operationalStore.GetStoreState()?.DetectorVersion;
-        bool follows = ownPasses?.Last.IsStoredIn(operationalStore, projections) == true;
         ProjectionWatermark? since = incremental.CanIncremental && previousState is not null
             ? new ProjectionWatermark(previousState.RecordsMarker, detectorVersion)
             : null;
 
         ProjectionPlan plan = BuildProjectionPlan(forReads, incremental.CanIncremental, incremental.DirtySet);
+
+        // Read before the pass does its work, so that another process's pass meanwhile shows as a difference.
+        ProjectionWatermark through = new(
+            currentMarker,
+            incremental.StampDetector ? RelationalStoreVersions.DetectorVersion : detectorVersion);
+        ProjectionPoint last = new(through, plan.DeferredKeys, projections);
+        OwnPasses? previous = ownPasses;
+        bool follows = previous?.Last.IsStoredIn(operationalStore, projections) == true;
 
         CachedTokenCounter counter = new(operationalStore, tokenizer);
         (int builtCount, int skippedCount, int findingsCount, List<string> rebuiltKeys) = RebuildPlannedSessions(plan, counter);
@@ -522,12 +529,9 @@ public partial class CanonSessionProjectorEngine
 
         RebuildRunExecutionProjection();
 
-        ProjectionWatermark through = new(
-            currentMarker,
-            incremental.StampDetector ? RelationalStoreVersions.DetectorVersion : detectorVersion);
-        ownPasses = new OwnPasses(
-            follows ? ownPasses!.First : through,
-            new ProjectionPoint(through, plan.DeferredKeys, projections));
+        follows = follows && ProjectionPoint.ReadWatermark(operationalStore) == previous!.Last.Watermark;
+        long first = previous?.Last.Watermark.RecordsMarker == currentMarker ? currentMarker + 1 : currentMarker;
+        ownPasses = new OwnPasses(follows ? previous!.First : first, last);
 
         long finalMarker = operationalStore.GetWriteMarker();
         if (finalMarker > currentMarker)
@@ -566,13 +570,16 @@ public partial class CanonSessionProjectorEngine
     /// <returns><see langword="false"/> when another process finished one, or may have.</returns>
     internal bool IsOnlyOneToPassSince(ProjectionWatermark from) =>
         ownPasses is { } own
-        && from.RecordsMarker >= own.First.RecordsMarker
+        && from.RecordsMarker >= own.First
         && own.Last.IsStoredIn(operationalStore, projections);
 
     /// <summary>This engine's latest passes, back to the last one that did not start where the one before it ended.</summary>
-    /// <param name="First">Watermark of the earliest of them.</param>
+    /// <param name="First">
+    /// Records marker of the earliest of them, or the next one when a pass before them ended at the same marker,
+    /// because the marker cannot tell those two apart.
+    /// </param>
     /// <param name="Last">Where the latest left the store.</param>
-    private sealed record OwnPasses(ProjectionWatermark First, ProjectionPoint Last);
+    private sealed record OwnPasses(long First, ProjectionPoint Last);
 
     private sealed record IncrementalPlan(bool CanIncremental, HashSet<string>? DirtySet, bool StampDetector);
 

@@ -2684,6 +2684,14 @@ public class InMemoryRelationalStore :
     }
 
     /// <inheritdoc />
+    public IReadOnlyList<StoredExecution> ListExecutionsForSessions(IReadOnlyCollection<string> sessionIds)
+    {
+        ArgumentNullException.ThrowIfNull(sessionIds);
+        HashSet<string> wanted = new(sessionIds, StringComparer.Ordinal);
+        return [.. ListExecutions().Where(execution => execution.SessionId is string session && wanted.Contains(session))];
+    }
+
+    /// <inheritdoc />
     public IReadOnlyList<StoredExecution> ListExecutionsByHarness(string harnessId)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(harnessId);

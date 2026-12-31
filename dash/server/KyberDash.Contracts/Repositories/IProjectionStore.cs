@@ -524,6 +524,10 @@ public interface IProjectionStore
     /// <param name="runIds">Run identifiers; an empty list reads nothing.</param>
     IReadOnlyList<StoredExecution> ListExecutionsForRuns(IReadOnlyList<string> runIds);
 
+    /// <summary>Lists the agent executions of the sessions in <paramref name="sessionIds"/>, however many there are.</summary>
+    /// <param name="sessionIds">Session identifiers; an empty collection reads nothing.</param>
+    IReadOnlyList<StoredExecution> ListExecutionsForSessions(IReadOnlyCollection<string> sessionIds);
+
     /// <summary>Lists agent executions belonging to <paramref name="harnessId"/>.</summary>
     /// <param name="harnessId">Harness identifier.</param>
     IReadOnlyList<StoredExecution> ListExecutionsByHarness(string harnessId);

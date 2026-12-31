@@ -252,7 +252,8 @@ internal sealed class SessionSectionReader : ISessionSectionReader
         sql.Append("SELECT c.root, cp.span_id, c.ord, cp.position, ");
         sql.Append("cp.bucket, cpt.part_text ");
         sql.Append("FROM candidate c ");
-        sql.Append("JOIN content_part cp ON cp.span_id = c.span ");
+        // CROSS JOIN keeps this order; some SQLite versions otherwise start from every content part in the store.
+        sql.Append("CROSS JOIN content_part cp ON cp.span_id = c.span ");
         sql.Append("LEFT JOIN content_part_text cpt ON cpt.span_id = cp.span_id AND cpt.position = cp.position ");
         sql.Append("ORDER BY c.root ASC, c.ord ASC, cp.position ASC");
 

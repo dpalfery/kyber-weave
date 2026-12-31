@@ -65,7 +65,7 @@ internal sealed class ProjectionPoint
         [
             .. projections.SessionHeadersByKeys(wanted),
             .. projections.SessionContextPeaks(wanted),
-            .. projections.ListExecutions().Where(execution => execution.SessionId is string session && wanted.Contains(session)),
+            .. projections.ListExecutionsForSessions(wanted),
         ];
     }
 }

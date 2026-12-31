@@ -463,6 +463,78 @@ public sealed class ProjectionQueryBudgetTests : IDisposable
         }
     }
 
+    /// <summary>Another process may also finish its pass while a pass that only defers is still running.</summary>
+    [Theory]
+    [InlineData(false, 0)]
+    [InlineData(false, 1)]
+    [InlineData(true, 1)]
+    public void TotalsOvertakenDuringAPassThatOnlyDefers_AreProjectedAgain(bool byANewSession, int sessionListsBefore)
+    {
+        Harnessed store = Seeded(3, readPathSessionRecordBudget: 2);
+        Harnessed otherProcess = Harnessed.Over(store.Database, store.Database.OpenStore(), readPathSessionRecordBudget: 2);
+        OvertakenReader reader = new(store.Store);
+        CanonSessionProjectorEngine projector = new(reader, store.Store, store.Store, new FakePricingRepository(), new FakeTextTokenizer(), 2);
+        CanonRollupsEngine rollups = new(reader, store.Store, store.Store, new FakePricingRepository(), projector);
+        WriteSession(store.Store, Key(0), [Turn(Key(0), 6)]);
+        WriteSession(store.Store, Key(7), [Turn(Key(7), 1), Turn(Key(7), 2), Turn(Key(7), 3)]);
+        ProjectionPassReport older = projector.ProjectIncrementalForReads();
+        ProjectionPassReport? deferring = null;
+        reader.AfterReads.Enqueue(() =>
+        {
+            for (int list = 0; list < sessionListsBefore; list++)
+            {
+                reader.AfterSessionLists.Enqueue(static () => { });
+            }
+
+            reader.AfterSessionLists.Enqueue(() =>
+            {
+                if (byANewSession)
+                {
+                    WriteSession(otherProcess.Store, Key(8), [Turn(Key(8), 1, input: 9_000, cacheRead: 4_000)]);
+                    _ = otherProcess.Rollups.ProjectRunsAndHarnesses(otherProcess.Projector.ProjectIncrementalForReads());
+                }
+                else
+                {
+                    _ = otherProcess.Service.ProjectAll();
+                }
+            });
+            if (byANewSession)
+            {
+                WriteSession(store.Store, Key(7), [Turn(Key(7), 4)]);
+            }
+
+            deferring = projector.ProjectIncrementalForReads();
+            Assert.Empty(reader.AfterSessionLists);
+        });
+
+        _ = rollups.ProjectRunsAndHarnesses(older);
+        Assert.Equal((0, 0), (deferring!.Built, deferring.Pruned));
+
+        Assert.Equal(2, reader.SessionsPerRead.Count);
+        AssertStoredTotalsMatchScratch(store);
+    }
+
+    /// <summary>A pass lists every execution once, to rebuild them; checking where it left the store reads the waiting sessions' only.</summary>
+    [Fact]
+    public void APassThatDefers_ReadsOnlyTheWaitingSessionsExecutions()
+    {
+        Harnessed store = Seeded(3, readPathSessionRecordBudget: 2);
+        WriteSession(store.Store, Key(7), [Turn(Key(7), 1), Turn(Key(7), 2), Turn(Key(7), 3)]);
+        store.Database.ClearRecordedSql();
+
+        _ = store.Projector.ProjectIncrementalForReads();
+
+        string[] reads = [.. store.Database.ExecutedReads.Where(static read => read.Contains("FROM execution e", StringComparison.Ordinal))];
+        string[] keyed = [.. reads.Where(static read => read.Contains($"'{Key(7)}'", StringComparison.Ordinal))];
+        Assert.NotEmpty(keyed);
+        Assert.Single(reads.Except(keyed));
+        Assert.Equal(keyed.Length + 1, reads.Length);
+        Assert.All(keyed, read =>
+        {
+            Assert.DoesNotContain(PlanOf(store.Database, read), static step => step.StartsWith("SCAN", StringComparison.Ordinal));
+        });
+    }
+
     /// <summary>Sessions of an excluded harness leave nothing to total, which is not a reason to total again on every request.</summary>
     [Fact]
     public void AStoreWithNothingToTotal_IsTotalledOncePerWatermark()
@@ -738,7 +810,21 @@ public sealed class ProjectionQueryBudgetTests : IDisposable
     {
         public Queue<Action> AfterReads { get; } = new();
 
+        public Queue<Action> AfterSessionLists { get; } = new();
+
         public List<int> SessionsPerRead { get; } = [];
+
+        /// <inheritdoc />
+        public override IReadOnlyList<CollectedSession> Sessions(string? harnessId = null)
+        {
+            IReadOnlyList<CollectedSession> sessions = base.Sessions(harnessId);
+            if (AfterSessionLists.TryDequeue(out Action? overtake))
+            {
+                overtake();
+            }
+
+            return sessions;
+        }
 
         /// <inheritdoc />
         public override IReadOnlyList<SessionReportFigure> SessionReportFigures(

@@ -1244,6 +1244,20 @@ internal sealed class ProjectionStore : IProjectionStore, ISessionProjectionRead
     }
 
     /// <inheritdoc />
+    public IReadOnlyList<StoredExecution> ListExecutionsForSessions(IReadOnlyCollection<string> sessionIds)
+    {
+        ArgumentNullException.ThrowIfNull(sessionIds);
+        return [.. sessionIds.Distinct(StringComparer.Ordinal).Chunk(SqlText.MaxKeysPerStatement).SelectMany(ids =>
+        {
+            Dictionary<string, object?> parameters = SqlText.NewParameters();
+            return QueryExecutions(
+                "e.execution_id IN (SELECT execution_id FROM execution_session WHERE session_id IN " +
+                $"({SqlText.SessionKeyListFilter(ids, parameters)}))",
+                parameters);
+        })];
+    }
+
+    /// <inheritdoc />
     public IReadOnlyList<StoredExecution> ListExecutionsByHarness(string harnessId)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(harnessId);
