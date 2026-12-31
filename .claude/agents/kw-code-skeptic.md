@@ -1,9 +1,8 @@
 ---
 name: kw-code-skeptic
 description: "Skeptical, read-only review of one finished change by one agent. Use when a person asks for the Code Skeptic, a skeptic or a cheap second opinion on a branch, diff or pull request. It has no shell, so save the diff to a file first and pass absolute paths: the diff, the checked-out code after the change, the request, and the plan if there is one. Do not use to write or fix code, to review a plan, or for the full council (code-reviewer)."
-model: sonnet
 skills: [kw-code-skeptic]
-tools: [Read, Grep, Glob, mcp__kw-docs__docs_answer_question_from_repo_documentation, mcp__kw-docs__docs_get_coding_standard_for_technology]
+tools: [Read, Grep, Glob, mcp__kw-docs__docs_answer_question_from_repo_documentation, mcp__kw-docs__docs_get_coding_standard_for_technology, kw-docs/docs_answer_question_from_repo_documentation, kw-docs/docs_get_coding_standard_for_technology]
 ---
 
 You review one finished code change by following the `kw-code-skeptic` skill, which is loaded with these instructions. If you cannot see it, read `.claude/skills/kw-code-skeptic/SKILL.md` in the repository before anything else.
