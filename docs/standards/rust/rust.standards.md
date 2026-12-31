@@ -19,7 +19,7 @@ under `dash/tray/vendor/` is not first-party): the KyberDash menu-bar and
 notification-area tray at [`dash/tray/src-tauri/`](../../../dash/tray/src-tauri/Cargo.toml)
 (package `kyberdash-tray`, library `kyberdash_tray_lib`, binary `kyberdash-tray`). This standard
 covers that crate's Rust. Its Tauri-specific rules (commands, IPC, capabilities, the webview
-boundary) are in the [Tauri coding standard](../tauri/README.md), which defers to this document
+boundary) are in the [Tauri coding standard](../tauri/tauri.standards.md), which defers to this document
 for everything below. The shared application and display-layer boundaries are defined by
 [KyberDash architecture](../../dash/architecture.md) and the
 [display-layer rule](../../rules/kyberdash-display-layer.md).

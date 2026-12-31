@@ -487,7 +487,7 @@ The tier for each attempt comes from the task file's difficulty and the attempts
 `tier = min(hard, rated difficulty + failed attempts)`, so an `easy` task starts on `dev-easy`,
 `medium` and an unrated task on `dev-medium`, and `hard` on `dev-hard`; a failed attempt moves one
 tier up and never down. The roster, the agents of each roster and the tier table are in the
-[Kyber-Squad architecture](../kyber-squad/architecture.md#12-the-worker-roster-and-developer-tiers).
+[Kyber-Squad architecture](kyber-squad/architecture.md#12-the-worker-roster-and-developer-tiers).
 
 It is not published in the `AGENTS.md` Config Reg block, unlike the paths an agent looks up
 there: the task file is the record a run reads, and the CLI and the MCP server read the host
