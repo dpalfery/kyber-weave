@@ -116,7 +116,7 @@ flowchart TD
   `~/.kyberdash/tray.json` at the staged `kyberdash` binary.
 - **Who hosts what**: the tray spawns (or attaches to) `web --no-open` and nothing else — it
   never starts `kyber otel`. Inside `kyberdash web`, `OtlpCollectorService` runs in-process on OTLP
-  port 4318 while `settings.receiverHosted` is enabled, and `JobSchedulerService` runs scheduled
+  port 4318 unless `web` was started with `--no-otlp`, and `JobSchedulerService` runs scheduled
   maintenance in-process under `JobsLease` (`jobs.lock`). Neither spawns Node worker children.
 - **One shared projection**: whichever entry fills the store — a folder import or live OTLP
   ingest — or rebuilds it (`kyber build`), the derived data every surface reads is produced by the same
@@ -693,9 +693,9 @@ dashboard and the tray — see the [adoption guide](onboarding.md#configure). Th
 section is the operator detail beneath it.
 
 Seven settings, stored in the `operator_setting_*` tables of `canon.db` (`SettingsService` in `dash/server/KyberDash.Application/Services/SettingsService.cs`), so a
-change made in one place is the change every other surface sees. Reads fail closed: an
-unrecognised stored value reads as the default rather than being coerced, and an
-unrecognised value is refused before anything is written.
+change made in one place is the change every other surface sees. A setting that was never saved reads as its
+default, and so does a stored number outside its range. A stored value that cannot be read, such as an on/off value
+other than `0` or `1`, is an error, not the default; `kyberdash web` then still starts, on port `4747`. An unrecognised new value is refused before anything is written.
 
 ```bash
 kyberdash kyber settings
@@ -709,7 +709,7 @@ its Maintenance panel (scheduled import, pause and cadence) and the tray (all bu
 | `folder_import.scheduled` | `settings.folder_import.scheduled` | `off` | Whether the **scheduled** refresh reads folder sources. An import you ask for (`kyber import-history`, or the dashboard or tray) is never gated by it. |
 | `jobs.paused` | `settings.jobs.paused` | `off` | Pauses the scheduled jobs — see below. |
 | `jobs.refresh_cadence_minutes` | `settings.jobs.refresh_cadence_minutes` | `5` | How often the job host looks for work; a whole number of minutes, 1 to 1440. |
-| `receiver.hosted` | `settings.receiver.hosted` | `off` | Whether the `kyberdash web` server runs the OTLP receiver child. |
+| `receiver.hosted` | `settings.receiver.hosted` | `off` | Changes only the receiver status that the dashboard and the tray show. `kyberdash web` runs the OTLP receiver either way, unless it is started with `--no-otlp`. |
 | `dashboard.port` | `settings.dashboard.port` | `4747` | The loopback port `kyberdash web` listens on. Takes effect on the next engine restart — see below. |
 | Delete old text | `textDeletionEnabled` over HTTP | `off` | Whether the engine deletes the stored text of sessions with no activity for the chosen days ([§4](#4-content-retention-policy)). |
 | Days to keep text | `textRetentionDays` over HTTP | `14` | How many days a session must be without activity before its text is deleted; a whole number, 1 to 3650. |
@@ -724,7 +724,7 @@ refused whole.
 the web Settings drawer or `PUT /api/kyber/settings` — never rebinds
 the running server: the current process keeps serving its port, and the next `kyberdash web`
 start binds the persisted one. Precedence at startup is an explicit `--port` for that run,
-then the persisted `dashboard.port`, then `4747`. A persisted port must be a TCP port,
+then the `KYBER_DASH_PORT` environment variable, then the persisted `dashboard.port`, then `4747`. A persisted port must be a TCP port,
 1 to 65535: `0` and anything outside the range are refused, because a stored `0` would land
 every later startup somewhere unannounced. When the configured port is already taken, the
 start is refused with an error naming the port and the remedy (stop the holder, pass `--port`
@@ -1134,8 +1134,10 @@ stored records. It takes no scope: it cannot be limited to one harness or source
 
 #### Tool Result Truncation and Parser Checkpoint Re-synthesis (issues #180, #232)
 
-A tool result read from a harness's local files is stored up to 64 KiB (65,536 bytes). A longer one is
-cut, its stored part keeps the size it had before the cut, and the API marks it `truncated: true`.
+A tool result is stored up to 64 KiB (65,536 bytes), whether it came from a harness's local files or over
+OTLP. A longer plain text is cut, its stored part keeps the size it had before the cut, and the API marks it
+`truncated: true`. A result that is a JSON document is not cut: whatever its length, only its size and token
+count are stored, not its text, and it is not marked as truncated.
 
 Each source checkpoint records the parser contract version it was read with. When that version
 changes, the checkpoint is stale, so the next read of that source parses the unit again.
@@ -1376,8 +1378,8 @@ To run the complete production bundle served directly by the KyberDash CLI engin
    ```
 
    **Supported CLI Options & Environment Variables**:
-   - `--port <number>`: HTTP port for this run only (overrides the persisted `dashboard.port`; default `4747`). A taken port refuses the start with an actionable error — it never falls back to a random port.
-   - `--period <today|week|month|all>`: Pre-filter metrics and cost aggregations.
+   - `--port <number>`: HTTP port for this run only (overrides `KYBER_DASH_PORT` and the persisted `dashboard.port`; default `4747`). A taken port refuses the start with an actionable error — it never falls back to a random port.
+   - `KYBER_DASH_PORT`: the same port when `--port` is not given. It also overrides the persisted `dashboard.port`.
    - `KYBER_CANON_DB`: Path to the canonical store (default: `~/.kyberdash/canon.db`).
 
    Check which engine version is answering. The route is store-free, so it answers at once even while a projection runs:
@@ -1795,8 +1797,8 @@ dotnet test dash/server/KyberDash.sln -c Release --no-build --filter "FullyQuali
 >
 > - `kyberdash kyber capture` prints where the receiver runs and exits `0`. It does the same with
 >   `status`, `enable` or `disable` after it, and changes nothing.
-> - `kyberdash kyber capture plugin install` only reports the plugin's path. It writes nothing and has
->   no `--dry-run`.
+> - `kyberdash kyber capture plugin install` only reports the plugin's path and writes nothing. It ignores
+>   `--dry-run`, and any other option it does not know, and still exits `0`.
 > - The Settings drawer's harness switches do not switch a harness: the engine's capture route accepts
 >   only the receiver switch and the Factory content consent.
 > - `kyberdash kyber capture plugin consent --harness factory` writes the Factory consent file, under a

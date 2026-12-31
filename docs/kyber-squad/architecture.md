@@ -813,9 +813,10 @@ kyberdash kyber capture plugin install --harness factory --preserve
   ([issue 696](https://github.com/dpalfery/kyber-weave/issues/696), [issue 697](https://github.com/dpalfery/kyber-weave/issues/697)). The consent
   verb only writes the consent file.
 - **Guidance wording.** Squad prints no OpenCode or Factory restart line of its own. It relays the
-  `harness opencode: ` lines the verb prints, and KyberDash owns their wording (ADR 0031). After an
-  install or upgrade that changed the plugin file, the relayed line reads: `OpenCode 2.x picks up the capture plugin
-  for new sessions; if KyberDash shows no new OpenCode sessions, restart OpenCode.` Squad cannot restart OpenCode.
+  `harness opencode: ` lines the verb prints, and KyberDash owns their wording (ADR 0031). In the
+  design, after an install or upgrade that changed the plugin file, the relayed line reads: `OpenCode 2.x picks up the capture plugin
+  for new sessions; if KyberDash shows no new OpenCode sessions, restart OpenCode.` As of 2026-12-31 the verb prints no
+  such line, so Squad relays none. Squad cannot restart OpenCode.
 - **Support.** The OpenCode plugin targets OpenCode 2.x only. Squad does not check the OpenCode
   version before it runs the verb
   ([ADR 0048](../adr/0048-opencode-capture-is-a-v2-only-plugin-pipeline.md)). The Factory plugin

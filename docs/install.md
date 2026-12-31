@@ -537,8 +537,9 @@ run, with no second command:
 
 `--no-restart` skips the engine and tray steps. The plugin step still runs when the plugin is
 installed. `--no-kyberdash` skips all three. A failed step is reported by name and does not roll back
-the binaries. When the plugin file changed, the output says: `OpenCode 2.x picks up the capture plugin for new
-sessions; if KyberDash shows no new OpenCode sessions, restart OpenCode.` KyberDash cannot restart OpenCode itself.
+the binaries. In the design, when the plugin file changed, the output says: `OpenCode 2.x picks up the capture plugin for new
+sessions; if KyberDash shows no new OpenCode sessions, restart OpenCode.` Today the plugin step changes no file and never
+prints that line. KyberDash cannot restart OpenCode itself.
 
 Update the tray directly with:
 

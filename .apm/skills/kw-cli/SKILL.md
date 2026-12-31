@@ -117,8 +117,8 @@ kyber-weave docs mcp-migrate [path] [--target <slugs>] [--dry-run]
   reads or writes user-scope files such as `~/.claude.json`.
 
 KyberDash shares one settings store across the CLI, the web dashboard, and the tray. The CLI
-only reads it. The user changes a setting in the dashboard, or in the tray (all but the
-port) — never by editing the store directly.
+only reads it. The user changes a setting in the dashboard, or in the tray (all but the port
+and the deletion of old text) — never by editing the store directly.
 
 ```bash
 kyberdash kyber settings
@@ -180,6 +180,6 @@ kyber-weave update --no-kyberdash
 - **NEVER** offer npm, Homebrew, or `dotnet tool` as an install path for either product —
   `install.sh` is the only supported user path.
 - **NEVER** edit KyberDash's settings store by hand; the user changes a setting in the
-  dashboard or the tray.
+  dashboard, or in the tray, which has no control for the port or the deletion of old text.
 - **NEVER** author, rewrite, or validate governed documentation from this skill — that is
   the `kw-docs-authoring` skill.

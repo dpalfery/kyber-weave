@@ -131,15 +131,16 @@ the new kyber-weave exited <code>, and its output above says why. The binaries a
 kyber-weave update <version> to finish them.` A pinned older release that does not know `--finish-update`
 fails the hand-off, and the retry it names is `kyber-weave update <version>`.
 
-When the plugin file changed, it prints a line saying to restart OpenCode if new OpenCode sessions do not
-appear. See [Updating](install.md#updating).
+In the design, when the plugin file changed, it prints a line saying to restart OpenCode if new OpenCode sessions do
+not appear. As of 2026-12-31 the capture plugin steps of `update`, `squad install` and `squad update` install and upgrade
+nothing ([issue 696](https://github.com/dpalfery/kyber-weave/issues/696), [issue 697](https://github.com/dpalfery/kyber-weave/issues/697)), so that line never appears. See [Updating](install.md#updating).
 
 ```bash
 kyber-weave update                      # latest stable, all components
 kyber-weave update --release-candidate  # newest release, including RC and -dev tags
 kyber-weave update --no-kyberdash       # leave the KyberDash binary alone
 kyber-weave update --no-menubar         # leave the tray alone
-kyber-weave update --no-restart         # replace binaries; skip the engine and tray restart (plugin still upgrades if installed)
+kyber-weave update --no-restart         # replace binaries; skip the engine and tray restart
 ```
 
 The tray alone updates with `kyberdash menubar --update`. Tray-only details live in the
@@ -171,8 +172,8 @@ The setting, its two values and what the stop is for are in
 [Configuration § Onboarding](configuration.md#onboarding).
 
 KyberDash shares one settings store across the CLI, the web dashboard, and the tray. Read it with
-`kyberdash kyber settings`; change it in the dashboard, in the tray (all but the port), or with `PUT /api/kyber/settings`. The values are `folder_import.scheduled`,
-`jobs.paused`, `jobs.refresh_cadence_minutes`, `receiver.hosted`, and `dashboard.port`. The
+`kyberdash kyber settings`; change it in the dashboard, in the tray (all but the port and the deletion of old text), or with `PUT /api/kyber/settings`. The seven values are `folder_import.scheduled`,
+`jobs.paused`, `jobs.refresh_cadence_minutes`, `receiver.hosted`, `dashboard.port`, `textDeletionEnabled` and `textRetentionDays`. The
 configure walkthrough is in the
 [KyberDash adoption guide](dash/onboarding.md#configure). The command and the API use camelCase
 names, such as `dashboardPort`.
@@ -347,7 +348,7 @@ engine under [Kyber-Squad architecture](kyber-squad/architecture.md).
 
 | Verb | Flags | What it does |
 |---|---|---|
-| [`squad install`](kyber-squad/onboarding.md#command-reference) | `[path]`, `--path <PATH>`, `-t\|--target <TARGETS>`, `-x\|--exclude <TARGETS>`, `-g\|--global`, `--dry-run`, `--adopt`, `--yes`, `-v\|--version <VERSION>`, `--no-capture-plugin` | Deploy canonical agents and skills to harness directories. With `--global` and a capture-plugin harness resolved (OpenCode or Factory), also installs that harness's KyberDash capture plugin (preserve mode); `--no-capture-plugin` skips that step. With `--global`, naming a target the existing global install lacks (`squad install --global --target opencode`) adds it: the existing targets are kept and refreshed with it, the confirmation lists every root written, and the receipt covers all of them. A request that drops an installed target, and any project-scope install with other targets, still stops with a conflict that points at `squad update`. |
+| [`squad install`](kyber-squad/onboarding.md#command-reference) | `[path]`, `--path <PATH>`, `-t\|--target <TARGETS>`, `-x\|--exclude <TARGETS>`, `-g\|--global`, `--dry-run`, `--adopt`, `--yes`, `-v\|--version <VERSION>`, `--no-capture-plugin` | Deploy canonical agents and skills to harness directories. With `--global` and a capture-plugin harness resolved (OpenCode or Factory), also runs the install step of that harness's KyberDash capture plugin (preserve mode), which installs nothing today ([issue 696](https://github.com/dpalfery/kyber-weave/issues/696), [issue 697](https://github.com/dpalfery/kyber-weave/issues/697)); `--no-capture-plugin` skips that step. With `--global`, naming a target the existing global install lacks (`squad install --global --target opencode`) adds it: the existing targets are kept and refreshed with it, the confirmation lists every root written, and the receipt covers all of them. A request that drops an installed target, and any project-scope install with other targets, still stops with a conflict that points at `squad update`. |
 | [`squad update`](kyber-squad/onboarding.md#command-reference) | `[path]`, `--path`, `-g\|--global`, `-t\|--target`, `-x\|--exclude`, `--dry-run`, `--replace-managed`, `--yes`, `-v\|--version`, `--projects <PROJECTS>`, `--no-capture-plugin` | Update an existing deployment while preserving managed local edits. Same capture-plugin step as `squad install`. |
 | [`squad uninstall`](kyber-squad/onboarding.md#command-reference) | `[harness]`, `--project`, `--path`, `-g\|--global`, `--dry-run`, `--yes` | Remove files recorded in the ownership receipt, for one harness (global unless `--project`) or, with no harness, all of them. With a harness, `--path` is valid only together with `--project`. |
 | [`squad status`](kyber-squad/onboarding.md#command-reference) | `[path]`, `--path`, `-g\|--global` | Verify deployed files and report drift against the receipt. |
@@ -689,7 +690,7 @@ Owned by [Updating](install.md#updating).
 
 | Verb | Flags | What it does |
 |---|---|---|
-| [`update`](install.md#updating) | `[version]`, `--release-candidate`, `--no-mcp`, `--no-arbiter`, `--no-kyberdash`, `--no-menubar`, `--no-restart` | Replace the installed CLI and MCP binaries (and an installed `kyber-weave-arbiter`, KyberDash and tray) from a GitHub Release, then hand the post-swap steps to the new binary: restart the KyberDash engine and tray, upgrade an installed OpenCode or Factory capture plugin, and re-render the arbiter hooks/scripts for global targets registered under `arbiter.global.targets` and registered projects with `arbiter.enabled`, using the new release's hook source (`--no-arbiter` or an absent arbiter skips the re-render). `--no-restart` skips the engine and tray restart. A hidden `--finish-update` option, passed only by the updater, runs those steps in the finishing process; it refuses a version other than its own, `--release-candidate`, and a missing version, and the failure messages and the pinned retry `kyber-weave update <version>` are in [Update](#update). |
+| [`update`](install.md#updating) | `[version]`, `--release-candidate`, `--no-mcp`, `--no-arbiter`, `--no-kyberdash`, `--no-menubar`, `--no-restart` | Replace the installed CLI and MCP binaries (and an installed `kyber-weave-arbiter`, KyberDash and tray) from a GitHub Release, then hand the post-swap steps to the new binary: restart the KyberDash engine and tray, run the upgrade step of an installed OpenCode or Factory capture plugin (it upgrades nothing today), and re-render the arbiter hooks/scripts for global targets registered under `arbiter.global.targets` and registered projects with `arbiter.enabled`, using the new release's hook source (`--no-arbiter` or an absent arbiter skips the re-render). `--no-restart` skips the engine and tray restart. A hidden `--finish-update` option, passed only by the updater, runs those steps in the finishing process; it refuses a version other than its own, `--release-candidate`, and a missing version, and the failure messages and the pinned retry `kyber-weave update <version>` are in [Update](#update). |
 
 ### `doctor` — repository documentation tooling
 
@@ -755,10 +756,10 @@ isolated feature logic, and every job they show is executed here or by `kyberdas
 [KyberDash architecture](dash/architecture.md) for the boundary and the
 [KyberDash runbook](dash/runbook.md) to run it.
 
-`--db <path>` (the store file) and `--state-dir <dir>` (default `~/.kyberdash`) are shared options:
+`--db <path>` (the store file) and `--state-dir <dir>` (default: `KYBERDASH_STATE_DIR`, else `~/.kyberdash`) are shared options:
 every command accepts them, except that the `engine` verbs use only `--state-dir`. `web`, `mcp`,
-`otel`, `menubar`, `engine stop` and `engine verify` refuse an option they do not know with exit `2`.
-The other commands ignore it.
+`otel`, `kyber otel`, `menubar`, `engine stop`, `engine verify`, `kyber clean` and `kyber import-history` refuse an option they do not
+know with exit `2`. The other commands ignore it.
 
 ### Report, dashboard, tray, and diagnostics
 

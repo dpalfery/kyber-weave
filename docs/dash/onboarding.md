@@ -72,7 +72,8 @@ OpenCode capture plugin. Squad installs it. Run `kyber-weave squad install --glo
 plugin directory. Pass `--no-capture-plugin` to skip it. If new OpenCode sessions do not appear, restart
 OpenCode. Usage, cost and timings flow once the plugin is installed and the KyberDash receiver is running. Content capture
 (system prompt, tool definitions, skills, prompt text) stays off until
-`~/.kyberdash/opencode-plugin.json` holds `{ "version": 1, "content": true }`. Create or edit that file
+`~/.kyberdash/opencode-plugin.json` holds `{ "version": 1, "content": true }`. The environment variable
+`KYBERDASH_OPENCODE_CONTEXT` overrides that file: `1` turns content on and `0` turns it off. Create or edit that file
 yourself; the Settings drawer does not turn it on today ([issue 696](https://github.com/dpalfery/kyber-weave/issues/696)). The [runbook](runbook.md#1b-opencode-capture-enable-and-verify) describes the consent
 file and the live gate.
 
@@ -184,7 +185,7 @@ of the wrong type is refused, and nothing is changed.
 | `folder_import.scheduled` | `off` | Whether the **scheduled** refresh reads local harness folders. An import you ask for (`kyber import-history`, or the dashboard or tray) is never gated by it — a person asking for their own history always gets it. |
 | `jobs.paused` | `off` | Pauses the engine's scheduled jobs and refuses a manual refresh. Import and clean, the OTLP receiver's ingest, and the deletion of old text (if turned on) all carry on. |
 | `jobs.refresh_cadence_minutes` | `5` | How often the job host looks for work; a whole number of minutes, `1` to `1440`. |
-| `receiver.hosted` | `off` | Whether the `kyberdash web` server runs the OTLP receiver child. |
+| `receiver.hosted` | `off` | Changes only the receiver status that the dashboard and the tray show. `kyberdash web` runs the OTLP receiver either way, unless it is started with `--no-otlp`. |
 | `dashboard.port` | `4747` | The loopback port `kyberdash web` listens on. Applies on the next engine restart, not to the running server. |
 | Delete old text | `off` | Whether the engine deletes the stored prompt, reply and tool text of sessions with no activity for the days you choose. Set it in the **Settings** drawer or over HTTP. |
 | Days to keep text | `14` | How many days of text to keep while deletion is on; `1` to `3650`. |
@@ -193,7 +194,7 @@ Over HTTP the same seven settings are `GET /api/kyber/settings` and `PUT /api/ky
 change every surface sees.
 
 `dashboard.port` takes effect on the next engine start. Startup precedence is an explicit
-`--port` for that run, then the persisted `dashboard.port`, then `4747`. When the configured
+`--port` for that run, then the `KYBER_DASH_PORT` environment variable, then the persisted `dashboard.port`, then `4747`. When the configured
 port is already taken, the start is refused with an error naming the port and the remedy
 rather than sliding onto a random port.
 

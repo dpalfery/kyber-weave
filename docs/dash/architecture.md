@@ -2648,8 +2648,8 @@ instance (such as from `kyberdash report` or an in-memory store in tests) shares
 The `kyberdash web` server hosts the background work in-process (`dash/server/`). `JobSchedulerService`
 (`dash/server/KyberDash.Application/Services/JobSchedulerService.cs`) runs scheduled maintenance (incremental projection, then
 the deletion of old text if the operator turned it on) and manual refresh/import/clean triggers, while `OtlpCollectorService`
-(`dash/server/KyberDash.Application/Services/OtlpCollectorService.cs`) serves the local OTLP listener when `settings.receiverHosted`
-is enabled. Exactly one host schedules: `JobsLease` (`~/.kyberdash/jobs.lock`) prevents concurrent
+(`dash/server/KyberDash.Application/Services/OtlpCollectorService.cs`) serves the local OTLP listener unless
+`kyberdash web` was started with `--no-otlp`. The `settings.receiverHosted` setting changes only the receiver status that is shown. Exactly one host schedules: `JobsLease` (`~/.kyberdash/jobs.lock`) prevents concurrent
 scheduled maintenance across engine instances, reporting `running-elsewhere` if the lock is already held.
 
 **Folder import is opt-in and shared.** `settings.folder_import.scheduled` — off by
@@ -2667,8 +2667,8 @@ and `kyberdash kyber import-history` always import, because a person asked for t
 never read or change the setting.
 
 The seven shared settings live in the `operator_setting_*` tables of `canon.db`
-(`SettingsService` in `dash/server/KyberDash.Application/Services/SettingsService.cs`), so all surfaces see one answer: reads fail closed
-to the default on an unrecognised stored value, writes refuse an unrecognised one, and a
+(`SettingsService` in `dash/server/KyberDash.Application/Services/SettingsService.cs`), so all surfaces see one answer: a setting
+that was never saved, or a stored number outside its range, reads as its default, a stored value that cannot be read is an error, writes refuse an unrecognised one, and a
 wipe-all leaves them alone because they describe how the operator wants the tool to behave,
 not the captured data. **Pause** (`settings.jobs.paused`) stops the timer reading harness files and makes the host decline
 `POST /api/kyber/refresh`. Import and clean, the receiver's continued ingest, and the deletion of old
@@ -2699,8 +2699,8 @@ their evidence left the session, a record shows the tool or skill in use, or the
 that stay, so those are worked out again.
 
 **The dashboard port is a persisted setting, not a fallback.** `settings.dashboard.port`
-(default `4747`) is what `kyberdash web` binds unless that run passed an explicit `--port`,
-which wins for the run only and is never stored. Saving the setting never rebinds the
+(default `4747`) is what `kyberdash web` binds unless that run passed an explicit `--port`
+or has `KYBER_DASH_PORT` set. Either wins for the run only and is never stored. Saving the setting never rebinds the
 running server; the next startup takes the persisted value. When the configured port is
 taken, `kyberdash web` fails (`SocketException` on bind) and exits rather than sliding onto
 a random port — a silent move would strand the tray, which attaches
