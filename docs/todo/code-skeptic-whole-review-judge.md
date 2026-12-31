@@ -62,7 +62,7 @@ Each run makes a fresh folder on purpose: an old one stays tied to the checkout 
 
 ## Steps after the yes
 
-1. Done: the owner's twelve marks are in `judge/marks.json`. Before using them, check marks 8 and 9 with the owner: they may be swapped. The sheet shows the comment that chose 8 (marked `wrong`) and shows git output that contradicts 9 (marked `design`).
+1. Done: the owner's twelve marks are in `judge/marks.json`. Before using them, settle mark 7b with the owner. It is marked `wrong`, but the code does show the header twice: once in the shared context and once in the turn's own block. The sheet did not say where the second copy appears.
 2. Build the judge in `judge/`: one agent splits the findings into claims once, two blind judges answer the same list, a third for disagreements, and matching to the known lists as a separate step.
 3. Run it on the eleven marked findings, using the split on the sheet. It must match at least 10 of the 12 marks (`judge/DESIGN.md` says what happens when a mark is "Can't tell") and must not swap "wrong" and "worth fixing". Record the real price.
 4. Label one change, report the price, then label the other nine.
