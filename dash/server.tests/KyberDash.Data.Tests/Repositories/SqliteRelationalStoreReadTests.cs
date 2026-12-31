@@ -1972,6 +1972,16 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
         Assert.Equal(["find-1", "find-3"], sqlite.ListFindingKeys(runId: "run-cc").Select(static finding => finding.FindingId));
         Assert.Equal(["find-3"], sqlite.ListFindingKeys("run-cc", "sess-unproj").Select(static finding => finding.FindingId));
         Assert.Empty(sqlite.ListFindingKeys("run-cp", "sess-unproj"));
+        AssertFindingKeyParity(memory, sqlite, " ", null);
+        AssertFindingKeyParity(memory, sqlite, null, " ");
+        Assert.All(
+            (IProjectionStore[])[memory, sqlite],
+            static store =>
+            {
+                Assert.Throws<ArgumentException>(() => store.ListFindingKeys(runId: string.Empty));
+                Assert.Throws<ArgumentException>(() => store.ListFindingKeys(sessionId: string.Empty));
+                Assert.Throws<ArgumentException>(() => store.ListFindingKeys("run-cc", string.Empty));
+            });
     }
 
     /// <summary>The key read names the same findings as the full read, in the same order, on both stores.</summary>
