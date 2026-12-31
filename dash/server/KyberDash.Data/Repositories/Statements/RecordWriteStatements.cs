@@ -52,10 +52,10 @@ internal sealed record InsertRecord : IStoreStatement
     public required string HarnessId { get; init => field = StoreValue.Text("record", "harness_id", value); }
 
     /// <summary>What the record does.</summary>
-    public required RecordOp Op { get; init; }
+    public required RecordOp Op { get; init => field = StoreValue.InSet(value, StoredVocabulary.FormatRecordOp); }
 
     /// <summary>What kind of span it is.</summary>
-    public required RecordKind Kind { get; init; }
+    public required RecordKind Kind { get; init => field = StoreValue.InSet(value, StoredVocabulary.FormatRecordKind); }
 
     /// <summary>Name of the span.</summary>
     public required string Name { get; init => field = StoreValue.Text("record", "name", value); }
@@ -64,7 +64,7 @@ internal sealed record InsertRecord : IStoreStatement
     public required DateTimeOffset StartedAt { get; init; }
 
     /// <summary>How it ended.</summary>
-    public required RecordStatus Status { get; init; }
+    public required RecordStatus Status { get; init => field = StoreValue.InSet(value, StoredVocabulary.FormatRecordStatus); }
 
     /// <inheritdoc />
     public void Bind(SqliteParameterCollection parameters)
@@ -232,7 +232,7 @@ internal sealed record InsertRecordTokenCount : IStoreStatement
     public required string SpanId { get; init => field = StoreValue.Text("record_token_count", "span_id", value); }
 
     /// <summary>Which tokens were counted.</summary>
-    public required TokenClass TokenClass { get; init; }
+    public required TokenClass TokenClass { get; init => field = StoreValue.InSet(value, StoredVocabulary.FormatTokenClass); }
 
     /// <summary>The count.</summary>
     public required long TokenCount { get; init; }
@@ -254,7 +254,7 @@ internal sealed record InsertRecordReportedTotal : IStoreStatement
     public required string SpanId { get; init => field = StoreValue.Text("record_reported_total", "span_id", value); }
 
     /// <summary>Whether the tokens went in or out.</summary>
-    public required ReportedTotalDirection Direction { get; init; }
+    public required ReportedTotalDirection Direction { get; init => field = StoreValue.InSet(value, StoredVocabulary.FormatReportedDirection); }
 
     /// <summary>The total.</summary>
     public required long TokenCount { get; init; }

@@ -4,6 +4,7 @@ using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using KyberDash.Contracts.Repositories;
+using KyberDash.Core.Exceptions;
 using KyberDash.Core.Repositories;
 using KyberDash.Data.Collector;
 using KyberDash.Data.Repositories;
@@ -47,6 +48,47 @@ public sealed partial class StoreStatementContractTests
         "KyberDash.Data/Repositories/TextSql/TextSqlQueries.cs",
     ];
 
+    /// <summary>
+    /// The word the store keeps for each value of a closed set. It is written out here, so a changed word in the
+    /// product does not change what the tests expect.
+    /// </summary>
+    private static readonly Dictionary<Enum, string> StoredWords = new()
+    {
+        [SourceKind.File] = "file",
+        [SourceKind.Otlp] = "otlp",
+        [RecordOp.LlmInvoke] = "llm.invoke",
+        [RecordOp.ToolInvoke] = "tool.invoke",
+        [RecordOp.AgentInvoke] = "agent.invoke",
+        [RecordOp.Unspecified] = "unspecified",
+        [RecordKind.Unspecified] = "unspecified",
+        [RecordKind.Internal] = "internal",
+        [RecordKind.Server] = "server",
+        [RecordKind.Client] = "client",
+        [RecordKind.Producer] = "producer",
+        [RecordKind.Consumer] = "consumer",
+        [RecordStatus.Unset] = "unset",
+        [RecordStatus.Ok] = "ok",
+        [RecordStatus.Error] = "error",
+        [RecordStatus.Unspecified] = "unspecified",
+        [TokenClass.Input] = "input",
+        [TokenClass.CacheRead] = "cache_read",
+        [TokenClass.CacheWrite] = "cache_write",
+        [TokenClass.Output] = "output",
+        [TokenClass.Reasoning] = "reasoning",
+        [TokenClass.Total] = "total",
+        [ContentBucket.SystemPrompt] = "system_prompt",
+        [ContentBucket.ToolDefinitions] = "tool_definitions",
+        [ContentBucket.ToolDefinition] = "tool_definition",
+        [ContentBucket.InstructionContext] = "instruction_context",
+        [ContentBucket.ConversationHistory] = "conversation_history",
+        [ContentBucket.ToolResultContent] = "tool_result_content",
+        [ContentBucket.UserPrompt] = "user_prompt",
+        [ContentBucket.UserMessage] = "user_message",
+        [ContentBucket.Reasoning] = "reasoning",
+        [ReportedTotalDirection.Input] = "input",
+        [ReportedTotalDirection.Output] = "output",
+    };
+
     /// <summary>Every statement type with fixed SQL.</summary>
     public static TheoryData<Type> FixedStatements => [.. StatementTypes().Except(TypesWithoutFixedSql)];
 
@@ -88,6 +130,30 @@ public sealed partial class StoreStatementContractTests
             Assert.Equal(["sess-1"], (IReadOnlyCollection<string>?)property.GetValue(statement));
             Assert.IsType<ArgumentException>(Assert.Throws<TargetInvocationException>(() => property.SetValue(statement, keys)).InnerException);
         });
+
+    [Theory]
+    [MemberData(nameof(FixedStatements))]
+    public void AValueOfAClosedSet_BindsItsStoredWordAndAnyOtherIsRefused(Type type)
+    {
+        foreach (PropertyInfo property in type.GetProperties().Where(static property => property.CanWrite))
+        {
+            Type set = Nullable.GetUnderlyingType(property.PropertyType) ?? property.PropertyType;
+            if (!set.IsEnum)
+            {
+                continue;
+            }
+
+            IStoreStatement statement = WithSampleValues(type).Statement;
+            foreach (Enum value in Enum.GetValues(set))
+            {
+                property.SetValue(statement, value);
+                Assert.Equal(StoredWords[value], StatementParameters.Of(statement).ToDictionary()[ParameterOf(property)]);
+            }
+
+            Exception? refused = Assert.Throws<TargetInvocationException>(() => property.SetValue(statement, Enum.ToObject(set, 999))).InnerException;
+            Assert.Equal("STORE_CONSTRAINT_VIOLATED", Assert.IsType<DashValidationException>(refused).Code);
+        }
+    }
 
     [Fact]
     public void AStatementWithoutFixedSql_IsRefused() =>
@@ -222,7 +288,7 @@ public sealed partial class StoreStatementContractTests
     /// <summary>Makes a value of a property type, and the parameters it binds with their values.</summary>
     private static (object Value, (string Name, object Value)[] Bound) SampleOf(PropertyInfo property, int number)
     {
-        string name = "$" + JsonNamingPolicy.CamelCase.ConvertName(property.Name);
+        string name = ParameterOf(property);
         string json = $"[\"first-{number}\",\"second-{number}\"]";
         Type type = Nullable.GetUnderlyingType(property.PropertyType) ?? property.PropertyType;
         if (type == typeof(IReadOnlyCollection<string>))
@@ -240,25 +306,23 @@ public sealed partial class StoreStatementContractTests
             return (new PageWindow(page: 3, limit: 25), [("$limit", 25), ("$offset", 50L)]);
         }
 
-        object value = type == typeof(string) ? $"sample-{number}"
-            : type == typeof(DateTimeOffset) ? DateTimeOffset.UnixEpoch.AddDays(number)
-            : type.IsEnum ? Enum.GetValues(type).GetValue(1)!
-            : Convert.ChangeType(number, type, CultureInfo.InvariantCulture);
-        return (value, [(name, StoredFormOf(value))]);
+        if (type == typeof(DateTimeOffset))
+        {
+            DateTimeOffset time = new(2026, 1, number, 2, 0, 0, TimeSpan.FromHours(2));
+            return (time, [(name, $"2026-01-{number:00}T00:00:00.0000000+00:00")]);
+        }
+
+        if (type.IsEnum)
+        {
+            Enum second = (Enum)Enum.GetValues(type).GetValue(1)!;
+            return (second, [(name, StoredWords[second])]);
+        }
+
+        object value = type == typeof(string) ? $"sample-{number}" : Convert.ChangeType(number, type, CultureInfo.InvariantCulture);
+        return (value, [(name, value)]);
     }
 
-    private static object StoredFormOf(object value) => value switch
-    {
-        DateTimeOffset time => StoredTimestamp.Format(time),
-        SourceKind kind => StoredVocabulary.FormatSourceKind(kind),
-        RecordOp op => StoredVocabulary.FormatRecordOp(op),
-        RecordKind kind => StoredVocabulary.FormatRecordKind(kind),
-        RecordStatus status => StoredVocabulary.FormatRecordStatus(status),
-        TokenClass tokenClass => StoredVocabulary.FormatTokenClass(tokenClass),
-        ContentBucket bucket => StoredVocabulary.FormatContentBucket(bucket),
-        ReportedTotalDirection direction => StoredVocabulary.FormatReportedDirection(direction),
-        _ => value,
-    };
+    private static string ParameterOf(PropertyInfo property) => "$" + JsonNamingPolicy.CamelCase.ConvertName(property.Name);
 
     private static SqliteType ColumnTypeOf(object? value) => value switch
     {
