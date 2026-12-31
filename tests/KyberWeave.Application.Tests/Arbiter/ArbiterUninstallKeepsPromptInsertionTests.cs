@@ -96,7 +96,7 @@ public sealed class ArbiterUninstallKeepsPromptInsertionTests
 
         string content = _files.ReadAllText(CopilotGlobalHook);
         Assert.DoesNotContain("worker-guard", content, StringComparison.Ordinal);
-        Assert.True(ArbiterPromptHooks.UserCopilotHookInsertsPrompt(_files, _environment, CopilotGlobalHook));
+        Assert.True(ArbiterPromptHooks.UserHookRunsBeforeDispatch(_files, _environment, SquadTarget.Copilot, CopilotGlobalHook));
         SquadOwnedFile owned = Assert.Single(store.ReadReceipt(Home, SquadDeploymentScope.Global)!.Files);
         Assert.Equal(Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(content))), owned.Sha256);
         Assert.Equal(["copilot"], ArbiterDisabledTargets.Read(_files, UserConfig));
@@ -286,6 +286,47 @@ public sealed class ArbiterUninstallKeepsPromptInsertionTests
             Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(hook))),
             ReceiptDigest(receipt));
         Assert.False(uninstaller.HasDeployment(Home, SquadTarget.Copilot, SquadDeploymentScope.Global));
+    }
+
+    /// <summary>
+    /// A project's kept hook block loses its guard only after the receipt records that, so a run that fails at either
+    /// write is finished by the next one and leaves no record of an entry the file no longer holds.
+    /// </summary>
+    [Theory]
+    [InlineData("receipt.json")]
+    [InlineData("hooks.json")]
+    public void UninstallProject_AHookBlockRunAgainAfterAFailedWrite_Finishes(string failing)
+    {
+        const string Relative = ".factory/hooks.json";
+        const string Dispatch = """{"matcher":"Task","hooks":[{"type":"command","command":"kyber-weave-arbiter hook --harness factory"}]}""";
+        const string Guard = """{"matcher":"*","hooks":[{"type":"command","command":"kyber-weave-arbiter worker-guard --harness factory"}]}""";
+        var spliced = SquadHookJsonBlock.SpliceContent(
+            SquadHookBlockFormat.Factory, existing: null, [JsonNode.Parse(Dispatch)!, JsonNode.Parse(Guard)!], []);
+        _files.CreateDirectory(ProjectRoot + "/.factory");
+        _files.WriteAllText(ProjectRoot + "/" + Relative, spliced.Content);
+        _files.WriteAllText(ProjectConfig, "arbiter:\n  enabled: true\n");
+        FakeSquadStateStore store = ProjectStore([], [new SquadOwnedBlock(
+            Relative, "factory", CreatedFile: true,
+            [.. spliced.Owned.Select(entry => new SquadOwnedBlockEntry(entry.Location, entry.Digest))])]);
+        SquadReceipt before = store.ReadReceipt(ProjectRoot, SquadDeploymentScope.Project)!;
+        ArbiterUninstaller uninstaller = Uninstaller(store);
+        bool armed = true;
+        _files.FailWhen(operation => armed
+            && operation.Name.StartsWith("Write", StringComparison.Ordinal)
+            && operation.Path?.EndsWith(failing, StringComparison.Ordinal) == true);
+        Assert.Throws<IOException>(() => uninstaller.Uninstall(ProjectRoot, SquadDeploymentScope.Project, "factory"));
+        armed = false;
+        // The fake takes a serialized receipt before it is written; put back what is still on disk.
+        if (failing == "receipt.json")
+        {
+            store.Add(before);
+        }
+
+        uninstaller.Uninstall(ProjectRoot, SquadDeploymentScope.Project, "factory");
+
+        Assert.DoesNotContain("worker-guard", _files.ReadAllText(ProjectRoot + "/" + Relative), StringComparison.Ordinal);
+        SquadOwnedBlock kept = Assert.Single(store.ReadReceipt(ProjectRoot, SquadDeploymentScope.Project)!.Blocks);
+        Assert.Single(kept.Entries);
     }
 
     /// <summary>Only the guard command Squad renders is removed; a hook that mentions it or chains it is the user's.</summary>

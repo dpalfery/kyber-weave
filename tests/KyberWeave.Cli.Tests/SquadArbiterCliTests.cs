@@ -360,8 +360,8 @@ public sealed class SquadArbiterCliTests
 
     /// <summary>Every harness with hooks now gets a user-level one with the Arbiter off, and each needs the program.</summary>
     [Theory]
-    [InlineData(SquadTarget.Claude, "{\"command\": \"kyber-weave-arbiter hook --harness claude --scope global\"}\n")]
-    [InlineData(SquadTarget.Cursor, "{\"command\": \"kyber-weave-arbiter hook --harness cursor --scope global\"}\n")]
+    [InlineData(SquadTarget.Claude, """{"hooks":{"PreToolUse":[{"matcher":"^(Agent|Task)$","hooks":[{"type":"command","command":"kyber-weave-arbiter hook --harness claude --scope global"}]}]}}""")]
+    [InlineData(SquadTarget.Cursor, """{"hooks":{"preToolUse":[{"matcher":"Task","command":"kyber-weave-arbiter hook --harness cursor --scope global"}]}}""")]
     [InlineData(SquadTarget.OpenCode, "spawn('kyber-weave-arbiter', ['hook', '--harness', 'opencode', '--scope', 'global']);\n")]
     public async Task Doctor_WhenArbiterOffAndAUserHookRunsTheProgram_ReportsAMissingBinary(SquadTarget target, string hook)
     {

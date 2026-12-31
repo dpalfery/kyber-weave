@@ -1,5 +1,6 @@
 using System.Security;
 using System.Text;
+using System.Text.Json.Nodes;
 using KyberWeave.Application.Arbiter;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Contracts.Services;
@@ -148,8 +149,7 @@ public sealed class ArbiterHarnessGatingSeamsTests
     {
         _files.CreateDirectory("/kw/home/.copilot");
         _files.CreateDirectory("/kw/home/.copilot/hooks");
-        _files.WriteAllText(
-            "/kw/home/.copilot/hooks/kyber-arbiter.json", "kyber-weave-arbiter hook --harness copilot-cli --scope global");
+        _files.WriteAllText("/kw/home/.copilot/hooks/kyber-arbiter.json", RenderedPromptHook());
         _configs.WriteUserConfig(Home, "arbiter:\n  enabled: true\n");
         FakeSquadStateStore store = StoreOwning("hooks/kyber-arbiter.json", "copilot");
 
@@ -201,6 +201,23 @@ public sealed class ArbiterHarnessGatingSeamsTests
         HarnessGatingRow row = Assert.Single(report.Rows, row => row.Token == "copilot");
         Assert.False(row.Ungated);
         Assert.Contains("the user-level hook inserts", row.State, StringComparison.Ordinal);
+    }
+
+    /// <summary>A plugin file whose spawn line is commented out inserts nothing, so the warning stays.</summary>
+    [Fact]
+    public void Build_ReportsAMissingPrompt_WhenTheUserLevelPluginOnlyMentionsTheHook()
+    {
+        _files.WriteAllText(ShimPath, "// Bun.spawn([\"kyber-weave-arbiter\", \"hook\", \"--harness\", \"kilo\"])");
+        FakeSquadStateStore store = StoreOwning("plugin/kyber-arbiter.ts");
+
+        ArbiterHarnessGating gating = new(store, new FakeSquadGlobalRootResolver(Home), new NoClaudeHooks(), _files,
+            new ProjectDeployment(SquadTarget.Kilo), _paths, _environment, _configs);
+
+        HarnessGatingReport report = gating.Build(Root, Home, KyberWeaveConfigDefaults.Product, []);
+
+        HarnessGatingRow row = Assert.Single(report.Rows, row => row.Token == "kilo");
+        Assert.DoesNotContain("the user-level hook inserts", row.State, StringComparison.Ordinal);
+        Assert.True(row.Ungated);
     }
 
     /// <summary>
@@ -436,11 +453,7 @@ public sealed class ArbiterHarnessGatingSeamsTests
         string hookPath = ArbiterGlobalHookPaths.Resolve(target, Home, roots)!;
         _files.CreateDirectory(Path.GetDirectoryName(hookPath)!);
         string command = $"kyber-weave-arbiter hook --harness {token} --scope global";
-        _files.WriteAllText(
-            hookPath,
-            target == SquadTarget.Claude
-                ? $$$"""{"hooks":{"PreToolUse":[{"matcher":"^(Agent|Task)$","hooks":[{"type":"command","command":"{{{command}}}"}]}]}}"""
-                : command);
+        _files.WriteAllText(hookPath, UserHook(target, command));
         if (userOn)
         {
             _configs.WriteUserConfig(Home, "arbiter:\n  enabled: true\n");
@@ -453,6 +466,37 @@ public sealed class ArbiterHarnessGatingSeamsTests
         Assert.Equal(userOn, report.UnlistedGlobalTokens.Contains(token));
         Assert.Equal(userOn, report.Rows.Any(row =>
             row.Token == token && row.State.Contains("gated by the global hook", StringComparison.Ordinal)));
+    }
+
+    // The smallest user-level file each harness would run before a dispatch.
+    private static string UserHook(SquadTarget target, string command)
+    {
+        JsonObject Grouped(string matcher) => new()
+        {
+            ["PreToolUse"] = new JsonArray(new JsonObject
+            {
+                ["matcher"] = matcher,
+                ["hooks"] = new JsonArray(new JsonObject { ["type"] = "command", ["command"] = command }),
+            }),
+        };
+
+        return target switch
+        {
+            SquadTarget.Claude => new JsonObject { ["hooks"] = Grouped("^(Agent|Task)$") }.ToJsonString(),
+            SquadTarget.Codex => new JsonObject { ["hooks"] = Grouped("spawn_agent") }.ToJsonString(),
+            SquadTarget.Devin => Grouped("^run_subagent$").ToJsonString(),
+            SquadTarget.Factory => Grouped("Task").ToJsonString(),
+            SquadTarget.Antigravity => new JsonObject { ["kyber-arbiter"] = Grouped("^invoke_subagent$") }.ToJsonString(),
+            SquadTarget.Cursor => new JsonObject
+            {
+                ["hooks"] = new JsonObject
+                {
+                    ["preToolUse"] = new JsonArray(new JsonObject { ["matcher"] = "Task", ["command"] = command }),
+                },
+            }.ToJsonString(),
+            SquadTarget.Copilot => RenderedPromptHook(),
+            _ => """Bun.spawn(["kyber-weave-arbiter", "hook", "--scope", "global"]);""",
+        };
     }
 
     // A shim hook is recorded as a file under the harness's global root, every other hook as a block in a shared file.
@@ -524,13 +568,15 @@ public sealed class ArbiterHarnessGatingSeamsTests
     }
 
     /// <summary>A Copilot project deployment exists, and it carries no dispatch hook.</summary>
-    private sealed class CopilotDeployment : IArbiterUninstaller
+    private sealed class CopilotDeployment() : ProjectDeployment(SquadTarget.Copilot);
+
+    private class ProjectDeployment(SquadTarget deployed) : IArbiterUninstaller
     {
         public void Uninstall(string root, SquadDeploymentScope scope, string target) =>
             throw new InvalidOperationException("A gating report never uninstalls.");
 
         public bool HasDeployment(string root, SquadTarget target, SquadDeploymentScope scope) =>
-            target == SquadTarget.Copilot && scope == SquadDeploymentScope.Project;
+            target == deployed && scope == SquadDeploymentScope.Project;
 
         public bool AnotherTargetIsDeployed(string root, SquadTarget target) => false;
     }

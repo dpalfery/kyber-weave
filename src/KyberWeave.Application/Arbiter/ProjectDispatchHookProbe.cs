@@ -69,6 +69,7 @@ public sealed class ProjectDispatchHookProbe(IFileSystem files, IProcessEnvironm
     private const string AntigravityDispatchTool = "invoke_subagent";
     private const string FactoryDispatchTool = "Task";
     private const string CursorDispatchTool = "Task";
+    private const string ClaudeDispatchTool = "Agent";
     private const string AntigravityCommandMarker = $"kyber-weave-arbiter hook --harness {HarnessRegistry.AntigravityToken}";
     private const string FactoryCommandMarker = $"kyber-weave-arbiter hook --harness {HarnessRegistry.FactoryToken}";
     private const string CursorCommandMarker = $"kyber-weave-arbiter hook --harness {HarnessRegistry.CursorToken}";
@@ -270,12 +271,14 @@ public sealed class ProjectDispatchHookProbe(IFileSystem files, IProcessEnvironm
         && ParseObject(text) is { } events
         && EventMapCoversDispatchTool(events, DevinDispatchTool, DevinCommandMarker);
 
-    private bool CursorCovers(string projectRoot)
+    private bool CursorCovers(string projectRoot) =>
+        ReadIfPresent(Path.Combine(projectRoot, CursorHookPath)) is { } text
+        && ParseObject(text) is { } root
+        && CursorRuns(root, command => IsProjectHook(command, CursorCommandMarker));
+
+    private static bool CursorRuns(JsonObject root, Func<string, bool> isHook)
     {
-        if (ReadIfPresent(Path.Combine(projectRoot, CursorHookPath)) is not { } text
-            || ParseObject(text) is not { } root
-            || root["hooks"] is not JsonObject hooks
-            || hooks["preToolUse"] is not JsonArray entries)
+        if (root["hooks"] is not JsonObject hooks || hooks["preToolUse"] is not JsonArray entries)
         {
             return false;
         }
@@ -294,7 +297,7 @@ public sealed class ProjectDispatchHookProbe(IFileSystem files, IProcessEnvironm
                 continue;
             }
 
-            if (Text(entry["command"]) is { } command && IsProjectHook(command, CursorCommandMarker))
+            if (Text(entry["command"]) is { } command && isHook(command))
             {
                 return true;
             }
@@ -419,7 +422,40 @@ public sealed class ProjectDispatchHookProbe(IFileSystem files, IProcessEnvironm
     }
 
     /// <summary>Whether one harness's event map carries a <c>PreToolUse</c> group for its dispatch tool.</summary>
-    private static bool EventMapCoversDispatchTool(JsonObject eventMap, string dispatchTool, string commandMarker)
+    // The user-level twin of the per-harness checks above, for the shared hook files: the global dispatch hook, under
+    // the event the harness runs before a dispatch and a matcher that takes its dispatch tool.
+    internal static bool UserFileRunsDispatchHook(SquadTarget target, string text)
+    {
+        if (ParseObject(text) is not { } root)
+        {
+            return false;
+        }
+
+        string marker = $"kyber-weave-arbiter hook --harness {SquadTargetCatalog.GetToken(target)}";
+        bool IsUserHook(string command) =>
+            command.Contains(marker, StringComparison.Ordinal) && HasGlobalScope(command);
+
+        return target switch
+        {
+            // Claude reads a group with no matcher as matching every tool.
+            SquadTarget.Claude => root["hooks"] is JsonObject claude
+                && EventMapRuns(claude, ClaudeDispatchTool, IsUserHook, matcherRequired: false),
+            SquadTarget.Codex => root["hooks"] is JsonObject codex
+                && EventMapRuns(codex, CodexDispatchTool, IsUserHook),
+            SquadTarget.Devin => EventMapRuns(root, DevinDispatchTool, IsUserHook),
+            SquadTarget.Factory => EventMapRuns(root, FactoryDispatchTool, IsUserHook),
+            SquadTarget.Antigravity => root.Any(property => property.Value is JsonObject group
+                && EventMapRuns(group, AntigravityDispatchTool, IsUserHook)),
+            SquadTarget.Cursor => CursorRuns(root, IsUserHook),
+            _ => false,
+        };
+    }
+
+    private static bool EventMapCoversDispatchTool(JsonObject eventMap, string dispatchTool, string commandMarker) =>
+        EventMapRuns(eventMap, dispatchTool, command => IsProjectHook(command, commandMarker));
+
+    private static bool EventMapRuns(
+        JsonObject eventMap, string dispatchTool, Func<string, bool> isHook, bool matcherRequired = true)
     {
         if (eventMap["PreToolUse"] is not JsonArray entries)
         {
@@ -429,8 +465,8 @@ public sealed class ProjectDispatchHookProbe(IFileSystem files, IProcessEnvironm
         foreach (JsonNode? node in entries)
         {
             if (node is not JsonObject entry
-                || Text(entry["matcher"]) is not { } matcher
-                || !HookMatcher.Matches(matcher, dispatchTool)
+                || (matcherRequired && Text(entry["matcher"]) is null)
+                || !HookMatcher.Matches(Text(entry["matcher"]), dispatchTool)
                 || entry["hooks"] is not JsonArray actions)
             {
                 continue;
@@ -440,7 +476,7 @@ public sealed class ProjectDispatchHookProbe(IFileSystem files, IProcessEnvironm
             {
                 if (action is JsonObject hook
                     && Text(hook["command"]) is { } command
-                    && IsProjectHook(command, commandMarker))
+                    && isHook(command))
                 {
                     return true;
                 }

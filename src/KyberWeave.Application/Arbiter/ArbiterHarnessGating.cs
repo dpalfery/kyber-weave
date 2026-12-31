@@ -31,7 +31,6 @@ public sealed class ArbiterHarnessGating : IArbiterHarnessGating
     private const string GlobalUserConfigState = "gated by the global hook under your user configuration";
     private const string ClaudeGlobalState = "gated by the global hook under this project's configuration";
     private const string NoProjectConfigState = "no project Arbiter config; no global hook is live";
-    private const string ClaudeUserHookCommand = "kyber-weave-arbiter hook --harness claude --scope global";
     private const string AgentToolName = "Agent";
     private const string InstallCommandPrefix = "kyber-weave arbiter install";
 
@@ -126,14 +125,14 @@ public sealed class ArbiterHarnessGating : IArbiterHarnessGating
             Installed installed = new(target, token, listed, owned, deployed, hookPath);
             // A prompt-only hook is not an Arbiter hook, but a project that enables the Arbiter still needs telling that
             // nothing evaluates its rules there.
-            if (!listed && !owned && !deployed && !(config.Arbiter.Enabled && UserHookInsertsPrompt(installed)))
+            if (!listed && !owned && !deployed && !(config.Arbiter.Enabled && IsWired(installed)))
             {
                 continue;
             }
 
             HarnessGatingRow row = RowFor(installed, root, home, config, user.Success);
             // The user-level hook reads the user configuration only while the project leaves the Arbiter unset.
-            if (!user.Success && config.Arbiter.ExplicitlyEnabled is null && (listed || owned || UserHookInsertsPrompt(installed)) && !IsFallbackOnly(target))
+            if (!user.Success && config.Arbiter.ExplicitlyEnabled is null && (listed || owned || IsWired(installed)) && !IsFallbackOnly(target))
             {
                 string reason = (user.Error ?? "unknown error").ReplaceLineEndings(" ");
                 row = row with
@@ -160,7 +159,8 @@ public sealed class ArbiterHarnessGating : IArbiterHarnessGating
             : string.Empty;
         if (installed.Deployed && !installedHook)
         {
-            if (UserHookInsertsPrompt(installed))
+            // The user-level hook inserts for a project with no dispatch hook of its own, gating or not.
+            if (IsWired(installed))
             {
                 return new HarnessGatingRow(
                     installed.Token,
@@ -181,21 +181,6 @@ public sealed class ArbiterHarnessGating : IArbiterHarnessGating
             ? $"{arbiterState}; the dispatch hook is installed"
             : arbiterState;
         return new HarnessGatingRow(installed.Token, state + trust, null, Ungated: false);
-    }
-
-    /// <summary>
-    /// Whether the user-level hook inserts the prompt, which it does for a project with no dispatch hook of its own
-    /// whether or not it gates anything.
-    /// </summary>
-    private bool UserHookInsertsPrompt(Installed installed)
-    {
-        if (installed.Target == SquadTarget.Copilot)
-        {
-            return installed.HookPath is not null
-                && ArbiterPromptHooks.UserCopilotHookInsertsPrompt(_files, _environment, installed.HookPath);
-        }
-
-        return IsWired(installed);
     }
 
     private HarnessGatingRow RowFor(
@@ -296,88 +281,9 @@ public sealed class ArbiterHarnessGating : IArbiterHarnessGating
         ArbiterHookWiring.TargetDegradations([target], SquadDeploymentScope.Project)
             .Any(record => string.Equals(record.Details, FallbackOnlyReason, StringComparison.Ordinal));
 
-    private bool IsWired(Installed installed)
-    {
-        if (installed.HookPath is null)
-        {
-            return false;
-        }
-
-        try
-        {
-            if (installed.Target == SquadTarget.Claude)
-            {
-                return IsClaudeUserHookLive(installed.HookPath);
-            }
-
-            if (ShimTargets.Contains(installed.Target))
-            {
-                return _files.FileExists(installed.HookPath);
-            }
-
-            return _files.FileExists(installed.HookPath)
-                && _files.ReadAllText(installed.HookPath).Contains(
-                    $"kyber-weave-arbiter hook --harness {installed.Token} --scope global",
-                    StringComparison.Ordinal);
-        }
-        catch (Exception ex) when (FileFailure.Is(ex))
-        {
-            return false;
-        }
-    }
-
-    /// <summary>
-    /// Claude reads hooks under the exact container name, so a user hook under <c>preToolUse</c> does not
-    /// gate anything. Live means a <c>PreToolUse</c> entry whose matcher matches <c>Agent</c> runs the
-    /// user-level hook.
-    /// </summary>
-    private bool IsClaudeUserHookLive(string settingsPath)
-    {
-        if (!_files.FileExists(settingsPath))
-        {
-            return false;
-        }
-
-        try
-        {
-            JsonNode? document = JsonNode.Parse(_files.ReadAllText(settingsPath));
-            if (document is not JsonObject root
-                || root["hooks"] is not JsonObject hooks
-                || hooks["PreToolUse"] is not JsonArray groups)
-            {
-                return false;
-            }
-
-            foreach (JsonNode? node in groups)
-            {
-                if (node is not JsonObject group || !HookMatcher.Matches(Text(group["matcher"]), AgentToolName))
-                {
-                    continue;
-                }
-
-                if (group["hooks"] is not JsonArray actions)
-                {
-                    continue;
-                }
-
-                foreach (JsonNode? action in actions)
-                {
-                    if (action is JsonObject entry
-                        && Text(entry["command"]) is { } command
-                        && command.Contains(ClaudeUserHookCommand, StringComparison.Ordinal))
-                    {
-                        return true;
-                    }
-                }
-            }
-
-            return false;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
-        {
-            return false;
-        }
-    }
+    private bool IsWired(Installed installed) =>
+        installed.HookPath is not null
+        && ArbiterPromptHooks.UserHookRunsBeforeDispatch(_files, _environment, installed.Target, installed.HookPath);
 
     private bool OwnsGlobalHook(
         SquadReceipt? receipt,
