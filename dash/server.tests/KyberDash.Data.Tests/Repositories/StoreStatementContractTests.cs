@@ -184,7 +184,7 @@ public sealed partial class StoreStatementContractTests
         Assert.All(WritableProperties(type).Where(static property => property.PropertyType == typeof(string)), property =>
         {
             object statement = RuntimeHelpers.GetUninitializedObject(type);
-            if (!StoreStatementText.Of((IStoreStatement)statement).StartsWith("INSERT", StringComparison.Ordinal)
+            if (!StoresARow().IsMatch(StoreStatementText.Of((IStoreStatement)statement))
                 && RefusalOf(statement, property, string.Empty) is ArgumentException)
             {
                 return;
@@ -194,15 +194,36 @@ public sealed partial class StoreStatementContractTests
         });
 
     [Theory]
-    [InlineData(typeof(UpsertSession), nameof(UpsertSession.SessionId))]
-    [InlineData(typeof(MarkSessionDirty), nameof(MarkSessionDirty.SessionId))]
-    [InlineData(typeof(InsertRecordSessionLink), nameof(InsertRecordSessionLink.SessionKey))]
-    [InlineData(typeof(InsertIngestProblemTimestamp), nameof(InsertIngestProblemTimestamp.TimestampUtc))]
-    public void AStoredKeyOrTime_RefusesAnEmptyText(Type type, string property)
-    {
-        Exception? refused = RefusalOf(RuntimeHelpers.GetUninitializedObject(type), type.GetProperty(property)!, string.Empty);
-        Assert.Equal("STORE_CONSTRAINT_VIOLATED", Assert.IsType<DashValidationException>(refused).Code);
-    }
+    [InlineData("INSERT INTO session (session_id) VALUES ($id)")]
+    [InlineData("    insert or ignore into session (session_id) VALUES ($id)")]
+    [InlineData("-- keeps the first\nREPLACE INTO session (session_id) VALUES ($id)")]
+    [InlineData("WITH ids AS (SELECT $id AS id) INSERT INTO session (session_id) SELECT id FROM ids")]
+    public void EveryWayToStoreARow_IsFound(string sql) => Assert.Matches(StoresARow(), sql);
+
+    /// <summary>A new property that may not be empty has to be added here, so it cannot lose its check later.</summary>
+    [Fact]
+    public void AStoredKeyOrTime_RefusesAnEmptyText() =>
+        Assert.Equal(
+            [
+                $"{nameof(InsertExecutionBounds)}.{nameof(InsertExecutionBounds.EndedAtUtc)}",
+                $"{nameof(InsertExecutionBounds)}.{nameof(InsertExecutionBounds.StartedAtUtc)}",
+                $"{nameof(InsertIngestProblemTimestamp)}.{nameof(InsertIngestProblemTimestamp.TimestampUtc)}",
+                $"{nameof(InsertPrediction)}.{nameof(InsertPrediction.CreatedAtUtc)}",
+                $"{nameof(InsertRecordSessionLink)}.{nameof(InsertRecordSessionLink.SessionKey)}",
+                $"{nameof(InsertRunBounds)}.{nameof(InsertRunBounds.EndedAtUtc)}",
+                $"{nameof(InsertRunBounds)}.{nameof(InsertRunBounds.StartedAtUtc)}",
+                $"{nameof(InsertSessionProjection)}.{nameof(InsertSessionProjection.EndedAtUtc)}",
+                $"{nameof(InsertSessionProjection)}.{nameof(InsertSessionProjection.StartedAtUtc)}",
+                $"{nameof(MarkSessionDirty)}.{nameof(MarkSessionDirty.SessionId)}",
+                $"{nameof(UpsertSession)}.{nameof(UpsertSession.SessionId)}",
+            ],
+            StatementTypes().Except(TypesWithoutFixedSql)
+                .SelectMany(WritableProperties, static (type, property) => (type, property))
+                .Where(static at => at.property.PropertyType == typeof(string)
+                    && RefusalOf(RuntimeHelpers.GetUninitializedObject(at.type), at.property, string.Empty)
+                        is DashValidationException { Code: "STORE_CONSTRAINT_VIOLATED" })
+                .Select(static at => $"{at.type.Name}.{at.property.Name}")
+                .Order(StringComparer.Ordinal));
 
     [Fact]
     public void AStatementWithoutFixedSql_IsRefused() =>
@@ -326,6 +347,10 @@ public sealed partial class StoreStatementContractTests
     [InlineData("new Microsoft.Data.Sqlite.SqliteCommand(sql)")]
     [InlineData("using SqliteCommand command = new(sql, connection);")]
     public void EveryWayToSetCommandText_IsFound(string code) => Assert.Matches(SetsCommandText(), code);
+
+    /// <summary>Only a text that stores a row names what it writes <c>INTO</c>, wherever the word stands.</summary>
+    [GeneratedRegex(@"\bINTO\b", RegexOptions.IgnoreCase)]
+    private static partial Regex StoresARow();
 
     [GeneratedRegex(@"\b(SqlStatement|SqlBatch|TextSql\w*)\b")]
     private static partial Regex TextSql();

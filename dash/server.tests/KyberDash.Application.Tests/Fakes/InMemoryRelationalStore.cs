@@ -5,6 +5,7 @@ using KyberDash.Contracts.Repositories;
 using KyberDash.Core.Exceptions;
 using KyberDash.Data.Collector;
 using KyberDash.Data.Repositories;
+using KyberDash.Data.Repositories.Statements;
 using KyberDash.Domain;
 using KyberDash.Domain.Schema;
 
@@ -5000,10 +5001,19 @@ public class InMemoryRelationalStore :
 
     private static void UpsertProblemCore(StoreState working, CollectedProblem problem)
     {
+        // The real store checks these in this order before it writes, so the first fault names the refusal.
+        _ = StoreValue.Text("ingest_problem", "problem_key", problem.ProblemKey);
+        _ = StoreValue.Text("ingest_problem", "severity", problem.Severity);
+        if (problem.Severity is not ("error" or "warning"))
+        {
+            throw new DashValidationException(ConstraintViolatedCode, $"Unsupported ProblemSeverity '{problem.Severity}'.");
+        }
+
+        _ = StoreValue.Text("ingest_problem", "code", problem.Code);
+        _ = StoreValue.Text("ingest_problem", "message", problem.Message);
+
         TableMetadata meta = GetTableMetadata("ingest_problem");
-        object?[]? existing = problem.ProblemKey is null
-            ? null
-            : FindRowByKey(working, "ingest_problem", [("problem_key", problem.ProblemKey)]);
+        object?[]? existing = FindRowByKey(working, "ingest_problem", [("problem_key", problem.ProblemKey)]);
 
         long problemId = existing is not null
             ? GetInt64(meta, existing, "problem_id")
@@ -5024,11 +5034,6 @@ public class InMemoryRelationalStore :
                 ("code", problem.Code),
                 ("message", problem.Message),
             ]);
-
-        if (problem.Severity is not ("error" or "warning"))
-        {
-            throw new DashValidationException(ConstraintViolatedCode, $"Unsupported ProblemSeverity '{problem.Severity}'.");
-        }
 
         if (problem.SpanId is not null)
         {
