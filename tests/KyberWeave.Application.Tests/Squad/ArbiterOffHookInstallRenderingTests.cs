@@ -219,18 +219,86 @@ public sealed class ArbiterOffHookInstallRenderingTests : IDisposable
             return;
         }
 
-        // The call that starts the hook, with its whole argument list, and the tools it starts it for.
-        (string spawn, string gate) = target switch
+        // The call that starts the hook, with its whole argument list, and the handler that reaches it as one block:
+        // the before-tool registration, the dispatch-tool filter and the call, with nothing between them.
+        (string spawn, string handler) = target switch
         {
-            SquadTarget.Kilo => ("Bun.spawn([\"kyber-weave-arbiter\", ", "![\"task\"].includes(input.tool)"),
-            SquadTarget.OpenCode => ("Bun.spawn([\"kyber-weave-arbiter\", ", "![\"task\",\"subagent\"].includes(event.tool)"),
-            SquadTarget.Pi => ("spawnSync(\"kyber-weave-arbiter\", [", "event.toolName !== \"Agent\""),
-            SquadTarget.CommandCode => ("spawnSync(\"kyber-weave-arbiter\", [", "toolName !== \"agent\""),
+            SquadTarget.Kilo => ("Bun.spawn([\"kyber-weave-arbiter\", ", """
+                "tool.execute.before": async (input, output) => {
+                if (!["task"].includes(input.tool)) {
+                return;
+                }
+                const root = resolveRepositoryRoot(directory);
+                const envelope = {
+                schema: "kyber-arbiter.plugin-event/v1",
+                harness: "kilo",
+                phase: "before",
+                tool: input.tool,
+                "call-id": input.callID,
+                session: input.sessionID,
+                cwd: root,
+                args: input.args ?? output.args,
+                };
+                const decision = await runArbiterHook(envelope, root);
+                """),
+            SquadTarget.OpenCode => ("Bun.spawn([\"kyber-weave-arbiter\", ", """
+                const before = await ctx.tool.hook("execute.before", async (event: any) => {
+                if (!["task","subagent"].includes(event.tool)) {
+                return;
+                }
+                const root = resolveRepositoryRoot(ctx.location?.directory);
+                const envelope = {
+                schema: "kyber-arbiter.plugin-event/v1",
+                harness: "opencode",
+                phase: "before",
+                tool: event.tool,
+                "call-id": event.id,
+                session: event.sessionID,
+                cwd: root,
+                args: event.input,
+                };
+                const decision = await runArbiterHook(envelope, root);
+                """),
+            SquadTarget.Pi => ("spawnSync(\"kyber-weave-arbiter\", [", """
+                pi.on("tool_call", async (event: any) => {
+                if (event.toolName !== "Agent") {
+                return;
+                }
+                const envelope = {
+                schema: "kyber-arbiter.plugin-event/v1",
+                harness: "pi",
+                phase: "before",
+                tool: event.toolName,
+                "call-id": event.toolCallId,
+                session: event.sessionId ?? event.session ?? "",
+                cwd: process.cwd(),
+                args: event.input,
+                };
+                const decision = runArbiterHook(envelope);
+                """),
+            SquadTarget.CommandCode => ("spawnSync(\"kyber-weave-arbiter\", [", """
+                beforeToolCall: ({ toolName, input, toolCallId }, ctx) => {
+                if (toolName !== "agent") {
+                return undefined;
+                }
+                const envelope = {
+                schema: "kyber-arbiter.plugin-event/v1",
+                harness: "commandcode",
+                phase: "before",
+                tool: toolName,
+                "call-id": toolCallId,
+                session: ctx?.session ?? "",
+                cwd: ctx?.cwd ?? process.cwd(),
+                args: input,
+                };
+                const decision = runArbiterHook(envelope);
+                """),
             _ => throw new ArgumentOutOfRangeException(nameof(target), target, "Not a plugin harness."),
         };
         string global = scope == SquadDeploymentScope.Global ? ", \"--scope\", \"global\"" : string.Empty;
         Assert.Contains($"{spawn}\"hook\", \"--harness\", \"{harness}\"{global}]", hookFile, StringComparison.Ordinal);
-        Assert.Contains(gate, hookFile, StringComparison.Ordinal);
+        string unindented = string.Join('\n', hookFile.Split('\n').Select(line => line.Trim()));
+        Assert.Contains(handler.ReplaceLineEndings("\n"), unindented, StringComparison.Ordinal);
     }
 
     // What Squad writes at user scope is what the doctor and the gating report read back as a hook.
