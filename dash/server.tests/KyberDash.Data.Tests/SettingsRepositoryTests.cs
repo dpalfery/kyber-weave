@@ -136,25 +136,40 @@ public sealed class SettingsRepositoryTests : IDisposable
         Assert.Equal(14, settings.TextRetentionDays);
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(3651)]
+    public void ReadSettings_TurnsTextDeletionOffWhenItsDaysAreOutOfRange_AndOtherSettingsCanStillBeSaved(int days)
+    {
+        StubOperationalStore stub = new(new SettingsView(false, false, 5, false, 4747, true, days));
+        SettingsRepository repository = new(stub);
+        SettingsView expected = new(false, false, 5, false, 4747, false, 14);
+
+        Assert.Equal(expected, repository.ReadSettings());
+
+        repository.WriteBooleanSetting(SettingsRepository.JobsPausedKey, true);
+        Assert.Equal(expected with { JobsPaused = true }, stub.ReadSettings());
+    }
+
     [Fact]
-    public void WriteTextRetention_SavesBothValuesInOneWriteAndKeepsTheOthers()
+    public void WriteSettings_SavesEveryValueInOneWriteAndKeepsTheOthers()
     {
         StubOperationalStore stub = new(new SettingsView(true, true, 15, true, 8080));
         SettingsRepository repository = new(stub);
 
-        repository.WriteTextRetention(enabled: true, days: 30);
+        repository.WriteSettings(new SettingsChange(RefreshCadenceMinutes: 20, TextDeletionEnabled: true, TextRetentionDays: 30));
 
         Assert.Equal(1, stub.SaveSettingsCalls);
-        Assert.Equal(new SettingsView(true, true, 15, true, 8080, true, 30), repository.ReadSettings());
+        Assert.Equal(new SettingsView(true, true, 20, true, 8080, true, 30), repository.ReadSettings());
     }
 
     [Fact]
-    public void WriteTextRetention_KeepsAValueThatIsLeftOut_AndOtherSettingsKeepBoth()
+    public void WriteSettings_KeepsAValueThatIsLeftOut_AndOtherSettingsKeepBoth()
     {
         SettingsRepository repository = new(store);
 
-        repository.WriteTextRetention(enabled: null, days: 90);
-        repository.WriteTextRetention(enabled: true, days: null);
+        repository.WriteSettings(new SettingsChange(TextRetentionDays: 90));
+        repository.WriteSettings(new SettingsChange(TextDeletionEnabled: true));
         repository.WriteIntSetting(SettingsRepository.RefreshCadenceMinutesKey, 20);
         repository.WriteBooleanSetting(SettingsRepository.JobsPausedKey, true);
 
@@ -162,13 +177,21 @@ public sealed class SettingsRepositoryTests : IDisposable
     }
 
     [Theory]
-    [InlineData(0)]
-    [InlineData(3651)]
-    public void WriteTextRetention_RefusesDaysOutOfRangeBeforeReadingOrWritingStore(int days)
+    [InlineData(0, 4747, 14)]
+    [InlineData(1441, 4747, 14)]
+    [InlineData(5, 0, 14)]
+    [InlineData(5, 65536, 14)]
+    [InlineData(5, 4747, 0)]
+    [InlineData(5, 4747, 3651)]
+    public void WriteSettings_RefusesANumberOutOfRangeBeforeReadingOrWritingStore(int minutes, int port, int days)
     {
         StubOperationalStore stub = new(new SettingsView(false, false, 5, false, 4747));
 
-        Assert.Throws<ArgumentOutOfRangeException>(() => new SettingsRepository(stub).WriteTextRetention(enabled: true, days));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new SettingsRepository(stub).WriteSettings(new SettingsChange(
+            JobsPaused: true,
+            RefreshCadenceMinutes: minutes,
+            DashboardPort: port,
+            TextRetentionDays: days)));
 
         Assert.Equal(0, stub.ReadSettingsCalls);
         Assert.Equal(0, stub.SaveSettingsCalls);

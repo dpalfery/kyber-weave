@@ -203,6 +203,48 @@ public record SettingsView(
 
     /// <summary>Most days captured text can be kept (ten years).</summary>
     public const int MaxTextRetentionDays = 3650;
+
+    /// <summary>
+    /// Days after which old text is deleted, or <see langword="null"/> when none is. A stored number out of range
+    /// also deletes nothing: deleted text cannot be brought back, so it is never guessed what was meant.
+    /// </summary>
+    [JsonIgnore]
+    public int? TextDeletionDays =>
+        TextDeletionEnabled && TextRetentionDays is >= MinTextRetentionDays and <= MaxTextRetentionDays ? TextRetentionDays : null;
+}
+
+/// <summary>A partial change of the operator settings. A value left <see langword="null"/> stays as it is.</summary>
+/// <param name="FolderImportScheduled">Whether folder history is imported on a schedule.</param>
+/// <param name="JobsPaused">Whether scheduled jobs are paused.</param>
+/// <param name="RefreshCadenceMinutes">Minutes between refreshes.</param>
+/// <param name="ReceiverHosted">Whether the engine hosts the telemetry receiver.</param>
+/// <param name="DashboardPort">Port the dashboard is served on.</param>
+/// <param name="TextDeletionEnabled">Whether old captured text is deleted.</param>
+/// <param name="TextRetentionDays">Days a session must be idle before its text is deleted.</param>
+public record SettingsChange(
+    bool? FolderImportScheduled = null,
+    bool? JobsPaused = null,
+    int? RefreshCadenceMinutes = null,
+    bool? ReceiverHosted = null,
+    int? DashboardPort = null,
+    bool? TextDeletionEnabled = null,
+    int? TextRetentionDays = null)
+{
+    /// <summary>Applies the change.</summary>
+    /// <param name="current">Settings before the change.</param>
+    /// <returns>Settings after it.</returns>
+    public SettingsView ApplyTo(SettingsView current)
+    {
+        ArgumentNullException.ThrowIfNull(current);
+        return new SettingsView(
+            FolderImportScheduled ?? current.FolderImportScheduled,
+            JobsPaused ?? current.JobsPaused,
+            RefreshCadenceMinutes ?? current.RefreshCadenceMinutes,
+            ReceiverHosted ?? current.ReceiverHosted,
+            DashboardPort ?? current.DashboardPort,
+            TextDeletionEnabled ?? current.TextDeletionEnabled,
+            TextRetentionDays ?? current.TextRetentionDays);
+    }
 }
 
 

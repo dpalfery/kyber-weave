@@ -110,7 +110,7 @@ per-harness wipe should clean all the data for that harness.
 
 - [ADR 0032: User-Initiated Clean of the KyberDash Database](0032-kyberdash-user-initiated-clean.md)
   — its per-harness quarantine consequence amended here
-- [ADR 0018: Stored Content with a 14-Day Automatic Purge](0018-kyberdash-content-retention-purge.md)
+- [ADR 0018: Stored Content and the Operator's Text Deletion](0018-kyberdash-content-retention-purge.md)
   — the raw-payload retention posture this record confirms and does not change
 - [ADR 0009: Multi-Signal Ingestion into a Span-Shaped Canonical Record](0009-multi-signal-ingestion-span-shaped-record.md)
   — why a non-model span is quarantined rather than stored

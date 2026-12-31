@@ -21,6 +21,9 @@ public class TranscriptIngestionService : ITranscriptIngestionService
     /// <summary>Diagnostic code emitted when a local source unit cannot be read or parsed.</summary>
     public const string SourceUnreadableCode = "SOURCE_UNREADABLE";
 
+    /// <summary>Most records outside any session whose text one write deletes.</summary>
+    private const int RecordsPerTextDeletion = 500;
+
     private readonly IRelationalStoreWriter writer;
     private readonly IOperationalStore operationalStore;
     private readonly ITextRetentionStore textRetention;
@@ -233,8 +236,8 @@ public class TranscriptIngestionService : ITranscriptIngestionService
             clearedAny |= ClearEstimatesOfVanishedUnits(harnessId, discoveredKeys, rows);
         }
 
-        // Replacing or deleting rows does not move the records write marker, so the projection pass
-        // would short-circuit on the re-read or cleared sessions: invalidate the watermarks as the
+        // The writes above already mark the sessions they changed. Moving the marker once more without
+        // naming a changed session makes the next pass a full one whatever an earlier pass left behind, as the
         // clean path does.
         if (clearedAny)
         {
@@ -339,20 +342,19 @@ public class TranscriptIngestionService : ITranscriptIngestionService
     /// <inheritdoc />
     public PurgeExpiredContentResult PurgeExpiredContent(DateTimeOffset? now = null)
     {
-        SettingsView chosen = operationalStore.ReadSettings();
-        if (!chosen.TextDeletionEnabled)
+        if (operationalStore.ReadSettings().TextDeletionDays is not int days)
         {
             return new PurgeExpiredContentResult(0, null);
         }
 
-        DateTimeOffset cutoff = (now ?? time.GetUtcNow()).AddDays(-chosen.TextRetentionDays);
+        DateTimeOffset cutoff = (now ?? time.GetUtcNow()).AddDays(-days);
         int purged = 0;
         bool complete = true;
         foreach (string sessionKey in textRetention.SessionsWithTextIdleSince(cutoff))
         {
             // The operator can turn deletion off, or keep more days, while a long first pass runs. Text cannot be
             // brought back, so each session checks that the choice this pass started with still stands.
-            if (!IsStillChosen(chosen))
+            if (!IsStillChosen(days))
             {
                 return new PurgeExpiredContentResult(purged, null);
             }
@@ -367,36 +369,49 @@ public class TranscriptIngestionService : ITranscriptIngestionService
             purged += deleted;
         }
 
-        if (!IsStillChosen(chosen))
+        // Records outside any session have no projection to wait for, so they go in groups of a bounded size.
+        foreach (string[] recordIds in textRetention.RecordsWithTextOutsideSessions(cutoff).Chunk(RecordsPerTextDeletion))
         {
-            return new PurgeExpiredContentResult(purged, null);
+            if (!IsStillChosen(days))
+            {
+                return new PurgeExpiredContentResult(purged, null);
+            }
+
+            int deleted = textRetention.DeleteTextOutsideSessions(recordIds, cutoff, operationalStore.GetWriteMarker());
+            complete &= deleted > 0;
+            purged += deleted;
         }
 
-        purged += textRetention.DeleteTextWithoutSession(cutoff);
         if (!complete)
         {
             return new PurgeExpiredContentResult(purged, null);
         }
 
         string cutoffUtc = FormatUtc(cutoff);
-        operationalStore.SetContentRetentionDays(chosen.TextRetentionDays);
+        operationalStore.SetContentRetentionDays(days);
         operationalStore.SetContentPurgeMarkUtc(cutoffUtc);
         return new PurgeExpiredContentResult(purged, cutoffUtc);
     }
 
-    private bool IsStillChosen(SettingsView chosen)
-    {
-        SettingsView current = operationalStore.ReadSettings();
-        return current.TextDeletionEnabled && current.TextRetentionDays == chosen.TextRetentionDays;
-    }
+    private bool IsStillChosen(int days) => operationalStore.ReadSettings().TextDeletionDays == days;
 
     /// <summary>Whether the stored projection covers every record a session had at a write marker.</summary>
+    /// <remarks>
+    /// The keys written since the last pass tell which sessions are behind only when their range starts where that
+    /// pass ended. After a pass that broke off the range can start later, and then names too few sessions.
+    /// </remarks>
     private bool IsProjected(string sessionKey, long marker)
     {
+        if (operationalStore.GetProjectionState() is not { } projected)
+        {
+            return false;
+        }
+
         DirtyProjectionState? dirty = operationalStore.GetProjectionDirtyState();
         return dirty is null
-            ? operationalStore.GetProjectionState()?.RecordsMarker == marker
+            ? projected.RecordsMarker == marker
             : dirty is { IsWildcard: false, Keys: not null }
+                && dirty.FromSeq == projected.RecordsMarker
                 && dirty.ToSeq == marker
                 && !dirty.Keys.Contains(sessionKey, StringComparer.Ordinal);
     }

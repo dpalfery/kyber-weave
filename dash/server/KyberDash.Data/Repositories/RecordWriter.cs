@@ -140,7 +140,12 @@ internal sealed class RecordWriter : IRelationalStoreWriter
             return;
         }
 
-        transactions.Execute(EstimatedTokenSql.Clear(harnessId, sourceLocator, estimated));
+        List<IStoreStatement> batch = [.. EstimatedTokenSql.Clear(harnessId, sourceLocator, estimated)];
+
+        // In the same write, so nothing can take the old projection for a current one: text is deleted only from
+        // sessions whose projection is current.
+        StoreWriteMarker.AppendWriteMarkerAdvance(batch, dirtyKeys: null);
+        transactions.Execute(batch);
     }
 
     /// <inheritdoc />

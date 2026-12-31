@@ -532,7 +532,12 @@ public sealed class TestStore :
         textRetention.DeleteSessionText(sessionKey, idleSince, writeMarker);
 
     /// <inheritdoc />
-    public int DeleteTextWithoutSession(DateTimeOffset startedBefore) => textRetention.DeleteTextWithoutSession(startedBefore);
+    public IReadOnlyList<string> RecordsWithTextOutsideSessions(DateTimeOffset startedBefore) =>
+        textRetention.RecordsWithTextOutsideSessions(startedBefore);
+
+    /// <inheritdoc />
+    public int DeleteTextOutsideSessions(IReadOnlyList<string> recordIds, DateTimeOffset startedBefore, long writeMarker) =>
+        textRetention.DeleteTextOutsideSessions(recordIds, startedBefore, writeMarker);
 
     /// <inheritdoc />
     public string? GetContentPurgeMarkUtc() =>

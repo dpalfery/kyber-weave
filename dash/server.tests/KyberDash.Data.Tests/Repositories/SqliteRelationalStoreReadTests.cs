@@ -2904,6 +2904,13 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
         memory.ReplaceFindingsOfSession("sess-unproj", [findings[2]]);
         Assert.Equal(["find-3"], sqlite.ListFindings(sessionId: "sess-unproj").Select(static finding => finding.FindingId));
 
+        // Findings that are refused leave the stored ones as they were.
+        foreach (IProjectionStore store in (IProjectionStore[])[sqlite, memory])
+        {
+            Assert.Throws<DashValidationException>(() => store.ReplaceFindingsOfSession("sess-unproj", [leftOver, leftOver]));
+            Assert.Equal(["find-3"], store.ListFindings(sessionId: "sess-unproj").Select(static finding => finding.FindingId));
+        }
+
         StoredPrediction pred1 = new("pred-1", "find-1", "run-cc", 400, 0.85, "high", "2026-11-19T10:10:00.000Z", "run-cp", 380, 0.95);
         StoredPrediction pred2 = new("pred-2", "find-2", "run-cp", 120, 0.50, "medium", "2026-11-19T10:11:00.000Z");
         sqlite.ReplacePrediction(pred1);

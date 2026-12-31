@@ -34,7 +34,8 @@ public interface IRelationalStoreWriter
     /// <summary>
     /// Deletes the record token values that <paramref name="estimated"/> names as estimates from the
     /// records of the file source <paramref name="sourceLocator"/> of <paramref name="harnessId"/>, so
-    /// they read as not measured. Sessions, records, content and every other row stay.
+    /// they read as not measured. Sessions, records, content and every other row stay. The same write marks every
+    /// session for projection, because figures worked out from the estimates must go too.
     /// </summary>
     /// <param name="harnessId">Harness owning the source.</param>
     /// <param name="sourceLocator">File source locator, the source unit's key.</param>

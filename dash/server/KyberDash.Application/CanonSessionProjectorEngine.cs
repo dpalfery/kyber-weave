@@ -710,6 +710,14 @@ public partial class CanonSessionProjectorEngine
             {
                 liveSessionIds.Add(id);
             }
+
+            // When a second harness starts to use a key, the session gets a new id per harness, and none of those
+            // has a session row to store a projection under. What was worked out from text that is deleted now
+            // cannot be worked out again, so it stays under the key alone, which is the id it had until then.
+            if (storedProjectionIds.Contains(key) && TextDeletion.Of(attributionsByKey[key]).IsAny)
+            {
+                liveSessionIds.Add(key);
+            }
         }
 
         return new ProjectionPlan(identities, sessionsByKey, rebuildKeys, deferredKeys, skippedKeys, liveSessionIds);
@@ -804,8 +812,11 @@ public partial class CanonSessionProjectorEngine
     /// <summary>Whether a session has a stored projection under each of its identities.</summary>
     private bool IsStored(string key, IReadOnlyList<StoredSessionAttribution> attributions, SessionIdentities identities)
     {
-        HashSet<string> stored = new(projections.ListSessionHeaders().Select(static header => header.SessionId), StringComparer.Ordinal);
-        return PriorIdsOf(key, [.. attributions.Select(static attribution => attribution.HarnessId)], identities).All(stored.Contains);
+        string[] ids =
+        [
+            .. PriorIdsOf(key, [.. attributions.Select(static attribution => attribution.HarnessId)], identities).Distinct(StringComparer.Ordinal),
+        ];
+        return projections.SessionHeadersByKeys(ids).Count == ids.Length;
     }
 
     private int PruneMissingProjections(HashSet<string> liveSessionIds)

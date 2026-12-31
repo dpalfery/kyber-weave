@@ -126,6 +126,49 @@ public class TextDeletedProjectionTests
         Assert.DoesNotContain(Dormant, FindingIds());
     }
 
+    /// <summary>
+    /// A second harness that uses the same key gives the session a new id per harness, and none of them can store a
+    /// projection. What the deleted text showed stays under the old id.
+    /// </summary>
+    [Fact]
+    public void ASecondHarnessWithTheSameKey_KeepsTheFindingsAndTheContext()
+    {
+        StoredSessionProjection before = ProjectThenDeleteText();
+
+        WriteSession(store, Session, [Turn("codex-1", Session, 0, inputTokens: 5) with { HarnessId = "codex" }], "codex");
+        ProjectionPassReport report = Project();
+
+        Assert.Equal(0, report.Pruned);
+        AssertUnchanged(before);
+    }
+
+    /// <summary>With its text such a session can be worked out again, so nothing out of date stays under the old id.</summary>
+    [Fact]
+    public void ASecondHarnessWithTheSameKey_WhileTheTextIsStored_RemovesTheOldProjection()
+    {
+        WriteSession(store, Session, Turns());
+        _ = Project();
+        Assert.Single(store.SessionHeadersByKeys([Session]));
+
+        WriteSession(store, Session, [Turn("codex-1", Session, 0, inputTokens: 5) with { HarnessId = "codex" }], "codex");
+        _ = Project();
+
+        Assert.Empty(store.SessionHeadersByKeys([Session]));
+    }
+
+    /// <summary>Only a session that has a projection is left alone. One without gets what can still be worked out.</summary>
+    [Fact]
+    public void TextDeletedBeforeTheFirstProjection_TheSessionIsStillProjected()
+    {
+        WriteSession(store, Session, Turns());
+        Assert.NotEqual(0, DeleteText());
+
+        ProjectionPassReport report = Project();
+
+        Assert.Equal([Session], report.RebuiltKeys);
+        Assert.Single(store.SessionHeadersByKeys([Session]));
+    }
+
     /// <summary>A stored finding goes when its evidence left, when a figure decides it, or when a record contradicts it.</summary>
     [Fact]
     public void JoinFindings_KeepsOnlyWhatStillHolds()
@@ -137,17 +180,18 @@ public class TextDeletedProjectionTests
             Canonical("call-2", "tool.invoke", "Skill") with { Raw = Arguments("""{"skill":"used-skill"}""") },
             Canonical("turn-2", "llm.invoke", "chat") with
             {
-                Content = new Dictionary<string, string>(StringComparer.Ordinal) { ["conversation_history"] = "Please use Named_Tool now." },
+                Content = new Dictionary<string, string>(StringComparer.Ordinal) { ["conversation_history"] = "Please use Named_Tool now. I have already tried." },
             },
         ];
         StoredFinding[] stored =
         [
             Finding("kept", "prefix-cache-break", "turn-1"),
             Finding("evidence-left", "prefix-cache-break", "turn-1", "gone"),
+            Finding("no-evidence", "prefix-cache-break"),
             Finding("old-peak", "compaction-hazard", "turn-1"),
             Finding("finding-dormant-tool-web_search-" + Session, "dormant-tool-schema", "turn-1"),
             Finding("finding-dormant-tool-named_tool-" + Session, "dormant-tool-schema", "turn-1"),
-            Finding("finding-dormant-tool-other-" + Session, "dormant-tool-schema", "turn-1"),
+            Finding("finding-dormant-tool-read-" + Session, "dormant-tool-schema", "turn-1"),
             Finding("finding-inactive-skill-used-skill-" + Session, "inactive-skill-reference", "turn-1"),
             Finding("finding-inactive-skill-other-" + Session, "inactive-skill-reference", "turn-1"),
         ];
@@ -161,7 +205,7 @@ public class TextDeletedProjectionTests
 
         IReadOnlyList<StoredFinding> joined = TextDeletion.JoinFindings(stored, detected, records, Session);
 
-        Assert.Equal([stored[0], stored[5], stored[7], detected[1]], joined);
+        Assert.Equal([stored[0], stored[6], stored[8], detected[1]], joined);
     }
 
     private static CanonicalRecord Canonical(string spanId, string op, string name) => new()

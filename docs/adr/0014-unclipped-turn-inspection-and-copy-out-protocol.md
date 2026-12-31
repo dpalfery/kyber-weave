@@ -30,11 +30,11 @@ At the same time, storing the complete plaintext of every prompt, tool parameter
    - The inspector provides single-click copying for individual parts, entire semantic blocks, and whole-turn assembled context.
    - Whole-turn copy formats content into clean, headed plain text with clearly demarcated sections, ready for inspection in a text editor or test harness.
    - Clipboard operations support robust fallbacks where browser async clipboard permissions are restricted.
-3. **Rolling Content Retention Window (D14)**:
-   - Full plaintext context parts stored in `canon.db` are governed by a default **14-day rolling retention window**.
-   - After 14 days, raw content blocks and `parts_json` are pruned while preserving token usage metrics, span timestamps, session summaries, and diagnostic findings.
-4. **Explicit CLI Content Purge Operation**:
-   - An explicit CLI command (`kyber purge-content`) and database maintenance routine allows users to immediately zero out stored plaintext content across all sessions or specific runs without losing statistical history or metric accounting.
+3. **Rolling Content Retention Window (D14)** — superseded by [ADR 0018](0018-kyberdash-content-retention-purge.md) as amended on 2026-12-31:
+   - The original decision was a default 14-day window for all stored text.
+   - Now no text is deleted until the operator turns that on and chooses the days. Token counts, timestamps, session summaries and findings still survive the deletion.
+4. **Explicit CLI Content Purge Operation** — superseded by [ADR 0018](0018-kyberdash-content-retention-purge.md):
+   - The planned `kyber purge-content` command was not shipped and does not exist. The running engine deletes old text at the end of a pass.
 
 ## Alternatives Considered
 
@@ -45,7 +45,7 @@ At the same time, storing the complete plaintext of every prompt, tool parameter
 ## Consequences
 
 - The backend bridge implements `assembleTurnContent` and `getSessionContent` with explicit budget parameters and compression handling.
-- `CanonStore` (now `CanonStoreRepository` in the C# engine, [ADR 0084](0084-kyberdash-csharp-engine.md)) manages compressed `parts_json` columns and exposes content purge routines (`PurgeContentBefore`).
+- The store (in the C# engine the relational store, [ADR 0090](0090-kyberdash-relational-store.md)) keeps the text parts; `TextRetentionStore` deletes them when the operator turned that on.
 - Developers gain immediate end-to-end visibility into exact prompt composition with seamless export into local editing environments.
 
 ## Related
@@ -55,5 +55,5 @@ At the same time, storing the complete plaintext of every prompt, tool parameter
 - [ADR 0013: Telemetry-Grounded Finding Contracts and Waste Ranking](0013-telemetry-grounded-finding-contracts-and-waste-ranking.md)
 - [KyberDash architecture](../dash/architecture.md)
 - [KyberDash runbook](../dash/runbook.md)
-- [ADR 0018: Stored Content with a 14-Day Automatic Purge](0018-kyberdash-content-retention-purge.md)
+- [ADR 0018: Stored Content and the Operator's Text Deletion](0018-kyberdash-content-retention-purge.md)
 - [Plan: 2026-09-05 Diagnostic Hierarchy and Context Inspector](../archive/plans/2026-09-05-kyberdash-diagnostic-hierarchy-and-context-inspector.md)

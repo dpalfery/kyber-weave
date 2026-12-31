@@ -1148,7 +1148,8 @@ Context Inspector shows. The operator decides how long to keep them
 - **What goes.** The text of content parts and of tool call inputs and results, for a whole session at
   once, when the session has had no activity for the chosen number of days. A session still in use keeps
   all of its text, also when it is resumed while a pass runs. This cannot be undone. If the source file still exists, a later import that reads it
-  again brings its text back until the next pass. Views that read the text itself then show less: prompt
+  again brings its text back until the next pass. The text of a record that belongs to no session goes once the
+  record itself is that old. Views that read the text itself then show less: prompt
   previews are empty, and a loaded Kyber-Weave skill has no name, because the name comes from the tool's reply.
 - **What stays.** Sessions, records, timestamps, token counts, costs and findings. Each deleted part
   keeps its size in tokens, so the context composition still adds up and the inspector says that the
@@ -1163,6 +1164,8 @@ Context Inspector shows. The operator decides how long to keep them
   never used", which the deleted text might contradict. Its context figures cover the old turns by size only.
   This is also what happens when a session known from both telemetry and a file is imported again: the import
   brings back only the file's text, and a part that telemetry also recorded stays without text.
+- **When another harness uses the same session key.** The session then has no figures of its own per harness. What
+  was worked out before the text was deleted stays as it was.
 - **Changing your mind.** Turning it off, or changing the days, stops a pass that is already running
   before its next session. Text already deleted stays deleted.
 - **File size.** SQLite reuses the freed space, but `canon.db` shrinks only when it is compacted.

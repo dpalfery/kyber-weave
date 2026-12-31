@@ -4,6 +4,7 @@ using KyberDash.Data.Collector;
 using KyberDash.Data.Collector.Sources;
 using KyberDash.Data.Tests.Collector;
 using KyberDash.Domain;
+using Moq;
 using Xunit;
 using static KyberDash.Application.Tests.Fakes.StoreSeed;
 
@@ -135,6 +136,98 @@ public sealed class TextDeletionTests : IDisposable
         Assert.Equal(2, store.CountRows("content_part_text"));
     }
 
+    /// <summary>A pass that breaks off can leave a range that starts after its records, so it does not name them.</summary>
+    [Fact]
+    public void AfterAPassThatBrokeOff_ASessionItDidNotProjectKeepsItsText()
+    {
+        Write("projected", Now.AddDays(-30));
+        WriteWithoutProjecting("missed", Now.AddDays(-30));
+        store.ClearProjectionDirtyState();
+        WriteWithoutProjecting("later", Now.AddHours(-1));
+        TurnOn(14);
+
+        Assert.Equal(new PurgeExpiredContentResult(0, null), Service(store).PurgeExpiredContent());
+
+        Assert.Equal(3, store.CountRows("content_part_text"));
+    }
+
+    [Fact]
+    public void AStoreNeverProjected_KeepsItsText()
+    {
+        WriteWithoutProjecting("old", Now.AddDays(-30));
+        store.ClearProjectionDirtyState();
+        TurnOn(14);
+
+        Assert.Equal(new PurgeExpiredContentResult(0, null), Service(store).PurgeExpiredContent());
+
+        Assert.Equal(1, store.CountRows("content_part_text"));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-14)]
+    [InlineData(3651)]
+    public void AStoredNumberOfDaysOutOfRange_DeletesNothing(int days)
+    {
+        Write("old", Now.AddYears(-20));
+        Mock<IOperationalStore> damaged = new(MockBehavior.Strict);
+        damaged.Setup(static settings => settings.ReadSettings()).Returns(store.ReadSettings() with { TextDeletionEnabled = true, TextRetentionDays = days });
+
+        Assert.Equal(new PurgeExpiredContentResult(0, null), Service(store, damaged.Object).PurgeExpiredContent());
+
+        Assert.Equal(1, store.CountRows("content_part_text"));
+    }
+
+    [Fact]
+    public void ManyRecordsOutsideAnySession_LoseTheirTextInGroups()
+    {
+        WriteLoose(501);
+        TurnOn(14);
+        int writes = 0;
+
+        PurgeExpiredContentResult result = Service(new ChangingStore(store, static () => { }) { BeforeLoose = () => writes++ }).PurgeExpiredContent();
+
+        Assert.Equal(501, result.Purged);
+        Assert.NotNull(result.CutoffUtc);
+        Assert.Equal(2, writes);
+        Assert.Equal(0, store.CountRows("content_part_text"));
+    }
+
+    [Fact]
+    public void TurningDeletionOffBetweenGroups_StopsThePass()
+    {
+        WriteLoose(501);
+        TurnOn(14);
+        ChangingStore changing = new(store, static () => { })
+        {
+            BeforeLoose = () => store.SaveSettings(store.ReadSettings() with { TextDeletionEnabled = false }),
+        };
+
+        Assert.Equal(new PurgeExpiredContentResult(500, null), Service(changing).PurgeExpiredContent());
+
+        Assert.Equal(1, store.CountRows("content_part_text"));
+        Assert.Null(store.GetContentPurgeMarkUtc());
+    }
+
+    [Fact]
+    public void ARecordStoredWhileTextOutsideSessionsIsDeleted_LeavesThePassUnfinished()
+    {
+        WriteLoose(1);
+        TurnOn(14);
+        ChangingStore changing = new(store, static () => { }) { BeforeLoose = () => WriteWithoutProjecting("new", Now) };
+
+        Assert.Equal(new PurgeExpiredContentResult(0, null), Service(changing).PurgeExpiredContent());
+
+        Assert.Equal(2, store.CountRows("content_part_text"));
+        Assert.Null(store.GetContentPurgeMarkUtc());
+    }
+
+    private void WriteLoose(int count)
+    {
+        WriteSession(store, "any", [.. Enumerable.Range(0, count).Select(static index => Prompted($"loose-{index}", null, Now.AddDays(-30)))]);
+        Project();
+    }
+
     private void WriteTwoOldSessions()
     {
         Write("old-1", Now.AddDays(-30));
@@ -157,16 +250,16 @@ public sealed class TextDeletionTests : IDisposable
     private void TurnOn(int days) =>
         store.SaveSettings(store.ReadSettings() with { TextDeletionEnabled = true, TextRetentionDays = days });
 
-    private TranscriptIngestionService Service(ITextRetentionStore retention) => new(
+    private TranscriptIngestionService Service(ITextRetentionStore retention, IOperationalStore? operational = null) => new(
         store,
-        store,
+        operational ?? store,
         retention,
         new HarnessSourceRegistry(new InMemoryHarnessSqliteSource()),
         new FakeHarnessFileSystem(),
         directory.Path,
         new ManualTimeProvider(Now));
 
-    private static CollectedRecord Prompted(string spanId, string sessionKey, DateTimeOffset startedAt) =>
+    private static CollectedRecord Prompted(string spanId, string? sessionKey, DateTimeOffset startedAt) =>
         Record(spanId, sessionKey) with { StartedAt = startedAt, Parts = [TextPart(0, ContentBucket.UserPrompt, "Fix the build.")] };
 
     /// <summary>Changes a setting or the store after each session, as happens while a pass runs.</summary>
@@ -185,6 +278,15 @@ public sealed class TextDeletionTests : IDisposable
             return deleted;
         }
 
-        public int DeleteTextWithoutSession(DateTimeOffset startedBefore) => inner.DeleteTextWithoutSession(startedBefore);
+        public IReadOnlyList<string> RecordsWithTextOutsideSessions(DateTimeOffset startedBefore) => inner.RecordsWithTextOutsideSessions(startedBefore);
+
+        /// <summary>Runs before each group of records outside any session.</summary>
+        public Action? BeforeLoose { get; init; }
+
+        public int DeleteTextOutsideSessions(IReadOnlyList<string> recordIds, DateTimeOffset startedBefore, long writeMarker)
+        {
+            BeforeLoose?.Invoke();
+            return inner.DeleteTextOutsideSessions(recordIds, startedBefore, writeMarker);
+        }
     }
 }

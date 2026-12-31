@@ -21,12 +21,13 @@ This record narrowly supersedes one sentence of
 [ADR 0016](0016-kyberdash-harness-source-refresh.md) decision 6 ("They do not
 rewrite or delete `records.raw`. ... A source disappearing from discovery
 never auto-deletes history.") and one sentence of
-[ADR 0018](0018-kyberdash-content-retention-purge.md) decision 3 ("Rows stay.
-... Compressed `records.raw` is untouched."). The supersession covers only the
+the original decision 3 of
+[ADR 0018](0018-kyberdash-content-retention-purge.md) ("Rows stay.
+... Compressed `records.raw` is untouched."), which that record replaced when it was amended on 2026-12-31. The supersession covers only the
 explicit, user-confirmed clean defined below: a deliberate wipe of records —
 including `records.raw` — by harness scope or for all harnesses, with no
 backup, followed by an explicitly requested re-ingestion. Everything else in ADR 0016 and
-ADR 0018 stands, and neither record is edited — the same shape as
+ADR 0018 stood, and this record edited neither — the same shape as
 [ADR 0008](0008-kyberdash-single-canonical-store.md) superseding one decision
 of ADR 0007, and [ADR 0023](0023-kyberdash-report-model-and-tray-ownership.md)
 superseding one sentence of ADR 0016.
@@ -139,7 +140,7 @@ contracts.
 ## Related
 
 - [ADR 0016: Harness-Source Refresh](0016-kyberdash-harness-source-refresh.md) — decision 6 narrowed here for the confirmed clean only
-- [ADR 0018: Stored Content with a 14-Day Automatic Purge](0018-kyberdash-content-retention-purge.md) — decision 3 narrowed here for the confirmed clean only
+- [ADR 0018: Stored Content and the Operator's Text Deletion](0018-kyberdash-content-retention-purge.md) — decision 3 narrowed here for the confirmed clean only
 - [ADR 0023: Report Model and Tray Ownership](0023-kyberdash-report-model-and-tray-ownership.md) — tray-holds-no-logic and exit-3 precedent
 - [ADR 0033: The KyberDash Tray and Web Dashboard Are Display Layers](0033-kyberdash-surfaces-are-display-layers.md) — the surfaces are display layers, the engine hosts the jobs, and folder import is opt-in
 - [KyberDash display-layer rule](../rules/kyberdash-display-layer.md) — the always-on boundary the amended decisions serve

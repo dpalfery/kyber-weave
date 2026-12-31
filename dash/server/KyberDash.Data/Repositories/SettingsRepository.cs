@@ -83,10 +83,14 @@ public class SettingsRepository : ISettingsRepository
             ? stored.DashboardPort
             : DefaultDashboardPort;
 
+        bool isRetentionUsable = stored.TextRetentionDays is >= SettingsView.MinTextRetentionDays and <= SettingsView.MaxTextRetentionDays;
+
         return stored with
         {
             RefreshCadenceMinutes = refreshCadenceMinutes,
             DashboardPort = dashboardPort,
+            TextDeletionEnabled = stored.TextDeletionDays is not null,
+            TextRetentionDays = isRetentionUsable ? stored.TextRetentionDays : SettingsView.DefaultTextRetentionDays,
         };
     }
 
@@ -94,16 +98,11 @@ public class SettingsRepository : ISettingsRepository
     public void WriteBooleanSetting(string key, bool value)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
-        if (key is not (FolderImportScheduledKey or JobsPausedKey or ReceiverHostedKey))
+        WriteSettings(key switch
         {
-            throw new ArgumentException($"setting '{key}' rejected: not a recognized boolean setting key", nameof(key));
-        }
-
-        ChangeSettings(current => key switch
-        {
-            FolderImportScheduledKey => current with { FolderImportScheduled = value },
-            JobsPausedKey => current with { JobsPaused = value },
-            ReceiverHostedKey => current with { ReceiverHosted = value },
+            FolderImportScheduledKey => new SettingsChange(FolderImportScheduled: value),
+            JobsPausedKey => new SettingsChange(JobsPaused: value),
+            ReceiverHostedKey => new SettingsChange(ReceiverHosted: value),
             _ => throw new ArgumentException($"setting '{key}' rejected: not a recognized boolean setting key", nameof(key)),
         });
     }
@@ -112,50 +111,36 @@ public class SettingsRepository : ISettingsRepository
     public void WriteIntSetting(string key, int value)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
-        if (string.Equals(key, RefreshCadenceMinutesKey, StringComparison.Ordinal))
+        WriteSettings(key switch
         {
-            if (value is < CadenceMinMinutes or > CadenceMaxMinutes)
-            {
-                throw new ArgumentOutOfRangeException(nameof(value), value, "refresh cadence must be between 1 and 1440 minutes");
-            }
-        }
-        else if (string.Equals(key, DashboardPortKey, StringComparison.Ordinal))
-        {
-            if (value is < PortMin or > PortMax)
-            {
-                throw new ArgumentOutOfRangeException(nameof(value), value, "dashboard port must be between 1 and 65535");
-            }
-        }
-        else
-        {
-            throw new ArgumentException($"setting '{key}' rejected: not a recognized integer setting key", nameof(key));
-        }
-
-        ChangeSettings(current => string.Equals(key, RefreshCadenceMinutesKey, StringComparison.Ordinal)
-            ? current with { RefreshCadenceMinutes = value }
-            : current with { DashboardPort = value });
-    }
-
-    /// <inheritdoc />
-    public void WriteTextRetention(bool? enabled, int? days)
-    {
-        if (days is < SettingsView.MinTextRetentionDays or > SettingsView.MaxTextRetentionDays)
-        {
-            throw new ArgumentOutOfRangeException(nameof(days), days, "text retention must be between 1 and 3650 days");
-        }
-
-        ChangeSettings(current => current with
-        {
-            TextDeletionEnabled = enabled ?? current.TextDeletionEnabled,
-            TextRetentionDays = days ?? current.TextRetentionDays,
+            RefreshCadenceMinutesKey => new SettingsChange(RefreshCadenceMinutes: value),
+            DashboardPortKey => new SettingsChange(DashboardPort: value),
+            _ => throw new ArgumentException($"setting '{key}' rejected: not a recognized integer setting key", nameof(key)),
         });
     }
 
-    private void ChangeSettings(Func<SettingsView, SettingsView> change)
+    /// <inheritdoc />
+    public void WriteSettings(SettingsChange change)
     {
+        ArgumentNullException.ThrowIfNull(change);
+        if (change.RefreshCadenceMinutes is < CadenceMinMinutes or > CadenceMaxMinutes)
+        {
+            throw new ArgumentOutOfRangeException(nameof(change), change.RefreshCadenceMinutes, "refresh cadence must be between 1 and 1440 minutes");
+        }
+
+        if (change.DashboardPort is < PortMin or > PortMax)
+        {
+            throw new ArgumentOutOfRangeException(nameof(change), change.DashboardPort, "dashboard port must be between 1 and 65535");
+        }
+
+        if (change.TextRetentionDays is < SettingsView.MinTextRetentionDays or > SettingsView.MaxTextRetentionDays)
+        {
+            throw new ArgumentOutOfRangeException(nameof(change), change.TextRetentionDays, "text retention must be between 1 and 3650 days");
+        }
+
         lock (settingsGate)
         {
-            store.SaveSettings(change(ReadSettings()));
+            store.SaveSettings(change.ApplyTo(ReadSettings()));
         }
     }
 

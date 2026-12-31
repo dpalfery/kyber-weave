@@ -38,7 +38,7 @@ internal readonly record struct TextDeletion(int Records, int Deleted, int Recor
 
     /// <summary>
     /// Joins the findings a session had with those detected now that some of its text is gone. A stored finding stays
-    /// unless its evidence left the session or a record now contradicts it.
+    /// unless its evidence left the session, it names none, or a record now contradicts it.
     /// </summary>
     /// <param name="stored">Findings the session had.</param>
     /// <param name="detected">Findings detected from what is left.</param>
@@ -60,6 +60,7 @@ internal readonly record struct TextDeletion(int Records, int Deleted, int Recor
         [
             .. stored.Where(finding => !TextFreeDetectors.Contains(finding.DetectorId)
                 && !contradicted.Contains(finding.FindingId)
+                && finding.EvidenceLinks.Count > 0
                 && finding.EvidenceLinks.All(link => spanIds.Contains(link.SpanId))),
         ];
         HashSet<string> kept = new(joined.Select(static finding => finding.FindingId), StringComparer.Ordinal);

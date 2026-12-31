@@ -15,11 +15,16 @@ import { fetchKyberSettings, updateKyberSettings, type KyberSettingsUpdate } fro
 const DAYS_MIN = 1
 const DAYS_MAX = 3650
 
+/** Whether a value is a number of days the engine accepts. */
+function isDays(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= DAYS_MIN && value <= DAYS_MAX
+}
+
 /** The days the field holds, or null when the text cannot be a number of days. */
 function parseDays(raw: string): number | null {
   if (!/^\d+$/.test(raw.trim())) return null
   const days = Number(raw.trim())
-  return Number.isSafeInteger(days) && days >= DAYS_MIN && days <= DAYS_MAX ? days : null
+  return isDays(days) ? days : null
 }
 
 function daysText(days: number): string {
@@ -56,8 +61,9 @@ export function TextDeletionSetting() {
 
   const enabled = settings.data?.textDeletionEnabled
   const current = settings.data?.textRetentionDays
-  // An engine that predates this setting answers without the two values. "Off" would be a guess.
-  if (settings.isError || typeof enabled !== 'boolean' || typeof current !== 'number') {
+  // An engine that predates this setting answers without the two values. "Off" would be a guess, and so
+  // would a number of days the engine does not accept.
+  if (settings.isError || typeof enabled !== 'boolean' || !isDays(current)) {
     return (
       <p role="alert" data-testid="text-deletion-unknown" className="text-xs text-foreground">
         The text deletion setting could not be read, so no control for it is shown.

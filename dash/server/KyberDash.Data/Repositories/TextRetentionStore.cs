@@ -10,6 +10,9 @@ namespace KyberDash.Data.Repositories;
 /// <summary>Deletes captured text and keeps its size.</summary>
 internal sealed class TextRetentionStore : ITextRetentionStore
 {
+    /// <summary>Records whose text is read at a time, so a long session is never held in memory whole.</summary>
+    private const int RecordsPerRead = 100;
+
     private readonly IStoreDatabase database;
     private readonly IStoreTransactions transactions;
     private readonly ITextTokenizer tokenizer;
@@ -41,30 +44,36 @@ internal sealed class TextRetentionStore : ITextRetentionStore
             new MarkSessionTextDeleted { SessionKey = sessionKey, IdleSince = idleSince, WriteMarker = writeMarker });
 
     /// <inheritdoc />
-    public int DeleteTextWithoutSession(DateTimeOffset startedBefore)
-    {
-        // Read before the records, so a record written after them stops the deletion.
-        long writeMarker = database.QueryRows(
-            new StoredWriteMarker(),
-            static reader => reader.GetInt64(reader.GetOrdinal("records_write_seq"))) is [var stored, ..] ? stored : 0L;
-        IReadOnlyList<string> recordIds = database.QueryRows(new RecordsWithTextWithoutSession { StartedBefore = startedBefore }, ReadSpanId);
-        return DeleteText(recordIds, new MarkTextWithoutSessionDeleted { SpanIds = recordIds, WriteMarker = writeMarker });
-    }
+    public IReadOnlyList<string> RecordsWithTextOutsideSessions(DateTimeOffset startedBefore) =>
+        database.QueryRows(new RecordsWithTextOutsideSessions { StartedBefore = startedBefore }, ReadSpanId);
+
+    /// <inheritdoc />
+    public int DeleteTextOutsideSessions(IReadOnlyList<string> recordIds, DateTimeOffset startedBefore, long writeMarker) =>
+        DeleteText(
+            recordIds,
+            new MarkTextOutsideSessionsDeleted { SpanIds = recordIds, StartedBefore = startedBefore, WriteMarker = writeMarker });
 
     /// <summary>Deletes the text of records in one write, whose first statement marks them or refuses.</summary>
+    /// <remarks>
+    /// The texts are measured before the write and a group of records at a time, so the write holds only sizes. A
+    /// text that changes meanwhile moves the write marker, and then the first statement refuses.
+    /// </remarks>
     private int DeleteText(IReadOnlyList<string> recordIds, IStoreStatement mark)
     {
+        ArgumentNullException.ThrowIfNull(recordIds);
         if (recordIds.Count == 0)
         {
             return 0;
         }
 
-        IReadOnlyList<PartText> partTexts = database.QueryRows(new ContentPartTextsOfRecords { SpanIds = recordIds }, ReadPartText);
         int before = CountTexts(recordIds);
-        List<IStoreStatement> batch = new((partTexts.Count * 3) + 3) { mark };
-        foreach (PartText part in partTexts)
+        List<IStoreStatement> batch = [mark];
+        foreach (string[] group in recordIds.Chunk(RecordsPerRead))
         {
-            AppendPartDelete(batch, part);
+            foreach (PartText part in database.QueryRows(new ContentPartTextsOfRecords { SpanIds = group }, ReadPartText))
+            {
+                AppendPartDelete(batch, part);
+            }
         }
 
         batch.Add(new DeleteToolInputTexts { SpanIds = recordIds });

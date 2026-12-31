@@ -65,7 +65,7 @@ public sealed class TextRetentionStoreTests : IDisposable
     }
 
     [Fact]
-    public void DeleteTextWithoutSession_TouchesOnlyOldRecordsOutsideAnySession()
+    public void DeleteTextOutsideSessions_TouchesOnlyOldRecordsOutsideAnySession()
     {
         foreach ((IRelationalStoreWriter writer, ITextRetentionStore retention, IRelationalStoreReader reader) in Stores())
         {
@@ -76,11 +76,16 @@ public sealed class TextRetentionStoreTests : IDisposable
                 Prompted("loose-new", Cutoff, sessionKey: null),
             ]);
 
-            Assert.Equal(2, retention.DeleteTextWithoutSession(Cutoff));
-            Assert.Equal(0, retention.DeleteTextWithoutSession(Cutoff));
+            string[] all = ["in-session", "loose-old", "loose-new"];
+            long marker = ((IOperationalStore)retention).GetWriteMarker();
+            Assert.Equal(["loose-old"], retention.RecordsWithTextOutsideSessions(Cutoff));
+            Assert.Equal(0, retention.DeleteTextOutsideSessions(all, Cutoff, marker - 1));
+            Assert.Equal(2, retention.DeleteTextOutsideSessions(all, Cutoff, marker));
+            Assert.Empty(retention.RecordsWithTextOutsideSessions(Cutoff));
 
             // The record at the cutoff still had both of its texts.
-            Assert.Equal(2, retention.DeleteTextWithoutSession(Cutoff.AddTicks(1)));
+            Assert.Equal(["loose-new"], retention.RecordsWithTextOutsideSessions(Cutoff.AddTicks(1)));
+            Assert.Equal(2, retention.DeleteTextOutsideSessions(all, Cutoff.AddTicks(1), marker));
             Assert.All(Assert.Single(reader.SessionRecordsForRebuild(Session)).Parts, static part => Assert.NotNull(part.PlainText));
         }
     }
@@ -222,6 +227,35 @@ public sealed class TextRetentionStoreTests : IDisposable
         }
     }
 
+    /// <summary>Without new text the record still lacks what was deleted, so its session keeps what it showed.</summary>
+    [Fact]
+    public void ReplaceRequestContent_WithoutAnyText_KeepsTheMark()
+    {
+        foreach ((IRelationalStoreWriter writer, ITextRetentionStore retention, IRelationalStoreReader reader) in Stores())
+        {
+            WriteSession(writer, Session, [Prompted("old", Cutoff.AddDays(-2))]);
+            _ = Delete(retention, Session);
+
+            Assert.True(((IRequestContentStore)retention).ReplaceRequestContent("old", [], []));
+
+            Assert.Equal([new StoredSessionAttribution(Session, "claude-code", 1, 1, 1)], reader.SessionAttributions());
+        }
+    }
+
+    /// <summary>More records than one read of texts takes.</summary>
+    [Fact]
+    public void DeleteSessionText_OfALongSession_DeletesAllOfIt()
+    {
+        foreach ((IRelationalStoreWriter writer, ITextRetentionStore retention, IRelationalStoreReader reader) in Stores())
+        {
+            WriteSession(writer, Session, [.. Enumerable.Range(0, 201).Select(static index => Prompted($"old-{index}", Cutoff.AddDays(-2)))]);
+
+            Assert.Equal(402, Delete(retention, Session));
+
+            Assert.All(reader.SessionRecordsForRebuild(Session).SelectMany(static record => record.Parts), static part => Assert.NotNull(part.Withheld));
+        }
+    }
+
     /// <summary>A figure worked out from an estimate must go, so the session may not count as unchanged.</summary>
     [Fact]
     public void ClearEstimatedRecordTokens_MakesTheMarkedSessionsOfTheFileRebuild()
@@ -238,7 +272,13 @@ public sealed class TextRetentionStoreTests : IDisposable
                 _ = Delete(retention, key);
             }
 
+            IOperationalStore operational = (IOperationalStore)retention;
+            long marker = operational.GetWriteMarker();
             writer.ClearEstimatedRecordTokens("claude-code", $"/transcripts/{Session}.jsonl", EstimatedRecordTokens.AllRecordTokens);
+
+            // The same write marks every session for projection, so no text is deleted before the rebuild.
+            Assert.Equal(marker + 1, operational.GetWriteMarker());
+            Assert.True(operational.GetProjectionDirtyState()?.IsWildcard);
 
             Assert.Equal(
                 [new StoredSessionAttribution("other", "claude-code", 1, 1, 1), new StoredSessionAttribution(Session, "claude-code", 1, 1, 2)],

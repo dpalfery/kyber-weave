@@ -52,16 +52,34 @@ public class FakeSettingsRepository : ISettingsRepository
     }
 
     /// <inheritdoc />
-    public void WriteTextRetention(bool? enabled, int? days)
+    public void WriteSettings(SettingsChange change)
     {
-        if (enabled is bool on)
+        ArgumentNullException.ThrowIfNull(change);
+        foreach ((string key, bool? value) in ((string, bool?)[])
+            [
+                (SettingsService.FolderImportScheduledKey, change.FolderImportScheduled),
+                (SettingsService.JobsPausedKey, change.JobsPaused),
+                (SettingsService.ReceiverHostedKey, change.ReceiverHosted),
+                ("text_deletion.enabled", change.TextDeletionEnabled),
+            ])
         {
-            metadata["text_deletion.enabled"] = on ? "on" : "off";
+            if (value is bool on)
+            {
+                WriteBooleanSetting(key, on);
+            }
         }
 
-        if (days is int kept)
+        foreach ((string key, int? value) in ((string, int?)[])
+            [
+                (SettingsService.RefreshCadenceMinutesKey, change.RefreshCadenceMinutes),
+                (SettingsService.DashboardPortKey, change.DashboardPort),
+                ("text_deletion.days", change.TextRetentionDays),
+            ])
         {
-            metadata["text_deletion.days"] = kept.ToString(CultureInfo.InvariantCulture);
+            if (value is int number)
+            {
+                WriteIntSetting(key, number);
+            }
         }
     }
 

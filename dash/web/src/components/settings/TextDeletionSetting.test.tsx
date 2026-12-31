@@ -131,8 +131,13 @@ describe('TextDeletionSetting', () => {
     expect(screen.getByTestId('text-deletion-state').textContent).toBe('Off. No text is deleted.')
   })
 
-  it('says the setting is unknown for an engine that does not have it', async () => {
-    stubEngine({ ...SETTINGS, textDeletionEnabled: undefined, textRetentionDays: undefined })
+  it.each([
+    ['an engine that does not have it', { textDeletionEnabled: undefined, textRetentionDays: undefined }],
+    ['zero days', { textDeletionEnabled: true, textRetentionDays: 0 }],
+    ['part of a day', { textDeletionEnabled: true, textRetentionDays: 1.5 }],
+    ['too many days', { textDeletionEnabled: true, textRetentionDays: 3651 }],
+  ])('says the setting is unknown for %s', async (_case, served) => {
+    stubEngine({ ...SETTINGS, ...served })
     renderSetting()
 
     expect((await screen.findByTestId('text-deletion-unknown')).getAttribute('role')).toBe('alert')

@@ -113,7 +113,32 @@ public static class SettingsCleanDoctorReportTests
 
             Assert.True(updated.TextDeletionEnabled);
             Assert.Equal(30, updated.TextRetentionDays);
-            Assert.Equal(["textRetention=True,30"], repository.Writes);
+            Assert.Equal([new SettingsChange(TextDeletionEnabled: true, TextRetentionDays: 30)], repository.Writes);
+        }
+
+        [Fact]
+        public void EveryValueOfAPatchIsStoredInOneWrite()
+        {
+            RecordingSettingsRepository repository = new();
+
+            SettingsView updated = new SettingsService(repository).UpdateSettings(Parse(
+                """
+                {"folderImportScheduled":true,"jobsPaused":true,"receiverHosted":true,"refreshCadenceMinutes":20,
+                "dashboardPort":8080,"textDeletionEnabled":true,"textRetentionDays":30}
+                """));
+
+            Assert.Equal([new SettingsChange(true, true, 20, true, 8080, true, 30)], repository.Writes);
+            Assert.Equal(new SettingsView(true, true, 20, true, 8080, true, 30), updated);
+        }
+
+        [Fact]
+        public void AnEmptyPatchWritesNothing()
+        {
+            RecordingSettingsRepository repository = new();
+
+            _ = new SettingsService(repository).UpdateSettings(Parse("{}"));
+
+            Assert.Empty(repository.Writes);
         }
 
         [Fact]
@@ -137,7 +162,7 @@ public static class SettingsCleanDoctorReportTests
                 () => service.UpdateSettings(Parse("{\"jobsPaused\":true,\"refreshCadenceMinutes\":0}")));
 
             Assert.Empty(repository.Metadata);
-            Assert.DoesNotContain(repository.Writes, write => write.Contains("jobsPaused", StringComparison.Ordinal));
+            Assert.Empty(repository.Writes);
         }
 
         [Fact]
@@ -159,26 +184,18 @@ public static class SettingsCleanDoctorReportTests
 
             public IReadOnlyDictionary<string, string> Metadata => inner.Metadata;
 
-            public List<string> Writes { get; } = [];
+            public List<SettingsChange> Writes { get; } = [];
 
             public SettingsView ReadSettings() => inner.ReadSettings();
 
-            public void WriteBooleanSetting(string key, bool value)
-            {
-                Writes.Add(string.Create(CultureInfo.InvariantCulture, $"{key}={value}"));
-                inner.WriteBooleanSetting(key, value);
-            }
+            public void WriteBooleanSetting(string key, bool value) => inner.WriteBooleanSetting(key, value);
 
-            public void WriteIntSetting(string key, int value)
-            {
-                Writes.Add(string.Create(CultureInfo.InvariantCulture, $"{key}={value}"));
-                inner.WriteIntSetting(key, value);
-            }
+            public void WriteIntSetting(string key, int value) => inner.WriteIntSetting(key, value);
 
-            public void WriteTextRetention(bool? enabled, int? days)
+            public void WriteSettings(SettingsChange change)
             {
-                Writes.Add(string.Create(CultureInfo.InvariantCulture, $"textRetention={enabled},{days}"));
-                inner.WriteTextRetention(enabled, days);
+                Writes.Add(change);
+                inner.WriteSettings(change);
             }
 
             public bool ReadFactoryContentConsent(string stateDir) => inner.ReadFactoryContentConsent(stateDir);

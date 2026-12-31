@@ -2048,9 +2048,32 @@ public static partial class CanonFindings
 
         bool IsContradicted(string findingId) =>
             NameInFindingId(findingId, DormantToolFindingPrefix, sessionId) is { } tool
-                ? calledTools.Contains(tool) || conversationText.Contains(tool, StringComparison.OrdinalIgnoreCase)
+                ? calledTools.Contains(tool) || NamesTool(conversationText, tool)
                 : NameInFindingId(findingId, InactiveSkillFindingPrefix, sessionId) is { } skill && usedSkills.Contains(skill);
     }
+
+    /// <summary>
+    /// Whether a text has a tool's name as a word of its own. The detector takes any occurrence, which at worst
+    /// misses a finding. Here a match removes a finding that cannot be worked out again, so "already" must not
+    /// count as the tool "read".
+    /// </summary>
+    private static bool NamesTool(string text, string tool)
+    {
+        for (int at = text.IndexOf(tool, StringComparison.OrdinalIgnoreCase);
+            at >= 0;
+            at = text.IndexOf(tool, at + 1, StringComparison.OrdinalIgnoreCase))
+        {
+            int end = at + tool.Length;
+            if ((at == 0 || !IsNameCharacter(text[at - 1])) && (end == text.Length || !IsNameCharacter(text[end])))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool IsNameCharacter(char value) => char.IsLetterOrDigit(value) || value is '_' or '-';
 
     private const string DormantToolFindingPrefix = "finding-dormant-tool-";
 

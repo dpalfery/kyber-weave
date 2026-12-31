@@ -54,7 +54,7 @@ internal sealed record RecordIdsOfSession : IStoreStatement
     UNION SELECT span_id FROM tool_call_result_text)
     ORDER BY r.span_id ASC;
     """)]
-internal sealed record RecordsWithTextWithoutSession : IStoreStatement
+internal sealed record RecordsWithTextOutsideSessions : IStoreStatement
 {
     /// <summary>Moment the records started before.</summary>
     public required DateTimeOffset StartedBefore { get; init; }
@@ -103,16 +103,25 @@ internal sealed record MarkSessionTextDeleted : IStoreStatement
     }
 }
 
-/// <summary>Marks records that belong to no session as having had their text deleted, unless a record was written meanwhile.</summary>
+/// <summary>
+/// Marks the records of a list that belong to no session and started before a moment as having had their text
+/// deleted, unless a record was written meanwhile.
+/// </summary>
 [StoreSql($"""
     INSERT OR IGNORE INTO record_text_deletion (span_id, session_records)
-    SELECT span_id, 1 FROM record
-    WHERE span_id IN (SELECT value FROM json_each($spanIds)) AND {AdvanceWriteMarker.Stored} = $writeMarker;
+    SELECT r.span_id, 1 FROM record r
+    WHERE r.span_id IN (SELECT value FROM json_each($spanIds))
+    AND r.started_at_utc < $startedBefore
+    AND NOT EXISTS (SELECT 1 FROM record_session_link rsl WHERE rsl.span_id = r.span_id)
+    AND {AdvanceWriteMarker.Stored} = $writeMarker;
     """)]
-internal sealed record MarkTextWithoutSessionDeleted : IStoreStatement
+internal sealed record MarkTextOutsideSessionsDeleted : IStoreStatement
 {
     /// <summary>Records to mark.</summary>
     public required IReadOnlyCollection<string> SpanIds { get; init => field = StoreValue.Keys(value); }
+
+    /// <summary>Moment the records must have started before.</summary>
+    public required DateTimeOffset StartedBefore { get; init; }
 
     /// <summary>Write marker that must still be the stored one.</summary>
     public required long WriteMarker { get; init; }
@@ -121,6 +130,7 @@ internal sealed record MarkTextWithoutSessionDeleted : IStoreStatement
     public void Bind(SqliteParameterCollection parameters)
     {
         parameters.Add("$spanIds", SqliteType.Text).Value = StoreValue.JsonArray(SpanIds);
+        parameters.Add("$startedBefore", SqliteType.Text).Value = StoredTimestamp.Format(StartedBefore);
         parameters.Add("$writeMarker", SqliteType.Integer).Value = WriteMarker;
     }
 }

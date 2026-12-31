@@ -25,8 +25,18 @@ public interface ITextRetentionStore
     /// <remarks>Both conditions are checked inside the write, so a session that goes on meanwhile keeps its text.</remarks>
     int DeleteSessionText(string sessionKey, DateTimeOffset idleSince, long writeMarker);
 
-    /// <summary>Deletes the captured text of the records that belong to no session and started before a moment.</summary>
+    /// <summary>Lists the records that belong to no session, started before a moment and hold captured text.</summary>
     /// <param name="startedBefore">Moment the records started before.</param>
+    /// <returns>Record ids (<c>record.span_id</c>).</returns>
+    IReadOnlyList<string> RecordsWithTextOutsideSessions(DateTimeOffset startedBefore);
+
+    /// <summary>
+    /// Deletes the captured text of some records that belong to no session, in one write, as
+    /// <see cref="DeleteSessionText"/> does for a session. The caller bounds the write by the number of records.
+    /// </summary>
+    /// <param name="recordIds">Records to change. One that joined a session or started later keeps its text.</param>
+    /// <param name="startedBefore">Moment the records started before.</param>
+    /// <param name="writeMarker">Nothing is deleted when a record was written after this write marker.</param>
     /// <returns>How many texts were deleted.</returns>
-    int DeleteTextWithoutSession(DateTimeOffset startedBefore);
+    int DeleteTextOutsideSessions(IReadOnlyList<string> recordIds, DateTimeOffset startedBefore, long writeMarker);
 }

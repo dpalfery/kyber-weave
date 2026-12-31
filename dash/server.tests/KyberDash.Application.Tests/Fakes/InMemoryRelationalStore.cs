@@ -380,8 +380,10 @@ public class InMemoryRelationalStore :
                 working,
                 "source",
                 [("harness_id", harnessId), ("source_kind", "file"), ("locator", sourceLocator)]);
+            AdvanceWriteMarker(working, dirtyKeys: null);
             if (source is null)
             {
+                state = working;
                 return;
             }
 
@@ -583,7 +585,11 @@ public class InMemoryRelationalStore :
             }
 
             _ = DeleteRowsCore(working, "tool_definition", [("span_id", recordId)]);
-            _ = DeleteRowsCore(working, "record_text_deletion", [("span_id", recordId)]);
+            if (parts.Any(static part => part.PlainText is not null))
+            {
+                _ = DeleteRowsCore(working, "record_text_deletion", [("span_id", recordId)]);
+            }
+
             InsertContentParts(working, recordId, [.. parts.Select(part => part with { Position = part.Position + (int)nextPosition })]);
             InsertToolDefinitions(working, recordId, toolDefinitions);
 
@@ -3135,8 +3141,25 @@ public class InMemoryRelationalStore :
     {
         lock (syncRoot)
         {
-            DeleteFindingsForSession(sessionId);
-            ReplaceFindings(findings);
+            // One write, as in SQLite: findings that are refused leave the stored ones as they were.
+            if (findings.GroupBy(static finding => finding.FindingId, StringComparer.Ordinal).FirstOrDefault(static same => same.Count() > 1) is { } repeated)
+            {
+                throw new DashValidationException(
+                    StoreErrorCodes.ConstraintViolatedCode,
+                    $"Duplicate finding_id '{repeated.Key}' in ReplaceFindings.");
+            }
+
+            StoreState before = state;
+            try
+            {
+                DeleteFindingsForSession(sessionId);
+                ReplaceFindings(findings);
+            }
+            catch
+            {
+                state = before;
+                throw;
+            }
         }
     }
 
@@ -3440,18 +3463,30 @@ public class InMemoryRelationalStore :
     }
 
     /// <inheritdoc />
-    public int DeleteTextWithoutSession(DateTimeOffset startedBefore)
+    public IReadOnlyList<string> RecordsWithTextOutsideSessions(DateTimeOffset startedBefore)
     {
         lock (syncRoot)
         {
             HashSet<string> withText = SpansWithText();
-            return DeleteText(
+            return
             [
                 .. SpanStarts()
                     .Where(record => record.SessionKey is null && record.StartedAt < startedBefore && withText.Contains(record.SpanId))
-                    .Select(static record => record.SpanId),
-            ],
-            sessionRecords: 1);
+                    .Select(static record => record.SpanId)
+                    .Order(StringComparer.Ordinal),
+            ];
+        }
+    }
+
+    /// <inheritdoc />
+    public int DeleteTextOutsideSessions(IReadOnlyList<string> recordIds, DateTimeOffset startedBefore, long writeMarker)
+    {
+        ArgumentNullException.ThrowIfNull(recordIds);
+        lock (syncRoot)
+        {
+            return GetWriteMarker() == writeMarker
+                ? DeleteText([.. RecordsWithTextOutsideSessions(startedBefore).Intersect(recordIds, StringComparer.Ordinal)], sessionRecords: 1)
+                : 0;
         }
     }
 

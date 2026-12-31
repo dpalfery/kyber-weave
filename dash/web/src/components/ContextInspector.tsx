@@ -384,7 +384,7 @@ export function ContentPane({
       >
         <p>
           {sizeOnly
-            ? `The text of this block is not stored, only its size: ${fmtTokens(tokens)} tokens.`
+            ? `This text is not stored, only its size: ${fmtTokens(tokens)} tokens.`
             : 'No content recorded for this block.'}
         </p>
         {whereabouts ? (
@@ -751,7 +751,8 @@ export function ContextInspector({
       label: 'Whole Turn Assembled Context',
       truncated: turnData.truncated ?? false,
       totalLength: turnData.totalLength,
-      tokens: undefined,
+      // Only for a turn without text, which then says its size. A turn with text shows no sum here.
+      tokens: turnData.assembledText ? undefined : turnData.blocks.reduce((sum, block) => sum + (block.tokens ?? 0), 0),
       tokenizer: undefined,
       notMeasurable: undefined,
       context,
