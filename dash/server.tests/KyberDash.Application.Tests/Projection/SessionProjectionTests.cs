@@ -322,7 +322,7 @@ public class SessionProjectionTests
     }
 
     private static CanonSessionProjectorEngine NewEngine(InMemoryRelationalStore store) =>
-        new(store, store, store, new FakePricingRepository(), new FakeTextTokenizer());
+        new(store, store, store, new FakePricingRepository(), new FakeTextTokenizer(), store);
 
     private static string LongText(int length) => new('x', length);
 }

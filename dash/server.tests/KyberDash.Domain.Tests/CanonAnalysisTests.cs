@@ -622,7 +622,7 @@ public class CanonAnalysisTests
     {
         InMemoryRelationalStore store = new();
         FakePricingRepository pricing = InstallEmptyPricing();
-        CanonSessionProjectorEngine projector = new(store, store, store, pricing, new FakeTextTokenizer());
+        CanonSessionProjectorEngine projector = new(store, store, store, pricing, new FakeTextTokenizer(), store);
 
         Assert.True(projector.IsProjectionCurrent());
 
@@ -742,7 +742,7 @@ public class CanonAnalysisTests
         WriteSession(store, "s2", [Turn("span-s2", "s2", "claude-code", minuteOffset: 120, inputTokens: 100, outputTokens: 10)], "claude-code");
         WriteSession(store, "s3", [Turn("span-s3", "s3", "codex", minuteOffset: 1_500, inputTokens: 100, outputTokens: 10)], "codex");
 
-        CanonSessionProjectorEngine projector = new(store, store, store, pricing, new FakeTextTokenizer());
+        CanonSessionProjectorEngine projector = new(store, store, store, pricing, new FakeTextTokenizer(), store);
         ProjectionPassReport pass = projector.ProjectIncremental();
         Assert.Equal(3, pass.Built);
 

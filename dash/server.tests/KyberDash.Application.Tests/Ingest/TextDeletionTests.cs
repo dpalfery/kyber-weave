@@ -81,6 +81,22 @@ public sealed class TextDeletionTests : IDisposable
         Assert.NotNull(store.GetContentPurgeMarkUtc());
     }
 
+    /// <summary>What a session shows cannot be worked out once its text is gone, so a broken one keeps it. The others do not wait.</summary>
+    [Fact]
+    public void ASessionThatCannotBeProjected_KeepsItsTextWhileOthersLoseTheirs()
+    {
+        WriteWithoutProjecting("broken", Now.AddDays(-30));
+        WriteWithoutProjecting("fine", Now.AddDays(-30));
+        TurnOn(14);
+        Project(new BrokenReader(store, "broken"));
+
+        Assert.Equal(new PurgeExpiredContentResult(1, null), Service(store).PurgeExpiredContent());
+        Assert.Equal(["broken"], store.SessionsWithTextIdleSince(Now));
+
+        Project();
+        Assert.Equal(1, Service(store).PurgeExpiredContent().Purged);
+    }
+
     [Fact]
     public void TurnedOffDuringAPass_TheRestOfTheTextStays()
     {
@@ -356,8 +372,8 @@ public sealed class TextDeletionTests : IDisposable
     private void WriteWithoutProjecting(string sessionKey, params DateTimeOffset[] promptTimes) =>
         WriteSession(store, sessionKey, [.. promptTimes.Select((time, index) => Prompted($"{sessionKey}-{index}", sessionKey, time))]);
 
-    private void Project() =>
-        _ = new CanonSessionProjectorEngine(store, store, store, new FakePricingRepository(), new FakeTextTokenizer()).ProjectIncremental();
+    private void Project(IRelationalStoreReader? reader = null) =>
+        _ = new CanonSessionProjectorEngine(reader ?? store, store, store, new FakePricingRepository(), new FakeTextTokenizer(), store).ProjectIncremental();
 
     private void TurnOn(int days) =>
         store.SaveSettings(store.ReadSettings() with { TextDeletionEnabled = true, TextRetentionDays = days });
@@ -373,6 +389,12 @@ public sealed class TextDeletionTests : IDisposable
 
     private static CollectedRecord Prompted(string spanId, string? sessionKey, DateTimeOffset startedAt) =>
         Record(spanId, sessionKey) with { StartedAt = startedAt, Parts = [TextPart(0, ContentBucket.UserPrompt, "Fix the build.")] };
+
+    private sealed class BrokenReader(IRelationalStoreReader inner, string brokenKey) : DelegatingRelationalStoreReader(inner)
+    {
+        public override IReadOnlyList<CollectedRecord> SessionRecordsForRebuild(string sessionKey) =>
+            sessionKey == brokenKey ? throw new KeyNotFoundException("broken") : base.SessionRecordsForRebuild(sessionKey);
+    }
 
     /// <summary>Changes a setting or the store after each session, as happens while a pass runs.</summary>
     private sealed class ChangingStore(ITextRetentionStore inner, Action change) : ITextRetentionStore

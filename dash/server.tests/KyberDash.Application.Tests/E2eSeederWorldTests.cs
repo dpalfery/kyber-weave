@@ -29,7 +29,7 @@ public class E2eSeederWorldTests
         using TempDirectory directory = new();
         InMemoryRelationalStore store = new();
         FakePricingRepository pricing = new();
-        CanonSessionProjectorEngine projector = new(store, store, store, pricing, new FakeTextTokenizer());
+        CanonSessionProjectorEngine projector = new(store, store, store, pricing, new FakeTextTokenizer(), store);
         CanonRollupsEngine rollups = new(store, store, store, pricing);
         CanonProjectionService projection = new(store, store, store, projector, rollups);
         TranscriptIngestionService ingestion = new(store, store, store, new HarnessSourceRegistry(new InMemoryHarnessSqliteSource()), new FakeHarnessFileSystem(), Path.Combine(Path.GetPathRoot(Environment.CurrentDirectory) ?? "/", "kyberdash-di-test-home"), new ManualTimeProvider(new DateTimeOffset(2026, 11, 20, 12, 0, 0, TimeSpan.Zero)));
@@ -65,7 +65,7 @@ public class E2eSeederWorldTests
         using TempDirectory directory = new();
         InMemoryRelationalStore store = new();
         FakePricingRepository pricing = new();
-        CanonSessionProjectorEngine projector = new(store, store, store, pricing, new FakeTextTokenizer());
+        CanonSessionProjectorEngine projector = new(store, store, store, pricing, new FakeTextTokenizer(), store);
         CanonRollupsEngine rollups = new(store, store, store, pricing);
         CanonProjectionService projection = new(store, store, store, projector, rollups);
         TranscriptIngestionService ingestion = new(store, store, store, new HarnessSourceRegistry(new InMemoryHarnessSqliteSource()), new FakeHarnessFileSystem(), Path.Combine(Path.GetPathRoot(Environment.CurrentDirectory) ?? "/", "kyberdash-di-test-home"), new ManualTimeProvider(new DateTimeOffset(2026, 11, 20, 12, 0, 0, TimeSpan.Zero)));
@@ -98,7 +98,7 @@ public class E2eSeederWorldTests
         using TempDirectory directory = new();
         InMemoryRelationalStore store = new();
         FakePricingRepository pricing = new();
-        CanonSessionProjectorEngine projector = new(store, store, store, pricing, new FakeTextTokenizer());
+        CanonSessionProjectorEngine projector = new(store, store, store, pricing, new FakeTextTokenizer(), store);
         CanonRollupsEngine rollups = new(store, store, store, pricing);
         CanonProjectionService projection = new(store, store, store, projector, rollups);
         // The seed's first projection pass heals a stale detector, so the detector is made stale

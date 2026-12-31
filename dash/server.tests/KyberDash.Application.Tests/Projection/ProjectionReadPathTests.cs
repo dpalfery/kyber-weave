@@ -148,6 +148,7 @@ public class ProjectionReadPathTests
             store,
             new FakePricingRepository(),
             new FakeTextTokenizer(),
+            store,
             readPathSessionRecordBudget: ReadPathBudget);
 
         WriteSession(store, "sess-small", [Turn("span-small-1", "sess-small", 0, harnessId: "claude-code", inputTokens: 100, outputTokens: 10)], "claude-code");
@@ -202,6 +203,7 @@ public class ProjectionReadPathTests
             store,
             new FakePricingRepository(),
             new FakeTextTokenizer(),
+            store,
             readPathPassRecordBudget: 6);
 
         WriteSession(store, "sess-a", [Turn("span-a-1", "sess-a", 0), Turn("span-a-2", "sess-a", 1)], "claude-code");
@@ -242,6 +244,7 @@ public class ProjectionReadPathTests
             store,
             new FakePricingRepository(),
             new FakeTextTokenizer(),
+            store,
             readPathPassRecordBudget: 1);
 
         WriteSession(store, "sess-a", [Turn("span-a-1", "sess-a", 0), Turn("span-a-2", "sess-a", 1)], "claude-code");
@@ -283,7 +286,7 @@ public class ProjectionReadPathTests
         MarkSessionsDirty(store, "sess-b");
 
         using GateReader reader = new(store);
-        CanonSessionProjectorEngine projector = new(reader, store, store, pricing, new FakeTextTokenizer());
+        CanonSessionProjectorEngine projector = new(reader, store, store, pricing, new FakeTextTokenizer(), store);
         CanonRollupsEngine rollups = new(reader, store, store, pricing);
         KyberBridgeEngine bridge = new(reader, store, store, pricing, projector, rollups);
 
@@ -325,6 +328,7 @@ public class ProjectionReadPathTests
             store,
             pricing,
             new FakeTextTokenizer(),
+            store,
             readPathSessionRecordBudget: ReadPathBudget);
         KyberBridgeEngine bridge = new(store, store, store, pricing, projector, new CanonRollupsEngine(store, store, store, pricing));
 
@@ -360,7 +364,7 @@ public class ProjectionReadPathTests
         InMemoryRelationalStore store = new();
         FakePricingRepository pricing = new();
         WriteSession(store, "sess-a", [Turn("span-a-1", "sess-a", 0, harnessId: "claude-code", inputTokens: 100, outputTokens: 10)], "claude-code");
-        CanonSessionProjectorEngine projector = new(store, store, store, pricing, new FakeTextTokenizer());
+        CanonSessionProjectorEngine projector = new(store, store, store, pricing, new FakeTextTokenizer(), store);
         FaultingTotalsReader reader = new(store);
         KyberBridgeEngine bridge = new(store, store, store, pricing, projector, new CanonRollupsEngine(reader, store, store, pricing));
         bridge.EnsureProjected();
@@ -387,7 +391,7 @@ public class ProjectionReadPathTests
         WriteSession(store, "sess-a", [Turn("span-a-1", "sess-a", 0, harnessId: "claude-code", inputTokens: 100, outputTokens: 10)], "claude-code");
 
         FaultingAttributionReader reader = new(store);
-        CanonSessionProjectorEngine engine = new(reader, store, store, new FakePricingRepository(), new FakeTextTokenizer());
+        CanonSessionProjectorEngine engine = new(reader, store, store, new FakePricingRepository(), new FakeTextTokenizer(), store);
 
         Assert.Throws<InvalidOperationException>(() => engine.ProjectIncrementalForReads());
 
@@ -413,6 +417,7 @@ public class ProjectionReadPathTests
             store,
             new FakePricingRepository(),
             new FakeTextTokenizer(),
+            store,
             readPathSessionRecordBudget: ReadPathBudget);
 
         WriteSession(store, "sess-small", [Turn("span-small-1", "sess-small", 0, harnessId: "claude-code", inputTokens: 100, outputTokens: 10)], "claude-code");
@@ -433,7 +438,7 @@ public class ProjectionReadPathTests
 
         CollectedRecord midPassSpan = Turn("span-small-3", "sess-small", 2, harnessId: "claude-code", inputTokens: 100, outputTokens: 10);
         MidPassIngestReader reader = new(store, "sess-small", midPassSpan);
-        CanonSessionProjectorEngine midPassEngine = new(reader, store, store, new FakePricingRepository(), new FakeTextTokenizer(), readPathSessionRecordBudget: ReadPathBudget);
+        CanonSessionProjectorEngine midPassEngine = new(reader, store, store, new FakePricingRepository(), new FakeTextTokenizer(), store, readPathSessionRecordBudget: ReadPathBudget);
 
         ProjectionPassReport readPass = midPassEngine.ProjectIncrementalForReads();
         Assert.Equal(["sess-small"], readPass.RebuiltKeys);
@@ -472,7 +477,7 @@ public class ProjectionReadPathTests
             store,
             store,
             pricing,
-            new CanonSessionProjectorEngine(reader, store, store, pricing, new FakeTextTokenizer()),
+            new CanonSessionProjectorEngine(reader, store, store, pricing, new FakeTextTokenizer(), store),
             new CanonRollupsEngine(reader, store, store, pricing));
 
         JsonElement firstPage = bridge.GetSessionPage().GetProperty("sessions");
@@ -510,6 +515,7 @@ public class ProjectionReadPathTests
             store,
             new FakePricingRepository(),
             new FakeTextTokenizer(),
+            store,
             readPathPassRecordBudget: 1);
         CanonProjectionService maintenance = NewService(store, engine);
 
@@ -562,6 +568,7 @@ public class ProjectionReadPathTests
             store,
             new FakePricingRepository(),
             new FakeTextTokenizer(),
+            store,
             readPathPassRecordBudget: 1);
 
         WriteSession(store, "sess-a", [Turn("span-a-1", "sess-a", 0)], "claude-code");
@@ -592,6 +599,7 @@ public class ProjectionReadPathTests
             store,
             new FakePricingRepository(),
             new FakeTextTokenizer(),
+            store,
             readPathPassRecordBudget: 1);
 
         WriteSession(store, "sess-a", [Turn("span-a-1", "sess-a", 0)], "claude-code");
@@ -624,6 +632,7 @@ public class ProjectionReadPathTests
             store,
             new FakePricingRepository(),
             new FakeTextTokenizer(),
+            store,
             readPathPassRecordBudget: 1);
 
         WriteSession(store, "sess-a", [Turn("span-a-1", "sess-a", 0)], "claude-code");
@@ -658,7 +667,7 @@ public class ProjectionReadPathTests
     {
         InMemoryRelationalStore store = new();
         FakePricingRepository pricing = new();
-        CanonSessionProjectorEngine engine = new(store, store, store, pricing, new FakeTextTokenizer());
+        CanonSessionProjectorEngine engine = new(store, store, store, pricing, new FakeTextTokenizer(), store);
         KyberBridgeEngine bridge = new(
             store,
             store,
@@ -692,7 +701,7 @@ public class ProjectionReadPathTests
         new(store, store, store, engine, new CanonRollupsEngine(store, store, store, new FakePricingRepository()));
 
     private static CanonSessionProjectorEngine NewEngine(InMemoryRelationalStore store) =>
-        new(store, store, store, new FakePricingRepository(), new FakeTextTokenizer());
+        new(store, store, store, new FakePricingRepository(), new FakeTextTokenizer(), store);
 
     /// <summary>
     /// Arranges the dirty range the preceding writes already produced, against the store's real

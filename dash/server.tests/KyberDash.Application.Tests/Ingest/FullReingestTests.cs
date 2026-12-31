@@ -183,7 +183,7 @@ public class FullReingestTests
             BaselineUtc.AddMinutes(-10));
         FakePricingRepository pricing = new();
         DuringPassReader reader = new(store);
-        CanonSessionProjectorEngine projector = new(reader, store, store, pricing, new FakeTextTokenizer());
+        CanonSessionProjectorEngine projector = new(reader, store, store, pricing, new FakeTextTokenizer(), store);
         CanonRefreshEngine engine = MakeEngine(
             store, store, fs, [new StubHarnessMapper("commandcode")], projector, new CanonRollupsEngine(store, store, store, pricing));
         IReadOnlyList<StoredHarnessRollup> rollups = [];
@@ -196,6 +196,30 @@ public class FullReingestTests
         _ = projector.ProjectIncremental();
 
         Assert.Equal(["commandcode"], rollups.Select(static rollup => rollup.HarnessId));
+    }
+
+    /// <summary>The stored summary of an import says that sessions were skipped, though every source was read.</summary>
+    [Fact]
+    public void FullReingest_SaysHowManySessionsItCouldNotUpdate()
+    {
+        InMemoryRelationalStore store = new();
+        InMemoryHarnessFileSystem fs = new();
+        fs.AddFile(
+            Combine(HomeRoot, ".commandcode/projects/repo/u1.jsonl"),
+            "{\"id\":\"cc-rec-1\",\"session\":\"cc-sess-a\"}\n",
+            BaselineUtc.AddMinutes(-10));
+        CanonSessionProjectorEngine projector = new(
+            new UnreadableSessionReader(store), store, store, new FakePricingRepository(), new FakeTextTokenizer(), store);
+
+        FullReingestReport report = MakeEngine(store, store, fs, [new StubHarnessMapper("commandcode")], projector).FullReingest(historyWeeks: 2);
+
+        Assert.Equal(0, report.ExitCode);
+        Assert.EndsWith("; 1 session(s) could not be updated, see Problems", Assert.Single(store.ListRefreshRuns()).Summary, StringComparison.Ordinal);
+    }
+
+    private sealed class UnreadableSessionReader(IRelationalStoreReader inner) : DelegatingRelationalStoreReader(inner)
+    {
+        public override IReadOnlyList<CollectedRecord> SessionRecordsForRebuild(string sessionKey) => throw new KeyNotFoundException(sessionKey);
     }
 
     private sealed class DuringPassReader(IRelationalStoreReader inner) : DelegatingRelationalStoreReader(inner)
@@ -272,6 +296,9 @@ public class FullReingestTests
 
         public void DeleteProblemsNotReported(string harnessId, IReadOnlyCollection<string> locations, IReadOnlyCollection<string> reportedProblemKeys) =>
             inner.DeleteProblemsNotReported(harnessId, locations, reportedProblemKeys);
+
+        public void DeleteSettledSessionProblems(string code, IReadOnlyCollection<string> settledSessionKeys) =>
+            inner.DeleteSettledSessionProblems(code, settledSessionKeys);
     }
 
     private sealed class StubHarnessMapper(string harnessId) : IHarnessMapper

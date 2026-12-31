@@ -341,7 +341,7 @@ public class TextDeletedProjectionTests
         [.. ((IProjectionStore)store).ListFindings(sessionId: Session).Select(static finding => finding.FindingId).Order(StringComparer.Ordinal)];
 
     private ProjectionPassReport Project(IRelationalStoreReader? reader = null) =>
-        new CanonSessionProjectorEngine(reader ?? store, store, store, new FakePricingRepository(), new FakeTextTokenizer()).ProjectIncremental();
+        new CanonSessionProjectorEngine(reader ?? store, store, store, new FakePricingRepository(), new FakeTextTokenizer(), store).ProjectIncremental();
 
     private static CollectedRecord[] Turns() =>
     [
@@ -393,7 +393,7 @@ public class TextDeletedProjectionTests
             store,
             store,
             store,
-            new CanonSessionProjectorEngine(store, store, store, pricing, new FakeTextTokenizer()),
+            new CanonSessionProjectorEngine(store, store, store, pricing, new FakeTextTokenizer(), store),
             new CanonRollupsEngine(store, store, store, pricing));
         return new CleanService(store, store, store, store, projection, new Mock<ITranscriptIngestionService>().Object)
             .CleanDatabase(new CleanScope(Harnesses: [harness]));

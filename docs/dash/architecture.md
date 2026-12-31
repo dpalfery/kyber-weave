@@ -1318,7 +1318,7 @@ full; unchanged session/run/execution rows also avoid redundant writes.
   last projected; any other combination is a full pass.
 - **A write during a pass is never lost.** When the marker moved while a pass ran, the pass stamps
   `records_marker` with the marker it read, not the newer one, and keeps the new writes dirty (range from the
-  marker it read to the newer marker, keys stored plus deferred; wildcard stays wildcard; anything else
+  marker it read to the newer marker, keys stored plus deferred or failed; wildcard stays wildcard; anything else
   clears), so the next pass rebuilds them. Every race in this path degrades to a full pass, never to a
   skipped session.
 
@@ -1741,7 +1741,8 @@ flowchart LR
   the second GET as slow as the first, and the polling UI already tolerates slightly stale
   projections.
 - `KyberBridgeEngine.BuildProjectionHealth` reports `deferredSessions` from the dirty state while
-  `status` stays `"ok"`: deferral is expected behaviour, not a fault. The same object already
+  `status` stays `"ok"`: deferral is expected behaviour, not a fault. The list also holds sessions that
+  [could not be derived](#a-derivation-error-skips-one-session), which are listed under Problems. The same object already
   reports `failedSessions` and `lastError`, and it is the `projection` block of
   `GET /api/kyber/coverage`.
 
@@ -2270,13 +2271,22 @@ tokenizer used and whether it is the model's own; the `o200k_base` stand-in is l
 
 `ContentPart.Text` (`dash/server/KyberDash.Domain/CanonModels.cs`) is a non-null string by contract.
 
-### A derivation error fails the pass
+### A derivation error skips one session
 
-`CanonSessionProjectorEngine.ProjectIncremental` does not isolate sessions from each other: an exception while one is
-derived ends the pass, and `JobSchedulerService` reports the job as `failed`
-([runbook §2a.1](runbook.md#2a1-when-a-session-cannot-be-derived)). The failed pass does not move the projection
-watermark, so the next maintenance pass tries the same sessions again. A batch or source failure is separate: `TranscriptIngestionService.RefreshHarnessSources`
-records it on the `RefreshReport`.
+`CanonSessionProjectorEngine` isolates sessions from each other. An exception while one is derived is recorded by
+`SessionProjectionProblems` as an `ingest_problem` with the code `SESSION_PROJECTION_FAILED`, and the pass goes on
+([runbook §2a.1](runbook.md#2a1-when-a-session-cannot-be-derived)). A session that failed is treated like one a page
+request deferred: it stays marked dirty and keeps its stored projection, so the next maintenance pass tries only that
+session again, not the whole store. `ProjectionPassReport.FailedKeys` names it. The problem is deleted by the first pass
+that tries the session and succeeds, or once the session is no longer stored. A session's projection and findings are written
+together (`IProjectionStore.ReplaceSessionsWithFindings`), so a session that fails at any step keeps its last version whole.
+Harness totals leave out a session whose records cannot be read.
+
+An error of the store ends the pass, because it would fail every session: a SQLite error other than a refused or oversized
+row (`SQLITE_CONSTRAINT`, `SQLITE_TOOBIG`), an open circuit breaker, an I/O error or a timeout. That pass does not move the
+projection watermark. `JobSchedulerService` reports a job that ends with any error as `failed`, and its timer goes on.
+A batch or source failure is separate: `TranscriptIngestionService.RefreshHarnessSources` records it on the
+`RefreshReport`.
 
 ## Diagnostic Spine and Progressive Disclosure (ADR 0012)
 

@@ -21,7 +21,7 @@ public class PerPartModelCountingTests
         InMemoryRelationalStore store = new();
         FakePricingRepository pricing = new();
         FakeTextTokenizer tokenizer = new();
-        CanonSessionProjectorEngine projector = new(store, store, store, pricing, tokenizer);
+        CanonSessionProjectorEngine projector = new(store, store, store, pricing, tokenizer, store);
 
         CanonicalRecord first = Turn("span-a", "2026-11-24T10:00:00Z", "model-alpha", "alpha one two");
         CanonicalRecord second = Turn("span-b", "2026-11-24T10:01:00Z", "model-beta", "beta one two three four");

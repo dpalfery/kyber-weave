@@ -103,6 +103,7 @@ public partial class CanonSessionProjectorEngine
     private readonly IOperationalStore operationalStore;
     private readonly IPricingRepository pricing;
     private readonly ITextTokenizer tokenizer;
+    private readonly SessionProjectionProblems problems;
     private readonly Lock updateGate = new();
     private readonly int readPathSessionRecordBudget;
     private readonly int readPathPassRecordBudget;
@@ -117,22 +118,27 @@ public partial class CanonSessionProjectorEngine
     /// <param name="operationalStore">Operational store backing the token counter and projection watermarks.</param>
     /// <param name="pricing">Model rate-table repository used when resolving context windows.</param>
     /// <param name="tokenizer">Local tokenizer that counts each text under the model it was sent to (D17).</param>
+    /// <param name="writer">Store writer keeping a problem for each session that could not be projected.</param>
     /// <param name="readPathSessionRecordBudget">Per-session record count a read-path pass may rebuild before deferring the session.</param>
     /// <param name="readPathPassRecordBudget">Total record count one read-path pass may rebuild before deferring every later session.</param>
+    /// <param name="time">Clock that dates those problems; the system clock when omitted.</param>
     public CanonSessionProjectorEngine(
         IRelationalStoreReader reader,
         IProjectionStore projections,
         IOperationalStore operationalStore,
         IPricingRepository pricing,
         ITextTokenizer tokenizer,
+        IRelationalStoreWriter writer,
         int readPathSessionRecordBudget = DefaultReadPathSessionRecordBudget,
-        int readPathPassRecordBudget = DefaultReadPathPassRecordBudget)
+        int readPathPassRecordBudget = DefaultReadPathPassRecordBudget,
+        TimeProvider? time = null)
     {
         ArgumentNullException.ThrowIfNull(reader);
         ArgumentNullException.ThrowIfNull(projections);
         ArgumentNullException.ThrowIfNull(operationalStore);
         ArgumentNullException.ThrowIfNull(pricing);
         ArgumentNullException.ThrowIfNull(tokenizer);
+        ArgumentNullException.ThrowIfNull(writer);
         ArgumentOutOfRangeException.ThrowIfLessThan(readPathSessionRecordBudget, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(readPathPassRecordBudget, 1);
 
@@ -141,6 +147,7 @@ public partial class CanonSessionProjectorEngine
         this.operationalStore = operationalStore;
         this.pricing = pricing;
         this.tokenizer = tokenizer;
+        problems = new SessionProjectionProblems(writer, time ?? TimeProvider.System);
         this.readPathSessionRecordBudget = readPathSessionRecordBudget;
         this.readPathPassRecordBudget = readPathPassRecordBudget;
     }
@@ -287,7 +294,7 @@ public partial class CanonSessionProjectorEngine
     /// <summary>
     /// Returns <see langword="true"/> when the backing store already holds a complete, current
     /// session projection: it matches the <c>records</c> write marker, schema version, and
-    /// detector version, and no session a read pass deferred is still dirty.
+    /// detector version, and no session a pass deferred or could not rebuild is still dirty.
     /// </summary>
     /// <returns><see langword="true"/> when no maintenance pass is needed.</returns>
     /// <remarks>
@@ -507,6 +514,10 @@ public partial class CanonSessionProjectorEngine
     /// write that lands while the pass runs is left dirty for the next pass; see
     /// <see cref="StampMidPassWrites"/>.
     /// </para>
+    /// <para>
+    /// A session that cannot be rebuilt does not hold up the others: it keeps its stored projection, gets a stored
+    /// problem and stays dirty, so every later pass tries it again. An error of the store itself still ends the pass.
+    /// </para>
     /// </remarks>
     private ProjectionPassReport ProjectIncrementalRelational(bool forReads)
     {
@@ -524,8 +535,13 @@ public partial class CanonSessionProjectorEngine
         ProjectionPlan plan = BuildProjectionPlan(forReads, incremental.CanIncremental, incremental.DirtySet);
 
         CachedTokenCounter counter = new(operationalStore, tokenizer);
-        (int builtCount, int skippedCount, int findingsCount, List<string> rebuiltKeys) = RebuildPlannedSessions(plan, counter);
+        RebuildTally tally = RebuildPlannedSessions(plan, counter);
         counter.Flush();
+        List<string> waitingKeys = [.. plan.DeferredKeys, .. tally.FailedKeys];
+
+        // A full pass covers every stored session, also one whose records are all deleted.
+        IEnumerable<string> coveredKeys = (IEnumerable<string>?)incremental.DirtySet ?? plan.SessionsByKey.Keys;
+        problems.DeleteSettled(plan.RebuildKeys.Union(coveredKeys, StringComparer.Ordinal).Except(waitingKeys, StringComparer.Ordinal));
 
         int prunedCount = PruneMissingProjections(plan.LiveSessionIds);
 
@@ -534,19 +550,20 @@ public partial class CanonSessionProjectorEngine
         long finalMarker = operationalStore.GetWriteMarker();
         if (finalMarker > currentMarker)
         {
-            StampMidPassWrites(currentMarker, finalMarker, plan.DeferredKeys, incremental.StampDetector);
+            StampMidPassWrites(currentMarker, finalMarker, waitingKeys, incremental.StampDetector);
         }
         else
         {
-            CompleteProjectionPass(finalMarker, plan.DeferredKeys, incremental.StampDetector);
+            waitingKeys.AddRange(KeysLeftByAnotherPass(finalMarker, incremental.DirtySet).Except(waitingKeys, StringComparer.Ordinal));
+            CompleteProjectionPass(finalMarker, waitingKeys, incremental.StampDetector);
         }
 
         return new ProjectionPassReport(
-            Built: builtCount,
-            Skipped: skippedCount,
+            Built: tally.Built,
+            Skipped: tally.Skipped,
             Pruned: prunedCount,
-            Findings: findingsCount,
-            RebuiltKeys: rebuiltKeys,
+            Findings: tally.Findings,
+            RebuiltKeys: tally.RebuiltKeys,
             SkippedKeys: plan.SkippedKeys,
             DeferredKeys: forReads ? plan.DeferredKeys : null,
             Scope: new ProjectionPassScope(
@@ -554,7 +571,8 @@ public partial class CanonSessionProjectorEngine
                 new ProjectionWatermark(
                     currentMarker,
                     incremental.StampDetector ? RelationalStoreVersions.DetectorVersion : detectorVersion),
-                [.. plan.RebuildKeys.Union(incremental.DirtySet ?? [], StringComparer.Ordinal)]));
+                [.. plan.RebuildKeys.Union(incremental.DirtySet ?? [], StringComparer.Ordinal)]),
+            FailedKeys: tally.FailedKeys);
     }
 
     /// <summary>The scope of a pass that found the projection current: nothing changed.</summary>
@@ -723,90 +741,112 @@ public partial class CanonSessionProjectorEngine
         return new ProjectionPlan(identities, sessionsByKey, rebuildKeys, deferredKeys, skippedKeys, liveSessionIds);
     }
 
-    private (
-        int BuiltCount,
-        int SkippedCount,
-        int FindingsCount,
-        List<string> RebuiltKeys) RebuildPlannedSessions(
-        ProjectionPlan plan,
-        CachedTokenCounter counter)
+    /// <summary>What a pass did with the sessions it planned to rebuild.</summary>
+    private sealed class RebuildTally
     {
-        int builtCount = 0;
-        int skippedCount = plan.SkippedKeys.Count;
-        int findingsCount = 0;
-        List<string> rebuiltKeys = [];
+        public int Built { get; set; }
 
+        public int Skipped { get; set; }
+
+        public int Findings { get; set; }
+
+        public List<string> RebuiltKeys { get; } = [];
+
+        public List<string> FailedKeys { get; } = [];
+    }
+
+    private RebuildTally RebuildPlannedSessions(ProjectionPlan plan, CachedTokenCounter counter)
+    {
+        RebuildTally tally = new() { Skipped = plan.SkippedKeys.Count };
         foreach (string key in plan.RebuildKeys)
         {
-            // Each session's records are read when its turn comes and released after it is built:
-            // reading the whole store at once outgrew the sqlite3 output a string can hold on a
-            // real store, and held every session's text in memory for the length of the pass.
-            List<CanonicalRecord> hydrated = [.. reader.SessionRecordsForRebuild(key).Select(CanonRecordHydration.Hydrate)];
-            hydrated.Sort(CompareRecordTimestamps);
-
-            // Another process can delete text after this pass was planned. One write deletes the text and marks the
-            // records, so marks read after the records cover every text that was already gone.
-            IReadOnlyList<StoredSessionAttribution> attributions = reader.AttributionsOfSession(key);
-            TextDeletion textDeletion = TextDeletion.Of(attributions);
-            if (textDeletion.IsWholeAndUnchanged && IsStored(key, attributions, plan.Identities))
+            try
             {
-                skippedCount++;
-                plan.SkippedKeys.Add(key);
-                continue;
+                RebuildSession(key, plan, counter, tally);
             }
-
-            Dictionary<string, List<CanonicalRecord>> grouped = GroupByCanonicalHarness(hydrated);
-            if (grouped.Count == 0)
+            catch (Exception exception) when (SessionProjectionProblems.IsSessionFailure(exception))
             {
-                skippedCount++;
-                continue;
+                tally.FailedKeys.Add(key);
+                problems.Record(key, plan.SessionsByKey.GetValueOrDefault(key)?.HarnessId, exception);
             }
-
-            foreach (KeyValuePair<string, List<CanonicalRecord>> group in grouped)
-            {
-                string harness = group.Key;
-                List<CanonicalRecord> groupRecords = group.Value;
-                if (groupRecords.Count == 0 || !HasEvidence(groupRecords))
-                {
-                    skippedCount++;
-                    continue;
-                }
-
-                IReadOnlyList<CanonicalRecord> merged = DedupeTwinTurns(groupRecords, key);
-                if (merged.Count == 0 || !HasEvidence(merged))
-                {
-                    skippedCount++;
-                    continue;
-                }
-
-                string sessionId = plan.Identities.Claim(key, harness);
-                if (!plan.SessionsByKey.ContainsKey(sessionId))
-                {
-                    skippedCount++;
-                    continue;
-                }
-
-                // Same rule as the summary path: each text counts under its own record's model,
-                // and a record naming no model uses the stand-in.
-                StoredSessionProjection projection = BuildStoredSessionProjection(
-                    sessionId,
-                    merged,
-                    counter.Count,
-                    plan.SessionsByKey[sessionId].Title);
-                projections.ReplaceSessionProjection(projection);
-                builtCount++;
-
-                findingsCount += RebuildSessionFindingsRelational(
-                    sessionId,
-                    merged,
-                    plan.Identities,
-                    textDeletion.IsAny ? groupRecords : null);
-            }
-
-            rebuiltKeys.Add(key);
         }
 
-        return (builtCount, skippedCount, findingsCount, rebuiltKeys);
+        return tally;
+    }
+
+    private void RebuildSession(string key, ProjectionPlan plan, CachedTokenCounter counter, RebuildTally tally)
+    {
+        // Each session's records are read when its turn comes and released after it is built:
+        // reading the whole store at once outgrew the sqlite3 output a string can hold on a
+        // real store, and held every session's text in memory for the length of the pass.
+        List<CanonicalRecord> hydrated = [.. reader.SessionRecordsForRebuild(key).Select(CanonRecordHydration.Hydrate)];
+        hydrated.Sort(CompareRecordTimestamps);
+
+        // Another process can delete text after this pass was planned. One write deletes the text and marks the
+        // records, so marks read after the records cover every text that was already gone.
+        IReadOnlyList<StoredSessionAttribution> attributions = reader.AttributionsOfSession(key);
+        TextDeletion textDeletion = TextDeletion.Of(attributions);
+        if (textDeletion.IsWholeAndUnchanged && IsStored(key, attributions, plan.Identities))
+        {
+            tally.Skipped++;
+            plan.SkippedKeys.Add(key);
+            return;
+        }
+
+        Dictionary<string, List<CanonicalRecord>> grouped = GroupByCanonicalHarness(hydrated);
+        if (grouped.Count == 0)
+        {
+            tally.Skipped++;
+            return;
+        }
+
+        // Everything is worked out before any of it is written, so a session that fails keeps its last version whole.
+        List<ProjectedSession> projected = ProjectGroups(key, grouped, plan, counter, textDeletion);
+        if (projected.Count > 0)
+        {
+            projections.ReplaceSessionsWithFindings(projected);
+        }
+
+        tally.Built += projected.Count;
+        tally.Skipped += grouped.Count - projected.Count;
+        tally.Findings += projected.Sum(static session => session.Findings.Count);
+        tally.RebuiltKeys.Add(key);
+    }
+
+    /// <summary>
+    /// Works out what the records of a session key say, as one session for each harness that wrote them. A harness is left
+    /// out when its records show nothing, or when no session row is there to store the result under.
+    /// </summary>
+    private List<ProjectedSession> ProjectGroups(
+        string key,
+        Dictionary<string, List<CanonicalRecord>> grouped,
+        ProjectionPlan plan,
+        CachedTokenCounter counter,
+        TextDeletion textDeletion)
+    {
+        List<ProjectedSession> projected = [];
+        foreach ((string harness, List<CanonicalRecord> groupRecords) in grouped)
+        {
+            IReadOnlyList<CanonicalRecord> merged = HasEvidence(groupRecords) ? DedupeTwinTurns(groupRecords, key) : [];
+            if (merged.Count == 0 || !HasEvidence(merged))
+            {
+                continue;
+            }
+
+            string sessionId = plan.Identities.Claim(key, harness);
+            if (!plan.SessionsByKey.TryGetValue(sessionId, out CollectedSession? session))
+            {
+                continue;
+            }
+
+            // Same rule as the summary path: each text counts under its own record's model,
+            // and a record naming no model uses the stand-in.
+            projected.Add(new ProjectedSession(
+                BuildStoredSessionProjection(sessionId, merged, counter.Count, session.Title),
+                DeriveFindings(sessionId, merged, plan.Identities, textDeletion.IsAny ? groupRecords : null)));
+        }
+
+        return projected;
     }
 
     /// <summary>Whether a session has a stored projection under each of its identities.</summary>
@@ -837,20 +877,34 @@ public partial class CanonSessionProjectorEngine
         return prunedCount;
     }
 
-    private void CompleteProjectionPass(long finalMarker, List<string> deferredKeys, bool stampDetector)
+    /// <summary>
+    /// Returns the keys another process left dirty while this pass ran, when no record was written since. It can run a
+    /// whole pass inside this one and fail on a session this one never looked at, which then has to stay dirty.
+    /// </summary>
+    /// <param name="marker">Write marker, the same at the start and the end of this pass.</param>
+    /// <param name="dirtySet">Keys that were dirty when this pass began, or <see langword="null"/> when it covered every session.</param>
+    private IEnumerable<string> KeysLeftByAnotherPass(long marker, HashSet<string>? dirtySet) =>
+        dirtySet is not null
+        && operationalStore.GetProjectionDirtyState() is { IsWildcard: false, Keys: { } keys } stored
+        && stored.ToSeq == marker
+            ? keys.Where(key => !dirtySet.Contains(key))
+            : [];
+
+    private void CompleteProjectionPass(long finalMarker, List<string> waitingKeys, bool stampDetector)
     {
-        if (deferredKeys.Count > 0)
+        if (waitingKeys.Count > 0)
         {
-            // Deferred keys stay dirty at the watermark this pass then writes, so the next read
-            // pass continues with them and the maintenance pass sees the projection as not
-            // current until it rebuilds them. Only a read pass defers, so this never stamps the
-            // detector version. The dirty state is written before the watermark: a crash between
-            // the two leaves a range that does not start at the stored watermark, which forces a
-            // full pass, never a watermark that hides the deferred keys.
+            // Deferred and failed keys stay dirty at the watermark this pass then writes, so the
+            // next read pass continues with them and the maintenance pass sees the projection as
+            // not current until it rebuilds them. A full maintenance pass stamps the detector
+            // version even when a session failed: that session is dirty, so the next pass rebuilds
+            // it, and does not rebuild all the others again. The dirty state is written before the
+            // watermark: a crash between the two leaves a range that does not start at the stored
+            // watermark, which forces a full pass, never a watermark that hides the waiting keys.
             operationalStore.SetProjectionDirtyState(new DirtyProjectionState(
                 FromSeq: finalMarker,
                 ToSeq: finalMarker,
-                Keys: [.. deferredKeys.Order(StringComparer.Ordinal)],
+                Keys: [.. waitingKeys.Order(StringComparer.Ordinal)],
                 IsWildcard: false));
         }
         else
@@ -871,14 +925,14 @@ public partial class CanonSessionProjectorEngine
     /// </summary>
     /// <param name="currentMarker">Write marker the pass read at its start.</param>
     /// <param name="finalMarker">Write marker read at the end of the pass.</param>
-    /// <param name="deferredKeys">Keys this pass deferred.</param>
+    /// <param name="waitingKeys">Keys this pass deferred or could not rebuild.</param>
     /// <param name="stampDetector">Whether this pass may stamp the detector version; see <see cref="StampProjectionState"/>.</param>
     /// <remarks>
     /// A per-key or whole-store read cannot have seen a record written after it, so stamping
     /// <paramref name="finalMarker"/> would mark the projection current while a session misses
     /// that record. The writes merged their keys into the stored dirty range,
     /// so when that range still ends at <paramref name="finalMarker"/> it is rewritten to start
-    /// at <paramref name="currentMarker"/> with the deferred keys added, or kept wildcard. Any
+    /// at <paramref name="currentMarker"/> with the waiting keys added, or kept wildcard. Any
     /// other stored state, including a write landing between these reads and the rewrite, leaves
     /// a range whose end differs from the marker, which forces a full pass: every race here
     /// degrades to a full pass, never to a skipped session. The dirty state is written before the
@@ -886,14 +940,14 @@ public partial class CanonSessionProjectorEngine
     /// starts at <paramref name="currentMarker"/>, or under no range. The crash degrades to a full
     /// pass or a correct incremental rebuild over the retained keys, never to a skipped session.
     /// </remarks>
-    private void StampMidPassWrites(long currentMarker, long finalMarker, IReadOnlyCollection<string> deferredKeys, bool stampDetector)
+    private void StampMidPassWrites(long currentMarker, long finalMarker, IReadOnlyCollection<string> waitingKeys, bool stampDetector)
     {
-        WriteMidPassDirtyState(currentMarker, finalMarker, deferredKeys);
+        WriteMidPassDirtyState(currentMarker, finalMarker, waitingKeys);
         StampProjectionState(currentMarker, stampDetector);
     }
 
     /// <summary>Rewrites the dirty state <see cref="StampMidPassWrites"/> leaves behind it.</summary>
-    private void WriteMidPassDirtyState(long currentMarker, long finalMarker, IReadOnlyCollection<string> deferredKeys)
+    private void WriteMidPassDirtyState(long currentMarker, long finalMarker, IReadOnlyCollection<string> waitingKeys)
     {
         DirtyProjectionState? stored = operationalStore.GetProjectionDirtyState();
         if (stored is null || stored.ToSeq != finalMarker)
@@ -913,7 +967,7 @@ public partial class CanonSessionProjectorEngine
         }
 
         HashSet<string> keys = new(stored.Keys, StringComparer.Ordinal);
-        keys.UnionWith(deferredKeys);
+        keys.UnionWith(waitingKeys);
         operationalStore.SetProjectionDirtyState(new DirtyProjectionState(
             FromSeq: currentMarker,
             ToSeq: finalMarker,
@@ -1189,7 +1243,7 @@ public partial class CanonSessionProjectorEngine
     /// detector misses what it found before, so <see cref="TextDeletion.JoinFindings"/> decides what stays.
     /// </param>
     /// <returns>How many findings the session has.</returns>
-    private int RebuildSessionFindingsRelational(
+    private IReadOnlyList<StoredFinding> DeriveFindings(
         string sessionId,
         IReadOnlyList<CanonicalRecord> sessionRecords,
         SessionIdentities identities,
@@ -1210,8 +1264,7 @@ public partial class CanonSessionProjectorEngine
             findings = TextDeletion.JoinFindings(projections.ListFindings(sessionId: sessionId), findings, textDeletedRecords, sessionId);
         }
 
-        projections.ReplaceFindingsOfSession(sessionId, findings);
-        return findings.Count;
+        return findings;
     }
 }
 

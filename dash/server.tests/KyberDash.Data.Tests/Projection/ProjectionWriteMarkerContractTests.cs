@@ -227,12 +227,12 @@ public sealed class ProjectionWriteMarkerContractTests : IDisposable
         StoreUnderTest store,
         IRelationalStoreReader reader,
         int readPathSessionRecordBudget = CanonSessionProjectorEngine.DefaultReadPathSessionRecordBudget) =>
-        new(reader, store.Projections, store.Operational, new FakePricingRepository(), new FakeTextTokenizer(), readPathSessionRecordBudget);
+        new(reader, store.Projections, store.Operational, new FakePricingRepository(), new FakeTextTokenizer(), store.Writer, readPathSessionRecordBudget);
 
     private static CanonProjectionService NewService(StoreUnderTest store)
     {
         FakePricingRepository pricing = new();
-        CanonSessionProjectorEngine engine = new(store.Reader, store.Projections, store.Operational, pricing, new FakeTextTokenizer());
+        CanonSessionProjectorEngine engine = new(store.Reader, store.Projections, store.Operational, pricing, new FakeTextTokenizer(), store.Writer);
         return new CanonProjectionService(
             store.Reader,
             store.Projections,

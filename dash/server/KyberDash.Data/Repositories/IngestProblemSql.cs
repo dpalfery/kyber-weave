@@ -26,6 +26,10 @@ internal static class IngestProblemSql
         },
     ];
 
+    /// <summary>Returns the statement that deletes the problems with one code of settled sessions and of sessions no longer stored.</summary>
+    internal static IReadOnlyList<IStoreStatement> DeleteSettled(string code, IReadOnlyCollection<string> settledSessionKeys) =>
+        [new DeleteSettledSessionProblems { Code = code, SettledSessionKeys = settledSessionKeys }];
+
     internal static void AppendUpsert(List<IStoreStatement> batch, CollectedProblem problem)
     {
         string key = problem.ProblemKey;

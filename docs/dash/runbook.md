@@ -540,19 +540,24 @@ The dashboard's **Status** panel reads that route but does not list sources that
 
 ### 2a.1 When a session cannot be derived
 
-An error while one session is derived ends that projection pass. Sessions are derived in the order of their keys, so
-those before it are updated and those after it are not. The engine does not skip the failing session: until the cause is
-fixed, every tick, import and **Refresh data** stops at it again. (While jobs are paused the engine refuses
-**Refresh data**, so it neither stops there nor projects anything. Ticks and imports still project.) A pass started by opening a page can leave a large
-session for later, and so still update others. No row is added under **Problems**.
-Old text is not deleted in such a pass either, because that comes after the projection ([§4](#4-content-retention-policy)).
+An error while one session is derived skips that session, and the pass goes on with the others.
 
-- A tick, a **Refresh data** that was not refused, or an import run by the engine reports `failed`. The reason is normally the last failure in
-  `GET /api/kyber/jobs`. An error of a kind the job host does not expect leaves that field unchanged, and on a tick it
-  stops the timer until the engine restarts.
+- **What you see.** The session is listed under **Problems** with the code `SESSION_PROJECTION_FAILED` and the reason. It
+  keeps showing its last version, or is missing if it was never derived. The job still reports `succeeded`: `partial`
+  means that a source could not be read. `kyberdash kyber build` prints how many sessions it skipped.
+- **What happens next.** Every maintenance pass tries only that session again, besides those with new records. Once it
+  works, or its records are deleted, the row under **Problems** goes. Its records stay stored, so no manual rebuild is needed.
+- **Its text.** The text of a skipped session is not deleted until it has been derived ([§4](#4-content-retention-policy)).
+  The text of the others is.
+
+An error of the store itself (busy, full, corrupt, or not readable) would fail every session, so it still ends the pass:
+
+- A tick, a **Refresh data** or an import run by the engine reports `failed`, whatever the kind of error, and the reason is
+  the last failure in `GET /api/kyber/jobs`. No text is deleted in that pass. An error before a **Refresh data** or an import
+  has begun, such as when its settings cannot be read, is answered to whoever asked for it and is not stored.
+- When the engine may not lock its state directory, no job can begin. `GET /api/kyber/jobs` then reports `failed` with that reason.
 - A clean or a terminal command reports the error itself.
-- The records stay stored. Once the cause is fixed, the next tick projects them, as does **Refresh data** while jobs are not paused; no manual
-  rebuild is needed. If the timer had stopped, restart the engine first.
+- The timer goes on. The next tick tries again, so the engine does not have to be restarted.
 
 ### 2b. Database clean (`kyber clean`)
 
@@ -1158,7 +1163,7 @@ Context Inspector shows. The operator decides how long to keep them
   `PUT /api/kyber/settings`. You also choose the days: 1 to 3650, with 14 suggested.
 - **When it runs.** At the end of every timer tick, every **Refresh data** and every import, also an import in a
   terminal. It comes after the projection, so findings are made while the text exists; if the projection fails, no
-  text is deleted in that pass. A pause does not stop the ticks from deleting. A terminal `kyberdash kyber refresh`
+  text is deleted in that pass, and a session that [could not be derived](#2a1-when-a-session-cannot-be-derived) keeps its text. A pause does not stop the ticks from deleting. A terminal `kyberdash kyber refresh`
   or `kyber build`, and a clean, do not delete text this way.
 - **What goes.** The text of content parts and of tool call inputs and results, for a whole session at
   once, when the session has had no activity for the chosen number of days. A session still in use keeps
@@ -1492,7 +1497,7 @@ filters, so narrowing one page's scope never touches the A/B selectors.
   (`canPromote: false`) until history is explicitly measured. See
   [Run Comparison and Phase Alignment](architecture.md#run-comparison-and-phase-alignment-decision-d11).
 - **Quarantine**: Quarantined spans holding unrecognized namespaces or malformed attributes.
-- **Problems**: Recorded token reconciliation mismatches, validation anomalies, and parser errors. An error while a session is derived does not appear here: it fails the job ([§2a.1](#2a1-when-a-session-cannot-be-derived)).
+- **Problems**: Recorded token reconciliation mismatches, validation anomalies, and parser errors. A session that could not be derived is listed until it can be ([§2a.1](#2a1-when-a-session-cannot-be-derived)).
 
 #### Status and Maintenance panels
 
@@ -2264,10 +2269,11 @@ Applies to Kilo (`kilo.db`), Warp (`warp.sqlite`), Cursor (`state.vscdb`) and De
   was and its key stays dirty, so its figures can lag capture by up to the refresh cadence
   (`jobs.refresh_cadence_minutes`, default 5, range 1–1440). Coverage's projection health reports
   them while `status` stays `"ok"` — `deferredSessions` lists the lagging keys, beside
-  `failedSessions` and `lastError`, and deferral is expected behaviour rather than a fault. To
-  refresh them sooner, shorten the cadence
+  `failedSessions` and `lastError`, and deferral is expected behaviour rather than a fault. The list
+  also holds sessions that [could not be derived](#2a1-when-a-session-cannot-be-derived); those are
+  under **Problems** too, and waiting does not fix them. To refresh the others sooner, shorten the cadence
   (**Refresh cadence** in the dashboard's Maintenance panel) and let one maintenance tick run;
-  the maintenance pass never defers and rebuilds them.
+  the maintenance pass never defers and rebuilds them, except one that fails.
 - **What stays heavy by design.** A stored-fields table holding hundreds of megabytes of captured
   text no longer stalls the view: the inventory is content-free and a table's rows page in SQL
   at 25. The costs that remain are the ones the design names: the whole-session `turns` spend

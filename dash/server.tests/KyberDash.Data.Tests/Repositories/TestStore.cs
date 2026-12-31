@@ -427,6 +427,10 @@ public sealed class TestStore :
         writer.DeleteProblemsNotReported(harnessId, locations, reportedProblemKeys);
 
     /// <inheritdoc />
+    public void DeleteSettledSessionProblems(string code, IReadOnlyCollection<string> settledSessionKeys) =>
+        writer.DeleteSettledSessionProblems(code, settledSessionKeys);
+
+    /// <inheritdoc />
     public void ReplaceSessionProjection(StoredSessionProjection projection) =>
         projectionStore.ReplaceSessionProjection(projection);
 
@@ -471,8 +475,8 @@ public sealed class TestStore :
         projectionStore.ReplaceFindings(findings);
 
     /// <inheritdoc />
-    public void ReplaceFindingsOfSession(string sessionId, IReadOnlyCollection<StoredFinding> findings) =>
-        projectionStore.ReplaceFindingsOfSession(sessionId, findings);
+    public void ReplaceSessionsWithFindings(IReadOnlyCollection<ProjectedSession> sessions) =>
+        projectionStore.ReplaceSessionsWithFindings(sessions);
 
     /// <inheritdoc />
     public void DeleteFindingsForSession(string sessionId) =>
