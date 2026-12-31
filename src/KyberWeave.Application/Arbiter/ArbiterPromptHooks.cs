@@ -115,6 +115,22 @@ public static class ArbiterPromptHooks
         }
     }
 
+    /// <summary>
+    /// Whether any harness's user-level hook or plugin runs the dispatch hook, so the program has to be installed. The
+    /// Copilot file is read strictly, by the shell field the host runs.
+    /// </summary>
+    /// <param name="files">Reads the user-level hook files.</param>
+    /// <param name="environment">Names the host's operating system.</param>
+    /// <param name="globalRoots">Resolves each harness's user folder.</param>
+    /// <param name="home">The user's home directory.</param>
+    public static bool UserDispatchHookInstalled(
+        IWritableFileSystem files, IProcessEnvironment environment, ISquadGlobalRootResolver globalRoots, string home) =>
+        Enum.GetValues<SquadTarget>().Any(target =>
+            ArbiterGlobalHookPaths.Resolve(target, home, globalRoots) is { } path
+            && (target == SquadTarget.Copilot
+                ? UserCopilotHookInsertsPrompt(files, environment, path)
+                : FileRunsDispatchHook(files, path)));
+
     // One file that cannot be read must not hide a hook in another.
     private static bool FileRunsDispatchHook(IWritableFileSystem files, string path)
     {
@@ -136,12 +152,29 @@ public static class ArbiterPromptHooks
         }
     }
 
-    /// <summary>Whether the global Squad receipt owns the user-level Copilot hook file.</summary>
+    // The harnesses whose user-level hook is a whole file Squad owns, with that file's path under the global root.
+    private static readonly (SquadTarget Target, string RelativePath)[] GlobalHookFiles =
+    [
+        (SquadTarget.Copilot, "hooks/kyber-arbiter.json"),
+        (SquadTarget.Kilo, "plugin/kyber-arbiter.ts"),
+        (SquadTarget.OpenCode, "plugins/kyber-arbiter.ts"),
+        (SquadTarget.Pi, "extensions/kyber-arbiter.ts"),
+        (SquadTarget.CommandCode, "mods/kyber-arbiter.ts"),
+    ];
+
+    /// <summary>The harnesses whose user-level hook file the global Squad receipt owns.</summary>
     /// <param name="receipt">The global receipt, or null when there is none.</param>
-    public static bool OwnsGlobalCopilotHook(SquadReceipt? receipt) =>
-        receipt is not null && receipt.Files.Any(file =>
-            string.Equals(file.Target, SquadTargetCatalog.GetToken(SquadTarget.Copilot), StringComparison.Ordinal)
-            && string.Equals(file.RelativePath, "hooks/kyber-arbiter.json", StringComparison.Ordinal));
+    public static IReadOnlyList<SquadTarget> OwnedGlobalHookFiles(SquadReceipt? receipt) =>
+        receipt is null
+            ? []
+            :
+            [
+                .. GlobalHookFiles
+                    .Where(hook => receipt.Files.Any(file =>
+                        string.Equals(file.Target, SquadTargetCatalog.GetToken(hook.Target), StringComparison.Ordinal)
+                        && string.Equals(file.RelativePath, hook.RelativePath, StringComparison.Ordinal)))
+                    .Select(hook => hook.Target),
+            ];
 
     /// <summary>
     /// Whether a Copilot hook file runs the worker guard as Squad renders it, so it gates something. The check is

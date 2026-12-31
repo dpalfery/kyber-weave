@@ -1350,8 +1350,8 @@ and validates.
   until which only the advisory marker fallback enforces there. A global install writes two
   per-agent hooks, both only with the Arbiter on: the architect shell guard on `claude`, described below, and the
   conductor guard in the `copilot` conductor's agent file. With the Arbiter on, each harness's dispatch hook goes in
-  its own user-level hook file. With the Arbiter off, a global install writes no hooks except, on `copilot`, the
-  [hook file that inserts task prompts](../kyber-arbiter/architecture.md#a-global-copilot-install-with-the-arbiter-off).
+  its own user-level hook file. With the Arbiter off, each of those files is still written, with
+  [only the hook that inserts task prompts](../kyber-arbiter/architecture.md#an-install-with-the-arbiter-off).
   The `arbiter-not-enforced` records these targets produce, and their details codes,
   are listed once in the [degradation taxonomy](requirements.md#degradation-taxonomy).
 

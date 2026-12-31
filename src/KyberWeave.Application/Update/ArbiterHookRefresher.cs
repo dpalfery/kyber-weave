@@ -265,12 +265,12 @@ internal sealed class ArbiterHookRefresher(
         SquadGlobalRoots roots = new(_environmentReader, home);
         IReadOnlyList<string> configured = userConfig.ReadGlobalTargets(home);
         List<(string Token, bool Listed)> candidates = [.. configured.Select(token => (token, true))];
-        // A global install with the Arbiter off lists no target, so the receipt is what names its prompt hook.
-        if (ArbiterPromptHooks.OwnsGlobalCopilotHook(receipt)
-            && !configured.Any(token => SquadTargetCatalog.TryResolve(token, out SquadTarget named) && named == SquadTarget.Copilot))
-        {
-            candidates.Add((SquadTargetCatalog.GetToken(SquadTarget.Copilot), false));
-        }
+        // A global install with the Arbiter off lists no target, so the receipt is what names its prompt hook. Only a
+        // hook that is a whole file is refreshed this way; a shared file's block is left to squad update.
+        candidates.AddRange(ArbiterPromptHooks.OwnedGlobalHookFiles(receipt)
+            .Where(owned => !configured.Any(token =>
+                SquadTargetCatalog.TryResolve(token, out SquadTarget named) && named == owned))
+            .Select(owned => (SquadTargetCatalog.GetToken(owned), false)));
 
         foreach ((string token, bool listed) in candidates)
         {

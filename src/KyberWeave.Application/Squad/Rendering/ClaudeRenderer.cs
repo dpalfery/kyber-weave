@@ -117,7 +117,7 @@ public sealed class ClaudeRenderer : SquadHarnessRenderer
     /// documents matching a <c>PreToolUse</c> or <c>PostToolUse</c> hook on it and reading
     /// <c>tool_input.message</c> [F1].
     /// </remarks>
-    private const string DispatchMatcher = "^(Agent|Task)$";
+    internal const string DispatchMatcher = "^(Agent|Task)$";
     private const string ReadGuardMatcher = "^(Read|Grep|Glob|Bash|PowerShell)$";
     private const string HandbackMatcher = "^SubagentHandback$";
 
@@ -213,8 +213,34 @@ public sealed class ClaudeRenderer : SquadHarnessRenderer
 
     private protected override void RenderArbiter(SquadHarnessRenderContext context)
     {
-        if (context.EnabledArbiter is not { } arbiter || context.Scope != SquadDeploymentScope.Global)
+        if (context.Scope != SquadDeploymentScope.Global || !context.DispatchHooks)
         {
+            return;
+        }
+
+        if (context.EnabledArbiter is not { } arbiter)
+        {
+            // Arbiter off: the dispatch call alone, before and after. The return entry is for a project that turns the
+            // Arbiter on in its configuration, so a dispatch the pre-launch check records is also closed.
+            SquadRenderedBlockEntry DispatchEntry(string container) => new(
+                container,
+                new JsonObject
+                {
+                    ["matcher"] = DispatchMatcher,
+                    ["hooks"] = new JsonArray(
+                        new JsonObject
+                        {
+                            ["type"] = "command",
+                            ["command"] = ArbiterHookWiring.HookCommandLine(SquadTarget.Claude, context.Scope),
+                            ["timeout"] = context.DispatchHookTimeoutSeconds
+                        })
+                });
+
+            context.Blocks.Add(new SquadRenderedBlock(
+                HarnessRegistry.ClaudeToken,
+                "settings.json",
+                SquadHookBlockFormat.Claude,
+                [DispatchEntry("PreToolUse"), DispatchEntry("PostToolUse")]));
             return;
         }
 

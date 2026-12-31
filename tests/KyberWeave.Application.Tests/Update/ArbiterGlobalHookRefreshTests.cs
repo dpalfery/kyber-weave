@@ -198,6 +198,37 @@ public sealed class ArbiterGlobalHookRefreshTests
         Assert.DoesNotContain(new string('a', 64), _state.Files.ReadAllText(receiptPath), StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// A plugin installed with the Arbiter off lists no target, and it is code that changes between releases, so the
+    /// receipt is what gets it refreshed.
+    /// </summary>
+    [Theory]
+    [InlineData(SquadTarget.Kilo, "kilo", "plugin/kyber-arbiter.ts")]
+    [InlineData(SquadTarget.OpenCode, "opencode", "plugins/kyber-arbiter.ts")]
+    [InlineData(SquadTarget.Pi, "pi", "extensions/kyber-arbiter.ts")]
+    [InlineData(SquadTarget.CommandCode, "commandcode", "mods/kyber-arbiter.ts")]
+    public async Task AnUnlistedPromptPluginTheReceiptOwnsIsRefreshed(SquadTarget target, string token, string relative)
+    {
+        (_, ArbiterHookRefresher refresher) = CopilotRefresh("arbiter:\n  enabled: false\n", listed: false);
+        string home = _state.UserPaths.HomeDirectory;
+        string pluginPath = Path.Combine(new SquadGlobalRoots(_ => null, home).ResolveGlobalRoot(target), relative);
+        Write(pluginPath, "// an older release's plugin");
+        Write(
+            _state.Store.ResolveReceiptPath(home, SquadDeploymentScope.Global),
+            _state.Store.SerializeReceipt(new SquadReceipt(
+                "kyber-squad.receipt/v1",
+                SquadDeploymentScope.Global,
+                ".",
+                DateTimeOffset.UnixEpoch,
+                [],
+                [new SquadOwnedFile(relative, new string('a', 64), token, Adopted: false)])));
+
+        ArbiterHookRefreshResult result = await refresher.RefreshAsync([]);
+
+        Assert.Equal(1, result.Refreshed);
+        Assert.Contains("kyber-weave-arbiter", _state.Files.ReadAllText(pluginPath), StringComparison.Ordinal);
+    }
+
     private (string HookPath, ArbiterHookRefresher Refresher) CopilotRefresh(bool enabled) =>
         CopilotRefresh(enabled ? "arbiter:\n  enabled: true\n" : "arbiter:\n  enabled: false\n");
 

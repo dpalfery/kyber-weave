@@ -497,7 +497,7 @@ conductor's prose carries the escalation.
 
 Copilot CLI, Claude and Factory run the worker guard: they are the harnesses whose user-level hooks see a
 subagent's own tool calls. A Copilot CLI hook file written with the Arbiter off does not carry it and
-[only inserts task prompts](architecture.md#a-global-copilot-install-with-the-arbiter-off) while the user
+[only inserts task prompts](architecture.md#an-install-with-the-arbiter-off) while the user
 configuration leaves the Arbiter off. `kyber-weave update` adds
 the guard once the Arbiter is enabled and `copilot` is in `arbiter.global.targets`, and never removes it. Claude and Copilot name the subagent in the payload. Factory does not, so the guard
 joins three events in a small session ledger under `~/.kyber-weave/arbiter/sessions/` (swept after two days):
@@ -544,7 +544,7 @@ never stored in a file:
 ```bash
 kyber-weave arbiter install --target kilo --provider "" --arbiter-key "<key>"  # default global scope: config, hooks, provider, key, verify, trust step
 kyber-weave arbiter install --project --path . --target kilo --provider "" --key-stdin  # repo-scope opt-in; --path valid only with --project
-kyber-weave arbiter uninstall --target kilo  # default global scope: removes only Squad-owned files/blocks; add --project for repo scope, which keeps Kilo's prompt insertion if the repo has a config and Squad's receipt owns the plugin; --remove-key to delete stored key
+kyber-weave arbiter uninstall --target kilo  # default global scope: removes only Squad-owned files/blocks; add --project for repo scope, where the plugin stays to insert the task prompt if the repo has a config and Squad's receipt owns it; --remove-key to delete stored key
 kyber-weave arbiter setup    # choose provider (none, TypeSafe cloud, local Ollama); stores the key in the OS credential store
 kyber-weave arbiter status   # provider, model, endpoint origin, whether a key resolves — never the value; reports by scope
 kyber-weave arbiter doctor   # warns on switched-off model rules, untuned models, missing keys, un-ignored log dirs, missing binaries, and missing or stale model targets files (KW-ARB-MODEL-001); notes post-dispatch advisory limitations
@@ -601,12 +601,12 @@ global Squad receipt, or has a project deployment. The lines are:
 
 Two diagnostics accompany them. `KW-ARB-PROJECT-001` (warning) is raised once per ungated harness while the
 project enables Arbiter. `KW-ARB-GLOBAL-001` (warning) is raised when the global Squad receipt owns a hook block,
-or a harness's own shim hook file, for a harness missing from `arbiter.global.targets`: `kyber-weave update` would
-never refresh it. A Copilot hook file written with the Arbiter off does not count while the user
+or a harness's own shim hook file, for a harness missing from `arbiter.global.targets`, whose guards
+`kyber-weave update` would never add. A hook written with the Arbiter off does not count while the user
 configuration leaves the Arbiter off. The hint for `KW-ARB-GLOBAL-001` is `kyber-weave arbiter install --target <token>`.
 
 A line also names a user configuration that does not load, when the harness's global hook is listed or owned and
-the project leaves the Arbiter unset. For a Copilot project deployment with no dispatch hook of its own, a line
+the project leaves the Arbiter unset. For a project deployment with no dispatch hook of its own, a line
 says when the user-level hook inserts the prompt. Doctor no longer prints
 `Project hooks: installed.`, and status no longer prints `project overrides global`.
 
