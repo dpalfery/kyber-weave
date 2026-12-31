@@ -53,6 +53,28 @@ public sealed class SharedSpanWriteParityTests : IDisposable
         AssertSingleRecordWithInputTokens(store, 10);
     }
 
+    /// <summary>Both stores refuse a problem for its first fault, in the same words.</summary>
+    /// <param name="key">Key of the problem.</param>
+    /// <param name="severity">Severity of the problem.</param>
+    /// <param name="code">Code of the problem.</param>
+    [Theory]
+    [InlineData("p1", "", "C1")]
+    [InlineData("p1", null, "C1")]
+    [InlineData("p1", "ERROR", "{}")]
+    [InlineData("p1", "{}", "C1")]
+    [InlineData("p1", "error", "{}")]
+    [InlineData("p1", "error", null)]
+    [InlineData("{}", "ERROR", "C1")]
+    [InlineData(null, "ERROR", "C1")]
+    public void AProblemThatIsNotValid_IsRefusedAlikeByBothStores(string? key, string? severity, string? code)
+    {
+        CollectedProblem problem = new(key!, severity!, code!, "message");
+        DashValidationException sqlite = Assert.Throws<DashValidationException>(() => Create("sqlite").Writer.WriteProblem(problem));
+        DashValidationException memory = Assert.Throws<DashValidationException>(() => Create("memory").Writer.WriteProblem(problem));
+
+        Assert.Equal((sqlite.Code, sqlite.Message), (memory.Code, memory.Message));
+    }
+
     /// <summary>A span repeated inside one batch is still refused, and the store keeps what it had.</summary>
     /// <param name="kind">Store under test.</param>
     [Theory]
