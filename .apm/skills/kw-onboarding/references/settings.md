@@ -113,8 +113,8 @@ The decision model (`arbiter.provider.*`) is step 6; turning the gate on is step
 ## Group 5: KyberDash (only when `kyberdash` is installed)
 
 KyberDash is the local dashboard of agent sessions, cost and tokens. Read with
-`kyberdash dash settings show`; change with `kyberdash dash settings set <name> <value>`, never by
-editing its store. Undo the same way.
+`kyberdash kyber settings`. No command changes a setting: the user does it in the dashboard, or in the
+tray (all but the port), never by editing its store. Undo the same way.
 
 | Setting | Default | What it does | Why change it | Recommend |
 |---|---|---|---|---|

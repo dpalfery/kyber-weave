@@ -5,7 +5,7 @@ doc-type: architecture
 component: KyberSquad
 source-root: src/KyberWeave.Domain/Squad
 owner: dpalfery
-last-reviewed: 2026-12-30
+last-reviewed: 2026-12-31
 status: current
 decided-by:
   - adr/0093-kw-skills-load-on-demand-through-kw-docs
@@ -807,7 +807,9 @@ kyberdash kyber capture plugin install --harness factory --preserve
   confirmed switch is the consent, and `kyberdash kyber capture plugin consent --harness factory --off`
   turns the prompt text back off without disabling the capture (or the owner edits the consent
   file). The verb's
-  own consent line, which Squad relays, says so.
+  own consent line, which Squad relays, says so. As of 2026-12-31 the C# engine has neither `enable`
+  nor a working switch, and `plugin install` only reports the plugin's path
+  ([issue 696](https://github.com/dpalfery/kyber-weave/issues/696), [issue 697](https://github.com/dpalfery/kyber-weave/issues/697)). Only the consent verb works.
 - **Guidance wording.** Squad prints no OpenCode or Factory restart line of its own. It relays the
   `harness opencode: ` lines the verb prints, and KyberDash owns their wording (ADR 0031). After an
   install or upgrade that changed the plugin file, the relayed line reads: `OpenCode 2.x picks up the capture plugin

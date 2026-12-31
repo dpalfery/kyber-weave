@@ -116,15 +116,13 @@ kyber-weave docs mcp-migrate [path] [--target <slugs>] [--dry-run]
 - It changes only an entry it can prove is ours, by old key and launch command. It never
   reads or writes user-scope files such as `~/.claude.json`.
 
-KyberDash shares one settings store across the CLI, the web dashboard, and the tray. Read
-and write it with the shared settings verbs — never by editing the store directly.
+KyberDash shares one settings store across the CLI, the web dashboard, and the tray. The CLI
+only reads it. The user changes a setting in the dashboard, or in the tray (all but the
+port) — never by editing the store directly.
 
 ```bash
-kyberdash dash settings show
-kyberdash dash settings show --json
-kyberdash dash settings set folder_import.scheduled on
-kyberdash dash settings set jobs.refresh_cadence_minutes 30
-kyberdash dash settings set dashboard.port 4747
+kyberdash kyber settings
+kyberdash kyber settings --json
 ```
 
 The Kyber-Weave key surface is in `docs/configuration.md`; the initialization walkthrough
@@ -162,11 +160,11 @@ than re-deriving a flag.
 
 ## Example
 
-A user asks to move KyberDash to a different dashboard port. The answer is one verb, not
-a file edit:
+A user asks which port the KyberDash dashboard uses. The answer is one verb, not a file
+read. To change the port, send the user to the dashboard's settings:
 
 ```bash
-kyberdash dash settings set dashboard.port 4747
+kyberdash kyber settings
 ```
 
 A user asks to take a new Kyber-Weave release without touching KyberDash:
@@ -181,6 +179,7 @@ kyber-weave update --no-kyberdash
   invent a flag or a subcommand.
 - **NEVER** offer npm, Homebrew, or `dotnet tool` as an install path for either product —
   `install.sh` is the only supported user path.
-- **NEVER** edit KyberDash's settings store by hand; use `kyberdash dash settings set`.
+- **NEVER** edit KyberDash's settings store by hand; the user changes a setting in the
+  dashboard or the tray.
 - **NEVER** author, rewrite, or validate governed documentation from this skill — that is
   the `kw-docs-authoring` skill.

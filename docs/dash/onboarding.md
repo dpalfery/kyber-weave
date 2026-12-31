@@ -5,7 +5,7 @@ doc-type: onboarding
 component: KyberDash
 source-root: dash
 owner: dpalfery
-last-reviewed: 2026-11-09
+last-reviewed: 2026-12-31
 status: current
 ---
 
@@ -62,6 +62,10 @@ kyberdash report            # terminal report, formatted from the canonical stor
 
 ### OpenCode capture plugin
 
+> **Not in the current program (2026-12-31).** Nothing installs this plugin today, and the Settings
+> switch is refused ([issue 696](https://github.com/dpalfery/kyber-weave/issues/696)). A plugin that is already installed keeps
+> sending. The text below describes the design.
+
 KyberDash captures OpenCode 2.x only. OpenCode 1.x is not supported. `install.sh` does not install the
 OpenCode capture plugin. Squad installs it. Run `kyber-weave squad install --global` or
 `kyber-weave squad update --global` with the OpenCode target, and it is written to OpenCode's global
@@ -73,12 +77,16 @@ file and the live gate.
 
 ### Factory capture plugin
 
+> **Not in the current program (2026-12-31).** Nothing installs or removes this plugin today, and the
+> Settings switch is refused ([issue 697](https://github.com/dpalfery/kyber-weave/issues/697)). Only the consent verb below works.
+> The text below describes the design.
+
 KyberDash captures Factory (Droid) through a Kyber-owned **hooks plugin**, published as a
 marketplace tree that Factory installs from, so the plugin that runs is the harness's cached copy
 of it. It declares no Factory config key: your `~/.factory/settings.json` and
 `~/.factory/hooks.json` are never written by KyberDash — Factory's own commands add the
 marketplace and enabled-plugin entries to the settings file during an install KyberDash requests —
-and the plugin is removed again by `kyberdash kyber capture disable --harness factory`.
+and the plugin is removed again when the capture is turned off.
 
 **What it collects.** The plugin turns Factory's hook events into session, turn and tool spans:
 the turn boundary, the tool names and their sizes, the timing and the model. Factory's own hook
@@ -107,12 +115,7 @@ Factory target:
 kyber-weave squad install --global   # with the factory target resolved
 ```
 
-`install.sh` does not install the Factory capture plugin. You can also install it directly:
-
-```bash
-kyberdash kyber capture enable --harness factory
-kyberdash kyber capture status --harness factory
-```
+`install.sh` does not install the Factory capture plugin.
 
 If new Factory sessions do not appear, restart Factory — KyberDash cannot restart it for you.
 The [runbook](runbook.md#1c-factory-droid-capture-enable-and-verify) describes the consent verb,

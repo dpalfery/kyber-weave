@@ -268,8 +268,8 @@ The MCP tools are `dash_list_available_analytics_operations`,
 `dash_get_run_success_or_failure_outcomes`. The server's configuration key is `kw-dash`. Register
 `kyberdash mcp` in the client’s own MCP configuration; KyberDash
 does not edit client configuration. Host-client integration remains
-**[not live-verified](docs/dash/onboarding.md#3-what-is-and-is-not-validated)**. See the
-[client setup guide](docs/dash/onboarding.md#ask-kyberdash-from-an-mcp-client) and
+**[not live-verified](docs/dash/onboarding.md#what-is-and-is-not-validated)**. See the
+[client setup guide](docs/dash/onboarding.md#kyberdash-mcp-kw-dash) and
 [MCP architecture and tool contract](docs/dash/architecture.md#conversational-analytics-over-mcp-kyberdash-mcp).
 
 Installed by the same one-line installer as the CLI, from releases that publish it.
