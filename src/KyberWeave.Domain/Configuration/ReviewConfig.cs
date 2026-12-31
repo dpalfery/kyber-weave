@@ -177,10 +177,10 @@ public enum ReviewFixLevel
     /// <summary>Failed blocking gates and critical findings: data loss, a security hole, corruption, a silent break in behaviour.</summary>
     Critical,
 
-    /// <summary>Also major findings: the change is wrong or fails under conditions a normal user reaches; a file or type placed against the documented structure.</summary>
+    /// <summary>Also major findings: the change is wrong or fails under conditions a normal user reaches; a comment or document statement that is wrong or misleading; a file or type placed against the documented structure.</summary>
     Major,
 
-    /// <summary>The product default. Also minor findings: real but bounded, such as a narrow edge case, a misleading comment or document statement, a missing test for a stated behaviour.</summary>
+    /// <summary>The product default. Also minor findings: real but bounded, such as a narrow edge case, a missing test for a stated behaviour.</summary>
     Minor,
 
     /// <summary>Also nitpicks: purely stylistic points with no effect on how the application operates (formatting, wording preference, naming style).</summary>

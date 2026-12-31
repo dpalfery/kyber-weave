@@ -53,8 +53,8 @@ public sealed partial class ReviewVerdictSeatsCommandTests
     }
 
     /// <summary>
-    /// A finding dropped as pre-existing debt blocks nothing and is listed as follow-up work, so it becomes a todo; a
-    /// clean review says the loop ends.
+    /// A finding dropped as pre-existing debt blocks nothing and is listed as follow-up work; a clean review says the
+    /// loop ends.
     /// </summary>
     [Fact]
     public void AFindingDroppedAsPreExistingDebtIsFollowUpWorkAndTheLoopEnds()

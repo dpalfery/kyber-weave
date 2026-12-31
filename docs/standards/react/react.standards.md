@@ -6,7 +6,7 @@ status: current
 technology: react
 builds-on: typescript
 owner: dpalfery
-last-reviewed: 2026-11-19
+last-reviewed: 2026-12-30
 ---
 
 # React coding standard
@@ -56,8 +56,9 @@ holds no business logic of its own.
 - Never mutate state or props; produce a new value.
 - Effects are only for synchronizing with something outside React. A value derived from props or
   state is computed during render.
-- `useEffect` dependency arrays are complete; a suppressed exhaustive-deps warning needs a comment
-  saying why the effect is still correct.
+- `useEffect` dependency arrays are complete. No lint rule checks this (`dash/eslint.config.js`
+  loads no React Hooks plugin), so review does; an effect that leaves a value out on purpose carries
+  a comment saying why it is still correct.
 - Keys are stable and unique; an array index is not a key when the list can reorder.
 
 ### Rendering cost

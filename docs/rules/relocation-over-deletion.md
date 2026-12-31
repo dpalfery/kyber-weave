@@ -4,7 +4,7 @@ title: Relocation over context deletion standard
 doc-type: rule
 status: current
 owner: dpalfery
-last-reviewed: 2026-09-06
+last-reviewed: 2026-12-30
 ---
 
 # Relocation over context deletion standard
@@ -93,7 +93,8 @@ Deletion or removal recommendations are valid only under the following strictly 
 
 ## Verification & Conformance
 
-- Diagnostic engines in `dash/kyber/analysis/findings.ts` and `review.ts` are verified via unit tests
-  (`findings.test.ts`, `review.test.ts`) to ensure all generated recommendations adhere to relocation
-  principles.
-- CI static analysis and linting guard against prompt advice that suggests deleting uninvoked capabilities.
+- The finding detectors and the recommendation lint (`LintRecommendationD8`) in
+  `dash/server/KyberDash.Domain/CanonFindings.cs` are verified by
+  `dash/server.tests/KyberDash.Domain.Tests/CanonAnalysisTests.cs`, which lints every recommendation
+  the detectors produce from its fixture and requires an outcome-risk caveat on each.
+- The lint runs in tests, not when the product runs.
