@@ -2657,6 +2657,15 @@ public class InMemoryRelationalStore :
     }
 
     /// <inheritdoc />
+    public IReadOnlyList<StoredExecution> ListExecutions()
+    {
+        lock (syncRoot)
+        {
+            return [.. state.GetRows("execution").Select(row => MaterializeExecution(state, row))];
+        }
+    }
+
+    /// <inheritdoc />
     public IReadOnlyList<StoredExecution> ListExecutionsByHarness(string harnessId)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(harnessId);

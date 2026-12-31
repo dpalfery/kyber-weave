@@ -504,6 +504,9 @@ public interface IProjectionStore
     /// <param name="runId">Run identifier.</param>
     IReadOnlyList<StoredExecution> ListExecutionsForRun(string runId);
 
+    /// <summary>Lists every agent execution in one read, each run's in the order <see cref="ListExecutionsForRun"/> lists them.</summary>
+    IReadOnlyList<StoredExecution> ListExecutions();
+
     /// <summary>Lists agent executions belonging to <paramref name="harnessId"/>.</summary>
     /// <param name="harnessId">Harness identifier.</param>
     IReadOnlyList<StoredExecution> ListExecutionsByHarness(string harnessId);
