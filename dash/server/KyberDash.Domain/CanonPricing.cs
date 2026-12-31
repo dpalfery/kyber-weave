@@ -905,8 +905,8 @@ public static partial class CanonPricing
 
         foreach (string key in tables.SortedKeys)
         {
-            if (string.Equals(canonical, key, StringComparison.Ordinal) ||
-                canonical.StartsWith(key + "-", StringComparison.Ordinal))
+            if (canonical.StartsWith(key, StringComparison.Ordinal) &&
+                (canonical.Length == key.Length || canonical[key.Length] == '-'))
             {
                 return tables.PricingCache[key];
             }

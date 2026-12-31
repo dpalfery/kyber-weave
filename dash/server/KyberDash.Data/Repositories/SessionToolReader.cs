@@ -577,7 +577,7 @@ internal sealed class SessionToolReader : ISessionToolReader
     /// </remarks>
     private static void AppendSessionKwLoadPredicate(StringBuilder sql, string sessionMarker, Dictionary<string, object?> parameters)
     {
-        sql.Append(CultureInfo.InvariantCulture, $"WHERE EXISTS (SELECT 1 FROM record_session_link rsl WHERE rsl.span_id = tc.span_id AND rsl.session_key = {sessionMarker}) ");
+        sql.Append(CultureInfo.InvariantCulture, $"WHERE {RecordColumnSql.InSession("tc", sessionMarker)} ");
         AppendKwSkillLoadCondition(sql, callAlias: "tc", mcpAlias: "tcm", parameters);
     }
 
