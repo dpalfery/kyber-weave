@@ -322,8 +322,12 @@ public sealed class TextRetentionStoreTests : IDisposable
             operational.SaveSettings(operational.ReadSettings() with { TextDeletionEnabled = true, TextRetentionDays = 14 });
             long writeMarker = operational.GetWriteMarker();
 
-            Assert.Equal(code, Assert.Throws<DashValidationException>(() => retention.RecordTextDeleted(days, cutoffUtc, writeMarker)).Code);
-            Assert.Throws<ArgumentNullException>(() => retention.RecordTextDeleted(14, null!, writeMarker));
+            // The second marker is not the stored one, so that write would be refused anyway: the values are still checked first.
+            foreach (long marker in new[] { writeMarker, writeMarker + 1 })
+            {
+                Assert.Equal(code, Assert.Throws<DashValidationException>(() => retention.RecordTextDeleted(days, cutoffUtc, marker)).Code);
+                Assert.Throws<ArgumentNullException>(() => retention.RecordTextDeleted(14, null!, marker));
+            }
 
             Assert.Null(operational.GetContentPurgeMarkUtc());
             Assert.Null(operational.GetContentRetentionDays());
