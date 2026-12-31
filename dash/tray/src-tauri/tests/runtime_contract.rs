@@ -41,8 +41,10 @@ use kyberdash_tray_lib::supervisor::{Clock, ServerProcess, Spawner, SERVER_ARGS}
 use serde_json::{json, Value};
 
 const CLI: &str = "/opt/kyberdash/bin/kyberdash";
-const BUSY_REFRESH: &str = "a refresh is already in progress";
-const BUSY_CLEAN: &str = "a refresh or clean is already running — try again when it finishes";
+const BUSY_REFRESH: &str =
+    "the server cannot refresh now: jobs are paused, one is already running, or another KyberDash process runs them";
+const BUSY_CLEAN: &str =
+    "another job is already running, or another KyberDash process runs the jobs — try again later";
 static NEXT_SCRATCH_ID: AtomicU64 = AtomicU64::new(0);
 
 fn at(seconds: u64) -> SystemTime {
@@ -503,7 +505,7 @@ fn without_a_live_server_the_launcher_is_the_only_child_ever_spawned() {
 }
 
 /// Every command, including the ones that used to spawn `dash refresh` and
-/// `dash clean`, goes through HTTP and spawns no child.
+/// `kyber clean`, goes through HTTP and spawns no child.
 #[test]
 fn no_command_spawns_a_cli_child() {
     let mut h = started(true);

@@ -665,7 +665,7 @@ public static partial class Program
             switch (args[index])
             {
                 case "--weeks" when int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out weeks):
-                case "--db" or "--state-dir" when value is not null:
+                case "--db" or "--state-dir" when IsOptionValue(value):
                     break;
                 case "--harness" when value is not null:
                     harnesses.Add(value);
@@ -710,12 +710,91 @@ public static partial class Program
 
     private static async Task<int> CleanAsync(IServiceProvider provider, TextWriter output, TextWriter error, string[] args)
     {
-        bool all = false;
-        bool confirmed = false;
-        List<string> harnesses = [];
-        for (int index = 0; index < args.Length; index++)
+        const string Command = "kyberdash kyber clean";
+        string usage = $"Usage: {Command} (--all | --harness <id>...) [--reingest-weeks <1-{CleanService.MaxCleanReingestWeeks}> | --no-reingest] --yes [--db <path>] [--state-dir <path>]";
+        if (!TryReadCleanOptions(args, out CleanScope scope, out bool confirmed, out string? unreadable))
         {
-            switch (args[index])
+            await error.WriteLineAsync($"{Command}: cannot read '{unreadable}'. {usage}").ConfigureAwait(false);
+            return 2;
+        }
+
+        if (!confirmed)
+        {
+            await error.WriteLineAsync($"{Command}: pass --yes to confirm irreversible wipe.").ConfigureAwait(false);
+            return 2;
+        }
+
+        try
+        {
+            _ = CleanService.ValidateScope(scope);
+        }
+        catch (ArgumentException)
+        {
+            await error.WriteLineAsync($"{Command}: name what to clean: --all, or only harnesses KyberDash knows (given: {string.Join(", ", scope.Harnesses ?? ["none"])}). {usage}").ConfigureAwait(false);
+            return 2;
+        }
+
+        CleanReport? report = null;
+        bool started = false;
+        JobOutcome outcome;
+        try
+        {
+            // Asking for the service opens the store, which can fail too.
+            ICleanService clean = provider.GetRequiredService<ICleanService>();
+            outcome = provider.GetRequiredService<IJobSchedulerService>().RunAlone(() =>
+            {
+                started = true;
+                report = clean.CleanDatabase(scope);
+            });
+        }
+        catch (Exception exception) when (exception is DashException or InvalidOperationException or IOException or InvalidDataException or JsonException or UnauthorizedAccessException or ArgumentException)
+        {
+            await error.WriteLineAsync($"{Command}: {(started ? "the clean failed, and may have wiped some of the data" : "nothing was cleaned")}: {exception.Message}").ConfigureAwait(false);
+            return 1;
+        }
+
+        if (report is null)
+        {
+            await error.WriteLineAsync(
+                $"{Command}: the running KyberDash engine owns this data, so nothing was cleaned ({outcome.Outcome}). Use 'Clean database' in the dashboard or the tray, or quit the tray and run 'kyberdash engine stop' first.").ConfigureAwait(false);
+            return 3;
+        }
+
+        await output.WriteLineAsync(JsonSerializer.Serialize(report)).ConfigureAwait(false);
+        return 0;
+    }
+
+    /// <summary>Whether an option was given a value, and not just followed by the next option.</summary>
+    private static bool IsOptionValue(string? value) =>
+        value is not null && !value.StartsWith("--", StringComparison.Ordinal);
+
+    /// <summary>Reads the options of <c>kyber clean</c>; one it cannot read refuses the command, since a wipe cannot be undone.</summary>
+    /// <param name="args">Arguments after the command.</param>
+    /// <param name="scope">What to clean, and how many weeks to import again.</param>
+    /// <param name="confirmed">Whether <c>--yes</c> was given.</param>
+    /// <param name="unreadable">The argument that could not be read, or <see langword="null"/>.</param>
+    /// <returns>Whether every argument was read.</returns>
+    private static bool TryReadCleanOptions(string[] args, out CleanScope scope, out bool confirmed, out string? unreadable)
+    {
+        bool all = false;
+        bool noReingest = false;
+        int? weeks = null;
+        List<string> harnesses = [];
+        HashSet<string> seen = new(StringComparer.Ordinal);
+        confirmed = false;
+        unreadable = null;
+        for (int index = 0; index < args.Length && unreadable is null; index++)
+        {
+            string option = args[index];
+            string? value = index + 1 < args.Length ? args[index + 1] : null;
+            if (option != "--harness" && !seen.Add(option))
+            {
+                // Two values for one option: neither is surely the one that was meant.
+                unreadable = option;
+                break;
+            }
+
+            switch (option)
             {
                 case "--all":
                     all = true;
@@ -723,24 +802,30 @@ public static partial class Program
                 case "--yes":
                     confirmed = true;
                     break;
-                case "--harness" when index + 1 < args.Length:
-                    harnesses.Add(args[++index]);
+                case "--no-reingest" when weeks is null:
+                    noReingest = true;
+                    break;
+                case "--reingest-weeks" when !noReingest
+                    && int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out int parsed)
+                    && parsed is >= 1 and <= CleanService.MaxCleanReingestWeeks:
+                    weeks = parsed;
+                    index++;
+                    break;
+                case "--harness" when value is not null:
+                    harnesses.Add(value);
+                    index++;
+                    break;
+                case "--db" or "--state-dir" when IsOptionValue(value):
+                    index++;
+                    break;
+                default:
+                    unreadable = option;
                     break;
             }
         }
 
-        if (!confirmed)
-        {
-            await error.WriteLineAsync("kyberdash kyber clean: pass --yes to confirm irreversible wipe.").ConfigureAwait(false);
-            return 2;
-        }
-
-        ICleanService clean = provider.GetRequiredService<ICleanService>();
-        CleanReport report = clean.CleanDatabase(new CleanScope(
-            All: all,
-            Harnesses: harnesses.Count > 0 ? harnesses : null));
-        await output.WriteLineAsync(JsonSerializer.Serialize(report)).ConfigureAwait(false);
-        return 0;
+        scope = new CleanScope(All: all, Harnesses: harnesses.Count > 0 ? harnesses : null, ReingestWeeks: weeks);
+        return unreadable is null;
     }
 
     private static async Task<int> SettingsAsync(IServiceProvider provider, TextWriter output, string[] args)

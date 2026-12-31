@@ -980,11 +980,13 @@ public static class DashEndpointMappings
     private static async Task<IResult> CleanAsync(
         HttpRequest request,
         ICleanService clean,
+        IJobSchedulerService jobs,
         IOtlpCollectorService collector,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(clean);
+        ArgumentNullException.ThrowIfNull(jobs);
         ArgumentNullException.ThrowIfNull(collector);
 
         if (!DashHttp.IsAllowedMutation(request))
@@ -1001,12 +1003,15 @@ public static class DashEndpointMappings
             return DashHttp.Error(StatusCodes.Status400BadRequest, "clean requires explicit confirm: true");
         }
 
-        CleanScope scope = ParseCleanScope(body);
+        if (!TryParseCleanScope(body, out CleanScope scope))
+            return DashHttp.Error(StatusCodes.Status400BadRequest, "clean takes 'all' or a list 'harnesses', an optional whole number 'reingestWeeks', and nothing else; a 'scope' has to say the same");
+
         try
         {
             cancellationToken.ThrowIfCancellationRequested();
-            CleanReport report = clean.CleanDatabase(scope, collector.PauseIngestion, collector.ResumeIngestion);
-            return DashHttp.NoStoreJson(StatusCodes.Status200OK, report);
+            CleanReport? report = null;
+            JobOutcome outcome = jobs.RunAlone(() => report = clean.CleanDatabase(scope, collector.PauseIngestion, collector.ResumeIngestion));
+            return report is null ? JobOutcomeResult(outcome) : DashHttp.NoStoreJson(StatusCodes.Status200OK, report);
         }
         catch (ArgumentException ex)
         {
@@ -1014,29 +1019,61 @@ public static class DashEndpointMappings
         }
     }
 
-    private static CleanScope ParseCleanScope(JsonElement json)
+    /// <summary>
+    /// Reads the clean's scope. A value or a property it cannot read refuses the request: a wipe has no undo, so it
+    /// must not run on part of what was asked. The tray also sends <c>scope</c>, which has to say the same.
+    /// </summary>
+    private static bool TryParseCleanScope(JsonElement json, out CleanScope scope)
     {
-        bool all = json.TryGetProperty("all", out JsonElement allElement) && allElement.ValueKind == JsonValueKind.True;
+        scope = new CleanScope();
+        if (!DashHttp.HasOnlyProperties(json, "scope", "all", "harnesses", "reingestWeeks", "confirm"))
+            return false;
+
+        if (json.TryGetProperty("all", out JsonElement all) && all.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+            return false;
+
         List<string>? harnesses = null;
-        if (json.TryGetProperty("harnesses", out JsonElement harnessesElement) && harnessesElement.ValueKind == JsonValueKind.Array)
+        if (json.TryGetProperty("harnesses", out JsonElement list) && list.ValueKind != JsonValueKind.Null)
         {
+            if (list.ValueKind != JsonValueKind.Array)
+                return false;
+
             harnesses = [];
-            foreach (JsonElement item in harnessesElement.EnumerateArray())
+            foreach (JsonElement item in list.EnumerateArray())
             {
-                if (item.ValueKind == JsonValueKind.String && item.GetString() is string harness)
-                    harnesses.Add(harness);
+                if (item.ValueKind != JsonValueKind.String || item.GetString() is not { } harness)
+                    return false;
+
+                harnesses.Add(harness);
             }
         }
 
         int? reingestWeeks = null;
-        if (json.TryGetProperty("reingestWeeks", out JsonElement weeksElement)
-            && weeksElement.ValueKind == JsonValueKind.Number
-            && weeksElement.TryGetInt32(out int weeks))
+        if (json.TryGetProperty("reingestWeeks", out JsonElement given) && given.ValueKind != JsonValueKind.Null)
         {
+            if (given.ValueKind != JsonValueKind.Number || !given.TryGetInt32(out int weeks))
+                return false;
+
             reingestWeeks = weeks;
         }
 
-        return new CleanScope(All: all, Harnesses: harnesses, ReingestWeeks: reingestWeeks);
+        scope = new CleanScope(All: all.ValueKind == JsonValueKind.True, Harnesses: harnesses, ReingestWeeks: reingestWeeks);
+        return !json.TryGetProperty("scope", out JsonElement stated) || StatesTheSameScope(stated, scope);
+    }
+
+    /// <summary>Whether the tray's <c>"all"</c> or <c>{ "harness": id }</c> names exactly what <paramref name="scope"/> cleans.</summary>
+    private static bool StatesTheSameScope(JsonElement stated, CleanScope scope)
+    {
+        if (stated.ValueKind == JsonValueKind.String)
+            return stated.GetString() == "all" && scope.All;
+
+        return !scope.All
+            && stated.ValueKind == JsonValueKind.Object
+            && DashHttp.HasOnlyProperties(stated, "harness")
+            && stated.TryGetProperty("harness", out JsonElement harness)
+            && harness.ValueKind == JsonValueKind.String
+            && scope.Harnesses is [string only]
+            && only == harness.GetString();
     }
 
     private static IResult AnalyticsStatus(IAnalyticsService analytics, CancellationToken cancellationToken)

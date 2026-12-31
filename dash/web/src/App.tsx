@@ -250,15 +250,17 @@ export function KyberQuarantinePanel({ activeHarness }: { activeHarness?: string
 
   const entries: QuarantineEntry[] = rawEntries.map((raw, idx: number) => {
     const e = raw as Record<string, unknown>
+    // The engine serves `observedNamespaces`; `namespaces` is the older key.
+    const served = e.observedNamespaces ?? e.namespaces
     let ns: string[] = []
-    if (Array.isArray(e.namespaces)) {
-      ns = e.namespaces.map(String)
-    } else if (typeof e.namespaces === 'string' && e.namespaces.trim()) {
+    if (Array.isArray(served)) {
+      ns = served.map(String)
+    } else if (typeof served === 'string' && served.trim()) {
       try {
-        const parsed = JSON.parse(e.namespaces)
+        const parsed = JSON.parse(served)
         ns = Array.isArray(parsed) ? parsed.map(String) : [String(parsed)]
       } catch {
-        ns = e.namespaces.includes(',') ? e.namespaces.split(',').map((s: string) => s.trim()) : [e.namespaces.trim()]
+        ns = served.includes(',') ? served.split(',').map((s: string) => s.trim()) : [served.trim()]
       }
     }
     const source = typeof e.source === 'string' && e.source.trim() !== '' ? e.source : null

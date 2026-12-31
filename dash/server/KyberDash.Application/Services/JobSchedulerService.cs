@@ -220,6 +220,32 @@ public class JobSchedulerService : IJobSchedulerService
     }
 
     /// <inheritdoc />
+    public JobOutcome RunAlone(Action work)
+    {
+        ArgumentNullException.ThrowIfNull(work);
+
+        string stateBefore;
+        lock (gate)
+        {
+            stateBefore = state;
+            if (RefusalOrBegin() is { } refusal)
+            {
+                return refusal;
+            }
+        }
+
+        try
+        {
+            work();
+            return new JobOutcome("succeeded");
+        }
+        finally
+        {
+            EndJob(stateBefore);
+        }
+    }
+
+    /// <inheritdoc />
     public void Start()
     {
         bool holdsLease;
@@ -350,25 +376,9 @@ public class JobSchedulerService : IJobSchedulerService
     /// <returns>The pass outcome.</returns>
     public JobOutcome RunMaintenancePass()
     {
-        lock (gate)
+        if (RefusalOrBegin() is { } refusal)
         {
-            if (disposed)
-            {
-                return new JobOutcome("cancelled", "Job host disposed");
-            }
-
-            if (!TryEnsureLeaseLocked())
-            {
-                return new JobOutcome("hosted-elsewhere");
-            }
-
-            if (runningJob)
-            {
-                return new JobOutcome("busy");
-            }
-
-            runningJob = true;
-            state = "running";
+            return refusal;
         }
 
         try
@@ -431,10 +441,7 @@ public class JobSchedulerService : IJobSchedulerService
         }
         finally
         {
-            lock (gate)
-            {
-                runningJob = false;
-            }
+            EndJob("failed");
         }
     }
 
@@ -486,25 +493,9 @@ public class JobSchedulerService : IJobSchedulerService
             return new JobOutcome("declined", "Background jobs are paused");
         }
 
-        lock (gate)
+        if (RefusalOrBegin() is { } refusal)
         {
-            if (disposed)
-            {
-                return new JobOutcome("cancelled", "Job host disposed");
-            }
-
-            if (!TryEnsureLeaseLocked())
-            {
-                return new JobOutcome("hosted-elsewhere");
-            }
-
-            if (runningJob)
-            {
-                return new JobOutcome("busy");
-            }
-
-            runningJob = true;
-            state = "running";
+            return refusal;
         }
 
         try
@@ -542,10 +533,7 @@ public class JobSchedulerService : IJobSchedulerService
         }
         finally
         {
-            lock (gate)
-            {
-                runningJob = false;
-            }
+            EndJob("failed");
         }
     }
 
@@ -636,6 +624,54 @@ public class JobSchedulerService : IJobSchedulerService
                 CultureInfo.InvariantCulture,
                 $"Re-read {string.Join(", ", NoEstimateRereadHarnessIds)} units stored with estimated tokens."),
             HistoryWeeks: CanonRefreshEngine.DefaultHistoryWeeks));
+    }
+
+    /// <summary>
+    /// Marks a job as running, unless the host is disposed, another process hosts the jobs, or a job is
+    /// already running. The caller clears the mark when its job ends.
+    /// </summary>
+    /// <returns>Why the job may not run, or <see langword="null"/> when it may.</returns>
+    private JobOutcome? RefusalOrBegin()
+    {
+        lock (gate)
+        {
+            if (disposed)
+            {
+                return new JobOutcome("cancelled", "Job host disposed");
+            }
+
+            if (!TryEnsureLeaseLocked())
+            {
+                return new JobOutcome("hosted-elsewhere");
+            }
+
+            if (runningJob)
+            {
+                return new JobOutcome("busy");
+            }
+
+            runningJob = true;
+            state = "running";
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Lets the next job run. The state moves to <paramref name="endState"/> only when it still says running: a job
+    /// that recorded how it ended, or a stop during the work, has already set it.
+    /// </summary>
+    /// <param name="endState">The state of a job that recorded none.</param>
+    private void EndJob(string endState)
+    {
+        lock (gate)
+        {
+            if (string.Equals(state, "running", StringComparison.Ordinal))
+            {
+                state = endState;
+            }
+
+            runningJob = false;
+        }
     }
 
     private bool TryEnsureLeaseLocked()

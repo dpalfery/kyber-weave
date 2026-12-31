@@ -2,7 +2,7 @@
  * The database clean control (issue #312): clean-all plus clean-the-currently
  * selected harness, behind an inline two-step confirm. The tray holds no
  * clean logic — confirming only invokes `clean_database` with the scope, and
- * the `dash clean` child does the pausing, wiping, and resuming.
+ * the server does the pausing, wiping, and resuming.
  *
  * No dialog plugin exists in this app, so the confirm is two buttons in the
  * actions row: `Clean database` arms, `Confirm clean` fires, `Cancel`

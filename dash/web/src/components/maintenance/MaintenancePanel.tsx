@@ -11,10 +11,11 @@
 // Two consequences shape the controls here:
 //   - Pause/Resume reads `paused` from the JOBS payload (what the host is
 //     actually doing), not from the settings echo, and the label derives from
-//     it. Pausing stops SCHEDULED jobs only, so the disclosure says so out
-//     loud — otherwise a paused host reads as a frozen dashboard.
-//   - Nothing is disabled while paused. Pause gates the scheduler, not the
-//     operator: manual refresh, folder import and clean must keep working.
+//     it. Pausing stops scheduled jobs and makes the host refuse a refresh, so
+//     the disclosure says so out loud — otherwise a paused host reads as a
+//     frozen dashboard.
+//   - Nothing is disabled while paused. Folder import and clean keep working,
+//     and a refused refresh says why.
 
 import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -23,6 +24,7 @@ import {
   fetchKyberJobs,
   fetchKyberSettings,
   importKyberHistory,
+  jobRefusalLine,
   KyberApiError,
   requestKyberRefresh,
   updateKyberSettings,
@@ -81,7 +83,7 @@ function outcomeLine(noun: 'Refresh' | 'Import', outcome: KyberJobOutcome): stri
 /** The line a refused import shows. A 409 or a 5xx body can carry a pid or a server path, so it is never quoted. */
 function importFailureLine(error: unknown): string {
   if (error instanceof KyberApiError) {
-    if (error.status === 409) return 'Another job is running, so nothing was imported.'
+    if (error.status === 409) return `Nothing was imported. ${jobRefusalLine(error.refusal)}`
     if (error.reason !== undefined) return `Nothing was imported: ${error.reason}`
   }
   return 'Folder-history import could not be started.'
@@ -164,11 +166,11 @@ export function MaintenancePanel({ harnesses }: MaintenancePanelProps) {
     },
     onError: (error: unknown) => {
       setRefreshError(true)
-      // 409 is the host saying a run is already in flight — never the remote
-      // body, which can carry a pid and a server path.
+      // 409 is the host refusing, and its answer says why. The remote body is
+      // never shown; it can carry a pid and a server path.
       setRefreshStatus(
         error instanceof KyberApiError && error.status === 409
-          ? 'A refresh is already running.'
+          ? jobRefusalLine(error.refusal)
           : 'Refresh could not be started.',
       )
     },
@@ -298,8 +300,8 @@ export function MaintenancePanel({ harnesses }: MaintenancePanelProps) {
           control. */}
       <div className="flex flex-col gap-density-hair">
         <p data-testid="maintenance-pause-disclosure" className={HELPER_TEXT}>
-          Pausing stops only scheduled jobs. Manual refresh, OTLP collection and retention pruning
-          continue, and so does every control on this page.
+          Pausing stops scheduled jobs and Refresh data now. Folder import, clean, OTLP collection
+          and retention pruning continue.
         </p>
         <p
           data-testid="maintenance-refresh-status"

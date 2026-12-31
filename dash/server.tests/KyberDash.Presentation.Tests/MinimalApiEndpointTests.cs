@@ -71,6 +71,23 @@ public class MinimalApiEndpointTests
     }
 
     [Theory]
+    [InlineData("POST", "/api/kyber/version")]
+    [InlineData("POST", "/api/kyber/quarantine/span-1")]
+    [InlineData("DELETE", "/api/kyber/capture")]
+    [InlineData("GET", "/api/kyber/clean")]
+    public async Task AMethodTheRouteDoesNotServeIsAnsweredLikeAnUnknownRoute(string method, string requestPath)
+    {
+        await using StartedTestHost host = await StartedTestHost.StartAsync();
+        using HttpRequestMessage request = new(new HttpMethod(method), new Uri(requestPath, UriKind.Relative));
+
+        HttpResponseMessage response = await host.Client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        using JsonDocument body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal("Not found", body.RootElement.GetProperty("error").GetString());
+    }
+
+    [Theory]
     [InlineData("/api/kyber/sessions?page=abc")]
     [InlineData("/api/kyber/sessions?page=0")]
     [InlineData("/api/kyber/sessions?limit=0")]
@@ -779,6 +796,85 @@ public class MinimalApiEndpointTests
     }
 
     [Theory]
+    [InlineData("busy")]
+    [InlineData("hosted-elsewhere")]
+    public async Task CleanWipesNothingWhileAnotherJobRuns(string outcome)
+    {
+        await using StartedTestHost host = await StartedTestHost.StartAsync(b =>
+            b.Jobs.Setup(j => j.RunAlone(It.IsAny<Action>())).Returns(new JobOutcome(outcome)));
+
+        using StringContent payload = new("{\"all\":true,\"confirm\":true}", Encoding.UTF8, "application/json");
+        HttpResponseMessage response = await host.Client.PostAsync(new Uri("/api/kyber/clean", UriKind.Relative), payload);
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        host.Builder.Clean.Verify(
+            c => c.CleanDatabase(It.IsAny<CleanScope>(), It.IsAny<Action?>(), It.IsAny<Action?>(), It.IsAny<Func<IReadOnlyList<string>?, int, int>?>()),
+            Times.Never);
+    }
+
+    [Theory]
+    [InlineData("\"harnesses\":[\"codex\",5]")]
+    [InlineData("\"all\":true,\"harnesses\":\"codex\"")]
+    [InlineData("\"all\":\"yes\",\"harnesses\":[\"codex\"]")]
+    [InlineData("\"all\":true,\"reingestWeeks\":\"4\"")]
+    [InlineData("\"all\":true,\"reingestWeeks\":4.5")]
+    [InlineData("\"all\":true,\"reingestweeks\":4")]
+    [InlineData("\"all\":false,\"all\":true")]
+    [InlineData("\"confirm\":true,\"all\":true")]
+    [InlineData("\"scope\":{\"harness\":\"codex\"},\"all\":true")]
+    [InlineData("\"scope\":\"all\",\"harnesses\":[\"codex\"]")]
+    [InlineData("\"scope\":{\"harness\":\"codex\"},\"harnesses\":[\"cursor\"]")]
+    [InlineData("\"scope\":{\"harness\":\"codex\"},\"harnesses\":[\"codex\",\"cursor\"]")]
+    [InlineData("\"scope\":{\"harness\":\"codex\",\"all\":true},\"harnesses\":[\"codex\"]")]
+    [InlineData("\"scope\":123,\"all\":true")]
+    [InlineData("\"scope\":null,\"all\":true")]
+    public async Task CleanRefusesWhatItCannotReadBeforeItWipesAnything(string properties)
+    {
+        await using StartedTestHost host = await StartedTestHost.StartAsync();
+
+        using StringContent payload = new($"{{\"confirm\":true,{properties}}}", Encoding.UTF8, "application/json");
+        HttpResponseMessage response = await host.Client.PostAsync(new Uri("/api/kyber/clean", UriKind.Relative), payload);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        host.Builder.Jobs.Verify(j => j.RunAlone(It.IsAny<Action>()), Times.Never);
+    }
+
+    /// <summary>The body the tray sends for one harness.</summary>
+    [Fact]
+    public async Task CleanReadsTheTraysRequest()
+    {
+        await using StartedTestHost host = await StartedTestHost.StartAsync();
+
+        using StringContent payload = new(
+            "{\"scope\":{\"harness\":\"codex\"},\"harnesses\":[\"codex\"],\"confirm\":true,\"reingestWeeks\":2}",
+            Encoding.UTF8,
+            "application/json");
+        HttpResponseMessage response = await host.Client.PostAsync(new Uri("/api/kyber/clean", UriKind.Relative), payload);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        host.Builder.Clean.Verify(
+            c => c.CleanDatabase(
+                It.Is<CleanScope>(scope => !scope.All && scope.Harnesses!.Single() == "codex" && scope.ReingestWeeks == 2),
+                It.IsAny<Action?>(),
+                It.IsAny<Action?>(),
+                It.IsAny<Func<IReadOnlyList<string>?, int, int>?>()),
+            Times.Once);
+    }
+
+    [Fact]
+    public async Task CleanAnswersWithTheCountsOfWhatItWiped()
+    {
+        await using StartedTestHost host = await StartedTestHost.StartAsync();
+
+        using StringContent payload = new("{\"all\":true,\"confirm\":true}", Encoding.UTF8, "application/json");
+        HttpResponseMessage response = await host.Client.PostAsync(new Uri("/api/kyber/clean", UriKind.Relative), payload);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using JsonDocument body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal(JsonValueKind.Number, body.RootElement.GetProperty("wipe").GetProperty("recordsDeleted").ValueKind);
+    }
+
+    [Theory]
     [InlineData("{}", 1, null)]
     [InlineData("{\"weeks\":14}", 14, null)]
     [InlineData("{\"weeks\":2,\"harness\":\"devin\"}", 2, "devin")]
@@ -800,6 +896,7 @@ public class MinimalApiEndpointTests
     [InlineData("{\"weeks\":\"2\"}")]
     [InlineData("{\"weeks\":1.5}")]
     [InlineData("{\"weeks\":null}")]
+    [InlineData("{\"weeks\":1,\"weeks\":2}")]
     [InlineData("{\"harness\":\" \"}")]
     [InlineData("{\"harnesses\":\"devin\"}")]
     [InlineData("{\"harnesses\":[3]}")]

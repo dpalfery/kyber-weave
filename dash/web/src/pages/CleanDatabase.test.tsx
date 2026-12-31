@@ -74,7 +74,7 @@ describe('Issue #319: clean re-ingest is an explicit choice', () => {
     const calls = stubCleanFetch(() => ({
       json: {
         harnesses: ['*'],
-        wipe: { harnesses: ['*'], records: 0, provenance: 0, checkpoints: 0 },
+        wipe: { recordsDeleted: 0 },
         reingested: false,
         historyWeeks: null,
       },
@@ -101,7 +101,7 @@ describe('Issue #319: clean re-ingest is an explicit choice', () => {
     const calls = stubCleanFetch(() => ({
       json: {
         harnesses: ['pi', 'cursor'],
-        wipe: { harnesses: ['pi', 'cursor'], records: 5, provenance: 1, checkpoints: 1 },
+        wipe: { recordsDeleted: 5 },
         reingested: false,
         historyWeeks: null,
       },
@@ -123,7 +123,7 @@ describe('Issue #319: clean re-ingest is an explicit choice', () => {
     const calls = stubCleanFetch(() => ({
       json: {
         harnesses: ['*'],
-        wipe: { harnesses: ['*'], records: 1, provenance: 0, checkpoints: 0 },
+        wipe: { recordsDeleted: 1 },
         reingested: true,
         historyWeeks: 1,
       },
@@ -143,7 +143,7 @@ describe('Issue #319: clean re-ingest is an explicit choice', () => {
     const calls = stubCleanFetch(() => ({
       json: {
         harnesses: ['*'],
-        wipe: { harnesses: ['*'], records: 0, provenance: 0, checkpoints: 0 },
+        wipe: { recordsDeleted: 0 },
         reingested: true,
         historyWeeks: 4,
       },
@@ -244,7 +244,7 @@ describe('Issue #312: Clean database control', () => {
           ok: true,
           json: async () => ({
             harnesses: ['pi'],
-            wipe: { harnesses: ['pi'], records: 3, provenance: 1, checkpoints: 1 },
+            wipe: { recordsDeleted: 3 },
             reingested: true,
             historyWeeks: 1,
           }),
@@ -287,7 +287,7 @@ describe('Issue #312: Clean database control', () => {
       ok: true,
       json: async () => ({
         harnesses: ['*'],
-        wipe: { harnesses: ['*'], records: 0, provenance: 0, checkpoints: 0 },
+        wipe: { recordsDeleted: 0 },
         reingested: true,
         historyWeeks: 1,
       }),
@@ -320,7 +320,7 @@ describe('Issue #312: Clean database control', () => {
       ok: true,
       json: async () => ({
         harnesses: ['*'],
-        wipe: { harnesses: ['*'], records: 0, provenance: 0, checkpoints: 0 },
+        wipe: { recordsDeleted: 0 },
         reingested: true,
         historyWeeks: 1,
       }),
@@ -328,10 +328,13 @@ describe('Issue #312: Clean database control', () => {
     await waitFor(() => expect(screen.queryByTestId('clean-database-dialog')).toBeNull())
   })
 
-  it('reports a busy store without remote bodies', async () => {
+  it.each([
+    ['busy', 'Clean did not run. Another job is already running. Try again when it finishes.'],
+    ['hosted-elsewhere', 'Clean did not run. Another KyberDash process on this machine runs the jobs.'],
+  ])('says why a clean was refused (%s) without remote bodies', async (outcome, line) => {
     vi.stubGlobal(
       'fetch',
-      vi.fn(async () => ({ ok: false, status: 409, json: async () => ({ error: 'held by pid 4242' }) }) as Response),
+      vi.fn(async () => ({ ok: false, status: 409, json: async () => ({ outcome, error: 'held by pid 4242' }) }) as Response),
     )
 
     renderWithQuery(<CleanDatabaseControl harnesses={HARNESSES} />)
@@ -340,8 +343,7 @@ describe('Issue #312: Clean database control', () => {
     fireEvent.click(await screen.findByTestId('clean-database-confirm'))
 
     const status = await screen.findByTestId('clean-database-status')
-    expect(status.textContent).toMatch(/already running/i)
-    expect(status.textContent).not.toContain('4242')
+    expect(status.textContent).toBe(line)
   })
 
   it('reports failure without remote bodies', async () => {

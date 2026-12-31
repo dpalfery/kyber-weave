@@ -24,6 +24,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import {
   cleanDatabase,
   KyberApiError,
+  jobRefusalLine,
   type CleanDatabaseResult,
   type KyberHarnessSummary,
 } from '../../lib/kyberApi.js'
@@ -77,9 +78,9 @@ function formatCleanStatus(result: CleanDatabaseResult): string {
   return `${wiped}. Re-ingesting the last ${result.historyWeeks} week${result.historyWeeks === 1 ? '' : 's'}.`
 }
 
-function formatCleanFailure(status: number | null): string {
-  if (status === 409) {
-    return 'Clean did not run: a refresh or clean is already running. Try again when it finishes.'
+function formatCleanFailure(error: unknown): string {
+  if (error instanceof KyberApiError && error.status === 409) {
+    return `Clean did not run. ${jobRefusalLine(error.refusal)}`
   }
   return 'Clean failed. Nothing was confirmed wiped — check the store before retrying.'
 }
@@ -123,7 +124,7 @@ export function CleanDatabaseControl({ harnesses }: CleanDatabaseControlProps) {
         void queryClient.invalidateQueries()
       })
       .catch((err: unknown) => {
-        setStatus(formatCleanFailure(err instanceof KyberApiError ? err.status : null))
+        setStatus(formatCleanFailure(err))
         setPhase('done')
       })
   }

@@ -30,9 +30,11 @@ use crate::supervisor::{self, Attempt, Clock, Spawner, Supervisor};
 pub const VIEW_STATE_CHANGED: &str = "view-state-changed";
 
 /// What the popover sees when the server answers 409 to a refresh.
-const BUSY_REFRESH: &str = "a refresh is already in progress";
+const BUSY_REFRESH: &str =
+    "the server cannot refresh now: jobs are paused, one is already running, or another KyberDash process runs them";
 /// What it sees when any other job (clean, import) is refused for the same reason.
-const BUSY_JOB: &str = "a refresh or clean is already running — try again when it finishes";
+const BUSY_JOB: &str =
+    "another job is already running, or another KyberDash process runs the jobs — try again later";
 
 /// One year, the same ceiling the server enforces on a history window. Checked
 /// here too so an absurd value never leaves the process.
