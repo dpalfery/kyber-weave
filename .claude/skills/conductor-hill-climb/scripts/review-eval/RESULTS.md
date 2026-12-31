@@ -521,3 +521,24 @@ Same five changes and model. Each change got three reviews: the whole skill plus
 - **It costs too much.** $4.85 is above the owner's $3.00. The passes used 2,422.6 units, the two finished comparison runs 348.6. A first start was stopped before any report, after 553.5 units.
 
 Next: `pass-code.md` now asks for the changed functions first, with an answer for each, and leaves out what cannot happen in normal use. Its questions follow the kinds of problem round 4 missed, so a better score on these five changes proves little until the unseen 837, 846, 848 and 860 confirm it.
+
+## Round 5: the code pass with stricter instructions, no better
+
+Only the code pass was run again, once on each of the five changes, with the same model and effort. `pass-code.md` (commit `f09617936`) asked for the changed functions before anything older, one written line for each of them, a normal use that makes each finding happen, and a search for a decision behind it.
+
+| Code pass alone | Round 4 | Round 5 |
+|---|---|---|
+| Kilo's 30 accepted code findings also found | 12 | 8 |
+| Of those Kilo marked warning or critical, of 17 | 6 | 6 |
+| Lines reported | 144 | 106 |
+| Findings not within ten lines of a change | 79 (55%) | 56 (53%) |
+| Cost for each review | $2.00 | $2.31 |
+
+Round 4 found 13 with the other passes included: the documents pass found the thirteenth.
+
+- **The instruction was not followed.** The share of findings away from the change stayed the same, and on 859 the reviewer says that its walk through the outcomes is incomplete for every file.
+- **It saw one of Kilo's findings and did not report it.** On 844 its list says that an `AggregateException` can leave the shutdown callback. Kilo's finding is what follows from that: the forced exit never runs.
+- **The known false alarm on 872 `DashEndpointMappings.cs:992` came back**, although the instruction asks for a normal use and a decision.
+- One run each: part of the difference of four can be chance. It is no sign of an improvement.
+
+Fifteen of the 30 code findings have not been found in any round. The instructions of round 4 are restored. Rewording has not moved the code score in rounds 2, 3 and 5; effort and separate passes did. The next thing to change is the model of the code pass.
