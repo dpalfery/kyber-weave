@@ -160,20 +160,16 @@ lists them all.
 ## Configure
 
 KyberDash's configure surface is a small set of **shared settings** stored in the `canon.db`
-metadata, so every surface sees the same answer. Set them from the shipped binary:
+metadata, so every surface sees the same answer. Read them from the shipped binary:
 
 ```bash
-kyberdash dash settings show              # print every setting and its value
-kyberdash dash settings show --json       # the same, as a JSON object
-kyberdash dash settings set folder_import.scheduled on
-kyberdash dash settings set jobs.paused off
-kyberdash dash settings set jobs.refresh_cadence_minutes 10
-kyberdash dash settings set dashboard.port 4848
+kyberdash kyber settings              # print every setting and its value
+kyberdash kyber settings --json       # the same, as a JSON object
 ```
 
-Both the short name and the `settings.`-prefixed key are accepted on input; `show` reports the
-short name. A value that is out of range or of the wrong type is refused with **exit code 2**
-before the store is opened, so a refused write leaves the filesystem as it found it.
+Change them in the dashboard (receiver and port in the Settings drawer; scheduled import, pause and cadence in
+the Maintenance panel), in the tray (all but the port), or with `PUT /api/kyber/settings`. A value that is out of range or
+of the wrong type is refused, and nothing is changed.
 
 | Setting (short form) | Default | Effect |
 |---|---|---|
@@ -183,8 +179,7 @@ before the store is opened, so a refused write leaves the filesystem as it found
 | `receiver.hosted` | `off` | Whether the `kyberdash web` server runs the OTLP receiver child. |
 | `dashboard.port` | `4747` | The loopback port `kyberdash web` listens on. Applies on the next engine restart, not to the running server. |
 
-The same five settings are the dashboard's **Settings** drawer and, over HTTP,
-`GET /api/kyber/settings` and `PUT /api/kyber/settings`. A change made in one place is the
+Over HTTP the same five settings are `GET /api/kyber/settings` and `PUT /api/kyber/settings`. A change made in one place is the
 change every surface sees.
 
 `dashboard.port` takes effect on the next engine start. Startup precedence is an explicit

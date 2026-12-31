@@ -907,7 +907,7 @@ public static class DashEndpointMappings
         {
             return DashHttp.Error(
                 StatusCodes.Status400BadRequest,
-                "import-history takes an optional whole number 'weeks', and either 'harness' or a list 'harnesses'");
+                "import-history takes an optional whole number 'weeks', and either 'harness' or a list 'harnesses', and nothing else");
         }
 
         try
@@ -923,14 +923,18 @@ public static class DashEndpointMappings
 
     /// <summary>
     /// Reads the import window and scope. The tray sends one <c>harness</c>, the dashboard a list of <c>harnesses</c>;
-    /// both at once are refused. <paramref name="harnesses"/> is null when neither is given, meaning all of them.
+    /// both at once are refused, and so is a property with any other name: ignoring a misspelled one would import
+    /// more than was asked for. <paramref name="harnesses"/> is null when neither is given, meaning all of them.
     /// </summary>
     private static bool TryParseImportHistory(JsonElement body, out int weeks, out List<string>? harnesses)
     {
         weeks = JobSchedulerService.DefaultImportWeeks;
         harnesses = null;
-        if (body.ValueKind != JsonValueKind.Object)
+        if (body.ValueKind != JsonValueKind.Object
+            || !DashHttp.HasOnlyProperties(body, "weeks", "harness", "harnesses"))
+        {
             return false;
+        }
 
         if (body.TryGetProperty("weeks", out JsonElement weeksElement)
             && (weeksElement.ValueKind != JsonValueKind.Number || !weeksElement.TryGetInt32(out weeks)))

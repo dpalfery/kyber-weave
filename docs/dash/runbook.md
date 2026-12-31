@@ -260,9 +260,8 @@ What each path measures is in the [telemetry inventory](telemetry-inventory.md).
 stay in the store until you remove them. The removal is yours to run, and it does not re-ingest:
 
 ```bash
-kyberdash dash clean --harness opencode --no-reingest --yes
+kyberdash kyber clean --harness opencode --no-reingest --yes
 ```
-can instead run `kyberdash kyber clean --harness opencode --yes`.
 
 **Test replay.** The e2e spec `dash/e2e/harness-collection.spec.ts` replays recorded OpenCode 2.2.1 events
 through the production plugin, receiver, adapter and projection, against an isolated dashboard and temp
@@ -468,7 +467,7 @@ Five things read the session files and databases the harnesses keep on this mach
   ([§2d](#2d-shared-settings-and-pause)). Each tick reads the last 2 weeks.
 - **An import you ask for** ([§2c](#2c-import-folder-history-kyber-import-history)), from the terminal, the
   dashboard or the tray. The setting does not affect it.
-- **The re-import after a clean**, when you ask for one ([§2b](#2b-database-clean-dash-clean)).
+- **The re-import after a clean**, when you ask for one ([§2b](#2b-database-clean-kyber-clean)).
 - **The import after a store rebuild.** When the engine starts on a store it had to rebuild from an older
   schema, it reads the last 2 weeks of every harness once, whatever the setting says.
 - **The one-time re-read** of already-imported Droid, Cursor and Warp files, on the first tick that is not
@@ -555,7 +554,7 @@ Operating it:
 - After the producer defect is fixed, the next refresh re-ingests and the session derives
   normally; no manual rebuild is required beyond the normal refresh.
 
-### 2b. Database clean (`dash clean`)
+### 2b. Database clean (`kyber clean`)
 
 Wipe bad or stale telemetry — double-counting, mis-attribution, test noise — by harness
 scope or for all harnesses
@@ -568,13 +567,12 @@ kyberdash kyber clean --harness pi --harness cursor --yes
 
 `--all` or at least one `--harness <id>` is required, and so is `--yes`: without the
 flag the command exits **2** before the store opens (the CLI is non-interactive, so there
-is no prompt). A clean failure exits
-**1**; success exits **0**.
+is no prompt). A clean that fails, a scope with no known
+harness included, ends with an error and a non-zero code; success exits **0**. An unknown name beside a known one is skipped.
 
-**A clean does not re-import folder history.** The window is opt-in: pass
-`--reingest-weeks <n>` (a whole number of weeks, 1 to 52) to get the source logs back in
-the same run, or leave it off and run [`kyber import-history`](#2c-import-folder-history-kyber-import-history)
-afterwards. `--no-reingest` is still accepted and is now just the stated default, so a
+**A clean does not re-import folder history.** The window is opt-in, and only the dashboard and
+the tray offer it: the command does not read `--reingest-weeks` yet, so after a terminal clean run
+[`kyber import-history`](#2c-import-folder-history-kyber-import-history). `--no-reingest` is still accepted and is now just the stated default, so a
 script written against it keeps working. Nothing re-imports on its own later either: the
 next scheduled refresh reads folder sources only while
 `settings.folder_import.scheduled` is `on`.
@@ -672,8 +670,8 @@ no transcript activity (see the [telemetry inventory](telemetry-inventory.md#ant
 
 ### 2d. Shared settings and Pause
 
-For the user-facing configure surface — the shipped `kyberdash dash settings` commands and
-the dashboard's Settings drawer — see the [adoption guide](onboarding.md#configure). This
+For the user-facing configure surface — the shipped `kyberdash kyber settings` command, the
+dashboard and the tray — see the [adoption guide](onboarding.md#configure). This
 section is the operator detail beneath it.
 
 Five settings, stored in `canon.db` metadata (`SettingsService` in `dash/server/KyberDash.Application/Services/SettingsService.cs`), so a
@@ -682,10 +680,11 @@ unrecognised stored value reads as the default rather than being coerced, and an
 unrecognised value is refused before anything is written.
 
 ```bash
-kyberdash kyber settings show
-kyberdash kyber settings show --json
+kyberdash kyber settings
+kyberdash kyber settings --json
 ```
-Changes to shared settings are applied through the REST API (`PUT /api/kyber/settings` from the web Settings drawer or direct request):
+Changes go through the REST API (`PUT /api/kyber/settings`), which the dashboard's Settings drawer (receiver and port),
+its Maintenance panel (scheduled import, pause and cadence) and the tray (all but the port) use:
 
 | Setting (short form) | Metadata key | Default | Effect |
 |---|---|---|---|
@@ -695,10 +694,6 @@ Changes to shared settings are applied through the REST API (`PUT /api/kyber/set
 | `receiver.hosted` | `settings.receiver.hosted` | `off` | Whether the `kyberdash web` server runs the OTLP receiver child. |
 | `dashboard.port` | `settings.dashboard.port` | `4747` | The loopback port `kyberdash web` listens on. Takes effect on the next engine restart — see below. |
 
-Both spellings are accepted on input — the short name and the `settings.`-prefixed key — and
-`show` reports the short name. A usage error on either leaf exits **2** before the store is
-opened, so a refused value leaves the filesystem as it found it.
-
 Over HTTP the same five settings are `GET /api/kyber/settings` and `PUT /api/kyber/settings`,
 with the JSON keys `folderImportScheduled`, `jobsPaused`, `refreshCadenceMinutes`,
 `receiverHosted`, and `dashboardPort`. A `PUT` is partial — a body naming one setting leaves
@@ -706,7 +701,7 @@ the other four untouched — and a body with an unknown key or a value of the wr
 refused whole.
 
 **The dashboard port applies on the next engine restart.** Saving `dashboard.port` — from
-`dash settings set`, the web Settings drawer, or `PUT /api/kyber/settings` — never rebinds
+the web Settings drawer or `PUT /api/kyber/settings` — never rebinds
 the running server: the current process keeps serving its port, and the next `kyberdash web`
 start binds the persisted one. Precedence at startup is an explicit `--port` for that run,
 then the persisted `dashboard.port`, then `4747`. A persisted port must be a TCP port,
@@ -729,8 +724,7 @@ Two things change on the first launch after an upgrade, both of them deliberate
 [ADR 0033](../adr/0033-kyberdash-surfaces-are-display-layers.md)):
 
 - **Scheduled folder import is off until you turn it on.** Turn it on from the dashboard's
-  Maintenance panel, the tray's settings view, or
-  `dash settings set folder_import.scheduled on`. Until then, scheduled refreshes still run
+  Maintenance panel or the tray's settings view. Until then, scheduled refreshes still run
   the maintenance pass and collect OTLP telemetry — they just do not read your harness
   folders.
 - **The refresh cadence resets to 5 minutes.** It moves from tray-local state into the
@@ -1169,7 +1163,7 @@ standing privacy and storage liability ([ADR 0014](../adr/0014-unclipped-turn-in
 - **The window does not cover raw packets.** Assembled turn text falls outside the retention
   window after 14 days, though it is not yet deleted (above).
   The raw packet keeps exactly what the sender sent until you wipe the `claude-code` harness
-  or the whole database ([§2b](#2b-database-clean-dash-clean),
+  or the whole database ([§2b](#2b-database-clean-kyber-clean),
   [ADR 0035](../adr/0035-kyberdash-quarantine-raw-packet-evidence.md)). Never read the 14-day
   window as "all prompt text expires"; raw packets outlive it by design
   ([ADR 0018](../adr/0018-kyberdash-content-retention-purge.md)).
@@ -1524,7 +1518,7 @@ an `/api/kyber/*` call; the panel holds no scheduler of its own
   a remote body. A failed refresh leaves the catalog as it was and says so.
 - **Clean (database wipe)**: wipe all or per harness, confirmed, with the **Import folder
   history** checkbox carrying the post-wipe window (`reingestWeeks`); unchecked means no
-  re-ingest ([§2b](#2b-database-clean-dash-clean)). The confirmation and its scope are
+  re-ingest ([§2b](#2b-database-clean-kyber-clean)). The confirmation and its scope are
   unchanged — both surfaces say plainly that there is no undo and that OTLP-collected records
   do not come back.
 
@@ -1969,7 +1963,7 @@ With a current stamp and no session a read request deferred, the tick does nothi
 `opencode-session-7f3a`) into `canon.db` at contract `'1'`. They stay in quarantine under
 `unknown opencode contract version` as evidence, and nothing relinks them. To clear the OpenCode
 rows, wipe the harness scope:
-`kyberdash dash clean --harness opencode --no-reingest --yes`. The scope wipe also removes
+`kyberdash kyber clean --harness opencode --no-reingest --yes`. The scope wipe also removes
 quarantine rows for `opencode`.
 
 **Tests.** JS tests cannot reach the live OTLP receiver (`dash/tests/setup/network-guard.ts` refuses
@@ -2185,7 +2179,7 @@ Applies to Kilo (`kilo.db`), Warp (`warp.sqlite`), Cursor (`state.vscdb`) and De
   empty history — an absent store stays silent. A store that was locked or corrupt and has since
   healed leaves the recorded job-level problem row behind until that harness is cleaned
   (`CanonStoreRepository.RecordProblems` upserts rows without pruning resolved job-level entries). Workaround: a per-harness
-  [`kyber clean`](#2b-database-clean-dash-clean) removes the harness's problem rows — it also wipes
+  [`kyber clean`](#2b-database-clean-kyber-clean) removes the harness's problem rows — it also wipes
   its records and checkpoints, so the next refresh re-reads them.
 - **System prompt, tool definitions or skills show "not measurable":** those come from the Kilo
   capture plugin, not kilo.db. Install it with the **Enable** button on the Kilo Code row in
@@ -2258,7 +2252,7 @@ Applies to Kilo (`kilo.db`), Warp (`warp.sqlite`), Cursor (`state.vscdb`) and De
   them while `status` stays `"ok"` — `deferredSessions` lists the lagging keys, beside
   `failedSessions` and `lastError`, and deferral is expected behaviour rather than a fault. To
   refresh them sooner, shorten the cadence
-  (`kyberdash dash settings set jobs.refresh_cadence_minutes 1`) and let one maintenance tick run;
+  (**Refresh cadence** in the dashboard's Maintenance panel) and let one maintenance tick run;
   the maintenance pass never defers and rebuilds them.
 - **What stays heavy by design.** A stored-fields table holding hundreds of megabytes of captured
   text no longer stalls the view: the inventory is content-free and a table's rows page in SQL
@@ -2267,7 +2261,7 @@ Applies to Kilo (`kilo.db`), Warp (`warp.sqlite`), Cursor (`state.vscdb`) and De
   maintenance rebuild (`kyber build`, a projection tick), which reads the sessions it rebuilds
   because token counting and findings consume the part text. Neither the rebuild nor any content
   read is on a dashboard page read.
-- **Not a remedy.** `kyberdash dash clean` discards captured data, and these docs do not prescribe
+- **Not a remedy.** `kyberdash kyber clean` discards captured data, and these docs do not prescribe
   it. Removing data is the owner's decision, taken with the loss in view; this entry documents how
   the dashboard behaves on an oversized store, not how to shrink one. The content-retention window
   ([§4](#4-content-retention-policy)) does not help either: a session that is actively captured

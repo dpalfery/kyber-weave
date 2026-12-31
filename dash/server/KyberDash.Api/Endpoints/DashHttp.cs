@@ -50,6 +50,10 @@ internal static class DashHttp
             new Dictionary<string, string>(StringComparer.Ordinal) { ["Cache-Control"] = "no-store" });
     }
 
+    /// <summary>Whether every property of the object <paramref name="body"/> has one of the given names, in the same case.</summary>
+    public static bool HasOnlyProperties(JsonElement body, params string[] names) =>
+        body.EnumerateObject().All(property => names.Contains(property.Name, StringComparer.Ordinal));
+
     /// <summary>Writes a JSON body and applies extra response headers.</summary>
     public static IResult JsonWithHeaders(int statusCode, object payload, IReadOnlyDictionary<string, string>? headers)
     {

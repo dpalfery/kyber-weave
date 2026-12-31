@@ -804,6 +804,8 @@ public class MinimalApiEndpointTests
     [InlineData("{\"harnesses\":\"devin\"}")]
     [InlineData("{\"harnesses\":[3]}")]
     [InlineData("{\"harness\":\"devin\",\"harnesses\":[\"copilot\"]}")]
+    [InlineData("{\"weeks\":14,\"harnessess\":[\"devin\"]}")]
+    [InlineData("{\"Weeks\":14}")]
     public async Task ImportHistoryRefusesABodyItCannotRead(string json)
     {
         await using StartedTestHost host = await StartedTestHost.StartAsync();
@@ -813,6 +815,19 @@ public class MinimalApiEndpointTests
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         host.Builder.Jobs.Verify(j => j.TriggerImportHistory(It.IsAny<int>(), It.IsAny<IReadOnlyCollection<string>?>()), Times.Never);
+    }
+
+    /// <summary>An empty list names no harness, which the service refuses. It must not arrive as "all of them".</summary>
+    [Fact]
+    public async Task ImportHistoryPassesAnEmptyListOnAsNoHarness()
+    {
+        await using StartedTestHost host = await StartedTestHost.StartAsync();
+
+        using StringContent payload = new("{\"harnesses\":[]}", Encoding.UTF8, "application/json");
+        _ = await host.Client.PostAsync(new Uri("/api/kyber/import-history", UriKind.Relative), payload);
+
+        host.Builder.Jobs.Verify(j => j.TriggerImportHistory(1, It.Is<IReadOnlyCollection<string>?>(given => given != null && given.Count == 0)), Times.Once);
+        host.Builder.Jobs.Verify(j => j.TriggerImportHistory(It.IsAny<int>(), null), Times.Never);
     }
 
     [Fact]

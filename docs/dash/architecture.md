@@ -2176,7 +2176,7 @@ measured independently from whether individual composition buckets are available
   harnesses copy the parent's map unchanged.
 - **Stored text can be gone.** Measurability is stamped at ingest and not re-derived, so a record
   can read as measured while no text is stored for it: clearing a store
-  ([the runbook's clean section](runbook.md#2b-database-clean-dash-clean)) leaves `measurability_json` as it was.
+  ([the runbook's clean section](runbook.md#2b-database-clean-kyber-clean)) leaves `measurability_json` as it was.
   The 14-day purge ([ADR 0018](../adr/0018-kyberdash-content-retention-purge.md)) does not yet
   empty `content_json` and `parts_json` on the relational engine — it records the retention mark
   and deletes nothing, which the [runbook's retention policy](runbook.md#4-content-retention-policy)
