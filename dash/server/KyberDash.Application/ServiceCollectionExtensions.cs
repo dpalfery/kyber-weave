@@ -71,7 +71,8 @@ public static class ServiceCollectionExtensions
             provider.GetRequiredService<IRelationalStoreReader>(),
             provider.GetRequiredService<IProjectionStore>(),
             provider.GetRequiredService<IOperationalStore>(),
-            provider.GetRequiredService<IPricingRepository>()));
+            provider.GetRequiredService<IPricingRepository>(),
+            provider.GetRequiredService<CanonSessionProjectorEngine>()));
 
         services.TryAddSingleton(provider => new CanonRefreshEngine(
             provider.GetRequiredService<IRelationalStoreWriter>(),

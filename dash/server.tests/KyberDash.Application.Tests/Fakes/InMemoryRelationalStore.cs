@@ -2780,6 +2780,10 @@ public class InMemoryRelationalStore :
     public void DeleteExecutionsForRuns(IReadOnlyCollection<string> runIds)
     {
         ArgumentNullException.ThrowIfNull(runIds);
+        foreach (string runId in runIds)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(runId, nameof(runIds));
+        }
 
         lock (syncRoot)
         {

@@ -302,8 +302,7 @@ internal sealed class SessionFigureReader : ISessionFigureReader
             return null;
         }
 
-        string harnessId = sessionRecords.GetSession(sessionKey)?.HarnessId
-            ?? SessionSpans.Read(database, projections, sessionKey).All[0].HarnessId;
+        string harnessId = sessionRecords.GetSession(sessionKey)?.HarnessId ?? record.HarnessId;
         return SessionFigureMath.BuildTurnSummary(record, position, harnessId, pricing, out _, out _);
     }
 

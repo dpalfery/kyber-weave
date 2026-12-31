@@ -103,6 +103,7 @@ public partial class CanonSessionProjectorEngine
     private readonly IOperationalStore operationalStore;
     private readonly IPricingRepository pricing;
     private readonly ITextTokenizer tokenizer;
+    private volatile ProjectionPoint? lastPass;
     private readonly int readPathSessionRecordBudget;
     private readonly int readPathPassRecordBudget;
     private int projectionPassInFlight;
@@ -520,6 +521,11 @@ public partial class CanonSessionProjectorEngine
 
         RebuildRunExecutionProjection();
 
+        ProjectionWatermark through = new(
+            currentMarker,
+            incremental.StampDetector ? RelationalStoreVersions.DetectorVersion : detectorVersion);
+        lastPass = new ProjectionPoint(through, plan.DeferredKeys);
+
         long finalMarker = operationalStore.GetWriteMarker();
         if (finalMarker > currentMarker)
         {
@@ -540,7 +546,7 @@ public partial class CanonSessionProjectorEngine
             DeferredKeys: forReads ? plan.DeferredKeys : null,
             Scope: new ProjectionPassScope(
                 since,
-                new ProjectionWatermark(currentMarker, incremental.StampDetector ? RelationalStoreVersions.DetectorVersion : detectorVersion),
+                through,
                 [.. plan.RebuildKeys.Union(incremental.DirtySet ?? [], StringComparer.Ordinal)]));
     }
 
@@ -548,11 +554,13 @@ public partial class CanonSessionProjectorEngine
     /// <returns>A scope that starts and ends at the stored watermark.</returns>
     public ProjectionPassScope UnchangedScope()
     {
-        ProjectionWatermark stored = new(
-            operationalStore.GetProjectionState()?.RecordsMarker ?? 0,
-            operationalStore.GetStoreState()?.DetectorVersion);
+        ProjectionWatermark stored = ProjectionPoint.ReadWatermark(operationalStore);
         return new ProjectionPassScope(stored, stored, []);
     }
+
+    /// <summary>Whether the last pass to finish was one of this engine's, not another process's.</summary>
+    /// <returns><see langword="true"/> when the store is where this engine's last pass left it.</returns>
+    internal bool LeftTheStoredProjection() => lastPass?.IsStoredIn(operationalStore) == true;
 
     private sealed record IncrementalPlan(bool CanIncremental, HashSet<string>? DirtySet, bool StampDetector);
 

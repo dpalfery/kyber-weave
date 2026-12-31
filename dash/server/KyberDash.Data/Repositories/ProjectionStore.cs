@@ -234,6 +234,11 @@ internal sealed class ProjectionStore : IProjectionStore, ISessionProjectionRead
     public void DeleteExecutionsForRuns(IReadOnlyCollection<string> runIds)
     {
         ArgumentNullException.ThrowIfNull(runIds);
+        foreach (string runId in runIds)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(runId, nameof(runIds));
+        }
+
         SqlBatch batch = new();
         foreach (string[] chunk in runIds.Distinct(StringComparer.Ordinal).Chunk(SqlText.MaxKeysPerStatement))
         {
