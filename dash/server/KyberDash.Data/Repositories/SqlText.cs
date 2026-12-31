@@ -42,6 +42,20 @@ internal static class SqlText
         _ => throw new StoredDataException($"Invalid boolean flag '{cell}' for '{columnName}'."),
     };
 
+    /// <summary>Reads a stored yes/no value. Anything but 0 or 1 is corrupt data and is refused.</summary>
+    internal static bool ReadFlag(SqliteDataReader reader, string tableName, string columnName) =>
+        reader.GetValue(reader.GetOrdinal(columnName)) switch
+        {
+            0L => false,
+            1L => true,
+            object value => throw new StoredDataException(
+                $"Invalid boolean flag '{Convert.ToString(value, CultureInfo.InvariantCulture)}' in {tableName}.{columnName}."),
+        };
+
+    /// <summary>Reads a stored yes/no value that can be missing. See <see cref="ReadFlag"/>.</summary>
+    internal static bool? ReadNullableFlag(SqliteDataReader reader, string tableName, string columnName) =>
+        reader.IsDBNull(reader.GetOrdinal(columnName)) ? null : ReadFlag(reader, tableName, columnName);
+
     internal static string? ReadNullableString(SqliteDataReader reader, string columnName)
     {
         int ordinal = reader.GetOrdinal(columnName);

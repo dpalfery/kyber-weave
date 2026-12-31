@@ -364,7 +364,7 @@ internal sealed class SessionRecordReader : ISessionRecordReader, ISessionRecord
                              SqlText.ReadNullableString(reader, "server_name"),
                              reader.GetInt64(reader.GetOrdinal("schema_tokens")),
                              SqlText.ReadNullableString(reader, "tokenizer"),
-                             !reader.IsDBNull(reader.GetOrdinal("is_model_own")) && reader.GetInt64(reader.GetOrdinal("is_model_own")) == 1L))))
+                             SqlText.ReadNullableFlag(reader, "tool_definition_tokenizer", "is_model_own") ?? false))))
         {
             SqlText.GetOrCreateList(defsBySpan, row.SpanId).Add(row.Definition);
         }

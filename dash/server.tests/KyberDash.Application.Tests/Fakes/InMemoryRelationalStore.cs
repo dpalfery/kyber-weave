@@ -4165,7 +4165,7 @@ public class InMemoryRelationalStore :
                 {
                     if (point.PointCount.Value < 0)
                     {
-                        throw new DashValidationException(ConstraintViolatedCode, "'metric_point_count.point_count' cannot be negative.");
+                        throw new DashValidationException(ConstraintViolatedCode, "INTEGER column 'metric_point_count.point_count' cannot be negative.");
                     }
 
                     InsertRowCore(

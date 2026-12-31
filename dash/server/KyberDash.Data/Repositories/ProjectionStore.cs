@@ -246,7 +246,7 @@ internal sealed class ProjectionStore : IProjectionStore
         reader.GetString(reader.GetOrdinal("execution_id")),
         reader.GetString(reader.GetOrdinal("run_id")),
         reader.GetString(reader.GetOrdinal("harness_id")),
-        reader.GetInt64(reader.GetOrdinal("is_root")) == 1L,
+        SqlText.ReadFlag(reader, "execution", "is_root"),
         SqlText.ReadNullableString(reader, "session_id"),
         SqlText.ReadNullableString(reader, "parent_execution_id"),
         SqlText.ReadNullableString(reader, "agent_name"),
