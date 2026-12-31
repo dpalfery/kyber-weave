@@ -1548,8 +1548,8 @@ The dispatch hook also lists KW skills (guidance an agent loads on demand; see
 - **The label.** The hook fires for every dispatch of its harness, so a dispatch with no `TASK` or `TECHNOLOGY`
   header gets nothing unless its header block carries `KYBER-ARBITER`: another tool's dispatch, or a person's own,
   goes through as it was sent. The two headers are Squad's own, so either one is enough. What the Arbiter judges
-  does not depend on this. An agent that holds `arbiter_evaluate_agent_dispatch_or_return` writes no label, so on
-  OpenCode its headerless dispatches get no role skills.
+  does not depend on this. An agent that holds `arbiter_evaluate_agent_dispatch_or_return` writes the label and
+  headers too, so OpenCode, which has both that tool and the hook, judges its dispatch once through each.
 - **Role-only insertion.** A dispatch with no `TASK` and no `TECHNOLOGY` header used to be left alone. When it
   names a target whose role has skills, the hook now puts a prompt made of the `<kw-skills>` part alone in front of
   the dispatch text, which stays unchanged below it. A role with no skills, a refusal or a build failure on a
