@@ -139,6 +139,30 @@ public sealed class ProjectionQueryBudgetTests : IDisposable
     }
 
     [Fact]
+    public void HarnessTotals_ReadNoExecutionOfARunWhoseHarnessHasNoSessions()
+    {
+        const string Unused = "run-of-a-harness-without-sessions";
+        Harnessed store = Seeded(2);
+        _ = store.Service.ProjectAll();
+        // Registers the harness without giving it a session.
+        store.Store.WriteBatch(new CollectedBatch(
+            Source: new CollectedSource("codex", SourceKind.Otlp, "otlp:codex"),
+            Sessions: [],
+            Records: [],
+            Problems: []));
+        store.Store.ReplaceRuns([.. store.Store.ListRuns(), new StoredRun(Unused, "codex", "explicit", "explicit_run_id", 1)]);
+        store.Store.ReplaceExecutions([.. store.Store.ListExecutions(), new StoredExecution("exec-unused", Unused, "codex", IsRoot: true)]);
+        ProjectionPassReport pass = store.Projector.ProjectIncrementalForReads();
+        store.Database.ClearRecordedSql();
+
+        _ = store.Rollups.ProjectRunsAndHarnesses(pass);
+
+        string read = Assert.Single(store.Database.ExecutedReads, static sql => Reads(sql, "execution"));
+        Assert.Contains("e.run_id IN (", read, StringComparison.Ordinal);
+        Assert.DoesNotContain(Unused, read, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void ReadingOneSession_NeverScansEveryRecord()
     {
         Harnessed store = Seeded(3);
