@@ -54,6 +54,10 @@ public sealed partial class StoreStatementContractTests
     /// <summary>Every statement type with fixed SQL.</summary>
     public static TheoryData<Type> FixedStatements => [.. StatementTypes().Except(TypesWithoutFixedSql)];
 
+    /// <summary>The statement types with fixed SQL that have a value the caller may leave out.</summary>
+    public static TheoryData<Type> StatementsWithAnOptionalValue =>
+        [.. StatementTypes().Except(TypesWithoutFixedSql).Where(static type => WritableProperties(type).Any(static property => ValuesLeftOut(property).Length > 0))];
+
     [Fact]
     public void OnlyTheListedTypesMakeTheirOwnSql() =>
         Assert.Equal(
@@ -77,6 +81,22 @@ public sealed partial class StoreStatementContractTests
         Assert.Equal(expected, StatementParameters.Of(statement).ToDictionary());
         Assert.All(command.Parameters.Cast<SqliteParameter>(), static parameter => Assert.Equal(ColumnTypeOf(parameter.Value), parameter.SqliteType));
         Assert.DoesNotMatch(@"(?i)json_each\s*\((?!\$)", command.CommandText);
+    }
+
+    [Theory]
+    [MemberData(nameof(StatementsWithAnOptionalValue))]
+    public void AValueThatIsLeftOut_BindsNull(Type type)
+    {
+        Dictionary<string, SqliteType> columnTypes = ColumnTypesOf(WithSampleValues(type).Statement);
+        Assert.All(WritableProperties(type).SelectMany(ValuesLeftOut, static (property, leftOut) => (property, leftOut)), sample =>
+        {
+            (IStoreStatement statement, Dictionary<string, object?> expected) = WithSampleValues(type);
+            sample.property.SetValue(statement, sample.leftOut.Value);
+            expected[sample.leftOut.NullParameter] = null;
+
+            Assert.Equal(expected, StatementParameters.Of(statement).ToDictionary());
+            Assert.Equal(columnTypes, ColumnTypesOf(statement));
+        });
     }
 
     [Theory]
@@ -232,7 +252,7 @@ public sealed partial class StoreStatementContractTests
         object statement = RuntimeHelpers.GetUninitializedObject(type);
         Dictionary<string, object?> expected = [];
         int number = 1;
-        foreach (PropertyInfo property in type.GetProperties().Where(static property => property.CanWrite))
+        foreach (PropertyInfo property in WritableProperties(type))
         {
             (object value, (string Name, object Value)[] bound) = SampleOf(property, ++number);
             property.SetValue(statement, value);
@@ -268,6 +288,32 @@ public sealed partial class StoreStatementContractTests
 
         object value = type == typeof(string) ? $"sample-{number}" : Convert.ChangeType(number, type, CultureInfo.InvariantCulture);
         return (value, [(name, value)]);
+    }
+
+    /// <summary>
+    /// Lists the values that leave out something a property may do without, each with the parameter that is then
+    /// <c>NULL</c>: a scope without its sessions or its span, and no value for a property that allows none.
+    /// </summary>
+    private static (object? Value, string NullParameter)[] ValuesLeftOut(PropertyInfo property)
+    {
+        if (property.PropertyType == typeof(RecordScope))
+        {
+            return [(RecordScope.Span("span-1"), "$sessionKeys"), (RecordScope.Sessions(["sess-1"]), "$spanId")];
+        }
+
+        return new NullabilityInfoContext().Create(property).WriteState == NullabilityState.Nullable
+            ? [(null, "$" + JsonNamingPolicy.CamelCase.ConvertName(property.Name))]
+            : [];
+    }
+
+    private static IEnumerable<PropertyInfo> WritableProperties(Type type) =>
+        type.GetProperties().Where(static property => property.CanWrite);
+
+    private static Dictionary<string, SqliteType> ColumnTypesOf(IStoreStatement statement)
+    {
+        using SqliteCommand command = new();
+        statement.Bind(command.Parameters);
+        return command.Parameters.Cast<SqliteParameter>().ToDictionary(static parameter => parameter.ParameterName, static parameter => parameter.SqliteType);
     }
 
     private static SqliteType ColumnTypeOf(object? value) => value switch
