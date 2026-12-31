@@ -166,7 +166,7 @@ public sealed partial class StoreStatementContractTests
         Assert.All(WritableProperties(type).Where(static property => property.PropertyType == typeof(string)), property =>
         {
             object statement = RuntimeHelpers.GetUninitializedObject(type);
-            if (!StoreStatementText.Of((IStoreStatement)statement).StartsWith("INSERT", StringComparison.Ordinal)
+            if (!StoresARow().IsMatch(StoreStatementText.Of((IStoreStatement)statement))
                 && RefusalOf(statement, property, string.Empty) is ArgumentException)
             {
                 return;
@@ -176,15 +176,137 @@ public sealed partial class StoreStatementContractTests
         });
 
     [Theory]
-    [InlineData(typeof(UpsertSession), nameof(UpsertSession.SessionId))]
-    [InlineData(typeof(MarkSessionDirty), nameof(MarkSessionDirty.SessionId))]
-    [InlineData(typeof(InsertRecordSessionLink), nameof(InsertRecordSessionLink.SessionKey))]
-    [InlineData(typeof(InsertIngestProblemTimestamp), nameof(InsertIngestProblemTimestamp.TimestampUtc))]
-    public void AStoredKeyOrTime_RefusesAnEmptyText(Type type, string property)
-    {
-        Exception? refused = RefusalOf(RuntimeHelpers.GetUninitializedObject(type), type.GetProperty(property)!, string.Empty);
-        Assert.Equal("STORE_CONSTRAINT_VIOLATED", Assert.IsType<DashValidationException>(refused).Code);
-    }
+    [InlineData("INSERT INTO session (session_id) VALUES ($id)")]
+    [InlineData("    insert or ignore into session (session_id) VALUES ($id)")]
+    [InlineData("-- keeps the first\nREPLACE INTO session (session_id) VALUES ($id)")]
+    [InlineData("WITH ids AS (SELECT $id AS id) INSERT INTO session (session_id) SELECT id FROM ids")]
+    public void EveryWayToStoreARow_IsFound(string sql) => Assert.Matches(StoresARow(), sql);
+
+    /// <summary>A new property that may not be empty has to be added here, so it cannot lose its check later.</summary>
+    [Fact]
+    public void AStoredKeyOrTime_RefusesAnEmptyText() =>
+        Assert.Equal(
+            [
+                $"{nameof(DeleteMetricPointCount)}.{nameof(DeleteMetricPointCount.PointKey)}",
+                $"{nameof(DeleteMetricPointSource)}.{nameof(DeleteMetricPointSource.PointKey)}",
+                $"{nameof(DeleteMetricPointStartTime)}.{nameof(DeleteMetricPointStartTime.PointKey)}",
+                $"{nameof(DeleteMetricPointSum)}.{nameof(DeleteMetricPointSum.PointKey)}",
+                $"{nameof(DeleteMetricPointTemporality)}.{nameof(DeleteMetricPointTemporality.PointKey)}",
+                $"{nameof(DeleteMetricPointTime)}.{nameof(DeleteMetricPointTime.PointKey)}",
+                $"{nameof(DeleteMetricPointTimestamp)}.{nameof(DeleteMetricPointTimestamp.PointKey)}",
+                $"{nameof(DeleteMetricPointUnit)}.{nameof(DeleteMetricPointUnit.PointKey)}",
+                $"{nameof(DeleteMetricPointValue)}.{nameof(DeleteMetricPointValue.PointKey)}",
+                $"{nameof(DeleteQuarantinedSpan)}.{nameof(DeleteQuarantinedSpan.SpanId)}",
+                $"{nameof(DeleteRecordProvenance)}.{nameof(DeleteRecordProvenance.SpanId)}",
+                $"{nameof(DeleteRefreshRun)}.{nameof(DeleteRefreshRun.RefreshRunId)}",
+                $"{nameof(DeleteSourceCheckpoint)}.{nameof(DeleteSourceCheckpoint.HarnessId)}",
+                $"{nameof(DeleteSourceCheckpoint)}.{nameof(DeleteSourceCheckpoint.SourceKey)}",
+                $"{nameof(DeleteTokenCache)}.{nameof(DeleteTokenCache.Hash)}",
+                $"{nameof(InsertDirtySession)}.{nameof(InsertDirtySession.SessionId)}",
+                $"{nameof(InsertExecutionBounds)}.{nameof(InsertExecutionBounds.EndedAtUtc)}",
+                $"{nameof(InsertExecutionBounds)}.{nameof(InsertExecutionBounds.StartedAtUtc)}",
+                $"{nameof(InsertIngestLog)}.{nameof(InsertIngestLog.Source)}",
+                $"{nameof(InsertIngestLog)}.{nameof(InsertIngestLog.TimestampUtc)}",
+                $"{nameof(InsertIngestProblemTimestamp)}.{nameof(InsertIngestProblemTimestamp.TimestampUtc)}",
+                $"{nameof(InsertMetricPointCount)}.{nameof(InsertMetricPointCount.PointKey)}",
+                $"{nameof(InsertMetricPointSource)}.{nameof(InsertMetricPointSource.PointKey)}",
+                $"{nameof(InsertMetricPointSource)}.{nameof(InsertMetricPointSource.Source)}",
+                $"{nameof(InsertMetricPointStartTime)}.{nameof(InsertMetricPointStartTime.PointKey)}",
+                $"{nameof(InsertMetricPointStartTime)}.{nameof(InsertMetricPointStartTime.StartTimeUnixNano)}",
+                $"{nameof(InsertMetricPointSum)}.{nameof(InsertMetricPointSum.PointKey)}",
+                $"{nameof(InsertMetricPointTemporality)}.{nameof(InsertMetricPointTemporality.PointKey)}",
+                $"{nameof(InsertMetricPointTime)}.{nameof(InsertMetricPointTime.PointKey)}",
+                $"{nameof(InsertMetricPointTime)}.{nameof(InsertMetricPointTime.TimeUnixNano)}",
+                $"{nameof(InsertMetricPointTimestamp)}.{nameof(InsertMetricPointTimestamp.PointKey)}",
+                $"{nameof(InsertMetricPointTimestamp)}.{nameof(InsertMetricPointTimestamp.TimestampUtc)}",
+                $"{nameof(InsertMetricPointUnit)}.{nameof(InsertMetricPointUnit.PointKey)}",
+                $"{nameof(InsertMetricPointUnit)}.{nameof(InsertMetricPointUnit.Unit)}",
+                $"{nameof(InsertMetricPointValue)}.{nameof(InsertMetricPointValue.PointKey)}",
+                $"{nameof(InsertModelCatalogEntry)}.{nameof(InsertModelCatalogEntry.CanonicalModelId)}",
+                $"{nameof(InsertModelCatalogEntry)}.{nameof(InsertModelCatalogEntry.DocumentationUrl)}",
+                $"{nameof(InsertModelCatalogEntry)}.{nameof(InsertModelCatalogEntry.LookupId)}",
+                $"{nameof(InsertModelCatalogEntry)}.{nameof(InsertModelCatalogEntry.RetrievedAtUtc)}",
+                $"{nameof(InsertModelCatalogEntry)}.{nameof(InsertModelCatalogEntry.Vendor)}",
+                $"{nameof(InsertModelCatalogSourceRevision)}.{nameof(InsertModelCatalogSourceRevision.LookupId)}",
+                $"{nameof(InsertModelCatalogSourceRevision)}.{nameof(InsertModelCatalogSourceRevision.SourceRevision)}",
+                $"{nameof(InsertModelCatalogVendor)}.{nameof(InsertModelCatalogVendor.Status)}",
+                $"{nameof(InsertModelCatalogVendor)}.{nameof(InsertModelCatalogVendor.Vendor)}",
+                $"{nameof(InsertModelCatalogVendorError)}.{nameof(InsertModelCatalogVendorError.LastError)}",
+                $"{nameof(InsertModelCatalogVendorError)}.{nameof(InsertModelCatalogVendorError.Vendor)}",
+                $"{nameof(InsertModelCatalogVendorRefresh)}.{nameof(InsertModelCatalogVendorRefresh.LastRefreshAtUtc)}",
+                $"{nameof(InsertModelCatalogVendorRefresh)}.{nameof(InsertModelCatalogVendorRefresh.Vendor)}",
+                $"{nameof(InsertPrediction)}.{nameof(InsertPrediction.CreatedAtUtc)}",
+                $"{nameof(InsertQuarantinedSpan)}.{nameof(InsertQuarantinedSpan.Reason)}",
+                $"{nameof(InsertQuarantinedSpan)}.{nameof(InsertQuarantinedSpan.SpanId)}",
+                $"{nameof(InsertQuarantinedSpanHarness)}.{nameof(InsertQuarantinedSpanHarness.HarnessId)}",
+                $"{nameof(InsertQuarantinedSpanHarness)}.{nameof(InsertQuarantinedSpanHarness.SpanId)}",
+                $"{nameof(InsertQuarantinedSpanName)}.{nameof(InsertQuarantinedSpanName.Name)}",
+                $"{nameof(InsertQuarantinedSpanName)}.{nameof(InsertQuarantinedSpanName.SpanId)}",
+                $"{nameof(InsertQuarantinedSpanNamespace)}.{nameof(InsertQuarantinedSpanNamespace.NamespaceName)}",
+                $"{nameof(InsertQuarantinedSpanNamespace)}.{nameof(InsertQuarantinedSpanNamespace.SpanId)}",
+                $"{nameof(InsertQuarantinedSpanSource)}.{nameof(InsertQuarantinedSpanSource.Source)}",
+                $"{nameof(InsertQuarantinedSpanSource)}.{nameof(InsertQuarantinedSpanSource.SpanId)}",
+                $"{nameof(InsertQuarantinedSpanTimestamp)}.{nameof(InsertQuarantinedSpanTimestamp.SpanId)}",
+                $"{nameof(InsertQuarantinedSpanTimestamp)}.{nameof(InsertQuarantinedSpanTimestamp.TimestampUtc)}",
+                $"{nameof(InsertRecordProvenance)}.{nameof(InsertRecordProvenance.HarnessId)}",
+                $"{nameof(InsertRecordProvenance)}.{nameof(InsertRecordProvenance.ImportedAtUtc)}",
+                $"{nameof(InsertRecordProvenance)}.{nameof(InsertRecordProvenance.SourceKey)}",
+                $"{nameof(InsertRecordProvenance)}.{nameof(InsertRecordProvenance.SpanId)}",
+                $"{nameof(InsertRecordProvenanceNativeRecord)}.{nameof(InsertRecordProvenanceNativeRecord.NativeRecordId)}",
+                $"{nameof(InsertRecordProvenanceNativeRecord)}.{nameof(InsertRecordProvenanceNativeRecord.SpanId)}",
+                $"{nameof(InsertRecordProvenanceNativeSession)}.{nameof(InsertRecordProvenanceNativeSession.NativeSessionId)}",
+                $"{nameof(InsertRecordProvenanceNativeSession)}.{nameof(InsertRecordProvenanceNativeSession.SpanId)}",
+                $"{nameof(InsertRecordSessionLink)}.{nameof(InsertRecordSessionLink.SessionKey)}",
+                $"{nameof(InsertRefreshRun)}.{nameof(InsertRefreshRun.RefreshRunId)}",
+                $"{nameof(InsertRefreshRun)}.{nameof(InsertRefreshRun.StartedAtUtc)}",
+                $"{nameof(InsertRefreshRun)}.{nameof(InsertRefreshRun.Status)}",
+                $"{nameof(InsertRefreshRun)}.{nameof(InsertRefreshRun.Trigger)}",
+                $"{nameof(InsertRefreshRunCompletion)}.{nameof(InsertRefreshRunCompletion.CompletedAtUtc)}",
+                $"{nameof(InsertRefreshRunCompletion)}.{nameof(InsertRefreshRunCompletion.RefreshRunId)}",
+                $"{nameof(InsertRefreshRunHistoryWindow)}.{nameof(InsertRefreshRunHistoryWindow.RefreshRunId)}",
+                $"{nameof(InsertRefreshRunSummary)}.{nameof(InsertRefreshRunSummary.RefreshRunId)}",
+                $"{nameof(InsertRefreshRunSummary)}.{nameof(InsertRefreshRunSummary.Summary)}",
+                $"{nameof(InsertRunBounds)}.{nameof(InsertRunBounds.EndedAtUtc)}",
+                $"{nameof(InsertRunBounds)}.{nameof(InsertRunBounds.StartedAtUtc)}",
+                $"{nameof(InsertSessionKeyAlias)}.{nameof(InsertSessionKeyAlias.AliasKey)}",
+                $"{nameof(InsertSessionKeyAlias)}.{nameof(InsertSessionKeyAlias.SessionId)}",
+                $"{nameof(InsertSessionProjection)}.{nameof(InsertSessionProjection.EndedAtUtc)}",
+                $"{nameof(InsertSessionProjection)}.{nameof(InsertSessionProjection.StartedAtUtc)}",
+                $"{nameof(InsertSourceCheckpoint)}.{nameof(InsertSourceCheckpoint.CoveredFromUtc)}",
+                $"{nameof(InsertSourceCheckpoint)}.{nameof(InsertSourceCheckpoint.CoveredThroughUtc)}",
+                $"{nameof(InsertSourceCheckpoint)}.{nameof(InsertSourceCheckpoint.Format)}",
+                $"{nameof(InsertSourceCheckpoint)}.{nameof(InsertSourceCheckpoint.HarnessId)}",
+                $"{nameof(InsertSourceCheckpoint)}.{nameof(InsertSourceCheckpoint.LastAttemptUtc)}",
+                $"{nameof(InsertSourceCheckpoint)}.{nameof(InsertSourceCheckpoint.LastStatus)}",
+                $"{nameof(InsertSourceCheckpoint)}.{nameof(InsertSourceCheckpoint.ParserContractVersion)}",
+                $"{nameof(InsertSourceCheckpoint)}.{nameof(InsertSourceCheckpoint.ParserId)}",
+                $"{nameof(InsertSourceCheckpoint)}.{nameof(InsertSourceCheckpoint.ProviderId)}",
+                $"{nameof(InsertSourceCheckpoint)}.{nameof(InsertSourceCheckpoint.SourceKey)}",
+                $"{nameof(InsertSourceCheckpointError)}.{nameof(InsertSourceCheckpointError.HarnessId)}",
+                $"{nameof(InsertSourceCheckpointError)}.{nameof(InsertSourceCheckpointError.LastErrorCode)}",
+                $"{nameof(InsertSourceCheckpointError)}.{nameof(InsertSourceCheckpointError.SourceKey)}",
+                $"{nameof(InsertSourceCheckpointSuccess)}.{nameof(InsertSourceCheckpointSuccess.HarnessId)}",
+                $"{nameof(InsertSourceCheckpointSuccess)}.{nameof(InsertSourceCheckpointSuccess.LastSuccessUtc)}",
+                $"{nameof(InsertSourceCheckpointSuccess)}.{nameof(InsertSourceCheckpointSuccess.SourceKey)}",
+                $"{nameof(InsertTokenCache)}.{nameof(InsertTokenCache.Hash)}",
+                $"{nameof(InsertTokenCacheModel)}.{nameof(InsertTokenCacheModel.Hash)}",
+                $"{nameof(InsertTokenCacheModel)}.{nameof(InsertTokenCacheModel.ModelId)}",
+                $"{nameof(MarkSessionDirty)}.{nameof(MarkSessionDirty.SessionId)}",
+                $"{nameof(ReplaceContentPurgeMark)}.{nameof(ReplaceContentPurgeMark.PurgedThroughUtc)}",
+                $"{nameof(ReplaceLastClean)}.{nameof(ReplaceLastClean.LastCleanAtUtc)}",
+                $"{nameof(ReplaceModelCatalogStatus)}.{nameof(ReplaceModelCatalogStatus.Status)}",
+                $"{nameof(UpsertMetricPoint)}.{nameof(UpsertMetricPoint.Kind)}",
+                $"{nameof(UpsertMetricPoint)}.{nameof(UpsertMetricPoint.Name)}",
+                $"{nameof(UpsertMetricPoint)}.{nameof(UpsertMetricPoint.PointKey)}",
+                $"{nameof(UpsertSession)}.{nameof(UpsertSession.SessionId)}",
+            ],
+            StatementTypes().Except(TypesWithoutFixedSql)
+                .SelectMany(WritableProperties, static (type, property) => (type, property))
+                .Where(static at => at.property.PropertyType == typeof(string)
+                    && RefusalOf(RuntimeHelpers.GetUninitializedObject(at.type), at.property, string.Empty)
+                        is DashValidationException { Code: "STORE_CONSTRAINT_VIOLATED" })
+                .Select(static at => $"{at.type.Name}.{at.property.Name}")
+                .Order(StringComparer.Ordinal));
 
     [Fact]
     public void AStatementWithoutFixedSql_IsRefused() =>
@@ -354,6 +476,10 @@ public sealed partial class StoreStatementContractTests
     [InlineData("new Microsoft.Data.Sqlite.SqliteCommand(sql)")]
     [InlineData("using SqliteCommand command = new(sql, connection);")]
     public void EveryWayToSetCommandText_IsFound(string code) => Assert.Matches(SetsCommandText(), code);
+
+    /// <summary>Only a text that stores a row names what it writes <c>INTO</c>, wherever the word stands.</summary>
+    [GeneratedRegex(@"\bINTO\b", RegexOptions.IgnoreCase)]
+    private static partial Regex StoresARow();
 
     [GeneratedRegex(@"\bCommandText\s*(?:\+|\?\?)?=[^=]|\bnew\s+(?:[\w.:]+\.)?SqliteCommand\s*\(\s*[^)\s]|\bSqliteCommand\s+\w+\s*=\s*new\s*\(\s*[^)\s]")]
     private static partial Regex SetsCommandText();
