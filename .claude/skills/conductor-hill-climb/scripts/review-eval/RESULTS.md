@@ -541,4 +541,4 @@ Round 4 found 13 with the other passes included: the documents pass found the th
 - **The known false alarm on 872 `DashEndpointMappings.cs:992` came back**, although the instruction asks for a normal use and a decision.
 - One run each: part of the difference of four can be chance. It is no sign of an improvement.
 
-Fifteen of the 30 code findings have not been found in any round. The instructions of round 4 are restored. Rewording has not moved the code score in rounds 2, 3 and 5; effort and separate passes did. The next thing to change is the model of the code pass.
+Fifteen of the 30 code findings have not been found in any round. The instructions of round 4 are restored. Rewording has not moved the code score in rounds 2, 3 and 5; effort and separate passes did. The model is not the next thing to change (owner, 2026-12-31): the wording and the approach are. [WORKFLOW-DRAFT.md](WORKFLOW-DRAFT.md) takes the skill apart and proposes the next version.
