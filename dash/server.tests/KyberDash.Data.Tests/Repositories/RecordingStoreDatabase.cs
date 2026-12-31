@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 using KyberDash.Core.Repositories;
 using KyberDash.Core.Resilience;
 using KyberDash.Data.Repositories;
@@ -12,7 +13,7 @@ namespace KyberDash.Data.Tests.Repositories;
 /// which statements a code path issued and how each read is scoped.
 /// </summary>
 /// <param name="databasePath">Database file path.</param>
-public sealed class RecordingStoreDatabase(string databasePath) : IStoreDatabase
+public sealed partial class RecordingStoreDatabase(string databasePath) : IStoreDatabase
 {
     private readonly SqliteStoreDatabase inner = new(
         databasePath,
@@ -21,6 +22,7 @@ public sealed class RecordingStoreDatabase(string databasePath) : IStoreDatabase
 
     private readonly List<string> executedSql = [];
     private readonly List<string> executedReads = [];
+    private readonly Dictionary<string, IStoreStatement> statements = new(StringComparer.Ordinal);
 
     /// <inheritdoc />
     public string DatabasePath => inner.DatabasePath;
@@ -62,7 +64,10 @@ public sealed class RecordingStoreDatabase(string databasePath) : IStoreDatabase
     public long FreelistPageCount() =>
         inner.QueryRows(new CountFreePages(), static reader => reader.GetInt64(reader.GetOrdinal("freelist_count")))[0];
 
-    /// <summary>Asks SQLite how it runs a recorded read.</summary>
+    /// <summary>
+    /// Asks SQLite how it runs a recorded read. The statement is planned with its parameters bound, the way the
+    /// store runs it: SQLite plans a literal differently.
+    /// </summary>
     /// <param name="read">One of <see cref="ExecutedReads"/>.</param>
     /// <returns>The steps of the query plan.</returns>
     // slopwatch-ignore: SW002 CA2100 suppressed because the text is a statement this database recorded in a test
@@ -74,7 +79,9 @@ public sealed class RecordingStoreDatabase(string databasePath) : IStoreDatabase
             new SqliteConnectionStringBuilder { DataSource = DatabasePath, Pooling = false }.ToString());
         connection.Open();
         using SqliteCommand command = connection.CreateCommand();
-        command.CommandText = "EXPLAIN QUERY PLAN " + read;
+        IStoreStatement statement = statements[read];
+        command.CommandText = ExplainTextOf(statement);
+        statement.Bind(command.Parameters);
         using SqliteDataReader reader = command.ExecuteReader();
         List<string> steps = [];
         while (reader.Read())
@@ -90,7 +97,9 @@ public sealed class RecordingStoreDatabase(string databasePath) : IStoreDatabase
     {
         ArgumentNullException.ThrowIfNull(statement);
         executedSql.Add(StoreStatementText.Of(statement));
-        executedReads.Add(Render(statement));
+        string read = Render(statement);
+        executedReads.Add(read);
+        statements[read] = statement;
         return inner.QueryRows(statement, map);
     }
 
@@ -108,14 +117,16 @@ public sealed class RecordingStoreDatabase(string databasePath) : IStoreDatabase
 
     private static string Render(IStoreStatement statement)
     {
-        string rendered = StoreStatementText.Of(statement);
-        foreach ((string name, object? value) in StatementParameters.Of(statement))
-        {
-            rendered = rendered.Replace(name, RenderLiteral(value), StringComparison.Ordinal);
-        }
-
-        return rendered;
+        Dictionary<string, object?> values = StatementParameters.Of(statement).ToDictionary(StringComparer.Ordinal);
+        return ParameterMarker().Replace(
+            StoreStatementText.Of(statement),
+            marker => values.TryGetValue(marker.Value, out object? value) ? RenderLiteral(value) : marker.Value);
     }
+
+    private static string ExplainTextOf(IStoreStatement statement) => $"EXPLAIN QUERY PLAN {StoreStatementText.Of(statement)}";
+
+    [GeneratedRegex(@"\$[A-Za-z_]\w*")]
+    private static partial Regex ParameterMarker();
 
     private static string RenderLiteral(object? value) => value switch
     {

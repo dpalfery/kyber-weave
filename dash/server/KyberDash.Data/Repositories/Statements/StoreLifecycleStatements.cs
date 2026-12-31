@@ -40,10 +40,10 @@ internal sealed record InvalidateCheckpoints : IStoreStatement;
 internal sealed record StampVersions : IStoreStatement
 {
     /// <summary>Schema version of this build.</summary>
-    public required int SchemaVersion { get; init; }
+    public required int SchemaVersion { get; init => field = StoreValue.Positive(value); }
 
     /// <summary>Detector version of this build.</summary>
-    public required int DetectorVersion { get; init; }
+    public required int DetectorVersion { get; init => field = StoreValue.Positive(value); }
 
     /// <inheritdoc />
     public void Bind(SqliteParameterCollection parameters)

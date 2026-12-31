@@ -5,7 +5,7 @@ doc-type: coding-standard
 status: current
 technology: sqlite
 owner: dpalfery
-last-reviewed: 2026-11-26
+last-reviewed: 2026-12-30
 ---
 
 # SQLite coding standard

@@ -1468,8 +1468,8 @@ been opened. `StoreCompositionTests` fails when a store class inherits from anot
 its SQL is a constant in the `StoreSql` attribute and its values are checked properties bound as parameters
 ([ADR 0100](../adr/0100-a-kyberdash-store-statement-is-a-type-with-fixed-sql.md)). `CreateTablesStatement` and
 `StoredTableStatement` name tables, so they take the schema catalog's definitions and refuse any other.
-Classes that have not moved to statement types import the text path from `Repositories/TextSql/`;
-`StoreStatementContractTests` lists them and fails when another file uses SQL text.
+Classes that have not moved to statement types still use SQL text: reads through `Repositories/TextSql/`, writes
+through `SqlBatch`. `StoreStatementContractTests` lists them and fails when another file uses SQL text.
 
 `AddDashDataServices` registers these components, the data-layer repositories that sit on
 them, and every harness mapper; the live read path (`KyberBridgeEngine`, projection, rollups,
