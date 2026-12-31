@@ -8,6 +8,7 @@ using KyberWeave.Core.Configuration;
 using KyberWeave.Core.Diagnostics;
 using KyberWeave.Core.Docs.Code;
 using KyberWeave.Core.Docs.Search;
+using KyberWeave.Domain.Docs;
 using ModelContextProtocol.Server;
 
 namespace KyberWeave.Mcp;

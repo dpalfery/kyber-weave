@@ -325,12 +325,12 @@ public sealed class ZCodeRendererContractTests
         SquadArbiterWiring? arbiter)
     {
         SquadRendererRegistry registry = tree.Registry([new ZCodeRenderer()]);
+        ISquadGlobalRootResolver? globalRoots = scope == SquadDeploymentScope.Global ? new FixedGlobalRoots(tree.Files.Root) : null;
         return await registry.RenderAsync(tree.Prepare(new SquadRenderRequest(
             tree.ProductRoot,
             [SquadTarget.ZCode],
             scope,
-            GlobalRoots: scope == SquadDeploymentScope.Global ? new FixedGlobalRoots(tree.Files.Root) : null,
-            Arbiter: arbiter)));
+            Arbiter: arbiter), globalRoots), globalRoots);
     }
 
     /// <summary>Resolves each target's global root to a folder under a fixed base, so no home folder is read.</summary>
@@ -338,6 +338,9 @@ public sealed class ZCodeRendererContractTests
     {
         public string ResolveGlobalRoot(SquadTarget target) =>
             Path.Combine(baseRoot, "global", SquadTargetCatalog.GetToken(target));
+
+        /// <inheritdoc />
+        public string? HomeDirectory => null;
     }
 
     [Fact]
@@ -792,13 +795,13 @@ public sealed class ZCodeRendererContractTests
         // the copy through the same path. The canonical description stays untouched.
         CanonicalSquadTree tree = CanonicalSquadTree.Create();
 
-        string skillFile = tree.PathOf("skills/app-docs-standard/SKILL.md");
+        string skillFile = tree.PathOf("skills/kw-app-docs-standard/SKILL.md");
         string skillText = tree.Files.ReadAllText(skillFile);
         string[] skillLines = skillText.Split('\n');
         int descriptionIndex = Array.FindIndex(
             skillLines,
             line => line.StartsWith("description:", StringComparison.Ordinal));
-        Assert.True(descriptionIndex >= 0, "app-docs-standard SKILL.md has no description line to seed.");
+        Assert.True(descriptionIndex >= 0, "kw-app-docs-standard SKILL.md has no description line to seed.");
         skillLines[descriptionIndex] = skillLines[descriptionIndex].TrimEnd() + " Say \"hello\".";
         tree.Files.WriteAllText(skillFile, string.Join('\n', skillLines));
 

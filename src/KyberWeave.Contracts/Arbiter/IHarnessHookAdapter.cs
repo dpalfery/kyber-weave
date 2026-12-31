@@ -15,13 +15,13 @@ public interface IHarnessHookAdapter
     /// false, <c>READY-001</c> answers <c>returns-unobservable</c>
     /// (Q17 option (a)): pre-dispatch gating still runs, completion order is advisory.
     /// </summary>
-    bool ObservesReturns => true;
+    bool ObservesReturns { get; }
 
     /// <summary>
-    /// Whether the harness lets the Arbiter set a sub-agent's model, and through which field. The default
-    /// declares no override, so a harness only offers one by saying so here.
+    /// Whether the harness lets the Arbiter set a sub-agent's model, and through which field. A harness
+    /// only offers an override by saying so here.
     /// </summary>
-    ModelOverrideCapability ModelOverride => ModelOverrideCapability.Unsupported;
+    ModelOverrideCapability ModelOverride { get; }
 
     /// <summary>True when the event passes untouched. Must not touch configuration:
     /// the host returns before <c>.kyber-weave/kyber-weave.yml</c> is loaded.</summary>
@@ -32,7 +32,7 @@ public interface IHarnessHookAdapter
     /// directory, so configuration loads from the workspace the event belongs to:
     /// Antigravity names it in <c>workspacePaths[0]</c> ([F10]) and has no
     /// <c>cwd</c> at all.</summary>
-    string? RepoRootOf(JsonElement payload) => null;
+    string? RepoRootOf(JsonElement payload);
 
     /// <summary>
     /// The document an event is answered with before configuration is loaded, or null
@@ -41,7 +41,7 @@ public interface IHarnessHookAdapter
     /// writing nothing, while harnesses whose only documented output is a document
     /// (Antigravity writes <c>{}</c> for every event, [F10]) must still write it here.
     /// </summary>
-    string? AnswerWithoutConfig(JsonElement payload, string? renderedCaller) => null;
+    string? AnswerWithoutConfig(JsonElement payload, string? renderedCaller);
 
     /// <summary>
     /// The document the disabled-arbiter path answers with, or null when the harness
@@ -50,15 +50,15 @@ public interface IHarnessHookAdapter
     /// write their allow shape here too, so a disabled Arbiter is indistinguishable
     /// from an allowed one in that harness's own protocol.
     /// </summary>
-    string? DisabledAllowDocument => null;
+    string? DisabledAllowDocument { get; }
 
     /// <summary>
     /// The document that allows this particular event, for a harness whose allow differs by event (Antigravity
-    /// answers a pre-tool event with a decision and a post-tool event with <c>{}</c>). Defaults to
-    /// <see cref="DisabledAllowDocument"/>. Must not touch configuration.
+    /// answers a pre-tool event with a decision and a post-tool event with <c>{}</c>). A harness whose allow
+    /// does not differ by event answers <see cref="DisabledAllowDocument"/>. Must not touch configuration.
     /// </summary>
     /// <param name="payload">The harness event, or the default element when it could not be parsed.</param>
-    string? AllowDocument(JsonElement payload) => DisabledAllowDocument;
+    string? AllowDocument(JsonElement payload);
 
     /// <summary>
     /// The question that finds the hook sources which would also fire for this payload, or null when the payload is
@@ -66,13 +66,13 @@ public interface IHarnessHookAdapter
     /// with it to decide whether a project hook already covers the dispatch. Must not touch configuration.
     /// </summary>
     /// <param name="payload">The harness event.</param>
-    HookCoverageQuery? CoverageQuery(JsonElement payload) => null;
+    HookCoverageQuery? CoverageQuery(JsonElement payload);
 
     /// <summary>
     /// The claim that one evaluation of this payload takes, or null when the payload is not a sub-agent
     /// dispatch event or carries no tool use id. Must not touch configuration.
     /// </summary>
-    DispatchClaimKey? ClaimKey(JsonElement payload) => null;
+    DispatchClaimKey? ClaimKey(JsonElement payload);
 
     /// <summary>
     /// The document that carries the prompt in place of a dispatch's identity line, or null when the
@@ -87,7 +87,7 @@ public interface IHarnessHookAdapter
     /// <param name="payload">The harness event.</param>
     /// <param name="renderedCaller">The <c>--caller</c> the hook command was given, when it was.</param>
     /// <param name="context">The hook context carrying the prompt service.</param>
-    string? RenderPromptInsertion(JsonElement payload, string? renderedCaller, HookContext context) => null;
+    string? RenderPromptInsertion(JsonElement payload, string? renderedCaller, HookContext context);
 
     /// <summary>Handles a classified event. Returns the exact stdout text:
     /// empty means proceed.</summary>

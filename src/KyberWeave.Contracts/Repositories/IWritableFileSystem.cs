@@ -51,7 +51,7 @@ public interface IWritableFileSystem : IFileSystem
     /// <exception cref="InvalidOperationException">The path has no parent directory.</exception>
     /// <exception cref="UnauthorizedAccessException">The process may not write the file or its directory.</exception>
     /// <exception cref="IOException">The write or the rename could not complete.</exception>
-    void WriteAllTextAtomic(string path, string contents, bool flushToDisk) => WriteAllTextAtomic(path, contents);
+    void WriteAllTextAtomic(string path, string contents, bool flushToDisk);
 
     /// <summary>Writes a whole file as bytes so a reader never sees it half written: a full temporary sibling is renamed over it.</summary>
     /// <param name="path">The file to create or replace.</param>
@@ -70,7 +70,7 @@ public interface IWritableFileSystem : IFileSystem
     /// <exception cref="InvalidOperationException">The path has no parent directory.</exception>
     /// <exception cref="UnauthorizedAccessException">The process may not write the file or its directory.</exception>
     /// <exception cref="IOException">The write or the rename could not complete.</exception>
-    void WriteAllBytesAtomic(string path, byte[] bytes, bool flushToDisk) => WriteAllBytesAtomic(path, bytes);
+    void WriteAllBytesAtomic(string path, byte[] bytes, bool flushToDisk);
 
     /// <summary>Moves a file to a path that must be free, as one rename.</summary>
     /// <param name="sourcePath">The file to move.</param>
@@ -170,12 +170,10 @@ public interface IWritableFileSystem : IFileSystem
     /// <remarks>
     ///     Unix file systems need this after a rename. Windows does not: NTFS journals its metadata, and a directory
     ///     cannot be opened for flushing there, so the implementation does nothing. An in-memory implementation has no
-    ///     device and does nothing either. The default does nothing, for implementations that wrap no device.
+    ///     device and does nothing either.
     /// </remarks>
     /// <exception cref="DirectoryNotFoundException">The directory does not exist.</exception>
-    void FlushDirectory(string directoryPath)
-    {
-    }
+    void FlushDirectory(string directoryPath);
 
     /// <summary>Moves a directory and everything under it to a path that must be free, as one rename.</summary>
     /// <param name="sourcePath">The directory to move.</param>

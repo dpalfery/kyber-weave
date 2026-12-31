@@ -5,6 +5,7 @@ using KyberWeave.Contracts.Services;
 using KyberWeave.Core.Docs.Scaffolding;
 using KyberWeave.Data.Configuration;
 using KyberWeave.Data.Review;
+using KyberWeave.Domain.Processes;
 using KyberWeave.Tests.Fakes;
 using KyberWeave.Tests.FileSystem;
 

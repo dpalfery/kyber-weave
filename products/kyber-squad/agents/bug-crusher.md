@@ -10,7 +10,7 @@ copilot-tools: [vscode/runCommand, vscode/toolSearch, vscode/askQuestions, read/
 # docs-dev for the documentation-impact review. The escalated path adds architect, which
 # plans; a developer agent, which writes a failing test when no developer takes the fix; code-reviewer, which judges the finished fix; and
 # every developer agent a task can route to. `review-lens` and `review-triage` are for the
-# `review-council` skill only: on a harness where a sub-agent cannot dispatch, this session
+# `kw-review-council` skill only: on a harness where a sub-agent cannot dispatch, this session
 # starts the reviewer's seats for it. `root-fixer` grants `delegate` for exactly this; the roster is what keeps
 # the grant scoped to these agents. Discovery stays off it on purpose: the architect owns
 # its own discovery delegates, and the reviewer names the lenses this session seats.

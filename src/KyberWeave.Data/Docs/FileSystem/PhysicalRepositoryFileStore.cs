@@ -3,6 +3,7 @@ using KyberWeave.Core.Configuration;
 using KyberWeave.Core.Docs.Closeout;
 using KyberWeave.Core.FileSystem;
 using KyberWeave.Data.Hooks;
+using KyberWeave.Domain.Files;
 
 namespace KyberWeave.Data.Docs.FileSystem;
 

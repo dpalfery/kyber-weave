@@ -1,5 +1,6 @@
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.Arbiter;
+using KyberWeave.Domain.Arbiter;
 
 namespace KyberWeave.Tests.Fakes;
 

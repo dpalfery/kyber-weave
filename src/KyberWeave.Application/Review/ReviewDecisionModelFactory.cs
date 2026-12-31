@@ -75,7 +75,7 @@ public sealed class ReviewDecisionModelFactory(
         }
 
         DiagnosticReport ignored = new();
-        ArbiterProviderCreation? creation = await arbiter
+        IArbiterProviderCreation? creation = await arbiter
             .CreateProviderAsync(config, null, ignored, cancellationToken)
             .ConfigureAwait(false);
         return creation is null

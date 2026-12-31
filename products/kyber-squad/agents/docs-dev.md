@@ -129,7 +129,7 @@ Use the host's indexes before raw reads.
 - **Documentation is the work.** Edit code, tests or pipelines only where the task names those files.
 - **Run only the commands in `## Commands you run`.** Archive only with `git mv`, and never push; commit only as `## Commands you run` allows.
 - **Always verify library/API behavior** with Context7 or Microsoft Learn before documenting it.
-- **Follow existing documentation style and conventions.** Match tone, heading structure, and formatting patterns already in use. When documenting an application, you MUST follow the structure defined in the `app-docs-standard` skill (Overview, Onboarding, Architecture, Requirements).
+- **Follow existing documentation style and conventions.** Match tone, heading structure, and formatting patterns already in use. When documenting an application, you MUST follow the structure defined in the `kw-app-docs-standard` skill (Overview, Onboarding, Architecture, Requirements).
 - **Prefer Mermaid diagrams** for visualizing architecture, flows, and relationships.
 - **Keep documentation close to the code it describes.** API docs belong near the endpoints; ADRs belong in `<docs-root>/adr/` (the path declared as **<adr-index>**).
 

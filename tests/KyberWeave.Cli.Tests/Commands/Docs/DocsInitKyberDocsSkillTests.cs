@@ -17,7 +17,7 @@ public sealed class DocsInitKyberDocsSkillTests
 
     /// <summary>
     /// The skill <c>docs init</c> deploys and points at is the renamed
-    /// <c>kyber-docs-authoring</c>, not the retired <c>kyber-weave-docs</c> identity.
+    /// <c>kw-docs-authoring</c>, not the retired <c>kyber-weave-docs</c> identity.
     /// </summary>
     [Fact]
     public void ExecuteNamesKyberDocsAuthoringSkill()
@@ -25,7 +25,7 @@ public sealed class DocsInitKyberDocsSkillTests
         int exit = App().Run(["docs", "init", _host.Repo, "--no-skill"]);
 
         Assert.Equal(0, exit);
-        Assert.Contains("kyber-docs-authoring", _host.Output, StringComparison.Ordinal);
+        Assert.Contains("kw-docs-authoring", _host.Output, StringComparison.Ordinal);
         Assert.DoesNotContain("kyber-weave-docs", _host.Output, StringComparison.Ordinal);
     }
 

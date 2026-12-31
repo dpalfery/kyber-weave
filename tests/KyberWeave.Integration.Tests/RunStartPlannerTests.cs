@@ -4,6 +4,7 @@ using KyberWeave.Cli;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.Processes;
 using KyberWeave.Core.RunStart;
+using KyberWeave.Domain.Processes;
 using KyberWeave.Tests.FileSystem;
 using KyberWeave.Tests.Processes;
 using Microsoft.Extensions.DependencyInjection;

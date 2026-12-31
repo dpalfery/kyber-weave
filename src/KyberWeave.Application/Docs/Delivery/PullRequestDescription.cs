@@ -13,7 +13,7 @@ namespace KyberWeave.Core.Docs.Delivery;
 /// </remarks>
 /// <summary>
 /// Lays a <see cref="PullRequestContent"/> out in the one pull request description format, the
-/// <c>create-pull-request</c> skill's <c>assets/pull-request-description.md</c>, embedded here so the skill and the
+/// <c>kw-create-pull-request</c> skill's <c>assets/pull-request-description.md</c>, embedded here so the skill and the
 /// deliver tool cannot drift apart. A host pull request template, when the repository has one, decides the sections
 /// instead.
 /// </summary>

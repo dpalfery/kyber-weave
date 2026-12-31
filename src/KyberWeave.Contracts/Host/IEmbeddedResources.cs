@@ -1,3 +1,5 @@
+using KyberWeave.Domain.Host;
+
 namespace KyberWeave.Contracts.Host;
 
 /// <summary>The resources compiled into an assembly, read by manifest name.</summary>

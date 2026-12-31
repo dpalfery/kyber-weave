@@ -6,6 +6,8 @@ using KyberWeave.Core;
 using KyberWeave.Core.Configuration;
 using KyberWeave.Core.Docs.Search;
 using KyberWeave.Core.Docs.Validation;
+using KyberWeave.Domain.Docs;
+using KyberWeave.Domain.Skills;
 using KyberWeave.Tests.Fakes;
 using KyberWeave.Tests.FileSystem;
 using Microsoft.Extensions.DependencyInjection;

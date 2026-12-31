@@ -227,6 +227,9 @@ public sealed class SquadLegacySingleRootCliTests
     {
         public string ResolveGlobalRoot(SquadTarget target) =>
             Path.Combine(root, SquadTargetCatalog.GetToken(target));
+
+        /// <inheritdoc />
+        public string? HomeDirectory => null;
     }
 
     #endregion

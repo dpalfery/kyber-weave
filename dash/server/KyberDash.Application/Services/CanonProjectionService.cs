@@ -53,11 +53,12 @@ public class CanonProjectionService : ICanonProjectionService
         {
             return new ProjectionPassReport(
                 Built: 0,
-                Skipped: projections.ListSessionProjections().Count,
+                Skipped: projections.CountSessionProjections(),
                 Pruned: 0,
                 Findings: 0,
                 RebuiltKeys: [],
-                SkippedKeys: []);
+                SkippedKeys: [],
+                Scope: projector.UnchangedScope());
         }
 
         return projector.ProjectIncremental();
@@ -71,7 +72,7 @@ public class CanonProjectionService : ICanonProjectionService
     public (ProjectionPassReport Projection, IReadOnlyList<HarnessRollupRow> Rollups) ProjectAll()
     {
         ProjectionPassReport projection = ProjectIncremental();
-        IReadOnlyList<HarnessRollupRow> harnessRollups = ProjectRunsAndHarnesses();
+        IReadOnlyList<HarnessRollupRow> harnessRollups = rollups.ProjectRunsAndHarnesses(projection);
         return (projection, harnessRollups);
     }
 }

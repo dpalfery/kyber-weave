@@ -125,25 +125,25 @@ public sealed class SquadCanonicalContentTests
 
     private static readonly string[] ExpectedSkills =
     [
-        "app-docs-standard",
-        "architecture-decision-record",
         "azure-cli",
         "azure-naming",
         "bug-crusher",
         "change-scope",
         "code-review",
-        "create-pull-request",
         "delivery-execution",
         "dp-code-reviewer",
         "github-cli",
+        "kw-app-docs-standard",
+        "kw-architecture-decision-record",
         "kw-bug-crusher",
+        "kw-create-pull-request",
         "kw-plan-and-execute",
+        "kw-review-council",
         "kw-review-loop",
+        "kw-security-review",
+        "kw-setup-dev-environment",
         "kw-spec",
         "lm-studio-cli",
-        "review-council",
-        "security-review",
-        "setup-dev-environment",
         "task-gate"
     ];
 
@@ -598,7 +598,7 @@ public sealed class SquadCanonicalContentTests
     /// </summary>
     [Theory]
     [InlineData("kw-conductor-v4", "", "for a spec task, its `taskId`")]
-    [InlineData("kw-conductor-v4", "", "`create-pull-request` skill, as a draft, without its review")]
+    [InlineData("kw-conductor-v4", "", "`kw-create-pull-request` skill, as a draft, without its review")]
     [InlineData("kw-plan-and-execute", "", "with Draft set, and skip its pre-open review")]
     [InlineData("kw-plan-and-execute", "", "its closeout task replaces step 6")]
     [InlineData("kw-plan-and-execute", "", "records another development mode overrides this")]

@@ -5,6 +5,8 @@ using System.Text.Json.Nodes;
 using KyberWeave.Contracts.Host;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.FileSystem;
+using KyberWeave.Domain.Files;
+using KyberWeave.Domain.Host;
 
 namespace KyberWeave.Core.Squad.Deployment;
 

@@ -4,6 +4,8 @@ using KyberWeave.Contracts.Paths;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Contracts.Services;
 using KyberWeave.Core.Processes;
+using KyberWeave.Data.Processes;
+using KyberWeave.Domain.CodeGraph;
 using KyberWeave.Domain.Doctor;
 using KyberWeave.Kernel.FileSystem;
 

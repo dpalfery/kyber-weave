@@ -3,6 +3,8 @@ using System.Globalization;
 using System.Text;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.Processes;
+using KyberWeave.Data.Processes;
+using KyberWeave.Domain.Processes;
 
 namespace KyberWeave.Tests.Fakes;
 
@@ -129,7 +131,7 @@ public sealed class ScriptedProcessRunner : IProcessRunner
     public ProcessResult Run(ProcessStartInfo startInfo, string standardInput)
     {
         ProcessRunResult result = RunAsync(
-            ProcessRunRequest.FromStartInfo(startInfo, standardInput, timeout: null),
+            ProcessRunnerAsyncViews.FromStartInfo(startInfo, standardInput, timeout: null),
             CancellationToken.None).GetAwaiter().GetResult();
         return new ProcessResult(result.ExitCode, result.StandardOutput, result.StandardError);
     }

@@ -326,12 +326,12 @@ public sealed class ArbiterCopilotRenderingTests : IDisposable
     private async Task<SquadRenderResult> RenderAsync(SquadArbiterWiring? arbiter, SquadDeploymentScope scope)
     {
         SquadRendererRegistry registry = _fixture.Registry([new CopilotRenderer()]);
+        FixedGlobalRoots globalRoots = new(_fixture.Path);
         SquadRenderResult result = await registry.RenderAsync(new SquadRenderRequest(
             SourceDirectory: _fixture.Path,
             Targets: [SquadTarget.Copilot],
             Scope: scope,
-            GlobalRoots: new FixedGlobalRoots(_fixture.Path),
-            Arbiter: arbiter).Prepared(_fixture));
+            Arbiter: arbiter).Prepared(_fixture, globalRoots), globalRoots);
         Assert.True(result.Success, string.Join("; ", result.Errors));
         return result;
     }
@@ -342,6 +342,9 @@ public sealed class ArbiterCopilotRenderingTests : IDisposable
         {
             return Path.Combine(root, SquadTargetCatalog.GetToken(target));
         }
+
+        /// <inheritdoc />
+        public string? HomeDirectory => null;
     }
 
     private static SquadDeploymentFile AgentFile(SquadRenderResult result, string agentName, SquadDeploymentScope scope)

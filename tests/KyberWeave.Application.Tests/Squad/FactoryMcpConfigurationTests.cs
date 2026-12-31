@@ -1,5 +1,6 @@
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.Squad.Deployment;
+using KyberWeave.Domain.Squad;
 using KyberWeave.Tests.Fakes;
 using Xunit;
 

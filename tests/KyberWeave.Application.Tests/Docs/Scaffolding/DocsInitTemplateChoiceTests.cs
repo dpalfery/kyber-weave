@@ -1,8 +1,11 @@
+using KyberWeave.Contracts.Host;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Contracts.Services;
 using KyberWeave.Core.Configuration;
 using KyberWeave.Core.Docs.Scaffolding;
+using KyberWeave.Data.Host;
 using KyberWeave.Tests;
+using KyberWeave.Tests.Fakes;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -52,29 +55,53 @@ public class DocsInitTemplateChoiceTests
     [Fact]
     public async Task DocsInitWritesSkillsYmlAndCopiesTheAssignedShippedSkills()
     {
-        await Scaffolding.ScaffoldAsync(_host.Repo, standards: ["tauri"]);
+        await ScaffoldingThatShipsSkills().ScaffoldAsync(_host.Repo, standards: ["tauri"]);
 
         string list = _host.Files.ReadAllText(PathOf("docs/standards/tauri/tauri.skills.yml"));
-        Assert.Contains("tauri-v2-reference", list, StringComparison.Ordinal);
+        Assert.Contains("kw-child", list, StringComparison.Ordinal);
 
         // tauri builds on rust, so the parent's skill comes with it.
-        Assert.True(_host.Files.FileExists(PathOf("docs/standards/skills/tauri-v2-reference/SKILL.md")));
-        Assert.True(_host.Files.FileExists(PathOf("docs/standards/skills/rust-cross-build/SKILL.md")));
-        Assert.False(_host.Files.DirectoryExists(PathOf("docs/standards/skills/go-gates")));
+        Assert.True(_host.Files.FileExists(PathOf("docs/standards/skills/kw-child/SKILL.md")));
+        Assert.True(_host.Files.FileExists(PathOf("docs/standards/skills/kw-parent/SKILL.md")));
+        Assert.False(_host.Files.DirectoryExists(PathOf("docs/standards/skills/kw-unrelated")));
     }
 
     [Fact]
     public async Task DocsInitDoesNotOverwriteAnExistingRepositorySkillFolder()
     {
-        const string mine = "---\nname: tauri-v2-reference\ndescription: Mine.\n---\n\nMine.\n";
-        string skill = PathOf("docs/standards/skills/tauri-v2-reference/SKILL.md");
+        const string mine = "---\nname: kw-child\ndescription: Mine.\n---\n\nMine.\n";
+        string skill = PathOf("docs/standards/skills/kw-child/SKILL.md");
         _host.Files.CreateDirectory(Path.GetDirectoryName(skill)!);
         _host.Files.WriteAllText(skill, mine);
 
-        await Scaffolding.ScaffoldAsync(_host.Repo, standards: ["tauri"], force: true);
+        await ScaffoldingThatShipsSkills().ScaffoldAsync(_host.Repo, standards: ["tauri"], force: true);
 
         Assert.Equal(mine, _host.Files.ReadAllText(skill));
-        Assert.True(_host.Files.FileExists(PathOf("docs/standards/skills/rust-cross-build/SKILL.md")));
+        Assert.True(_host.Files.FileExists(PathOf("docs/standards/skills/kw-parent/SKILL.md")));
+    }
+
+    /// <summary>
+    /// Scaffolding over this build's templates plus three made-up shipped skills: one the tauri template lists,
+    /// one its parent lists and one neither does. No on-demand skill ships today, so the test brings its own.
+    /// </summary>
+    private IDocsScaffoldingService ScaffoldingThatShipsSkills()
+    {
+        string[] names = ["kw-child", "kw-parent", "kw-unrelated"];
+        FakeEmbeddedResources added = new FakeEmbeddedResources()
+            .Add(
+                "KwSkills/skills.manifest.yml",
+                "skills:\n" + string.Concat(names.Select(name => $"  - name: {name}\n    files:\n      - SKILL.md\n")))
+            .Add(KyberStandardsTemplates.ResourceName("tauri", KyberStandardsTemplates.Part.Skills), "- kw-child\n")
+            .Add(KyberStandardsTemplates.ResourceName("rust", KyberStandardsTemplates.Part.Skills), "- kw-parent\n");
+        foreach (string name in names)
+        {
+            _ = added.Add($"KwSkills/{name}/SKILL.md", $"---\nname: {name}\ndescription: Shipped.\n---\n\nBody.\n");
+        }
+
+        IEmbeddedResources resources = new LayeredEmbeddedResources(
+            added, new AssemblyEmbeddedResources(typeof(KyberStandardsTemplates).Assembly));
+        return _host.Services(services => services.AddSingleton(resources))
+            .GetRequiredService<IDocsScaffoldingService>();
     }
 
     [Fact]

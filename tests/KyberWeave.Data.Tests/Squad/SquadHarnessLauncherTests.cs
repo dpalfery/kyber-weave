@@ -1,6 +1,6 @@
 using System.Diagnostics;
-using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.Squad.Deployment;
+using KyberWeave.Domain.Host;
 using KyberWeave.Tests.Fakes;
 using KyberWeave.Tests.FileSystem;
 using Xunit;

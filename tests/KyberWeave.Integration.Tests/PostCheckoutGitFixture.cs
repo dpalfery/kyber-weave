@@ -2,6 +2,8 @@ using System.Diagnostics;
 using System.Globalization;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.Processes;
+using KyberWeave.Data.Processes;
+using KyberWeave.Domain.Processes;
 
 namespace KyberWeave.Integration.Tests;
 
@@ -187,7 +189,7 @@ internal sealed class PostCheckoutGitFixture : IDisposable
         }
 
         ProcessRunResult run = Executor(path).RunAsync(
-            ProcessRunRequest.FromStartInfo(startInfo, string.Empty, ChildTimeout),
+            ProcessRunnerAsyncViews.FromStartInfo(startInfo, string.Empty, ChildTimeout),
             CancellationToken.None).GetAwaiter().GetResult();
         return new ProcessResult(run.ExitCode, run.StandardOutput, run.StandardError);
     }

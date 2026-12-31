@@ -542,13 +542,12 @@ public abstract class KyberBridgeEngineBase
     /// </remarks>
     public void EnsureProjected()
     {
-        bool builtOrPruned = false;
+        ProjectionPassReport? pass = null;
         if (!projector.IsProjectionCurrentForReads())
         {
             try
             {
-                ProjectionPassReport report = projector.ProjectIncrementalForReads();
-                builtOrPruned = report.Built > 0 || report.Pruned > 0;
+                pass = projector.ProjectIncrementalForReads();
             }
             catch (Exception ex) when (IsTransientStoreFault(ex))
             {
@@ -559,8 +558,18 @@ public abstract class KyberBridgeEngineBase
             }
         }
 
-        if (builtOrPruned
-            || (projections.ListSessionProjections().Count > 0 && projections.ListHarnessRollups().Count == 0))
+        if (pass is { Built: > 0 } or { Pruned: > 0 })
+        {
+            rollups.ProjectRunsAndHarnesses(pass);
+            return;
+        }
+
+        if (pass is not null)
+        {
+            rollups.NotePassWithoutTotals(pass);
+        }
+
+        if (projections.CountSessionProjections() > 0 && projections.ListHarnessRollups().Count == 0)
         {
             rollups.ProjectRunsAndHarnesses();
         }

@@ -4,6 +4,7 @@ using KyberWeave.Core.Diagnostics;
 using KyberWeave.Core.Skills.Model;
 using KyberWeave.Core.Skills.Routing;
 using KyberWeave.Core.Skills.Security;
+using KyberWeave.Domain.Skills;
 using KyberWeave.Tests.Fakes;
 using KyberWeave.Tests.FileSystem;
 using Xunit;

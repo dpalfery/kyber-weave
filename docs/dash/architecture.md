@@ -6,7 +6,7 @@ component: KyberDash
 source-root: dash
 status: current
 owner: dpalfery
-last-reviewed: 2026-12-25
+last-reviewed: 2026-12-30
 decided-by:
   - adr/0084-kyberdash-csharp-engine
   - adr/0020-kyberdash-one-time-fork
@@ -1259,6 +1259,20 @@ and both end in the same projection of it
 divergence this seam exists to prevent, and the manual `kyberdash kyber build` command runs the
 exact same projection.
 
+An update costs what the changed sessions cost, not what the store holds:
+
+- A pass reads the records of the sessions it rebuilds, and of the few that hold no evidence and so
+  have no stored projection. It finds them through the session index, never by scanning `record`.
+- `run` and `execution` rows are written only for the runs that changed.
+- `CanonRollupsEngine` keeps each session's token and tool totals between passes and reads again only
+  the sessions the pass changed. The kept totals stand for one watermark, the record write marker and
+  the detector version. A pass that did not start from that watermark empties them, so another process
+  writing to the store never leaves a stale rollup. The first rollup after a start reads every session.
+- A write that moves a record from one session to another marks both sessions dirty.
+
+`ProjectionQueryBudgetTests` fails when an update runs more statements on a larger store, or when a
+one-session read scans every record.
+
 Inside the running `kyberdash web` server, `OtlpCollectorService` accepts span/log/metric batches into
 `BoundedIngestWriter` (which enforces 64 MiB request / 256 MiB pending bounds and 64 KiB
 UTF-8-safe content truncation via `CanonValidation`), notifies `JobSchedulerService` / `DashEndpointMappings` on
@@ -2322,7 +2336,9 @@ flowchart LR
   issued in the order the sections appear — summary, charts, tools, servers, skills, kw-skills,
   timeline top level, cost (from the summary, no query), requests, reconciliation, problems,
   stored-fields inventory — so the top of the page arrives first. The store serves the reads in
-  parallel (WAL journal mode, a fresh connection per read, no read lock); the browser's
+  parallel (WAL journal mode, a fresh connection per read, no read lock). Connections are not pooled:
+  a newer build deletes and recreates an older store file, and a pooled connection in a running server
+  would go on using the deleted one. The browser's
   per-origin connection limit queues the overflow in issue order, which is page order.
 - **Every list pages and sorts on the server.** The sessions list pages at 100 roots (`page`,
   `limit`, `harness`, `q` on the query string; roots carry their first 25 subagents and a

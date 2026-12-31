@@ -52,7 +52,7 @@ Modifying local developer environments or repository-level agent configurations 
 The canonical product contains the canonical `SKILL.md` files under `skills/`. `kw-review-loop` and `kw-plan-and-execute`
 are authored in Kyber-Squad;
 every imported skill except the four explicitly evolved skills (`bug-crusher`, `code-review`,
-`kw-spec`, and `create-pull-request`) matches
+`kw-spec`, and `kw-create-pull-request`) matches
 the designated canonical copy byte for byte. It also retains the supplemental references, scripts, provider
 instructions, and metadata files under
 `products/kyber-squad/skills/`. Recursive APM and Agent Plugins packages carry every file and
@@ -71,7 +71,7 @@ A fresh GitHub Copilot render projects skill resources beside their `SKILL.md` a
 into the sibling `.github/agent-references/` directory (so Copilot CLI's recursive `agents/**/*.md`
 scanner does not parse plain-Markdown references as custom agents), rewriting agent resource links
 so they resolve cleanly in the output. Every
-skill resource reaches every render except `skills/setup-dev-environment/agents/openai.yaml`,
+skill resource reaches every render except `skills/kw-setup-dev-environment/agents/openai.yaml`,
 which is packaged-only Codex skill-UI metadata. Every retained resource now has a reviewed
 disposition in the [skill-resource dispositions audit](skill-resource-dispositions.md):
 non-policy content stays in its skill directory as its durable home, portable policy lives in the

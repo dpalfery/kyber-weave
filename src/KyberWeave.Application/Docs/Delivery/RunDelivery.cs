@@ -11,6 +11,7 @@ using KyberWeave.Core.Docs.Closeout;
 using KyberWeave.Core.FileSystem;
 using KyberWeave.Core.Processes;
 using KyberWeave.Core.RunStart;
+using KyberWeave.Data.Processes;
 
 namespace KyberWeave.Core.Docs.Delivery;
 
@@ -62,7 +63,7 @@ public sealed partial class RunDelivery
     public const string DeliveryAgents = "devops";
 
     private const string DeliveryAgentHint =
-        "Dispatch the delivery agent (" + DeliveryAgents + ") with the create-pull-request skill to open the pull request instead.";
+        "Dispatch the delivery agent (" + DeliveryAgents + ") with the kw-create-pull-request skill to open the pull request instead.";
 
     private static readonly IReadOnlyDictionary<string, string> TypeWords = new Dictionary<string, string>(StringComparer.Ordinal)
     {
@@ -657,7 +658,7 @@ public sealed partial class RunDelivery
         return index is null ? string.Empty : Path.GetDirectoryName(index)?.Replace('\\', '/') ?? string.Empty;
     }
 
-    /// <summary>Commits the todo folder, which the follow-up filing wrote after the review and nobody committed.</summary>
+    /// <summary>Commits the todo folder: a todo a person asked for can be written after the last task commit.</summary>
     private async Task<bool> CommitTodoFilesAsync(string todoFolder, DiagnosticReport report, CancellationToken cancellationToken)
     {
         const string message = "docs(todo): file the follow-up work this run found";

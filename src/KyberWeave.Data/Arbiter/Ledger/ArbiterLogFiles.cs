@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Text;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.FileSystem;
+using KyberWeave.Domain.Arbiter;
 
 namespace KyberWeave.Core.Arbiter.Facts;
 

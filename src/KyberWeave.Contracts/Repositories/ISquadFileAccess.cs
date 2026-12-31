@@ -1,3 +1,5 @@
+using KyberWeave.Domain.Squad;
+
 namespace KyberWeave.Contracts.Repositories;
 
 /// <summary>The file probes the Squad lifecycle needs on a release's extraction tree and the checkout it runs from.</summary>
@@ -69,8 +71,3 @@ public interface ISquadFileAccess
     /// <exception cref="IOException">The file could not be written.</exception>
     void WriteAllBytesAtomic(string path, byte[] contents);
 }
-
-/// <summary>A directory found under another directory.</summary>
-/// <param name="Name">The directory's name.</param>
-/// <param name="FullPath">The directory's full path.</param>
-public sealed record SquadDirectoryEntry(string Name, string FullPath);

@@ -186,17 +186,18 @@ internal static class SessionFigureMath
     {
         List<ReadTimeSessionRequestSummary> summaries = new(requestSpanIds.Count);
         Dictionary<string, List<string>> childrenByParent = ChildSpanIdsByParent(records);
+        ILookup<string, int> turnIndexesBySpan = Enumerable.Range(0, turnEntries.Count)
+            .ToLookup(index => turnEntries[index].Record.RecordId, StringComparer.Ordinal);
         foreach (string requestSpanId in requestSpanIds)
         {
             HashSet<string> subtree = CollectDescendantSpanIds(requestSpanId, childrenByParent);
-            List<CollectedRecord> ownedTurns = [];
-            foreach ((int _, CollectedRecord turnRecord) in turnEntries)
-            {
-                if (subtree.Contains(turnRecord.RecordId))
-                {
-                    ownedTurns.Add(turnRecord);
-                }
-            }
+            List<CollectedRecord> ownedTurns =
+            [
+                .. subtree
+                    .SelectMany(spanId => turnIndexesBySpan[spanId])
+                    .Order()
+                    .Select(index => turnEntries[index].Record),
+            ];
 
             CollectedRecord? requestRecord = recordsBySpanId.GetValueOrDefault(requestSpanId);
             string? model = requestRecord?.Model;

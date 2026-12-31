@@ -163,7 +163,7 @@ schema and its keys are in [configuration](../configuration.md#mcp-servers).
 ### APM is an expected dependency
 
 `docs init` also deploys the **Kyber-Weave skills** in `.apm/skills/`, among them the
-**`kyber-docs-authoring` skill**, through [APM](https://microsoft.github.io/apm). APM is a
+**`kw-docs-authoring` skill**, through [APM](https://microsoft.github.io/apm). APM is a
 **prerequisite you install yourself** — Kyber-Weave never installs it for you, and never installs
 anything else on your machine.
 
@@ -223,7 +223,7 @@ kyber-weave docs validate .
 ```
 
 Every ungoverned file reports `KW-DOC-SPEC-001`. This is the judgment half, and the point
-of the skill: ask your agent to apply **`kyber-docs-authoring`** to the failing documents.
+of the skill: ask your agent to apply **`kw-docs-authoring`** to the failing documents.
 
 The skill's procedure, in short:
 
@@ -311,7 +311,7 @@ that is neither value with nothing written, `1` no configuration to edit or a fi
 read or write.
 
 **What the choices are, and where they belong.** Read them with the
-`kyber-docs-onboarding-and-assessment` skill, which runs the step the stop sends you to:
+`kw-docs-onboarding` skill, which runs the step the stop sends you to:
 
 | Kind | Where it lives | How to see the default |
 |---|---|---|

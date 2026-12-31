@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using KyberWeave.Application.Processes;
 using KyberWeave.Cli.Commands.Doctor;
 using KyberWeave.Contracts.Paths;
 using KyberWeave.Contracts.Repositories;
@@ -8,6 +9,7 @@ using KyberWeave.Core.Diagnostics;
 using KyberWeave.Core.Docs.Mcp;
 using KyberWeave.Core.Docs.Scaffolding;
 using KyberWeave.Core.Processes;
+using KyberWeave.Data.Processes;
 using KyberWeave.Domain.Doctor;
 using Spectre.Console;
 using Spectre.Console.Cli;
@@ -176,7 +178,7 @@ public sealed class DocsInitCommand : AsyncCommand<DocsInitSettings>
         _console.MarkupLine("[bold]Next:[/]");
         _console.MarkupLine($"  1. Replace the example row in [grey]{Markup.Escape(result.DocsRoot)}/catalog.md[/] with your real components and owners.");
         _console.MarkupLine($"  2. Run [grey]kyber-weave docs validate {Markup.Escape(settings.Path)}[/] to see what the corpus needs.");
-        _console.MarkupLine("  3. Ask your agent to apply the [grey]kyber-docs-authoring[/] skill to the failing documents.");
+        _console.MarkupLine("  3. Ask your agent to apply the [grey]kw-docs-authoring[/] skill to the failing documents.");
         _console.MarkupLine($"  4. Declare your stacks in [grey]ontology.technologies[/] and re-run, to scaffold a coding standard per technology under [grey]{Markup.Escape(result.DocsRoot)}/standards/[/].");
 
         return settings.Provision ? await ProvisionAsync(settings, cancellationToken).ConfigureAwait(false) : 0;
@@ -347,7 +349,7 @@ public sealed class DocsInitCommand : AsyncCommand<DocsInitSettings>
 
             if (result.ExitCode == 0)
             {
-                _console.MarkupLine($"  [green]deployed[/] kyber-docs-authoring skill → target [bold]{Markup.Escape(settings.Target)}[/]");
+                _console.MarkupLine($"  [green]deployed[/] kw-docs-authoring skill → target [bold]{Markup.Escape(settings.Target)}[/]");
                 _console.WriteLine();
                 return;
             }
@@ -383,7 +385,7 @@ public sealed class DocsInitCommand : AsyncCommand<DocsInitSettings>
     /// </remarks>
     private void SkillUnavailable(string command, string reason)
     {
-        _console.MarkupLine($"  [yellow]skipped[/]  kyber-docs-authoring skill — {Markup.Escape(reason)}.");
+        _console.MarkupLine($"  [yellow]skipped[/]  kw-docs-authoring skill — {Markup.Escape(reason)}.");
         _console.MarkupLine("           APM is an expected dependency; Kyber-Weave does not install it for you.");
         _console.MarkupLine("           Install it ([grey]https://microsoft.github.io/apm[/]), then run:");
         _console.MarkupLine($"             [grey]{Markup.Escape(command)}[/]");
@@ -406,7 +408,11 @@ public sealed class DocsInitCommand : AsyncCommand<DocsInitSettings>
     {
         string repoRoot = FullPath(settings.Path);
         string[] targets = settings.Target.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        string[] retired = ["kyber-weave-docs", "doc-corpus-integrity-review"];
+        string[] retired =
+        [
+            "kyber-weave-docs", "doc-corpus-integrity-review",
+            "kyber-docs-authoring", "kyber-docs-integrity-review", "kyber-docs-onboarding-and-assessment",
+        ];
         foreach (string target in targets)
         {
             string? skillsRoot = target.Trim().ToUpperInvariant() switch

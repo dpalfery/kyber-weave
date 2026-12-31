@@ -41,7 +41,7 @@ internal sealed class RecordDetailReader : IRecordDetailReader
 
         if (sessionKey is not null)
         {
-            predicates.Add($"EXISTS (SELECT 1 FROM record_session_link rsl WHERE rsl.span_id = {alias}.span_id AND rsl.session_key = {SqlText.Bind(parameters, sessionKey)})");
+            predicates.Add(RecordColumnSql.InSession(alias, SqlText.Bind(parameters, sessionKey)));
         }
 
         return predicates.Count > 0 ? " WHERE " + string.Join(" AND ", predicates) : string.Empty;
@@ -319,7 +319,7 @@ internal sealed class RecordDetailReader : IRecordDetailReader
         Dictionary<string, object?> criteria = new(StringComparer.Ordinal);
         List<string> predicates =
         [
-            $"EXISTS (SELECT 1 FROM record_session_link rsl WHERE rsl.span_id = cp.span_id AND rsl.session_key = {SqlText.Bind(criteria, sessionKey)})",
+            RecordColumnSql.InSession("cp", SqlText.Bind(criteria, sessionKey)),
         ];
         if (!string.IsNullOrEmpty(scopedSpan))
         {
@@ -384,7 +384,7 @@ internal sealed class RecordDetailReader : IRecordDetailReader
         Dictionary<string, object?> criteria = new(StringComparer.Ordinal);
         List<string> predicates =
         [
-            $"EXISTS (SELECT 1 FROM record_session_link rsl WHERE rsl.span_id = cp.span_id AND rsl.session_key = {SqlText.Bind(criteria, sessionKey)})",
+            RecordColumnSql.InSession("cp", SqlText.Bind(criteria, sessionKey)),
         ];
         if (!string.IsNullOrEmpty(scopedSpan))
         {

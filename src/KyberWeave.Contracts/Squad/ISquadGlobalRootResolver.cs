@@ -16,5 +16,5 @@ public interface ISquadGlobalRootResolver
     ///     resolver does not know it. A render uses it to write a global path as <c>~/…</c>, so the
     ///     rendered text does not change with the machine's user name.
     /// </summary>
-    string? HomeDirectory => null;
+    string? HomeDirectory { get; }
 }

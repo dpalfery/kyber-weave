@@ -6,6 +6,7 @@ using KyberWeave.Core.Docs.Analysis.Candidates;
 using KyberWeave.Core.Docs.Analysis.Claims;
 using KyberWeave.Core.Docs.Analysis.Embeddings;
 using KyberWeave.Core.Docs.Analysis.Model;
+using KyberWeave.Core.Docs.Analysis.Persistence;
 using KyberWeave.Core.Docs.Graph;
 using KyberWeave.Core.Docs.Model;
 using Xunit;
@@ -1168,6 +1169,33 @@ public sealed class DocumentationAnalyzerTests
         public void SaveEmbeddings(IReadOnlyCollection<StoredEmbedding> embeddings)
         {
         }
+
+        /// <inheritdoc />
+        public IReadOnlyDictionary<string, PersistedCandidateFingerprint> LoadCandidateFingerprints(
+            IReadOnlyCollection<string> candidateIds) =>
+            new Dictionary<string, PersistedCandidateFingerprint>(StringComparer.Ordinal);
+
+        /// <inheritdoc />
+        public IReadOnlyDictionary<string, PersistedClaim> LoadClaims(IReadOnlyCollection<string> claimIds) =>
+            new Dictionary<string, PersistedClaim>(StringComparer.Ordinal);
+
+        /// <inheritdoc />
+        public void SaveCandidateFingerprints(IReadOnlyCollection<PersistedCandidateFingerprint> candidates) =>
+            throw new InvalidOperationException("This analysis persistence provider does not store candidate fingerprints.");
+
+        /// <inheritdoc />
+        public void SaveClaims(IReadOnlyCollection<PersistedClaim> claims) =>
+            throw new InvalidOperationException("This analysis persistence provider does not store claims.");
+
+        /// <inheritdoc />
+        public void SaveReviewImport(
+            IReadOnlyCollection<PersistedClaim> claims,
+            IReadOnlyCollection<PersistedCandidateFingerprint> candidates,
+            IReadOnlyCollection<AnalysisVerdict> verdicts) => SaveVerdicts(verdicts);
+
+        /// <inheritdoc />
+        public void SaveVerdicts(IReadOnlyCollection<AnalysisVerdict> verdicts) =>
+            throw new InvalidOperationException("This analysis persistence provider is read-only for verdicts.");
     }
 
     private sealed class SemanticMatchGenerator : IEmbeddingGenerator
@@ -1213,6 +1241,33 @@ public sealed class DocumentationAnalyzerTests
                 _embeddings[embedding.Key] = embedding;
             }
         }
+
+        /// <inheritdoc />
+        public IReadOnlyDictionary<string, PersistedCandidateFingerprint> LoadCandidateFingerprints(
+            IReadOnlyCollection<string> candidateIds) =>
+            new Dictionary<string, PersistedCandidateFingerprint>(StringComparer.Ordinal);
+
+        /// <inheritdoc />
+        public IReadOnlyDictionary<string, PersistedClaim> LoadClaims(IReadOnlyCollection<string> claimIds) =>
+            new Dictionary<string, PersistedClaim>(StringComparer.Ordinal);
+
+        /// <inheritdoc />
+        public void SaveCandidateFingerprints(IReadOnlyCollection<PersistedCandidateFingerprint> candidates) =>
+            throw new InvalidOperationException("This analysis persistence provider does not store candidate fingerprints.");
+
+        /// <inheritdoc />
+        public void SaveClaims(IReadOnlyCollection<PersistedClaim> claims) =>
+            throw new InvalidOperationException("This analysis persistence provider does not store claims.");
+
+        /// <inheritdoc />
+        public void SaveReviewImport(
+            IReadOnlyCollection<PersistedClaim> claims,
+            IReadOnlyCollection<PersistedCandidateFingerprint> candidates,
+            IReadOnlyCollection<AnalysisVerdict> verdicts) => SaveVerdicts(verdicts);
+
+        /// <inheritdoc />
+        public void SaveVerdicts(IReadOnlyCollection<AnalysisVerdict> verdicts) =>
+            throw new InvalidOperationException("This analysis persistence provider is read-only for verdicts.");
     }
 
     private sealed record Status(string Value, DocStatus Model)

@@ -4,6 +4,7 @@ using KyberWeave.Contracts.Services;
 using KyberWeave.Core.Agents.Model;
 using KyberWeave.Core.Configuration;
 using KyberWeave.Core.Diagnostics;
+using KyberWeave.Domain.Agents;
 using KyberWeave.Tests.Fakes;
 using Spectre.Console.Testing;
 using Xunit;

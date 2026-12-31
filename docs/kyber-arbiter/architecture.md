@@ -145,7 +145,7 @@ harness payload above the rendered `--caller`, then header inference. Plan and t
 come from the headers only — never inferred from the plan index. A `review-lens` or `review-triage`
 dispatch carrying `LENS:` classifies as `lens.spawn`, and a `review-lens` dispatch carrying `REFUTE:`
 as `refute.spawn`, whether `code-reviewer`, the conductor or `bug-crusher` sends it: the last two seat
-the council through the `review-council` skill where a sub-agent cannot dispatch. On a harness whose
+the council through the `kw-review-council` skill where a sub-agent cannot dispatch. On a harness whose
 hook names no caller, the `LENS:` or `REFUTE:` header itself infers `code-reviewer`. Any notes those
 rules return reach the dispatcher, which relays them to the reviewer as the seat's outcome.
 
@@ -314,7 +314,7 @@ One service now answers those questions once per hook invocation.
   plan, else the worktree that holds it, with the worktree the dispatch names winning over the newest
   plan when several do.
 
-- **Adapters are the only readers of raw harness JSON.** `IHarnessHookAdapter.Describe` turns one
+- **Adapters are the only readers of raw harness JSON.** `HarnessHookEventReader.Read` turns one
   payload into a typed `HookEvent`: cwd, agent identity and type, tool name and arguments, session and
   call ids, and the dispatch prompt when the event carries one. The plugin shim's envelope
   (`PluginEnvelope`) and the conductor guard's Copilot payload are read by the same kind of adapter.

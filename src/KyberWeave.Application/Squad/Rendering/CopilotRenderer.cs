@@ -116,26 +116,28 @@ public sealed class CopilotRenderer : SquadHarnessRenderer
     /// </summary>
     /// <returns>The root at global scope, or null at project scope.</returns>
     /// <exception cref="SquadRenderValidationException">
-    /// Global scope without <see cref="SquadRenderRequest.GlobalRoots"/>: rendering relative
+    /// Global scope without a global root resolver: rendering relative
     /// links anyway would ship the defect this rewrite exists to fix.
     /// </exception>
-    private static string? ResolveCopilotGlobalRoot(SquadRenderRequest request)
+    private static string? ResolveCopilotGlobalRoot(
+        SquadRenderRequest request,
+        ISquadGlobalRootResolver? globalRoots)
     {
         if (request.Scope != SquadDeploymentScope.Global)
         {
             return null;
         }
 
-        if (request.GlobalRoots is null)
+        if (globalRoots is null)
         {
             throw new SquadRenderValidationException(
-                "Rendering Copilot at global scope requires SquadRenderRequest.GlobalRoots: " +
+                "Rendering Copilot at global scope requires a global root resolver (the globalRoots argument): " +
                 "agent resource links are rewritten to absolute paths under the resolved " +
                 "Copilot global root, and without a resolver they would stay relative and " +
                 "fail to resolve from a foreign working directory.");
         }
 
-        return request.GlobalRoots.ResolveGlobalRoot(SquadTarget.Copilot);
+        return globalRoots.ResolveGlobalRoot(SquadTarget.Copilot);
     }
 
     /// <summary>
@@ -523,7 +525,7 @@ public sealed class CopilotRenderer : SquadHarnessRenderer
             SquadRenderRequest request = context.Request;
             SquadSource source = context.Source;
             Collection<SquadRenderWarning> warnings = context.Warnings;
-            string? copilotGlobalRoot = ResolveCopilotGlobalRoot(request);
+            string? copilotGlobalRoot = ResolveCopilotGlobalRoot(request, context.GlobalRoots);
             string? globalAgentReferencesRoot = ResolveGlobalAgentReferencesRoot(copilotGlobalRoot);
 
             // A null Arbiter must render byte for byte as before the field existed, and
@@ -550,6 +552,13 @@ public sealed class CopilotRenderer : SquadHarnessRenderer
                 else if (server.Name is { } serverName)
                 {
                     SquadRenderDiskInputs inputs = request.RequireDiskInputs();
+                    if (!string.Equals(inputs.OperatorChannelCopilotRoot, copilotGlobalRoot, StringComparison.Ordinal))
+                    {
+                        throw new InvalidOperationException(
+                            "The request was prepared with a different global root resolver, or none, than the render " +
+                            "was given. Pass the same resolver to both.");
+                    }
+
                     if (inputs.CopilotMcpServerDeclared)
                     {
                         operatorChannelOverlay = inputs.OperatorChannelOverlayFailure is { } overlayFailure

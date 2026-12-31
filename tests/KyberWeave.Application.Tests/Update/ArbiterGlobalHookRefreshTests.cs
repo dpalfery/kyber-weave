@@ -1,9 +1,9 @@
 using KyberWeave.Application.Update;
-using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.Arbiter;
 using KyberWeave.Core.Configuration;
 using KyberWeave.Core.Squad.Deployment;
 using KyberWeave.Data.Configuration;
+using KyberWeave.Domain.Arbiter;
 using KyberWeave.Testing.Squad;
 using KyberWeave.Tests.Fakes;
 using Xunit;

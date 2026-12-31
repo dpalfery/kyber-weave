@@ -638,7 +638,7 @@ public sealed class SquadDeploymentStateUpdateTests : InMemoryDeploymentStateTes
 
     /// <summary>
     ///     Prevents a host that deployed <c>create-pull-request-github</c> before it was retired
-    ///     into <c>create-pull-request</c> from keeping the retired skill forever after
+    ///     into <c>kw-create-pull-request</c> from keeping the retired skill forever after
     ///     <c>squad update</c>, or from losing an operator's edited copy of it. The rendered set is
     ///     the real canonical Claude render, so the test fails while the retired skill is still
     ///     canonical.

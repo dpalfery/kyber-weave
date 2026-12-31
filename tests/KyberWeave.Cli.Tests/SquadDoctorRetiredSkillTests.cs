@@ -43,7 +43,7 @@ public sealed class SquadDoctorRetiredSkillTests
         Assert.Contains("delete", normalizedOutput, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("squad update", normalizedOutput, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("docs init", normalizedOutput, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("kyber-docs-", normalizedOutput, StringComparison.Ordinal);
+        Assert.Contains("kw-docs-", normalizedOutput, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -71,7 +71,7 @@ public sealed class SquadDoctorRetiredSkillTests
         Assert.Contains("delete", normalizedOutput, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("squad update", normalizedOutput, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("docs init", normalizedOutput, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("kyber-docs-", normalizedOutput, StringComparison.Ordinal);
+        Assert.Contains("kw-docs-", normalizedOutput, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -94,6 +94,101 @@ public sealed class SquadDoctorRetiredSkillTests
 
         Assert.Equal(0, execution.ExitCode);
         Assert.Contains("receipt", normalizedOutput, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// A renamed skill's old folder keeps matching the same requests as its replacement, so doctor
+    /// names the new skill.
+    /// </summary>
+    [Fact]
+    public async Task Doctor_ProjectWorkspaceWithRenamedSkillDir_NamesTheNewSkill()
+    {
+        string workingDir = _state.CreateRoot("doctor-renamed");
+        _state.Files.CreateDirectory(Path.Combine(workingDir, ".claude", "skills", "review-council"));
+
+        CommandExecution execution = await RunProjectDoctor(workingDir);
+        string normalizedOutput = Normalize(execution.Output);
+
+        Assert.Equal(0, execution.ExitCode);
+        Assert.Contains("Retired skill 'review-council'", normalizedOutput, StringComparison.Ordinal);
+        Assert.Contains("`kw-review-council`", normalizedOutput, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Another tool or the user may own a skill called <c>security-review</c>, so a folder alone
+    /// is not reported.
+    /// </summary>
+    [Fact]
+    public async Task Doctor_ProjectWorkspaceWithOwnSkillUnderACommonOldName_StaysSilent()
+    {
+        string workingDir = _state.CreateRoot("doctor-common-own");
+        _state.Files.CreateDirectory(Path.Combine(workingDir, ".claude", "skills", "security-review"));
+
+        CommandExecution execution = await RunProjectDoctor(workingDir);
+
+        Assert.Equal(0, execution.ExitCode);
+        Assert.DoesNotContain("security-review", Normalize(execution.Output), StringComparison.Ordinal);
+    }
+
+    /// <summary>A receipt shows Squad installed the common name, so doctor reports that copy.</summary>
+    [Fact]
+    public async Task Doctor_ProjectWorkspaceWithReceiptForACommonOldName_Warns()
+    {
+        string workingDir = _state.CreateRoot("doctor-common-installed");
+        byte[] bytes = Encoding.UTF8.GetBytes("---\nname: security-review\n---\nStale.\n");
+        SeedProjectReceipt(workingDir, ".claude/skills/security-review/SKILL.md", bytes);
+
+        CommandExecution execution = await RunProjectDoctor(workingDir);
+        string normalizedOutput = Normalize(execution.Output);
+
+        Assert.Equal(0, execution.ExitCode);
+        Assert.Contains("still claims retired 'security-review'", normalizedOutput, StringComparison.Ordinal);
+        Assert.Contains("`kw-security-review`", normalizedOutput, StringComparison.Ordinal);
+    }
+
+    /// <summary><c>docs init</c> deploys the Kyber-Docs skills too, so a renamed one's remedy names it.</summary>
+    [Fact]
+    public async Task Doctor_ProjectWorkspaceWithRenamedDocsSkillDir_NamesDocsInit()
+    {
+        string workingDir = _state.CreateRoot("doctor-renamed-docs");
+        _state.Files.CreateDirectory(Path.Combine(workingDir, ".claude", "skills", "kyber-docs-authoring"));
+
+        CommandExecution execution = await RunProjectDoctor(workingDir);
+        string normalizedOutput = Normalize(execution.Output);
+
+        Assert.Equal(0, execution.ExitCode);
+        Assert.Contains("`kw-docs-authoring`; `squad update` or `docs init`", normalizedOutput, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Every renamed skill names its replacement. A common old name is reported only from a receipt, so a
+    /// user's own folder of that name is left alone.
+    /// </summary>
+    [Theory]
+    [InlineData("app-docs-standard", "kw-app-docs-standard", false, false)]
+    [InlineData("kyber-docs-authoring", "kw-docs-authoring", false, true)]
+    [InlineData("kyber-docs-integrity-review", "kw-docs-integrity-review", false, true)]
+    [InlineData("kyber-docs-onboarding-and-assessment", "kw-docs-onboarding", false, true)]
+    [InlineData("kyber-weave-cli", "kw-cli", false, false)]
+    [InlineData("kyber-weave-model-profile", "kw-model-profile", false, false)]
+    [InlineData("review-council", "kw-review-council", false, false)]
+    [InlineData("spec-conductor", "kw-spec-conductor", false, false)]
+    [InlineData("architecture-decision-record", "kw-architecture-decision-record", true, false)]
+    [InlineData("codegraph", "kw-codegraph", true, false)]
+    [InlineData("create-pull-request", "kw-create-pull-request", true, false)]
+    [InlineData("security-review", "kw-security-review", true, false)]
+    [InlineData("setup-dev-environment", "kw-setup-dev-environment", true, false)]
+    public void ARenamedSkillNamesItsReplacement(
+        string oldName,
+        string newName,
+        bool onlyWhenInstalled,
+        bool docsInitDeploysIt)
+    {
+        SquadRetiredSkill skill = Assert.IsType<SquadRetiredSkill>(SquadRetiredSkills.Find(oldName));
+
+        string commands = docsInitDeploysIt ? "`squad update` or `docs init`" : "`squad update`";
+        Assert.Equal($"It was renamed `{newName}`; {commands} deploys that skill.", skill.NewHome);
+        Assert.Equal(onlyWhenInstalled, skill.OnlyWhenInstalled);
     }
 
     private async Task<CommandExecution> RunProjectDoctor(string workingDir)

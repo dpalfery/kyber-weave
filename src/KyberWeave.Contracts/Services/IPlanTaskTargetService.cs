@@ -1,6 +1,7 @@
 using KyberWeave.Core.Arbiter.Plans;
 using KyberWeave.Core.Configuration;
 using KyberWeave.Core.Docs.Validation;
+using KyberWeave.Domain.Arbiter;
 
 namespace KyberWeave.Contracts.Services;
 
@@ -46,8 +47,3 @@ public interface IPlanTaskTargetService
     /// <param name="row">The task's Test contract row, or null when the plan has none for it.</param>
     IReadOnlyList<string> DeclaredClasses(PlanContractRow? row);
 }
-
-/// <summary>The task a lookup found, or null with the reason there was not exactly one match.</summary>
-/// <param name="Match">The task and the plan it belongs to, or null when nothing matched.</param>
-/// <param name="Reason">Why nothing was found; null when <paramref name="Match"/> is not null.</param>
-public sealed record PlanTaskTargetLookup(PlanTaskTargetMatch? Match, string? Reason);

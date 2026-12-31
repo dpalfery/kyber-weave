@@ -982,8 +982,7 @@ public sealed class ClaudeRendererContractTests : IDisposable
             SourceDirectory: sourceDirectory,
             Targets: [SquadTarget.Claude],
             Scope: scope,
-            GlobalRoots: new SquadGlobalRoots(_ => null, home),
-            Arbiter: wiring).Prepared(CanonicalSquadTree.Shared));
+            Arbiter: wiring).Prepared(CanonicalSquadTree.Shared), new SquadGlobalRoots(_ => null, home));
     }
 
     private static YamlMappingNode ArchitectFrontmatter(SquadRenderResult result, string relativePath)

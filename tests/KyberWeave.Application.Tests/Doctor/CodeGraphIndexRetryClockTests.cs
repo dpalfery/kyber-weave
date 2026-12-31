@@ -1,6 +1,8 @@
 using KyberWeave.Application.Doctor;
 using KyberWeave.Contracts.Repositories;
+using KyberWeave.Domain.CodeGraph;
 using KyberWeave.Domain.Doctor;
+using KyberWeave.Domain.Processes;
 using KyberWeave.Tests.Fakes;
 using KyberWeave.Tests.FileSystem;
 using Microsoft.Extensions.Time.Testing;

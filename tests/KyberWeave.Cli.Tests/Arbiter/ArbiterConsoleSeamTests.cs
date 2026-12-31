@@ -5,6 +5,7 @@ using KyberWeave.Contracts.Services;
 using KyberWeave.Core.Arbiter;
 using KyberWeave.Core.Configuration;
 using KyberWeave.Core.Diagnostics;
+using KyberWeave.Domain.Arbiter;
 using KyberWeave.Tests.Fakes;
 using Spectre.Console;
 using Spectre.Console.Rendering;

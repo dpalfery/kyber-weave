@@ -1,3 +1,5 @@
+using KyberWeave.Domain.Arbiter;
+
 namespace KyberWeave.Contracts.Services;
 
 /// <summary>Detects a local Ollama daemon new enough to suggest the <c>nimble</c> model.</summary>
@@ -12,8 +14,3 @@ public interface IOllamaProbe
     /// <returns>The outcome: detected with the version when a 0.35 or later daemon answered, else not detected.</returns>
     Task<OllamaProbeResult> TryDetectAsync(Uri versionUri, CancellationToken cancellationToken);
 }
-
-/// <summary>The outcome of probing for a local Ollama daemon.</summary>
-/// <param name="Detected">True when a 0.35 or later daemon answered.</param>
-/// <param name="Version">The version the daemon reported, or null when none did.</param>
-public sealed record OllamaProbeResult(bool Detected, string? Version);

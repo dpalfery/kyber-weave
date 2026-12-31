@@ -1,3 +1,4 @@
+using KyberWeave.Core.Squad.Deployment;
 using KyberWeave.Core.Squad.Rendering;
 using KyberWeave.Testing.Squad;
 using KyberWeave.Tests.Arbiter;
@@ -65,8 +66,9 @@ internal sealed class ArbiterSquadFixture : IDisposable
 
     /// <summary>Reads the request's inputs the way the registry does before it renders, from this fixture's file system.</summary>
     /// <param name="request">The request to prepare.</param>
-    public SquadRenderRequest Prepare(SquadRenderRequest request) =>
-        _files is null ? request.Prepared() : new InMemorySquadServices(_files).RenderInputReader().Prepare(request);
+    /// <param name="globalRoots">Resolves global roots; none when the render embeds none.</param>
+    public SquadRenderRequest Prepare(SquadRenderRequest request, ISquadGlobalRootResolver? globalRoots = null) =>
+        _files is null ? request.Prepared(globalRoots) : new InMemorySquadServices(_files).RenderInputReader().Prepare(request, globalRoots);
 
     /// <summary>Loads the corpus this fixture holds.</summary>
     public KyberWeave.Core.Squad.Model.SquadSource Load() =>

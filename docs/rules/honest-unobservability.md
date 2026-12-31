@@ -4,7 +4,7 @@ title: Honest unobservability and telemetry absence standard
 doc-type: rule
 status: current
 owner: dpalfery
-last-reviewed: 2026-09-06
+last-reviewed: 2026-12-30
 ---
 
 # Honest unobservability and telemetry absence standard
@@ -98,8 +98,10 @@ the base timestamp offset of a relative timeline).
 
 ## Verification & Conformance
 
-- Store layers (`dash/kyber/canon/measurability.ts`) and signal detectors (`analysis/signals.ts`)
-  are verified via tests (`measurability.test.ts`, `signals.test.ts`) asserting that missing fields
-  yield explicit reasons rather than zero values.
-- UI component tests (`Scorecard.test.tsx`) assert that unmeasurable dimensions render dashes and
-  contain no fabricated passing indicators.
+- The measurability rules (`dash/server/KyberDash.Domain/CanonPricing.cs`), context analysis
+  (`CanonContextAnalysis.cs`) and outcome and finding analysis (`CanonFindings.cs`, same project) are
+  verified by `dash/server.tests/KyberDash.Domain.Tests/CanonAnalysisTests.cs` and
+  `dash/server.tests/KyberDash.Application.Tests/Projection/NoEstimateFindingsTests.cs`, asserting
+  that what was not observed is reported as not measurable or left empty, never as zero.
+- UI component tests (`dash/web/src/components/analysis/Scorecard.test.tsx`) assert that unmeasurable
+  dimensions render dashes and contain no fabricated passing indicators.

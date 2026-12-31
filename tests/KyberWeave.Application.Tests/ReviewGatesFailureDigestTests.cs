@@ -1,6 +1,6 @@
-using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.Configuration;
 using KyberWeave.Core.Review;
+using KyberWeave.Domain.Processes;
 using Xunit;
 
 namespace KyberWeave.Tests;

@@ -96,7 +96,7 @@ missing verb or flag.
 - *Options*: update now with `kyber-weave update` (replaces the tool for every repository on
   this machine, about a minute), or continue on the current version.
 - *Cost and undo*: writes only the tool's own install folder; reinstall a pinned version with
-  the `kyber-weave-cli` skill.
+  the `kw-cli` skill.
 - *Recommend*: update, unless the team pins a version.
 
 **No repository configuration.**

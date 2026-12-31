@@ -27,7 +27,9 @@ internal static class SquadRenderRequestExtensions
     /// <returns>The reader.</returns>
     /// <exception cref="SquadRenderValidationException">The request carries no reader.</exception>
     public static Func<string, string?> RequireEnvironmentReader(this SquadRenderRequest request) =>
-        request.EnvironmentReader ?? throw Unprepared("an environment reader");
+        request.OperatorChannelEnvironment is { } values
+            ? name => values.GetValueOrDefault(name)
+            : throw Unprepared("the operator channel environment");
 
     /// <summary>Gets what the host read from disk ahead of the render, or throws that the request was never prepared.</summary>
     /// <param name="request">The render request.</param>

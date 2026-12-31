@@ -29,21 +29,21 @@ public sealed class ModelOverrideCapabilityTests
     private static readonly string[] ExpectedAllowDocumentKeys = new[] { "hookEventName", "permissionDecision", "updatedInput" };
 
     /// <summary>A hook adapter whose declared capability is set by the test, to observe what the host copies.</summary>
-    private sealed class RecordingAdapter : IHarnessHookAdapter
+    private sealed class RecordingAdapter : HarnessHookAdapter
     {
         public HookContext? SeenContext { get; private set; }
 
-        public string HarnessToken => "recording";
+        public override string HarnessToken => "recording";
 
-        public ModelOverrideCapability ModelOverride { get; } = new(
+        public override ModelOverrideCapability ModelOverride { get; } = new(
             true,
             "model",
             new HashSet<string>(StringComparer.Ordinal) { "opus" },
             "test declaration");
 
-        public bool IsPassThrough(JsonElement payload, string? renderedCaller) => false;
+        public override bool IsPassThrough(JsonElement payload, string? renderedCaller) => false;
 
-        public Task<string> HandleAsync(
+        public override Task<string> HandleAsync(
             JsonElement payload,
             string rawJson,
             string? renderedCaller,

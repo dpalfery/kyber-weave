@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using KyberWeave.Contracts.Services;
 using KyberWeave.Core.Diagnostics;
+using KyberWeave.Domain.Skills;
 using Spectre.Console;
 using Spectre.Console.Cli;
 

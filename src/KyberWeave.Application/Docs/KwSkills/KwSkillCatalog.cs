@@ -9,6 +9,9 @@ using KyberWeave.Core.Docs.Scaffolding;
 using KyberWeave.Core.Docs.Validation;
 using KyberWeave.Core.Parsing;
 using KyberWeave.Core.Skills.Model;
+using KyberWeave.Domain.Files;
+using KyberWeave.Domain.Host;
+using KyberWeave.Domain.Skills;
 using YamlDotNet.Core;
 
 namespace KyberWeave.Core.Docs.KwSkills;
@@ -91,16 +94,8 @@ public sealed class KwSkillCatalog : IKwSkillCatalog
                 continue;
             }
 
-            foreach (string listed in ReadList(scope, problems))
+            foreach (string name in ReadList(scope, problems))
             {
-                string name = CurrentName(listed, known) ?? listed;
-                if (name != listed)
-                {
-                    problems.Add(new KwSkillProblem(
-                        $"the {scope} skills list",
-                        $"{DocSpecValidator.SkillListOldName}: '{listed}' is now '{name}'; write the new name."));
-                }
-
                 if (seen.Add(name))
                 {
                     Describe(name, scope, known, entries, problems);
@@ -115,10 +110,13 @@ public sealed class KwSkillCatalog : IKwSkillCatalog
     public KwSkillLoadResult Load(string name)
     {
         string asked = name?.Trim() ?? string.Empty;
-        if (CurrentName(asked, Names()) is not { } wanted)
+        IReadOnlyList<string> known = Names();
+        if (!known.Contains(asked, StringComparer.Ordinal))
         {
-            return KwSkillLoadResult.Unknown(asked, Names());
+            return KwSkillLoadResult.Unknown(asked, known);
         }
+
+        string wanted = asked;
 
         string? folder = RepositoryFolder(wanted);
         if (folder is not null)
@@ -159,26 +157,6 @@ public sealed class KwSkillCatalog : IKwSkillCatalog
             return KwSkillLoadResult.Found(
                 wanted, shippedSkill.InstructionsBody, $"(not materialized: {reason})", KwSkillSource.Shipped, []);
         }
-    }
-
-    /// <inheritdoc />
-    /// <remarks>
-    /// Only a shipped skill listed in <see cref="KwSkillNames.Renamed" /> has an old name.
-    /// </remarks>
-    public string? CurrentName(string name, IReadOnlyList<string> known)
-    {
-        ArgumentNullException.ThrowIfNull(known);
-        if (!KwSkillNames.IsValid(name))
-        {
-            return null;
-        }
-
-        if (known.Contains(name, StringComparer.Ordinal))
-        {
-            return name;
-        }
-
-        return KwSkillNames.Renamed.TryGetValue(name, out string? renamed) && _shipped.Contains(renamed) ? renamed : null;
     }
 
     /// <inheritdoc />
@@ -379,7 +357,10 @@ public sealed class KwSkillCatalog : IKwSkillCatalog
         string listFile = $"the {scope} skills list";
         if (!known.Contains(name, StringComparer.Ordinal))
         {
-            problems.Add(new KwSkillProblem(listFile, $"{DocSpecValidator.SkillListUnknownName}: '{name}' is not a skill in either pool."));
+            string why = KwSkillNames.Withdrawn.Contains(name)
+                ? $"{DocSpecValidator.SkillListWithdrawnName}: '{name}' no longer ships; the standard states its guidance. Remove it from the list."
+                : $"{DocSpecValidator.SkillListUnknownName}: '{name}' is not a skill in either pool.";
+            problems.Add(new KwSkillProblem(listFile, why));
             return;
         }
 
@@ -394,8 +375,8 @@ public sealed class KwSkillCatalog : IKwSkillCatalog
 
         if (!Parse(name, text, folder ?? name, out Skill? skill, out KwSkillLoadResult? bad))
         {
-            string why = bad.Reason ?? "its SKILL.md has no " + string.Join("/", bad.MissingFields);
-            problems.Add(new KwSkillProblem(listFile, $"'{name}' cannot be read: {why}."));
+            string reason = bad.Reason ?? "its SKILL.md has no " + string.Join("/", bad.MissingFields);
+            problems.Add(new KwSkillProblem(listFile, $"'{name}' cannot be read: {reason}."));
             return;
         }
 

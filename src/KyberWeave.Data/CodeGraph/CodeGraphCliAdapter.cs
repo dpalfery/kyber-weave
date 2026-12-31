@@ -1,5 +1,7 @@
 using KyberWeave.Contracts.Docs;
 using KyberWeave.Contracts.Repositories;
+using KyberWeave.Domain.Docs;
+using KyberWeave.Domain.Processes;
 
 namespace KyberWeave.Data.CodeGraph;
 

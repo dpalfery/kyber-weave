@@ -321,8 +321,9 @@ public class CanonRefreshEngine
             activeStore.SetContentRetentionDays(ContentRetentionDays);
             activeStore.SetContentPurgeMarkUtc(cutoffUtc);
 
-            projector?.ProjectIncremental();
-            rollups?.ProjectRunsAndHarnesses();
+            ProjectionPassReport? pass = projector?.ProjectIncremental();
+            // A pass already in flight began before this reingest, so its totals would miss what was reingested.
+            _ = pass?.Scope is null ? rollups?.ProjectRunsAndHarnesses() : rollups?.ProjectRunsAndHarnesses(pass);
 
             int failedCount = rows.Count(static r => string.Equals(r.Status, "failed", StringComparison.Ordinal));
             int exitCode = failedCount > 0 ? 1 : 0;

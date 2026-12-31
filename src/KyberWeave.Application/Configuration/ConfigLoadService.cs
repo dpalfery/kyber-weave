@@ -26,7 +26,7 @@ public sealed class ConfigLoadService(IKyberWeaveConfigRepository configs) : ICo
         if (!result.Success)
         {
             report.Add(new Diagnostic(
-                IDocsHostConfiguration.ConfigLoadErrorCode,
+                KyberWeaveConfigDiagnosticCodes.LoadError,
                 Severity.Error,
                 result.Error ?? "Failed to load kyber-weave.yml.",
                 "kyber-weave.yml",
@@ -90,7 +90,7 @@ public sealed class ConfigLoadService(IKyberWeaveConfigRepository configs) : ICo
         catch (ArgumentException ex)
         {
             report.Add(new Diagnostic(
-                IDocsHostConfiguration.ConfigLoadErrorCode,
+                KyberWeaveConfigDiagnosticCodes.LoadError,
                 Severity.Error,
                 ex.Message,
                 "--docs-root"));

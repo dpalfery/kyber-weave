@@ -1,6 +1,8 @@
 using KyberWeave.Contracts.Host;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.Configuration;
+using KyberWeave.Domain.Git;
+using KyberWeave.Domain.Host;
 using KyberWeave.Mcp;
 using KyberWeave.Tests.Fakes;
 using KyberWeave.Tests.FileSystem;

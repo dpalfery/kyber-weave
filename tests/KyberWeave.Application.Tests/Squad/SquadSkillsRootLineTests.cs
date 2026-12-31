@@ -123,10 +123,9 @@ public sealed class SquadSkillsRootLineTests
             sourceRoot,
             [target],
             scope,
-            GlobalRoots: roots,
             PreloadedSource: TestSquadCorpus.CanonicalSource);
 
-        return registry.RenderAsync(request);
+        return registry.RenderAsync(request, roots);
     }
 
     /// <summary>

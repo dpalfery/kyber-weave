@@ -29,7 +29,7 @@ namespace KyberWeave.Arbiter.Mcp;
 /// harness that does not fire per-agent hooks.
 /// </remarks>
 public sealed class ArbiterServeService(
-    ArbiterServeContext context,
+    IArbiterServeContext context,
     IFileTextFacts files,
     ICommentTriageFactory triage,
     IArbiterSectionSelectionService sections,

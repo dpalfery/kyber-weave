@@ -42,7 +42,7 @@ directory. There is no per-deployment substitution for those retained literals.
 ## What is known
 
 - One canonical skill already does this correctly:
-  [`products/kyber-squad/skills/app-docs-standard/SKILL.md`](../../../products/kyber-squad/skills/app-docs-standard/SKILL.md)
+  [`products/kyber-squad/skills/app-docs-standard/SKILL.md`](../../../products/kyber-squad/skills/kw-app-docs-standard/SKILL.md)
   reads: *"Locate the repository's documentation root from the configured
   `ontology.docs-root` (e.g. `docs/` or `6-Docs/`)"* and then uses `<docs-root>` as a
   placeholder for the rest of its instructions (`<docs-root>/catalog.md`, etc.). This is the

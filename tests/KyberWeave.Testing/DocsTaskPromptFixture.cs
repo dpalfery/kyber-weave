@@ -5,6 +5,7 @@ using KyberWeave.Contracts.Services;
 using KyberWeave.Core.Configuration;
 using KyberWeave.Core.Docs.Search;
 using KyberWeave.Core.Docs.Validation;
+using KyberWeave.Domain.Skills;
 using KyberWeave.Mcp;
 using KyberWeave.Tests.Fakes;
 using Microsoft.Extensions.DependencyInjection;
@@ -160,9 +161,6 @@ internal sealed class FixedKwSkillCatalog(Func<string?, string?, KwSkillList> sk
 
     /// <inheritdoc />
     public KwSkillLoadResult Load(string name) => KwSkillLoadResult.Unknown(name, Names());
-
-    /// <inheritdoc />
-    public string? CurrentName(string name, IReadOnlyList<string> known) => null;
 
     /// <inheritdoc />
     public IReadOnlyList<string> Names() => [];

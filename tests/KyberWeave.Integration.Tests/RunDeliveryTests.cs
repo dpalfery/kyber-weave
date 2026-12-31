@@ -10,6 +10,7 @@ using KyberWeave.Core.Docs.Delivery;
 using KyberWeave.Core.Processes;
 using KyberWeave.Core.Review;
 using KyberWeave.Core.RunStart;
+using KyberWeave.Domain.Processes;
 using KyberWeave.Mcp;
 using KyberWeave.Tests.Corpus;
 using KyberWeave.Tests.RunStart;
@@ -109,7 +110,7 @@ public sealed class RunDeliveryTests : IClassFixture<RunDeliveryRepositoryTempla
     public void TheEmbeddedTemplateIsTheSkillsTemplateByteForByte()
     {
         string product = Corpus.ReadText(
-            "products/kyber-squad/skills/create-pull-request/assets/pull-request-description.md");
+            "products/kyber-squad/skills/kw-create-pull-request/assets/pull-request-description.md");
 
         Assert.Equal(product, PullRequestDescription.Template(Resources));
     }
@@ -393,8 +394,8 @@ public sealed class RunDeliveryTests : IClassFixture<RunDeliveryRepositoryTempla
     }
 
     /// <summary>
-    /// The follow-up filing writes todos after the review and nobody commits them: the deliver step commits the todo
-    /// folder, and the pull request lists each todo the branch added under Follow-up work filed.
+    /// A todo a person asked for can be written after the last task commit: the deliver step commits the todo folder,
+    /// and the pull request lists each todo the branch added under Follow-up work filed.
     /// </summary>
     [Fact]
     public async Task CommitsTheFiledTodosAndListsThemUnderFollowUpWorkFiled()

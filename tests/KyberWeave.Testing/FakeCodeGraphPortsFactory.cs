@@ -22,7 +22,7 @@ internal sealed class FakeCodeGraphPortsFactory(ICodeGraphResolver resolver) : I
     public IReadOnlyList<string> Roots => _roots;
 
     /// <inheritdoc />
-    public CodeGraphPorts ForRepository(string repositoryRoot)
+    public ICodeGraphPorts ForRepository(string repositoryRoot)
     {
         _roots.Add(repositoryRoot);
         return new CodeGraphPorts(
@@ -33,7 +33,7 @@ internal sealed class FakeCodeGraphPortsFactory(ICodeGraphResolver resolver) : I
     }
 
     /// <inheritdoc />
-    public Task<CodeGraphPorts> ForRepositoryAsync(
+    public Task<ICodeGraphPorts> ForRepositoryAsync(
         string repositoryRoot,
         CancellationToken cancellationToken = default) =>
         Task.FromResult(ForRepository(repositoryRoot));

@@ -94,7 +94,7 @@ kyber-weave docs export-graph . --out ./build/doc-graph
 `docs init` does the mechanical half — host config, the catalog that supplies the
 component and owner vocabularies, the ontology reference every diagnostic points at, and
 the narrow ignored cache path analysis needs before it can persist verdicts or vectors.
-It then deploys the **`kyber-docs-authoring` skill** through
+It then deploys the **`kw-docs-authoring` skill** through
 [APM](https://microsoft.github.io/apm), defaulting to `.agents/skills/` so every
 APM-supported client picks it up.
 
@@ -305,7 +305,7 @@ dash/                     Feature 5 — KyberDash, first-party since a one-time 
   src/ dash/                CLI engine, provider parsers, and the web dashboard
   kyber/                    analyzers, OTLP receiver, canon store
 tests/                    unit test projects (one per product project), content, policy, architecture and integration tests
-.apm/skills/              kyber-docs-authoring — the authoring skill, shipped as an APM package
+.apm/skills/              kw-docs-authoring — the authoring skill, shipped as an APM package
 samples/                  exemplar and deliberately bad skills; routing eval set
 templates/github-actions/ host gate workflows
 docs/                     this project's own governed corpus

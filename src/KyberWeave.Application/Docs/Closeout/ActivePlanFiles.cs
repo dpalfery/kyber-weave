@@ -4,6 +4,7 @@ using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.Configuration;
 using KyberWeave.Core.Diagnostics;
 using KyberWeave.Core.Processes;
+using KyberWeave.Data.Processes;
 
 namespace KyberWeave.Core.Docs.Closeout;
 

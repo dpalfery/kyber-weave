@@ -39,7 +39,7 @@ namespace KyberWeave.Arbiter.Hooks.Adapters;
 /// nothing, and the return is recorded on <c>SubagentStop</c>, which carries the
 /// report but names the task only by its description.
 /// </remarks>
-public sealed class FactoryHookAdapter : IHarnessHookAdapter
+public sealed class FactoryHookAdapter : HarnessHookAdapter
 {
     /// <summary>The harness token this adapter serves.</summary>
     public const string Token = HarnessRegistry.FactoryToken;
@@ -59,10 +59,10 @@ public sealed class FactoryHookAdapter : IHarnessHookAdapter
     }
 
     /// <inheritdoc/>
-    public string HarnessToken => Token;
+    public override string HarnessToken => Token;
 
     /// <inheritdoc/>
-    public bool IsPassThrough(JsonElement payload, string? renderedCaller)
+    public override bool IsPassThrough(JsonElement payload, string? renderedCaller)
     {
         _ = renderedCaller;
         string? eventName = HookEventFields.GetString(payload, "hook_event_name");
@@ -97,7 +97,7 @@ public sealed class FactoryHookAdapter : IHarnessHookAdapter
     }
 
     /// <inheritdoc/>
-    public string? RenderPromptInsertion(JsonElement payload, string? renderedCaller, HookContext context)
+    public override string? RenderPromptInsertion(JsonElement payload, string? renderedCaller, HookContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
         _ = renderedCaller;
@@ -120,7 +120,7 @@ public sealed class FactoryHookAdapter : IHarnessHookAdapter
     }
 
     /// <inheritdoc/>
-    public async Task<string> HandleAsync(
+    public override async Task<string> HandleAsync(
         JsonElement payload,
         string rawJson,
         string? renderedCaller,

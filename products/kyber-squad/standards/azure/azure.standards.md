@@ -24,7 +24,16 @@ best available guidance and names the draft standard it relied on in one line of
 
 ## Naming and layout
 
-_Nothing specific yet._
+### Resource names
+
+Azure resource names follow the document the root `AGENTS.md` registry declares as
+**Azure Naming Standard**: its general pattern, environment and region codes, resource-type
+slugs, and each resource's length, character and truncation rules. Do not restate, fork or
+improvise a different convention.
+
+Before creating a resource, build its name from that pattern and validate it against the
+limits for that resource type. For a type the document does not list, use the Cloud Adoption
+Framework resource-abbreviations guide it links to.
 
 ## Coding standards
 
@@ -77,7 +86,12 @@ _Nothing specific yet._
 
 ## Commands
 
-_Nothing specific yet._
+### Inspecting resources
+
+- Inspect resources, configuration, topology, health and runtime state with the Azure MCP
+  Server, the Azure Resources tools and the Microsoft Docs tools.
+- Cross-check an observation against Microsoft documentation when it informs a decision.
+- Report concisely: the fact observed, the resource it belongs to, and any uncertainty.
 
 ## Security and data handling
 

@@ -98,13 +98,14 @@ internal static class SquadOperatorChannelFixture
         SquadSource? preloadedSource = null)
     {
         ISquadRenderer renderer = SquadHostDefaults.ResolveRenderer();
+        ISquadGlobalRootResolver roots = GlobalRoots(copilotHome, homeDirectory);
         SquadRenderResult result = await renderer.RenderAsync(new SquadRenderRequest(
             ProductRoot,
             targets,
             scope,
-            GlobalRoots: GlobalRoots(copilotHome, homeDirectory),
             PreloadedSource: preloadedSource ?? TestSquadCorpus.CanonicalSource,
-            EnvironmentReader: CreateEnvironmentReader(gateValue, copilotHome, serverName)).Prepared());
+            OperatorChannelEnvironment: SquadOperatorChannel.ReadEnvironment(
+                CreateEnvironmentReader(gateValue, copilotHome, serverName))).Prepared(roots), roots);
         Assert.True(result.Success, string.Join("; ", result.Errors));
         return result;
     }

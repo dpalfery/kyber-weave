@@ -12,6 +12,7 @@ using KyberWeave.Core.Docs.Mcp;
 using KyberWeave.Core.FileSystem;
 using KyberWeave.Core.Squad.Deployment;
 using KyberWeave.Core.Squad.Rendering;
+using KyberWeave.Domain.Arbiter;
 
 namespace KyberWeave.Application.Update;
 

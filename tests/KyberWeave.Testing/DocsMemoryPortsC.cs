@@ -4,6 +4,7 @@ using KyberWeave.Core.Configuration;
 using KyberWeave.Core.Docs.Scaffolding;
 using KyberWeave.Data.Configuration;
 using KyberWeave.Data.Review;
+using KyberWeave.Domain.Processes;
 using KyberWeave.Tests.Fakes;
 using KyberWeave.Tests.FileSystem;
 using Microsoft.Extensions.DependencyInjection;
@@ -47,7 +48,7 @@ internal static class DocsMemoryPortsC
     /// in-memory corpus and starts nothing. A process the test did not script fails loudly.
     /// </summary>
     /// <param name="fixture">An in-memory fixture.</param>
-    public static IServiceProvider McpServices(this DocFixture fixture)
+    public static IServiceProvider McpServices(this DocFixture fixture, Action<IServiceCollection>? configure = null)
     {
         InMemoryFileSystem memory = fixture.Memory ?? throw NotInMemory();
         ScriptedProcessRunner runner = new();
@@ -59,6 +60,7 @@ internal static class DocsMemoryPortsC
         services.AddSingleton(fixture.Paths);
         services.AddSingleton(fixture.Environment);
         services.AddSingleton<IProcessRunner>(runner);
+        configure?.Invoke(services);
         return services.AddWeaveApplication().BuildServiceProvider();
     }
 

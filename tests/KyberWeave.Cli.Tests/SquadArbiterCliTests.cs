@@ -604,6 +604,9 @@ public sealed class SquadArbiterCliTests
     private sealed class FixedDoctorRoot(string root) : ISquadGlobalRootResolver
     {
         public string ResolveGlobalRoot(SquadTarget target) => root;
+
+        /// <inheritdoc />
+        public string? HomeDirectory => null;
     }
 
     private static string CliVersion() =>

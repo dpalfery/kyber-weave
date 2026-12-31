@@ -225,12 +225,12 @@ public sealed class ArbiterDisabledTargetsConfigTests
         ];
         SquadRendererRegistry registry = fixture.Registry(
             [renderers.Single(renderer => renderer.SupportedTargets.Contains(target))]);
+        FakeSquadGlobalRootResolver globalRoots = new("/kw/home");
         SquadRenderResult result = await registry.RenderAsync(new SquadRenderRequest(
             SourceDirectory: fixture.Path,
             Targets: [target],
             Scope: scope,
-            Arbiter: arbiter,
-            GlobalRoots: new FakeSquadGlobalRootResolver("/kw/home")).Prepared(fixture));
+            Arbiter: arbiter).Prepared(fixture, globalRoots), globalRoots);
         Assert.True(result.Success, string.Join("; ", result.Errors));
         return result;
     }
