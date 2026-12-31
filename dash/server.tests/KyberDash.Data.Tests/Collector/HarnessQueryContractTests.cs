@@ -59,7 +59,7 @@ public sealed partial class HarnessQueryContractTests : IDisposable
         Assert.Equal(expected, bound);
         Assert.Equal(expected.Keys.ToHashSet(), Parameters().Matches(sql).Select(static match => match.Value).ToHashSet());
         Assert.All(command.Parameters.Cast<SqliteParameter>(), static parameter => Assert.Equal(SqliteType.Text, parameter.SqliteType));
-        Assert.DoesNotMatch(@"json_each\s*\((?!\$)", sql);
+        Assert.DoesNotMatch(@"(?i)json_each\s*\((?!\$)", sql);
         using IHarnessSqliteDatabase database = OpenEmptyHarnessDatabase();
         Assert.NotNull(database.Query((IHarnessQuery)query).ToList());
     }
@@ -70,16 +70,18 @@ public sealed partial class HarnessQueryContractTests : IDisposable
     public void AQuery_BindsAnEmptyValueAsItIs(Type type)
     {
         object query = RuntimeHelpers.GetUninitializedObject(type);
+        Dictionary<string, object?> expected = [];
         foreach (PropertyInfo property in type.GetProperties().Where(static property => property.CanWrite))
         {
             bool isList = property.PropertyType == typeof(IReadOnlyCollection<string>);
             property.SetValue(query, isList ? new[] { string.Empty } : string.Empty);
+            expected.Add("$" + JsonNamingPolicy.CamelCase.ConvertName(property.Name), isList ? "[\"\"]" : string.Empty);
         }
 
         using SqliteCommand command = new();
         ((IHarnessQuery)query).Bind(command.Parameters);
 
-        Assert.All(command.Parameters.Cast<SqliteParameter>(), static parameter => Assert.Contains(parameter.Value, new object?[] { string.Empty, "[\"\"]" }));
+        Assert.Equal(expected, command.Parameters.Cast<SqliteParameter>().ToDictionary(static parameter => parameter.ParameterName, static parameter => parameter.Value));
     }
 
     [Fact]

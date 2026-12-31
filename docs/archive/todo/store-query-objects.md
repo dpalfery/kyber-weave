@@ -111,7 +111,7 @@ One plan and one pull request each, in this order. Counts are estimates from a t
 | 3. Record writes (done) | `RecordWriter`, `RecordContentSql`, `RequestContentStore`, `StoreWriteMarker` | 85 |
 | 4. Projections (done) | `ProjectionStore`, `ProjectionWriteSql` | 95 |
 | 5. Operational store (done) | `OperationalStore` | 80 |
-| 6. Close the door (done) | Move the harness database reader (18 queries, already fixed text) and its table probe, then delete `SqlStatement`, the string method, the list of allowed files and the last scanner suppression | 14 |
+| 6. Close the door (done) | Move the harness database reader (18 queries, already fixed text) and the two queries of its table probe, then delete `SqlStatement`, the string method, the list of allowed files and the last scanner suppression | 20 |
 
 `SqlStatement` implements `IStoreStatement` as a third exempt type, which let old and new statements run in the same
 transaction while the store moved. Slice 6 deleted it.
