@@ -53,22 +53,36 @@ public sealed class SharedSpanWriteParityTests : IDisposable
         AssertSingleRecordWithInputTokens(store, 10);
     }
 
+    /// <summary>Problems with one fault or more, each refused for the first.</summary>
+    public static TheoryData<CollectedProblem> ProblemsThatAreNotValid =>
+    [
+        ValidProblem with { Severity = "" },
+        ValidProblem with { Severity = null! },
+        ValidProblem with { Severity = "{}" },
+        ValidProblem with { Severity = "ERROR", Code = "{}" },
+        ValidProblem with { Code = "{}" },
+        ValidProblem with { Code = null! },
+        ValidProblem with { ProblemKey = "{}", Severity = "ERROR" },
+        ValidProblem with { ProblemKey = null!, Severity = "ERROR" },
+        ValidProblem with { Message = "{}", SpanId = "{}" },
+        ValidProblem with { SpanId = "{}", Location = "{}" },
+        ValidProblem with { Location = "{}", SessionKey = "{}" },
+        ValidProblem with { SessionKey = "{}", HarnessId = "{}" },
+        ValidProblem with { HarnessId = "{}", TimestampUtc = "" },
+        ValidProblem with { TimestampUtc = "", Stack = "{}" },
+        ValidProblem with { TimestampUtc = "{}" },
+        ValidProblem with { Stack = "{}" },
+        ValidProblem with { Location = "", TimestampUtc = "" },
+    ];
+
+    private static CollectedProblem ValidProblem => new("p1", "error", "C1", "message");
+
     /// <summary>Both stores refuse a problem for its first fault, in the same words.</summary>
-    /// <param name="key">Key of the problem.</param>
-    /// <param name="severity">Severity of the problem.</param>
-    /// <param name="code">Code of the problem.</param>
+    /// <param name="problem">Problem to write.</param>
     [Theory]
-    [InlineData("p1", "", "C1")]
-    [InlineData("p1", null, "C1")]
-    [InlineData("p1", "ERROR", "{}")]
-    [InlineData("p1", "{}", "C1")]
-    [InlineData("p1", "error", "{}")]
-    [InlineData("p1", "error", null)]
-    [InlineData("{}", "ERROR", "C1")]
-    [InlineData(null, "ERROR", "C1")]
-    public void AProblemThatIsNotValid_IsRefusedAlikeByBothStores(string? key, string? severity, string? code)
+    [MemberData(nameof(ProblemsThatAreNotValid))]
+    public void AProblemThatIsNotValid_IsRefusedAlikeByBothStores(CollectedProblem problem)
     {
-        CollectedProblem problem = new(key!, severity!, code!, "message");
         DashValidationException sqlite = Assert.Throws<DashValidationException>(() => Create("sqlite").Writer.WriteProblem(problem));
         DashValidationException memory = Assert.Throws<DashValidationException>(() => Create("memory").Writer.WriteProblem(problem));
 

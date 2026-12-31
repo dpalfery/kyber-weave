@@ -4991,6 +4991,14 @@ public class InMemoryRelationalStore :
         }
     }
 
+    private static void RequireTextOrNone(string tableName, string columnName, string? value)
+    {
+        if (value is not null)
+        {
+            _ = StoreValue.Text(tableName, columnName, value);
+        }
+    }
+
     private static void UpsertProblemCore(StoreState working, CollectedProblem problem)
     {
         // The real store checks these in this order before it writes, so the first fault names the refusal.
@@ -5003,6 +5011,16 @@ public class InMemoryRelationalStore :
 
         _ = StoreValue.Text("ingest_problem", "code", problem.Code);
         _ = StoreValue.Text("ingest_problem", "message", problem.Message);
+        RequireTextOrNone("ingest_problem_span", "span_id", problem.SpanId);
+        RequireTextOrNone("ingest_problem_location", "location", problem.Location);
+        RequireTextOrNone("ingest_problem_session", "session_id", problem.SessionKey);
+        RequireTextOrNone("ingest_problem_harness", "harness_id", problem.HarnessId);
+        if (problem.TimestampUtc is not null)
+        {
+            _ = StoreValue.NonEmptyText("ingest_problem_timestamp", "timestamp_utc", problem.TimestampUtc);
+        }
+
+        RequireTextOrNone("ingest_problem_stack", "stack", problem.Stack);
 
         TableMetadata meta = GetTableMetadata("ingest_problem");
         object?[]? existing = FindRowByKey(working, "ingest_problem", [("problem_key", problem.ProblemKey)]);
