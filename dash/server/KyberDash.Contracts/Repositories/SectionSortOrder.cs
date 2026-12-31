@@ -62,11 +62,8 @@ public static class SectionSortOrder
         return normalized;
     }
 
-    /// <summary>
-    /// Reads an accepted order value as the SQL direction it selects — <c>"DESC"</c> or <c>"ASC"</c>.
-    /// </summary>
+    /// <summary>Reads whether an accepted order value asks for the first row first.</summary>
     /// <param name="order">The raw value.</param>
-    /// <returns>The SQL direction label.</returns>
-    public static string ToSqlDirection(string order) =>
-        string.Equals(Normalize(order), Ascending, StringComparison.Ordinal) ? "ASC" : "DESC";
+    /// <returns><see langword="true"/> for ascending order.</returns>
+    public static bool IsAscending(string order) => string.Equals(Normalize(order), Ascending, StringComparison.Ordinal);
 }

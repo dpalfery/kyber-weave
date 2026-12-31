@@ -53,6 +53,42 @@ public sealed class SharedSpanWriteParityTests : IDisposable
         AssertSingleRecordWithInputTokens(store, 10);
     }
 
+    /// <summary>Problems with one fault or more, each refused for the first.</summary>
+    public static TheoryData<CollectedProblem> ProblemsThatAreNotValid =>
+    [
+        ValidProblem with { Severity = "" },
+        ValidProblem with { Severity = null! },
+        ValidProblem with { Severity = "{}" },
+        ValidProblem with { Severity = "ERROR", Code = "{}" },
+        ValidProblem with { Code = "{}" },
+        ValidProblem with { Code = null! },
+        ValidProblem with { ProblemKey = "{}", Severity = "ERROR" },
+        ValidProblem with { ProblemKey = null!, Severity = "ERROR" },
+        ValidProblem with { Message = "{}", SpanId = "{}" },
+        ValidProblem with { SpanId = "{}", Location = "{}" },
+        ValidProblem with { Location = "{}", SessionKey = "{}" },
+        ValidProblem with { SessionKey = "{}", HarnessId = "{}" },
+        ValidProblem with { HarnessId = "{}", TimestampUtc = "" },
+        ValidProblem with { TimestampUtc = "", Stack = "{}" },
+        ValidProblem with { TimestampUtc = "{}" },
+        ValidProblem with { Stack = "{}" },
+        ValidProblem with { Location = "", TimestampUtc = "" },
+    ];
+
+    private static CollectedProblem ValidProblem => new("p1", "error", "C1", "message");
+
+    /// <summary>Both stores refuse a problem for its first fault, in the same words.</summary>
+    /// <param name="problem">Problem to write.</param>
+    [Theory]
+    [MemberData(nameof(ProblemsThatAreNotValid))]
+    public void AProblemThatIsNotValid_IsRefusedAlikeByBothStores(CollectedProblem problem)
+    {
+        DashValidationException sqlite = Assert.Throws<DashValidationException>(() => Create("sqlite").Writer.WriteProblem(problem));
+        DashValidationException memory = Assert.Throws<DashValidationException>(() => Create("memory").Writer.WriteProblem(problem));
+
+        Assert.Equal((sqlite.Code, sqlite.Message), (memory.Code, memory.Message));
+    }
+
     /// <summary>A span repeated inside one batch is still refused, and the store keeps what it had.</summary>
     /// <param name="kind">Store under test.</param>
     [Theory]

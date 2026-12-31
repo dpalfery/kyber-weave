@@ -16,8 +16,10 @@ compile time and the values are typed, validated properties bound through ADO.NE
 
 This file is the design for the whole move. [The plan inventory](../plans/README.md) allows one plan per pull request, so
 each slice below becomes its own plan. The decision is
-[ADR 0100](../adr/0100-a-kyberdash-store-statement-is-a-type-with-fixed-sql.md). Slice 1 is done:
-[Query objects: foundation](../archive/plans/2026-12-30-store-query-objects-foundation.md).
+[ADR 0100](../adr/0100-a-kyberdash-store-statement-is-a-type-with-fixed-sql.md). Slices 1 to 3 are done:
+[foundation](../archive/plans/2026-12-30-store-query-objects-foundation.md),
+[session and record reads](../archive/plans/2026-12-30-store-query-objects-reads.md) and
+[record writes](../archive/plans/2026-12-30-store-query-objects-writes.md).
 
 ## Why now
 
@@ -74,7 +76,7 @@ A throwaway build on .NET 10 with the store's package versions confirmed the poi
 
 | Case | What to do |
 |---|---|
-| Optional filter | One object per filter. Shared text goes in a `const string`. |
+| Optional filter | One object per filter. Shared text goes in a `const string`. Record reads take a `RecordScope` instead. |
 | Many child reads per filter | Read the matching keys first, then run one fixed statement per child table by key list. |
 | Key list | One JSON array parameter read with `json_each`. SQLite's JSON functions are already required at startup. |
 | Sort direction | Two objects, `ASC` and `DESC`. |
@@ -97,8 +99,8 @@ One plan and one pull request each, in this order. Counts are estimates from a t
 | Slice | Scope | Statements, estimated |
 |---|---|---|
 | 1. Foundation (done) | New types, both test databases, and three small classes: `SessionFigureReader`, `StoredFieldsReader`, `StoreLifecycle` | 20 |
-| 2. Session and record reads | `SessionRecordReader`, `SessionSpans`, `RecordDetailReader`, `SessionSectionReader`, `SessionToolReader` | 55 |
-| 3. Record writes | `RecordWriter`, `RecordContentSql`, `RequestContentStore`, `StoreWriteMarker` | 85 |
+| 2. Session and record reads (done) | `SessionRecordReader`, `SessionSpans`, `RecordDetailReader`, `SessionSectionReader`, `SessionToolReader` | 55 |
+| 3. Record writes (done) | `RecordWriter`, `RecordContentSql`, `RequestContentStore`, `StoreWriteMarker` | 85 |
 | 4. Projections | `ProjectionStore`, `ProjectionWriteSql` | 95 |
 | 5. Operational store | `OperationalStore` | 80 |
 | 6. Close the door | Move the harness database reader (14 queries, already fixed text) and its table probe, then delete `SqlStatement`, `SqlBatch`, the string method, the list of allowed files and the last scanner suppression | 14 |

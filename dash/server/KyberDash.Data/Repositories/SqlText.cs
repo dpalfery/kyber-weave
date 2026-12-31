@@ -1,10 +1,9 @@
 using System.Globalization;
 using System.Numerics;
 using System.Text;
-using KyberDash.Contracts.Repositories;
 using KyberDash.Core.Exceptions;
 using KyberDash.Core.Repositories;
-using KyberDash.Data.Collector;
+using KyberDash.Data.Repositories.Statements;
 using Microsoft.Data.Sqlite;
 
 namespace KyberDash.Data.Repositories;
@@ -18,49 +17,14 @@ internal static class SqlText
     /// </summary>
     internal const int MaxKeysPerStatement = 240;
 
-    internal static string GuardedText(string tableName, string columnName, string? value)
-    {
-        if (value is null)
-        {
-            throw new DashValidationException(
-                StoreErrorCodes.ConstraintViolatedCode,
-                $"Required TEXT column '{tableName}.{columnName}' cannot be null.");
-        }
+    internal static string GuardedText(string tableName, string columnName, string? value) =>
+        StoreValue.Text(tableName, columnName, value);
 
-        if (JsonDocumentText.IsDocument(value))
-        {
-            throw new DashValidationException(
-                StoreErrorCodes.JsonTextRefusedCode,
-                $"Refused JSON object or array text in '{tableName}.{columnName}'.");
-        }
+    internal static string GuardedNonEmptyText(string tableName, string columnName, string? value) =>
+        StoreValue.NonEmptyText(tableName, columnName, value);
 
-        return value;
-    }
-
-    internal static string GuardedNonEmptyText(string tableName, string columnName, string? value)
-    {
-        string text = GuardedText(tableName, columnName, value);
-        if (text.Length == 0)
-        {
-            throw new DashValidationException(
-                StoreErrorCodes.ConstraintViolatedCode,
-                $"Non-empty TEXT column '{tableName}.{columnName}' cannot be empty.");
-        }
-
-        return text;
-    }
-
-    internal static double RequireFiniteReal(string tableName, string columnName, double value)
-    {
-        if (double.IsNaN(value) || double.IsInfinity(value))
-        {
-            throw new DashValidationException(
-                StoreErrorCodes.ConstraintViolatedCode,
-                $"REAL column '{tableName}.{columnName}' must be finite.");
-        }
-
-        return value;
-    }
+    internal static double RequireFiniteReal(string tableName, string columnName, double value) =>
+        StoreValue.Finite(tableName, columnName, value);
 
     internal static void RequireMatchedPair(
         bool hasFirst,
@@ -162,6 +126,20 @@ internal static class SqlText
         _ => throw new StoredDataException($"Invalid boolean flag '{cell}' for '{columnName}'."),
     };
 
+    /// <summary>Reads a stored yes/no value. Anything but 0 or 1 is corrupt data and is refused.</summary>
+    internal static bool ReadFlag(SqliteDataReader reader, string tableName, string columnName) =>
+        reader.GetValue(reader.GetOrdinal(columnName)) switch
+        {
+            0L => false,
+            1L => true,
+            object value => throw new StoredDataException(
+                $"Invalid boolean flag '{Convert.ToString(value, CultureInfo.InvariantCulture)}' in {tableName}.{columnName}."),
+        };
+
+    /// <summary>Reads a stored yes/no value that can be missing. See <see cref="ReadFlag"/>.</summary>
+    internal static bool? ReadNullableFlag(SqliteDataReader reader, string tableName, string columnName) =>
+        reader.IsDBNull(reader.GetOrdinal(columnName)) ? null : ReadFlag(reader, tableName, columnName);
+
     internal static string? ReadNullableString(SqliteDataReader reader, string columnName)
     {
         int ordinal = reader.GetOrdinal(columnName);
@@ -238,8 +216,6 @@ internal static class SqlText
 
         return merged;
     }
-
-    internal static string NormalizeSortOrderSql(string order) => SectionSortOrder.ToSqlDirection(order);
 
     internal static string CellText(SqliteDataReader reader, string columnName) =>
         Convert.ToString(reader.GetValue(reader.GetOrdinal(columnName)), CultureInfo.InvariantCulture)
@@ -342,9 +318,7 @@ internal sealed class SqlBatch
             return;
         }
 
-        statements.Add(new SqlStatement(
-            sql.ToString(),
-            new Dictionary<string, object?>(parameters, StringComparer.Ordinal)));
+        statements.Add(new SqlStatement(sql.ToString(), parameters));
         sql.Clear();
         parameters.Clear();
     }
