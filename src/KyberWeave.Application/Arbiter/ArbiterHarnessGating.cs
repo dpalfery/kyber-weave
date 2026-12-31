@@ -104,7 +104,7 @@ public sealed class ArbiterHarnessGating : IArbiterHarnessGating
 
         ISquadGlobalRootResolver roots = _roots;
         ISquadStateStore store = _store;
-        SquadReceipt? receipt = ReadGlobalReceipt(store, home);
+        SquadReceipt? receipt = ArbiterPromptHooks.ReadGlobalReceipt(store, home);
         KyberWeaveConfigLoadResult user = _configs.TryLoadUserArbiterConfig(home);
 
         List<HarnessGatingRow> rows = [];
@@ -355,19 +355,6 @@ public sealed class ArbiterHarnessGating : IArbiterHarnessGating
         }
         catch (ArgumentException)
         {
-            return null;
-        }
-    }
-
-    private SquadReceipt? ReadGlobalReceipt(ISquadStateStore store, string home)
-    {
-        try
-        {
-            return store.ReadReceipt(home, SquadDeploymentScope.Global);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidDataException or InvalidOperationException)
-        {
-            // An unreadable receipt cannot show what the global install owns, so no global row is drawn from it.
             return null;
         }
     }

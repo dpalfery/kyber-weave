@@ -94,12 +94,17 @@ public sealed class ArbiterUserHookReadingTests
     }
 
     /// <summary>A receipt that cannot be read lists no plugin, and does not hide a hook in a shared file.</summary>
-    [Fact]
-    public void AnUnreadableReceipt_StillLeavesSharedHookFilesRead()
+    [Theory]
+    [InlineData(typeof(InvalidDataException))]
+    [InlineData(typeof(IOException))]
+    [InlineData(typeof(UnauthorizedAccessException))]
+    // What an empty receipt file raises.
+    [InlineData(typeof(ArgumentException))]
+    public void AnUnreadableReceipt_StillLeavesSharedHookFilesRead(Type failure)
     {
         WritePlugin(SquadTarget.Kilo, "// kyber-arbiter");
         FakeSquadStateStore store = NoReceipt();
-        store.ReadReceiptFailure = new InvalidDataException("not a receipt");
+        store.ReadReceiptFailure = (Exception)Activator.CreateInstance(failure)!;
 
         Assert.False(Installed(store));
 

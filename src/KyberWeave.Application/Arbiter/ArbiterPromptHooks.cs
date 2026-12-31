@@ -153,19 +153,23 @@ public static class ArbiterPromptHooks
     {
         ArgumentNullException.ThrowIfNull(store);
 
-        SquadReceipt? receipt = null;
-        try
-        {
-            receipt = store.ReadReceipt(home, SquadDeploymentScope.Global);
-        }
-        catch (Exception ex) when (FileFailure.Is(ex) || ex is JsonException or InvalidDataException or InvalidOperationException)
-        {
-            // An unreadable receipt lists no plugin; a shared hook file is still read.
-        }
-
+        SquadReceipt? receipt = ReadGlobalReceipt(store, home);
         return Enum.GetValues<SquadTarget>().Any(target =>
             ArbiterGlobalHookPaths.Resolve(target, home, globalRoots) is { } path
             && UserHookRunsBeforeDispatch(files, environment, receipt, target, path));
+    }
+
+    // A receipt that cannot be read lists nothing Squad installed; a shared hook file is still read.
+    internal static SquadReceipt? ReadGlobalReceipt(ISquadStateStore store, string home)
+    {
+        try
+        {
+            return store.ReadReceipt(home, SquadDeploymentScope.Global);
+        }
+        catch (Exception ex) when (FileFailure.Is(ex) || ex is JsonException or InvalidDataException or InvalidOperationException)
+        {
+            return null;
+        }
     }
 
     // One file that cannot be read must not hide a hook in another.
