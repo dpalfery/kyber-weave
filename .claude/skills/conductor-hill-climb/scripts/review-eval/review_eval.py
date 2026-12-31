@@ -2,7 +2,7 @@
 """Compare the draft cheap reviewer with a plain review prompt on past changes with known bugs.
 
 Usage: review_eval.py prepare [case-id ...]
-       review_eval.py run <v2|plain|strong|listed|replay|remerge|joined|single|loop|skeptic|second|verify> <case-id> [run-number]
+       review_eval.py run <v2|plain|strong|listed|replay|remerge|joined|single|loop|skeptic|code|tests|docs|second|verify> <case-id> [run-number]
        review_eval.py report
 
 Set KW_REVIEW_EVAL to the work folder. Repositories come from HC_KW_REPO and HC_DEMO_REPO, saved
@@ -15,6 +15,8 @@ second agent try to refute what is broken. "replay" repeats only the checking on
 "single" gives all the checks of listed run 1 to one agent; the later steps are the same.
 "loop" hands the same checks to one continuing session, a few at a time; the later steps are the same.
 "skeptic" is the kw-code-skeptic skill as one agent, with the plan and the docs tools; "second" has a second agent, with the docs tool, try to drop its findings.
+"code", "tests" and "docs" are the skeptic told to review only that part (pass-<part>.md).
+KW_REVIEW_EFFORT sets the model's thinking effort and KW_REVIEW_CAP the most units one launch may use.
 """
 import concurrent.futures, fcntl, functools, json, math, os, pathlib, re, shutil, statistics, subprocess, sys, time, uuid
 
@@ -31,7 +33,10 @@ BUDGET = float(os.environ.get("KW_REVIEW_BUDGET", "inf"))
 RESERVE = float(os.environ.get("KW_REVIEW_RESERVE", "50"))  # held back for each launch still running; one has cost 49.7
 SKILL = pathlib.Path(os.environ.get("KW_REVIEW_SKILL", HERE.parents[2] / "kw-code-skeptic/SKILL.md"))  # another version of the skeptic, to compare
 CASE_FILE = pathlib.Path(os.environ.get("KW_REVIEW_CASES", HERE / "cases.json"))
-KINDS = ("v2", "plain", "strong", "listed", "replay", "remerge", "joined", "single", "loop", "skeptic", "second", "verify")
+PASSES = ("code", "tests", "docs")  # the skeptic on one part of the change
+KINDS = ("v2", "plain", "strong", "listed", "replay", "remerge", "joined", "single", "loop", "skeptic", *PASSES, "second", "verify")
+EFFORT = os.environ.get("KW_REVIEW_EFFORT")  # unset is the model's own default
+CAP = os.environ.get("KW_REVIEW_CAP")  # units
 CHARTERS = HERE.parents[4] / "products/kyber-squad/skills/code-review/references/lenses"
 
 # Checklist triggers: patterns looked for in added lines of code files.
@@ -174,6 +179,7 @@ def launch(out, step, prompt, tree, pack, agent, model=MODEL, session=None, docs
     log = out / f"{step}.jsonl"
     marker = reserve_budget(f"{out.name}-{step}")
     command = ["copilot", "-p", prompt, *(["--agent", "kw-reviewer"] if agent else []), "--model", model,
+               *(["--reasoning-effort", EFFORT] if EFFORT else []), *(["--max-ai-credits", CAP] if CAP else []),
                "--available-tools", "view", "rg", "glob", *([f"docs-{tool}" for tool in DOCS_TOOLS] if docs else []), "--allow-all-tools", "--add-dir", str(pack), "--no-ask-user",
                "--disable-builtin-mcps", "--disable-mcp-server", "kw-docs", "--disable-mcp-server", "codegraph",
                "--output-format", "json", *(["--additional-mcp-config", json.dumps({"mcpServers": {"docs": {"type": "local", "command": shutil.which("kyber-weave-mcp"), "args": ["--repo-root", str(tree)], "tools": DOCS_TOOLS}}})] if docs else []),
@@ -498,9 +504,11 @@ def run(kind, case_id, number="1"):
         model = STRONG_MODEL if kind == "strong" else MODEL
         launch(out, "review", (HERE / "plain.md").read_text().format(PACK=pack, TREE=tree), tree, pack, agent=False, model=model)
         return
-    if kind == "skeptic":
+    if kind == "skeptic" or kind in PASSES:
         skill = SKILL.read_text().split("---\n", 2)[2]
-        launch(out, "review", skill + (HERE / "skeptic-task.md").read_text().format(PACK=pack, TREE=tree, PLAN=plan_of(tree, pack)), tree, pack, agent=False, docs=True)
+        task = (HERE / "skeptic-task.md").read_text().format(PACK=pack, TREE=tree, PLAN=plan_of(tree, pack))
+        part = (HERE / f"pass-{kind}.md").read_text() if kind in PASSES else ""
+        launch(out, "review", skill + task + part, tree, pack, agent=False, docs=True)
         return
     if kind in ("second", "verify"):
         if found:

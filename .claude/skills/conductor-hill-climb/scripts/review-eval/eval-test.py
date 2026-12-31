@@ -96,6 +96,34 @@ class Completion(Case):
         self.put("runs/plain-a-1/review.md", "an earlier turn\n")
         self.assertIn("FAILED", review_eval.unfinished(out))
 
+    def test_effort_and_cap_reach_copilot_only_when_set(self):
+        for effort, cap, wanted in ((None, None, []), ("max", "500", ["--reasoning-effort", "max", "--max-ai-credits", "500"])):
+            sent = []
+
+            def fake(command, **_):
+                sent.extend(command)
+                return subprocess.CompletedProcess(command, 0)
+
+            out = self.work / f"runs/plain-{effort}-1"
+            out.mkdir(parents=True)
+            with mock.patch.object(review_eval.subprocess, "run", fake), mock.patch.multiple(review_eval, EFFORT=effort, CAP=cap):
+                self.quietly(review_eval.launch, out, "review", "prompt", self.work, self.work, False)
+            start = sent.index("--model") + 2
+            self.assertEqual(sent[start:sent.index("--available-tools")], wanted)
+
+    def test_a_pass_gets_the_whole_skill_and_only_its_own_part(self):
+        self.put("cases/a/pack/request.md", "do it\n")
+        self.put("cases/a/pack/diff.patch", patch_for("a.cs", ["x"]))
+        prompts = {}
+        with mock.patch.object(review_eval, "launch", side_effect=lambda out, step, prompt, *_, **__: prompts.update({out.name: prompt})):
+            for kind in ("skeptic", *review_eval.PASSES):
+                review_eval.run(kind, "a")
+        heading = {"code": "# Your part: the code", "tests": "# Your part: the tests", "docs": "# Your part: the documents"}
+        for kind in ("skeptic", *review_eval.PASSES):
+            prompt = prompts[f"{kind}-a-1"]
+            self.assertIn("WHO WROTE THIS CODE", prompt)
+            self.assertEqual([k for k, h in heading.items() if h in prompt], [kind] if kind in heading else [])
+
     def test_a_reply_that_is_not_text_is_no_reply(self):
         self.assertEqual(review_eval.unfinished(self.launch(0, content=42)), "INCOMPLETE")
 
