@@ -304,9 +304,7 @@ internal sealed class SqlBatch
             return;
         }
 
-        statements.Add(new SqlStatement(
-            sql.ToString(),
-            new Dictionary<string, object?>(parameters, StringComparer.Ordinal)));
+        statements.Add(new SqlStatement(sql.ToString(), parameters));
         sql.Clear();
         parameters.Clear();
     }

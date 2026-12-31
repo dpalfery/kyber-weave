@@ -1,6 +1,4 @@
-using System.Globalization;
 using KyberDash.Contracts.Repositories;
-using KyberDash.Core.Exceptions;
 using KyberDash.Core.Repositories;
 using KyberDash.Data.Collector;
 using KyberDash.Data.Repositories.Statements;
@@ -60,7 +58,7 @@ internal sealed class SessionSectionReader : ISessionSectionReader
         ReadTimeSessionRequestSummary[] rows = [.. paged.Select(static entry => entry.Row)];
         int total = paged.Count > 0
             ? paged[0].PageTotal
-            : ReadCount(new CountSessionRequests { SessionKey = sessionKey });
+            : SectionTotal.Read(database, new CountSessionRequests { SessionKey = sessionKey });
 
         return new SessionRequestFigurePageResult(rows, total);
     }
@@ -88,7 +86,7 @@ internal sealed class SessionSectionReader : ISessionSectionReader
         // As for the request page: the total comes from the page statement's own rows.
         ReadTimeTurnReconciliation[] rows = [.. paged.Select(static entry => entry.Row)];
         int total = paged.Count == 0
-            ? ReadCount(new CountSessionReconciliations { SessionKey = sessionKey })
+            ? SectionTotal.Read(database, new CountSessionReconciliations { SessionKey = sessionKey })
             : paged[0].PageTotal;
 
         return new SessionReconciliationFigurePageResult(rows, total);
@@ -116,7 +114,7 @@ internal sealed class SessionSectionReader : ISessionSectionReader
                     SqlText.ReadNullableString(reader, "stack"));
             });
 
-        return new SessionProblemPageResult(rows, ReadCount(new CountSessionProblems { SessionKey = sessionKey }));
+        return new SessionProblemPageResult(rows, SectionTotal.Read(database, new CountSessionProblems { SessionKey = sessionKey }));
     }
 
     /// <inheritdoc />
@@ -177,16 +175,5 @@ internal sealed class SessionSectionReader : ISessionSectionReader
         }
 
         return null;
-    }
-
-    /// <summary>Reads the total of a section.</summary>
-    /// <param name="count">Statement that counts the section's rows.</param>
-    /// <returns>The row count.</returns>
-    private int ReadCount(IStoreStatement count)
-    {
-        IReadOnlyList<int> rows = database.QueryRows<int>(count, static reader => reader.GetInt32(reader.GetOrdinal("page_total")));
-        return rows.Count == 1
-            ? rows[0]
-            : throw new StoredDataException($"Expected 1 count row from {count.GetType().Name}, got {rows.Count.ToString(CultureInfo.InvariantCulture)}.");
     }
 }

@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text.RegularExpressions;
 using KyberDash.Core.Repositories;
 using KyberDash.Core.Resilience;
 using KyberDash.Data.Repositories;
@@ -13,7 +12,7 @@ namespace KyberDash.Data.Tests.Repositories;
 /// which statements a code path issued and how each read is scoped.
 /// </summary>
 /// <param name="databasePath">Database file path.</param>
-public sealed partial class RecordingStoreDatabase(string databasePath) : IStoreDatabase
+public sealed class RecordingStoreDatabase(string databasePath) : IStoreDatabase
 {
     private readonly SqliteStoreDatabase inner = new(
         databasePath,
@@ -118,7 +117,7 @@ public sealed partial class RecordingStoreDatabase(string databasePath) : IStore
     {
         ArgumentNullException.ThrowIfNull(statement);
         executedSql.Add(StoreStatementText.Of(statement));
-        string read = Render(statement);
+        string read = StatementParameters.Render(statement, RenderLiteral);
         executedReads.Add(read);
         statements[read] = statement;
         return inner.QueryRows(statement, map);
@@ -136,18 +135,7 @@ public sealed partial class RecordingStoreDatabase(string databasePath) : IStore
     public void ExecuteStatementsWithoutTransaction(IReadOnlyList<IStoreStatement> statements) =>
         inner.ExecuteStatementsWithoutTransaction(statements);
 
-    private static string Render(IStoreStatement statement)
-    {
-        Dictionary<string, object?> values = StatementParameters.Of(statement).ToDictionary(StringComparer.Ordinal);
-        return ParameterMarker().Replace(
-            StoreStatementText.Of(statement),
-            marker => values.TryGetValue(marker.Value, out object? value) ? RenderLiteral(value) : marker.Value);
-    }
-
     private static string ExplainTextOf(IStoreStatement statement) => $"EXPLAIN QUERY PLAN {StoreStatementText.Of(statement)}";
-
-    [GeneratedRegex(@"\$[A-Za-z_]\w*")]
-    private static partial Regex ParameterMarker();
 
     private static string RenderLiteral(object? value) => value switch
     {

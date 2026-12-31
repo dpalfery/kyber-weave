@@ -195,6 +195,16 @@ public sealed partial class HeaderBlock
     public static bool IsTaskId(string value) =>
         value is not null && (PlanTaskIdRegex().IsMatch(value) || SpecTaskIdRegex().IsMatch(value));
 
+    /// <summary>Whether a value can name one standards folder: no path separator, no space, no parent hop.</summary>
+    /// <param name="value">The value a dispatch wrote after <c>TECHNOLOGY:</c>.</param>
+    public static bool IsTechnologyName(string value) =>
+        !string.IsNullOrEmpty(value)
+        && !value.Contains('/', StringComparison.Ordinal)
+        && !value.Contains('\\', StringComparison.Ordinal)
+        && !string.Equals(value, ".", StringComparison.Ordinal)
+        && !string.Equals(value, "..", StringComparison.Ordinal)
+        && value.AsSpan().IndexOfAny(' ', '\t') < 0;
+
     private static bool IsValidValue(string name, string value) => name switch
     {
         DispatchHeaders.Marker => string.Equals(value, "true", StringComparison.Ordinal),
@@ -209,13 +219,7 @@ public sealed partial class HeaderBlock
             System.Globalization.NumberStyles.None,
             System.Globalization.CultureInfo.InvariantCulture,
             out _),
-        // A technology is the name of one standards folder: no path separator, no space, no parent hop.
-        DispatchHeaders.Technology => value.Length > 0
-            && !value.Contains('/', StringComparison.Ordinal)
-            && !value.Contains('\\', StringComparison.Ordinal)
-            && !string.Equals(value, ".", StringComparison.Ordinal)
-            && !string.Equals(value, "..", StringComparison.Ordinal)
-            && value.AsSpan().IndexOfAny(' ', '\t') < 0,
+        DispatchHeaders.Technology => IsTechnologyName(value),
         // Any non-empty value: the store keys it by digest, so its characters and length name no path.
         DispatchHeaders.ReviewRun => value.Length > 0,
         _ => false,

@@ -123,9 +123,8 @@ public sealed class FactoryHooksShadowing(IFileSystem files) : ISquadFactoryHook
     /// shadow the user's settings hooks, plus one degradation per drop.
     /// </summary>
     /// <remarks>
-    /// Gated on the Arbiter being enabled at project scope: that is the only configuration
-    /// under which a Factory block exists to drop, so a disabled wiring leaves both the
-    /// blocks and the records untouched.
+    /// A Factory block exists at project and user scope whether or not the Arbiter is enabled, since it also inserts
+    /// the task prompt, so both scopes are checked. A request with no Arbiter wiring renders none.
     /// </remarks>
     public FactoryHooksShadowingOutcome Resolve(
         string targetRoot,
@@ -135,7 +134,7 @@ public sealed class FactoryHooksShadowing(IFileSystem files) : ISquadFactoryHook
         IReadOnlyList<SquadRenderedBlock>? blocks)
     {
         ArgumentNullException.ThrowIfNull(targets);
-        if (blocks is null || arbiter?.Enabled != true || scope != SquadDeploymentScope.Project)
+        if (blocks is null || arbiter is null || scope == SquadDeploymentScope.Instance)
         {
             return new FactoryHooksShadowingOutcome(blocks, []);
         }

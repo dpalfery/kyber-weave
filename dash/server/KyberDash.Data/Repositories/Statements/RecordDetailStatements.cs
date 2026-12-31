@@ -122,7 +122,7 @@ internal sealed record RecordContentParts : IStoreStatement
     public required RecordScope Scope { get; init; }
 
     /// <summary>Kind of part to read, or <see langword="null"/> for every kind.</summary>
-    public required string? Bucket { get; init; }
+    public required string? Bucket { get; init => field = StoreValue.KeyOrNull(value); }
 
     /// <inheritdoc />
     public void Bind(SqliteParameterCollection parameters)
@@ -152,7 +152,7 @@ internal sealed record BudgetedContentParts : IStoreStatement
     public required RecordScope Scope { get; init; }
 
     /// <summary>Kind of part to read, or <see langword="null"/> for every kind.</summary>
-    public required string? Bucket { get; init; }
+    public required string? Bucket { get; init => field = StoreValue.KeyOrNull(value); }
 
     /// <summary>Most UTF-8 bytes of part text to keep.</summary>
     public required int Budget { get; init => field = StoreValue.Positive(value); }

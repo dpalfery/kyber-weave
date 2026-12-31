@@ -97,6 +97,28 @@ public sealed class SquadDeploymentProbeSeamTests
         Assert.Null(decision.ExitCode);
     }
 
+    /// <summary>
+    /// The Factory block inserts the task prompt, so it is installed with the Arbiter off too, at both scopes. Creating
+    /// hooks.json would still switch off hooks the user keeps in settings.json.
+    /// </summary>
+    [Theory]
+    [InlineData(false, SquadDeploymentScope.Project)]
+    [InlineData(false, SquadDeploymentScope.Global)]
+    [InlineData(true, SquadDeploymentScope.Project)]
+    [InlineData(true, SquadDeploymentScope.Global)]
+    public void AFactoryBlockThatWouldShadowSettingsHooksIsDropped(bool enabled, SquadDeploymentScope scope)
+    {
+        _files.CreateDirectory(Path.Combine(Root, ".factory"));
+        _files.WriteAllText(Path.Combine(Root, ".factory", "settings.json"), """{"hooks":{}}""");
+        SquadRenderedBlock block = new("factory", ".factory/hooks.json", SquadHookBlockFormat.Factory, []);
+
+        FactoryHooksShadowingOutcome outcome = HooksShadowing.Resolve(
+            Root, [SquadTarget.Factory], new SquadArbiterWiring(enabled, 30), scope, [block]);
+
+        Assert.Empty(outcome.Blocks!);
+        Assert.Single(outcome.Degradations);
+    }
+
     [Fact]
     public void AProjectSkillThatDiffersFromEveryInstalledCopyIsReported()
     {
@@ -208,23 +230,6 @@ public sealed class SquadDeploymentProbeSeamTests
 
         SquadDegradationRecord record = Assert.Single(outcome.Degradations);
         Assert.StartsWith(FactoryHooksShadowing.UnparsableReason, record.Details, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void ADisabledArbiterLeavesTheFactoryBlockAloneWhateverTheFilesSay()
-    {
-        _files.CreateDirectory(Path.Combine(Root, ".factory"));
-        _files.WriteAllText(Path.Combine(Root, ".factory", "settings.json"), "{\"hooks\":{}}");
-
-        FactoryHooksShadowingOutcome outcome = HooksShadowing.Resolve(
-            Root,
-            [SquadTarget.Factory],
-            new SquadArbiterWiring(false, 10),
-            SquadDeploymentScope.Project,
-            Blocks());
-
-        Assert.Equal(["factory", "claude"], outcome.Blocks!.Select(block => block.Target));
-        Assert.Empty(outcome.Degradations);
     }
 
     [Fact]

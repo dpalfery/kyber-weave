@@ -1298,8 +1298,8 @@ user/global scope, updates `~/.kyber-weave/kyber-weave.yml`, records the target 
 [Kyber Arbiter](../kyber-arbiter/runbook.md) decision-gate hooks through the existing Squad
 install pipeline. Use `--project` to opt into repository scope and `--path <PATH>` only with
 that flag. `squad install` and `squad update` render the same hooks when the project's
-`arbiter.enabled` is true. With it off, a global Copilot install still writes the hook that
-[inserts each worker's task prompt](../kyber-arbiter/architecture.md#a-global-copilot-install-with-the-arbiter-off). `--provider ""` means `none`; a second install is an idempotent
+`arbiter.enabled` is true. With it off, they still write the hook that
+[inserts each worker's task prompt](../kyber-arbiter/architecture.md#an-install-with-the-arbiter-off), without the guards. `--provider ""` means `none`; a second install is an idempotent
 no-op. The runtime `--scope global` hook resolves the project config first; when the project
 has `arbiter.enabled: true`, a Claude dispatch is evaluated under the project's configuration unless the
 project opts out or a project hook covers it, and other harnesses log `deferred-to-project` and let the project
@@ -1356,8 +1356,9 @@ the provider/key step alone — and diagnose
 the whole installation — including the `kyber-weave-arbiter --version` probe — with
 `kyber-weave arbiter doctor` and `kyber-weave squad doctor`. `arbiter uninstall --target <t>`
 removes only Squad-owned arbiter files/blocks in global scope by default (or project scope with `--project`); add `--remove-key` to delete the stored key.
-Task prompt insertion keeps working, where Squad's receipt records the hook, after a project uninstall in a repository with a Kyber-Weave configuration on Copilot, Kilo, OpenCode, Pi, Command Code, Codex and
-Cursor, and after a global uninstall on Copilot alone (with or without a receipt)
+Task prompt insertion is installed whether or not the Arbiter is on, and `arbiter uninstall` keeps it: at project
+scope in a repository with a Kyber-Weave configuration (every harness but Claude, whose hooks in agent files stay
+until the next `squad update`), and at user scope
 ([what is kept](../kyber-arbiter/architecture.md#uninstall-keeps-prompt-insertion)).
 
 ---

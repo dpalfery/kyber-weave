@@ -20,6 +20,8 @@ reviewer and the verdict command read them there. What reaches you is statuses a
 
 ## Steps
 
+Start every `code-reviewer` dispatch below with `KYBER-ARBITER: true` and a blank line; its "body lines" follow them.
+
 1. **Prepare.** Dispatch `code-reviewer` with `COUNCIL-SEATS: hand-back` as the first body line,
    then the tree under review, the base ref and, after the first cycle, the prior cycle folder.
    Nothing else: no description of the change, no file list, no request for tests. It returns

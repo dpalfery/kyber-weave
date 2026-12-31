@@ -68,6 +68,7 @@ If a test run produces no output for two minutes, stop it and run that test proj
 
 When the code and tests are done, dispatch `docs-dev` once with:
 
+- `KYBER-ARBITER: true` as line 1, so the dispatch hook adds its instructions,
 - the plan path, as `PLAN_FILE: <path>`,
 - the list of documents from `docs_find_documents_citing_code_symbol`,
 - the instruction to harvest the plan's Decisions and Design harvest rows into those canonical documents and the component catalog, write the plan's `## Closeout mapping` table (columns as in section 3), and report what it changed.

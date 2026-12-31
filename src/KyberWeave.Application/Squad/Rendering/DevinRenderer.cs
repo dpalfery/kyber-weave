@@ -253,19 +253,17 @@ public sealed class DevinRenderer : SquadHarnessRenderer
     }
 
     /// <summary>
-    /// The Arbiter block and its degradation travel with the render only when the wiring is
-    /// enabled at project scope; otherwise the render stays byte-identical to omitting the wiring
-    /// entirely (Req 22.4). Under Global scope the receipt keeps the wiring-derived global-scope
-    /// record instead.
+    /// The dispatch hook block travels with any configured wiring, because it inserts the task prompt with the
+    /// Arbiter off too. The degradation records travel only with an enabled wiring.
     /// </summary>
     private protected override void RenderArbiter(SquadHarnessRenderContext context)
     {
+        context.AddArbiterMatcherGroupBlock(SquadHookBlockFormat.Devin, ArbiterMatcher);
         if (context.EnabledArbiter is null)
         {
             return;
         }
 
-        context.AddArbiterMatcherGroupBlock(SquadHookBlockFormat.Devin, ArbiterMatcher);
         context.Degradations.AddRange(NoPostDispatchFeedbackDegradations(context.Source));
     }
 
