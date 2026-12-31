@@ -176,7 +176,7 @@ machine. Start at the [KyberDash Overview](dash/README.md) for the value proposi
 | Page | Covers |
 |---|---|
 | [Overview & Why KyberDash](dash/README.md) | Value proposition, the three surfaces, capabilities |
-| [Adoption guide](dash/onboarding.md) | Installing, updating, and configuring KyberDash; the tray lifecycle and `kyberdash dash settings` |
+| [Adoption guide](dash/onboarding.md) | Installing, updating, and configuring KyberDash; the tray lifecycle and the shared settings |
 | [Architecture](dash/architecture.md) | Ingest pipeline, canonical store, analyses and surfaces |
 | [Requirements](dash/requirements.md) | The numbered `KD-*` requirements contract and the invariants the engine holds |
 | [Runbook](dash/runbook.md) | Installing the released binary; building, running, and testing each surface locally |

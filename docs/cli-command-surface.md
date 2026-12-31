@@ -170,17 +170,16 @@ kyber-weave docs onboarding declined  # this repository chose not to onboard
 The setting, its two values and what the stop is for are in
 [Configuration § Onboarding](configuration.md#onboarding).
 
-KyberDash shares one settings store across the CLI, the web dashboard, and the tray; read and
-write it with `kyberdash dash settings`. The values are `folder_import.scheduled`,
+KyberDash shares one settings store across the CLI, the web dashboard, and the tray. Read it with
+`kyberdash kyber settings`; change it in the dashboard, in the tray (all but the port), or with `PUT /api/kyber/settings`. The values are `folder_import.scheduled`,
 `jobs.paused`, `jobs.refresh_cadence_minutes`, `receiver.hosted`, and `dashboard.port`. The
 configure walkthrough is in the
-[KyberDash adoption guide](dash/onboarding.md#configure).
+[KyberDash adoption guide](dash/onboarding.md#configure). The command and the API use camelCase
+names, such as `dashboardPort`.
 
 ```bash
-kyberdash dash settings show
-kyberdash dash settings show --json
-kyberdash dash settings set folder_import.scheduled on
-kyberdash dash settings set dashboard.port 4747
+kyberdash kyber settings
+kyberdash kyber settings --json
 ```
 
 ## Command sequences for agents
@@ -218,11 +217,10 @@ kyber-weave docs validate .
 kyber-weave docs drift .
 ```
 
-**Configure KyberDash** ([Configure](#configure)):
+**Read KyberDash's settings** ([Configure](#configure)):
 
 ```bash
-kyberdash dash settings show
-kyberdash dash settings set jobs.refresh_cadence_minutes 30
+kyberdash kyber settings
 ```
 
 **Start a run on its branch** ([`run start`](#run--run-start),
@@ -770,11 +768,11 @@ Owned by the [KyberDash overview](dash/README.md) and the
 | Verb | Flags | What it does |
 |---|---|---|
 | [`report`](dash/README.md) (default) | `--format text\|markdown\|json` (default `text`), `--harness <id>`, `--session <id>`, `--run <id>`, `--limit <n>` (default `5`), `--db <path>` | Print a non-interactive context diagnosis of the store. |
-| [`web`](dash/onboarding.md#first-run) | `--port <number>` (default: `KYBER_DASH_PORT`, else the persisted `dashboard.port`, `4747`), `--otlp-port <number>` (default: `KYBER_OTLP_PORT`, else `4318`, else a free port when `4318` is busy), `--no-otlp`, `--otlp-only`, `--open` (default), `--no-open`, `--view <path>`, `--db <path>`, `--state-dir <dir>` | Start the engine with the local web dashboard and the OTLP receiver, or attach to the engine that is running. |
+| [`web`](dash/onboarding.md#first-run) | `--port <number>` (default: `KYBER_DASH_PORT`, else the persisted `dashboard.port`, `4747`), `--otlp-port <number>` (default: `KYBER_OTLP_PORT`, else `4318`; when neither is given and `4318` is busy, a free port), `--no-otlp`, `--otlp-only`, `--open` (default), `--no-open`, `--view <path>`, `--db <path>`, `--state-dir <dir>` | Start the engine with the local web dashboard and the OTLP receiver, or attach to the engine that is running. |
 | [`mcp`](dash/runbook.md#2j-conversational-analytics-over-mcp-kyberdash-mcp) | `--server-url <url>` (literal loopback, wins), `--state-dir <dir>` (existing receipt), `--db <path>`, `--verbose`, `--timezone <zone>` (`--timezone` is accepted but has no effect today) | Serve the eight read-only analytics tools over MCP stdio; attaches to the running engine, never starts or stops it. |
-| [`menubar`](dash/onboarding.md#install-the-tray) | `--force`, `--update`, `--version <version>`, `--quit`, `--launch`, `--running` | Install and launch the macOS/Windows tray; `--update` updates an existing install. `--quit` quits only the tray named in `tray.json` and waits for it to exit; `--launch` starts it; `--running` exits 0 only when exactly one tray process runs. Each prints one line. An unknown option exits 2. |
-| [`engine ensure`](dash/runbook.md) | `--if-running` (required), `--state-dir <dir>` | Replace a live engine of another version with this binary's version. Starts nothing when no engine runs. Prints one line: `engine: not-running`, `engine: attached <version>`, `engine: replaced <old> -> <new>`, or `engine: started <version>`; a replacement that reports another version fails with `engine: failed replacement reports <actual>, expected <expected>`. |
-| [`engine stop`](dash/runbook.md) | `--state-dir <dir>` | Stop the running engine. Prints `engine: stopped <version>` or `engine: not-running`. |
+| [`menubar`](dash/onboarding.md#install-the-tray) | `--force`, `--update`, `--version <version>`, `--quit`, `--launch`, `--running` | Install and launch the macOS/Windows tray; `--update` updates an existing install. `--quit` quits only the tray named in `tray.json` and waits for it to exit; `--launch` starts it; `--running` exits 0 only when exactly one tray process runs. Each prints one line. An unknown option exits 2, and so does joining two of these three, or one of them with an install option. |
+| [`engine ensure`](dash/runbook.md) | `--if-running` (required), `--state-dir <dir>` | Replace a live engine of another version with this binary's version. Starts nothing when no engine runs. Prints one line: `engine: not-running`, `engine: attached <version>`, or `engine: replaced <old> -> <new>`; a replacement that reports another version fails with `engine: failed replacement reports <actual>, expected <expected>`. |
+| [`engine stop`](dash/runbook.md) | `--state-dir <dir>` | Stop the running engine. Prints `engine: stopped <version>` or `engine: not-running`. It also accepts the `--version` and `--wait` of `engine verify`, which have no effect here, but a `--wait` out of range is still refused. |
 | [`engine verify`](dash/runbook.md) | `--version <version>` (required), `--wait <seconds>` (`0` to `600`, default `20`), `--state-dir <dir>` | Check that the engine reports the version, waiting up to the wait. Prints `engine: running <version> (pid <n>)`, `engine: not-running`, `engine: running <actual>, expected <version>`, or `engine: unresponsive`. |
 | [`doctor`](dash/runbook.md) | `--json`, `--db <path>` | Print the store's health: its path, record and session counts, the harnesses seen, the circuit breaker state, and the last store rebuild. |
 
@@ -785,10 +783,10 @@ Owned by the [KyberDash runbook](dash/runbook.md) and
 
 | Verb | Flags | What it does |
 |---|---|---|
-| [`kyber otel`](dash/runbook.md#1-starting-the-otlp-ingest-receiver) | `--otlp-port <number>` (default as for `web`), `--db <path>`, `--state-dir <dir>` | Start only the OTLP trace receiver, on loopback, or attach to the engine that is running. It takes the options of `web`, but the ones about the dashboard have no effect here. |
+| [`kyber otel`](dash/runbook.md#1-starting-the-otlp-ingest-receiver) | `--otlp-port <number>` (default as for `web`), `--db <path>`, `--state-dir <dir>` | Start only the OTLP trace receiver, on loopback, or attach to the engine that is running. It takes the options of `web`, but the ones about the dashboard have no effect here. Their values are still checked: a `--port` that is not a port or an unknown `--view` exits 2. |
 | [`kyber capture`](dash/runbook.md#harness-opentelemetry-capture) | — | Print where the receiver runs, and exit `0`. Any word after it other than the two verbs below does the same, so it is not a check that a capture is on. |
 | [`kyber capture plugin install`](dash/runbook.md#harness-opentelemetry-capture) | `--harness opencode\|factory` (required), `--if-installed`, `--preserve` (accepted, no effect), `--config-dir <dir>` (OpenCode only: its config root, else `$OPENCODE_CONFIG_DIR`, else `~/.config/opencode`) | Report where the harness reads its capture plugin from. It installs and upgrades nothing today ([issue 696](https://github.com/dpalfery/kyber-weave/issues/696), [issue 697](https://github.com/dpalfery/kyber-weave/issues/697)). It prints `<harness> plugin: unchanged <path>`, or `<harness> plugin: skipped-not-installed <path>` when `--if-installed` is given and no plugin is there. |
-| [`kyber capture plugin consent`](dash/runbook.md#1c-factory-droid-capture-enable-and-verify) | `--harness factory` (required), `--on`, `--off`, `--state-dir <dir>` | Turn the content consent of the Factory capture on or off, in `factory-plugin.json` in the state directory. Exactly one of `--on` and `--off` is required. |
+| [`kyber capture plugin consent`](dash/runbook.md#1c-factory-droid-capture-enable-and-verify) | `--harness factory` (required), `--on`, `--off`, `--state-dir <dir>` | Turn the content consent of the Factory capture on or off, in `factory-plugin.json` in the state directory. The harness name is not checked: any value writes the Factory consent. Exactly one of `--on` and `--off` is required. |
 | [`kyber build`](dash/runbook.md#2-derived-projection-rebuilding-kyber-build) | `--db <path>` | Rebuild the derived tables from the stored records. |
 | [`kyber antigravity-statusline`](dash/runbook.md) | `--state-dir <dir>` | Record an `agy` status-line payload from stdin. |
 | `kyber vacuum` | `--db <path>`, `--json` | Checkpoint and compact the store file. With `--json` it compacts nothing and prints the same report as `doctor --json`. |
@@ -804,8 +802,7 @@ Owned by the [KyberDash runbook](dash/runbook.md), with configure in the
 | [`dash refresh`](dash/runbook.md#2a-local-harness-source-refresh-dash-refresh) | `--db <path>`, `--history-weeks <n>` (default `2`), hidden `--trigger <source>` | Refresh KyberDash from local harness-source history. |
 | [`dash clean`](dash/runbook.md#2b-database-clean-dash-clean) | `--db`, `--all`, `--harness <id...>`, `--reingest-weeks <n>` (max `52`), `--no-reingest`, `--yes` | Wipe a harness scope (or all); re-import only when asked. |
 | [`dash import-history`](dash/runbook.md#2c-import-folder-history-dash-import-history) (alias `import`) | `--db`, `--weeks <n>` (default `1`), `--harness <id...>` | Import history from local harness folders once. |
-| [`dash settings show`](dash/runbook.md#2d-shared-settings-and-pause) (default) | `--db <path>`, `--json` | Print every shared setting and its value. |
-| [`dash settings set`](dash/runbook.md#2d-shared-settings-and-pause) | `<key> <value>`, `--db <path>` | Set one shared setting. |
+| [`kyber settings`](dash/runbook.md#2d-shared-settings-and-pause) | `--db <path>`, `--json` | Print every shared setting and its value. |
 
 ## Exit codes
 
@@ -871,17 +868,16 @@ for `fast-loop.sh`. The full-run definition (launchers, `dotnet test` targets, `
 |---|---|
 | `dash refresh`, `dash clean`, `dash import-history` | `3` when another refresh, clean, or import holds the lock (`REFRESH_BUSY_EXIT_CODE`); the command's own report code otherwise |
 | `dash clean` | `2` without `--yes`, or with an invalid or missing scope; `1` on failure |
-| `dash settings set` | `2` for an unknown setting key or an invalid value |
 | `web` | `2` for a non-port `--port` or an unknown `--view`; `1` when the port is refused; `0` when attaching to the already-running engine |
 | `mcp` | `0` on clean EOF/SIGTERM shutdown (the engine keeps running); tool-domain errors are in-band (`isError: true`) with stable codes, not exit codes; `2` for an unknown option or a `--server-url` that is not literal loopback |
-| `kyber otel`, `otel` | `2` for an unknown option or a value that is not a port; `1` when the port is refused, or when another engine holds the lock and does not answer; `0` when it attaches to the running engine or is stopped |
+| `kyber otel`, `otel` | `2` for an unknown option, a value that is not a port, or an unknown `--view`; `1` when the port is refused, or when another engine holds the lock and does not answer; `0` when it attaches to the running engine or is stopped |
 | `report` | `2` for an unknown `--format` |
 | `kyber`, `kyber capture` | `kyber` alone exits `2`. `kyber capture` exits `0` for any word it does not know. |
 | an unknown command | `1`, with `kyberdash: unknown command '<name>'` |
-| `engine ensure` | `0` for `not-running`, `attached`, `replaced`, or `started`; `1` for `engine: unresponsive` (the endpoint holder never answers, nothing started) or `engine: failed` (including a replacement on the wrong version); `2` without `--if-running` |
-| `engine stop` | `0` for `stopped` or `not-running`; `1` for `engine: failed` or `unresponsive` |
+| `engine ensure` | `0` for `not-running`, `attached`, or `replaced`; `1` for `engine: unresponsive` (the endpoint holder never answers, nothing started) or `engine: failed` (including a replacement on the wrong version); `2` without `--if-running` |
+| `engine stop` | `0` for `stopped` or `not-running`; `1` for `engine: failed` or `unresponsive`; `2` for an unknown option or a `--wait` that is not a whole number from 0 to 600 |
 | `engine verify` | `0` on the version; `1` not running; `3` running another version; `4` unresponsive; `2` for a missing `--version` or a `--wait` that is not a whole number from 0 to 600 |
-| `menubar --quit`, `--launch`, `--running` | `0` or `1` with one line; `2` for an unknown option |
+| `menubar --quit`, `--launch`, `--running` | `0` or `1` with one line; `2` for an unknown option, for two of the three together, or for one of them with `--force`, `--update` or `--version` |
 | `kyber capture plugin install` | `0` when it reports the plugin path; `2` for a missing or unsupported `--harness`, or for `--config-dir` with `factory` |
 | `kyber capture plugin consent` | `0` when the consent file was written; `2` for a missing `--harness`, or for both or neither of `--on` and `--off` |
 

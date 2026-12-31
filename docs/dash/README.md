@@ -61,7 +61,7 @@ Both surfaces are display layers: they hold no feature logic, no scheduler, and 
 The following technical documentation pages are published in this directory:
 
 * **KyberDash MCP ([`mcp.md`](mcp.md))** — What `kw-dash` is, how it differs from `kw-docs`, and how to declare and register `kyberdash mcp` in every harness.
-* **Adoption Guide ([`onboarding.md`](onboarding.md))** — Installing KyberDash with `install.sh`, installing and updating the tray, and configuring the shared settings with `kyberdash dash settings`.
+* **Adoption Guide ([`onboarding.md`](onboarding.md))** — Installing KyberDash with `install.sh`, installing and updating the tray, and configuring the shared settings.
 * **Requirements ([`requirements.md`](requirements.md))** — The numbered `KD-*` requirements contract and the invariants the engine holds.
 * **Operational Runbook ([`runbook.md`](runbook.md))** — Local development, CLI maintenance commands (`kyber build`, `dash refresh`), the tray deployment, and test suites across all surfaces.
 * **Architecture ([`architecture.md`](architecture.md))** — Canonical-store ingest, 6-level diagnostic spine, pure signals engine, finding contracts, and REST API contract.

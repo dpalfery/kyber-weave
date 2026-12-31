@@ -810,7 +810,8 @@ kyberdash kyber capture plugin install --harness factory --preserve
   own consent line, which Squad relays, says so. As of 2026-12-31 the C# engine has neither `enable`
   nor a working switch, and `plugin install` only reports the plugin's path
   and ignores `--preserve` and `--dry-run`
-  ([issue 696](https://github.com/dpalfery/kyber-weave/issues/696), [issue 697](https://github.com/dpalfery/kyber-weave/issues/697)). Only the consent verb works.
+  ([issue 696](https://github.com/dpalfery/kyber-weave/issues/696), [issue 697](https://github.com/dpalfery/kyber-weave/issues/697)). The consent
+  verb only writes the consent file.
 - **Guidance wording.** Squad prints no OpenCode or Factory restart line of its own. It relays the
   `harness opencode: ` lines the verb prints, and KyberDash owns their wording (ADR 0031). After an
   install or upgrade that changed the plugin file, the relayed line reads: `OpenCode 2.x picks up the capture plugin

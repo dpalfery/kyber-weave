@@ -293,8 +293,8 @@ KyberDash publishes, and it declares no Factory config key
 ([ADR 0055](../adr/0055-factory-capture-is-a-hooks-plugin-pipeline.md)).
 
 > **Not in the current program (2026-12-31).** Nothing publishes, installs, upgrades or removes this
-> plugin today, and `capture enable`, `disable` and `status` do not exist ([issue 697](https://github.com/dpalfery/kyber-weave/issues/697)). Only the
-> consent verb below works. See [Harness OpenTelemetry capture](#harness-opentelemetry-capture). The text below about these commands, the install
+> plugin today, and `capture enable`, `disable` and `status` do not exist ([issue 697](https://github.com/dpalfery/kyber-weave/issues/697)). The
+> consent verb below only writes the consent file. See [Harness OpenTelemetry capture](#harness-opentelemetry-capture). The text below about these commands, the install
 > modes, the upgrade, the uninstall and the Settings switch describes the design. To remove an
 > installed plugin, run the two `droid plugin` removal commands named below yourself.
 
@@ -312,13 +312,16 @@ plugin state, the receipt state and the content consent. The Settings switch
 
 **Content consent — the Settings switch is the consent.** The consent file is
 `~/.kyberdash/factory-plugin.json`. The current program reads and writes `contentCapture`
-(`true` or `false`) in it, and does not read the `content` key that the retired engine wrote.
+(`true` or `false`) in it, and does not read the `content` key that the retired engine wrote. A plugin
+the retired engine installed is the other way round: it records the prompt text only when the file
+holds `"version": 1` and `"content": true`. The verb replaces the whole file, so with such a plugin
+`--on` does not start the recording, and either form of the verb stops it.
 
 - Turning the capture on in Settings turns the prompt text on with it, and the confirm states
   what the switch does to your text before it is applied — including that it was off, when it
   was. Turning the capture off turns the prompt text off with it.
-- The install creates that file with `content: false` only when it is absent. An `enable` then
-  sets it to `content: true`, because the confirmed switch is the consent.
+- The install creates that file with `contentCapture: false` only when it is absent. An `enable` then
+  sets it to `contentCapture: true`, because the confirmed switch is the consent.
 - **Off, while the capture stays on:** run the consent verb, or edit the file yourself:
 
   ```bash
@@ -327,7 +330,8 @@ plugin state, the receipt state and the content consent. The Settings switch
   ```
 
 - The verb exits `0` when it wrote the file and `2` for a usage error (a missing `--harness`, or
-  both or neither of `--on` and `--off`).
+  both or neither of `--on` and `--off`). It does not check the harness name: any value writes the
+  Factory consent.
 - `KYBERDASH_FACTORY_CONTEXT=1` forces content on and `0` forces it off, overriding the file.
 - While consent is off, the session, turn, tool, model and byte-size facts still flow. The
   prompt text reads `not_measurable`, with a reason.
@@ -408,8 +412,9 @@ owner-run check and never part of the test suite:
 4. Read the token state. A plugin row reports no counter, so its token classes read
    `not_measurable` with a reason that names the file source and the session-id pairing as where
    the number comes from. It is never a zero and never a number borrowed from another session.
-5. With consent off, the prompt text is nowhere in the session. Turn the consent on and repeat to
-   see it.
+5. With consent off, the prompt text is nowhere in the session. To see it, put
+   `{ "version": 1, "content": true }` in `~/.kyberdash/factory-plugin.json` yourself and repeat; the
+   consent verb does not turn it on for a plugin the retired engine installed.
 
 A failure is reported as a failure, never worked around. Record which of these held: that the
 hook's `session_id` matches the transcript's session id, the exact field names the hook payload
@@ -664,8 +669,8 @@ no transcript activity (see the [telemetry inventory](telemetry-inventory.md#ant
 
 ### 2d. Shared settings and Pause
 
-For the user-facing configure surface — the shipped `kyberdash dash settings` commands and
-the dashboard's Settings drawer — see the [adoption guide](onboarding.md#configure). This
+For the user-facing configure surface — the shipped `kyberdash kyber settings` command, the
+dashboard and the tray — see the [adoption guide](onboarding.md#configure). This
 section is the operator detail beneath it.
 
 Five settings, stored in `canon.db` metadata (`SettingsService` in `dash/server/KyberDash.Application/Services/SettingsService.cs`), so a
@@ -674,10 +679,11 @@ unrecognised stored value reads as the default rather than being coerced, and an
 unrecognised value is refused before anything is written.
 
 ```bash
-kyberdash kyber settings show
-kyberdash kyber settings show --json
+kyberdash kyber settings
+kyberdash kyber settings --json
 ```
-Changes to shared settings are applied through the REST API (`PUT /api/kyber/settings` from the web Settings drawer or direct request):
+Changes go through the REST API (`PUT /api/kyber/settings`), which the dashboard's Settings drawer (receiver and port),
+its Maintenance panel (scheduled import, pause and cadence) and the tray (all but the port) use:
 
 | Setting (short form) | Metadata key | Default | Effect |
 |---|---|---|---|
@@ -687,10 +693,6 @@ Changes to shared settings are applied through the REST API (`PUT /api/kyber/set
 | `receiver.hosted` | `settings.receiver.hosted` | `off` | Whether the `kyberdash web` server runs the OTLP receiver child. |
 | `dashboard.port` | `settings.dashboard.port` | `4747` | The loopback port `kyberdash web` listens on. Takes effect on the next engine restart — see below. |
 
-Both spellings are accepted on input — the short name and the `settings.`-prefixed key — and
-`show` reports the short name. A usage error on either leaf exits **2** before the store is
-opened, so a refused value leaves the filesystem as it found it.
-
 Over HTTP the same five settings are `GET /api/kyber/settings` and `PUT /api/kyber/settings`,
 with the JSON keys `folderImportScheduled`, `jobsPaused`, `refreshCadenceMinutes`,
 `receiverHosted`, and `dashboardPort`. A `PUT` is partial — a body naming one setting leaves
@@ -698,7 +700,7 @@ the other four untouched — and a body with an unknown key or a value of the wr
 refused whole.
 
 **The dashboard port applies on the next engine restart.** Saving `dashboard.port` — from
-`dash settings set`, the web Settings drawer, or `PUT /api/kyber/settings` — never rebinds
+the web Settings drawer or `PUT /api/kyber/settings` — never rebinds
 the running server: the current process keeps serving its port, and the next `kyberdash web`
 start binds the persisted one. Precedence at startup is an explicit `--port` for that run,
 then the persisted `dashboard.port`, then `4747`. A persisted port must be a TCP port,
@@ -721,8 +723,7 @@ Two things change on the first launch after an upgrade, both of them deliberate
 [ADR 0033](../adr/0033-kyberdash-surfaces-are-display-layers.md)):
 
 - **Scheduled folder import is off until you turn it on.** Turn it on from the dashboard's
-  Maintenance panel, the tray's settings view, or
-  `dash settings set folder_import.scheduled on`. Until then, scheduled refreshes still run
+  Maintenance panel or the tray's settings view. Until then, scheduled refreshes still run
   the maintenance pass and collect OTLP telemetry — they just do not read your harness
   folders.
 - **The refresh cadence resets to 5 minutes.** It moves from tray-local state into the
@@ -1775,7 +1776,8 @@ dotnet test dash/server/KyberDash.sln -c Release --no-build --filter "FullyQuali
 >   no `--dry-run`.
 > - The Settings drawer's harness switches do not switch a harness: the engine's capture route accepts
 >   only the receiver switch and the Factory content consent.
-> - `kyberdash kyber capture plugin consent --harness factory` works.
+> - `kyberdash kyber capture plugin consent --harness factory` writes the Factory consent file, under a
+>   key that an already installed plugin does not read ([§1c](#1c-factory-droid-capture-enable-and-verify)).
 >
 > The missing parts are tracked in [issue 690](https://github.com/dpalfery/kyber-weave/issues/690) (status), [issue 694](https://github.com/dpalfery/kyber-weave/issues/694) (Claude Code and Copilot),
 > [issue 696](https://github.com/dpalfery/kyber-weave/issues/696) (OpenCode), [issue 697](https://github.com/dpalfery/kyber-weave/issues/697) (Factory), [issue 700](https://github.com/dpalfery/kyber-weave/issues/700) (Kilo Code),
@@ -2231,7 +2233,7 @@ Applies to Kilo (`kilo.db`), Warp (`warp.sqlite`), Cursor (`state.vscdb`) and De
   them while `status` stays `"ok"` — `deferredSessions` lists the lagging keys, beside
   `failedSessions` and `lastError`, and deferral is expected behaviour rather than a fault. To
   refresh them sooner, shorten the cadence
-  (`kyberdash dash settings set jobs.refresh_cadence_minutes 1`) and let one maintenance tick run;
+  (**Refresh cadence** in the dashboard's Maintenance panel) and let one maintenance tick run;
   the maintenance pass never defers and rebuilds them.
 - **What stays heavy by design.** A stored-fields table holding hundreds of megabytes of captured
   text no longer stalls the view: the inventory is content-free and a table's rows page in SQL
