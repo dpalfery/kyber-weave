@@ -79,7 +79,7 @@ function formatCleanStatus(result: CleanDatabaseResult): string {
 
 function formatCleanFailure(status: number | null): string {
   if (status === 409) {
-    return 'Clean did not run: a refresh or clean is already running. Try again when it finishes.'
+    return 'Clean did not run: another job is already running. Try again when it finishes.'
   }
   return 'Clean failed. Nothing was confirmed wiped — check the store before retrying.'
 }

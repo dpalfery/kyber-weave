@@ -801,7 +801,7 @@ Owned by the [KyberDash runbook](dash/runbook.md), with configure in the
 | Verb | Flags | What it does |
 |---|---|---|
 | [`kyber refresh`](dash/runbook.md#2a-local-harness-source-refresh) | `--db <path>` | Rebuild the derived tables from stored records, as `kyber build` does. It imports nothing. |
-| [`kyber clean`](dash/runbook.md#2b-database-clean-kyber-clean) | `--db`, `--all`, `--harness <id>` (repeatable), `--no-reingest`, `--yes` | Wipe a harness scope (or all). It re-imports nothing. |
+| [`kyber clean`](dash/runbook.md#2b-database-clean-kyber-clean) | `--db`, `--state-dir <path>`, `--all`, `--harness <id>` (repeatable), `--reingest-weeks <n>` (max `52`), `--no-reingest`, `--yes` | Wipe a harness scope (or all); re-import only when asked. |
 | [`kyber import-history`](dash/runbook.md#2c-import-folder-history-kyber-import-history) | `--db`, `--state-dir <path>`, `--weeks <n>` (default `1`), `--harness <id>` (repeatable) | Import history from local harness folders once. |
 | [`kyber settings`](dash/runbook.md#2d-shared-settings-and-pause) | `--db <path>`, `--json` | Print every shared setting and its value. |
 
@@ -868,7 +868,7 @@ for `fast-loop.sh`. The full-run definition (launchers, `dotnet test` targets, `
 | Command | Non-zero on |
 |---|---|
 | `kyber import-history` | `3` when the running engine owns imports; `2` for a usage error or a harness with no local history; `1` when the import failed or a source could not be read |
-| `kyber clean` | `2` without `--yes`; another non-zero code on failure, a scope with no known harness included |
+| `kyber clean` | `3` when the running engine owns the data; `2` for a usage error or without `--yes`; `1` on failure, when part of the scope may be gone |
 | `web` | `2` for a non-port `--port` or an unknown `--view`; `1` when the port is refused; `0` when attaching to the already-running engine |
 | `mcp` | `0` on clean EOF/SIGTERM shutdown (the engine keeps running); tool-domain errors are in-band (`isError: true`) with stable codes, not exit codes |
 | `kyber otel` | `2` when a custom `--port` or `--host` is supplied while the engine attaches |

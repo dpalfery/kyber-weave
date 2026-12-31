@@ -1,5 +1,6 @@
 using System.Text.Json;
 using KyberDash.Cli;
+using KyberDash.Contracts.Services;
 using KyberDash.Core.Exceptions;
 using KyberDash.Domain;
 using Microsoft.Extensions.DependencyInjection;
@@ -426,12 +427,16 @@ public class CliDispatchTests
             Times.Never);
     }
 
-    [Fact]
-    public async Task CleanPassesTheParsedScopeToTheCleanService()
+    [Theory]
+    [InlineData("--all", true, null, null)]
+    [InlineData("--all --no-reingest", true, null, null)]
+    [InlineData("--all --reingest-weeks 52 --db store.db --state-dir state", true, null, 52)]
+    [InlineData("--harness codex --reingest-weeks 1 --harness cursor", false, "codex,cursor", 1)]
+    public async Task CleanPassesItsOptionsToTheCleanService(string options, bool all, string? harnesses, int? weeks)
     {
         CleanScope? captured = null;
         CliRun run = await CliRun.ExecuteAsync(
-            ["kyber", "clean", "--yes", "--all", "--harness", "claude-code"],
+            ["kyber", "clean", "--yes", .. options.Split(' ')],
             b => b.Clean
                 .Setup(c => c.CleanDatabase(It.IsAny<CleanScope>(), It.IsAny<Action?>(), It.IsAny<Action?>(), It.IsAny<Func<IReadOnlyList<string>?, int, int>?>()))
                 .Callback<CleanScope, Action?, Action?, Func<IReadOnlyList<string>?, int, int>?>((scope, _, _, _) => captured = scope)
@@ -439,8 +444,82 @@ public class CliDispatchTests
 
         Assert.Equal(0, run.ExitCode);
         Assert.NotNull(captured);
-        Assert.True(captured!.All);
-        Assert.Equal(["claude-code"], captured.Harnesses);
+        Assert.Equal((all, weeks), (captured.All, captured.ReingestWeeks));
+        Assert.Equal(harnesses?.Split(','), captured.Harnesses);
+        run.Builder.Jobs.Verify(j => j.RunAlone(It.IsAny<Action>()), Times.Once);
+    }
+
+    [Theory]
+    [InlineData("--yes")]
+    [InlineData("--yes --all --harness codex")]
+    [InlineData("--yes --harness no-such-harness")]
+    [InlineData("--yes --harness codex --harness no-such-harness")]
+    [InlineData("--yes --harness")]
+    [InlineData("--yes --harness codex cursor")]
+    [InlineData("--yes --all --reingest-weeks")]
+    [InlineData("--yes --all --reingest-weeks 0")]
+    [InlineData("--yes --all --reingest-weeks 53")]
+    [InlineData("--yes --all --reingest-weeks two")]
+    [InlineData("--yes --all --no-reingest --reingest-weeks 2")]
+    [InlineData("--yes --all --reingest-weeks 2 --no-reingest")]
+    [InlineData("--yes --all --reingest-week 2")]
+    public async Task CleanRefusesOptionsItCannotReadBeforeItWipesAnything(string options)
+    {
+        CliRun run = await CliRun.ExecuteAsync(["kyber", "clean", .. options.Split(' ')]);
+
+        Assert.Equal(2, run.ExitCode);
+        Assert.Contains("Usage: kyberdash kyber clean", run.Error, StringComparison.Ordinal);
+        run.Builder.Jobs.Verify(j => j.RunAlone(It.IsAny<Action>()), Times.Never);
+    }
+
+    [Theory]
+    [InlineData("busy")]
+    [InlineData("hosted-elsewhere")]
+    public async Task CleanWipesNothingWhileTheEngineOwnsTheJobs(string outcome)
+    {
+        CliRun run = await CliRun.ExecuteAsync(
+            ["kyber", "clean", "--yes", "--all"],
+            b => b.Jobs.Setup(j => j.RunAlone(It.IsAny<Action>())).Returns(new JobOutcome(outcome)));
+
+        Assert.Equal(3, run.ExitCode);
+        Assert.Contains("nothing was cleaned", run.Error, StringComparison.Ordinal);
+        Assert.Equal(string.Empty, run.Output);
+        run.Builder.Clean.Verify(
+            c => c.CleanDatabase(It.IsAny<CleanScope>(), It.IsAny<Action?>(), It.IsAny<Action?>(), It.IsAny<Func<IReadOnlyList<string>?, int, int>?>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task CleanReportsAFailureInsteadOfCrashing()
+    {
+        CliRun run = await CliRun.ExecuteAsync(
+            ["kyber", "clean", "--yes", "--all"],
+            b => b.Clean
+                .Setup(c => c.CleanDatabase(It.IsAny<CleanScope>(), It.IsAny<Action?>(), It.IsAny<Action?>(), It.IsAny<Func<IReadOnlyList<string>?, int, int>?>()))
+                .Throws(new IOException("the store is locked")));
+
+        Assert.Equal(1, run.ExitCode);
+        Assert.Contains("may have wiped some of the data: the store is locked", run.Error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task CleanReportsAStoreItCannotOpen()
+    {
+        Mock<IServiceProvider> services = new();
+        services.Setup(s => s.GetService(typeof(ICleanService))).Throws(new InvalidOperationException("the store is newer"));
+        using StringWriter output = new();
+        using StringWriter error = new();
+
+        int exitCode = await Program.RunAsync(
+            ["kyber", "clean", "--yes", "--harness", "devin"],
+            output,
+            error,
+            services.Object,
+            new RecordingProcessMode(0),
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal(1, exitCode);
+        Assert.Contains("nothing was cleaned: the store is newer", error.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]

@@ -224,7 +224,7 @@ describe('Issue #319: maintenance panel renders server state', () => {
   })
 })
 
-describe('Issue #319: pause only stops scheduled jobs', () => {
+describe('Issue #319: pause stops scheduled jobs and refresh', () => {
   it('pauses through PUT /api/kyber/settings and discloses what keeps running', async () => {
     const { calls } = stubFetch()
     await openPanel()
@@ -240,8 +240,8 @@ describe('Issue #319: pause only stops scheduled jobs', () => {
     // The disclosure is the whole point of the control: pausing jobs must not
     // read as "the dashboard stops updating".
     const disclosure = screen.getByTestId('maintenance-pause-disclosure').textContent ?? ''
-    expect(disclosure).toMatch(/only scheduled jobs stop|only scheduled/i)
-    expect(disclosure).toMatch(/manual/i)
+    expect(disclosure).toMatch(/stops scheduled jobs and refresh/i)
+    expect(disclosure).toMatch(/import, clean/i)
     expect(disclosure).toMatch(/otlp/i)
     expect(disclosure).toMatch(/retention/i)
   })
@@ -310,8 +310,8 @@ describe('Issue #319: pause only stops scheduled jobs', () => {
     await waitFor(() => expect(puts).toHaveLength(2))
   })
 
-  // Pausing is a pause of the scheduler, not a lock on the product: the
-  // operator must still be able to clean, refresh, import, and un-pause.
+  // Pausing is not a lock on the page: clean, import and un-pause still work,
+  // and a refresh the host refuses says why.
   it('keeps Pause, Refresh, Import and Clean enabled while paused', async () => {
     stubFetch({
       jobs: { json: { ...JOBS, paused: true } },
@@ -374,6 +374,21 @@ describe('Issue #319: refresh, import and the scheduled toggle', () => {
     const status = await screen.findByTestId('maintenance-refresh-status')
     expect(status.textContent).toMatch(/already running|running/i)
     expect(status.textContent).not.toContain('4242')
+  })
+
+  it('says the jobs are paused when that is why a refresh is refused', async () => {
+    stubFetch({
+      jobs: { json: { ...JOBS, paused: true } },
+      otherwise: () => ({ status: 409, json: { outcome: 'declined' } }),
+    })
+    await openPanel()
+    await waitFor(() => expect(screen.getByTestId('maintenance-pause-button').textContent).toMatch(/resume/i))
+
+    fireEvent.click(screen.getByTestId('maintenance-refresh-button'))
+
+    await waitFor(() =>
+      expect(screen.getByTestId('maintenance-refresh-status').textContent).toMatch(/jobs are paused/i),
+    )
   })
 
   it('says the refresh finished when the host reports success', async () => {

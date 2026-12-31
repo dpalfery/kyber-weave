@@ -448,7 +448,7 @@ they are kept.
 A metric point has **no span**, so its row carries **no harness attribution** — there is no span
 to fingerprint — and the exporter's `service.name` is a source, not an attribution. That is also
 why a **scoped per-harness wipe cannot clear these rows**: it cannot claim a row it cannot
-attribute. The full corpus wipe clears them with everything else. The table is created by the
+attribute. No clean removes them, a full one included. The table is created by the
 store's own schema with `CREATE ... IF NOT EXISTS`, so the table's own creation needs no version
 bump and no migration step: a store that predates the table opens unchanged and grows it on the
 next open. A **column** added to the table afterwards is a different matter — the same

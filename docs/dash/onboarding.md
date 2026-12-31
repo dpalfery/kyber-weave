@@ -174,7 +174,7 @@ of the wrong type is refused, and nothing is changed.
 | Setting (short form) | Default | Effect |
 |---|---|---|
 | `folder_import.scheduled` | `off` | Whether the **scheduled** refresh reads local harness folders. An import you ask for (`kyber import-history`, or the dashboard or tray) is never gated by it — a person asking for their own history always gets it. |
-| `jobs.paused` | `off` | Pauses the engine's scheduled jobs. Manual refresh, import, and clean, the OTLP receiver's ingest, and the retention purge all carry on. |
+| `jobs.paused` | `off` | Pauses the engine's scheduled jobs and refuses a manual refresh. Import and clean, the OTLP receiver's ingest, and the retention purge all carry on. |
 | `jobs.refresh_cadence_minutes` | `5` | How often the job host looks for work; a whole number of minutes, `1` to `1440`. |
 | `receiver.hosted` | `off` | Whether the `kyberdash web` server runs the OTLP receiver child. |
 | `dashboard.port` | `4747` | The loopback port `kyberdash web` listens on. Applies on the next engine restart, not to the running server. |

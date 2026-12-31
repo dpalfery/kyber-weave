@@ -131,6 +131,7 @@ public class PresentationBuilder
         Settings.Setup(s => s.UpdateSettings(It.IsAny<JsonElement>())).Returns(PresentationTestData.Settings);
 
         Jobs.Setup(j => j.GetStatus()).Returns(PresentationTestData.JobStatus);
+        Jobs.Setup(j => j.RunAlone(It.IsAny<Action>())).Callback<Action>(static work => work()).Returns(new JobOutcome("succeeded"));
         Jobs.Setup(j => j.TriggerRefresh()).Returns(new JobOutcome("succeeded"));
         Jobs.Setup(j => j.TriggerImportHistory(It.IsAny<int>(), It.IsAny<IReadOnlyCollection<string>?>())).Returns(new JobOutcome("succeeded"));
 

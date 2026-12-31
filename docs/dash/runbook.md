@@ -486,8 +486,7 @@ store already holds. To bring in history, use `kyberdash kyber import-history`.
 A run that reads the harness folders processes one source unit at a time
 ([ADR 0016](../adr/0016-kyberdash-harness-source-refresh.md)), then marks content past the 14-day window
 (`records.raw` is kept) and projects the store through `CanonSessionProjectorEngine.ProjectIncremental`,
-the projection the live OTLP receiver also drives. The re-import after a clean stops before the projection;
-the next tick or page read does it.
+the projection the live OTLP receiver also drives. A clean projects after its re-import.
 
 Parser-contract bumps: each harness-source descriptor carries a
 `parserContractVersion`. When Claude family parsing output changes — for example
@@ -563,35 +562,40 @@ scope or for all harnesses
 ```bash
 kyberdash kyber clean --all --yes
 kyberdash kyber clean --harness pi --harness cursor --yes
+kyberdash kyber clean --harness codex --reingest-weeks 4 --yes
 ```
 
-`--all` or at least one `--harness <id>` is required, and so is `--yes`: without the
-flag the command exits **2** before the store opens (the CLI is non-interactive, so there
-is no prompt). A clean that fails, a scope with no known
-harness included, ends with an error and a non-zero code; success exits **0**. An unknown name beside a known one is skipped.
+Pass either `--all` or one or more `--harness <id>`, and `--yes`: the CLI is non-interactive, so there is no
+prompt. Without them, or with an option or a harness name it does not know, the command exits **2** and wipes
+nothing, even when another name is right.
 
-**A clean does not re-import folder history.** The window is opt-in, and only the dashboard and
-the tray offer it: the command does not read `--reingest-weeks` yet, so after a terminal clean run
-[`kyber import-history`](#2c-import-folder-history-kyber-import-history). `--no-reingest` is still accepted and is now just the stated default, so a
+A clean never runs beside another job. The terminal command takes the same `jobs.lock` as the engine, so while
+an engine runs on that state directory it exits **3** and wipes nothing: clean from the dashboard or the tray,
+or quit the tray (`kyberdash menubar --quit`) and then run `kyberdash engine stop`; an open tray starts the engine
+again. For a copy opened with `--db`, also pass a separate `--state-dir`. A clean
+that fails exits **1** and may have wiped part of the scope; success exits **0** and prints the counts.
+
+**A clean does not re-import folder history.** The window is opt-in: pass
+`--reingest-weeks <n>` (a whole number of weeks, 1 to 52) to get the source logs back in
+the same run, or leave it off and run [`kyber import-history`](#2c-import-folder-history-kyber-import-history)
+afterwards. The printed `Reingested` is `false` when the harness has no local files to import, and a source
+that could not be read is listed under **Problems**. `--no-reingest` is still accepted and is now just the stated default, so a
 script written against it keeps working. Nothing re-imports on its own later either: the
 next scheduled refresh reads folder sources only while
 `settings.folder_import.scheduled` is `on`.
 
 One clean pauses the OTLP receiver (loopback admin routes; export paths answer 503 +
-Retry-After while paused, `/healthz` stays 200 with `paused`), holds the refresh lock,
-wipes the scope in one store transaction (records including `records.raw`, provenance,
-checkpoints, and harness-scoped derived caches), projects the derived tables, re-ingests
-the scope **only if a window was requested**, and resumes ingestion. `ingest_log`,
-`refresh_run`, `metadata` (stamped `last_clean_at`/scope), `token_cache`, and the
-model-window catalog are never wiped. Neither is the diagnostic evidence: a clean, including
+Retry-After while paused, `/healthz` stays 200 with `paused`), holds `jobs.lock`,
+wipes the scope (records including `records.raw`, provenance,
+and the derived sessions, runs, rollups and findings), re-ingests the scope **only if a window was
+requested**, projects the derived tables, and resumes ingestion. `ingest_log`,
+`refresh_run`, the shared settings (`operator_setting_*`), the store's own state (`store_state`, with the clean
+time in `store_clean_stamp`), `token_cache`, the import checkpoints
+(`source_checkpoint`) and the model-window catalog are never wiped. Neither is the diagnostic evidence: a clean, including
 `--all`, keeps the quarantined spans (`quarantined_span*`) and the ingest problems (`ingest_problem*`)
-and reports `QuarantineDeleted: 0` and `ProblemsDeleted: 0`, so the file keeps their pages. Wipe-all clears
-the log-enrichment tables. A per-harness wipe now deletes the `quarantine`, `pending_logs`,
-and `quarantined_logs` rows whose `harness` matches the wiped raw names — the nullable
-column schema v19 added for exactly this
-([ADR 0035](../adr/0035-kyberdash-quarantine-raw-packet-evidence.md)). A row with no
-harness is "unknown", never "matches", so unclaimed rows survive a per-harness wipe and
-are cleared only by the complete wipe.
+and reports `QuarantineDeleted: 0` and `ProblemsDeleted: 0`, so the file keeps their pages. Two more things
+stay, also with `--all`: the metric points (`metric_point`), and each session's own row with its id, title and
+working directory. So the harness list can still show a cleaned harness with its old session count.
 
 There is no backup and no undo: the data is ephemeral point-in-time telemetry, and
 file-backed harnesses re-derive it from source logs. OTLP-collected records have no
@@ -711,9 +715,10 @@ start is refused with an error naming the port and the remedy (stop the holder, 
 for this run, or persist another port and restart) — the server never slides silently onto a
 random port, which would strand the tray and every bookmark aimed at the configured URL.
 
-**Pause covers scheduled jobs only.** `jobs.paused` stops the job host from scheduling: no
-scheduled refresh runs while it is set. Manual **Refresh**, **Import folder history**, and
-**Clean**, the OTLP receiver's continued ingest, and the retention purge all carry on — pausing must not silently stop collection. The dashboard's
+**Pause covers scheduled jobs and the refresh you ask for.** While `jobs.paused` is set, the timer reads no
+harness files, and the engine refuses **Refresh data** and the tray's **Refresh now**: resume first. **Import
+folder history** and **Clean**, the OTLP receiver's continued ingest, and the retention purge all carry on —
+pausing must not silently stop collection. The dashboard's
 Maintenance panel offers Pause/Resume and reads the *host's* answer from `GET /api/kyber/jobs`,
 not the echo of the setting it just wrote.
 
@@ -1502,7 +1507,7 @@ an `/api/kyber/*` call; the panel holds no scheduler of its own
   **Refresh data** (`POST /api/kyber/refresh`, which answers when the refresh has
   finished). The button label and the paused state read from
   `GET /api/kyber/jobs` — what the host is actually doing — not from the setting echo.
-  Nothing is disabled while paused: manual refresh, import, and clean still work
+  No control is disabled while paused. Import and clean still work, and a refresh is refused with the reason
   ([§2d](#2d-shared-settings-and-pause)).
 - **Import folder history**: `POST /api/kyber/import-history` with a week window and optional
   harness scope ([§2c](#2c-import-folder-history-kyber-import-history)). It never changes the
@@ -1963,8 +1968,8 @@ With a current stamp and no session a read request deferred, the tick does nothi
 `opencode-session-7f3a`) into `canon.db` at contract `'1'`. They stay in quarantine under
 `unknown opencode contract version` as evidence, and nothing relinks them. To clear the OpenCode
 rows, wipe the harness scope:
-`kyberdash kyber clean --harness opencode --no-reingest --yes`. The scope wipe also removes
-quarantine rows for `opencode`.
+`kyberdash kyber clean --harness opencode --no-reingest --yes`. The wipe removes stored OpenCode
+sessions and keeps the quarantined spans.
 
 **Tests.** JS tests cannot reach the live OTLP receiver (`dash/tests/setup/network-guard.ts` refuses
 any fetch to `127.0.0.1:4318` or `localhost:4318` with a named error). C# OTLP ingest and
@@ -2177,10 +2182,10 @@ Applies to Kilo (`kilo.db`), Warp (`warp.sqlite`), Cursor (`state.vscdb`) and De
 - **A `PROVIDER_PARSE_ERROR` naming kilo.db** means the file exists but will not open, or is
   missing an expected table (`session`, `message`, `part`). That is a reported problem, not an
   empty history — an absent store stays silent. A store that was locked or corrupt and has since
-  healed leaves the recorded job-level problem row behind until that harness is cleaned
-  (`CanonStoreRepository.RecordProblems` upserts rows without pruning resolved job-level entries). Workaround: a per-harness
-  [`kyber clean`](#2b-database-clean-kyber-clean) removes the harness's problem rows — it also wipes
-  its records and checkpoints, so the next refresh re-reads them.
+  healed can leave its problem row behind: a later read clears the row of a source that failed to read, but
+  nothing clears one recorded while looking for sources. A [`kyber clean`](#2b-database-clean-kyber-clean) keeps
+  problem rows, so do not run one for this. An old row still counts in the tray's problem count and stays in
+  the Problems list; it changes no token, cost or session figure.
 - **System prompt, tool definitions or skills show "not measurable":** those come from the Kilo
   capture plugin, not kilo.db. Install it with the **Enable** button on the Kilo Code row in
   Settings, or `kyberdash kyber capture enable --harness kilo`,

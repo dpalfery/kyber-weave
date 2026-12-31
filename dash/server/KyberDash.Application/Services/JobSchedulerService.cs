@@ -220,6 +220,36 @@ public class JobSchedulerService : IJobSchedulerService
     }
 
     /// <inheritdoc />
+    public JobOutcome RunAlone(Action work)
+    {
+        ArgumentNullException.ThrowIfNull(work);
+
+        string stateBefore;
+        lock (gate)
+        {
+            stateBefore = state;
+            if (RefusalOrBegin() is { } refusal)
+            {
+                return refusal;
+            }
+        }
+
+        try
+        {
+            work();
+            return new JobOutcome("succeeded");
+        }
+        finally
+        {
+            lock (gate)
+            {
+                state = stateBefore;
+                runningJob = false;
+            }
+        }
+    }
+
+    /// <inheritdoc />
     public void Start()
     {
         bool holdsLease;
@@ -350,25 +380,9 @@ public class JobSchedulerService : IJobSchedulerService
     /// <returns>The pass outcome.</returns>
     public JobOutcome RunMaintenancePass()
     {
-        lock (gate)
+        if (RefusalOrBegin() is { } refusal)
         {
-            if (disposed)
-            {
-                return new JobOutcome("cancelled", "Job host disposed");
-            }
-
-            if (!TryEnsureLeaseLocked())
-            {
-                return new JobOutcome("hosted-elsewhere");
-            }
-
-            if (runningJob)
-            {
-                return new JobOutcome("busy");
-            }
-
-            runningJob = true;
-            state = "running";
+            return refusal;
         }
 
         try
@@ -486,25 +500,9 @@ public class JobSchedulerService : IJobSchedulerService
             return new JobOutcome("declined", "Background jobs are paused");
         }
 
-        lock (gate)
+        if (RefusalOrBegin() is { } refusal)
         {
-            if (disposed)
-            {
-                return new JobOutcome("cancelled", "Job host disposed");
-            }
-
-            if (!TryEnsureLeaseLocked())
-            {
-                return new JobOutcome("hosted-elsewhere");
-            }
-
-            if (runningJob)
-            {
-                return new JobOutcome("busy");
-            }
-
-            runningJob = true;
-            state = "running";
+            return refusal;
         }
 
         try
@@ -636,6 +634,36 @@ public class JobSchedulerService : IJobSchedulerService
                 CultureInfo.InvariantCulture,
                 $"Re-read {string.Join(", ", NoEstimateRereadHarnessIds)} units stored with estimated tokens."),
             HistoryWeeks: CanonRefreshEngine.DefaultHistoryWeeks));
+    }
+
+    /// <summary>
+    /// Marks a job as running, unless the host is disposed, another process hosts the jobs, or a job is
+    /// already running. The caller clears the mark when its job ends.
+    /// </summary>
+    /// <returns>Why the job may not run, or <see langword="null"/> when it may.</returns>
+    private JobOutcome? RefusalOrBegin()
+    {
+        lock (gate)
+        {
+            if (disposed)
+            {
+                return new JobOutcome("cancelled", "Job host disposed");
+            }
+
+            if (!TryEnsureLeaseLocked())
+            {
+                return new JobOutcome("hosted-elsewhere");
+            }
+
+            if (runningJob)
+            {
+                return new JobOutcome("busy");
+            }
+
+            runningJob = true;
+            state = "running";
+            return null;
+        }
     }
 
     private bool TryEnsureLeaseLocked()

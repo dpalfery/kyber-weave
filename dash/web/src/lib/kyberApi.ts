@@ -1686,7 +1686,7 @@ export async function cleanDatabase(request: CleanDatabaseRequest): Promise<Clea
     : {}
   return {
     harnesses: stringList(body.harnesses),
-    records: cleanCount(wipe.records),
+    records: cleanCount(wipe.recordsDeleted),
     reingested: body.reingested === true,
     historyWeeks: typeof body.historyWeeks === 'number' && Number.isFinite(body.historyWeeks)
       ? body.historyWeeks
@@ -1963,7 +1963,7 @@ export type KyberRefreshSurface = 'web' | 'tray'
  * `surface`: the host records which surface triggered the run, and the dashboard
  * must never ask for the scheduled one — that decision belongs to the host's own
  * cadence. A 409 arrives as a `KyberApiError` for the caller to render as
- * "already running".
+ * "jobs are paused or one is already running".
  */
 export async function requestKyberRefresh(
   surface: KyberRefreshSurface = 'web',

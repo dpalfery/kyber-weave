@@ -411,7 +411,7 @@ public interface IAnalyticsService
 /// <summary>Database wipe application service contract pausing ingest cleanly around wipes.</summary>
 public interface ICleanService
 {
-    /// <summary>Validates scope and executes a pause -> wipe -> project -> optional reingest -> resume cycle.</summary>
+    /// <summary>Validates scope and executes a pause -> wipe -> optional reingest -> project -> resume cycle.</summary>
     CleanReport CleanDatabase(
         CleanScope scope,
         Action? pauseIngestion = null,
@@ -467,6 +467,14 @@ public interface IJobSchedulerService : IAsyncDisposable, IDisposable
     /// <param name="harnesses">Harness ids or family names to import, or <see langword="null"/> for all of them.</param>
     /// <exception cref="DashValidationException"><paramref name="weeks"/> is out of range, or a harness has no local files.</exception>
     JobOutcome TriggerImportHistory(int weeks, IReadOnlyCollection<string>? harnesses = null);
+
+    /// <summary>
+    /// Runs <paramref name="work"/> while no other job runs, in this process or another, whether or not
+    /// background jobs are paused. An exception from <paramref name="work"/> reaches the caller.
+    /// </summary>
+    /// <param name="work">Work that must not overlap a job, such as a clean.</param>
+    /// <returns><c>succeeded</c>, or why the work did not run: <c>busy</c>, <c>hosted-elsewhere</c> or <c>cancelled</c>.</returns>
+    JobOutcome RunAlone(Action work);
 
     /// <summary>Starts the periodic background maintenance timer.</summary>
     void Start();
