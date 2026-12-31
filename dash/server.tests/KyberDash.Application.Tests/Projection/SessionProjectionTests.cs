@@ -245,7 +245,7 @@ public class SessionProjectionTests
             store,
             store,
             engine,
-            new CanonRollupsEngine(store, store, new FakePricingRepository()));
+            new CanonRollupsEngine(store, store, store, new FakePricingRepository()));
 
         ProjectionPassReport first = service.ProjectIncremental();
         Assert.Equal(1, first.Built);

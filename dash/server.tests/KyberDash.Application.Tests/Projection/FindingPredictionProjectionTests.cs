@@ -219,7 +219,7 @@ public class FindingPredictionProjectionTests
             projections,
             new FakePricingRepository(),
             new CanonSessionProjectorEngine(projections, projections, projections, new FakePricingRepository(), new FakeTextTokenizer()),
-            new CanonRollupsEngine(projections, projections, new FakePricingRepository()),
+            new CanonRollupsEngine(projections, projections, projections, new FakePricingRepository()),
             clock: () => FixedTimestamp,
             instanceId: "test-instance");
 

@@ -134,7 +134,7 @@ public class AnalyticsServiceOperationsTests
             operational,
             pricing,
             new CanonSessionProjectorEngine(reader, projections, operational, pricing, new FakeTextTokenizer()),
-            new CanonRollupsEngine(reader, projections, pricing),
+            new CanonRollupsEngine(reader, projections, operational, pricing),
             clock: () => DateTimeOffset.Parse("2026-11-19T00:00:00.000Z", CultureInfo.InvariantCulture),
             instanceId: "test-engine");
 

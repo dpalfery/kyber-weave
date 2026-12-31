@@ -187,7 +187,7 @@ public class FullReingestTests
         DuringPassReader reader = new(store);
         CanonSessionProjectorEngine projector = new(reader, store, store, pricing, new FakeTextTokenizer());
         CanonRefreshEngine engine = MakeEngine(
-            store, store, fs, [new StubHarnessMapper("commandcode")], projector, new CanonRollupsEngine(store, store, pricing));
+            store, store, fs, [new StubHarnessMapper("commandcode")], projector, new CanonRollupsEngine(store, store, store, pricing));
         IReadOnlyList<StoredHarnessRollup> rollups = [];
         reader.DuringPass = () =>
         {

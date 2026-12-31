@@ -59,13 +59,12 @@ internal sealed class SessionFigureReader : ISessionFigureReader
         // content-free record scalars, the projections, the fallback turns of sessions without
         // a projection, and the stored ingest problems. The record batch reads no
         // content-bearing table, so a sessions list never materializes conversation text.
-        Dictionary<string, SessionListProjectionShape> shapesBySession = new(StringComparer.Ordinal);
-        foreach (StoredSessionProjection projection in projections.ListSessionProjections(harnessId))
-        {
-            shapesBySession.TryAdd(projection.SessionId, new SessionListProjectionShape(projection.RequestSpanIds.Count, projection.Turns));
-        }
-
-        return BuildSessionListFigures(sessions, shapesBySession, pricing);
+        Dictionary<string, object?> parameters = SqlText.NewParameters();
+        string scope = harnessId is null
+            ? "SELECT session_id FROM session"
+            : $"SELECT session_id FROM session WHERE harness_id = {SqlText.Bind(parameters, harnessId)}";
+        Dictionary<string, SessionListProjectionShape> shapes = QuerySessionListProjectionShapes(scope, parameters);
+        return BuildSessionListFigures(sessions, shapes, pricing);
     }
 
     /// <inheritdoc />
@@ -112,7 +111,7 @@ internal sealed class SessionFigureReader : ISessionFigureReader
         IModelPricingLookup? pricing)
     {
         List<string> sessionKeys = [.. sessions.Select(static s => s.SessionKey)];
-        Dictionary<string, List<CollectedRecord>> recordsBySession = recordBatches.QueryContentFreeRecordsBySession(sessionKeys);
+        Dictionary<string, List<CollectedRecord>> recordsBySession = recordBatches.QueryListFigureRecordsBySession(sessionKeys);
         List<string> missingProjectionKeys = [.. sessionKeys.Where(key => !shapesBySession.ContainsKey(key))];
         Dictionary<string, IReadOnlyList<StoredSessionTurn>> fallbackTurnsBySession = recordBatches.QuerySessionTurnsBySession(missingProjectionKeys);
         Dictionary<string, List<Problem>> problemsBySession = recordBatches.QuerySessionIngestProblemsBySession(sessionKeys);
@@ -134,11 +133,11 @@ internal sealed class SessionFigureReader : ISessionFigureReader
     }
 
     /// <summary>
-    /// Reads what a session's list figure takes from its projection, for the keyed figures pass:
+    /// Reads what a session's list figure takes from its projection:
     /// whether the projection exists, its request span ids, and its turn entries. No context,
     /// schema or timeline row is read.
     /// </summary>
-    /// <param name="filter">The <c>IN (…)</c> list binding the session keys.</param>
+    /// <param name="filter">What goes inside <c>IN (…)</c>: the bound session keys, or a select of them.</param>
     /// <param name="parameters">Parameter values the read binds.</param>
     /// <returns>Each named session that has a projection, by session id.</returns>
     private Dictionary<string, SessionListProjectionShape> QuerySessionListProjectionShapes(string filter, Dictionary<string, object?> parameters)
@@ -243,7 +242,7 @@ internal sealed class SessionFigureReader : ISessionFigureReader
         }
 
         // One batch each for the named sessions, their content-free record scalars (tool
-        // metadata included — the report prices offered and invoked tools), and their stored
+        // names included — the report counts offered and invoked tools), and their stored
         // turns. The report figures are projection-independent, so no projection, problem, or
         // skill read runs, and no statement lists the store's sessions or projections.
         IReadOnlyList<CollectedSession> sessions = recordBatches.QuerySessionsByKeys(keys);
@@ -253,7 +252,7 @@ internal sealed class SessionFigureReader : ISessionFigureReader
         }
 
         List<string> pricedKeys = [.. sessions.Select(static s => s.SessionKey)];
-        Dictionary<string, List<CollectedRecord>> recordsBySession = recordBatches.QueryContentFreeRecordsBySession(pricedKeys, includeToolMetadata: true);
+        Dictionary<string, List<CollectedRecord>> recordsBySession = recordBatches.QueryReportFigureRecordsBySession(pricedKeys);
         Dictionary<string, IReadOnlyList<StoredSessionTurn>> turnsBySession = recordBatches.QuerySessionTurnsBySession(pricedKeys);
 
         List<SessionReportFigure> figures = new(sessions.Count);
@@ -292,22 +291,19 @@ internal sealed class SessionFigureReader : ISessionFigureReader
     public ReadTimeTurnSummary? TurnFigures(string sessionKey, int turnIndex, IModelPricingLookup? pricing = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sessionKey);
-        if (turnIndex < 0)
+        if (SessionSpans.TurnAt(database, projections, sessionKey, turnIndex) is not (int position, string spanId))
         {
             return null;
         }
 
-        CollectedSession? session = sessionRecords.GetSession(sessionKey);
-        IReadOnlyList<CollectedRecord> records = sessionRecords.SessionRecordsContentFree(sessionKey);
-        if (session is null && records.Count == 0)
+        CollectedRecord? record = sessionRecords.RecordContentFree(spanId);
+        if (record is null)
         {
             return null;
         }
 
-        string harnessId = session is not null ? session.HarnessId : records[0].HarnessId;
-        IReadOnlyList<ReadTimeTurnSummary> turns =
-            SessionFigureMath.BuildContentFreeTurnSummaries(projections.GetSessionTurns(sessionKey), records, harnessId, pricing);
-        return turnIndex < turns.Count ? turns[turnIndex] : null;
+        string harnessId = sessionRecords.GetSession(sessionKey)?.HarnessId ?? record.HarnessId;
+        return SessionFigureMath.BuildTurnSummary(record, position, harnessId, pricing, out _, out _);
     }
 
     /// <inheritdoc />

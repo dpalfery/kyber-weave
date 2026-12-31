@@ -8,7 +8,7 @@ internal static class ScriptedStore
 {
     /// <summary>A store holding no records, whose schema is current.</summary>
     /// <param name="databasePath">Database file path to report.</param>
-    /// <param name="countsNoRecords">Whether the next read is the record count, answered with zero.</param>
+    /// <param name="countsNoRecords">Whether the next two reads are the record and session counts, answered with zero.</param>
     /// <returns>The store.</returns>
     public static TestStore Current(string databasePath, bool countsNoRecords = false)
     {
@@ -17,6 +17,7 @@ internal static class ScriptedStore
         if (countsNoRecords)
         {
             database.EnqueueRow(NoRecords);
+            database.EnqueueRow(NoSessions);
         }
 
         return new TestStore(database, files);
@@ -24,7 +25,7 @@ internal static class ScriptedStore
 
     /// <summary>A store that has just been rebuilt from an older schema, so one history import is pending.</summary>
     /// <param name="databasePath">Database file path to report.</param>
-    /// <param name="countsNoRecords">Whether the first read after the rebuild is the record count, answered with zero.</param>
+    /// <param name="countsNoRecords">Whether the first two reads after the rebuild are the record and session counts, answered with zero.</param>
     /// <returns>The store.</returns>
     public static TestStore Rebuilt(string databasePath, bool countsNoRecords = false)
     {
@@ -38,10 +39,13 @@ internal static class ScriptedStore
         if (countsNoRecords)
         {
             database.EnqueueRow(NoRecords);
+            database.EnqueueRow(NoSessions);
         }
 
         return store;
     }
 
     private static void NoRecords(SqliteCommand command) => command.CommandText = "SELECT 0 AS record_count;";
+
+    private static void NoSessions(SqliteCommand command) => command.CommandText = "SELECT 0 AS session_count;";
 }

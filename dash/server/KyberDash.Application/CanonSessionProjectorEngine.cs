@@ -103,6 +103,7 @@ public partial class CanonSessionProjectorEngine
     private readonly IOperationalStore operationalStore;
     private readonly IPricingRepository pricing;
     private readonly ITextTokenizer tokenizer;
+    private readonly Lock updateGate = new();
     private readonly int readPathSessionRecordBudget;
     private readonly int readPathPassRecordBudget;
     private int projectionPassInFlight;
@@ -352,23 +353,13 @@ public partial class CanonSessionProjectorEngine
     /// This is the maintenance entry: the CLI's <c>kyber build</c>, the refresh engine, the
     /// clean service, and the job scheduler call it, and it never defers a dirty session.
     /// </remarks>
+    /// <param name="projectTotals">
+    /// Projects the totals that follow the pass. No other pass of this engine starts before it returns. It is
+    /// not called when another pass is already running or waiting to start.
+    /// </param>
     /// <returns>Summary of built, skipped, and pruned sessions plus emitted finding count.</returns>
-    public ProjectionPassReport ProjectIncremental()
-    {
-        if (!TryBeginProjectionPass())
-        {
-            return RefusedProjectionPassReport();
-        }
-
-        try
-        {
-            return ProjectIncrementalRelational(forReads: false);
-        }
-        finally
-        {
-            EndProjectionPass();
-        }
-    }
+    public ProjectionPassReport ProjectIncremental(Action<ProjectionPassReport>? projectTotals = null) =>
+        RunPass(forReads: false, projectTotals);
 
     /// <summary>
     /// Runs the read-path variant of the incremental projection pass: the same attribution-driven
@@ -380,23 +371,43 @@ public partial class CanonSessionProjectorEngine
     /// <remarks>
     /// The entry exists so a request path never pays for a whole-store record read or an
     /// oversized rebuild: it reads full records only for the sessions it rebuilds. When another
-    /// pass is already in flight the call returns a zero report instead of waiting.
+    /// pass is running or waiting to start, the call returns a zero report at once. When only the
+    /// totals of the pass before it are still being projected, the call waits for them, and any
+    /// pass that arrives meanwhile, a maintenance pass included, gets the zero report.
     /// </remarks>
+    /// <param name="projectTotals">
+    /// Projects the totals that follow the pass. No other pass of this engine starts before it returns. It is
+    /// not called when another pass is already running or waiting to start.
+    /// </param>
     /// <returns>Summary of built, skipped, and pruned sessions, emitted findings, and deferred keys.</returns>
-    public ProjectionPassReport ProjectIncrementalForReads()
+    public ProjectionPassReport ProjectIncrementalForReads(Action<ProjectionPassReport>? projectTotals = null) =>
+        RunPass(forReads: true, projectTotals);
+
+    /// <summary>
+    /// Runs one pass and the totals that follow it. The next pass claims the slot and then waits for those totals,
+    /// so whatever changes the projection under them is another process's pass.
+    /// </summary>
+    private ProjectionPassReport RunPass(bool forReads, Action<ProjectionPassReport>? projectTotals)
     {
         if (!TryBeginProjectionPass())
         {
             return RefusedProjectionPassReport();
         }
 
-        try
+        lock (updateGate)
         {
-            return ProjectIncrementalRelational(forReads: true);
-        }
-        finally
-        {
-            EndProjectionPass();
+            ProjectionPassReport pass;
+            try
+            {
+                pass = ProjectIncrementalRelational(forReads);
+            }
+            finally
+            {
+                EndProjectionPass();
+            }
+
+            projectTotals?.Invoke(pass);
+            return pass;
         }
     }
 
@@ -540,7 +551,9 @@ public partial class CanonSessionProjectorEngine
             DeferredKeys: forReads ? plan.DeferredKeys : null,
             Scope: new ProjectionPassScope(
                 since,
-                new ProjectionWatermark(currentMarker, incremental.StampDetector ? RelationalStoreVersions.DetectorVersion : detectorVersion),
+                new ProjectionWatermark(
+                    currentMarker,
+                    incremental.StampDetector ? RelationalStoreVersions.DetectorVersion : detectorVersion),
                 [.. plan.RebuildKeys.Union(incremental.DirtySet ?? [], StringComparer.Ordinal)]));
     }
 
@@ -548,9 +561,7 @@ public partial class CanonSessionProjectorEngine
     /// <returns>A scope that starts and ends at the stored watermark.</returns>
     public ProjectionPassScope UnchangedScope()
     {
-        ProjectionWatermark stored = new(
-            operationalStore.GetProjectionState()?.RecordsMarker ?? 0,
-            operationalStore.GetStoreState()?.DetectorVersion);
+        ProjectionWatermark stored = ProjectionPoint.ReadWatermark(operationalStore);
         return new ProjectionPassScope(stored, stored, []);
     }
 
@@ -1012,11 +1023,7 @@ public partial class CanonSessionProjectorEngine
 
             // ReplaceExecutions upserts by execution id without removing executions that no longer
             // belong to a run, so a changed run's executions are cleared before the new set lands.
-            foreach (StoredRun run in changed)
-            {
-                projections.DeleteExecutionsForRun(run.RunId);
-            }
-
+            projections.DeleteExecutionsForRuns([.. changed.Select(static run => run.RunId)]);
             projections.ReplaceExecutions(changed.SelectMany(run => newExecutions[run.RunId]));
         }
 
@@ -1025,7 +1032,6 @@ public partial class CanonSessionProjectorEngine
         {
             if (!liveRuns.Contains(existing.RunId))
             {
-                projections.DeleteExecutionsForRun(existing.RunId);
                 projections.DeleteRun(existing.RunId);
             }
         }

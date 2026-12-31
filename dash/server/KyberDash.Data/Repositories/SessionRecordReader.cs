@@ -205,13 +205,7 @@ internal sealed class SessionRecordReader : ISessionRecordReader, ISessionRecord
     {
         string? endedRaw = SqlText.ReadNullableString(reader, "ended_at_utc");
         DateTimeOffset? endedAt = endedRaw is null ? null : SqlText.ParseTimestampRequired(endedRaw, "record_end.ended_at_utc");
-        double? costAmount = SqlText.ReadNullableDouble(reader, "amount");
-        string? costCurrency = SqlText.ReadNullableString(reader, "currency");
-        CollectedCost? reportedCost = costAmount.HasValue && costCurrency is not null
-            ? new CollectedCost(costAmount.Value, costCurrency)
-            : costAmount.HasValue || costCurrency is not null
-                ? throw new StoredDataException("Partial record_reported_cost row returned.")
-                : null;
+        CollectedCost? reportedCost = ReadReportedCost(reader);
 
         return new RawRecordHeader(
             reader.GetString(reader.GetOrdinal("span_id")),
@@ -264,24 +258,165 @@ internal sealed class SessionRecordReader : ISessionRecordReader, ISessionRecord
     /// <summary>
     /// Reads every record linked to <paramref name="sessionKeys"/> in one batched, content-free
     /// pass: the same <c>REC</c> and <c>TOK</c> selects the broad record read runs, plus the
-    /// tool-definition and tool-call metadata selects when
-    /// <paramref name="includeToolMetadata"/> asks for them, with no <c>content_part</c>, tool
+    /// tool-definition and tool-call metadata selects, with no <c>content_part</c>, tool
     /// input text, tool result text, agent-invocation, or skill select.
     /// </summary>
     /// <param name="sessionKeys">Canonical session keys whose records are read.</param>
-    /// <param name="includeToolMetadata">
-    /// Whether to read the tool-definition and tool-call metadata rows. The session detail and
-    /// summary figures need them; the session list does not, and its payload is answered from
-    /// the projection's ranked schema, so its read stays off the tool tables entirely.
-    /// </param>
-    public Dictionary<string, List<CollectedRecord>> QueryContentFreeRecordsBySession(
-        IReadOnlyList<string> sessionKeys,
-        bool includeToolMetadata = false) =>
-        SqlText.MergeKeyChunks(sessionKeys, chunk => QueryContentFreeRecordsBySessionChunk(chunk, includeToolMetadata, scopedSpanId: null));
+    public Dictionary<string, List<CollectedRecord>> QueryContentFreeRecordsBySession(IReadOnlyList<string> sessionKeys) =>
+        SqlText.MergeKeyChunks(sessionKeys, chunk => QueryContentFreeRecordsBySessionChunk(chunk, scopedSpanId: null));
+
+    /// <inheritdoc />
+    public Dictionary<string, List<CollectedRecord>> QueryListFigureRecordsBySession(IReadOnlyList<string> sessionKeys) =>
+        SqlText.MergeKeyChunks(sessionKeys, chunk => QueryFigureRecordsBySessionChunk(chunk, includeToolNames: false));
+
+    /// <inheritdoc />
+    public Dictionary<string, List<CollectedRecord>> QueryReportFigureRecordsBySession(IReadOnlyList<string> sessionKeys) =>
+        SqlText.MergeKeyChunks(sessionKeys, chunk => QueryFigureRecordsBySessionChunk(chunk, includeToolNames: true));
+
+    private Dictionary<string, List<CollectedRecord>> QueryFigureRecordsBySessionChunk(IReadOnlyList<string> sessionKeys, bool includeToolNames)
+    {
+        Dictionary<string, List<CollectedRecord>> recordsBySession = new(StringComparer.Ordinal);
+        if (sessionKeys.Count == 0)
+        {
+            return recordsBySession;
+        }
+
+        // These figures read every record of every session named, so each join left out is one
+        // lookup per record saved. Only the columns the figures use are selected.
+        Dictionary<string, object?> parameters = new(StringComparer.Ordinal);
+        string keyFilter = SqlText.SessionKeyListFilter(sessionKeys, parameters);
+        string linkedSpanIds = $"(SELECT rsl.span_id FROM record_session_link rsl WHERE rsl.session_key IN ({keyFilter}))";
+        Dictionary<string, List<CollectedTokenCount>> tokensBySpan = QueryTokensBySpan($" WHERE r.span_id IN {linkedSpanIds}", parameters);
+        Dictionary<string, List<CollectedToolDefinition>> offeredBySpan = includeToolNames ? QueryOfferedToolNames(linkedSpanIds, parameters) : [];
+        Dictionary<string, CollectedToolCall> callsBySpan = includeToolNames ? QueryCalledToolNames(linkedSpanIds, parameters) : [];
+        string sql =
+            "SELECT r.span_id, r.harness_id, r.op, r.kind, r.name, r.started_at_utc, r.status, " +
+            "rsl.session_key, rp.parent_span_id, rm.model_id, rrc.amount, rrc.currency, " +
+            "rrti.token_count AS reported_input, rrto.token_count AS reported_output" +
+            (includeToolNames ? ", src.source_kind, src.harness_id AS source_harness_id, src.locator " : " ") +
+            "FROM record r " +
+            (includeToolNames ? RecordSourceJoin : string.Empty) +
+            "JOIN record_session_link rsl ON rsl.span_id = r.span_id " +
+            "LEFT JOIN record_parent rp ON rp.span_id = r.span_id " +
+            "LEFT JOIN record_model rm ON rm.span_id = r.span_id " +
+            "LEFT JOIN record_reported_cost rrc ON rrc.span_id = r.span_id " +
+            "LEFT JOIN record_reported_total rrti ON rrti.span_id = r.span_id AND rrti.direction = 'input' " +
+            "LEFT JOIN record_reported_total rrto ON rrto.span_id = r.span_id AND rrto.direction = 'output' " +
+            $"WHERE rsl.session_key IN ({keyFilter}) ORDER BY r.rowid ASC";
+        foreach (CollectedRecord record in database.QueryRows(sql, parameters, reader => ReadFigureRecord(reader, tokensBySpan, offeredBySpan, callsBySpan, includeToolNames)))
+        {
+            SqlText.GetOrCreateList(recordsBySession, record.SessionKey!).Add(record);
+        }
+
+        return recordsBySession;
+    }
+
+    private Dictionary<string, List<CollectedToolDefinition>> QueryOfferedToolNames(string spanIds, Dictionary<string, object?> parameters)
+    {
+        Dictionary<string, List<CollectedToolDefinition>> offeredBySpan = new(StringComparer.Ordinal);
+        foreach ((string SpanId, CollectedToolDefinition Tool) row in database.QueryRows<(string SpanId, CollectedToolDefinition Tool)>(
+                     "SELECT td.span_id, td.position, td.tool_name FROM tool_definition td " +
+                     $"WHERE td.span_id IN {spanIds} ORDER BY td.span_id ASC, td.position ASC",
+                     parameters,
+                     static reader => (
+                         reader.GetString(reader.GetOrdinal("span_id")),
+                         new CollectedToolDefinition(
+                             reader.GetInt32(reader.GetOrdinal("position")),
+                             reader.GetString(reader.GetOrdinal("tool_name")),
+                             Server: null,
+                             SchemaTokens: 0))))
+        {
+            SqlText.GetOrCreateList(offeredBySpan, row.SpanId).Add(row.Tool);
+        }
+
+        return offeredBySpan;
+    }
+
+    private Dictionary<string, CollectedToolCall> QueryCalledToolNames(string spanIds, Dictionary<string, object?> parameters) =>
+        database.QueryRows<(string SpanId, CollectedToolCall Call)>(
+            $"SELECT tc.span_id, tc.call_id, tc.tool_name FROM tool_call tc WHERE tc.span_id IN {spanIds}",
+            parameters,
+            static reader => (
+                reader.GetString(reader.GetOrdinal("span_id")),
+                new CollectedToolCall(
+                    reader.GetString(reader.GetOrdinal("call_id")),
+                    reader.GetString(reader.GetOrdinal("tool_name")),
+                    McpServerName: null,
+                    McpToolName: null,
+                    Input: null,
+                    Result: null,
+                    Succeeded: null,
+                    Error: null,
+                    ExitCode: null)))
+            .ToDictionary(static row => row.SpanId, static row => row.Call, StringComparer.Ordinal);
+
+    private static CollectedRecord ReadFigureRecord(
+        SqliteDataReader reader,
+        Dictionary<string, List<CollectedTokenCount>> tokensBySpan,
+        Dictionary<string, List<CollectedToolDefinition>> offeredBySpan,
+        Dictionary<string, CollectedToolCall> callsBySpan,
+        bool withSource)
+    {
+        string spanId = reader.GetString(reader.GetOrdinal("span_id"));
+        return new CollectedRecord(
+            spanId,
+            reader.GetString(reader.GetOrdinal("harness_id")),
+            StoredVocabulary.ParseRecordOp(reader.GetString(reader.GetOrdinal("op"))),
+            StoredVocabulary.ParseRecordKind(reader.GetString(reader.GetOrdinal("kind"))),
+            reader.GetString(reader.GetOrdinal("name")),
+            SqlText.ParseTimestampRequired(reader.GetString(reader.GetOrdinal("started_at_utc")), "record.started_at_utc"),
+            StoredVocabulary.ParseRecordStatus(reader.GetString(reader.GetOrdinal("status"))),
+            reader.GetString(reader.GetOrdinal("session_key")),
+            SqlText.ReadNullableString(reader, "parent_span_id"),
+            TraceId: null,
+            SqlText.ReadNullableString(reader, "model_id"),
+            EndedAt: null,
+            ReportedDurationMs: null,
+            tokensBySpan.TryGetValue(spanId, out List<CollectedTokenCount>? tokens) ? tokens : [],
+            ReadReportedCost(reader),
+            Parts: [],
+            Tool: callsBySpan.GetValueOrDefault(spanId),
+            Agent: null,
+            SkillsInvoked: [],
+            AgentInstanceId: null,
+            offeredBySpan.TryGetValue(spanId, out List<CollectedToolDefinition>? offered) ? offered : [],
+            new CollectedRecordSignals(ErrorMessage: null, EditFailures: null, CorrectionRule: null, DeclaredContextWindow: null),
+            SqlText.ReadNullableInt64(reader, "reported_input"),
+            SqlText.ReadNullableInt64(reader, "reported_output"),
+            withSource ? ReadRecordSourceName(reader) : null);
+    }
+
+    private static CollectedCost? ReadReportedCost(SqliteDataReader reader)
+    {
+        double? amount = SqlText.ReadNullableDouble(reader, "amount");
+        string? currency = SqlText.ReadNullableString(reader, "currency");
+        return amount.HasValue && currency is not null
+            ? new CollectedCost(amount.Value, currency)
+            : amount.HasValue || currency is not null
+                ? throw new StoredDataException("Partial record_reported_cost row returned.")
+                : null;
+    }
+
+    private Dictionary<string, List<CollectedTokenCount>> QueryTokensBySpan(string filter, Dictionary<string, object?> parameters)
+    {
+        Dictionary<string, List<CollectedTokenCount>> tokensBySpan = new(StringComparer.Ordinal);
+        foreach ((string SpanId, TokenClass TokenClass, long Count) row in database.QueryRows<(string SpanId, TokenClass TokenClass, long Count)>(
+                     "SELECT r.span_id, r.token_class, r.token_count " +
+                     $"FROM record_token_count r{filter} ORDER BY r.rowid ASC",
+                     parameters,
+                     static reader => (
+                         reader.GetString(reader.GetOrdinal("span_id")),
+                         StoredVocabulary.ParseTokenClass(reader.GetString(reader.GetOrdinal("token_class"))),
+                         reader.GetInt64(reader.GetOrdinal("token_count")))))
+        {
+            SqlText.GetOrCreateList(tokensBySpan, row.SpanId).Add(new CollectedTokenCount(row.TokenClass, row.Count));
+        }
+
+        return tokensBySpan;
+    }
 
     private Dictionary<string, List<CollectedRecord>> QueryContentFreeRecordsBySessionChunk(
         IReadOnlyList<string> sessionKeys,
-        bool includeToolMetadata,
         string? scopedSpanId)
     {
         Dictionary<string, List<CollectedRecord>> recordsBySession = new(StringComparer.Ordinal);
@@ -308,68 +443,54 @@ internal sealed class SessionRecordReader : ISessionRecordReader, ISessionRecord
         string recordSql = "SELECT " + RecordReadColumns + " " + RecordReadFrom + recordFilter + " ORDER BY r.rowid ASC";
         List<RawRecordHeader> rawRecords = [.. database.QueryRows(recordSql, parameters, ReadRawRecordHeader)];
 
-        Dictionary<string, List<CollectedTokenCount>> tokensBySpan = new(StringComparer.Ordinal);
-        foreach ((string SpanId, TokenClass TokenClass, long Count) row in database.QueryRows<(string SpanId, TokenClass TokenClass, long Count)>(
-                     "SELECT r.span_id, r.token_class, r.token_count " +
-                     $"FROM record_token_count r{tokenFilter} ORDER BY r.rowid ASC",
-                     parameters,
-                     static reader => (
-                         reader.GetString(reader.GetOrdinal("span_id")),
-                         StoredVocabulary.ParseTokenClass(reader.GetString(reader.GetOrdinal("token_class"))),
-                         reader.GetInt64(reader.GetOrdinal("token_count")))))
-        {
-            SqlText.GetOrCreateList(tokensBySpan, row.SpanId).Add(new CollectedTokenCount(row.TokenClass, row.Count));
-        }
+        Dictionary<string, List<CollectedTokenCount>> tokensBySpan = QueryTokensBySpan(tokenFilter, parameters);
 
         Dictionary<string, List<CollectedToolDefinition>> defsBySpan = new(StringComparer.Ordinal);
         Dictionary<string, CollectedToolCall> toolCallsBySpan = new(StringComparer.Ordinal);
-        if (includeToolMetadata)
+        foreach ((string SpanId, CollectedToolDefinition Definition) row in database.QueryRows<(string SpanId, CollectedToolDefinition Definition)>(
+                     "SELECT td.span_id, td.position, td.tool_name, tds.server_name, td.schema_tokens, " +
+                     "tdt.tokenizer, tdt.is_model_own " +
+                     "FROM tool_definition td " +
+                     "LEFT JOIN tool_definition_server tds ON tds.span_id = td.span_id AND tds.position = td.position " +
+                     "LEFT JOIN tool_definition_tokenizer tdt ON tdt.span_id = td.span_id AND tdt.position = td.position" +
+                     $" WHERE td.span_id IN {linkedSpanIds} ORDER BY td.span_id ASC, td.position ASC",
+                     parameters,
+                     static reader => (
+                         reader.GetString(reader.GetOrdinal("span_id")),
+                         new CollectedToolDefinition(
+                             reader.GetInt32(reader.GetOrdinal("position")),
+                             reader.GetString(reader.GetOrdinal("tool_name")),
+                             SqlText.ReadNullableString(reader, "server_name"),
+                             reader.GetInt64(reader.GetOrdinal("schema_tokens")),
+                             SqlText.ReadNullableString(reader, "tokenizer"),
+                             !reader.IsDBNull(reader.GetOrdinal("is_model_own")) && reader.GetInt64(reader.GetOrdinal("is_model_own")) == 1L))))
         {
-            foreach ((string SpanId, CollectedToolDefinition Definition) row in database.QueryRows<(string SpanId, CollectedToolDefinition Definition)>(
-                         "SELECT td.span_id, td.position, td.tool_name, tds.server_name, td.schema_tokens, " +
-                         "tdt.tokenizer, tdt.is_model_own " +
-                         "FROM tool_definition td " +
-                         "LEFT JOIN tool_definition_server tds ON tds.span_id = td.span_id AND tds.position = td.position " +
-                         "LEFT JOIN tool_definition_tokenizer tdt ON tdt.span_id = td.span_id AND tdt.position = td.position" +
-                         $" WHERE td.span_id IN {linkedSpanIds} ORDER BY td.span_id ASC, td.position ASC",
-                         parameters,
-                         static reader => (
-                             reader.GetString(reader.GetOrdinal("span_id")),
-                             new CollectedToolDefinition(
-                                 reader.GetInt32(reader.GetOrdinal("position")),
-                                 reader.GetString(reader.GetOrdinal("tool_name")),
-                                 SqlText.ReadNullableString(reader, "server_name"),
-                                 reader.GetInt64(reader.GetOrdinal("schema_tokens")),
-                                 SqlText.ReadNullableString(reader, "tokenizer"),
-                                 !reader.IsDBNull(reader.GetOrdinal("is_model_own")) && reader.GetInt64(reader.GetOrdinal("is_model_own")) == 1L))))
-            {
-                SqlText.GetOrCreateList(defsBySpan, row.SpanId).Add(row.Definition);
-            }
+            SqlText.GetOrCreateList(defsBySpan, row.SpanId).Add(row.Definition);
+        }
 
-            // The tool-call metadata joins deliberately omit tool_call_input_text and
-            // tool_call_result_text: sizes, fingerprints, outcomes, errors, and exit codes are
-            // metadata, and those two tables hold the only tool content.
-            string toolCallSql =
-                "SELECT tc.span_id, " + RecordColumnSql.BuildToolCallMetadataColumns("tc") +
-                " FROM tool_call tc " +
-                "LEFT JOIN tool_call_mcp tcm ON tcm.span_id = tc.span_id " +
-                "LEFT JOIN tool_call_input_size tcis ON tcis.span_id = tc.span_id " +
-                "LEFT JOIN tool_call_input_fingerprint tcif ON tcif.span_id = tc.span_id " +
-                "LEFT JOIN tool_call_input_truncation tcitrc ON tcitrc.span_id = tc.span_id " +
-                "LEFT JOIN tool_call_result_size tcrs ON tcrs.span_id = tc.span_id " +
-                "LEFT JOIN tool_call_result_truncation tcrtrc ON tcrtrc.span_id = tc.span_id " +
-                "LEFT JOIN tool_call_outcome tco ON tco.span_id = tc.span_id " +
-                "LEFT JOIN tool_call_error tce ON tce.span_id = tc.span_id " +
-                "LEFT JOIN tool_call_error_code tcec ON tcec.span_id = tc.span_id " +
-                "LEFT JOIN tool_call_exit_code tcex ON tcex.span_id = tc.span_id" +
-                $" WHERE tc.span_id IN {linkedSpanIds} ORDER BY tc.rowid ASC";
-            foreach ((string SpanId, CollectedToolCall Call) row in database.QueryRows<(string SpanId, CollectedToolCall Call)>(
-                         toolCallSql,
-                         parameters,
-                         static reader => (reader.GetString(reader.GetOrdinal("span_id")), RecordColumnSql.ReadToolCallColumns(reader))))
-            {
-                toolCallsBySpan[row.SpanId] = row.Call;
-            }
+        // The tool-call metadata joins deliberately omit tool_call_input_text and
+        // tool_call_result_text: sizes, fingerprints, outcomes, errors, and exit codes are
+        // metadata, and those two tables hold the only tool content.
+        string toolCallSql =
+            "SELECT tc.span_id, " + RecordColumnSql.BuildToolCallMetadataColumns("tc") +
+            " FROM tool_call tc " +
+            "LEFT JOIN tool_call_mcp tcm ON tcm.span_id = tc.span_id " +
+            "LEFT JOIN tool_call_input_size tcis ON tcis.span_id = tc.span_id " +
+            "LEFT JOIN tool_call_input_fingerprint tcif ON tcif.span_id = tc.span_id " +
+            "LEFT JOIN tool_call_input_truncation tcitrc ON tcitrc.span_id = tc.span_id " +
+            "LEFT JOIN tool_call_result_size tcrs ON tcrs.span_id = tc.span_id " +
+            "LEFT JOIN tool_call_result_truncation tcrtrc ON tcrtrc.span_id = tc.span_id " +
+            "LEFT JOIN tool_call_outcome tco ON tco.span_id = tc.span_id " +
+            "LEFT JOIN tool_call_error tce ON tce.span_id = tc.span_id " +
+            "LEFT JOIN tool_call_error_code tcec ON tcec.span_id = tc.span_id " +
+            "LEFT JOIN tool_call_exit_code tcex ON tcex.span_id = tc.span_id" +
+            $" WHERE tc.span_id IN {linkedSpanIds} ORDER BY tc.rowid ASC";
+        foreach ((string SpanId, CollectedToolCall Call) row in database.QueryRows<(string SpanId, CollectedToolCall Call)>(
+                     toolCallSql,
+                     parameters,
+                     static reader => (reader.GetString(reader.GetOrdinal("span_id")), RecordColumnSql.ReadToolCallColumns(reader))))
+        {
+            toolCallsBySpan[row.SpanId] = row.Call;
         }
 
         foreach (RawRecordHeader header in rawRecords)
@@ -440,18 +561,7 @@ internal sealed class SessionRecordReader : ISessionRecordReader, ISessionRecord
         string recordSql = "SELECT " + RecordReadColumns + " " + RecordReadFrom + recordFilter + " ORDER BY r.rowid ASC";
         List<RawRecordHeader> rawRecords = [.. database.QueryRows(recordSql, parameters, ReadRawRecordHeader)];
 
-        Dictionary<string, List<CollectedTokenCount>> tokensBySpan = new(StringComparer.Ordinal);
-        foreach ((string SpanId, TokenClass TokenClass, long Count) row in database.QueryRows<(string SpanId, TokenClass TokenClass, long Count)>(
-                     "SELECT r.span_id, r.token_class, r.token_count " +
-                     $"FROM record_token_count r{childSpanFilter} ORDER BY r.rowid ASC",
-                     parameters,
-                     static reader => (
-                         reader.GetString(reader.GetOrdinal("span_id")),
-                         StoredVocabulary.ParseTokenClass(reader.GetString(reader.GetOrdinal("token_class"))),
-                         reader.GetInt64(reader.GetOrdinal("token_count")))))
-        {
-            SqlText.GetOrCreateList(tokensBySpan, row.SpanId).Add(new CollectedTokenCount(row.TokenClass, row.Count));
-        }
+        Dictionary<string, List<CollectedTokenCount>> tokensBySpan = QueryTokensBySpan(childSpanFilter, parameters);
 
         Dictionary<string, List<string>> skillsBySpan = new(StringComparer.Ordinal);
         foreach ((string SpanId, string SkillName) row in database.QueryRows<(string SpanId, string SkillName)>(
@@ -667,7 +777,7 @@ internal sealed class SessionRecordReader : ISessionRecordReader, ISessionRecord
         ArgumentException.ThrowIfNullOrWhiteSpace(spanId);
 
         Dictionary<string, List<CollectedRecord>> recordsBySession =
-            QueryContentFreeRecordsBySessionChunk([], includeToolMetadata: true, scopedSpanId: spanId);
+            QueryContentFreeRecordsBySessionChunk([], scopedSpanId: spanId);
         foreach (List<CollectedRecord> records in recordsBySession.Values)
         {
             foreach (CollectedRecord record in records)
@@ -754,7 +864,7 @@ internal sealed class SessionRecordReader : ISessionRecordReader, ISessionRecord
         ArgumentException.ThrowIfNullOrWhiteSpace(sessionKey);
 
         Dictionary<string, List<CollectedRecord>> recordsBySession =
-            QueryContentFreeRecordsBySession([sessionKey], includeToolMetadata: true);
+            QueryContentFreeRecordsBySession([sessionKey]);
         return recordsBySession.TryGetValue(sessionKey, out List<CollectedRecord>? records) ? records : [];
     }
 
@@ -790,13 +900,7 @@ internal sealed class SessionRecordReader : ISessionRecordReader, ISessionRecord
             parameters,
             static reader =>
             {
-                double? costAmount = SqlText.ReadNullableDouble(reader, "amount");
-                string? costCurrency = SqlText.ReadNullableString(reader, "currency");
-                CollectedCost? reportedCost = costAmount.HasValue && costCurrency is not null
-                    ? new CollectedCost(costAmount.Value, costCurrency)
-                    : costAmount.HasValue || costCurrency is not null
-                        ? throw new StoredDataException("Partial record_reported_cost row returned.")
-                        : null;
+                CollectedCost? reportedCost = ReadReportedCost(reader);
                 SourceKind sourceKind = StoredVocabulary.ParseSourceKind(reader.GetString(reader.GetOrdinal("source_kind")));
                 string sourceName = sourceKind == SourceKind.File
                     ? CanonSynth.FileSourcePrefix + reader.GetString(reader.GetOrdinal("source_harness_id"))

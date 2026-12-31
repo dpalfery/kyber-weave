@@ -47,7 +47,9 @@ public class CanonProjectionService : ICanonProjectionService
     }
 
     /// <inheritdoc />
-    public ProjectionPassReport ProjectIncremental()
+    public ProjectionPassReport ProjectIncremental() => ProjectIncremental(projectTotals: null);
+
+    private ProjectionPassReport ProjectIncremental(Action<ProjectionPassReport>? projectTotals)
     {
         if (projector.IsProjectionCurrent())
         {
@@ -61,7 +63,7 @@ public class CanonProjectionService : ICanonProjectionService
                 Scope: projector.UnchangedScope());
         }
 
-        return projector.ProjectIncremental();
+        return projector.ProjectIncremental(projectTotals);
     }
 
     /// <inheritdoc />
@@ -71,8 +73,8 @@ public class CanonProjectionService : ICanonProjectionService
     /// <inheritdoc />
     public (ProjectionPassReport Projection, IReadOnlyList<HarnessRollupRow> Rollups) ProjectAll()
     {
-        ProjectionPassReport projection = ProjectIncremental();
-        IReadOnlyList<HarnessRollupRow> harnessRollups = rollups.ProjectRunsAndHarnesses(projection);
-        return (projection, harnessRollups);
+        IReadOnlyList<HarnessRollupRow>? harnessRollups = null;
+        ProjectionPassReport projection = ProjectIncremental(pass => harnessRollups = rollups.ProjectRunsAndHarnesses(pass));
+        return (projection, harnessRollups ?? rollups.ProjectRunsAndHarnesses(projection));
     }
 }

@@ -70,6 +70,7 @@ public static class ServiceCollectionExtensions
         services.TryAddSingleton(provider => new CanonRollupsEngine(
             provider.GetRequiredService<IRelationalStoreReader>(),
             provider.GetRequiredService<IProjectionStore>(),
+            provider.GetRequiredService<IOperationalStore>(),
             provider.GetRequiredService<IPricingRepository>()));
 
         services.TryAddSingleton(provider => new CanonRefreshEngine(

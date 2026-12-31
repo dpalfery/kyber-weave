@@ -92,6 +92,24 @@ public class StoreRebuildTests
     }
 
     [Fact]
+    public void EnsureInitialized_RebuildAnnouncesTheReplacementBeforeDeletingTheFile()
+    {
+        string dbPath = Path.Combine(NewNonExistentRoot(), "canon.db");
+        FakeRelationalStoreFileSystem fakeFs = FakeRelationalStoreFileSystem.WithDatabaseSet(dbPath);
+        ScriptedStoreDatabase database = new(dbPath, fakeFs);
+        List<int> deletedWhenAnnounced = [];
+        database.FileReplaced += (_, _) => deletedWhenAnnounced.Add(fakeFs.DeletedFiles.Count);
+        TestStore store = new(database, fakeFs, log: static _ => { });
+        database.EnqueueResponse("store_state");
+        database.EnqueueResponse("24\t5");
+
+        store.EnsureInitialized();
+
+        Assert.Equal([0], deletedWhenAnnounced);
+        Assert.Equal(3, fakeFs.DeletedFiles.Count);
+    }
+
+    [Fact]
     public void EnsureInitialized_RebuildCallbackRunsOutsideWriteGateAfterInitialization()
     {
         string rootDir = NewNonExistentRoot();

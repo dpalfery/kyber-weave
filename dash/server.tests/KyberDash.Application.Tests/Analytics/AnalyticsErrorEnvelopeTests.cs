@@ -144,7 +144,7 @@ public sealed class AnalyticsErrorEnvelopeTests
             resolvedOperational,
             pricing,
             new CanonSessionProjectorEngine(reader, resolvedProjections, resolvedOperational, pricing, new FakeTextTokenizer()),
-            new CanonRollupsEngine(reader, resolvedProjections, pricing),
+            new CanonRollupsEngine(reader, resolvedProjections, resolvedOperational, pricing),
             clock: () => FixedTimestamp,
             instanceId: "test-instance");
     }

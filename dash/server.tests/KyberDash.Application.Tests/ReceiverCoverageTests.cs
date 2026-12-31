@@ -110,7 +110,7 @@ public class ReceiverCoverageTests
             store,
             pricing,
             new CanonSessionProjectorEngine(store, store, store, pricing, new FakeTextTokenizer()),
-            new CanonRollupsEngine(store, store, pricing),
+            new CanonRollupsEngine(store, store, store, pricing),
             options: options,
             collector: collector,
             listener: listener);

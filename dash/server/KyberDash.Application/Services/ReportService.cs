@@ -51,7 +51,8 @@ public class ReportService : IReportService
         int boundedLimit = Math.Clamp(limit, 1, 200);
         JsonElement report = query.GetReport(harness, sessionId, runId, boundedLimit);
         IReadOnlyList<StoredHarnessRollup> rollups = projections.ListHarnessRollups();
-        IReadOnlyList<StoredFinding> findings = projections.ListFindings(runId, sessionId);
+        IReadOnlyList<StoredFinding> findings = projections.FindingsByIds(
+            [.. projections.ListFindingKeys(runId, sessionId).Take(boundedLimit).Select(static finding => finding.FindingId)]);
 
         return format.Trim().ToUpperInvariant() switch
         {

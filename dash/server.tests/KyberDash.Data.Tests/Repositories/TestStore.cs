@@ -101,6 +101,9 @@ public sealed class TestStore :
         reader.CountRecords(harnessId);
 
     /// <inheritdoc />
+    public int CountSessions() => reader.CountSessions();
+
+    /// <inheritdoc />
     public IReadOnlyList<StoredSourceCount> SourceRecordCounts() =>
         reader.SourceRecordCounts();
 
@@ -244,6 +247,10 @@ public sealed class TestStore :
         projectionStore.ListExecutionsForRuns(runIds);
 
     /// <inheritdoc />
+    public IReadOnlyList<StoredExecution> ListExecutionsForSessions(IReadOnlyCollection<string> sessionIds) =>
+        projectionStore.ListExecutionsForSessions(sessionIds);
+
+    /// <inheritdoc />
     public IReadOnlyList<StoredExecution> ListExecutionsByHarness(string harnessId) =>
         projectionStore.ListExecutionsByHarness(harnessId);
 
@@ -262,6 +269,17 @@ public sealed class TestStore :
     /// <inheritdoc />
     public IReadOnlyList<StoredFinding> ListFindings(string? runId = null, string? sessionId = null) =>
         projectionStore.ListFindings(runId, sessionId);
+
+    /// <inheritdoc />
+    public IReadOnlyList<StoredFindingKey> ListFindingKeys(string? runId = null, string? sessionId = null) =>
+        projectionStore.ListFindingKeys(runId, sessionId);
+
+    /// <inheritdoc />
+    public IReadOnlyList<StoredFinding> FindingsByIds(IReadOnlyCollection<string> findingIds) =>
+        projectionStore.FindingsByIds(findingIds);
+
+    /// <inheritdoc />
+    public int CountFindings() => projectionStore.CountFindings();
 
     /// <inheritdoc />
     public StoredPrediction? GetPrediction(string predictionId) =>
@@ -423,8 +441,8 @@ public sealed class TestStore :
         projectionStore.ReplaceExecutions(executions);
 
     /// <inheritdoc />
-    public void DeleteExecutionsForRun(string runId) =>
-        projectionStore.DeleteExecutionsForRun(runId);
+    public void DeleteExecutionsForRuns(IReadOnlyCollection<string> runIds) =>
+        projectionStore.DeleteExecutionsForRuns(runIds);
 
     /// <inheritdoc />
     public void ReplaceHarnessRollups(IEnumerable<StoredHarnessRollup> rollups) =>
@@ -584,6 +602,10 @@ public sealed class TestStore :
     /// <inheritdoc />
     public int CountQuarantinedSpans(string? harnessId = null) =>
         operational.CountQuarantinedSpans(harnessId);
+
+    /// <inheritdoc />
+    public IReadOnlyList<StoredQuarantineReasonCount> CountQuarantinedSpansByReason() =>
+        operational.CountQuarantinedSpansByReason();
 
     /// <inheritdoc />
     public long? GetCachedTokenCount(string hash) =>

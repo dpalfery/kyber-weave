@@ -27,23 +27,18 @@ internal sealed class SessionToolReader : ISessionToolReader
     ];
 
     private readonly IStoreDatabase database;
-    private readonly ISessionRecordReader sessionRecords;
     private readonly ISessionProjectionReads projections;
 
     /// <summary>Creates the reader.</summary>
     /// <param name="database">Database the reads run against.</param>
-    /// <param name="sessionRecords">Loads one session's records.</param>
     /// <param name="projections">Reads the precomputed session rows.</param>
     public SessionToolReader(
         IStoreDatabase database,
-        ISessionRecordReader sessionRecords,
         ISessionProjectionReads projections)
     {
         ArgumentNullException.ThrowIfNull(database);
-        ArgumentNullException.ThrowIfNull(sessionRecords);
         ArgumentNullException.ThrowIfNull(projections);
         this.database = database;
-        this.sessionRecords = sessionRecords;
         this.projections = projections;
     }
 
@@ -174,7 +169,7 @@ internal sealed class SessionToolReader : ISessionToolReader
         string? primaryModel = QuerySingleNullableString(
             "SELECT rm.model_id FROM record_session_link rsl JOIN record r ON r.span_id = rsl.span_id " +
             "JOIN record_model rm ON rm.span_id = r.span_id " +
-            $"WHERE rsl.session_key = {key} AND r.op = 'llm.invoke' " +
+            $"WHERE rsl.session_key = {key} AND +r.op = 'llm.invoke' " +
             "ORDER BY r.started_at_utc ASC, r.span_id ASC LIMIT 1",
             parameters);
 
@@ -419,33 +414,32 @@ internal sealed class SessionToolReader : ISessionToolReader
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sessionKey);
 
-        IReadOnlyList<CollectedRecord> records = sessionRecords.SessionRecordsContentFree(sessionKey);
-        IReadOnlyList<(int Position, CollectedRecord Record)> turnEntries =
-            SessionFigureMath.ResolveTurnEntries(projections.GetSessionTurns(sessionKey), records);
+        SessionSpans spans = SessionSpans.Read(database, projections, sessionKey);
+        IReadOnlyList<(int Position, SessionSpan Record)> turnEntries = spans.Turns;
         if (turnIndex < 0 || turnIndex >= turnEntries.Count)
         {
             return null;
         }
 
-        CollectedRecord turnRecord = turnEntries[turnIndex].Record;
-        HashSet<string> turnSpans = new(turnEntries.Select(static entry => entry.Record.RecordId), StringComparer.Ordinal);
+        SessionSpan turnRecord = turnEntries[turnIndex].Record;
+        HashSet<string> turnSpans = new(turnEntries.Select(static entry => entry.Record.SpanId), StringComparer.Ordinal);
         IReadOnlyList<StoredSkillListing> listings = SessionSkillListings(sessionKey);
         IReadOnlyList<StoredSkillInvocation> invocations = SessionSkillFigures(sessionKey);
 
         List<string> listedNames = [.. listings
-            .Where(listing => string.Equals(listing.SpanId, turnRecord.RecordId, StringComparison.Ordinal))
+            .Where(listing => string.Equals(listing.SpanId, turnRecord.SpanId, StringComparison.Ordinal))
             .Select(static listing => listing.SkillName)];
         List<string> invokedNames = [.. invocations
-            .Where(invocation => string.Equals(invocation.SpanId, turnRecord.RecordId, StringComparison.Ordinal))
+            .Where(invocation => string.Equals(invocation.SpanId, turnRecord.SpanId, StringComparison.Ordinal))
             .Select(static invocation => invocation.SkillName)];
 
         bool listingOnUnprojected = listings.Any(listing => !turnSpans.Contains(listing.SpanId));
 
         // The off-turn rows the application judges: each invocation's owning record op decides
         // whether it is a model call the projection may have merged away. The ops come from the
-        // records already read, so the number of off-turn invocations adds no query.
+        // spans already read, so the number of off-turn invocations adds no query.
         HashSet<string> modelCallSpans = new(
-            records.Where(static record => record.Op == RecordOp.LlmInvoke).Select(static record => record.RecordId),
+            spans.All.Where(static span => span.Op == RecordOp.LlmInvoke).Select(static span => span.SpanId),
             StringComparer.Ordinal);
         List<UnprojectedSkillInvocation> unprojected = [];
         foreach (StoredSkillInvocation invocation in invocations)

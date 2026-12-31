@@ -303,7 +303,7 @@ public class ClaudeSkillListingAnalysisTests
             store,
             pricing,
             new CanonSessionProjectorEngine(store, store, store, pricing, new FakeTextTokenizer()),
-            new CanonRollupsEngine(store, store, pricing),
+            new CanonRollupsEngine(store, store, store, pricing),
             clock: () => StartedAt,
             instanceId: "test-instance");
     }

@@ -24,6 +24,16 @@ public sealed class RecordingStoreDatabase(string databasePath) : IStoreDatabase
     /// <inheritdoc />
     public string DatabasePath => inner.DatabasePath;
 
+    /// <inheritdoc />
+    public event EventHandler? FileReplaced
+    {
+        add => inner.FileReplaced += value;
+        remove => inner.FileReplaced -= value;
+    }
+
+    /// <inheritdoc />
+    public void AnnounceFileReplaced() => inner.AnnounceFileReplaced();
+
     /// <summary>Every read and transactional statement as sent, parameter markers in place.</summary>
     public IReadOnlyList<string> ExecutedSql => executedSql;
 

@@ -392,6 +392,8 @@ public sealed class ServiceCollectionExtensionsTests : IDisposable
     {
         public bool FileExists(string path) => false;
 
+        public DateTime? FileCreatedAtUtc(string path) => null;
+
         public void CreateDirectory(string path)
         {
         }

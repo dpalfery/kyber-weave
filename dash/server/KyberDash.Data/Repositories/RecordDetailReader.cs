@@ -11,23 +11,18 @@ namespace KyberDash.Data.Repositories;
 internal sealed class RecordDetailReader : IRecordDetailReader
 {
     private readonly IStoreDatabase database;
-    private readonly ISessionRecordReader sessionRecords;
     private readonly ISessionProjectionReads projections;
 
     /// <summary>Creates the reader.</summary>
     /// <param name="database">Database the reads run against.</param>
-    /// <param name="sessionRecords">Loads one session's records.</param>
     /// <param name="projections">Reads the precomputed session rows.</param>
     public RecordDetailReader(
         IStoreDatabase database,
-        ISessionRecordReader sessionRecords,
         ISessionProjectionReads projections)
     {
         ArgumentNullException.ThrowIfNull(database);
-        ArgumentNullException.ThrowIfNull(sessionRecords);
         ArgumentNullException.ThrowIfNull(projections);
         this.database = database;
-        this.sessionRecords = sessionRecords;
         this.projections = projections;
     }
 
@@ -152,6 +147,13 @@ internal sealed class RecordDetailReader : IRecordDetailReader
 
         return rows[0];
     }
+
+    /// <inheritdoc />
+    public int CountSessions() =>
+        database.QueryRows(
+            "SELECT COUNT(*) AS session_count FROM session",
+            SqlText.NewParameters(),
+            static reader => reader.GetInt32(reader.GetOrdinal("session_count")))[0];
 
     /// <inheritdoc />
     public IReadOnlyList<StoredSourceCount> SourceRecordCounts()
@@ -349,18 +351,8 @@ internal sealed class RecordDetailReader : IRecordDetailReader
     /// <param name="sessionKey">Canonical session key.</param>
     /// <param name="turnIndex">Zero-based turn index.</param>
     /// <returns>The turn's span identifier, or <see langword="null"/> when the index is outside the session.</returns>
-    private string? ResolveTurnContentSpan(string sessionKey, int turnIndex)
-    {
-        if (turnIndex < 0)
-        {
-            return null;
-        }
-
-        IReadOnlyList<(int Position, CollectedRecord Record)> turns = SessionFigureMath.ResolveTurnEntries(
-            projections.GetSessionTurns(sessionKey),
-            sessionRecords.SessionRecordsContentFree(sessionKey));
-        return turnIndex < turns.Count ? turns[turnIndex].Record.RecordId : null;
-    }
+    private string? ResolveTurnContentSpan(string sessionKey, int turnIndex) =>
+        SessionSpans.TurnAt(database, projections, sessionKey, turnIndex)?.SpanId;
 
     /// <inheritdoc />
     public int TurnContentPartCount(

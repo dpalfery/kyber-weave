@@ -1189,6 +1189,7 @@ public sealed class AnalyticsReadPathTests
             store.MaterializedContentBytes == 0,
             $"the run detail path materialized {store.MaterializedContentBytes} content bytes");
         Assert.DoesNotContain(store.ReadLog, read => ContentBearingReads.Contains(read));
+        Assert.Equal(["sess-run-a"], Assert.Single(store.KeyedSessionFigureReads));
         JsonElement run = detail.GetProperty("run");
         Assert.Equal(500, run.GetProperty("totalInput").GetInt64());
         Assert.Equal(60, run.GetProperty("totalOutput").GetInt64());
@@ -2112,7 +2113,7 @@ public sealed class AnalyticsReadPathTests
             store,
             resolvedPricing,
             new CanonSessionProjectorEngine(readerOverride ?? store, store, store, resolvedPricing, new FakeTextTokenizer()),
-            new CanonRollupsEngine(readerOverride ?? store, store, resolvedPricing),
+            new CanonRollupsEngine(readerOverride ?? store, store, store, resolvedPricing),
             clock: () => FixedTimestamp,
             instanceId: "test-instance");
     }
