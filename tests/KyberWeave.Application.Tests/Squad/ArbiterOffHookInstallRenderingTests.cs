@@ -276,7 +276,8 @@ public sealed class ArbiterOffHookInstallRenderingTests : IDisposable
                 };
                 const decision = runArbiterHook(envelope);
                 """),
-            SquadTarget.CommandCode => ("spawnSync(\"kyber-weave-arbiter\", [", """
+            // No executed-mod test covers Command Code, so its spawn is asserted inside the helper the handler calls.
+            SquadTarget.CommandCode => ("function runArbiterHook(envelope: unknown): ArbiterDecision {\ntry {\nconst result = spawnSync(\"kyber-weave-arbiter\", [", """
                 beforeToolCall: ({ toolName, input, toolCallId }, ctx) => {
                 if (toolName !== "agent") {
                 return undefined;
@@ -296,8 +297,8 @@ public sealed class ArbiterOffHookInstallRenderingTests : IDisposable
             _ => throw new ArgumentOutOfRangeException(nameof(target), target, "Not a plugin harness."),
         };
         string global = scope == SquadDeploymentScope.Global ? ", \"--scope\", \"global\"" : string.Empty;
-        Assert.Contains($"{spawn}\"hook\", \"--harness\", \"{harness}\"{global}]", hookFile, StringComparison.Ordinal);
         string unindented = string.Join('\n', hookFile.Split('\n').Select(line => line.Trim()));
+        Assert.Contains($"{spawn}\"hook\", \"--harness\", \"{harness}\"{global}]", unindented, StringComparison.Ordinal);
         Assert.Contains(handler.ReplaceLineEndings("\n"), unindented, StringComparison.Ordinal);
     }
 
