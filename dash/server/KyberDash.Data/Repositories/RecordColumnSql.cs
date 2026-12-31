@@ -1,4 +1,3 @@
-using System.Globalization;
 using KyberDash.Core.Exceptions;
 using KyberDash.Data.Collector;
 using Microsoft.Data.Sqlite;
@@ -162,36 +161,21 @@ internal static class RecordColumnSql
         long? wChars = SqlText.ReadNullableInt64(reader, "characters");
         long? wTokens = SqlText.ReadNullableInt64(reader, "measured_tokens");
         string? wTokenizer = SqlText.ReadNullableString(reader, "tokenizer");
-        long? wModelOwnRaw = SqlText.ReadNullableInt64(reader, "is_model_own");
-        bool wModelOwn = wModelOwnRaw switch
-        {
-            null => false,
-            0L => false,
-            1L => true,
-            _ => throw new StoredDataException($"Invalid boolean flag '{wModelOwnRaw.Value.ToString(CultureInfo.InvariantCulture)}' in content_part_withheld_tokenizer.is_model_own."),
-        };
-        if ((wTokenizer is null) != (wModelOwnRaw is null))
+        bool? wModelOwn = SqlText.ReadNullableFlag(reader, "content_part_withheld_tokenizer", "is_model_own");
+        if ((wTokenizer is null) != (wModelOwn is null))
         {
             throw new StoredDataException("Partial content_part_withheld_tokenizer row returned.");
         }
 
         CollectedWithheldText? withheld = wBytes.HasValue && wChars.HasValue && wTokens.HasValue
-            ? new CollectedWithheldText(wBytes.Value, wChars.Value, wTokens.Value, wTokenizer, wModelOwn)
+            ? new CollectedWithheldText(wBytes.Value, wChars.Value, wTokens.Value, wTokenizer, wModelOwn ?? false)
             : wBytes.HasValue || wChars.HasValue || wTokens.HasValue
                 ? throw new StoredDataException("Partial content_part_withheld row returned.")
                 : null;
         long? reportedTokens = SqlText.ReadNullableInt64(reader, "token_count");
         string? server = SqlText.ReadNullableString(reader, "server_name");
         string? role = SqlText.ReadNullableString(reader, "role_name");
-        long? residentRaw = SqlText.ReadNullableInt64(reader, "is_resident");
-        bool? resident = residentRaw.HasValue
-            ? residentRaw.Value switch
-            {
-                0L => false,
-                1L => true,
-                _ => throw new StoredDataException($"Invalid boolean flag '{residentRaw.Value.ToString(CultureInfo.InvariantCulture)}' in content_part_residency.is_resident."),
-            }
-            : null;
+        bool? resident = SqlText.ReadNullableFlag(reader, "content_part_residency", "is_resident");
         long? originalBytes = SqlText.ReadNullableInt64(reader, "original_utf8_bytes");
 
         return new CollectedContentPart(position, bucket, plainText, withheld, reportedTokens, server, role, resident, originalBytes);
@@ -221,15 +205,7 @@ internal static class RecordColumnSql
             ? new CollectedToolContent(resText, resBytes.Value, resChars.Value, null, resTrunc)
             : null;
 
-        long? succeededRaw = SqlText.ReadNullableInt64(reader, "succeeded");
-        bool? succeeded = succeededRaw.HasValue
-            ? succeededRaw.Value switch
-            {
-                0L => false,
-                1L => true,
-                _ => throw new StoredDataException($"Invalid boolean flag '{succeededRaw.Value.ToString(CultureInfo.InvariantCulture)}' in tool_call_outcome.succeeded."),
-            }
-            : null;
+        bool? succeeded = SqlText.ReadNullableFlag(reader, "tool_call_outcome", "succeeded");
 
         string? errorMsg = SqlText.ReadNullableString(reader, "error_message");
         string? errorCode = SqlText.ReadNullableString(reader, "error_code");
@@ -243,15 +219,7 @@ internal static class RecordColumnSql
     {
         string agentName = reader.GetString(reader.GetOrdinal("agent_name"));
         string? spawnId = SqlText.ReadNullableString(reader, "spawning_record_id");
-        long? succeededRaw = SqlText.ReadNullableInt64(reader, "succeeded");
-        bool? succeeded = succeededRaw.HasValue
-            ? succeededRaw.Value switch
-            {
-                0L => false,
-                1L => true,
-                _ => throw new StoredDataException($"Invalid boolean flag '{succeededRaw.Value.ToString(CultureInfo.InvariantCulture)}' in agent_invocation_outcome.succeeded."),
-            }
-            : null;
+        bool? succeeded = SqlText.ReadNullableFlag(reader, "agent_invocation_outcome", "succeeded");
         string? error = SqlText.ReadNullableString(reader, "error_message");
         return new CollectedAgentInvocation(agentName, spawnId, succeeded, error);
     }
