@@ -1134,11 +1134,11 @@ rules:
       - path: products/kyber-squad/skills/delivery-execution/SKILL.md
         without-section: Escalations
       - products/kyber-squad/skills/task-gate/references/rework.md
-  - id: arbiter-fallback-replaces-headers
-    statement: Unless the agent holds the arbiter_evaluate_agent_dispatch_or_return tool, its dispatches carry the KYBER-ARBITER routing header.
+  - id: arbiter-dispatches-carry-the-label
+    statement: A dispatch carries the KYBER-ARBITER routing header, whether or not the agent holds the arbiter_evaluate_agent_dispatch_or_return tool.
     stated-in:
       - path: products/kyber-squad/agents/conductor/references/intake-path.md
-        anchor: "arbiter_evaluate_agent_dispatch_or_return"
+        anchor: "KYBER-ARBITER: true"
       - products/kyber-squad/agents/conductor/references/plan-path.md
       - products/kyber-squad/agents/conductor/references/spec-path.md
       - products/kyber-squad/skills/delivery-execution/SKILL.md

@@ -139,7 +139,7 @@ verdict prints them. Refute only those, each in its own review-lens spawn, all t
 refutations due in one parallel batch, sent with any after-gates seats and retries due at the same
 time. Each spawn tries to **refute** its finding:
 
-- Unless you hold `arbiter_evaluate_agent_dispatch_or_return` (see Arbiter fallback), open the
+- Open the
   invocation with the routing header block — `KYBER-ARBITER: true`, then `REFUTE: <lens>/<slug>`
   naming that finding's id.
 - After the header block, give the finding's YAML unchanged.
@@ -251,12 +251,12 @@ Run it only when a person asks for it, on your own finished change after its dra
 
 ## Arbiter fallback
 
-Whenever the agent holds `arbiter_evaluate_agent_dispatch_or_return`, no hook gates the council's spawns, so it asks the
+Whenever the agent holds `arbiter_evaluate_agent_dispatch_or_return`, it also asks the
 Arbiter directly, at two points: call `arbiter_evaluate_agent_dispatch_or_return` once before the lens fan-out, with the
 list of lenses it is about to invoke, and once before the refutation fan-out, with the findings
 to be refuted.
-The routing facts go to the tool, and no routing header is written into any spawn; each lens and
-refutation spawn carries the worker's prompt unchanged.
+The routing facts go to the tool. Each lens and refutation spawn keeps its header block, which a
+dispatch hook reads.
 
 Handle every envelope and note exactly as when a hook delivers them, under the Arbiter review
 notes the reviewer's contract defines. A call that did not run is reported as not run, never as skipped.

@@ -7,7 +7,7 @@ namespace KyberWeave.Tests;
 /// <summary>
 /// Pins the fallback sections (packet 17.4) the conductor and the review council follow when
 /// they hold <c>arbiter_evaluate_agent_dispatch_or_return</c> instead of a hook: the tool, marker
-/// and status tokens they name, the review call points, the no-routing-header rule, and no harness
+/// and status tokens they name, the review call points, the keep-the-headers rule, and no harness
 /// names (the signal is the tool, not the harness). Keying on the tool, handling notes as a hook
 /// would, and status provenance are graded from the prose rule catalog.
 /// </summary>
@@ -88,9 +88,8 @@ public sealed class ArbiterFallbackContractTests
     }
 
     /// <summary>
-    /// The fallback replaces every routing marker the path contracts define, so the
-    /// sentence that says so has to name them. It used to point at a "routing headers
-    /// section above" that does not exist in this file, and listed three of the eight.
+    /// The call replaces no header: a harness can have both the tool and a dispatch hook, and the hook reads the headers
+    /// to give the worker its instructions. The sentence that says so names every marker the path contracts define.
     /// </summary>
     [Theory]
     [InlineData("KYBER-ARBITER")]
@@ -101,14 +100,14 @@ public sealed class ArbiterFallbackContractTests
     [InlineData("PHASE:")]
     [InlineData("FINALIZE")]
     [InlineData("FINDINGS:")]
-    public void ConductorFallback_NamesEveryRoutingMarkerTheCallReplaces(string marker)
+    public void ConductorFallback_NamesEveryRoutingMarkerTheDispatchKeeps(string marker)
     {
         Assert.Contains(marker, FallbackSection(ConductorContract), StringComparison.Ordinal);
     }
 
     /// <summary>
-    /// The fallback names every contract whose markers it replaces, so a reader can find the rule
-    /// the call stands in for. The execution rules moved into the shared <c>delivery-execution</c>
+    /// The fallback names every contract whose markers the dispatch keeps, so a reader can find the rule
+    /// that requires each. The execution rules moved into the shared <c>delivery-execution</c>
     /// skill; the path contracts keep their own references beside the conductor.
     /// </summary>
     /// <remarks>
@@ -131,6 +130,35 @@ public sealed class ArbiterFallbackContractTests
         {
             Assert.Contains(contract, section, StringComparison.Ordinal);
         }
+    }
+
+    [Theory]
+    [InlineData("conductor")]
+    [InlineData("code-reviewer")]
+    [InlineData("code-review")]
+    public void FallbackSections_NeverDropTheRoutingHeaders(string document)
+    {
+        string section = FallbackSection(Contract(document));
+
+        Assert.DoesNotContain("no routing header", section, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("without those header", section, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>No contract may make the label depend on which tools the agent holds: the hook acts only on it.</summary>
+    [Theory]
+    [InlineData("agents/code-reviewer.md")]
+    [InlineData("agents/conductor/references/intake-path.md")]
+    [InlineData("agents/conductor/references/plan-path.md")]
+    [InlineData("agents/conductor/references/spec-path.md")]
+    [InlineData("skills/code-review/SKILL.md")]
+    [InlineData("skills/delivery-execution/SKILL.md")]
+    [InlineData("skills/review-council/SKILL.md")]
+    public void Contracts_DoNotExcuseAToolHolderFromTheLabel(string path)
+    {
+        string text = Corpus.ReadText($"products/kyber-squad/{path}");
+
+        Assert.DoesNotContain(
+            "Unless you hold `arbiter_evaluate_agent_dispatch_or_return`", text, StringComparison.Ordinal);
     }
 
     private static string Contract(string document) => document switch
