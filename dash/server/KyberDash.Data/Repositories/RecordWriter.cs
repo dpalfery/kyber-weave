@@ -140,20 +140,7 @@ internal sealed class RecordWriter : IRelationalStoreWriter
             return;
         }
 
-        string harness = StoreValue.Text("source", "harness_id", harnessId);
-        string locator = StoreValue.Text("source", "locator", sourceLocator);
-        IReadOnlyList<IStoreStatement> batch = estimated switch
-        {
-            EstimatedRecordTokens.AllRecordTokens =>
-            [
-                new DeleteFileTokenCounts { HarnessId = harness, Locator = locator },
-                new DeleteFileReportedTotals { HarnessId = harness, Locator = locator },
-            ],
-            EstimatedRecordTokens.RecordsWithoutReportedTotal =>
-                [new DeleteFileTokenCountsWithoutTotal { HarnessId = harness, Locator = locator }],
-            _ => throw new ArgumentOutOfRangeException(nameof(estimated), estimated, "Unsupported estimated token scope."),
-        };
-        transactions.Execute(batch);
+        transactions.Execute(EstimatedTokenSql.Clear(harnessId, sourceLocator, estimated));
     }
 
     /// <inheritdoc />

@@ -4,7 +4,7 @@ title: Stored Content with a 14-Day Automatic Purge
 doc-type: adr
 status: current
 owner: dpalfery
-last-reviewed: 2026-09-13
+last-reviewed: 2026-12-31
 ---
 
 # ADR 0018: Stored Content with a 14-Day Automatic Purge
@@ -12,6 +12,31 @@ last-reviewed: 2026-09-13
 ## Status
 
 Accepted, 2026-09-13. Extends [ADR 0008](0008-kyberdash-single-canonical-store.md) and [ADR 0014](0014-unclipped-turn-inspection-and-copy-out-protocol.md). Records spine decision D18 (store content; purge after 14 days; never hashes-only).
+
+Amended 2026-12-31: **deleting text is the operator's choice, not automatic.** This replaces decisions 1
+to 4; decision 5 stands.
+
+- Deletion is off by default. The operator turns it on in the shared settings and chooses how many days of
+  text to keep, 1 to 3650. The suggestion is 14.
+- A pass runs in the `kyberdash web` engine after the projection. It deletes the text of content parts and
+  of tool call inputs and results, and keeps each part's size in tokens. Sessions, records, token counts,
+  costs and findings stay. The C# engine stores no raw packets, so there are none to keep.
+- Text goes a whole session at a time, once the session has had no activity for the chosen days. Deleting
+  the old part of a session in use would change its findings, and the next import of its file would bring
+  the text back.
+- A session without its text is not projected again, because its findings and context figures cannot be worked
+  out without the text. They stay as they are until its records change. From then on it is worked out from what is
+  left, and keeps the earlier findings that its records do not contradict.
+- The delete checks again, inside its own write, that the session is still idle and that no record was stored
+  since the projection was checked. Otherwise it deletes nothing and the next pass tries again.
+- Turning it off or changing the days stops a running pass before its next session.
+- There are two new tables: `operator_setting_text_retention` holds the setting and `record_text_deletion` marks
+  the records whose text was deleted. The store version is not raised, because raising it discards the database.
+- The C# engine had recorded a purge cutoff on every pass without deleting anything. Those marks are now
+  written only after a pass that finished deleting.
+
+The reason: deletion cannot be undone, and only the operator knows how long the text is useful to them.
+The [runbook](../dash/runbook.md#4-content-retention-policy) has the operating detail.
 
 ## Context
 

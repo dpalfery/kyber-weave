@@ -4,7 +4,7 @@ title: The KyberDash tray and web dashboard are display layers
 doc-type: rule
 status: current
 owner: dpalfery
-last-reviewed: 2026-11-15
+last-reviewed: 2026-12-31
 decided-by:
   - adr/0033-kyberdash-surfaces-are-display-layers
 ---
@@ -84,7 +84,7 @@ engine.
 | Which process is allowed to schedule at all | the jobs lease on `jobs.lock` (`JobSchedulerService.cs`) |
 | Folder import and checkpointed refresh | `CanonRefreshEngine` / `TranscriptIngestionService` (`dash/server/KyberDash.Application/CanonRefreshEngine.cs`, `dash/server/KyberDash.Application/Services/TranscriptIngestionService.cs`) |
 | Database clean | `CleanService` (`dash/server/KyberDash.Application/Services/CleanService.cs`) |
-| Shared settings (`settings.folder_import.scheduled`, `settings.jobs.paused`, `settings.jobs.refresh_cadence_minutes`, `settings.receiver.hosted`, `settings.dashboard.port`) | `canon.db` metadata via `SettingsService` (`dash/server/KyberDash.Application/Services/SettingsService.cs`) |
+| Shared settings (`settings.folder_import.scheduled`, `settings.jobs.paused`, `settings.jobs.refresh_cadence_minutes`, `settings.receiver.hosted`, `settings.dashboard.port`, `textDeletionEnabled`, `textRetentionDays`) | `canon.db` metadata via `SettingsService` (`dash/server/KyberDash.Application/Services/SettingsService.cs`) |
 | Serving them | `DashEndpointMappings` in the `kyberdash-api` server (`dash/server/KyberDash.Api/Endpoints/DashEndpointMappings.cs`), started by `kyberdash web` (`dash/server/KyberDash.Cli/Program.cs`) |
 
 `JobSchedulerService` and `OtlpCollectorService` run inside the `kyberdash web` process under shared file

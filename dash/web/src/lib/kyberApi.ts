@@ -1842,6 +1842,9 @@ export interface KyberJobStatus {
  * The shared settings both display layers read and write over one API.
  * `dashboardPort` is the persisted `settings.dashboard.port` (default 4747): it applies
  * on the next engine restart, never to the running server.
+ *
+ * `textDeletionEnabled` (default false) makes each data refresh delete the captured text of
+ * sessions with no activity for `textRetentionDays` (1..3650, default 14). Only the operator turns it on.
  */
 export interface KyberSettings {
   folderImportScheduled: boolean
@@ -1849,6 +1852,8 @@ export interface KyberSettings {
   refreshCadenceMinutes: number
   receiverHosted: boolean
   dashboardPort: number
+  textDeletionEnabled: boolean
+  textRetentionDays: number
 }
 
 /** A partial `PUT /api/kyber/settings` body — every key is optional. */

@@ -211,6 +211,7 @@ public class StoreInterfaceShapeTests
                 nameof(IProjectionStore.FindingsByIds),
                 nameof(IProjectionStore.CountFindings),
                 nameof(IProjectionStore.ReplaceFindings),
+                nameof(IProjectionStore.ReplaceFindingsOfSession),
                 nameof(IProjectionStore.DeleteFindingsForSession),
                 nameof(IProjectionStore.GetPrediction),
                 nameof(IProjectionStore.ListPredictions),

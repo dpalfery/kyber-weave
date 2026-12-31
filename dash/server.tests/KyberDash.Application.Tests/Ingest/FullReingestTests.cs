@@ -69,11 +69,8 @@ public class FullReingestTests
         Assert.Equal("ok", store.GetSourceCheckpoint("pi", piPath)?.LastStatus);
         Assert.Single(store.ListRefreshRuns());
 
-        string expectedCutoff = BaselineUtc.AddDays(-CanonRefreshEngine.ContentRetentionDays)
-            .UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", CultureInfo.InvariantCulture);
-        Assert.Equal(0, report.PurgedContentCount);
-        Assert.Equal(CanonRefreshEngine.ContentRetentionDays, store.GetContentRetentionDays());
-        Assert.Equal(expectedCutoff, store.GetContentPurgeMarkUtc());
+        Assert.Null(store.GetContentRetentionDays());
+        Assert.Null(store.GetContentPurgeMarkUtc());
     }
 
     /// <summary>
@@ -154,6 +151,7 @@ public class FullReingestTests
         services.AddSingleton<IRelationalStoreWriter>(store);
         services.AddSingleton<IRelationalStoreReader>(store);
         services.AddSingleton<IOperationalStore>(store);
+        services.AddSingleton<ITextRetentionStore>(store);
         services.AddSingleton<IProjectionStore>(store);
         services.AddSingleton<IPricingRepository>(new FakePricingRepository());
         services.AddSingleton<IHarnessFileSystem>(fs);

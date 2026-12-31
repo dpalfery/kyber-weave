@@ -2897,6 +2897,12 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
         ];
         sqlite.ReplaceFindings(findings);
         memory.ReplaceFindings(findings);
+        StoredFinding leftOver = findings[2] with { FindingId = "find-left-over" };
+        sqlite.ReplaceFindings([leftOver]);
+        memory.ReplaceFindings([leftOver]);
+        sqlite.ReplaceFindingsOfSession("sess-unproj", [findings[2]]);
+        memory.ReplaceFindingsOfSession("sess-unproj", [findings[2]]);
+        Assert.Equal(["find-3"], sqlite.ListFindings(sessionId: "sess-unproj").Select(static finding => finding.FindingId));
 
         StoredPrediction pred1 = new("pred-1", "find-1", "run-cc", 400, 0.85, "high", "2026-11-19T10:10:00.000Z", "run-cp", 380, 0.95);
         StoredPrediction pred2 = new("pred-2", "find-2", "run-cp", 120, 0.50, "medium", "2026-11-19T10:11:00.000Z");

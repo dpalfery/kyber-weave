@@ -22,7 +22,6 @@ public record HarnessReingestCounts(string HarnessId, int Sessions, int Records)
 /// <param name="CommandStartedAt">ISO-8601 UTC instant the pass started.</param>
 /// <param name="Rows">Per-source outcome rows in discovery order.</param>
 /// <param name="Harnesses">Per-harness session and record counts ordered by harness identifier.</param>
-/// <param name="PurgedContentCount">Number of records whose content columns were cleared by the retention pass.</param>
 /// <param name="ExitCode">Process exit code (<c>0</c> when every unit committed or skipped, <c>1</c> otherwise).</param>
 public record FullReingestReport(
     string RunId,
@@ -30,7 +29,6 @@ public record FullReingestReport(
     string CommandStartedAt,
     IReadOnlyList<RefreshSourceStatusRow> Rows,
     IReadOnlyList<HarnessReingestCounts> Harnesses,
-    int PurgedContentCount,
     int ExitCode);
 
 /// <summary>
@@ -65,17 +63,8 @@ public class CanonRefreshEngine
             };
     }
 
-    /// <summary>Rolling content retention window in days (decision D18).</summary>
-    public const int ContentRetentionDays = 14;
-
     /// <summary>Default lookback window applied by source refresh passes in weeks.</summary>
     public const int DefaultHistoryWeeks = 2;
-
-    /// <summary>Metadata key recording the retention window applied by the last purge pass.</summary>
-    public const string ContentRetentionDaysKey = "content_retention_days";
-
-    /// <summary>Metadata key recording the ISO-8601 UTC cutoff applied by the last purge pass.</summary>
-    public const string ContentPurgedThroughKey = "content_purged_through";
 
     private readonly CanonSessionProjectorEngine? projector;
     private readonly CanonRollupsEngine? rollups;
@@ -172,12 +161,6 @@ public class CanonRefreshEngine
     /// <returns>The valid window, or <see langword="null"/> when <paramref name="value"/> is absent or out of range.</returns>
     public static int? NormalizeHistoryWeeks(long? value) =>
         value is > 0 and <= int.MaxValue ? (int)value.Value : null;
-
-    /// <summary>Returns <paramref name="now"/> minus <see cref="ContentRetentionDays"/> days.</summary>
-    /// <param name="now">Reference instant.</param>
-    /// <returns>Retention floor instant.</returns>
-    public static DateTimeOffset ContentRetentionFloor(DateTimeOffset now) =>
-        now.AddDays(-ContentRetentionDays);
 
     /// <summary>Returns true when <paramref name="checkpoint"/> matches <paramref name="request"/> and was neither invalidated nor failed.</summary>
     /// <param name="checkpoint">Existing checkpoint row, if any.</param>
@@ -314,10 +297,6 @@ public class CanonRefreshEngine
                     importedAtUtc));
             }
 
-            string cutoffUtc = FormatUtc(ContentRetentionFloor(commandStarted));
-            activeStore.SetContentRetentionDays(ContentRetentionDays);
-            activeStore.SetContentPurgeMarkUtc(cutoffUtc);
-
             ProjectionPassReport? pass = projector?.ProjectIncremental(finished => _ = rollups?.ProjectRunsAndHarnesses(finished));
             if (pass?.Scope is null)
             {
@@ -355,7 +334,6 @@ public class CanonRefreshEngine
                 CommandStartedAt: importedAtUtc,
                 Rows: rows,
                 Harnesses: harnesses,
-                PurgedContentCount: 0,
                 ExitCode: exitCode);
         }
         catch (Exception ex) when (!runClosed)

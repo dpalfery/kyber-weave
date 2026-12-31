@@ -1,4 +1,5 @@
 using KyberDash.Core.Repositories;
+using KyberDash.Domain;
 using Microsoft.Data.Sqlite;
 
 namespace KyberDash.Data.Repositories.Statements;
@@ -10,7 +11,9 @@ namespace KyberDash.Data.Repositories.Statements;
     COALESCE((SELECT paused FROM operator_setting_jobs WHERE singleton_id = 1), 0) AS paused,
     COALESCE((SELECT minutes FROM operator_setting_refresh_cadence WHERE singleton_id = 1), 5) AS minutes,
     COALESCE((SELECT hosted FROM operator_setting_receiver WHERE singleton_id = 1), 0) AS hosted,
-    COALESCE((SELECT port FROM operator_setting_dashboard WHERE singleton_id = 1), 4747) AS port;
+    COALESCE((SELECT port FROM operator_setting_dashboard WHERE singleton_id = 1), 4747) AS port,
+    COALESCE((SELECT enabled FROM operator_setting_text_retention WHERE singleton_id = 1), 0) AS text_deletion_enabled,
+    COALESCE((SELECT days FROM operator_setting_text_retention WHERE singleton_id = 1), 14) AS text_retention_days;
     """)]
 internal sealed record OperatorSettings : IStoreStatement;
 
@@ -72,4 +75,31 @@ internal sealed record SaveDashboardSetting : IStoreStatement
     /// <inheritdoc />
     public void Bind(SqliteParameterCollection parameters) =>
         parameters.Add("$port", SqliteType.Integer).Value = Port;
+}
+
+/// <summary>Saves whether old captured text is deleted, and after how many days.</summary>
+[StoreSql("INSERT OR REPLACE INTO operator_setting_text_retention (singleton_id, enabled, days) VALUES (1, $enabled, $days);")]
+internal sealed record SaveTextRetentionSetting : IStoreStatement
+{
+    /// <summary>Whether old text is deleted.</summary>
+    public required bool Enabled { get; init; }
+
+    /// <summary>Days text is kept.</summary>
+    public required int Days
+    {
+        get;
+        init => field = StoreValue.IntegerInRange(
+            "operator_setting_text_retention",
+            "days",
+            value,
+            SettingsView.MinTextRetentionDays,
+            SettingsView.MaxTextRetentionDays);
+    }
+
+    /// <inheritdoc />
+    public void Bind(SqliteParameterCollection parameters)
+    {
+        parameters.Add("$enabled", SqliteType.Integer).Value = Enabled;
+        parameters.Add("$days", SqliteType.Integer).Value = Days;
+    }
 }

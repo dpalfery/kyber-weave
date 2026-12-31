@@ -165,7 +165,11 @@ public interface ITranscriptIngestionService
     /// <returns>Per-unit status rows with no run id and no history claim.</returns>
     RefreshReport RereadCheckpointedSources(IReadOnlyCollection<string> harnessIds);
 
-    /// <summary>Applies rolling 14-day content retention without dropping token or cost counters.</summary>
+    /// <summary>
+    /// Deletes the captured text of sessions idle for the number of days the operator chose, when the operator turned that on, and
+    /// does nothing otherwise. Records, token counts and costs stay.
+    /// </summary>
+    /// <param name="now">Moment the days are counted back from; the clock when <see langword="null"/>.</param>
     PurgeExpiredContentResult PurgeExpiredContent(DateTimeOffset? now = null);
 }
 

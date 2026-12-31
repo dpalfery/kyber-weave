@@ -101,13 +101,32 @@ internal sealed record SpanTextParts : IStoreStatement
 }
 
 /// <summary>Counts the records of each session, by harness.</summary>
-[StoreSql("""
-    SELECT rsl.session_key, r.harness_id, COUNT(*) AS attribution_count
-    FROM record r JOIN record_session_link rsl ON rsl.span_id = r.span_id
-    GROUP BY rsl.session_key, r.harness_id
-    ORDER BY rsl.session_key ASC, r.harness_id ASC
-    """)]
-internal sealed record CountRecordsBySessionAndHarness : IStoreStatement;
+[StoreSql($"{Select} {GroupAndOrder}")]
+internal sealed record CountRecordsBySessionAndHarness : IStoreStatement
+{
+    /// <summary>The counts of each group of records.</summary>
+    internal const string Select = """
+        SELECT rsl.session_key, r.harness_id, COUNT(*) AS attribution_count, COUNT(rtd.span_id) AS text_deleted_count,
+        COALESCE(MAX(rtd.session_records), 0) AS record_count_at_text_deletion
+        FROM record r JOIN record_session_link rsl ON rsl.span_id = r.span_id
+        LEFT JOIN record_text_deletion rtd ON rtd.span_id = r.span_id
+        """;
+
+    /// <summary>One group per session and harness, by key.</summary>
+    internal const string GroupAndOrder = "GROUP BY rsl.session_key, r.harness_id ORDER BY rsl.session_key ASC, r.harness_id ASC";
+}
+
+/// <summary>Counts the records of one session, by harness.</summary>
+[StoreSql($"{CountRecordsBySessionAndHarness.Select} WHERE rsl.session_key = $sessionKey {CountRecordsBySessionAndHarness.GroupAndOrder}")]
+internal sealed record CountRecordsOfSessionByHarness : IStoreStatement
+{
+    /// <summary>Session to count.</summary>
+    public required string SessionKey { get; init => field = StoreValue.Key(value); }
+
+    /// <inheritdoc />
+    public void Bind(SqliteParameterCollection parameters) =>
+        parameters.Add("$sessionKey", SqliteType.Text).Value = SessionKey;
+}
 
 /// <summary>Reads the content parts in scope.</summary>
 [StoreSql($"""

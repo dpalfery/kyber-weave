@@ -86,6 +86,7 @@ internal sealed class RequestContentStore : IRequestContentStore
         [
             new DeleteRequestContent { SpanId = recordId, Buckets = buckets },
             new DeleteToolDefinitions { SpanId = recordId },
+            new UnmarkTextDeleted { SpanId = recordId },
         ];
         RecordContentSql.AppendContentParts(batch, recordId, [.. parts.Select(part => part with { Position = part.Position + nextPosition })]);
         RecordContentSql.AppendToolDefinitions(batch, recordId, toolDefinitions);

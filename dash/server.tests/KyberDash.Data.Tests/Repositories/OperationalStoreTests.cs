@@ -129,7 +129,7 @@ public class OperationalStoreTests : IDisposable
         InMemoryRelationalStore memory = new();
         database.ClearRecordedSql();
 
-        SettingsView firstSettings = new(true, false, 15, true, 5151);
+        SettingsView firstSettings = new(true, false, 15, true, 5151, TextDeletionEnabled: true, TextRetentionDays: 30);
         SettingsView secondSettings = new(false, true, 60, false, 8080);
         ApplyBoth(sqlite, memory, s => s.SaveSettings(firstSettings));
         Assert.Equal(firstSettings, sqlite.ReadSettings());
@@ -580,6 +580,8 @@ public class OperationalStoreTests : IDisposable
         AssertConstraintViolated(() => store.SaveSettings(new SettingsView(false, false, 1441, false, 4747)), database);
         AssertConstraintViolated(() => store.SaveSettings(new SettingsView(false, false, 5, false, 0)), database);
         AssertConstraintViolated(() => store.SaveSettings(new SettingsView(false, false, 5, false, 65536)), database);
+        AssertConstraintViolated(() => store.SaveSettings(new SettingsView(false, false, 5, false, 4747, true, 0)), database);
+        AssertConstraintViolated(() => store.SaveSettings(new SettingsView(false, false, 5, false, 4747, true, 3651)), database);
 
         AssertConstraintViolated(() => store.SetStoreState(new StoreStateView(0, 1)), database);
         AssertConstraintViolated(() => store.SetStoreState(new StoreStateView(1, 0)), database);

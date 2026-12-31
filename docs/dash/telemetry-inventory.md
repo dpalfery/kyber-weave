@@ -5,7 +5,7 @@ doc-type: reference
 status: current
 component: KyberDash
 owner: dpalfery
-last-reviewed: 2026-12-06
+last-reviewed: 2026-12-31
 decided-by:
   - adr/0048-opencode-capture-is-a-v2-only-plugin-pipeline
   - adr/0055-factory-capture-is-a-hooks-plugin-pipeline
@@ -488,11 +488,9 @@ Mapping and coalescence in `ClaudeTranscriptMapper` (shipped after the #216 capt
 Repair for rows ingested before part capture: advancing the Claude family
 `parserContractVersion` in the harness-source registry makes prior
 `source_checkpoint` rows stale. The next owner `dash refresh` re-reads
-transcripts and re-synthesizes affected units still inside the 14-day
-content-retention window
-([ADR 0016](../adr/0016-kyberdash-harness-source-refresh.md),
-[ADR 0018](../adr/0018-kyberdash-content-retention-purge.md)).
-Rows older than that floor are not rewritten.
+transcripts and re-synthesizes affected units still inside the import window
+([ADR 0016](../adr/0016-kyberdash-harness-source-refresh.md)).
+Rows older than that window are not rewritten.
 `kyber backfill` cannot repair file-synth rows — their stored `raw` is the
 counter call, not the message body.
 
@@ -542,11 +540,9 @@ synthetic-OTLP end-to-end regression through the real receiver and store; no liv
 sender has exercised it on this checkout, so the sender side is
 **[NOT LIVE-VERIFIED]**.
 
-**Retention.** Assembled turn text is purged after 14 days. The raw packet keeps exactly what
-the sender sent until you wipe the `claude-code` harness or the whole database
-([ADR 0018](../adr/0018-kyberdash-content-retention-purge.md),
-[ADR 0035](../adr/0035-kyberdash-quarantine-raw-packet-evidence.md)). The 14-day window is not
-"all prompt text expires" — raw packets outlive it by design.
+**Retention.** Assembled turn text is kept until the operator turns on text deletion, or wipes the
+`claude-code` harness or the whole database
+([ADR 0018](../adr/0018-kyberdash-content-retention-purge.md)). The engine stores no raw packet.
 
 ### Claude request-body correlation
 
@@ -672,7 +668,7 @@ current figures on the day it runs.
 | A trace-bearing body with no call starting within 2 s | 15 of 3,413 (0.44%) | Waits the 15-minute TTL, then quarantines with the existing reason. The relink leaves it quarantined. The window is not widened: the nearest same-trace call is 3 to 53 s away, past the roughly 3-second call spacing, so a wider window would attach the body to the wrong call. The raw body stays in `quarantined_logs` as evidence. |
 | A context-free body with a session id and no call within 2 s in its session | None of the 43 context-free bodies in the snapshot lacked a unique nearest call. | Pends the full 15-minute window, then quarantines with the existing reason. A tool invocation is never a candidate, so a tool record neither claims the body nor shortens the wait. A body with no trace, span, or session id quarantines at once. |
 | A later body that replaces an earlier claimed body and has no `tools` array | Count not measured. | The buckets the earlier body supplied (recorded in the claim as `suppliedBuckets`) are replaced, so the turn shows the not-measurable reason rather than the earlier body's tools. Span-sourced parts in other buckets stay. A claim written before `suppliedBuckets` existed drops `system_prompt` and `tool_definitions` wholesale. |
-| A body cut at the sender's size limit (near 1 MB) | 39 of the 308 listing-bearing bodies, the only truncated subset counted | Does not parse, so it yields no parts, no listing, and no tool definitions. The reason names `CLAUDE_CODE_OTEL_CONTENT_MAX_LENGTH`. The raw packet is kept. |
+| A body cut at the sender's size limit (near 1 MB) | 39 of the 308 listing-bearing bodies, the only truncated subset counted | Does not parse, so it yields no parts, no listing, and no tool definitions. The reason names `CLAUDE_CODE_OTEL_CONTENT_MAX_LENGTH`. |
 | A later body that is a side request rather than a retry | 50 records are the nearest match for two bodies | The later body wins. This is one comparison, and it is cheap to reverse if the wrong body shows. |
 | Quarantined rows left by the one-time startup relink | Rows that were unmatched, tied, older than the 14-day window, or whose stored payload does not parse, at that pass | They stay quarantined, and a later start does not retry them, because the watermark moves past them ([runbook §2i](runbook.md#2i-claude-request-body-relink-and-quarantined-count)). |
 
@@ -692,9 +688,8 @@ owner runs it ([ADR 0031](../adr/0031-kyberdash-capture-command-owns-harness-tel
 
 **Data-exposure warning.** With these enabled, the receiver stores the system prompt, tool
 definitions, message history, and the user's prompt as plaintext content parts, served on the
-loopback-only `/api/kyber/*` API. Assembled turn text is purged after 14 days; the raw packet
-keeps exactly what the sender sent until you wipe the `claude-code` harness or the whole
-database. Set them only when you accept that exposure.
+loopback-only `/api/kyber/*` API. Assembled turn text is kept until you turn on text deletion or wipe
+the `claude-code` harness or the whole database. Set them only when you accept that exposure.
 
 ### The import-history alternative (issue #216)
 
@@ -951,7 +946,7 @@ come from `loadCopilotCliCalls`.
   `pairingId`, so every call takes the prompt of its own message.
 - **Root and subagents.** Root events carry no `agentId`. A subagent's events name theirs, and its
   messages take the subagent's own prompt, never the root's.
-- **Retention.** Prompt content is purged after the 14-day content purge. A session older than that
+- **Retention.** Prompt text goes when the operator's text deletion setting removes it. Such a session
   shows no system prompt; its records keep their counters and the not-measurable reasons below.
 - **A journal is never read as SQLite.** In the synth provider the empty-load fallback into
   `loadCopilotCliCalls` is skipped for `.jsonl` paths (`callsAndTurns` in `dash/src/synth/provider.ts`), so an empty journal load runs the

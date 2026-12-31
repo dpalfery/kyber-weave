@@ -89,6 +89,9 @@ public static class SettingsCleanDoctorReportTests
         [InlineData("{\"jobsPaused\":1}", "must be a boolean")]
         [InlineData("{\"receiverHosted\":null}", "must be a boolean")]
         [InlineData("{\"unknownSetting\":true}", "Unknown setting")]
+        [InlineData("{\"textDeletionEnabled\":\"on\"}", "must be a boolean")]
+        [InlineData("{\"textRetentionDays\":0}", "between 1 and 3650")]
+        [InlineData("{\"textRetentionDays\":3651}", "between 1 and 3650")]
         public void InvalidPatchIsRejectedAsAValidationFailure(string patch, string expectedFragment)
         {
             RecordingSettingsRepository repository = new();
@@ -98,6 +101,30 @@ public static class SettingsCleanDoctorReportTests
 
             Assert.Equal(SettingsService.ValidationErrorCode, exception.Code);
             Assert.Contains(expectedFragment, exception.Message, StringComparison.Ordinal);
+        }
+
+        [Fact]
+        public void TextDeletionAndItsDaysAreSavedTogether()
+        {
+            RecordingSettingsRepository repository = new();
+            SettingsService service = new(repository);
+
+            SettingsView updated = service.UpdateSettings(Parse("{\"textDeletionEnabled\":true,\"textRetentionDays\":30}"));
+
+            Assert.True(updated.TextDeletionEnabled);
+            Assert.Equal(30, updated.TextRetentionDays);
+            Assert.Equal(["textRetention=True,30"], repository.Writes);
+        }
+
+        [Fact]
+        public void TurningTextDeletionOnWithBadDaysWritesNothing()
+        {
+            RecordingSettingsRepository repository = new();
+
+            Assert.Throws<DashValidationException>(
+                () => new SettingsService(repository).UpdateSettings(Parse("{\"textDeletionEnabled\":true,\"textRetentionDays\":0}")));
+
+            Assert.Empty(repository.Writes);
         }
 
         [Fact]
@@ -146,6 +173,12 @@ public static class SettingsCleanDoctorReportTests
             {
                 Writes.Add(string.Create(CultureInfo.InvariantCulture, $"{key}={value}"));
                 inner.WriteIntSetting(key, value);
+            }
+
+            public void WriteTextRetention(bool? enabled, int? days)
+            {
+                Writes.Add(string.Create(CultureInfo.InvariantCulture, $"textRetention={enabled},{days}"));
+                inner.WriteTextRetention(enabled, days);
             }
 
             public bool ReadFactoryContentConsent(string stateDir) => inner.ReadFactoryContentConsent(stateDir);
@@ -309,7 +342,7 @@ public static class SettingsCleanDoctorReportTests
             Mock<ITranscriptIngestionService> ingestion = new();
             projection.Setup(service => service.ProjectIncremental()).Returns(EmptyProjection);
             projection.Setup(service => service.ProjectRunsAndHarnesses()).Returns([]);
-            ingestion.Setup(service => service.RefreshHarnessSources(2)).Returns(new RefreshReport(string.Empty, 0, string.Empty, [], 0, 0, 0, 0, 0, 0));
+            ingestion.Setup(service => service.RefreshHarnessSources(2)).Returns(new RefreshReport(string.Empty, 0, string.Empty, [], 0, 0, 0, 0, 0));
 
             CleanReport report = new CleanService(store, store, store, store, projection.Object, ingestion.Object).CleanDatabase(
                 new CleanScope(All: true, ReingestWeeks: 2));
@@ -520,7 +553,6 @@ public static class SettingsCleanDoctorReportTests
             HistoryWeeks: 2,
             CommandStartedAt: "2026-11-15T00:00:00.000Z",
             Rows: [],
-            PurgedContentCount: 0,
             Sessions: 0,
             Runs: 0,
             Executions: 0,
@@ -854,7 +886,7 @@ public static class SettingsCleanDoctorReportTests
 
             Mock<ICanonProjectionService> projection = new();
             Mock<ITranscriptIngestionService> ingestion = new();
-            ingestion.Setup(service => service.RefreshHarnessSources(It.IsAny<int>())).Returns(new RefreshReport(string.Empty, 0, string.Empty, [], 0, 0, 0, 0, 0, 0));
+            ingestion.Setup(service => service.RefreshHarnessSources(It.IsAny<int>())).Returns(new RefreshReport(string.Empty, 0, string.Empty, [], 0, 0, 0, 0, 0));
             FakeSettingsRepository settings = new();
             FakeServerStateRepository serverState = new();
 
@@ -872,7 +904,7 @@ public static class SettingsCleanDoctorReportTests
 
             Mock<ICanonProjectionService> projection = new();
             Mock<ITranscriptIngestionService> ingestion = new();
-            ingestion.Setup(service => service.RefreshHarnessSources(It.IsAny<int>())).Returns(new RefreshReport(string.Empty, 0, string.Empty, [], 0, 0, 0, 0, 0, 0));
+            ingestion.Setup(service => service.RefreshHarnessSources(It.IsAny<int>())).Returns(new RefreshReport(string.Empty, 0, string.Empty, [], 0, 0, 0, 0, 0));
             FakeSettingsRepository settings = new();
             FakeServerStateRepository serverState = new();
             List<string> logs = [];
@@ -903,7 +935,7 @@ public static class SettingsCleanDoctorReportTests
 
             Mock<ICanonProjectionService> projection = new();
             Mock<ITranscriptIngestionService> ingestion = new();
-            ingestion.Setup(service => service.RefreshHarnessSources(It.IsAny<int>())).Returns(new RefreshReport(string.Empty, 0, string.Empty, [], 0, 0, 0, 0, 0, 0));
+            ingestion.Setup(service => service.RefreshHarnessSources(It.IsAny<int>())).Returns(new RefreshReport(string.Empty, 0, string.Empty, [], 0, 0, 0, 0, 0));
             FakeSettingsRepository settings = new();
             FakeServerStateRepository serverState = new();
 
@@ -922,7 +954,7 @@ public static class SettingsCleanDoctorReportTests
             FakeServerStateRepository serverState = new();
             Mock<ICanonProjectionService> projection = new();
             Mock<ITranscriptIngestionService> ingestion = new();
-            ingestion.Setup(service => service.RefreshHarnessSources(It.IsAny<int>())).Returns(new RefreshReport(string.Empty, 0, string.Empty, [], 0, 0, 0, 0, 0, 0));
+            ingestion.Setup(service => service.RefreshHarnessSources(It.IsAny<int>())).Returns(new RefreshReport(string.Empty, 0, string.Empty, [], 0, 0, 0, 0, 0));
 
             using JobSchedulerService jobs = new(store, store, projection.Object, ingestion.Object, settings, serverState, Options(serverState));
 
@@ -947,7 +979,7 @@ public static class SettingsCleanDoctorReportTests
             FakeServerStateRepository serverState = new();
             Mock<ICanonProjectionService> projection = new();
             Mock<ITranscriptIngestionService> ingestion = new();
-            ingestion.Setup(service => service.RefreshHarnessSources(It.IsAny<int>())).Returns(new RefreshReport(string.Empty, 0, string.Empty, [], 0, 0, 0, 0, 0, 0));
+            ingestion.Setup(service => service.RefreshHarnessSources(It.IsAny<int>())).Returns(new RefreshReport(string.Empty, 0, string.Empty, [], 0, 0, 0, 0, 0));
 
             JobSchedulerService jobs = new(store, store, projection.Object, ingestion.Object, settings, serverState, Options(serverState));
             try
@@ -1151,6 +1183,7 @@ public static class SettingsCleanDoctorReportTests
             services.AddSingleton<IRelationalStoreReader>(store);
             services.AddSingleton<IProjectionStore>(store);
             services.AddSingleton<IOperationalStore>(store);
+            services.AddSingleton<ITextRetentionStore>(store);
             services.AddSingleton<IPricingRepository>(pricing);
             services.AddDashApplication(new DashOptions
             {
@@ -1627,7 +1660,7 @@ public static class SettingsCleanDoctorReportTests
                 store,
                 store,
                 projection,
-                new TranscriptIngestionService(store, store, new Data.Collector.Sources.HarnessSourceRegistry(new InMemoryHarnessSqliteSource()), new FakeHarnessFileSystem(), Path.Combine(Path.GetPathRoot(Environment.CurrentDirectory) ?? "/", "kyberdash-di-test-home"), new ManualTimeProvider(new DateTimeOffset(2026, 11, 20, 12, 0, 0, TimeSpan.Zero))));
+                new TranscriptIngestionService(store, store, store, new Data.Collector.Sources.HarnessSourceRegistry(new InMemoryHarnessSqliteSource()), new FakeHarnessFileSystem(), Path.Combine(Path.GetPathRoot(Environment.CurrentDirectory) ?? "/", "kyberdash-di-test-home"), new ManualTimeProvider(new DateTimeOffset(2026, 11, 20, 12, 0, 0, TimeSpan.Zero))));
             _ = cleanService.CleanDatabase(new CleanScope(Harnesses: ["antigravity"]));
 
             Assert.Equal(2, store.Sessions().Count);

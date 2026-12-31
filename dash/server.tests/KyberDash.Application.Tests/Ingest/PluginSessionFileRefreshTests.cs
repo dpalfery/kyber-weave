@@ -204,6 +204,7 @@ public class PluginSessionFileRefreshTests
         new(
             spyWriter,
             store,
+            store,
             new HarnessSourceRegistry(new InMemoryHarnessSqliteSource()), fs,
             HomeRoot,
             new ManualTimeProvider(BaselineUtc),

@@ -6,6 +6,7 @@ using KyberDash.Core.Exceptions;
 using KyberDash.Data.Collector;
 using KyberDash.Data.Repositories;
 using KyberDash.Data.Repositories.Statements;
+using KyberDash.Data.Tokenization;
 using KyberDash.Domain;
 using KyberDash.Domain.Schema;
 
@@ -24,6 +25,7 @@ public class InMemoryRelationalStore :
     IRelationalStoreReader,
     IProjectionStore,
     IOperationalStore,
+    ITextRetentionStore,
     IRequestContentStore
 {
     private const string ConstraintViolatedCode = "STORE_CONSTRAINT_VIOLATED";
@@ -398,6 +400,12 @@ public class InMemoryRelationalStore :
 
             foreach (string spanId in sourceSpans)
             {
+                if (ReadOptionalSingleInt64(working, "record_text_deletion", "span_id", spanId, "session_records") is long sessionRecords)
+                {
+                    _ = DeleteRowsCore(working, "record_text_deletion", [("span_id", spanId)]);
+                    InsertRowCore(working, "record_text_deletion", [("span_id", spanId), ("session_records", sessionRecords + 1)]);
+                }
+
                 switch (estimated)
                 {
                     case EstimatedRecordTokens.AllRecordTokens:
@@ -575,6 +583,7 @@ public class InMemoryRelationalStore :
             }
 
             _ = DeleteRowsCore(working, "tool_definition", [("span_id", recordId)]);
+            _ = DeleteRowsCore(working, "record_text_deletion", [("span_id", recordId)]);
             InsertContentParts(working, recordId, [.. parts.Select(part => part with { Position = part.Position + (int)nextPosition })]);
             InsertToolDefinitions(working, recordId, toolDefinitions);
 
@@ -803,7 +812,7 @@ public class InMemoryRelationalStore :
         {
             NoteRead(nameof(SessionAttributions));
             TableMetadata linkMeta = GetTableMetadata("record_session_link");
-            Dictionary<string, Dictionary<string, int>> countsByKey = new(StringComparer.Ordinal);
+            Dictionary<string, Dictionary<string, (int Records, int TextDeleted, int AtDeletion)>> countsByKey = new(StringComparer.Ordinal);
             foreach (object?[] linkRow in state.GetRows("record_session_link"))
             {
                 string spanId = GetString(linkMeta, linkRow, "span_id");
@@ -815,27 +824,33 @@ public class InMemoryRelationalStore :
 
                 string sessionKey = GetString(linkMeta, linkRow, "session_key");
                 string harnessId = GetString(GetTableMetadata("record"), recordRow, "harness_id");
-                if (!countsByKey.TryGetValue(sessionKey, out Dictionary<string, int>? byHarness))
+                if (!countsByKey.TryGetValue(sessionKey, out Dictionary<string, (int Records, int TextDeleted, int AtDeletion)>? byHarness))
                 {
-                    byHarness = new Dictionary<string, int>(StringComparer.Ordinal);
+                    byHarness = new Dictionary<string, (int Records, int TextDeleted, int AtDeletion)>(StringComparer.Ordinal);
                     countsByKey[sessionKey] = byHarness;
                 }
 
-                byHarness[harnessId] = byHarness.TryGetValue(harnessId, out int count) ? count + 1 : 1;
+                (int records, int textDeleted, int atDeletion) = byHarness.GetValueOrDefault(harnessId);
+                long? mark = ReadOptionalSingleInt64(state, "record_text_deletion", "span_id", spanId, "session_records");
+                byHarness[harnessId] = (records + 1, textDeleted + (mark is null ? 0 : 1), Math.Max(atDeletion, (int)(mark ?? 0)));
             }
 
             List<StoredSessionAttribution> results = [];
-            foreach (KeyValuePair<string, Dictionary<string, int>> byKey in countsByKey.OrderBy(static kv => kv.Key, StringComparer.Ordinal))
+            foreach (KeyValuePair<string, Dictionary<string, (int Records, int TextDeleted, int AtDeletion)>> byKey in countsByKey.OrderBy(static kv => kv.Key, StringComparer.Ordinal))
             {
-                foreach (KeyValuePair<string, int> byHarness in byKey.Value.OrderBy(static kv => kv.Key, StringComparer.Ordinal))
+                foreach (KeyValuePair<string, (int Records, int TextDeleted, int AtDeletion)> byHarness in byKey.Value.OrderBy(static kv => kv.Key, StringComparer.Ordinal))
                 {
-                    results.Add(new StoredSessionAttribution(byKey.Key, byHarness.Key, byHarness.Value));
+                    results.Add(new StoredSessionAttribution(byKey.Key, byHarness.Key, byHarness.Value.Records, byHarness.Value.TextDeleted, byHarness.Value.AtDeletion));
                 }
             }
 
             return results;
         }
     }
+
+    /// <inheritdoc />
+    public IReadOnlyList<StoredSessionAttribution> AttributionsOfSession(string sessionKey) =>
+        [.. SessionAttributions().Where(attribution => string.Equals(attribution.SessionKey, sessionKey, StringComparison.Ordinal))];
 
     /// <inheritdoc />
     public IReadOnlyList<CollectedRecord> SessionRecordsForRebuild(string sessionKey)
@@ -3116,6 +3131,16 @@ public class InMemoryRelationalStore :
     }
 
     /// <inheritdoc />
+    public void ReplaceFindingsOfSession(string sessionId, IReadOnlyCollection<StoredFinding> findings)
+    {
+        lock (syncRoot)
+        {
+            DeleteFindingsForSession(sessionId);
+            ReplaceFindings(findings);
+        }
+    }
+
+    /// <inheritdoc />
     public void DeleteFindingsForSession(string sessionId)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
@@ -3252,7 +3277,9 @@ public class InMemoryRelationalStore :
             int cadence = (int)ReadSingletonInt64(state, "operator_setting_refresh_cadence", "minutes", 5);
             bool receiverHosted = ReadSingletonBool(state, "operator_setting_receiver", "hosted", false);
             int port = (int)ReadSingletonInt64(state, "operator_setting_dashboard", "port", 4747);
-            return new SettingsView(folderImport, jobsPaused, cadence, receiverHosted, port);
+            bool deleteText = ReadSingletonBool(state, "operator_setting_text_retention", "enabled", false);
+            int textDays = (int)ReadSingletonInt64(state, "operator_setting_text_retention", "days", 14);
+            return new SettingsView(folderImport, jobsPaused, cadence, receiverHosted, port, deleteText, textDays);
         }
     }
 
@@ -3269,6 +3296,11 @@ public class InMemoryRelationalStore :
             ReplaceSingleton(working, "operator_setting_refresh_cadence", ("minutes", (long)settings.RefreshCadenceMinutes));
             ReplaceSingleton(working, "operator_setting_receiver", ("hosted", settings.ReceiverHosted ? 1L : 0L));
             ReplaceSingleton(working, "operator_setting_dashboard", ("port", (long)settings.DashboardPort));
+            ReplaceSingleton(
+                working,
+                "operator_setting_text_retention",
+                ("enabled", settings.TextDeletionEnabled ? 1L : 0L),
+                ("days", (long)settings.TextRetentionDays));
             state = working;
         }
     }
@@ -3373,6 +3405,128 @@ public class InMemoryRelationalStore :
             StoreState working = state.Clone();
             ReplaceSingleton(working, "content_retention", ("retention_days", (long)retentionDays));
             state = working;
+        }
+    }
+
+    /// <inheritdoc />
+    public IReadOnlyList<string> SessionsWithTextIdleSince(DateTimeOffset idleSince)
+    {
+        lock (syncRoot)
+        {
+            HashSet<string> withText = SpansWithText();
+            return
+            [
+                .. SpanStarts()
+                    .Where(static record => record.SessionKey is not null)
+                    .GroupBy(static record => record.SessionKey!, StringComparer.Ordinal)
+                    .Where(session => session.All(record => record.StartedAt < idleSince) && session.Any(record => withText.Contains(record.SpanId)))
+                    .Select(static session => session.Key)
+                    .Order(StringComparer.Ordinal),
+            ];
+        }
+    }
+
+    /// <inheritdoc />
+    public int DeleteSessionText(string sessionKey, DateTimeOffset idleSince, long writeMarker)
+    {
+        lock (syncRoot)
+        {
+            (string SpanId, string? SessionKey, DateTimeOffset StartedAt)[] records =
+                [.. SpanStarts().Where(record => string.Equals(record.SessionKey, sessionKey, StringComparison.Ordinal))];
+            return GetWriteMarker() == writeMarker && records.All(record => record.StartedAt < idleSince)
+                ? DeleteText([.. records.Select(static record => record.SpanId)], records.Length)
+                : 0;
+        }
+    }
+
+    /// <inheritdoc />
+    public int DeleteTextWithoutSession(DateTimeOffset startedBefore)
+    {
+        lock (syncRoot)
+        {
+            HashSet<string> withText = SpansWithText();
+            return DeleteText(
+            [
+                .. SpanStarts()
+                    .Where(record => record.SessionKey is null && record.StartedAt < startedBefore && withText.Contains(record.SpanId))
+                    .Select(static record => record.SpanId),
+            ],
+            sessionRecords: 1);
+        }
+    }
+
+    private HashSet<string> SpansWithText()
+    {
+        HashSet<string> withText = new(StringComparer.Ordinal);
+        foreach (string table in (string[])["content_part_text", "tool_call_input_text", "tool_call_result_text"])
+        {
+            TableMetadata textMeta = GetTableMetadata(table);
+            withText.UnionWith(state.GetRows(table).Select(row => GetString(textMeta, row, "span_id")));
+        }
+
+        return withText;
+    }
+
+    private List<(string SpanId, string? SessionKey, DateTimeOffset StartedAt)> SpanStarts()
+    {
+        TableMetadata recordMeta = GetTableMetadata("record");
+        return
+        [
+            .. state.GetRows("record").Select(row =>
+            {
+                string spanId = GetString(recordMeta, row, "span_id");
+                return (
+                    spanId,
+                    ReadOptionalSingleString(state, "record_session_link", "span_id", spanId, "session_key"),
+                    DateTimeOffset.Parse(GetString(recordMeta, row, "started_at_utc"), CultureInfo.InvariantCulture));
+            }),
+        ];
+    }
+
+    private int DeleteText(string[] recordIds, long sessionRecords)
+    {
+        lock (syncRoot)
+        {
+            StoreState working = state.Clone();
+            HashSet<string> chosen = new(recordIds, StringComparer.Ordinal);
+            int deleted = 0;
+            TableMetadata textMeta = GetTableMetadata("content_part_text");
+            TableMetadata modelMeta = GetTableMetadata("record_model");
+            TableMetadata cutMeta = GetTableMetadata("content_part_truncation");
+            foreach (object?[] row in working.GetRows("content_part_text").Where(row => chosen.Contains(GetString(textMeta, row, "span_id"))).ToArray())
+            {
+                string spanId = GetString(textMeta, row, "span_id");
+                (string, object?)[] key = [("span_id", spanId), ("position", GetInt64(textMeta, row, "position"))];
+                string text = GetString(textMeta, row, "part_text");
+                object?[]? model = FindRowByKey(working, "record_model", [("span_id", spanId)]);
+                object?[]? cut = FindRowByKey(working, "content_part_truncation", key);
+                TokenCount measured = LocalTextTokenizer.Shared.Count(text, model is null ? null : GetString(modelMeta, model, "model_id"));
+                deleted += DeleteRowsCore(working, "content_part_text", key);
+                InsertRowCore(
+                    working,
+                    "content_part_withheld",
+                    [
+                        .. key,
+                        ("utf8_bytes", cut is null ? Encoding.UTF8.GetByteCount(text) : GetInt64(cutMeta, cut, "original_utf8_bytes")),
+                        ("characters", (long)text.Length),
+                        ("measured_tokens", (long)measured.Count),
+                    ]);
+                InsertRowCore(
+                    working,
+                    "content_part_withheld_tokenizer",
+                    [.. key, ("tokenizer", measured.Tokenizer), ("is_model_own", measured.IsModelOwn ? 1L : 0L)]);
+            }
+
+            foreach (string spanId in chosen)
+            {
+                deleted += DeleteRowsCore(working, "tool_call_input_text", [("span_id", spanId)]);
+                deleted += DeleteRowsCore(working, "tool_call_result_text", [("span_id", spanId)]);
+                _ = DeleteRowsCore(working, "record_text_deletion", [("span_id", spanId)]);
+                InsertRowCore(working, "record_text_deletion", [("span_id", spanId), ("session_records", sessionRecords)]);
+            }
+
+            state = working;
+            return deleted;
         }
     }
 

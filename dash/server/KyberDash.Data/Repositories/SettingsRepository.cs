@@ -54,6 +54,11 @@ public class SettingsRepository : ISettingsRepository
     /// <summary>JSON property carrying the content-capture consent flag in the Factory plugin file.</summary>
     public const string FactoryContentConsentProperty = "contentCapture";
 
+    /// <summary>
+    /// Held over each read-change-save. A save writes every setting, so without it a cadence change made at the
+    /// same moment could write back the old answer to whether text is deleted.
+    /// </summary>
+    private readonly Lock settingsGate = new();
     private readonly IOperationalStore store;
     private readonly TimeProvider timeProvider;
 
@@ -94,15 +99,13 @@ public class SettingsRepository : ISettingsRepository
             throw new ArgumentException($"setting '{key}' rejected: not a recognized boolean setting key", nameof(key));
         }
 
-        SettingsView current = ReadSettings();
-        SettingsView updated = key switch
+        ChangeSettings(current => key switch
         {
             FolderImportScheduledKey => current with { FolderImportScheduled = value },
             JobsPausedKey => current with { JobsPaused = value },
             ReceiverHostedKey => current with { ReceiverHosted = value },
             _ => throw new ArgumentException($"setting '{key}' rejected: not a recognized boolean setting key", nameof(key)),
-        };
-        store.SaveSettings(updated);
+        });
     }
 
     /// <inheritdoc />
@@ -128,11 +131,32 @@ public class SettingsRepository : ISettingsRepository
             throw new ArgumentException($"setting '{key}' rejected: not a recognized integer setting key", nameof(key));
         }
 
-        SettingsView current = ReadSettings();
-        SettingsView updated = string.Equals(key, RefreshCadenceMinutesKey, StringComparison.Ordinal)
+        ChangeSettings(current => string.Equals(key, RefreshCadenceMinutesKey, StringComparison.Ordinal)
             ? current with { RefreshCadenceMinutes = value }
-            : current with { DashboardPort = value };
-        store.SaveSettings(updated);
+            : current with { DashboardPort = value });
+    }
+
+    /// <inheritdoc />
+    public void WriteTextRetention(bool? enabled, int? days)
+    {
+        if (days is < SettingsView.MinTextRetentionDays or > SettingsView.MaxTextRetentionDays)
+        {
+            throw new ArgumentOutOfRangeException(nameof(days), days, "text retention must be between 1 and 3650 days");
+        }
+
+        ChangeSettings(current => current with
+        {
+            TextDeletionEnabled = enabled ?? current.TextDeletionEnabled,
+            TextRetentionDays = days ?? current.TextRetentionDays,
+        });
+    }
+
+    private void ChangeSettings(Func<SettingsView, SettingsView> change)
+    {
+        lock (settingsGate)
+        {
+            store.SaveSettings(change(ReadSettings()));
+        }
     }
 
     /// <inheritdoc />

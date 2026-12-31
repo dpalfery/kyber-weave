@@ -60,6 +60,14 @@ public interface ISettingsRepository
     /// <summary>Persists a validated integer setting.</summary>
     void WriteIntSetting(string key, int value);
 
+    /// <summary>
+    /// Persists whether old captured text is deleted and how many days it is kept, in one write: deletion never
+    /// runs with a new switch and an old number of days.
+    /// </summary>
+    /// <param name="enabled">Whether old text is deleted, or <see langword="null"/> to keep the stored choice.</param>
+    /// <param name="days">Days text is kept, or <see langword="null"/> to keep the stored number.</param>
+    void WriteTextRetention(bool? enabled, int? days);
+
     /// <summary>Reads Factory plugin content-capture consent from <c>factory-plugin.json</c>.</summary>
     bool ReadFactoryContentConsent(string stateDir);
 

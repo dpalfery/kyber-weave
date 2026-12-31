@@ -289,8 +289,8 @@ export function MaintenancePanel({ harnesses }: MaintenancePanelProps) {
           control. */}
       <div className="flex flex-col gap-density-hair">
         <p data-testid="maintenance-pause-disclosure" className={HELPER_TEXT}>
-          Pausing stops only scheduled jobs. Manual refresh, OTLP collection and retention pruning
-          continue, and so does every control on this page.
+          Pausing stops only scheduled jobs. Manual refresh and OTLP collection continue, and so does
+          every control on this page. Old text is still deleted if you turned that on in Settings.
         </p>
         <p
           data-testid="maintenance-refresh-status"

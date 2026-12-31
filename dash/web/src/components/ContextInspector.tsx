@@ -374,15 +374,22 @@ export function ContentPane({
             .filter((part): part is string => part !== null)
             .join(' · ')
         : null
+    // A counted block had text once: it was deleted as old text, or only its size was ever
+    // kept. Saying the harness captured nothing would be wrong for it.
+    const sizeOnly = tokens != null && tokens > 0
     return (
       <div
         className={cn('rounded border border-border bg-card/40 p-8 text-center text-xs text-tertiary-foreground italic', className)}
         data-testid="empty-content-pane"
       >
-        <p>No content recorded for this block.</p>
+        <p>
+          {sizeOnly
+            ? `The text of this block is not stored, only its size: ${fmtTokens(tokens)} tokens.`
+            : 'No content recorded for this block.'}
+        </p>
         {whereabouts ? (
           <p className="mt-1 font-mono not-italic text-[11px]">
-            {whereabouts} — the harness captured no unclipped content parts here.
+            {sizeOnly ? whereabouts : `${whereabouts} — the harness captured no unclipped content parts here.`}
           </p>
         ) : null}
       </div>

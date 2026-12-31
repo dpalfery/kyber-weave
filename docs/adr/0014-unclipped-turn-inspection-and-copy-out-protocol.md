@@ -4,14 +4,14 @@ title: Unclipped Turn Inspection, Content Retention Window, and Copy-Out Protoco
 doc-type: adr
 status: current
 owner: dpalfery
-last-reviewed: 2026-09-13
+last-reviewed: 2026-12-31
 ---
 
 # ADR 0014: Unclipped Turn Inspection, Content Retention Window, and Copy-Out Protocol
 
 ## Status
 
-Accepted, 2026-09-05. Extends [ADR 0008](0008-kyberdash-single-canonical-store.md) and [ADR 0011](0011-asad-only-context-view-and-payload-contract.md). The 14-day window stands. The named `kyber purge-content` command was not shipped; automatic purge after `dash refresh` is [ADR 0018](0018-kyberdash-content-retention-purge.md).
+Accepted, 2026-09-05. Extends [ADR 0008](0008-kyberdash-single-canonical-store.md) and [ADR 0011](0011-asad-only-context-view-and-payload-contract.md). The named `kyber purge-content` command was not shipped. Since 2026-12-31 the retention window is the operator's setting, off by default ([ADR 0018](0018-kyberdash-content-retention-purge.md)).
 
 ## Context
 

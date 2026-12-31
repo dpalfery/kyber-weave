@@ -71,6 +71,8 @@ public class SettingsService : ISettingsService
         }
 
         Dictionary<string, object> validatedWrites = new(StringComparer.Ordinal);
+        bool? textDeletionEnabled = null;
+        int? textRetentionDays = null;
         foreach (JsonProperty property in patch.EnumerateObject())
         {
             switch (property.Name)
@@ -99,6 +101,18 @@ public class SettingsService : ISettingsService
                     validatedWrites[DashboardPortKey] = ReadBoundedInteger(property, "dashboardPort", PortMin, PortMax);
                     break;
 
+                case "textDeletionEnabled":
+                    textDeletionEnabled = ReadBoolean(property, "textDeletionEnabled");
+                    break;
+
+                case "textRetentionDays":
+                    textRetentionDays = ReadBoundedInteger(
+                        property,
+                        "textRetentionDays",
+                        SettingsView.MinTextRetentionDays,
+                        SettingsView.MaxTextRetentionDays);
+                    break;
+
                 default:
                     throw Reject(string.Create(CultureInfo.InvariantCulture, $"Unknown setting '{property.Name}'"));
             }
@@ -114,6 +128,11 @@ public class SettingsService : ISettingsService
             {
                 settings.WriteIntSetting(entry.Key, number);
             }
+        }
+
+        if (textDeletionEnabled is not null || textRetentionDays is not null)
+        {
+            settings.WriteTextRetention(textDeletionEnabled, textRetentionDays);
         }
 
         return settings.ReadSettings();

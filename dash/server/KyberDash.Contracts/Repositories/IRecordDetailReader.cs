@@ -73,6 +73,10 @@ public interface IRecordDetailReader
     /// </remarks>
     IReadOnlyList<StoredSessionAttribution> SessionAttributions();
 
+    /// <summary>Counts the records of one session per harness, as <see cref="SessionAttributions"/> does for every session.</summary>
+    /// <param name="sessionKey">Session key to count.</param>
+    IReadOnlyList<StoredSessionAttribution> AttributionsOfSession(string sessionKey);
+
     /// <summary>Queries per-class token counts (<c>record_token_count</c>).</summary>
     /// <param name="spanId">Optional record span identifier filter.</param>
     /// <param name="sessionKey">Optional session key filter.</param>

@@ -36,7 +36,7 @@ public class RelationalIngestTests
     {
         InMemoryRelationalStore store = new();
         SpyRelationalStoreWriter spyWriter = new(store);
-        TranscriptIngestionService service = new(spyWriter, store, new HarnessSourceRegistry(new InMemoryHarnessSqliteSource()), new InMemoryHarnessFileSystem(), Path.Combine(Path.GetPathRoot(Environment.CurrentDirectory) ?? "/", "kyberdash-di-test-home"), new ManualTimeProvider(new DateTimeOffset(2026, 11, 20, 12, 0, 0, TimeSpan.Zero)));
+        TranscriptIngestionService service = new(spyWriter, store, store, new HarnessSourceRegistry(new InMemoryHarnessSqliteSource()), new InMemoryHarnessFileSystem(), Path.Combine(Path.GetPathRoot(Environment.CurrentDirectory) ?? "/", "kyberdash-di-test-home"), new ManualTimeProvider(new DateTimeOffset(2026, 11, 20, 12, 0, 0, TimeSpan.Zero)));
 
         OtlpSpan copilotTurn = MakeOtlpSpan(
             spanId: "1111111111111111",
@@ -554,6 +554,7 @@ public class RelationalIngestTests
         TranscriptIngestionService service = new(
             spyWriter,
             store,
+            store,
             new HarnessSourceRegistry(new InMemoryHarnessSqliteSource()), fs,
             HomeRoot,
             new ManualTimeProvider(BaselineUtc),
@@ -612,6 +613,7 @@ public class RelationalIngestTests
         CountingCommandCodeMapper mapper = new();
         TranscriptIngestionService service = new(
             spyWriter,
+            store,
             store,
             new HarnessSourceRegistry(new InMemoryHarnessSqliteSource()), fs,
             HomeRoot,
@@ -737,6 +739,7 @@ public class RelationalIngestTests
             Ingestion = new TranscriptIngestionService(
                 Writer,
                 Store,
+                Store,
                 new HarnessSourceRegistry(new InMemoryHarnessSqliteSource()), fs,
                 HomeRoot,
                 new ManualTimeProvider(BaselineUtc),
@@ -787,6 +790,7 @@ public class RelationalIngestTests
         CountingCommandCodeMapper mapper = new();
         TranscriptIngestionService service = new(
             spyWriter,
+            store,
             store,
             new HarnessSourceRegistry(new InMemoryHarnessSqliteSource()), fs,
             HomeRoot,
@@ -891,6 +895,7 @@ public class RelationalIngestTests
         ServiceCollection services = new();
         services.AddSingleton<IRelationalStoreWriter>(spyWriter);
         services.AddSingleton<IOperationalStore>(store);
+        services.AddSingleton<ITextRetentionStore>(store);
         services.AddSingleton<IRequestContentStore>(store);
         services.AddSingleton<IHarnessFileSystem>(fs);
         services.AddSingleton<IHarnessMapper, CountingCommandCodeMapper>();

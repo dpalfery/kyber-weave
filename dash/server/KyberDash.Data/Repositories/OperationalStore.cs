@@ -40,7 +40,9 @@ internal sealed class OperationalStore : IOperationalStore
                 JobsPaused: SqlText.ParseBoolFlag(SqlText.CellText(reader, "paused"), "operator_setting_jobs.paused"),
                 RefreshCadenceMinutes: SqlText.ParseInt32Required(SqlText.CellText(reader, "minutes"), "operator_setting_refresh_cadence.minutes"),
                 ReceiverHosted: SqlText.ParseBoolFlag(SqlText.CellText(reader, "hosted"), "operator_setting_receiver.hosted"),
-                DashboardPort: SqlText.ParseInt32Required(SqlText.CellText(reader, "port"), "operator_setting_dashboard.port")));
+                DashboardPort: SqlText.ParseInt32Required(SqlText.CellText(reader, "port"), "operator_setting_dashboard.port"),
+                TextDeletionEnabled: SqlText.ParseBoolFlag(SqlText.CellText(reader, "text_deletion_enabled"), "operator_setting_text_retention.enabled"),
+                TextRetentionDays: SqlText.ParseInt32Required(SqlText.CellText(reader, "text_retention_days"), "operator_setting_text_retention.days")));
 
         if (rows.Count != 1)
         {

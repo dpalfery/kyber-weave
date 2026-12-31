@@ -124,7 +124,7 @@ public class DiscoveryProblemsTests
         }
         else
         {
-            _ = new TranscriptIngestionService(store, store, registry, files, HomeRoot, time, mappers, options)
+            _ = new TranscriptIngestionService(store, store, store, registry, files, HomeRoot, time, mappers, options)
                 .RefreshHarnessSources(CanonRefreshEngine.DefaultHistoryWeeks);
         }
     }

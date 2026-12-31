@@ -129,7 +129,7 @@ public sealed partial class LegacyTableReplacementMapTests
         Assert.Equal(["session_turn"], sessionTurn.ReplacementTables);
 
         LegacyTableReplacementEntry metadata = LegacyTableReplacementMap.GetEntry("metadata");
-        Assert.Equal(15, metadata.ReplacementTables.Count);
+        Assert.Equal(16, metadata.ReplacementTables.Count);
         Assert.Contains("store_state", metadata.ReplacementTables);
         Assert.Contains("operator_setting_dashboard", metadata.ReplacementTables);
 

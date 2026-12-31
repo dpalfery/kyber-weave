@@ -31,7 +31,7 @@ public class PluginSessionFileSchedulerTests
 
         Assert.Equal("succeeded", outcome.Outcome);
         harness.CounterPassVerify(Times.Once(), ["sess-plug"]);
-        Assert.Equal(["counters", "project"], harness.Events);
+        Assert.Equal(["counters", "project", "delete old text"], harness.Events);
         Assert.Contains(nameof(InMemoryRelationalStore.SessionKeysWithRecordSource), harness.StoreReadLog);
     }
 
@@ -47,7 +47,7 @@ public class PluginSessionFileSchedulerTests
 
         Assert.Equal("succeeded", outcome.Outcome);
         harness.CounterPassVerify(Times.Once(), ["sess-plug"]);
-        Assert.Equal(["counters", "project"], harness.Events);
+        Assert.Equal(["counters", "project", "delete old text"], harness.Events);
         Assert.Contains(nameof(InMemoryRelationalStore.SessionKeysWithRecordSource), harness.StoreReadLog);
     }
 
@@ -207,6 +207,9 @@ public class PluginSessionFileSchedulerTests
                 .Setup(projectionService => projectionService.ProjectAll())
                 .Callback(() => Events.Add("project"));
             Ingestion
+                .Setup(service => service.PurgeExpiredContent(It.IsAny<DateTimeOffset?>()))
+                .Callback(() => Events.Add("delete old text"));
+            Ingestion
                 .Setup(service => service.RefreshPluginSessionFiles("droid", It.IsAny<IReadOnlyCollection<string>>()))
                 .Callback((string harnessId, IReadOnlyCollection<string> sessionKeys) =>
                 {
@@ -278,7 +281,6 @@ public class PluginSessionFileSchedulerTests
             HistoryWeeks: 0,
             CommandStartedAt: string.Empty,
             Rows: rows,
-            PurgedContentCount: 0,
             Sessions: 0,
             Runs: 0,
             Executions: 0,

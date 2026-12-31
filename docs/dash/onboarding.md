@@ -5,7 +5,7 @@ doc-type: onboarding
 component: KyberDash
 source-root: dash
 owner: dpalfery
-last-reviewed: 2026-11-09
+last-reviewed: 2026-12-31
 status: current
 ---
 
@@ -178,12 +178,14 @@ before the store is opened, so a refused write leaves the filesystem as it found
 | Setting (short form) | Default | Effect |
 |---|---|---|
 | `folder_import.scheduled` | `off` | Whether **scheduled**, tray, and web refreshes read local harness folders. A terminal `dash refresh` and `dash import-history` are never gated by it — a person asking for their own history always gets it. |
-| `jobs.paused` | `off` | Pauses the engine's scheduled jobs. Manual refresh, import, and clean, the OTLP receiver's ingest, and the retention purge all carry on. |
+| `jobs.paused` | `off` | Pauses the engine's scheduled jobs. Manual refresh, import, and clean, the OTLP receiver's ingest, and the deletion of old text (if turned on) all carry on. |
 | `jobs.refresh_cadence_minutes` | `5` | How often the job host looks for work; a whole number of minutes, `1` to `1440`. |
 | `receiver.hosted` | `off` | Whether the `kyberdash web` server runs the OTLP receiver child. |
 | `dashboard.port` | `4747` | The loopback port `kyberdash web` listens on. Applies on the next engine restart, not to the running server. |
+| Delete old text | `off` | Whether the engine deletes the stored prompt, reply and tool text of sessions with no activity for the days you choose. Set it in the **Settings** drawer or over HTTP. |
+| Days to keep text | `14` | How many days of text to keep while deletion is on; `1` to `3650`. |
 
-The same five settings are the dashboard's **Settings** drawer and, over HTTP,
+The same seven settings are the dashboard's **Settings** drawer and, over HTTP,
 `GET /api/kyber/settings` and `PUT /api/kyber/settings`. A change made in one place is the
 change every surface sees.
 
@@ -248,8 +250,8 @@ The tray shows the engine's version, not the version of the tray app bundle. If 
 | `~/.kyberdash/config.json` | Per-tool options that are not shared settings, such as a pricing rate. |
 | `~/.kyberdash/tray.json` | The tray's own record, including the `kyberdashPath` it launches. |
 
-Content older than 14 days is emptied from the store on refresh, and the raw records are
-never deleted — see [ADR 0018](../adr/0018-kyberdash-content-retention-purge.md).
+Stored text is kept until you turn on **Delete old text** in Settings and choose the days. Sessions,
+token counts and costs always stay — see [ADR 0018](../adr/0018-kyberdash-content-retention-purge.md).
 
 ---
 

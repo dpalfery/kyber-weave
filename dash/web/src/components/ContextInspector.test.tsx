@@ -665,6 +665,20 @@ describe('ContentPane Component (Decision D4 & D14 Compliance)', () => {
     expect(html).toContain('data-testid="empty-content-pane"')
   })
 
+  it('says a counted block without text is not stored, not that the harness captured nothing', () => {
+    const element = React.createElement(ContentPane, {
+      text: '',
+      label: 'User Prompt',
+      tokens: 1200,
+      context: { sessionId: 'sess-1', turnIndex: 5, spanId: 'span-5' },
+    })
+    const html = renderHtml(element)
+
+    expect(html).toContain('The text of this block is not stored, only its size')
+    expect(html).toContain('span span-5')
+    expect(html).not.toContain('captured no')
+  })
+
   it('names the session, turn, and span when a resolved turn recorded no content (issue #184)', () => {
     const element = React.createElement(ContentPane, {
       text: '',

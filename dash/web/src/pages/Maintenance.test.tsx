@@ -243,7 +243,7 @@ describe('Issue #319: pause only stops scheduled jobs', () => {
     expect(disclosure).toMatch(/only scheduled jobs stop|only scheduled/i)
     expect(disclosure).toMatch(/manual/i)
     expect(disclosure).toMatch(/otlp/i)
-    expect(disclosure).toMatch(/retention/i)
+    expect(disclosure).toMatch(/old text is still deleted if you turned that on/i)
   })
 
   it('resumes with jobsPaused:false', async () => {
