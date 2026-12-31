@@ -5,7 +5,7 @@ doc-type: runbook
 status: current
 component: Distribution
 owner: dpalfery
-last-reviewed: 2026-11-26
+last-reviewed: 2026-12-31
 ---
 
 # Installing Kyber-Weave
@@ -522,6 +522,8 @@ run, with no second command:
   --if-running`. A live engine of another version is replaced by the new one, and the replacement
   must report the expected version or the step fails. When no engine is running, nothing starts.
   A `kyberdash` that predates the new verbs gets this path too, with `menubar --update` when due.
+- **Capture plugins.** **As of 2026-12-31 this step installs and upgrades nothing**: the verb it runs only
+  reports the plugin's path ([issue 696](https://github.com/dpalfery/kyber-weave/issues/696), [issue 697](https://github.com/dpalfery/kyber-weave/issues/697)). The next two items describe the design.
 - **OpenCode capture plugin.** It runs `kyberdash kyber capture plugin install --harness opencode
   --preserve --if-installed`. An installed plugin is upgraded. A plugin you never installed is not
   added. An edited plugin file is kept with a warning.
@@ -535,8 +537,9 @@ run, with no second command:
 
 `--no-restart` skips the engine and tray steps. The plugin step still runs when the plugin is
 installed. `--no-kyberdash` skips all three. A failed step is reported by name and does not roll back
-the binaries. When the plugin file changed, the output says: `OpenCode 2.x picks up the capture plugin for new
-sessions; if KyberDash shows no new OpenCode sessions, restart OpenCode.` KyberDash cannot restart OpenCode itself.
+the binaries. In the design, when the plugin file changed, the output says: `OpenCode 2.x picks up the capture plugin for new
+sessions; if KyberDash shows no new OpenCode sessions, restart OpenCode.` Today the plugin step changes no file and never
+prints that line. KyberDash cannot restart OpenCode itself.
 
 Update the tray directly with:
 

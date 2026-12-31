@@ -642,7 +642,8 @@ The contract-3 envelope. The claim and the mapping live in `CanonAdapters` (`IsO
 - **Consent.** The consent file `~/.kyberdash/opencode-plugin.json` (`{ "version": 1, "content":
   <boolean> }`) decides whether content flows, and the env override `KYBERDASH_OPENCODE_CONTEXT=1` (on)
   or `0` (off) takes precedence over it. The plugin reads consent on every event, so a change needs no
-  reinstall. Install never turns content on; the Settings switch does. Session titles are model
+  reinstall. Install never turns content on. In the design the Settings switch does; today it does not
+  ([issue 696](https://github.com/dpalfery/kyber-weave/issues/696)). Session titles are model
   summaries of the prompt, so they count as content. Invoked skill ids are identifiers, so they are
   metadata.
 - **Projection (shared rules, generic to any nested harness).** `summary.duration_ms` sums the
@@ -795,7 +796,7 @@ registration would cost a process per subagent stop for no span. `FactoryHookMap
 pure: an attribute the payload does not carry is absent, never zero and never an empty string,
 and the prompt text is capped at 64 KiB and marked when it is cut.
 
-**Cutover and consent contract.** The legacy TypeScript plugin bundler and hook transport leaves under `dash/src/capture/` were retired in the C# cutover ([ADR 0084](../adr/0084-kyberdash-csharp-engine.md)). The CLI retains `kyberdash kyber capture plugin install --harness factory` (directory probe for `$FACTORY_DIR/plugins/kyberdash` or `~/.factory/plugins/kyberdash`) and `kyberdash kyber capture plugin consent --harness factory --on|--off` (`Program.RunCapturePluginConsent` in `dash/server/KyberDash.Cli/Program.cs`), which writes `~/.kyberdash/factory-plugin.json` (`{ "version": 1, "content": <boolean> }`). `FactoryHookMapper.MapHookEvent` omits `factory.turn.prompt.text` unless `FactoryMapOptions.ContentAllowed` is true.
+**Cutover and consent contract.** The legacy TypeScript plugin bundler and hook transport leaves under `dash/src/capture/` were retired in the C# cutover ([ADR 0084](../adr/0084-kyberdash-csharp-engine.md)). The CLI retains `kyberdash kyber capture plugin install --harness factory` (directory probe for `$FACTORY_DIR/plugins/kyberdash` or `~/.factory/plugins/kyberdash`) and `kyberdash kyber capture plugin consent --harness factory --on|--off` (`Program.CaptureAsync` in `dash/server/KyberDash.Cli/Program.cs`), which writes `~/.kyberdash/factory-plugin.json` (`{ "contentCapture": <boolean>, "updatedAt": <time> }`). `FactoryHookMapper.MapHookEvent` omits `factory.turn.prompt.text` unless `FactoryMapOptions.ContentAllowed` is true.
 
 **What the consent governs, and what it does not.** Consent governs `factory.turn.prompt.text` and Factory's native OpenTelemetry content attributes at emission and ingest. It does **not** govern the Factory **file source**, which reads the owner's first user-message fragment out of the owner's own transcript. On ingest, `CanonIngestPipeline.IngestBatch` (`dash/server/KyberDash.Application/CanonIngestPipeline.cs`) validates the `droid` envelope (`CanonAdapters.IsSupportedDroidEnvelope`) and quarantines unsupported or missing contract versions under `unknown droid contract version`, while `FactoryWireSpan` tool attributes carry byte counts (`factory.tool.input.bytes`, `factory.tool.result.bytes`) rather than raw content.
 
@@ -808,9 +809,15 @@ as a blank; the plugin's **completion turn** for the same turn carries no prompt
 so it says nothing about one. The projected prompt is a content part like every other, so the
 text deletion setting applies to it.
 
-**A turn stored before the mapping is repaired on rebuild.** Re-projecting derived tables via
-`CanonSessionProjectorEngine.ProjectIncremental` recalculates attribution, token derivation, and
-content parts from the stored records without losing collected rich content.
+**A turn stored before the mapping is not repaired on rebuild.** `kyber build` re-projects the
+derived tables from the stored records and their stored parts
+(`CanonSessionProjectorEngine.ProjectIncremental`). It does not run the harness adapters over raw
+payloads again, so such a turn keeps no `conversation_history` part
+([runbook §3](runbook.md#3-repairing-stored-records)).
+
+> **Not in the current program (2026-12-31).** The install modes and status words below describe the
+> design. The C# engine installs no capture plugin and has no `capture enable` or `capture status`
+> ([issue 697](https://github.com/dpalfery/kyber-weave/issues/697)).
 
 **Install modes.** The OpenCode installer's semantics, extended from one file to a tree:
 
@@ -2641,8 +2648,8 @@ instance (such as from `kyberdash report` or an in-memory store in tests) shares
 The `kyberdash web` server hosts the background work in-process (`dash/server/`). `JobSchedulerService`
 (`dash/server/KyberDash.Application/Services/JobSchedulerService.cs`) runs scheduled maintenance (incremental projection, then
 the deletion of old text if the operator turned it on) and manual refresh/import/clean triggers, while `OtlpCollectorService`
-(`dash/server/KyberDash.Application/Services/OtlpCollectorService.cs`) serves the local OTLP listener when `settings.receiverHosted`
-is enabled. Exactly one host schedules: `JobsLease` (`~/.kyberdash/jobs.lock`) prevents concurrent
+(`dash/server/KyberDash.Application/Services/OtlpCollectorService.cs`) serves the local OTLP listener unless
+`kyberdash web` was started with `--no-otlp`. The `settings.receiverHosted` setting changes only the receiver status that is shown. Exactly one host schedules: `JobsLease` (`~/.kyberdash/jobs.lock`) prevents concurrent
 scheduled maintenance across engine instances, reporting `running-elsewhere` if the lock is already held.
 
 **Folder import is opt-in and shared.** `settings.folder_import.scheduled` — off by
@@ -2660,8 +2667,8 @@ and `kyberdash kyber import-history` always import, because a person asked for t
 never read or change the setting.
 
 The seven shared settings live in the `operator_setting_*` tables of `canon.db`
-(`SettingsService` in `dash/server/KyberDash.Application/Services/SettingsService.cs`), so all surfaces see one answer: reads fail closed
-to the default on an unrecognised stored value, writes refuse an unrecognised one, and a
+(`SettingsService` in `dash/server/KyberDash.Application/Services/SettingsService.cs`), so all surfaces see one answer: a setting
+that was never saved, or a stored number outside its range, reads as its default, a stored value that cannot be read is an error, writes refuse an unrecognised one, and a
 wipe-all leaves them alone because they describe how the operator wants the tool to behave,
 not the captured data. **Pause** (`settings.jobs.paused`) stops the timer reading harness files and makes the host decline
 `POST /api/kyber/refresh`. Import and clean, the receiver's continued ingest, and the deletion of old
@@ -2692,8 +2699,8 @@ their evidence left the session, a record shows the tool or skill in use, or the
 that stay, so those are worked out again.
 
 **The dashboard port is a persisted setting, not a fallback.** `settings.dashboard.port`
-(default `4747`) is what `kyberdash web` binds unless that run passed an explicit `--port`,
-which wins for the run only and is never stored. Saving the setting never rebinds the
+(default `4747`) is what `kyberdash web` binds unless that run passed an explicit `--port`
+or has `KYBER_DASH_PORT` set. Either wins for the run only and is never stored. Saving the setting never rebinds the
 running server; the next startup takes the persisted value. When the configured port is
 taken, `kyberdash web` fails (`SocketException` on bind) and exits rather than sliding onto
 a random port — a silent move would strand the tray, which attaches
