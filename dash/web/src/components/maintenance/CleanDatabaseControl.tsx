@@ -96,6 +96,15 @@ function unreadLine(result: CleanDatabaseResult): string | null {
   return unread === 0 ? null : `${unread} ${unread === 1 ? 'source' : 'sources'} could not be read (see Problems).`
 }
 
+/**
+ * Whether the engine reported nothing left undone; anything else is announced as an alert. When several harnesses were
+ * imported again, the engine does not say that it passed over one without local files, so that case is not seen here.
+ */
+function isCleanComplete(result: CleanDatabaseResult, importRequested: boolean): boolean {
+  const imported = importRequested ? result.reingested === true : result.reingested !== null
+  return result.records !== null && imported && unreadLine(result) === null
+}
+
 function formatCleanFailure(error: unknown): string {
   if (error instanceof KyberApiError && error.status === 409) {
     return `Clean did not run. ${jobRefusalLine(error.refusal)}`
@@ -109,6 +118,7 @@ export function CleanDatabaseControl({ harnesses }: CleanDatabaseControlProps) {
   const [selected, setSelected] = useState<string[]>([])
   const [wipeAll, setWipeAll] = useState(false)
   const [status, setStatus] = useState<string | null>(null)
+  const [statusError, setStatusError] = useState(false)
   // Re-ingest is opt-in (issue #319): the box ships unchecked, and the weeks
   // field only becomes a request once it is ticked.
   const [importHistory, setImportHistory] = useState(false)
@@ -131,17 +141,20 @@ export function CleanDatabaseControl({ harnesses }: CleanDatabaseControlProps) {
     cleanInFlight.current = true
     setPhase('in-flight')
     const scope = wipeAll ? { all: true } : { harnesses: selected }
+    const importRequested = importHistory && weeks !== null
     void cleanDatabase(
-      importHistory && weeks !== null
+      importRequested
         ? { ...scope, reingestWeeks: weeks, confirm: true }
         : { ...scope, confirm: true },
     )
       .then((result) => {
+        setStatusError(!isCleanComplete(result, importRequested))
         setStatus(formatCleanStatus(result))
         setPhase('done')
         void queryClient.invalidateQueries()
       })
       .catch((err: unknown) => {
+        setStatusError(true)
         setStatus(formatCleanFailure(err))
         setPhase('done')
       })
@@ -168,11 +181,14 @@ export function CleanDatabaseControl({ harnesses }: CleanDatabaseControlProps) {
       >
         Wipe database
       </button>
-      {status !== null && phase === 'done' && (
-        <p data-testid="clean-database-status" className={`${HELPER_TEXT} mt-density-hair`}>
-          {status}
-        </p>
-      )}
+      {/* Always present: a screen reader announces text that appears in a live region, not a region that appears. */}
+      <div data-testid="clean-database-announcement" role={phase === 'done' && statusError ? 'alert' : 'status'}>
+        {status !== null && phase === 'done' && (
+          <p data-testid="clean-database-status" className={`${HELPER_TEXT} mt-density-hair`}>
+            {status}
+          </p>
+        )}
+      </div>
       {phase === 'confirm' || phase === 'in-flight' ? (
         <div
           role="dialog"
@@ -187,7 +203,7 @@ export function CleanDatabaseControl({ harnesses }: CleanDatabaseControlProps) {
           <p className={HELPER_TEXT}>
             This wipes stored telemetry and cannot be undone. No backup is taken. OTLP-collected
             records have no source logs and will not come back; file-backed harnesses can import
-            folder history again, but only for the window you choose below.
+            folder history again for the window you choose below.
           </p>
           <fieldset className={INSET_FIELD}>
             <legend className="px-chrome-xs text-density-xs font-semibold text-heading">Scope</legend>

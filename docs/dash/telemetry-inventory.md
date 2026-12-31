@@ -24,7 +24,7 @@ serialized as `not_measurable` with a source-specific reason.
 
 Local-history ingest is the scheduled folder refresh, when it is on, and `kyber import-history` ([ADR 0016](../adr/0016-kyberdash-harness-source-refresh.md)):
 schema **20** (`source_checkpoint`, `record_provenance`, `refresh_run` with
-`history_weeks`), a UTC window of 2 weeks for a scheduled refresh and 1 to 52 for an import (default 1),
+`history_weeks`), a UTC window of 2 weeks for a scheduled refresh and 1 to 52 for an import (default 1; Cursor's chat database is read whatever the age of a chat),
 split client identities, Gemini never a stored harness id. `SURVEYED_HARNESSES` still names
 `gemini` as an E4 **survey family** for cache-counter vocabulary; that is not a coding-harness
 filter. A Gemini selector **label** may remain in the UI.
@@ -274,7 +274,7 @@ The file source is read twice over, and both reads write the **same** rows.
   default, so an unattended run reads none.
 - The **plugin-captured counter pass** (`JobSchedulerService.RefreshPluginCapturedCounters`), run
   on every refresh and every maintenance tick, reads the sessions the **plugin** captured, found
-  through the `droid` reader's own discovery and skipped when a file's checkpoint is unchanged. A
+  through the `droid` reader's own discovery. A
   live Factory session therefore reaches the dashboard with its totals rather than waiting for a
   folder import that is off by default. A paused install runs it on neither.
 
@@ -488,9 +488,9 @@ Mapping and coalescence in `ClaudeTranscriptMapper` (shipped after the #216 capt
 Repair for rows ingested before part capture: advancing the Claude family
 `parserContractVersion` in the harness-source registry makes prior
 `source_checkpoint` rows stale. The next folder import re-reads
-transcripts and re-synthesizes affected units inside the import's window
+the transcripts last active inside the import's window and rewrites all their rows
 ([ADR 0016](../adr/0016-kyberdash-harness-source-refresh.md)).
-Rows from before that window are not rewritten.
+Transcripts last active before that window keep theirs.
 `kyber backfill` cannot repair file-synth rows — their stored `raw` is the
 counter call, not the message body.
 
@@ -1065,8 +1065,7 @@ reason, never as zero, per [honest unobservability](../rules/honest-unobservabil
   growth. The audit write is fenced so it can never fail the ingest it audits.
 - **Coverage route.** `GET /api/kyber/coverage` returns the refresh window, the
   ingest activity above, per-reason quarantine counts, and `source_checkpoint`
-  statuses including `partial` ("N sources partial (problems recorded, coverage
-  incomplete)") with "0 records" shown only where `record_count` is a measured zero.
+  statuses (`ok`, `failed`, or `invalidated` after a store upgrade) with each `record_count`.
 - **Family display (display-only).** `harnessFamily` groups `claude-cli`,
   `claude-desktop`, and `claude-code` under the `claude-code` family label for
   display; stored ids stay verbatim, per-origin source counts stay visible

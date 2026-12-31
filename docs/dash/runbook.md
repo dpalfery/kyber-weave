@@ -471,10 +471,14 @@ Five things read the session files and databases the harnesses keep on this mach
 - **The one-time re-read** of already-imported Droid, Cursor and Warp files, on the first tick that is not
   paused, whatever the setting says.
 
+The weeks choose which files and conversations are read: those last active inside them. Each one is imported whole,
+including its older records. Cursor's chat database is the exception: every chat in it is read, however old, because its
+list of chats carries no dates.
+
 With the setting off, a tick still reads the files of the sessions a plugin captured, for their counters,
 then runs the retention purge and the projection. Apart from that one-time re-read, it writes no `refresh_run` row, so the audit trail never
 claims a source read that did not happen. **Refresh data** in the dashboard and the tray
-(`POST /api/kyber/refresh`) runs those same steps and does not read the harness folders, whatever the
+(`POST /api/kyber/refresh`) runs those same steps and imports no folder history, whatever the
 setting says ([ADR 0033](../adr/0033-kyberdash-surfaces-are-display-layers.md)).
 
 `kyberdash kyber refresh` in a terminal does not import. It does the same work as `kyberdash kyber build`
@@ -491,8 +495,8 @@ Parser-contract bumps: each harness-source descriptor carries a
 attaching conversation/tool-result parts on Desktop/CLI file-synth records
 ([issue #216](https://github.com/dpalfery/kyber-weave/issues/216)) — that version
 advances and the next folder import treats prior `source_checkpoint` rows as
-stale, re-reads transcript files, and re-synthesizes affected units
-inside the import's window. Rows from before that window are not rewritten. No separate repair command is required; prefer a
+stale, re-reads the transcript files last active inside the import's window, and rewrites all their
+rows. Files last active before that window keep theirs. No separate repair command is required; prefer a
 temporary `--db` when validating a bump.
 Capturable versus inherent-empty Claude buckets are recorded in the
 [telemetry inventory](telemetry-inventory.md#claude-desktop-and-cli-file-synth-parts-issue-216).
@@ -520,13 +524,10 @@ observe.
 
 Coverage route: `GET /api/kyber/coverage` returns the refresh window, per-source ingest
 activity (record counts from `records`, log sums and `lastReceivedAt` from `ingest_log`),
-per-reason quarantine counts, and `source_checkpoint` statuses including `partial`. An
-empty log and empty table yield `{ status: 'unknown' }` with a reason, never a zero.
-The dashboard's **Status** panel reads that route and lists sources discovered but not
-ingested, grouped by their persisted reason: `window_filtered` (all native records predate the
-refresh window; import more weeks with
-`kyberdash kyber import-history --weeks <n>`) or `no_recordable_events` (the file
-holds no usage or model events, so there is nothing to ingest).
+per-reason quarantine counts, and `source_checkpoint` statuses: `ok`, `failed`, or `invalidated` after a
+store upgrade. An empty log and empty table yield `{ status: 'unknown' }` with a reason, never a zero.
+The dashboard's **Status** panel reads that route but does not list sources that failed: those are under
+**Problems**. A source that was read but held nothing to store has no records and no reason.
 
 ### 2a.1 Degraded-but-successful refresh (`derivation_failed`)
 
@@ -634,6 +635,7 @@ kyberdash kyber import-history --weeks 14 --harness devin
 ```
 
 `--weeks <n>` is a whole number of weeks, 1 to 52; omission means **1** (the last 7 days).
+[§2a](#2a-local-harness-source-refresh) says what the weeks choose, and why they do not limit Cursor.
 `--harness <id>` narrows the import, repeatably. The command never reads or changes
 `settings.folder_import.scheduled` and is always allowed: whatever the setting says, an
 explicit import imports. A family name such as `copilot` stands for every member with local files.
@@ -1475,8 +1477,7 @@ neither holds a scheduler or an engine rule of its own
 **Status is read-only.** It carries the ingest coverage payload from
 `GET /api/kyber/coverage` ([§2a](#2a-local-harness-source-refresh)): the
 persisted refresh window and last successful run, per-source ingest activity with
-last-received, per-reason quarantine counts, `source_checkpoint` statuses including `partial`,
-and the zero-record reasons grouped by their persisted cause. It starts no job and writes
+last-received, and per-reason quarantine counts. It starts no job and writes
 nothing: its close and retry controls dismiss the panel and read the same route again. Any
 action that changes the store belongs in **Maintenance**, not here.
 

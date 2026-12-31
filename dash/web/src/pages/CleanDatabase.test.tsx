@@ -399,4 +399,39 @@ describe('Issue #312: Clean database control', () => {
     expect(status.textContent).toMatch(/failed/i)
     expect(status.textContent).not.toContain('boom')
   })
+
+  it.each([
+    ['a complete clean', false, 200, { harnesses: ['*'], wipe: { recordsDeleted: 3 }, reingested: false }, 'status'],
+    ['a complete clean and import', true, 200, { harnesses: ['*'], wipe: { recordsDeleted: 3 }, reingested: true, historyWeeks: 1, failedUnits: 0 }, 'status'],
+    ['sources left unread', true, 200, { harnesses: ['*'], wipe: { recordsDeleted: 3 }, reingested: true, historyWeeks: 1, failedUnits: 2 }, 'alert'],
+    ['unread sources not reported', true, 200, { harnesses: ['*'], wipe: { recordsDeleted: 3 }, reingested: true, historyWeeks: 1 }, 'alert'],
+    ['an import that did not happen', true, 200, { harnesses: ['*'], wipe: { recordsDeleted: 3 }, reingested: false }, 'alert'],
+    ['a record count not reported', false, 200, { harnesses: ['*'], reingested: false }, 'alert'],
+    ['an import not reported', false, 200, { harnesses: ['*'], wipe: { recordsDeleted: 3 } }, 'alert'],
+    ['a refusal', false, 409, { outcome: 'busy' }, 'alert'],
+    ['a failure', false, 500, { error: 'boom' }, 'alert'],
+  ])('announces the result to a screen reader: %s', async (_name, importHistory, httpStatus, json, role) => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({ ok: httpStatus === 200, status: httpStatus, json: async () => json }) as Response),
+    )
+
+    renderWithQuery(<CleanDatabaseControl harnesses={HARNESSES} />)
+    // The region is there before the result, or its text would not be announced.
+    const region = screen.getByTestId('clean-database-announcement')
+    expect(region.getAttribute('role')).toBe('status')
+    expect(region.textContent).toBe('')
+    fireEvent.click(await screen.findByTestId('clean-database-button'))
+    fireEvent.click(await screen.findByTestId('clean-database-wipe-all'))
+    if (importHistory) fireEvent.click(await screen.findByTestId('clean-database-import-history'))
+    fireEvent.click(await screen.findByTestId('clean-database-confirm'))
+
+    expect(region.contains(await screen.findByTestId('clean-database-status'))).toBe(true)
+    expect(region.getAttribute('role')).toBe(role)
+
+    // Opening the dialog again clears the result, so nothing old is announced with the next one.
+    fireEvent.click(await screen.findByTestId('clean-database-button'))
+    expect(region.textContent).toBe('')
+    expect(region.getAttribute('role')).toBe('status')
+  })
 })
