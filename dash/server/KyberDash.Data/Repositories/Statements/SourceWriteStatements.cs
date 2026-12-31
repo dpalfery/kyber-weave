@@ -27,7 +27,7 @@ internal sealed record InsertSource : IStoreStatement
     public required string HarnessId { get; init => field = StoreValue.Text("source", "harness_id", value); }
 
     /// <summary>What kind of source it is.</summary>
-    public required SourceKind SourceKind { get; init; }
+    public required SourceKind SourceKind { get; init => field = StoreValue.InSet(value, StoredVocabulary.FormatSourceKind); }
 
     /// <summary>Where the source is.</summary>
     public required string Locator { get; init => field = StoreValue.Text("source", "locator", value); }

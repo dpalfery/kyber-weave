@@ -134,7 +134,7 @@ internal static class StoredVocabulary
     {
         ReportedTotalDirection.Input => "input",
         ReportedTotalDirection.Output => "output",
-        _ => throw new ArgumentOutOfRangeException(nameof(direction), direction, "Unsupported reported total direction."),
+        _ => throw new DashValidationException(StoreErrorCodes.ConstraintViolatedCode, $"Unsupported ReportedTotalDirection '{direction}'."),
     };
 
     internal static ReportedTotalDirection ParseReportedDirection(string value) => value switch

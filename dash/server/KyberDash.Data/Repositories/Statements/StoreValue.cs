@@ -112,6 +112,19 @@ internal static class StoreValue
         return value;
     }
 
+    /// <summary>Returns <paramref name="value"/> when it belongs to its closed set.</summary>
+    /// <param name="value">Value to check.</param>
+    /// <param name="storedWord">Gives the word the store keeps for a value, and refuses a value without one.</param>
+    /// <typeparam name="T">The closed set.</typeparam>
+    /// <returns>The value, unchanged.</returns>
+    /// <exception cref="DashValidationException">The set does not hold the value.</exception>
+    internal static T InSet<T>(T value, Func<T, string> storedWord)
+        where T : struct, Enum
+    {
+        _ = storedWord(value);
+        return value;
+    }
+
     /// <summary>Returns the value to bind for an optional property.</summary>
     /// <param name="value">Value of the property.</param>
     /// <returns>The value, or SQL <c>NULL</c> when there is none.</returns>

@@ -458,6 +458,14 @@ public class SqliteRelationalStoreWriteTests
             [goodRecord with { Tool = goodRecord.Tool! with { Result = new CollectedToolContent(jsonText, 10, 10, null, null) } }],
             []);
         AssertRefusesJson(() => store.WriteBatch(badToolBatch), database);
+        AssertRefusesJson(
+            () => store.WriteBatch(badToolBatch with { Records = [goodRecord with { Tool = goodRecord.Tool! with { Input = new CollectedToolContent(jsonText, 10, 10, null, null) } }] }),
+            database);
+        AssertRefusesJson(() => store.WriteProblem(new CollectedProblem("k1", "warning", "C1", "msg", Location: jsonText)), database);
+
+        const EstimatedRecordTokens notDefined = (EstimatedRecordTokens)99;
+        AssertRefusesJson(() => store.ClearEstimatedRecordTokens(jsonText, "/tmp/x.jsonl", notDefined), database);
+        AssertRefusesJson(() => store.ClearEstimatedRecordTokens("claude-code", jsonText, notDefined), database);
 
         AssertRefusesJson(
             () => store.ReplaceSessionProjection(BuildMeasurableProjection("sess-1") with { Label = jsonText }),
@@ -558,6 +566,16 @@ public class SqliteRelationalStoreWriteTests
             [validRecord with { Signals = null! }],
             []);
         AssertConstraintViolated(() => store.WriteBatch(nullSignalsBatch), database);
+
+        // The operation of a record is checked before its name, so an unknown one is what the error names.
+        AssertConstraintViolated(
+            () => store.WriteBatch(nullSignalsBatch with { Records = [validRecord with { Op = (RecordOp)99, Name = "{}" }] }),
+            database);
+
+        Assert.All((double[])[double.NaN, double.PositiveInfinity, double.NegativeInfinity], amount =>
+            AssertConstraintViolated(
+                () => store.WriteBatch(nullSignalsBatch with { Records = [validRecord with { ReportedCost = new CollectedCost(amount, "USD") }] }),
+                database));
 
         Assert.Empty(database.ExecutedSql);
         Assert.False(Directory.Exists(rootDir));

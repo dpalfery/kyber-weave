@@ -15,7 +15,7 @@ internal sealed record InsertContentPart : IStoreStatement
     public required int Position { get; init; }
 
     /// <summary>What the part is.</summary>
-    public required ContentBucket Bucket { get; init; }
+    public required ContentBucket Bucket { get; init => field = StoreValue.InSet(value, StoredVocabulary.FormatContentBucket); }
 
     /// <inheritdoc />
     public void Bind(SqliteParameterCollection parameters)

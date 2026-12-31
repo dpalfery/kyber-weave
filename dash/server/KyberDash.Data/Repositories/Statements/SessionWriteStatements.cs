@@ -179,7 +179,7 @@ internal sealed record InsertSessionModelUsage : IStoreStatement
     public required string ModelId { get; init => field = StoreValue.Text("session_model_usage", "model_id", value); }
 
     /// <summary>Which tokens were counted.</summary>
-    public required TokenClass TokenClass { get; init; }
+    public required TokenClass TokenClass { get; init => field = StoreValue.InSet(value, StoredVocabulary.FormatTokenClass); }
 
     /// <summary>The count.</summary>
     public required long TokenCount { get; init; }
