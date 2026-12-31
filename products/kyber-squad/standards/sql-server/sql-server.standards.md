@@ -44,6 +44,33 @@ retired: its rules live here, in the six headings a technology folder requires.
 
 ## Coding standards
 
+### Ground and inspect first
+
+- Establish the target engine before anything else: SQL Server 2016, 2019, 2022 or 2025, Azure
+  SQL Database, Azure SQL Managed Instance, or Fabric.
+- Ground every recommendation in Microsoft Learn. Confirm version-specific behaviour,
+  deprecation and syntax there and cite the page used. Prefer `microsoft_docs_search` to find
+  the page and `microsoft_docs_fetch` for detail.
+- For an existing database, read the schema, indexes and constraints with the `mssql` tools
+  before proposing an edit. Never assume structure you can verify.
+
+### Hand-off
+
+A schema need arrives described in the task: record the design in the plan and get it
+approved, then publish the table-definition block (column names, data types, nullability, key
+and index declarations). Data-access and application code consume that block as the contract.
+
+### Reference pages
+
+- Security best practices: https://learn.microsoft.com/sql/relational-databases/security/sql-server-security-best-practices
+- SQL injection: https://learn.microsoft.com/sql/relational-databases/security/sql-injection
+- CREATE PROCEDURE: https://learn.microsoft.com/sql/t-sql/statements/create-procedure-transact-sql
+- T-SQL naming issues (SR0016): https://learn.microsoft.com/sql/tools/sql-database-projects/concepts/sql-code-analysis/t-sql-naming-issues
+- T-SQL design issues (SR0001/SR0008): https://learn.microsoft.com/sql/tools/sql-database-projects/concepts/sql-code-analysis/t-sql-design-issues
+- Index design guide: https://learn.microsoft.com/sql/relational-databases/sql-server-index-design-guide
+- SQL database projects: https://learn.microsoft.com/sql/tools/sql-database-projects/sql-database-projects
+- SqlPackage: https://learn.microsoft.com/sql/tools/sqlpackage/sqlpackage
+
 ### Queries
 
 - **Explicit `JOIN ... ON`.** Comma joins hide the condition, and a missing one is a cross

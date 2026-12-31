@@ -5,7 +5,7 @@ doc-type: reference
 status: current
 component: KyberSquad
 owner: dpalfery
-last-reviewed: 2026-12-27
+last-reviewed: 2026-12-30
 ---
 
 # Skill-resource dispositions and policy-line ledger
@@ -20,7 +20,7 @@ created it,
 
 **D2 — a skill's own directory is a durable home, except for a technology.** Review lenses,
 `kw-spec` phase references, PR provider files and scripts, the setup inventory, and
-`setup-dev-environment/agents/openai.yaml` stay where they are, with a recorded reason: they
+`kw-setup-dev-environment/agents/openai.yaml` stay where they are, with a recorded reason: they
 are procedure for a role or a tool, not how a technology is written. A **technology skill is
 not a home** (owner decision, 2026-11-22): the per-technology skills `csharp-dev`, `dal-dev`,
 `maui-dev`, `typescript-dev`, `rust-dev`, `python-dev`, `go-dev`, `github-devops` and
@@ -48,7 +48,7 @@ ledger row; a policy-looking line found elsewhere is `retained` with a reason.
 **Delivery.** `squad install` and `squad pack` render every file that some Markdown link chain,
 starting at a skill's own `SKILL.md`, actually reaches — a file named only in a code span is
 packaged into both archives but never rendered beside its principal. Every resource below
-that still ships is `rendered` except `skills/setup-dev-environment/agents/openai.yaml`, which is `packaged-only`
+that still ships is `rendered` except `skills/kw-setup-dev-environment/agents/openai.yaml`, which is `packaged-only`
 Codex skill-UI metadata that no instruction links to, and which stays that way by design (D6).
 The four technology checklists (`go.md`, `rust.md`, `tauri.md`, `typescript.md`) are `rendered`
 because `skills/code-review/SKILL.md` links them under Technology checklists.
@@ -99,11 +99,11 @@ it stands, not this ledger's quotations of what it used to say.
 | `skills/code-review/references/tauri.md` | review-pointer | pointer-already-#126 | rendered | the declared `<tauri-coding-standard>` | Pointer-only; names the `<tauri-coding-standard>` registry token and reports "no Tauri standard declared" when undeclared. Linked from `SKILL.md` under Technology checklists. |
 | `skills/code-review/references/typescript.md` | review-pointer | pointer-already-#126 | rendered | the declared `<typescript-coding-standard>` | Pointer-only; names the `<typescript-coding-standard>` registry token (`docs/standards/typescript/typescript.standards.md`). Linked from `SKILL.md` under Technology checklists. |
 | `skills/code-review/references/verifier-cycle.md` | procedure | retain-in-place | rendered | — | The review loop and what a verifier cycle re-checks, read in every cycle after the first; the gate run names it on its `next:` line. Split out of `SKILL.md` on 2026-11-13 so each review cycle reads only its own part. |
-| `skills/create-pull-request/assets/pull-request-description.md` | procedure | retain-in-place | rendered | — | The default pull request description template the skill fills when the host declares none. |
-| `skills/create-pull-request/providers/azure-devops.md` | provider-guidance | retain-in-place | rendered | — | Rewritten by the archived [provider-aware create-pull-request plan](../archive/plans/2026-09-28-provider-aware-create-pull-request.md); provider facts are sourced and cited in this file (D2). |
-| `skills/create-pull-request/providers/github.md` | provider-guidance | retain-in-place | rendered | — | Rewritten by the archived provider-aware create-pull-request plan; provider facts are sourced and cited in this file (D2). |
-| `skills/create-pull-request/scripts/github-create-pr.ps1` | script | retain-in-place | rendered | — | Rewritten by the archived provider-aware create-pull-request plan when `create-pull-request-github`'s scripts were relinked here (D2). |
-| `skills/create-pull-request/scripts/github-create-pr.sh` | script | retain-in-place | rendered | — | Rewritten by the archived provider-aware create-pull-request plan when `create-pull-request-github`'s scripts were relinked here (D2). |
+| `skills/kw-create-pull-request/assets/pull-request-description.md` | procedure | retain-in-place | rendered | — | The default pull request description template the skill fills when the host declares none. |
+| `skills/kw-create-pull-request/providers/azure-devops.md` | provider-guidance | retain-in-place | rendered | — | Rewritten by the archived [provider-aware create-pull-request plan](../archive/plans/2026-09-28-provider-aware-create-pull-request.md); provider facts are sourced and cited in this file (D2). |
+| `skills/kw-create-pull-request/providers/github.md` | provider-guidance | retain-in-place | rendered | — | Rewritten by the archived provider-aware create-pull-request plan; provider facts are sourced and cited in this file (D2). |
+| `skills/kw-create-pull-request/scripts/github-create-pr.ps1` | script | retain-in-place | rendered | — | Rewritten by the archived provider-aware create-pull-request plan when `create-pull-request-github`'s scripts were relinked here (D2). |
+| `skills/kw-create-pull-request/scripts/github-create-pr.sh` | script | retain-in-place | rendered | — | Rewritten by the archived provider-aware create-pull-request plan when `create-pull-request-github`'s scripts were relinked here (D2). |
 | `skills/csharp-dev/SKILL.md` | procedure | removed-with-skill | — | none | Router table only; "What this folder covers" in csharp.skills.md rewritten to name standards headings. Clean Architecture row pointed to host AGENTS.md (host-specific, superseded). |
 | `skills/csharp-dev/references/aspnetcore-webapi.md` | mixed | removed-with-skill | — | `standards/csharp/csharp.standards.md` → Coding standards › Web API surface | DTO/TypedResults/ProblemDetails/OpenAPI/cancellation/route constraints already stated (duplicate); moved ProducesResponseType-match, thin controllers, ApiController/Route; code samples and Microsoft doc links superseded (vendor docs). |
 | `skills/csharp-dev/references/azure-ai-rag.md` | mixed | removed-with-skill | — | `standards/csharp/csharp.standards.md` → Coding standards › Azure AI and retrieval | Moved portable decisions (index via options, hybrid search, batching, chunking, citations, de-dup, degrade, web credibility/rate limit, structured logging); secrets duplicate (Safety); SDK list, numeric tuning constants, agent/wrapper names superseded as host facts. |
@@ -159,8 +159,8 @@ it stands, not this ledger's quotations of what it used to say.
 | `skills/rust-dev/references/cross-compilation.md` | mixed | removed-with-skill | — | `standards/rust/rust.standards.md` → Naming and layout (Dependencies, Cross-platform); `rust.skills.md` → What this folder covers | Moved: pure-Rust crate preference, zigbuild/cross choice (use the one named, not both), musl static binary, `cargo tree -i openssl-sys --target all` check and `native-tls`, additive features (removal breaks other dependents), hand triples to devops; `rustup target add` + `cargo build --target` procedure to skills.md. Duplicate: rustls via features, SHA-pinned git rev with comment and why, commit Cargo.lock/--locked, cfg target-specific dependencies. Superseded: the reqwest and git-dependency TOML samples. |
 | `skills/rust-dev/references/errors-and-boundaries.md` | technique | removed-with-skill | — | `standards/rust/rust.standards.md` → Coding standards (Errors); `rust.rules.md` → Errors and async | Moved: keep `#[source]`/`#[from]`, never flatten to String, convert at the boundary, lowercase message style, `pub` vs `pub(crate)`, borrowed inputs/owned outputs, `#[non_exhaustive]`, let-else restructuring; no-unwrap added as a rule. Duplicate: thiserror in libraries, anyhow with context in binaries, no anyhow in public API, no unwrap/expect with clippy deny and invariant-message exception. Superseded: ConfigError/main code sample; "accept dependencies as parameters" (already in Stack). |
 | `skills/rust-dev/references/gates-and-platforms.md` | procedure | removed-with-skill | — | `standards/rust/rust.standards.md` → Commands (toolchain pin, Per platform) | Moved: `rust-toolchain.toml` pin and no `+nightly`, per-OS toolchain needs (Xcode CLT, build-essential, MSVC Build Tools), name unrun OS and uncompiled cfg branches in the digest. Duplicate: the fmt/clippy/build/test commands, `-D warnings`, item-scoped `#[allow]` with a reason, Path/PathBuf, cfg(unix) with Windows counterpart, never run the full suite (Done checklist, shared-rules). Superseded: the gate table (restates the Done checklist); "rustfmt normalizes line endings" (tool behaviour). |
-| `skills/setup-dev-environment/agents/openai.yaml` | metadata | retain-in-place | packaged-only | — | Codex skill-UI metadata (display name, default prompt, implicit-invocation policy); no instruction references it, so no closure reaches it (D2, D6). |
-| `skills/setup-dev-environment/references/inventory.md` | inventory | retain-in-place | rendered | — | Host bootstrap inventory reference; not a host-reversible policy (D2). |
+| `skills/kw-setup-dev-environment/agents/openai.yaml` | metadata | retain-in-place | packaged-only | — | Codex skill-UI metadata (display name, default prompt, implicit-invocation policy); no instruction references it, so no closure reaches it (D2, D6). |
+| `skills/kw-setup-dev-environment/references/inventory.md` | inventory | retain-in-place | rendered | — | Host bootstrap inventory reference; not a host-reversible policy (D2). |
 | `skills/task-gate/references/rework.md` | procedure | retain-in-place | rendered | — | The failure loop a gate failure sends a worker round: what to fix, when to rework, when to stop. Kyber-authored procedure rather than host-reversible policy, and the single home the trim in slice 8 moved the copies to. |
 | `skills/typescript-dev/SKILL.md` | procedure | removed-with-skill | — | none | Router table and "read only the relevant reference" rule; pointer to `docs_get_coding_standard_for_technology` is already the delivery mechanism, so nothing to move. |
 | `skills/typescript-dev/references/data-access.md` | technique | removed-with-skill | — | `standards/typescript/typescript.standards.md` → Coding standards (Data access); `typescript.rules.md` → Security and data handling | Moved: empty-id early return for `IN ()`, placeholders from `?` only, parameter cap/chunking, keyset cursor, time window, `.all()` vs `.iterate()`, no `readFile` on unbounded files, wide columns by primary key, prepare outside loop, BEGIN/COMMIT/ROLLBACK, fixed-object identifier allow-list; bound-values/allow-list also added as a rule. Duplicate: no SELECT *, no N+1, bound reads, parameterized SQL, prepared once, streaming. Superseded: before/after SQLite code samples (`node:sqlite` driver-specific illustration). |
@@ -287,6 +287,25 @@ references (dal-dev's three and csharp-dev's `aspnetcore-webapi.md` / `bff-yarp.
 | `skills/maui-dev/references/dependency-injection.md` | 50 | `Never register a ViewModel as Singleton` | duplicate | maui § Dependency injection | `AddTransient<LoginViewModel>` | — |
 | `skills/maui-dev/references/dependency-injection.md` | 112 | `to prevent null dependency injection on unexpected platforms` | migrated | maui § Dependency injection | `always ends in an` | — |
 | `skills/maui-dev/references/dependency-injection.md` | 120 | `retains stale data between navigations` | duplicate | maui § Dependency injection | `AddTransient<LoginViewModel>` | — |
+
+## On-demand skills withdrawn
+
+Decided 2026-12-30: Squad ships no on-demand skill. Each one's guidance was copied into the standard template
+that listed it; the skill itself is unchanged apart from its name and stays in this repository for its own use.
+The local build diagnostics of `dotnet-build-diagnostics` are in the C# standard only, not in `github-actions`.
+A host's existing standards files are not rewritten: `kyber-weave docs standards diff` shows the added text.
+
+| Withdrawn skill | Guidance now in | Kept here as |
+|---|---|---|
+| `aws-cli-queries` | `standards/aws/aws.standards.md`: Commands, Read-only inspection | `docs/standards/skills/dp-aws-cli-queries` |
+| `azure-resource-inspection` | `standards/azure/azure.standards.md`: Commands, Inspecting resources | `docs/standards/skills/dp-azure-resource-inspection` |
+| `dotnet-build-diagnostics` | `standards/csharp/csharp.standards.md`: Commands, Build diagnostics; the CI-failure part is also in `github-actions` | `docs/standards/skills/dp-dotnet-build-diagnostics` |
+| `go-gates` | `standards/go/go.standards.md`: Commands and Cross-platform | `docs/standards/skills/dp-go-gates` |
+| `maui-environment-doctor` | `standards/maui/maui.standards.md`: Commands, Environment diagnosis; the licence limits also in `maui.rules.md` | `docs/standards/skills/dp-maui-environment-doctor` |
+| `pylance-tooling` | `standards/python/python.standards.md`: Pylance tooling | `docs/standards/skills/dp-pylance-tooling` |
+| `rust-cross-build` | `standards/rust/rust.standards.md`: Cross-platform, the cross-build procedure | `docs/standards/skills/dp-rust-cross-build` |
+| `sql-server-reference` | `standards/sql-server/sql-server.standards.md`: Coding standards: Ground and inspect first, Hand-off, Reference pages | `docs/standards/skills/dp-sql-server-reference` |
+| `tauri-v2-reference` | `standards/tauri/tauri.standards.md`: Commands, Official documentation | `docs/standards/skills/dp-tauri-v2-reference` |
 
 ## Open follow-ups
 

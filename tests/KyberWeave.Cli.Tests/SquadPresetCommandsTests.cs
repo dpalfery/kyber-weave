@@ -450,7 +450,7 @@ public sealed class SquadPresetCommandsTests : IDisposable
                 [],
                 SquadStateMutation.Keep,
                 SquadStateMutation.Keep,
-                globalRoots);
+                usesPerTargetRoots: globalRoots is not null);
 
         public SquadDeploymentPlan CreateInstall(
             string targetRoot,

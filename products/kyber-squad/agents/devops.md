@@ -52,7 +52,7 @@ kyber-weave run start --harness <token> --type <type> --slug <slug> [--resume <b
 ## Delivery step
 
 When your task is the delivery step, push the run branch and open the pull request with the
-`create-pull-request` skill, on the platform the task names. Report the pull request's URL. Never
+`kw-create-pull-request` skill, on the platform the task names. Report the pull request's URL. Never
 force push and never push to the branch the run was cut from.
 
 ## Workflow

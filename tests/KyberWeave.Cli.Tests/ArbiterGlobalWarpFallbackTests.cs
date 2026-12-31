@@ -107,5 +107,8 @@ public sealed class ArbiterGlobalWarpFallbackTests
             SquadTarget.Warp => Path.Combine(root, ".warp"),
             _ => Path.Combine(root, ".other")
         };
+
+        /// <inheritdoc />
+        public string? HomeDirectory => null;
     }
 }

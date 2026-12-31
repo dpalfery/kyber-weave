@@ -8,7 +8,7 @@ namespace KyberWeave.Tests;
 
 /// <summary>
 /// Holds the skill naming rule (ADR 0097) over every skill folder this repository ships or uses: the name starts
-/// with <c>kw-</c>, equals the folder, matches no agent or MCP server, and has a description short enough to list.
+/// with <c>kw-</c> (or <c>dp-</c> for one that does not ship), equals the folder, matches no agent or MCP server, and has a description short enough to list.
 /// </summary>
 /// <remarks>
 /// The two lists hold what predates the rule. They only shrink: a new skill never goes on them, and a pull request
@@ -30,66 +30,26 @@ public sealed class SkillNamingTests
         ".claude/skills"
     ];
 
+    /// <summary>Roots whose skills do not ship, where one kept for this repository's own use is named <c>dp-</c>.</summary>
+    private static readonly string[] UnshippedRoots = ["docs/standards/skills", ".claude/skills"];
+
     private static readonly string[] McpServers = ["kw-docs", "kw-dash", "kw-arbiter"];
 
     /// <summary>Skills still under their old names; they are exempt from the prefix, clash and length checks.</summary>
     private static readonly string[] OldNames =
     [
-        "products/kyber-squad/skills/app-docs-standard",
-        "products/kyber-squad/skills/architecture-decision-record",
         "products/kyber-squad/skills/azure-cli",
         "products/kyber-squad/skills/azure-naming",
         "products/kyber-squad/skills/bug-crusher",
         "products/kyber-squad/skills/change-scope",
         "products/kyber-squad/skills/code-review",
-        "products/kyber-squad/skills/create-pull-request",
         "products/kyber-squad/skills/delivery-execution",
         "products/kyber-squad/skills/dp-code-reviewer",
         "products/kyber-squad/skills/github-cli",
         "products/kyber-squad/skills/lm-studio-cli",
-        "products/kyber-squad/skills/review-council",
-        "products/kyber-squad/skills/security-review",
-        "products/kyber-squad/skills/setup-dev-environment",
         "products/kyber-squad/skills/task-gate",
-        ".apm/skills/codegraph",
-        ".apm/skills/kyber-docs-authoring",
-        ".apm/skills/kyber-docs-integrity-review",
-        ".apm/skills/kyber-docs-onboarding-and-assessment",
-        ".apm/skills/kyber-weave-cli",
-        ".apm/skills/kyber-weave-model-profile",
-        ".apm/skills/spec-conductor",
-        "products/kyber-squad/standards/skills/aws-cli-queries",
-        "products/kyber-squad/standards/skills/azure-resource-inspection",
-        "products/kyber-squad/standards/skills/dotnet-build-diagnostics",
-        "products/kyber-squad/standards/skills/go-gates",
-        "products/kyber-squad/standards/skills/maui-environment-doctor",
-        "products/kyber-squad/standards/skills/pylance-tooling",
-        "products/kyber-squad/standards/skills/rust-cross-build",
-        "products/kyber-squad/standards/skills/sql-server-reference",
-        "products/kyber-squad/standards/skills/tauri-v2-reference",
-        "docs/standards/skills/dotnet-build-diagnostics",
-        "docs/standards/skills/rust-cross-build",
-        "docs/standards/skills/tauri-v2-reference",
         ".claude/skills/conductor-hill-climb",
         ".claude/skills/product-owner"
-    ];
-
-    /// <summary>
-    /// The shipped on-demand skills that had a name without the prefix, in ordinal order. Unlike
-    /// <see cref="OldNames"/> it does not shrink as they are renamed: a line leaves only with its
-    /// <see cref="KwSkillNames.Renamed"/> entry, two minor releases after the rename ships (ADR 0097 point 6).
-    /// </summary>
-    private static readonly string[] ShippedOnDemandBeforeThePrefix =
-    [
-        "aws-cli-queries",
-        "azure-resource-inspection",
-        "dotnet-build-diagnostics",
-        "go-gates",
-        "maui-environment-doctor",
-        "pylance-tooling",
-        "rust-cross-build",
-        "sql-server-reference",
-        "tauri-v2-reference"
     ];
 
     /// <summary>Skills that have the prefix but still carry a description over the limit.</summary>
@@ -107,7 +67,8 @@ public sealed class SkillNamingTests
     [Fact]
     public void EverySkillNameHasThePrefixUnlessItIsAKnownOldName()
     {
-        string[] unprefixed = [.. Skills().Select(skill => skill.Folder).Where(folder => !HasPrefix(folder))];
+        string[] unprefixed =
+            [.. Skills().Select(skill => skill.Folder).Where(folder => !HasPrefix(folder) && !IsLocal(folder))];
 
         AssertExactly(OldNames, unprefixed, $"Name a skill '{Prefix}<what it does>' (ADR 0097)");
     }
@@ -121,14 +82,39 @@ public sealed class SkillNamingTests
     public void ANameNeedsThePrefixAndTheFullForm(string name, bool fits) =>
         Assert.Equal(fits, HasPrefix($".apm/skills/{name}"));
 
-    /// <summary>Users' own skill lists hold these names, so each must go on working after its skill is renamed.</summary>
+    [Theory]
+    [InlineData("docs/standards/skills/dp-go-gates", true)]
+    [InlineData(".claude/skills/dp-private", true)]
+    [InlineData("products/kyber-squad/skills/dp-private", false)]
+    [InlineData(".apm/skills/dp-private", false)]
+    [InlineData("docs/standards/skills/go-gates", false)]
+    public void OnlyASkillThatDoesNotShipMayBeNamedDp(string folder, bool fits) =>
+        Assert.Equal(fits, IsLocal(folder));
+
+    /// <summary>Hosts hold these names in their skills lists, so dropping one turns their warning into an error.</summary>
     [Fact]
-    public void ExactlyTheShippedOnDemandSkillsThatWereRenamedAnswerToTheirOldName()
-    {
+    public void TheWithdrawnNamesAreTheNineThatShipped() =>
         Assert.Equal(
-            ShippedOnDemandBeforeThePrefix,
-            KwSkillNames.Renamed.Keys.Order(StringComparer.Ordinal));
-        Assert.All(KwSkillNames.Renamed, rename => Assert.Equal(Prefix + rename.Key, rename.Value));
+            [
+                "aws-cli-queries",
+                "azure-resource-inspection",
+                "dotnet-build-diagnostics",
+                "go-gates",
+                "maui-environment-doctor",
+                "pylance-tooling",
+                "rust-cross-build",
+                "sql-server-reference",
+                "tauri-v2-reference"
+            ],
+            KwSkillNames.Withdrawn.Order(StringComparer.Ordinal));
+
+    /// <summary>A host may still list a withdrawn name, so none of them may ship again as a different skill.</summary>
+    [Fact]
+    public void NoWithdrawnSkillStillShips()
+    {
+        string[] shipped = [.. Corpus.EnumerateDirectories("products/kyber-squad/standards/skills").Select(NameOf)];
+
+        Assert.Empty(shipped.Intersect(KwSkillNames.Withdrawn, StringComparer.Ordinal));
     }
 
     [Fact]
@@ -200,6 +186,11 @@ public sealed class SkillNamingTests
     /// </summary>
     private static bool HasPrefix(string folder) =>
         NameOf(folder).StartsWith(Prefix, StringComparison.Ordinal) && KwSkillNames.IsValid(NameOf(folder));
+
+    private static bool IsLocal(string folder) =>
+        UnshippedRoots.Any(root => folder.StartsWith(root + "/", StringComparison.Ordinal))
+        && NameOf(folder).StartsWith("dp-", StringComparison.Ordinal)
+        && KwSkillNames.IsValid(NameOf(folder));
 
     private static string NameOf(string folder) => folder[(folder.LastIndexOf('/') + 1)..];
 }

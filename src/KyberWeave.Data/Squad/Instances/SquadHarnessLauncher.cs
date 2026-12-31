@@ -1,6 +1,7 @@
 using System.Buffers;
 using System.Diagnostics;
 using KyberWeave.Contracts.Repositories;
+using KyberWeave.Domain.Host;
 
 namespace KyberWeave.Core.Squad.Deployment;
 

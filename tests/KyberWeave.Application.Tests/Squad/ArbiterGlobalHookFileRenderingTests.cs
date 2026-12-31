@@ -50,7 +50,7 @@ public sealed class ArbiterGlobalHookFileRenderingTests
             globalRoots: globalRoots,
             blocks: [block]);
 
-        _state.Transaction().Execute(plan);
+        _state.Transaction(globalRoots: globalRoots).Execute(plan);
 
         string actualPath = Path.Combine(
             globalRoots.ResolveGlobalRoot(target),
@@ -87,7 +87,7 @@ public sealed class ArbiterGlobalHookFileRenderingTests
             globalRoots: globalRoots,
             blocks: [block]);
 
-        _state.Transaction().Execute(plan);
+        _state.Transaction(globalRoots: globalRoots).Execute(plan);
 
         string content = _state.Files.ReadAllText(hookPath);
         Assert.Contains("user-own-lint", content, StringComparison.Ordinal);
@@ -107,7 +107,7 @@ public sealed class ArbiterGlobalHookFileRenderingTests
             {"SubagentStop": [{"hooks": [{"type": "command", "command": "user-own-stop-notifier"}]}]}
             """);
 
-        _state.Transaction().Execute(_state.Planner.CreateInstall(
+        _state.Transaction(globalRoots: globalRoots).Execute(_state.Planner.CreateInstall(
             home,
             SquadDeploymentScope.Global,
             CursorLock(),
@@ -127,7 +127,7 @@ public sealed class ArbiterGlobalHookFileRenderingTests
         Assert.Contains("user-own-stop-notifier", stop.ToJsonString(), StringComparison.Ordinal);
 
         SquadReceipt receipt = Assert.IsType<SquadReceipt>(store.ReadReceipt(home, SquadDeploymentScope.Global));
-        _state.Transaction().Execute(_state.Planner.CreateUninstall(
+        _state.Transaction(globalRoots: globalRoots).Execute(_state.Planner.CreateUninstall(
             home,
             SquadDeploymentScope.Global,
             receipt,
@@ -153,7 +153,7 @@ public sealed class ArbiterGlobalHookFileRenderingTests
 
         SquadRenderedBlock current = CreateBlock(SquadTarget.Antigravity, SquadHookBlockFormat.Antigravity);
         SquadRenderedBlock stale = current with { RelativePath = ".agents/hooks.json" };
-        _state.Transaction().Execute(_state.Planner.CreateInstall(
+        _state.Transaction(globalRoots: globalRoots).Execute(_state.Planner.CreateInstall(
             home,
             SquadDeploymentScope.Global,
             CursorLock(),
@@ -169,7 +169,7 @@ public sealed class ArbiterGlobalHookFileRenderingTests
         SquadReceipt receipt = Assert.IsType<SquadReceipt>(store.ReadReceipt(home, SquadDeploymentScope.Global));
         Assert.Equal(".agents/hooks.json", Assert.Single(receipt.Blocks).RelativePath);
 
-        _state.Transaction().Execute(_state.Planner.CreateUninstall(
+        _state.Transaction(globalRoots: globalRoots).Execute(_state.Planner.CreateUninstall(
             home,
             SquadDeploymentScope.Global,
             receipt,

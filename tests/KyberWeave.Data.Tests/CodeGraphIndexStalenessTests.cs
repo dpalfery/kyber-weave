@@ -1,6 +1,6 @@
 using System.ComponentModel;
-using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.CodeGraph;
+using KyberWeave.Domain.Processes;
 using KyberWeave.Tests.Fakes;
 using KyberWeave.Tests.FileSystem;
 using Microsoft.Extensions.Time.Testing;

@@ -1,6 +1,6 @@
 using System.Globalization;
-using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.Squad.Deployment;
+using KyberWeave.Domain.Files;
 using KyberWeave.Tests.FileSystem;
 
 namespace KyberWeave.Testing.Squad;

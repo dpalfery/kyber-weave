@@ -8,8 +8,8 @@ namespace KyberWeave.Tests;
 
 /// <summary>
 /// The Kyber-Docs skill set: <c>second-brain</c> moved out of Squad to
-/// <c>.apm/skills/kyber-docs-onboarding-and-assessment</c>, the two remaining Kyber-Weave
-/// documentation skills take <c>kyber-docs-*</c> names, no Kyber-Docs skill lives in Squad,
+/// <c>.apm/skills/kw-docs-onboarding</c>, the two remaining Kyber-Weave
+/// documentation skills take <c>kw-docs-*</c> names, no Kyber-Docs skill lives in Squad,
 /// the onboarding skill names its report states, and no skill embeds a literal <c>docs/</c> path.
 /// </summary>
 public sealed class KyberDocsSkillSetTests
@@ -34,9 +34,9 @@ public sealed class KyberDocsSkillSetTests
     /// directory: the directory is the install identity APM deploys.
     /// </summary>
     [Theory]
-    [InlineData("kyber-docs-authoring")]
-    [InlineData("kyber-docs-integrity-review")]
-    [InlineData("kyber-docs-onboarding-and-assessment")]
+    [InlineData("kw-docs-authoring")]
+    [InlineData("kw-docs-integrity-review")]
+    [InlineData("kw-docs-onboarding")]
     public void KyberDocsSkillShipsSkillMdWithMatchingName(string skillName)
     {
         string skillFile = $"{ApmSkillsRoot}/{skillName}/SKILL.md";
@@ -82,7 +82,7 @@ public sealed class KyberDocsSkillSetTests
     }
 
     /// <summary>
-    /// Kyber-Docs skills are never duplicated into the Squad source tree: no <c>kyber-docs-*</c>
+    /// Kyber-Docs skills are never duplicated into the Squad source tree: no <c>kw-docs-*</c>
     /// directory or skill identity may live under <c>products/kyber-squad</c>. Their single source
     /// is <c>.apm/skills</c>, and Squad adds them from there when it builds the tree, so they still
     /// reach every Squad deployment. This guard passes on the phase-1 tree by design.
@@ -92,12 +92,12 @@ public sealed class KyberDocsSkillSetTests
     {
         SquadSource source = CanonicalSquadTree.SharedSource;
         string[] kyberDocsDirs = Corpus.EnumerateDirectories($"{ProductRoot}/skills")
-            .Where(directory => Path.GetFileName(directory).StartsWith("kyber-docs-", StringComparison.Ordinal))
+            .Where(directory => Path.GetFileName(directory).StartsWith("kw-docs-", StringComparison.Ordinal))
             .ToArray();
 
         Assert.DoesNotContain(
             source.Skills,
-            skill => skill.Name.StartsWith("kyber-docs-", StringComparison.Ordinal));
+            skill => skill.Name.StartsWith("kw-docs-", StringComparison.Ordinal));
         Assert.Empty(kyberDocsDirs);
     }
 
@@ -109,7 +109,7 @@ public sealed class KyberDocsSkillSetTests
     [Fact]
     public void OnboardingSkillNamesTheRemediator()
     {
-        string skill = Corpus.ReadText($"{ApmSkillsRoot}/kyber-docs-onboarding-and-assessment/SKILL.md");
+        string skill = Corpus.ReadText($"{ApmSkillsRoot}/kw-docs-onboarding/SKILL.md");
 
         Assert.Contains("docs-dev", skill, StringComparison.Ordinal);
     }
@@ -121,9 +121,9 @@ public sealed class KyberDocsSkillSetTests
     /// working. Same shape as the harvest contract's portable-files guard.
     /// </summary>
     [Theory]
-    [InlineData("kyber-docs-authoring")]
-    [InlineData("kyber-docs-integrity-review")]
-    [InlineData("kyber-docs-onboarding-and-assessment")]
+    [InlineData("kw-docs-authoring")]
+    [InlineData("kw-docs-integrity-review")]
+    [InlineData("kw-docs-onboarding")]
     public void NoLiteralDocsPathsInKyberDocsSkills(string skillName)
     {
         string skillRoot = $"{ApmSkillsRoot}/{skillName}";

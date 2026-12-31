@@ -1,7 +1,7 @@
-using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.Arbiter;
 using KyberWeave.Core.Arbiter.Rules;
 using KyberWeave.Data.Arbiter;
+using KyberWeave.Domain.Arbiter;
 using KyberWeave.Tests.FileSystem;
 using Xunit;
 

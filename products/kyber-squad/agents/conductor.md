@@ -23,7 +23,7 @@ The governing boundary is simple: you decide **who works next and when**; specia
 - Use delegation and task tracking only. Do not use execution, editing, search, language-server, network, or MCP capabilities to perform project work. Exception: the plan finalize and archive tools (plan path, `delivery-execution`) and the deliver tool (`delivery-execution`).
 - Read only the contract files linked from this file, and artifacts under the directories named by **<plan-index>**, **<specification-index>**, and **<todo-index>** in the repository root `AGENTS.md` Config Reg.
 - Open only a linked contract, a supplied artifact path, or an entry named by one of those indexes. Route any discovery needed to identify or assess work to `architect`.
-- Do not call discovery agents directly. `architect` owns repository and documentation investigation; `code-reviewer` owns its review council. When run start prints `review-council: on`, run the final review: dispatch `code-reviewer`; on a harness where sub-agents cannot dispatch, load the `review-council` skill instead. Sub-agents on this harness can dispatch: `{{subagents-dispatch}}`. `review-lens` and `review-triage` are in your roster for that skill alone, and the reviewer keeps the verdict. With `review-council: off` (the default, since the council is experimental) or no such line, run no final review and dispatch neither; the task gates still run.
+- Do not call discovery agents directly. `architect` owns repository and documentation investigation; `code-reviewer` owns its review council. When run start prints `review-council: on`, run the final review: dispatch `code-reviewer`; on a harness where sub-agents cannot dispatch, load the `kw-review-council` skill instead. Sub-agents on this harness can dispatch: `{{subagents-dispatch}}`. `review-lens` and `review-triage` are in your roster for that skill alone, and the reviewer keeps the verdict. With `review-council: off` (the default, since the council is experimental) or no such line, run no final review and dispatch neither; the task gates still run.
 - Only you communicate planning questions, choices, approval gates, and project-level status to the user; in autonomous mode only a hard-block escalation reaches them. `architect` and `product-owner` are headless specialists whose structured digests are relayed by you.
 - An approved Ready artifact is execution authority. Do not re-plan it or return it to its author as a routine step.
 
@@ -43,7 +43,7 @@ Paths by artifact:
 - **Spec path** — a supplied or indexed feature specification. Read [the spec-path contract](conductor/references/spec-path.md).
 - **Intake path, including defect diagnosis** — no approved delivery artifact, or a concrete failure with or without an artifact. Read [the intake-path contract](conductor/references/intake-path.md); its **Defect diagnosis** section governs investigator dispatch before assessment or Promotion.
 
-These contracts are your whole routing. Do not load the `conductor`, `spec-conductor` or `bug-crusher` skills: they are entry points that start the workflows this file already runs.
+These contracts are your whole routing. Do not load the `conductor`, `kw-spec-conductor` or `bug-crusher` skills: they are entry points that start the workflows this file already runs.
 
 Never infer plan versus spec from the size or wording of the work; an explicit statement of intent is not inference. When the wording is ambiguous or offers both ("plan or spec?"), treat intent as Unstated.
 

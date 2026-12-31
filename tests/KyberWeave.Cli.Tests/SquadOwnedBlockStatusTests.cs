@@ -325,7 +325,7 @@ public sealed class SquadOwnedBlockStatusTests
             new FixedTimeProvider(InstalledAt),
             globalRoots: globalRoots,
             blocks: [GlobalHooksBlock(SquadTarget.Cursor), GlobalHooksBlock(SquadTarget.Codex)]);
-        _state.Transaction().Execute(plan);
+        _state.Transaction(globalRoots: globalRoots).Execute(plan);
         return new GlobalBlockDeployment(store, globalRoots, home);
     }
 

@@ -259,7 +259,7 @@ internal static class SquadTestCommands
             services.SourceLoader(),
             services.PresetValidator(),
             state.Planner,
-            new InMemoryTransactions(state),
+            new InMemoryTransactions(state, globalRoots),
             new SquadResponseGuidanceReader(state.Files, state.Files, state.Semantics),
             new FactoryHooksShadowing(state.Files),
             new SquadCanonicalProfileStore(state.UserPaths, state.Files),
@@ -418,9 +418,11 @@ internal static class SquadTestCommands
             new SquadCommandRoots(state.Files, state.Paths, state.Environment, console));
     }
 
-    private sealed class InMemoryTransactions(InMemorySquadState state) : ISquadTransactionFactory
+    private sealed class InMemoryTransactions(
+        InMemorySquadState state,
+        ISquadGlobalRootResolver? globalRoots) : ISquadTransactionFactory
     {
-        public ISquadTransaction Create(ISquadTransactionObserver? observer) => state.Transaction(observer);
+        public ISquadTransaction Create(ISquadTransactionObserver? observer) => state.Transaction(observer, globalRoots);
     }
 
     public static SquadStatusCommand Status(
@@ -529,14 +531,15 @@ internal static class SquadTestCommands
         Func<string?, ISquadUserPaths, SquadCanonicalProfiles?>? canonicalProfileResolver = null)
     {
         SquadStateStore store = stateStore ?? SquadHostDefaults.ResolveStateStore(userPaths);
+        ISquadGlobalRootResolver roots = globalRoots ?? SquadHostDefaults.ResolveGlobalRoots();
         return new SquadPresetUseCommand(
             store,
-            globalRoots ?? SquadHostDefaults.ResolveGlobalRoots(),
+            roots,
             new SquadModelPresetStore(store.UserPaths, new PhysicalFileSystem()),
             RealSquadSelectionStore.Create(store.UserPaths),
             Profiles(store, canonicalProfileResolver),
             RealSquadDeployment.Planner,
-            RealSquadDeployment.TransactionFactory(store),
+            RealSquadDeployment.TransactionFactory(store, roots),
             SquadFileSystemPathSemantics.Instance,
             PhysicalRoots(CapturedSquadConsole()),
             new PhysicalFileSystem(),
@@ -552,13 +555,14 @@ internal static class SquadTestCommands
         Func<string?, ISquadUserPaths, SquadCanonicalProfiles?>? canonicalProfileResolver = null)
     {
         SquadStateStore store = stateStore ?? SquadHostDefaults.ResolveStateStore(userPaths);
+        ISquadGlobalRootResolver roots = globalRoots ?? SquadHostDefaults.ResolveGlobalRoots();
         return new SquadPresetClearCommand(
             store,
-            globalRoots ?? SquadHostDefaults.ResolveGlobalRoots(),
+            roots,
             RealSquadSelectionStore.Create(store.UserPaths),
             Profiles(store, canonicalProfileResolver),
             RealSquadDeployment.Planner,
-            RealSquadDeployment.TransactionFactory(store),
+            RealSquadDeployment.TransactionFactory(store, roots),
             SquadFileSystemPathSemantics.Instance,
             PhysicalRoots(CapturedSquadConsole()),
             new PhysicalFileSystem(),

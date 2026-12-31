@@ -165,7 +165,7 @@ public sealed class ArbiterConfigResolver(
         Match match = Regex.Match(message, @"KW-ARB-CONFIG-\d{3}");
         string code = match.Success
             ? match.Value
-            : IDocsHostConfiguration.ConfigLoadErrorCode;
+            : KyberWeaveConfigDiagnosticCodes.LoadError;
         return new Diagnostic(
             code,
             Severity.Error,

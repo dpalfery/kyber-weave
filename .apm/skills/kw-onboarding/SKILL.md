@@ -1,6 +1,6 @@
 ---
 name: kw-onboarding
-description: "Guided first-time setup of Kyber-Weave and Kyber-Squad on a machine and repository: doctor, CodeGraph index, kw-docs and codegraph MCP servers, harness install with Arbiter hooks, every setting with its default, model profiles, the decision-model key, and a check of the repository's rules for conflicts. Safe to re-run. Use when a user says set up, onboard, get started with, or configure Kyber-Weave or Kyber-Squad, or asks to audit AGENTS.md or asks why agents get conflicting, contradictory or stale rules and instructions. Do NOT use for onboarding a repository's documentation (kyber-docs-onboarding-and-assessment) or for authoring a model preset (kyber-weave-model-profile)."
+description: "Guided first-time setup of Kyber-Weave and Kyber-Squad on a machine and repository: doctor, CodeGraph index, kw-docs and codegraph MCP servers, harness install with Arbiter hooks, every setting with its default, model profiles, the decision-model key, and a check of the repository's rules for conflicts. Safe to re-run. Use when a user says set up, onboard, get started with, or configure Kyber-Weave or Kyber-Squad, or asks to audit AGENTS.md or asks why agents get conflicting, contradictory or stale rules and instructions. Do NOT use for onboarding a repository's documentation (kw-docs-onboarding) or for authoring a model preset (kw-model-profile)."
 license: MIT
 metadata:
   author: dpalfery
@@ -65,7 +65,7 @@ when the user needs it to look something up.
 2. Run the read-only detection in [references/first-look.md](references/first-look.md) and show
    its short "here is what I found" summary before the first question. Every later question
    refers back to it.
-3. Missing `kyber-weave`: stop and point at the install one-liner in the `kyber-weave-cli` skill.
+3. Missing `kyber-weave`: stop and point at the install one-liner in the `kw-cli` skill.
    No `.kyber-weave/kyber-weave.yml`, or a CLI older than the installed squad: ask using the
    context in first-look.md.
 
@@ -120,7 +120,7 @@ and then only this step.
 2. Re-run `kyber-weave doctor --check .` and `kyber-weave arbiter status`.
 3. Summarise in plain words, in three short lists: already in place, changed now, declined or left
    for later (each with what it would do and the command). No rule ids.
-4. Next: when the Config Reg's `<onboarding>` line is missing, the `kyber-docs-onboarding-and-assessment`
+4. Next: when the Config Reg's `<onboarding>` line is missing, the `kw-docs-onboarding`
    skill onboards the repository's documentation and records the answer runs need (already `done`
    or `declined`: say so and skip it); then start work through the conductor.
 5. Name each harness to restart because its agents, hooks or MCP configuration changed.

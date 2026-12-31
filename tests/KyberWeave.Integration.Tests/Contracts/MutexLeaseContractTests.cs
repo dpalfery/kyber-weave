@@ -1,5 +1,6 @@
 using KyberWeave.Contracts.Host;
 using KyberWeave.Data.Host;
+using KyberWeave.Domain.Host;
 using KyberWeave.Tests.Lease;
 using Xunit;
 

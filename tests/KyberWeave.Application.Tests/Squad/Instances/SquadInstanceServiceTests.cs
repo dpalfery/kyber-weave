@@ -2,6 +2,7 @@ using KyberWeave.Contracts.Repositories;
 using KyberWeave.Contracts.Services;
 using KyberWeave.Core.Squad.Deployment;
 using KyberWeave.Core.Squad.Model;
+using KyberWeave.Domain.Squad;
 using KyberWeave.Tests.Fakes;
 using KyberWeave.Tests.FileSystem;
 using Xunit;
@@ -108,6 +109,9 @@ public sealed class SquadInstanceServiceTests
     private sealed class NoGlobalRoots : ISquadGlobalRootResolver
     {
         public string ResolveGlobalRoot(SquadTarget target) => throw new NotSupportedException();
+
+        /// <inheritdoc />
+        public string? HomeDirectory => null;
     }
 
     private sealed class NoLinkSync : ISquadInstanceLinkSync

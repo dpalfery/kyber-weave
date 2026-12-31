@@ -275,7 +275,7 @@ public static partial class TriggerClassifier
         if (string.Equals(marker, DispatchHeaders.RunStart, StringComparison.Ordinal))
             return ArbiterTriggers.Investigate;
 
-        // Where a sub-agent cannot dispatch, the review-council skill has the session a human started (the
+        // Where a sub-agent cannot dispatch, the kw-review-council skill has the session a human started (the
         // conductor, or bug-crusher) seat the council for code-reviewer (ADR 0079); a council seat is the same
         // lens or refutation spawn whichever of them dispatches it.
         bool reviewer = AgentRoles.IsReviewer(caller);

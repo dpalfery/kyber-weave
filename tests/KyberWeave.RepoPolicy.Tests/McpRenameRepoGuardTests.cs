@@ -470,7 +470,7 @@ public sealed class McpRenameRepoGuardTests
     [InlineData("dash/web/src/lib/kyberApi.ts", true)]
     [InlineData("dash/scripts/build-sbom.mjs", true)]
     [InlineData("products/kyber-squad/mcp.json", true)]
-    [InlineData(".apm/skills/codegraph/SKILL.md", true)]
+    [InlineData(".apm/skills/kw-codegraph/SKILL.md", true)]
     [InlineData("docs/install.md", true)]
     [InlineData("docs/plans/mcp-server-and-tool-rename.md", false)]
     [InlineData("docs/archive/plans/2026-10-31-universal-kyber-weave-mcp-grant.md", false)]

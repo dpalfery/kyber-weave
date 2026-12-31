@@ -8,6 +8,7 @@ using KyberWeave.Core.Arbiter.Credentials;
 using KyberWeave.Core.Arbiter.Rules;
 using KyberWeave.Core.Configuration;
 using KyberWeave.Core.Squad.Deployment;
+using KyberWeave.Domain.Arbiter;
 using Spectre.Console;
 using Spectre.Console.Cli;
 

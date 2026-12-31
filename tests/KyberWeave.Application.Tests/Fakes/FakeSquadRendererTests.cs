@@ -164,7 +164,7 @@ public sealed class FakeSquadRendererTests
         await cancellation.CancelAsync();
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(
-            () => renderer.RenderAsync(Request, cancellation.Token));
+            () => renderer.RenderAsync(Request, cancellationToken: cancellation.Token));
 
         Assert.Empty(renderer.RenderRequests);
     }

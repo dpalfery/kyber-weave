@@ -335,7 +335,7 @@ public sealed class SquadDocsHarvestContractTests
 
     /// <summary>
     /// The host pull-request template carries a Documentation impact section, so the
-    /// create-pull-request skill has a host heading to fill rather than inventing one.
+    /// kw-create-pull-request skill has a host heading to fill rather than inventing one.
     /// </summary>
     [Fact]
     public void PullRequestTemplateCarriesDocumentationImpact()
@@ -365,7 +365,7 @@ public sealed class SquadDocsHarvestContractTests
             Path.Combine("agents", "bug-crusher.md"),
             Path.Combine("agents", "architect", "references", "plan-authoring.md"),
             Path.Combine("skills", "bug-crusher", "SKILL.md"),
-            Path.Combine("skills", "create-pull-request", "SKILL.md"),
+            Path.Combine("skills", "kw-create-pull-request", "SKILL.md"),
             Path.Combine("skills", "kw-spec", "references", "design-phase.md"),
             Path.Combine("skills", "kw-spec", "references", "tasks-phase.md"),
             Path.Combine("skills", "kw-spec", "references", "closeout-phase.md"),

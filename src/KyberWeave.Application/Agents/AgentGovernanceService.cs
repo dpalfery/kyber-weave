@@ -7,6 +7,7 @@ using KyberWeave.Core.Agents.Security;
 using KyberWeave.Core.Agents.Validation;
 using KyberWeave.Core.Configuration;
 using KyberWeave.Core.Diagnostics;
+using KyberWeave.Domain.Agents;
 
 namespace KyberWeave.Application.Agents;
 

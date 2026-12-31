@@ -3,6 +3,8 @@ using System.Text.Json;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.Processes;
 using KyberWeave.Domain.Doctor;
+using KyberWeave.Domain.Host;
+using KyberWeave.Domain.Processes;
 using KyberWeave.Kernel.FileSystem;
 
 namespace KyberWeave.Application.Doctor;

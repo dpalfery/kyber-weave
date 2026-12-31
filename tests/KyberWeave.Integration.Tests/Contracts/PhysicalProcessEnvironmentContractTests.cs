@@ -2,6 +2,7 @@ using System.Collections;
 using System.Runtime.InteropServices;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Data.Host;
+using KyberWeave.Domain.Host;
 using KyberWeave.Tests.Host;
 
 namespace KyberWeave.Integration.Tests.Contracts;

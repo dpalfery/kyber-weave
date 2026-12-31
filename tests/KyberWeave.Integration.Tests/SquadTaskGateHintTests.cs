@@ -478,5 +478,8 @@ public sealed class SquadTaskGateHintTests
             requested == SquadTarget.Codex
                 ? root
                 : throw new ArgumentOutOfRangeException(nameof(requested), requested, "No root mapped for target.");
+
+        /// <inheritdoc />
+        public string? HomeDirectory => null;
     }
 }

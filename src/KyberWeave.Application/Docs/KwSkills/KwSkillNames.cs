@@ -1,25 +1,25 @@
 namespace KyberWeave.Core.Docs.KwSkills;
 
-/// <summary>The spelling every skill name must have.</summary>
+/// <summary>The spelling every skill name must have, and the on-demand skills that no longer ship.</summary>
 internal static class KwSkillNames
 {
-    /// <summary>The new name of each shipped on-demand skill that had one without the <c>kw-</c> prefix.</summary>
+    /// <summary>The on-demand skills Kyber-Weave shipped and no longer does.</summary>
     /// <remarks>
-    /// An entry takes effect once the skill ships under its new name. Delete it two minor releases after that
-    /// (ADR 0097). A skill that never had another name gets no entry.
+    /// The standard templates state their guidance. A host's skills list may still name one, copied from a
+    /// template, so such a name is a warning rather than an unknown one. A repository skill with the name wins.
     /// </remarks>
-    public static IReadOnlyDictionary<string, string> Renamed { get; } =
-        new Dictionary<string, string>(StringComparer.Ordinal)
+    public static IReadOnlySet<string> Withdrawn { get; } =
+        new HashSet<string>(StringComparer.Ordinal)
         {
-            ["aws-cli-queries"] = "kw-aws-cli-queries",
-            ["azure-resource-inspection"] = "kw-azure-resource-inspection",
-            ["dotnet-build-diagnostics"] = "kw-dotnet-build-diagnostics",
-            ["go-gates"] = "kw-go-gates",
-            ["maui-environment-doctor"] = "kw-maui-environment-doctor",
-            ["pylance-tooling"] = "kw-pylance-tooling",
-            ["rust-cross-build"] = "kw-rust-cross-build",
-            ["sql-server-reference"] = "kw-sql-server-reference",
-            ["tauri-v2-reference"] = "kw-tauri-v2-reference"
+            "aws-cli-queries",
+            "azure-resource-inspection",
+            "dotnet-build-diagnostics",
+            "go-gates",
+            "maui-environment-doctor",
+            "pylance-tooling",
+            "rust-cross-build",
+            "sql-server-reference",
+            "tauri-v2-reference"
         };
 
     /// <summary>True for lowercase letters and digits in hyphen-separated, non-empty groups: <c>^[a-z0-9]+(-[a-z0-9]+)*$</c>.</summary>

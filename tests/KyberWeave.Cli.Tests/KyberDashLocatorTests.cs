@@ -1,5 +1,5 @@
 using KyberWeave.Cli.Commands.Squad.Infrastructure;
-using KyberWeave.Contracts.Repositories;
+using KyberWeave.Domain.Host;
 using KyberWeave.Tests.Fakes;
 using KyberWeave.Tests.FileSystem;
 using Xunit;

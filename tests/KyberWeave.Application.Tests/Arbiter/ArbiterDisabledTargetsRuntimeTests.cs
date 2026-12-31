@@ -5,6 +5,7 @@ using KyberWeave.Contracts.Repositories;
 using KyberWeave.Contracts.Services;
 using KyberWeave.Core.Arbiter;
 using KyberWeave.Core.Configuration;
+using KyberWeave.Domain.Docs;
 using Xunit;
 
 namespace KyberWeave.Tests.Arbiter;

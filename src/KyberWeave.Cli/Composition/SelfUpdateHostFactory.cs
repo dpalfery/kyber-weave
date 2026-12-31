@@ -1,6 +1,7 @@
 using System.Reflection;
 using KyberWeave.Application.Update;
 using KyberWeave.Contracts.Repositories;
+using KyberWeave.Domain.Host;
 using KyberWeave.Domain.Update;
 
 namespace KyberWeave.Cli.Composition;

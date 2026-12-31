@@ -57,7 +57,7 @@ public sealed class ReviewCatalogueService(
                                        or System.Security.SecurityException)
         {
             report.Add(new Diagnostic(
-                IDocsHostConfiguration.ConfigLoadErrorCode,
+                KyberWeaveConfigDiagnosticCodes.LoadError,
                 Severity.Error,
                 $"Cannot resolve path '{request.Path}': {ex.Message}",
                 "kyber-weave.yml",

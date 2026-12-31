@@ -42,7 +42,7 @@ namespace KyberWeave.Arbiter.Hooks.Adapters;
 /// trusted pre-dispatch answers are kept in memory by tool-call id, and a repeat
 /// for the same id returns the stored document without re-evaluating.
 /// </remarks>
-public sealed partial class CopilotHookAdapter : IHarnessHookAdapter
+public sealed partial class CopilotHookAdapter : HarnessHookAdapter
 {
     /// <summary>The VS Code Local-schema harness token.</summary>
     public static string VsCodeToken => HarnessRegistry.CopilotVsCodeToken;
@@ -79,10 +79,10 @@ public sealed partial class CopilotHookAdapter : IHarnessHookAdapter
     }
 
     /// <inheritdoc/>
-    public string HarnessToken => _harnessToken;
+    public override string HarnessToken => _harnessToken;
 
     /// <inheritdoc/>
-    public bool IsPassThrough(JsonElement payload, string? renderedCaller)
+    public override bool IsPassThrough(JsonElement payload, string? renderedCaller)
     {
         if (IsAgentLifecycle(payload))
         {
@@ -108,7 +108,7 @@ public sealed partial class CopilotHookAdapter : IHarnessHookAdapter
     }
 
     /// <inheritdoc/>
-    public async Task<string> HandleAsync(
+    public override async Task<string> HandleAsync(
         JsonElement payload,
         string rawJson,
         string? renderedCaller,
@@ -134,7 +134,7 @@ public sealed partial class CopilotHookAdapter : IHarnessHookAdapter
     }
 
     /// <inheritdoc/>
-    public string? RenderPromptInsertion(JsonElement payload, string? renderedCaller, HookContext context)
+    public override string? RenderPromptInsertion(JsonElement payload, string? renderedCaller, HookContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
 

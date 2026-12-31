@@ -184,7 +184,7 @@ Run these before reading anything for meaning. Each produces candidate findings 
     paragraphs (`awk '{ print length, FILENAME":"FNR }' <files> | sort -rn | head`). Mark sections
     that restate what the squad already carries: tool-usage guidance that the MCP servers' own
     instructions or the deployed skills give (for example a CodeGraph usage block when the
-    `codegraph` skill and server instructions are deployed).
+    `kw-codegraph` skill and server instructions are deployed).
 
 ## Phase C — Judgement pass
 
@@ -264,10 +264,10 @@ this repository" (which is itself a category-7 finding).
   then `kyber-weave docs init . --no-skill --no-review-gates --no-mcp-check` to re-render it. A block
   another tool writes is changed with that tool, or by hand only with the user's explicit yes.
 - **Structure findings (category 2):** never refactor code in this session. File a todo under
-  **<todo-index>** (the `kyber-docs-authoring` skill writes it), or hand the user to the conductor to
+  **<todo-index>** (the `kw-docs-authoring` skill writes it), or hand the user to the conductor to
   plan the move; or add the exception comments the user chose.
 - **Moves to standards (category 9) and other governed documents:** follow the docs conventions
-  (frontmatter, `kyber-docs-authoring`). A new technology standard starts by adding the technology to
+  (frontmatter, `kw-docs-authoring`). A new technology standard starts by adding the technology to
   `ontology.technologies` and running `kyber-weave docs init .`, which scaffolds its folder and
   publishes it in the Config Reg.
 - **Inherited statements (category 5):** delete or rewrite only after the user confirms the

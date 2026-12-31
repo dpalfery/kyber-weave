@@ -1,5 +1,5 @@
-using KyberWeave.Contracts.Repositories;
 using KyberWeave.Data.Host;
+using KyberWeave.Domain.Host;
 using Xunit;
 
 namespace KyberWeave.Tests.Host;

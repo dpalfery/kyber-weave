@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 using KyberWeave.Application.Update;
-using KyberWeave.Contracts.Repositories;
+using KyberWeave.Domain.Host;
 using KyberWeave.Domain.Update;
 using KyberWeave.Tests.Fakes;
 using Xunit;

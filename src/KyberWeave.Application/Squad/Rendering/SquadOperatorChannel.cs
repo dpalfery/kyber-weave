@@ -58,6 +58,17 @@ public static class SquadOperatorChannel
         return code is ServerAbsentCode or ServerNameMissingCode or ServerNameInvalidCode;
     }
 
+    /// <summary>Reads the two operator channel variables into the data a render request carries.</summary>
+    public static IReadOnlyDictionary<string, string?> ReadEnvironment(Func<string, string?> getEnvironmentVariable)
+    {
+        ArgumentNullException.ThrowIfNull(getEnvironmentVariable);
+        return new Dictionary<string, string?>(StringComparer.Ordinal)
+        {
+            [GateVariable] = getEnvironmentVariable(GateVariable),
+            [ServerVariable] = getEnvironmentVariable(ServerVariable),
+        };
+    }
+
     /// <summary>True only when the gate variable is exactly <c>true</c>, compared ordinally.</summary>
     public static bool IsGateOn(Func<string, string?> getEnvironmentVariable)
     {

@@ -264,10 +264,13 @@ public sealed class SquadDoctorCommandInMemoryTests : IDisposable
 
         public IReadOnlyCollection<SquadTarget> SupportedTargets => inner.SupportedTargets;
 
-        public Task<SquadRenderResult> RenderAsync(SquadRenderRequest request, CancellationToken cancellationToken = default)
+        public Task<SquadRenderResult> RenderAsync(
+            SquadRenderRequest request,
+            ISquadGlobalRootResolver? globalRoots = null,
+            CancellationToken cancellationToken = default)
         {
             _requests.Add(request);
-            return inner.RenderAsync(request, cancellationToken);
+            return inner.RenderAsync(request, globalRoots, cancellationToken);
         }
     }
 

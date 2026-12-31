@@ -20,7 +20,7 @@ public sealed class RunDeliveryService(
 {
     private const string DeliverFallbackNext =
         "next: dispatch " + RunDelivery.DeliveryAgents +
-        " with the create-pull-request skill to open the pull request. Nothing was pushed.";
+        " with the kw-create-pull-request skill to open the pull request. Nothing was pushed.";
 
     private readonly string _repositoryRoot = repositoryRoot ?? throw new ArgumentNullException(nameof(repositoryRoot));
     private readonly IDocsQueryService _query = query ?? throw new ArgumentNullException(nameof(query));

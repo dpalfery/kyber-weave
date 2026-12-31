@@ -35,7 +35,7 @@ namespace KyberWeave.Arbiter.Hooks.Adapters;
 /// its own prompt and target; a notice is never recorded as a return. When the post comes first it follows the
 /// dispatch, so the later hand-back, or the stop event's <c>last_assistant_message</c>, pairs with its pre.
 /// </remarks>
-public sealed class ClaudeHookAdapter : IHarnessHookAdapter
+public sealed class ClaudeHookAdapter : HarnessHookAdapter
 {
     /// <summary>The harness token this adapter serves.</summary>
     public const string Token = HarnessRegistry.ClaudeToken;
@@ -50,7 +50,7 @@ public sealed class ClaudeHookAdapter : IHarnessHookAdapter
     /// <remarks>
     /// Claude sub-agents take the model in the <c>model</c> field and accept four aliases.
     /// </remarks>
-    public ModelOverrideCapability ModelOverride { get; } = new(
+    public override ModelOverrideCapability ModelOverride { get; } = new(
         true,
         "model",
         new HashSet<string>(StringComparer.Ordinal) { "sonnet", "opus", "haiku", "fable" },
@@ -72,10 +72,10 @@ public sealed class ClaudeHookAdapter : IHarnessHookAdapter
     }
 
     /// <inheritdoc/>
-    public string HarnessToken => Token;
+    public override string HarnessToken => Token;
 
     /// <inheritdoc/>
-    public bool IsPassThrough(JsonElement payload, string? renderedCaller)
+    public override bool IsPassThrough(JsonElement payload, string? renderedCaller)
     {
         string? eventName = HookEventFields.GetString(payload, "hook_event_name");
         string? tool = HookEventFields.GetString(payload, "tool_name");
@@ -116,7 +116,7 @@ public sealed class ClaudeHookAdapter : IHarnessHookAdapter
     }
 
     /// <inheritdoc/>
-    public HookCoverageQuery? CoverageQuery(JsonElement payload)
+    public override HookCoverageQuery? CoverageQuery(JsonElement payload)
     {
         string? eventName = HookEventFields.GetString(payload, "hook_event_name");
         string? tool = HookEventFields.GetString(payload, "tool_name");
@@ -129,7 +129,7 @@ public sealed class ClaudeHookAdapter : IHarnessHookAdapter
     }
 
     /// <inheritdoc/>
-    public DispatchClaimKey? ClaimKey(JsonElement payload)
+    public override DispatchClaimKey? ClaimKey(JsonElement payload)
     {
         string? phase = DispatchPhase(HookEventFields.GetString(payload, "hook_event_name"), HookEventFields.GetString(payload, "tool_name"));
         string? toolUseId = HookEventFields.GetString(payload, "tool_use_id");
@@ -139,7 +139,7 @@ public sealed class ClaudeHookAdapter : IHarnessHookAdapter
     }
 
     /// <inheritdoc/>
-    public async Task<string> HandleAsync(
+    public override async Task<string> HandleAsync(
         JsonElement payload,
         string rawJson,
         string? renderedCaller,
@@ -295,7 +295,7 @@ public sealed class ClaudeHookAdapter : IHarnessHookAdapter
     }
 
     /// <inheritdoc/>
-    public string? RenderPromptInsertion(JsonElement payload, string? renderedCaller, HookContext context)
+    public override string? RenderPromptInsertion(JsonElement payload, string? renderedCaller, HookContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
         _ = renderedCaller;

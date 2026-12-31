@@ -138,7 +138,7 @@ without it, the file, how to undo); change a user or harness settings file only 
 | Kilo (`kilo`) | None documented. | `subagent_depth` of 2 or more in the Kilo config (default 1). MCP servers go in `kilo.jsonc` under `mcp`. |
 | Pi (`pi`) | Trust the project so `.pi/extensions/` loads. | The `@tintinweb/pi-subagents` extension (0.19.0 or later) for native agents, and `pi-mcp-adapter` 6.0.0 or later (7.0.0 supported) for MCP tools. |
 | Codex (`codex`) | Trust the project's `.codex/` layer, then review and trust the hook in `/hooks`. Repeat after any `kyber-weave squad update` that changes the hook. | MCP servers in `~/.codex/config.toml`; custom agents inherit them. |
-| Factory (`factory`) | None documented. | A global install also offers the KyberDash capture plugin. Reviews run through the review-council skill, since droids cannot start droids. |
+| Factory (`factory`) | None documented. | A global install also offers the KyberDash capture plugin. Reviews run through the kw-review-council skill, since droids cannot start droids. |
 | ZCode (`zcode`) | Set `hooks.enabled: true` in `~/.zcode/cli/config.json` (the squad never flips it). Project scope uses the Arbiter MCP fallback. | `kw-docs` wired, or every agent fails `kyber-weave squad doctor`. |
 | Antigravity (`antigravity`) | Allow the MCP tools through Antigravity's `mcp(server/*)` policy patterns; they default to Ask. | Must be named explicitly with `--target`; it is never auto-detected. |
 | Warp (`warp`) | No hooks. Register the Arbiter server, `kyber-weave-arbiter serve --repo-root <root>`, in Warp's MCP settings. | Agents arrive as role skills. |

@@ -1,5 +1,6 @@
 using System.Text;
 using KyberWeave.Contracts.Repositories;
+using KyberWeave.Domain.Files;
 using Xunit;
 
 namespace KyberWeave.Tests.FileSystem;

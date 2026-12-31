@@ -39,4 +39,7 @@ public sealed class SquadInstanceRootResolver : ISquadGlobalRootResolver
 
         return _instanceRoot;
     }
+
+    /// <inheritdoc />
+    public string? HomeDirectory => null;
 }

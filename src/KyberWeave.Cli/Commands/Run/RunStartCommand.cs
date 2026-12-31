@@ -8,6 +8,7 @@ using KyberWeave.Core.Configuration;
 using KyberWeave.Core.Diagnostics;
 using KyberWeave.Core.RunStart;
 using KyberWeave.Core.Squad.Briefs;
+using KyberWeave.Domain.RunStart;
 using Spectre.Console;
 using Spectre.Console.Cli;
 
@@ -141,8 +142,9 @@ public sealed class RunStartCommand : AsyncCommand<RunStartSettings>
 
         RunStartOutcome outcome = await _starts.StartAsync(
             new RunStartRequest(
-                repositoryRoot, branch, settings.Resume, config, configPath, _executor,
+                repositoryRoot, branch, settings.Resume, config, configPath,
                 _briefs.ResolveAutonomy(repositoryRoot, settings.Autonomy, config)),
+            _executor,
             cancellationToken).ConfigureAwait(false);
         WriteMessages(outcome.Messages, settings.Json);
 

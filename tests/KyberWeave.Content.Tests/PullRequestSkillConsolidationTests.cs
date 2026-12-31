@@ -15,7 +15,7 @@ using Xunit;
 namespace KyberWeave.Tests;
 
 /// <summary>
-/// Pins the single provider-aware <c>create-pull-request</c> skill that replaced
+/// Pins the single provider-aware <c>kw-create-pull-request</c> skill that replaced
 /// <c>create-pull-request-github</c>, the delivery of every provider file and script it and
 /// <c>kw-review-loop</c> route to, and the removal of one host project's facts from
 /// canonical Squad source.
@@ -30,7 +30,7 @@ public sealed class PullRequestSkillConsolidationTests
 {
     private static readonly ICorpusSource Corpus = CheckoutCorpusSource.Checkout;
 
-    private const string CombinedSkill = "create-pull-request";
+    private const string CombinedSkill = "kw-create-pull-request";
     private const string ReviewSkill = "kw-review-loop";
     private const string RetiredSkill = "create-pull-request-github";
 

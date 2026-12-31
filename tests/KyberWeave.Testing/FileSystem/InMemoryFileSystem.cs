@@ -1,5 +1,6 @@
 using System.Text;
 using KyberWeave.Contracts.Repositories;
+using KyberWeave.Domain.Files;
 using FileSystemName = System.IO.Enumeration.FileSystemName;
 
 namespace KyberWeave.Tests.FileSystem;

@@ -111,9 +111,12 @@ public sealed class InMemorySquadState
 
     /// <summary>Builds a deployment transaction over the in-memory file system, lease host and path rules.</summary>
     /// <param name="observer">Told of each durable step; none when null.</param>
+    /// <param name="globalRoots">The resolver the applied plans were made with; none for plans under one root.</param>
     /// <returns>A new transaction.</returns>
-    public SquadTransaction Transaction(ISquadTransactionObserver? observer = null) =>
-        new(Store, Files, Semantics, new InProcessLease(LeaseHost), new FakeIdGenerator(), observer);
+    public SquadTransaction Transaction(
+        ISquadTransactionObserver? observer = null,
+        ISquadGlobalRootResolver? globalRoots = null) =>
+        new(Store, Files, Semantics, new InProcessLease(LeaseHost), new FakeIdGenerator(), globalRoots, observer);
 
     /// <summary>Resolves an anchor against the in-memory root, so a relative one never depends on the process directory.</summary>
     /// <param name="path">The anchor directory the caller named.</param>

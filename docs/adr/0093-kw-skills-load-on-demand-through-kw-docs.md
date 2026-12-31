@@ -4,7 +4,7 @@ title: KW skills load on demand through kw-docs and are never deployed as harnes
 doc-type: adr
 status: current
 owner: dpalfery
-last-reviewed: 2026-12-27
+last-reviewed: 2026-12-30
 component: KyberSquad
 decided-by: []
 code-refs:
@@ -39,7 +39,7 @@ repository-specific guidance that should travel with the repository's standards.
 1. **A separate pool, the KW skill.** A KW skill is `<docs-root>/standards/skills/<name>/SKILL.md` (harness
    frontmatter, optional reference files), plus a shipped pool embedded in the binary. A repository skill wins the
    whole name over a shipped one. The corpus does not load the pool; the `KW-DOC-SKILL-001` to `-008` rules do.
-   Shipped names follow [ADR 0097](0097-every-skill-this-repository-ships-is-named-kw.md), which also lets a renamed one answer to its old name for a time.
+   Shipped names follow [ADR 0097](0097-every-skill-this-repository-ships-is-named-kw.md), under which none ships since 2026-12-30: each standard template states its own guidance.
 2. **Assigned by name, listed by description.** Each technology and role holds `<scope>.skills.yml`, a list of names.
    A dispatch carries one `<kw-skills>` part: the parent's names, the technology's, then the role's, each as
    `- <name>: <description>` under a fixed opening instruction. It is omitted when empty, is one cut unit under the

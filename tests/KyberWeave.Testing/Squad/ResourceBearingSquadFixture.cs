@@ -1,4 +1,5 @@
 using System.Text;
+using KyberWeave.Core.Squad.Deployment;
 using KyberWeave.Core.Squad.Model;
 using KyberWeave.Core.Squad.Rendering;
 using KyberWeave.Testing.Squad;
@@ -110,8 +111,9 @@ internal sealed class ResourceBearingSquadFixture : IDisposable
 
     /// <summary>Reads the request's render inputs from where this fixture's tree lives.</summary>
     /// <param name="request">The request to prepare.</param>
-    internal SquadRenderRequest Prepare(SquadRenderRequest request) =>
-        _tree is null ? request.Prepared() : _tree.Prepare(request);
+    /// <param name="globalRoots">Resolves global roots; none when the render embeds none.</param>
+    internal SquadRenderRequest Prepare(SquadRenderRequest request, ISquadGlobalRootResolver? globalRoots = null) =>
+        _tree is null ? request.Prepared(globalRoots) : _tree.Prepare(request, globalRoots);
 
     /// <summary>Loads the Squad source this fixture holds.</summary>
     internal SquadSource Load() =>

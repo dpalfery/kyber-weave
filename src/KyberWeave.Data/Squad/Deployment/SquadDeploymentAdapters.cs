@@ -1,6 +1,7 @@
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.FileSystem;
 using KyberWeave.Core.Squad.Model;
+using KyberWeave.Domain.Squad;
 
 namespace KyberWeave.Core.Squad.Deployment;
 

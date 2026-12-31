@@ -11,6 +11,7 @@ using KyberWeave.Core.Docs.Closeout;
 using KyberWeave.Core.FileSystem;
 using KyberWeave.Core.Processes;
 using KyberWeave.Core.RunStart;
+using KyberWeave.Data.Processes;
 
 namespace KyberWeave.Core.Docs.Delivery;
 
@@ -62,7 +63,7 @@ public sealed partial class RunDelivery
     public const string DeliveryAgents = "devops";
 
     private const string DeliveryAgentHint =
-        "Dispatch the delivery agent (" + DeliveryAgents + ") with the create-pull-request skill to open the pull request instead.";
+        "Dispatch the delivery agent (" + DeliveryAgents + ") with the kw-create-pull-request skill to open the pull request instead.";
 
     private static readonly IReadOnlyDictionary<string, string> TypeWords = new Dictionary<string, string>(StringComparer.Ordinal)
     {

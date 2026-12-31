@@ -116,6 +116,55 @@ public sealed class ClaudeHookAdapterModelWriteTests
             CancellationToken cancellationToken = default) =>
             Task.FromResult(DecidePostDispatch(
                 harness, caller, target, prompt, toolOutput, config, context, toolCallId, sessionId));
+
+        /// <inheritdoc />
+        public Task<HookOutcome> DecidePreDispatchAsync(
+            string harness,
+            string caller,
+            string? target,
+            string prompt,
+            KyberWeaveConfig config,
+            HookContext context,
+            string? toolCallId = null,
+            string? sessionId = null,
+            CancellationToken cancellationToken = default) =>
+            DecidePreDispatchAsync(
+                harness,
+                caller,
+                target,
+                prompt,
+                config,
+                context,
+                toolCallId,
+                sessionId,
+                dispatchModel: null,
+                deliveredPrompt: null,
+                cancellationToken);
+
+        /// <inheritdoc />
+        public Task<HookOutcome> DecidePreDispatchAsync(
+            string harness,
+            string caller,
+            string? target,
+            string prompt,
+            KyberWeaveConfig config,
+            HookContext context,
+            string? toolCallId,
+            string? sessionId,
+            string? dispatchModel = null,
+            CancellationToken cancellationToken = default) =>
+            DecidePreDispatchAsync(
+                harness,
+                caller,
+                target,
+                prompt,
+                config,
+                context,
+                toolCallId,
+                sessionId,
+                dispatchModel,
+                deliveredPrompt: null,
+                cancellationToken);
     }
 
     /// <summary>A log that throws on every line, to prove a logging failure does not escape.</summary>

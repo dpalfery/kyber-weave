@@ -1,4 +1,4 @@
-using KyberWeave.Contracts.Repositories;
+using KyberWeave.Domain.Host;
 using KyberWeave.Tests.Fakes;
 using Xunit;
 

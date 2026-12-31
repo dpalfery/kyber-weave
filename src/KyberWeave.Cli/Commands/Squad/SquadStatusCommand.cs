@@ -6,6 +6,7 @@ using KyberWeave.Core.FileSystem;
 using KyberWeave.Core.Squad.Deployment;
 using KyberWeave.Core.Squad.Model;
 using KyberWeave.Core.Squad.Validation;
+using KyberWeave.Domain.Files;
 using Spectre.Console;
 using Spectre.Console.Cli;
 

@@ -10,6 +10,8 @@ using KyberWeave.Core.Docs.Analysis.Model;
 using KyberWeave.Core.Docs.KwSkills;
 using KyberWeave.Core.Docs.Model;
 using KyberWeave.Core.Docs.Search;
+using KyberWeave.Domain.Docs;
+using KyberWeave.Domain.Skills;
 
 namespace KyberWeave.Mcp;
 

@@ -10,6 +10,7 @@ using KyberWeave.Core.Docs.Delivery;
 using KyberWeave.Core.Processes;
 using KyberWeave.Core.Review;
 using KyberWeave.Core.RunStart;
+using KyberWeave.Domain.Processes;
 using KyberWeave.Mcp;
 using KyberWeave.Tests.Corpus;
 using KyberWeave.Tests.RunStart;
@@ -109,7 +110,7 @@ public sealed class RunDeliveryTests : IClassFixture<RunDeliveryRepositoryTempla
     public void TheEmbeddedTemplateIsTheSkillsTemplateByteForByte()
     {
         string product = Corpus.ReadText(
-            "products/kyber-squad/skills/create-pull-request/assets/pull-request-description.md");
+            "products/kyber-squad/skills/kw-create-pull-request/assets/pull-request-description.md");
 
         Assert.Equal(product, PullRequestDescription.Template(Resources));
     }

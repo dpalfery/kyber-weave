@@ -4,6 +4,7 @@ using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.CodeGraph;
 using KyberWeave.Core.Processes;
 using KyberWeave.Data.CodeGraph;
+using KyberWeave.Domain.Processes;
 using KyberWeave.Tests.Fakes;
 using KyberWeave.Tests.FileSystem;
 using Xunit;
@@ -175,7 +176,7 @@ public sealed class CodeGraphResolverAdapterSeamTests
             sqlite,
             new CodeGraphIndexStaleness(_files, sqlite));
 
-        CodeGraphPorts ports = await factory.ForRepositoryAsync(Root, CancellationToken.None);
+        ICodeGraphPorts ports = await factory.ForRepositoryAsync(Root, CancellationToken.None);
 
         Assert.True(((CodeGraphResolverAdapter)ports.Resolver).IsAvailable);
         Assert.Equal("Widget", Assert.Single(ports.Resolver.ResolveSymbol("Shop.Widget")).Name);

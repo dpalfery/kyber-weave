@@ -64,7 +64,7 @@ public static class RunStartPlanner
     ///     The skill that answers the onboarding question: it walks the repository's technologies and their
     ///     default gates and standards, so a run never plans against checks nobody chose.
     /// </summary>
-    public const string OnboardingSkill = "kyber-docs-onboarding-and-assessment";
+    public const string OnboardingSkill = "kw-docs-onboarding";
 
     /// <summary>The conventional-commit types a branch may name, in the order the naming check lists them.</summary>
     public static IReadOnlyList<string> ConventionalTypes => RunStartNaming.ConventionalTypes;

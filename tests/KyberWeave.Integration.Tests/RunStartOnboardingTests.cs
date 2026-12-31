@@ -22,7 +22,7 @@ namespace KyberWeave.Integration.Tests;
 /// </remarks>
 public sealed class RunStartOnboardingTests : IAsyncLifetime
 {
-    private const string OnboardingSkill = "kyber-docs-onboarding-and-assessment";
+    private const string OnboardingSkill = "kw-docs-onboarding";
 
     private const string Branch = "claude/fix/tighten-the-gate";
 

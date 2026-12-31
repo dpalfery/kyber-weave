@@ -794,11 +794,11 @@ internal sealed class SquadDoctorDiagnostics
                     canonicalSourcePath,
                     [target],
                     SquadDeploymentScope.Global,
-                    GlobalRoots: _globalRoots,
                     ModelPresets: loadedPresets,
                     PreloadedSource: sharedSource,
-                    EnvironmentReader: _environment.GetVariable,
+                    OperatorChannelEnvironment: SquadOperatorChannel.ReadEnvironment(_environment.GetVariable),
                     DocsServerCommand: docsServerCommand),
+                _globalRoots,
                 cancellationToken).ConfigureAwait(false);
 
         if (!render.Success || render.Errors.Count > 0)
@@ -980,7 +980,7 @@ internal sealed class SquadDoctorDiagnostics
         List<(SquadRetiredSkill Skill, string Path)> staleDirs = [];
         foreach (string skillsRoot in RetiredSkillSearchRoots(workingDirectory))
         {
-            foreach (SquadRetiredSkill skill in SquadRetiredSkills.RetiredSkills)
+            foreach (SquadRetiredSkill skill in SquadRetiredSkills.RetiredSkills.Where(skill => !skill.OnlyWhenInstalled))
             {
                 string staleDir = Path.Combine(skillsRoot, skill.Name);
                 if (_files.DirectoryExists(staleDir))

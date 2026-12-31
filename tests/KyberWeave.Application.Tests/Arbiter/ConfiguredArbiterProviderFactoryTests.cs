@@ -3,6 +3,7 @@ using KyberWeave.Core.Arbiter;
 using KyberWeave.Core.Arbiter.Credentials;
 using KyberWeave.Core.Arbiter.Providers;
 using KyberWeave.Data.Arbiter;
+using KyberWeave.Domain.Arbiter;
 using KyberWeave.Tests.Fakes;
 using Xunit;
 

@@ -191,11 +191,11 @@ Documentation-impact is `extends-component`; impact components are `DocGraph` an
 
 | ID | Destination | Documentation-impact | Impact components | Last reviewed | Status |
 |---|---|---|---|---|---|
-| D0 | [`doctor` verb](../../cli-command-surface.md#doctor--repository-documentation-tooling) and [the skill](../../context-hygiene/skills.md#codegraph) record the three deliverables. | extends-component | DocGraph, KyberSquad | 2026-10-31 | archived |
+| D0 | [`doctor` verb](../../cli-command-surface.md#doctor--repository-documentation-tooling) and [the skill](../../context-hygiene/skills.md#kw-codegraph) record the three deliverables. | extends-component | DocGraph, KyberSquad | 2026-10-31 | archived |
 | D1 | [the MCP runbook](../../docgraph/mcp-runbook.md#the-live-check-doctor---check) records the live `docs_explore` proof. | extends-component | DocGraph, KyberSquad | 2026-10-31 | archived |
 | D2 | [command surface, exit codes](../../cli-command-surface.md#exit-codes) records exit `3` and the no-install rule. | extends-component | DocGraph, KyberSquad | 2026-10-31 | archived |
 | D3 | [docgraph architecture](../../docgraph/architecture.md#provisioning-the-index) records init-once, index-thereafter. | extends-component | DocGraph, KyberSquad | 2026-10-31 | archived |
-| D4 | [skills](../../context-hygiene/skills.md#codegraph) registers the shipped location. | extends-component | DocGraph, KyberSquad | 2026-10-31 | archived |
+| D4 | [skills](../../context-hygiene/skills.md#kw-codegraph) registers the shipped location. | extends-component | DocGraph, KyberSquad | 2026-10-31 | archived |
 | D5 | [command surface](../../cli-command-surface.md#doctor--repository-documentation-tooling) records why `doctor` is a top-level verb beside `squad doctor`. | extends-component | DocGraph, KyberSquad | 2026-10-31 | archived |
 | D6 | [command surface, exit codes](../../cli-command-surface.md#exit-codes) carries the `0/1/2/3` contract. | extends-component | DocGraph, KyberSquad | 2026-10-31 | archived |
 | D7 | [ADR 0051](../../adr/0051-dotnet-cli-spawns-stdio-children-through-one-bounded-session.md) records the bounded-session rule. | extends-component | DocGraph, KyberSquad | 2026-10-31 | archived |
@@ -204,7 +204,7 @@ Documentation-impact is `extends-component`; impact components are `DocGraph` an
 | D10 | [docgraph architecture](../../docgraph/architecture.md#provisioning-the-index) records root resolution, the lock, and never-delete. | extends-component | DocGraph, KyberSquad | 2026-10-31 | archived |
 | D11 | [command surface](../../cli-command-surface.md#doctor--repository-documentation-tooling) records the interactive/non-interactive mode rule. | extends-component | DocGraph, KyberSquad | 2026-10-31 | archived |
 | D12 | [command surface, `docs init` row](../../cli-command-surface.md#command-reference) records `--provision`. | extends-component | DocGraph, KyberSquad | 2026-10-31 | archived |
-| D13 | [the skill](../../../.apm/skills/codegraph/SKILL.md) carries the trigger and step list; [skills](../../context-hygiene/skills.md#codegraph) registers it. | extends-component | DocGraph, KyberSquad | 2026-10-31 | archived |
+| D13 | [the skill](../../../.apm/skills/kw-codegraph/SKILL.md) carries the trigger and step list; [skills](../../context-hygiene/skills.md#kw-codegraph) registers it. | extends-component | DocGraph, KyberSquad | 2026-10-31 | archived |
 | D14 | [kyber-squad architecture](../../kyber-squad/architecture.md#run-start-documentation-check) records the docs-enabled predicate. | extends-component | DocGraph, KyberSquad | 2026-10-31 | archived |
 | D15 | [kyber-squad architecture](../../kyber-squad/architecture.md#run-start-documentation-check) records warn-and-continue and the two exceptions. | extends-component | DocGraph, KyberSquad | 2026-10-31 | archived |
 | D16 | [kyber-squad architecture](../../kyber-squad/architecture.md#run-start-documentation-check) records the `run-start doctor:` line. | extends-component | DocGraph, KyberSquad | 2026-10-31 | archived |
@@ -221,7 +221,7 @@ Documentation-impact is `extends-component`; impact components are `DocGraph` an
 | H4 | [docgraph architecture](../../docgraph/architecture.md#provisioning-the-index). | extends-component | DocGraph, KyberSquad | 2026-10-31 | archived |
 | H5 | [ADR 0051](../../adr/0051-dotnet-cli-spawns-stdio-children-through-one-bounded-session.md). | extends-component | DocGraph, KyberSquad | 2026-10-31 | archived |
 | H6 | [kyber-squad architecture](../../kyber-squad/architecture.md#run-start-documentation-check). | extends-component | DocGraph, KyberSquad | 2026-10-31 | archived |
-| H7 | [skills](../../context-hygiene/skills.md#codegraph). | extends-component | DocGraph, KyberSquad | 2026-10-31 | archived |
+| H7 | [skills](../../context-hygiene/skills.md#kw-codegraph). | extends-component | DocGraph, KyberSquad | 2026-10-31 | archived |
 
 ## Design harvest
 

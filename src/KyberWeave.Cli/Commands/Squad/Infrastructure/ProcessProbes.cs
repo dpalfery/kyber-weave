@@ -3,6 +3,8 @@ using System.Text.RegularExpressions;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.Processes;
 using KyberWeave.Core.Squad.Release;
+using KyberWeave.Data.Processes;
+using KyberWeave.Domain.Host;
 
 namespace KyberWeave.Cli.Commands.Squad.Infrastructure;
 

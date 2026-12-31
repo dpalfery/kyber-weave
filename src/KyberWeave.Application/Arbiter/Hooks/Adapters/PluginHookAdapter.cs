@@ -23,7 +23,7 @@ namespace KyberWeave.Arbiter.Hooks.Adapters;
 /// when the header block was stripped, as the complete arguments: the shim
 /// assigns them over the call, so every original field must survive.
 /// </remarks>
-public sealed class PluginHookAdapter : IHarnessHookAdapter
+public sealed class PluginHookAdapter : HarnessHookAdapter
 {
     private readonly string _harnessToken;
     private readonly IReadOnlyList<string> _dispatchTools;
@@ -74,10 +74,10 @@ public sealed class PluginHookAdapter : IHarnessHookAdapter
     }
 
     /// <inheritdoc/>
-    public string HarnessToken => _harnessToken;
+    public override string HarnessToken => _harnessToken;
 
     /// <inheritdoc/>
-    public bool IsPassThrough(JsonElement payload, string? renderedCaller)
+    public override bool IsPassThrough(JsonElement payload, string? renderedCaller)
     {
         _ = renderedCaller;
 
@@ -101,7 +101,7 @@ public sealed class PluginHookAdapter : IHarnessHookAdapter
     }
 
     /// <inheritdoc/>
-    public async Task<string> HandleAsync(
+    public override async Task<string> HandleAsync(
         JsonElement payload,
         string rawJson,
         string? renderedCaller,
@@ -132,7 +132,7 @@ public sealed class PluginHookAdapter : IHarnessHookAdapter
     }
 
     /// <inheritdoc/>
-    public string? RenderPromptInsertion(JsonElement payload, string? renderedCaller, HookContext context)
+    public override string? RenderPromptInsertion(JsonElement payload, string? renderedCaller, HookContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
         _ = renderedCaller;

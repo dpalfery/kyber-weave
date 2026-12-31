@@ -1,4 +1,6 @@
 using KyberWeave.Contracts.Host;
+using KyberWeave.Core.Processes;
+using KyberWeave.Domain.Host;
 
 namespace KyberWeave.Tests.Fakes;
 

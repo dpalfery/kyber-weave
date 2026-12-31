@@ -61,7 +61,7 @@ public sealed class SquadGlobalBlockReceiptTests
             globalRoots: globalRoots,
             blocks: [HooksBlock(SquadTarget.Cursor), HooksBlock(SquadTarget.Codex)]);
 
-        state.Transaction().Execute(two);
+        state.Transaction(globalRoots: globalRoots).Execute(two);
 
         SquadReceipt afterTwo = Assert.IsType<SquadReceipt>(
             store.ReadReceipt(targetRoot, SquadDeploymentScope.Global));
@@ -88,7 +88,7 @@ public sealed class SquadGlobalBlockReceiptTests
                 HooksBlock(SquadTarget.Factory),
             ]);
 
-        state.Transaction().Execute(three);
+        state.Transaction(globalRoots: globalRoots).Execute(three);
 
         SquadReceipt afterThree = Assert.IsType<SquadReceipt>(
             store.ReadReceipt(targetRoot, SquadDeploymentScope.Global));

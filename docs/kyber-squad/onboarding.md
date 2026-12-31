@@ -5,7 +5,7 @@ doc-type: onboarding
 component: KyberSquad
 source-root: src/KyberWeave.Domain/Squad
 owner: dpalfery
-last-reviewed: 2026-12-06
+last-reviewed: 2026-12-30
 status: current
 decided-by:
   - adr/0067-copilot-system-prompt-override-is-machine-wide
@@ -150,7 +150,7 @@ Rendering canonical source into a harness's native files is Kyber-Weave's own co
 ### Review council and nested sub-agents
 
 The final review is one `code-reviewer` dispatch where a dispatched agent can start agents of its
-own: the reviewer starts every lens itself. Elsewhere the conductor loads the `review-council`
+own: the reviewer starts every lens itself. Elsewhere the conductor loads the `kw-review-council`
 skill, which starts the lenses from the main session
 ([ADR 0079](../adr/0079-the-reviewer-starts-its-own-seats-where-sub-agents-can-dispatch.md)). The
 render decides which, per harness:
@@ -161,10 +161,10 @@ render decides which, per harness:
 | Copilot | one dispatch | Nothing on Copilot CLI. VS Code needs the user setting `chat.subagents.allowInvocationsFromSubagents: true`, which Squad does not write; without it the reviewer applies the lenses itself and says so |
 | Cursor | one dispatch | Task tool access in the current mode; Cursor allows one nested layer |
 | Pi | one dispatch | `allowed_subagents` on the reviewer, which Squad renders from its roster; depth 2 by default |
-| OpenCode, Kilo | `review-council` | The reviewer's `task` permission, which Squad renders, and `subagent_depth` of 2 or more in the harness config, which Squad does not write (default 1) |
-| Factory | `review-council` | Not possible: a droid gets no `Task` tool |
-| Devin | `review-council` | Not enabled: nested delegation cannot be limited to a roster |
-| Codex, Antigravity, Warp, ZCode, Command Code | `review-council` | Unverified |
+| OpenCode, Kilo | `kw-review-council` | The reviewer's `task` permission, which Squad renders, and `subagent_depth` of 2 or more in the harness config, which Squad does not write (default 1) |
+| Factory | `kw-review-council` | Not possible: a droid gets no `Task` tool |
+| Devin | `kw-review-council` | Not enabled: nested delegation cannot be limited to a roster |
+| Codex, Antigravity, Warp, ZCode, Command Code | `kw-review-council` | Unverified |
 
 ### Codex notes
 
@@ -470,7 +470,7 @@ root wrapper `bug-crusher` through its own canonical skill
 session, which dispatches the specialists as subagents. Its orchestrator boundary — no searching, editing, running commands,
 or reading the web — is instruction-only on Devin, as on Pi. Subagents cannot delegate further
 on Devin: Devin cannot limit nested delegation to a roster, so Squad
-does not enable it. The conductor therefore loads the `review-council` skill, which starts `code-reviewer`'s lenses
+does not enable it. The conductor therefore loads the `kw-review-council` skill, which starts `code-reviewer`'s lenses
 from the main session; `architect` does its own sweeps and hands a live Azure
 question back for the conductor to put to `platform-researcher`; `product-owner` does its own external
 research. The receipt records a `permission-not-expressible` degradation for each.
@@ -1001,15 +1001,15 @@ HydraFusion Cascade was not observed, so its coverage is an open limit.
 
 ## Kyber-Weave skills in a Squad deployment
 
-Kyber-Squad deploys its Kyber-Weave skills beside its Squad skills: `codegraph`, `kw-onboarding`,
-`kyber-docs-authoring`, `kyber-docs-integrity-review`, `kyber-docs-onboarding-and-assessment`,
-`kyber-weave-cli`, `kyber-weave-model-profile`, and `spec-conductor`. They come from `.apm/skills/` in the repository.
+Kyber-Squad deploys its Kyber-Weave skills beside its Squad skills: `kw-codegraph`, `kw-onboarding`,
+`kw-docs-authoring`, `kw-docs-integrity-review`, `kw-docs-onboarding`,
+`kw-cli`, `kw-model-profile`, and `kw-spec-conductor`. They come from `.apm/skills/` in the repository.
 Every directory there that holds a `SKILL.md` ships, so a skill added later ships with the next
 release. They follow the Squad lifecycle at the same scope and on the same targets as the Squad
 skills:
 
 - **Global scope.** `kyber-weave squad install --global` writes them into each selected harness's
-  user-level skills folder. For Claude Code that is `~/.claude/skills/kyber-docs-authoring/SKILL.md`,
+  user-level skills folder. For Claude Code that is `~/.claude/skills/kw-docs-authoring/SKILL.md`,
   beside `~/.claude/skills/task-gate/SKILL.md`.
 - **Project scope.** `kyber-weave squad install` writes them into the project's harness folders the same way.
 - **Receipt.** They are recorded in the Squad receipt. `squad status`, `squad update`, and
@@ -1039,7 +1039,7 @@ impact of that is low.
 ### An unmanaged copy blocks the update
 
 If you copied a Kyber-Weave skill by hand to a path that Squad now deploys to, for example
-`~/.claude/skills/kyber-docs-authoring`, `kyber-weave squad update --global` refuses with
+`~/.claude/skills/kw-docs-authoring`, `kyber-weave squad update --global` refuses with
 `UnmanagedCollision` and writes nothing. Remove the copy and run the update again. If the copy's
 bytes match the release, `kyber-weave squad install --global --adopt` claims it instead.
 
@@ -1050,7 +1050,7 @@ bytes match the release, `kyber-weave squad install --global --adopt` claims it 
 Kyber-Squad also uses **KW skills**: guidance an agent loads on demand through the kw-docs `load_skill` tool. They
 are a different kind of skill from the harness skills above and `squad install` and `squad update` never write one
 into a harness skills folder, global or project. They live in the repository's `standards/skills/` folder (and a
-shipped pool inside the binary), so there is nothing to deploy and nothing for `squad status` to track.
+shipped pool inside the binary, empty today), so there is nothing to deploy and nothing for `squad status` to track.
 
 What you do see is a list. Every dispatched agent whose technology or role has skills assigned carries a
 `<kw-skills>` part in its prompt: an opening line, then one `- <name>: <description>` line per skill. A skill is
@@ -1060,8 +1060,8 @@ assigned in `standards/<technology-or-role>/<name>.skills.yml`, a plain YAML lis
 - **Add a skill.** Create `<docs-root>/standards/skills/<name>/SKILL.md` with `name` (equal to the folder) and
   `description`, then list the name in the `.skills.yml` of each technology or role that should see it. A repository
   skill beats a shipped skill of the same name.
-- **Check it.** `kyber-weave docs validate .` reports a malformed list, a listed name with no folder, a shipped skill
-  listed under its old name (a warning), a `SKILL.md`
+- **Check it.** `kyber-weave docs validate .` reports a malformed list, a listed name with no folder, a listed skill
+  that no longer ships and that neither pool has (a warning), a `SKILL.md`
   with no `name` or `description`, a `name` that differs from its folder and a legacy `.skills.md`
   ([the rules](../ci-pipelines/rule-reference.md#kw-skills--docs-validate)).
 - **Upgrade a repository.** `kyber-weave docs standards migrate` writes `[]` for a missing `.skills.yml`. It does
@@ -1153,7 +1153,7 @@ When a release no longer renders a file that an earlier install or update deploy
 deletes it if its bytes still match the receipt. A copy an operator edited stays in place and stays
 owned, even with `--replace-managed`; delete it by hand if it is no longer wanted. This is how
 `create-pull-request-github` leaves a host that deployed it before it was retired into
-`create-pull-request`.
+`kw-create-pull-request`.
 
 ### Checking Deployment Status and Health
 
@@ -1769,7 +1769,7 @@ agent-owned resources. A fresh deployment renders every file an owner's Markdown
 beside the principal by default, or in the sibling `.github/agent-references/` directory for Copilot
 agent resources so Copilot CLI does not scan them as agents — with authored links resolving inside
 the target output; every skill resource reaches this render except
-`skills/setup-dev-environment/agents/openai.yaml`, which stays packaged-only Codex skill-UI
+`skills/kw-setup-dev-environment/agents/openai.yaml`, which stays packaged-only Codex skill-UI
 metadata. The tracked root `.github/` self-deployment predates resource delivery and is refreshed
 only by a release. Every retained resource has a reviewed disposition in the
 [skill-resource dispositions audit](skill-resource-dispositions.md): non-policy content stays in

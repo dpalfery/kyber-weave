@@ -42,8 +42,7 @@ public sealed class ArbiterGlobalClaudeCopilotRenderingTests : IDisposable
             SourceDirectory: _fixture.Path,
             Targets: [SquadTarget.Claude],
             Scope: SquadDeploymentScope.Global,
-            GlobalRoots: globalRoots,
-            Arbiter: new SquadArbiterWiring(Enabled: true, HookTimeoutSeconds: HookTimeoutSeconds)).Prepared(_fixture));
+            Arbiter: new SquadArbiterWiring(Enabled: true, HookTimeoutSeconds: HookTimeoutSeconds)).Prepared(_fixture, globalRoots), globalRoots);
 
         Assert.True(result.Success, string.Join("; ", result.Errors));
         Assert.NotNull(result.Blocks);
@@ -94,8 +93,7 @@ public sealed class ArbiterGlobalClaudeCopilotRenderingTests : IDisposable
             SourceDirectory: _fixture.Path,
             Targets: [SquadTarget.Copilot],
             Scope: SquadDeploymentScope.Global,
-            GlobalRoots: globalRoots,
-            Arbiter: new SquadArbiterWiring(Enabled: true, HookTimeoutSeconds: HookTimeoutSeconds)).Prepared(_fixture));
+            Arbiter: new SquadArbiterWiring(Enabled: true, HookTimeoutSeconds: HookTimeoutSeconds)).Prepared(_fixture, globalRoots), globalRoots);
 
         Assert.True(result.Success, string.Join("; ", result.Errors));
 

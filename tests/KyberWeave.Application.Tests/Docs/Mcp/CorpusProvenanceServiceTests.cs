@@ -1,4 +1,5 @@
 using KyberWeave.Contracts.Repositories;
+using KyberWeave.Domain.Git;
 using KyberWeave.Mcp;
 using KyberWeave.Tests.Fakes;
 using Xunit;

@@ -1,5 +1,5 @@
 using System.Text;
-using KyberWeave.Contracts.Services;
+using KyberWeave.Domain.Skills;
 
 namespace KyberWeave.Core.Docs.KwSkills;
 
