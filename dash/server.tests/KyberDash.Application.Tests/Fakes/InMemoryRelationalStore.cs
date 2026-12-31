@@ -2676,6 +2676,14 @@ public class InMemoryRelationalStore :
     }
 
     /// <inheritdoc />
+    public IReadOnlyList<StoredExecution> ListExecutionsForRuns(IReadOnlyList<string> runIds)
+    {
+        ArgumentNullException.ThrowIfNull(runIds);
+        HashSet<string> wanted = new(runIds, StringComparer.Ordinal);
+        return [.. ListExecutions().Where(execution => wanted.Contains(execution.RunId))];
+    }
+
+    /// <inheritdoc />
     public IReadOnlyList<StoredExecution> ListExecutionsByHarness(string harnessId)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(harnessId);

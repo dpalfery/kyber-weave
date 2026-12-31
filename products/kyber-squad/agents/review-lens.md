@@ -52,7 +52,7 @@ A diff shows changed lines, not their meaning. Before reporting anything, open t
 
 Where the lens names a project standard, read the standard rather than inferring it. Where the change follows an existing pattern in the same file or module, that pattern is evidence about intent — say so rather than reporting the pattern as a novel defect.
 
-**Apply the review guidance.** Your packet names the host's review-guidance file (`REVIEW.md`): read its ground rules and the sections its lens and technology maps give your lens and the changed files, once. Apply them to the diff alongside your lens: they are the host's own rules, and they outrank a generic standard where the two differ. A rule that does not match the change is not a finding. Where a finding applies a rule, name it in the finding's `guidance:` field: the REVIEW.md rule id where the rule has one (`R2` to `R16`), or its section number for an untagged bullet (for example `§1`). If the packet names no guidance file, say so in your output rather than applying your defaults silently.
+**Apply the review guidance.** Your packet names the host's review-guidance file (`REVIEW.md`): read its ground rules and the sections its lens and technology maps give your lens and the changed files, once. Apply them to the diff alongside your lens: they are the host's own rules, and they outrank a generic standard where the two differ. A rule that does not match the change is not a finding. Write `guidance:` on every finding, naming the rules it applies: the REVIEW.md rule id where the rule has one (for example `R2`), or its section number for an untagged bullet (for example `§1`), or the heading where that section has no number (for example `Scope discipline`). Never invent an id; write `guidance: []` when no rule applies. If the packet names no guidance file, say so in your output rather than applying your defaults silently.
 
 **Apply the strictness.** The invocation may supply `strictness` (`lenient`, `balanced`, or `strict`) and the effective `min-confidence`. At `strict`, report every finding you can support at or above that floor, including lower-confidence majors and minors you would otherwise leave out. At `lenient`, report only findings you would defend to the floor. At every level the evidence bar is unchanged: an `excerpt`, `evidence` and `failure_scenario` are required, and `confidence` states how sure you are, never how strict the host is. If no strictness is supplied, treat it as `balanced`.
 
@@ -74,20 +74,20 @@ Every finding is one block in this exact shape:
   claim: <one sentence: what is wrong>
   evidence: <how you know — the path and line you read, or the standard you checked>
   failure_scenario: <concrete inputs or conditions, and the wrong behaviour that results>
-  guidance: <optional: the REVIEW.md rule ids or sections applied, e.g. [R8, §1]>
+  guidance: <the REVIEW.md rule ids or sections applied, e.g. [R8, §1]; [] when none applies>
   override: <optional: the severity override row id applied, e.g. SO-3>
   suggestion: <the specific change that fixes it>
 ```
 
-**`excerpt`, `evidence`, `failure_scenario`, `kind` and `basis` are mandatory.** They are what separates a finding from an opinion, and the reviewer drops any finding missing one of them without reading the rest of it. `guidance` is optional and does not affect whether a finding is kept; it tells the adjudicator which host rule the finding rests on. If you cannot quote the code, name how you know, and describe a concrete way it fails, you do not have a finding yet — you have a suspicion, and the correct action is to not report it.
+**`excerpt`, `evidence`, `failure_scenario`, `kind` and `basis` are mandatory** in every finding you write. The first three are what separates a finding from an opinion, and the reviewer drops any finding missing one of those three without reading the rest of it. A missing `kind` or `basis` does not drop a finding; one with no `kind` is read as a defect. `guidance` goes on every finding too, but a finding without it is still kept; it tells the adjudicator which host rule the finding rests on. If you cannot quote the code, name how you know, and describe a concrete way it fails, you do not have a finding yet — you have a suspicion, and the correct action is to not report it.
 
 `failure_scenario` must be concrete. "Could cause problems under load" is not a scenario. "Two requests for the same tenant id arriving within the cache TTL both see the first tenant's rows" is.
 
 ## Severity
 
 - **critical** — data loss, a security hole, corruption, or a break in behaviour that ships silently.
-- **major** — the change is wrong or will fail under conditions a reasonable user reaches.
-- **minor** — real but bounded: a narrow edge case, a misleading comment or document statement, a missing test for a stated behaviour, a maintainability problem. A purely stylistic point (formatting, wording preference, naming style) is a nitpick, not a minor finding: raise it, as `severity: nitpick`, only when the packet says the fix level is `nitpick`; otherwise do not report it. A file or type placed against the repository's documented structure (wrong project, layer or folder) is `major`. Duplicated code (a block repeated instead of reused or extracted) and a document that no longer matches the code are `major`, never a nitpick, whatever their origin: no pull request ships with either.
+- **major** — the change is wrong or will fail under conditions a reasonable user reaches, or a comment or document statement is wrong or misleading.
+- **minor** — real but bounded: a narrow edge case, a missing test for a stated behaviour, a maintainability problem. A purely stylistic point (formatting, wording preference, naming style) is a nitpick, not a minor finding: raise it, as `severity: nitpick`, only when the packet says the fix level is `nitpick`; otherwise do not report it. A file or type placed against the repository's documented structure (wrong project, layer or folder) is `major`. Duplicated code (a block repeated instead of reused or extracted) and a document that no longer matches the code are `major`, never a nitpick, whatever their origin: no pull request ships with either.
 
 **Host severity overrides come first.** Your packet may list severity override rows from the host's review guidance. Check each finding against them: when a finding belongs to a row's class, grade it at the row's severity, up or down (to `critical` or to `nitpick` too), and write `override: <id>` on it. Precedence: a host override, then your lens file's severity guidance, then the definitions above.
 

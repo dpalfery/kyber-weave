@@ -356,7 +356,8 @@ public class CanonRollupsEngine
 
         ILookup<string, StoredRun> runsByHarness = projections.ListRuns()
             .ToLookup(static run => CanonPricing.NormalizeHarnessName(run.HarnessId), StringComparer.Ordinal);
-        ILookup<string, StoredExecution> executionsByRun = projections.ListExecutions()
+        ILookup<string, StoredExecution> executionsByRun = projections
+            .ListExecutionsForRuns([.. sessionsByHarness.SelectMany(harness => runsByHarness[harness.Key], static (_, run) => run.RunId)])
             .ToLookup(static execution => execution.RunId, StringComparer.Ordinal);
 
         IReadOnlyDictionary<string, SessionTotals> totals = totalsOf([.. sessionsByHarness.SelectMany(static keys => keys)]);

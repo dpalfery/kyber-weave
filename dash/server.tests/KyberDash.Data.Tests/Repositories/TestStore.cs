@@ -243,6 +243,10 @@ public sealed class TestStore :
     public IReadOnlyList<StoredExecution> ListExecutions() => projectionStore.ListExecutions();
 
     /// <inheritdoc />
+    public IReadOnlyList<StoredExecution> ListExecutionsForRuns(IReadOnlyList<string> runIds) =>
+        projectionStore.ListExecutionsForRuns(runIds);
+
+    /// <inheritdoc />
     public IReadOnlyList<StoredExecution> ListExecutionsByHarness(string harnessId) =>
         projectionStore.ListExecutionsByHarness(harnessId);
 
