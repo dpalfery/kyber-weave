@@ -1061,7 +1061,7 @@ assigned in `standards/<technology-or-role>/<name>.skills.yml`, a plain YAML lis
   `description`, then list the name in the `.skills.yml` of each technology or role that should see it. A repository
   skill beats a shipped skill of the same name.
 - **Check it.** `kyber-weave docs validate .` reports a malformed list, a listed name with no folder, a listed skill
-  that no longer ships (a warning), a `SKILL.md`
+  that no longer ships and that neither pool has (a warning), a `SKILL.md`
   with no `name` or `description`, a `name` that differs from its folder and a legacy `.skills.md`
   ([the rules](../ci-pipelines/rule-reference.md#kw-skills--docs-validate)).
 - **Upgrade a repository.** `kyber-weave docs standards migrate` writes `[]` for a missing `.skills.yml`. It does

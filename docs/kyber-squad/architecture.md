@@ -2745,7 +2745,8 @@ nothing else, so a skill copies between them unchanged. The decision and its rej
   (the embedded-resource seam reads by name only, so the manifest is the enumeration; `KwSkillPoolContentTests`
   pins manifest = tree). No skill ships today: the manifest is empty, and each standard template states its own
   guidance. The nine that shipped before are listed in `KwSkillNames.Withdrawn`, so a host list that still names
-  one gets the `KW-DOC-SKILL-008` warning instead of an unknown-name error
+  one, with no skill of that name in either pool,
+  gets the `KW-DOC-SKILL-008` warning instead of an unknown-name error
   ([ADR 0097](../adr/0097-every-skill-this-repository-ships-is-named-kw.md)).
 - **Repository over shipped.** A repository skill wins the whole name over the shipped skill of the same name,
   in the list's description and in `load_skill`. `docs init` copies the shipped skills named by the
