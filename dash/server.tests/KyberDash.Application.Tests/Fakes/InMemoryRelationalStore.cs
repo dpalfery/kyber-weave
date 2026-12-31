@@ -3466,6 +3466,10 @@ public class InMemoryRelationalStore :
     /// <inheritdoc />
     public bool RecordTextDeleted(int days, string cutoffUtc, long writeMarker)
     {
+        ArgumentNullException.ThrowIfNull(cutoffUtc);
+
+        // The real store checks the values before it looks at the conditions, so a refused write reports them too.
+        _ = new RecordTextDeletedThrough { CutoffUtc = cutoffUtc, Days = days, WriteMarker = writeMarker };
         lock (syncRoot)
         {
             if (GetWriteMarker() != writeMarker || ReadSettings().TextDeletionDays != days)

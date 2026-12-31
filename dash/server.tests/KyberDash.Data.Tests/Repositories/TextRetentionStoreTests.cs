@@ -1,5 +1,6 @@
 using KyberDash.Application.Tests.Fakes;
 using KyberDash.Contracts.Repositories;
+using KyberDash.Core.Exceptions;
 using KyberDash.Core.Resilience;
 using KyberDash.Data.Collector;
 using KyberDash.Data.Repositories;
@@ -306,6 +307,26 @@ public sealed class TextRetentionStoreTests : IDisposable
 
             Assert.Equal(recorded ? "2026-10-19T08:00:00Z" : "2026-10-01T08:00:00Z", operational.GetContentPurgeMarkUtc());
             Assert.Equal(recorded ? 30 : 14, operational.GetContentRetentionDays());
+        }
+    }
+
+    [Theory]
+    [InlineData(0, "2026-10-19T08:00:00Z", StoreErrorCodes.ConstraintViolatedCode)]
+    [InlineData(14, "", StoreErrorCodes.ConstraintViolatedCode)]
+    [InlineData(14, "{\"at\":1}", StoreErrorCodes.JsonTextRefusedCode)]
+    public void RecordTextDeleted_RefusesValuesTheStoreCannotHold(int days, string cutoffUtc, string code)
+    {
+        foreach ((_, ITextRetentionStore retention, _) in Stores())
+        {
+            IOperationalStore operational = (IOperationalStore)retention;
+            operational.SaveSettings(operational.ReadSettings() with { TextDeletionEnabled = true, TextRetentionDays = 14 });
+            long writeMarker = operational.GetWriteMarker();
+
+            Assert.Equal(code, Assert.Throws<DashValidationException>(() => retention.RecordTextDeleted(days, cutoffUtc, writeMarker)).Code);
+            Assert.Throws<ArgumentNullException>(() => retention.RecordTextDeleted(14, null!, writeMarker));
+
+            Assert.Null(operational.GetContentPurgeMarkUtc());
+            Assert.Null(operational.GetContentRetentionDays());
         }
     }
 
