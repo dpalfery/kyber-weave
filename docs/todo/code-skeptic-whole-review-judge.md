@@ -5,12 +5,12 @@ doc-type: todo
 component: KyberSquad
 status: draft
 owner: dpalfery
-last-reviewed: 2026-12-30
+last-reviewed: 2026-12-31
 ---
 
 # Build a judge that scores the whole Code Skeptic review
 
-**Next action: the owner answers the three questions and makes twelve marks on eleven sample findings, then the judge is built.**
+**Next action: the owner answers the three questions, then the judge is built.** The owner's twelve marks on eleven sample findings are saved.
 The design is written. No judge code exists, no judge has run, and there are no scores.
 
 The Code Skeptic is a low-cost, single-agent code reviewer (skill `kw-code-skeptic`, added in
@@ -26,7 +26,8 @@ Check out the branch `claude/docs/code-skeptic-judge`, or `main` once its pull r
 | File | What it is |
 |---|---|
 | `judge/DESIGN.md` | The proposed judge, its trust rules and its costs |
-| `judge/calibration.html` | The sheet for the owner to mark: open it in a browser, then copy the answers |
+| `judge/calibration.html` | The sheet the owner marked |
+| `judge/marks.json` | The owner's twelve marks, made 2026-12-31, by finding number and answer code |
 | `judge/reviews/` | 30 saved reviews, already paid for: `kw-<change>-run<n>.md` |
 | `judge/old-instructions.md` | What the old judge was told, for comparison only |
 | `cases-round13.json` | The ten changes with their 38 known bugs, 21 of them serious |
@@ -61,7 +62,7 @@ Each run makes a fresh folder on purpose: an old one stays tied to the checkout 
 
 ## Steps after the yes
 
-1. Save the owner's twelve marks beside the sheet.
+1. Done: the owner's twelve marks are in `judge/marks.json`. Before using them, check marks 8 and 9 with the owner: they may be swapped. The sheet shows the comment that chose 8 (marked `wrong`) and shows git output that contradicts 9 (marked `design`).
 2. Build the judge in `judge/`: one agent splits the findings into claims once, two blind judges answer the same list, a third for disagreements, and matching to the known lists as a separate step.
 3. Run it on the eleven marked findings, using the split on the sheet. It must match at least 10 of the 12 marks (`judge/DESIGN.md` says what happens when a mark is "Can't tell") and must not swap "wrong" and "worth fixing". Record the real price.
 4. Label one change, report the price, then label the other nine.
