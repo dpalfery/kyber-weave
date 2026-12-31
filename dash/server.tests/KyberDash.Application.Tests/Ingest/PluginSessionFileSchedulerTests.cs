@@ -90,6 +90,31 @@ public class PluginSessionFileSchedulerTests
         harness.Projection.Verify(projectionService => projectionService.ProjectAll(), Times.Once);
     }
 
+    /// <summary>A pass whose projection fails deletes no text: the findings of its sessions may not be made yet.</summary>
+    [Fact]
+    public void MaintenancePass_WhenTheProjectionFails_DeletesNoText()
+    {
+        SchedulerHarness harness = new();
+        harness.Projection.Setup(projectionService => projectionService.ProjectAll()).Throws(new InvalidOperationException("broken session"));
+
+        JobOutcome outcome = harness.Jobs.RunMaintenancePass();
+
+        Assert.Equal("failed", outcome.Outcome);
+        harness.Ingestion.Verify(service => service.PurgeExpiredContent(It.IsAny<DateTimeOffset?>()), Times.Never);
+    }
+
+    /// <summary>An import someone asks for, also from a terminal, ends with the deletion of old text.</summary>
+    [Fact]
+    public void ImportHistory_DeletesOldText_AfterTheProjection()
+    {
+        SchedulerHarness harness = new();
+
+        JobOutcome outcome = harness.Jobs.TriggerImportHistory(1, null);
+
+        Assert.Equal("succeeded", outcome.Outcome);
+        Assert.Equal(["counters", "project", "delete old text"], harness.Events);
+    }
+
     /// <summary>A refresh declined while paused calls neither file read.</summary>
     [Fact]
     public async Task Refresh_WhenPaused_Declines_AndCallsNeitherRead()

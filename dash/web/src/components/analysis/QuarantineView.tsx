@@ -56,18 +56,31 @@ function displayItem(value: unknown): string {
   return JSON.stringify(value) ?? String(value)
 }
 
-function stringList(value: unknown): string[] {
-  if (Array.isArray(value)) return value.map(displayItem)
+/** A served namespace value as display text, or null when it names no namespace. */
+function namespaceList(value: unknown): string[] | null {
+  const names = namespaceItems(value).filter((name) => name.trim() !== '')
+  return names.length > 0 ? names : null
+}
+
+function namespaceItems(value: unknown): string[] {
+  if (Array.isArray(value)) return value.filter((item) => item !== null).map(displayItem)
   if (typeof value === 'string' && value.trim() !== '') {
     try {
       const parsed: unknown = JSON.parse(value)
-      if (Array.isArray(parsed)) return parsed.map(displayItem)
-      return [displayItem(parsed)]
+      return namespaceItems(Array.isArray(parsed) ? parsed : [parsed])
     } catch {
-      return value.includes(',') ? value.split(',').map((part) => part.trim()).filter((part) => part !== '') : [value.trim()]
+      return value.split(',').map((part) => part.trim())
     }
   }
   return []
+}
+
+/**
+ * The namespaces a quarantine row or detail names, or null when it names none. The engine serves
+ * `observedNamespaces`; `namespaces` is the older key, read when the newer one is absent or unusable.
+ */
+export function servedNamespaces(body: Record<string, unknown>): string[] | null {
+  return namespaceList(body.observedNamespaces) ?? namespaceList(body.namespaces)
 }
 
 export function QuarantineView({
@@ -170,7 +183,7 @@ function QuarantineDetailPanel({
 }) {
   const body = (detail ?? {}) as Record<string, unknown>
   const reason = textOf(body.reason) ?? entry.reason
-  const namespaces = body.namespaces !== undefined ? stringList(body.namespaces) : entry.namespaces
+  const namespaces = servedNamespaces(body) ?? entry.namespaces
   const source = textOf(body.source ?? body.harness) ?? entryHarness(entry) ?? 'unknown'
   const name = textOf(body.name) ?? entry.name ?? null
   const seenAt = textOf(body.seen_at ?? body.timestamp ?? body.at) ?? entry.seenAt ?? entry.timestamp ?? null

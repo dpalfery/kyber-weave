@@ -6,6 +6,7 @@ using KyberDash.Contracts.Services;
 using KyberDash.Core.Exceptions;
 using KyberDash.Core.Resilience;
 using KyberDash.Data.Collector;
+using KyberDash.Data.Collector.Sources;
 using KyberDash.Data.Repositories;
 using KyberDash.Data.Tests.Collector;
 using KyberDash.Data.Tests.Repositories;
@@ -282,7 +283,7 @@ public static class SettingsCleanDoctorReportTests
             projection.Setup(service => service.ProjectRunsAndHarnesses()).Returns([]);
 
             CleanReport report = new CleanService(store, store, store, store, projection.Object, ingestion.Object).CleanDatabase(
-                new CleanScope(Harnesses: ["  claude-code ", "not-a-harness"]));
+                new CleanScope(Harnesses: ["  claude-code "]));
 
             Assert.Equal(["claude-code"], report.Harnesses);
             Assert.Equal(2, report.Wipe.RecordsDeleted);
@@ -341,10 +342,11 @@ public static class SettingsCleanDoctorReportTests
                 {
                     reingestedHarnesses = harnesses;
                     reingestedWeeks = weeks;
-                    return 0;
+                    return 3;
                 });
 
             Assert.True(report.Reingested);
+            Assert.Equal(3, report.FailedUnits);
             Assert.Equal(4, report.HistoryWeeks);
             Assert.Equal(["codex"], reingestedHarnesses);
             Assert.Equal(4, reingestedWeeks);
@@ -357,15 +359,72 @@ public static class SettingsCleanDoctorReportTests
             InMemoryRelationalStore store = SeedTwoHarnesses();
             Mock<ICanonProjectionService> projection = new();
             Mock<ITranscriptIngestionService> ingestion = new();
-            projection.Setup(service => service.ProjectIncremental()).Returns(EmptyProjection);
+            List<string> steps = [];
+            projection.Setup(service => service.ProjectIncremental()).Callback(() => steps.Add("project")).Returns(EmptyProjection);
             projection.Setup(service => service.ProjectRunsAndHarnesses()).Returns([]);
-            ingestion.Setup(service => service.RefreshHarnessSources(2)).Returns(new RefreshReport(string.Empty, 0, string.Empty, [], 0, 0, 0, 0, 0));
+            ingestion.Setup(service => service.RefreshHarnessSources(2)).Callback(() => steps.Add("import")).Returns(new RefreshReport(string.Empty, 0, string.Empty, [], 0, 0, 0, 0, 0));
 
             CleanReport report = new CleanService(store, store, store, store, projection.Object, ingestion.Object).CleanDatabase(
                 new CleanScope(All: true, ReingestWeeks: 2));
 
             Assert.True(report.Reingested);
+            Assert.Equal(["import", "project"], steps);
             ingestion.Verify(service => service.RefreshHarnessSources(2), Times.Once);
+        }
+
+        [Theory]
+        [InlineData(null)]
+        [InlineData("codex")]
+        public void ReingestReportsTheSourcesItCouldNotRead(string? harness)
+        {
+            InMemoryRelationalStore store = SeedTwoHarnesses();
+            Mock<ICanonProjectionService> projection = new();
+            Mock<ITranscriptIngestionService> ingestion = new();
+            RefreshReport unread = new(
+                string.Empty,
+                0,
+                string.Empty,
+                [
+                    new RefreshSourceStatusRow("codex-cli", "a.jsonl", "failed", 0, "unreadable"),
+                    new RefreshSourceStatusRow("codex-cli", "a.jsonl", "failed", 0, "unreadable"),
+                    new RefreshSourceStatusRow("codex-cli", "b.jsonl", "failed", 0, "unreadable"),
+                    new RefreshSourceStatusRow("codex-cli", "c.jsonl", "success", 4),
+                ],
+                0,
+                0,
+                0,
+                0,
+                1);
+            ingestion.Setup(service => service.LocalHarnessesNamed("codex")).Returns(["codex-cli"]);
+            ingestion.Setup(service => service.RefreshHarnessSources(2)).Returns(unread);
+            ingestion.Setup(service => service.RefreshHarnessSources(2, It.IsAny<IReadOnlyList<string>>())).Returns(unread);
+
+            CleanReport report = new CleanService(store, store, store, store, projection.Object, ingestion.Object).CleanDatabase(
+                new CleanScope(All: harness is null, Harnesses: harness is null ? null : [harness], ReingestWeeks: 2));
+
+            Assert.True(report.Reingested);
+            Assert.Equal(2, report.FailedUnits);
+        }
+
+        [Theory]
+        [InlineData("codex", true)]
+        [InlineData("opencode", false)]
+        public void ReingestOfOneHarnessImportsOnlyItsLocalFiles(string harness, bool hasLocalFiles)
+        {
+            InMemoryRelationalStore store = SeedTwoHarnesses();
+            Mock<ICanonProjectionService> projection = new();
+            Mock<ITranscriptIngestionService> ingestion = new();
+            projection.Setup(service => service.ProjectIncremental()).Returns(EmptyProjection);
+            projection.Setup(service => service.ProjectRunsAndHarnesses()).Returns([]);
+            string[] local = hasLocalFiles ? ["codex-cli"] : [];
+            ingestion.Setup(service => service.LocalHarnessesNamed(harness)).Returns(local);
+
+            CleanReport report = new CleanService(store, store, store, store, projection.Object, ingestion.Object).CleanDatabase(
+                new CleanScope(Harnesses: [harness], ReingestWeeks: 4));
+
+            Assert.Equal(hasLocalFiles, report.Reingested);
+            ingestion.Verify(service => service.RefreshHarnessSources(4, local), hasLocalFiles ? Times.Once() : Times.Never());
+            ingestion.Verify(service => service.RefreshHarnessSources(It.IsAny<int>()), Times.Never);
         }
 
         [Theory]
@@ -394,14 +453,14 @@ public static class SettingsCleanDoctorReportTests
         }
 
         [Fact]
-        public void ReingestWeeksOutsideOneTo104IsRefused()
+        public void ReingestWeeksOutsideOneTo52IsRefused()
         {
             InMemoryRelationalStore store = SeedTwoHarnesses();
             Mock<ICanonProjectionService> projection = new();
             Mock<ITranscriptIngestionService> ingestion = new();
 
             Assert.Throws<ArgumentException>(() => new CleanService(store, store, store, store, projection.Object, ingestion.Object)
-                .CleanDatabase(new CleanScope(All: true, ReingestWeeks: 105)));
+                .CleanDatabase(new CleanScope(All: true, ReingestWeeks: 53)));
             Assert.Throws<ArgumentException>(() => new CleanService(store, store, store, store, projection.Object, ingestion.Object)
                 .CleanDatabase(new CleanScope(All: true, ReingestWeeks: 0)));
         }
@@ -416,6 +475,12 @@ public static class SettingsCleanDoctorReportTests
             Assert.Null(CleanService.ValidateScope(new CleanScope(All: true)));
         }
 
+        [Fact]
+        public void CleanScopeRejectsAMissingNameLikeAnUnknownOne()
+        {
+            _ = Assert.Throws<ArgumentException>(() => CleanService.ValidateScope(new CleanScope(Harnesses: ["codex", null!])));
+        }
+
         [Theory]
         [InlineData("aider")]
         [InlineData("windsurf")]
@@ -426,16 +491,42 @@ public static class SettingsCleanDoctorReportTests
             ArgumentException exception = Assert.Throws<ArgumentException>(
                 () => CleanService.ValidateScope(new CleanScope(Harnesses: [prunedHarness])));
 
-            Assert.Contains("selects no known harness", exception.Message, StringComparison.Ordinal);
+            Assert.Contains("is not a known harness", exception.Message, StringComparison.Ordinal);
         }
 
         [Fact]
-        public void CleanScopeDropsPrunedIdentitiesMixedWithValidOnes()
+        public void CleanScopeRefusesAnUnknownNameBesideAKnownOne()
         {
-            IReadOnlyList<string>? scope = CleanService.ValidateScope(
-                new CleanScope(Harnesses: ["aider", "codex", "windsurf"]));
+            foreach (string unknown in new[] { "aider", "codx", "kilo-cod", " " })
+            {
+                ArgumentException exception = Assert.Throws<ArgumentException>(
+                    () => CleanService.ValidateScope(new CleanScope(Harnesses: ["codex", unknown])));
 
-            Assert.Equal(["codex"], scope);
+                Assert.Contains($"'{unknown.Trim()}'", exception.Message, StringComparison.Ordinal);
+            }
+        }
+
+        [Theory]
+        [InlineData("claude-unclassified", "claude-unclassified")]
+        [InlineData("codex-unclassified", "codex-unclassified")]
+        [InlineData("cursor-agent", "cursor")]
+        [InlineData("gemini", "gemini")]
+        [InlineData("Kilo", "kilo-shared-runtime")]
+        [InlineData("roo-cline", "roo-code")]
+        public void CleanScopeTakesStoredIdsAndTheirAliases(string given, string harness)
+        {
+            Assert.Equal([harness], CleanService.ValidateScope(new CleanScope(Harnesses: [given])));
+        }
+
+        /// <summary>Whatever KyberDash can import, it can also clean.</summary>
+        [Fact]
+        public void CleanScopeKnowsEveryHarnessWithLocalHistory()
+        {
+            HarnessSourceRegistry registry = new(new Mock<IHarnessSqliteSource>().Object);
+
+            IReadOnlyList<string>? scope = CleanService.ValidateScope(new CleanScope(Harnesses: [.. registry.LocalHarnessIds]));
+
+            Assert.Equal(registry.LocalHarnessIds.Order(StringComparer.Ordinal), scope);
         }
 
         private static InMemoryRelationalStore SeedTwoHarnesses()
@@ -985,9 +1076,96 @@ public static class SettingsCleanDoctorReportTests
             Assert.Equal("declined", paused.Outcome);
             Assert.True(jobs.GetStatus().Paused);
 
-            JobOutcome imported = jobs.TriggerImportHistory();
+            JobOutcome imported = jobs.TriggerImportHistory(weeks: 2);
             Assert.Equal("succeeded", imported.Outcome);
             ingestion.Verify(service => service.RefreshHarnessSources(CanonRefreshEngine.DefaultHistoryWeeks), Times.Once);
+        }
+
+        [Fact]
+        public void WorkRunAloneKeepsEveryOtherJobOutAndRunsWhilePaused()
+        {
+            InMemoryRelationalStore store = new();
+            FakeSettingsRepository settings = new();
+            FakeServerStateRepository serverState = new();
+            Mock<ICanonProjectionService> projection = new();
+            Mock<ITranscriptIngestionService> ingestion = new();
+            settings.WriteBooleanSetting(SettingsService.JobsPausedKey, true);
+            using JobSchedulerService jobs = new(store, store, projection.Object, ingestion.Object, settings, serverState, Options(serverState));
+
+            List<string> during = [];
+            JobOutcome outcome = jobs.RunAlone(() => during.AddRange(
+                [jobs.TriggerImportHistory(1).Outcome, jobs.RunMaintenancePass().Outcome, jobs.RunAlone(() => during.Add("nested")).Outcome, jobs.GetStatus().State]));
+
+            Assert.Equal("succeeded", outcome.Outcome);
+            Assert.Equal(["busy", "busy", "busy", "running"], during);
+            Assert.Equal("idle", jobs.GetStatus().State);
+            Assert.Null(jobs.GetStatus().LastSuccessAt);
+        }
+
+        [Fact]
+        public void WorkRunAloneThatThrowsLetsTheNextJobRun()
+        {
+            InMemoryRelationalStore store = new();
+            FakeServerStateRepository serverState = new();
+            Mock<ICanonProjectionService> projection = new();
+            Mock<ITranscriptIngestionService> ingestion = new();
+            using JobSchedulerService jobs = new(store, store, projection.Object, ingestion.Object, new FakeSettingsRepository(), serverState, Options(serverState));
+
+            _ = Assert.Throws<IOException>(() => jobs.RunAlone(() => throw new IOException("disk")));
+
+            Assert.Equal("idle", jobs.GetStatus().State);
+            Assert.Equal("succeeded", jobs.RunAlone(static () => { }).Outcome);
+        }
+
+        [Fact]
+        public void AJobThatCrashedIsNotStillRunning()
+        {
+            InMemoryRelationalStore store = new();
+            FakeServerStateRepository serverState = new();
+            Mock<ICanonProjectionService> projection = new();
+            projection.Setup(service => service.ProjectAll()).Throws(new NotSupportedException("defect"));
+            Mock<ITranscriptIngestionService> ingestion = new();
+            using JobSchedulerService jobs = new(store, store, projection.Object, ingestion.Object, new FakeSettingsRepository(), serverState, Options(serverState));
+
+            _ = Assert.Throws<NotSupportedException>(() => jobs.TriggerRefresh());
+            Assert.Equal("failed", jobs.GetStatus().State);
+
+            Assert.Equal("succeeded", jobs.RunAlone(static () => { }).Outcome);
+            Assert.Equal("failed", jobs.GetStatus().State);
+        }
+
+        [Fact]
+        public async Task AStopDuringWorkRunAloneIsNotUndone()
+        {
+            InMemoryRelationalStore store = new();
+            FakeServerStateRepository serverState = new();
+            Mock<ICanonProjectionService> projection = new();
+            projection.Setup(service => service.ProjectAll()).Throws(new IOException("disk"));
+            Mock<ITranscriptIngestionService> ingestion = new();
+            using JobSchedulerService jobs = new(store, store, projection.Object, ingestion.Object, new FakeSettingsRepository(), serverState, Options(serverState));
+            Assert.Equal("failed", jobs.TriggerRefresh().Outcome);
+
+            Task? stopped = null;
+            _ = jobs.RunAlone(() => stopped = jobs.StopAsync());
+            await stopped!;
+
+            Assert.Equal("idle", jobs.GetStatus().State);
+        }
+
+        [Fact]
+        public void WorkRunAloneIsRefusedWhileAnotherProcessHostsTheJobs()
+        {
+            InMemoryRelationalStore store = new();
+            FakeServerStateRepository serverState = new() { JobsLeaseAvailable = false };
+            Mock<ICanonProjectionService> projection = new();
+            Mock<ITranscriptIngestionService> ingestion = new();
+            using JobSchedulerService jobs = new(store, store, projection.Object, ingestion.Object, new FakeSettingsRepository(), serverState, Options(serverState));
+
+            bool ran = false;
+            JobOutcome outcome = jobs.RunAlone(() => ran = true);
+
+            Assert.Equal("hosted-elsewhere", outcome.Outcome);
+            Assert.False(ran);
         }
 
         [Fact]

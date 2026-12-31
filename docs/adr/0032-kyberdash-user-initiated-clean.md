@@ -136,6 +136,8 @@ contracts.
 - Automatic paths (refresh, retention purge) remain under the ADR 0016/ADR 0018
   no-delete contracts; only the confirmed clean deletes rows, and only an
   explicitly requested re-ingest repopulates from source logs.
+  Correction, 2026-12-31: a refresh or an import that reads a file again replaces that file's records, so records
+  the file no longer holds go. The deletion of old text removes text only, never a session or a record.
 
 ## Related
 

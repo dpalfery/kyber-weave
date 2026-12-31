@@ -436,16 +436,16 @@ describe('Popover jobs and pause (architecture rule R1: display layer only)', ()
     expect(html).toMatch(/data-testid="jobs-state"[^>]*data-paused="false"/)
   })
 
-  it('says only scheduled jobs stop while paused', () => {
+  it('says scheduled jobs and refresh stop while paused', () => {
     const html = render(viewState({ jobs: { ...JOBS_IDLE, paused: true } }))
     const state = /data-testid="jobs-paused-state"[^>]*>([\s\S]*?)<\/(?:p|div|span)>/.exec(html)
 
     expect(state).not.toBeNull()
     const text = state![1]!.toLowerCase()
-    expect(text).toContain('only scheduled jobs')
-    expect(text).toContain('manual')
+    expect(text).toContain('scheduled jobs and refresh now are stopped')
+    expect(text).toContain('folder import, clean')
     expect(text).toContain('otlp')
-    expect(text).toContain('retention')
+    expect(text).toContain('old text is still deleted if you turned that on')
   })
 
   it('keeps Refresh now, Import folder history and Clean enabled while paused', () => {

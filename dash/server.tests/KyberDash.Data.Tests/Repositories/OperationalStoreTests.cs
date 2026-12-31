@@ -223,6 +223,14 @@ public class OperationalStoreTests : IDisposable
         Assert.Equal(memory.ListRefreshRuns(1), sqlite.ListRefreshRuns(1));
         Assert.Equal(memory.ListRefreshRuns(10), sqlite.ListRefreshRuns(10));
 
+        // A later run of some harnesses takes no place in a limited list of runs that read them all.
+        RefreshRunRow scoped = new("rr-3", "2026-11-19T10:00:00Z", null, "success", 456, RefreshRunRow.ScopedImportTrigger, null, 8);
+        RefreshRunRow reread = new("rr-4", "2026-11-19T11:00:00Z", null, "success", 456, RefreshRunRow.RereadTrigger, null, 2);
+        ApplyBoth(sqlite, memory, s => s.UpsertRefreshRun(scoped));
+        ApplyBoth(sqlite, memory, s => s.UpsertRefreshRun(reread));
+        Assert.Equal([rr2], sqlite.ListRefreshRuns(1, everyHarnessOnly: true));
+        Assert.Equal(memory.ListRefreshRuns(1, everyHarnessOnly: true), sqlite.ListRefreshRuns(1, everyHarnessOnly: true));
+
         RefreshRunRow rr1ClearedOptionals = new("rr-1", "2026-11-19T08:00:00Z", null, "failed", 789, "manual", null, null);
         ApplyBoth(sqlite, memory, s => s.UpsertRefreshRun(rr1ClearedOptionals));
         Assert.Equal(rr1ClearedOptionals, sqlite.GetRefreshRun("rr-1"));
@@ -734,7 +742,9 @@ public class OperationalStoreTests : IDisposable
             Assert.DoesNotContain("json_extract(", sql, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain("json_object(", sql, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain("json_array(", sql, StringComparison.OrdinalIgnoreCase);
-            Assert.DoesNotContain("json_each(", sql, StringComparison.OrdinalIgnoreCase);
+
+            // A list of values is one parameter read with json_each; no stored column holds JSON.
+            Assert.DoesNotMatch(@"(?i)json_each\s*\((?!\$)", sql);
             Assert.DoesNotContain(".headers off", sql, StringComparison.Ordinal);
             Assert.DoesNotContain(".mode tabs", sql, StringComparison.Ordinal);
         }

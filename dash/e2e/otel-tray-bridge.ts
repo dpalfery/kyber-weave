@@ -352,7 +352,8 @@ export function translateCleanDatabaseScope(rawArgs: Record<string, unknown>): R
     }
     const harnesses = harnessesRaw.map((entry, idx) => validateHarnessId(entry, `harnesses[${idx}]`))
     return {
-      scope: harnesses.length === 1 ? { harness: harnesses[0] } : 'harnesses',
+      // The tray has no way to state several harnesses, and the server refuses a scope it does not know.
+      ...(harnesses.length === 1 ? { scope: { harness: harnesses[0] } } : {}),
       harnesses,
       confirm: true,
       ...(weeks !== undefined ? { reingestWeeks: weeks } : {}),

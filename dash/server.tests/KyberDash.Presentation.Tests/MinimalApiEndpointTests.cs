@@ -71,6 +71,23 @@ public class MinimalApiEndpointTests
     }
 
     [Theory]
+    [InlineData("POST", "/api/kyber/version")]
+    [InlineData("POST", "/api/kyber/quarantine/span-1")]
+    [InlineData("DELETE", "/api/kyber/capture")]
+    [InlineData("GET", "/api/kyber/clean")]
+    public async Task AMethodTheRouteDoesNotServeIsAnsweredLikeAnUnknownRoute(string method, string requestPath)
+    {
+        await using StartedTestHost host = await StartedTestHost.StartAsync();
+        using HttpRequestMessage request = new(new HttpMethod(method), new Uri(requestPath, UriKind.Relative));
+
+        HttpResponseMessage response = await host.Client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        using JsonDocument body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal("Not found", body.RootElement.GetProperty("error").GetString());
+    }
+
+    [Theory]
     [InlineData("/api/kyber/sessions?page=abc")]
     [InlineData("/api/kyber/sessions?page=0")]
     [InlineData("/api/kyber/sessions?limit=0")]
@@ -776,6 +793,174 @@ public class MinimalApiEndpointTests
         HttpResponseMessage response = await host.Client.PutAsync(new Uri("/api/kyber/settings", UriKind.Relative), patch);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("busy")]
+    [InlineData("hosted-elsewhere")]
+    public async Task CleanWipesNothingWhileAnotherJobRuns(string outcome)
+    {
+        await using StartedTestHost host = await StartedTestHost.StartAsync(b =>
+            b.Jobs.Setup(j => j.RunAlone(It.IsAny<Action>())).Returns(new JobOutcome(outcome)));
+
+        using StringContent payload = new("{\"all\":true,\"confirm\":true}", Encoding.UTF8, "application/json");
+        HttpResponseMessage response = await host.Client.PostAsync(new Uri("/api/kyber/clean", UriKind.Relative), payload);
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        host.Builder.Clean.Verify(
+            c => c.CleanDatabase(It.IsAny<CleanScope>(), It.IsAny<Action?>(), It.IsAny<Action?>(), It.IsAny<Func<IReadOnlyList<string>?, int, int>?>()),
+            Times.Never);
+    }
+
+    [Theory]
+    [InlineData("\"harnesses\":[\"codex\",5]")]
+    [InlineData("\"all\":true,\"harnesses\":\"codex\"")]
+    [InlineData("\"all\":\"yes\",\"harnesses\":[\"codex\"]")]
+    [InlineData("\"all\":true,\"reingestWeeks\":\"4\"")]
+    [InlineData("\"all\":true,\"reingestWeeks\":4.5")]
+    [InlineData("\"all\":true,\"reingestweeks\":4")]
+    [InlineData("\"all\":false,\"all\":true")]
+    [InlineData("\"confirm\":true,\"all\":true")]
+    [InlineData("\"scope\":{\"harness\":\"codex\"},\"all\":true")]
+    [InlineData("\"scope\":\"all\",\"harnesses\":[\"codex\"]")]
+    [InlineData("\"scope\":{\"harness\":\"codex\"},\"harnesses\":[\"cursor\"]")]
+    [InlineData("\"scope\":{\"harness\":\"codex\"},\"harnesses\":[\"codex\",\"cursor\"]")]
+    [InlineData("\"scope\":{\"harness\":\"codex\",\"all\":true},\"harnesses\":[\"codex\"]")]
+    [InlineData("\"scope\":123,\"all\":true")]
+    [InlineData("\"scope\":null,\"all\":true")]
+    public async Task CleanRefusesWhatItCannotReadBeforeItWipesAnything(string properties)
+    {
+        await using StartedTestHost host = await StartedTestHost.StartAsync();
+
+        using StringContent payload = new($"{{\"confirm\":true,{properties}}}", Encoding.UTF8, "application/json");
+        HttpResponseMessage response = await host.Client.PostAsync(new Uri("/api/kyber/clean", UriKind.Relative), payload);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        host.Builder.Jobs.Verify(j => j.RunAlone(It.IsAny<Action>()), Times.Never);
+    }
+
+    /// <summary>The body the tray sends for one harness.</summary>
+    [Fact]
+    public async Task CleanReadsTheTraysRequest()
+    {
+        await using StartedTestHost host = await StartedTestHost.StartAsync();
+
+        using StringContent payload = new(
+            "{\"scope\":{\"harness\":\"codex\"},\"harnesses\":[\"codex\"],\"confirm\":true,\"reingestWeeks\":2}",
+            Encoding.UTF8,
+            "application/json");
+        HttpResponseMessage response = await host.Client.PostAsync(new Uri("/api/kyber/clean", UriKind.Relative), payload);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        host.Builder.Clean.Verify(
+            c => c.CleanDatabase(
+                It.Is<CleanScope>(scope => !scope.All && scope.Harnesses!.Single() == "codex" && scope.ReingestWeeks == 2),
+                It.IsAny<Action?>(),
+                It.IsAny<Action?>(),
+                It.IsAny<Func<IReadOnlyList<string>?, int, int>?>()),
+            Times.Once);
+    }
+
+    [Fact]
+    public async Task CleanAnswersWithTheCountsOfWhatItWiped()
+    {
+        CleanReport report = new(
+            Harnesses: ["*"],
+            Wipe: new StoreWipeReport(1, 2, 3, 4, 5, 6, 7, 8, 9, "2000-01-01T00:00:00.000Z"),
+            Reingested: true,
+            HistoryWeeks: 10,
+            FailedUnits: 11);
+        await using StartedTestHost host = await StartedTestHost.StartAsync(b => b.Clean
+            .Setup(c => c.CleanDatabase(It.IsAny<CleanScope>(), It.IsAny<Action?>(), It.IsAny<Action?>(), It.IsAny<Func<IReadOnlyList<string>?, int, int>?>()))
+            .Returns(report));
+
+        using StringContent payload = new("{\"all\":true,\"confirm\":true}", Encoding.UTF8, "application/json");
+        HttpResponseMessage response = await host.Client.PostAsync(new Uri("/api/kyber/clean", UriKind.Relative), payload);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using JsonDocument body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        using JsonDocument expected = JsonDocument.Parse("""
+            {
+              "harnesses": ["*"],
+              "wipe": {
+                "recordsDeleted": 1, "sessionsDeleted": 2, "turnsDeleted": 3, "runsDeleted": 4, "executionsDeleted": 5,
+                "findingsDeleted": 6, "rollupsDeleted": 7, "problemsDeleted": 8, "quarantineDeleted": 9,
+                "lastCleanAt": "2000-01-01T00:00:00.000Z"
+              },
+              "reingested": true,
+              "historyWeeks": 10,
+              "failedUnits": 11
+            }
+            """);
+        Assert.True(JsonElement.DeepEquals(expected.RootElement, body.RootElement), body.RootElement.GetRawText());
+    }
+
+    [Theory]
+    [InlineData("{}", 1, null)]
+    [InlineData("{\"weeks\":14}", 14, null)]
+    [InlineData("{\"weeks\":2,\"harness\":\"devin\"}", 2, "devin")]
+    [InlineData("{\"weeks\":2,\"harnesses\":[\"devin\",\"copilot\"]}", 2, "devin,copilot")]
+    public async Task ImportHistoryPassesItsWeeksAndHarnesses(string json, int weeks, string? harnesses)
+    {
+        await using StartedTestHost host = await StartedTestHost.StartAsync();
+
+        using StringContent payload = new(json, Encoding.UTF8, "application/json");
+        HttpResponseMessage response = await host.Client.PostAsync(new Uri("/api/kyber/import-history", UriKind.Relative), payload);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        string[]? expected = harnesses?.Split(',');
+        host.Builder.Jobs.Verify(j => j.TriggerImportHistory(weeks, expected), Times.Once);
+    }
+
+    [Theory]
+    [InlineData("[]")]
+    [InlineData("{\"weeks\":\"2\"}")]
+    [InlineData("{\"weeks\":1.5}")]
+    [InlineData("{\"weeks\":null}")]
+    [InlineData("{\"weeks\":1,\"weeks\":2}")]
+    [InlineData("{\"harness\":\" \"}")]
+    [InlineData("{\"harnesses\":\"devin\"}")]
+    [InlineData("{\"harnesses\":[3]}")]
+    [InlineData("{\"harness\":\"devin\",\"harnesses\":[\"copilot\"]}")]
+    [InlineData("{\"weeks\":14,\"harnessess\":[\"devin\"]}")]
+    [InlineData("{\"Weeks\":14}")]
+    public async Task ImportHistoryRefusesABodyItCannotRead(string json)
+    {
+        await using StartedTestHost host = await StartedTestHost.StartAsync();
+
+        using StringContent payload = new(json, Encoding.UTF8, "application/json");
+        HttpResponseMessage response = await host.Client.PostAsync(new Uri("/api/kyber/import-history", UriKind.Relative), payload);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        host.Builder.Jobs.Verify(j => j.TriggerImportHistory(It.IsAny<int>(), It.IsAny<IReadOnlyCollection<string>?>()), Times.Never);
+    }
+
+    /// <summary>An empty list names no harness, which the service refuses. It must not arrive as "all of them".</summary>
+    [Fact]
+    public async Task ImportHistoryPassesAnEmptyListOnAsNoHarness()
+    {
+        await using StartedTestHost host = await StartedTestHost.StartAsync();
+
+        using StringContent payload = new("{\"harnesses\":[]}", Encoding.UTF8, "application/json");
+        _ = await host.Client.PostAsync(new Uri("/api/kyber/import-history", UriKind.Relative), payload);
+
+        host.Builder.Jobs.Verify(j => j.TriggerImportHistory(1, It.Is<IReadOnlyCollection<string>?>(given => given != null && given.Count == 0)), Times.Once);
+        host.Builder.Jobs.Verify(j => j.TriggerImportHistory(It.IsAny<int>(), null), Times.Never);
+    }
+
+    [Fact]
+    public async Task ImportHistoryMapsARefusedRequestToBadRequest()
+    {
+        await using StartedTestHost host = await StartedTestHost.StartAsync(b =>
+            b.Jobs
+                .Setup(j => j.TriggerImportHistory(It.IsAny<int>(), It.IsAny<IReadOnlyCollection<string>?>()))
+                .Throws(new DashValidationException("IMPORT_HARNESS_UNKNOWN", "'opencode' has no local history to import.")));
+
+        using StringContent payload = new("{\"harness\":\"opencode\"}", Encoding.UTF8, "application/json");
+        HttpResponseMessage response = await host.Client.PostAsync(new Uri("/api/kyber/import-history", UriKind.Relative), payload);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains("opencode", await response.Content.ReadAsStringAsync(), StringComparison.Ordinal);
     }
 
     [Fact]

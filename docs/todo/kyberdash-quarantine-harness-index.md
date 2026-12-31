@@ -10,6 +10,11 @@ last-reviewed: 2026-10-16
 
 # Index quarantine by harness, or leave the scan alone
 
+> [!NOTE]
+> **Both questions are settled in the C# engine, so this can be closed.** The per-harness count reads
+> `quarantined_span_harness`, which has an index on the harness. The engine stores no raw payload, and a clean keeps
+> every quarantined span. The text below describes the retired TypeScript engine.
+
 `EXPLAIN QUERY PLAN` against a populated store shows the import-shaped reads already
 covered: `records` by `(harness, session_id)` uses `records_by_harness_session_time`, and
 `record_provenance` by `(harness_id, source_key)` uses `record_provenance_by_source`. One

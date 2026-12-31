@@ -82,7 +82,7 @@ zero or as passing by absence.
 ## Mechanism hierarchy
 
 PRIMARY mechanisms are OpenTelemetry (OTel), plugin hooks, and direct database
-reads. File ingest — `dash refresh` synth and `dash import-history` — is
+reads. File ingest — the scheduled folder refresh and `kyber import-history` — is
 backup and fallback only where a harness declares a PRIMARY mechanism. A
 fallback-derived value must never be billed as a primary measurement, and a
 completeness claim must never rest on a fallback value where a primary

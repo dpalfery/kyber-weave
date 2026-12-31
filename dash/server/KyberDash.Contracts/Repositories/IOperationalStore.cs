@@ -190,7 +190,8 @@ public interface IOperationalStore
 
     /// <summary>Lists recent refresh run audit records (<c>refresh_run*</c>).</summary>
     /// <param name="limit">Maximum rows to return.</param>
-    IReadOnlyList<RefreshRunRow> ListRefreshRuns(int limit = 20);
+    /// <param name="everyHarnessOnly">Leaves out runs that read only some harnesses (<see cref="RefreshRunRow.SomeHarnessesTriggers"/>).</param>
+    IReadOnlyList<RefreshRunRow> ListRefreshRuns(int limit = 20, bool everyHarnessOnly = false);
 
     /// <summary>Gets one source coverage checkpoint (<c>source_checkpoint*</c>).</summary>
     /// <param name="harnessId">Harness identifier.</param>

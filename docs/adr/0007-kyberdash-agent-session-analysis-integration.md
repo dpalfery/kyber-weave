@@ -63,7 +63,7 @@ Four cohesive architectural decisions (D1–D4) govern the integrated KyberDash 
    - `GET /api/kyber/problems` (supports `?limit=`)
    - `GET /api/kyber/meta`
    - Backward-compatible endpoints: `/api/kyber/context`, `/schema`, `/timeline` (defaulting to the first active session when ID is omitted).
-   - Precedence guard: Any unhandled `/api/kyber/*` request returns HTTP 404 JSON (never falling through to SPA HTML). Non-GET requests return HTTP 405 Method Not Allowed with `cache-control: no-store`.
+   - Precedence guard: Any unhandled `/api/kyber/*` request returns HTTP 404 JSON (never falling through to SPA HTML). Non-GET requests return HTTP 405 Method Not Allowed with `cache-control: no-store`. (The C# engine, [ADR 0084](0084-kyberdash-csharp-engine.md), answers 404 for them too.)
 
 4. **D4: Dual-Database SQLite Bridge (`KyberBridge`, now `KyberBridgeEngine` in the C# engine, [ADR 0084](0084-kyberdash-csharp-engine.md))**:
    A unified query service (`dash/kyber/server/bridge.ts`) connects to SQLite via Node's built-in `node:sqlite` (`DatabaseSync`):

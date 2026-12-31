@@ -7,8 +7,8 @@ using KyberDash.Domain;
 namespace KyberDash.Application;
 
 /// <summary>
-/// Validated relational-store clean: pause ingestion, wipe the chosen scope, re-project, optionally
-/// re-ingest, and always resume.
+/// Validated relational-store clean: pause ingestion, wipe the chosen scope, optionally re-ingest,
+/// re-project, and always resume.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -32,11 +32,15 @@ namespace KyberDash.Application;
 public class CleanService : ICleanService
 {
     /// <summary>Maximum permitted history lookback window when re-ingesting after a clean.</summary>
-    public const int MaxCleanReingestWeeks = 104;
+    public const int MaxCleanReingestWeeks = JobSchedulerService.MaxImportWeeks;
 
     /// <summary>Reported harness list when the whole store was wiped.</summary>
     public const string AllHarnessesMarker = "*";
 
+    /// <summary>
+    /// Every harness id the store can hold, with the aliases <see cref="CanonPricing.NormalizeHarnessName"/> folds onto
+    /// them. Listed one by one: that method also folds any name that starts with "kilo", which would accept a typo.
+    /// </summary>
     private static readonly IReadOnlySet<string> KnownHarnesses =
         new HashSet<string>(
         [
@@ -44,26 +48,44 @@ public class CleanService : ICleanService
             "claude-code",
             "claude-cli",
             "claude-desktop",
+            "claude-unclassified",
             "codex",
             "codex-cli",
             "codex-desktop",
+            "codex-unclassified",
+            "openai-codex",
             "copilot",
+            "copilot-chat",
+            "github-copilot",
             "copilot-cli",
             "copilot-vscode",
             "copilot-jetbrains",
             "copilot-agent",
             "antigravity",
+            "agy",
             "antigravity-cli",
             "antigravity-ide",
             "cursor",
+            "cursor-agent",
             "cline",
             "cline-cli",
             "pi",
             "opencode",
+            "kilo",
             "kilo-code",
             "kilo-shared-runtime",
             "kilo-vscode-legacy",
+            "kimi-code",
+            "kimicode",
+            "commandcode",
+            "command-code",
+            "roo",
+            "roo-code",
+            "roo-cline",
+            "devin",
+            "warp",
             "droid",
+            "gemini",
         ],
         StringComparer.OrdinalIgnoreCase);
 
@@ -134,30 +156,25 @@ public class CleanService : ICleanService
         {
             StoreWipeReport wipe = Wipe(canonicalScope is null ? null : StoredNamesOf(canonicalScope));
 
-            _ = projection.ProjectIncremental();
-            _ = projection.ProjectRunsAndHarnesses();
-
-            bool reingested = false;
+            int? failedUnits = null;
             if (scope.ReingestWeeks is int backfillWeeks)
             {
-                if (reingest is not null)
-                {
-                    _ = reingest(canonicalScope, backfillWeeks);
-                }
-                else
-                {
-                    _ = ingestion.RefreshHarnessSources(backfillWeeks);
-                }
-
-                reingested = true;
+                failedUnits = reingest is not null
+                    ? reingest(canonicalScope, backfillWeeks)
+                    : Reingest(canonicalScope, backfillWeeks);
             }
+
+            // After the import, so the summaries hold what came back as well as what was wiped.
+            _ = projection.ProjectIncremental();
+            _ = projection.ProjectRunsAndHarnesses();
 
             IReadOnlyList<string> reportedHarnesses = canonicalScope ?? [AllHarnessesMarker];
             return new CleanReport(
                 Harnesses: reportedHarnesses,
                 Wipe: wipe,
-                Reingested: reingested,
-                HistoryWeeks: scope.ReingestWeeks);
+                Reingested: failedUnits is not null,
+                HistoryWeeks: scope.ReingestWeeks,
+                FailedUnits: failedUnits ?? 0);
         }
         finally
         {
@@ -165,10 +182,33 @@ public class CleanService : ICleanService
         }
     }
 
+    /// <summary>
+    /// Imports the wiped scope again. A harness KyberDash has no folder reader for is passed over: it has nothing to import.
+    /// </summary>
+    /// <returns>How many sources could not be read, or <see langword="null"/> when there was nothing to import.</returns>
+    private int? Reingest(IReadOnlyList<string>? harnesses, int weeks)
+    {
+        HashSet<(string HarnessId, string SourceKey)> failedUnits = [];
+        if (harnesses is null)
+        {
+            JobSchedulerService.AddFailedUnits(failedUnits, ingestion.RefreshHarnessSources(weeks));
+            return failedUnits.Count;
+        }
+
+        string[] local = [.. harnesses.SelectMany(ingestion.LocalHarnessesNamed).Distinct(StringComparer.Ordinal)];
+        if (local.Length == 0)
+        {
+            return null;
+        }
+
+        JobSchedulerService.AddFailedUnits(failedUnits, ingestion.RefreshHarnessSources(weeks, local));
+        return failedUnits.Count;
+    }
+
     /// <summary>Resolves the harness scope, or <see langword="null"/> for a whole-store wipe.</summary>
     /// <param name="scope">Requested clean scope.</param>
     /// <returns>Normalized harness names in ordinal order, or <see langword="null"/> for everything.</returns>
-    /// <exception cref="ArgumentException">The scope is ambiguous, empty, or names no known harness.</exception>
+    /// <exception cref="ArgumentException">The scope is ambiguous, empty, or names an unknown harness.</exception>
     public static IReadOnlyList<string>? ValidateScope(CleanScope scope)
     {
         ArgumentNullException.ThrowIfNull(scope);
@@ -191,23 +231,14 @@ public class CleanService : ICleanService
         HashSet<string> known = new(StringComparer.Ordinal);
         foreach (string candidate in scope.Harnesses)
         {
-            if (string.IsNullOrWhiteSpace(candidate))
-            {
-                continue;
-            }
-
-            string trimmed = candidate.Trim();
+            // Skipping a name would report a clean that left that harness in the store.
+            string trimmed = candidate?.Trim() ?? string.Empty;
             if (!KnownHarnesses.Contains(trimmed))
             {
-                continue;
+                throw new ArgumentException($"cleanDatabase: '{trimmed}' is not a known harness", nameof(scope));
             }
 
             known.Add(CanonPricing.NormalizeHarnessName(trimmed));
-        }
-
-        if (known.Count == 0)
-        {
-            throw new ArgumentException("cleanDatabase: scope selects no known harness", nameof(scope));
         }
 
         return [.. known.Order(StringComparer.Ordinal)];

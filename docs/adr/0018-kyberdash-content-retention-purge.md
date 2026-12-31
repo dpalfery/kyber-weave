@@ -32,7 +32,7 @@ The dedicated `kyber purge-content` CLI named in ADR 0014 was not shipped. Reten
    Turning it off or changing the days stops a running pass before its next session.
 2. **Text goes a whole session at a time**, once the session has had no activity for the chosen days. Deleting
    the old part of a session in use would change its findings, and the next import of its file would bring the
-   text back. A pass runs in the `kyberdash web` engine after the projection. The delete checks again, inside its
+   text back. The deletion runs after the projection, at the end of an engine pass or of a terminal import. The delete checks again, inside its
    own write, that the session is still idle and that no record was stored since the projection was checked.
    Otherwise it deletes nothing and the next pass tries again. The cutoff is recorded only when a pass leaves
    none of that text behind, by a write that refuses if the setting changed or a record was stored meanwhile. The text of a record that belongs to no session goes once the record itself is that old, in
@@ -62,7 +62,7 @@ The [runbook](../dash/runbook.md#4-content-retention-policy) has the operating d
 ## Consequences
 
 - Text stays in `canon.db` without limit until the operator turns deletion on.
-- A terminal `kyber refresh` deletes nothing; only a pass in the running engine does.
+- A terminal `kyber refresh` deletes nothing. A pass of the running engine does, and so does a terminal `kyber import-history`, which runs the same pass.
 - After deletion the inspector shows sizes in place of the text. Findings, tokens, timestamps and costs survive.
 - Session titles, error messages and finding titles stay, and can quote captured words.
 

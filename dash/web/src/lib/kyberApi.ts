@@ -26,15 +26,24 @@ export type KyberComparisonTable = {
 export type KyberQuarantineEntry = import('@/components/analysis/QuarantineView').QuarantineEntry
 export type KyberProblemEntry = import('@/components/analysis/ProblemsView').ProblemEntry
 
+/** The host's reasons to refuse a job: paused, another job running, or another engine hosting the jobs. */
+export type KyberJobRefusal = 'declined' | 'busy' | 'hosted-elsewhere'
+
 /** Thrown when a REST call is not 2xx. `status` is how 404 becomes not-found (R5.4). */
 export class KyberApiError extends Error {
   readonly status: number
   readonly path: string
-  constructor(status: number, path: string) {
+  /** What the server said was wrong with the request; set only for a 400 from a job route. */
+  readonly reason: string | undefined
+  /** Why the host refused a job; set only for a 409 that says so. */
+  readonly refusal: KyberJobRefusal | undefined
+  constructor(status: number, path: string, reason?: string, refusal?: KyberJobRefusal) {
     super(`Request failed (${status}) for ${path}`)
     this.name = 'KyberApiError'
     this.status = status
     this.path = path
+    this.reason = reason
+    this.refusal = refusal
   }
 }
 
@@ -91,6 +100,7 @@ export interface KyberQuarantineDetail {
   source?: string | null
   harness?: string | null
   name?: string | null
+  observedNamespaces?: unknown
   namespaces?: unknown
   reason?: string | null
   seen_at?: unknown
@@ -1020,8 +1030,7 @@ export function fetchSpanAttributes(spanId: string): Promise<KyberSpanAttributes
  * One quarantine row in the detail shape the route serves (B7). Unlike the
  * light `KyberQuarantineEntry` list row every field is always present — absent
  * values are explicit null, because a dropped key would read as "field unknown"
- * rather than "this row kept no evidence". `evidenceAvailable` is the honest
- * answer to "did this row keep a packet", never inferred from an empty payload.
+ * rather than "this row kept no evidence".
  */
 export interface KyberQuarantineEntryDetail {
   spanId: string
@@ -1029,18 +1038,17 @@ export interface KyberQuarantineEntryDetail {
   name: string | null
   reason: string
   timestamp: string | null
-  namespaces: string[]
+  observedNamespaces: string[]
   harness: string | null
   rawPayload: string | null
   evidenceAvailable: boolean
 }
 
 /**
- * One quarantined span's audit row plus the packet it kept (B7).
+ * One quarantined span's audit row (B7).
  *
- * This is the fetch behind the turn view's raw-packet disclosure, and the only
- * route that returns a stored payload: the turn's parent span was quarantined
- * out of the canonical store, so its evidence lives here or nowhere. Takes a
+ * The engine keeps no packet, so `rawPayload` is always null and
+ * `evidenceAvailable` always false. Takes a
  * span id — passing the served path would nest a second `/api/kyber/` prefix.
  */
 export function fetchQuarantineEntry(spanId: string): Promise<KyberQuarantineEntryDetail> {
@@ -1647,13 +1655,18 @@ export interface CleanDatabaseRequest {
 /** Bounded clean summary. Counts only — never a remote error string. */
 export interface CleanDatabaseResult {
   harnesses: string[]
-  records: number
-  reingested: boolean
+  /** Null when the server did not report a count: after a wipe, unknown must not read as zero. */
+  records: number | null
+  /** Null when the server did not say. */
+  reingested: boolean | null
   historyWeeks: number | null
+  /** Sources the import after the wipe could not read; null when not reported. */
+  failedUnits: number | null
 }
 
-function cleanCount(value: unknown): number {
-  return typeof value === 'number' && Number.isFinite(value) ? Math.max(0, Math.floor(value)) : 0
+/** A served count, or null for anything that cannot be one. It is never rounded or clamped into a plausible number. */
+function servedCount(value: unknown): number | null {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : null
 }
 
 /**
@@ -1675,6 +1688,7 @@ export async function cleanDatabase(request: CleanDatabaseRequest): Promise<Clea
       reingestWeeks === undefined ? scope : { ...scope, reingestWeeks },
     ),
   })
+  if (res.status === 409) throw new KyberApiError(409, path, undefined, await readJobRefusal(res))
   if (!res.ok) throw new KyberApiError(res.status, path)
   const json: unknown = await res.json()
   const body = json !== null && typeof json === 'object' ? (json as Record<string, unknown>) : {}
@@ -1683,11 +1697,10 @@ export async function cleanDatabase(request: CleanDatabaseRequest): Promise<Clea
     : {}
   return {
     harnesses: stringList(body.harnesses),
-    records: cleanCount(wipe.records),
-    reingested: body.reingested === true,
-    historyWeeks: typeof body.historyWeeks === 'number' && Number.isFinite(body.historyWeeks)
-      ? body.historyWeeks
-      : null,
+    records: servedCount(wipe.recordsDeleted),
+    reingested: typeof body.reingested === 'boolean' ? body.reingested : null,
+    historyWeeks: servedCount(body.historyWeeks),
+    failedUnits: servedCount(body.failedUnits),
   }
 }
 
@@ -1730,6 +1743,8 @@ export interface KyberCoverageRefresh {
   historyWeeks?: number | null
   coveredThrough?: string | null
   coveredFrom?: string | null
+  /** A clean ran after the last full import, so its window no longer holds. */
+  supersededByClean?: boolean
 }
 
 /** Quarantine rows grouped by their verbatim reason. */
@@ -1932,7 +1947,38 @@ export async function updateKyberSettings(update: KyberSettingsUpdate): Promise<
  */
 export interface KyberJobOutcome {
   outcome: 'succeeded' | 'partial'
-  failedUnits: number
+  /**
+   * Null when the host sent no usable count, or a 0 beside `partial`: the pass finished, but is not known to be
+   * complete. So `succeeded` always comes with 0 or null, and `partial` with more than 0 or null.
+   */
+  failedUnits: number | null
+}
+
+/** The reason in a 400 body, which is about the request alone. Other bodies can carry a pid or a server path. */
+async function readRefusal(res: Response): Promise<string | undefined> {
+  const body = (await res.json().catch(() => null)) as { error?: unknown } | null
+  return typeof body?.error === 'string' ? body.error : undefined
+}
+
+/** The outcome in a 409 body, and nothing else of it: the rest can carry a pid or a server path. */
+async function readJobRefusal(res: Response): Promise<KyberJobRefusal | undefined> {
+  const body = (await res.json().catch(() => null)) as { outcome?: unknown } | null
+  const outcome = body?.outcome
+  return outcome === 'declined' || outcome === 'busy' || outcome === 'hosted-elsewhere' ? outcome : undefined
+}
+
+/** What a refused job tells the person who asked for it. */
+export function jobRefusalLine(refusal: KyberJobRefusal | undefined): string {
+  switch (refusal) {
+    case 'declined':
+      return 'Jobs are paused. Resume them to refresh.'
+    case 'busy':
+      return 'Another job is already running. Try again when it finishes.'
+    case 'hosted-elsewhere':
+      return 'Another KyberDash process on this machine runs the jobs.'
+    default:
+      return 'The server refused: another job is running, another KyberDash process runs the jobs, or the jobs are paused.'
+  }
 }
 
 /**
@@ -1941,11 +1987,18 @@ export interface KyberJobOutcome {
  * known outcome, is an error: a missing answer is never shown as success.
  */
 async function readJobOutcome(res: Response, path: string): Promise<KyberJobOutcome> {
+  if (res.status === 400) throw new KyberApiError(400, path, await readRefusal(res))
+  if (res.status === 409) throw new KyberApiError(409, path, undefined, await readJobRefusal(res))
   if (!res.ok) throw new KyberApiError(res.status, path)
   const body = (await res.json()) as Partial<KyberJobOutcome> | null
   const known = body?.outcome === 'succeeded' || body?.outcome === 'partial'
-  if (!known || typeof body?.failedUnits !== 'number') throw new KyberApiError(res.status, path)
-  return { outcome: body.outcome as KyberJobOutcome['outcome'], failedUnits: body.failedUnits }
+  if (!known) throw new KyberApiError(res.status, path)
+  const failedUnits = servedCount(body?.failedUnits)
+  // The two can contradict each other. Then the worse one counts, so that neither hides an unread source.
+  if (failedUnits !== null && failedUnits > 0) return { outcome: 'partial', failedUnits }
+  return body?.outcome === 'partial'
+    ? { outcome: 'partial', failedUnits: null }
+    : { outcome: 'succeeded', failedUnits }
 }
 
 /** Which surface asked for a refresh; `scheduled` is reserved for the host. */
@@ -1955,8 +2008,8 @@ export type KyberRefreshSurface = 'web' | 'tray'
  * Requests a manual refresh and resolves to the outcome the host reports. WHY
  * `surface`: the host records which surface triggered the run, and the dashboard
  * must never ask for the scheduled one — that decision belongs to the host's own
- * cadence. A 409 arrives as a `KyberApiError` for the caller to render as
- * "already running".
+ * cadence. A 409 arrives as a `KyberApiError` whose `refusal` says why; the
+ * caller renders it with `jobRefusalLine`.
  */
 export async function requestKyberRefresh(
   surface: KyberRefreshSurface = 'web',

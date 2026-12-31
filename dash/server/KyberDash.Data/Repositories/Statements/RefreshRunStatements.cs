@@ -48,6 +48,29 @@ internal sealed record RecentRefreshRuns : IStoreStatement
         parameters.Add("$limit", SqliteType.Integer).Value = Limit;
 }
 
+/// <summary>Reads the latest refresh runs that were not started by some triggers, newest first and then in storage order.</summary>
+[StoreSql($"""
+    {RefreshRunSql.Rows}
+    WHERE rr.trigger NOT IN (SELECT value FROM json_each($excludedTriggers))
+    ORDER BY rr.started_at_utc DESC, rr.rowid ASC
+    LIMIT $limit;
+    """)]
+internal sealed record RecentRefreshRunsWithoutTriggers : IStoreStatement
+{
+    /// <summary>Triggers whose runs are left out.</summary>
+    public required IReadOnlyCollection<string> ExcludedTriggers { get; init => field = StoreValue.Keys(value); }
+
+    /// <summary>Most runs to read.</summary>
+    public required int Limit { get; init => field = StoreValue.Positive(value); }
+
+    /// <inheritdoc />
+    public void Bind(SqliteParameterCollection parameters)
+    {
+        parameters.Add("$excludedTriggers", SqliteType.Text).Value = StoreValue.JsonArray(ExcludedTriggers);
+        parameters.Add("$limit", SqliteType.Integer).Value = Limit;
+    }
+}
+
 /// <summary>Deletes a refresh run and, by cascade, its details.</summary>
 [StoreSql("DELETE FROM refresh_run WHERE refresh_run_id = $refreshRunId;")]
 internal sealed record DeleteRefreshRun : IStoreStatement

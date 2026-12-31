@@ -10,10 +10,10 @@ last-reviewed: 2026-12-31
 
 # records.raw is never purged, and a backfill re-derives content from it
 
-**Update 2026-12-31.** This describes the retired TypeScript engine. The current engine stores no raw payloads and has
-no backfill from them, and it deletes old text only when the operator turned that on
-([ADR 0018](../adr/0018-kyberdash-content-retention-purge.md)). The decision below therefore has nothing left to
-settle for the current store.
+> [!NOTE]
+> **Settled in the C# engine, so this can be closed.** Its store has no raw payload column, so there is no second
+> copy of the content. The engine deletes old text only when the operator turned that on
+> ([ADR 0018](../adr/0018-kyberdash-content-retention-purge.md)). The text below describes the retired TypeScript engine.
 
 The content-retention rules reach the derived content columns and nothing else. The purge empties
 `content_json` and `parts_json` on records older than 14 days and leaves the row

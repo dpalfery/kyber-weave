@@ -29,7 +29,7 @@
     "quarantineCount": 0,
     "problemCount": 0,
     "hints": [
-      "Last successful refresh was 2026-09-17T10:00:00.000Z. Run `kyberdash dash refresh`."
+      "Last successful refresh was 2026-09-17T10:00:00.000Z. Run `kyberdash kyber import-history`."
     ]
   },
   "findings": [],

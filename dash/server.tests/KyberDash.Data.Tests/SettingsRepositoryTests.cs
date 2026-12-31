@@ -420,7 +420,7 @@ public sealed class SettingsRepositoryTests : IDisposable
 
         public RefreshRunRow? GetRefreshRun(string refreshRunId) => throw new NotSupportedException();
 
-        public IReadOnlyList<RefreshRunRow> ListRefreshRuns(int limit = 20) => throw new NotSupportedException();
+        public IReadOnlyList<RefreshRunRow> ListRefreshRuns(int limit = 20, bool everyHarnessOnly = false) => throw new NotSupportedException();
 
         public SourceCheckpoint? GetSourceCheckpoint(string harnessId, string sourceKey) => throw new NotSupportedException();
 

@@ -445,10 +445,12 @@ public class HarnessSourceRegistryTests
         Assert.Equal("{}", rig.Registry.GetReader("cursor")!.Read(agent, rig.Files)!.RawText);
     }
 
-    [Fact]
-    public void DiscoverAll_UnreadableWarpDatabase_YieldsOneUnreadableProblem()
+    [Theory]
+    [InlineData("warp", "Library/Group Containers/2BBY89MBSN.dev.warp/Library/Application Support/dev.warp.Warp-Stable/warp.sqlite")]
+    [InlineData("devin", ".local/share/devin/cli/sessions.db")]
+    [InlineData("cursor", "Library/Application Support/Cursor/User/globalStorage/state.vscdb")]
+    public void Discover_UnreadableDatabase_YieldsOneUnreadSource(string harnessId, string relative)
     {
-        string relative = "Library/Group Containers/2BBY89MBSN.dev.warp/Library/Application Support/dev.warp.Warp-Stable/warp.sqlite";
         InMemoryHarnessFileSystem fs = new();
         string path = Combine(HomeRoot, relative);
         fs.AddFile(path, "sqlite", BaselineUtc);
@@ -456,12 +458,15 @@ public class HarnessSourceRegistryTests
         sqlite.FailOpen(path);
 
         HarnessSourceRegistry registry = new(sqlite);
-        SourceDiscoveryResult result = registry.DiscoverAll(new SourceDiscoveryContext(HomeRoot, StateRoot, fs));
-
-        CollectedProblem problem = Assert.Single(result.Problems);
-        Assert.Equal("SQLITE_SOURCE_UNREADABLE", problem.Code);
-        Assert.Equal("warp", problem.HarnessId);
-        Assert.Empty(result.Sources);
+        SourceDiscoveryContext context = new(HomeRoot, StateRoot, fs);
+        Assert.All((SourceDiscoveryResult[])[registry.DiscoverAll(context), registry.DiscoverForHarness(harnessId, context)], result =>
+        {
+            CollectedProblem problem = Assert.Single(result.Problems);
+            Assert.Equal("SQLITE_SOURCE_UNREADABLE", problem.Code);
+            Assert.Equal(harnessId, problem.HarnessId);
+            Assert.Equal(new UnreadSource(harnessId, path, problem.Message), Assert.Single(result.UnreadSources));
+            Assert.Empty(result.Sources);
+        });
     }
 
     private static IReadOnlyDictionary<string, object?> Row(params (string Key, object? Value)[] values) =>
