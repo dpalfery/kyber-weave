@@ -224,6 +224,43 @@ public sealed class SharedSpanWriteParityTests : IDisposable
         Assert.Equal("source-unreadable:claude-code:/b.jsonl", left.Problem.ProblemKey);
     }
 
+    /// <summary>
+    /// <see cref="IRelationalStoreWriter.DeleteProblemsNotReported"/> deletes at every location it is given and keeps the
+    /// problems that were reported again, sit elsewhere, name no location or belong to another harness.
+    /// </summary>
+    /// <param name="kind">Store under test.</param>
+    [Theory]
+    [InlineData("sqlite")]
+    [InlineData("memory")]
+    public void DeleteProblemsNotReported_DeletesOnlyOutdatedProblemsAtTheLocations(string kind)
+    {
+        StoreUnderTest store = Create(kind);
+        foreach (CollectedProblem problem in (CollectedProblem[])
+                 [
+                     Problem("first-old") with { Location = "/a.db" },
+                     Problem("second-old") with { Location = "/b.db" },
+                     Problem("second-reported") with { Location = "/b.db" },
+                     Problem("one-session") with { Location = "/b.db#s1" },
+                     Problem("no-location"),
+                     Problem("other-harness") with { Location = "/b.db", HarnessId = "kilo" },
+                 ])
+        {
+            store.Writer.WriteProblem(problem);
+        }
+
+        store.Writer.DeleteProblemsNotReported("claude-code", ["/a.db", "/b.db"], ["second-reported"]);
+
+        Assert.Equal(
+            ["no-location", "one-session", "other-harness", "second-reported"],
+            store.Operational.ListIngestProblems().Select(static stored => stored.Problem.ProblemKey).Order(StringComparer.Ordinal));
+
+        store.Writer.DeleteProblemsNotReported("claude-code", ["/b.db"], []);
+
+        Assert.Equal(
+            ["no-location", "one-session", "other-harness"],
+            store.Operational.ListIngestProblems().Select(static stored => stored.Problem.ProblemKey).Order(StringComparer.Ordinal));
+    }
+
     private static void AssertSingleRecordWithInputTokens(StoreUnderTest store, long inputTokens)
     {
         Assert.Equal(1, store.Reader.CountRecords("claude-code"));

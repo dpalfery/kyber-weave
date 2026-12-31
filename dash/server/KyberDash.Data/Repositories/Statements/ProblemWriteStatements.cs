@@ -45,6 +45,39 @@ internal sealed record DeleteIngestProblem : IStoreStatement
         parameters.Add("$problemKey", SqliteType.Text).Value = ProblemKey;
 }
 
+/// <summary>
+/// Deletes the problems of one harness at some locations, except those just reported again. The harness index narrows
+/// the rows first.
+/// </summary>
+[StoreSql("""
+    DELETE FROM ingest_problem
+    WHERE problem_id IN (
+        SELECT iph.problem_id
+        FROM ingest_problem_harness AS iph
+        CROSS JOIN ingest_problem_location AS ipl ON ipl.problem_id = iph.problem_id
+        WHERE iph.harness_id = $harnessId AND ipl.location IN (SELECT value FROM json_each($locations)))
+      AND problem_key NOT IN (SELECT value FROM json_each($reportedProblemKeys));
+    """)]
+internal sealed record DeleteIngestProblemsNotReported : IStoreStatement
+{
+    /// <summary>Harness the problems belong to.</summary>
+    public required string HarnessId { get; init => field = StoreValue.Key(value); }
+
+    /// <summary>Locations that were checked.</summary>
+    public required IReadOnlyCollection<string> Locations { get; init => field = StoreValue.Keys(value); }
+
+    /// <summary>Keys of the problems the check found.</summary>
+    public required IReadOnlyCollection<string> ReportedProblemKeys { get; init => field = StoreValue.Keys(value); }
+
+    /// <inheritdoc />
+    public void Bind(SqliteParameterCollection parameters)
+    {
+        parameters.Add("$harnessId", SqliteType.Text).Value = HarnessId;
+        parameters.Add("$locations", SqliteType.Text).Value = StoreValue.JsonArray(Locations);
+        parameters.Add("$reportedProblemKeys", SqliteType.Text).Value = StoreValue.JsonArray(ReportedProblemKeys);
+    }
+}
+
 /// <summary>Deletes the span of a problem.</summary>
 [StoreSql("DELETE FROM ingest_problem_span WHERE problem_id = (SELECT problem_id FROM ingest_problem WHERE problem_key = $problemKey);")]
 internal sealed record DeleteIngestProblemSpan : IStoreStatement

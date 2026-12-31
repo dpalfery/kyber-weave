@@ -292,7 +292,7 @@ public class CanonRefreshEngine
                 FileSystem: fileSystem,
                 SinceUtc: windowStart);
             SourceDiscoveryResult discovery = activeRegistry.DiscoverAll(context);
-            DiscoveryProblems.Store(discovery, activeWriter, activeStore);
+            DiscoveryProblems.Store(discovery, activeWriter);
 
             List<RefreshSourceStatusRow> rows = new(discovery.Sources.Count);
             foreach (SourceUnit unit in discovery.Sources)

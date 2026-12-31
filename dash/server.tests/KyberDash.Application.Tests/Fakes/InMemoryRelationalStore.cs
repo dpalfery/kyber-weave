@@ -440,6 +440,33 @@ public class InMemoryRelationalStore :
     }
 
     /// <inheritdoc />
+    public void DeleteProblemsNotReported(string harnessId, IReadOnlyCollection<string> locations, IReadOnlyCollection<string> reportedProblemKeys)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(harnessId);
+        ArgumentNullException.ThrowIfNull(locations);
+        ArgumentNullException.ThrowIfNull(reportedProblemKeys);
+        foreach (string key in locations.Concat(reportedProblemKeys))
+        {
+            ArgumentException.ThrowIfNullOrEmpty(key);
+        }
+
+        lock (syncRoot)
+        {
+            StoreState working = state.Clone();
+            foreach (StoredIngestProblem stored in ListIngestProblems(harnessId))
+            {
+                if (locations.Contains(stored.Problem.Location, StringComparer.Ordinal)
+                    && !reportedProblemKeys.Contains(stored.Problem.ProblemKey, StringComparer.Ordinal))
+                {
+                    _ = DeleteRowsCore(working, "ingest_problem", [("problem_key", stored.Problem.ProblemKey)]);
+                }
+            }
+
+            state = working;
+        }
+    }
+
+    /// <inheritdoc />
     public IReadOnlyList<StoredModelCallCandidate> ModelCallCandidates(
         string? traceId,
         string? sessionKey,

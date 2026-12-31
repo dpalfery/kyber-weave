@@ -126,7 +126,7 @@ public class TranscriptIngestionService : ITranscriptIngestionService
             FileSystem: fileSystem,
             SinceUtc: windowStart);
         SourceDiscoveryResult discovery = reader.Discover(context);
-        DiscoveryProblems.Store(discovery, writer, operationalStore);
+        DiscoveryProblems.Store(discovery, writer);
 
         HashSet<string> wantedStems = new(sessionKeys, StringComparer.Ordinal);
         List<RefreshSourceStatusRow> rows = [];
@@ -196,7 +196,7 @@ public class TranscriptIngestionService : ITranscriptIngestionService
             }
 
             SourceDiscoveryResult discovery = reader.Discover(context);
-            DiscoveryProblems.Store(discovery, writer, operationalStore);
+            DiscoveryProblems.Store(discovery, writer);
 
             foreach (SourceUnit unit in discovery.Sources)
             {
@@ -377,7 +377,7 @@ public class TranscriptIngestionService : ITranscriptIngestionService
                 FileSystem: fileSystem,
                 SinceUtc: windowStart);
             SourceDiscoveryResult discovery = sourceRegistry.DiscoverAll(context);
-            DiscoveryProblems.Store(discovery, writer, operationalStore);
+            DiscoveryProblems.Store(discovery, writer);
 
             List<RefreshSourceStatusRow> rows = new(discovery.Sources.Count);
             HashSet<string> sessionKeys = new(StringComparer.Ordinal);

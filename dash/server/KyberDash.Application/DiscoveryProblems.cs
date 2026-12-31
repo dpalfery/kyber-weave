@@ -12,25 +12,18 @@ internal static class DiscoveryProblems
     /// that name the database as their location and that the pass did not report again. A problem of one conversation's
     /// import names the conversation too, so it stays.
     /// </summary>
-    internal static void Store(SourceDiscoveryResult discovery, IRelationalStoreWriter writer, IOperationalStore store)
+    internal static void Store(SourceDiscoveryResult discovery, IRelationalStoreWriter writer)
     {
         foreach (CollectedProblem problem in discovery.Problems)
         {
             writer.WriteProblem(problem);
         }
 
-        HashSet<string> reported = new(discovery.Problems.Select(static problem => problem.ProblemKey), StringComparer.Ordinal);
+        string[] reported = [.. discovery.Problems.Select(static problem => problem.ProblemKey)];
         foreach (IGrouping<string, ListedDatabase> databases in (discovery.ListedDatabases ?? [])
                      .GroupBy(static database => database.HarnessId, StringComparer.Ordinal))
         {
-            HashSet<string> paths = new(databases.Select(static database => database.DatabasePath), StringComparer.Ordinal);
-            foreach (StoredIngestProblem stored in store.ListIngestProblems(databases.Key))
-            {
-                if (stored.Problem.Location is { } location && paths.Contains(location) && !reported.Contains(stored.Problem.ProblemKey))
-                {
-                    writer.DeleteProblem(stored.Problem.ProblemKey);
-                }
-            }
+            writer.DeleteProblemsNotReported(databases.Key, [.. databases.Select(static database => database.DatabasePath)], reported);
         }
     }
 }

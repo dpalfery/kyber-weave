@@ -89,6 +89,26 @@ public class DiscoveryProblemsTests
             store.ListIngestProblems().Select(static problem => problem.Problem.ProblemKey).Order(StringComparer.Ordinal));
     }
 
+    /// <summary>One pass can list several databases of one tool, such as Cursor's workspace databases.</summary>
+    [Fact]
+    public void EveryListedDatabaseOfATool_LosesItsOldProblemsAndKeepsTheReportedOnes()
+    {
+        InMemoryRelationalStore store = StoreWith(
+            Problem("first-old", "/a.db", "cursor"),
+            Problem("second-old", "/b.db", "cursor"),
+            Problem("second-reported", "/b.db", "cursor"),
+            Problem("other-tool-old", "/c.db", "kilo"));
+
+        DiscoveryProblems.Store(
+            new SourceDiscoveryResult(
+                [],
+                [Problem("second-reported", "/b.db", "cursor")],
+                [new ListedDatabase("cursor", "/a.db"), new ListedDatabase("cursor", "/b.db"), new ListedDatabase("kilo", "/c.db")]),
+            store);
+
+        Assert.Equal("second-reported", Assert.Single(store.ListIngestProblems()).Problem.ProblemKey);
+    }
+
     private static void Import(InMemoryRelationalStore store, InMemoryHarnessSqliteSource sqlite, bool fullReingest)
     {
         InMemoryHarnessFileSystem files = new();

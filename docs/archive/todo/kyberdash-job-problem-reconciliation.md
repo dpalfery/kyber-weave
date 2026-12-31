@@ -18,34 +18,29 @@ impact-components: [KyberDash]
 > The TypeScript code named below is gone. An import that lists a database to the end now deletes the stored problems
 > about that database which it did not find again (`DiscoveryProblems`), and an import that skips it keeps them.
 
-Deferred from the [Kilo Code collection plan](../plans/2026-10-21-kyberdash-kilo-otel-collection.md) (finding F2). The behaviour is recorded in [dash/architecture.md](../../dash/architecture.md#local-harness-source-refresh) under "The job row is not reconciled after a repair", and the workaround in [runbook §10](../../dash/runbook.md#10-kilo-shows-no-data). This todo records a gap, not a decision: the repair is deliberately deferred.
+This gap was found on 2026-10-21 (finding F2) and deferred from the
+[Kilo Code collection plan](../plans/2026-10-21-kyberdash-kilo-otel-collection.md). The sections up to Decisions describe
+the TypeScript engine of that time, not the current code.
 
-## Behaviour today
+## Behaviour then
 
-When a harness-source job throws — for example on a present-but-unreadable kilo.db — the job-level catch in `refreshHarnessSources` (`dash/src/refresh/orchestrator.ts`) records exactly one `PROVIDER_PARSE_ERROR` on `harness:<harnessId>:job`. `reconcileSourceProblems` (`dash/src/canon/store.ts`) owns `harness:<harnessId>:<sourceKey>:<code>` rows only (#243), which is its documented scope, so the job row survives the store healing and stays in the Problems list until that harness is cleaned.
+When a harness-source job threw, for example on a present-but-unreadable kilo.db, `refreshHarnessSources`
+(`dash/src/refresh/orchestrator.ts`) recorded one `PROVIDER_PARSE_ERROR` on `harness:<harnessId>:job`.
+`reconcileSourceProblems` (`dash/src/canon/store.ts`) owned `harness:<harnessId>:<sourceKey>:<code>` rows only (#243), so
+the job row outlived the repair and stayed in the Problems list until that harness was cleaned. Cleaning it also wiped its
+records, provenance and checkpoints.
 
-## Why it was not fixed in the plan
+## Why the plan did not fix it
 
-Reconciling the job row is a cross-harness contract change — the gap is pre-existing for every harness, not Kilo-specific — and was outside the approved scope. D8's "exactly one problem" acceptance holds with the row present: the new Kilo marker yields one problem row, attributed to the harness and naming the database.
+Every harness had the gap, so closing it was a cross-harness contract change outside the approved scope.
 
-## Candidate repairs
+## Repairs considered then
 
 - **(a)** Delete the job row when a job completes without throwing.
-- **(b)** Record the job problem on a source-keyed span the existing reconcile call owns.
-- **(c)** Add an explicit job-unit arm to `reconcileSourceProblems` rather than widening its prefix rule.
+- **(b)** Record the job problem on a source-keyed span the existing reconcile call owned.
+- **(c)** Add a job-unit arm to `reconcileSourceProblems` rather than widening its prefix rule.
 
-Constraint: a run which skips a harness must not clear that harness's job row.
-
-## Workaround
-
-A per-harness `dash clean` removes the harness's problem rows — it also wipes its records, provenance and checkpoints, so the next refresh re-reads them.
-
-## Acceptance criteria
-
-- A healed store's stale `harness:<harnessId>:job` `PROVIDER_PARSE_ERROR` row is removed by a normal refresh, without `dash clean`.
-- A run which skips a harness leaves that harness's existing job row untouched.
-- Source-keyed reconciliation is unchanged: `reconcileSourceProblems` still owns the `harness:<harnessId>:<sourceKey>:<code>` rows documented in [architecture](../../dash/architecture.md#local-harness-source-refresh).
-- The architecture and runbook notes are updated to match whichever repair lands.
+The constraint still holds: a run which skips a harness must not clear that harness's problems.
 
 ## Decisions
 

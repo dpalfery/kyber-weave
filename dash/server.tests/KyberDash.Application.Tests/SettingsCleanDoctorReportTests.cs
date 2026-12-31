@@ -542,6 +542,9 @@ public static class SettingsCleanDoctorReportTests
             public void WriteProblem(CollectedProblem problem) => throw new IOException("disk full");
 
             public void DeleteProblem(string problemKey) => throw new IOException("disk full");
+
+            public void DeleteProblemsNotReported(string harnessId, IReadOnlyCollection<string> locations, IReadOnlyCollection<string> reportedProblemKeys) =>
+                throw new IOException("disk full");
         }
     }
 

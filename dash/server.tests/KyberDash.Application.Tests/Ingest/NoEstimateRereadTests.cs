@@ -665,6 +665,9 @@ public class NoEstimateRereadTests
         }
 
         public void DeleteProblem(string problemKey) => inner.DeleteProblem(problemKey);
+
+        public void DeleteProblemsNotReported(string harnessId, IReadOnlyCollection<string> locations, IReadOnlyCollection<string> reportedProblemKeys) =>
+            inner.DeleteProblemsNotReported(harnessId, locations, reportedProblemKeys);
     }
 
     /// <summary>
