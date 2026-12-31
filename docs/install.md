@@ -5,7 +5,7 @@ doc-type: runbook
 status: current
 component: Distribution
 owner: dpalfery
-last-reviewed: 2026-11-26
+last-reviewed: 2026-12-31
 ---
 
 # Installing Kyber-Weave
@@ -522,6 +522,8 @@ run, with no second command:
   --if-running`. A live engine of another version is replaced by the new one, and the replacement
   must report the expected version or the step fails. When no engine is running, nothing starts.
   A `kyberdash` that predates the new verbs gets this path too, with `menubar --update` when due.
+- **Capture plugins.** **As of 2026-12-31 this step installs and upgrades nothing**: the verb it runs only
+  reports the plugin's path ([issue 696](https://github.com/dpalfery/kyber-weave/issues/696), [issue 697](https://github.com/dpalfery/kyber-weave/issues/697)). The next two items describe the design.
 - **OpenCode capture plugin.** It runs `kyberdash kyber capture plugin install --harness opencode
   --preserve --if-installed`. An installed plugin is upgraded. A plugin you never installed is not
   added. An edited plugin file is kept with a warning.

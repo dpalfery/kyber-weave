@@ -63,7 +63,7 @@ kyberdash report            # terminal report, formatted from the canonical stor
 ### OpenCode capture plugin
 
 > **Not in the current program (2026-12-31).** Nothing installs this plugin today, and the Settings
-> switch is refused ([issue 696](https://github.com/dpalfery/kyber-weave/issues/696)). A plugin that is already installed keeps
+> switch does not turn it on ([issue 696](https://github.com/dpalfery/kyber-weave/issues/696)). A plugin that is already installed keeps
 > sending. The text below describes the design.
 
 KyberDash captures OpenCode 2.x only. OpenCode 1.x is not supported. `install.sh` does not install the
@@ -78,7 +78,7 @@ file and the live gate.
 ### Factory capture plugin
 
 > **Not in the current program (2026-12-31).** Nothing installs or removes this plugin today, and the
-> Settings switch is refused ([issue 697](https://github.com/dpalfery/kyber-weave/issues/697)). Only the consent verb below works.
+> Settings switch does not turn it on ([issue 697](https://github.com/dpalfery/kyber-weave/issues/697)). Only the consent verb below works.
 > The text below describes the design.
 
 KyberDash captures Factory (Droid) through a Kyber-owned **hooks plugin**, published as a

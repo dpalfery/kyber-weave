@@ -80,8 +80,7 @@ derived content now fills the buckets the collected content left empty, and the 
 content still wins every bucket it holds.
 
 Note, 2026-12-31: that repair ran in the retired TypeScript engine. The C# engine
-([ADR 0084](0084-kyberdash-csharp-engine.md)) has no renormalization command, and its rebuild does not
-run the adapters again, so a turn stored before the mapping stays as it was stored.
+([ADR 0084](0084-kyberdash-csharp-engine.md)) has no renormalization command.
 
 Amended 2026-11-09 (measured evidence): Factory's documented hook payloads carry no
 `tool_call_id` (https://docs.factory.com/reference/hooks-reference, retrieved 2026-11-09).

@@ -758,9 +758,9 @@ isolated feature logic, and every job they show is executed here or by `kyberdas
 [KyberDash runbook](dash/runbook.md) to run it.
 
 `--db <path>` (the store file) and `--state-dir <dir>` (default `~/.kyberdash`) are shared options:
-every command that reads the store or the state directory accepts them. `web`, `mcp`, `otel`,
-`menubar`, `engine stop` and `engine verify` refuse an option they do not know with exit `2`. The
-other commands ignore it.
+every command accepts them, except that the `engine` verbs use only `--state-dir`. `web`, `mcp`,
+`otel`, `menubar`, `engine stop` and `engine verify` refuse an option they do not know with exit `2`.
+The other commands ignore it.
 
 ### Report, dashboard, tray, and diagnostics
 
@@ -771,7 +771,7 @@ Owned by the [KyberDash overview](dash/README.md) and the
 |---|---|---|
 | [`report`](dash/README.md) (default) | `--format text\|markdown\|json` (default `text`), `--harness <id>`, `--session <id>`, `--run <id>`, `--limit <n>` (default `5`), `--db <path>` | Print a non-interactive context diagnosis of the store. |
 | [`web`](dash/onboarding.md#first-run) | `--port <number>` (default: `KYBER_DASH_PORT`, else the persisted `dashboard.port`, `4747`), `--otlp-port <number>` (default: `KYBER_OTLP_PORT`, else `4318`, else a free port when `4318` is busy), `--no-otlp`, `--otlp-only`, `--open` (default), `--no-open`, `--view <path>`, `--db <path>`, `--state-dir <dir>` | Start the engine with the local web dashboard and the OTLP receiver, or attach to the engine that is running. |
-| [`mcp`](dash/runbook.md#2j-conversational-analytics-over-mcp-kyberdash-mcp) | `--server-url <url>` (literal loopback, wins), `--state-dir <dir>` (existing receipt), `--db <path>`, `--verbose`, `--timezone <zone>` (accepted, no effect today) | Serve the eight read-only analytics tools over MCP stdio; attaches to the running engine, never starts or stops it. |
+| [`mcp`](dash/runbook.md#2j-conversational-analytics-over-mcp-kyberdash-mcp) | `--server-url <url>` (literal loopback, wins), `--state-dir <dir>` (existing receipt), `--db <path>`, `--verbose`, `--timezone <zone>` (`--timezone` is accepted but has no effect today) | Serve the eight read-only analytics tools over MCP stdio; attaches to the running engine, never starts or stops it. |
 | [`menubar`](dash/onboarding.md#install-the-tray) | `--force`, `--update`, `--version <version>`, `--quit`, `--launch`, `--running` | Install and launch the macOS/Windows tray; `--update` updates an existing install. `--quit` quits only the tray named in `tray.json` and waits for it to exit; `--launch` starts it; `--running` exits 0 only when exactly one tray process runs. Each prints one line. An unknown option exits 2. |
 | [`engine ensure`](dash/runbook.md) | `--if-running` (required), `--state-dir <dir>` | Replace a live engine of another version with this binary's version. Starts nothing when no engine runs. Prints one line: `engine: not-running`, `engine: attached <version>`, `engine: replaced <old> -> <new>`, or `engine: started <version>`; a replacement that reports another version fails with `engine: failed replacement reports <actual>, expected <expected>`. |
 | [`engine stop`](dash/runbook.md) | `--state-dir <dir>` | Stop the running engine. Prints `engine: stopped <version>` or `engine: not-running`. |

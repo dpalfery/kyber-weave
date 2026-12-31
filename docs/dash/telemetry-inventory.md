@@ -499,8 +499,8 @@ content-retention window
 ([ADR 0016](../adr/0016-kyberdash-harness-source-refresh.md),
 [ADR 0018](../adr/0018-kyberdash-content-retention-purge.md)).
 Rows older than that floor are not rewritten.
-Their stored `raw` cannot repair them either: it is the counter call, not the
-message body.
+No command repairs file-synth rows from their stored `raw`, which is the
+counter call, not the message body.
 
 ## Claude Code OTLP content (live)
 

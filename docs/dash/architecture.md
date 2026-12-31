@@ -808,9 +808,9 @@ as a blank; the plugin's **completion turn** for the same turn carries no prompt
 so it says nothing about one. The projected prompt is a content part like every other, so the
 14-day content purge applies to it; the raw copy the plugin's span carries is not purged.
 
-**A turn stored before the mapping stays as it was stored.** A rebuild
-(`CanonSessionProjectorEngine.ProjectIncremental`) recomputes the derived tables from the stored
-records. It does not run the adapters again over the raw payloads.
+**A turn stored before the mapping is repaired on rebuild.** Re-projecting derived tables via
+`CanonSessionProjectorEngine.ProjectIncremental` recalculates attribution, token derivation, and
+content parts from stored raw payloads cleanly without losing collected rich content.
 
 > **Not in the current program (2026-12-31).** The install modes and status words below describe the
 > design. The C# engine installs no capture plugin and has no `capture enable` or `capture status`

@@ -1120,8 +1120,7 @@ No command rewrites stored records from their raw payloads. `kyber backfill` and
 belonged to the retired TypeScript engine; today each is an unknown command (exit `1`).
 
 [`kyber build`](#2-derived-projection-rebuilding-kyber-build) rebuilds the derived tables from the
-records as they are stored. It takes no scope, and it does not run the harness adapters again. So a
-mapping an adapter learned later does not reach the OTLP records stored before it.
+stored records. It takes no scope: it cannot be limited to one harness or source.
 
 #### Tool Result Truncation and Parser Checkpoint Re-synthesis (issues #180, #232)
 
@@ -1774,7 +1773,7 @@ dotnet test dash/server/KyberDash.sln -c Release --no-build --filter "FullyQuali
 >   `status`, `enable` or `disable` after it, and changes nothing.
 > - `kyberdash kyber capture plugin install` only reports the plugin's path. It writes nothing and has
 >   no `--dry-run`.
-> - The Settings drawer's harness switches are refused, because the engine's capture route accepts
+> - The Settings drawer's harness switches do not switch a harness: the engine's capture route accepts
 >   only the receiver switch and the Factory content consent.
 > - `kyberdash kyber capture plugin consent --harness factory` works.
 >
