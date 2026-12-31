@@ -269,6 +269,9 @@ public class FullReingestTests
         public void WriteProblem(CollectedProblem problem) => inner.WriteProblem(problem);
 
         public void DeleteProblem(string problemKey) => inner.DeleteProblem(problemKey);
+
+        public void DeleteProblemsNotReported(string harnessId, IReadOnlyCollection<string> locations, IReadOnlyCollection<string> reportedProblemKeys) =>
+            inner.DeleteProblemsNotReported(harnessId, locations, reportedProblemKeys);
     }
 
     private sealed class StubHarnessMapper(string harnessId) : IHarnessMapper

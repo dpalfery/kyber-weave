@@ -13,33 +13,14 @@ namespace KyberDash.Data.Harnesses.Devin;
 /// <remarks>
 /// A session with no nodes has nothing to map, so it is not listed; the inner join keeps it out of the
 /// unit list rather than an in-memory filter. Hidden sessions are kept because the owner's hidden flag marks a
-/// session the CLI does not show, not one whose conversation is absent. <c>last_activity_at</c> is stored as
-/// ISO-8601 text and is read as UTC; text that does not parse refuses the database naming the session, because
-/// a silent default would move the session's time window.
+/// session the CLI does not show, not one whose conversation is absent. Devin stores its dates as
+/// whole Unix seconds; the export writes them as ISO-8601 text in UTC, and text that is already stored passes
+/// through. A session whose <c>last_activity_at</c> is not a date is skipped with a recorded problem, because a
+/// silent default would move the session's time window.
 /// </remarks>
 public class DevinSqliteConversationSource : ISqliteConversationSource
 {
-    /// <summary>Lists each session with its node count; the revision token and the time window come from these.</summary>
-    internal const string ConversationsQuery = "devin.conversations";
-
-    /// <summary>Reads one session row for the export.</summary>
-    internal const string SessionQuery = "devin.session";
-
-    /// <summary>Reads one session's nodes in <c>row_id</c> order for the export.</summary>
-    internal const string NodesQuery = "devin.message_nodes";
-
     private const string SessionProblemCode = "DEVIN_SESSION_UNREADABLE";
-
-    private const string ConversationsSql =
-        "SELECT s.id AS id, s.last_activity_at AS last_activity_at, COUNT(m.row_id) AS node_count " +
-        "FROM sessions s JOIN message_nodes m ON m.session_id = s.id " +
-        "GROUP BY s.id, s.last_activity_at ORDER BY s.id";
-
-    private const string SessionSql =
-        "SELECT id, model, title, working_directory, created_at, last_activity_at, metadata FROM sessions WHERE id = ?";
-
-    private const string NodesSql =
-        "SELECT node_id, parent_node_id, created_at, chat_message FROM message_nodes WHERE session_id = ? ORDER BY row_id";
 
     /// <inheritdoc />
     public IReadOnlyDictionary<string, IReadOnlyList<string>> RequiredColumns { get; } =
@@ -54,7 +35,7 @@ public class DevinSqliteConversationSource : ISqliteConversationSource
     {
         ArgumentNullException.ThrowIfNull(context);
         foreach (IReadOnlyDictionary<string, object?> row in context.Database.Query(
-                     new HarnessSqliteQuery(ConversationsQuery, ConversationsSql, [])))
+                     new DevinConversations()))
         {
             string? id = Text(row["id"]);
             if (string.IsNullOrEmpty(id))
@@ -63,7 +44,7 @@ public class DevinSqliteConversationSource : ISqliteConversationSource
                 continue;
             }
 
-            string activityText = Text(row["last_activity_at"]) ?? string.Empty;
+            string activityText = DateText(row["last_activity_at"]) ?? string.Empty;
             if (!TryParseActivity(activityText, out DateTimeOffset? lastActivity))
             {
                 RecordProblem(
@@ -101,7 +82,7 @@ public class DevinSqliteConversationSource : ISqliteConversationSource
         ArgumentNullException.ThrowIfNull(writer);
 
         IReadOnlyDictionary<string, object?> session = database
-            .Query(new HarnessSqliteQuery(SessionQuery, SessionSql, [conversationId]))
+            .Query(new DevinSession { SessionId = conversationId })
             .FirstOrDefault()
             ?? throw new InvalidDataException($"Devin session '{conversationId}' no longer exists.");
 
@@ -110,18 +91,18 @@ public class DevinSqliteConversationSource : ISqliteConversationSource
         WriteText(writer, "model", session["model"]);
         WriteText(writer, "title", session["title"]);
         WriteText(writer, "working_directory", session["working_directory"]);
-        WriteText(writer, "created_at", session["created_at"]);
-        WriteText(writer, "last_activity_at", session["last_activity_at"]);
+        WriteText(writer, "created_at", DateText(session["created_at"]));
+        WriteText(writer, "last_activity_at", DateText(session["last_activity_at"]));
         SqliteHarnessSourceReader.WriteJsonColumn(writer, "session_metadata", session["metadata"]);
 
         writer.WriteStartArray("message_nodes");
         foreach (IReadOnlyDictionary<string, object?> node in database.Query(
-                     new HarnessSqliteQuery(NodesQuery, NodesSql, [conversationId])))
+                     new DevinMessageNodes { SessionId = conversationId }))
         {
             writer.WriteStartObject();
             WriteText(writer, "node_id", node["node_id"]);
             WriteText(writer, "parent_node_id", node["parent_node_id"]);
-            WriteText(writer, "created_at", node["created_at"]);
+            WriteText(writer, "created_at", DateText(node["created_at"]));
             SqliteHarnessSourceReader.WriteJsonColumn(writer, "chat_message", node["chat_message"]);
             writer.WriteEndObject();
         }
@@ -129,6 +110,17 @@ public class DevinSqliteConversationSource : ISqliteConversationSource
         writer.WriteEndArray();
         writer.WriteEndObject();
     }
+
+    /// <summary>
+    /// A stored date as text: whole Unix seconds become ISO-8601 in UTC. A number no date can hold, such as
+    /// milliseconds, stays as it is; <see cref="ListConversations"/> reports it for <c>last_activity_at</c>.
+    /// </summary>
+    private static string? DateText(object? value) =>
+        value is long seconds
+        && seconds >= DateTimeOffset.MinValue.ToUnixTimeSeconds()
+        && seconds <= DateTimeOffset.MaxValue.ToUnixTimeSeconds()
+            ? DateTimeOffset.FromUnixTimeSeconds(seconds).ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture)
+            : Text(value);
 
     private static bool TryParseActivity(string text, out DateTimeOffset? parsed)
     {

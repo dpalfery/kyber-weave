@@ -133,6 +133,7 @@ public class SqliteHarnessSourceReader : IHarnessSourceReader
         List<SourceUnit> units = [];
         List<CollectedProblem> problems = [];
         List<UnreadSource> unreadSources = [];
+        List<ListedDatabase> listedDatabases = [];
 
         foreach (string relativePath in explicitRelativeDatabasePaths)
         {
@@ -142,7 +143,7 @@ public class SqliteHarnessSourceReader : IHarnessSourceReader
                 continue;
             }
 
-            CollectedProblem? unread = DiscoverDatabase(databasePath, context, units, problems);
+            CollectedProblem? unread = DiscoverDatabase(databasePath, context, units, problems, listedDatabases);
             if (unread is not null)
             {
                 problems.Add(unread);
@@ -150,7 +151,7 @@ public class SqliteHarnessSourceReader : IHarnessSourceReader
             }
         }
 
-        return new SourceDiscoveryResult(units, problems) { UnreadSources = unreadSources };
+        return new SourceDiscoveryResult(units, problems, listedDatabases) { UnreadSources = unreadSources };
     }
 
     /// <summary>Splits a unit's source key (<c>&lt;database path&gt;#&lt;conversation id&gt;</c>) at its last separator.</summary>
@@ -399,7 +400,8 @@ public class SqliteHarnessSourceReader : IHarnessSourceReader
         string databasePath,
         SourceDiscoveryContext context,
         List<SourceUnit> units,
-        List<CollectedProblem> problems)
+        List<CollectedProblem> problems,
+        List<ListedDatabase> listedDatabases)
     {
         try
         {
@@ -423,7 +425,9 @@ public class SqliteHarnessSourceReader : IHarnessSourceReader
                 context.HomeDirectory,
                 context.FileSystem,
                 sqlite,
-                problems))];
+                problems,
+                listedDatabases))];
+            listedDatabases.Add(new ListedDatabase(HarnessId, databasePath));
             string label = Path.GetFileName(databasePath);
             foreach (SqliteConversation conversation in listed)
             {

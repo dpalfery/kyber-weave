@@ -812,6 +812,29 @@ public class RelationalIngestTests
         Assert.Contains("1 database(s) could not be read", run.Summary, StringComparison.Ordinal);
     }
 
+    /// <summary>An import of one tool clears what was reported about its database only once it can read the database again.</summary>
+    [Fact]
+    public async Task ImportHistory_OfADatabaseThatOpensAgain_RemovesItsProblem()
+    {
+        UnitWriteHarness harness = new();
+        string databasePath = Path.GetFullPath(Combine(HomeRoot, ".local/share/devin/cli/sessions.db"));
+        harness.Files.AddFile(databasePath, "db", BaselineUtc.AddMinutes(-5));
+        harness.Sqlite.AddDatabase(databasePath)
+            .AddTable("sessions", "id", "working_directory", "model", "title", "created_at", "last_activity_at", "metadata")
+            .AddTable("message_nodes", "row_id", "session_id", "node_id", "parent_node_id", "chat_message", "created_at");
+        harness.Sqlite.FailOpen(databasePath);
+
+        Assert.Equal(1, harness.Jobs.TriggerImportHistory(weeks: 2, ["devin"]).FailedUnits);
+        Assert.Equal(1, harness.Jobs.TriggerImportHistory(weeks: 2, ["devin"]).FailedUnits);
+        Assert.Equal(databasePath, Assert.Single(harness.Store.ListIngestProblems("devin")).Problem.Location);
+
+        harness.Sqlite.AllowOpen(databasePath);
+        JobOutcome healed = harness.Jobs.TriggerImportHistory(weeks: 2, ["devin"]);
+
+        Assert.Equal(("succeeded", 0), (healed.Outcome, healed.FailedUnits));
+        Assert.Empty(harness.Store.ListIngestProblems("devin"));
+    }
+
     /// <summary>An import of one harness is recorded as one, so it is not read as the window of the whole store.</summary>
     [Fact]
     public async Task ImportHistory_OfOneHarness_IsRecordedAsAScopedRun()
@@ -1196,6 +1219,9 @@ public class RelationalIngestTests
         }
 
         public void DeleteProblem(string problemKey) => inner.DeleteProblem(problemKey);
+
+        public void DeleteProblemsNotReported(string harnessId, IReadOnlyCollection<string> locations, IReadOnlyCollection<string> reportedProblemKeys) =>
+            inner.DeleteProblemsNotReported(harnessId, locations, reportedProblemKeys);
     }
 
     private sealed class CountingCommandCodeMapper : IHarnessMapper

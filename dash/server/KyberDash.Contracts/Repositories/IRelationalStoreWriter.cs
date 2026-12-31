@@ -54,4 +54,13 @@ public interface IRelationalStoreWriter
     /// </summary>
     /// <param name="problemKey">Key of the problem to remove.</param>
     void DeleteProblem(string problemKey);
+
+    /// <summary>
+    /// Deletes the problems of a harness whose location is one of <paramref name="locations"/>, except those just
+    /// reported again.
+    /// </summary>
+    /// <param name="harnessId">Harness the problems belong to.</param>
+    /// <param name="locations">Locations that were checked, compared exactly.</param>
+    /// <param name="reportedProblemKeys">Keys of the problems the check found, which stay.</param>
+    void DeleteProblemsNotReported(string harnessId, IReadOnlyCollection<string> locations, IReadOnlyCollection<string> reportedProblemKeys);
 }

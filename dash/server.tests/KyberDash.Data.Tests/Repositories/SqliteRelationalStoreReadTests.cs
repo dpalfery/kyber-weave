@@ -121,12 +121,13 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
         Assert.Equivalent(memory.RecordContentFree("span-alpha-2"), single, strict: true);
         // The content-free read issues its record, token, tool-definition, and tool-call statements
         // as four separate parameterized reads. Each is scoped to the span, bound as a parameter
-        // and rendered by the recording seam as a SQL literal.
+        // and rendered by the recording seam as a SQL literal, and names no session.
         Assert.Equal(4, database.ExecutedReads.Count);
         Assert.All(database.ExecutedReads, sql =>
         {
             Assert.Contains(KeyLiteral("span-alpha-2"), sql, StringComparison.Ordinal);
-            Assert.DoesNotContain("session_key IN", sql, StringComparison.Ordinal);
+            Assert.False(RecordingStoreDatabase.BindsKey(sql, "alpha"), $"The read names the session: {sql}");
+            Assert.Contains("json_each(NULL)", sql, StringComparison.Ordinal);
         });
     }
 
@@ -230,19 +231,23 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
         TestStore sqlite = database.OpenStore();
         InMemoryRelationalStore memory = new();
         WriteBudgetedContentTurn(sqlite, memory);
-        database.ClearRecordedSql();
+        WriteContentTurn(
+            sqlite,
+            memory,
+            "span-budget-2",
+            minute: 1,
+            [BudgetPart(0, "e"), BudgetPart(1, "ff", ContentBucket.SystemPrompt), BudgetPart(2, "ggg", ContentBucket.SystemPrompt)]);
 
-        Assert.Equal(4, sqlite.TurnContentPartCount("sess-budget"));
-        Assert.Equal(memory.TurnContentPartCount("sess-budget"), sqlite.TurnContentPartCount("sess-budget"));
-        Assert.Equal(
-            memory.TurnContentPartCount("sess-budget", turnIndex: 0),
-            sqlite.TurnContentPartCount("sess-budget", turnIndex: 0));
-        Assert.Equal(
-            memory.TurnContentPartCount("sess-budget", spanId: "span-budget-1"),
-            sqlite.TurnContentPartCount("sess-budget", spanId: "span-budget-1"));
-        Assert.Equal(
-            memory.TurnContentPartCount("sess-budget", part: "user_prompt"),
-            sqlite.TurnContentPartCount("sess-budget", part: "user_prompt"));
+        // Every scope has its own count, so a filter that is dropped or swapped changes the answer.
+        AssertPartCount(7);
+        AssertPartCount(4, turnIndex: 0);
+        AssertPartCount(3, turnIndex: 1);
+        AssertPartCount(4, spanId: "span-budget-1");
+        AssertPartCount(3, spanId: "span-budget-2");
+        AssertPartCount(5, part: "user_prompt");
+        AssertPartCount(2, part: "system_prompt");
+        AssertPartCount(1, spanId: "span-budget-2", part: "user_prompt");
+        AssertPartCount(0, spanId: "span-budget-1", part: "system_prompt");
 
         // An unresolvable scope answers zero the way the parts read answers empty.
         Assert.Equal(0, sqlite.TurnContentPartCount("sess-budget", turnIndex: 9));
@@ -251,14 +256,17 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
         // One session-scoped count call, captured alone: the script selects COUNT(*) over the
         // scoped rows only — no content-text column, so no part text crosses the seam.
         database.ClearRecordedSql();
-        Assert.Equal(4, sqlite.TurnContentPartCount("sess-budget"));
+        Assert.Equal(7, sqlite.TurnContentPartCount("sess-budget"));
         string countRead = Assert.Single(database.ExecutedReads);
         Assert.Contains("COUNT(*)", countRead, StringComparison.Ordinal);
-        Assert.Contains(KeyLiteral("sess-budget"), countRead, StringComparison.Ordinal);
+        Assert.True(RecordingStoreDatabase.BindsKey(countRead, "sess-budget"), countRead);
         Assert.DoesNotContain("part_text", countRead, StringComparison.Ordinal);
-        // The count read answers a scalar over the scoped rows only, so no part text can be
-        // materialized by the call.
-        Assert.Equal(4, sqlite.TurnContentPartCount("sess-budget"));
+
+        void AssertPartCount(int expected, int? turnIndex = null, string? spanId = null, string? part = null)
+        {
+            Assert.Equal(expected, sqlite.TurnContentPartCount("sess-budget", turnIndex, spanId, part));
+            Assert.Equal(expected, memory.TurnContentPartCount("sess-budget", turnIndex, spanId, part));
+        }
     }
 
     /// <summary>
@@ -417,9 +425,27 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
         string harnessId,
         IReadOnlyList<string>? skillsListed = null,
         IReadOnlyList<string>? skillsInvoked = null,
-        RecordOp op = RecordOp.LlmInvoke)
-    {
-        CollectedRecord record = new(
+        RecordOp op = RecordOp.LlmInvoke) =>
+        WriteTurn(sqlite, memory, AttributionTurn(spanId, sessionKey, harnessId, skillsListed, skillsInvoked, op));
+
+    /// <summary>Writes a turn that has a row for every kind of record detail, named after its span.</summary>
+    private static void WriteDetailedTurn(TestStore sqlite, InMemoryRelationalStore memory, string spanId, string sessionKey, string harnessId) =>
+        WriteTurn(sqlite, memory, AttributionTurn(spanId, sessionKey, harnessId, skillsInvoked: ["skill-" + spanId]) with
+        {
+            ReportedCost = new CollectedCost(0.5, "USD"),
+            Tool = new CollectedToolCall("call-" + spanId, "Bash", null, null, null, null, Succeeded: true, Error: null, ExitCode: 0),
+            Agent = new CollectedAgentInvocation("agent-" + spanId, SpawningCallId: null, Succeeded: true, Error: null),
+            ToolDefinitions = [new CollectedToolDefinition(0, "tool-" + spanId, "server", 12)],
+        });
+
+    private static CollectedRecord AttributionTurn(
+        string spanId,
+        string sessionKey,
+        string harnessId,
+        IReadOnlyList<string>? skillsListed = null,
+        IReadOnlyList<string>? skillsInvoked = null,
+        RecordOp op = RecordOp.LlmInvoke) =>
+        new(
             RecordId: spanId,
             HarnessId: harnessId,
             Op: op,
@@ -445,9 +471,12 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
             ReportedInputTokens: 100,
             ReportedOutputTokens: 10,
             SkillsListed: skillsListed);
+
+    private static void WriteTurn(TestStore sqlite, InMemoryRelationalStore memory, CollectedRecord record)
+    {
         CollectedBatch batch = new(
-            Source: new CollectedSource(harnessId, SourceKind.Otlp, "otlp:" + harnessId),
-            Sessions: [new CollectedSession(sessionKey, harnessId, sessionKey, null, null, [])],
+            Source: new CollectedSource(record.HarnessId, SourceKind.Otlp, "otlp:" + record.HarnessId),
+            Sessions: [new CollectedSession(record.SessionKey!, record.HarnessId, record.SessionKey!, null, null, [])],
             Records: [record],
             Problems: []);
         sqlite.WriteBatch(batch);
@@ -459,51 +488,29 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
     /// 8-byte budget keeps the first two parts — the second crossing the budget — and cuts the
     /// last two.
     /// </summary>
-    private static void WriteBudgetedContentTurn(TestStore sqlite, InMemoryRelationalStore memory)
+    private static void WriteBudgetedContentTurn(TestStore sqlite, InMemoryRelationalStore memory) =>
+        WriteContentTurn(
+            sqlite,
+            memory,
+            "span-budget-1",
+            minute: 0,
+            [BudgetPart(0, "aaaaa"), BudgetPart(1, "bbbb"), BudgetPart(2, "cc"), BudgetPart(3, "dddddd")]);
+
+    /// <summary>Writes a turn of session <c>sess-budget</c> with these parts; a later minute makes a later turn.</summary>
+    private static void WriteContentTurn(
+        TestStore sqlite,
+        InMemoryRelationalStore memory,
+        string spanId,
+        int minute,
+        IReadOnlyList<CollectedContentPart> parts)
     {
-        CollectedRecord record = new(
-            RecordId: "span-budget-1",
-            HarnessId: "claude-code",
-            Op: RecordOp.LlmInvoke,
-            Kind: RecordKind.Client,
-            Name: "chat.turn",
-            StartedAt: new DateTimeOffset(2026, 11, 19, 12, 0, 0, TimeSpan.Zero),
-            Status: RecordStatus.Ok,
-            SessionKey: "sess-budget",
-            ParentRecordId: null,
-            TraceId: null,
-            Model: null,
-            EndedAt: null,
-            ReportedDurationMs: null,
-            Tokens: [new CollectedTokenCount(TokenClass.Input, 100), new CollectedTokenCount(TokenClass.Output, 10)],
-            ReportedCost: null,
-            Parts:
-            [
-                BudgetPart(0, "aaaaa"),
-                BudgetPart(1, "bbbb"),
-                BudgetPart(2, "cc"),
-                BudgetPart(3, "dddddd"),
-            ],
-            Tool: null,
-            Agent: null,
-            SkillsInvoked: [],
-            AgentInstanceId: null,
-            ToolDefinitions: [],
-            Signals: new CollectedRecordSignals(null, null, null, null),
-            ReportedInputTokens: 100,
-            ReportedOutputTokens: 10);
-        CollectedBatch batch = new(
-            Source: new CollectedSource("claude-code", SourceKind.Otlp, "otlp:claude-code"),
-            Sessions: [new CollectedSession("sess-budget", "claude-code", "sess-budget", null, null, [])],
-            Records: [record],
-            Problems: []);
-        sqlite.WriteBatch(batch);
-        memory.WriteBatch(batch);
+        CollectedRecord turn = AttributionTurn(spanId, "sess-budget", "claude-code");
+        WriteTurn(sqlite, memory, turn with { StartedAt = turn.StartedAt.AddMinutes(minute), Parts = parts });
     }
 
-    private static CollectedContentPart BudgetPart(int position, string text) => new(
+    private static CollectedContentPart BudgetPart(int position, string text, ContentBucket bucket = ContentBucket.UserPrompt) => new(
         Position: position,
-        Bucket: ContentBucket.UserPrompt,
+        Bucket: bucket,
         PlainText: text,
         Withheld: null,
         ReportedTokens: null,
@@ -1392,20 +1399,20 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
         // and it names the roots only: the children are found by the join, not asked for.
         string previewScript = Assert.Single(previewRead.Scripts);
         Assert.Contains("row_number() OVER", previewScript, StringComparison.Ordinal);
-        Assert.All(rootIds, id => Assert.Contains(KeyLiteral(id), previewScript, StringComparison.Ordinal));
-        Assert.All(childIds, id => Assert.DoesNotContain(KeyLiteral(id), previewScript, StringComparison.Ordinal));
+        Assert.All(rootIds, id => Assert.True(RecordingStoreDatabase.BindsKey(previewScript, id), id));
+        Assert.All(childIds, id => Assert.False(RecordingStoreDatabase.BindsKey(previewScript, id), id));
 
         // The keyed header fetch names the preview's children and nothing else.
         string childHeaderScript = Assert.Single(childHeaderRead.Scripts);
-        Assert.All(childIds, id => Assert.Contains(KeyLiteral(id), childHeaderScript, StringComparison.Ordinal));
-        Assert.All(rootIds, id => Assert.DoesNotContain(KeyLiteral(id), childHeaderScript, StringComparison.Ordinal));
+        Assert.All(childIds, id => Assert.True(RecordingStoreDatabase.BindsKey(childHeaderScript, id), id));
+        Assert.All(rootIds, id => Assert.False(RecordingStoreDatabase.BindsKey(childHeaderScript, id), id));
 
         // Every statement of the figures pass is bound to the whole page, and the pass issues the
         // same number of statements however many keys it prices.
         Assert.NotEmpty(figureRead.Scripts);
         Assert.All(
             figureRead.Scripts,
-            sql => Assert.All(pageKeys, id => Assert.True(BindsKey(sql, id), $"{id} is not bound in: {sql}")));
+            sql => Assert.All(pageKeys, id => Assert.True(RecordingStoreDatabase.BindsKey(sql, id), $"{id} is not bound in: {sql}")));
         (IReadOnlyList<SessionListFigure> _, string[] SingleKeyScripts) singleKeyRead = Recorded(database, () => sqlite.SessionListFigures(["sess-r1"]));
         Assert.Equal(singleKeyRead.SingleKeyScripts.Length, figureRead.Scripts.Length);
 
@@ -1430,7 +1437,7 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
             "sess-\"double\"",
             @"sess-back\slash",
             "sess-é-日本-🚀",
-            .. Enumerable.Range(0, SqlText.MaxKeysPerStatement + 10).Select(static index => $"sess-{index}"),
+            .. Enumerable.Range(0, 700).Select(static index => $"sess-{index}"),
         ];
         for (int index = 0; index < keys.Length; index++)
         {
@@ -1440,16 +1447,56 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
 
         (IReadOnlyList<SessionListFigure> Figures, string[] Scripts) one = Recorded(database, () => sqlite.SessionListFigures([keys[0]]));
         (IReadOnlyList<SessionListFigure> Figures, string[] Scripts) all = Recorded(database, () => sqlite.SessionListFigures(keys));
-        string[] projectionReads = [.. all.Scripts.Where(static read => read.Contains("json_each", StringComparison.Ordinal))];
 
         Assert.Equal(keys.Length, all.Figures.Count);
         Assert.Equivalent(memory.SessionListFigures(keys), all.Figures, strict: true);
         Assert.Equal(keys[0], Assert.Single(one.Figures).SessionKey);
-        Assert.Equal(3, projectionReads.Length);
-        Assert.Equal(3, one.Scripts.Count(static read => read.Contains("json_each", StringComparison.Ordinal)));
-        Assert.All(projectionReads, read => Assert.All(
-            database.PlanOf(read).Where(static step => step.StartsWith("SCAN", StringComparison.Ordinal)),
-            static step => Assert.StartsWith("SCAN json_each", step, StringComparison.Ordinal)));
+        Assert.Equal(one.Scripts.Length, all.Scripts.Length);
+
+        // The attached problems (att) have no index by session, and there are few of them.
+        Assert.All(all.Scripts, read => Assert.All(
+            database.StoreScansOf(read),
+            static step => Assert.Matches(@"^SCAN (ingest_problem_session|att)\b", step)));
+    }
+
+    /// <summary>
+    /// Every scope a record read takes (a session, a span, a span of a session, a span of another session)
+    /// answers what the in-memory store answers, from one statement that never reads a whole table. Each turn has
+    /// a row for every read, so the number of turns in scope is the number of rows each read must return.
+    /// </summary>
+    [Theory]
+    [InlineData(null, "sess-a", 2)]
+    [InlineData("span-a1", null, 1)]
+    [InlineData("span-a1", "sess-a", 1)]
+    [InlineData("span-a1", "sess-b", 0)]
+    [InlineData("span-missing", null, 0)]
+    [InlineData(null, "sess-missing", 0)]
+    public void RecordReads_AnswerEveryScopeWithoutReadingAWholeTable(string? spanId, string? sessionKey, int turns)
+    {
+        RecordingStoreDatabase database = new(Path.Combine(directory.Path, "scopes", "canon.db"));
+        TestStore sqlite = database.OpenStore();
+        InMemoryRelationalStore memory = new();
+        WriteDetailedTurn(sqlite, memory, "span-a1", "sess-a", "claude-code");
+        WriteDetailedTurn(sqlite, memory, "span-a2", "sess-a", "claude-code");
+        WriteDetailedTurn(sqlite, memory, "span-b1", "sess-b", "codex");
+        database.ClearRecordedSql();
+
+        AssertRows(turns * 2, memory.TokenCounts(spanId, sessionKey), sqlite.TokenCounts(spanId, sessionKey));
+        AssertRows(turns * 2, memory.ReportedTotals(spanId, sessionKey), sqlite.ReportedTotals(spanId, sessionKey));
+        AssertRows(turns, memory.ReportedCosts(spanId, sessionKey), sqlite.ReportedCosts(spanId, sessionKey));
+        AssertRows(turns, memory.ToolCalls(spanId, sessionKey), sqlite.ToolCalls(spanId, sessionKey));
+        AssertRows(turns, memory.ToolDefinitions(spanId, sessionKey), sqlite.ToolDefinitions(spanId, sessionKey));
+        AssertRows(turns, memory.AgentInvocations(spanId, sessionKey), sqlite.AgentInvocations(spanId, sessionKey));
+        AssertRows(turns, memory.SkillsInvoked(spanId, sessionKey), sqlite.SkillsInvoked(spanId, sessionKey));
+
+        Assert.Equal(7, database.ExecutedReads.Count);
+        Assert.All(database.ExecutedReads, read => Assert.Empty(database.StoreScansOf(read)));
+
+        static void AssertRows<T>(int expected, IReadOnlyList<T> memoryRows, IReadOnlyList<T> storeRows)
+        {
+            Assert.Equal(expected, storeRows.Count);
+            Assert.Equivalent(memoryRows, storeRows, strict: true);
+        }
     }
 
     /// <summary>
@@ -1521,10 +1568,6 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
         database.ClearRecordedSql();
         return (read(), [.. database.ExecutedReads]);
     }
-
-    /// <summary>Whether a recorded read binds <paramref name="key"/>, on its own or in a JSON array of keys.</summary>
-    private static bool BindsKey(string read, string key) =>
-        read.Contains(KeyLiteral(key), StringComparison.Ordinal) || read.Contains($"\"{key}\"", StringComparison.Ordinal);
 
     /// <summary>The SQL literal the recording seam renders a bound text key as.</summary>
     private static string KeyLiteral(string key) => "'" + key.Replace("'", "''", StringComparison.Ordinal) + "'";
@@ -1678,6 +1721,79 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
         Assert.Throws<StoredDataException>(() => store.ReportedTotals());
     }
 
+    /// <summary>
+    /// The readers refuse a stored yes/no value that is neither 0 nor 1. They never read it as no.
+    /// </summary>
+    [Theory]
+    [InlineData("tool_definition_tokenizer", "is_model_own", 2)]
+    [InlineData("tool_definition_tokenizer", "is_model_own", "abc")]
+    [InlineData("tool_call_outcome", "succeeded", 2)]
+    [InlineData("tool_call_outcome", "succeeded", 0.5)]
+    [InlineData("session_schema_ranked_tool", "invoked", 2)]
+    [InlineData("agent_invocation_outcome", "succeeded", 2)]
+    [InlineData("content_part_residency", "is_resident", 2)]
+    [InlineData("content_part_withheld_tokenizer", "is_model_own", 2)]
+    [InlineData("session_context_turn_tokenizer", "is_model_own", 2)]
+    [InlineData("session_projection", "is_subagent", 2)]
+    [InlineData("execution", "is_root", 2)]
+    public void StoreReads_RefuseAYesNoValueThatIsNeither(string tableName, string columnName, object corrupt)
+    {
+        string dbPath = Path.Combine(directory.Path, "corrupt-flags", "canon.db");
+        TestStore store = new(dbPath, new SqliteCircuitBreaker(), PhysicalRelationalStoreFileSystem.Instance);
+        SeedPopulatedStores(store, new InMemoryRelationalStore());
+        Action[] reads = tableName switch
+        {
+            "tool_definition_tokenizer" => [() => store.ToolDefinitions(), () => store.SessionRecordsForRebuild("sess-proj")],
+            "tool_call_outcome" => [() => store.ToolCalls(), () => store.SessionToolFigures("sess-proj")],
+            "session_schema_ranked_tool" => [() => store.SessionToolFigures("sess-proj"), () => store.GetSessionProjection("sess-proj")],
+            "session_context_turn_tokenizer" or "session_projection" => [() => store.GetSessionProjection("sess-proj")],
+            "execution" => [() => store.ListExecutions()],
+            "agent_invocation_outcome" => [() => store.AgentInvocations()],
+            _ => [() => store.TurnContentParts("sess-proj")],
+        };
+
+        using SqliteConnection connection = new($"Data Source={dbPath};Pooling=False");
+        connection.Open();
+        using SqliteCommand command = connection.CreateCommand();
+        command.CommandText =
+            "PRAGMA ignore_check_constraints = ON;" +
+            "INSERT OR IGNORE INTO agent_invocation SELECT span_id, 'worker' FROM record;" +
+            "INSERT OR REPLACE INTO agent_invocation_outcome SELECT span_id, $agent_invocation_outcome FROM agent_invocation;" +
+            "DELETE FROM content_part_text;" +
+            "INSERT OR IGNORE INTO content_part_withheld SELECT span_id, position, 1, 1, 1 FROM content_part;" +
+            "INSERT OR REPLACE INTO content_part_withheld_tokenizer " +
+            "SELECT span_id, position, 'o200k_base', $content_part_withheld_tokenizer FROM content_part_withheld;" +
+            "INSERT OR REPLACE INTO content_part_residency SELECT span_id, position, $content_part_residency FROM content_part;" +
+            "INSERT OR REPLACE INTO tool_definition_tokenizer " +
+            "SELECT span_id, position, 'o200k_base', $tool_definition_tokenizer FROM tool_definition;" +
+            "INSERT OR REPLACE INTO tool_call_outcome SELECT span_id, $tool_call_outcome FROM tool_call;" +
+            "INSERT OR REPLACE INTO session_context_turn_tokenizer " +
+            "SELECT session_id, position, 'o200k_base', $session_context_turn_tokenizer FROM session_context_turn;" +
+            "UPDATE session_projection SET is_subagent = $session_projection;" +
+            "UPDATE execution SET is_root = $execution;" +
+            "UPDATE session_schema_ranked_tool SET invoked = $session_schema_ranked_tool;";
+        foreach (string flagTable in (string[])
+                 [
+                     "agent_invocation_outcome", "content_part_withheld_tokenizer", "content_part_residency",
+                     "tool_definition_tokenizer", "tool_call_outcome", "session_schema_ranked_tool",
+                     "session_context_turn_tokenizer", "session_projection", "execution",
+                 ])
+        {
+            command.Parameters.AddWithValue("$" + flagTable, 1);
+        }
+
+        command.ExecuteNonQuery();
+        Assert.All(reads, static read => read());
+
+        command.Parameters["$" + tableName].Value = corrupt;
+        command.ExecuteNonQuery();
+        string text = Convert.ToString(corrupt, CultureInfo.InvariantCulture) ?? string.Empty;
+        Assert.All(reads, read => Assert.Contains(
+            $"'{text}' in {tableName}.{columnName}",
+            Assert.Throws<StoredDataException>(read).Message,
+            StringComparison.Ordinal));
+    }
+
     private static void AssertAllReadScriptsAreParameterizedAndJsonFree(IReadOnlyList<string> scripts)
     {
         foreach (string sql in scripts)
@@ -1728,6 +1844,7 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
     [
         "record_skill_invocation",
         "record_session_link",
+        "json_each",
     ];
 
     /// <summary>
@@ -1913,6 +2030,31 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
         Assert.Equivalent(memoryProj.GetExecution("exec-missing"), sqliteProj.GetExecution("exec-missing"), strict: true);
         Assert.Equivalent(memoryProj.GetPrediction("pred-1"), sqliteProj.GetPrediction("pred-1"), strict: true);
         Assert.Equivalent(memoryProj.GetPrediction("pred-missing"), sqliteProj.GetPrediction("pred-missing"), strict: true);
+    }
+
+    /// <summary>A run's findings are the ones that name it and the ones of its sessions, on both stores.</summary>
+    [Fact]
+    public void FindingsOfARun_IncludeThoseOfItsSessions()
+    {
+        TestStore sqlite = new(Path.Combine(directory.Path, "run-findings", "canon.db"), new SqliteCircuitBreaker(), PhysicalRelationalStoreFileSystem.Instance);
+        InMemoryRelationalStore memory = new();
+        SeedPopulatedStores(sqlite, memory);
+
+        AssertFindingKeyParity(memory, sqlite, "run-cc", "sess-unproj");
+        AssertFindingKeyParity(memory, sqlite, "run-cp", "sess-unproj");
+        Assert.Equal(["find-1", "find-3"], sqlite.ListFindingKeys(runId: "run-cc").Select(static finding => finding.FindingId));
+        Assert.Equal(["find-3"], sqlite.ListFindingKeys("run-cc", "sess-unproj").Select(static finding => finding.FindingId));
+        Assert.Empty(sqlite.ListFindingKeys("run-cp", "sess-unproj"));
+        AssertFindingKeyParity(memory, sqlite, " ", null);
+        AssertFindingKeyParity(memory, sqlite, null, " ");
+        Assert.All(
+            (IProjectionStore[])[memory, sqlite],
+            static store =>
+            {
+                Assert.Throws<ArgumentException>(() => store.ListFindingKeys(runId: string.Empty));
+                Assert.Throws<ArgumentException>(() => store.ListFindingKeys(sessionId: string.Empty));
+                Assert.Throws<ArgumentException>(() => store.ListFindingKeys("run-cc", string.Empty));
+            });
     }
 
     /// <summary>The key read names the same findings as the full read, in the same order, on both stores.</summary>
@@ -2740,6 +2882,18 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
                 EvidenceLinks: [],
                 RunId: "run-cp",
                 SessionId: "sess-copilot"),
+            new StoredFinding(
+                FindingId: "find-3",
+                DetectorId: "prefix-cache-break",
+                Title: "Cache miss",
+                Mechanism: "Prompt drift",
+                Confidence: "medium",
+                Recommendation: "Keep prefix stable",
+                OutcomeRiskCaveat: "Medium",
+                RankScore: 60.0,
+                EvidenceLinks: [],
+                RunId: "sess-unproj",
+                SessionId: "sess-unproj"),
         ];
         sqlite.ReplaceFindings(findings);
         memory.ReplaceFindings(findings);

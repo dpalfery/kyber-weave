@@ -2122,7 +2122,7 @@ Applies to Kilo (`kilo.db`), Warp (`warp.sqlite`), Cursor (`state.vscdb`) and De
 - **`SQLITE_SOURCE_SCHEMA_MISSING`**: the database lacks a table or column the reader requires, so it is refused rather
   than read in part. **Fix**: normally the harness was upgraded to a schema this build does not know; update KyberDash.
   The problem names what is missing.
-- **`SQLITE_EXPORT_CAP_EXCEEDED`** and **`SQLITE_COPY_CAP_EXCEEDED`**: one conversation larger than 64 MiB, or a
+- **`SQLITE_EXPORT_CAP_EXCEEDED`** and **`SQLITE_COPY_CAP_EXCEEDED`**: one conversation larger than 128 MiB, or a
   database plus its `-wal` larger than 4 GiB to copy. The unit is refused, not truncated, because a truncated conversation
   would under-report. The first fails only that conversation; the second refuses the whole database.
 - A Cursor workspace whose `state.vscdb` has no `composer.composerData` row never used chat; it is silent, not a problem.
@@ -2161,13 +2161,11 @@ Applies to Kilo (`kilo.db`), Warp (`warp.sqlite`), Cursor (`state.vscdb`) and De
   `…/Code/User/globalStorage/kilocode.kilo-code` is a separate harness, `kilo-vscode-legacy`; it
   carries no reader-compatible content, so its turns show counters with honest not-measured
   content rather than empty content.
-- **A `SQLITE_SOURCE_UNREADABLE` problem naming kilo.db** means the file exists but will not open;
-  `SQLITE_SOURCE_SCHEMA_MISSING` means it lacks an expected table (`session`, `message`, `part`). That is a reported problem, not an
-  empty history — an absent store stays silent. A store that was locked or corrupt and has since
-  healed can leave its problem row behind: a later read clears the row of a source that failed to read, but
-  nothing clears one recorded while looking for sources. A [`kyber clean`](#2b-database-clean-kyber-clean) keeps
-  problem rows, so do not run one for this. An old row still counts in the tray's problem count and stays in
-  the Problems list; it changes no token, cost or session figure.
+- **A `SQLITE_SOURCE_UNREADABLE` naming kilo.db** means the file exists but cannot be opened or read or,
+  when the message names a session, that only that session is skipped. `SQLITE_SOURCE_SCHEMA_MISSING`
+  means the file lacks an expected table or column (`session`, `message`, `part`). That is a reported
+  problem, not an empty history — an absent store stays silent. Nothing needs cleaning afterwards: the
+  next import that lists the database without finding the problem again removes it.
 - **System prompt, tool definitions or skills show "not measurable":** those come from the Kilo
   capture plugin, not kilo.db. Install it with the **Enable** button on the Kilo Code row in
   Settings, or `kyberdash kyber capture enable --harness kilo`,

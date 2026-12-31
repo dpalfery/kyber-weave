@@ -63,6 +63,27 @@ public sealed class RecordingStoreDatabase(string databasePath) : IStoreDatabase
     public long FreelistPageCount() =>
         inner.QueryRows(new CountFreePages(), static reader => reader.GetInt64(reader.GetOrdinal("freelist_count")))[0];
 
+    /// <summary>Whether a recorded read binds a key, on its own or in a JSON array of keys.</summary>
+    /// <param name="read">One of <see cref="ExecutedReads"/>.</param>
+    /// <param name="key">Key to look for; it holds no character JSON escapes.</param>
+    /// <returns><see langword="true"/> when the read binds the key.</returns>
+    public static bool BindsKey(string read, string key)
+    {
+        ArgumentNullException.ThrowIfNull(read);
+        return read.Contains(RenderLiteral(key), StringComparison.Ordinal) || read.Contains($"\"{key}\"", StringComparison.Ordinal);
+    }
+
+    /// <summary>Lists the steps of a recorded read that go through a whole table or index of the store.</summary>
+    /// <param name="read">One of <see cref="ExecutedReads"/>.</param>
+    /// <returns>The scan steps, without those over the read's own keys or a row of constants.</returns>
+    public IReadOnlyList<string> StoreScansOf(string read) =>
+    [
+        .. PlanOf(read).Where(static step =>
+            step.StartsWith("SCAN ", StringComparison.Ordinal)
+            && !step.StartsWith("SCAN json_each ", StringComparison.Ordinal)
+            && !step.Equals("SCAN CONSTANT ROW", StringComparison.Ordinal)),
+    ];
+
     /// <summary>
     /// Asks SQLite how it runs a recorded read. The statement is planned with its parameters bound, the way the
     /// store runs it: SQLite plans a literal differently.

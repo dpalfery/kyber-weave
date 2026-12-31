@@ -5,6 +5,7 @@ using KyberDash.Contracts.Repositories;
 using KyberDash.Core.Exceptions;
 using KyberDash.Data.Collector;
 using KyberDash.Data.Repositories;
+using KyberDash.Data.Repositories.Statements;
 using KyberDash.Domain;
 using KyberDash.Domain.Schema;
 
@@ -435,6 +436,33 @@ public class InMemoryRelationalStore :
         {
             StoreState working = state.Clone();
             _ = DeleteRowsCore(working, "ingest_problem", [("problem_key", problemKey)]);
+            state = working;
+        }
+    }
+
+    /// <inheritdoc />
+    public void DeleteProblemsNotReported(string harnessId, IReadOnlyCollection<string> locations, IReadOnlyCollection<string> reportedProblemKeys)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(harnessId);
+        ArgumentNullException.ThrowIfNull(locations);
+        ArgumentNullException.ThrowIfNull(reportedProblemKeys);
+        foreach (string key in locations.Concat(reportedProblemKeys))
+        {
+            ArgumentException.ThrowIfNullOrEmpty(key);
+        }
+
+        lock (syncRoot)
+        {
+            StoreState working = state.Clone();
+            foreach (StoredIngestProblem stored in ListIngestProblems(harnessId))
+            {
+                if (locations.Contains(stored.Problem.Location, StringComparer.Ordinal)
+                    && !reportedProblemKeys.Contains(stored.Problem.ProblemKey, StringComparer.Ordinal))
+                {
+                    _ = DeleteRowsCore(working, "ingest_problem", [("problem_key", stored.Problem.ProblemKey)]);
+                }
+            }
+
             state = working;
         }
     }
@@ -2906,16 +2934,24 @@ public class InMemoryRelationalStore :
     /// <inheritdoc />
     public IReadOnlyList<StoredFinding> ListFindings(string? runId = null, string? sessionId = null)
     {
+        ArgumentException.ThrowIfNullOrEmpty(runId ?? "any", nameof(runId));
+        ArgumentException.ThrowIfNullOrEmpty(sessionId ?? "any", nameof(sessionId));
+
         lock (syncRoot)
         {
             TableMetadata meta = GetTableMetadata("finding");
             List<StoredFinding> results = [];
+            HashSet<string?> runSessionIds = runId is null
+                ? []
+                : [.. ListExecutions().Where(execution => execution.RunId == runId).Select(static execution => execution.SessionId).Where(static id => id is not null)];
 
             foreach (object?[] row in state.GetRows("finding")
                 .OrderByDescending(r => GetDouble(meta, r, "rank_score")))
             {
                 StoredFinding finding = MaterializeFinding(state, row);
-                if (runId is not null && !string.Equals(finding.RunId, runId, StringComparison.Ordinal))
+                if (runId is not null
+                    && !string.Equals(finding.RunId, runId, StringComparison.Ordinal)
+                    && !runSessionIds.Contains(finding.SessionId))
                 {
                     continue;
                 }
@@ -3468,6 +3504,8 @@ public class InMemoryRelationalStore :
     /// <inheritdoc />
     public IReadOnlyList<SessionKeyAlias> ListSessionKeyAliases(string? sessionId = null)
     {
+        RefuseEmptyFilter(sessionId);
+
         lock (syncRoot)
         {
             TableMetadata meta = GetTableMetadata("session_key_alias");
@@ -3669,6 +3707,8 @@ public class InMemoryRelationalStore :
     /// <inheritdoc />
     public IReadOnlyList<SourceCheckpoint> ListSourceCheckpoints(string? harnessId = null)
     {
+        RefuseEmptyFilter(harnessId);
+
         lock (syncRoot)
         {
             TableMetadata meta = GetTableMetadata("source_checkpoint");
@@ -3705,6 +3745,9 @@ public class InMemoryRelationalStore :
         int? limit = null,
         int? offset = null)
     {
+        RefuseEmptyFilter(harnessId);
+        RefuseEmptyFilter(spanId);
+
         if (limit.HasValue)
         {
             ArgumentOutOfRangeException.ThrowIfNegative(limit.Value);
@@ -3741,6 +3784,8 @@ public class InMemoryRelationalStore :
     /// <inheritdoc />
     public int CountIngestProblems(string? harnessId = null)
     {
+        RefuseEmptyFilter(harnessId);
+
         lock (syncRoot)
         {
             if (harnessId is null)
@@ -3839,6 +3884,8 @@ public class InMemoryRelationalStore :
         int? limit = null,
         int? offset = null)
     {
+        RefuseEmptyFilter(harnessId);
+
         if (limit.HasValue)
         {
             ArgumentOutOfRangeException.ThrowIfNegative(limit.Value);
@@ -3872,6 +3919,8 @@ public class InMemoryRelationalStore :
     /// <inheritdoc />
     public int CountQuarantinedSpans(string? harnessId = null)
     {
+        RefuseEmptyFilter(harnessId);
+
         lock (syncRoot)
         {
             if (harnessId is null)
@@ -4143,6 +4192,11 @@ public class InMemoryRelationalStore :
 
                 if (point.PointCount.HasValue)
                 {
+                    if (point.PointCount.Value < 0)
+                    {
+                        throw new DashValidationException(ConstraintViolatedCode, "INTEGER column 'metric_point_count.point_count' cannot be negative.");
+                    }
+
                     InsertRowCore(
                         working,
                         "metric_point_count",
@@ -4173,6 +4227,8 @@ public class InMemoryRelationalStore :
     /// <inheritdoc />
     public IReadOnlyList<StoredMetricPoint> ListMetricPoints(string? name = null, int? limit = null)
     {
+        RefuseEmptyFilter(name);
+
         if (limit.HasValue)
         {
             ArgumentOutOfRangeException.ThrowIfNegative(limit.Value);
@@ -4215,29 +4271,21 @@ public class InMemoryRelationalStore :
     }
 
     /// <inheritdoc />
-    public IReadOnlyList<IngestLogEntry> ListIngestLog(string? source = null)
+    public IReadOnlyList<IngestSourceTotal> ListIngestSourceTotals()
     {
         lock (syncRoot)
         {
             TableMetadata meta = GetTableMetadata("ingest_log");
-            List<IngestLogEntry> results = [];
-
-            foreach (object?[] row in state.GetRows("ingest_log"))
-            {
-                string rowSource = GetString(meta, row, "source");
-                if (source is not null && !string.Equals(rowSource, source, StringComparison.Ordinal))
-                {
-                    continue;
-                }
-
-                results.Add(new IngestLogEntry(
-                    (int)GetInt64(meta, row, "ingest_id"),
-                    rowSource,
-                    (int)GetInt64(meta, row, "record_count"),
-                    GetString(meta, row, "timestamp_utc")));
-            }
-
-            return results;
+            return
+            [
+                .. state.GetRows("ingest_log")
+                    .GroupBy(row => GetString(meta, row, "source"), StringComparer.Ordinal)
+                    .OrderBy(static rows => Convert.ToHexString(Encoding.UTF8.GetBytes(rows.Key)), StringComparer.Ordinal)
+                    .Select(rows => new IngestSourceTotal(
+                        rows.Key,
+                        rows.Sum(row => GetInt64(meta, row, "record_count")),
+                        rows.Select(row => GetString(meta, row, "timestamp_utc")).Max(StringComparer.Ordinal)!)),
+            ];
         }
     }
 
@@ -4991,12 +5039,39 @@ public class InMemoryRelationalStore :
         }
     }
 
+    private static void RequireTextOrNone(string tableName, string columnName, string? value)
+    {
+        if (value is not null)
+        {
+            _ = StoreValue.Text(tableName, columnName, value);
+        }
+    }
+
     private static void UpsertProblemCore(StoreState working, CollectedProblem problem)
     {
+        // The real store checks these in this order before it writes, so the first fault names the refusal.
+        _ = StoreValue.Text("ingest_problem", "problem_key", problem.ProblemKey);
+        _ = StoreValue.Text("ingest_problem", "severity", problem.Severity);
+        if (problem.Severity is not ("error" or "warning"))
+        {
+            throw new DashValidationException(ConstraintViolatedCode, $"Unsupported ProblemSeverity '{problem.Severity}'.");
+        }
+
+        _ = StoreValue.Text("ingest_problem", "code", problem.Code);
+        _ = StoreValue.Text("ingest_problem", "message", problem.Message);
+        RequireTextOrNone("ingest_problem_span", "span_id", problem.SpanId);
+        RequireTextOrNone("ingest_problem_location", "location", problem.Location);
+        RequireTextOrNone("ingest_problem_session", "session_id", problem.SessionKey);
+        RequireTextOrNone("ingest_problem_harness", "harness_id", problem.HarnessId);
+        if (problem.TimestampUtc is not null)
+        {
+            _ = StoreValue.NonEmptyText("ingest_problem_timestamp", "timestamp_utc", problem.TimestampUtc);
+        }
+
+        RequireTextOrNone("ingest_problem_stack", "stack", problem.Stack);
+
         TableMetadata meta = GetTableMetadata("ingest_problem");
-        object?[]? existing = problem.ProblemKey is null
-            ? null
-            : FindRowByKey(working, "ingest_problem", [("problem_key", problem.ProblemKey)]);
+        object?[]? existing = FindRowByKey(working, "ingest_problem", [("problem_key", problem.ProblemKey)]);
 
         long problemId = existing is not null
             ? GetInt64(meta, existing, "problem_id")
@@ -8189,6 +8264,15 @@ public class InMemoryRelationalStore :
         foreach (object?[] row in currentState.GetRows(tableName))
         {
             _ = target.Add(GetString(meta, row, "span_id"));
+        }
+    }
+
+    /// <summary>Refuses an empty filter, as the real store does. No filter is null.</summary>
+    private static void RefuseEmptyFilter(string? filter)
+    {
+        if (filter is not null)
+        {
+            ArgumentException.ThrowIfNullOrEmpty(filter);
         }
     }
 

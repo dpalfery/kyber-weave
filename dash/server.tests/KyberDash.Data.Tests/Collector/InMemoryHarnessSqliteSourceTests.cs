@@ -1,4 +1,5 @@
 using KyberDash.Data.Collector.Sources;
+using Microsoft.Data.Sqlite;
 using Xunit;
 
 namespace KyberDash.Data.Tests.Collector;
@@ -18,7 +19,7 @@ public class InMemoryHarnessSqliteSourceTests
             .AddRow("messages", new Dictionary<string, object?> { ["id"] = "m" });
 
         using IHarnessSqliteDatabase database = source.Open(DbPath);
-        List<IReadOnlyDictionary<string, object?>> rows = [.. database.Query(new HarnessSqliteQuery("sessions", "select 1", []))];
+        List<IReadOnlyDictionary<string, object?>> rows = [.. database.Query(new CannedQuery("sessions"))];
 
         Assert.Equal(["a", "b"], rows.Select(row => (string?)row["id"]));
     }
@@ -31,23 +32,22 @@ public class InMemoryHarnessSqliteSourceTests
 
         using IHarnessSqliteDatabase database = source.Open(DbPath);
 
-        Assert.Empty(database.Query(new HarnessSqliteQuery("absent", "select 1", [])));
+        Assert.Empty(database.Query(new CannedQuery("absent")));
     }
 
     [Fact]
-    public void Query_RecordsParametersForAssertions()
+    public void Query_RecordsTheQueryForAssertions()
     {
+        CannedQuery asked = new("sessions");
         InMemoryHarnessSqliteSource source = new();
         source.AddDatabase(DbPath);
 
         using (IHarnessSqliteDatabase database = source.Open(DbPath))
         {
-            _ = database.Query(new HarnessSqliteQuery("sessions", "select ?", ["x", 7L])).ToList();
+            _ = database.Query(asked).ToList();
         }
 
-        HarnessSqliteQuery recorded = Assert.Single(source.ExecutedQueries(DbPath));
-        Assert.Equal("sessions", recorded.Name);
-        Assert.Equal(new object?[] { "x", 7L }, recorded.Parameters);
+        Assert.Same(asked, Assert.Single(source.ExecutedQueries(DbPath)));
     }
 
     [Fact]
@@ -80,5 +80,13 @@ public class InMemoryHarnessSqliteSourceTests
         InMemoryHarnessSqliteSource source = new();
 
         Assert.Throws<IOException>(() => source.Open("/fake/other.db"));
+    }
+
+    /// <summary>A query the fake answers by its name alone.</summary>
+    private sealed record CannedQuery(string Name) : IHarnessQuery
+    {
+        public void Bind(SqliteParameterCollection parameters)
+        {
+        }
     }
 }

@@ -232,18 +232,14 @@ public record SpanProblemRow(
     string? Harness = null,
     string? Timestamp = null);
 
-/// <summary>
-/// Row persisted in the <c>ingest_log</c> audit table.
-/// </summary>
-/// <param name="Id">Auto-incremented row identifier (<c>0</c> before insertion).</param>
+/// <summary>What the <c>ingest_log</c> audit table holds for one source.</summary>
 /// <param name="Source">Normalized ingest source key.</param>
-/// <param name="Count">Number of records recorded in this audit entry.</param>
-/// <param name="Timestamp">ISO-8601 UTC timestamp string.</param>
-public record IngestLogEntry(
-    int Id,
+/// <param name="Count">Number of records ingested from the source.</param>
+/// <param name="LastAtUtc">When the source was last ingested, as an ISO-8601 UTC timestamp string.</param>
+public record IngestSourceTotal(
     string Source,
-    int Count,
-    string Timestamp);
+    long Count,
+    string LastAtUtc);
 
 internal static class CanonModelWireStrings
 {

@@ -653,6 +653,11 @@ public class InMemoryRelationalStoreTests
             store.WriteProblem(new CollectedProblem("prob-json", "error", "JSON", jsonDocument)));
         Assert.Equal("STORE_JSON_TEXT_REFUSED", problemEx.Code);
 
+        DashValidationException severityEx = Assert.Throws<DashValidationException>(() =>
+            store.WriteProblem(new CollectedProblem("prob-word", "fatal", "C1", "message")));
+        Assert.Equal("STORE_CONSTRAINT_VIOLATED", severityEx.Code);
+        Assert.Equal(0, store.CountIngestProblems());
+
         DashValidationException findingEx = Assert.Throws<DashValidationException>(() =>
             store.ReplaceFindings([
                 new StoredFinding(
@@ -982,7 +987,7 @@ public class InMemoryRelationalStoreTests
         Assert.Single(store.ListMetricPoints("tokens.total"));
 
         store.RecordIngest("/tmp/file.jsonl", 5, "2026-11-19T08:00:00Z");
-        Assert.Single(store.ListIngestLog("/tmp/file.jsonl"));
+        Assert.Equal([new IngestSourceTotal("/tmp/file.jsonl", 5, "2026-11-19T08:00:00Z")], store.ListIngestSourceTotals());
     }
 
     private static CollectedSession CreateMinimalSession(string sessionKey, string harnessId) =>

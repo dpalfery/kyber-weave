@@ -413,6 +413,10 @@ public sealed class TestStore :
         writer.DeleteProblem(problemKey);
 
     /// <inheritdoc />
+    public void DeleteProblemsNotReported(string harnessId, IReadOnlyCollection<string> locations, IReadOnlyCollection<string> reportedProblemKeys) =>
+        writer.DeleteProblemsNotReported(harnessId, locations, reportedProblemKeys);
+
+    /// <inheritdoc />
     public void ReplaceSessionProjection(StoredSessionProjection projection) =>
         projectionStore.ReplaceSessionProjection(projection);
 
@@ -636,8 +640,8 @@ public sealed class TestStore :
         operational.RecordIngest(source, count, timestampUtc);
 
     /// <inheritdoc />
-    public IReadOnlyList<IngestLogEntry> ListIngestLog(string? source = null) =>
-        operational.ListIngestLog(source);
+    public IReadOnlyList<IngestSourceTotal> ListIngestSourceTotals() =>
+        operational.ListIngestSourceTotals();
 
     /// <inheritdoc />
     public void PutRecordProvenance(IEnumerable<RecordProvenanceRow> rows) =>

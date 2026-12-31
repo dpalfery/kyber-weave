@@ -1,6 +1,5 @@
 using KyberDash.Contracts.Repositories;
 using KyberDash.Core.Repositories;
-using KyberDash.Data.Repositories;
 using KyberDash.Data.Repositories.Statements;
 using Xunit;
 using static KyberDash.Application.Tests.Fakes.StoreSeed;
@@ -16,7 +15,7 @@ public sealed class SessionKeyedProjectionReadTests : IDisposable
     public void Dispose() => directory.Dispose();
 
     [Fact]
-    public void MoreSessionsThanOneStatementMayBind_AreAllRead()
+    public void ManySessions_AreAllReadInOneStatement()
     {
         RecordingStoreDatabase database = new(directory.Combine("many.db"));
         TestStore store = database.OpenStore();
@@ -30,13 +29,12 @@ public sealed class SessionKeyedProjectionReadTests : IDisposable
         Assert.Equal(
             [(ids[0], 0.25), (ids[^1], 0.5)],
             store.SessionContextPeaks(ids).Select(static peak => (peak.SessionId, peak.PeakPressure)));
-        Assert.All(
-            database.ExecutedReads,
-            static read => Assert.InRange(read.Split("'sess-").Length - 1, 1, SqlText.MaxKeysPerStatement));
+        Assert.Equal(2, database.ExecutedReads.Count);
+        Assert.All(database.ExecutedReads, read => Assert.All(ids, id => Assert.True(RecordingStoreDatabase.BindsKey(read, id), id)));
     }
 
     [Fact]
-    public void ExecutionsOfMoreRunsThanOneStatementMayBind_AreReadForThoseRunsOnly()
+    public void ExecutionsOfManyRuns_AreReadForThoseRunsOnlyInOneStatement()
     {
         RecordingStoreDatabase database = new(directory.Combine("runs.db"));
         TestStore store = database.OpenStore();
@@ -52,16 +50,15 @@ public sealed class SessionKeyedProjectionReadTests : IDisposable
         database.ClearRecordedSql();
 
         Assert.Equal(["exec-first", "exec-last"], store.ListExecutionsForRuns(runIds).Select(static execution => execution.ExecutionId));
-        Assert.All(
-            database.ExecutedReads,
-            static read => Assert.InRange(read.Split("'run-").Length - 1, 1, SqlText.MaxKeysPerStatement));
+        string read = Assert.Single(database.ExecutedReads);
+        Assert.All(runIds, id => Assert.True(RecordingStoreDatabase.BindsKey(read, id), id));
         database.ClearRecordedSql();
         Assert.Empty(store.ListExecutionsForRuns([]));
         Assert.Empty(database.ExecutedReads);
     }
 
     [Fact]
-    public void ExecutionsOfMoreSessionsThanOneStatementMayBind_AreReadForThoseSessionsOnly()
+    public void ExecutionsOfManySessions_AreReadForThoseSessionsOnlyInOneStatement()
     {
         RecordingStoreDatabase database = new(directory.Combine("sessions.db"));
         TestStore store = database.OpenStore();
@@ -82,9 +79,8 @@ public sealed class SessionKeyedProjectionReadTests : IDisposable
         database.ClearRecordedSql();
 
         Assert.Equal(["exec-first", "exec-last"], store.ListExecutionsForSessions(ids).Select(static execution => execution.ExecutionId));
-        Assert.All(
-            database.ExecutedReads,
-            static read => Assert.InRange(read.Split("'sess-").Length - 1, 1, SqlText.MaxKeysPerStatement));
+        string read = Assert.Single(database.ExecutedReads);
+        Assert.All(ids, id => Assert.True(RecordingStoreDatabase.BindsKey(read, id), id));
         database.ClearRecordedSql();
         Assert.Empty(store.ListExecutionsForSessions([]));
         Assert.Empty(database.ExecutedReads);

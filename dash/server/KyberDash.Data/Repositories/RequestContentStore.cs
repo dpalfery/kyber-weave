@@ -1,14 +1,13 @@
 using KyberDash.Contracts.Repositories;
+using KyberDash.Core.Repositories;
 using KyberDash.Data.Collector;
-using KyberDash.Data.Repositories.TextSql;
+using KyberDash.Data.Repositories.Statements;
 
 namespace KyberDash.Data.Repositories;
 
 /// <summary>Finds the model call a captured request body belongs to and stores the content that body held.</summary>
 internal sealed class RequestContentStore : IRequestContentStore
 {
-    private const string ClaudeCodeHarnessId = "claude-code";
-
     private readonly IStoreDatabase database;
     private readonly IStoreTransactions transactions;
 
@@ -38,32 +37,11 @@ internal sealed class RequestContentStore : IRequestContentStore
             return [];
         }
 
-        Dictionary<string, object?> parameters = new(StringComparer.Ordinal);
-        string harness = SqlText.Bind(parameters, ClaudeCodeHarnessId);
-        string op = SqlText.Bind(parameters, StoredVocabulary.FormatRecordOp(RecordOp.LlmInvoke));
-        string kind = SqlText.Bind(parameters, "otlp");
-        string from = SqlText.Bind(parameters, StoredTimestamp.Format(startedFrom));
-        string to = SqlText.Bind(parameters, StoredTimestamp.Format(startedTo));
-        string scope = byTrace
-            ? $"rt.trace_id = {SqlText.Bind(parameters, traceId)}"
-            : $"sl.session_key = {SqlText.Bind(parameters, sessionKey)}";
-
-        string sql =
-            "SELECT r.span_id, sl.session_key, rt.trace_id, r.started_at_utc, re.ended_at_utc, rd.duration_ms " +
-            "FROM record r " +
-            "JOIN source s ON s.source_id = r.source_id " +
-            "LEFT JOIN record_session_link sl ON sl.span_id = r.span_id " +
-            "LEFT JOIN record_trace rt ON rt.span_id = r.span_id " +
-            "LEFT JOIN record_end re ON re.span_id = r.span_id " +
-            "LEFT JOIN record_reported_duration rd ON rd.span_id = r.span_id " +
-            $"WHERE r.harness_id = {harness} AND r.op = {op} AND s.source_kind = {kind} " +
-            $"AND r.started_at_utc >= {from} AND r.started_at_utc <= {to} AND {scope} " +
-            "AND EXISTS (SELECT 1 FROM record_token_count t WHERE t.span_id = r.span_id) " +
-            "ORDER BY r.started_at_utc ASC, r.span_id ASC";
-
+        IStoreStatement calls = byTrace
+            ? new ModelCallsOfTrace { TraceId = traceId!, StartedFrom = startedFrom, StartedTo = startedTo }
+            : new ModelCallsOfSession { SessionKey = sessionKey!, StartedFrom = startedFrom, StartedTo = startedTo };
         return database.QueryRows(
-            sql,
-            parameters,
+            calls,
             static reader =>
             {
                 int session = reader.GetOrdinal("session_key");
@@ -90,19 +68,9 @@ internal sealed class RequestContentStore : IRequestContentStore
         ArgumentNullException.ThrowIfNull(parts);
         ArgumentNullException.ThrowIfNull(toolDefinitions);
 
-        Dictionary<string, object?> parameters = new(StringComparer.Ordinal);
-        string spanMarker = SqlText.Bind(parameters, recordId);
-        string bucketList = string.Join(
-            ", ",
-            IRequestContentStore.RequestBodyBuckets.Select(bucket => SqlText.Bind(parameters, StoredVocabulary.FormatContentBucket(bucket))));
-        string sql =
-            "SELECT sl.session_key, " +
-            $"(SELECT COALESCE(MAX(cp.position) + 1, 0) FROM content_part cp WHERE cp.span_id = r.span_id AND cp.bucket NOT IN ({bucketList})) AS next_position " +
-            "FROM record r LEFT JOIN record_session_link sl ON sl.span_id = r.span_id " +
-            $"WHERE r.span_id = {spanMarker}";
+        string[] buckets = [.. IRequestContentStore.RequestBodyBuckets.Select(StoredVocabulary.FormatContentBucket)];
         IReadOnlyList<(string? SessionKey, int NextPosition)> found = database.QueryRows(
-            sql,
-            parameters,
+            new RequestContentTarget { SpanId = recordId, Buckets = buckets },
             static reader =>
             {
                 int session = reader.GetOrdinal("session_key");
@@ -114,24 +82,17 @@ internal sealed class RequestContentStore : IRequestContentStore
         }
 
         (string? sessionKey, int nextPosition) = found[0];
-        string spanId = SqlText.GuardedText("record", "span_id", recordId);
-        SqlBatch batch = new();
-        foreach (ContentBucket bucket in IRequestContentStore.RequestBodyBuckets)
-        {
-            string spanParam = batch.Add(spanId);
-            string bucketParam = batch.Add(StoredVocabulary.FormatContentBucket(bucket));
-            batch.Append($"DELETE FROM content_part WHERE span_id = {spanParam} AND bucket = {bucketParam};\n");
-        }
-
-        string toolSpanParam = batch.Add(spanId);
-        batch.Append($"DELETE FROM tool_definition WHERE span_id = {toolSpanParam};\n");
-
-        RecordContentSql.AppendContentParts(batch, spanId, [.. parts.Select(part => part with { Position = part.Position + nextPosition })]);
-        RecordContentSql.AppendToolDefinitions(batch, spanId, toolDefinitions);
+        List<IStoreStatement> batch =
+        [
+            new DeleteRequestContent { SpanId = recordId, Buckets = buckets },
+            new DeleteToolDefinitions { SpanId = recordId },
+        ];
+        RecordContentSql.AppendContentParts(batch, recordId, [.. parts.Select(part => part with { Position = part.Position + nextPosition })]);
+        RecordContentSql.AppendToolDefinitions(batch, recordId, toolDefinitions);
 
         // The call's session projects again; a call with no session link cannot name one, so the range is wildcard.
         StoreWriteMarker.AppendWriteMarkerAdvance(batch, sessionKey is null ? null : [sessionKey]);
-        transactions.Execute(batch.ToStatements());
+        transactions.Execute(batch);
         return true;
     }
 }

@@ -2272,20 +2272,9 @@ public abstract class KyberBridgeEngineHelpers : KyberBridgeEngineRowBuilders
             recordCounts[group.Key] = count;
         }
 
-        Dictionary<string, (int Total, string? LastAt)> logSums = new(StringComparer.Ordinal);
-        string? lastReceivedAt = null;
-        foreach (IngestLogEntry entry in operationalStore.ListIngestLog())
-        {
-            logSums.TryGetValue(entry.Source, out (int Total, string? LastAt) existing);
-            string? newer = existing.LastAt is null || string.Compare(entry.Timestamp, existing.LastAt, StringComparison.Ordinal) > 0
-                ? entry.Timestamp
-                : existing.LastAt;
-            logSums[entry.Source] = (existing.Total + entry.Count, newer);
-            if (lastReceivedAt is null || string.Compare(entry.Timestamp, lastReceivedAt, StringComparison.Ordinal) > 0)
-            {
-                lastReceivedAt = entry.Timestamp;
-            }
-        }
+        Dictionary<string, IngestSourceTotal> logSums = operationalStore.ListIngestSourceTotals()
+            .ToDictionary(static total => total.Source, StringComparer.Ordinal);
+        string? lastReceivedAt = logSums.Values.Select(static total => total.LastAtUtc).Max(StringComparer.Ordinal);
 
         if (recordCounts.Count == 0 && logSums.Count == 0)
         {
@@ -2303,15 +2292,15 @@ public abstract class KyberBridgeEngineHelpers : KyberBridgeEngineRowBuilders
         foreach (string key in keys)
         {
             (string display, string kind) = FormatSourceDisplay(key);
-            logSums.TryGetValue(key, out (int Total, string? LastAt) log);
+            IngestSourceTotal? log = logSums.GetValueOrDefault(key);
             sources.Add(new
             {
                 source = key,
                 display,
                 kind,
                 recordCount = recordCounts.GetValueOrDefault(key),
-                ingestedCount = log.Total,
-                lastReceivedAt = log.LastAt,
+                ingestedCount = log?.Count ?? 0,
+                lastReceivedAt = log?.LastAtUtc,
             });
         }
 
@@ -3660,7 +3649,9 @@ public abstract class KyberBridgeEngineSessionSections : KyberBridgeEngineHelper
         int page = 1)
     {
         EnsureProjected();
-        IEnumerable<StoredFindingKey> scoped = projections.ListFindingKeys(runId: runId, sessionId: sessionId);
+        IEnumerable<StoredFindingKey> scoped = projections.ListFindingKeys(
+            runId: string.IsNullOrWhiteSpace(runId) ? null : runId.Trim(),
+            sessionId: string.IsNullOrWhiteSpace(sessionId) ? null : sessionId.Trim());
         if (!string.IsNullOrWhiteSpace(harness))
         {
             string normHarness = CanonPricing.NormalizeHarnessName(harness.Trim());
@@ -3873,16 +3864,7 @@ public abstract class KyberBridgeEngineSections : KyberBridgeEngineSessionSectio
 
         IModelPricingLookup lookup = pricing.LoadPricingTables();
         IReadOnlyList<StoredExecution> executions = projections.ListExecutionsForRun(runId);
-        HashSet<string> runSessionIds = [.. executions
-            .Select(static e => e.SessionId)
-            .OfType<string>()
-            .Where(static id => id.Length > 0)];
-        // A derived run groups sessions rather than being named on the finding rows, so a run's
-        // findings are the ones naming the run or any of its sessions.
-        List<string> findingIds = [.. projections.ListFindingKeys()
-            .Where(f => string.Equals(f.RunId, runId, StringComparison.Ordinal)
-                || (f.SessionId is not null && runSessionIds.Contains(f.SessionId)))
-            .Select(static f => f.FindingId)];
+        List<string> findingIds = [.. projections.ListFindingKeys(runId: runId).Select(static f => f.FindingId)];
         IReadOnlyList<Finding> findings = ReadFindingRows(findingIds);
         JsonElement scorecard = rollups.BuildScorecard(runId);
         Dictionary<string, SessionListFigure> figuresById = BuildFigureIndex(executions, lookup);

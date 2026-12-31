@@ -53,6 +53,42 @@ public sealed class SharedSpanWriteParityTests : IDisposable
         AssertSingleRecordWithInputTokens(store, 10);
     }
 
+    /// <summary>Problems with one fault or more, each refused for the first.</summary>
+    public static TheoryData<CollectedProblem> ProblemsThatAreNotValid =>
+    [
+        ValidProblem with { Severity = "" },
+        ValidProblem with { Severity = null! },
+        ValidProblem with { Severity = "{}" },
+        ValidProblem with { Severity = "ERROR", Code = "{}" },
+        ValidProblem with { Code = "{}" },
+        ValidProblem with { Code = null! },
+        ValidProblem with { ProblemKey = "{}", Severity = "ERROR" },
+        ValidProblem with { ProblemKey = null!, Severity = "ERROR" },
+        ValidProblem with { Message = "{}", SpanId = "{}" },
+        ValidProblem with { SpanId = "{}", Location = "{}" },
+        ValidProblem with { Location = "{}", SessionKey = "{}" },
+        ValidProblem with { SessionKey = "{}", HarnessId = "{}" },
+        ValidProblem with { HarnessId = "{}", TimestampUtc = "" },
+        ValidProblem with { TimestampUtc = "", Stack = "{}" },
+        ValidProblem with { TimestampUtc = "{}" },
+        ValidProblem with { Stack = "{}" },
+        ValidProblem with { Location = "", TimestampUtc = "" },
+    ];
+
+    private static CollectedProblem ValidProblem => new("p1", "error", "C1", "message");
+
+    /// <summary>Both stores refuse a problem for its first fault, in the same words.</summary>
+    /// <param name="problem">Problem to write.</param>
+    [Theory]
+    [MemberData(nameof(ProblemsThatAreNotValid))]
+    public void AProblemThatIsNotValid_IsRefusedAlikeByBothStores(CollectedProblem problem)
+    {
+        DashValidationException sqlite = Assert.Throws<DashValidationException>(() => Create("sqlite").Writer.WriteProblem(problem));
+        DashValidationException memory = Assert.Throws<DashValidationException>(() => Create("memory").Writer.WriteProblem(problem));
+
+        Assert.Equal((sqlite.Code, sqlite.Message), (memory.Code, memory.Message));
+    }
+
     /// <summary>A span repeated inside one batch is still refused, and the store keeps what it had.</summary>
     /// <param name="kind">Store under test.</param>
     [Theory]
@@ -222,6 +258,43 @@ public sealed class SharedSpanWriteParityTests : IDisposable
 
         StoredIngestProblem left = Assert.Single(store.Operational.ListIngestProblems("claude-code"));
         Assert.Equal("source-unreadable:claude-code:/b.jsonl", left.Problem.ProblemKey);
+    }
+
+    /// <summary>
+    /// <see cref="IRelationalStoreWriter.DeleteProblemsNotReported"/> deletes at every location it is given and keeps the
+    /// problems that were reported again, sit elsewhere, name no location or belong to another harness.
+    /// </summary>
+    /// <param name="kind">Store under test.</param>
+    [Theory]
+    [InlineData("sqlite")]
+    [InlineData("memory")]
+    public void DeleteProblemsNotReported_DeletesOnlyOutdatedProblemsAtTheLocations(string kind)
+    {
+        StoreUnderTest store = Create(kind);
+        foreach (CollectedProblem problem in (CollectedProblem[])
+                 [
+                     Problem("first-old") with { Location = "/a.db" },
+                     Problem("second-old") with { Location = "/b.db" },
+                     Problem("second-reported") with { Location = "/b.db" },
+                     Problem("one-session") with { Location = "/b.db#s1" },
+                     Problem("no-location"),
+                     Problem("other-harness") with { Location = "/b.db", HarnessId = "kilo" },
+                 ])
+        {
+            store.Writer.WriteProblem(problem);
+        }
+
+        store.Writer.DeleteProblemsNotReported("claude-code", ["/a.db", "/b.db"], ["second-reported"]);
+
+        Assert.Equal(
+            ["no-location", "one-session", "other-harness", "second-reported"],
+            store.Operational.ListIngestProblems().Select(static stored => stored.Problem.ProblemKey).Order(StringComparer.Ordinal));
+
+        store.Writer.DeleteProblemsNotReported("claude-code", ["/b.db"], []);
+
+        Assert.Equal(
+            ["no-location", "one-session", "other-harness"],
+            store.Operational.ListIngestProblems().Select(static stored => stored.Problem.ProblemKey).Order(StringComparer.Ordinal));
     }
 
     private static void AssertSingleRecordWithInputTokens(StoreUnderTest store, long inputTokens)

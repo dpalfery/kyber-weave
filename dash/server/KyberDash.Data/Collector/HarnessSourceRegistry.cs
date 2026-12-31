@@ -423,6 +423,7 @@ public class HarnessSourceRegistry : IHarnessSourceRegistry
         List<SourceUnit> sources = [];
         List<CollectedProblem> problems = [];
         List<UnreadSource> unreadSources = [];
+        List<ListedDatabase> listedDatabases = [];
         HashSet<string> seenSourceKeys = new(StringComparer.Ordinal);
 
         foreach (IHarnessSourceReader reader in localReaders)
@@ -431,6 +432,7 @@ public class HarnessSourceRegistry : IHarnessSourceRegistry
             AppendUniqueSources(sources, seenSourceKeys, perReader.Sources);
             problems.AddRange(perReader.Problems);
             unreadSources.AddRange(perReader.UnreadSources);
+            listedDatabases.AddRange(perReader.ListedDatabases ?? []);
         }
 
         string? zcodePath = FindZcodeDatabasePath(context);
@@ -439,7 +441,7 @@ public class HarnessSourceRegistry : IHarnessSourceRegistry
             problems.Add(BuildUnevidencedProblem("zcode", zcodePath));
         }
 
-        return new SourceDiscoveryResult(sources, problems) { UnreadSources = unreadSources };
+        return new SourceDiscoveryResult(sources, problems, listedDatabases) { UnreadSources = unreadSources };
     }
 
     /// <summary>Discovers source units or unevidenced diagnostics for a single <paramref name="harnessId"/> under <paramref name="context"/>.</summary>
@@ -851,7 +853,8 @@ public class HarnessSourceRegistry : IHarnessSourceRegistry
             SourceDiscoveryResult databases = sqliteReader.Discover(context);
             return new SourceDiscoveryResult(
                 [.. transcripts.Sources, .. databases.Sources],
-                [.. transcripts.Problems, .. databases.Problems])
+                [.. transcripts.Problems, .. databases.Problems],
+                databases.ListedDatabases)
             {
                 UnreadSources = databases.UnreadSources,
             };
@@ -908,7 +911,7 @@ public class HarnessSourceRegistry : IHarnessSourceRegistry
                 }
             }
 
-            return new SourceDiscoveryResult(units, databases.Problems) { UnreadSources = databases.UnreadSources };
+            return new SourceDiscoveryResult(units, databases.Problems, databases.ListedDatabases) { UnreadSources = databases.UnreadSources };
         }
 
         public NativeSourceUnit? Read(SourceUnit unit, IHarnessFileSystem fileSystem)
