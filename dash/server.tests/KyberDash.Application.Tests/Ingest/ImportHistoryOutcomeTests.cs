@@ -59,7 +59,6 @@ public class ImportHistoryOutcomeTests
                     HistoryWeeks: 2,
                     CommandStartedAt: "2026-11-24T12:00:00.000Z",
                     Rows: rows,
-                    PurgedContentCount: 0,
                     Sessions: 0,
                     Runs: 0,
                     Executions: 0,

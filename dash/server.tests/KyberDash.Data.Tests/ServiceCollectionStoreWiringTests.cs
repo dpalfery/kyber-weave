@@ -74,6 +74,7 @@ public sealed class ServiceCollectionStoreWiringTests
         InMemoryRelationalStore customStore = new();
         ServiceCollection services = RefusingToOpenAStore();
         services.AddSingleton<IOperationalStore>(customStore);
+        services.AddSingleton<ITextRetentionStore>(customStore);
         services.AddSingleton<IRelationalStoreReader>(customStore);
         services.AddSingleton<IRelationalStoreWriter>(customStore);
         services.AddSingleton<IProjectionStore>(customStore);

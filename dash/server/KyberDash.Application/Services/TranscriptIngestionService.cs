@@ -21,8 +21,15 @@ public class TranscriptIngestionService : ITranscriptIngestionService
     /// <summary>Diagnostic code emitted when a local source unit cannot be read or parsed.</summary>
     public const string SourceUnreadableCode = "SOURCE_UNREADABLE";
 
+    /// <summary>Most records outside any session whose text one write deletes.</summary>
+    private const int RecordsPerTextDeletion = 500;
+
+    /// <summary>How often a deletion pass checks what is left when the store is written to meanwhile.</summary>
+    private const int MaxLeftoverChecks = 3;
+
     private readonly IRelationalStoreWriter writer;
     private readonly IOperationalStore operationalStore;
+    private readonly ITextRetentionStore textRetention;
     private readonly IHarnessSourceRegistry sourceRegistry;
     private readonly IReadOnlyDictionary<string, IHarnessMapper> mappersByHarness;
     private readonly IHarnessFileSystem fileSystem;
@@ -38,6 +45,7 @@ public class TranscriptIngestionService : ITranscriptIngestionService
     /// </summary>
     /// <param name="writer">Relational store writer receiving mapped batches and ingest problems.</param>
     /// <param name="operationalStore">Operational store managing checkpoints, refresh runs, retention stamps, and quarantine.</param>
+    /// <param name="textRetention">Finds and deletes captured text the operator no longer wants to keep.</param>
     /// <param name="sourceRegistry">Registry discovering and reading local harness source units.</param>
     /// <param name="fileSystem">Filesystem seam used when reading local source units.</param>
     /// <param name="homeDirectory">Home directory rooting local source discovery.</param>
@@ -51,6 +59,7 @@ public class TranscriptIngestionService : ITranscriptIngestionService
     public TranscriptIngestionService(
         IRelationalStoreWriter writer,
         IOperationalStore operationalStore,
+        ITextRetentionStore textRetention,
         IHarnessSourceRegistry sourceRegistry,
         IHarnessFileSystem fileSystem,
         string homeDirectory,
@@ -61,6 +70,7 @@ public class TranscriptIngestionService : ITranscriptIngestionService
     {
         ArgumentNullException.ThrowIfNull(writer);
         ArgumentNullException.ThrowIfNull(operationalStore);
+        ArgumentNullException.ThrowIfNull(textRetention);
         ArgumentNullException.ThrowIfNull(sourceRegistry);
         ArgumentNullException.ThrowIfNull(fileSystem);
         ArgumentException.ThrowIfNullOrWhiteSpace(homeDirectory);
@@ -68,6 +78,7 @@ public class TranscriptIngestionService : ITranscriptIngestionService
 
         this.writer = writer;
         this.operationalStore = operationalStore;
+        this.textRetention = textRetention;
         this.sourceRegistry = sourceRegistry;
         mappersByHarness = HarnessMapperLookup.Build(mappers);
         this.fileSystem = fileSystem;
@@ -284,12 +295,12 @@ public class TranscriptIngestionService : ITranscriptIngestionService
             clearedAny |= ClearEstimatesOfVanishedUnits(harnessId, discoveredKeys, rows);
         }
 
-        // Replacing or deleting rows does not move the records write marker, so the projection pass
-        // would short-circuit on the re-read or cleared sessions: invalidate the watermarks as the
+        // The writes above already mark the sessions they changed. Moving the marker once more without
+        // naming a changed session makes the next pass a full one whatever an earlier pass left behind, as the
         // clean path does.
         if (clearedAny)
         {
-            operationalStore.SetWriteMarker(operationalStore.GetWriteMarker() + 1);
+            operationalStore.AdvanceWriteMarker();
             operationalStore.ClearProjectionDirtyState();
         }
 
@@ -380,7 +391,6 @@ public class TranscriptIngestionService : ITranscriptIngestionService
             HistoryWeeks: 0,
             CommandStartedAt: FormatUtc(commandStarted),
             Rows: rows,
-            PurgedContentCount: 0,
             Sessions: sessions,
             Runs: 0,
             Executions: 0,
@@ -391,18 +401,96 @@ public class TranscriptIngestionService : ITranscriptIngestionService
     /// <inheritdoc />
     public PurgeExpiredContentResult PurgeExpiredContent(DateTimeOffset? now = null)
     {
-        DateTimeOffset instant = now ?? time.GetUtcNow();
-        string cutoffUtc = FormatUtc(CanonRefreshEngine.ContentRetentionFloor(instant));
-        operationalStore.SetContentRetentionDays(CanonRefreshEngine.ContentRetentionDays);
-        operationalStore.SetContentPurgeMarkUtc(cutoffUtc);
-        return new PurgeExpiredContentResult(0, cutoffUtc);
+        if (operationalStore.ReadSettings().TextDeletionDays is not int days)
+        {
+            return new PurgeExpiredContentResult(0, null);
+        }
+
+        DateTimeOffset cutoff = (now ?? time.GetUtcNow()).AddDays(-days);
+        int purged = 0;
+        foreach (string sessionKey in textRetention.SessionsWithTextIdleSince(cutoff))
+        {
+            // The operator can turn deletion off, or keep more days, while a long first pass runs. Text cannot be
+            // brought back, so each session checks that the choice this pass started with still stands.
+            if (!IsStillChosen(days))
+            {
+                return new PurgeExpiredContentResult(purged, null);
+            }
+
+            // A session with records the projection has not read yet keeps its text until the next pass, and so
+            // does one that goes on between this check and the write.
+            long writeMarker = operationalStore.GetWriteMarker();
+            if (IsProjected(sessionKey, writeMarker))
+            {
+                purged += textRetention.DeleteSessionText(sessionKey, cutoff, writeMarker);
+            }
+        }
+
+        // Records outside any session have no projection to wait for, so they go in groups of a bounded size.
+        foreach (string[] recordIds in textRetention.RecordsWithTextOutsideSessions(cutoff).Chunk(RecordsPerTextDeletion))
+        {
+            if (!IsStillChosen(days))
+            {
+                return new PurgeExpiredContentResult(purged, null);
+            }
+
+            purged += textRetention.DeleteTextOutsideSessions(recordIds, cutoff, operationalStore.GetWriteMarker());
+        }
+
+        string cutoffUtc = FormatUtc(cutoff);
+        return new PurgeExpiredContentResult(purged, RecordFinished(days, cutoff, cutoffUtc) ? cutoffUtc : null);
     }
 
-    /// <summary>Retention floor applied by <see cref="PurgeExpiredContent"/>.</summary>
-    /// <param name="now">Reference instant.</param>
-    /// <returns>The instant before which record content is cleared.</returns>
-    public static DateTimeOffset RetentionFloor(DateTimeOffset now) =>
-        CanonRefreshEngine.ContentRetentionFloor(now);
+    /// <summary>Records the cutoff when no text from before it is left and the operator's choice still stands.</summary>
+    /// <remarks>
+    /// A delete can keep some of its text, for example of a record that joined a session since it was listed, so the
+    /// store is asked again. The write that records the cutoff refuses when a record was written since the first
+    /// question, or when the setting changed. Then everything is asked again, a few times at most: the next pass can
+    /// still finish.
+    /// </remarks>
+    private bool RecordFinished(int days, DateTimeOffset cutoff, string cutoffUtc)
+    {
+        for (int check = 0; check < MaxLeftoverChecks; check++)
+        {
+            long writeMarker = operationalStore.GetWriteMarker();
+            if (!IsStillChosen(days)
+                || textRetention.RecordsWithTextOutsideSessions(cutoff).Count > 0
+                || textRetention.SessionsWithTextIdleSince(cutoff).Count > 0)
+            {
+                return false;
+            }
+
+            if (textRetention.RecordTextDeleted(days, cutoffUtc, writeMarker))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private bool IsStillChosen(int days) => operationalStore.ReadSettings().TextDeletionDays == days;
+
+    /// <summary>Whether the stored projection covers every record a session had at a write marker.</summary>
+    /// <remarks>
+    /// The keys written since the last pass tell which sessions are behind only when their range starts where that
+    /// pass ended. After a pass that broke off the range can start later, and then names too few sessions.
+    /// </remarks>
+    private bool IsProjected(string sessionKey, long marker)
+    {
+        if (operationalStore.GetProjectionState() is not { } projected)
+        {
+            return false;
+        }
+
+        DirtyProjectionState? dirty = operationalStore.GetProjectionDirtyState();
+        return dirty is null
+            ? projected.RecordsMarker == marker
+            : dirty is { IsWildcard: false, Keys: not null }
+                && dirty.FromSeq == projected.RecordsMarker
+                && dirty.ToSeq == marker
+                && !dirty.Keys.Contains(sessionKey, StringComparer.Ordinal);
+    }
 
     /// <summary>Discovers every harness's sources in one result, or one result for each of <paramref name="harnessIds"/>.</summary>
     private IEnumerable<SourceDiscoveryResult> Discover(SourceDiscoveryContext context, IReadOnlyCollection<string>? harnessIds) =>
@@ -470,8 +558,6 @@ public class TranscriptIngestionService : ITranscriptIngestionService
                     sessionKeys));
             }
 
-            PurgeExpiredContentResult purgeResult = PurgeExpiredContent(commandStarted);
-
             int failedCount = rows.Count(static r => string.Equals(r.Status, "failed", StringComparison.Ordinal));
             int exitCode = failedCount > 0 ? 1 : 0;
 
@@ -501,7 +587,6 @@ public class TranscriptIngestionService : ITranscriptIngestionService
                 HistoryWeeks: weeks,
                 CommandStartedAt: importedAtUtc,
                 Rows: rows,
-                PurgedContentCount: purgeResult.Purged,
                 Sessions: sessionKeys.Count,
                 Runs: 0,
                 Executions: 0,

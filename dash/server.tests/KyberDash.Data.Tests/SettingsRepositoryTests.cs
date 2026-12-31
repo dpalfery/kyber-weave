@@ -46,6 +46,8 @@ public sealed class SettingsRepositoryTests : IDisposable
     [InlineData("0\t0\t3.5\t0\t4747")]
     [InlineData("0\t0\t5\tON\t4747")]
     [InlineData("0\t0\t5\t0\tnotanint")]
+    [InlineData("0\t0\t5\t0\t4747\tmaybe\t14")]
+    [InlineData("0\t0\t5\t0\t4747\t1\tnotanint")]
     public void ReadSettings_FailsClosedOnCorruptCellsFromSqliteRelationalStore(string scriptedRow)
     {
         ScriptedStoreDatabase scripted = new(
@@ -123,6 +125,76 @@ public sealed class SettingsRepositoryTests : IDisposable
         SettingsView stored = store.ReadSettings();
         Assert.Equal(new SettingsView(true, true, 15, true, 8080), stored);
         Assert.Equal(stored, repository.ReadSettings());
+    }
+
+    [Fact]
+    public void TextRetention_IsOffWithFourteenDaysUntilTheOperatorChooses()
+    {
+        SettingsView settings = new SettingsRepository(store).ReadSettings();
+
+        Assert.False(settings.TextDeletionEnabled);
+        Assert.Equal(14, settings.TextRetentionDays);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(3651)]
+    public void ReadSettings_TurnsTextDeletionOffWhenItsDaysAreOutOfRange_AndOtherSettingsCanStillBeSaved(int days)
+    {
+        StubOperationalStore stub = new(new SettingsView(false, false, 5, false, 4747, true, days));
+        SettingsRepository repository = new(stub);
+        SettingsView expected = new(false, false, 5, false, 4747, false, 14);
+
+        Assert.Equal(expected, repository.ReadSettings());
+
+        repository.WriteBooleanSetting(SettingsRepository.JobsPausedKey, true);
+        Assert.Equal(expected with { JobsPaused = true }, stub.ReadSettings());
+    }
+
+    [Fact]
+    public void WriteSettings_SavesEveryValueInOneWriteAndKeepsTheOthers()
+    {
+        StubOperationalStore stub = new(new SettingsView(true, true, 15, true, 8080));
+        SettingsRepository repository = new(stub);
+
+        repository.WriteSettings(new SettingsChange(RefreshCadenceMinutes: 20, TextDeletionEnabled: true, TextRetentionDays: 30));
+
+        Assert.Equal(1, stub.SaveSettingsCalls);
+        Assert.Equal(new SettingsView(true, true, 20, true, 8080, true, 30), repository.ReadSettings());
+    }
+
+    [Fact]
+    public void WriteSettings_KeepsAValueThatIsLeftOut_AndOtherSettingsKeepBoth()
+    {
+        SettingsRepository repository = new(store);
+
+        repository.WriteSettings(new SettingsChange(TextRetentionDays: 90));
+        repository.WriteSettings(new SettingsChange(TextDeletionEnabled: true));
+        repository.WriteIntSetting(SettingsRepository.RefreshCadenceMinutesKey, 20);
+        repository.WriteBooleanSetting(SettingsRepository.JobsPausedKey, true);
+
+        Assert.Equal(new SettingsView(false, true, 20, false, 4747, true, 90), store.ReadSettings());
+    }
+
+    [Theory]
+    [InlineData(0, 4747, 14)]
+    [InlineData(1441, 4747, 14)]
+    [InlineData(5, 0, 14)]
+    [InlineData(5, 65536, 14)]
+    [InlineData(5, 4747, 0)]
+    [InlineData(5, 4747, 3651)]
+    public void WriteSettings_RefusesANumberOutOfRangeBeforeReadingOrWritingStore(int minutes, int port, int days)
+    {
+        StubOperationalStore stub = new(new SettingsView(false, false, 5, false, 4747));
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => new SettingsRepository(stub).WriteSettings(new SettingsChange(
+            JobsPaused: true,
+            RefreshCadenceMinutes: minutes,
+            DashboardPort: port,
+            TextRetentionDays: days)));
+
+        Assert.Equal(0, stub.ReadSettingsCalls);
+        Assert.Equal(0, stub.SaveSettingsCalls);
     }
 
     [Fact]
@@ -278,12 +350,14 @@ public sealed class SettingsRepositoryTests : IDisposable
         return command =>
         {
             command.CommandText =
-                "SELECT $a AS scheduled, $b AS paused, $c AS minutes, $d AS hosted, $e AS port;";
+                "SELECT $a AS scheduled, $b AS paused, $c AS minutes, $d AS hosted, $e AS port, $f AS text_deletion_enabled, $g AS text_retention_days;";
             command.Parameters.AddWithValue("$a", cells[0]);
             command.Parameters.AddWithValue("$b", cells[1]);
             command.Parameters.AddWithValue("$c", cells[2]);
             command.Parameters.AddWithValue("$d", cells[3]);
             command.Parameters.AddWithValue("$e", cells[4]);
+            command.Parameters.AddWithValue("$f", cells.ElementAtOrDefault(5) ?? "0");
+            command.Parameters.AddWithValue("$g", cells.ElementAtOrDefault(6) ?? "14");
         };
     }
 
@@ -318,7 +392,7 @@ public sealed class SettingsRepositoryTests : IDisposable
 
         public long GetWriteMarker() => throw new NotSupportedException();
 
-        public void SetWriteMarker(long recordsWriteSeq) => throw new NotSupportedException();
+        public void AdvanceWriteMarker() => throw new NotSupportedException();
 
         public string? GetLastCleanAtUtc() => throw new NotSupportedException();
 
@@ -326,11 +400,7 @@ public sealed class SettingsRepositoryTests : IDisposable
 
         public int? GetContentRetentionDays() => throw new NotSupportedException();
 
-        public void SetContentRetentionDays(int retentionDays) => throw new NotSupportedException();
-
         public string? GetContentPurgeMarkUtc() => throw new NotSupportedException();
-
-        public void SetContentPurgeMarkUtc(string purgedThroughUtc) => throw new NotSupportedException();
 
         public ProjectionStateView? GetProjectionState() => throw new NotSupportedException();
 

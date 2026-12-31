@@ -52,6 +52,8 @@ const SETTINGS_JSON = {
   refreshCadenceMinutes: 5,
   receiverHosted: false,
   dashboardPort: 4747,
+  textDeletionEnabled: false,
+  textRetentionDays: 14,
 }
 
 /** The running engine's version, as `/api/kyber/version` answers it. */

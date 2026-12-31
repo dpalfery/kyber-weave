@@ -583,6 +583,11 @@ public interface IProjectionStore
     /// <param name="findings">Findings to persist.</param>
     void ReplaceFindings(IEnumerable<StoredFinding> findings);
 
+    /// <summary>Stores a session's findings in place of all the ones it had, in one write.</summary>
+    /// <param name="sessionId">Session identifier.</param>
+    /// <param name="findings">Findings the session has from now on.</param>
+    void ReplaceFindingsOfSession(string sessionId, IReadOnlyCollection<StoredFinding> findings);
+
     /// <summary>Deletes diagnostic findings associated with <paramref name="sessionId"/>.</summary>
     /// <param name="sessionId">Session identifier.</param>
     void DeleteFindingsForSession(string sessionId);

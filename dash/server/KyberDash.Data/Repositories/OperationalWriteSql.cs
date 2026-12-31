@@ -16,6 +16,7 @@ internal static class OperationalWriteSql
         new SaveRefreshCadenceSetting { Minutes = settings.RefreshCadenceMinutes },
         new SaveReceiverSetting { Hosted = settings.ReceiverHosted },
         new SaveDashboardSetting { Port = settings.DashboardPort },
+        new SaveTextRetentionSetting { Enabled = settings.TextDeletionEnabled, Days = settings.TextRetentionDays },
     ];
 
     internal static IReadOnlyList<IStoreStatement> SaveDirtyState(DirtyProjectionState state)

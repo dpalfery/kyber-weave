@@ -124,11 +124,11 @@ public sealed class RecordingStoreDatabase(string databasePath) : IStoreDatabase
     }
 
     /// <inheritdoc />
-    public void ExecuteStatements(IReadOnlyList<IStoreStatement> statements)
+    public int ExecuteStatements(IReadOnlyList<IStoreStatement> statements)
     {
         ArgumentNullException.ThrowIfNull(statements);
         executedSql.AddRange(statements.Select(StoreStatementText.Of));
-        inner.ExecuteStatements(statements);
+        return inner.ExecuteStatements(statements);
     }
 
     /// <inheritdoc />

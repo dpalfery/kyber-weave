@@ -384,8 +384,8 @@ public class JobSchedulerService : IJobSchedulerService
         try
         {
             // A paused host reads no files: neither the scheduled folder import nor the
-            // plugin-captured counter pass. The purge and the projection still run so display
-            // layers keep moving and content retention stays stamped.
+            // plugin-captured counter pass. The projection still runs so display layers
+            // keep moving, and so does the deletion of old text when the operator turned it on.
             SettingsView settingsView = settings.ReadSettings();
             HashSet<(string HarnessId, string SourceKey)> failedUnits = [];
             bool readSources = !settingsView.JobsPaused;
@@ -408,8 +408,10 @@ public class JobSchedulerService : IJobSchedulerService
                 AddFailedUnits(failedUnits, RefreshPluginCapturedCounters());
             }
 
-            _ = ingestion.PurgeExpiredContent(clock());
             _ = projection.ProjectAll();
+
+            // After the projection, so the findings of a session that was just imported are made while its text is there.
+            _ = ingestion.PurgeExpiredContent(clock());
 
             lock (gate)
             {
@@ -481,8 +483,8 @@ public class JobSchedulerService : IJobSchedulerService
     }
 
     /// <summary>
-    /// Runs one job pass: <paramref name="work"/> first, then the plugin counters, the content purge and the
-    /// projections. One pass runs at a time, and only in the process that holds the jobs lease.
+    /// Runs one job pass: <paramref name="work"/> first, then the plugin counters, the projections and
+    /// the deletion of old text. One pass runs at a time, and only in the process that holds the jobs lease.
     /// </summary>
     /// <param name="work">The import to run first, or <see langword="null"/> for a plain refresh, which a pause declines.</param>
     /// <returns>How the pass ended, or why it did not run.</returns>
@@ -507,8 +509,10 @@ public class JobSchedulerService : IJobSchedulerService
             }
 
             AddFailedUnits(failedUnits, RefreshPluginCapturedCounters());
-            _ = ingestion.PurgeExpiredContent(clock());
             _ = projection.ProjectAll();
+
+            // After the projection, so the findings of a session that was just imported are made while its text is there.
+            _ = ingestion.PurgeExpiredContent(clock());
 
             lock (gate)
             {

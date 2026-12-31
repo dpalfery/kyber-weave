@@ -69,6 +69,28 @@ public sealed class ProjectionWriteMarkerContractTests : IDisposable
         Assert.Equal(1, store.Projections.GetSessionProjection("sess-resumed")?.SpanCount);
     }
 
+    /// <summary>A session whose text was deleted keeps its projection only while it keeps its records.</summary>
+    [Theory]
+    [InlineData("memory")]
+    [InlineData("sqlite")]
+    public void ASpanTakenOverAfterTheTextWasDeleted_RebuildsBothSessions(string kind)
+    {
+        StoreUnderTest store = Create(kind);
+        CanonProjectionService service = NewService(store);
+        CollectedRecord prompted = Turn("turn-1", "sess-parent", minuteOffset: 0) with { Parts = [TextPart(0, ContentBucket.UserPrompt, "Fix the build.")] };
+        WriteSession(store.Writer, "sess-parent", [prompted, Turn("turn-2", "sess-parent", minuteOffset: 1)]);
+        Assert.Equal(1, service.ProjectIncremental().Built);
+        ITextRetentionStore retention = (ITextRetentionStore)store.Operational;
+        Assert.Equal(1, retention.DeleteSessionText("sess-parent", TurnBase.AddDays(1), store.Operational.GetWriteMarker()));
+
+        WriteSession(store.Writer, "sess-resumed", [Turn("turn-2", "sess-resumed", minuteOffset: 1)]);
+        ProjectionPassReport second = service.ProjectIncremental();
+
+        Assert.Equal(["sess-parent", "sess-resumed"], second.RebuiltKeys);
+        Assert.Equal(1, store.Projections.GetSessionProjection("sess-parent")?.SpanCount);
+        Assert.Equal(1, store.Projections.GetSessionProjection("sess-resumed")?.SpanCount);
+    }
+
     [Theory]
     [InlineData("memory")]
     [InlineData("sqlite")]

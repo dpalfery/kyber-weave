@@ -30,7 +30,7 @@ public sealed class ClaudeRequestBodyCollectorTests : IDisposable
     /// <summary>Creates a collector over a fresh in-memory store.</summary>
     public ClaudeRequestBodyCollectorTests()
     {
-        TranscriptIngestionService ingestion = new(store, store, new HarnessSourceRegistry(new InMemoryHarnessSqliteSource()), new FakeHarnessFileSystem(), Path.Combine(Path.GetPathRoot(Environment.CurrentDirectory) ?? "/", "kyberdash-di-test-home"), clock);
+        TranscriptIngestionService ingestion = new(store, store, store, new HarnessSourceRegistry(new InMemoryHarnessSqliteSource()), new FakeHarnessFileSystem(), Path.Combine(Path.GetPathRoot(Environment.CurrentDirectory) ?? "/", "kyberdash-di-test-home"), clock);
         collector = new OtlpCollectorService(store, store, new BoundedIngestWriter(ingestion: ingestion, time: clock, requestContent: store), new DashOptions(), clock);
     }
 

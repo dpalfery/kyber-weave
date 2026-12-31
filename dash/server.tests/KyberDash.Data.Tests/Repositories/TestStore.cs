@@ -18,11 +18,13 @@ public sealed class TestStore :
     IRelationalStoreReader,
     IProjectionStore,
     IOperationalStore,
+    ITextRetentionStore,
     IStoreMaintenance
 {
     private readonly StoreLifecycle lifecycle;
     private readonly IRelationalStoreWriter writer;
     private readonly IRequestContentStore requestContent;
+    private readonly ITextRetentionStore textRetention;
     private readonly IRelationalStoreReader reader;
     private readonly IProjectionStore projectionStore;
     private readonly IOperationalStore operational;
@@ -65,6 +67,7 @@ public sealed class TestStore :
         reader = provider.GetRequiredService<IRelationalStoreReader>();
         projectionStore = provider.GetRequiredService<IProjectionStore>();
         operational = provider.GetRequiredService<IOperationalStore>();
+        textRetention = provider.GetRequiredService<ITextRetentionStore>();
     }
 
     /// <inheritdoc />
@@ -122,6 +125,10 @@ public sealed class TestStore :
     /// <inheritdoc />
     public IReadOnlyList<StoredSessionAttribution> SessionAttributions() =>
         reader.SessionAttributions();
+
+    /// <inheritdoc />
+    public IReadOnlyList<StoredSessionAttribution> AttributionsOfSession(string sessionKey) =>
+        reader.AttributionsOfSession(sessionKey);
 
     /// <inheritdoc />
     public IReadOnlyList<CollectedRecord> SessionRecordsForRebuild(string sessionKey) =>
@@ -401,6 +408,9 @@ public sealed class TestStore :
         writer.DeleteSource(sourceId);
 
     /// <inheritdoc />
+    public void AssignSessionsToRemainingHarness(string harnessId) => writer.AssignSessionsToRemainingHarness(harnessId);
+
+    /// <inheritdoc />
     public void ClearEstimatedRecordTokens(string harnessId, string sourceLocator, EstimatedRecordTokens estimated) =>
         writer.ClearEstimatedRecordTokens(harnessId, sourceLocator, estimated);
 
@@ -461,6 +471,10 @@ public sealed class TestStore :
         projectionStore.ReplaceFindings(findings);
 
     /// <inheritdoc />
+    public void ReplaceFindingsOfSession(string sessionId, IReadOnlyCollection<StoredFinding> findings) =>
+        projectionStore.ReplaceFindingsOfSession(sessionId, findings);
+
+    /// <inheritdoc />
     public void DeleteFindingsForSession(string sessionId) =>
         projectionStore.DeleteFindingsForSession(sessionId);
 
@@ -493,8 +507,8 @@ public sealed class TestStore :
         operational.GetWriteMarker();
 
     /// <inheritdoc />
-    public void SetWriteMarker(long recordsWriteSeq) =>
-        operational.SetWriteMarker(recordsWriteSeq);
+    public void AdvanceWriteMarker() =>
+        operational.AdvanceWriteMarker();
 
     /// <inheritdoc />
     public string? GetLastCleanAtUtc() =>
@@ -509,16 +523,28 @@ public sealed class TestStore :
         operational.GetContentRetentionDays();
 
     /// <inheritdoc />
-    public void SetContentRetentionDays(int retentionDays) =>
-        operational.SetContentRetentionDays(retentionDays);
+    public bool RecordTextDeleted(int days, string cutoffUtc, long writeMarker) =>
+        textRetention.RecordTextDeleted(days, cutoffUtc, writeMarker);
+
+    /// <inheritdoc />
+    public IReadOnlyList<string> SessionsWithTextIdleSince(DateTimeOffset idleSince) =>
+        textRetention.SessionsWithTextIdleSince(idleSince);
+
+    /// <inheritdoc />
+    public int DeleteSessionText(string sessionKey, DateTimeOffset idleSince, long writeMarker) =>
+        textRetention.DeleteSessionText(sessionKey, idleSince, writeMarker);
+
+    /// <inheritdoc />
+    public IReadOnlyList<string> RecordsWithTextOutsideSessions(DateTimeOffset startedBefore) =>
+        textRetention.RecordsWithTextOutsideSessions(startedBefore);
+
+    /// <inheritdoc />
+    public int DeleteTextOutsideSessions(IReadOnlyList<string> recordIds, DateTimeOffset startedBefore, long writeMarker) =>
+        textRetention.DeleteTextOutsideSessions(recordIds, startedBefore, writeMarker);
 
     /// <inheritdoc />
     public string? GetContentPurgeMarkUtc() =>
         operational.GetContentPurgeMarkUtc();
-
-    /// <inheritdoc />
-    public void SetContentPurgeMarkUtc(string purgedThroughUtc) =>
-        operational.SetContentPurgeMarkUtc(purgedThroughUtc);
 
     /// <inheritdoc />
     public ProjectionStateView? GetProjectionState() =>

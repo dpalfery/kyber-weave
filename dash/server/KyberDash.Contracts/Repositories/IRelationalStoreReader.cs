@@ -142,7 +142,16 @@ public record StoredSessionModelUsage(string SessionId, CollectedModelUsage Usag
 /// <param name="SessionKey">Linked canonical session key (<c>record_session_link.session_key</c>).</param>
 /// <param name="HarnessId">Raw harness identifier of the attributed records (<c>record.harness_id</c>).</param>
 /// <param name="RecordCount">Number of records attributed to the session key and harness.</param>
-public record StoredSessionAttribution(string SessionKey, string HarnessId, int RecordCount);
+/// <param name="TextDeletedCount">How many of them had their text deleted (<c>record_text_deletion</c>).</param>
+/// <param name="RecordCountAtTextDeletion">
+/// How many records the whole session had when its text was deleted, or zero when no text was deleted.
+/// </param>
+public record StoredSessionAttribution(
+    string SessionKey,
+    string HarnessId,
+    int RecordCount,
+    int TextDeletedCount = 0,
+    int RecordCountAtTextDeletion = 0);
 
 /// <summary>One request's prompt preview, as <see cref="IRelationalStoreReader.RequestPromptPreviews"/> returns it.</summary>
 /// <param name="RequestSpanId">Request span identifier the preview answers.</param>

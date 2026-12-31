@@ -56,7 +56,8 @@ export function Maintenance({ jobs, harness, onSetSharedSettings, onImportFolder
 
       {jobs?.paused === true && (
         <p className="maintenance__note" data-testid="jobs-paused-state">
-          Scheduled jobs and Refresh now are stopped. Folder import, clean, OTLP ingest and retention purge continue.
+          Scheduled jobs and Refresh now are stopped. Folder import, clean and OTLP ingest continue.
+          Old text is still deleted if you turned that on in the dashboard&apos;s Settings.
         </p>
       )}
 

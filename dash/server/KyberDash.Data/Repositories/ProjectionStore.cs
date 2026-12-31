@@ -190,6 +190,19 @@ internal sealed class ProjectionStore : IProjectionStore
     {
         ArgumentNullException.ThrowIfNull(findings);
 
+        transactions.Execute(FindingReplaceStatements(findings));
+    }
+
+    /// <inheritdoc />
+    public void ReplaceFindingsOfSession(string sessionId, IReadOnlyCollection<StoredFinding> findings)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
+        ArgumentNullException.ThrowIfNull(findings);
+        transactions.Execute([new DeleteFindingsOfSession { SessionId = sessionId }, .. FindingReplaceStatements(findings)]);
+    }
+
+    private static List<IStoreStatement> FindingReplaceStatements(IEnumerable<StoredFinding> findings)
+    {
         List<IStoreStatement> statements = [];
         HashSet<string> seenFindings = new(StringComparer.Ordinal);
         foreach (StoredFinding finding in findings)
@@ -205,7 +218,7 @@ internal sealed class ProjectionStore : IProjectionStore
             ProjectionWriteSql.AppendFindingReplace(statements, finding);
         }
 
-        transactions.Execute(statements);
+        return statements;
     }
 
     /// <inheritdoc />

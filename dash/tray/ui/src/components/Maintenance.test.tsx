@@ -115,7 +115,7 @@ describe('Maintenance pause control', () => {
     expect(text).toContain('scheduled jobs and refresh now are stopped')
     expect(text).toContain('folder import, clean')
     expect(text).toContain('otlp')
-    expect(text).toContain('retention')
+    expect(text).toContain('old text is still deleted if you turned that on')
   })
 
   it('does not show the paused explanation while jobs are running', async () => {

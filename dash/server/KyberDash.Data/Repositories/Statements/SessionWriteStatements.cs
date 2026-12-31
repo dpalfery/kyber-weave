@@ -30,6 +30,27 @@ internal sealed record UpsertSession : IStoreStatement
     }
 }
 
+/// <summary>Gives the sessions of a harness that has none of their records to the harness of their latest record.</summary>
+[StoreSql("""
+    UPDATE session SET harness_id = (
+    SELECT r.harness_id FROM record_session_link rsl JOIN record r ON r.span_id = rsl.span_id
+    WHERE rsl.session_key = session.session_id ORDER BY r.started_at_utc DESC, r.span_id DESC LIMIT 1)
+    WHERE harness_id = $harnessId
+    AND EXISTS (SELECT 1 FROM record_session_link rsl WHERE rsl.session_key = session.session_id)
+    AND NOT EXISTS (
+    SELECT 1 FROM record_session_link rsl JOIN record r ON r.span_id = rsl.span_id
+    WHERE rsl.session_key = session.session_id AND r.harness_id = $harnessId);
+    """)]
+internal sealed record AssignSessionsToRemainingHarness : IStoreStatement
+{
+    /// <summary>Harness the sessions are stored under.</summary>
+    public required string HarnessId { get; init => field = StoreValue.Text("session", "harness_id", value); }
+
+    /// <inheritdoc />
+    public void Bind(SqliteParameterCollection parameters) =>
+        parameters.Add("$harnessId", SqliteType.Text).Value = HarnessId;
+}
+
 /// <summary>Deletes the working directory of a session.</summary>
 [StoreSql("DELETE FROM session_workspace WHERE session_id = $sessionId;")]
 internal sealed record DeleteSessionWorkspace : IStoreStatement

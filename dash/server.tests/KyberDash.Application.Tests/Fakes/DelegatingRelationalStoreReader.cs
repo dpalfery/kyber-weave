@@ -29,6 +29,9 @@ internal abstract class DelegatingRelationalStoreReader : IRelationalStoreReader
     public virtual IReadOnlyList<StoredSessionAttribution> SessionAttributions() => inner.SessionAttributions();
 
     /// <inheritdoc />
+    public virtual IReadOnlyList<StoredSessionAttribution> AttributionsOfSession(string sessionKey) => inner.AttributionsOfSession(sessionKey);
+
+    /// <inheritdoc />
     public virtual IReadOnlyList<CollectedRecord> SessionRecordsForRebuild(string sessionKey) => inner.SessionRecordsForRebuild(sessionKey);
 
     /// <inheritdoc />

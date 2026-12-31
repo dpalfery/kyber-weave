@@ -199,9 +199,9 @@ Claude Code process or written into `~/.claude/settings.json` by
 
 **Data-exposure warning.** With these enabled, the receiver stores the system prompt, tool
 definitions, message history, and the user's prompt as plaintext content parts, served on the
-loopback-only `/api/kyber/*` API. Assembled turn text stays until you clean the
-`claude-code` harness or the whole database: the policy is 14 days, but nothing deletes it yet
-([§4](#4-content-retention-policy)). Set them only when you
+loopback-only `/api/kyber/*` API. Assembled turn text is kept until you turn on text deletion
+([§4](#4-content-retention-policy)) or clean the `claude-code` harness or the whole database.
+The engine stores no raw packet beside it. Set them only when you
 accept that exposure. What the receiver then does with the text — and the reasons it declares
 when a body is redacted, truncated, or arrives as a `body_ref` it will not open — is in the
 [telemetry inventory](telemetry-inventory.md#claude-code-otlp-content-live).
@@ -483,7 +483,7 @@ chat in Cursor's chat database, because its list of chats carries no dates, and 
 has none.
 
 With the setting off, a tick that is not paused still runs that counter pass,
-then the retention purge and the projection. Apart from that one-time re-read, it writes no `refresh_run` row, so the audit trail never
+then the projection and, if you turned it on, the deletion of old text ([§4](#4-content-retention-policy)). Apart from that one-time re-read, it writes no `refresh_run` row, so the audit trail never
 claims a source read that did not happen. While jobs are not paused, **Refresh data** in the dashboard and the tray
 (`POST /api/kyber/refresh`) runs those same steps; a pause makes the engine refuse it. It never imports folder
 history, whatever the setting says ([ADR 0033](../adr/0033-kyberdash-surfaces-are-display-layers.md)).
@@ -493,9 +493,10 @@ history, whatever the setting says ([ADR 0033](../adr/0033-kyberdash-surfaces-ar
 store already holds. To bring in history, use `kyberdash kyber import-history`.
 
 A run that reads the harness folders processes one source unit at a time
-([ADR 0016](../adr/0016-kyberdash-harness-source-refresh.md)), then records the 14-day retention cutoff
-(it deletes nothing) and projects the store through `CanonSessionProjectorEngine.ProjectIncremental`,
-the projection the live OTLP receiver also drives. A clean projects after its re-import.
+([ADR 0016](../adr/0016-kyberdash-harness-source-refresh.md)), then projects the store through
+`CanonSessionProjectorEngine.ProjectIncremental`, the projection the live OTLP receiver also drives. If you turned on
+the deletion of old text, it comes after that projection ([§4](#4-content-retention-policy)). A clean projects after
+its re-import.
 
 Parser-contract bumps: each harness-source descriptor carries a
 `parserContractVersion`. When Claude family parsing output changes — for example
@@ -544,6 +545,7 @@ those before it are updated and those after it are not. The engine does not skip
 fixed, every tick, import and **Refresh data** stops at it again. (While jobs are paused the engine refuses
 **Refresh data**, so it neither stops there nor projects anything. Ticks and imports still project.) A pass started by opening a page can leave a large
 session for later, and so still update others. No row is added under **Problems**.
+Old text is not deleted in such a pass either, because that comes after the projection ([§4](#4-content-retention-policy)).
 
 - A tick, a **Refresh data** that was not refused, or an import run by the engine reports `failed`. The reason is normally the last failure in
   `GET /api/kyber/jobs`. An error of a kind the job host does not expect leaves that field unchanged, and on a tick it
@@ -683,7 +685,7 @@ For the user-facing configure surface — the shipped `kyberdash kyber settings`
 dashboard and the tray — see the [adoption guide](onboarding.md#configure). This
 section is the operator detail beneath it.
 
-Five settings, stored in the `operator_setting_*` tables of `canon.db` (`SettingsService` in `dash/server/KyberDash.Application/Services/SettingsService.cs`), so a
+Seven settings, stored in the `operator_setting_*` tables of `canon.db` (`SettingsService` in `dash/server/KyberDash.Application/Services/SettingsService.cs`), so a
 change made in one place is the change every other surface sees. Reads fail closed: an
 unrecognised stored value reads as the default rather than being coerced, and an
 unrecognised value is refused before anything is written.
@@ -692,8 +694,8 @@ unrecognised value is refused before anything is written.
 kyberdash kyber settings
 kyberdash kyber settings --json
 ```
-Changes go through the REST API (`PUT /api/kyber/settings`), which the dashboard's Settings drawer (receiver and port),
-its Maintenance panel (scheduled import, pause and cadence) and the tray (all but the port) use:
+Changes go through the REST API (`PUT /api/kyber/settings`), which the dashboard's Settings drawer (receiver, port and the deletion of old text),
+its Maintenance panel (scheduled import, pause and cadence) and the tray (all but the port and the deletion of old text) use:
 
 | Setting (short form) | Metadata key | Default | Effect |
 |---|---|---|---|
@@ -702,11 +704,13 @@ its Maintenance panel (scheduled import, pause and cadence) and the tray (all bu
 | `jobs.refresh_cadence_minutes` | `settings.jobs.refresh_cadence_minutes` | `5` | How often the job host looks for work; a whole number of minutes, 1 to 1440. |
 | `receiver.hosted` | `settings.receiver.hosted` | `off` | Whether the `kyberdash web` server runs the OTLP receiver child. |
 | `dashboard.port` | `settings.dashboard.port` | `4747` | The loopback port `kyberdash web` listens on. Takes effect on the next engine restart — see below. |
+| Delete old text | `textDeletionEnabled` over HTTP | `off` | Whether the engine deletes the stored text of sessions with no activity for the chosen days ([§4](#4-content-retention-policy)). |
+| Days to keep text | `textRetentionDays` over HTTP | `14` | How many days a session must be without activity before its text is deleted; a whole number, 1 to 3650. |
 
-Over HTTP the same five settings are `GET /api/kyber/settings` and `PUT /api/kyber/settings`,
+Over HTTP the same seven settings are `GET /api/kyber/settings` and `PUT /api/kyber/settings`,
 with the JSON keys `folderImportScheduled`, `jobsPaused`, `refreshCadenceMinutes`,
-`receiverHosted`, and `dashboardPort`. A `PUT` is partial — a body naming one setting leaves
-the other four untouched — and a body with an unknown key or a value of the wrong type is
+`receiverHosted`, `dashboardPort`, `textDeletionEnabled`, and `textRetentionDays`. A `PUT` is partial — a body naming one setting leaves
+the others untouched — and a body with an unknown key or a value of the wrong type is
 refused whole.
 
 **The dashboard port applies on the next engine restart.** Saving `dashboard.port` — from
@@ -722,7 +726,7 @@ random port, which would strand the tray and every bookmark aimed at the configu
 
 **Pause covers scheduled jobs and the refresh you ask for.** While `jobs.paused` is set, the timer reads no
 harness files, and the engine refuses **Refresh data** and the tray's **Refresh now**: resume first. **Import
-folder history** and **Clean**, the OTLP receiver's continued ingest, and the retention purge all carry on —
+folder history** and **Clean**, the OTLP receiver's continued ingest, and the deletion of old text (if you turned it on) all carry on —
 pausing must not silently stop collection. The dashboard's
 Maintenance panel offers Pause/Resume and reads the *host's* answer from `GET /api/kyber/jobs`,
 not the echo of the setting it just wrote.
@@ -968,12 +972,12 @@ sqlite3 /path/to/canon-copy.db "SELECT COUNT(*) FROM pending_logs WHERE harness 
 sqlite3 /path/to/canon-copy.db "SELECT value FROM metadata WHERE key = 'claude_body_relink_watermark';"
 ```
 
-The per-reason counts are also in the Status panel and in `GET /api/kyber/coverage`. After a restart
-with a healthy sender, expect the count to fall to the accepted residual: about 0.44% of trace-bearing
-body logs, plus any context-free body that carries no session id, which quarantines at once. A
-context-free body that names a session pends for the 15-minute window and is counted only if it
-outlasts it. Bodies older than the 14-day window stay quarantined, so a store with older history keeps
-a higher count. This is expected, not a fault.
+With the retired engine, a restart with a healthy sender brought the count down to the accepted residual: about
+0.44% of trace-bearing body logs, plus any context-free body that carried no session id, which was quarantined at
+once. A context-free body that named a session waited for the 15-minute window and was counted only if it
+outlasted it. Bodies older than that engine's 14-day window stayed quarantined, so a store with older history kept
+a higher count. The C# engine deletes a store from that time when it opens it
+([ADR 0090](../adr/0090-kyberdash-relational-store.md)), so these queries only work on a copy kept from before.
 
 **Derived session rows.** The relink changes stored records, not the derived session rows (the session
 payload, which includes the Skills view). A relink that enriched at least one call requests the
@@ -1074,9 +1078,9 @@ with `coverage.gaps` naming what is missing; `representation: 'assembled_turn'`
 (turn targets only) is a labelled reconstruction, never the exact model input. `run`
 scope includes child/subagent sessions; `session` scope stays local. Cursors bind
 target, representation, limits, and projection generation: a reused, tampered,
-cross-target, or post-purge cursor answers `stale_cursor`; capacity answers
-`budget_exceeded`; cancellation answers `cancelled`. Canonical content older than the
-retention window still reads as present, because nothing deletes it yet; retrieval never recaptures or
+cross-target, or post-deletion cursor answers `stale_cursor`; capacity answers
+`budget_exceeded`; cancellation answers `cancelled`. Text that was
+deleted reads as absent or expired — retrieval never recaptures or
 manufactures absent text. The historical `includeContent: true` turn/block form and
 the metadata-only session inspection are retained legacy forms, not the way to
 retrieve context. A field outside the recognized set for its form answers
@@ -1145,22 +1149,45 @@ When reader extraction or normalization contracts change, updating the adapter o
 
 ### 4. Content Retention Policy
 
-Retaining unclipped plaintext of every prompt, tool parameter, and file snippet creates a
-standing privacy and storage liability ([ADR 0014](../adr/0014-unclipped-turn-inspection-and-copy-out-protocol.md),
-[ADR 0018](../adr/0018-kyberdash-content-retention-purge.md)):
+Stored prompts, replies and tool calls are a privacy and storage liability, and also what the
+Context Inspector shows. The operator decides how long to keep them
+([ADR 0018](../adr/0018-kyberdash-content-retention-purge.md)):
 
-- **The policy is 14 days**: full plaintext of a turn is meant to be kept for 14 days, to support the
-  Context Inspector. The engine does not enforce that yet.
-- **Automatic purge on refresh records the window; it does not yet delete.** `CanonRefreshEngine.RefreshHarnessSources` / `PurgeExpiredContent` runs after source
-  jobs drain, and the maintenance pass calls it too, so the cutoff advances on a
-  schedule that is not reading folder sources — but on the relational engine it only writes
-  `content_retention_days` and the purge cutoff and reports `purged: 0`. Rows older than 14 days
-  keep their content, and `canon.db` does not shrink on the retention window: deleting expired
-  content is a known gap in the ingestion service, so do not plan on space being reclaimed.
-- **Only a clean removes text.** Clean one harness or the whole database
-  ([§2b](#2b-database-clean-kyber-clean)). The engine stores no raw packet beside the turn text.
-- There is no shipped `kyber purge-content` CLI. Each timer tick, import, or **Refresh data** while jobs are not paused advances the retention
-  mark only; it deletes nothing.
+- **Off by default.** No text is deleted until you turn on **Delete old text** in the dashboard's
+  Settings, or send `{"textDeletionEnabled": true, "textRetentionDays": 14}` to
+  `PUT /api/kyber/settings`. You also choose the days: 1 to 3650, with 14 suggested.
+- **When it runs.** At the end of every timer tick, every **Refresh data** and every import, also an import in a
+  terminal. It comes after the projection, so findings are made while the text exists; if the projection fails, no
+  text is deleted in that pass. A pause does not stop the ticks from deleting. A terminal `kyberdash kyber refresh`
+  or `kyber build`, and a clean, do not delete text this way.
+- **What goes.** The text of content parts and of tool call inputs and results, for a whole session at
+  once, when the session has had no activity for the chosen number of days. A session still in use keeps
+  all of its text, also when it is resumed while a pass runs. This cannot be undone. If the source file still exists, a later import that reads it
+  again brings its text back until the next pass. The text of a record that belongs to no session goes once the
+  record itself is that old. Views that read the text itself then show less: prompt
+  previews are empty, and a loaded Kyber-Weave skill has no name, because the name comes from the tool's reply.
+- **What stays.** Sessions, records, timestamps, token counts, costs and findings. Each deleted part
+  keeps its size in tokens, so the context composition still adds up and the inspector says that the
+  text is not stored. Session titles, error messages and finding titles also stay, and can quote
+  captured words, so never read the setting as "all prompt text expires". The engine stores no raw packets.
+- **Finished results are kept, not worked out again.** Findings and context figures come from the text, so a
+  session without its text keeps the ones it has: a new detector version or price does not change them. If all
+  of a session's records came from its file and that file is imported again, everything is worked out anew.
+- **When such a session changes.** If it goes on, or loses records, and some of its text is still gone, it is
+  worked out from what is left. It keeps its old findings, except those about records it no longer has and
+  "never used" findings for a tool or skill it now uses, or a tool it now names. It gets new ones, except "tool never used" and "skill
+  never used", which the deleted text might contradict. Its context figures cover the old turns by size only.
+  This is also what happens when a session known from both telemetry and a file is imported again: the import
+  brings back only the file's text, and a part that telemetry also recorded stays without text.
+- **When another harness uses the same session key.** The session then has no figures of its own per harness. It
+  shows what was worked out before the other harness joined, under the harness that wrote last, also when no text
+  was deleted. New turns do not appear while both use the key. A clean of one harness removes those results only if
+  they came from that harness's records. If they stay, the session is shown under the harness whose records are left.
+- **Changing your mind.** Turning it off, or changing the days, stops a pass that is already running
+  before its next session. Text already deleted stays deleted.
+- **File size.** SQLite reuses the freed space, but `canon.db` shrinks only when it is compacted.
+  Until then, deleted bytes can remain in the file.
+- There is no `kyber purge-content` command.
 
 ### 5. LLM Review Provider Configuration & Privacy Guardrails
 
@@ -1436,7 +1463,8 @@ filters, so narrowing one page's scope never touches the A/B selectors.
       `tool.execution_complete` events, storing `ToolResultContent` parts (or `Withheld` metadata
       when `IsDocument` is true).
     - *Not measurable or empty.* A "Not measurable" card means the source was not read: no transcript
-      for an Antigravity session, or no system prompt in the journal for Copilot CLI. For that
+      for an Antigravity session, or no system prompt in the journal for Copilot CLI (a session whose
+      old text was deleted keeps no prompt). For that
       side the payload carries a not-measurable object, not a count. A count of `0` is a measured
       none: the transcript or journal was read and no skill was invoked.
     - *Partly covered Antigravity sessions.* A turn the transcript does not cover shows no
@@ -2249,9 +2277,9 @@ Applies to Kilo (`kilo.db`), Warp (`warp.sqlite`), Cursor (`state.vscdb`) and De
   read is on a dashboard page read.
 - **Not a remedy.** `kyberdash kyber clean` discards captured data, and these docs do not prescribe
   it. Removing data is the owner's decision, taken with the loss in view; this entry documents how
-  the dashboard behaves on an oversized store, not how to shrink one. The content-retention window
-  ([§4](#4-content-retention-policy)) does not help either: a session that is actively captured
-  stays inside the window, so its text keeps arriving faster than any window closes over it.
+  the dashboard behaves on an oversized store, not how to shrink one. Turning on text deletion
+  ([§4](#4-content-retention-policy)) does not help a session that is actively captured: a session
+  in use keeps its text.
 
 ---
 

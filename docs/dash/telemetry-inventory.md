@@ -540,9 +540,9 @@ synthetic-OTLP end-to-end regression through the real receiver and store; no liv
 sender has exercised it on this checkout, so the sender side is
 **[NOT LIVE-VERIFIED]**.
 
-**Retention.** Assembled turn text stays until you clean the `claude-code` harness or the whole
-database. The engine records a 14-day window but deletes nothing on its own ([retention policy](runbook.md#4-content-retention-policy)),
-and it stores no raw packet.
+**Retention.** Assembled turn text is kept until the operator turns on text deletion, or cleans the
+`claude-code` harness or the whole database
+([retention policy](runbook.md#4-content-retention-policy)). The engine stores no raw packet.
 
 ### Claude request-body correlation
 
@@ -670,7 +670,7 @@ current figures on the day it runs.
 | A later body that replaces an earlier claimed body and has no `tools` array | Count not measured. | The buckets the earlier body supplied (recorded in the claim as `suppliedBuckets`) are replaced, so the turn shows the not-measurable reason rather than the earlier body's tools. Span-sourced parts in other buckets stay. A claim written before `suppliedBuckets` existed drops `system_prompt` and `tool_definitions` wholesale. |
 | A body cut at the sender's size limit (near 1 MB) | 39 of the 308 listing-bearing bodies, the only truncated subset counted | Does not parse, so it yields no parts, no listing, and no tool definitions. The reason names `CLAUDE_CODE_OTEL_CONTENT_MAX_LENGTH`. No copy of the body is kept. |
 | A later body that is a side request rather than a retry | 50 records are the nearest match for two bodies | The later body wins. This is one comparison, and it is cheap to reverse if the wrong body shows. |
-| Quarantined rows left by the one-time startup relink | Rows that were unmatched, tied, older than the 14-day window, or whose stored payload does not parse, at that pass | They stay quarantined, and a later start does not retry them, because the watermark moves past them ([runbook §2i](runbook.md#2i-claude-request-body-relink-and-quarantined-count)). |
+| Quarantined rows left by the retired engine's one-time startup relink | Rows that were unmatched, tied, older than its 14-day window, or whose stored payload does not parse, at that pass | They stayed quarantined, and a later start did not retry them. The C# engine has no such table ([runbook §2i](runbook.md#2i-claude-request-body-relink-and-quarantined-count)). |
 
 ### Enabling Claude Code content on the sender (Q2)
 
@@ -688,9 +688,9 @@ owner runs it ([ADR 0031](../adr/0031-kyberdash-capture-command-owns-harness-tel
 
 **Data-exposure warning.** With these enabled, the receiver stores the system prompt, tool
 definitions, message history, and the user's prompt as plaintext content parts, served on the
-loopback-only `/api/kyber/*` API. Assembled turn text stays until you clean the
-`claude-code` harness or the whole database: nothing deletes it after 14 days
-([retention policy](runbook.md#4-content-retention-policy)). Set them only when you accept that exposure.
+loopback-only `/api/kyber/*` API. Assembled turn text is kept until you turn on text deletion
+([retention policy](runbook.md#4-content-retention-policy)) or clean the `claude-code` harness or the
+whole database. Set them only when you accept that exposure.
 
 ### The import-history alternative (issue #216)
 
@@ -947,7 +947,8 @@ come from `loadCopilotCliCalls`.
   `pairingId`, so every call takes the prompt of its own message.
 - **Root and subagents.** Root events carry no `agentId`. A subagent's events name theirs, and its
   messages take the subagent's own prompt, never the root's.
-- **Retention.** Prompt content is not deleted after 14 days yet ([retention policy](runbook.md#4-content-retention-policy)).
+- **Retention.** Prompt text goes when the operator's text deletion setting removes it. Such a session
+  shows no system prompt; its records keep their counters and the not-measurable reasons below.
 - **A journal is never read as SQLite.** In the synth provider the empty-load fallback into
   `loadCopilotCliCalls` is skipped for `.jsonl` paths (`callsAndTurns` in `dash/src/synth/provider.ts`), so an empty journal load runs the
   content reader alone. Only a `.db` path reaches the store loader.

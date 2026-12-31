@@ -912,16 +912,15 @@ public class InMemoryRelationalStoreTests
         store.SetStoreState(new StoreStateView(24, 3));
         Assert.Equal(new StoreStateView(24, 3), store.GetStoreState());
 
-        store.SetWriteMarker(42);
-        Assert.Equal(42, store.GetWriteMarker());
+        store.AdvanceWriteMarker();
+        Assert.Equal(1, store.GetWriteMarker());
 
         store.SetLastCleanAtUtc("2026-11-19T08:00:00Z");
         Assert.Equal("2026-11-19T08:00:00Z", store.GetLastCleanAtUtc());
 
-        store.SetContentRetentionDays(30);
+        store.SaveSettings(updated with { TextDeletionEnabled = true, TextRetentionDays = 30 });
+        Assert.True(store.RecordTextDeleted(30, "2026-10-19T08:00:00Z", 1));
         Assert.Equal(30, store.GetContentRetentionDays());
-
-        store.SetContentPurgeMarkUtc("2026-10-19T08:00:00Z");
         Assert.Equal("2026-10-19T08:00:00Z", store.GetContentPurgeMarkUtc());
 
         store.SetProjectionState(new ProjectionStateView(7, 42));

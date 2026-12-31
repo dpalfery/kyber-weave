@@ -33,7 +33,9 @@ public class FakeSettingsRepository : ISettingsRepository
             JobsPaused: string.Equals(Get(SettingsService.JobsPausedKey), "on", StringComparison.Ordinal),
             RefreshCadenceMinutes: DecodeBoundedInt(Get(SettingsService.RefreshCadenceMinutesKey), SettingsService.CadenceMinMinutes, SettingsService.CadenceMaxMinutes, 5),
             ReceiverHosted: string.Equals(Get(SettingsService.ReceiverHostedKey), "on", StringComparison.Ordinal),
-            DashboardPort: DecodeBoundedInt(Get(SettingsService.DashboardPortKey), SettingsService.PortMin, SettingsService.PortMax, 4747));
+            DashboardPort: DecodeBoundedInt(Get(SettingsService.DashboardPortKey), SettingsService.PortMin, SettingsService.PortMax, 4747),
+            TextDeletionEnabled: string.Equals(Get("text_deletion.enabled"), "on", StringComparison.Ordinal),
+            TextRetentionDays: DecodeBoundedInt(Get("text_deletion.days"), SettingsView.MinTextRetentionDays, SettingsView.MaxTextRetentionDays, SettingsView.DefaultTextRetentionDays));
 
     /// <inheritdoc />
     public void WriteBooleanSetting(string key, bool value)
@@ -47,6 +49,38 @@ public class FakeSettingsRepository : ISettingsRepository
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
         metadata[key] = value.ToString(CultureInfo.InvariantCulture);
+    }
+
+    /// <inheritdoc />
+    public void WriteSettings(SettingsChange change)
+    {
+        ArgumentNullException.ThrowIfNull(change);
+        foreach ((string key, bool? value) in ((string, bool?)[])
+            [
+                (SettingsService.FolderImportScheduledKey, change.FolderImportScheduled),
+                (SettingsService.JobsPausedKey, change.JobsPaused),
+                (SettingsService.ReceiverHostedKey, change.ReceiverHosted),
+                ("text_deletion.enabled", change.TextDeletionEnabled),
+            ])
+        {
+            if (value is bool on)
+            {
+                WriteBooleanSetting(key, on);
+            }
+        }
+
+        foreach ((string key, int? value) in ((string, int?)[])
+            [
+                (SettingsService.RefreshCadenceMinutesKey, change.RefreshCadenceMinutes),
+                (SettingsService.DashboardPortKey, change.DashboardPort),
+                ("text_deletion.days", change.TextRetentionDays),
+            ])
+        {
+            if (value is int number)
+            {
+                WriteIntSetting(key, number);
+            }
+        }
     }
 
     /// <inheritdoc />

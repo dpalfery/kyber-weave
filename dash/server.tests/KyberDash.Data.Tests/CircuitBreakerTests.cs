@@ -159,7 +159,7 @@ public sealed class CircuitBreakerTests : IDisposable
             RemoveDatabase(store);
             try
             {
-                store.SetWriteMarker(attempt + 1);
+                store.AdvanceWriteMarker();
             }
             catch (SqliteExecutionException)
             {
@@ -171,7 +171,7 @@ public sealed class CircuitBreakerTests : IDisposable
         Assert.InRange(failures, 1, 8);
 
         RemoveDatabase(store);
-        Assert.Throws<CircuitBreakerOpenException>(() => store.SetWriteMarker(99));
+        Assert.Throws<CircuitBreakerOpenException>(() => store.AdvanceWriteMarker());
     }
 
     [Fact]

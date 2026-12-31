@@ -853,7 +853,7 @@ public static partial class Program
 
         await output.WriteLineAsync(string.Create(
             CultureInfo.InvariantCulture,
-            $"dashboardPort={view.DashboardPort} receiverHosted={view.ReceiverHosted} refreshCadenceMinutes={view.RefreshCadenceMinutes} jobsPaused={view.JobsPaused} folderImportScheduled={view.FolderImportScheduled}")).ConfigureAwait(false);
+            $"dashboardPort={view.DashboardPort} receiverHosted={view.ReceiverHosted} refreshCadenceMinutes={view.RefreshCadenceMinutes} jobsPaused={view.JobsPaused} folderImportScheduled={view.FolderImportScheduled} textDeletionEnabled={view.TextDeletionEnabled} textRetentionDays={view.TextRetentionDays}")).ConfigureAwait(false);
         return 0;
     }
 

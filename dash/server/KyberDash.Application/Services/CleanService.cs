@@ -24,6 +24,10 @@ namespace KyberDash.Application;
 /// every record, projection, and derived row of the scope is gone. Ingest problems and quarantined
 /// spans are operator diagnostics, not telemetry, so they are reported as zero deleted as well.
 /// </para>
+/// <para>
+/// When harnesses share a session key, a harness wipe removes the session's stored results only when they were worked
+/// out from records of a wiped harness. The session itself then goes on under the harness whose records are left.
+/// </para>
 /// </remarks>
 public class CleanService : ICleanService
 {
@@ -150,7 +154,7 @@ public class CleanService : ICleanService
         pauseIngestion?.Invoke();
         try
         {
-            StoreWipeReport wipe = Wipe(canonicalScope);
+            StoreWipeReport wipe = Wipe(canonicalScope is null ? null : StoredNamesOf(canonicalScope));
 
             int? failedUnits = null;
             if (scope.ReingestWeeks is int backfillWeeks)
@@ -240,6 +244,19 @@ public class CleanService : ICleanService
         return [.. known.Order(StringComparer.Ordinal)];
     }
 
+    /// <summary>Lists the names the store uses for some harnesses, for example <c>claude-desktop</c> for <c>claude-code</c>.</summary>
+    /// <remarks>
+    /// The dashboard shows such names as one harness, while the store keeps each row under the name it came with. A
+    /// clean that matched one name only would leave the rest, and could remove results worked out from it.
+    /// </remarks>
+    private string[] StoredNamesOf(IReadOnlyList<string> harnesses) =>
+    [
+        .. reader.Harnesses()
+            .Where(name => harnesses.Contains(CanonPricing.NormalizeHarnessName(name), StringComparer.Ordinal))
+            .Union(harnesses, StringComparer.Ordinal)
+            .Order(StringComparer.Ordinal),
+    ];
+
     private StoreWipeReport Wipe(IReadOnlyList<string>? harnesses)
     {
         string nowIso = timeProvider.GetUtcNow().UtcDateTime.ToString(
@@ -274,10 +291,16 @@ public class CleanService : ICleanService
             writer.DeleteSource(source.SourceId);
         }
 
+        // A session another harness shares stays, and must not go on under the name of the wiped one.
+        foreach (string harness in harnesses ?? [])
+        {
+            writer.AssignSessionsToRemainingHarness(harness);
+        }
+
         // The wipe deletes projection rows directly and may delete no source at all, so the pass
         // that follows would otherwise find the marker where the last pass left it and skip:
         // bumping the marker forces a full pass, and the dirty range is cleared in its favour.
-        operationalStore.SetWriteMarker(operationalStore.GetWriteMarker() + 1);
+        operationalStore.AdvanceWriteMarker();
         operationalStore.ClearProjectionDirtyState();
         operationalStore.SetLastCleanAtUtc(nowIso);
 
@@ -322,7 +345,7 @@ public class CleanService : ICleanService
             }
         }
 
-        HashSet<string> scopeSessionIds = new(sessions.Select(static session => session.SessionKey), StringComparer.Ordinal);
+        HashSet<string> scopeSessionIds = harnesses is null ? [] : SessionsWithResultsFrom(harnesses, sessions);
         List<string> projectedSessionIds = [.. projections.ListSessionHeaders()
             .Select(static header => header.SessionId)
             .Where(sessionId => harnesses is null || scopeSessionIds.Contains(sessionId))];
@@ -391,6 +414,45 @@ public class CleanService : ICleanService
             findingSessionIds,
             rollups,
             sources);
+    }
+
+    /// <summary>Lists the sessions whose stored results a wipe of some harnesses removes.</summary>
+    /// <remarks>
+    /// Two harnesses can use one session key, and the session row names only the one that wrote last. So the records
+    /// decide, and the row counts only for a session without records.
+    /// </remarks>
+    private HashSet<string> SessionsWithResultsFrom(IReadOnlyList<string> harnesses, List<CollectedSession> sessions)
+    {
+        HashSet<string> sessionIds = new(sessions.Select(static session => session.SessionKey), StringComparer.Ordinal);
+        foreach (IGrouping<string, StoredSessionAttribution> session in reader.SessionAttributions()
+            .Where(static attribution => !string.IsNullOrEmpty(attribution.SessionKey))
+            .GroupBy(static attribution => attribution.SessionKey, StringComparer.Ordinal))
+        {
+            if (HasResultsFrom(harnesses, session.Key, [.. session.Select(static attribution => attribution.HarnessId)]))
+            {
+                sessionIds.Add(session.Key);
+            }
+            else
+            {
+                sessionIds.Remove(session.Key);
+            }
+        }
+
+        return sessionIds;
+    }
+
+    private bool HasResultsFrom(IReadOnlyList<string> harnesses, string sessionKey, List<string> sessionHarnesses)
+    {
+        int wiped = sessionHarnesses.Count(harness => harnesses.Contains(harness, StringComparer.Ordinal));
+        if (wiped == 0 || wiped == sessionHarnesses.Count)
+        {
+            return wiped > 0;
+        }
+
+        // The stored results are from before the harnesses shared the key, so they can belong to either one.
+        HashSet<string> turnIds = new(projections.GetSessionTurns(sessionKey).Select(static turn => turn.SpanId), StringComparer.Ordinal);
+        return reader.SessionRecordsForRebuild(sessionKey)
+            .Any(record => turnIds.Contains(record.RecordId) && harnesses.Contains(record.HarnessId, StringComparer.Ordinal));
     }
 
     private sealed record WipeScope(

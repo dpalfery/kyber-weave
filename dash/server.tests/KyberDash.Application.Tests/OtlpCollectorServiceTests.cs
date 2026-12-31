@@ -465,8 +465,11 @@ public class OtlpCollectorServiceTests
         ServiceCollection services = new();
         services.AddSingleton<IRelationalStoreWriter>(store);
         services.AddSingleton<IOperationalStore>(store);
+        services.AddSingleton<ITextRetentionStore>(store);
         services.AddSingleton<IRequestContentStore>(store);
-        _ = services.AddDashApplication(new DashOptions());
+        using TempDirectory directory = new();
+        string databasePath = directory.Combine("canon.db");
+        _ = services.AddDashApplication(new DashOptions { DatabasePath = databasePath });
 
         await using ServiceProvider provider = services.BuildServiceProvider();
         IOtlpCollectorService collector = provider.GetRequiredService<IOtlpCollectorService>();
@@ -481,6 +484,7 @@ public class OtlpCollectorServiceTests
         int flushed = collector.FlushPending();
         Assert.Equal(1, flushed);
         Assert.Equal(1, store.CountIngestProblems());
+        Assert.False(File.Exists(databasePath), "A store this test does not bring was resolved, and it opened the database.");
     }
 
     [Fact]
@@ -535,12 +539,16 @@ public class OtlpCollectorServiceTests
         ServiceCollection services = new();
         services.AddSingleton<IRelationalStoreWriter>(store);
         services.AddSingleton<IOperationalStore>(store);
+        services.AddSingleton<ITextRetentionStore>(store);
         services.AddSingleton<IRequestContentStore>(store);
-        _ = services.AddDashApplication(new DashOptions());
+        using TempDirectory directory = new();
+        string databasePath = directory.Combine("canon.db");
+        _ = services.AddDashApplication(new DashOptions { DatabasePath = databasePath });
 
         using ServiceProvider provider = services.BuildServiceProvider();
         Assert.NotNull(provider.GetService<IBoundedIngestWriter>());
         Assert.NotNull(provider.GetService<IOtlpCollectorService>());
+        Assert.False(File.Exists(databasePath), "A store this test does not bring was resolved, and it opened the database.");
     }
 
     [Fact]
@@ -572,7 +580,7 @@ public class OtlpCollectorServiceTests
             }
 
             Store = new InMemoryRelationalStore();
-            Ingestion = new TranscriptIngestionService(Store, Store, new HarnessSourceRegistry(new InMemoryHarnessSqliteSource()), new FakeHarnessFileSystem(), Path.Combine(Path.GetPathRoot(Environment.CurrentDirectory) ?? "/", "kyberdash-di-test-home"), new ManualTimeProvider(new DateTimeOffset(2026, 11, 20, 12, 0, 0, TimeSpan.Zero)));
+            Ingestion = new TranscriptIngestionService(Store, Store, Store, new HarnessSourceRegistry(new InMemoryHarnessSqliteSource()), new FakeHarnessFileSystem(), Path.Combine(Path.GetPathRoot(Environment.CurrentDirectory) ?? "/", "kyberdash-di-test-home"), new ManualTimeProvider(new DateTimeOffset(2026, 11, 20, 12, 0, 0, TimeSpan.Zero)));
             Collector = new OtlpCollectorService(
                 Store,
                 Store,

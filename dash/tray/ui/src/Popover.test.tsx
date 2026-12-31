@@ -445,7 +445,7 @@ describe('Popover jobs and pause (architecture rule R1: display layer only)', ()
     expect(text).toContain('scheduled jobs and refresh now are stopped')
     expect(text).toContain('folder import, clean')
     expect(text).toContain('otlp')
-    expect(text).toContain('retention')
+    expect(text).toContain('old text is still deleted if you turned that on')
   })
 
   it('keeps Refresh now, Import folder history and Clean enabled while paused', () => {

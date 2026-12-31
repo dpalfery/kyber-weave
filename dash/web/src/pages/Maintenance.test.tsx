@@ -243,7 +243,7 @@ describe('Issue #319: pause stops scheduled jobs and refresh', () => {
     expect(disclosure).toMatch(/stops scheduled jobs and refresh/i)
     expect(disclosure).toMatch(/import, clean/i)
     expect(disclosure).toMatch(/otlp/i)
-    expect(disclosure).toMatch(/retention/i)
+    expect(disclosure).toMatch(/old text is still deleted if you turned that on/i)
   })
 
   it('resumes with jobsPaused:false', async () => {

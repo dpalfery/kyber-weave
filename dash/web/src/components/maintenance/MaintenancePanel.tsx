@@ -309,8 +309,8 @@ export function MaintenancePanel({ harnesses }: MaintenancePanelProps) {
           control. */}
       <div className="flex flex-col gap-density-hair">
         <p data-testid="maintenance-pause-disclosure" className={HELPER_TEXT}>
-          Pausing stops scheduled jobs and Refresh data now. Folder import, clean, OTLP collection
-          and retention pruning continue.
+          Pausing stops scheduled jobs and Refresh data now. Folder import, clean and OTLP collection
+          continue. Old text is still deleted if you turned that on in Settings.
         </p>
         <p
           data-testid="maintenance-refresh-status"

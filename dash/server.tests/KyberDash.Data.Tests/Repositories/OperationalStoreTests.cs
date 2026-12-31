@@ -129,7 +129,7 @@ public class OperationalStoreTests : IDisposable
         InMemoryRelationalStore memory = new();
         database.ClearRecordedSql();
 
-        SettingsView firstSettings = new(true, false, 15, true, 5151);
+        SettingsView firstSettings = new(true, false, 15, true, 5151, TextDeletionEnabled: true, TextRetentionDays: 30);
         SettingsView secondSettings = new(false, true, 60, false, 8080);
         ApplyBoth(sqlite, memory, s => s.SaveSettings(firstSettings));
         Assert.Equal(firstSettings, sqlite.ReadSettings());
@@ -144,24 +144,15 @@ public class OperationalStoreTests : IDisposable
         Assert.Equal(updatedState, sqlite.GetStoreState());
         Assert.Equal(memory.GetStoreState(), sqlite.GetStoreState());
 
-        ApplyBoth(sqlite, memory, s => s.SetWriteMarker(17));
-        ApplyBoth(sqlite, memory, s => s.SetWriteMarker(42));
-        Assert.Equal(42L, sqlite.GetWriteMarker());
+        ApplyBoth(sqlite, memory, s => s.AdvanceWriteMarker());
+        ApplyBoth(sqlite, memory, s => s.AdvanceWriteMarker());
+        Assert.Equal(2L, sqlite.GetWriteMarker());
         Assert.Equal(memory.GetWriteMarker(), sqlite.GetWriteMarker());
 
         ApplyBoth(sqlite, memory, s => s.SetLastCleanAtUtc("2026-11-19T08:00:00Z"));
         ApplyBoth(sqlite, memory, s => s.SetLastCleanAtUtc("2026-11-19T09:30:00Z"));
         Assert.Equal("2026-11-19T09:30:00Z", sqlite.GetLastCleanAtUtc());
         Assert.Equal(memory.GetLastCleanAtUtc(), sqlite.GetLastCleanAtUtc());
-
-        ApplyBoth(sqlite, memory, s => s.SetContentRetentionDays(30));
-        ApplyBoth(sqlite, memory, s => s.SetContentRetentionDays(14));
-        Assert.Equal(14, sqlite.GetContentRetentionDays());
-        Assert.Equal(memory.GetContentRetentionDays(), sqlite.GetContentRetentionDays());
-
-        ApplyBoth(sqlite, memory, s => s.SetContentPurgeMarkUtc("2026-10-19T08:00:00Z"));
-        Assert.Equal("2026-10-19T08:00:00Z", sqlite.GetContentPurgeMarkUtc());
-        Assert.Equal(memory.GetContentPurgeMarkUtc(), sqlite.GetContentPurgeMarkUtc());
 
         ApplyBoth(sqlite, memory, s => s.SetProjectionState(new ProjectionStateView(7, 42)));
         Assert.Equal(new ProjectionStateView(7, 42), sqlite.GetProjectionState());
@@ -516,7 +507,7 @@ public class OperationalStoreTests : IDisposable
             sqlite.DeleteSource(source.SourceId);
         }
 
-        sqlite.SetWriteMarker(7);
+        long writeMarker = sqlite.GetWriteMarker();
         long freePagesBeforeVacuum = database.FreelistPageCount();
         Assert.True(freePagesBeforeVacuum > 0, "deleting every source should leave free pages for vacuum to reclaim");
 
@@ -524,7 +515,7 @@ public class OperationalStoreTests : IDisposable
 
         Assert.Equal(0, database.FreelistPageCount());
         Assert.Equal(0, sqlite.CountRecords());
-        Assert.Equal(7L, sqlite.GetWriteMarker());
+        Assert.Equal(writeMarker, sqlite.GetWriteMarker());
     }
 
     [Fact]
@@ -554,7 +545,7 @@ public class OperationalStoreTests : IDisposable
         database.ClearRecordedSql();
 
         AssertRefusesJson(() => store.SetLastCleanAtUtc(jsonText), database);
-        AssertRefusesJson(() => store.SetContentPurgeMarkUtc(jsonText), database);
+        AssertRefusesJson(() => store.RecordTextDeleted(14, jsonText, 0), database);
         AssertRefusesJson(() => store.SetProjectionDirtyState(new DirtyProjectionState(1, 2, [jsonText], false)), database);
         AssertRefusesJson(() => store.ReplaceSessionKeyAliases([new SessionKeyAlias(jsonText, "sess-1")]), database);
         AssertRefusesJson(() => store.ReplaceSessionKeyAliases([new SessionKeyAlias("alias-1", jsonText)]), database);
@@ -588,13 +579,14 @@ public class OperationalStoreTests : IDisposable
         AssertConstraintViolated(() => store.SaveSettings(new SettingsView(false, false, 1441, false, 4747)), database);
         AssertConstraintViolated(() => store.SaveSettings(new SettingsView(false, false, 5, false, 0)), database);
         AssertConstraintViolated(() => store.SaveSettings(new SettingsView(false, false, 5, false, 65536)), database);
+        AssertConstraintViolated(() => store.SaveSettings(new SettingsView(false, false, 5, false, 4747, true, 0)), database);
+        AssertConstraintViolated(() => store.SaveSettings(new SettingsView(false, false, 5, false, 4747, true, 3651)), database);
 
         AssertConstraintViolated(() => store.SetStoreState(new StoreStateView(0, 1)), database);
         AssertConstraintViolated(() => store.SetStoreState(new StoreStateView(1, 0)), database);
-        AssertConstraintViolated(() => store.SetWriteMarker(-1), database);
         AssertConstraintViolated(() => store.SetLastCleanAtUtc(string.Empty), database);
-        AssertConstraintViolated(() => store.SetContentRetentionDays(0), database);
-        AssertConstraintViolated(() => store.SetContentPurgeMarkUtc(string.Empty), database);
+        AssertConstraintViolated(() => store.RecordTextDeleted(0, "2026-10-19T08:00:00Z", 0), database);
+        AssertConstraintViolated(() => store.RecordTextDeleted(14, string.Empty, 0), database);
         AssertConstraintViolated(() => store.SetProjectionState(new ProjectionStateView(1, -1)), database);
         AssertConstraintViolated(() => store.SetProjectionDirtyState(new DirtyProjectionState(-1, 5, null, true)), database);
         AssertConstraintViolated(() => store.SetProjectionDirtyState(new DirtyProjectionState(1, -1, null, true)), database);
@@ -775,7 +767,7 @@ public class OperationalStoreTests : IDisposable
         store.EnsureInitialized();
         database.ClearRecordedSql();
 
-        DashValidationException longError = Assert.Throws<DashValidationException>(() => store.SetWriteMarker(-5));
+        DashValidationException longError = Assert.Throws<DashValidationException>(() => store.SetProjectionState(new ProjectionStateView(1, -5)));
         DashValidationException intError = Assert.Throws<DashValidationException>(
             () => store.UpsertSourceCheckpoint(new SourceCheckpoint(
                 HarnessId: "claude-code",
@@ -798,7 +790,7 @@ public class OperationalStoreTests : IDisposable
         Assert.Equal(StoreErrorCodes.ConstraintViolatedCode, longError.Code);
         Assert.Equal(StoreErrorCodes.ConstraintViolatedCode, intError.Code);
         Assert.Equal(
-            "INTEGER column 'store_write_marker.records_write_seq' cannot be negative.",
+            "INTEGER column 'projection_state.records_marker' cannot be negative.",
             longError.Message);
         Assert.Equal(
             "INTEGER column 'source_checkpoint.unit_count' cannot be negative.",

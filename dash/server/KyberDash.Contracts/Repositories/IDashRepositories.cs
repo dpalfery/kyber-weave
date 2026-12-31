@@ -60,6 +60,14 @@ public interface ISettingsRepository
     /// <summary>Persists a validated integer setting.</summary>
     void WriteIntSetting(string key, int value);
 
+    /// <summary>
+    /// Persists a change of any number of settings in one write: either all of it is stored or none, and text
+    /// deletion never runs with a new switch and an old number of days.
+    /// </summary>
+    /// <param name="change">Values to change.</param>
+    /// <exception cref="ArgumentOutOfRangeException">A number is out of its range; nothing was stored.</exception>
+    void WriteSettings(SettingsChange change);
+
     /// <summary>Reads Factory plugin content-capture consent from <c>factory-plugin.json</c>.</summary>
     bool ReadFactoryContentConsent(string stateDir);
 
