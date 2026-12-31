@@ -472,8 +472,9 @@ Five things read the session files and databases the harnesses keep on this mach
   paused, whatever the setting says.
 
 The weeks choose which files and conversations are read: those last active inside them. Each one is imported whole,
-including its older records. Cursor's chat database is the exception: every chat in it is read, however old, because its
-list of chats carries no dates.
+including its older records. A conversation with no stored date is read however old it is. That is so for every
+chat in Cursor's chat database, because its list of chats carries no dates, and for a conversation of another tool that
+has none.
 
 With the setting off, a tick still reads the files of the sessions a plugin captured, for their counters,
 then runs the retention purge and the projection. Apart from that one-time re-read, it writes no `refresh_run` row, so the audit trail never
@@ -635,7 +636,7 @@ kyberdash kyber import-history --weeks 14 --harness devin
 ```
 
 `--weeks <n>` is a whole number of weeks, 1 to 52; omission means **1** (the last 7 days).
-[§2a](#2a-local-harness-source-refresh) says what the weeks choose, and why they do not limit Cursor.
+[§2a](#2a-local-harness-source-refresh) says what the weeks choose, and what they do not limit.
 `--harness <id>` narrows the import, repeatably. The command never reads or changes
 `settings.folder_import.scheduled` and is always allowed: whatever the setting says, an
 explicit import imports. A family name such as `copilot` stands for every member with local files.

@@ -24,7 +24,7 @@ serialized as `not_measurable` with a source-specific reason.
 
 Local-history ingest is the scheduled folder refresh, when it is on, and `kyber import-history` ([ADR 0016](../adr/0016-kyberdash-harness-source-refresh.md)):
 schema **20** (`source_checkpoint`, `record_provenance`, `refresh_run` with
-`history_weeks`), a UTC window of 2 weeks for a scheduled refresh and 1 to 52 for an import (default 1; Cursor's chat database is read whatever the age of a chat),
+`history_weeks`), a UTC window of 2 weeks for a scheduled refresh and 1 to 52 for an import (default 1; a conversation with no stored activity time, such as every chat in Cursor's chat database, is read whatever its age),
 split client identities, Gemini never a stored harness id. `SURVEYED_HARNESSES` still names
 `gemini` as an E4 **survey family** for cache-counter vocabulary; that is not a coding-harness
 filter. A Gemini selector **label** may remain in the UI.

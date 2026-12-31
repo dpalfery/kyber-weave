@@ -1147,7 +1147,7 @@ stored records.
 
 A run processes each harness source unit, a native file or a database conversation. It reads the units last active
 since `commandStartedAt − N×7 days`, where N is **2** for a scheduled refresh and 1 to 52
-for an import (default **1**), and imports all records of each. Cursor's chat database is the exception: every chat in it is read. The [runbook](runbook.md#2c-import-folder-history-kyber-import-history) owns
+for an import (default **1**), and imports all records of each. A conversation with no stored activity time is read too, as every chat in Cursor's chat database is ([details](#the-sqlite-source-reader)). The [runbook](runbook.md#2c-import-folder-history-kyber-import-history) owns
 the import command's flags and exit codes.
 
 Each accepted unit is persisted with `IRelationalStoreWriter.WriteBatch`: source, session, record, and `ingest_problem` rows with `record_provenance` and `source_checkpoint` children in one transaction, plus `IOperationalStore.UpsertSourceCheckpoint` and `UpsertRefreshRun`. Every
@@ -1564,8 +1564,10 @@ conversations and writes one conversation's export; the reader owns discovery, t
   file, whose format has no schema here, records `ANTIGRAVITY_PB_UNREADABLE` instead of an empty batch. See the
   [runbook](runbook.md) for the operator's response.
 - **Time window.** Discovery skips a conversation last active before the import's start (Kilo's newest session in the
-  tree, Warp `last_modified_at`, Devin `last_activity_at`). Cursor does not filter: it lists every composer from the bubble
-  keys, because the table has no activity column and discovery does not read the messages.
+  tree, Warp `last_modified_at`, Devin `last_activity_at`). A conversation without that time is read, however old: a Kilo
+  session with no messages, a Devin session with an empty time, a Warp conversation whose time is empty or not a date. In
+  Kilo and Devin a time that is not usable is a recorded problem instead, and the conversation is not read. Cursor lists
+  every composer from the bubble keys, because the table has no activity column and discovery does not read the messages.
 - **What each harness reports.** A Cursor turn is one user bubble plus the assistant bubbles that follow it; a Cursor
   workspace with no `composer.composerData` row stays silent. Kilo's reported input is fresh plus cache-read plus
   cache-write tokens. Warp exports one total per model, so there is no input/output split, and its blocks are read once per
