@@ -170,7 +170,9 @@ function QuarantineDetailPanel({
 }) {
   const body = (detail ?? {}) as Record<string, unknown>
   const reason = textOf(body.reason) ?? entry.reason
-  const namespaces = body.namespaces !== undefined ? stringList(body.namespaces) : entry.namespaces
+  // The engine serves `observedNamespaces`; `namespaces` is the older key.
+  const served = body.observedNamespaces ?? body.namespaces
+  const namespaces = served !== undefined ? stringList(served) : entry.namespaces
   const source = textOf(body.source ?? body.harness) ?? entryHarness(entry) ?? 'unknown'
   const name = textOf(body.name) ?? entry.name ?? null
   const seenAt = textOf(body.seen_at ?? body.timestamp ?? body.at) ?? entry.seenAt ?? entry.timestamp ?? null

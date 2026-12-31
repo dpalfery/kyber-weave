@@ -71,6 +71,23 @@ public class MinimalApiEndpointTests
     }
 
     [Theory]
+    [InlineData("POST", "/api/kyber/version")]
+    [InlineData("POST", "/api/kyber/quarantine/span-1")]
+    [InlineData("DELETE", "/api/kyber/capture")]
+    [InlineData("GET", "/api/kyber/clean")]
+    public async Task AMethodTheRouteDoesNotServeIsAnsweredLikeAnUnknownRoute(string method, string requestPath)
+    {
+        await using StartedTestHost host = await StartedTestHost.StartAsync();
+        using HttpRequestMessage request = new(new HttpMethod(method), new Uri(requestPath, UriKind.Relative));
+
+        HttpResponseMessage response = await host.Client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        using JsonDocument body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal("Not found", body.RootElement.GetProperty("error").GetString());
+    }
+
+    [Theory]
     [InlineData("/api/kyber/sessions?page=abc")]
     [InlineData("/api/kyber/sessions?page=0")]
     [InlineData("/api/kyber/sessions?limit=0")]

@@ -765,9 +765,10 @@ curl -s "http://127.0.0.1:4747/api/kyber/span/<spanId>/attributes" | jq .
 ```
 
 `GET /api/kyber/quarantine/<spanId>` answers for a quarantined span, always with `rawPayload: null`. It answers
-200 for a known span, 404 for an unknown one, 405 for a non-GET method, and 400 `{ error: 'Missing span id' }`
-for an empty id. [ADR 0035](../adr/0035-kyberdash-quarantine-raw-packet-evidence.md) describes the packet
-evidence of the retired engine.
+200 for a known span, 404 `{ error: 'Quarantine entry not found' }` for an unknown one, and 404
+`{ error: 'Not found' }` for a non-GET method.
+[ADR 0035](../adr/0035-kyberdash-quarantine-raw-packet-evidence.md) describes the packet evidence of the
+retired engine.
 
 ### 2g. Skills view: rebuild and capture fixtures
 
@@ -1749,8 +1750,8 @@ npm --prefix dash exec -- vitest run web/src
 
 These suites validate:
 - Hermetic SQLite in-memory bridge querying and cross-harness aggregation.
-- Standard HTTP 200 responses with `content-type: application/json; charset=utf-8` and `cache-control: no-store`.
-- Edge cases: 400 on missing session IDs, 404 on nonexistent sessions/routes, 405 on non-GET methods.
+- Standard HTTP 200 responses with `content-type: application/json; charset=utf-8` and, on the routes that send it, `cache-control: no-store`.
+- Edge cases: 400 on missing session IDs, 404 on nonexistent sessions/routes and on a method that a route does not serve.
 - Resilient error handling (returns HTTP 400 on invalid query params without crashing the long-running server process).
 - That the CLI report and the REST report are equal for the same store and scope.
 

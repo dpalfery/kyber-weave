@@ -65,7 +65,7 @@ describe('quarantine stored evidence (rawPayload contract)', () => {
         json: async () => ({
           span_id: 'synthetic-span-old',
           reason: 'unmapped-namespace',
-          namespaces: ['synthetic.ns'],
+          observedNamespaces: ['served.ns'],
           rawPayload: null,
           evidenceAvailable: false,
         }),
@@ -81,6 +81,7 @@ describe('quarantine stored evidence (rawPayload contract)', () => {
     fireEvent.click(await screen.findByTestId('quarantine-row-button'))
     const detail = await screen.findByTestId('quarantine-detail')
     expect(await within(detail).findByTestId('quarantine-detail-no-payload')).toBeDefined()
+    expect(screen.getByTestId('quarantine-detail-namespaces').textContent).toBe('served.ns')
     expect(screen.queryByTestId('quarantine-detail-payload')).toBeNull()
   })
 

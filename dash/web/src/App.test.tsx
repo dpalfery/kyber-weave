@@ -450,7 +450,7 @@ describe('KyberQuarantinePanel', () => {
       entries: [
         {
           span_id: 'span-q-100',
-          namespaces: ['internal.agent', 'tools.unknown'],
+          observedNamespaces: ['internal.agent', 'tools.unknown'],
           reason: 'Unregistered namespace handler',
         },
       ],

@@ -372,7 +372,7 @@ describe('Issue #319: refresh, import and the scheduled toggle', () => {
     fireEvent.click(screen.getByTestId('maintenance-refresh-button'))
 
     const status = await screen.findByTestId('maintenance-refresh-status')
-    expect(status.textContent).toBe('The server refused: another job is running, or the jobs are paused.')
+    expect(status.textContent).toBe('The server refused: another job is running, another KyberDash process runs the jobs, or the jobs are paused.')
   })
 
   // The panel's own copy of the pause can be old, so it says the opposite here.
@@ -454,7 +454,7 @@ describe('Issue #319: refresh, import and the scheduled toggle', () => {
   it.each([
     [400, undefined, "'opencode' has no local history to import.", "Nothing was imported: 'opencode' has no local history to import."],
     [409, 'hosted-elsewhere', 'pid 42 at /Users/x', 'Nothing was imported. Another KyberDash process on this machine runs the jobs.'],
-    [409, undefined, 'pid 42 at /Users/x', 'Nothing was imported. The server refused: another job is running, or the jobs are paused.'],
+    [409, undefined, 'pid 42 at /Users/x', 'Nothing was imported. The server refused: another job is running, another KyberDash process runs the jobs, or the jobs are paused.'],
     [500, undefined, 'boom at /Users/x', 'Folder-history import could not be started.'],
   ])('says why a refused import (%i, %s) did not run, without quoting a private body', async (status, outcome, error, line) => {
     stubFetch({
