@@ -407,7 +407,7 @@ public sealed class ArbiterGlobalHookInsertionTests
             host, harness, Dispatch(harness, host.RepoRoot, "KYBER-ARBITER: true\nTECHNOLOGY: csharp\n\nFind where the parser lives."), prompts);
 
         Assert.Equal(0, run.Exit);
-        _ = Assert.Single(prompts.Requests);
+        Assert.Equal("csharp", Assert.Single(prompts.Requests).Technology);
         Assert.Contains("Implement the parser.", JsonNode.Parse(run.Stdout)!.ToJsonString(), StringComparison.Ordinal);
     }
 

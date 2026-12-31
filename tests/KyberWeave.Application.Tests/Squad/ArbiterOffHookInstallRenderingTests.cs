@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json.Nodes;
+using KyberWeave.Application.Arbiter;
 using KyberWeave.Core.Arbiter;
 using KyberWeave.Core.Squad.Deployment;
 using KyberWeave.Core.Squad.Rendering;
@@ -79,15 +80,7 @@ public sealed class ArbiterOffHookInstallRenderingTests : IDisposable
 
         foreach (SquadRenderedBlock block in result.Blocks ?? [])
         {
-            // Cursor spells its containers in lower case.
-            List<JsonNode> Entries(string container) =>
-                [.. block.Entries
-                    .Where(entry => entry.Container.Equals(container, StringComparison.OrdinalIgnoreCase))
-                    .Select(entry => entry.Entry.DeepClone())];
-
-            string document = SquadHookJsonBlock.SpliceContent(
-                block.Format, existing: null, Entries("PreToolUse"), Entries("PostToolUse")).Content;
-            Write(files, root, block.RelativePath, document);
+            Write(files, root, block.RelativePath, Splice(block));
         }
 
         Assert.True(probe.CoversHarness(root, harness));
@@ -128,6 +121,148 @@ public sealed class ArbiterOffHookInstallRenderingTests : IDisposable
         Assert.DoesNotContain(hooks, hook => hook.Contains("\"*\"", StringComparison.Ordinal));
         Assert.DoesNotContain(entries, entry => entry.Container is "SessionStart" or "SessionEnd" or "SubagentStop");
         Assert.DoesNotContain(result.Degradations, record => record.Code == "arbiter-not-enforced");
+        AssertExactlyTheDispatchHook(result, entries, target, scope, harness);
+        if (scope == SquadDeploymentScope.Global)
+        {
+            AssertReadAsAUserHook(result, target);
+        }
+    }
+
+    /// <summary>
+    /// Claude has no project hook file: the hook rides on the agents that dispatch, and on no one else.
+    /// </summary>
+    [Fact]
+    public async Task RenderAsync_ArbiterOffAtClaudeProjectScope_HooksOnlyTheDispatchersDispatchCall()
+    {
+        SquadRenderResult result = await _fixture.Registry([Renderer(SquadTarget.Claude)]).RenderAsync(
+            new SquadRenderRequest(
+                SourceDirectory: _fixture.Path,
+                Targets: [SquadTarget.Claude],
+                Scope: SquadDeploymentScope.Project,
+                Arbiter: new SquadArbiterWiring(Enabled: false, HookTimeoutSeconds: 5)).Prepared(_fixture));
+        Assert.True(result.Success, string.Join("; ", result.Errors));
+        Assert.Empty(result.Blocks ?? []);
+
+        Dictionary<string, string> hooked = result.Files
+            .Select(file => (Name: Path.GetFileNameWithoutExtension(file.RelativePath),
+                Text: Encoding.UTF8.GetString(file.Content.Span)))
+            .Where(file => file.Text.Contains("kyber-weave-arbiter", StringComparison.Ordinal))
+            .ToDictionary(file => file.Name, file => file.Text, StringComparer.Ordinal);
+
+        Assert.Equal(
+            [ArbiterSquadFixture.Architect, ArbiterSquadFixture.CodeReviewer, ArbiterSquadFixture.Conductor,
+                ArbiterSquadFixture.ProductOwner],
+            hooked.Keys.Order(StringComparer.Ordinal));
+        Assert.All(hooked, agent =>
+        {
+            Assert.Contains("PreToolUse", agent.Value, StringComparison.Ordinal);
+            Assert.Contains("PostToolUse", agent.Value, StringComparison.Ordinal);
+            string command = ArbiterHookWiring.HookCommandLine("claude", agent.Key, SquadDeploymentScope.Project);
+            Assert.Equal(2, agent.Value.Split(command).Length - 1);
+            Assert.Equal(2, agent.Value.Split("^(Agent|Task)$").Length - 1);
+            Assert.DoesNotContain("Bash", agent.Value.Split("\n---", 2)[0].Split("hooks:", 2)[1], StringComparison.Ordinal);
+        });
+    }
+
+    private static readonly Dictionary<SquadTarget, string> DispatchMatchers = new()
+    {
+        [SquadTarget.Claude] = "^(Agent|Task)$",
+        [SquadTarget.Codex] = "^(Agent|(.*[._:/])?spawn_agent)$",
+        [SquadTarget.Devin] = "^run_subagent$",
+        [SquadTarget.Antigravity] = "^invoke_subagent$",
+        [SquadTarget.Factory] = "Task",
+        [SquadTarget.Cursor] = "Task",
+    };
+
+    // The whole disabled hook set: which events, which matcher and which command, so a dropped return entry or a
+    // dropped --scope fails here.
+    private static void AssertExactlyTheDispatchHook(
+        SquadRenderResult result,
+        IReadOnlyList<SquadRenderedBlockEntry> entries,
+        SquadTarget target,
+        SquadDeploymentScope scope,
+        string harness)
+    {
+        string command = ArbiterHookWiring.HookCommandLine(harness, scope);
+        if (DispatchMatchers.TryGetValue(target, out string? matcher))
+        {
+            Assert.Equal(
+                ["POSTTOOLUSE", "PRETOOLUSE"],
+                entries.Select(entry => entry.Container.ToUpperInvariant()).Order(StringComparer.Ordinal));
+            Assert.All(entries, entry =>
+            {
+                Assert.Equal(matcher, (string?)entry.Entry["matcher"]);
+                JsonNode ran = target == SquadTarget.Cursor
+                    ? entry.Entry
+                    : Assert.Single(entry.Entry["hooks"]!.AsArray())!;
+                Assert.Equal(command, (string?)ran["command"]);
+            });
+            return;
+        }
+
+        Assert.Empty(entries);
+        string hookFile = Encoding.UTF8.GetString(Assert.Single(
+            result.Files,
+            file => Path.GetFileName(file.RelativePath).StartsWith("kyber-arbiter.", StringComparison.Ordinal))
+            .Content.Span);
+        if (target == SquadTarget.Copilot)
+        {
+            JsonObject hooks = JsonNode.Parse(hookFile)!["hooks"]!.AsObject();
+            Assert.Equal(["preToolUse", "postToolUse", "subagentStop"], hooks.Select(pair => pair.Key));
+            Assert.All(hooks, pair =>
+            {
+                JsonNode entry = Assert.Single(pair.Value!.AsArray())!;
+                Assert.Equal(pair.Key == "subagentStop" ? null : "task", (string?)entry["matcher"]);
+                Assert.Equal(command, (string?)entry["bash"]);
+                Assert.Equal(command, (string?)entry["powershell"]);
+            });
+            return;
+        }
+
+        Assert.Contains($"\"--harness\", \"{harness}\"", hookFile, StringComparison.Ordinal);
+        if (scope == SquadDeploymentScope.Global)
+        {
+            Assert.Contains($"\"{harness}\", \"--scope\", \"global\"]", hookFile, StringComparison.Ordinal);
+        }
+        else
+        {
+            Assert.Contains($"\"--harness\", \"{harness}\"]", hookFile, StringComparison.Ordinal);
+        }
+    }
+
+    // What Squad writes at user scope is what the doctor and the gating report read back as a hook.
+    private static void AssertReadAsAUserHook(SquadRenderResult result, SquadTarget target)
+    {
+        InMemoryFileSystem files = new();
+        string? path = null;
+        foreach (SquadDeploymentFile file in result.Files.Where(file =>
+                     Path.GetFileName(file.RelativePath).StartsWith("kyber-arbiter.", StringComparison.Ordinal)))
+        {
+            Write(files, "/kw/user", file.RelativePath, Encoding.UTF8.GetString(file.Content.Span));
+            path = Path.Combine("/kw/user", file.RelativePath);
+        }
+
+        foreach (SquadRenderedBlock block in result.Blocks ?? [])
+        {
+            Write(files, "/kw/user", block.RelativePath, Splice(block));
+            path = Path.Combine("/kw/user", block.RelativePath);
+        }
+
+        Assert.NotNull(path);
+        Assert.True(ArbiterPromptHooks.UserHookRunsBeforeDispatch(
+            files, new FakeProcessEnvironment(currentDirectory: "/kw/user"), target, path));
+    }
+
+    private static string Splice(SquadRenderedBlock block)
+    {
+        // Cursor spells its containers in lower case.
+        List<JsonNode> Entries(string container) =>
+            [.. block.Entries
+                .Where(entry => entry.Container.Equals(container, StringComparison.OrdinalIgnoreCase))
+                .Select(entry => entry.Entry.DeepClone())];
+
+        return SquadHookJsonBlock.SpliceContent(
+            block.Format, existing: null, Entries("PreToolUse"), Entries("PostToolUse")).Content;
     }
 
     private static ISquadRenderer Renderer(SquadTarget target) => target switch
