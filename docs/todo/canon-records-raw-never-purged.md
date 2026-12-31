@@ -10,6 +10,10 @@ last-reviewed: 2026-11-02
 
 # records.raw is never purged, and a backfill re-derives content from it
 
+> [!NOTE]
+> **Settled in the C# engine, so this can be closed.** Its store has no raw payload column, so there is no second
+> copy of the content. The text below describes the retired TypeScript engine.
+
 The content-retention rules reach the derived content columns and nothing else. The purge empties
 `content_json` and `parts_json` on records older than 14 days and leaves the row
 (`dash/src/canon/retention.ts`, `dash/src/canon/store.ts`, `purgeContentBefore`). `records.raw` —

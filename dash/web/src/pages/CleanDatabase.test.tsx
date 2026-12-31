@@ -328,10 +328,13 @@ describe('Issue #312: Clean database control', () => {
     await waitFor(() => expect(screen.queryByTestId('clean-database-dialog')).toBeNull())
   })
 
-  it('reports a busy store without remote bodies', async () => {
+  it.each([
+    ['busy', 'Clean did not run. Another job is already running. Try again when it finishes.'],
+    ['hosted-elsewhere', 'Clean did not run. Another KyberDash process on this machine runs the jobs.'],
+  ])('says why a clean was refused (%s) without remote bodies', async (outcome, line) => {
     vi.stubGlobal(
       'fetch',
-      vi.fn(async () => ({ ok: false, status: 409, json: async () => ({ error: 'held by pid 4242' }) }) as Response),
+      vi.fn(async () => ({ ok: false, status: 409, json: async () => ({ outcome, error: 'held by pid 4242' }) }) as Response),
     )
 
     renderWithQuery(<CleanDatabaseControl harnesses={HARNESSES} />)
@@ -340,8 +343,7 @@ describe('Issue #312: Clean database control', () => {
     fireEvent.click(await screen.findByTestId('clean-database-confirm'))
 
     const status = await screen.findByTestId('clean-database-status')
-    expect(status.textContent).toMatch(/already running/i)
-    expect(status.textContent).not.toContain('4242')
+    expect(status.textContent).toBe(line)
   })
 
   it('reports failure without remote bodies', async () => {

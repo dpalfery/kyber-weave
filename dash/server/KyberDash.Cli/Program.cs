@@ -665,7 +665,7 @@ public static partial class Program
             switch (args[index])
             {
                 case "--weeks" when int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out weeks):
-                case "--db" or "--state-dir" when value is not null:
+                case "--db" or "--state-dir" when IsOptionValue(value):
                     break;
                 case "--harness" when value is not null:
                     harnesses.Add(value);
@@ -747,7 +747,7 @@ public static partial class Program
                 report = clean.CleanDatabase(scope);
             });
         }
-        catch (Exception exception) when (exception is DashException or InvalidOperationException or IOException or UnauthorizedAccessException or ArgumentException)
+        catch (Exception exception) when (exception is DashException or InvalidOperationException or IOException or InvalidDataException or JsonException or UnauthorizedAccessException or ArgumentException)
         {
             await error.WriteLineAsync($"{Command}: {(started ? "the clean failed, and may have wiped some of the data" : "nothing was cleaned")}: {exception.Message}").ConfigureAwait(false);
             return 1;
@@ -764,6 +764,10 @@ public static partial class Program
         return 0;
     }
 
+    /// <summary>Whether an option was given a value, and not just followed by the next option.</summary>
+    private static bool IsOptionValue(string? value) =>
+        value is not null && !value.StartsWith("--", StringComparison.Ordinal);
+
     /// <summary>Reads the options of <c>kyber clean</c>; one it cannot read refuses the command, since a wipe cannot be undone.</summary>
     /// <param name="args">Arguments after the command.</param>
     /// <param name="scope">What to clean, and how many weeks to import again.</param>
@@ -776,12 +780,20 @@ public static partial class Program
         bool noReingest = false;
         int? weeks = null;
         List<string> harnesses = [];
+        HashSet<string> seen = new(StringComparer.Ordinal);
         confirmed = false;
         unreadable = null;
         for (int index = 0; index < args.Length && unreadable is null; index++)
         {
             string option = args[index];
             string? value = index + 1 < args.Length ? args[index + 1] : null;
+            if (option != "--harness" && !seen.Add(option))
+            {
+                // Two values for one option: neither is surely the one that was meant.
+                unreadable = option;
+                break;
+            }
+
             switch (option)
             {
                 case "--all":
@@ -803,7 +815,7 @@ public static partial class Program
                     harnesses.Add(value);
                     index++;
                     break;
-                case "--db" or "--state-dir" when value is not null:
+                case "--db" or "--state-dir" when IsOptionValue(value):
                     index++;
                     break;
                 default:

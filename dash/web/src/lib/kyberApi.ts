@@ -26,18 +26,24 @@ export type KyberComparisonTable = {
 export type KyberQuarantineEntry = import('@/components/analysis/QuarantineView').QuarantineEntry
 export type KyberProblemEntry = import('@/components/analysis/ProblemsView').ProblemEntry
 
+/** The host's reasons to refuse a job: paused, another job running, or another engine hosting the jobs. */
+export type KyberJobRefusal = 'declined' | 'busy' | 'hosted-elsewhere'
+
 /** Thrown when a REST call is not 2xx. `status` is how 404 becomes not-found (R5.4). */
 export class KyberApiError extends Error {
   readonly status: number
   readonly path: string
   /** What the server said was wrong with the request; set only for a 400 from a job route. */
   readonly reason: string | undefined
-  constructor(status: number, path: string, reason?: string) {
+  /** Why the host refused a job; set only for a 409 that says so. */
+  readonly refusal: KyberJobRefusal | undefined
+  constructor(status: number, path: string, reason?: string, refusal?: KyberJobRefusal) {
     super(`Request failed (${status}) for ${path}`)
     this.name = 'KyberApiError'
     this.status = status
     this.path = path
     this.reason = reason
+    this.refusal = refusal
   }
 }
 
@@ -1678,6 +1684,7 @@ export async function cleanDatabase(request: CleanDatabaseRequest): Promise<Clea
       reingestWeeks === undefined ? scope : { ...scope, reingestWeeks },
     ),
   })
+  if (res.status === 409) throw new KyberApiError(409, path, undefined, await readJobRefusal(res))
   if (!res.ok) throw new KyberApiError(res.status, path)
   const json: unknown = await res.json()
   const body = json !== null && typeof json === 'object' ? (json as Record<string, unknown>) : {}
@@ -1941,6 +1948,27 @@ async function readRefusal(res: Response): Promise<string | undefined> {
   return typeof body?.error === 'string' ? body.error : undefined
 }
 
+/** The outcome in a 409 body, and nothing else of it: the rest can carry a pid or a server path. */
+async function readJobRefusal(res: Response): Promise<KyberJobRefusal | undefined> {
+  const body = (await res.json().catch(() => null)) as { outcome?: unknown } | null
+  const outcome = body?.outcome
+  return outcome === 'declined' || outcome === 'busy' || outcome === 'hosted-elsewhere' ? outcome : undefined
+}
+
+/** What a refused job tells the person who asked for it. */
+export function jobRefusalLine(refusal: KyberJobRefusal | undefined): string {
+  switch (refusal) {
+    case 'declined':
+      return 'Jobs are paused. Resume them to refresh.'
+    case 'busy':
+      return 'Another job is already running. Try again when it finishes.'
+    case 'hosted-elsewhere':
+      return 'Another KyberDash process on this machine runs the jobs.'
+    default:
+      return 'The server refused: another job is running, or the jobs are paused.'
+  }
+}
+
 /**
  * Reads the outcome of a job route. The host answers only after the pass has
  * finished, so the reply IS the result. A non-2xx reply, or a 2xx body without a
@@ -1948,6 +1976,7 @@ async function readRefusal(res: Response): Promise<string | undefined> {
  */
 async function readJobOutcome(res: Response, path: string): Promise<KyberJobOutcome> {
   if (res.status === 400) throw new KyberApiError(400, path, await readRefusal(res))
+  if (res.status === 409) throw new KyberApiError(409, path, undefined, await readJobRefusal(res))
   if (!res.ok) throw new KyberApiError(res.status, path)
   const body = (await res.json()) as Partial<KyberJobOutcome> | null
   const known = body?.outcome === 'succeeded' || body?.outcome === 'partial'
@@ -1962,8 +1991,8 @@ export type KyberRefreshSurface = 'web' | 'tray'
  * Requests a manual refresh and resolves to the outcome the host reports. WHY
  * `surface`: the host records which surface triggered the run, and the dashboard
  * must never ask for the scheduled one — that decision belongs to the host's own
- * cadence. A 409 arrives as a `KyberApiError` for the caller to render as
- * "jobs are paused or one is already running".
+ * cadence. A 409 arrives as a `KyberApiError` whose `refusal` says why; the
+ * caller renders it with `jobRefusalLine`.
  */
 export async function requestKyberRefresh(
   surface: KyberRefreshSurface = 'web',

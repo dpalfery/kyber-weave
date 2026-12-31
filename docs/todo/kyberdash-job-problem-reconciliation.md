@@ -14,21 +14,22 @@ Deferred from the [Kilo Code collection plan](../archive/plans/2026-10-21-kyberd
 
 ## Behaviour today
 
-When a harness-source job throws — for example on a present-but-unreadable kilo.db — the job-level catch in `refreshHarnessSources` (`dash/src/refresh/orchestrator.ts`) records exactly one `PROVIDER_PARSE_ERROR` on `harness:<harnessId>:job`. `reconcileSourceProblems` (`dash/src/canon/store.ts`) owns `harness:<harnessId>:<sourceKey>:<code>` rows only (#243), which is its documented scope, so the job row survives the store healing and stays in the Problems list.
+While looking for sources, a database that exists but will not open, or that lacks an expected table, gives a problem row with code `SQLITE_SOURCE_UNREADABLE` or `SQLITE_SOURCE_SCHEMA_MISSING` and key `sqlite-source:<code>:<harnessId>:<databasePath>` (`SqliteHarnessSourceReader`). Nothing deletes that row when the database later opens.
 
-That describes the retired TypeScript engine. The C# engine clears the row of a source it later reads (`IRelationalStoreWriter.DeleteProblem`), but a row recorded while looking for sources, such as a database that would not open, still stays.
+A source that fails while it is read gives `SOURCE_UNREADABLE` with key `source-unreadable:<harnessId>:<sourceKey>`. The next successful read of that source deletes it (`IRelationalStoreWriter.DeleteProblem`), so those rows are not part of this gap.
+
+The note was first written for the retired TypeScript engine, where the row was a `PROVIDER_PARSE_ERROR` on `harness:<harnessId>:job`.
 
 ## Why it was not fixed in the plan
 
-Reconciling the job row is a cross-harness contract change — the gap is pre-existing for every harness, not Kilo-specific — and was outside the approved scope. D8's "exactly one problem" acceptance holds with the row present: the new Kilo marker yields one problem row, attributed to the harness and naming the database.
+Clearing the row is a change for every harness that reads a database, not only Kilo, and was outside the approved scope. D8's "exactly one problem" acceptance holds with the row present: one row, attributed to the harness and naming the database.
 
 ## Candidate repairs
 
-- **(a)** Delete the job row when a job completes without throwing.
-- **(b)** Record the job problem on a source-keyed span the existing reconcile call owns.
-- **(c)** Add an explicit job-unit arm to `reconcileSourceProblems` rather than widening its prefix rule.
+- **(a)** After a discovery that reports no problem for a database, delete that database's `sqlite-source:` rows.
+- **(b)** Before a harness is read, delete its `sqlite-source:` rows; the discovery writes back the ones that still hold.
 
-Constraint: a run which skips a harness must not clear that harness's job row.
+Constraint: a run which skips a harness must not clear that harness's rows.
 
 ## Workaround
 
@@ -36,7 +37,7 @@ None. A `kyber clean` keeps problem rows, so it does not remove this one. An old
 
 ## Acceptance criteria
 
-- A healed store's stale `harness:<harnessId>:job` `PROVIDER_PARSE_ERROR` row is removed by a normal refresh, without `kyber clean`.
-- A run which skips a harness leaves that harness's existing job row untouched.
-- Source-keyed reconciliation is unchanged: `reconcileSourceProblems` still owns the `harness:<harnessId>:<sourceKey>:<code>` rows documented in [architecture](../dash/architecture.md#local-harness-source-refresh).
+- Once a database opens again, a pass that reads its harness removes its `SQLITE_SOURCE_UNREADABLE` or `SQLITE_SOURCE_SCHEMA_MISSING` row, without `kyber clean`.
+- A run which skips a harness leaves that harness's rows untouched.
+- `source-unreadable:` rows are still deleted by the next successful read of their source, as [architecture](../dash/architecture.md#local-harness-source-refresh) says.
 - The architecture and runbook notes are updated to match whichever repair lands.

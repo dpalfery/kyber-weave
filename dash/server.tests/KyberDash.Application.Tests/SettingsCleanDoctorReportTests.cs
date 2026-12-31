@@ -390,6 +390,12 @@ public static class SettingsCleanDoctorReportTests
             Assert.Null(CleanService.ValidateScope(new CleanScope(All: true)));
         }
 
+        [Fact]
+        public void CleanScopeRejectsAMissingNameLikeAnUnknownOne()
+        {
+            _ = Assert.Throws<ArgumentException>(() => CleanService.ValidateScope(new CleanScope(Harnesses: ["codex", null!])));
+        }
+
         [Theory]
         [InlineData("aider")]
         [InlineData("windsurf")]
@@ -979,7 +985,43 @@ public static class SettingsCleanDoctorReportTests
 
             _ = Assert.Throws<IOException>(() => jobs.RunAlone(() => throw new IOException("disk")));
 
+            Assert.Equal("idle", jobs.GetStatus().State);
             Assert.Equal("succeeded", jobs.RunAlone(static () => { }).Outcome);
+        }
+
+        [Fact]
+        public void AJobThatCrashedIsNotStillRunning()
+        {
+            InMemoryRelationalStore store = new();
+            FakeServerStateRepository serverState = new();
+            Mock<ICanonProjectionService> projection = new();
+            projection.Setup(service => service.ProjectAll()).Throws(new NotSupportedException("defect"));
+            Mock<ITranscriptIngestionService> ingestion = new();
+            using JobSchedulerService jobs = new(store, store, projection.Object, ingestion.Object, new FakeSettingsRepository(), serverState, Options(serverState));
+
+            _ = Assert.Throws<NotSupportedException>(() => jobs.TriggerRefresh());
+            Assert.Equal("failed", jobs.GetStatus().State);
+
+            _ = jobs.RunAlone(static () => { });
+            Assert.Equal("failed", jobs.GetStatus().State);
+        }
+
+        [Fact]
+        public async Task AStopDuringWorkRunAloneIsNotUndone()
+        {
+            InMemoryRelationalStore store = new();
+            FakeServerStateRepository serverState = new();
+            Mock<ICanonProjectionService> projection = new();
+            projection.Setup(service => service.ProjectAll()).Throws(new IOException("disk"));
+            Mock<ITranscriptIngestionService> ingestion = new();
+            using JobSchedulerService jobs = new(store, store, projection.Object, ingestion.Object, new FakeSettingsRepository(), serverState, Options(serverState));
+            Assert.Equal("failed", jobs.TriggerRefresh().Outcome);
+
+            Task? stopped = null;
+            _ = jobs.RunAlone(() => stopped = jobs.StopAsync());
+            await stopped!;
+
+            Assert.Equal("idle", jobs.GetStatus().State);
         }
 
         [Fact]

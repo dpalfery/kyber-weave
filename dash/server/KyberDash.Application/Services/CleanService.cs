@@ -232,7 +232,7 @@ public class CleanService : ICleanService
         foreach (string candidate in scope.Harnesses)
         {
             // Skipping a name would report a clean that left that harness in the store.
-            string trimmed = candidate.Trim();
+            string trimmed = candidate?.Trim() ?? string.Empty;
             if (!KnownHarnesses.Contains(trimmed))
             {
                 throw new ArgumentException($"cleanDatabase: '{trimmed}' is not a known harness", nameof(scope));

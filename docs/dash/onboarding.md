@@ -159,8 +159,8 @@ lists them all.
 
 ## Configure
 
-KyberDash's configure surface is a small set of **shared settings** stored in the `canon.db`
-metadata, so every surface sees the same answer. Read them from the shipped binary:
+KyberDash's configure surface is a small set of **shared settings** stored in
+`canon.db`, so every surface sees the same answer. Read them from the shipped binary:
 
 ```bash
 kyberdash kyber settings              # print every setting and its value
@@ -243,8 +243,8 @@ The tray shows the engine's version, not the version of the tray app bundle. If 
 | `~/.kyberdash/config.json` | Per-tool options that are not shared settings, such as a pricing rate. |
 | `~/.kyberdash/tray.json` | The tray's own record, including the `kyberdashPath` it launches. |
 
-Content older than 14 days is emptied from the store on refresh, and the raw records are
-never deleted — see [ADR 0018](../adr/0018-kyberdash-content-retention-purge.md).
+Captured text stays in the store until you clean it. KyberDash records a 14-day retention window, but
+does not delete older text yet — see the [retention policy](runbook.md#4-content-retention-policy).
 
 ---
 

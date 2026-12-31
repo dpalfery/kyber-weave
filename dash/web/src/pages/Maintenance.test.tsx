@@ -360,7 +360,7 @@ describe('Issue #319: refresh, import and the scheduled toggle', () => {
     })
   })
 
-  it('reports a running refresh on 409 without the remote body', async () => {
+  it('reports a refused refresh that names no reason without the remote body', async () => {
     stubFetch({
       otherwise: (call) =>
         call.url.includes('/refresh')
@@ -372,23 +372,27 @@ describe('Issue #319: refresh, import and the scheduled toggle', () => {
     fireEvent.click(screen.getByTestId('maintenance-refresh-button'))
 
     const status = await screen.findByTestId('maintenance-refresh-status')
-    expect(status.textContent).toMatch(/already running|running/i)
-    expect(status.textContent).not.toContain('4242')
+    expect(status.textContent).toBe('The server refused: another job is running, or the jobs are paused.')
   })
 
-  it('says the jobs are paused when that is why a refresh is refused', async () => {
+  // The panel's own copy of the pause can be old, so it says the opposite here.
+  it.each([
+    ['declined', false, 'Jobs are paused. Resume them to refresh.'],
+    ['busy', true, 'Another job is already running. Try again when it finishes.'],
+    ['hosted-elsewhere', true, 'Another KyberDash process on this machine runs the jobs.'],
+  ])("says why the host refused a refresh (%s), from the host's own answer", async (outcome, paused, line) => {
     stubFetch({
-      jobs: { json: { ...JOBS, paused: true } },
-      otherwise: () => ({ status: 409, json: { outcome: 'declined' } }),
+      jobs: { json: { ...JOBS, paused } },
+      otherwise: () => ({ status: 409, json: { outcome } }),
     })
     await openPanel()
-    await waitFor(() => expect(screen.getByTestId('maintenance-pause-button').textContent).toMatch(/resume/i))
+    await waitFor(() =>
+      expect(screen.getByTestId('maintenance-pause-button').textContent).toMatch(paused ? /resume/i : /pause/i),
+    )
 
     fireEvent.click(screen.getByTestId('maintenance-refresh-button'))
 
-    await waitFor(() =>
-      expect(screen.getByTestId('maintenance-refresh-status').textContent).toMatch(/jobs are paused/i),
-    )
+    await waitFor(() => expect(screen.getByTestId('maintenance-refresh-status').textContent).toBe(line))
   })
 
   it('says the refresh finished when the host reports success', async () => {
@@ -448,14 +452,15 @@ describe('Issue #319: refresh, import and the scheduled toggle', () => {
   })
 
   it.each([
-    [400, "'opencode' has no local history to import.", "Nothing was imported: 'opencode' has no local history to import."],
-    [409, 'pid 42 at /Users/x', 'Another job is running, so nothing was imported.'],
-    [500, 'boom at /Users/x', 'Folder-history import could not be started.'],
-  ])('says why a refused import (%i) did not run, without quoting a private body', async (status, error, line) => {
+    [400, undefined, "'opencode' has no local history to import.", "Nothing was imported: 'opencode' has no local history to import."],
+    [409, 'hosted-elsewhere', 'pid 42 at /Users/x', 'Nothing was imported. Another KyberDash process on this machine runs the jobs.'],
+    [409, undefined, 'pid 42 at /Users/x', 'Nothing was imported. The server refused: another job is running, or the jobs are paused.'],
+    [500, undefined, 'boom at /Users/x', 'Folder-history import could not be started.'],
+  ])('says why a refused import (%i, %s) did not run, without quoting a private body', async (status, outcome, error, line) => {
     stubFetch({
       otherwise: (call) =>
         call.url.includes('/import-history')
-          ? { status, json: { error } }
+          ? { status, json: { outcome, error } }
           : { status: 200, json: { outcome: 'succeeded', failedUnits: 0 } },
     })
     await openPanel()

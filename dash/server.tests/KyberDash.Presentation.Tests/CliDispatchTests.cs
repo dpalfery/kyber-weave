@@ -463,6 +463,10 @@ public class CliDispatchTests
     [InlineData("--yes --all --no-reingest --reingest-weeks 2")]
     [InlineData("--yes --all --reingest-weeks 2 --no-reingest")]
     [InlineData("--yes --all --reingest-week 2")]
+    [InlineData("--yes --all --reingest-weeks 1 --reingest-weeks 52")]
+    [InlineData("--yes --all --db one.db --db two.db")]
+    [InlineData("--all --yes --db --yes")]
+    [InlineData("--yes --all --state-dir --no-reingest")]
     public async Task CleanRefusesOptionsItCannotReadBeforeItWipesAnything(string options)
     {
         CliRun run = await CliRun.ExecuteAsync(["kyber", "clean", .. options.Split(' ')]);
@@ -489,14 +493,17 @@ public class CliDispatchTests
             Times.Never);
     }
 
-    [Fact]
-    public async Task CleanReportsAFailureInsteadOfCrashing()
+    [Theory]
+    [InlineData(typeof(IOException))]
+    [InlineData(typeof(InvalidDataException))]
+    [InlineData(typeof(JsonException))]
+    public async Task CleanReportsAFailureInsteadOfCrashing(Type failure)
     {
         CliRun run = await CliRun.ExecuteAsync(
             ["kyber", "clean", "--yes", "--all"],
             b => b.Clean
                 .Setup(c => c.CleanDatabase(It.IsAny<CleanScope>(), It.IsAny<Action?>(), It.IsAny<Action?>(), It.IsAny<Func<IReadOnlyList<string>?, int, int>?>()))
-                .Throws(new IOException("the store is locked")));
+                .Throws((Exception)Activator.CreateInstance(failure, "the store is locked")!));
 
         Assert.Equal(1, run.ExitCode);
         Assert.Contains("may have wiped some of the data: the store is locked", run.Error, StringComparison.Ordinal);
@@ -562,6 +569,7 @@ public class CliDispatchTests
     [InlineData("--weeks", "-1")]
     [InlineData("--harness")]
     [InlineData("--history-weeks", "4")]
+    [InlineData("--db", "--weeks")]
     public async Task ImportHistoryRefusesOptionsItCannotRead(params string[] options)
     {
         CliRun run = await CliRun.ExecuteAsync(["kyber", "import-history", .. options]);

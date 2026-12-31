@@ -802,6 +802,15 @@ public class MinimalApiEndpointTests
     [InlineData("\"all\":true,\"reingestWeeks\":\"4\"")]
     [InlineData("\"all\":true,\"reingestWeeks\":4.5")]
     [InlineData("\"all\":true,\"reingestweeks\":4")]
+    [InlineData("\"all\":false,\"all\":true")]
+    [InlineData("\"confirm\":true,\"all\":true")]
+    [InlineData("\"scope\":{\"harness\":\"codex\"},\"all\":true")]
+    [InlineData("\"scope\":\"all\",\"harnesses\":[\"codex\"]")]
+    [InlineData("\"scope\":{\"harness\":\"codex\"},\"harnesses\":[\"cursor\"]")]
+    [InlineData("\"scope\":{\"harness\":\"codex\"},\"harnesses\":[\"codex\",\"cursor\"]")]
+    [InlineData("\"scope\":{\"harness\":\"codex\",\"all\":true},\"harnesses\":[\"codex\"]")]
+    [InlineData("\"scope\":123,\"all\":true")]
+    [InlineData("\"scope\":null,\"all\":true")]
     public async Task CleanRefusesWhatItCannotReadBeforeItWipesAnything(string properties)
     {
         await using StartedTestHost host = await StartedTestHost.StartAsync();
@@ -870,6 +879,7 @@ public class MinimalApiEndpointTests
     [InlineData("{\"weeks\":\"2\"}")]
     [InlineData("{\"weeks\":1.5}")]
     [InlineData("{\"weeks\":null}")]
+    [InlineData("{\"weeks\":1,\"weeks\":2}")]
     [InlineData("{\"harness\":\" \"}")]
     [InlineData("{\"harnesses\":\"devin\"}")]
     [InlineData("{\"harnesses\":[3]}")]

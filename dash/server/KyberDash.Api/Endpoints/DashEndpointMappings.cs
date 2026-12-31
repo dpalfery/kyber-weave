@@ -1004,7 +1004,7 @@ public static class DashEndpointMappings
         }
 
         if (!TryParseCleanScope(body, out CleanScope scope))
-            return DashHttp.Error(StatusCodes.Status400BadRequest, "clean takes 'all' or a list 'harnesses', an optional whole number 'reingestWeeks', and nothing else");
+            return DashHttp.Error(StatusCodes.Status400BadRequest, "clean takes 'all' or a list 'harnesses', an optional whole number 'reingestWeeks', and nothing else; a 'scope' has to say the same");
 
         try
         {
@@ -1021,7 +1021,7 @@ public static class DashEndpointMappings
 
     /// <summary>
     /// Reads the clean's scope. A value or a property it cannot read refuses the request: a wipe has no undo, so it
-    /// must not run on part of what was asked. The tray also sends <c>scope</c>, its own statement of the same scope.
+    /// must not run on part of what was asked. The tray also sends <c>scope</c>, which has to say the same.
     /// </summary>
     private static bool TryParseCleanScope(JsonElement json, out CleanScope scope)
     {
@@ -1058,7 +1058,22 @@ public static class DashEndpointMappings
         }
 
         scope = new CleanScope(All: all.ValueKind == JsonValueKind.True, Harnesses: harnesses, ReingestWeeks: reingestWeeks);
-        return true;
+        return !json.TryGetProperty("scope", out JsonElement stated) || StatesTheSameScope(stated, scope);
+    }
+
+    /// <summary>Whether the tray's <c>"all"</c> or <c>{ "harness": id }</c> names exactly what <paramref name="scope"/> cleans.</summary>
+    private static bool StatesTheSameScope(JsonElement stated, CleanScope scope)
+    {
+        if (stated.ValueKind == JsonValueKind.String)
+            return stated.GetString() == "all" && scope.All;
+
+        return !scope.All
+            && stated.ValueKind == JsonValueKind.Object
+            && DashHttp.HasOnlyProperties(stated, "harness")
+            && stated.TryGetProperty("harness", out JsonElement harness)
+            && harness.ValueKind == JsonValueKind.String
+            && scope.Harnesses is [string only]
+            && only == harness.GetString();
     }
 
     private static IResult AnalyticsStatus(IAnalyticsService analytics, CancellationToken cancellationToken)

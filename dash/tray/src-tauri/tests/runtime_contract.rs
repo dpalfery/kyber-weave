@@ -42,8 +42,9 @@ use serde_json::{json, Value};
 
 const CLI: &str = "/opt/kyberdash/bin/kyberdash";
 const BUSY_REFRESH: &str =
-    "the server cannot refresh now: jobs are paused or one is already running";
-const BUSY_CLEAN: &str = "another job is already running — try again when it finishes";
+    "the server cannot refresh now: jobs are paused, one is already running, or another KyberDash process runs them";
+const BUSY_CLEAN: &str =
+    "another job is already running, or another KyberDash process runs the jobs — try again later";
 static NEXT_SCRATCH_ID: AtomicU64 = AtomicU64::new(0);
 
 fn at(seconds: u64) -> SystemTime {

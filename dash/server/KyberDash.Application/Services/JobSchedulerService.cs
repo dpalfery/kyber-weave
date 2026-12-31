@@ -241,11 +241,7 @@ public class JobSchedulerService : IJobSchedulerService
         }
         finally
         {
-            lock (gate)
-            {
-                state = stateBefore;
-                runningJob = false;
-            }
+            EndJob(stateBefore);
         }
     }
 
@@ -445,10 +441,7 @@ public class JobSchedulerService : IJobSchedulerService
         }
         finally
         {
-            lock (gate)
-            {
-                runningJob = false;
-            }
+            EndJob("failed");
         }
     }
 
@@ -540,10 +533,7 @@ public class JobSchedulerService : IJobSchedulerService
         }
         finally
         {
-            lock (gate)
-            {
-                runningJob = false;
-            }
+            EndJob("failed");
         }
     }
 
@@ -663,6 +653,24 @@ public class JobSchedulerService : IJobSchedulerService
             runningJob = true;
             state = "running";
             return null;
+        }
+    }
+
+    /// <summary>
+    /// Lets the next job run. The state moves to <paramref name="endState"/> only when it still says running: a job
+    /// that recorded how it ended, or a stop during the work, has already set it.
+    /// </summary>
+    /// <param name="endState">The state of a job that recorded none.</param>
+    private void EndJob(string endState)
+    {
+        lock (gate)
+        {
+            if (string.Equals(state, "running", StringComparison.Ordinal))
+            {
+                state = endState;
+            }
+
+            runningJob = false;
         }
     }
 
