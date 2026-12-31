@@ -41,8 +41,7 @@ the per-technology agents the roster removal deleted.
 This repository declares [C#](csharp/csharp.standards.md),
 [test](test/test.standards.md), [TypeScript](typescript/typescript.standards.md),
 [Rust](rust/rust.standards.md), [Tauri](tauri/tauri.standards.md), and
-[SQLite](sqlite/sqlite.standards.md) standards, a
-Go standard for Go code that does not exist yet, and a
+[SQLite](sqlite/sqlite.standards.md) standards, and a
 [GitHub Actions](github-actions/github-actions.standards.md) standard for the workflows under
 `.github/workflows/`. Rust and Tauri cover the KyberDash tray crate; Tauri covers only the
 Tauri layer and defers language rules to Rust. SQLite covers the databases this
