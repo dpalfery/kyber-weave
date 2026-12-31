@@ -1,7 +1,7 @@
-using System.Globalization;
 using KyberDash.Core.Exceptions;
 using KyberDash.Core.Repositories;
 using KyberDash.Core.Resilience;
+using KyberDash.Data.Repositories.Statements;
 using Microsoft.Data.Sqlite;
 
 namespace KyberDash.Data.Repositories;
@@ -73,27 +73,23 @@ internal sealed class SqliteStoreDatabase : IStoreDatabase
     /// Settings SQLite keeps per connection rather than in the file, so every connection applies them
     /// before its statements run.
     /// </summary>
-    internal static IReadOnlyList<SqlStatement> ConnectionPragmas { get; } =
+    internal static IReadOnlyList<IStoreStatement> ConnectionPragmas { get; } =
     [
-        SqlStatement.Of("PRAGMA synchronous = NORMAL;\n"),
-        SqlStatement.Of($"PRAGMA journal_size_limit = {WalSizeLimitBytes.ToString(CultureInfo.InvariantCulture)};\n"),
+        new SetNormalSynchronous(),
+        new LimitJournalSize(),
     ];
 
     /// <inheritdoc />
-    public IReadOnlyList<T> QueryRows<T>(
-        string sql,
-        IReadOnlyDictionary<string, object?> parameters,
-        Func<SqliteDataReader, T> map)
+    public IReadOnlyList<T> QueryRows<T>(IStoreStatement statement, Func<SqliteDataReader, T> map)
     {
-        ArgumentNullException.ThrowIfNull(sql);
-        ArgumentNullException.ThrowIfNull(parameters);
+        ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(map);
         PrepareFile();
-        return circuitBreaker.Execute(() => QueryCore(sql, parameters, map));
+        return circuitBreaker.Execute(() => QueryCore(statement, map));
     }
 
     /// <inheritdoc />
-    public void ExecuteStatements(IReadOnlyList<SqlStatement> statements)
+    public void ExecuteStatements(IReadOnlyList<IStoreStatement> statements)
     {
         ArgumentNullException.ThrowIfNull(statements);
         PrepareFile();
@@ -101,7 +97,7 @@ internal sealed class SqliteStoreDatabase : IStoreDatabase
     }
 
     /// <inheritdoc />
-    public void ExecuteStatementsWithoutTransaction(IReadOnlyList<SqlStatement> statements)
+    public void ExecuteStatementsWithoutTransaction(IReadOnlyList<IStoreStatement> statements)
     {
         ArgumentNullException.ThrowIfNull(statements);
         PrepareFile();
@@ -142,48 +138,42 @@ internal sealed class SqliteStoreDatabase : IStoreDatabase
         }
     }
 
-    private void ExecuteStatementsWithoutTransactionCore(IReadOnlyList<SqlStatement> statements)
+    private void ExecuteStatementsWithoutTransactionCore(IReadOnlyList<IStoreStatement> statements)
     {
         SqliteProvider.EnsureInitialized();
         ExecuteWithRetry(connection =>
         {
-            foreach (SqlStatement statement in statements)
+            foreach (IStoreStatement statement in statements)
             {
-                ExecuteCommand(connection, statement.Sql, statement.Parameters);
+                ExecuteCommand(connection, statement);
             }
 
             return true;
         });
     }
 
-    private void ExecuteStatementsCore(IReadOnlyList<SqlStatement> statements)
+    private void ExecuteStatementsCore(IReadOnlyList<IStoreStatement> statements)
     {
         SqliteProvider.EnsureInitialized();
         ExecuteWithRetry(connection =>
         {
             ExecuteInTransaction(connection, () =>
             {
-                foreach (SqlStatement statement in statements)
+                foreach (IStoreStatement statement in statements)
                 {
-                    ExecuteCommand(connection, statement.Sql, statement.Parameters);
+                    ExecuteCommand(connection, statement);
                 }
             });
             return true;
         });
     }
 
-    private IReadOnlyList<T> QueryCore<T>(
-        string sql,
-        IReadOnlyDictionary<string, object?> parameters,
-        Func<SqliteDataReader, T> map)
+    private IReadOnlyList<T> QueryCore<T>(IStoreStatement statement, Func<SqliteDataReader, T> map)
     {
         SqliteProvider.EnsureInitialized();
         return ExecuteWithRetry(connection =>
         {
-            using SqliteCommand command = CreateCommand(connection, sql);
-            command.CommandTimeout = BatchTimeoutSeconds;
-            BindParameters(command, parameters);
-
+            using SqliteCommand command = CreateCommand(connection, statement);
             using SqliteDataReader reader = command.ExecuteReader();
             List<T> rows = [];
             while (reader.Read())
@@ -208,9 +198,9 @@ internal sealed class SqliteStoreDatabase : IStoreDatabase
             {
                 using SqliteConnection connection = new(connectionString);
                 connection.Open();
-                foreach (SqlStatement pragma in ConnectionPragmas)
+                foreach (IStoreStatement pragma in ConnectionPragmas)
                 {
-                    ExecuteCommand(connection, pragma.Sql, pragma.Parameters);
+                    ExecuteCommand(connection, pragma);
                 }
 
                 return operation(connection);
@@ -240,13 +230,13 @@ internal sealed class SqliteStoreDatabase : IStoreDatabase
 
     private static void ExecuteInTransaction(SqliteConnection connection, Action body)
     {
-        ExecuteCommand(connection, "PRAGMA foreign_keys = ON;", null);
-        ExecuteCommand(connection, "BEGIN IMMEDIATE;", null);
+        ExecuteCommand(connection, new EnforceForeignKeys());
+        ExecuteCommand(connection, new BeginWrite());
         bool committed = false;
         try
         {
             body();
-            ExecuteCommand(connection, "COMMIT;", null);
+            ExecuteCommand(connection, new CommitWrite());
             committed = true;
         }
         finally
@@ -262,7 +252,7 @@ internal sealed class SqliteStoreDatabase : IStoreDatabase
     {
         try
         {
-            ExecuteCommand(connection, "ROLLBACK;", null);
+            ExecuteCommand(connection, new RollBackWrite());
         }
         // slopwatch-ignore: SW003 rollback failure is ignored because original transaction failure is what matters
         catch (SqliteException)
@@ -273,38 +263,28 @@ internal sealed class SqliteStoreDatabase : IStoreDatabase
         }
     }
 
-    // slopwatch-ignore: SW002 CA2100 suppressed because SQL is parameterized or literal-escaped internally
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "CA2100:Review SQL queries for security vulnerabilities", Justification = "Internal engine executes parameterized and literal-escaped SQL scripts.")]
-    private static SqliteCommand CreateCommand(SqliteConnection connection, string sql)
+    // slopwatch-ignore: SW002 CA2100 cannot see where the text comes from; ADR 0100 names each source
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "CA2100:Review SQL queries for security vulnerabilities", Justification = "The text is a statement type's constant, generated from the schema catalog, or the text of a class that has not moved yet. Values are bound as parameters.")]
+    private static SqliteCommand CreateCommand(SqliteConnection connection, IStoreStatement statement)
     {
         SqliteCommand command = connection.CreateCommand();
-        command.CommandText = sql; // nosemgrep: csharp.lang.security.sqli.csharp-sqli.csharp-sqli
-        return command;
+        try
+        {
+            command.CommandText = StoreStatementText.Of(statement);
+            command.CommandTimeout = BatchTimeoutSeconds;
+            statement.Bind(command.Parameters);
+            return command;
+        }
+        catch
+        {
+            command.Dispose();
+            throw;
+        }
     }
 
-    private static void ExecuteCommand(
-        SqliteConnection connection,
-        string sql,
-        IReadOnlyDictionary<string, object?>? parameters)
+    private static void ExecuteCommand(SqliteConnection connection, IStoreStatement statement)
     {
-        using SqliteCommand command = CreateCommand(connection, sql);
-        command.CommandTimeout = BatchTimeoutSeconds;
-        BindParameters(command, parameters);
+        using SqliteCommand command = CreateCommand(connection, statement);
         command.ExecuteNonQuery();
-    }
-
-    private static void BindParameters(
-        SqliteCommand command,
-        IReadOnlyDictionary<string, object?>? parameters)
-    {
-        if (parameters is null)
-        {
-            return;
-        }
-
-        foreach (KeyValuePair<string, object?> parameter in parameters)
-        {
-            command.Parameters.AddWithValue(parameter.Key, parameter.Value ?? DBNull.Value);
-        }
     }
 }

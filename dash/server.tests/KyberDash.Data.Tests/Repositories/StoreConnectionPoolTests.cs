@@ -1,10 +1,11 @@
 using KyberDash.Application.Tests.Fakes;
 using KyberDash.Core.Exceptions;
+using KyberDash.Core.Repositories;
 using KyberDash.Core.Resilience;
 using KyberDash.Data.Repositories;
+using KyberDash.Data.Repositories.Statements;
 using Microsoft.Data.Sqlite;
 using Xunit;
-using SqlStatement = KyberDash.Core.Repositories.SqlStatement;
 
 namespace KyberDash.Data.Tests.Repositories;
 
@@ -15,8 +16,6 @@ namespace KyberDash.Data.Tests.Repositories;
 /// </summary>
 public sealed class StoreConnectionPoolTests : IDisposable
 {
-    private static readonly Dictionary<string, object?> NoParameters = new(StringComparer.Ordinal);
-
     private readonly string directory;
     private readonly string databasePath;
     private readonly SqliteStoreDatabase database;
@@ -28,11 +27,11 @@ public sealed class StoreConnectionPoolTests : IDisposable
         Directory.CreateDirectory(directory);
         databasePath = Path.Combine(directory, "store.db");
         database = new SqliteStoreDatabase(databasePath, new SqliteCircuitBreaker(), PhysicalRelationalStoreFileSystem.Instance);
-        database.ExecuteStatementsWithoutTransaction([SqlStatement.Of("PRAGMA journal_mode = WAL;")]);
+        database.ExecuteStatementsWithoutTransaction([new UseWriteAheadLog()]);
         database.ExecuteStatements(
         [
-            SqlStatement.Of("CREATE TABLE x (id INTEGER PRIMARY KEY);"),
-            SqlStatement.Of("CREATE TEMP TABLE marker (id INTEGER);"),
+            new CreateRows(),
+            new MarkConnection(),
         ]);
     }
 
@@ -49,8 +48,8 @@ public sealed class StoreConnectionPoolTests : IDisposable
         SkipWithoutPooling();
 
         Assert.True(ConnectionWasReused());
-        Assert.Equal(1, Scalar("PRAGMA synchronous;"));
-        Assert.Equal(SqliteStoreDatabase.WalSizeLimitBytes, Scalar("PRAGMA journal_size_limit;"));
+        Assert.Equal(1, Scalar(new ReadSynchronous()));
+        Assert.Equal(SqliteStoreDatabase.WalSizeLimitBytes, Scalar(new ReadJournalSizeLimit()));
     }
 
     [Fact]
@@ -68,7 +67,7 @@ public sealed class StoreConnectionPoolTests : IDisposable
     {
         SkipWithoutPooling();
 
-        IReadOnlyList<long> rows = database.QueryRows("SELECT 7;", NoParameters, reader =>
+        IReadOnlyList<long> rows = database.QueryRows(new SelectSeven(), reader =>
         {
             database.AnnounceFileReplaced();
             return reader.GetInt64(0);
@@ -86,7 +85,7 @@ public sealed class StoreConnectionPoolTests : IDisposable
         database.FileReplaced += (_, _) => raised++;
         ReplaceFileFromOutside();
 
-        database.ExecuteStatements([SqlStatement.Of("INSERT INTO x (id) VALUES (42);")]);
+        database.ExecuteStatements([new InsertFortyTwo()]);
 
         using SqliteConnection reader = OpenFromOutside();
         using SqliteCommand sum = reader.CreateCommand();
@@ -99,10 +98,10 @@ public sealed class StoreConnectionPoolTests : IDisposable
     public void Retry_AfterAnotherProcessReplacedTheFile_ReadsTheNewFile()
     {
         SkipWithoutPooling();
-        database.ExecuteStatements([SqlStatement.Of("INSERT INTO x (id) VALUES (1);")]);
+        database.ExecuteStatements([new InsertOne()]);
         int attempts = 0;
 
-        IReadOnlyList<long> rows = database.QueryRows("SELECT id FROM x;", NoParameters, reader =>
+        IReadOnlyList<long> rows = database.QueryRows(new SelectIds(), reader =>
         {
             if (++attempts == 1)
             {
@@ -124,7 +123,7 @@ public sealed class StoreConnectionPoolTests : IDisposable
         files.AddExistingFile(watched.DatabasePath);
         int raised = 0;
         watched.FileReplaced += (_, _) => raised++;
-        void Read() => _ = watched.QueryRows("SELECT 1;", NoParameters, static reader => reader.GetInt64(0));
+        void Read() => _ = watched.QueryRows(new SelectOne(), static reader => reader.GetInt64(0));
 
         Read();
         files.AddExistingFile(watched.DatabasePath);
@@ -146,8 +145,8 @@ public sealed class StoreConnectionPoolTests : IDisposable
 
         Assert.Throws<SqliteExecutionException>(() => database.ExecuteStatements(
         [
-            SqlStatement.Of("COMMIT;"),
-            SqlStatement.Of("INSERT INTO missing_table (id) VALUES (1);"),
+            new EndTransactionEarly(),
+            new InsertIntoMissingTable(),
         ]));
 
         Assert.False(ConnectionWasReused());
@@ -175,9 +174,9 @@ public sealed class StoreConnectionPoolTests : IDisposable
     }
 
     private bool ConnectionWasReused() =>
-        Scalar("SELECT COUNT(*) FROM sqlite_temp_master WHERE name = 'marker';") == 1;
+        Scalar(new CountMarkers()) == 1;
 
-    private long Scalar(string sql) => database.QueryRows(sql, NoParameters, static reader => reader.GetInt64(0))[0];
+    private long Scalar(IStoreStatement statement) => database.QueryRows(statement, static reader => reader.GetInt64(0))[0];
 
     private SqliteConnection OpenFromOutside()
     {
@@ -186,4 +185,40 @@ public sealed class StoreConnectionPoolTests : IDisposable
         connection.Open();
         return connection;
     }
+
+    [StoreSql("CREATE TABLE x (id INTEGER PRIMARY KEY);")]
+    private sealed record CreateRows : IStoreStatement;
+
+    [StoreSql("CREATE TEMP TABLE marker (id INTEGER);")]
+    private sealed record MarkConnection : IStoreStatement;
+
+    [StoreSql("INSERT INTO x (id) VALUES (42);")]
+    private sealed record InsertFortyTwo : IStoreStatement;
+
+    [StoreSql("INSERT INTO x (id) VALUES (1);")]
+    private sealed record InsertOne : IStoreStatement;
+
+    [StoreSql("COMMIT;")]
+    private sealed record EndTransactionEarly : IStoreStatement;
+
+    [StoreSql("INSERT INTO missing_table (id) VALUES (1);")]
+    private sealed record InsertIntoMissingTable : IStoreStatement;
+
+    [StoreSql("SELECT 7;")]
+    private sealed record SelectSeven : IStoreStatement;
+
+    [StoreSql("SELECT id FROM x;")]
+    private sealed record SelectIds : IStoreStatement;
+
+    [StoreSql("SELECT 1;")]
+    private sealed record SelectOne : IStoreStatement;
+
+    [StoreSql("PRAGMA synchronous;")]
+    private sealed record ReadSynchronous : IStoreStatement;
+
+    [StoreSql("PRAGMA journal_size_limit;")]
+    private sealed record ReadJournalSizeLimit : IStoreStatement;
+
+    [StoreSql("SELECT COUNT(*) FROM sqlite_temp_master WHERE name = 'marker';")]
+    private sealed record CountMarkers : IStoreStatement;
 }

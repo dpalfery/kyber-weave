@@ -6,6 +6,7 @@ using KyberDash.Contracts.Repositories;
 using KyberDash.Core.Exceptions;
 using KyberDash.Data.Collector;
 using KyberDash.Data.Repositories;
+using KyberDash.Data.Repositories.Statements;
 using KyberDash.Domain;
 using KyberDash.Domain.Schema;
 using Xunit;
@@ -74,7 +75,7 @@ public class SqliteRelationalStoreWriteTests
         string pragmaSql = database.ExecutedSql[0];
         Assert.Contains("PRAGMA journal_mode = WAL;", pragmaSql, StringComparison.Ordinal);
         // The per-connection settings run on every connection the store opens, not once here.
-        string perConnection = string.Join("\n", SqliteStoreDatabase.ConnectionPragmas.Select(static pragma => pragma.Sql));
+        string perConnection = string.Join("\n", SqliteStoreDatabase.ConnectionPragmas.Select(StoreStatementText.Of));
         Assert.Contains("PRAGMA synchronous = NORMAL;", perConnection, StringComparison.Ordinal);
         Assert.Contains($"PRAGMA journal_size_limit = {SqliteStoreDatabase.WalSizeLimitBytes.ToString(CultureInfo.InvariantCulture)};", perConnection, StringComparison.Ordinal);
         string expectedStoreStateDdl = NormalizeLineEndings(SchemaDdlGenerator.GenerateTableDdl(RelationalSchemaCatalog.GetTable("store_state"))).Trim();

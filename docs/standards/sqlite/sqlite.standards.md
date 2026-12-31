@@ -5,7 +5,7 @@ doc-type: coding-standard
 status: current
 technology: sqlite
 owner: dpalfery
-last-reviewed: 2026-11-26
+last-reviewed: 2026-12-30
 ---
 
 # SQLite coding standard
@@ -99,7 +99,7 @@ Generated foreign keys are `ON DELETE CASCADE`. The open script sets
 ### Binding values
 
 Every value that did not come from the statement itself is a named parameter on the command
-(KW-STD-SQL-004), every statement is a named constant in the store's query catalogue
+(KW-STD-SQL-004), every store statement is a type with fixed SQL
 (KW-STD-SQL-005), and every row is read by column name into a typed record (KW-STD-SQL-006).
 Parameters are the standard defence against injection and let SQLite reuse a prepared statement;
 the older `TextExpr` (`CAST(X'…' AS TEXT)`) and `BLOB` hex literals date from when statements went
@@ -108,6 +108,35 @@ including text that looks like a number or an identifier. The existing `TextExpr
 the `hex(CAST(column AS BLOB))` reads and the analysis cache's CLI calls are debt that
 [the remediation plan](../../todo/csharp-standards-remediation.md) removes; new code
 does not add to them.
+
+### Writing a store statement
+
+The reasons are in [ADR 0100](../../adr/0100-a-kyberdash-store-statement-is-a-type-with-fixed-sql.md).
+Statement types live in `dash/server/KyberDash.Data/Repositories/Statements/`, in one file per store class.
+
+```csharp
+[StoreSql("""
+    SELECT session_id, position, span_id FROM session_turn
+    WHERE session_id IN (SELECT value FROM json_each($sessionKeys))
+    ORDER BY session_id ASC, position ASC
+    """)]
+internal sealed record ProjectedSessionTurns : IStoreStatement
+{
+    public required IReadOnlyCollection<string> SessionKeys { get; init => field = StoreValue.Keys(value); }
+
+    public void Bind(SqliteParameterCollection parameters) =>
+        parameters.Add("$sessionKeys", SqliteType.Text).Value = StoreValue.JsonArray(SessionKeys);
+}
+```
+
+| Case | What to write |
+|---|---|
+| Optional filter | One type per filter. Shared text goes in a `const string`. One statement with `$h IS NULL OR …` scans the table. |
+| Sort direction | Two types, `ASC` and `DESC`. |
+| List of keys | One JSON array parameter, as above. |
+| Optional child row | One type per table. |
+| Statement without values | No `Bind`; the interface has an empty default. |
+| SQL a test needs | A statement type in the test project. |
 
 ### Store reads are shaped to their consumer
 

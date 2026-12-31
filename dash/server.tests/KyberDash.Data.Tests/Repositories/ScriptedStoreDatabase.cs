@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using KyberDash.Core.Repositories;
 using KyberDash.Data.Repositories;
+using KyberDash.Data.Repositories.Statements;
 using Microsoft.Data.Sqlite;
 
 namespace KyberDash.Data.Tests.Repositories;
@@ -53,13 +54,10 @@ public sealed class ScriptedStoreDatabase(string databasePath, IRelationalStoreF
     public void ClearRecordedSql() => executedSql.Clear();
 
     /// <inheritdoc />
-    public IReadOnlyList<T> QueryRows<T>(
-        string sql,
-        IReadOnlyDictionary<string, object?> parameters,
-        Func<SqliteDataReader, T> map)
+    public IReadOnlyList<T> QueryRows<T>(IStoreStatement statement, Func<SqliteDataReader, T> map)
     {
-        ArgumentNullException.ThrowIfNull(sql);
         ArgumentNullException.ThrowIfNull(map);
+        string sql = StoreStatementText.Of(statement);
         executedSql.Add(sql);
         if (exceptions.TryDequeue(out Exception? exception))
         {
@@ -85,7 +83,7 @@ public sealed class ScriptedStoreDatabase(string databasePath, IRelationalStoreF
     }
 
     /// <inheritdoc />
-    public void ExecuteStatements(IReadOnlyList<SqlStatement> statements)
+    public void ExecuteStatements(IReadOnlyList<IStoreStatement> statements)
     {
         if (!fileSystem.FileExists(DatabasePath) && Path.GetDirectoryName(DatabasePath) is { Length: > 0 } directory)
         {
@@ -100,7 +98,7 @@ public sealed class ScriptedStoreDatabase(string databasePath, IRelationalStoreF
     }
 
     /// <inheritdoc />
-    public void ExecuteStatementsWithoutTransaction(IReadOnlyList<SqlStatement> statements) =>
+    public void ExecuteStatementsWithoutTransaction(IReadOnlyList<IStoreStatement> statements) =>
         RecordScript(string.Empty, statements, string.Empty);
 
     private static T MapRow<T>(Action<SqliteCommand> selectRow, Func<SqliteDataReader, T> map)
@@ -115,28 +113,17 @@ public sealed class ScriptedStoreDatabase(string databasePath, IRelationalStoreF
         return map(reader);
     }
 
-    private void RecordScript(string prologue, IReadOnlyList<SqlStatement> statements, string epilogue)
+    private void RecordScript(string prologue, IReadOnlyList<IStoreStatement> statements, string epilogue)
     {
         ArgumentNullException.ThrowIfNull(statements);
         StringBuilder script = new(prologue);
-        foreach (SqlStatement statement in statements)
+        foreach (IStoreStatement statement in statements)
         {
-            script.Append(RenderStatement(statement));
+            script.Append(StatementParameters.Render(statement, RenderLiteral));
         }
 
         script.Append(epilogue);
         executedSql.Add(script.ToString());
-    }
-
-    private static string RenderStatement(SqlStatement statement)
-    {
-        string sql = statement.Sql;
-        foreach (string name in statement.Parameters.Keys.OrderByDescending(static name => name.Length))
-        {
-            sql = sql.Replace(name, RenderLiteral(statement.Parameters[name]), StringComparison.Ordinal);
-        }
-
-        return sql;
     }
 
     private static string RenderLiteral(object? value) => value switch

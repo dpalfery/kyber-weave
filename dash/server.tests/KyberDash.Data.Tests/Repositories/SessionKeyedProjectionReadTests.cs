@@ -1,6 +1,7 @@
 using KyberDash.Contracts.Repositories;
 using KyberDash.Core.Repositories;
 using KyberDash.Data.Repositories;
+using KyberDash.Data.Repositories.Statements;
 using Xunit;
 using static KyberDash.Application.Tests.Fakes.StoreSeed;
 
@@ -107,7 +108,7 @@ public sealed class SessionKeyedProjectionReadTests : IDisposable
         ]);
         database.ExecuteStatements(
         [
-            SqlStatement.Of("UPDATE session_context_turn_headroom SET pressure = 9e999 WHERE session_id = 'sess-infinite' OR position = 1;\n"),
+            new StoreInfinitePressures(),
         ]);
 
         Dictionary<string, double?> peaks = store
@@ -159,4 +160,7 @@ public sealed class SessionKeyedProjectionReadTests : IDisposable
                         Headroom: pressure is null ? null : 100,
                         Pressure: pressure)),
                 ]));
+
+    [StoreSql("UPDATE session_context_turn_headroom SET pressure = 9e999 WHERE session_id = 'sess-infinite' OR position = 1;\n")]
+    private sealed record StoreInfinitePressures : IStoreStatement;
 }

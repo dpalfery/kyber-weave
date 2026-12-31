@@ -2,6 +2,7 @@ using System.Globalization;
 using KyberDash.Core.Repositories;
 using KyberDash.Core.Resilience;
 using KyberDash.Data.Repositories;
+using KyberDash.Data.Repositories.Statements;
 using Microsoft.Data.Sqlite;
 
 namespace KyberDash.Data.Tests.Repositories;
@@ -20,6 +21,7 @@ public sealed class RecordingStoreDatabase(string databasePath) : IStoreDatabase
 
     private readonly List<string> executedSql = [];
     private readonly List<string> executedReads = [];
+    private readonly Dictionary<string, IStoreStatement> statements = new(StringComparer.Ordinal);
 
     /// <inheritdoc />
     public string DatabasePath => inner.DatabasePath;
@@ -59,45 +61,60 @@ public sealed class RecordingStoreDatabase(string databasePath) : IStoreDatabase
     /// <summary>Counts the free pages only a vacuum reclaims.</summary>
     /// <returns>The page count.</returns>
     public long FreelistPageCount() =>
-        inner.QueryRows(
-            "PRAGMA freelist_count;\n",
-            new Dictionary<string, object?>(StringComparer.Ordinal),
-            static reader => reader.GetInt64(reader.GetOrdinal("freelist_count")))[0];
+        inner.QueryRows(new CountFreePages(), static reader => reader.GetInt64(reader.GetOrdinal("freelist_count")))[0];
 
-    /// <inheritdoc />
-    public IReadOnlyList<T> QueryRows<T>(
-        string sql,
-        IReadOnlyDictionary<string, object?> parameters,
-        Func<SqliteDataReader, T> map)
+    /// <summary>
+    /// Asks SQLite how it runs a recorded read. The statement is planned with its parameters bound, the way the
+    /// store runs it: SQLite plans a literal differently.
+    /// </summary>
+    /// <param name="read">One of <see cref="ExecutedReads"/>.</param>
+    /// <returns>The steps of the query plan.</returns>
+    // slopwatch-ignore: SW002 CA2100 suppressed because the text is a statement this database recorded in a test
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "CA2100:Review SQL queries for security vulnerabilities", Justification = "Test explains a statement it recorded.")]
+    public IReadOnlyList<string> PlanOf(string read)
     {
-        ArgumentNullException.ThrowIfNull(parameters);
-        executedSql.Add(sql);
-        executedReads.Add(RenderParameters(sql, parameters));
-        return inner.QueryRows(sql, parameters, map);
+        SqliteProvider.EnsureInitialized();
+        using SqliteConnection connection = new(
+            new SqliteConnectionStringBuilder { DataSource = DatabasePath, Pooling = false }.ToString());
+        connection.Open();
+        using SqliteCommand command = connection.CreateCommand();
+        IStoreStatement statement = statements[read];
+        command.CommandText = ExplainTextOf(statement);
+        statement.Bind(command.Parameters);
+        using SqliteDataReader reader = command.ExecuteReader();
+        List<string> steps = [];
+        while (reader.Read())
+        {
+            steps.Add(reader.GetString(reader.GetOrdinal("detail")));
+        }
+
+        return steps;
     }
 
     /// <inheritdoc />
-    public void ExecuteStatements(IReadOnlyList<SqlStatement> statements)
+    public IReadOnlyList<T> QueryRows<T>(IStoreStatement statement, Func<SqliteDataReader, T> map)
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+        executedSql.Add(StoreStatementText.Of(statement));
+        string read = StatementParameters.Render(statement, RenderLiteral);
+        executedReads.Add(read);
+        statements[read] = statement;
+        return inner.QueryRows(statement, map);
+    }
+
+    /// <inheritdoc />
+    public void ExecuteStatements(IReadOnlyList<IStoreStatement> statements)
     {
         ArgumentNullException.ThrowIfNull(statements);
-        executedSql.AddRange(statements.Select(static statement => statement.Sql));
+        executedSql.AddRange(statements.Select(StoreStatementText.Of));
         inner.ExecuteStatements(statements);
     }
 
     /// <inheritdoc />
-    public void ExecuteStatementsWithoutTransaction(IReadOnlyList<SqlStatement> statements) =>
+    public void ExecuteStatementsWithoutTransaction(IReadOnlyList<IStoreStatement> statements) =>
         inner.ExecuteStatementsWithoutTransaction(statements);
 
-    private static string RenderParameters(string sql, IReadOnlyDictionary<string, object?> parameters)
-    {
-        string rendered = sql;
-        foreach (KeyValuePair<string, object?> parameter in parameters.OrderByDescending(static parameter => parameter.Key.Length))
-        {
-            rendered = rendered.Replace(parameter.Key, RenderLiteral(parameter.Value), StringComparison.Ordinal);
-        }
-
-        return rendered;
-    }
+    private static string ExplainTextOf(IStoreStatement statement) => $"EXPLAIN QUERY PLAN {StoreStatementText.Of(statement)}";
 
     private static string RenderLiteral(object? value) => value switch
     {
@@ -106,4 +123,7 @@ public sealed class RecordingStoreDatabase(string databasePath) : IStoreDatabase
         IFormattable formattable => formattable.ToString(null, CultureInfo.InvariantCulture),
         _ => Convert.ToString(value, CultureInfo.InvariantCulture) ?? "NULL",
     };
+
+    [StoreSql("PRAGMA freelist_count;\n")]
+    private sealed record CountFreePages : IStoreStatement;
 }

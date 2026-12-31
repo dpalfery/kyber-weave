@@ -1,5 +1,6 @@
 using KyberDash.Contracts.Repositories;
 using KyberDash.Data.Collector;
+using KyberDash.Data.Repositories.TextSql;
 
 namespace KyberDash.Data.Repositories;
 
