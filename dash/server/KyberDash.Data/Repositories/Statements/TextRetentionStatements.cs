@@ -281,6 +281,56 @@ internal sealed record DeleteToolResultTexts : IStoreStatement
         parameters.Add("$spanIds", SqliteType.Text).Value = StoreValue.JsonArray(SpanIds);
 }
 
+/// <summary>Saves up to when text was deleted, unless a record was written or the operator changed the setting meanwhile.</summary>
+[StoreSql($"""
+    INSERT OR REPLACE INTO content_purge_mark (singleton_id, purged_through_utc)
+    SELECT 1, $cutoffUtc WHERE {StillHolds};
+    """)]
+internal sealed record RecordTextDeletedThrough : IStoreStatement
+{
+    /// <summary>Whether deletion is still on for these days and no record was written after the marker.</summary>
+    internal const string StillHolds =
+        $"{AdvanceWriteMarker.Stored} = $writeMarker AND EXISTS (SELECT 1 FROM operator_setting_text_retention WHERE singleton_id = 1 AND enabled = 1 AND days = $days)";
+
+    /// <summary>The cutoff, as stored text.</summary>
+    public required string CutoffUtc { get; init => field = StoreValue.NonEmptyText("content_purge_mark", "purged_through_utc", value); }
+
+    /// <summary>Days of text that deletion must still be set to keep.</summary>
+    public required int Days { get; init => field = StoreValue.PositiveInteger("content_retention", "retention_days", value); }
+
+    /// <summary>Write marker that must still be the stored one.</summary>
+    public required long WriteMarker { get; init; }
+
+    /// <inheritdoc />
+    public void Bind(SqliteParameterCollection parameters)
+    {
+        parameters.Add("$cutoffUtc", SqliteType.Text).Value = CutoffUtc;
+        parameters.Add("$days", SqliteType.Integer).Value = Days;
+        parameters.Add("$writeMarker", SqliteType.Integer).Value = WriteMarker;
+    }
+}
+
+/// <summary>Saves how many days of text the deletion kept, under the conditions of <see cref="RecordTextDeletedThrough"/>.</summary>
+[StoreSql($"""
+    INSERT OR REPLACE INTO content_retention (singleton_id, retention_days)
+    SELECT 1, $days WHERE {RecordTextDeletedThrough.StillHolds};
+    """)]
+internal sealed record RecordTextDeletionDays : IStoreStatement
+{
+    /// <summary>Days of text that were kept, and that deletion must still be set to keep.</summary>
+    public required int Days { get; init => field = StoreValue.PositiveInteger("content_retention", "retention_days", value); }
+
+    /// <summary>Write marker that must still be the stored one.</summary>
+    public required long WriteMarker { get; init; }
+
+    /// <inheritdoc />
+    public void Bind(SqliteParameterCollection parameters)
+    {
+        parameters.Add("$days", SqliteType.Integer).Value = Days;
+        parameters.Add("$writeMarker", SqliteType.Integer).Value = WriteMarker;
+    }
+}
+
 /// <summary>Removes the mark of a record that gets text again. A marked record never holds text.</summary>
 [StoreSql("DELETE FROM record_text_deletion WHERE span_id = $spanId;")]
 internal sealed record UnmarkTextDeleted : IStoreStatement

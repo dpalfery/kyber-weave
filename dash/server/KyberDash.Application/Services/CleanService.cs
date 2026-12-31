@@ -269,7 +269,7 @@ public class CleanService : ICleanService
         // The wipe deletes projection rows directly and may delete no source at all, so the pass
         // that follows would otherwise find the marker where the last pass left it and skip:
         // bumping the marker forces a full pass, and the dirty range is cleared in its favour.
-        operationalStore.SetWriteMarker(operationalStore.GetWriteMarker() + 1);
+        operationalStore.AdvanceWriteMarker();
         operationalStore.ClearProjectionDirtyState();
         operationalStore.SetLastCleanAtUtc(nowIso);
 

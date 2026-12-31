@@ -7,5 +7,6 @@ internal interface IStoreTransactions
 {
     /// <summary>Runs the statements as one write: all of them take effect, or none.</summary>
     /// <param name="statements">Statements to run in order.</param>
-    void Execute(IReadOnlyList<IStoreStatement> statements);
+    /// <returns>How many rows the statements changed. It holds only when each is an INSERT, UPDATE or DELETE.</returns>
+    int Execute(IReadOnlyList<IStoreStatement> statements);
 }

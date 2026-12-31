@@ -507,8 +507,8 @@ public sealed class TestStore :
         operational.GetWriteMarker();
 
     /// <inheritdoc />
-    public void SetWriteMarker(long recordsWriteSeq) =>
-        operational.SetWriteMarker(recordsWriteSeq);
+    public void AdvanceWriteMarker() =>
+        operational.AdvanceWriteMarker();
 
     /// <inheritdoc />
     public string? GetLastCleanAtUtc() =>
@@ -523,8 +523,8 @@ public sealed class TestStore :
         operational.GetContentRetentionDays();
 
     /// <inheritdoc />
-    public void SetContentRetentionDays(int retentionDays) =>
-        operational.SetContentRetentionDays(retentionDays);
+    public bool RecordTextDeleted(int days, string cutoffUtc, long writeMarker) =>
+        textRetention.RecordTextDeleted(days, cutoffUtc, writeMarker);
 
     /// <inheritdoc />
     public IReadOnlyList<string> SessionsWithTextIdleSince(DateTimeOffset idleSince) =>
@@ -545,10 +545,6 @@ public sealed class TestStore :
     /// <inheritdoc />
     public string? GetContentPurgeMarkUtc() =>
         operational.GetContentPurgeMarkUtc();
-
-    /// <inheritdoc />
-    public void SetContentPurgeMarkUtc(string purgedThroughUtc) =>
-        operational.SetContentPurgeMarkUtc(purgedThroughUtc);
 
     /// <inheritdoc />
     public ProjectionStateView? GetProjectionState() =>

@@ -244,7 +244,7 @@ public class TranscriptIngestionService : ITranscriptIngestionService
         // clean path does.
         if (clearedAny)
         {
-            operationalStore.SetWriteMarker(operationalStore.GetWriteMarker() + 1);
+            operationalStore.AdvanceWriteMarker();
             operationalStore.ClearProjectionDirtyState();
         }
 
@@ -381,24 +381,18 @@ public class TranscriptIngestionService : ITranscriptIngestionService
             purged += textRetention.DeleteTextOutsideSessions(recordIds, cutoff, operationalStore.GetWriteMarker());
         }
 
-        if (!IsFinished(days, cutoff))
-        {
-            return new PurgeExpiredContentResult(purged, null);
-        }
-
         string cutoffUtc = FormatUtc(cutoff);
-        operationalStore.SetContentRetentionDays(days);
-        operationalStore.SetContentPurgeMarkUtc(cutoffUtc);
-        return new PurgeExpiredContentResult(purged, cutoffUtc);
+        return new PurgeExpiredContentResult(purged, RecordFinished(days, cutoff, cutoffUtc) ? cutoffUtc : null);
     }
 
-    /// <summary>Whether no text from before the cutoff is left while the operator's choice still stands.</summary>
+    /// <summary>Records the cutoff when no text from before it is left and the operator's choice still stands.</summary>
     /// <remarks>
     /// A delete can keep some of its text, for example of a record that joined a session since it was listed, so the
-    /// store is asked again. The answers describe one moment only when no record was written between them. If one was,
-    /// they are asked again, a few times at most: the next pass can still finish.
+    /// store is asked again. The write that records the cutoff refuses when a record was written since the first
+    /// question, or when the setting changed. Then everything is asked again, a few times at most: the next pass can
+    /// still finish.
     /// </remarks>
-    private bool IsFinished(int days, DateTimeOffset cutoff)
+    private bool RecordFinished(int days, DateTimeOffset cutoff, string cutoffUtc)
     {
         for (int check = 0; check < MaxLeftoverChecks; check++)
         {
@@ -410,7 +404,7 @@ public class TranscriptIngestionService : ITranscriptIngestionService
                 return false;
             }
 
-            if (operationalStore.GetWriteMarker() == writeMarker)
+            if (textRetention.RecordTextDeleted(days, cutoffUtc, writeMarker))
             {
                 return true;
             }

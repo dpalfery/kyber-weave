@@ -299,7 +299,7 @@ public sealed partial class StoreStatementContractTests
                 $"{nameof(InsertTokenCacheModel)}.{nameof(InsertTokenCacheModel.ModelId)}",
                 $"{nameof(KeepContentPartTokenizer)}.{nameof(KeepContentPartTokenizer.Tokenizer)}",
                 $"{nameof(MarkSessionDirty)}.{nameof(MarkSessionDirty.SessionId)}",
-                $"{nameof(ReplaceContentPurgeMark)}.{nameof(ReplaceContentPurgeMark.PurgedThroughUtc)}",
+                $"{nameof(RecordTextDeletedThrough)}.{nameof(RecordTextDeletedThrough.CutoffUtc)}",
                 $"{nameof(ReplaceLastClean)}.{nameof(ReplaceLastClean.LastCleanAtUtc)}",
                 $"{nameof(ReplaceModelCatalogStatus)}.{nameof(ReplaceModelCatalogStatus.Status)}",
                 $"{nameof(UpsertMetricPoint)}.{nameof(UpsertMetricPoint.Kind)}",

@@ -275,6 +275,40 @@ public sealed class TextDeletionTests : IDisposable
         Assert.Null(store.GetContentPurgeMarkUtc());
     }
 
+    /// <summary>The setting changes after the last look at it, just before the cutoff is recorded.</summary>
+    [Theory]
+    [InlineData(false, 14)]
+    [InlineData(true, 90)]
+    public void ASettingChangedJustBeforeTheCutoffIsRecorded_RecordsNoCutoff(bool enabled, int days)
+    {
+        Write("old", Now.AddDays(-30));
+        TurnOn(14);
+        ChangingStore changing = new(store, static () => { })
+        {
+            BeforeRecording = () => store.SaveSettings(store.ReadSettings() with { TextDeletionEnabled = enabled, TextRetentionDays = days }),
+        };
+
+        Assert.Equal(new PurgeExpiredContentResult(1, null), Service(changing).PurgeExpiredContent());
+
+        Assert.Null(store.GetContentPurgeMarkUtc());
+        Assert.Null(store.GetContentRetentionDays());
+    }
+
+    [Fact]
+    public void OldTextStoredJustBeforeTheCutoffIsRecorded_RecordsNoCutoff()
+    {
+        TurnOn(14);
+        ChangingStore changing = new(store, static () => { })
+        {
+            BeforeRecording = () => WriteSession(store, "any", [Prompted("late", null, Now.AddDays(-30))]),
+        };
+
+        Assert.Equal(new PurgeExpiredContentResult(0, null), Service(changing).PurgeExpiredContent());
+
+        Assert.Equal(["late"], store.RecordsWithTextOutsideSessions(Now));
+        Assert.Null(store.GetContentPurgeMarkUtc());
+    }
+
     /// <summary>A write of new text says nothing about old text, so the pass checks again, but not without end.</summary>
     [Theory]
     [InlineData(2, true)]
@@ -373,6 +407,15 @@ public sealed class TextDeletionTests : IDisposable
         {
             BeforeLoose?.Invoke();
             return inner.DeleteTextOutsideSessions(recordIds, startedBefore, writeMarker);
+        }
+
+        /// <summary>Runs before the cutoff is recorded.</summary>
+        public Action? BeforeRecording { get; init; }
+
+        public bool RecordTextDeleted(int days, string cutoffUtc, long writeMarker)
+        {
+            BeforeRecording?.Invoke();
+            return inner.RecordTextDeleted(days, cutoffUtc, writeMarker);
         }
     }
 }

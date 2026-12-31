@@ -392,7 +392,7 @@ public sealed class SettingsRepositoryTests : IDisposable
 
         public long GetWriteMarker() => throw new NotSupportedException();
 
-        public void SetWriteMarker(long recordsWriteSeq) => throw new NotSupportedException();
+        public void AdvanceWriteMarker() => throw new NotSupportedException();
 
         public string? GetLastCleanAtUtc() => throw new NotSupportedException();
 
@@ -400,11 +400,7 @@ public sealed class SettingsRepositoryTests : IDisposable
 
         public int? GetContentRetentionDays() => throw new NotSupportedException();
 
-        public void SetContentRetentionDays(int retentionDays) => throw new NotSupportedException();
-
         public string? GetContentPurgeMarkUtc() => throw new NotSupportedException();
-
-        public void SetContentPurgeMarkUtc(string purgedThroughUtc) => throw new NotSupportedException();
 
         public ProjectionStateView? GetProjectionState() => throw new NotSupportedException();
 

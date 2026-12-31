@@ -201,7 +201,7 @@ public sealed class PricingRepositoryTests : IDisposable
 
         public long GetWriteMarker() => throw new NotSupportedException();
 
-        public void SetWriteMarker(long recordsWriteSeq) => throw new NotSupportedException();
+        public void AdvanceWriteMarker() => throw new NotSupportedException();
 
         public string? GetLastCleanAtUtc() => throw new NotSupportedException();
 
@@ -209,11 +209,7 @@ public sealed class PricingRepositoryTests : IDisposable
 
         public int? GetContentRetentionDays() => throw new NotSupportedException();
 
-        public void SetContentRetentionDays(int retentionDays) => throw new NotSupportedException();
-
         public string? GetContentPurgeMarkUtc() => throw new NotSupportedException();
-
-        public void SetContentPurgeMarkUtc(string purgedThroughUtc) => throw new NotSupportedException();
 
         public ProjectionStateView? GetProjectionState() => throw new NotSupportedException();
 
@@ -296,7 +292,7 @@ public sealed class PricingRepositoryTests : IDisposable
 
         public long GetWriteMarker() => throw failure;
 
-        public void SetWriteMarker(long recordsWriteSeq) => throw failure;
+        public void AdvanceWriteMarker() => throw failure;
 
         public string? GetLastCleanAtUtc() => throw failure;
 
@@ -304,11 +300,7 @@ public sealed class PricingRepositoryTests : IDisposable
 
         public int? GetContentRetentionDays() => throw failure;
 
-        public void SetContentRetentionDays(int retentionDays) => throw failure;
-
         public string? GetContentPurgeMarkUtc() => throw failure;
-
-        public void SetContentPurgeMarkUtc(string purgedThroughUtc) => throw failure;
 
         public ProjectionStateView? GetProjectionState() => throw failure;
 

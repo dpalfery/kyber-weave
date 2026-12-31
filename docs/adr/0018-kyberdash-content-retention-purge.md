@@ -35,7 +35,7 @@ The dedicated `kyber purge-content` CLI named in ADR 0014 was not shipped. Reten
    text back. A pass runs in the `kyberdash web` engine after the projection. The delete checks again, inside its
    own write, that the session is still idle and that no record was stored since the projection was checked.
    Otherwise it deletes nothing and the next pass tries again. The cutoff is recorded only when a pass leaves
-   none of that text behind. The text of a record that belongs to no session goes once the record itself is that old, in
+   none of that text behind, by a write that refuses if the setting changed or a record was stored meanwhile. The text of a record that belongs to no session goes once the record itself is that old, in
    groups of up to 500 records.
 3. **Sizes and results stay.** The pass deletes the text of content parts and of tool call inputs and results, and
    keeps each part's size in tokens. Sessions, records, token counts, costs and findings stay. The C# engine stores

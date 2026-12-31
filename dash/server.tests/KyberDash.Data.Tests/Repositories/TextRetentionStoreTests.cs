@@ -286,6 +286,29 @@ public sealed class TextRetentionStoreTests : IDisposable
         }
     }
 
+    /// <summary>A refused cutoff leaves the one of the last finished pass.</summary>
+    [Theory]
+    [InlineData(true, 30, 0, true)]
+    [InlineData(true, 30, -1, false)]
+    [InlineData(true, 31, 0, false)]
+    [InlineData(false, 30, 0, false)]
+    public void RecordTextDeleted_RecordsOnlyWhileTheSettingAndTheWriteMarkerStillStand(bool enabled, int days, long markerOffset, bool recorded)
+    {
+        foreach ((IRelationalStoreWriter writer, ITextRetentionStore retention, _) in Stores())
+        {
+            IOperationalStore operational = (IOperationalStore)retention;
+            WriteSession(writer, Session, [Prompted("old", Cutoff.AddDays(-2))]);
+            operational.SaveSettings(operational.ReadSettings() with { TextDeletionEnabled = true, TextRetentionDays = 14 });
+            Assert.True(retention.RecordTextDeleted(14, "2026-10-01T08:00:00Z", operational.GetWriteMarker()));
+
+            operational.SaveSettings(operational.ReadSettings() with { TextDeletionEnabled = enabled, TextRetentionDays = days });
+            Assert.Equal(recorded, retention.RecordTextDeleted(30, "2026-10-19T08:00:00Z", operational.GetWriteMarker() + markerOffset));
+
+            Assert.Equal(recorded ? "2026-10-19T08:00:00Z" : "2026-10-01T08:00:00Z", operational.GetContentPurgeMarkUtc());
+            Assert.Equal(recorded ? 30 : 14, operational.GetContentRetentionDays());
+        }
+    }
+
     private static int Delete(ITextRetentionStore retention, string sessionKey) =>
         retention.DeleteSessionText(sessionKey, Cutoff, ((IOperationalStore)retention).GetWriteMarker());
 

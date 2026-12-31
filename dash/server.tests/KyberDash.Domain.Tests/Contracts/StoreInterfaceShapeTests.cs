@@ -227,7 +227,7 @@ public class StoreInterfaceShapeTests
                 nameof(IOperationalStore.GetStoreState),
                 nameof(IOperationalStore.SetStoreState),
                 nameof(IOperationalStore.GetWriteMarker),
-                nameof(IOperationalStore.SetWriteMarker),
+                nameof(IOperationalStore.AdvanceWriteMarker),
                 nameof(IOperationalStore.GetLastCleanAtUtc),
                 nameof(IOperationalStore.SetLastCleanAtUtc),
                 nameof(IOperationalStore.GetProjectionState),

@@ -79,8 +79,8 @@ internal sealed class OperationalStore : IOperationalStore
         database.QueryRows(new StoredWriteMarker(), static reader => reader.GetInt64(reader.GetOrdinal("records_write_seq"))) is [var stored, ..] ? stored : 0L;
 
     /// <inheritdoc />
-    public void SetWriteMarker(long recordsWriteSeq) =>
-        transactions.Execute([new ReplaceWriteMarker { RecordsWriteSeq = recordsWriteSeq }]);
+    public void AdvanceWriteMarker() =>
+        transactions.Execute([new AdvanceWriteMarker()]);
 
     /// <inheritdoc />
     public string? GetLastCleanAtUtc() =>
@@ -98,19 +98,8 @@ internal sealed class OperationalStore : IOperationalStore
         database.QueryRows(new ContentRetention(), static reader => reader.GetInt32(reader.GetOrdinal("retention_days"))) is [var stored, ..] ? stored : null;
 
     /// <inheritdoc />
-    public void SetContentRetentionDays(int retentionDays) =>
-        transactions.Execute([new ReplaceContentRetention { RetentionDays = retentionDays }]);
-
-    /// <inheritdoc />
     public string? GetContentPurgeMarkUtc() =>
         database.QueryRows(new ContentPurgeMark(), static reader => reader.GetString(reader.GetOrdinal("purged_through_utc"))) is [var stored, ..] ? stored : null;
-
-    /// <inheritdoc />
-    public void SetContentPurgeMarkUtc(string purgedThroughUtc)
-    {
-        ArgumentNullException.ThrowIfNull(purgedThroughUtc);
-        transactions.Execute([new ReplaceContentPurgeMark { PurgedThroughUtc = purgedThroughUtc }]);
-    }
 
     /// <inheritdoc />
     public ProjectionStateView? GetProjectionState() =>

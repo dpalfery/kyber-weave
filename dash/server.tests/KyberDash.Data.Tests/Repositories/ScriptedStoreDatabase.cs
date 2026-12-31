@@ -83,7 +83,7 @@ public sealed class ScriptedStoreDatabase(string databasePath, IRelationalStoreF
     }
 
     /// <inheritdoc />
-    public void ExecuteStatements(IReadOnlyList<IStoreStatement> statements)
+    public int ExecuteStatements(IReadOnlyList<IStoreStatement> statements)
     {
         if (!fileSystem.FileExists(DatabasePath) && Path.GetDirectoryName(DatabasePath) is { Length: > 0 } directory)
         {
@@ -95,6 +95,8 @@ public sealed class ScriptedStoreDatabase(string databasePath, IRelationalStoreF
         {
             throw failure.Exception;
         }
+
+        return 0;
     }
 
     /// <inheritdoc />

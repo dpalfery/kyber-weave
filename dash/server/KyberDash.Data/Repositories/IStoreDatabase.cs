@@ -27,7 +27,8 @@ public interface IStoreDatabase
 
     /// <summary>Runs statements in one immediate transaction: all of them take effect, or none.</summary>
     /// <param name="statements">Statements to run in order.</param>
-    void ExecuteStatements(IReadOnlyList<IStoreStatement> statements);
+    /// <returns>How many rows the statements changed. It holds only when each is an INSERT, UPDATE or DELETE.</returns>
+    int ExecuteStatements(IReadOnlyList<IStoreStatement> statements);
 
     /// <summary>Runs statements SQLite refuses inside a transaction, such as <c>VACUUM</c> and journal-mode changes.</summary>
     /// <param name="statements">Statements to run in order.</param>

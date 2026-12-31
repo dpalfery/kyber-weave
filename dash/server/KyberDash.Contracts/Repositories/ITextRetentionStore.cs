@@ -39,4 +39,17 @@ public interface ITextRetentionStore
     /// <param name="writeMarker">Nothing is deleted when a record was written after this write marker.</param>
     /// <returns>How many texts were deleted.</returns>
     int DeleteTextOutsideSessions(IReadOnlyList<string> recordIds, DateTimeOffset startedBefore, long writeMarker);
+
+    /// <summary>
+    /// Records, in one write, that no text from before a cutoff is left (<c>content_purge_mark</c>) and how many days
+    /// of text were kept (<c>content_retention</c>).
+    /// </summary>
+    /// <param name="days">Nothing is recorded unless deletion is on and set to this many days.</param>
+    /// <param name="cutoffUtc">The cutoff, as ISO-8601 UTC text.</param>
+    /// <param name="writeMarker">Nothing is recorded when a record was written after this write marker.</param>
+    /// <returns>Whether it was recorded.</returns>
+    /// <remarks>
+    /// Both conditions are checked inside the write, so what the caller found at that write marker still holds.
+    /// </remarks>
+    bool RecordTextDeleted(int days, string cutoffUtc, long writeMarker);
 }

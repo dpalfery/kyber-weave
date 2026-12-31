@@ -53,6 +53,17 @@ internal sealed class TextRetentionStore : ITextRetentionStore
             recordIds,
             new MarkTextOutsideSessionsDeleted { SpanIds = recordIds, StartedBefore = startedBefore, WriteMarker = writeMarker });
 
+    /// <inheritdoc />
+    public bool RecordTextDeleted(int days, string cutoffUtc, long writeMarker)
+    {
+        ArgumentNullException.ThrowIfNull(cutoffUtc);
+        return transactions.Execute(
+        [
+            new RecordTextDeletedThrough { CutoffUtc = cutoffUtc, Days = days, WriteMarker = writeMarker },
+            new RecordTextDeletionDays { Days = days, WriteMarker = writeMarker },
+        ]) > 0;
+    }
+
     /// <summary>Deletes the text of records in one write, whose first statement marks them or refuses.</summary>
     /// <remarks>
     /// The texts are measured before the write and a group of records at a time, so the write holds only sizes. A

@@ -3417,12 +3417,12 @@ public class InMemoryRelationalStore :
     }
 
     /// <inheritdoc />
-    public void SetWriteMarker(long recordsWriteSeq)
+    public void AdvanceWriteMarker()
     {
         lock (syncRoot)
         {
             StoreState working = state.Clone();
-            ReplaceSingleton(working, "store_write_marker", ("records_write_seq", recordsWriteSeq));
+            ReplaceSingleton(working, "store_write_marker", ("records_write_seq", GetWriteMarker() + 1));
             state = working;
         }
     }
@@ -3464,13 +3464,20 @@ public class InMemoryRelationalStore :
     }
 
     /// <inheritdoc />
-    public void SetContentRetentionDays(int retentionDays)
+    public bool RecordTextDeleted(int days, string cutoffUtc, long writeMarker)
     {
         lock (syncRoot)
         {
+            if (GetWriteMarker() != writeMarker || ReadSettings().TextDeletionDays != days)
+            {
+                return false;
+            }
+
             StoreState working = state.Clone();
-            ReplaceSingleton(working, "content_retention", ("retention_days", (long)retentionDays));
+            ReplaceSingleton(working, "content_purge_mark", ("purged_through_utc", cutoffUtc));
+            ReplaceSingleton(working, "content_retention", ("retention_days", (long)days));
             state = working;
+            return true;
         }
     }
 
@@ -3614,17 +3621,6 @@ public class InMemoryRelationalStore :
         lock (syncRoot)
         {
             return ReadSingletonString(state, "content_purge_mark", "purged_through_utc");
-        }
-    }
-
-    /// <inheritdoc />
-    public void SetContentPurgeMarkUtc(string purgedThroughUtc)
-    {
-        lock (syncRoot)
-        {
-            StoreState working = state.Clone();
-            ReplaceSingleton(working, "content_purge_mark", ("purged_through_utc", purgedThroughUtc));
-            state = working;
         }
     }
 
