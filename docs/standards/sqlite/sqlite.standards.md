@@ -141,7 +141,7 @@ internal sealed record ProjectedSessionTurns : IStoreStatement
 | Text that is stored | `StoreValue.Text("table", "column", value)`, or `NonEmptyText`. It refuses a missing value and a JSON document, and its message names the column. |
 | Number that is stored | `StoreValue.Finite` for a real number. Where the schema has a check, as for a `NonNegInt` or `NonNegReal` column, SQLite refuses a value out of range while the batch runs, with its own error. An `IntCol` or `RealCol` column has no range check: if its value has a range, the property must check it. |
 | Value of a closed set | The enum as the property's type, set through `StoreValue.InSet`, which refuses an undefined value. `Bind` calls `StoredVocabulary`. |
-| Time | `DateTimeOffset` as the property's type; `Bind` calls `StoredTimestamp.Format`. |
+| Time | `DateTimeOffset` as the property's type; `Bind` calls `StoredTimestamp.Format`. When the caller already holds the time as stored text, use `StoreValue.NonEmptyText`. |
 | Statement without values | No `Bind`; the interface has an empty default. |
 | SQL a test needs | A statement type in the test project. |
 

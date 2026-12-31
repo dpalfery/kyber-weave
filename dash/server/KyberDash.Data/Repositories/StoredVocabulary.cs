@@ -144,6 +144,13 @@ internal static class StoredVocabulary
         _ => throw new StoredDataException($"Unrecognized record_reported_total.direction '{value}'."),
     };
 
+    internal static string FormatProblemSeverity(ProblemSeverity severity) => severity switch
+    {
+        ProblemSeverity.Error => "error",
+        ProblemSeverity.Warning => "warning",
+        _ => throw new DashValidationException(StoreErrorCodes.ConstraintViolatedCode, $"Unsupported ProblemSeverity '{severity}'."),
+    };
+
     internal static ProblemSeverity ParseProblemSeverityValue(string value)
     {
         if (string.Equals(value, "error", StringComparison.OrdinalIgnoreCase))

@@ -1,6 +1,8 @@
+using KyberDash.Core.Exceptions;
 using KyberDash.Core.Repositories;
 using KyberDash.Data.Collector;
 using KyberDash.Data.Repositories.Statements;
+using KyberDash.Domain;
 
 namespace KyberDash.Data.Repositories;
 
@@ -13,7 +15,7 @@ internal static class IngestProblemSql
         batch.Add(new UpsertIngestProblem
         {
             ProblemKey = key,
-            Severity = problem.Severity,
+            Severity = SeverityToStore(problem.Severity),
             Code = problem.Code,
             Message = problem.Message,
         });
@@ -55,4 +57,13 @@ internal static class IngestProblemSql
             batch.Add(new InsertIngestProblemStack { ProblemKey = key, Stack = problem.Stack });
         }
     }
+
+    /// <summary>Returns the severity a mapper named. Any word but <c>error</c> and <c>warning</c> is refused.</summary>
+    private static ProblemSeverity SeverityToStore(string severity) =>
+        StoreValue.Text("ingest_problem", "severity", severity) switch
+        {
+            "error" => ProblemSeverity.Error,
+            "warning" => ProblemSeverity.Warning,
+            _ => throw new DashValidationException(StoreErrorCodes.ConstraintViolatedCode, $"Unsupported ProblemSeverity '{severity}'."),
+        };
 }
