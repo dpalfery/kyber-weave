@@ -305,9 +305,20 @@ public record SourceDiscoveryContext(
 /// </summary>
 /// <param name="Sources">Discovered source units ordered deterministically.</param>
 /// <param name="Problems">Structured ingest problems emitted during discovery.</param>
+/// <param name="ListedDatabases">Databases this pass read to the end.</param>
 public record SourceDiscoveryResult(
     IReadOnlyList<SourceUnit> Sources,
-    IReadOnlyList<CollectedProblem> Problems);
+    IReadOnlyList<CollectedProblem> Problems,
+    IReadOnlyList<ListedDatabase>? ListedDatabases = null);
+
+/// <summary>
+/// A database whose conversations discovery listed to the end. The same pass reports the problems it found there, so an
+/// older stored problem with this database as its location is out of date. One kind depends on the import window: a
+/// conversation id that holds the key separator is reported only while the conversation is inside the window.
+/// </summary>
+/// <param name="HarnessId">Harness the database belongs to.</param>
+/// <param name="DatabasePath">Path of the database, as the problems name it in their location.</param>
+public record ListedDatabase(string HarnessId, string DatabasePath);
 
 /// <summary>
 /// Contract for discovering and reading native source units for one harness surface.

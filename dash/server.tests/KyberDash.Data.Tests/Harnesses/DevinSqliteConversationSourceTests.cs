@@ -66,6 +66,24 @@ public class DevinSqliteConversationSourceTests
     }
 
     [Fact]
+    public void ListConversations_ActivityInMilliseconds_IsReportedAndNotGuessedAt()
+    {
+        InMemoryHarnessSqliteSource sqlite = new();
+        sqlite.AddDatabase(DatabasePath)
+            .AddRow("devin.conversations", Row("s1", 1_790_506_646_000L, 1L))
+            .AddRow("devin.conversations", Row("s2", 1_790_506_646L, 2L));
+        using IHarnessSqliteDatabase database = sqlite.Open(DatabasePath);
+        List<CollectedProblem> problems = [];
+
+        SqliteConversation listed = Assert.Single(new DevinSqliteConversationSource().ListConversations(
+            Context(database, since: null, problems)));
+
+        Assert.Equal("s2", listed.Id);
+        Assert.Equal(DateTimeOffset.FromUnixTimeSeconds(1_790_506_646), listed.LastActivityUtc);
+        Assert.Contains("1790506646000", Assert.Single(problems).Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void ListConversations_UnparseableActivity_RecordsAProblemNamingTheSession_AndListsTheOthers()
     {
         InMemoryHarnessSqliteSource sqlite = new();
@@ -193,7 +211,7 @@ public class DevinSqliteConversationSourceTests
         Assert.Throws<InvalidDataException>(() => Export(database, "gone"));
     }
 
-    private static Dictionary<string, object?> Row(string id, string lastActivityAt, object nodeCount) => new()
+    private static Dictionary<string, object?> Row(string id, object lastActivityAt, object nodeCount) => new()
     {
         ["id"] = id,
         ["last_activity_at"] = lastActivityAt,

@@ -79,8 +79,9 @@ Checked:
 
 - Old and new readers ran on copies of real Kilo, Cursor and Devin databases and on a generated Warp database. The column
   lists, conversation lists, problems and 433 exports were equal, and so was the time.
-- Every real Devin session on that machine is skipped while listing, before and after this change, because Devin stored
-  `last_activity_at` as a number. Its exports were compared by asking for each session directly.
+- Every real Devin session on that machine was skipped while listing, because Devin stores its dates as whole Unix
+  seconds and the reader expected text. Its exports were compared by asking for each session directly. The reader now
+  reads those numbers: four of the five sessions import, and the fifth is larger than the 64 MiB export limit.
 - A query whose SQL names a value that it does not bind is still refused. The error is now the one of the SQLite library.
 
 ## Closeout mapping

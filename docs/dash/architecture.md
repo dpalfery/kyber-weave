@@ -6,7 +6,7 @@ component: KyberDash
 source-root: dash
 status: current
 owner: dpalfery
-last-reviewed: 2026-12-30
+last-reviewed: 2026-12-31
 decided-by:
   - adr/0084-kyberdash-csharp-engine
   - adr/0020-kyberdash-one-time-fork
@@ -1178,15 +1178,15 @@ run that always imports ([ADR 0033](../adr/0033-kyberdash-surfaces-are-display-l
 The contract is [ADR 0016](../adr/0016-kyberdash-harness-source-refresh.md).
 
 **A present-but-unreadable store is a problem, not an empty history.** Discovery does not silently skip
-a SQLite store that exists but will not open, or that fails its required-table check: the recorded
-unreadable error surfaces during parsing, and `TranscriptIngestionService.RefreshHarnessSources` records a
-`PROVIDER_PARSE_ERROR` problem row via `IRelationalStoreWriter.WriteProblem` attributed to the harness and
-naming the database while continuing other harnesses. An **absent** store stays silent, because
+a SQLite store that exists but will not open, or that fails its required-table check: it records
+`SQLITE_SOURCE_UNREADABLE` or `SQLITE_SOURCE_SCHEMA_MISSING`, attributed to the harness and naming the
+database, and other harnesses continue. An **absent** store stays silent, because
 absence is a negative existence check. The Kilo databases read through the same rule.
 
-**Job rows persist until cleaned.** `IRelationalStoreWriter.WriteProblem` persists problem rows without pruning
-previously healed job-level entries, so a per-harness Clean is used to clear resolved job-level
-problem rows alongside records, provenance and checkpoints.
+**A discovery problem goes when the database no longer has it.** An import that lists a database to the end deletes the
+harness's stored problems whose location is that database and that it did not find again (`DiscoveryProblems.Store`). A
+database it could not list keeps them. This does not wait for a session to be imported, because a session older than
+the import window never is.
 
 ### Claude Desktop and CLI file-synth content
 
@@ -1563,6 +1563,7 @@ conversations and writes one conversation's export; the reader owns discovery, t
 - **Problems, never silence.** Discovery failures are `CollectedProblem` warnings keyed
   `sqlite-source:<code>:<harness>:<path>`: `SQLITE_SOURCE_UNREADABLE` (the database cannot be opened or read) and
   `SQLITE_SOURCE_SCHEMA_MISSING` (a required table or column is absent, so the database is refused rather than half read).
+  They go once the database lists without them ([when](#local-harness-source-refresh)).
   Read failures fail only their unit with `SQLITE_EXPORT_CAP_EXCEEDED` or `SQLITE_COPY_CAP_EXCEEDED`. An Antigravity `.pb`
   file, whose format has no schema here, records `ANTIGRAVITY_PB_UNREADABLE` instead of an empty batch. See the
   [runbook](runbook.md) for the operator's response.

@@ -4,7 +4,7 @@ title: Todos
 doc-type: index
 status: current
 owner: dpalfery
-last-reviewed: 2026-12-30
+last-reviewed: 2026-12-31
 ---
 
 # Todos
@@ -65,7 +65,7 @@ last-reviewed: YYYY-MM-DD
 | [claude-conductor-live-verification.md](claude-conductor-live-verification.md) | KyberSquad | draft | Verify PR #136's `/conductor` skill in a live Claude Code session, and that the conductor loads the shared `delivery-execution` skill and the widened `bug-crusher` roster starts a specialist; the corpus tests do not establish runtime behaviour. |
 | [squad-lease-contention-cross-process.md](squad-lease-contention-cross-process.md) | KyberSquad | draft | `SquadDeploymentStateTransactionTests` lease-contention cases fail on a fixed 5-second wait when the machine is loaded; root cause not yet reproduced. |
 | [kyberdash-skills-view-follow-ups.md](kyberdash-skills-view-follow-ups.md) | KyberDash | draft | Non-blocking follow-ups from the skills view: inactive-skill finding volume, listing-delta payload growth, missing Pi, Copilot CLI and Claude Desktop captures, a live visual check, and small cleanups. |
-| [kyberdash-job-problem-reconciliation.md](kyberdash-job-problem-reconciliation.md) | KyberDash | draft | A `harness:<id>:job` `PROVIDER_PARSE_ERROR` row persists after the store heals because `reconcileSourceProblems` owns source-keyed rows only; deferred from the Kilo collection plan with three candidate repairs. |
+| [kyberdash-job-problem-reconciliation.md](../archive/todo/kyberdash-job-problem-reconciliation.md) | KyberDash | archived | Delivered 2026-12-31: an import that lists a database to the end deletes the stored problems about it that it did not find again. |
 | [kyberdash-wipe-audit-retention-decision.md](kyberdash-wipe-audit-retention-decision.md) | KyberDash | draft | A wipe-all keeps `refresh_run`, `metadata`, `ingest_log`, `token_cache` and the window catalog by design; decide whether to supersede ADR 0032 decision 8 or add an opt-in hard reset. Reclamation itself is done. |
 | [kyberdash-quarantine-harness-index.md](kyberdash-quarantine-harness-index.md) | KyberDash | draft | `quarantine` by `harness` is the one read that scans; measure the wipe path before adding an index that taxes the busiest insert path, and consider payload retention instead. |
 | [factory-parent-child-lineage-not-projected.md](factory-parent-child-lineage-not-projected.md) | KyberDash | draft | A Factory child session is discovered and its counters paired, but nothing links it to its parent; the plugin cannot supply the link, and decide whether the transcript's `parentId` should be projected. |

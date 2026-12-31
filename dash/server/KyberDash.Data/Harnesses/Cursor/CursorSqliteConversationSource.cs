@@ -108,6 +108,7 @@ public class CursorSqliteConversationSource : ISqliteConversationSource
             try
             {
                 IReadOnlyList<string> composerIds = ReadWorkspaceComposerIds(context.Sqlite, databasePath);
+                context.ListedDatabases?.Add(new ListedDatabase(context.HarnessId, databasePath));
                 if (companionKey is null)
                 {
                     continue;

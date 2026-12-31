@@ -6,7 +6,7 @@ status: current
 component: KyberDash
 source-root: dash
 owner: dpalfery
-last-reviewed: 2026-12-06
+last-reviewed: 2026-12-31
 decided-by:
   - adr/0084-kyberdash-csharp-engine
   - adr/0031-kyberdash-capture-command-owns-harness-telemetry-keys
@@ -2176,13 +2176,11 @@ Applies to Kilo (`kilo.db`), Warp (`warp.sqlite`), Cursor (`state.vscdb`) and De
   `…/Code/User/globalStorage/kilocode.kilo-code` is a separate harness, `kilo-vscode-legacy`; it
   carries no reader-compatible content, so its turns show counters with honest not-measured
   content rather than empty content.
-- **A `PROVIDER_PARSE_ERROR` naming kilo.db** means the file exists but will not open, or is
-  missing an expected table (`session`, `message`, `part`). That is a reported problem, not an
-  empty history — an absent store stays silent. A store that was locked or corrupt and has since
-  healed leaves the recorded job-level problem row behind until that harness is cleaned
-  (`CanonStoreRepository.RecordProblems` upserts rows without pruning resolved job-level entries). Workaround: a per-harness
-  [`kyber clean`](#2b-database-clean-dash-clean) removes the harness's problem rows — it also wipes
-  its records and checkpoints, so the next refresh re-reads them.
+- **A `SQLITE_SOURCE_UNREADABLE` naming kilo.db** means the file exists but cannot be opened or read or,
+  when the message names a session, that only that session is skipped. `SQLITE_SOURCE_SCHEMA_MISSING`
+  means the file lacks an expected table or column (`session`, `message`, `part`). That is a reported
+  problem, not an empty history — an absent store stays silent. Nothing needs cleaning afterwards: the
+  next import that lists the database without finding the problem again removes it.
 - **System prompt, tool definitions or skills show "not measurable":** those come from the Kilo
   capture plugin, not kilo.db. Install it with the **Enable** button on the Kilo Code row in
   Settings, or `kyberdash kyber capture enable --harness kilo`,
