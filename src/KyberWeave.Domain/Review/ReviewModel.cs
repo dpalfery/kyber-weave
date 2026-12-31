@@ -13,10 +13,10 @@ public enum ReviewSeverity
     /// <summary>A purely stylistic point with no effect on how the application operates; raised only at fix level <c>nitpick</c>.</summary>
     Nitpick,
 
-    /// <summary>Real but bounded: a narrow edge case, a misleading comment or document statement, a missing test for a stated behaviour.</summary>
+    /// <summary>Real but bounded: a narrow edge case, a missing test for a stated behaviour.</summary>
     Minor,
 
-    /// <summary>Wrong, or failing under conditions a real user reaches.</summary>
+    /// <summary>Wrong, or failing under conditions a real user reaches; a comment or document statement that is wrong or misleading.</summary>
     Major,
 
     /// <summary>Data loss, a security hole, corruption, or behaviour that breaks silently.</summary>
