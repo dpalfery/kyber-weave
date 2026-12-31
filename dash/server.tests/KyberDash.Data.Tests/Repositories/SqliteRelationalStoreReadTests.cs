@@ -1393,13 +1393,13 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
         // and it names the roots only: the children are found by the join, not asked for.
         string previewScript = Assert.Single(previewRead.Scripts);
         Assert.Contains("row_number() OVER", previewScript, StringComparison.Ordinal);
-        Assert.All(rootIds, id => Assert.Contains(KeyLiteral(id), previewScript, StringComparison.Ordinal));
-        Assert.All(childIds, id => Assert.DoesNotContain(KeyLiteral(id), previewScript, StringComparison.Ordinal));
+        Assert.All(rootIds, id => Assert.True(RecordingStoreDatabase.BindsKey(previewScript, id), id));
+        Assert.All(childIds, id => Assert.False(RecordingStoreDatabase.BindsKey(previewScript, id), id));
 
         // The keyed header fetch names the preview's children and nothing else.
         string childHeaderScript = Assert.Single(childHeaderRead.Scripts);
-        Assert.All(childIds, id => Assert.Contains(KeyLiteral(id), childHeaderScript, StringComparison.Ordinal));
-        Assert.All(rootIds, id => Assert.DoesNotContain(KeyLiteral(id), childHeaderScript, StringComparison.Ordinal));
+        Assert.All(childIds, id => Assert.True(RecordingStoreDatabase.BindsKey(childHeaderScript, id), id));
+        Assert.All(rootIds, id => Assert.False(RecordingStoreDatabase.BindsKey(childHeaderScript, id), id));
 
         // Every statement of the figures pass is bound to the whole page, and the pass issues the
         // same number of statements however many keys it prices.
@@ -1431,7 +1431,7 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
             "sess-\"double\"",
             @"sess-back\slash",
             "sess-é-日本-🚀",
-            .. Enumerable.Range(0, SqlText.MaxKeysPerStatement + 10).Select(static index => $"sess-{index}"),
+            .. Enumerable.Range(0, 700).Select(static index => $"sess-{index}"),
         ];
         for (int index = 0; index < keys.Length; index++)
         {

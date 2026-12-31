@@ -677,6 +677,20 @@ public static class SettingsCleanDoctorReportTests
             Assert.Contains("**dormant-tool-schema**", output, StringComparison.Ordinal);
         }
 
+        /// <summary>A blank filter names nothing, so the findings list ignores it as the rest of the report does.</summary>
+        [Theory]
+        [InlineData("")]
+        [InlineData(" ")]
+        public void BlankRunAndSessionFiltersAreIgnored(string blank)
+        {
+            Harness harness = new(populated: true);
+
+            (int exitCode, string output) = harness.Reports.GenerateReport("markdown", sessionId: blank, runId: blank);
+
+            Assert.Equal(0, exitCode);
+            Assert.Contains("**dormant-tool-schema**", output, StringComparison.Ordinal);
+        }
+
         [Fact]
         public void MarkdownRendersMeasuredRollupMetrics()
         {

@@ -11,12 +11,6 @@ namespace KyberDash.Data.Repositories;
 /// <summary>Binds values into store SQL, checks them on the way in and reads them back out of a row.</summary>
 internal static class SqlText
 {
-    /// <summary>
-    /// The most session keys one statement binds. A statement may use its key list twice, so this keeps it
-    /// under 500 variables, the limit of the system SQLite macOS ships, however many sessions the store holds.
-    /// </summary>
-    internal const int MaxKeysPerStatement = 240;
-
     internal static string GuardedText(string tableName, string columnName, string? value) =>
         StoreValue.Text(tableName, columnName, value);
 
@@ -39,43 +33,6 @@ internal static class SqlText
                 StoreErrorCodes.ConstraintViolatedCode,
                 $"Table '{tableName}' requires both '{firstColumn}' and '{secondColumn}' when either is present.");
         }
-    }
-
-    internal static void AppendOptionalTextChild(
-        SqlBatch batch,
-        string tableName,
-        string keyColumn,
-        string keyValue,
-        string valueColumn,
-        string? value)
-    {
-        if (value is null)
-        {
-            return;
-        }
-
-        string valueText = GuardedText(tableName, valueColumn, value);
-        string keyParam = batch.Add(keyValue);
-        string valueParam = batch.Add(valueText);
-        batch.Append($"INSERT INTO {tableName} ({keyColumn}, {valueColumn}) VALUES ({keyParam}, {valueParam});\n");
-    }
-
-    internal static void AppendOptionalLongChild(
-        SqlBatch batch,
-        string tableName,
-        string keyColumn,
-        string keyValue,
-        string valueColumn,
-        long? value)
-    {
-        if (!value.HasValue)
-        {
-            return;
-        }
-
-        string keyParam = batch.Add(keyValue);
-        string valueParam = batch.Add(value.Value);
-        batch.Append($"INSERT INTO {tableName} ({keyColumn}, {valueColumn}) VALUES ({keyParam}, {valueParam});\n");
     }
 
     internal static void AppendOptionalNonEmptyTextChild(
@@ -166,41 +123,21 @@ internal static class SqlText
         return list;
     }
 
-    /// <summary>Builds the <c>IN (…)</c> list that binds <paramref name="keys"/> as parameters.</summary>
-    /// <param name="keys">Text keys to bind; never empty.</param>
-    /// <param name="parameters">Parameter values the list binds.</param>
-    /// <returns>The comma-separated parameter markers.</returns>
-    internal static string SessionKeyListFilter(IReadOnlyCollection<string> keys, Dictionary<string, object?> parameters) =>
-        string.Join(", ", keys.Select(key => Bind(parameters, key)));
-
-    /// <summary>
-    /// Runs a per-session read over <paramref name="sessionKeys"/> in chunks of at most
-    /// <see cref="MaxKeysPerStatement"/> and merges the per-session results. Each session's rows come from
-    /// one chunk, so merging never splits a session.
-    /// </summary>
-    /// <typeparam name="TValue">What the read returns per session.</typeparam>
-    /// <param name="sessionKeys">Session keys to read.</param>
-    /// <param name="read">The read for one chunk of keys.</param>
-    /// <returns>The merged results, by session key.</returns>
-    internal static Dictionary<string, TValue> MergeKeyChunks<TValue>(
-        IReadOnlyList<string> sessionKeys,
-        Func<IReadOnlyList<string>, Dictionary<string, TValue>> read)
+    /// <summary>Groups rows by their key, each group in the order of the rows.</summary>
+    /// <typeparam name="TKey">What the rows are grouped by.</typeparam>
+    /// <typeparam name="TValue">What a row holds.</typeparam>
+    /// <param name="rows">Rows to group.</param>
+    /// <returns>The values by key.</returns>
+    internal static Dictionary<TKey, List<TValue>> Group<TKey, TValue>(IEnumerable<(TKey Key, TValue Value)> rows)
+        where TKey : notnull
     {
-        if (sessionKeys.Count <= MaxKeysPerStatement)
+        Dictionary<TKey, List<TValue>> groups = [];
+        foreach ((TKey key, TValue value) in rows)
         {
-            return read(sessionKeys);
+            GetOrCreateList(groups, key).Add(value);
         }
 
-        Dictionary<string, TValue> merged = new(StringComparer.Ordinal);
-        foreach (string[] chunk in sessionKeys.Distinct(StringComparer.Ordinal).Chunk(MaxKeysPerStatement))
-        {
-            foreach (KeyValuePair<string, TValue> entry in read(chunk))
-            {
-                merged[entry.Key] = entry.Value;
-            }
-        }
-
-        return merged;
+        return groups;
     }
 
     internal static string CellText(SqliteDataReader reader, string columnName) =>

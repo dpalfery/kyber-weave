@@ -36,8 +36,6 @@ public sealed partial class StoreStatementContractTests
     private static readonly string[] FilesWithTextSql =
     [
         "OperationalStore.cs",
-        "ProjectionStore.cs",
-        "ProjectionWriteSql.cs",
     ];
 
     /// <summary>The files that define the text path and go away with it.</summary>
