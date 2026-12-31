@@ -45,10 +45,9 @@ times, once after each change that moved it.
 5. **Two types write their own SQL, because a table name cannot be a parameter.** `CreateTablesStatement` and
    `StoredTableStatement` take the schema catalog's own definitions and refuse any other. `StoreStatementText`
    names them and refuses every other type without the attribute.
-6. **The store moves in six steps.** Classes that have not moved still use `SqlStatement`, which holds text. Their reads
-   import a helper from its own namespace, and their writes collect text in a `SqlBatch`.
-   `StoreStatementContractTests` lists those files. It fails when another file uses SQL text, and when a
-   listed file no longer does. The last step deletes the text path.
+6. **The store moves in six steps.** Every store class has moved. The types that carry text, `SqlStatement` and
+   `TextSqlQueries`, have no caller, and the last step deletes them. `StoreStatementContractTests` fails when any
+   store file uses SQL text.
 
 ## Alternatives rejected
 
@@ -65,4 +64,4 @@ times, once after each change that moved it.
 - A test prepares every statement type of the store that has fixed SQL against the current schema, and checks
   that each property binds the parameter of its name. A misspelled column or parameter fails without a test of
   its own. The two types that write their own SQL have their own tests.
-- Until the last step, the protection covers the classes that have moved and any new file.
+- Until the last step, only that test stops new code from calling the types that carry text.

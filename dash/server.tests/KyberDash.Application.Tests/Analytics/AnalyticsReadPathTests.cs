@@ -1681,6 +1681,8 @@ public sealed class AnalyticsReadPathTests
             "ok",
             2));
         ((IOperationalStore)store).RecordIngest("otlp", 1, "2026-11-19T11:06:00.000Z");
+        ((IOperationalStore)store).RecordIngest("otlp", 4, "2026-11-19T11:02:00.000Z");
+        ((IOperationalStore)store).RecordIngest("proxy", 3, "2026-11-19T11:10:00.000Z");
         ((IOperationalStore)store).UpsertSourceCheckpoint(new SourceCheckpoint(
             "claude-code",
             "/tmp/a.jsonl",
@@ -1704,7 +1706,12 @@ public sealed class AnalyticsReadPathTests
         Assert.Equal("2026-11-19T11:05:00.000Z", coverage.GetProperty("refresh").GetProperty("lastSuccessAt").GetString());
         Assert.Equal(2, coverage.GetProperty("refresh").GetProperty("historyWeeks").GetInt32());
         Assert.Equal("known", coverage.GetProperty("ingest").GetProperty("status").GetString());
-        Assert.Equal("2026-11-19T11:06:00.000Z", coverage.GetProperty("ingest").GetProperty("lastReceivedAt").GetString());
+        Assert.Equal("2026-11-19T11:10:00.000Z", coverage.GetProperty("ingest").GetProperty("lastReceivedAt").GetString());
+        Assert.Equal(
+            [("otlp", 5L, "2026-11-19T11:06:00.000Z"), ("proxy", 3L, "2026-11-19T11:10:00.000Z")],
+            coverage.GetProperty("ingest").GetProperty("sources").EnumerateArray()
+                .Select(static source => (Name: source.GetProperty("source").GetString(), Count: source.GetProperty("ingestedCount").GetInt64(), LastAt: source.GetProperty("lastReceivedAt").GetString()))
+                .Where(static source => source.Count > 0));
         Assert.True(coverage.GetProperty("ingest").GetProperty("sources").GetArrayLength() > 0);
         Assert.True(coverage.GetProperty("quarantineByReason").ValueKind is JsonValueKind.Array);
         Assert.Equal(1, coverage.GetProperty("checkpoints").GetArrayLength());
@@ -1717,6 +1724,17 @@ public sealed class AnalyticsReadPathTests
         JsonElement projectionHealth = coverage.GetProperty("projection");
         Assert.Equal("ok", projectionHealth.GetProperty("status").GetString());
         Assert.Equal(0, projectionHealth.GetProperty("failedSessions").GetArrayLength());
+    }
+
+    [Fact]
+    public void GetCoverage_NothingIngested_SaysSo()
+    {
+        JsonElement ingest = CreateBridge(new InMemoryRelationalStore(), pricing: new FakePricingRepository()).GetCoverage().GetProperty("ingest");
+
+        Assert.Equal("unknown", ingest.GetProperty("status").GetString());
+        Assert.Equal("no receiver activity recorded", ingest.GetProperty("reason").GetString());
+        Assert.Empty(ingest.GetProperty("sources").EnumerateArray());
+        Assert.Equal(JsonValueKind.Null, ingest.GetProperty("lastReceivedAt").ValueKind);
     }
 
     /// <summary>Predictions record, list, and calibrate through the projection store.</summary>

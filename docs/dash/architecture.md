@@ -1477,9 +1477,9 @@ A read of whole precomputed sessions reads their headers first, and then each de
 A statement refuses an empty id, so a caller turns a blank filter into no filter first.
 A write is one list of statements that runs in one transaction. `RecordWriter` puts the list together with a static helper
 for each area: `RecordContentSql`, `RecordToolSql`, `IngestProblemSql` and `StoreWriteMarker`. `ProjectionStore` does so
-with `ProjectionWriteSql`.
-Classes that have not moved to statement types still use SQL text: reads through `Repositories/TextSql/`, writes
-through `SqlBatch`. `StoreStatementContractTests` lists them and fails when another file uses SQL text.
+with `ProjectionWriteSql`, and `OperationalStore` with `OperationalWriteSql`.
+No store class uses SQL text, and `StoreStatementContractTests` fails when one does. The types that carry text,
+`SqlStatement` and `TextSqlQueries`, have no caller and are deleted next.
 
 `AddDashDataServices` registers these components, the data-layer repositories that sit on
 them, and every harness mapper; the live read path (`KyberBridgeEngine`, projection, rollups,

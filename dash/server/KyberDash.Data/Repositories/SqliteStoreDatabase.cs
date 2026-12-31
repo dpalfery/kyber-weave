@@ -264,7 +264,7 @@ internal sealed class SqliteStoreDatabase : IStoreDatabase
     }
 
     // slopwatch-ignore: SW002 CA2100 cannot see where the text comes from; ADR 0100 names each source
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "CA2100:Review SQL queries for security vulnerabilities", Justification = "The text is a statement type's constant, generated from the schema catalog, or the text of a class that has not moved yet. Values are bound as parameters.")]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "CA2100:Review SQL queries for security vulnerabilities", Justification = "The text is a statement type's constant, generated from the schema catalog, or that of the text type, which no product code makes. Values are bound as parameters.")]
     private static SqliteCommand CreateCommand(SqliteConnection connection, IStoreStatement statement)
     {
         SqliteCommand command = connection.CreateCommand();

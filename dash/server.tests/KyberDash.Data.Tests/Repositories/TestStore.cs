@@ -636,8 +636,8 @@ public sealed class TestStore :
         operational.RecordIngest(source, count, timestampUtc);
 
     /// <inheritdoc />
-    public IReadOnlyList<IngestLogEntry> ListIngestLog(string? source = null) =>
-        operational.ListIngestLog(source);
+    public IReadOnlyList<IngestSourceTotal> ListIngestSourceTotals() =>
+        operational.ListIngestSourceTotals();
 
     /// <inheritdoc />
     public void PutRecordProvenance(IEnumerable<RecordProvenanceRow> rows) =>

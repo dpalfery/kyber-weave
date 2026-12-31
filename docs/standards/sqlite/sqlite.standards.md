@@ -101,18 +101,13 @@ Generated foreign keys are `ON DELETE CASCADE`. The open script sets
 Every value that did not come from the statement itself is a named parameter on the command
 (KW-STD-SQL-004), every store statement is a type with fixed SQL
 (KW-STD-SQL-005), and every row is read by column name into a typed record (KW-STD-SQL-006).
-Parameters are the standard defence against injection and let SQLite reuse a prepared statement;
-the older `TextExpr` (`CAST(X'…' AS TEXT)`) and `BLOB` hex literals date from when statements went
-to the `sqlite3` CLI, which has no parameters. Interpolating caller text into SQL is a finding,
-including text that looks like a number or an identifier. The existing `TextExpr` call sites,
-the `hex(CAST(column AS BLOB))` reads and the analysis cache's CLI calls are debt that
-[the remediation plan](../../todo/csharp-standards-remediation.md) removes; new code
-does not add to them.
+Parameters are the standard defence against injection and let SQLite reuse a prepared statement.
+Interpolating caller text into SQL is a finding, including text that looks like a number or an identifier.
 
 ### Writing a store statement
 
 The reasons are in [ADR 0100](../../adr/0100-a-kyberdash-store-statement-is-a-type-with-fixed-sql.md).
-Statement types live in `dash/server/KyberDash.Data/Repositories/Statements/`, in one file per store class.
+Statement types live in `dash/server/KyberDash.Data/Repositories/Statements/`, in one file per area of the store.
 
 ```csharp
 [StoreSql("""
@@ -134,14 +129,14 @@ internal sealed record ProjectedSessionTurns : IStoreStatement
 | Optional filter | One type per filter. Shared text goes in a `const string`. One statement with `$h IS NULL OR …` on the table it reads scans that table. |
 | Records of a session, a span or both | A `RecordScope` property, and `span_id IN ({RecordScope.SpanIds})` in the SQL. Each branch of that subquery starts from an index and is empty when the scope does not use it. |
 | Optional filter on rows a scope already narrows | `$bucket IS NULL OR …` may go in the same statement, unless the index alone answers it without the filter. A count is that case: write two types. |
-| Page of rows | A `PageWindow` property, and `{PageWindow.Sql}` at the end of the SQL. |
+| Page of rows, or an optional limit | A `PageWindow` property, and `{PageWindow.Sql}` at the end of the SQL. `PageWindow.Of` takes an optional limit and offset. |
 | Sort direction | Two types, `ASC` and `DESC`. |
 | List of keys | One JSON array parameter, as above. It holds any number of keys, so do not split the list. |
 | Optional child row | One type per table. |
 | Text that is stored | `StoreValue.Text("table", "column", value)`, or `NonEmptyText`. It refuses a missing value and a JSON document, and its message names the column. |
-| Number that is stored | `StoreValue.Finite` for a real number. Where the schema has a check, as for a `NonNegInt` or `NonNegReal` column, SQLite refuses a value out of range while the batch runs, with its own error. An `IntCol` or `RealCol` column has no range check: if its value has a range, the property must check it. |
+| Number that is stored | `StoreValue.Finite` for a real number. For an integer the caller can get wrong, `PositiveInteger`, `NonNegativeInteger` or `IntegerInRange`, which name the column. Without one, SQLite refuses a value out of range while the batch runs, with its own error, and only where the schema has a check, as for `NonNegInt`. An `IntCol` or `RealCol` column has none. |
 | Value of a closed set | The enum as the property's type, set through `StoreValue.InSet`, which refuses an undefined value. `Bind` calls `StoredVocabulary`. |
-| Time | `DateTimeOffset` as the property's type; `Bind` calls `StoredTimestamp.Format`. Precomputed rows hold their times as stored text: use `StoreValue.Text` for those. |
+| Time | `DateTimeOffset` as the property's type; `Bind` calls `StoredTimestamp.Format`. When the caller already holds the time as stored text, use `StoreValue.NonEmptyText`. |
 | Statement without values | No `Bind`; the interface has an empty default. |
 | SQL a test needs | A statement type in the test project. |
 

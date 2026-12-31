@@ -286,9 +286,8 @@ public interface IOperationalStore
     /// <param name="timestampUtc">ISO-8601 UTC timestamp.</param>
     void RecordIngest(string source, int count, string timestampUtc);
 
-    /// <summary>Lists ingest audit entries (<c>ingest_log</c>).</summary>
-    /// <param name="source">Optional source filter.</param>
-    IReadOnlyList<IngestLogEntry> ListIngestLog(string? source = null);
+    /// <summary>Lists how much was ingested from each source and when last (<c>ingest_log</c>), by source.</summary>
+    IReadOnlyList<IngestSourceTotal> ListIngestSourceTotals();
 
     /// <summary>Persists record provenance entries (<c>record_provenance*</c>).</summary>
     /// <param name="rows">Provenance rows to persist.</param>

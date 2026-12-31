@@ -4,8 +4,7 @@ using Microsoft.Data.Sqlite;
 namespace KyberDash.Data.Repositories.TextSql;
 
 /// <summary>
-/// Reads with SQL text, for the store classes that do not have a statement type per query yet. It has its own
-/// namespace so that a class using it must import it.
+/// Reads with SQL text. No store class uses it any more, and the last step of ADR 0100 deletes it.
 /// </summary>
 internal static class TextSqlQueries
 {

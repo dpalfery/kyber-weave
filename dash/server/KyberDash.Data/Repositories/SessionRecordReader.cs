@@ -380,7 +380,7 @@ internal sealed class SessionRecordReader : ISessionRecordReader, ISessionRecord
         Dictionary<string, List<string>> skillsBySpan = new(StringComparer.Ordinal);
         foreach ((string SpanId, string SkillName) row in database.QueryRows<(string SpanId, string SkillName)>(
                      RecordStatements.SkillInvocations(scope),
-                     static reader => (reader.GetString(0), reader.GetString(1))))
+                     static reader => (reader.GetString(reader.GetOrdinal("span_id")), reader.GetString(reader.GetOrdinal("skill_name")))))
         {
             SqlText.GetOrCreateList(skillsBySpan, row.SpanId).Add(row.SkillName);
         }
@@ -388,7 +388,7 @@ internal sealed class SessionRecordReader : ISessionRecordReader, ISessionRecord
         Dictionary<string, List<string>> listedBySpan = new(StringComparer.Ordinal);
         foreach ((string SpanId, string SkillName) row in database.QueryRows<(string SpanId, string SkillName)>(
                      RecordStatements.SkillListings(scope),
-                     static reader => (reader.GetString(0), reader.GetString(1))))
+                     static reader => (reader.GetString(reader.GetOrdinal("span_id")), reader.GetString(reader.GetOrdinal("skill_name")))))
         {
             SqlText.GetOrCreateList(listedBySpan, row.SpanId).Add(row.SkillName);
         }

@@ -37,22 +37,16 @@ last-reviewed: 2026-12-30
 
 - A canon column does not hold a JSON document. A missing row means the value was not
   reported, and it is not stored as zero.
-- **KW-STD-SQL-004 to -007 apply to new code now.** The remediation's first slice gives
-  the store database a parameterized command path and the engine its SQLite package.
-  Until that slice lands, the existing `TextExpr` call sites stay as debt
-  (`docs/todo/csharp-standards-remediation.md`). New code does not add to them, and it adds no
-  new CLI database.
 - **KW-STD-SQL-004 Parameterized.** Every value enters SQL as a named `$parameter` on the
-  command. `TextExpr` and blob literals are retired; existing ones are remediation debt
-  (`docs/todo/csharp-standards-remediation.md`).
+  command, never as a literal made from it.
 - **KW-STD-SQL-005 One type per statement.** A query or DML statement added to the KyberDash store
   is its own sealed record that implements `IStoreStatement`. Its SQL is the argument of `[StoreSql]`,
   its values are typed properties, and a property refuses an invalid value rather than rewriting it.
   No method assembles its SQL. A list of keys is one JSON array parameter read with `json_each`.
   There are two exceptions, both sealed classes that make SQL from `RelationalSchemaCatalog`
   definitions, never from text: `CreateTablesStatement`, through `SchemaDdlGenerator`, the only
-  sanctioned DDL writer, and `StoredTableStatement`. The files `StoreStatementContractTests` lists
-  still assemble SQL text until they are moved; no file is added to that list. SQL for any other database is a named `const string`.
+  sanctioned DDL writer, and `StoredTableStatement`. No store file
+  assembles SQL text, and `StoreStatementContractTests` fails when one does. SQL for any other database is a named `const string`.
 - **KW-STD-SQL-006 Named fields.** Read a row by column name (`GetOrdinal`) into a typed record,
   never by position and never by re-parsing text output.
 - **KW-STD-SQL-007 In process.** Product runtime code opens every database the product owns,

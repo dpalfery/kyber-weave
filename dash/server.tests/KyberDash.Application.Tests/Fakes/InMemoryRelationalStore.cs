@@ -3468,6 +3468,8 @@ public class InMemoryRelationalStore :
     /// <inheritdoc />
     public IReadOnlyList<SessionKeyAlias> ListSessionKeyAliases(string? sessionId = null)
     {
+        RefuseEmptyFilter(sessionId);
+
         lock (syncRoot)
         {
             TableMetadata meta = GetTableMetadata("session_key_alias");
@@ -3668,6 +3670,8 @@ public class InMemoryRelationalStore :
     /// <inheritdoc />
     public IReadOnlyList<SourceCheckpoint> ListSourceCheckpoints(string? harnessId = null)
     {
+        RefuseEmptyFilter(harnessId);
+
         lock (syncRoot)
         {
             TableMetadata meta = GetTableMetadata("source_checkpoint");
@@ -3704,6 +3708,9 @@ public class InMemoryRelationalStore :
         int? limit = null,
         int? offset = null)
     {
+        RefuseEmptyFilter(harnessId);
+        RefuseEmptyFilter(spanId);
+
         if (limit.HasValue)
         {
             ArgumentOutOfRangeException.ThrowIfNegative(limit.Value);
@@ -3740,6 +3747,8 @@ public class InMemoryRelationalStore :
     /// <inheritdoc />
     public int CountIngestProblems(string? harnessId = null)
     {
+        RefuseEmptyFilter(harnessId);
+
         lock (syncRoot)
         {
             if (harnessId is null)
@@ -3838,6 +3847,8 @@ public class InMemoryRelationalStore :
         int? limit = null,
         int? offset = null)
     {
+        RefuseEmptyFilter(harnessId);
+
         if (limit.HasValue)
         {
             ArgumentOutOfRangeException.ThrowIfNegative(limit.Value);
@@ -3871,6 +3882,8 @@ public class InMemoryRelationalStore :
     /// <inheritdoc />
     public int CountQuarantinedSpans(string? harnessId = null)
     {
+        RefuseEmptyFilter(harnessId);
+
         lock (syncRoot)
         {
             if (harnessId is null)
@@ -4172,6 +4185,8 @@ public class InMemoryRelationalStore :
     /// <inheritdoc />
     public IReadOnlyList<StoredMetricPoint> ListMetricPoints(string? name = null, int? limit = null)
     {
+        RefuseEmptyFilter(name);
+
         if (limit.HasValue)
         {
             ArgumentOutOfRangeException.ThrowIfNegative(limit.Value);
@@ -4214,29 +4229,21 @@ public class InMemoryRelationalStore :
     }
 
     /// <inheritdoc />
-    public IReadOnlyList<IngestLogEntry> ListIngestLog(string? source = null)
+    public IReadOnlyList<IngestSourceTotal> ListIngestSourceTotals()
     {
         lock (syncRoot)
         {
             TableMetadata meta = GetTableMetadata("ingest_log");
-            List<IngestLogEntry> results = [];
-
-            foreach (object?[] row in state.GetRows("ingest_log"))
-            {
-                string rowSource = GetString(meta, row, "source");
-                if (source is not null && !string.Equals(rowSource, source, StringComparison.Ordinal))
-                {
-                    continue;
-                }
-
-                results.Add(new IngestLogEntry(
-                    (int)GetInt64(meta, row, "ingest_id"),
-                    rowSource,
-                    (int)GetInt64(meta, row, "record_count"),
-                    GetString(meta, row, "timestamp_utc")));
-            }
-
-            return results;
+            return
+            [
+                .. state.GetRows("ingest_log")
+                    .GroupBy(row => GetString(meta, row, "source"), StringComparer.Ordinal)
+                    .OrderBy(static rows => rows.Key, StringComparer.Ordinal)
+                    .Select(rows => new IngestSourceTotal(
+                        rows.Key,
+                        rows.Sum(row => GetInt64(meta, row, "record_count")),
+                        rows.Select(row => GetString(meta, row, "timestamp_utc")).Max(StringComparer.Ordinal)!)),
+            ];
         }
     }
 
@@ -8188,6 +8195,15 @@ public class InMemoryRelationalStore :
         foreach (object?[] row in currentState.GetRows(tableName))
         {
             _ = target.Add(GetString(meta, row, "span_id"));
+        }
+    }
+
+    /// <summary>Refuses an empty filter, as the real store does. No filter is null.</summary>
+    private static void RefuseEmptyFilter(string? filter)
+    {
+        if (filter is not null)
+        {
+            ArgumentException.ThrowIfNullOrEmpty(filter);
         }
     }
 

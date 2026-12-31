@@ -18,11 +18,11 @@ namespace KyberDash.Data.Tests.Repositories;
 
 /// <summary>
 /// Pins that the store's SQL is fixed when it is compiled: every statement type carries its text in an
-/// attribute, prepares against the schema and binds what the text names, and only listed files still use text.
+/// attribute, prepares against the schema and binds what the text names, and no store file uses text.
 /// </summary>
 public sealed partial class StoreStatementContractTests
 {
-    /// <summary>The types that are allowed to make their own SQL, because it names tables or is not moved yet.</summary>
+    /// <summary>The types that are allowed to make their own SQL, because it names tables or is the text path itself.</summary>
     private static readonly Type[] TypesWithoutFixedSql =
     [
         typeof(CreateTablesStatement),
@@ -30,20 +30,10 @@ public sealed partial class StoreStatementContractTests
         typeof(StoredTableStatement),
     ];
 
-    /// <summary>
-    /// The files in <c>KyberDash.Data/Repositories</c> that still hand SQL text to the database. A file leaves this
-    /// list when it is moved.
-    /// </summary>
-    private static readonly string[] FilesWithTextSql =
-    [
-        "OperationalStore.cs",
-    ];
-
-    /// <summary>The files that define the text path and go away with it.</summary>
+    /// <summary>The files that still name the text path, which the last step deletes.</summary>
     private static readonly string[] FilesOfTheTextPath =
     [
         "KyberDash.Core/Repositories/SqlStatement.cs",
-        "KyberDash.Data/Repositories/SqlText.cs",
         "KyberDash.Data/Repositories/Statements/StoreStatementText.cs",
         "KyberDash.Data/Repositories/TextSql/TextSqlQueries.cs",
     ];
@@ -212,6 +202,35 @@ public sealed partial class StoreStatementContractTests
         Assert.Throws<ArgumentException>(() => RecordScope.Span(string.Empty));
         Assert.Throws<ArgumentOutOfRangeException>(() => new PageWindow(page: 0, limit: 25));
         Assert.Throws<ArgumentOutOfRangeException>(() => new PageWindow(page: 1, limit: 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => PageWindow.Of(limit: -1, offset: 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => PageWindow.Of(limit: 1, offset: -1));
+    }
+
+    [Theory]
+    [InlineData(null, null, -1L, 0L)]
+    [InlineData(0, null, 0L, 0L)]
+    [InlineData(null, 7, -1L, 7L)]
+    [InlineData(5, 7, 5L, 7L)]
+    public void AWindowWithoutALimit_ReadsEveryRow(int? limit, int? offset, long boundLimit, long boundOffset)
+    {
+        using SqliteCommand command = new();
+        PageWindow.Of(limit, offset).Bind(command.Parameters);
+
+        Assert.Equal(boundLimit, command.Parameters["$limit"].Value);
+        Assert.Equal(boundOffset, command.Parameters["$offset"].Value);
+    }
+
+    [Theory]
+    [InlineData(0, 4747, "'operator_setting_refresh_cadence.minutes' must be between 1 and 1440")]
+    [InlineData(1441, 4747, "'operator_setting_refresh_cadence.minutes' must be between 1 and 1440")]
+    [InlineData(5, 65536, "'operator_setting_dashboard.port' must be between 1 and 65535")]
+    public void ASettingOutOfRange_IsRefusedByItsStatement(int minutes, int port, string rule)
+    {
+        DashValidationException refused = Assert.Throws<DashValidationException>(() =>
+            (new SaveRefreshCadenceSetting { Minutes = minutes }, new SaveDashboardSetting { Port = port }));
+
+        Assert.Equal(StoreErrorCodes.ConstraintViolatedCode, refused.Code);
+        Assert.Contains(rule, refused.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -224,9 +243,9 @@ public sealed partial class StoreStatementContractTests
     }
 
     [Fact]
-    public void OnlyTheListedFilesHandSqlTextToTheDatabase() =>
+    public void NoStoreFileHandsSqlTextToTheDatabase() =>
         Assert.Equal(
-            FilesWithTextSql.Select(static file => "KyberDash.Data/Repositories/" + file).Concat(FilesOfTheTextPath).Order(StringComparer.Ordinal),
+            FilesOfTheTextPath,
             ProductFilesMatching(TextSql()));
 
     [Fact]
@@ -238,6 +257,24 @@ public sealed partial class StoreStatementContractTests
                 "KyberDash.Data/Repositories/SqliteStoreDatabase.cs",
             ],
             ProductFilesMatching(SetsCommandText()));
+
+    [Fact]
+    public void NoStoreFileReadsAColumnByPosition() => Assert.Empty(ProductFilesMatching(ReadsByPosition()));
+
+    [Theory]
+    [InlineData("reader.GetString(0)", true)]
+    [InlineData("row.IsDBNull( 12 )", true)]
+    [InlineData("reader.GetInt64(startIndex + 1)", true)]
+    [InlineData("reader.GetFieldValue<long>(3)", true)]
+    [InlineData("reader.GetValue(0)", true)]
+    [InlineData("reader[0]", true)]
+    [InlineData("reader[start + 2]", true)]
+    [InlineData("reader.GetString(reader.GetOrdinal(\"name\"))", false)]
+    [InlineData("reader.IsDBNull(ordinal)", false)]
+    [InlineData("element.GetString()", false)]
+    [InlineData("Encoding.UTF8.GetBytes(line + end)", false)]
+    [InlineData("reader[\"name\"]", false)]
+    public void AReadByPosition_IsFound(string code, bool isByPosition) => Assert.Equal(isByPosition, ReadsByPosition().IsMatch(code));
 
     [Theory]
     [InlineData("command.CommandText = sql;")]
@@ -253,6 +290,9 @@ public sealed partial class StoreStatementContractTests
 
     [GeneratedRegex(@"\bCommandText\s*(?:\+|\?\?)?=[^=]|\bnew\s+(?:[\w.:]+\.)?SqliteCommand\(\s*[^)\s]|\bSqliteCommand\s+\w+\s*=\s*new\(\s*[^)\s]")]
     private static partial Regex SetsCommandText();
+
+    [GeneratedRegex(@"\.(?:Get(?:String|Int(?:16|32|64)|Double|Float|Decimal|Boolean|Byte|Stream|DateTime|DateTimeOffset|Value|FieldValue<[^>]+>)|IsDBNull)\(\s*(?:\d|\w+\s*\+)|\breader\[\s*(?:\d|\w+\s*\+)")]
+    private static partial Regex ReadsByPosition();
 
     /// <summary>
     /// The statement types the store can run, nested ones included. <see cref="StoreStatementText"/> refuses a type of
@@ -303,7 +343,7 @@ public sealed partial class StoreStatementContractTests
 
         if (type == typeof(PageWindow))
         {
-            return (new PageWindow(page: 3, limit: 25), [("$limit", 25), ("$offset", 50L)]);
+            return (new PageWindow(page: 3, limit: 25), [("$limit", 25L), ("$offset", 50L)]);
         }
 
         if (type == typeof(DateTimeOffset))

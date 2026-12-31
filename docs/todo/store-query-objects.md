@@ -16,19 +16,20 @@ compile time and the values are typed, validated properties bound through ADO.NE
 
 This file is the design for the whole move. [The plan inventory](../plans/README.md) allows one plan per pull request, so
 each slice below becomes its own plan. The decision is
-[ADR 0100](../adr/0100-a-kyberdash-store-statement-is-a-type-with-fixed-sql.md). Slices 1 to 4 are done:
+[ADR 0100](../adr/0100-a-kyberdash-store-statement-is-a-type-with-fixed-sql.md). Slices 1 to 5 are done:
 [foundation](../archive/plans/2026-12-30-store-query-objects-foundation.md),
 [session and record reads](../archive/plans/2026-12-30-store-query-objects-reads.md),
-[record writes](../archive/plans/2026-12-30-store-query-objects-writes.md) and
-[projections](../archive/plans/2026-12-30-store-query-objects-projections.md).
+[record writes](../archive/plans/2026-12-30-store-query-objects-writes.md),
+[projections](../archive/plans/2026-12-30-store-query-objects-projections.md) and
+[settings and store state](../archive/plans/2026-12-30-store-query-objects-operational.md).
 
 ## Why now
 
 - Code scanning alert 329 flags the line that hands a string to SQLite. A review of every caller on `main` at
   `4d8dcba31` found no injection path: values are bound, and table names and sort directions come from fixed lists.
 - The same line was flagged and dismissed twice before (alerts 315 and 325). Each refactor that moves it opens a new alert.
-- [KW-STD-SQL-005](../standards/sqlite/sqlite.rules.md) requires one type per statement. The files the contract test
-  lists do not follow it yet. This work finishes the SQL part of the
+- [KW-STD-SQL-005](../standards/sqlite/sqlite.rules.md) requires one type per statement. No store class uses SQL
+  text any more; the types that carry it are deleted in slice 6. This work finishes the SQL part of the
   [C# remediation work](csharp-standards-remediation.md) (its Wave B).
 
 ## The design
@@ -103,16 +104,15 @@ One plan and one pull request each, in this order. Counts are estimates from a t
 | 2. Session and record reads (done) | `SessionRecordReader`, `SessionSpans`, `RecordDetailReader`, `SessionSectionReader`, `SessionToolReader` | 55 |
 | 3. Record writes (done) | `RecordWriter`, `RecordContentSql`, `RequestContentStore`, `StoreWriteMarker` | 85 |
 | 4. Projections (done) | `ProjectionStore`, `ProjectionWriteSql` | 95 |
-| 5. Operational store | `OperationalStore` | 80 |
-| 6. Close the door | Move the harness database reader (14 queries, already fixed text) and its table probe, then delete `SqlStatement`, `SqlBatch`, the string method, the list of allowed files and the last scanner suppression | 14 |
+| 5. Operational store (done) | `OperationalStore` | 80 |
+| 6. Close the door | Move the harness database reader (14 queries, already fixed text) and its table probe, then delete `SqlStatement`, the string method, the list of allowed files and the last scanner suppression | 14 |
 
-Until slice 6, `SqlStatement` implements `IStoreStatement` as a third exempt type, so old and new statements run in the
-same transaction.
+`SqlStatement` implements `IStoreStatement` as a third exempt type, which let old and new statements run in the same
+transaction while the store moved. Nothing calls it now, and slice 6 deletes it.
 
 **The scanner cannot track this work.** Its rule stops matching once the database method takes an object, so alert 329 should
-close with slice 1 while most statements are still strings. A test covers the gap: it lists the files still allowed to build SQL
-text. Each slice removes its files from the list, and an unlisted file that builds SQL text fails the test. Slices 2 to 5 also remove the
-`SqlText` and `RecordColumnSql` helpers they stop using.
+close with slice 1 while most statements are still strings. A test covered the gap: it listed the files still allowed to build SQL
+text, and each slice removed its own. The list is empty since slice 5, so any store file that builds SQL text fails the test.
 
 ## Done
 

@@ -388,7 +388,7 @@ public sealed class SettingsRepositoryTests : IDisposable
 
         public void RecordIngest(string source, int count, string timestampUtc) => throw new NotSupportedException();
 
-        public IReadOnlyList<IngestLogEntry> ListIngestLog(string? source = null) => throw new NotSupportedException();
+        public IReadOnlyList<IngestSourceTotal> ListIngestSourceTotals() => throw new NotSupportedException();
 
         public void PutRecordProvenance(IEnumerable<RecordProvenanceRow> rows) => throw new NotSupportedException();
 

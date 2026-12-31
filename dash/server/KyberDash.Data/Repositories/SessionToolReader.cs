@@ -38,7 +38,10 @@ internal sealed class SessionToolReader : ISessionToolReader
         IReadOnlyList<(int FileRecords, int OtlpRecords, int FileToolRecords)> rows =
             database.QueryRows<(int FileRecords, int OtlpRecords, int FileToolRecords)>(
                 new DroidSourceCounts { SessionKey = sessionKey },
-                static reader => (reader.GetInt32(0), reader.GetInt32(1), reader.GetInt32(2)));
+                static reader => (
+                    reader.GetInt32(reader.GetOrdinal("file_records")),
+                    reader.GetInt32(reader.GetOrdinal("otlp_records")),
+                    reader.GetInt32(reader.GetOrdinal("file_tool_records"))));
         if (rows.Count != 1)
         {
             throw new StoredDataException($"Expected 1 Droid source row for session {sessionKey}, got {rows.Count.ToString(CultureInfo.InvariantCulture)}.");
@@ -67,8 +70,8 @@ internal sealed class SessionToolReader : ISessionToolReader
         // resolves (the session's harness and its first turn model), the tool-call metadata, the
         // tool-definition metadata, and the stored schema projection. No content column, no
         // content-text table, no timeline, and no context row is touched.
-        string? harnessId = QuerySingleNullableString(new SessionHarnessId { SessionKey = sessionKey });
-        string? primaryModel = QuerySingleNullableString(new SessionFirstModel { SessionKey = sessionKey });
+        string? harnessId = QuerySingleNullableString(new SessionHarnessId { SessionKey = sessionKey }, "harness_id");
+        string? primaryModel = QuerySingleNullableString(new SessionFirstModel { SessionKey = sessionKey }, "model_id");
 
         SessionToolCallAggregate toolCalls = ReadSessionToolCalls(sessionKey);
         SessionToolDefinitionAggregate definitions = ReadSessionToolDefinitions(sessionKey);
@@ -109,11 +112,11 @@ internal sealed class SessionToolReader : ISessionToolReader
             SchemaUnmeasurableReason: schemaUnmeasurableReason);
     }
 
-    private string? QuerySingleNullableString(IStoreStatement statement)
+    private string? QuerySingleNullableString(IStoreStatement statement, string columnName)
     {
         IReadOnlyList<string?> rows = database.QueryRows<string?>(
             statement,
-            static reader => reader.IsDBNull(0) ? null : reader.GetString(0));
+            reader => SqlText.ReadNullableString(reader, columnName));
         return rows.Count == 0 ? null : rows[0];
     }
 
@@ -230,7 +233,7 @@ internal sealed class SessionToolReader : ISessionToolReader
                 RankedTools: rankedTools,
                 Servers: servers,
                 UnusedTokenResidencies: SqlText.ReadNullableInt64(reader, "token_residencies")));
-        string? reason = QuerySingleNullableString(new SessionSchemaUnmeasurableReason { SessionKey = sessionKey });
+        string? reason = QuerySingleNullableString(new SessionSchemaUnmeasurableReason { SessionKey = sessionKey }, "reason");
         return (schemas.Count == 0 ? null : schemas[0], reason);
     }
 

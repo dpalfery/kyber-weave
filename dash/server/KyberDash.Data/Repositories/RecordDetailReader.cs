@@ -29,7 +29,7 @@ internal sealed class RecordDetailReader : IRecordDetailReader
 
     /// <inheritdoc />
     public IReadOnlyList<string> Harnesses() =>
-        database.QueryRows<string>(new HarnessIds(), static reader => reader.GetString(0));
+        database.QueryRows<string>(new HarnessIds(), static reader => reader.GetString(reader.GetOrdinal("harness_id")));
 
     /// <inheritdoc />
     public IReadOnlyList<StoredSource> Sources(string? harnessId = null)
@@ -75,7 +75,7 @@ internal sealed class RecordDetailReader : IRecordDetailReader
         ArgumentException.ThrowIfNullOrWhiteSpace(sourceName);
         ArgumentOutOfRangeException.ThrowIfLessThan(limit, 1);
         SessionKeysOfSource keys = new() { HarnessId = harnessId, Locator = sourceName, Limit = limit };
-        return database.QueryRows<string>(keys, static reader => reader.GetString(0));
+        return database.QueryRows<string>(keys, static reader => reader.GetString(reader.GetOrdinal("session_key")));
     }
 
     /// <inheritdoc />
