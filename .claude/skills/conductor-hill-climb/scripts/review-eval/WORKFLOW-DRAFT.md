@@ -46,22 +46,49 @@ The skill is 1,781 words. Each review also gets 130 words of task text, about 25
 | Split | Evidence | Use it? |
 |---|---|---|
 | By kind: code, tests, documents | On 844 and 847: 9 of 22 for one pass, 13 for three, both at maximum effort | **Keep** |
-| By area, in small packs, each with a fresh memory | Memory cuts in every code review. Kilo's own instructions hand a change of this size to 6 helpers by area | **Add. Best next step** |
-| Finding first, deciding after | Four problems noticed and not reported | **Add, inside each pack** |
+| By changed file, each with a fresh memory (owner, 2026-12-31) | Memory cuts in every code review. Kilo's own instructions hand a change of this size to 6 helpers by area | **Add. The micro level** |
+| Finding first, deciding after | Four problems noticed and not reported | **Add, for every reviewer** |
 | New code and old code apart | More than half of the code findings are away from the change | **Add. The rule that old problems count stays** |
-| One look at the change as a whole | In the fourth test it gave 17 real findings from 90 checks, the best return | **Add, last** |
+| Where changes meet each other and other files (owner, 2026-12-31) | In the fourth test the look at the whole gave 17 real findings from 90 checks, the best return. At least two of the 15 missed problems sit between two files | **Add. The macro level** |
 | By technology | Only decides which standard to read | Use it to choose the standard, not to split |
-| By question: security, speed, two callers at once | Every reviewer reads the same code again. That is the council | Not now. Use the questions inside a pack |
+| By question: security, speed, two callers at once | Every reviewer reads the same code again. That is the council | Not now. Use the questions for each file |
 | A separate checker for each finding | In the first test it cost 36% and removed 1 of 29 serious findings | No |
+
+## How big is a chunk?
+
+The owner's limit is 50,000 tokens for one reviewer. Measured on the five changes, at about four characters a token:
+
+| | Code | Tests | Documents |
+|---|---|---|---|
+| Lines in 50,000 tokens | about 4,600 | about 4,600 | about 2,300 |
+| Changed files | 50 | 34 | 26 |
+| Typical size of one file's change | 450 tokens | 610 | 520 |
+| Largest | 4,300 | 3,400 | 3,300 |
+
+- **A whole change is only 5,000 to 24,000 tokens**, so a limit on the change alone would never split one of these. Going file by file does the splitting.
+- **What fills a reviewer is what it opens.** So the 50,000 counts everything it reads: the change, the code around it, callers and rules.
+- **Five of the 110 changed files are over 50,000 tokens on their own.** Nobody opens those whole; the reviewer opens the changed function and what touches it.
+- **Starting a reviewer costs about 22,000 tokens** before it reads any code: 11,000 for Copilot itself, 3,000 for our text and 8,000 for the repository rules. Sending only the rules that fit the file must bring that down.
 
 ## Draft workflow
 
-1. **Cut the change into packs (a script, no model).** Code, tests and documents apart. Files in the same folder stay together, up to about 200 changed lines. A larger file is a pack of its own. The five changes give 26 packs: 11 code, 10 tests, 5 documents. Today they take 15 passes.
-2. **One fresh reviewer for each pack.** It gets its part of the diff, the request, the list of changed functions and the standard for its technology. Nothing about the other packs.
-3. **It works down the list.** One item: open it, answer the questions, write down each suspicion, go on.
-4. **Then it decides.** Every suspicion becomes a finding or a dropped line with its reason.
-5. **One look at the whole.** Is everything in the request there? Which caller or document outside the change should have changed too? Do two packs disagree? Join repeats.
-6. **Old problems in the touched files.** A separate pass, reported under its own heading.
+**Micro: each changed file by itself**
+
+1. **A script cuts the change up (no model).** One changed file is one chunk, sent at its real size: a 20-token change is sent as 20 tokens. If a file's changes and the functions around them pass 50,000 tokens, it is cut between functions, never inside one.
+2. **One fresh reviewer for each chunk.** It gets that file's change, the request, the list of changed functions, and only the rules for that kind of file. Code, tests and documents have their own questions.
+3. **It finds, then decides.** Every suspicion is written down first and settled afterwards.
+4. **It hands over two things:** its findings, and its **changed promises**: what others can no longer rely on, or must now do. Examples: a new exception, a limit, an order, a default, a renamed option.
+
+**Macro: where changes meet**
+
+5. **A script groups the changed files that call or describe each other (no model).** A group is one chunk, up to 50,000 tokens. The whole change goes in one chunk when it fits.
+6. **One fresh reviewer for each group.** It gets those changes together, the changed promises, and the files outside the change that use them. It looks only for problems that need two places to see.
+7. **One reviewer for the request.** Is everything asked for there? Does a test prove the main behaviour?
+
+**Finish**
+
+8. **Old problems in the touched files.** A separate pass under its own heading.
+9. **One report.** Repeats joined, every suspicion accounted for.
 
 ## Draft text: the reviewer (persona and way of working)
 
@@ -77,6 +104,8 @@ The skill is 1,781 words. Each review also gets 130 words of task text, about 25
 > - The request, a decision record or a comment beside the code chose this behaviour: drop it and name the line. Lost data or an open security hole is reported anyway.
 > - The code already handles it: drop it and name the line.
 >
+> **Hand over.** List each changed promise of this file: what its callers, readers or users can no longer rely on, or must now do. Write `None` if there is none.
+>
 > **Finish.** You are done when every item has an answer and every suspicion has a decision. A problem you mention anywhere in your answer must also be a finding, a NOT PROVEN line or a dropped line.
 
 ## Draft text: the code questions
@@ -91,8 +120,17 @@ The skill is 1,781 words. Each review also gets 130 words of task text, about 25
 
 The questions come from the kinds of problem we missed, so these five changes can no longer prove that they help. Pull requests 837, 846, 848 and 860 are still unseen and must confirm it.
 
+## Draft text: the macro questions
+
+> Every file in this group has already been reviewed by itself. Do not repeat that. Look only for problems that need two places to see. For each changed promise, and for each pair of files that touch each other:
+> 1. **Does the other side know?** Open everyone who uses it, inside the change and outside it. Who still expects the old behaviour?
+> 2. **Do two places answer the same question differently?** The same path, limit, name, default or rule, worked out twice.
+> 3. **What happens when one side fails?** Follow the error from the file that raises it to the one that must handle it.
+> 4. **In which order do they run?** What if the second runs first, or both at once?
+> 5. **What should have changed too?** A caller, test, document, message or setting that is not in the change.
+
 ## What this does not settle
 
-- **Cost.** 26 packs instead of 15 passes. Each has a shorter history to re-read, but repeats the request and the standard. Not measured.
-- **Nine of the 15 missed problems were never noticed at all**, and two more only came close. Smaller packs and sharper questions are aimed at them, but that is a theory until it is tested.
+- **Cost, the main risk.** File by file means about 22 reviewers for each change at the micro level, against 3 today. To stay under $3.00 each may cost about 13 cents, before the macro level. Not measured.
+- **Nine of the 15 missed problems were never noticed at all**, and two more only came close. Smaller chunks and sharper questions are aimed at them, but that is a theory until it is tested.
 - **The questions are not neutral.** They were written after reading the misses.
