@@ -22,7 +22,7 @@ Goal: Move every record write of the KyberDash store to query objects.
 ## Request
 
 The owner, on 2026-12-30: "can we fix the security / sql injection", and then "All of it, six PRs". This is slice 3 of
-the six in [Give every store query its own object](../../todo/store-query-objects.md).
+the six in [Give every store query its own object](../todo/store-query-objects.md).
 
 - R1: `RecordWriter`, `RecordContentSql`, `RequestContentStore` and `StoreWriteMarker` build no SQL text.
 - R2: Every write stores the same rows, in one transaction, and marks the same sessions stale.

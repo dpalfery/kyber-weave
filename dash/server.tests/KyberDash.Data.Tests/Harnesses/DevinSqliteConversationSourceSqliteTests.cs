@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using KyberDash.Data.Collector;
 using KyberDash.Data.Collector.Sources;
@@ -16,9 +17,9 @@ public sealed class DevinSqliteConversationSourceSqliteTests : IDisposable
 {
     private const string Ddl =
         "CREATE TABLE sessions (id TEXT PRIMARY KEY, working_directory TEXT, model TEXT, title TEXT, " +
-        "created_at TEXT, last_activity_at TEXT, hidden INTEGER, metadata TEXT); " +
-        "CREATE TABLE message_nodes (row_id INTEGER PRIMARY KEY, session_id TEXT NOT NULL, node_id TEXT NOT NULL, " +
-        "parent_node_id TEXT, chat_message TEXT NOT NULL, created_at TEXT, metadata TEXT, UNIQUE(session_id, node_id));";
+        "created_at INTEGER NOT NULL, last_activity_at INTEGER NOT NULL, hidden INTEGER, metadata TEXT); " +
+        "CREATE TABLE message_nodes (row_id INTEGER PRIMARY KEY, session_id TEXT NOT NULL, node_id INTEGER NOT NULL, " +
+        "parent_node_id INTEGER, chat_message TEXT NOT NULL, created_at INTEGER NOT NULL, metadata TEXT, UNIQUE(session_id, node_id));";
 
     private readonly TempDirectory directory = new();
 
@@ -41,7 +42,7 @@ public sealed class DevinSqliteConversationSourceSqliteTests : IDisposable
     }
 
     [Fact]
-    public void ListConversations_RevisionIsActivityTextDashNodeCount()
+    public void ListConversations_RevisionIsTheActivityDateDashNodeCount()
     {
         string path = CreateSessions(directory.Path);
         using IHarnessSqliteDatabase database = Source().Open(path);
@@ -51,6 +52,7 @@ public sealed class DevinSqliteConversationSourceSqliteTests : IDisposable
             .Single(listed => listed.Id == "a");
 
         Assert.Equal("2026-11-20T10:00:00Z-2", conversation.RevisionToken);
+        Assert.Equal(new DateTimeOffset(2026, 11, 20, 10, 0, 0, TimeSpan.Zero), conversation.LastActivityUtc);
     }
 
     [Fact]
@@ -77,7 +79,10 @@ public sealed class DevinSqliteConversationSourceSqliteTests : IDisposable
 
         Assert.Equal(1.5, export.GetProperty("session_metadata").GetProperty("acu").GetDouble());
         JsonElement[] nodes = [.. export.GetProperty("message_nodes").EnumerateArray()];
-        Assert.Equal(["n1", "n2"], nodes.Select(node => node.GetProperty("node_id").GetString()));
+        Assert.Equal(["1", "2"], nodes.Select(node => node.GetProperty("node_id").GetString()));
+        Assert.Equal("2026-11-20T09:00:00Z", export.GetProperty("created_at").GetString());
+        Assert.Equal("2026-11-20T10:00:00Z", export.GetProperty("last_activity_at").GetString());
+        Assert.Equal("2026-11-20T09:00:01Z", nodes[0].GetProperty("created_at").GetString());
         Assert.Equal("user", nodes[0].GetProperty("chat_message").GetProperty("role").GetString());
         Assert.Equal("plain reply", nodes[1].GetProperty("chat_message").GetString());
         Assert.Equal(JsonValueKind.Null, hidden.GetProperty("session_metadata").ValueKind);
@@ -106,10 +111,10 @@ public sealed class DevinSqliteConversationSourceSqliteTests : IDisposable
             Session("older", "2026-10-01T00:00:00Z", hidden: 0, null),
             Session("empty", "2026-11-22T00:00:00Z", hidden: 0, null),
             // Inserted out of row_id order: the export must still sort by row_id.
-            Node(20, "a", "n2", "plain reply"),
-            Node(10, "a", "n1", "{\"role\":\"user\",\"content\":\"hi\"}"),
-            Node(30, "hidden", "h1", "{\"role\":\"user\"}"),
-            Node(40, "older", "o1", "{\"role\":\"user\"}"),
+            Node(20, "a", 2, "plain reply"),
+            Node(10, "a", 1, "{\"role\":\"user\",\"content\":\"hi\"}"),
+            Node(30, "hidden", 1, "{\"role\":\"user\"}"),
+            Node(40, "older", 1, "{\"role\":\"user\"}"),
         ]);
         return path;
     }
@@ -117,14 +122,17 @@ public sealed class DevinSqliteConversationSourceSqliteTests : IDisposable
     private static SqliteFixtureStatement Session(string id, string lastActivityAt, int hidden, string? metadata) =>
         new(
             "INSERT INTO sessions (id, working_directory, model, title, created_at, last_activity_at, hidden, metadata) " +
-            "VALUES (?1, '/repo', 'gpt-x', 'title', '2026-11-20T09:00:00Z', ?2, ?3, ?4);",
-            [id, lastActivityAt, (long)hidden, metadata]);
+            "VALUES (?1, '/repo', 'gpt-x', 'title', ?5, ?2, ?3, ?4);",
+            [id, Seconds(lastActivityAt), (long)hidden, metadata, Seconds("2026-11-20T09:00:00Z")]);
 
-    private static SqliteFixtureStatement Node(long rowId, string sessionId, string nodeId, string chatMessage) =>
+    private static SqliteFixtureStatement Node(long rowId, string sessionId, long nodeId, string chatMessage) =>
         new(
             "INSERT INTO message_nodes (row_id, session_id, node_id, parent_node_id, chat_message, created_at, metadata) " +
-            "VALUES (?1, ?2, ?3, NULL, ?4, '2026-11-20T09:00:01Z', NULL);",
-            [rowId, sessionId, nodeId, chatMessage]);
+            "VALUES (?1, ?2, ?3, NULL, ?4, ?5, NULL);",
+            [rowId, sessionId, nodeId, chatMessage, Seconds("2026-11-20T09:00:01Z")]);
+
+    private static long Seconds(string date) =>
+        DateTimeOffset.Parse(date, CultureInfo.InvariantCulture).ToUnixTimeSeconds();
 
     private static SqliteConversationContext Context(IHarnessSqliteDatabase database, DateTimeOffset? since) => new(
         database,

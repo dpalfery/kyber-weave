@@ -98,7 +98,7 @@ public record StoredModelCatalogSnapshot(
 /// <param name="StartTimeUnixNano">Optional start timestamp in nanoseconds (<c>metric_point_start_time</c>).</param>
 /// <param name="TimestampUtc">Optional ISO-8601 UTC timestamp (<c>metric_point_timestamp</c>).</param>
 /// <param name="Value">Optional scalar metric value (<c>metric_point_value</c>).</param>
-/// <param name="PointCount">Optional observation count (<c>metric_point_count</c>).</param>
+/// <param name="PointCount">Optional observation count, never negative (<c>metric_point_count</c>).</param>
 /// <param name="PointSum">Optional observation sum (<c>metric_point_sum</c>).</param>
 /// <param name="Source">Optional metric source (<c>metric_point_source</c>).</param>
 public record StoredMetricPoint(
@@ -286,9 +286,8 @@ public interface IOperationalStore
     /// <param name="timestampUtc">ISO-8601 UTC timestamp.</param>
     void RecordIngest(string source, int count, string timestampUtc);
 
-    /// <summary>Lists ingest audit entries (<c>ingest_log</c>).</summary>
-    /// <param name="source">Optional source filter.</param>
-    IReadOnlyList<IngestLogEntry> ListIngestLog(string? source = null);
+    /// <summary>Lists how much was ingested from each source and when last (<c>ingest_log</c>), by source.</summary>
+    IReadOnlyList<IngestSourceTotal> ListIngestSourceTotals();
 
     /// <summary>Persists record provenance entries (<c>record_provenance*</c>).</summary>
     /// <param name="rows">Provenance rows to persist.</param>

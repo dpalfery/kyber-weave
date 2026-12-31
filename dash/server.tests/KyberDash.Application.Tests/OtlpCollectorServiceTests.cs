@@ -436,6 +436,27 @@ public class OtlpCollectorServiceTests
         Assert.Equal(1.0, point.Value);
     }
 
+    [Theory]
+    [InlineData("7", 7L)]
+    [InlineData("-3.7", null)]
+    [InlineData("-0.5", null)]
+    [InlineData("9223372036854775807", null)]
+    public void AMetricCount_IsStoredOnlyWhenItCanBeACount(string count, long? expected)
+    {
+        Harness harness = new();
+        InMemoryRelationalStore store = harness.Store;
+
+        Assert.True(harness.Collector.AdmitAndFlush(
+            Encoding.UTF8.GetBytes(
+                """{"resourceMetrics":[{"scopeMetrics":[{"metrics":[{"name":"latency","histogram":{"dataPoints":[{"count":COUNT,"sum":2.5,"timeUnixNano":"1760000000000000000"}]}}]}]}]}"""
+                    .Replace("COUNT", count, StringComparison.Ordinal)),
+            "application/json").Accepted);
+
+        StoredMetricPoint point = Assert.Single(store.ListMetricPoints("latency"));
+        Assert.Equal(expected, point.PointCount);
+        Assert.Equal(2.5, point.PointSum);
+    }
+
     [Fact]
     public async Task ServiceCollectionExtensions_WiresOtlpCollectorServiceThroughRelationalWriterAndOperationalStore()
     {

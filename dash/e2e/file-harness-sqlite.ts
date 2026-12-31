@@ -169,17 +169,22 @@ function buildKilo(db: DatabaseSync, plan: SessionPlan, baseTimeMs: number): voi
 const DEVIN_SESSIONS_PATH = '.local/share/devin/cli/sessions.db'
 const DEVIN_MODEL = 'claude-sonnet-4-6'
 
+const DEVIN_SCHEMA = `
+  CREATE TABLE IF NOT EXISTS sessions (
+    id TEXT PRIMARY KEY, working_directory TEXT, model TEXT, title TEXT, created_at INTEGER NOT NULL,
+    last_activity_at INTEGER NOT NULL, hidden INTEGER, metadata TEXT
+  );
+  CREATE TABLE IF NOT EXISTS message_nodes (
+    row_id INTEGER PRIMARY KEY, session_id TEXT NOT NULL, node_id INTEGER NOT NULL, parent_node_id INTEGER,
+    chat_message TEXT NOT NULL, created_at INTEGER NOT NULL, metadata TEXT, UNIQUE(session_id, node_id)
+  );
+`
+
+/** Devin stores its row dates as whole Unix seconds. */
+const unixSeconds = (timeMs: number): number => Math.floor(timeMs / 1_000)
+
 function buildDevinSessions(db: DatabaseSync, plan: SessionPlan, baseTimeMs: number): void {
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS sessions (
-      id TEXT PRIMARY KEY, working_directory TEXT, model TEXT, title TEXT, created_at TEXT,
-      last_activity_at TEXT, hidden INTEGER, metadata TEXT
-    );
-    CREATE TABLE IF NOT EXISTS message_nodes (
-      row_id INTEGER PRIMARY KEY, session_id TEXT NOT NULL, node_id TEXT NOT NULL, parent_node_id TEXT,
-      chat_message TEXT NOT NULL, created_at TEXT, metadata TEXT, UNIQUE(session_id, node_id)
-    );
-  `)
+  db.exec(DEVIN_SCHEMA)
   db.prepare(
     'INSERT INTO sessions (id, working_directory, model, title, created_at, last_activity_at, hidden, metadata) VALUES (?, ?, ?, ?, ?, ?, 0, NULL)',
   ).run(
@@ -187,19 +192,18 @@ function buildDevinSessions(db: DatabaseSync, plan: SessionPlan, baseTimeMs: num
     '/workspace/repo',
     DEVIN_MODEL,
     `Devin sqlite import ${plan.id}`,
-    iso(baseTimeMs),
-    iso(baseTimeMs + plan.turns * TURN_SPACING_MS),
+    unixSeconds(baseTimeMs),
+    unixSeconds(baseTimeMs + plan.turns * TURN_SPACING_MS),
   )
   const insertNode = db.prepare(
     'INSERT INTO message_nodes (session_id, node_id, parent_node_id, chat_message, created_at, metadata) VALUES (?, ?, ?, ?, ?, NULL)',
   )
   let nodeNumber = 0
-  let parentId: string | null = null
+  let parentId: number | null = null
   const addNode = (chatMessage: Record<string, unknown>, at: number): void => {
     nodeNumber += 1
-    const nodeId = `${plan.id}-node-${nodeNumber}`
-    insertNode.run(plan.id, nodeId, parentId, JSON.stringify(chatMessage), iso(at))
-    parentId = nodeId
+    insertNode.run(plan.id, nodeNumber, parentId, JSON.stringify(chatMessage), unixSeconds(at))
+    parentId = nodeNumber
   }
   addNode({ role: 'system', content: 'You are Devin, a software engineering agent.' }, baseTimeMs)
   for (let turn = 1; turn <= plan.turns; turn += 1) {
@@ -534,26 +538,17 @@ export function buildUnreadableSqliteFixtures(homeDir: string): readonly Unreada
   const devinTarget = join(homeDir, DEVIN_SESSIONS_PATH)
   rmSync(devinTarget, { force: true })
   withDatabase(homeDir, DEVIN_SESSIONS_PATH, (db) => {
-    db.exec(`
-      CREATE TABLE IF NOT EXISTS sessions (
-        id TEXT PRIMARY KEY, working_directory TEXT, model TEXT, title TEXT, created_at TEXT,
-        last_activity_at TEXT, hidden INTEGER, metadata TEXT
-      );
-      CREATE TABLE IF NOT EXISTS message_nodes (
-        row_id INTEGER PRIMARY KEY, session_id TEXT NOT NULL, node_id TEXT NOT NULL, parent_node_id TEXT,
-        chat_message TEXT NOT NULL, created_at TEXT, metadata TEXT, UNIQUE(session_id, node_id)
-      );
-    `)
+    db.exec(DEVIN_SCHEMA)
     db.prepare(
       'INSERT INTO sessions (id, working_directory, model, title, created_at, last_activity_at, hidden, metadata) VALUES (?, ?, ?, ?, ?, ?, 0, NULL)',
-    ).run('parity-devin-unreadable', '/synthetic/workspace', 'claude-sonnet-4-6', 'Synthetic unreadable Devin session', 'not-a-date', 'not-a-date')
+    ).run('parity-devin-unreadable', '/synthetic/workspace', 'claude-sonnet-4-6', 'Synthetic unreadable Devin session', unixSeconds(0), 'not-a-date')
     db.prepare(
       'INSERT INTO message_nodes (session_id, node_id, parent_node_id, chat_message, created_at, metadata) VALUES (?, ?, NULL, ?, ?, NULL)',
     ).run(
       'parity-devin-unreadable',
-      'parity-devin-unreadable-node-1',
+      1,
       JSON.stringify({ role: 'user', content: 'Synthetic unreadable Devin session.' }),
-      new Date(0).toISOString(),
+      unixSeconds(0),
     )
   })
 

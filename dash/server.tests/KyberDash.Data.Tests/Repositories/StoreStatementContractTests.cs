@@ -19,34 +19,16 @@ namespace KyberDash.Data.Tests.Repositories;
 
 /// <summary>
 /// Pins that the store's SQL is fixed when it is compiled: every statement type carries its text in an
-/// attribute, prepares against the schema and binds what the text names, and only listed files still use text.
+/// attribute, prepares against the schema and binds what the text names, and only the listed files set the
+/// text of a command.
 /// </summary>
 public sealed partial class StoreStatementContractTests
 {
-    /// <summary>The types that are allowed to make their own SQL, because it names tables or is not moved yet.</summary>
+    /// <summary>The types that are allowed to make their own SQL, because it names tables.</summary>
     private static readonly Type[] TypesWithoutFixedSql =
     [
         typeof(CreateTablesStatement),
-        typeof(SqlStatement),
         typeof(StoredTableStatement),
-    ];
-
-    /// <summary>
-    /// The files in <c>KyberDash.Data/Repositories</c> that still hand SQL text to the database. A file leaves this
-    /// list when it is moved.
-    /// </summary>
-    private static readonly string[] FilesWithTextSql =
-    [
-        "OperationalStore.cs",
-    ];
-
-    /// <summary>The files that define the text path and go away with it.</summary>
-    private static readonly string[] FilesOfTheTextPath =
-    [
-        "KyberDash.Core/Repositories/SqlStatement.cs",
-        "KyberDash.Data/Repositories/SqlText.cs",
-        "KyberDash.Data/Repositories/Statements/StoreStatementText.cs",
-        "KyberDash.Data/Repositories/TextSql/TextSqlQueries.cs",
     ];
 
     /// <summary>
@@ -211,16 +193,117 @@ public sealed partial class StoreStatementContractTests
     public void AStoredKeyOrTime_RefusesAnEmptyText() =>
         Assert.Equal(
             [
+                $"{nameof(DeleteMetricPointCount)}.{nameof(DeleteMetricPointCount.PointKey)}",
+                $"{nameof(DeleteMetricPointSource)}.{nameof(DeleteMetricPointSource.PointKey)}",
+                $"{nameof(DeleteMetricPointStartTime)}.{nameof(DeleteMetricPointStartTime.PointKey)}",
+                $"{nameof(DeleteMetricPointSum)}.{nameof(DeleteMetricPointSum.PointKey)}",
+                $"{nameof(DeleteMetricPointTemporality)}.{nameof(DeleteMetricPointTemporality.PointKey)}",
+                $"{nameof(DeleteMetricPointTime)}.{nameof(DeleteMetricPointTime.PointKey)}",
+                $"{nameof(DeleteMetricPointTimestamp)}.{nameof(DeleteMetricPointTimestamp.PointKey)}",
+                $"{nameof(DeleteMetricPointUnit)}.{nameof(DeleteMetricPointUnit.PointKey)}",
+                $"{nameof(DeleteMetricPointValue)}.{nameof(DeleteMetricPointValue.PointKey)}",
+                $"{nameof(DeleteQuarantinedSpan)}.{nameof(DeleteQuarantinedSpan.SpanId)}",
+                $"{nameof(DeleteRecordProvenance)}.{nameof(DeleteRecordProvenance.SpanId)}",
+                $"{nameof(DeleteRefreshRun)}.{nameof(DeleteRefreshRun.RefreshRunId)}",
+                $"{nameof(DeleteSourceCheckpoint)}.{nameof(DeleteSourceCheckpoint.HarnessId)}",
+                $"{nameof(DeleteSourceCheckpoint)}.{nameof(DeleteSourceCheckpoint.SourceKey)}",
+                $"{nameof(DeleteTokenCache)}.{nameof(DeleteTokenCache.Hash)}",
+                $"{nameof(InsertDirtySession)}.{nameof(InsertDirtySession.SessionId)}",
                 $"{nameof(InsertExecutionBounds)}.{nameof(InsertExecutionBounds.EndedAtUtc)}",
                 $"{nameof(InsertExecutionBounds)}.{nameof(InsertExecutionBounds.StartedAtUtc)}",
+                $"{nameof(InsertIngestLog)}.{nameof(InsertIngestLog.Source)}",
+                $"{nameof(InsertIngestLog)}.{nameof(InsertIngestLog.TimestampUtc)}",
                 $"{nameof(InsertIngestProblemTimestamp)}.{nameof(InsertIngestProblemTimestamp.TimestampUtc)}",
+                $"{nameof(InsertMetricPointCount)}.{nameof(InsertMetricPointCount.PointKey)}",
+                $"{nameof(InsertMetricPointSource)}.{nameof(InsertMetricPointSource.PointKey)}",
+                $"{nameof(InsertMetricPointSource)}.{nameof(InsertMetricPointSource.Source)}",
+                $"{nameof(InsertMetricPointStartTime)}.{nameof(InsertMetricPointStartTime.PointKey)}",
+                $"{nameof(InsertMetricPointStartTime)}.{nameof(InsertMetricPointStartTime.StartTimeUnixNano)}",
+                $"{nameof(InsertMetricPointSum)}.{nameof(InsertMetricPointSum.PointKey)}",
+                $"{nameof(InsertMetricPointTemporality)}.{nameof(InsertMetricPointTemporality.PointKey)}",
+                $"{nameof(InsertMetricPointTime)}.{nameof(InsertMetricPointTime.PointKey)}",
+                $"{nameof(InsertMetricPointTime)}.{nameof(InsertMetricPointTime.TimeUnixNano)}",
+                $"{nameof(InsertMetricPointTimestamp)}.{nameof(InsertMetricPointTimestamp.PointKey)}",
+                $"{nameof(InsertMetricPointTimestamp)}.{nameof(InsertMetricPointTimestamp.TimestampUtc)}",
+                $"{nameof(InsertMetricPointUnit)}.{nameof(InsertMetricPointUnit.PointKey)}",
+                $"{nameof(InsertMetricPointUnit)}.{nameof(InsertMetricPointUnit.Unit)}",
+                $"{nameof(InsertMetricPointValue)}.{nameof(InsertMetricPointValue.PointKey)}",
+                $"{nameof(InsertModelCatalogEntry)}.{nameof(InsertModelCatalogEntry.CanonicalModelId)}",
+                $"{nameof(InsertModelCatalogEntry)}.{nameof(InsertModelCatalogEntry.DocumentationUrl)}",
+                $"{nameof(InsertModelCatalogEntry)}.{nameof(InsertModelCatalogEntry.LookupId)}",
+                $"{nameof(InsertModelCatalogEntry)}.{nameof(InsertModelCatalogEntry.RetrievedAtUtc)}",
+                $"{nameof(InsertModelCatalogEntry)}.{nameof(InsertModelCatalogEntry.Vendor)}",
+                $"{nameof(InsertModelCatalogSourceRevision)}.{nameof(InsertModelCatalogSourceRevision.LookupId)}",
+                $"{nameof(InsertModelCatalogSourceRevision)}.{nameof(InsertModelCatalogSourceRevision.SourceRevision)}",
+                $"{nameof(InsertModelCatalogVendor)}.{nameof(InsertModelCatalogVendor.Status)}",
+                $"{nameof(InsertModelCatalogVendor)}.{nameof(InsertModelCatalogVendor.Vendor)}",
+                $"{nameof(InsertModelCatalogVendorError)}.{nameof(InsertModelCatalogVendorError.LastError)}",
+                $"{nameof(InsertModelCatalogVendorError)}.{nameof(InsertModelCatalogVendorError.Vendor)}",
+                $"{nameof(InsertModelCatalogVendorRefresh)}.{nameof(InsertModelCatalogVendorRefresh.LastRefreshAtUtc)}",
+                $"{nameof(InsertModelCatalogVendorRefresh)}.{nameof(InsertModelCatalogVendorRefresh.Vendor)}",
                 $"{nameof(InsertPrediction)}.{nameof(InsertPrediction.CreatedAtUtc)}",
+                $"{nameof(InsertQuarantinedSpan)}.{nameof(InsertQuarantinedSpan.Reason)}",
+                $"{nameof(InsertQuarantinedSpan)}.{nameof(InsertQuarantinedSpan.SpanId)}",
+                $"{nameof(InsertQuarantinedSpanHarness)}.{nameof(InsertQuarantinedSpanHarness.HarnessId)}",
+                $"{nameof(InsertQuarantinedSpanHarness)}.{nameof(InsertQuarantinedSpanHarness.SpanId)}",
+                $"{nameof(InsertQuarantinedSpanName)}.{nameof(InsertQuarantinedSpanName.Name)}",
+                $"{nameof(InsertQuarantinedSpanName)}.{nameof(InsertQuarantinedSpanName.SpanId)}",
+                $"{nameof(InsertQuarantinedSpanNamespace)}.{nameof(InsertQuarantinedSpanNamespace.NamespaceName)}",
+                $"{nameof(InsertQuarantinedSpanNamespace)}.{nameof(InsertQuarantinedSpanNamespace.SpanId)}",
+                $"{nameof(InsertQuarantinedSpanSource)}.{nameof(InsertQuarantinedSpanSource.Source)}",
+                $"{nameof(InsertQuarantinedSpanSource)}.{nameof(InsertQuarantinedSpanSource.SpanId)}",
+                $"{nameof(InsertQuarantinedSpanTimestamp)}.{nameof(InsertQuarantinedSpanTimestamp.SpanId)}",
+                $"{nameof(InsertQuarantinedSpanTimestamp)}.{nameof(InsertQuarantinedSpanTimestamp.TimestampUtc)}",
+                $"{nameof(InsertRecordProvenance)}.{nameof(InsertRecordProvenance.HarnessId)}",
+                $"{nameof(InsertRecordProvenance)}.{nameof(InsertRecordProvenance.ImportedAtUtc)}",
+                $"{nameof(InsertRecordProvenance)}.{nameof(InsertRecordProvenance.SourceKey)}",
+                $"{nameof(InsertRecordProvenance)}.{nameof(InsertRecordProvenance.SpanId)}",
+                $"{nameof(InsertRecordProvenanceNativeRecord)}.{nameof(InsertRecordProvenanceNativeRecord.NativeRecordId)}",
+                $"{nameof(InsertRecordProvenanceNativeRecord)}.{nameof(InsertRecordProvenanceNativeRecord.SpanId)}",
+                $"{nameof(InsertRecordProvenanceNativeSession)}.{nameof(InsertRecordProvenanceNativeSession.NativeSessionId)}",
+                $"{nameof(InsertRecordProvenanceNativeSession)}.{nameof(InsertRecordProvenanceNativeSession.SpanId)}",
                 $"{nameof(InsertRecordSessionLink)}.{nameof(InsertRecordSessionLink.SessionKey)}",
+                $"{nameof(InsertRefreshRun)}.{nameof(InsertRefreshRun.RefreshRunId)}",
+                $"{nameof(InsertRefreshRun)}.{nameof(InsertRefreshRun.StartedAtUtc)}",
+                $"{nameof(InsertRefreshRun)}.{nameof(InsertRefreshRun.Status)}",
+                $"{nameof(InsertRefreshRun)}.{nameof(InsertRefreshRun.Trigger)}",
+                $"{nameof(InsertRefreshRunCompletion)}.{nameof(InsertRefreshRunCompletion.CompletedAtUtc)}",
+                $"{nameof(InsertRefreshRunCompletion)}.{nameof(InsertRefreshRunCompletion.RefreshRunId)}",
+                $"{nameof(InsertRefreshRunHistoryWindow)}.{nameof(InsertRefreshRunHistoryWindow.RefreshRunId)}",
+                $"{nameof(InsertRefreshRunSummary)}.{nameof(InsertRefreshRunSummary.RefreshRunId)}",
+                $"{nameof(InsertRefreshRunSummary)}.{nameof(InsertRefreshRunSummary.Summary)}",
                 $"{nameof(InsertRunBounds)}.{nameof(InsertRunBounds.EndedAtUtc)}",
                 $"{nameof(InsertRunBounds)}.{nameof(InsertRunBounds.StartedAtUtc)}",
+                $"{nameof(InsertSessionKeyAlias)}.{nameof(InsertSessionKeyAlias.AliasKey)}",
+                $"{nameof(InsertSessionKeyAlias)}.{nameof(InsertSessionKeyAlias.SessionId)}",
                 $"{nameof(InsertSessionProjection)}.{nameof(InsertSessionProjection.EndedAtUtc)}",
                 $"{nameof(InsertSessionProjection)}.{nameof(InsertSessionProjection.StartedAtUtc)}",
+                $"{nameof(InsertSourceCheckpoint)}.{nameof(InsertSourceCheckpoint.CoveredFromUtc)}",
+                $"{nameof(InsertSourceCheckpoint)}.{nameof(InsertSourceCheckpoint.CoveredThroughUtc)}",
+                $"{nameof(InsertSourceCheckpoint)}.{nameof(InsertSourceCheckpoint.Format)}",
+                $"{nameof(InsertSourceCheckpoint)}.{nameof(InsertSourceCheckpoint.HarnessId)}",
+                $"{nameof(InsertSourceCheckpoint)}.{nameof(InsertSourceCheckpoint.LastAttemptUtc)}",
+                $"{nameof(InsertSourceCheckpoint)}.{nameof(InsertSourceCheckpoint.LastStatus)}",
+                $"{nameof(InsertSourceCheckpoint)}.{nameof(InsertSourceCheckpoint.ParserContractVersion)}",
+                $"{nameof(InsertSourceCheckpoint)}.{nameof(InsertSourceCheckpoint.ParserId)}",
+                $"{nameof(InsertSourceCheckpoint)}.{nameof(InsertSourceCheckpoint.ProviderId)}",
+                $"{nameof(InsertSourceCheckpoint)}.{nameof(InsertSourceCheckpoint.SourceKey)}",
+                $"{nameof(InsertSourceCheckpointError)}.{nameof(InsertSourceCheckpointError.HarnessId)}",
+                $"{nameof(InsertSourceCheckpointError)}.{nameof(InsertSourceCheckpointError.LastErrorCode)}",
+                $"{nameof(InsertSourceCheckpointError)}.{nameof(InsertSourceCheckpointError.SourceKey)}",
+                $"{nameof(InsertSourceCheckpointSuccess)}.{nameof(InsertSourceCheckpointSuccess.HarnessId)}",
+                $"{nameof(InsertSourceCheckpointSuccess)}.{nameof(InsertSourceCheckpointSuccess.LastSuccessUtc)}",
+                $"{nameof(InsertSourceCheckpointSuccess)}.{nameof(InsertSourceCheckpointSuccess.SourceKey)}",
+                $"{nameof(InsertTokenCache)}.{nameof(InsertTokenCache.Hash)}",
+                $"{nameof(InsertTokenCacheModel)}.{nameof(InsertTokenCacheModel.Hash)}",
+                $"{nameof(InsertTokenCacheModel)}.{nameof(InsertTokenCacheModel.ModelId)}",
                 $"{nameof(MarkSessionDirty)}.{nameof(MarkSessionDirty.SessionId)}",
+                $"{nameof(ReplaceContentPurgeMark)}.{nameof(ReplaceContentPurgeMark.PurgedThroughUtc)}",
+                $"{nameof(ReplaceLastClean)}.{nameof(ReplaceLastClean.LastCleanAtUtc)}",
+                $"{nameof(ReplaceModelCatalogStatus)}.{nameof(ReplaceModelCatalogStatus.Status)}",
+                $"{nameof(UpsertMetricPoint)}.{nameof(UpsertMetricPoint.Kind)}",
+                $"{nameof(UpsertMetricPoint)}.{nameof(UpsertMetricPoint.Name)}",
+                $"{nameof(UpsertMetricPoint)}.{nameof(UpsertMetricPoint.PointKey)}",
                 $"{nameof(UpsertSession)}.{nameof(UpsertSession.SessionId)}",
             ],
             StatementTypes().Except(TypesWithoutFixedSql)
@@ -275,6 +358,7 @@ public sealed partial class StoreStatementContractTests
             TurnIndex = -1,
             Description = "Peak turn",
         });
+        Assert.Throws<DashValidationException>(() => new InsertMetricPointCount { PointKey = "point-1", PointCount = -1 });
     }
 
     [Fact]
@@ -297,18 +381,6 @@ public sealed partial class StoreStatementContractTests
     }
 
     [Fact]
-    public void ATextStatement_CopiesItsParameters()
-    {
-        Dictionary<string, object?> parameters = new(StringComparer.Ordinal) { ["$id"] = "first" };
-        SqlStatement created = new("SELECT $id", parameters);
-        SqlStatement changed = SqlStatement.Of("SELECT $id") with { Parameters = parameters };
-        parameters["$id"] = "second";
-
-        Assert.Equal("first", created.Parameters["$id"]);
-        Assert.Equal("first", changed.Parameters["$id"]);
-    }
-
-    [Fact]
     public void AScopeOrPageThatIsNotValid_IsRefused()
     {
         Assert.Null(RecordScope.Of(spanId: null, sessionKey: null));
@@ -318,6 +390,35 @@ public sealed partial class StoreStatementContractTests
         Assert.Throws<ArgumentException>(() => RecordScope.Span(string.Empty));
         Assert.Throws<ArgumentOutOfRangeException>(() => new PageWindow(page: 0, limit: 25));
         Assert.Throws<ArgumentOutOfRangeException>(() => new PageWindow(page: 1, limit: 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => PageWindow.Of(limit: -1, offset: 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => PageWindow.Of(limit: 1, offset: -1));
+    }
+
+    [Theory]
+    [InlineData(null, null, -1L, 0L)]
+    [InlineData(0, null, 0L, 0L)]
+    [InlineData(null, 7, -1L, 7L)]
+    [InlineData(5, 7, 5L, 7L)]
+    public void AWindowWithoutALimit_ReadsEveryRow(int? limit, int? offset, long boundLimit, long boundOffset)
+    {
+        using SqliteCommand command = new();
+        PageWindow.Of(limit, offset).Bind(command.Parameters);
+
+        Assert.Equal(boundLimit, command.Parameters["$limit"].Value);
+        Assert.Equal(boundOffset, command.Parameters["$offset"].Value);
+    }
+
+    [Theory]
+    [InlineData(0, 4747, "'operator_setting_refresh_cadence.minutes' must be between 1 and 1440")]
+    [InlineData(1441, 4747, "'operator_setting_refresh_cadence.minutes' must be between 1 and 1440")]
+    [InlineData(5, 65536, "'operator_setting_dashboard.port' must be between 1 and 65535")]
+    public void ASettingOutOfRange_IsRefusedByItsStatement(int minutes, int port, string rule)
+    {
+        DashValidationException refused = Assert.Throws<DashValidationException>(() =>
+            (new SaveRefreshCadenceSetting { Minutes = minutes }, new SaveDashboardSetting { Port = port }));
+
+        Assert.Equal(StoreErrorCodes.ConstraintViolatedCode, refused.Code);
+        Assert.Contains(rule, refused.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -330,12 +431,6 @@ public sealed partial class StoreStatementContractTests
     }
 
     [Fact]
-    public void OnlyTheListedFilesHandSqlTextToTheDatabase() =>
-        Assert.Equal(
-            FilesWithTextSql.Select(static file => "KyberDash.Data/Repositories/" + file).Concat(FilesOfTheTextPath).Order(StringComparer.Ordinal),
-            ProductFilesMatching(TextSql()));
-
-    [Fact]
     public void OnlyTheListedFilesSetCommandText() =>
         Assert.Equal(
             [
@@ -345,11 +440,45 @@ public sealed partial class StoreStatementContractTests
             ],
             ProductFilesMatching(SetsCommandText()));
 
+    /// <summary>
+    /// Finds a position written as a number or as a sum. A position held in a variable looks like an ordinal, so it is
+    /// not found. An indexer is found on <c>reader</c> and on a variable declared with a reader type, so not on a lambda
+    /// parameter of another name without a type.
+    /// </summary>
+    [Fact]
+    public void NoStoreFileReadsAColumnByPosition() => Assert.Empty(ProductFilesMatching(ReadsByPosition()));
+
+    [Theory]
+    [InlineData("reader.GetString(0)", true)]
+    [InlineData("row.IsDBNull( 12 )", true)]
+    [InlineData("reader.GetInt64(startIndex + 1)", true)]
+    [InlineData("reader.GetFieldValue<long>(3)", true)]
+    [InlineData("reader.GetValue(0)", true)]
+    [InlineData("reader.GetString (0)", true)]
+    [InlineData("reader.GetGuid(0)", true)]
+    [InlineData("reader.GetBytes(2, 0, buffer, 0, 16)", true)]
+    [InlineData("reader.GetChars(start + 2, 0, buffer, 0, 16)", true)]
+    [InlineData("reader.GetFieldValueAsync<long>(0)", true)]
+    [InlineData("reader.IsDBNullAsync(0)", true)]
+    [InlineData("reader[0]", true)]
+    [InlineData("reader[start + 2]", true)]
+    [InlineData("SqliteDataReader row = command.ExecuteReader(); return row [0];", true)]
+    [InlineData("static (DbDataReader cursor) => (long)cursor[start + 2]", true)]
+    [InlineData("reader.GetString(reader.GetOrdinal(\"name\"))", false)]
+    [InlineData("reader.IsDBNull(ordinal)", false)]
+    [InlineData("element.GetString()", false)]
+    [InlineData("Encoding.UTF8.GetBytes(line + end)", false)]
+    [InlineData("RandomNumberGenerator.GetBytes(16)", false)]
+    [InlineData("reader[\"name\"]", false)]
+    [InlineData("SqliteDataReader row = command.ExecuteReader(); return rows[0];", false)]
+    public void AReadByPosition_IsFound(string code, bool isByPosition) => Assert.Equal(isByPosition, ReadsByPosition().IsMatch(code));
+
     [Theory]
     [InlineData("command.CommandText = sql;")]
     [InlineData("command.CommandText += sql;")]
     [InlineData("new SqliteCommand { CommandText = sql }")]
     [InlineData("new SqliteCommand(sql, connection)")]
+    [InlineData("new SqliteCommand (sql)")]
     [InlineData("new Microsoft.Data.Sqlite.SqliteCommand(sql)")]
     [InlineData("using SqliteCommand command = new(sql, connection);")]
     public void EveryWayToSetCommandText_IsFound(string code) => Assert.Matches(SetsCommandText(), code);
@@ -358,11 +487,11 @@ public sealed partial class StoreStatementContractTests
     [GeneratedRegex(@"\b(?:INTO|UPDATE)\b", RegexOptions.IgnoreCase)]
     private static partial Regex StoresAValue();
 
-    [GeneratedRegex(@"\b(SqlStatement|SqlBatch|TextSql\w*)\b")]
-    private static partial Regex TextSql();
-
-    [GeneratedRegex(@"\bCommandText\s*(?:\+|\?\?)?=[^=]|\bnew\s+(?:[\w.:]+\.)?SqliteCommand\(\s*[^)\s]|\bSqliteCommand\s+\w+\s*=\s*new\(\s*[^)\s]")]
+    [GeneratedRegex(@"\bCommandText\s*(?:\+|\?\?)?=[^=]|\bnew\s+(?:[\w.:]+\.)?SqliteCommand\s*\(\s*[^)\s]|\bSqliteCommand\s+\w+\s*=\s*new\s*\(\s*[^)\s]")]
     private static partial Regex SetsCommandText();
+
+    [GeneratedRegex(@"\.(?:Get(?:String|Int(?:16|32|64)|Double|Float|Decimal|Boolean|Byte|Char|Guid|Stream|TextReader|TimeSpan|DateTime|DateTimeOffset|Value|FieldValue(?:Async)?<[^>]+>)|IsDBNull(?:Async)?)\s*\(\s*(?:\d|\w+\s*\+)|\.Get(?:Bytes|Chars)\s*\(\s*(?:\d+|\w+\s*\+\s*\w+)\s*,|\breader\s*\[\s*(?:\d|\w+\s*\+)|\b(?:Sqlite|Db)DataReader\s+(\w+)\b[\s\S]*?\b\1\s*\[\s*(?:\d|\w+\s*\+)")]
+    private static partial Regex ReadsByPosition();
 
     /// <summary>
     /// The statement types the store can run, nested ones included. <see cref="StoreStatementText"/> refuses a type of
@@ -413,7 +542,7 @@ public sealed partial class StoreStatementContractTests
 
         if (type == typeof(PageWindow))
         {
-            return (new PageWindow(page: 3, limit: 25), [("$limit", 25), ("$offset", 50L)]);
+            return (new PageWindow(page: 3, limit: 25), [("$limit", 25L), ("$offset", 50L)]);
         }
 
         if (type == typeof(DateTimeOffset))

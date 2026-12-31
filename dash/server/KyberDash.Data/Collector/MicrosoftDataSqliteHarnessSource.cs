@@ -611,8 +611,7 @@ public class MicrosoftDataSqliteHarnessSource : IHarnessSqliteSource
         /// </summary>
         public void ProbeSchema()
         {
-            using SqliteCommand probe = connection.CreateCommand();
-            probe.CommandText = "SELECT count(*) FROM sqlite_master";
+            using SqliteCommand probe = CommandFor(new HarnessSchemaObjectCount());
             Volatile.Write(ref deadline, timestamp() + timeoutTicks);
             try
             {
@@ -630,20 +629,17 @@ public class MicrosoftDataSqliteHarnessSource : IHarnessSqliteSource
             }
         }
 
-        public IEnumerable<IReadOnlyDictionary<string, object?>> Query(HarnessSqliteQuery query)
+        public IEnumerable<IReadOnlyDictionary<string, object?>> Query(IHarnessQuery query)
         {
             ArgumentNullException.ThrowIfNull(query);
-            string sql = NumberPositionalParameters(query.Sql, query.Parameters.Count, query.Name);
-            return Stream(query, sql);
+            return Stream(query);
         }
 
         public IReadOnlySet<string> GetColumns(string table)
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(table);
             HashSet<string> columns = new(StringComparer.Ordinal);
-            foreach (IReadOnlyDictionary<string, object?> row in Stream(
-                new HarnessSqliteQuery("columns", "SELECT name FROM pragma_table_info(?)", [table]),
-                "SELECT name FROM pragma_table_info(?1)"))
+            foreach (IReadOnlyDictionary<string, object?> row in Stream(new HarnessTableColumns { Table = table }))
             {
                 if (row["name"] is string name)
                 {
@@ -656,19 +652,29 @@ public class MicrosoftDataSqliteHarnessSource : IHarnessSqliteSource
 
         public void Dispose() => connection.Dispose();
 
-        // reason: the SQL is the reader's own constant text with its markers numbered; values are always bound.
-        // slopwatch-ignore: SW002 CA2100 suppressed because SQL is reader-owned constant text with bound values
-        [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "CA2100:Review SQL queries for security vulnerabilities", Justification = "Reader-owned constant SQL; every value is a bound parameter.")]
-        private IEnumerable<IReadOnlyDictionary<string, object?>> Stream(HarnessSqliteQuery query, string sql)
+        // reason: the text is the constant of the query's type; values are always bound.
+        // slopwatch-ignore: SW002 CA2100 suppressed because the text comes from an attribute, which holds only a constant
+        [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "CA2100:Review SQL queries for security vulnerabilities", Justification = "HarnessQueryText returns the constant of the query's type; every value is a bound parameter.")]
+        private SqliteCommand CommandFor(IHarnessQuery query)
         {
-            using SqliteCommand command = connection.CreateCommand();
-            command.CommandText = sql; // nosemgrep: csharp.lang.security.sqli.csharp-sqli.csharp-sqli
-            command.CommandTimeout = commandTimeoutSeconds;
-            for (int i = 0; i < query.Parameters.Count; i++)
+            SqliteCommand command = connection.CreateCommand();
+            try
             {
-                command.Parameters.AddWithValue("?" + (i + 1).ToString(CultureInfo.InvariantCulture), query.Parameters[i] ?? DBNull.Value);
+                command.CommandText = HarnessQueryText.Of(query);
+                command.CommandTimeout = commandTimeoutSeconds;
+                query.Bind(command.Parameters);
+                return command;
             }
+            catch
+            {
+                command.Dispose();
+                throw;
+            }
+        }
 
+        private IEnumerable<IReadOnlyDictionary<string, object?>> Stream(IHarnessQuery query)
+        {
+            using SqliteCommand command = CommandFor(query);
             long remaining = timeoutTicks;
             SqliteDataReader reader = Step(query, ref remaining, command.ExecuteReader);
             using (reader)
@@ -695,7 +701,7 @@ public class MicrosoftDataSqliteHarnessSource : IHarnessSqliteSource
         /// the export cap is refused before any of it is copied into managed memory.
         /// </summary>
         /// <exception cref="InvalidDataException">The cell is larger than the export cap; the message carries the problem code.</exception>
-        private object CellValue(HarnessSqliteQuery query, SqliteDataReader reader, int ordinal, string name)
+        private object CellValue(IHarnessQuery query, SqliteDataReader reader, int ordinal, string name)
         {
             // Only TEXT and BLOB are sized: sqlite3_column_bytes on a number converts it to text in place.
             int type = raw.sqlite3_column_type(reader.Handle, ordinal);
@@ -716,7 +722,7 @@ public class MicrosoftDataSqliteHarnessSource : IHarnessSqliteSource
         /// Runs one step with the deadline armed for the time this statement has left, so only time spent
         /// inside SQLite counts against the timeout, not time the caller spends between rows.
         /// </summary>
-        private T Step<T>(HarnessSqliteQuery query, ref long remaining, Func<T> step)
+        private T Step<T>(IHarnessQuery query, ref long remaining, Func<T> step)
         {
             long started = timestamp();
             Volatile.Write(ref deadline, started + remaining);
@@ -742,93 +748,5 @@ public class MicrosoftDataSqliteHarnessSource : IHarnessSqliteSource
                 remaining -= timestamp() - started;
             }
         }
-    }
-
-    /// <summary>
-    /// Rewrites each bare <c>?</c> marker to <c>?1</c>, <c>?2</c> in order, because <c>Microsoft.Data.Sqlite</c>
-    /// binds by name only. Markers inside string literals, quoted identifiers and comments are left alone; a
-    /// numbered or named marker, or a count that differs from the parameters, is refused.
-    /// </summary>
-    internal static string NumberPositionalParameters(string sql, int parameterCount, string queryName)
-    {
-        StringBuilder result = new(sql.Length + 8);
-        int markers = 0;
-        int i = 0;
-        while (i < sql.Length)
-        {
-            char current = sql[i];
-            int end = current switch
-            {
-                '\'' or '"' or '`' => ClosingQuote(sql, i, current),
-                '[' => IndexAfter(sql, i + 1, "]"),
-                '-' when i + 1 < sql.Length && sql[i + 1] == '-' => IndexAfter(sql, i + 2, "\n"),
-                '/' when i + 1 < sql.Length && sql[i + 1] == '*' => IndexAfter(sql, i + 2, "*/"),
-                _ => -1,
-            };
-            if (end >= 0)
-            {
-                result.Append(sql, i, end - i);
-                i = end;
-                continue;
-            }
-
-            if (current is '?')
-            {
-                if (i + 1 < sql.Length && char.IsAsciiDigit(sql[i + 1]))
-                {
-                    throw new ArgumentException($"Query '{queryName}' uses a numbered '?N' marker; use bare '?' markers.", nameof(sql));
-                }
-
-                markers++;
-                result.Append('?').Append(markers.ToString(CultureInfo.InvariantCulture));
-            }
-            else if (current is ':' or '@' or '$' && i + 1 < sql.Length && (char.IsAsciiLetter(sql[i + 1]) || sql[i + 1] == '_'))
-            {
-                throw new ArgumentException($"Query '{queryName}' uses a named '{current}' marker; use bare '?' markers.", nameof(sql));
-            }
-            else
-            {
-                result.Append(current);
-            }
-
-            i++;
-        }
-
-        if (markers != parameterCount)
-        {
-            throw new ArgumentException(
-                $"Query '{queryName}' has {markers} '?' markers but {parameterCount} parameters.", nameof(parameterCount));
-        }
-
-        return result.ToString();
-    }
-
-    /// <summary>Index after the quote that closes the one at <paramref name="start"/>; a doubled quote is an escape.</summary>
-    private static int ClosingQuote(string sql, int start, char quote)
-    {
-        int i = start + 1;
-        while (i < sql.Length)
-        {
-            if (sql[i] == quote)
-            {
-                if (i + 1 < sql.Length && sql[i + 1] == quote)
-                {
-                    i += 2;
-                    continue;
-                }
-
-                return i + 1;
-            }
-
-            i++;
-        }
-
-        return sql.Length;
-    }
-
-    private static int IndexAfter(string sql, int from, string terminator)
-    {
-        int found = sql.IndexOf(terminator, from, StringComparison.Ordinal);
-        return found < 0 ? sql.Length : found + terminator.Length;
     }
 }

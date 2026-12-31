@@ -36,28 +36,33 @@ internal sealed class SessionProjectionReader : ISessionProjectionReads
         ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
         return database.QueryRows(
             new ProjectedSessionTurns { SessionKeys = [sessionId] },
-            static reader => new StoredSessionTurn(reader.GetString(0), reader.GetInt32(1), reader.GetString(2)));
+            ReadTurn);
     }
 
-    /// <summary>
-    /// Reads the eleven projection header columns <see cref="SessionProjectionSql.HeaderColumns"/>
-    /// selects, starting at <paramref name="startIndex"/>.
-    /// </summary>
+    /// <summary>Reads the columns <see cref="SessionProjectionSql.HeaderColumns"/> selects.</summary>
     /// <param name="reader">Reader positioned on a header row.</param>
-    /// <param name="startIndex">Index of the session id column.</param>
     /// <returns>The projection header.</returns>
-    internal static StoredSessionHeader ReadHeader(SqliteDataReader reader, int startIndex) => new(
-        reader.GetString(startIndex),
-        reader.GetString(startIndex + 1),
-        reader.GetInt64(startIndex + 2) == 1L,
-        reader.GetInt32(startIndex + 3),
-        reader.GetString(startIndex + 4),
-        reader.GetString(startIndex + 5),
-        reader.IsDBNull(startIndex + 6) ? null : reader.GetString(startIndex + 6),
-        reader.IsDBNull(startIndex + 7) ? null : reader.GetString(startIndex + 7),
-        reader.GetInt64(startIndex + 8) == 1L,
-        reader.IsDBNull(startIndex + 9) ? null : reader.GetString(startIndex + 9),
-        reader.IsDBNull(startIndex + 10) ? null : reader.GetString(startIndex + 10));
+    internal static StoredSessionHeader ReadHeader(SqliteDataReader reader) => new(
+        Text(reader, "session_id"),
+        Text(reader, "label"),
+        SqlText.ReadFlag(reader, "session_projection", "is_subagent"),
+        Int32(reader, "span_count"),
+        Text(reader, "started_at_utc"),
+        Text(reader, "ended_at_utc"),
+        SqlText.ReadNullableString(reader, "parent_session_id"),
+        SqlText.ReadNullableString(reader, "agent_name"),
+        Int64(reader, "included_in_parent") == 1L,
+        SqlText.ReadNullableString(reader, "context_unmeasurable_reason"),
+        SqlText.ReadNullableString(reader, "schema_unmeasurable_reason"));
+
+    private static string Text(SqliteDataReader reader, string column) => reader.GetString(reader.GetOrdinal(column));
+
+    private static long Int64(SqliteDataReader reader, string column) => reader.GetInt64(reader.GetOrdinal(column));
+
+    private static int Int32(SqliteDataReader reader, string column) => reader.GetInt32(reader.GetOrdinal(column));
+
+    private static StoredSessionTurn ReadTurn(SqliteDataReader reader) =>
+        new(Text(reader, "session_id"), Int32(reader, "position"), Text(reader, "span_id"));
 
     private Dictionary<TKey, List<TValue>> ReadGroups<TKey, TValue>(IStoreStatement statement, Func<SqliteDataReader, (TKey Key, TValue Value)> map)
         where TKey : notnull =>
@@ -65,7 +70,7 @@ internal sealed class SessionProjectionReader : ISessionProjectionReads
 
     private List<StoredSessionProjection> Read(IStoreStatement statement)
     {
-        IReadOnlyList<StoredSessionHeader> headers = database.QueryRows(statement, static reader => ReadHeader(reader, 0));
+        IReadOnlyList<StoredSessionHeader> headers = database.QueryRows(statement, ReadHeader);
         if (headers.Count == 0)
         {
             return [];
@@ -73,41 +78,41 @@ internal sealed class SessionProjectionReader : ISessionProjectionReads
 
         string[] keys = [.. headers.Select(static header => header.SessionId)];
         SessionProjectionRowSets rows = new(
-            ReadGroups(new ProjectedSessionRequests { SessionKeys = keys }, static reader => (reader.GetString(0), reader.GetString(1))),
+            ReadGroups(new ProjectedSessionRequests { SessionKeys = keys }, static reader => (Text(reader, "session_id"), Text(reader, "request_span_id"))),
             ReadGroups(
                 new ProjectedSessionTurns { SessionKeys = keys },
-                static reader => (reader.GetString(0), new StoredSessionTurn(reader.GetString(0), reader.GetInt32(1), reader.GetString(2)))),
+                static reader => (Text(reader, "session_id"), ReadTurn(reader))),
             ReadContextRows(keys),
             database.QueryRows(new ProjectedSchemas { SessionKeys = keys }, ReadSchemaHeader).ToDictionary(StringComparer.Ordinal),
             ReadGroups(new ProjectedRankedTools { SessionKeys = keys }, ReadRankedTool),
             ReadGroups(
                 new ProjectedSchemaServers { SessionKeys = keys },
-                static reader => (reader.GetString(0), new StoredSchemaServerTokens(reader.GetString(1), reader.GetInt64(2)))),
-            ReadGroups(new ProjectedTimelineSubagents { SessionKeys = keys }, static reader => (reader.GetString(0), reader.GetString(1))),
-            ReadGroups(new ProjectedTimelineAuxiliaries { SessionKeys = keys }, static reader => (reader.GetString(0), reader.GetString(1))));
+                static reader => (Text(reader, "session_id"), new StoredSchemaServerTokens(Text(reader, "server_name"), Int64(reader, "tokens")))),
+            ReadGroups(new ProjectedTimelineSubagents { SessionKeys = keys }, static reader => (Text(reader, "session_id"), Text(reader, "span_id"))),
+            ReadGroups(new ProjectedTimelineAuxiliaries { SessionKeys = keys }, static reader => (Text(reader, "session_id"), Text(reader, "span_id"))));
         return BuildSessionProjections(headers, rows);
     }
 
     private ContextRowSets ReadContextRows(string[] keys) =>
         new(
             database.QueryRows(new ProjectedContexts { SessionKeys = keys }, ReadContextHeader).ToDictionary(StringComparer.Ordinal),
-            ReadGroups(new ProjectedObservedBuckets { SessionKeys = keys }, static reader => (reader.GetString(0), reader.GetString(1))),
+            ReadGroups(new ProjectedObservedBuckets { SessionKeys = keys }, static reader => (Text(reader, "session_id"), Text(reader, "bucket"))),
             ReadGroups(
                 new ProjectedDerivedCounts { SessionKeys = keys },
-                static reader => (reader.GetString(0), new StoredSessionContextDerivedCount(reader.GetString(1), reader.GetInt64(2)))),
-            ReadGroups(new ProjectedFlaggedTurns { SessionKeys = keys }, static reader => (reader.GetString(0), reader.GetInt32(1))),
+                static reader => (Text(reader, "session_id"), new StoredSessionContextDerivedCount(Text(reader, "counter"), Int64(reader, "count")))),
+            ReadGroups(new ProjectedFlaggedTurns { SessionKeys = keys }, static reader => (Text(reader, "session_id"), Int32(reader, "turn_index"))),
             ReadGroups(new ProjectedContextTurns { SessionKeys = keys }, ReadContextTurn),
             ReadGroups(
                 new ProjectedTurnBuckets { SessionKeys = keys },
-                static reader => (ReadTurnKey(reader), new StoredTurnBucketTokens(reader.GetString(2), reader.GetInt64(3)))),
+                static reader => (ReadTurnKey(reader), new StoredTurnBucketTokens(Text(reader, "bucket"), Int64(reader, "tokens")))),
             ReadGroups(
                 new ProjectedTurnServerDefinitions { SessionKeys = keys },
-                static reader => (ReadTurnKey(reader), new StoredTurnServerDefinitionTokens(reader.GetString(2), reader.GetInt64(3)))),
+                static reader => (ReadTurnKey(reader), new StoredTurnServerDefinitionTokens(Text(reader, "server"), Int64(reader, "tokens")))),
             ReadGroups(
                 new ProjectedTurnTokenizers { SessionKeys = keys },
-                static reader => (ReadTurnKey(reader), new TokenizerLabel(reader.GetString(2), reader.GetInt64(3) == 1L))));
+                static reader => (ReadTurnKey(reader), new TokenizerLabel(Text(reader, "tokenizer"), SqlText.ReadFlag(reader, "session_context_turn_tokenizer", "is_model_own")))));
 
-    private static (string SessionId, int Position) ReadTurnKey(SqliteDataReader reader) => (reader.GetString(0), reader.GetInt32(1));
+    private static (string SessionId, int Position) ReadTurnKey(SqliteDataReader reader) => (Text(reader, "session_id"), Int32(reader, "position"));
 
     private static (string SessionId, RawContextHeader Header) ReadContextHeader(SqliteDataReader reader) => (
         reader.GetString(reader.GetOrdinal("session_id")),
@@ -149,7 +154,7 @@ internal sealed class SessionProjectionReader : ISessionProjectionReads
             reader.GetInt32(reader.GetOrdinal("position")),
             reader.GetString(reader.GetOrdinal("tool_name")),
             reader.GetInt64(reader.GetOrdinal("cost_tokens")),
-            reader.GetInt64(reader.GetOrdinal("invoked")) == 1L,
+            SqlText.ReadFlag(reader, "session_schema_ranked_tool", "invoked"),
             SqlText.ReadNullableString(reader, "server_name")));
 
     private static List<StoredSessionProjection> BuildSessionProjections(

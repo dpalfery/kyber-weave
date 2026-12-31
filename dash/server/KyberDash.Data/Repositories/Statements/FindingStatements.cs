@@ -183,5 +183,5 @@ internal sealed record FindingEvidence : IStoreStatement
 }
 
 /// <summary>Counts the findings.</summary>
-[StoreSql("SELECT COUNT(*) FROM finding")]
+[StoreSql("SELECT COUNT(*) AS finding_count FROM finding")]
 internal sealed record CountFindings : IStoreStatement;

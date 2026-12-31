@@ -4,10 +4,10 @@ using KyberDash.Core.Repositories;
 
 namespace KyberDash.Data.Repositories;
 
-/// <summary>Reads how many rows a paged section of a session has.</summary>
+/// <summary>Reads how many rows a paged list has.</summary>
 internal static class SectionTotal
 {
-    /// <summary>Runs a statement that counts a section's rows.</summary>
+    /// <summary>Runs a statement that counts a list's rows.</summary>
     /// <param name="database">Database the read runs against.</param>
     /// <param name="count">Statement that returns one row, with the count in <c>page_total</c>.</param>
     /// <returns>The row count.</returns>

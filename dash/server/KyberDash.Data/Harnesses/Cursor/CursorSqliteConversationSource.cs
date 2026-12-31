@@ -18,11 +18,6 @@ namespace KyberDash.Data.Harnesses.Cursor;
 /// </remarks>
 public class CursorSqliteConversationSource : ISqliteConversationSource
 {
-    private const string BubblePrefix = "bubbleId:";
-    private const string BubbleUpperBound = "bubbleId;";
-    private const string ComposersQueryName = "cursor-composers";
-    private const string BubblesQueryName = "cursor-bubbles";
-    private const string WorkspaceComposersQueryName = "cursor-workspace-composers";
     private const string WorkspaceStorageFolder = "workspaceStorage";
     private const string WorkspaceDatabaseName = "state.vscdb";
     private const string WorkspaceFileName = "workspace.json";
@@ -38,30 +33,17 @@ public class CursorSqliteConversationSource : ISqliteConversationSource
 
     /// <inheritdoc />
     /// <remarks>
-    /// The composer id is the text between the second and third <c>:</c> of a bubble key, so a key with no
+    /// The composer id is the text between the first and second <c>:</c> of a bubble key, so a key with no
     /// second colon, or an empty composer id, is not a composer and is left out of the scan.
     /// </remarks>
     public IEnumerable<SqliteConversation> ListConversations(SqliteConversationContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
 
-        HarnessSqliteQuery query = new(
-            ComposersQueryName,
-            """
-            SELECT substr(key, 10, instr(substr(key, 10), ':') - 1) AS composer_id,
-                   COUNT(*) AS bubble_count,
-                   MAX(rowid) AS max_rowid
-            FROM cursorDiskKV
-            WHERE key >= ? AND key < ? AND instr(substr(key, 10), ':') > 1
-            GROUP BY composer_id
-            ORDER BY composer_id
-            """,
-            [BubblePrefix, BubbleUpperBound]);
-
         Dictionary<string, string> workspaceByComposer = BuildWorkspaceMap(context);
         List<SqliteConversation> conversations = [];
         int rowNumber = 0;
-        foreach (IReadOnlyDictionary<string, object?> row in context.Database.Query(query))
+        foreach (IReadOnlyDictionary<string, object?> row in context.Database.Query(new CursorComposers()))
         {
             rowNumber++;
             try
@@ -113,11 +95,6 @@ public class CursorSqliteConversationSource : ISqliteConversationSource
             return map;
         }
 
-        HarnessSqliteQuery query = new(
-            WorkspaceComposersQueryName,
-            "SELECT value FROM ItemTable WHERE key = 'composer.composerData'",
-            []);
-
         foreach (string hashDirectory in context.FileSystem.EnumerateDirectories(storageRoot).Order(StringComparer.Ordinal))
         {
             string databasePath = Path.Combine(hashDirectory, WorkspaceDatabaseName);
@@ -130,7 +107,8 @@ public class CursorSqliteConversationSource : ISqliteConversationSource
             string? companionKey = context.FileSystem.FileExists(workspaceFile) ? workspaceFile : null;
             try
             {
-                IReadOnlyList<string> composerIds = ReadWorkspaceComposerIds(context.Sqlite, databasePath, query);
+                IReadOnlyList<string> composerIds = ReadWorkspaceComposerIds(context.Sqlite, databasePath);
+                context.ListedDatabases?.Add(new ListedDatabase(context.HarnessId, databasePath));
                 if (companionKey is null)
                 {
                     continue;
@@ -157,11 +135,11 @@ public class CursorSqliteConversationSource : ISqliteConversationSource
         return map;
     }
 
-    private static List<string> ReadWorkspaceComposerIds(IHarnessSqliteSource sqlite, string databasePath, HarnessSqliteQuery query)
+    private static List<string> ReadWorkspaceComposerIds(IHarnessSqliteSource sqlite, string databasePath)
     {
         using IHarnessSqliteDatabase database = sqlite.Open(databasePath);
         string? value = null;
-        foreach (IReadOnlyDictionary<string, object?> row in database.Query(query))
+        foreach (IReadOnlyDictionary<string, object?> row in database.Query(new CursorWorkspaceComposers()))
         {
             value = row["value"] as string;
             break;
@@ -208,28 +186,9 @@ public class CursorSqliteConversationSource : ISqliteConversationSource
         ArgumentException.ThrowIfNullOrWhiteSpace(conversationId);
         ArgumentNullException.ThrowIfNull(writer);
 
-        HarnessSqliteQuery query = new(
-            BubblesQueryName,
-            """
-            SELECT key AS bubble_key,
-                   json_extract(value, '$.tokenCount.inputTokens') AS input_tokens,
-                   json_extract(value, '$.tokenCount.outputTokens') AS output_tokens,
-                   json_extract(value, '$.modelInfo.modelName') AS model,
-                   json_extract(value, '$.createdAt') AS created_at,
-                   json_extract(value, '$.requestId') AS request_id,
-                   substr(json_extract(value, '$.text'), 1, 500) AS user_text,
-                   length(json_extract(value, '$.text')) AS text_length,
-                   json_extract(value, '$.type') AS bubble_type,
-                   json_extract(value, '$.contextWindow') AS context_window,
-                   json_extract(value, '$.codeBlocks') AS code_blocks
-            FROM cursorDiskKV
-            WHERE key >= ? AND key < ?
-            ORDER BY ROWID
-            """,
-            [BubblePrefix + conversationId + ":", BubblePrefix + conversationId + ";"]);
-
         // The first row is read before the array opens, so a composer that has vanished writes nothing.
-        using IEnumerator<IReadOnlyDictionary<string, object?>> rows = database.Query(query).GetEnumerator();
+        using IEnumerator<IReadOnlyDictionary<string, object?>> rows =
+            database.Query(new CursorBubbles { ComposerId = conversationId }).GetEnumerator();
         if (!rows.MoveNext())
         {
             throw new InvalidDataException(
