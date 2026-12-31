@@ -2137,7 +2137,7 @@ Applies to Kilo (`kilo.db`), Warp (`warp.sqlite`), Cursor (`state.vscdb`) and De
 - **`SQLITE_SOURCE_SCHEMA_MISSING`**: the database lacks a table or column the reader requires, so it is refused rather
   than read in part. **Fix**: normally the harness was upgraded to a schema this build does not know; update KyberDash.
   The problem names what is missing.
-- **`SQLITE_EXPORT_CAP_EXCEEDED`** and **`SQLITE_COPY_CAP_EXCEEDED`**: one conversation larger than 64 MiB, or a
+- **`SQLITE_EXPORT_CAP_EXCEEDED`** and **`SQLITE_COPY_CAP_EXCEEDED`**: one conversation larger than 128 MiB, or a
   database plus its `-wal` larger than 4 GiB to copy. The unit is refused, not truncated, because a truncated conversation
   would under-report. These fail only the affected unit.
 - A Cursor workspace whose `state.vscdb` has no `composer.composerData` row never used chat; it is silent, not a problem.

@@ -1558,7 +1558,7 @@ conversations and writes one conversation's export; the reader owns discovery, t
   `HarnessSql` attribute and its values are bound as parameters. Unlike in the [store](#store-components), a value is not
   checked first. `HarnessQueryContractTests` runs each one on a database with only the columns the readers require and
   the table of a Cursor workspace.
-- **Limits.** `HarnessSqliteLimits`: 64 MiB per export, 4 GiB per database copy, a 30 s command timeout, a 1000 ms busy
+- **Limits.** `HarnessSqliteLimits`: 128 MiB per export, 4 GiB per database copy, a 30 s command timeout, a 1000 ms busy
   timeout. A hit is a recorded problem; a conversation over the export cap is refused, never truncated.
 - **Problems, never silence.** Discovery failures are `CollectedProblem` warnings keyed
   `sqlite-source:<code>:<harness>:<path>`: `SQLITE_SOURCE_UNREADABLE` (the database cannot be opened or read) and

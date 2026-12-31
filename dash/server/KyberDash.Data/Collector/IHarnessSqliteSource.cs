@@ -27,13 +27,13 @@ public interface IHarnessSqliteDatabase : IDisposable
 
 /// <summary>Size and time limits for reading a harness database.</summary>
 /// <param name="ExportCapBytes">
-/// Most bytes (64 MiB) one export may read, and one companion file may hold, before a recorded problem.
+/// Most bytes (128 MiB) one export may read, and one companion file may hold, before a recorded problem.
 /// </param>
 /// <param name="CopyCapBytes">Most database-plus-WAL bytes the cache-copy fallback may copy (4 GiB).</param>
 /// <param name="CommandTimeoutSeconds">Per-command timeout.</param>
 /// <param name="BusyTimeoutMilliseconds">SQLite <c>busy_timeout</c>.</param>
 public record HarnessSqliteLimits(
-    long ExportCapBytes = 67_108_864,
+    long ExportCapBytes = 134_217_728,
     long CopyCapBytes = 4_294_967_296,
     int CommandTimeoutSeconds = 30,
     int BusyTimeoutMilliseconds = 1000);
