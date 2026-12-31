@@ -107,7 +107,8 @@ per-harness wipe should clean all the data for that harness.
   evidenceAvailable: false`. That is explicit and never an invented packet.
 - `kyber backfill` and `kyber renormalize` do not replay cross-span prompt attachment and do not
   pass `rawPayload`/`harness` for rows they quarantine; those rows read `evidenceAvailable:
-  false`. A known limit, out of scope here.
+  false`. A known limit, out of scope here. (Note, 2026-12-31: both commands belonged to the retired
+  TypeScript engine and do not exist in the C# engine, [ADR 0084](0084-kyberdash-csharp-engine.md).)
 - The quarantine list route and its response shape are unchanged, so existing list consumers
   are unaffected.
 - `docs/dash/architecture.md`, `docs/dash/runbook.md`, and

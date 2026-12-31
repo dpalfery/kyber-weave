@@ -103,6 +103,88 @@ public class PluginSessionFileSchedulerTests
         harness.Ingestion.Verify(service => service.PurgeExpiredContent(It.IsAny<DateTimeOffset?>()), Times.Never);
     }
 
+    /// <summary>An error of a kind nobody expected is recorded like any other, for the timer and for a pass someone asked for.</summary>
+    [Fact]
+    public void AnErrorOfAnyKind_IsRecordedAsTheReason()
+    {
+        SchedulerHarness harness = new();
+        harness.Projection.Setup(projectionService => projectionService.ProjectAll()).Throws(new KeyNotFoundException("no such model"));
+
+        Assert.Equal(new JobOutcome("failed", "no such model"), harness.Jobs.RunMaintenancePass());
+        Assert.Equal("no such model", harness.Jobs.GetStatus().LastMaintenanceFailure);
+
+        Assert.Equal(new JobOutcome("failed", "no such model"), harness.Jobs.TriggerRefresh());
+        Assert.Equal("no such model", harness.Jobs.GetStatus().LastFailure);
+    }
+
+    /// <summary>The timer goes on after a pass that failed, and the next pass that works clears the reason.</summary>
+    [Fact]
+    public async Task TheTimer_GoesOnAfterAPassThatFailed()
+    {
+        SchedulerHarness harness = new();
+        harness.Projection
+            .SetupSequence(projectionService => projectionService.ProjectAll())
+            .Throws(new KeyNotFoundException("no such model"))
+            .Throws(new OperationCanceledException("gave up"))
+            .Returns((new ProjectionPassReport(0, 0, 0, 0, [], []), []));
+
+        List<string?> reasons = await RunTimerAsync(harness, ticks: 3);
+
+        Assert.Equal(["no such model", "gave up", null], reasons);
+    }
+
+    /// <summary>The timer goes on when it cannot even begin, for example because the jobs lease cannot be asked for.</summary>
+    [Fact]
+    public async Task TheTimer_GoesOnWhenAPassCannotBegin()
+    {
+        SchedulerHarness harness = new();
+        harness.ServerState.JobsLeaseFailure = new UnauthorizedAccessException("state directory is read-only");
+
+        List<string?> reasons = await RunTimerAsync(harness, ticks: 2, afterFirst: () => harness.ServerState.JobsLeaseFailure = null);
+
+        Assert.Equal(["state directory is read-only", null], reasons);
+        Assert.Contains("project", harness.Events);
+    }
+
+    /// <summary>The status can be read, and names the cause, while the jobs lease cannot be asked for.</summary>
+    [Fact]
+    public void TheStatus_SaysWhyTheLeaseCannotBeTaken()
+    {
+        SchedulerHarness harness = new();
+        harness.ServerState.JobsLeaseFailure = new UnauthorizedAccessException("state directory is read-only");
+
+        JobHostStatus status = harness.Jobs.GetStatus();
+        Assert.Equal(("failed", "state directory is read-only", false), (status.State, status.LastFailure, status.HostedElsewhere));
+
+        harness.ServerState.JobsLeaseFailure = null;
+        Assert.Equal(("idle", null), (harness.Jobs.GetStatus().State, harness.Jobs.GetStatus().LastFailure));
+    }
+
+    /// <summary>Runs the timer without waiting and returns the recorded reason after each of its passes.</summary>
+    private static async Task<List<string?>> RunTimerAsync(SchedulerHarness harness, int ticks, Action? afterFirst = null)
+    {
+        List<string?> reasons = [];
+        int waits = 0;
+        await harness.Jobs.TimerLoopAsync(async _ =>
+        {
+            if (waits > 0)
+            {
+                reasons.Add(harness.Jobs.GetStatus().LastMaintenanceFailure);
+            }
+
+            if (waits == 1)
+            {
+                afterFirst?.Invoke();
+            }
+
+            if (waits++ == ticks)
+            {
+                await harness.Jobs.DisposeAsync();
+            }
+        });
+        return reasons;
+    }
+
     /// <summary>An import someone asks for, also from a terminal, ends with the deletion of old text.</summary>
     [Fact]
     public void ImportHistory_DeletesOldText_AfterTheProjection()

@@ -687,6 +687,9 @@ public static class SettingsCleanDoctorReportTests
 
             public void DeleteProblemsNotReported(string harnessId, IReadOnlyCollection<string> locations, IReadOnlyCollection<string> reportedProblemKeys) =>
                 throw new IOException("disk full");
+
+            public void DeleteSettledSessionProblems(string code, IReadOnlyCollection<string> settledSessionKeys) =>
+                throw new IOException("disk full");
         }
     }
 
@@ -1123,11 +1126,11 @@ public static class SettingsCleanDoctorReportTests
             InMemoryRelationalStore store = new();
             FakeServerStateRepository serverState = new();
             Mock<ICanonProjectionService> projection = new();
-            projection.Setup(service => service.ProjectAll()).Throws(new NotSupportedException("defect"));
+            projection.Setup(service => service.ProjectAll()).Throws(new OperationCanceledException("stopped"));
             Mock<ITranscriptIngestionService> ingestion = new();
             using JobSchedulerService jobs = new(store, store, projection.Object, ingestion.Object, new FakeSettingsRepository(), serverState, Options(serverState));
 
-            _ = Assert.Throws<NotSupportedException>(() => jobs.TriggerRefresh());
+            _ = Assert.Throws<OperationCanceledException>(() => jobs.TriggerRefresh());
             Assert.Equal("failed", jobs.GetStatus().State);
 
             Assert.Equal("succeeded", jobs.RunAlone(static () => { }).Outcome);
@@ -1318,7 +1321,7 @@ public static class SettingsCleanDoctorReportTests
                     Store,
                     Store,
                     Pricing,
-                    new CanonSessionProjectorEngine(Store, Store, Store, Pricing, new FakeTextTokenizer()),
+                    new CanonSessionProjectorEngine(Store, Store, Store, Pricing, new FakeTextTokenizer(), Store),
                     new CanonRollupsEngine(Store, Store, Store, Pricing));
                 Analytics = new AnalyticsService(bridge);
             }
@@ -1349,7 +1352,7 @@ public static class SettingsCleanDoctorReportTests
                 store,
                 store,
                 pricing,
-                new CanonSessionProjectorEngine(store, store, store, pricing, new FakeTextTokenizer()),
+                new CanonSessionProjectorEngine(store, store, store, pricing, new FakeTextTokenizer(), store),
                 new CanonRollupsEngine(store, store, store, pricing),
                 clock: () => FixedNow);
 
@@ -1363,7 +1366,7 @@ public static class SettingsCleanDoctorReportTests
                 store,
                 store,
                 pricing,
-                new CanonSessionProjectorEngine(store, store, store, pricing, new FakeTextTokenizer()),
+                new CanonSessionProjectorEngine(store, store, store, pricing, new FakeTextTokenizer(), store),
                 new CanonRollupsEngine(store, store, store, pricing),
                 version: "1.9.0",
                 clock: () => FixedNow,
@@ -1546,7 +1549,7 @@ public static class SettingsCleanDoctorReportTests
                 store,
                 store,
                 store,
-                new CanonSessionProjectorEngine(store, store, store, pricing, new FakeTextTokenizer()),
+                new CanonSessionProjectorEngine(store, store, store, pricing, new FakeTextTokenizer(), store),
                 new CanonRollupsEngine(store, store, store, pricing)).ProjectAll();
         }
 
@@ -1600,7 +1603,7 @@ public static class SettingsCleanDoctorReportTests
                 store,
                 store,
                 store,
-                new CanonSessionProjectorEngine(store, store, store, pricing, new FakeTextTokenizer()),
+                new CanonSessionProjectorEngine(store, store, store, pricing, new FakeTextTokenizer(), store),
                 new CanonRollupsEngine(store, store, store, pricing)).ProjectAll();
 
             KyberBridgeEngine bridge = CreateBridge(store, pricing: pricing);
@@ -1670,7 +1673,7 @@ public static class SettingsCleanDoctorReportTests
                 store,
                 store,
                 store,
-                new CanonSessionProjectorEngine(store, store, store, pricing, new FakeTextTokenizer()),
+                new CanonSessionProjectorEngine(store, store, store, pricing, new FakeTextTokenizer(), store),
                 new CanonRollupsEngine(store, store, store, pricing)).ProjectAll();
 
             KyberBridgeEngine bridge = new(
@@ -1678,7 +1681,7 @@ public static class SettingsCleanDoctorReportTests
                 store,
                 store,
                 pricing,
-                new CanonSessionProjectorEngine(store, store, store, pricing, new FakeTextTokenizer()),
+                new CanonSessionProjectorEngine(store, store, store, pricing, new FakeTextTokenizer(), store),
                 new CanonRollupsEngine(store, store, store, pricing),
                 clock: () => FixedNow,
                 storePath: "/tmp/multi.db");
@@ -1765,7 +1768,7 @@ public static class SettingsCleanDoctorReportTests
                 store,
                 store,
                 store,
-                new CanonSessionProjectorEngine(store, store, store, pricing, new FakeTextTokenizer()),
+                new CanonSessionProjectorEngine(store, store, store, pricing, new FakeTextTokenizer(), store),
                 new CanonRollupsEngine(store, store, store, pricing)).ProjectAll();
 
             // Inject a stale excluded rollup and run to verify GetReport rejects excluded projections directly too.
@@ -1847,7 +1850,7 @@ public static class SettingsCleanDoctorReportTests
                 store,
                 store,
                 store,
-                new CanonSessionProjectorEngine(store, store, store, pricing, new FakeTextTokenizer()),
+                new CanonSessionProjectorEngine(store, store, store, pricing, new FakeTextTokenizer(), store),
                 new CanonRollupsEngine(store, store, store, pricing));
             _ = projection.ProjectAll();
 
@@ -1938,7 +1941,7 @@ public static class SettingsCleanDoctorReportTests
                 store,
                 store,
                 store,
-                new CanonSessionProjectorEngine(store, store, store, pricing, new FakeTextTokenizer()),
+                new CanonSessionProjectorEngine(store, store, store, pricing, new FakeTextTokenizer(), store),
                 new CanonRollupsEngine(store, store, store, pricing)).ProjectAll();
 
             // Force a projected session row with unparseable timestamps to verify window checks fail closed.
@@ -1990,7 +1993,7 @@ public static class SettingsCleanDoctorReportTests
                 store,
                 store,
                 resolvedPricing,
-                new CanonSessionProjectorEngine(store, store, store, resolvedPricing, new FakeTextTokenizer()),
+                new CanonSessionProjectorEngine(store, store, store, resolvedPricing, new FakeTextTokenizer(), store),
                 new CanonRollupsEngine(store, store, store, resolvedPricing),
                 version: version,
                 clock: () => FixedNow,

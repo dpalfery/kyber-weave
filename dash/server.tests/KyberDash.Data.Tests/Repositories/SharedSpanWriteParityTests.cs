@@ -297,6 +297,78 @@ public sealed class SharedSpanWriteParityTests : IDisposable
             store.Operational.ListIngestProblems().Select(static stored => stored.Problem.ProblemKey).Order(StringComparer.Ordinal));
     }
 
+    /// <summary>
+    /// <see cref="IRelationalStoreWriter.DeleteSettledSessionProblems"/> deletes the problems with one code of the settled
+    /// sessions and of sessions that are not stored, and keeps those of other sessions and with another code.
+    /// </summary>
+    /// <param name="kind">Store under test.</param>
+    [Theory]
+    [InlineData("sqlite")]
+    [InlineData("memory")]
+    public void DeleteSettledSessionProblems_KeepsThoseOfOtherSessions(string kind)
+    {
+        StoreUnderTest store = Create(kind);
+        store.Writer.WriteBatch(new CollectedBatch(
+            Source: new CollectedSource("claude-code", SourceKind.File, "/transcripts/problems.jsonl"),
+            Sessions: [.. ((string[])["settled", "waiting"]).Select(static key =>
+                new CollectedSession(key, "claude-code", key, Workspace: null, Title: null, ReportedUsage: []))],
+            Records: [],
+            Problems: []));
+        foreach (CollectedProblem problem in (CollectedProblem[])
+                 [
+                     Problem("settled") with { Code = "BROKEN", SessionKey = "settled" },
+                     Problem("waiting") with { Code = "BROKEN", SessionKey = "waiting" },
+                     Problem("gone") with { Code = "BROKEN", SessionKey = "gone" },
+                     Problem("other-code") with { Code = "UNREADABLE", SessionKey = "settled" },
+                     Problem("no-session") with { Code = "BROKEN", SessionKey = null },
+                 ])
+        {
+            store.Writer.WriteProblem(problem);
+        }
+
+        store.Writer.DeleteSettledSessionProblems("BROKEN", ["settled"]);
+
+        Assert.Equal(
+            ["no-session", "other-code", "waiting"],
+            store.Operational.ListIngestProblems().Select(static stored => stored.Problem.ProblemKey).Order(StringComparer.Ordinal));
+    }
+
+    /// <summary>A session's projection and findings are stored in one write, so findings that are refused leave both as they were.</summary>
+    /// <param name="kind">Store under test.</param>
+    [Theory]
+    [InlineData("sqlite")]
+    [InlineData("memory")]
+    public void ReplaceSessionsWithFindings_StoresAllOrNothing(string kind)
+    {
+        StoreUnderTest store = Create(kind);
+        store.Writer.WriteBatch(new CollectedBatch(
+            Source: new CollectedSource("claude-code", SourceKind.File, "/transcripts/findings.jsonl"),
+            Sessions: [new CollectedSession("s1", "claude-code", "s1", Workspace: null, Title: null, ReportedUsage: [])],
+            Records: [],
+            Problems: []));
+        store.Projections.ReplaceSessionsWithFindings([new ProjectedSession(Projection("first"), [Finding("old"), Finding("left-over")])]);
+        store.Projections.ReplaceSessionsWithFindings([new ProjectedSession(Projection("second"), [Finding("old")])]);
+        AssertStored("second", "old");
+
+        Assert.Throws<DashValidationException>(
+            () => store.Projections.ReplaceSessionsWithFindings([new ProjectedSession(Projection("third"), [Finding("new"), Finding("new")])]));
+        AssertStored("second", "old");
+
+        void AssertStored(string label, string findingId)
+        {
+            Assert.Equal(label, store.Projections.GetSessionProjection("s1")?.Label);
+            Assert.Equal(findingId, Assert.Single(store.Projections.ListFindings(sessionId: "s1")).FindingId);
+        }
+
+        static StoredSessionProjection Projection(string label) => new(
+            "s1", label, IsSubagent: false, SpanCount: 0, "2026-11-19T10:00:00.000Z", "2026-11-19T10:00:00.000Z",
+            ParentSessionId: null, AgentName: null, IncludedInParent: false, RequestSpanIds: [], Turns: []);
+
+        static StoredFinding Finding(string id) => new(
+            FindingId: id, DetectorId: "detector", Title: "Title", Mechanism: "Mechanism", Confidence: "low", Recommendation: "Do it",
+            OutcomeRiskCaveat: "Low", RankScore: 1.0, EvidenceLinks: [], RunId: "s1", SessionId: "s1");
+    }
+
     private static void AssertSingleRecordWithInputTokens(StoreUnderTest store, long inputTokens)
     {
         Assert.Equal(1, store.Reader.CountRecords("claude-code"));
@@ -313,13 +385,13 @@ public sealed class SharedSpanWriteParityTests : IDisposable
             TestStore sqlite = new(
                 Path.Combine(directory.Path, $"shared-span-{Guid.NewGuid():N}.db"),
                 new SqliteCircuitBreaker(), PhysicalRelationalStoreFileSystem.Instance);
-            return new StoreUnderTest(sqlite, sqlite, sqlite);
+            return new StoreUnderTest(sqlite, sqlite, sqlite, sqlite);
         }
 
         if (string.Equals(kind, "memory", StringComparison.Ordinal))
         {
             InMemoryRelationalStore memory = new();
-            return new StoreUnderTest(memory, memory, memory);
+            return new StoreUnderTest(memory, memory, memory, memory);
         }
 
         throw new ArgumentOutOfRangeException(nameof(kind), kind, "Unknown store kind.");
@@ -388,7 +460,8 @@ public sealed class SharedSpanWriteParityTests : IDisposable
     private sealed record StoreUnderTest(
         IRelationalStoreWriter Writer,
         IRelationalStoreReader Reader,
-        IOperationalStore Operational);
+        IOperationalStore Operational,
+        IProjectionStore Projections);
 
     [StoreSql("DROP TABLE record_source_claim;")]
     private sealed record DropClaims : IStoreStatement;
