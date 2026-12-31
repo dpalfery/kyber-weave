@@ -236,7 +236,7 @@ internal sealed class RecordDetailReader : IRecordDetailReader
                 reader.IsDBNull(reader.GetOrdinal("server_name")) ? null : reader.GetString(reader.GetOrdinal("server_name")),
                 reader.GetInt64(reader.GetOrdinal("schema_tokens")),
                 reader.IsDBNull(reader.GetOrdinal("tokenizer")) ? null : reader.GetString(reader.GetOrdinal("tokenizer")),
-                !reader.IsDBNull(reader.GetOrdinal("is_model_own")) && reader.GetInt64(reader.GetOrdinal("is_model_own")) == 1L)));
+                SqlText.ReadNullableFlag(reader, "tool_definition_tokenizer", "is_model_own") ?? false)));
     }
 
     /// <inheritdoc />
