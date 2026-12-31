@@ -349,7 +349,6 @@ public class TranscriptIngestionService : ITranscriptIngestionService
 
         DateTimeOffset cutoff = (now ?? time.GetUtcNow()).AddDays(-days);
         int purged = 0;
-        bool complete = true;
         foreach (string sessionKey in textRetention.SessionsWithTextIdleSince(cutoff))
         {
             // The operator can turn deletion off, or keep more days, while a long first pass runs. Text cannot be
@@ -362,11 +361,10 @@ public class TranscriptIngestionService : ITranscriptIngestionService
             // A session with records the projection has not read yet keeps its text until the next pass, and so
             // does one that goes on between this check and the write.
             long writeMarker = operationalStore.GetWriteMarker();
-            int deleted = IsProjected(sessionKey, writeMarker)
-                ? textRetention.DeleteSessionText(sessionKey, cutoff, writeMarker)
-                : 0;
-            complete &= deleted > 0;
-            purged += deleted;
+            if (IsProjected(sessionKey, writeMarker))
+            {
+                purged += textRetention.DeleteSessionText(sessionKey, cutoff, writeMarker);
+            }
         }
 
         // Records outside any session have no projection to wait for, so they go in groups of a bounded size.
@@ -377,12 +375,14 @@ public class TranscriptIngestionService : ITranscriptIngestionService
                 return new PurgeExpiredContentResult(purged, null);
             }
 
-            int deleted = textRetention.DeleteTextOutsideSessions(recordIds, cutoff, operationalStore.GetWriteMarker());
-            complete &= deleted > 0;
-            purged += deleted;
+            purged += textRetention.DeleteTextOutsideSessions(recordIds, cutoff, operationalStore.GetWriteMarker());
         }
 
-        if (!complete)
+        // A write can keep some or all of its text, for example of a record that joined a session since it was listed.
+        // So the store is asked again what is left. Sessions come last, which finds a record that joins one meanwhile.
+        if (!IsStillChosen(days)
+            || textRetention.RecordsWithTextOutsideSessions(cutoff).Count > 0
+            || textRetention.SessionsWithTextIdleSince(cutoff).Count > 0)
         {
             return new PurgeExpiredContentResult(purged, null);
         }

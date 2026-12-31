@@ -131,6 +131,13 @@ internal sealed class RecordWriter : IRelationalStoreWriter
     }
 
     /// <inheritdoc />
+    public void AssignSessionsToRemainingHarness(string harnessId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(harnessId);
+        transactions.Execute([new AssignSessionsToRemainingHarness { HarnessId = harnessId }]);
+    }
+
+    /// <inheritdoc />
     public void ClearEstimatedRecordTokens(string harnessId, string sourceLocator, EstimatedRecordTokens estimated)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(harnessId);

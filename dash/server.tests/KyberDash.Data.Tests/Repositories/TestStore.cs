@@ -408,6 +408,9 @@ public sealed class TestStore :
         writer.DeleteSource(sourceId);
 
     /// <inheritdoc />
+    public void AssignSessionsToRemainingHarness(string harnessId) => writer.AssignSessionsToRemainingHarness(harnessId);
+
+    /// <inheritdoc />
     public void ClearEstimatedRecordTokens(string harnessId, string sourceLocator, EstimatedRecordTokens estimated) =>
         writer.ClearEstimatedRecordTokens(harnessId, sourceLocator, estimated);
 

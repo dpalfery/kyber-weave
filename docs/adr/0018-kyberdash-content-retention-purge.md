@@ -34,8 +34,8 @@ The dedicated `kyber purge-content` CLI named in ADR 0014 was not shipped. Reten
    the old part of a session in use would change its findings, and the next import of its file would bring the
    text back. A pass runs in the `kyberdash web` engine after the projection. The delete checks again, inside its
    own write, that the session is still idle and that no record was stored since the projection was checked.
-   Otherwise it deletes nothing and the next pass tries again. The cutoff is recorded only after a pass that
-   finished deleting. The text of a record that belongs to no session goes once the record itself is that old, in
+   Otherwise it deletes nothing and the next pass tries again. The cutoff is recorded only when a pass leaves
+   none of that text behind. The text of a record that belongs to no session goes once the record itself is that old, in
    groups of up to 500 records.
 3. **Sizes and results stay.** The pass deletes the text of content parts and of tool call inputs and results, and
    keeps each part's size in tokens. Sessions, records, token counts, costs and findings stay. The C# engine stores
@@ -43,7 +43,8 @@ The dedicated `kyber purge-content` CLI named in ADR 0014 was not shipped. Reten
 4. **A session without its text is not projected again.** Its findings and context figures cannot be worked out
    without the text, so they stay as they are until its records change. From then on it is worked out from what is
    left, and keeps the earlier findings that its records do not contradict. When a second harness starts to use the
-   session's key, what was worked out stays under the old id.
+   session's key, what was worked out stays under the old id, whether its text is deleted before or after that. A clean of one
+   harness removes it only if it came from that harness's records.
 5. **Two new tables, no new store version.** `operator_setting_text_retention` holds the setting and
    `record_text_deletion` marks the records whose text was deleted. Raising the store version would discard the
    database.

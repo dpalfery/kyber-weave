@@ -712,9 +712,9 @@ public partial class CanonSessionProjectorEngine
             }
 
             // When a second harness starts to use a key, the session gets a new id per harness, and none of those
-            // has a session row to store a projection under. What was worked out from text that is deleted now
-            // cannot be worked out again, so it stays under the key alone, which is the id it had until then.
-            if (storedProjectionIds.Contains(key) && TextDeletion.Of(attributionsByKey[key]).IsAny)
+            // has a session row to store a projection under. What was worked out until then stays under the key alone,
+            // the id it had. The text can be deleted now or at any later time, and then it cannot be worked out again.
+            if (storedProjectionIds.Contains(key))
             {
                 liveSessionIds.Add(key);
             }

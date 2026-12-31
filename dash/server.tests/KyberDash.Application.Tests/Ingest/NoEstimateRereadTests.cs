@@ -649,6 +649,8 @@ public class NoEstimateRereadTests
 
         public void DeleteSource(string sourceId) => inner.DeleteSource(sourceId);
 
+        public void AssignSessionsToRemainingHarness(string harnessId) => inner.AssignSessionsToRemainingHarness(harnessId);
+
         public void ClearEstimatedRecordTokens(string harnessId, string sourceLocator, EstimatedRecordTokens estimated)
         {
             if (failNextClear)

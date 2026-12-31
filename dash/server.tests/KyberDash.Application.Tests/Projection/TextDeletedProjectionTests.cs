@@ -1,9 +1,11 @@
 using System.Text.Json;
 using KyberDash.Application.Tests.Fakes;
 using KyberDash.Contracts.Repositories;
+using KyberDash.Contracts.Services;
 using KyberDash.Data.Collector;
 using KyberDash.Data.Repositories;
 using KyberDash.Domain;
+using Moq;
 using Xunit;
 using static KyberDash.Application.Tests.Fakes.StoreSeed;
 using static KyberDash.Application.Tests.Projection.ProjectionTurns;
@@ -142,18 +144,67 @@ public class TextDeletedProjectionTests
         AssertUnchanged(before);
     }
 
-    /// <summary>With its text such a session can be worked out again, so nothing out of date stays under the old id.</summary>
+    /// <summary>The text can go while both harnesses use the key, after which a rebuild needs the stored findings.</summary>
     [Fact]
-    public void ASecondHarnessWithTheSameKey_WhileTheTextIsStored_RemovesTheOldProjection()
+    public void TextDeletedWhileTwoHarnessesShareTheKey_KeepsTheFindingsWhenOneLeaves()
     {
         WriteSession(store, Session, Turns());
         _ = Project();
-        Assert.Single(store.SessionHeadersByKeys([Session]));
+        StoredSessionProjection before = ((IProjectionStore)store).GetSessionProjection(Session)!;
 
-        WriteSession(store, Session, [Turn("codex-1", Session, 0, inputTokens: 5) with { HarnessId = "codex" }], "codex");
+        store.ReplaceSource(CodexFile(Session));
+        Assert.Equal(0, Project().Pruned);
+        AssertUnchanged(before);
+        Assert.Equal(3, DeleteText());
+
+        store.ReplaceSource(CodexFile("other"));
+        ProjectionPassReport report = Project();
+
+        Assert.Contains(Session, report.RebuiltKeys);
+        Assert.Equal([PrefixBreak], FindingIds());
+    }
+
+    /// <summary>A wipe of the harness that joined leaves the other one's results, which cannot be worked out again.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void WipingTheHarnessThatJoined_KeepsTheFindingsOfTheOther(bool deleteText)
+    {
+        WriteSession(store, Session, Turns());
         _ = Project();
+        Join("codex");
+        if (deleteText)
+        {
+            Assert.Equal(3, DeleteText());
+        }
 
+        CleanReport report = Wipe("codex");
+
+        Assert.Equal((1, 0, 0), (report.Wipe.RecordsDeleted, report.Wipe.TurnsDeleted, report.Wipe.FindingsDeleted));
+        Assert.Equal(["turn-1", "turn-2"], store.GetSessionTurns(Session).Select(static turn => turn.SpanId));
+        Assert.Equal("claude-code", Assert.Single(store.Sessions()).HarnessId);
+        Assert.Equal("claude-code", Assert.Single(store.ListRuns()).HarnessId);
+        Assert.Equal([PrefixBreak], FindingIds());
+    }
+
+    /// <summary>The stored results were worked out from the wiped records, whichever harness wrote last.</summary>
+    [Theory]
+    [InlineData("codex", "cursor")]
+    [InlineData("codex")]
+    public void WipingTheHarnessTheResultsCameFrom_RemovesThem(params string[] joining)
+    {
+        WriteSession(store, Session, Turns());
+        _ = Project();
+        foreach (string harness in joining)
+        {
+            Join(harness);
+        }
+
+        CleanReport report = Wipe("claude-code");
+
+        Assert.Equal((2, 2, 1), (report.Wipe.RecordsDeleted, report.Wipe.TurnsDeleted, report.Wipe.FindingsDeleted));
         Assert.Empty(store.SessionHeadersByKeys([Session]));
+        Assert.Empty(FindingIds());
     }
 
     /// <summary>Only a session that has a projection is left alone. One without gets what can still be worked out.</summary>
@@ -293,6 +344,40 @@ public class TextDeletedProjectionTests
         Source: new CollectedSource("claude-code", SourceKind.File, $"/transcripts/{sessionKey}.jsonl"),
         Sessions: [new CollectedSession(sessionKey, "claude-code", sessionKey, Workspace: null, Title: null, ReportedUsage: [])],
         Records: records,
+        Problems: []);
+
+    /// <summary>Another harness runs a tool under the same key. A tool call alone gives a session no projection.</summary>
+    private void Join(string harness)
+    {
+        CollectedRecord call = Turn(
+            harness + "-call",
+            Session,
+            0,
+            name: "shell",
+            op: RecordOp.ToolInvoke,
+            model: null,
+            tool: new CollectedToolCall(harness + "-call", "shell", null, null, null, null, Succeeded: true, Error: null, ExitCode: null));
+        WriteSession(store, Session, [call with { HarnessId = harness }], harness);
+        _ = Project();
+    }
+
+    private CleanReport Wipe(string harness)
+    {
+        FakePricingRepository pricing = new();
+        CanonProjectionService projection = new(
+            store,
+            store,
+            store,
+            new CanonSessionProjectorEngine(store, store, store, pricing, new FakeTextTokenizer()),
+            new CanonRollupsEngine(store, store, store, pricing));
+        return new CleanService(store, store, store, store, projection, new Mock<ITranscriptIngestionService>().Object)
+            .CleanDatabase(new CleanScope(Harnesses: [harness]));
+    }
+
+    private static CollectedBatch CodexFile(string sessionKey) => new(
+        Source: new CollectedSource("codex", SourceKind.File, "/transcripts/codex.jsonl"),
+        Sessions: [new CollectedSession(sessionKey, "codex", sessionKey, Workspace: null, Title: null, ReportedUsage: [])],
+        Records: [Turn("codex-1", sessionKey, 0, inputTokens: 5) with { HarnessId = "codex" }],
         Problems: []);
 
     /// <summary>Deletes text right after a pass counted the records of each session, which is what it plans from.</summary>

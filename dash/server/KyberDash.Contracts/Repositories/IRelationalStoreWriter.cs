@@ -32,6 +32,14 @@ public interface IRelationalStoreWriter
     void DeleteSource(string sourceId);
 
     /// <summary>
+    /// Gives each session stored under <paramref name="harnessId"/> that has records left, but none of that harness,
+    /// to the harness of its latest record. Several harnesses can use one session key, and a session names only the
+    /// one that wrote last. The write marks nothing for projection.
+    /// </summary>
+    /// <param name="harnessId">Harness whose records were deleted.</param>
+    void AssignSessionsToRemainingHarness(string harnessId);
+
+    /// <summary>
     /// Deletes the record token values that <paramref name="estimated"/> names as estimates from the
     /// records of the file source <paramref name="sourceLocator"/> of <paramref name="harnessId"/>, so
     /// they read as not measured. Sessions, records, content and every other row stay. The same write marks every

@@ -261,6 +261,8 @@ public class FullReingestTests
             inner.DeleteSource(sourceId);
         }
 
+        public void AssignSessionsToRemainingHarness(string harnessId) => inner.AssignSessionsToRemainingHarness(harnessId);
+
         public void ClearEstimatedRecordTokens(string harnessId, string sourceLocator, EstimatedRecordTokens estimated) =>
             inner.ClearEstimatedRecordTokens(harnessId, sourceLocator, estimated);
 

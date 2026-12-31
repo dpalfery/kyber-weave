@@ -96,6 +96,18 @@ public sealed class TextDeletionTests : IDisposable
     }
 
     [Fact]
+    public void TurnedOffDuringTheLastDelete_RecordsNoCutoff()
+    {
+        Write("old", Now.AddDays(-30));
+        TurnOn(14);
+        ChangingStore changing = new(store, () => store.SaveSettings(store.ReadSettings() with { TextDeletionEnabled = false }));
+
+        Assert.Equal(new PurgeExpiredContentResult(1, null), Service(changing).PurgeExpiredContent());
+
+        Assert.Null(store.GetContentPurgeMarkUtc());
+    }
+
+    [Fact]
     public void MoreDaysChosenDuringAPass_TheRestOfTheTextStays()
     {
         WriteTwoOldSessions();
@@ -116,7 +128,8 @@ public sealed class TextDeletionTests : IDisposable
 
         PurgeExpiredContentResult result = Service(changing).PurgeExpiredContent();
 
-        Assert.Equal(new PurgeExpiredContentResult(1, null), result);
+        Assert.Equal(1, result.Purged);
+        Assert.NotNull(result.CutoffUtc);
         Assert.Equal(1, store.CountRows("content_part_text"));
         Assert.Equal([new StoredSessionAttribution("old-2", "claude-code", 1)], store.AttributionsOfSession("old-2"));
     }
@@ -222,6 +235,23 @@ public sealed class TextDeletionTests : IDisposable
         Assert.Null(store.GetContentPurgeMarkUtc());
     }
 
+    /// <summary>The other record of the group still loses its text, so a count of deleted texts does not show it.</summary>
+    [Fact]
+    public void ARecordThatJoinsASessionAfterItWasListed_LeavesThePassUnfinished()
+    {
+        WriteLoose(2);
+        TurnOn(14);
+        ChangingStore changing = new(store, static () => { })
+        {
+            AfterLooseListed = () => WriteSession(store, "joined", [Prompted("loose-0", "joined", Now.AddDays(-30))]),
+        };
+
+        Assert.Equal(new PurgeExpiredContentResult(1, null), Service(changing).PurgeExpiredContent());
+
+        Assert.Equal(["joined"], store.SessionsWithTextIdleSince(Now));
+        Assert.Null(store.GetContentPurgeMarkUtc());
+    }
+
     private void WriteLoose(int count)
     {
         WriteSession(store, "any", [.. Enumerable.Range(0, count).Select(static index => Prompted($"loose-{index}", null, Now.AddDays(-30)))]);
@@ -278,7 +308,15 @@ public sealed class TextDeletionTests : IDisposable
             return deleted;
         }
 
-        public IReadOnlyList<string> RecordsWithTextOutsideSessions(DateTimeOffset startedBefore) => inner.RecordsWithTextOutsideSessions(startedBefore);
+        /// <summary>Runs after each listing of the records outside any session.</summary>
+        public Action? AfterLooseListed { get; init; }
+
+        public IReadOnlyList<string> RecordsWithTextOutsideSessions(DateTimeOffset startedBefore)
+        {
+            IReadOnlyList<string> listed = inner.RecordsWithTextOutsideSessions(startedBefore);
+            AfterLooseListed?.Invoke();
+            return listed;
+        }
 
         /// <summary>Runs before each group of records outside any session.</summary>
         public Action? BeforeLoose { get; init; }

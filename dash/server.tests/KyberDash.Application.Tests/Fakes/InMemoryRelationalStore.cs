@@ -364,6 +364,49 @@ public class InMemoryRelationalStore :
     }
 
     /// <inheritdoc />
+    public void AssignSessionsToRemainingHarness(string harnessId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(harnessId);
+
+        lock (syncRoot)
+        {
+            StoreState working = state.Clone();
+            TableMetadata recordMeta = GetTableMetadata("record");
+            ILookup<string?, (string HarnessId, string StartedAt, string SpanId)> recordsBySession = working.GetRows("record")
+                .Select(row => (
+                    HarnessId: GetString(recordMeta, row, "harness_id"),
+                    StartedAt: GetString(recordMeta, row, "started_at_utc"),
+                    SpanId: GetString(recordMeta, row, "span_id")))
+                .ToLookup(record => ReadOptionalSingleString(working, "record_session_link", "span_id", record.SpanId, "session_key"));
+
+            TableMetadata sessionMeta = GetTableMetadata("session");
+            foreach (object?[] session in working.GetRows("session").Where(row => string.Equals(GetString(sessionMeta, row, "harness_id"), harnessId, StringComparison.Ordinal)))
+            {
+                string sessionId = GetString(sessionMeta, session, "session_id");
+                (string HarnessId, string StartedAt, string SpanId)[] records = [.. recordsBySession[sessionId]];
+                if (records.Length == 0 || records.Any(record => string.Equals(record.HarnessId, harnessId, StringComparison.Ordinal)))
+                {
+                    continue;
+                }
+
+                object?[] replacement = ValidateAndNormalizeRow(
+                    working,
+                    sessionMeta,
+                    [
+                        ("session_id", sessionId),
+                        ("harness_id", records.OrderBy(static record => record.StartedAt, StringComparer.Ordinal).ThenBy(static record => record.SpanId, StringComparer.Ordinal).Last().HarnessId),
+                        ("native_session_id", GetString(sessionMeta, session, "native_session_id")),
+                    ],
+                    skipPkDuplicateCheck: true,
+                    existingRowForUniqueCheck: session);
+                Array.Copy(replacement, session, replacement.Length);
+            }
+
+            state = working;
+        }
+    }
+
+    /// <inheritdoc />
     public void ClearEstimatedRecordTokens(string harnessId, string sourceLocator, EstimatedRecordTokens estimated)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(harnessId);

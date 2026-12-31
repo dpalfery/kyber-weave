@@ -1164,8 +1164,10 @@ Context Inspector shows. The operator decides how long to keep them
   never used", which the deleted text might contradict. Its context figures cover the old turns by size only.
   This is also what happens when a session known from both telemetry and a file is imported again: the import
   brings back only the file's text, and a part that telemetry also recorded stays without text.
-- **When another harness uses the same session key.** The session then has no figures of its own per harness. What
-  was worked out before the text was deleted stays as it was.
+- **When another harness uses the same session key.** The session then has no figures of its own per harness. It
+  shows what was worked out before the other harness joined, under the harness that wrote last, also when no text
+  was deleted. New turns do not appear while both use the key. A clean of one harness removes those results only if
+  they came from that harness's records. If they stay, the session is shown under the harness whose records are left.
 - **Changing your mind.** Turning it off, or changing the days, stops a pass that is already running
   before its next session. Text already deleted stays deleted.
 - **File size.** SQLite reuses the freed space, but `canon.db` shrinks only when it is compacted.

@@ -2680,7 +2680,7 @@ statements store each part's size and tokenizer and delete text of marked record
 Text is read and measured 100 records at a time before that transaction. Records outside any session have no
 projection to protect, so their text goes in transactions of up to 500 records.
 `PurgeExpiredContent` reads the setting again before every one of these and stops when it changed. It records its
-cutoff only when each of them deleted something.
+cutoff only when the setting still stands and the store lists no idle session and no old record outside a session that still holds text.
 
 **A session without its text keeps its projection.** Findings and context figures are worked out from the text.
 `BuildProjectionPlan` therefore skips a session whose records are all marked, also in a pass that rebuilds every

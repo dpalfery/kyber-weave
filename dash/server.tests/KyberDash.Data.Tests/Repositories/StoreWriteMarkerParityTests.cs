@@ -50,6 +50,36 @@ public sealed class StoreWriteMarkerParityTests : IDisposable
     [Theory]
     [InlineData("sqlite")]
     [InlineData("memory")]
+    public void SessionsAreAssignedToTheHarnessOfTheirLatestRecord_OnlyWhenTheirOwnHasNone(string kind)
+    {
+        StoreUnderTest store = Create(kind);
+        DateTimeOffset start = new(2026, 11, 19, 12, 0, 0, TimeSpan.Zero);
+        store.Writer.WriteBatch(Batch("claude-code", sessions: [], records: []));
+        store.Writer.WriteBatch(Batch("cursor", sessions: [], records: []));
+        store.Writer.WriteBatch(Batch(
+            "codex",
+            sessions: ["left", "shared", "empty"],
+            records:
+            [
+                Record("left-1", "left") with { HarnessId = "cursor", StartedAt = start.AddMinutes(1) },
+                Record("left-2", "left") with { HarnessId = "claude-code", StartedAt = start.AddMinutes(2) },
+                Record("left-3", "left") with { HarnessId = "cursor", StartedAt = start },
+                Record("shared-1", "shared") with { HarnessId = "codex", StartedAt = start },
+                Record("shared-2", "shared") with { HarnessId = "claude-code", StartedAt = start.AddMinutes(1) },
+            ]));
+        long marker = store.Operational.GetWriteMarker();
+
+        store.Writer.AssignSessionsToRemainingHarness("codex");
+
+        Assert.Equal(
+            [("empty", "codex"), ("left", "claude-code"), ("shared", "codex")],
+            ((IRelationalStoreReader)store.Writer).Sessions().Select(static session => (session.SessionKey, session.HarnessId)).Order());
+        Assert.Equal(marker, store.Operational.GetWriteMarker());
+    }
+
+    [Theory]
+    [InlineData("sqlite")]
+    [InlineData("memory")]
     public void BatchWithOnlySessions_MovesTheMarkerAndMarksTheSessionKeysDirty(string kind)
     {
         StoreUnderTest store = Create(kind);

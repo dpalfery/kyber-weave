@@ -272,8 +272,9 @@ public record CoverageRequest(string RevisionToken, string ParserContractVersion
 /// <summary>Result returned by a retention purge pass.</summary>
 /// <param name="Purged">How many captured texts were deleted.</param>
 /// <param name="CutoffUtc">
-/// ISO-8601 UTC moment before which no record holds text any more, or <see langword="null"/> when deletion is off or
-/// was changed before the pass finished.
+/// ISO-8601 UTC moment since which every session that still holds text was active, and before which no record outside
+/// a session holds text. <see langword="null"/> when deletion is off or was changed before the pass finished, or when
+/// some of that text is still stored.
 /// </param>
 public record PurgeExpiredContentResult(int Purged, string? CutoffUtc);
 
