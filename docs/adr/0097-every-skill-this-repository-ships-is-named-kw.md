@@ -45,8 +45,9 @@ every skill starts with `kw-`, that older term no longer tells the two apart, so
 
 1. **The name is `kw-<what it does>`, and the folder has the same name.** This covers every skill the repository ships
    or uses: `products/kyber-squad/skills`, `.apm/skills`, `products/kyber-squad/standards/skills`,
-   `docs/standards/skills` and `.claude/skills`. A skill in one of the last two roots that is kept for this
-   repository and never shipped is named `dp-<what it does>` instead, so its name says it does not ship.
+   `docs/standards/skills` and `.claude/skills`. A skill in one of the last two roots that is kept for personal
+   use and never shipped, such as a withdrawn one, may be named `dp-<what it does>` instead, so its name says it does
+   not ship.
 2. **No skill has the name of an agent or an MCP server.** The servers are `kw-docs`, `kw-dash` and `kw-arbiter`.
    Existing agents keep their names.
 3. **The description says when to use the skill, in at most 350 characters.**
