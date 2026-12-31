@@ -78,6 +78,9 @@ public sealed class FakeSquadStateStore(ISquadUserPaths userPaths, IFileSystem? 
     /// <summary>Gets or sets a failure <see cref="ListProjects"/> raises instead of answering, or null for none.</summary>
     public Exception? ListProjectsFailure { get; set; }
 
+    /// <summary>Gets or sets a failure <see cref="ReadReceipt"/> raises instead of answering, or null for none.</summary>
+    public Exception? ReadReceiptFailure { get; set; }
+
     /// <summary>Arranges the lock <see cref="ReadLock"/> answers for a root and scope.</summary>
     /// <param name="root">The target root.</param>
     /// <param name="scope">The scope.</param>
@@ -96,9 +99,11 @@ public sealed class FakeSquadStateStore(ISquadUserPaths userPaths, IFileSystem? 
 
     /// <inheritdoc />
     public SquadReceipt? ReadReceipt(string targetRoot, SquadDeploymentScope scope) =>
-        _receipts.TryGetValue((targetRoot, scope), out SquadReceipt? receipt) && ReceiptFileExists(targetRoot, scope)
-            ? receipt
-            : null;
+        ReadReceiptFailure is not null
+            ? throw ReadReceiptFailure
+            : _receipts.TryGetValue((targetRoot, scope), out SquadReceipt? receipt) && ReceiptFileExists(targetRoot, scope)
+                ? receipt
+                : null;
 
     /// <summary>
     /// Whether the receipt a test arranged is still on disk. A store built without a file system, or without an

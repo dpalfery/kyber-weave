@@ -22,6 +22,11 @@ public static class PluginHookAdapters
         (HarnessRegistry.CommandCodeToken, ["agent"], ["subagent_type"]),
     ];
 
+    /// <summary>The tools whose calls start a helper on a plugin harness: the only calls its shim sends to the hook.</summary>
+    /// <param name="token">The plugin harness's token.</param>
+    public static IReadOnlyList<string> DispatchToolsOf(string token) =>
+        Entries.Single(entry => string.Equals(entry.Token, token, StringComparison.Ordinal)).DispatchTools;
+
     /// <summary>The plugin-hook adapters: OpenCode and Kilo dispatch on <c>task</c>; Pi dispatches on <c>Agent</c>; Command Code dispatches on <c>agent</c>.</summary>
     public static IReadOnlyList<IHarnessHookAdapter> All(IHookDecisionEngine engine)
     {

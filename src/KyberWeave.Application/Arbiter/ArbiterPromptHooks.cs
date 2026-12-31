@@ -39,14 +39,23 @@ public static class ArbiterPromptHooks
             ArbiterHookWiring.HookCommandLine(HarnessRegistry.CopilotCli.Token, SquadDeploymentScope.Project));
 
     /// <summary>
-    /// Whether the user-level Copilot hook file at <paramref name="hookPath"/> runs the global hook before a
-    /// <c>task</c> dispatch. A file that is missing, unreadable or malformed reads as no hook.
+    /// Whether the user-level hook or plugin at <paramref name="hookPath"/> runs the global hook before a dispatch. A
+    /// shared hook file is read as its harness reads it, by event, matcher and command, so a comment, another event or
+    /// a string that only names the program is not a hook. A plugin is code, which is not read: it counts when the
+    /// global Squad receipt lists it and the file is there, so one written by hand does not. A file that is missing,
+    /// unreadable or malformed reads as none.
     /// </summary>
     /// <param name="files">Reads the hook file.</param>
     /// <param name="environment">Names the host's operating system, which picks the shell field Copilot runs.</param>
-    /// <param name="hookPath">The user-level hook file.</param>
-    public static bool UserCopilotHookInsertsPrompt(
-        IWritableFileSystem files, IProcessEnvironment environment, string hookPath)
+    /// <param name="globalReceipt">The global Squad receipt, or null when there is none.</param>
+    /// <param name="target">The harness that reads the file.</param>
+    /// <param name="hookPath">The user-level hook or plugin file.</param>
+    public static bool UserHookRunsBeforeDispatch(
+        IWritableFileSystem files,
+        IProcessEnvironment environment,
+        SquadReceipt? globalReceipt,
+        SquadTarget target,
+        string hookPath)
     {
         ArgumentNullException.ThrowIfNull(files);
         ArgumentNullException.ThrowIfNull(environment);
@@ -54,11 +63,23 @@ public static class ArbiterPromptHooks
 
         try
         {
-            return files.FileExists(hookPath)
-                && RunsBeforeDispatch(
-                    files.ReadAllText(hookPath),
+            if (!files.FileExists(hookPath))
+            {
+                return false;
+            }
+
+            if (hookPath.EndsWith(".ts", StringComparison.Ordinal))
+            {
+                return OwnedGlobalHookFiles(globalReceipt).Contains(target);
+            }
+
+            string text = files.ReadAllText(hookPath);
+            return target == SquadTarget.Copilot
+                ? RunsBeforeDispatch(
+                    text,
                     ShellField(environment),
-                    ArbiterHookWiring.HookCommandLine(HarnessRegistry.CopilotCli.Token, SquadDeploymentScope.Global));
+                    ArbiterHookWiring.HookCommandLine(HarnessRegistry.CopilotCli.Token, SquadDeploymentScope.Global))
+                : ProjectDispatchHookProbe.UserFileRunsDispatchHook(target, text);
         }
         catch (Exception ex) when (FileFailure.Is(ex) || ex is JsonException)
         {
@@ -102,7 +123,8 @@ public static class ArbiterPromptHooks
                     .Select(block => block.RelativePath));
             foreach (string relative in paths.Distinct(StringComparer.Ordinal))
             {
-                if (FileRunsDispatchHook(files, Path.Combine(root, relative.Replace('/', Path.DirectorySeparatorChar))))
+                if (FileRunsDispatchHook(
+                        files, Path.Combine(root, relative.Replace('/', Path.DirectorySeparatorChar))))
                 {
                     return true;
                 }
@@ -113,6 +135,40 @@ public static class ArbiterPromptHooks
         catch (Exception ex) when (FileFailure.Is(ex) || ex is JsonException or InvalidDataException or InvalidOperationException)
         {
             return false;
+        }
+    }
+
+    /// <summary>Whether any harness's user-level hook or plugin runs the dispatch hook, so the program has to be installed.</summary>
+    /// <param name="store">Reads the global receipt.</param>
+    /// <param name="files">Reads the user-level hook files.</param>
+    /// <param name="environment">Names the host's operating system.</param>
+    /// <param name="globalRoots">Resolves each harness's user folder.</param>
+    /// <param name="home">The user's home directory.</param>
+    public static bool UserDispatchHookInstalled(
+        ISquadStateStore store,
+        IWritableFileSystem files,
+        IProcessEnvironment environment,
+        ISquadGlobalRootResolver globalRoots,
+        string home)
+    {
+        ArgumentNullException.ThrowIfNull(store);
+
+        SquadReceipt? receipt = ReadGlobalReceipt(store, home);
+        return Enum.GetValues<SquadTarget>().Any(target =>
+            ArbiterGlobalHookPaths.Resolve(target, home, globalRoots) is { } path
+            && UserHookRunsBeforeDispatch(files, environment, receipt, target, path));
+    }
+
+    // A receipt that cannot be read lists nothing Squad installed; a shared hook file is still read.
+    internal static SquadReceipt? ReadGlobalReceipt(ISquadStateStore store, string home)
+    {
+        try
+        {
+            return store.ReadReceipt(home, SquadDeploymentScope.Global);
+        }
+        catch (Exception ex) when (FileFailure.Is(ex) || ex is JsonException or InvalidDataException or InvalidOperationException)
+        {
+            return null;
         }
     }
 
@@ -137,12 +193,36 @@ public static class ArbiterPromptHooks
         }
     }
 
-    /// <summary>Whether the global Squad receipt owns the user-level Copilot hook file.</summary>
+    // The harnesses whose user-level hook is a whole file Squad owns, with that file's path under the global root.
+    private static readonly (SquadTarget Target, string RelativePath)[] GlobalHookFiles =
+    [
+        (SquadTarget.Copilot, "hooks/kyber-arbiter.json"),
+        (SquadTarget.Kilo, "plugin/kyber-arbiter.ts"),
+        (SquadTarget.OpenCode, "plugins/kyber-arbiter.ts"),
+        (SquadTarget.Pi, "extensions/kyber-arbiter.ts"),
+        (SquadTarget.CommandCode, "mods/kyber-arbiter.ts"),
+    ];
+
+    /// <summary>The harnesses whose user-level hook file the global Squad receipt owns.</summary>
     /// <param name="receipt">The global receipt, or null when there is none.</param>
-    public static bool OwnsGlobalCopilotHook(SquadReceipt? receipt) =>
-        receipt is not null && receipt.Files.Any(file =>
-            string.Equals(file.Target, SquadTargetCatalog.GetToken(SquadTarget.Copilot), StringComparison.Ordinal)
-            && string.Equals(file.RelativePath, "hooks/kyber-arbiter.json", StringComparison.Ordinal));
+    public static IReadOnlyList<SquadTarget> OwnedGlobalHookFiles(SquadReceipt? receipt) =>
+        receipt is null
+            ? []
+            :
+            [
+                .. GlobalHookFiles
+                    .Where(hook => receipt.Files.Any(file =>
+                        string.Equals(file.Target, SquadTargetCatalog.GetToken(hook.Target), StringComparison.Ordinal)
+                        && NamesSameFile(file.RelativePath, hook.RelativePath)))
+                    .Select(hook => hook.Target),
+            ];
+
+    // A receipt may spell its path with a redundant "./" or in another case, and still name the same file.
+    private static bool NamesSameFile(string recorded, string expected) =>
+        string.Equals(
+            string.Join('/', recorded.Split('/').Where(segment => segment is not ("" or "."))),
+            expected,
+            StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// Whether a Copilot hook file runs the worker guard as Squad renders it, so it gates something. The check is

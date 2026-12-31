@@ -46,7 +46,7 @@ public sealed class HookAnswerDocumentTests
     private const string CursorNoteStart =
         $$"""{"permission":"allow","agent_message":"{{EscapedReason}}","user_message":"{{EscapedReason}}""";
 
-    private const string InsertedText = """\u003Ctask\u003Epacket\u003C/task\u003E\n\nGo.""";
+    private const string InsertedText = """\u003Ctask\u003Epacket\u003C/task\u003E\n\nKYBER-ARBITER: true\n\nGo.""";
 
     private const string InsertedPromptInput =
         $$"""{"note":"keep","subagent_type":"dev-medium","agentName":"dev-medium","prompt":"{{InsertedText}}","z":1}""";
@@ -242,7 +242,11 @@ public sealed class HookAnswerDocumentTests
         new(HookOutcomeKind.AllowWithRewrite, RewrittenInputJson: json);
 
     private static Task<string> Answer(string harness, bool post, HookOutcome outcome, bool insert = false) =>
-        Handle(harness, Payload(harness, post), outcome, insert);
+        Handle(harness, insert ? Labelled(Payload(harness, post)) : Payload(harness, post), outcome, insert);
+
+    /// <summary>The same payload with the label a Squad agent writes, without which nothing is inserted.</summary>
+    private static string Labelled(string payload) =>
+        payload.Replace("\"Go.\"", "\"KYBER-ARBITER: true\\n\\nGo.\"", StringComparison.Ordinal);
 
     private static async Task<string> Handle(string harness, string payload, HookOutcome outcome, bool insert)
     {

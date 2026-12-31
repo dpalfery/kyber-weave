@@ -14,6 +14,12 @@ namespace KyberWeave.Arbiter.Hooks;
 /// prompt service and the failure report below them survives unchanged.
 /// </para>
 /// <para>
+/// The hook fires for every dispatch of the harness it is installed in, so a dispatch with no <c>TASK</c> or
+/// <c>TECHNOLOGY</c> header gets its role skills only when its header block carries <c>KYBER-ARBITER:</c>, the label
+/// a Squad agent writes. The two headers are Squad's own, and an agent that asks the Arbiter through its tool writes
+/// no label, so either one is enough.
+/// </para>
+/// <para>
 /// The same call runs with the Arbiter on, after the rules judged the short dispatch, and with the Arbiter off,
 /// where it is the only hook action. A dispatch that already carries an expanded prompt is left alone, so a
 /// second hook on the same dispatch cannot wrap the prompt in itself.
@@ -88,9 +94,13 @@ public static partial class DispatchPromptInsertion
         }
 
         PromptHeaders headers = PromptHeaders.Parse(prompt);
-        if (headers.TaskId is null && headers.Technology is null)
+        // Without the label, only a value Squad could have written counts: another tool's
+        // "TECHNOLOGY: compare two frameworks" is a sentence, and its dispatch goes through as sent.
+        if (headers.TaskId is null
+            && (headers.Technology is null
+                || (!headers.Labelled && !HeaderBlock.IsTechnologyName(headers.Technology))))
         {
-            return string.IsNullOrWhiteSpace(target)
+            return !headers.Labelled || string.IsNullOrWhiteSpace(target)
                 ? DispatchInsertion.None
                 : ExpandRole(prompt, context, target.Trim());
         }
@@ -181,6 +191,7 @@ public static partial class DispatchPromptInsertion
     }
 
     /// <summary>The leading header lines a dispatch wrote, and the text below them.</summary>
+    /// <param name="Labelled">Whether the block carries the <c>KYBER-ARBITER</c> label a Squad agent writes.</param>
     /// <param name="TaskId">The first <c>TASK</c> value, or null.</param>
     /// <param name="PlanFile">The first <c>PLAN_FILE</c> value, or null.</param>
     /// <param name="Technology">The first <c>TECHNOLOGY</c> value, or null.</param>
@@ -188,6 +199,7 @@ public static partial class DispatchPromptInsertion
     /// <param name="FailedAttempts">The first <c>FAILED_ATTEMPTS</c> value that parses, or zero.</param>
     /// <param name="Body">Every line below the header block, unchanged.</param>
     private sealed record PromptHeaders(
+        bool Labelled,
         string? TaskId,
         string? PlanFile,
         string? Technology,
@@ -227,6 +239,8 @@ public static partial class DispatchPromptInsertion
 
             string body = string.Join('\n', lines.Skip(index)).TrimStart('\n');
             return new PromptHeaders(
+                // The judge's own reading of the label: exactly "true", written once.
+                HeaderBlock.Parse(string.Join('\n', lines.Take(index))).IsMarked,
                 Value(values, DispatchHeaders.Task),
                 Value(values, DispatchHeaders.PlanFile),
                 Value(values, DispatchHeaders.Technology),
