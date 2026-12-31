@@ -1809,8 +1809,8 @@ archived more than one plan. In order, it:
    archived-plans and todo folders (the scratch folder is ignored);
 3. finds the plan the branch archived, and refuses a plan it added but did not archive;
 4. checks the title convention and that `gh` runs and is signed in;
-5. commits the archived plan when the archive left it staged, and the todos the follow-up filing
-   wrote, then pushes the branch to `origin` (never forced, never another branch);
+5. commits the archived plan when the archive left it staged, and any todos a person asked for,
+   then pushes the branch to `origin` (never forced, never another branch);
 6. creates the pull request into the run's base, as a draft and assigned to the signed-in user, or
    updates the title and description of the open one for that branch; then reads it back once.
 

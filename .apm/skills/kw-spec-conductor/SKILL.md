@@ -167,7 +167,7 @@ against `requirements.md` and send this instead:
 ```text
 Task 4.2 — Implement rate-table scoping and the unpriced cases
 
-Scope: dash/kyber/canon/cost.ts and its tests. No other files.
+Scope: dash/server/KyberDash.Domain/CanonPricing.cs and its tests. No other files.
 
 Do:
   - Enforce the applicability list so a table prices only the harnesses it names

@@ -39,10 +39,10 @@ Every statement in this assessment is either a rule or belongs in a standard.
   not match, the rule states the intent and the code is technical debt. The exception is a
   deliberate divergence, which must carry a code comment saying so. Never resolve a structure
   finding by rewriting the rule to describe the code, unless the user says the rule is wrong.
-- **Out-of-scope issues are filed, not fixed.** An issue an agent finds in a file it touched, but
-  outside its assigned scope, is filed as a todo (under **<todo-index>**). When the assigned scope
-  is finished, the user is asked whether to address the todo as a fresh pull request and run. A rule
-  that makes an agent "own every issue in a file it touches" contradicts this.
+- **Own what you touch; leave the rest to a person.** An agent fixes what is wrong in the code its
+  change edits or extends. Anything outside that is a note in the pull request, and becomes a todo
+  only when a person asks. A rule that tells an agent to fix code its change does not touch, to
+  defer what it finds in code it does touch, or to create todos on its own, contradicts this.
 - **The product's own gates are the gates.** Kyber-Weave's flow already defines where a run stops
   for a human (intake, plan approval, review, the `autonomy` setting). A rule that adds a stop or an
   "ask first" inside that flow, without saying how it relates to the flow's gates, stops autonomous
@@ -59,7 +59,7 @@ Every statement in this assessment is either a rule or belongs in a standard.
 | 3 | Stale references | Tool names, MCP server names, commands and flags that do not exist; paths that do not exist; links that do not resolve; project or namespace names that do not exist. |
 | 4 | Broken or empty instructions | A heading or lead-in with nothing under it; a typo in a heading or keyword agents key on; an instruction that names no action. |
 | 5 | Does not fit this repository | A statement about a technology, product, component or infrastructure that the repository does not contain. Report as "possibly inherited from another project" for the user to confirm. |
-| 6 | Fights the agents' operating model | A rule that drives out-of-scope fixing; a blanket "ask before…" that stops an autonomous run; a stop or approval the flow already defines elsewhere. |
+| 6 | Fights the agents' operating model | A rule that drives out-of-scope fixing, defers findings in touched code or has an agent create todos unasked; a blanket "ask before…" that stops an autonomous run; a stop or approval the flow already defines elsewhere. |
 | 7 | Missing pieces | No review guidance declared; standards all `draft` with `owner: unassigned`; a declared technology without a standard, or a standard for a technology the code does not use; standards still carrying template text untrue for this repository; a harness instruction file that restates `AGENTS.md` and can drift from it. |
 | 8 | Weight | Total size of the always-loaded sources against the budget; the heaviest sections and paragraphs; text that repeats what the squad's own agents, skills or MCP server instructions already say. |
 | 9 | Rule or standard | Statements in the always-loaded sources that fail the placement test; the same statement in both a rule and a standard; rules that could be made checkable. |
@@ -196,9 +196,9 @@ point to. Decide each candidate from phase B, and look for what no pattern catch
   standard that give different instructions for the same thing.
 - **Category 4:** misspelled headings or keywords; instructions that say what to "follow" or
   "consider" without naming the action or the file.
-- **Category 6:** rules about ownership of every issue in a touched file; "ask before" or "stop"
-  rules with no carve-out for an approved or autonomous run; approvals that duplicate the flow's
-  own gates.
+- **Category 6:** rules that have an agent fix code its change does not touch, defer what it finds
+  in code it does touch, or create todos unasked; "ask before" or "stop" rules with no carve-out for
+  an approved or autonomous run; approvals that duplicate the flow's own gates.
 - **Category 9:** apply the placement test to each statement in the always-loaded sources. For
   each statement that fails it, name the target standard (an existing technology standard, or a new
   one) and the one-line rule, if any, that should remain and point to it. Flag statements present in

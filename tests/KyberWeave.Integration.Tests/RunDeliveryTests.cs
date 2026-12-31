@@ -393,8 +393,8 @@ public sealed class RunDeliveryTests : IClassFixture<RunDeliveryRepositoryTempla
     }
 
     /// <summary>
-    /// The follow-up filing writes todos after the review and nobody commits them: the deliver step commits the todo
-    /// folder, and the pull request lists each todo the branch added under Follow-up work filed.
+    /// A todo a person asked for can be written after the last task commit: the deliver step commits the todo folder,
+    /// and the pull request lists each todo the branch added under Follow-up work filed.
     /// </summary>
     [Fact]
     public async Task CommitsTheFiledTodosAndListsThemUnderFollowUpWorkFiled()
