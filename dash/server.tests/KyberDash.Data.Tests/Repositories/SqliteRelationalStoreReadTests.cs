@@ -1721,6 +1721,69 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
         Assert.Throws<StoredDataException>(() => store.ReportedTotals());
     }
 
+    /// <summary>
+    /// The session and record readers refuse a stored yes/no value that is neither 0 nor 1. They never read it as no.
+    /// </summary>
+    [Theory]
+    [InlineData("tool_definition_tokenizer", "is_model_own", 2)]
+    [InlineData("tool_definition_tokenizer", "is_model_own", "abc")]
+    [InlineData("tool_call_outcome", "succeeded", 2)]
+    [InlineData("tool_call_outcome", "succeeded", 0.5)]
+    [InlineData("session_schema_ranked_tool", "invoked", 2)]
+    [InlineData("agent_invocation_outcome", "succeeded", 2)]
+    [InlineData("content_part_residency", "is_resident", 2)]
+    [InlineData("content_part_withheld_tokenizer", "is_model_own", 2)]
+    public void SessionReads_RefuseAYesNoValueThatIsNeither(string tableName, string columnName, object corrupt)
+    {
+        string dbPath = Path.Combine(directory.Path, "corrupt-flags", "canon.db");
+        TestStore store = new(dbPath, new SqliteCircuitBreaker(), PhysicalRelationalStoreFileSystem.Instance);
+        SeedPopulatedStores(store, new InMemoryRelationalStore());
+        Action[] reads = tableName switch
+        {
+            "tool_definition_tokenizer" => [() => store.ToolDefinitions(), () => store.SessionRecordsForRebuild("sess-proj")],
+            "tool_call_outcome" => [() => store.ToolCalls(), () => store.SessionToolFigures("sess-proj")],
+            "session_schema_ranked_tool" => [() => store.SessionToolFigures("sess-proj")],
+            "agent_invocation_outcome" => [() => store.AgentInvocations()],
+            _ => [() => store.TurnContentParts("sess-proj")],
+        };
+
+        using SqliteConnection connection = new($"Data Source={dbPath};Pooling=False");
+        connection.Open();
+        using SqliteCommand command = connection.CreateCommand();
+        command.CommandText =
+            "PRAGMA ignore_check_constraints = ON;" +
+            "INSERT OR IGNORE INTO agent_invocation SELECT span_id, 'worker' FROM record;" +
+            "INSERT OR REPLACE INTO agent_invocation_outcome SELECT span_id, $agent_invocation_outcome FROM agent_invocation;" +
+            "DELETE FROM content_part_text;" +
+            "INSERT OR IGNORE INTO content_part_withheld SELECT span_id, position, 1, 1, 1 FROM content_part;" +
+            "INSERT OR REPLACE INTO content_part_withheld_tokenizer " +
+            "SELECT span_id, position, 'o200k_base', $content_part_withheld_tokenizer FROM content_part_withheld;" +
+            "INSERT OR REPLACE INTO content_part_residency SELECT span_id, position, $content_part_residency FROM content_part;" +
+            "INSERT OR REPLACE INTO tool_definition_tokenizer " +
+            "SELECT span_id, position, 'o200k_base', $tool_definition_tokenizer FROM tool_definition;" +
+            "INSERT OR REPLACE INTO tool_call_outcome SELECT span_id, $tool_call_outcome FROM tool_call;" +
+            "UPDATE session_schema_ranked_tool SET invoked = $session_schema_ranked_tool;";
+        foreach (string flagTable in (string[])
+                 [
+                     "agent_invocation_outcome", "content_part_withheld_tokenizer", "content_part_residency",
+                     "tool_definition_tokenizer", "tool_call_outcome", "session_schema_ranked_tool",
+                 ])
+        {
+            command.Parameters.AddWithValue("$" + flagTable, 1);
+        }
+
+        command.ExecuteNonQuery();
+        Assert.All(reads, static read => read());
+
+        command.Parameters["$" + tableName].Value = corrupt;
+        command.ExecuteNonQuery();
+        string text = Convert.ToString(corrupt, CultureInfo.InvariantCulture) ?? string.Empty;
+        Assert.All(reads, read => Assert.Contains(
+            $"'{text}' in {tableName}.{columnName}",
+            Assert.Throws<StoredDataException>(read).Message,
+            StringComparison.Ordinal));
+    }
+
     private static void AssertAllReadScriptsAreParameterizedAndJsonFree(IReadOnlyList<string> scripts)
     {
         foreach (string sql in scripts)
