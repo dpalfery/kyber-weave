@@ -193,7 +193,7 @@ public class RelationalIngestTests
         Assert.Equal(0, outcome.Quarantined);
         Assert.Equal(0, outcome.Rejected);
 
-        ProjectionPassReport report = new CanonSessionProjectorEngine(store, store, store, pricing, new FakeTextTokenizer()).ProjectIncremental();
+        ProjectionPassReport report = new CanonSessionProjectorEngine(store, store, store, pricing, new FakeTextTokenizer(), store).ProjectIncremental();
         Assert.Equal(1, report.Built);
 
         StoredSessionProjection? projection = store.GetSessionProjection(sessionId);
@@ -215,7 +215,7 @@ public class RelationalIngestTests
             store,
             store,
             pricing,
-            new CanonSessionProjectorEngine(store, store, store, pricing, new FakeTextTokenizer()),
+            new CanonSessionProjectorEngine(store, store, store, pricing, new FakeTextTokenizer(), store),
             new CanonRollupsEngine(store, store, store, pricing));
         JsonElement tools = bridge.GetSessionTools(sessionId)!.Value;
         Assert.Contains(
@@ -257,7 +257,7 @@ public class RelationalIngestTests
         Assert.DoesNotContain(stored.Tokens, static token => token.TokenClass == TokenClass.Input);
         Assert.Null(stored.ReportedInputTokens);
 
-        _ = new CanonSessionProjectorEngine(store, store, store, pricing, new FakeTextTokenizer()).ProjectIncremental();
+        _ = new CanonSessionProjectorEngine(store, store, store, pricing, new FakeTextTokenizer(), store).ProjectIncremental();
         SessionSummaryFigure? turnTotals = store.SessionSummaryFigures(sessionId, pricing.LoadPricingTables());
         Assert.NotNull(turnTotals);
         Assert.Null(turnTotals.TotalInput);
@@ -267,7 +267,7 @@ public class RelationalIngestTests
             store,
             store,
             pricing,
-            new CanonSessionProjectorEngine(store, store, store, pricing, new FakeTextTokenizer()),
+            new CanonSessionProjectorEngine(store, store, store, pricing, new FakeTextTokenizer(), store),
             new CanonRollupsEngine(store, store, store, pricing));
         JsonElement summary = bridge.GetSessionSummary(sessionId)!.Value.GetProperty("summary");
         Assert.Equal(JsonValueKind.Null, summary.GetProperty("total_input").ValueKind);
@@ -315,14 +315,14 @@ public class RelationalIngestTests
 
         IngestOutcome outcome = CanonIngestPipeline.IngestBatch([turn], store, store);
         Assert.Equal(new IngestOutcome(1, 0, 0), outcome);
-        _ = new CanonSessionProjectorEngine(store, store, store, pricing, new FakeTextTokenizer()).ProjectIncremental();
+        _ = new CanonSessionProjectorEngine(store, store, store, pricing, new FakeTextTokenizer(), store).ProjectIncremental();
 
         KyberBridgeEngine bridge = new(
             store,
             store,
             store,
             pricing,
-            new CanonSessionProjectorEngine(store, store, store, pricing, new FakeTextTokenizer()),
+            new CanonSessionProjectorEngine(store, store, store, pricing, new FakeTextTokenizer(), store),
             new CanonRollupsEngine(store, store, store, pricing));
         store.ClearReadLog();
         JsonElement timeline = bridge.GetSessionTimeline(sessionId)!.Value.GetProperty("nodes");
@@ -1229,6 +1229,9 @@ public class RelationalIngestTests
 
         public void DeleteProblemsNotReported(string harnessId, IReadOnlyCollection<string> locations, IReadOnlyCollection<string> reportedProblemKeys) =>
             inner.DeleteProblemsNotReported(harnessId, locations, reportedProblemKeys);
+
+        public void DeleteSettledSessionProblems(string code, IReadOnlyCollection<string> settledSessionKeys) =>
+            inner.DeleteSettledSessionProblems(code, settledSessionKeys);
     }
 
     private sealed class CountingCommandCodeMapper : IHarnessMapper

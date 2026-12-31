@@ -71,7 +71,7 @@ public sealed class ClaudeDesktopRecordedExportTests : IDisposable
     [Fact]
     public void SubAgentSkillListing_ReachesTheInactiveSkillDetector()
     {
-        new CanonSessionProjectorEngine(store, store, store, new FakePricingRepository(), new FakeTextTokenizer()).ProjectIncremental();
+        new CanonSessionProjectorEngine(store, store, store, new FakePricingRepository(), new FakeTextTokenizer(), store).ProjectIncremental();
 
         IReadOnlyList<StoredFinding> findings = ((IProjectionStore)store).ListFindings(sessionId: Session);
 

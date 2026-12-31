@@ -640,6 +640,17 @@ public class CliDispatchTests
     }
 
     [Fact]
+    public async Task BuildSaysHowManySessionsItCouldNotUpdate()
+    {
+        CliRun run = await CliRun.ExecuteAsync(["kyber", "build"], builder => builder.Projection
+            .Setup(p => p.ProjectAll())
+            .Returns((new ProjectionPassReport(1, 0, 0, 0, ["fine"], [], FailedKeys: ["broken", "broken-too"]), [])));
+
+        Assert.Equal(0, run.ExitCode);
+        Assert.Contains("2 session(s) could not be updated. See Problems in the dashboard.", run.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task VacuumDelegatesToTheDoctorService()
     {
         CliRun run = await CliRun.ExecuteAsync(["kyber", "vacuum"], builder => builder.Doctor.Setup(d => d.RunVacuum()).Returns(true));

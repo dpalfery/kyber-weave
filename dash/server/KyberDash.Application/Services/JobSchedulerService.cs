@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text.Json;
 using KyberDash.Contracts.Repositories;
 using KyberDash.Contracts.Services;
 using KyberDash.Core.Exceptions;
@@ -171,8 +170,19 @@ public class JobSchedulerService : IJobSchedulerService
         SettingsView current = settings.ReadSettings();
         lock (gate)
         {
-            bool hostedElsewhere = lease is null && !TryEnsureLeaseLocked();
-            string reportedState = hostedElsewhere ? "running-elsewhere" : state;
+            // A lease that cannot even be asked for is why no job runs, so the status says so instead of failing too.
+            string? leaseFailure = null;
+            bool hostedElsewhere = false;
+            try
+            {
+                hostedElsewhere = lease is null && !TryEnsureLeaseLocked();
+            }
+            catch (Exception exception) when (IsJobFailure(exception))
+            {
+                leaseFailure = SummarizeFailure(exception.Message);
+            }
+
+            string reportedState = leaseFailure is not null ? "failed" : hostedElsewhere ? "running-elsewhere" : state;
             string? nextDueAt = null;
             if (!current.JobsPaused
                 && !hostedElsewhere
@@ -187,7 +197,7 @@ public class JobSchedulerService : IJobSchedulerService
             return new JobHostStatus(
                 State: reportedState,
                 LastSuccessAt: lastSuccessAt,
-                LastFailure: lastFailure,
+                LastFailure: leaseFailure ?? lastFailure,
                 NextDueAt: nextDueAt,
                 Paused: current.JobsPaused,
                 HostedElsewhere: hostedElsewhere,
@@ -253,7 +263,7 @@ public class JobSchedulerService : IJobSchedulerService
         {
             ObjectDisposedException.ThrowIf(disposed, this);
             lease ??= serverState.TryAcquireJobsLease(stateDir);
-            timer ??= Task.Run(() => TimerLoopAsync());
+            timer ??= Task.Run(() => TimerLoopAsync(Task.Delay));
             holdsLease = lease is not null;
         }
 
@@ -431,15 +441,7 @@ public class JobSchedulerService : IJobSchedulerService
         }
         catch (Exception exception) when (IsJobFailure(exception))
         {
-            string summary = SummarizeFailure(exception.Message);
-            lock (gate)
-            {
-                lastMaintenanceFailure = summary;
-                lastFailure = summary;
-                state = "failed";
-            }
-
-            return new JobOutcome("failed", summary);
+            return new JobOutcome("failed", RecordMaintenanceFailure(exception.Message));
         }
         finally
         {
@@ -447,7 +449,9 @@ public class JobSchedulerService : IJobSchedulerService
         }
     }
 
-    private async Task TimerLoopAsync()
+    /// <summary>Runs a maintenance pass each time the refresh cadence has gone by, until the timer is stopped.</summary>
+    /// <param name="wait">Waits for the time between two passes.</param>
+    internal async Task TimerLoopAsync(Func<TimeSpan, Task> wait)
     {
         while (true)
         {
@@ -461,14 +465,28 @@ public class JobSchedulerService : IJobSchedulerService
                 minutes = SettingsService.CadenceMaxMinutes;
             }
 
-            await Task.Delay(TimeSpan.FromMinutes(minutes)).ConfigureAwait(false);
+            await wait(TimeSpan.FromMinutes(minutes)).ConfigureAwait(false);
 
             if (IsTimerStopped())
             {
                 return;
             }
 
-            _ = RunMaintenancePass();
+            await RunScheduledPassAsync().ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// Runs one pass for the timer. Nothing that goes wrong may end the timer, so an error the pass did not record itself,
+    /// such as one while it takes the jobs lease, is recorded here.
+    /// </summary>
+    private async Task RunScheduledPassAsync()
+    {
+        Task pass = Task.Run(RunMaintenancePass);
+        await pass.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        if (pass.Exception is { } unrecorded)
+        {
+            _ = RecordMaintenanceFailure(unrecorded.GetBaseException().Message);
         }
     }
 
@@ -692,13 +710,22 @@ public class JobSchedulerService : IJobSchedulerService
     private string Timestamp() =>
         clock().UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", CultureInfo.InvariantCulture);
 
-    private static bool IsJobFailure(Exception exception) =>
-        exception is InvalidOperationException
-            or IOException
-            or JsonException
-            or ArgumentException
-            or UnauthorizedAccessException
-            or KyberDash.Core.Exceptions.DashException;
+    /// <summary>Whether a job records <paramref name="exception"/> as its failure: every error does, whatever its kind.</summary>
+    private static bool IsJobFailure(Exception exception) => exception is not OperationCanceledException;
+
+    /// <summary>Records why a maintenance pass failed and returns the recorded reason.</summary>
+    private string RecordMaintenanceFailure(string message)
+    {
+        string summary = SummarizeFailure(message);
+        lock (gate)
+        {
+            lastMaintenanceFailure = summary;
+            lastFailure = summary;
+            state = "failed";
+        }
+
+        return summary;
+    }
 
     private static string SummarizeFailure(string message)
     {

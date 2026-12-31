@@ -280,9 +280,10 @@ public class CanonRollupsEngine
 
         lock (totalsGate)
         {
-            keptTotals.Advance(scope, pass.DeferredKeys ?? []);
+            IReadOnlyList<string> waitingKeys = WaitingKeysOf(pass);
+            keptTotals.Advance(scope, waitingKeys);
             return ProjectRollups(
-                new ProjectionPoint(scope.Through, pass.DeferredKeys ?? [], projections),
+                new ProjectionPoint(scope.Through, waitingKeys, projections),
                 keys => keptTotals.Resolve(keys, ReadSessionTotals));
         }
     }
@@ -299,9 +300,13 @@ public class CanonRollupsEngine
 
         lock (totalsGate)
         {
-            keptTotals.Advance(scope, pass.DeferredKeys ?? []);
+            keptTotals.Advance(scope, WaitingKeysOf(pass));
         }
     }
+
+    /// <summary>The sessions a pass left for a later one, because it deferred them or could not rebuild them.</summary>
+    private static IReadOnlyList<string> WaitingKeysOf(ProjectionPassReport pass) =>
+        [.. pass.DeferredKeys ?? [], .. pass.FailedKeys ?? []];
 
     private bool RollupsAreMissing() =>
         rollupsOwed
@@ -428,12 +433,13 @@ public class CanonRollupsEngine
         projections.SessionContextPeaks(sessionKeys).ToDictionary(static peak => peak.SessionId, StringComparer.Ordinal);
 
     /// <summary>Reads the totals of <paramref name="sessionKeys"/>, a bounded number of sessions at a time.</summary>
+    /// <returns>The totals by session key, without the sessions whose records cannot be read.</returns>
     private Dictionary<string, SessionTotals> ReadSessionTotals(IReadOnlyList<string> sessionKeys)
     {
         Dictionary<string, SessionTotals> totals = new(StringComparer.Ordinal);
         foreach (string[] batch in sessionKeys.Chunk(SessionTotalsBatchSize))
         {
-            foreach (SessionReportFigure figures in reader.SessionReportFigures(batch))
+            foreach (SessionReportFigure figures in ReadableFiguresOf(batch))
             {
                 HashSet<string> offered = new(figures.ToolsOffered, StringComparer.Ordinal);
                 totals[figures.SessionKey] = new SessionTotals(
@@ -445,6 +451,24 @@ public class CanonRollupsEngine
         }
 
         return totals;
+    }
+
+    /// <summary>
+    /// Reads the figures of <paramref name="sessionKeys"/>. One session that cannot be read fails the whole read, so a
+    /// failed read is repeated for each half until only that session is left out. The pass that tries to rebuild it
+    /// stores the problem that says why.
+    /// </summary>
+    private IReadOnlyList<SessionReportFigure> ReadableFiguresOf(string[] sessionKeys)
+    {
+        try
+        {
+            return reader.SessionReportFigures(sessionKeys);
+        }
+        catch (Exception exception) when (SessionProjectionProblems.IsSessionFailure(exception))
+        {
+            int half = sessionKeys.Length / 2;
+            return half == 0 ? [] : [.. ReadableFiguresOf(sessionKeys[..half]), .. ReadableFiguresOf(sessionKeys[half..])];
+        }
     }
 
     /// <summary>

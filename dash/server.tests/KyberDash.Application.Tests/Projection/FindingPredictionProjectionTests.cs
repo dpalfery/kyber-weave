@@ -210,7 +210,7 @@ public class FindingPredictionProjectionTests
     }
 
     private static CanonSessionProjectorEngine NewProjector(InMemoryRelationalStore store) =>
-        new(store, store, store, new FakePricingRepository(), new FakeTextTokenizer());
+        new(store, store, store, new FakePricingRepository(), new FakeTextTokenizer(), store);
 
     private static KyberBridgeEngine NewBridge(InMemoryRelationalStore projections) =>
         new(
@@ -218,7 +218,7 @@ public class FindingPredictionProjectionTests
             projections,
             projections,
             new FakePricingRepository(),
-            new CanonSessionProjectorEngine(projections, projections, projections, new FakePricingRepository(), new FakeTextTokenizer()),
+            new CanonSessionProjectorEngine(projections, projections, projections, new FakePricingRepository(), new FakeTextTokenizer(), projections),
             new CanonRollupsEngine(projections, projections, projections, new FakePricingRepository()),
             clock: () => FixedTimestamp,
             instanceId: "test-instance");

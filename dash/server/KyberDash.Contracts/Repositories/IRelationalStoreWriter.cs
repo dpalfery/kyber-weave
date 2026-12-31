@@ -72,4 +72,9 @@ public interface IRelationalStoreWriter
     /// <param name="locations">Locations that were checked, compared exactly.</param>
     /// <param name="reportedProblemKeys">Keys of the problems the check found, which stay.</param>
     void DeleteProblemsNotReported(string harnessId, IReadOnlyCollection<string> locations, IReadOnlyCollection<string> reportedProblemKeys);
+
+    /// <summary>Deletes the problems with one code that belong to a settled session, or to one that is no longer stored.</summary>
+    /// <param name="code">Code of the problems.</param>
+    /// <param name="settledSessionKeys">Keys of the sessions that no longer have the problem.</param>
+    void DeleteSettledSessionProblems(string code, IReadOnlyCollection<string> settledSessionKeys);
 }

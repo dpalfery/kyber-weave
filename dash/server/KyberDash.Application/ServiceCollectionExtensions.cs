@@ -65,7 +65,9 @@ public static class ServiceCollectionExtensions
             provider.GetRequiredService<IProjectionStore>(),
             provider.GetRequiredService<IOperationalStore>(),
             provider.GetRequiredService<IPricingRepository>(),
-            provider.GetRequiredService<ITextTokenizer>()));
+            provider.GetRequiredService<ITextTokenizer>(),
+            provider.GetRequiredService<IRelationalStoreWriter>(),
+            time: provider.GetRequiredService<TimeProvider>()));
 
         services.TryAddSingleton(provider => new CanonRollupsEngine(
             provider.GetRequiredService<IRelationalStoreReader>(),

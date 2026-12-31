@@ -1,6 +1,6 @@
 # Working under `dash/`
 
-KyberDash is first-party code ([ADR 0020](../../docs/adr/0020-kyberdash-one-time-fork.md)).
+KyberDash is first-party code ([ADR 0020](../docs/adr/0020-kyberdash-one-time-fork.md)).
 Judge every edit here on its merits, under the repository's own gates. Do not merge from
 CodeBurn or any other upstream; the only trace of it left is `dash/LICENSE` and
 `dash/THIRD_PARTY_NOTICES.md`.
@@ -15,10 +15,10 @@ CodeBurn or any other upstream; the only trace of it left is `dash/LICENSE` and
 > LAYER (`/api/kyber/*`). NO AGENT OR DESIGN MAY VIOLATE THIS.**
 
 Full text, with the boundary cases and the agent checklist:
-[`docs/rules/kyberdash-display-layer.md`](../../docs/rules/kyberdash-display-layer.md).
-Decided by [ADR 0033](../../docs/adr/0033-kyberdash-surfaces-are-display-layers.md) and
-[ADR 0084](../../docs/adr/0084-kyberdash-csharp-engine.md).
-Architecture: [`docs/dash/architecture.md`](../../docs/dash/architecture.md).
+[`docs/rules/kyberdash-display-layer.md`](../docs/rules/kyberdash-display-layer.md).
+Decided by [ADR 0033](../docs/adr/0033-kyberdash-surfaces-are-display-layers.md) and
+[ADR 0084](../docs/adr/0084-kyberdash-csharp-engine.md).
+Architecture: [`docs/dash/architecture.md`](../docs/dash/architecture.md).
 
 ## KyberDash never estimates
 
@@ -76,7 +76,7 @@ from the repository root too.
 
 These rules hold for every test under `dash/`
 ([ADR 0047](../docs/adr/0047-kyberdash-self-spawns-through-one-guarded-chokepoint.md),
-[test standard](../docs/standards/test/README.md#tests-that-start-processes)):
+[test standard](../docs/standards/test/test.standards.md#tests-that-start-processes)):
 
 - **Playwright runs only with the isolated config**, from the repository root:
   `npx --prefix dash playwright test --config dash/playwright.isolated.config.ts <spec>`.

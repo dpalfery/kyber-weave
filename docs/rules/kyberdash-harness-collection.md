@@ -4,7 +4,7 @@ title: KyberDash harness collection standard
 doc-type: rule
 status: current
 owner: dpalfery
-last-reviewed: 2026-11-22
+last-reviewed: 2026-12-31
 decided-by:
   - adr/0048-opencode-capture-is-a-v2-only-plugin-pipeline
   - adr/0055-factory-capture-is-a-hooks-plugin-pipeline
@@ -28,6 +28,13 @@ with a stated reason where it genuinely cannot. Absence is never coerced to
 zero, never silently skipped, and never labelled complete.
 
 ## Per-harness ground truth
+
+> **Not in the current program (2026-12-31).** The `opencode` V2 plugin and `factory` rows state the design.
+> Today nothing installs or removes either plugin, KyberDash publishes no Factory marketplace tree, and no Settings switch
+> turns a capture or its content consent on or off ([issue 696](https://github.com/dpalfery/kyber-weave/issues/696),
+> [issue 697](https://github.com/dpalfery/kyber-weave/issues/697)). `kyberdash kyber capture plugin consent` writes only the
+> consent file, under a key that an already installed Factory plugin does not read
+> ([runbook §1c](../dash/runbook.md#1c-factory-droid-capture-enable-and-verify)). A plugin that is already installed keeps sending.
 
 | Harness | Collection | Dashboard must show |
 |---|---|---|

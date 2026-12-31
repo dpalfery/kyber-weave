@@ -115,8 +115,8 @@ flowchart TD
   `kyberdash` in the install directory. The deployed tray points `kyberdashPath` in
   `~/.kyberdash/tray.json` at the staged `kyberdash` binary.
 - **Who hosts what**: the tray spawns (or attaches to) `web --no-open` and nothing else — it
-  never starts `kyber otel`. Inside `kyberdash web`, `OtlpCollectorService` runs in-process on OTLP
-  port 4318 while `settings.receiverHosted` is enabled, and `JobSchedulerService` runs scheduled
+  never starts `kyber otel`. Inside `kyberdash web`, `OtlpCollectorService` runs in-process unless
+  `web` was started with `--no-otlp`, by default on OTLP port 4318 ([§1](#1-starting-the-otlp-ingest-receiver) says when it uses another), and `JobSchedulerService` runs scheduled
   maintenance in-process under `JobsLease` (`jobs.lock`). Neither spawns Node worker children.
 - **One shared projection**: whichever entry fills the store — a folder import or live OTLP
   ingest — or rebuilds it (`kyber build`), the derived data every surface reads is produced by the same
@@ -172,23 +172,24 @@ the tray both ensure-or-attach through it, from the same executable:
 # Start the engine, or attach to the one that is running (exit 0 either way)
 kyberdash web --no-open
 
-# Turn the hosted receiver on and ensure the engine; never binds a second receiver
+# Start only the OTLP receiver, or attach to the engine that is running
 kyberdash otel
 ```
 
-A second `kyberdash web` attaches to the running engine instead of starting another. An
-engine from a different build is asked to shut down and replaced by the newer one. A custom
-`--port` or `--host` on `kyberdash otel` is refused: the receiver is `127.0.0.1:4318`.
-`kyberdash otel --serve` is the internal form the engine uses for its receiver child; do not
-start it by hand.
+A second `kyberdash web` attaches to the running engine, whatever its version, instead of starting
+another. `kyberdash engine ensure --if-running` replaces an engine of another version. The receiver
+listens on `127.0.0.1:4318`. Pass `--otlp-port <n>` to choose another port; without that option or
+`KYBER_OTLP_PORT`, a busy `4318` makes the receiver use a free port. It is loopback only, so there is
+no `--host` option. `kyberdash otel` holds the same engine lock as `kyberdash web` but serves no
+dashboard: stop it before you start `kyberdash web`.
 
 ### 1a. Enabling Claude Code content on the sender
 
 Claude Code sends its prompt and request-body text only when the sender opts in. KyberDash
 never applies these settings automatically: they are the sender's consent, set for the
-Claude Code process or written into `~/.claude/settings.json` by
-`kyberdash kyber capture` when the owner runs it
-([ADR 0031](../adr/0031-kyberdash-capture-command-owns-harness-telemetry-keys.md)).
+Claude Code process or written into `~/.claude/settings.json` by the owner. No command writes them
+today ([issue 694](https://github.com/dpalfery/kyber-weave/issues/694),
+[ADR 0031](../adr/0031-kyberdash-capture-command-owns-harness-telemetry-keys.md)).
 
 | Setting | Effect | Exposure |
 |---|---|---|
@@ -227,12 +228,11 @@ flushes when data is queued.
 ### 1b. OpenCode capture: enable and verify
 
 OpenCode is captured by one plugin, for OpenCode 2.x only ([ADR 0048](../adr/0048-opencode-capture-is-a-v2-only-plugin-pipeline.md)).
-Turn it on and check it:
 
-```bash
-kyberdash kyber capture enable --harness opencode
-kyberdash kyber capture status --harness opencode
-```
+> **Not in the current program (2026-12-31).** Nothing installs or removes this plugin today, and
+> `capture enable`, `disable` and `status` do not exist ([issue 696](https://github.com/dpalfery/kyber-weave/issues/696)). A plugin that is already
+> installed keeps sending. See [Harness OpenTelemetry capture](#harness-opentelemetry-capture). The text below about these three commands and the
+> Settings switch describes the design.
 
 `enable` installs the `kyberdash-opencode` plugin file in OpenCode's global plugin directory and sets
 content consent to on in `~/.kyberdash/opencode-plugin.json`. It writes no key into `opencode.jsonc`. The first
@@ -287,12 +287,13 @@ or upgrade the plugin, then restart OpenCode: the running service does not hot-r
 
 Factory is captured by a Kyber-owned **hooks plugin** that Factory installs from a marketplace
 KyberDash publishes, and it declares no Factory config key
-([ADR 0055](../adr/0055-factory-capture-is-a-hooks-plugin-pipeline.md)). Turn it on and check it:
+([ADR 0055](../adr/0055-factory-capture-is-a-hooks-plugin-pipeline.md)).
 
-```bash
-kyberdash kyber capture enable  --harness factory
-kyberdash kyber capture status  --harness factory
-```
+> **Not in the current program (2026-12-31).** Nothing publishes, installs, upgrades or removes this
+> plugin today, and `capture enable`, `disable` and `status` do not exist ([issue 697](https://github.com/dpalfery/kyber-weave/issues/697)). The
+> consent verb below only writes the consent file. See [Harness OpenTelemetry capture](#harness-opentelemetry-capture). The text below about these commands, the install
+> modes, the upgrade, the uninstall and the Settings switch describes the design. To remove an
+> installed plugin, run the two `droid plugin` removal commands named below yourself.
 
 `enable` publishes the Kyber-owned marketplace tree, asks Factory to install the plugin from
 it (`droid plugin marketplace add <the tree>`, then `droid plugin install
@@ -307,13 +308,17 @@ plugin state, the receipt state and the content consent. The Settings switch
 "Factory (Droid) Enabled" runs the same `enable` and `disable`.
 
 **Content consent — the Settings switch is the consent.** The consent file is
-`~/.kyberdash/factory-plugin.json` (`{ "version": 1, "content": <boolean> }`).
+`~/.kyberdash/factory-plugin.json`. The current program reads and writes `contentCapture`
+(`true` or `false`) in it, and does not read the `content` key that the retired engine wrote. A plugin
+the retired engine installed is the other way round: it records the prompt text only when the file
+holds `"version": 1` and `"content": true`. The verb replaces the whole file, so with such a plugin
+`--on` does not start the recording, and either form of the verb stops it.
 
 - Turning the capture on in Settings turns the prompt text on with it, and the confirm states
   what the switch does to your text before it is applied — including that it was off, when it
   was. Turning the capture off turns the prompt text off with it.
-- The install creates that file with `content: false` only when it is absent. An `enable` then
-  sets it to `content: true`, because the confirmed switch is the consent.
+- The install creates that file with `contentCapture: false` only when it is absent. An `enable` then
+  sets it to `contentCapture: true`, because the confirmed switch is the consent.
 - **Off, while the capture stays on:** run the consent verb, or edit the file yourself:
 
   ```bash
@@ -321,8 +326,9 @@ plugin state, the receipt state and the content consent. The Settings switch
   kyberdash kyber capture plugin consent --harness factory --on
   ```
 
-- The verb exits `0` when it wrote the file, `1` when it could not write it, and `2` for a usage
-  error (a missing or unsupported `--harness`, or both or neither of `--on` and `--off`).
+- The verb exits `0` when it wrote the file and `2` for a usage error (a missing `--harness`, or
+  both or neither of `--on` and `--off`). It does not check the harness name: any value writes the
+  Factory consent.
 - `KYBERDASH_FACTORY_CONTEXT=1` forces content on and `0` forces it off, overriding the file.
 - While consent is off, the session, turn, tool, model and byte-size facts still flow. The
   prompt text reads `not_measurable`, with a reason.
@@ -395,16 +401,17 @@ path is unaffected either way. See
 **The live check (the proof of live capture).** A live Droid turn calls a model, so it is an
 owner-run check and never part of the test suite:
 
-1. Install the plugin with `kyberdash kyber capture enable --harness factory` and make sure the
-   KyberDash receiver is running (`kyberdash kyber otel`, or the engine that hosts it).
+1. Use a machine where the plugin is already installed (nothing installs it today, see the note
+   above), and make sure the KyberDash receiver is running (`kyberdash web`).
 2. Run one scripted Droid turn — a prompt, one tool call, then let the turn finish.
 3. Open the dashboard's **Sessions** rail and find the Factory (`droid`) session. It must show
    the model and the tool invocation.
 4. Read the token state. A plugin row reports no counter, so its token classes read
    `not_measurable` with a reason that names the file source and the session-id pairing as where
    the number comes from. It is never a zero and never a number borrowed from another session.
-5. With consent off, the prompt text is nowhere in the session. Turn the consent on and repeat to
-   see it.
+5. With consent off, the prompt text is nowhere in the session. To see it, put
+   `{ "version": 1, "content": true }` in `~/.kyberdash/factory-plugin.json` yourself and repeat; the
+   consent verb does not turn it on for a plugin the retired engine installed.
 
 A failure is reported as a failure, never worked around. Record which of these held: that the
 hook's `session_id` matches the transcript's session id, the exact field names the hook payload
@@ -540,19 +547,24 @@ The dashboard's **Status** panel reads that route but does not list sources that
 
 ### 2a.1 When a session cannot be derived
 
-An error while one session is derived ends that projection pass. Sessions are derived in the order of their keys, so
-those before it are updated and those after it are not. The engine does not skip the failing session: until the cause is
-fixed, every tick, import and **Refresh data** stops at it again. (While jobs are paused the engine refuses
-**Refresh data**, so it neither stops there nor projects anything. Ticks and imports still project.) A pass started by opening a page can leave a large
-session for later, and so still update others. No row is added under **Problems**.
-Old text is not deleted in such a pass either, because that comes after the projection ([§4](#4-content-retention-policy)).
+An error while one session is derived skips that session, and the pass goes on with the others.
 
-- A tick, a **Refresh data** that was not refused, or an import run by the engine reports `failed`. The reason is normally the last failure in
-  `GET /api/kyber/jobs`. An error of a kind the job host does not expect leaves that field unchanged, and on a tick it
-  stops the timer until the engine restarts.
+- **What you see.** The session is listed under **Problems** with the code `SESSION_PROJECTION_FAILED` and the reason. It
+  keeps showing its last version, or is missing if it was never derived. The job still reports `succeeded`: `partial`
+  means that a source could not be read. `kyberdash kyber build` prints how many sessions it skipped.
+- **What happens next.** Every maintenance pass tries only that session again, besides those with new records. Once it
+  works, or its records are deleted, the row under **Problems** goes. Its records stay stored, so no manual rebuild is needed.
+- **Its text.** The text of a skipped session is not deleted until it has been derived ([§4](#4-content-retention-policy)).
+  The text of the others is.
+
+An error of the store itself (busy, full, corrupt, or not readable) would fail every session, so it still ends the pass:
+
+- A tick, a **Refresh data** or an import run by the engine reports `failed`, whatever the kind of error, and the reason is
+  the last failure in `GET /api/kyber/jobs`. No text is deleted in that pass. An error before a **Refresh data** or an import
+  has begun, such as when its settings cannot be read, is answered to whoever asked for it and is not stored.
+- When the engine may not lock its state directory, no job can begin. `GET /api/kyber/jobs` then reports `failed` with that reason.
 - A clean or a terminal command reports the error itself.
-- The records stay stored. Once the cause is fixed, the next tick projects them, as does **Refresh data** while jobs are not paused; no manual
-  rebuild is needed. If the timer had stopped, restart the engine first.
+- The timer goes on. The next tick tries again, so the engine does not have to be restarted.
 
 ### 2b. Database clean (`kyber clean`)
 
@@ -686,9 +698,10 @@ dashboard and the tray — see the [adoption guide](onboarding.md#configure). Th
 section is the operator detail beneath it.
 
 Seven settings, stored in the `operator_setting_*` tables of `canon.db` (`SettingsService` in `dash/server/KyberDash.Application/Services/SettingsService.cs`), so a
-change made in one place is the change every other surface sees. Reads fail closed: an
-unrecognised stored value reads as the default rather than being coerced, and an
-unrecognised value is refused before anything is written.
+change made in one place is the change every other surface sees. A setting that was never saved reads as its
+default, and so does a stored number outside its range. A stored value that cannot be read, such as an on/off value
+other than `0` or `1`, is an error, not the default. `kyberdash web` still starts then: on the port from `--port` or `KYBER_DASH_PORT`,
+or on `4747` when neither is given. An unrecognised new value is refused before anything is written.
 
 ```bash
 kyberdash kyber settings
@@ -702,7 +715,7 @@ its Maintenance panel (scheduled import, pause and cadence) and the tray (all bu
 | `folder_import.scheduled` | `settings.folder_import.scheduled` | `off` | Whether the **scheduled** refresh reads folder sources. An import you ask for (`kyber import-history`, or the dashboard or tray) is never gated by it. |
 | `jobs.paused` | `settings.jobs.paused` | `off` | Pauses the scheduled jobs — see below. |
 | `jobs.refresh_cadence_minutes` | `settings.jobs.refresh_cadence_minutes` | `5` | How often the job host looks for work; a whole number of minutes, 1 to 1440. |
-| `receiver.hosted` | `settings.receiver.hosted` | `off` | Whether the `kyberdash web` server runs the OTLP receiver child. |
+| `receiver.hosted` | `settings.receiver.hosted` | `off` | Changes only the receiver status that the dashboard and the tray show. `kyberdash web` runs the OTLP receiver either way, unless it is started with `--no-otlp`. |
 | `dashboard.port` | `settings.dashboard.port` | `4747` | The loopback port `kyberdash web` listens on. Takes effect on the next engine restart — see below. |
 | Delete old text | `textDeletionEnabled` over HTTP | `off` | Whether the engine deletes the stored text of sessions with no activity for the chosen days ([§4](#4-content-retention-policy)). |
 | Days to keep text | `textRetentionDays` over HTTP | `14` | How many days a session must be without activity before its text is deleted; a whole number, 1 to 3650. |
@@ -717,7 +730,7 @@ refused whole.
 the web Settings drawer or `PUT /api/kyber/settings` — never rebinds
 the running server: the current process keeps serving its port, and the next `kyberdash web`
 start binds the persisted one. Precedence at startup is an explicit `--port` for that run,
-then the persisted `dashboard.port`, then `4747`. A persisted port must be a TCP port,
+then the `KYBER_DASH_PORT` environment variable, then the persisted `dashboard.port`, then `4747`. A persisted port must be a TCP port,
 1 to 65535: `0` and anything outside the range are refused, because a stored `0` would land
 every later startup somewhere unannounced. When the configured port is already taken, the
 start is refused with an error naming the port and the remedy (stop the holder, pass `--port`
@@ -1117,35 +1130,23 @@ the web smoke in `scripts/release-local.sh` and `.github/workflows/release.yml`.
 protocol, tool list, and the attach-only boundary — not host-client compatibility (see the
 [adoption guide](onboarding.md#what-is-and-is-not-validated)).
 
-### 3. Raw Content Backfill and Re-normalization
+### 3. Repairing Stored Records
 
-```bash
-# Projection & maintenance rebuild (replaces legacy backfill / renormalize CLI commands)
-kyberdash kyber build
-kyberdash kyber refresh
-```
+No command rewrites stored records from their raw payloads. `kyber backfill` and `kyber renormalize`
+belonged to the retired TypeScript engine; today each is an unknown command (exit `1`).
 
-A renormalization keeps the content a record already collected and gains the
-content the adapter derives from the same raw evidence for the buckets the
-collected content left empty. The collected content wins every bucket it
-holds — it is the richer signal-specific content the adapter may not know how
-to reconstruct — and the derived parts fill the gaps. So a mapping the adapter
-learned after the span was stored (the Factory plugin's prompt, say) reaches
-the stored turns on the next renormalization instead of being overwritten by
-the restore, and no record ends up carrying a measurability its content does
-not back.
+[`kyber build`](#2-derived-projection-rebuilding-kyber-build) rebuilds the derived tables from the
+stored records. It takes no scope: it cannot be limited to one harness or source.
 
 #### Tool Result Truncation and Parser Checkpoint Re-synthesis (issues #180, #232)
 
-Tool execution outputs captured during file or OTLP ingest are bounded to 64KiB (`MAX_TOOL_RESULT_BYTES = 65_536`) in stored parts (`part: 'tool_result_content'`). Truncated records carry `truncated: true`, with pre-truncation byte length stored in `attributes['gen_ai.tool.result_bytes']`.
+A tool result is stored up to 64 KiB (65,536 bytes), whether it came from a harness's local files or over
+OTLP. A longer plain text is cut, its stored part keeps the size it had before the cut, and the API marks it
+`truncated: true`. A result that is a JSON document is not cut: whatever its length, only its size and token
+count are stored, not its text, and it is not marked as truncated.
 
-When reader extraction or normalization contracts change, updating the adapter or parser contract version invalidates stale checkpoints so incremental refresh cleanly re-parses and re-projects affected historical records (`CanonSessionProjectorEngine.ProjectIncremental`).
-
-> **Warning:** unscoped `kyber renormalize` quarantines every row the
-> fingerprint vote cannot claim, including file-sourced rows (`codeburn/*`),
-> which carry no OTLP attributes to vote on. Never run it unscoped on a
-> store whose file corpus matters without a backup; restore the backup to
-> roll back.
+Each source checkpoint records the parser contract version it was read with. When that version
+changes, the checkpoint is stale, so the next read of that source parses the unit again.
 
 ### 4. Content Retention Policy
 
@@ -1158,7 +1159,7 @@ Context Inspector shows. The operator decides how long to keep them
   `PUT /api/kyber/settings`. You also choose the days: 1 to 3650, with 14 suggested.
 - **When it runs.** At the end of every timer tick, every **Refresh data** and every import, also an import in a
   terminal. It comes after the projection, so findings are made while the text exists; if the projection fails, no
-  text is deleted in that pass. A pause does not stop the ticks from deleting. A terminal `kyberdash kyber refresh`
+  text is deleted in that pass, and a session that [could not be derived](#2a1-when-a-session-cannot-be-derived) keeps its text. A pause does not stop the ticks from deleting. A terminal `kyberdash kyber refresh`
   or `kyber build`, and a clean, do not delete text this way.
 - **What goes.** The text of content parts and of tool call inputs and results, for a whole session at
   once, when the session has had no activity for the chosen number of days. A session still in use keeps
@@ -1383,8 +1384,8 @@ To run the complete production bundle served directly by the KyberDash CLI engin
    ```
 
    **Supported CLI Options & Environment Variables**:
-   - `--port <number>`: HTTP port for this run only (overrides the persisted `dashboard.port`; default `4747`). A taken port refuses the start with an actionable error — it never falls back to a random port.
-   - `--period <today|week|month|all>`: Pre-filter metrics and cost aggregations.
+   - `--port <number>`: HTTP port for this run only (overrides `KYBER_DASH_PORT` and the persisted `dashboard.port`; default `4747`). A taken port refuses the start with an actionable error — it never falls back to a random port.
+   - `KYBER_DASH_PORT`: the same port when `--port` is not given. It also overrides the persisted `dashboard.port`.
    - `KYBER_CANON_DB`: Path to the canonical store (default: `~/.kyberdash/canon.db`).
 
    Check which engine version is answering. The route is store-free, so it answers at once even while a projection runs:
@@ -1492,7 +1493,7 @@ filters, so narrowing one page's scope never touches the A/B selectors.
   (`canPromote: false`) until history is explicitly measured. See
   [Run Comparison and Phase Alignment](architecture.md#run-comparison-and-phase-alignment-decision-d11).
 - **Quarantine**: Quarantined spans holding unrecognized namespaces or malformed attributes.
-- **Problems**: Recorded token reconciliation mismatches, validation anomalies, and parser errors. An error while a session is derived does not appear here: it fails the job ([§2a.1](#2a1-when-a-session-cannot-be-derived)).
+- **Problems**: Recorded token reconciliation mismatches, validation anomalies, and parser errors. A session that could not be derived is listed until it can be ([§2a.1](#2a1-when-a-session-cannot-be-derived)).
 
 #### Status and Maintenance panels
 
@@ -1797,6 +1798,22 @@ dotnet test dash/server/KyberDash.sln -c Release --no-build --filter "FullyQuali
 
 ### Harness OpenTelemetry capture
 
+> **Mostly not in the current program (2026-12-31).** The C# engine does not turn a capture on or
+> off, for any harness:
+>
+> - `kyberdash kyber capture` prints where the receiver runs and exits `0`. It does the same with
+>   `status`, `enable` or `disable` after it, and changes nothing.
+> - `kyberdash kyber capture plugin install` only reports the plugin's path and writes nothing. It ignores
+>   `--dry-run`, and any other option it does not know, and still exits `0`.
+> - The Settings drawer's harness switches do not switch a harness: the engine's capture route accepts
+>   only the receiver switch and the Factory content consent.
+> - `kyberdash kyber capture plugin consent --harness factory` writes the Factory consent file, under a
+>   key that an already installed plugin does not read ([§1c](#1c-factory-droid-capture-enable-and-verify)).
+>
+> The missing parts are tracked in [issue 690](https://github.com/dpalfery/kyber-weave/issues/690) (status), [issue 694](https://github.com/dpalfery/kyber-weave/issues/694) (Claude Code and Copilot),
+> [issue 696](https://github.com/dpalfery/kyber-weave/issues/696) (OpenCode), [issue 697](https://github.com/dpalfery/kyber-weave/issues/697) (Factory), [issue 700](https://github.com/dpalfery/kyber-weave/issues/700) (Kilo Code),
+> [issue 703](https://github.com/dpalfery/kyber-weave/issues/703) (Antigravity) and [issue 707](https://github.com/dpalfery/kyber-weave/issues/707) (Codex). The rest of this section describes the design they restore.
+
 `kyberdash kyber capture` points a harness's OTLP exporter at the KyberDash receiver by
 editing the harness's own user-level config, and the dashboard's Settings drawer drives the
 same engine. Both run the one implementation
@@ -1804,15 +1821,9 @@ same engine. Both run the one implementation
 dashboard holds no capture logic of its own
 ([ADR 0033](../adr/0033-kyberdash-surfaces-are-display-layers.md)).
 
-**CLI.** Three leaves, each taking a repeatable `--harness <id>` (default: all eight) and
-`--endpoint <url>` (OTLP/HTTP only; default `http://127.0.0.1:4318`):
-
-```bash
-kyberdash kyber capture status                      # per-harness state + receiver liveness
-kyberdash kyber capture enable  --dry-run           # print the exact per-file change, write nothing
-kyberdash kyber capture enable  --harness claude-code
-kyberdash kyber capture disable --harness claude-code   # restore per key; refuse on drift
-```
+**CLI (design).** Three leaves, `status`, `enable` and `disable`, each taking a repeatable
+`--harness <id>` (default: all eight) and `--endpoint <url>` (OTLP/HTTP only; default
+`http://127.0.0.1:4318`). `--dry-run` prints the exact per-file change and writes nothing.
 
 `enable` writes only the telemetry keys and records, per key, the prior value and the file's
 pre- and post-edit hashes in a receipt. `disable` restores only keys that still hold what
@@ -1903,8 +1914,7 @@ and the uninstall procedure.
   mode keeps a plugin file you edited, an older KyberDash plugin with no matching receipt (its
   origin cannot be proven; reported as `kept-edited`), or a file KyberDash did not write, prints a
   warning, and exits 0. It upgrades an older plugin only when the receipt proves it is unmodified. It never touches `opencode.jsonc`.
-- Strict mode (no `--preserve`) refuses to overwrite such a file and exits 1. Add `--dry-run` to
-  preview either mode without writing.
+- Strict mode (no `--preserve`) refuses to overwrite such a file and exits 1.
 
 **If new OpenCode sessions do not show, restart OpenCode.** KyberDash cannot restart your OpenCode
 process. The install prints `harness opencode: OpenCode 2.x picks up the capture plugin for new sessions; if
@@ -1916,12 +1926,9 @@ listing are sent. It lives in `~/.kyberdash/opencode-plugin.json` (`{ "version":
 
 - Install creates that file with `content: false` only if it does not exist. An existing file is
   never rewritten by install or update.
-- **On:** turn OpenCode on in the KyberDash Settings drawer, or run
-  `kyberdash kyber capture enable --harness opencode`. This installs the plugin, sets `content: true`,
-  and ensures the engine is running.
-- **Off:** turn OpenCode off in the Settings drawer, or run
-  `kyberdash kyber capture disable --harness opencode`. This sets `content: false` and removes the
-  plugin file.
+- **On or off:** set `content` in that file yourself. The design also turns it on and off with the
+  capture, from the Settings drawer or the CLI, but neither works today
+  ([issue 696](https://github.com/dpalfery/kyber-weave/issues/696)).
 - The plugin reads the consent file on each request, so a change applies without reinstalling. A
   restart is still needed for an upgraded plugin file, not for consent.
 - `KYBERDASH_OPENCODE_CONTEXT=1` forces content on and `0` forces it off. Unset defers to the file.
@@ -1963,10 +1970,9 @@ exit 2. `kyber-weave update` uses these to restart the tray so it owns the engin
 time as `KyberDash.Core.DashVersion.Current`. The release also stamps the tray bundle with
 `tauri build --config '{"version":"<release>"}'`. The old `KYBERDASH_VERSION` override is gone.
 
-**Engine version in status.** `kyberdash kyber capture status` prints the running engine's version
-against the CLI's own, as `engine: running <engine>, cli <cli>`. When they differ it adds `(differs)`
-and the remedy `kyber-weave update`. It prints `engine: not-running (cli <cli>)` when no engine holds
-the endpoint, and `engine: unresponsive` when the holder never answers.
+**Engine version.** `kyberdash --version` prints the CLI's version. `kyberdash engine verify --version <v>`
+says whether the running engine has that version, and names the version it does have. When the two
+differ, run `kyber-weave update`.
 
 **Re-projection after an upgrade.** The engine re-projects the store on its own start. The job host
 runs one maintenance tick at once, and when the store's detector stamp (`store_state.detector_version`) differs
@@ -2023,14 +2029,10 @@ are not serialized against each other. OpenCode's `XDG_CONFIG_HOME` is not consu
 
 ### Optional Cursor hook collection
 
-`kyberdash kyber cursor-hook` reads Cursor hook JSONL on standard input and posts one
-deterministic OTLP trace per completed turn to the local receiver. It preserves
-hook-supplied token counters and tool order; prompt and tool-schema data a hook does not
-supply remains explicitly not measurable.
-
-This command is implemented and synthetically verified, but it is not active until the
-owner registers it in their Cursor hook configuration and runs a turn. Do not replace or
-edit existing hooks as part of this setup.
+The current program has no Cursor hook command. `kyberdash kyber cursor-hook` belonged to the retired
+TypeScript engine and is an unknown command today (exit `1`), so do not register it in Cursor's hook
+configuration. Restoring hook capture is tracked in [issue 701](https://github.com/dpalfery/kyber-weave/issues/701). KyberDash
+still reads Cursor's local store.
 
 ### Optional Antigravity status-line collection
 
@@ -2196,11 +2198,8 @@ Applies to Kilo (`kilo.db`), Warp (`warp.sqlite`), Cursor (`state.vscdb`) and De
   problem, not an empty history — an absent store stays silent. Nothing needs cleaning afterwards: the
   next import that lists the database without finding the problem again removes it.
 - **System prompt, tool definitions or skills show "not measurable":** those come from the Kilo
-  capture plugin, not kilo.db. Install it with the **Enable** button on the Kilo Code row in
-  Settings, or `kyberdash kyber capture enable --harness kilo`,
-  restart Kilo (CLI, VS Code window or desktop app), and check `kyberdash kyber capture status
-  --harness kilo`: `plugin: installed` and `captured calls: N` mean it is recording. Only turns made
-  after the install carry the buckets. `disable` removes the plugin and keeps what it captured under
+  capture plugin, not kilo.db. Nothing installs that plugin today, and no command reports or removes
+  it ([issue 700](https://github.com/dpalfery/kyber-weave/issues/700)). What an earlier install captured is under
   `~/.kyberdash/capture/kilo`; delete that directory to discard it, since the prompt can contain text
   from your instruction files.
 - **Do not set `OTEL_EXPORTER_OTLP_ENDPOINT` for Kilo to "turn OTel on".** Kilo's OTLP stream
@@ -2264,10 +2263,11 @@ Applies to Kilo (`kilo.db`), Warp (`warp.sqlite`), Cursor (`state.vscdb`) and De
   was and its key stays dirty, so its figures can lag capture by up to the refresh cadence
   (`jobs.refresh_cadence_minutes`, default 5, range 1–1440). Coverage's projection health reports
   them while `status` stays `"ok"` — `deferredSessions` lists the lagging keys, beside
-  `failedSessions` and `lastError`, and deferral is expected behaviour rather than a fault. To
-  refresh them sooner, shorten the cadence
+  `failedSessions` and `lastError`, and deferral is expected behaviour rather than a fault. The list
+  also holds sessions that [could not be derived](#2a1-when-a-session-cannot-be-derived); those are
+  under **Problems** too, and waiting does not fix them. To refresh the others sooner, shorten the cadence
   (**Refresh cadence** in the dashboard's Maintenance panel) and let one maintenance tick run;
-  the maintenance pass never defers and rebuilds them.
+  the maintenance pass never defers and rebuilds them, except one that fails.
 - **What stays heavy by design.** A stored-fields table holding hundreds of megabytes of captured
   text no longer stalls the view: the inventory is content-free and a table's rows page in SQL
   at 25. The costs that remain are the ones the design names: the whole-session `turns` spend

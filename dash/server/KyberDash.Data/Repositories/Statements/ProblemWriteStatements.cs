@@ -79,6 +79,32 @@ internal sealed record DeleteIngestProblemsNotReported : IStoreStatement
     }
 }
 
+/// <summary>
+/// Deletes the problems with one code and, by cascade, their details, when their session is settled or no longer stored.
+/// </summary>
+[StoreSql("""
+    DELETE FROM ingest_problem
+    WHERE code = $code AND problem_id IN (
+        SELECT problem_id FROM ingest_problem_session
+        WHERE session_id IN (SELECT value FROM json_each($settledSessionKeys))
+           OR session_id NOT IN (SELECT session_id FROM session));
+    """)]
+internal sealed record DeleteSettledSessionProblems : IStoreStatement
+{
+    /// <summary>Code of the problems.</summary>
+    public required string Code { get; init => field = StoreValue.Text("ingest_problem", "code", value); }
+
+    /// <summary>Keys of the sessions that no longer have the problem.</summary>
+    public required IReadOnlyCollection<string> SettledSessionKeys { get; init => field = StoreValue.Keys(value); }
+
+    /// <inheritdoc />
+    public void Bind(SqliteParameterCollection parameters)
+    {
+        parameters.Add("$code", SqliteType.Text).Value = Code;
+        parameters.Add("$settledSessionKeys", SqliteType.Text).Value = StoreValue.JsonArray(SettledSessionKeys);
+    }
+}
+
 /// <summary>Deletes the span of a problem.</summary>
 [StoreSql("DELETE FROM ingest_problem_span WHERE problem_id = (SELECT problem_id FROM ingest_problem WHERE problem_key = $problemKey);")]
 internal sealed record DeleteIngestProblemSpan : IStoreStatement

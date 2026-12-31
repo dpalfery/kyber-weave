@@ -2154,7 +2154,7 @@ public sealed class AnalyticsReadPathTests
             store,
             store,
             resolvedPricing,
-            new CanonSessionProjectorEngine(readerOverride ?? store, store, store, resolvedPricing, new FakeTextTokenizer()),
+            new CanonSessionProjectorEngine(readerOverride ?? store, store, store, resolvedPricing, new FakeTextTokenizer(), store),
             new CanonRollupsEngine(readerOverride ?? store, store, store, resolvedPricing),
             clock: () => FixedTimestamp,
             instanceId: "test-instance");

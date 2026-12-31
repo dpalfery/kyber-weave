@@ -127,7 +127,7 @@ public sealed class ClaudeContextCompositionTests
             static r => r.SpanId == "turn-otlp");
         Assert.True(kept.Raw!.ContainsKey("claude.compact_boundary"));
 
-        CanonSessionProjectorEngine engine = new(store, store, store, new FakePricingRepository(), new FakeTextTokenizer());
+        CanonSessionProjectorEngine engine = new(store, store, store, new FakePricingRepository(), new FakeTextTokenizer(), store);
         _ = engine.ProjectIncremental();
 
         StoredSessionProjection projection = ((IProjectionStore)store).GetSessionProjection("sess-twin-compact")!;
@@ -160,7 +160,7 @@ public sealed class ClaudeContextCompositionTests
         InMemoryRelationalStore store = new();
         store.WriteBatch(batch);
 
-        CanonSessionProjectorEngine engine = new(store, store, store, new FakePricingRepository(), tokenizer);
+        CanonSessionProjectorEngine engine = new(store, store, store, new FakePricingRepository(), tokenizer, store);
         _ = engine.ProjectIncremental();
 
         StoredSessionProjection projection = ((IProjectionStore)store).GetSessionProjection("sess-zero-compact")!;
@@ -221,7 +221,7 @@ public sealed class ClaudeContextCompositionTests
             ]);
 
         WriteSession(store, "sess-linear", [turn0, turn1, turn2]);
-        CanonSessionProjectorEngine engine = new(store, store, store, new FakePricingRepository(), tokenizer);
+        CanonSessionProjectorEngine engine = new(store, store, store, new FakePricingRepository(), tokenizer, store);
         ProjectionPassReport report = engine.ProjectIncremental();
 
         Assert.Equal(1, report.Built);
@@ -304,7 +304,7 @@ public sealed class ClaudeContextCompositionTests
             ]);
 
         WriteSession(store, "sess-sys-replace", [turn0, turn1, turn2]);
-        CanonSessionProjectorEngine engine = new(store, store, store, new FakePricingRepository(), tokenizer);
+        CanonSessionProjectorEngine engine = new(store, store, store, new FakePricingRepository(), tokenizer, store);
         ProjectionPassReport report = engine.ProjectIncremental();
 
         Assert.Equal(1, report.Built);
@@ -342,7 +342,7 @@ public sealed class ClaudeContextCompositionTests
         InMemoryRelationalStore store = new();
         store.WriteBatch(batch);
 
-        CanonSessionProjectorEngine engine = new(store, store, store, new FakePricingRepository(), tokenizer);
+        CanonSessionProjectorEngine engine = new(store, store, store, new FakePricingRepository(), tokenizer, store);
         _ = engine.ProjectIncremental();
 
         StoredSessionProjection projection = ((IProjectionStore)store).GetSessionProjection("sess-own")!;
@@ -391,7 +391,7 @@ public sealed class ClaudeContextCompositionTests
         store.WriteBatch(parentBatch);
         store.WriteBatch(nestedBatch);
 
-        CanonSessionProjectorEngine engine = new(store, store, store, new FakePricingRepository(), new FakeTextTokenizer());
+        CanonSessionProjectorEngine engine = new(store, store, store, new FakePricingRepository(), new FakeTextTokenizer(), store);
         ProjectionPassReport report = engine.ProjectIncremental();
 
         Assert.Equal(3, report.Built);
@@ -434,7 +434,7 @@ public sealed class ClaudeContextCompositionTests
             Agent = new CollectedAgentInvocation("backgroundTodoAgent", null, true, null),
         };
         WriteSession(sideAgentStore, "sess-side-parent", [mainRecord, sideTurn]);
-        _ = new CanonSessionProjectorEngine(sideAgentStore, sideAgentStore, sideAgentStore, new FakePricingRepository(), new FakeTextTokenizer()).ProjectIncremental();
+        _ = new CanonSessionProjectorEngine(sideAgentStore, sideAgentStore, sideAgentStore, new FakePricingRepository(), new FakeTextTokenizer(), sideAgentStore).ProjectIncremental();
         StoredSessionProjection sideParent = ((IProjectionStore)sideAgentStore).GetSessionProjection("sess-side-parent")!;
         Assert.NotNull(sideParent.Context);
         Assert.Single(sideParent.Context!.Turns);
@@ -470,7 +470,7 @@ public sealed class ClaudeContextCompositionTests
         InMemoryRelationalStore store = new();
         store.WriteBatch(batch);
 
-        CanonSessionProjectorEngine engine = new(store, store, store, new FakePricingRepository(), LocalTextTokenizer.Shared);
+        CanonSessionProjectorEngine engine = new(store, store, store, new FakePricingRepository(), LocalTextTokenizer.Shared, store);
         _ = engine.ProjectIncremental();
 
         StoredSessionProjection projection = ((IProjectionStore)store).GetSessionProjection("sess-64k")!;
@@ -533,7 +533,7 @@ public sealed class ClaudeContextCompositionTests
             ],
             harnessId: "opencode");
 
-        CanonSessionProjectorEngine projector = new(store, store, store, pricing, new FakeTextTokenizer());
+        CanonSessionProjectorEngine projector = new(store, store, store, pricing, new FakeTextTokenizer(), store);
         _ = projector.ProjectIncremental();
         KyberBridgeEngine bridge = CreateBridge(store, pricing, projector);
 
@@ -619,7 +619,7 @@ public sealed class ClaudeContextCompositionTests
         InMemoryRelationalStore store = new();
         FakePricingRepository pricing = new();
         FakeTextTokenizer tokenizer = new();
-        CanonSessionProjectorEngine projector = new(store, store, store, pricing, tokenizer);
+        CanonSessionProjectorEngine projector = new(store, store, store, pricing, tokenizer, store);
         CanonRollupsEngine rollups = new(store, store, store, pricing);
         CanonRefreshEngine refreshEngine = new(
             store,
@@ -673,7 +673,7 @@ public sealed class ClaudeContextCompositionTests
         InMemoryRelationalStore store = new();
         WriteSession(store, "sess-empty-claude", [], harnessId: "claude-code");
         FakePricingRepository pricing = new();
-        CanonSessionProjectorEngine projector = new(store, store, store, pricing, new FakeTextTokenizer());
+        CanonSessionProjectorEngine projector = new(store, store, store, pricing, new FakeTextTokenizer(), store);
 
         ProjectionPassReport report = projector.ProjectIncremental();
         Assert.Equal(0, report.Built);
@@ -702,7 +702,7 @@ public sealed class ClaudeContextCompositionTests
         Assert.Single(boundary.Parts!);
         Assert.Equal("Post-compaction summary only", boundary.Parts[0].Text);
 
-        CanonSessionProjectorEngine engine = new(reader, projections, operationalStore, new FakePricingRepository(), new FakeTextTokenizer());
+        CanonSessionProjectorEngine engine = new(reader, projections, operationalStore, new FakePricingRepository(), new FakeTextTokenizer(), new InMemoryRelationalStore());
         _ = engine.ProjectIncremental();
 
         StoredSessionProjection projection = projections.GetSessionProjection("sess-compact")!;

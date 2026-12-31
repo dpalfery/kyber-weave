@@ -44,7 +44,11 @@ internal sealed class ProjectionStore : IProjectionStore
     public void ReplaceSessionProjections(IEnumerable<StoredSessionProjection> projections)
     {
         ArgumentNullException.ThrowIfNull(projections);
+        transactions.Execute(SessionReplaceStatements(projections));
+    }
 
+    private static List<IStoreStatement> SessionReplaceStatements(IEnumerable<StoredSessionProjection> projections)
+    {
         List<IStoreStatement> statements = [];
         HashSet<string> seenSessions = new(StringComparer.Ordinal);
         foreach (StoredSessionProjection projection in projections)
@@ -60,7 +64,7 @@ internal sealed class ProjectionStore : IProjectionStore
             ProjectionWriteSql.AppendSessionProjectionReplace(statements, projection);
         }
 
-        transactions.Execute(statements);
+        return statements;
     }
 
     /// <inheritdoc />
@@ -194,11 +198,15 @@ internal sealed class ProjectionStore : IProjectionStore
     }
 
     /// <inheritdoc />
-    public void ReplaceFindingsOfSession(string sessionId, IReadOnlyCollection<StoredFinding> findings)
+    public void ReplaceSessionsWithFindings(IReadOnlyCollection<ProjectedSession> sessions)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
-        ArgumentNullException.ThrowIfNull(findings);
-        transactions.Execute([new DeleteFindingsOfSession { SessionId = sessionId }, .. FindingReplaceStatements(findings)]);
+        ArgumentNullException.ThrowIfNull(sessions);
+        transactions.Execute(
+        [
+            .. SessionReplaceStatements(sessions.Select(static session => session.Projection)),
+            .. sessions.Select(static session => new DeleteFindingsOfSession { SessionId = session.Projection.SessionId }),
+            .. FindingReplaceStatements(sessions.SelectMany(static session => session.Findings)),
+        ]);
     }
 
     private static List<IStoreStatement> FindingReplaceStatements(IEnumerable<StoredFinding> findings)

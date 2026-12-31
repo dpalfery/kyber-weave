@@ -390,7 +390,7 @@ public sealed class CanonRunComparisonTests
             store,
             store,
             pricing,
-            new CanonSessionProjectorEngine(store, store, store, pricing, new FakeTextTokenizer()),
+            new CanonSessionProjectorEngine(store, store, store, pricing, new FakeTextTokenizer(), store),
             new CanonRollupsEngine(store, store, store, pricing),
             clock: () => FixedTimestamp,
             instanceId: "test-instance");
