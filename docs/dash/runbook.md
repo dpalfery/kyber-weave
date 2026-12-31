@@ -115,8 +115,8 @@ flowchart TD
   `kyberdash` in the install directory. The deployed tray points `kyberdashPath` in
   `~/.kyberdash/tray.json` at the staged `kyberdash` binary.
 - **Who hosts what**: the tray spawns (or attaches to) `web --no-open` and nothing else — it
-  never starts `kyber otel`. Inside `kyberdash web`, `OtlpCollectorService` runs in-process on OTLP
-  port 4318 unless `web` was started with `--no-otlp`, and `JobSchedulerService` runs scheduled
+  never starts `kyber otel`. Inside `kyberdash web`, `OtlpCollectorService` runs in-process unless
+  `web` was started with `--no-otlp`, by default on OTLP port 4318 ([§1](#1-starting-the-otlp-ingest-receiver) says when it uses another), and `JobSchedulerService` runs scheduled
   maintenance in-process under `JobsLease` (`jobs.lock`). Neither spawns Node worker children.
 - **One shared projection**: whichever entry fills the store — a folder import or live OTLP
   ingest — or rebuilds it (`kyber build`), the derived data every surface reads is produced by the same
@@ -695,7 +695,8 @@ section is the operator detail beneath it.
 Seven settings, stored in the `operator_setting_*` tables of `canon.db` (`SettingsService` in `dash/server/KyberDash.Application/Services/SettingsService.cs`), so a
 change made in one place is the change every other surface sees. A setting that was never saved reads as its
 default, and so does a stored number outside its range. A stored value that cannot be read, such as an on/off value
-other than `0` or `1`, is an error, not the default; `kyberdash web` then still starts, on port `4747`. An unrecognised new value is refused before anything is written.
+other than `0` or `1`, is an error, not the default. `kyberdash web` still starts then: on the port from `--port` or `KYBER_DASH_PORT`,
+or on `4747` when neither is given. An unrecognised new value is refused before anything is written.
 
 ```bash
 kyberdash kyber settings
