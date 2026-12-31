@@ -152,8 +152,8 @@ public sealed class KwSkillValidationTests
         FakeEmbeddedResources resources = new FakeEmbeddedResources().Add("KwSkills/skills.manifest.yml", ShippedManifest);
 
         Assert.DoesNotContain(
-            Validate(fixture, Dotnet, Catalog(fixture, resources)).Diagnostics,
-            finding => finding.RuleId.StartsWith("KW-DOC-SKILL-", StringComparison.Ordinal));
+            Validate(fixture, Dotnet, Catalog(fixture, resources)).Items,
+            finding => finding.Code.StartsWith("KW-DOC-SKILL-", StringComparison.Ordinal));
     }
 
     [Fact]

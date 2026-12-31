@@ -144,7 +144,7 @@ mechanical rules. Do not restate those rules here, and do not merge code that fa
 
 - **Gates:** format (`gofmt -l .`, prints nothing), vet, lint, build, modules
   (`go mod tidy -diff`, Go 1.23+, or `go mod tidy` then `git diff --exit-code go.mod go.sum`),
-  test. Fix the cause of a finding, never suppress it.
+  test. Run them in that order. Fix the cause of a finding, never suppress it.
 - A passing test run has a non-zero test count.
 - **Lint:** `staticcheck ./...`. A repository that already uses `golangci-lint` keeps it, with
   `staticcheck` and `govet` enabled.

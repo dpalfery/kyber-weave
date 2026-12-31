@@ -48,9 +48,9 @@ retired: its rules live here, in the six headings a technology folder requires.
 
 - Establish the target engine before anything else: SQL Server 2016, 2019, 2022 or 2025, Azure
   SQL Database, Azure SQL Managed Instance, or Fabric.
-- Confirm version-specific behaviour, deprecation and syntax against Microsoft Learn and cite
-  the page used. `microsoft_docs_search` finds the page; `microsoft_docs_fetch` gives the
-  detail.
+- Ground every recommendation in Microsoft Learn. Confirm version-specific behaviour,
+  deprecation and syntax there and cite the page used. Prefer `microsoft_docs_search` to find
+  the page and `microsoft_docs_fetch` for detail.
 - For an existing database, read the schema, indexes and constraints with the `mssql` tools
   before proposing an edit. Never assume structure you can verify.
 
