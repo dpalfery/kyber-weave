@@ -584,7 +584,7 @@ public sealed class SquadCanonicalContentTests
         SquadSkill skill = Assert.Single(source.Skills, candidate => candidate.Name == "kw-plan-and-execute");
         Assert.Contains("**No code review.**", skill.InstructionBody, StringComparison.Ordinal);
         Assert.All(
-            ["kw-review-council", "code-review", "review-lens", "review-triage"],
+            ["review-council", "code-review", "review-lens", "review-triage"],
             reviewer =>
             {
                 Assert.DoesNotContain(reviewer, agent.InstructionBody, StringComparison.Ordinal);

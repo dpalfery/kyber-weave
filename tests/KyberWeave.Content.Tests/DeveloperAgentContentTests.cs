@@ -60,6 +60,7 @@ public sealed class DeveloperAgentContentTests
         @"\b(dotnet|npm|cargo|pytest|mvn|gradle)\s+\w+",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
+    // A renamed skill is listed without its kw- prefix: the bare name also matches the prefixed one.
     private static readonly string[] SkillNames =
     [
         "azure-cli",
@@ -70,15 +71,15 @@ public sealed class DeveloperAgentContentTests
         "delivery-execution",
         "dp-code-reviewer",
         "github-cli",
-        "kw-app-docs-standard",
-        "kw-architecture-decision-record",
+        "app-docs-standard",
+        "architecture-decision-record",
         "kw-bug-crusher",
-        "kw-create-pull-request",
+        "create-pull-request",
         "kw-plan-and-execute",
-        "kw-review-council",
+        "review-council",
         "kw-review-loop",
-        "kw-security-review",
-        "kw-setup-dev-environment",
+        "security-review",
+        "setup-dev-environment",
         "kw-spec",
         "lm-studio-cli",
         "task-gate"
