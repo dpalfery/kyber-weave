@@ -13,8 +13,8 @@ public record SqlStatement(string Sql, IReadOnlyDictionary<string, object?> Para
     /// <summary>SQL text whose values are supplied as <c>$name</c> parameters.</summary>
     public string Sql { get; init; } = Sql ?? throw new ArgumentNullException(nameof(Sql));
 
-    /// <summary>Parameter values keyed by their <c>$name</c> marker.</summary>
-    public IReadOnlyDictionary<string, object?> Parameters { get; init; } = Parameters ?? throw new ArgumentNullException(nameof(Parameters));
+    /// <summary>Parameter values keyed by their <c>$name</c> marker, copied so the caller cannot change them afterwards.</summary>
+    public IReadOnlyDictionary<string, object?> Parameters { get; init => field = Copy(value); } = Copy(Parameters);
 
     /// <summary>Creates a statement that binds no parameters.</summary>
     /// <param name="sql">SQL text to execute.</param>
@@ -28,5 +28,11 @@ public record SqlStatement(string Sql, IReadOnlyDictionary<string, object?> Para
         {
             parameters.AddWithValue(parameter.Key, parameter.Value ?? DBNull.Value);
         }
+    }
+
+    private static Dictionary<string, object?> Copy(IReadOnlyDictionary<string, object?> parameters)
+    {
+        ArgumentNullException.ThrowIfNull(parameters);
+        return new(parameters, StringComparer.Ordinal);
     }
 }

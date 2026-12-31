@@ -590,8 +590,8 @@ public sealed class ArbiterServeService(
             : [null];
 
     /// <summary>The target a lens or finding call routes to when the caller names none.
-    /// The fallback contract passes routing through <c>lens</c> and <c>finding</c> and
-    /// writes no routing header, so the tool names the spawn target itself.</summary>
+    /// The fallback contract passes routing through <c>lens</c> and <c>finding</c>, which
+    /// name no target, so the tool names the spawn target itself.</summary>
     private static string? RoutingTarget(ArbiterFacts facts) =>
         facts.Lens is { Count: > 0 } || Present(facts.Finding) ? "review-lens" : null;
 

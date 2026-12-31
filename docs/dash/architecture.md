@@ -1471,8 +1471,8 @@ its SQL is a constant in the `StoreSql` attribute and its values are checked pro
 ([ADR 0100](../adr/0100-a-kyberdash-store-statement-is-a-type-with-fixed-sql.md)). `CreateTablesStatement` and
 `StoredTableStatement` name tables, so they take the schema catalog's definitions and refuse any other.
 A read of record details has one statement for every scope: `RecordScope` names some sessions, a span, or a span of a
-session, and its subquery yields their span ids from an index. The number of sessions read does not change the statement
-or how many run.
+session, and its subquery yields their span ids without scanning a table. The number of sessions read does not change the
+statement or how many run.
 A read of whole precomputed sessions reads their headers first, and then each detail table once by the list of their ids.
 A statement refuses an empty id, so a caller turns a blank filter into no filter first.
 A write is one list of statements that runs in one transaction. `RecordWriter` puts the list together with a static helper

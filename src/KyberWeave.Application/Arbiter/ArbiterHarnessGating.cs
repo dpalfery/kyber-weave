@@ -31,7 +31,6 @@ public sealed class ArbiterHarnessGating : IArbiterHarnessGating
     private const string GlobalUserConfigState = "gated by the global hook under your user configuration";
     private const string ClaudeGlobalState = "gated by the global hook under this project's configuration";
     private const string NoProjectConfigState = "no project Arbiter config; no global hook is live";
-    private const string ClaudeUserHookCommand = "kyber-weave-arbiter hook --harness claude --scope global";
     private const string AgentToolName = "Agent";
     private const string InstallCommandPrefix = "kyber-weave arbiter install";
 
@@ -105,7 +104,7 @@ public sealed class ArbiterHarnessGating : IArbiterHarnessGating
 
         ISquadGlobalRootResolver roots = _roots;
         ISquadStateStore store = _store;
-        SquadReceipt? receipt = ReadGlobalReceipt(store, home);
+        SquadReceipt? receipt = ArbiterPromptHooks.ReadGlobalReceipt(store, home);
         KyberWeaveConfigLoadResult user = _configs.TryLoadUserArbiterConfig(home);
 
         List<HarnessGatingRow> rows = [];
@@ -123,17 +122,19 @@ public sealed class ArbiterHarnessGating : IArbiterHarnessGating
                 unlisted.Add(token);
             }
 
-            Installed installed = new(target, token, listed, owned, deployed, hookPath);
+            bool wired = hookPath is not null
+                && ArbiterPromptHooks.UserHookRunsBeforeDispatch(_files, _environment, receipt, target, hookPath);
+            Installed installed = new(target, token, listed, owned, deployed, hookPath, wired);
             // A prompt-only hook is not an Arbiter hook, but a project that enables the Arbiter still needs telling that
             // nothing evaluates its rules there.
-            if (!listed && !owned && !deployed && !(config.Arbiter.Enabled && UserHookInsertsPrompt(installed)))
+            if (!listed && !owned && !deployed && !(config.Arbiter.Enabled && installed.Wired))
             {
                 continue;
             }
 
             HarnessGatingRow row = RowFor(installed, root, home, config, user.Success);
             // The user-level hook reads the user configuration only while the project leaves the Arbiter unset.
-            if (!user.Success && config.Arbiter.ExplicitlyEnabled is null && (listed || owned || UserHookInsertsPrompt(installed)) && !IsFallbackOnly(target))
+            if (!user.Success && config.Arbiter.ExplicitlyEnabled is null && (listed || owned || installed.Wired) && !IsFallbackOnly(target))
             {
                 string reason = (user.Error ?? "unknown error").ReplaceLineEndings(" ");
                 row = row with
@@ -160,7 +161,8 @@ public sealed class ArbiterHarnessGating : IArbiterHarnessGating
             : string.Empty;
         if (installed.Deployed && !installedHook)
         {
-            if (UserHookInsertsPrompt(installed))
+            // The user-level hook inserts for a project with no dispatch hook of its own, gating or not.
+            if (installed.Wired)
             {
                 return new HarnessGatingRow(
                     installed.Token,
@@ -183,17 +185,6 @@ public sealed class ArbiterHarnessGating : IArbiterHarnessGating
         return new HarnessGatingRow(installed.Token, state + trust, null, Ungated: false);
     }
 
-    /// <summary>
-    /// Whether the user-level Copilot hook inserts the prompt, which it does for a project with no dispatch hook of
-    /// its own whether or not it gates anything.
-    /// </summary>
-    private bool UserHookInsertsPrompt(Installed installed)
-    {
-        return installed.Target == SquadTarget.Copilot
-            && installed.HookPath is not null
-            && ArbiterPromptHooks.UserCopilotHookInsertsPrompt(_files, _environment, installed.HookPath);
-    }
-
     private HarnessGatingRow RowFor(
         Installed installed, string root, string home, KyberWeaveConfig config, bool userConfigLoads)
     {
@@ -213,13 +204,15 @@ public sealed class ArbiterHarnessGating : IArbiterHarnessGating
             return PromptHookRow(installed, root, UninstalledState);
         }
 
-        bool live = IsLive(installed, home);
+        bool live = installed.Wired;
         if (!config.Arbiter.Enabled)
         {
             return PromptHookRow(
                 installed,
                 root,
-                live && userConfigLoads ? GlobalUserConfigState : NoProjectConfigState);
+                live && userConfigLoads && !IsPromptOnlyHook(installed.Target, installed.HookPath!, home)
+                    ? GlobalUserConfigState
+                    : NoProjectConfigState);
         }
 
         if (installed.Target == SquadTarget.Claude)
@@ -290,90 +283,6 @@ public sealed class ArbiterHarnessGating : IArbiterHarnessGating
         ArbiterHookWiring.TargetDegradations([target], SquadDeploymentScope.Project)
             .Any(record => string.Equals(record.Details, FallbackOnlyReason, StringComparison.Ordinal));
 
-    private bool IsLive(Installed installed, string home)
-    {
-        if (installed.HookPath is null)
-        {
-            return false;
-        }
-
-        try
-        {
-            if (installed.Target == SquadTarget.Claude)
-            {
-                return IsClaudeUserHookLive(installed.HookPath);
-            }
-
-            if (ShimTargets.Contains(installed.Target))
-            {
-                return _files.FileExists(installed.HookPath)
-                    && !IsPromptOnlyCopilotHook(installed.Target, installed.HookPath, home);
-            }
-
-            return _files.FileExists(installed.HookPath)
-                && _files.ReadAllText(installed.HookPath).Contains(
-                    $"kyber-weave-arbiter hook --harness {installed.Token} --scope global",
-                    StringComparison.Ordinal);
-        }
-        catch (Exception ex) when (FileFailure.Is(ex))
-        {
-            return false;
-        }
-    }
-
-    /// <summary>
-    /// Claude reads hooks under the exact container name, so a user hook under <c>preToolUse</c> does not
-    /// gate anything. Live means a <c>PreToolUse</c> entry whose matcher matches <c>Agent</c> runs the
-    /// user-level hook.
-    /// </summary>
-    private bool IsClaudeUserHookLive(string settingsPath)
-    {
-        if (!_files.FileExists(settingsPath))
-        {
-            return false;
-        }
-
-        try
-        {
-            JsonNode? document = JsonNode.Parse(_files.ReadAllText(settingsPath));
-            if (document is not JsonObject root
-                || root["hooks"] is not JsonObject hooks
-                || hooks["PreToolUse"] is not JsonArray groups)
-            {
-                return false;
-            }
-
-            foreach (JsonNode? node in groups)
-            {
-                if (node is not JsonObject group || !HookMatcher.Matches(Text(group["matcher"]), AgentToolName))
-                {
-                    continue;
-                }
-
-                if (group["hooks"] is not JsonArray actions)
-                {
-                    continue;
-                }
-
-                foreach (JsonNode? action in actions)
-                {
-                    if (action is JsonObject entry
-                        && Text(entry["command"]) is { } command
-                        && command.Contains(ClaudeUserHookCommand, StringComparison.Ordinal))
-                    {
-                        return true;
-                    }
-                }
-            }
-
-            return false;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
-        {
-            return false;
-        }
-    }
-
     private bool OwnsGlobalHook(
         SquadReceipt? receipt,
         SquadTarget target,
@@ -389,10 +298,10 @@ public sealed class ArbiterHarnessGating : IArbiterHarnessGating
 
         if (receipt.Blocks.Any(block => string.Equals(block.Target, token, StringComparison.Ordinal)))
         {
-            return true;
+            return hookPath is null || !IsPromptOnlyHook(target, hookPath, home);
         }
 
-        if (!ShimTargets.Contains(target) || hookPath is null || IsPromptOnlyCopilotHook(target, hookPath, home))
+        if (!ShimTargets.Contains(target) || hookPath is null || IsPromptOnlyHook(target, hookPath, home))
         {
             return false;
         }
@@ -412,22 +321,17 @@ public sealed class ArbiterHarnessGating : IArbiterHarnessGating
     }
 
     /// <summary>
-    /// Whether the user-level Copilot hook file only inserts task prompts: it was rendered with the Arbiter off and the
-    /// user configuration still leaves it off. It then gates nothing and is not an Arbiter hook to list in the global
-    /// targets. The hook reads that configuration on every dispatch, so turning the Arbiter on makes the same file a gate.
-    /// A file that is gone or cannot be read answers the same way: nothing shows it gates anything.
+    /// Whether a user-level hook only inserts task prompts: it carries no worker guard and the user configuration leaves
+    /// the Arbiter off. It then gates nothing and is not an Arbiter hook to list in the global targets. The hook reads
+    /// that configuration on every dispatch, so turning the Arbiter on makes the same file a gate. A file that is gone or
+    /// cannot be read answers the same way: nothing shows it gates anything.
     /// </summary>
-    private bool IsPromptOnlyCopilotHook(SquadTarget target, string hookPath, string home)
+    private bool IsPromptOnlyHook(SquadTarget target, string hookPath, string home)
     {
-        if (target != SquadTarget.Copilot)
-        {
-            return false;
-        }
-
         try
         {
             ArbiterConfig? user = _configs.TryLoadUserArbiterConfig(home).Config?.Arbiter;
-            return (!_files.FileExists(hookPath) || !ArbiterPromptHooks.CopilotHookRunsWorkerGuard(_files.ReadAllText(hookPath), _environment))
+            return (!_files.FileExists(hookPath) || !RunsWorkerGuard(target, _files.ReadAllText(hookPath)))
                 && (user?.Enabled != true
                     || ArbiterDisabledTargets.Contains(user.DisabledTargets, SquadTargetCatalog.GetToken(target)));
         }
@@ -437,6 +341,12 @@ public sealed class ArbiterHarnessGating : IArbiterHarnessGating
         }
     }
 
+    private bool RunsWorkerGuard(SquadTarget target, string content) =>
+        target == SquadTarget.Copilot
+            ? ArbiterPromptHooks.CopilotHookRunsWorkerGuard(content, _environment)
+            : content.Contains(
+                ArbiterHookWiring.WorkerGuardCommandLine(SquadTargetCatalog.GetToken(target)), StringComparison.Ordinal);
+
     private static string? ResolveGlobalRootOrNull(ISquadGlobalRootResolver roots, SquadTarget target)
     {
         try
@@ -445,19 +355,6 @@ public sealed class ArbiterHarnessGating : IArbiterHarnessGating
         }
         catch (ArgumentException)
         {
-            return null;
-        }
-    }
-
-    private SquadReceipt? ReadGlobalReceipt(ISquadStateStore store, string home)
-    {
-        try
-        {
-            return store.ReadReceipt(home, SquadDeploymentScope.Global);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidDataException or InvalidOperationException)
-        {
-            // An unreadable receipt cannot show what the global install owns, so no global row is drawn from it.
             return null;
         }
     }
@@ -485,5 +382,6 @@ public sealed class ArbiterHarnessGating : IArbiterHarnessGating
         bool Listed,
         bool Owned,
         bool Deployed,
-        string? HookPath);
+        string? HookPath,
+        bool Wired);
 }

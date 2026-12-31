@@ -313,13 +313,12 @@ public sealed class ArbiterUninstallCommandInMemoryTests : IDisposable
     }
 
     /// <summary>
-    /// Cursor and Codex share a single hook file, so uninstall must remove only the owned block and
-    /// leave the user's bytes beside it untouched. A whole-file rewrite would re-encode unrelated
-    /// hook entries and silently change user content. The operator content and the block the
+    /// The Codex block only inserts the task prompt and judges it, so uninstall leaves the file exactly
+    /// as it was: rewriting it would re-encode unrelated hook entries and silently change user content. The operator content and the block the
     /// installer splices beside it are arranged here, in memory.
     /// </summary>
     [Fact]
-    public async Task Uninstall_GlobalCodexHook_RemovesOnlyOwnedBlockAndPreservesForeignBytes()
+    public async Task Uninstall_GlobalCodexHook_KeepsThePromptHookAndForeignBytes()
     {
         string home = _home;
         string hooksPath = Path.Combine(home, ".codex", "hooks.json");
@@ -338,10 +337,7 @@ public sealed class ArbiterUninstallCommandInMemoryTests : IDisposable
 
         Assert.Equal(0, execution.ExitCode);
         string after = _files.ReadAllText(hooksPath);
-        Assert.DoesNotContain("kyber-weave-arbiter hook --harness codex", after, StringComparison.Ordinal);
-        Assert.Contains("user-owned read hook", after, StringComparison.Ordinal);
-        Assert.Contains("codex stays", after, StringComparison.Ordinal);
-        Assert.Contains("custom", after, StringComparison.Ordinal);
+        Assert.Equal(installed, after);
     }
 
     /// <summary>
@@ -378,11 +374,11 @@ public sealed class ArbiterUninstallCommandInMemoryTests : IDisposable
 
     /// <summary>
     /// OpenCode installs its owned shim under the target's true global root, not under the project
-    /// convention it would otherwise guess from the home directory. A global uninstall must remove
-    /// the actual plugin file and leave the home-owned operator file alone.
+    /// convention it would otherwise guess from the home directory. The plugin inserts the task prompt, so
+    /// a global uninstall leaves it, and the home-owned operator file, where they are.
     /// </summary>
     [Fact]
-    public async Task Uninstall_GlobalOpenCodePlugin_RemovesOwnedFileUnderTheRealGlobalRoot()
+    public async Task Uninstall_GlobalOpenCodePlugin_KeepsThePromptPluginUnderTheRealGlobalRoot()
     {
         string home = _home;
         string globalRoot = _globalRoots.ResolveGlobalRoot(SquadTarget.OpenCode);
@@ -401,7 +397,7 @@ public sealed class ArbiterUninstallCommandInMemoryTests : IDisposable
             CancellationToken.None));
 
         Assert.True(execution.ExitCode == 0, execution.Output);
-        Assert.False(_files.FileExists(owned), "the installed OpenCode shim must be deleted under the real global root");
+        Assert.True(_files.FileExists(owned), "the OpenCode plugin inserts the task prompt and must stay");
         Assert.True(_files.FileExists(nonOwned), "operator-owned files next to the target root must stay intact");
     }
 
@@ -476,12 +472,11 @@ public sealed class ArbiterUninstallCommandInMemoryTests : IDisposable
     /// <summary>
     /// Two block-bearing targets in one home write <c>hooks.json</c> beneath their own global
     /// roots, so the files differ even though the recorded paths do not. Uninstalling one target
-    /// must remove that target's block and leave the other's file and receipt entry intact: the
-    /// receipt is the ownership record, and a removal that recomputed the path instead of reading
-    /// it would look for the block where it is not.
+    /// keeps both prompt hooks and both receipt entries: the receipt is the ownership record, and
+    /// Squad uninstall removes the kept hooks from it later.
     /// </summary>
     [Fact]
-    public async Task Uninstall_GlobalCodex_RemovesOnlyTheCodexBlockAndKeepsTheCursorBlock()
+    public async Task Uninstall_GlobalCodex_KeepsBothTargetsPromptHooksAndOwnership()
     {
         string home = _home;
         string cursorHooks = Path.Combine(home, ".cursor", "hooks.json");
@@ -507,14 +502,14 @@ public sealed class ArbiterUninstallCommandInMemoryTests : IDisposable
             "kyber-weave-arbiter hook --harness cursor",
             _files.ReadAllText(cursorHooks),
             StringComparison.Ordinal);
-        Assert.DoesNotContain(
+        Assert.Contains(
             "kyber-weave-arbiter hook --harness codex",
             _files.ReadAllText(codexHooks),
             StringComparison.Ordinal);
 
-        SquadOwnedBlock remaining = Assert.Single(ReadGlobalReceipt(home).Blocks);
-        Assert.Equal("cursor", remaining.Target);
-        Assert.Equal("hooks.json", remaining.RelativePath);
+        Assert.Equal(
+            ["codex", "cursor"],
+            ReadGlobalReceipt(home).Blocks.Select(block => block.Target).Order(StringComparer.Ordinal).ToArray());
     }
 
     /// <summary>Writes the operator content with the Squad block the installer splices beside it.</summary>

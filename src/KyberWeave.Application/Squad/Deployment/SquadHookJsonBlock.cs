@@ -4,6 +4,7 @@ using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using KyberWeave.Arbiter.Hooks;
+using KyberWeave.Core.Squad.Rendering;
 
 namespace KyberWeave.Core.Squad.Deployment;
 
@@ -587,6 +588,76 @@ public static class SquadHookJsonBlock
 
         return Serialize(root);
     }
+
+    /// <summary>
+    /// The file's text with Squad's entries cut down to what a render writes with the Arbiter off: the dispatch hook on
+    /// <c>PreToolUse</c> and <c>PostToolUse</c>. Only the Factory and Claude blocks hold more than that with the Arbiter
+    /// on. User entries are untouched.
+    /// </summary>
+    /// <param name="format">The shared hook-file shape.</param>
+    /// <param name="existing">The file's text.</param>
+    /// <param name="removed">Takes the container and digest of every entry removed, so its ownership record can be dropped.</param>
+    /// <returns>The new text, or <paramref name="existing"/> itself when nothing was removed.</returns>
+    public static string RemoveArbiterOnlyContent(
+        SquadHookBlockFormat format, string existing, ICollection<(string Container, string Sha256)>? removed = null)
+    {
+        ArgumentNullException.ThrowIfNull(existing);
+
+        string? dispatchMatcher = format switch
+        {
+            SquadHookBlockFormat.Factory => FactoryRenderer.ArbiterMatcher,
+            SquadHookBlockFormat.Claude => ClaudeRenderer.DispatchMatcher,
+            _ => null,
+        };
+        if (dispatchMatcher is null)
+        {
+            return existing;
+        }
+
+        JsonObject root = ParseOrMinimal(format, existing);
+        JsonObject containers = root["hooks"] as JsonObject ?? root;
+        bool changed = false;
+        foreach ((string name, JsonNode? node) in containers.ToList())
+        {
+            if (node is not JsonArray array)
+            {
+                continue;
+            }
+
+            bool dispatchContainer = PreAndPostContainers.Contains(name, StringComparer.Ordinal);
+            int before = array.Count;
+            for (int index = array.Count - 1; index >= 0; index--)
+            {
+                if (array[index] is not JsonObject entry
+                    || !IsSquadEntry(format, entry)
+                    || (dispatchContainer && IsDispatchHook(entry, dispatchMatcher)))
+                {
+                    continue;
+                }
+
+                removed?.Add((name, CanonicalDigest(entry)));
+                array.RemoveAt(index);
+                changed = true;
+            }
+
+            if (before > 0 && array.Count == 0)
+            {
+                containers.Remove(name);
+            }
+        }
+
+        return changed ? Serialize(root) : existing;
+    }
+
+    private static bool IsDispatchHook(JsonObject entry, string dispatchMatcher) =>
+        entry["matcher"] is JsonValue matcher
+        && matcher.TryGetValue(out string? text)
+        && string.Equals(text, dispatchMatcher, StringComparison.Ordinal)
+        && entry["hooks"] is JsonArray hooks
+        && hooks.All(hook => hook is JsonObject command
+            && command["command"] is JsonValue value
+            && value.TryGetValue(out string? line)
+            && line.StartsWith(CommandPrefix, StringComparison.Ordinal));
 
     /// <summary>
     /// Removes Squad's entries from a container's array, keeping every user entry in its place.

@@ -36,6 +36,8 @@ This applies where a human reads the text and nowhere else. The investigator's v
 
 # Workflow
 
+**Line 1 of every dispatch is `KYBER-ARBITER: true`**, before and after escalation: it tells the dispatch hook the dispatch is Squad's, not another tool's.
+
 **Fetch and branch first.** Run `kyber-weave run start --harness {{harness}} --type fix --slug <slug> --failing-version <version>` from the repository root before you dispatch anyone. It fetches `origin` with `--prune`, starts from the branch `run.base-branch` declares or from `origin/HEAD` when the repository declares none — never an assumed `main` — and creates `[<owner>.<agent>.]<harness>/<type>/<slug>` with no upstream tracking. A clean checkout nothing else is using is branched in place; a dirty or shared one gets a worktree of its own, and the path it prints is the one everything after this works in. Record the printed `base`, `branch`, `where`, `revision` and the three versions; they are what the investigator and the pull request are held to.
 
 **Run start is run here or dispatched, never skipped:** until it has run, the Arbiter refuses (`KW-ARB-RUN-001`) every dispatch of a specialist that writes files, so follow its `NEXT` and send the dispatch again. Where the harness gives you a shell, run it yourself. Where it gives you no shell, dispatch `devops` with that exact command and `RUN-START: true`, which the Arbiter classifies as an `investigate` dispatch, so the roster check and `KW-ARB-READONLY-001` still apply. That agent is on this skill's roster, so the dispatch runs directly: the roster is widened precisely because the escalated path starts `architect`, `code-reviewer`, and whichever developer tier a task routes to. A target outside the roster is the only dispatch this skill escalates.

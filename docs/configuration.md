@@ -647,8 +647,8 @@ project loader, which reads a legacy root-level `kyber-weave.yml` there. At runt
 project config with `arbiter.enabled: true` evaluates a Claude dispatch under the project's configuration
 unless the project sets `arbiter.enabled: false` or a project hook covers the dispatch. An Antigravity,
 OpenCode, Factory, Cursor, Pi, Command Code or Copilot dispatch in a project with no project hook for that harness
-gets its task prompt inserted, without an Arbiter evaluation; Codex, Devin and Kilo, and the others when the project
-has its own hook, log `deferred-to-project` and let the project-level decision win. Global state and the per-root ledger live
+gets its task prompt inserted, without an Arbiter evaluation; so does a Codex, Devin or Kilo dispatch. When the project
+has its own hook, the user-level hook logs `deferred-to-project` and lets that hook decide. Global state and the per-root ledger live
 under `~/.kyber-weave/arbiter/projects/<root-key>/`, while the target registry remains in the
 user config at `arbiter.global.targets`.
 

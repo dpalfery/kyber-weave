@@ -8,7 +8,7 @@ using KyberDash.Domain;
 
 namespace KyberDash.Data.Repositories;
 
-/// <summary>Reads the tools and skills a session used, from its records alone.</summary>
+/// <summary>Reads the tools and skills a session used, from its records and its stored projection.</summary>
 internal sealed class SessionToolReader : ISessionToolReader
 {
     private readonly IStoreDatabase database;
@@ -66,10 +66,9 @@ internal sealed class SessionToolReader : ISessionToolReader
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sessionKey);
 
-        // One query per tagged select: the two identity columns the unused-range pricing
-        // resolves (the session's harness and its first turn model), the tool-call metadata, the
-        // tool-definition metadata, and the stored schema projection. No content column, no
-        // content-text table, no timeline, and no context row is touched.
+        // Nine queries: the session's harness, its first turn model, the Droid source counts, the
+        // tool calls, the tool definitions, and four for the stored schema (ranked tools, servers,
+        // totals and the reason it cannot be measured). None reads content, the timeline or a context row.
         string? harnessId = QuerySingleNullableString(new SessionHarnessId { SessionKey = sessionKey }, "harness_id");
         string? primaryModel = QuerySingleNullableString(new SessionFirstModel { SessionKey = sessionKey }, "model_id");
 
@@ -340,15 +339,8 @@ internal sealed class SessionToolReader : ISessionToolReader
                 ReplyHead: SqlText.ReadNullableString(reader, "reply_head"),
                 StartedAtUtc: SqlText.ParseTimestampRequired(reader.GetString(reader.GetOrdinal("started_at_utc")), "record.started_at_utc")));
 
-        IReadOnlyList<int> countRows = database.QueryRows<int>(
-            new CountSessionSkillLoads { SessionKey = sessionKey, DroidFromFile = droidFromFile },
-            static reader => reader.GetInt32(reader.GetOrdinal("page_total")));
-        if (countRows.Count != 1)
-        {
-            throw new StoredDataException($"Expected 1 count row for the session KW skill load page, got {countRows.Count.ToString(CultureInfo.InvariantCulture)}.");
-        }
-
-        return new SessionKwSkillLoadPageResult(results, countRows[0]);
+        int total = SectionTotal.Read(database, new CountSessionSkillLoads { SessionKey = sessionKey, DroidFromFile = droidFromFile });
+        return new SessionKwSkillLoadPageResult(results, total);
     }
 
     private sealed record SessionToolCallAggregate(
