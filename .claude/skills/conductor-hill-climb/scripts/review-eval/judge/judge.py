@@ -17,7 +17,7 @@ HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 import review_eval
 
-MODEL = os.environ.get("KW_JUDGE_MODEL", "claude-opus-5.6")  # not the reviewers' maker, so that it does not share their blind spots
+MODEL = os.environ.get("KW_JUDGE_MODEL", "claude-sonnet-5.6")  # not the reviewers' maker, so that it does not share their blind spots
 BATCH = int(os.environ.get("KW_JUDGE_BATCH", "12"))  # claims for one agent
 PARALLEL = int(os.environ.get("KW_JUDGE_PARALLEL", "6"))
 YES_NO = ("yes", "no")
