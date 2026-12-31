@@ -3658,7 +3658,9 @@ public abstract class KyberBridgeEngineSessionSections : KyberBridgeEngineHelper
         int page = 1)
     {
         EnsureProjected();
-        IEnumerable<StoredFindingKey> scoped = projections.ListFindingKeys(runId: runId, sessionId: sessionId);
+        IEnumerable<StoredFindingKey> scoped = projections.ListFindingKeys(
+            runId: string.IsNullOrWhiteSpace(runId) ? null : runId.Trim(),
+            sessionId: string.IsNullOrWhiteSpace(sessionId) ? null : sessionId.Trim());
         if (!string.IsNullOrWhiteSpace(harness))
         {
             string normHarness = CanonPricing.NormalizeHarnessName(harness.Trim());
