@@ -98,7 +98,7 @@ public record StoredModelCatalogSnapshot(
 /// <param name="StartTimeUnixNano">Optional start timestamp in nanoseconds (<c>metric_point_start_time</c>).</param>
 /// <param name="TimestampUtc">Optional ISO-8601 UTC timestamp (<c>metric_point_timestamp</c>).</param>
 /// <param name="Value">Optional scalar metric value (<c>metric_point_value</c>).</param>
-/// <param name="PointCount">Optional observation count (<c>metric_point_count</c>).</param>
+/// <param name="PointCount">Optional observation count, never negative (<c>metric_point_count</c>).</param>
 /// <param name="PointSum">Optional observation sum (<c>metric_point_sum</c>).</param>
 /// <param name="Source">Optional metric source (<c>metric_point_source</c>).</param>
 public record StoredMetricPoint(

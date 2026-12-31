@@ -1478,8 +1478,8 @@ A statement refuses an empty id, so a caller turns a blank filter into no filter
 A write is one list of statements that runs in one transaction. `RecordWriter` puts the list together with a static helper
 for each area: `RecordContentSql`, `RecordToolSql`, `IngestProblemSql` and `StoreWriteMarker`. `ProjectionStore` does so
 with `ProjectionWriteSql`, and `OperationalStore` with `OperationalWriteSql`.
-No store class uses SQL text, and `StoreStatementContractTests` fails when one does. The types that carry text,
-`SqlStatement` and `TextSqlQueries`, have no caller and are deleted next.
+No store class uses the types that carry SQL text, `SqlStatement` and `TextSqlQueries`, which are deleted next.
+`StoreStatementContractTests` fails when a product file that is not on its list names one of them or sets the text of a command.
 
 `AddDashDataServices` registers these components, the data-layer repositories that sit on
 them, and every harness mapper; the live read path (`KyberBridgeEngine`, projection, rollups,

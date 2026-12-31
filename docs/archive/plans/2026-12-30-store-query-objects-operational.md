@@ -55,14 +55,14 @@ Paths are under `dash/server/KyberDash.Data/Repositories/`.
 - [x] **T4: `SqlText`.** Remove `SqlBatch` and the helpers that nothing calls.
 - [x] **T5: column names.** The readers of sessions, records, tools and projections, and the two header columns both named
   `reason`.
-- [x] **T6: tests.** No store file may read a column by position. No store file may use SQL text; a window without a limit; a setting out of range.
+- [x] **T6: tests.** No store file may read a column by a position written as a number or a sum. Only the listed product files may name the types that carry SQL text; a window without a limit; a setting out of range.
 - [x] **T7: documentation.** The sqlite standard and rules, the architecture page and the todo.
 
 ## Test plan
 
 | Test class | What it shows |
 |---|---|
-| `StoreStatementContractTests` | Each new statement prepares against the schema and binds each property's own value; no store file uses SQL text or reads a column by position |
+| `StoreStatementContractTests` | Each new statement prepares against the schema and binds each property's own value; only the listed product files name the types that carry SQL text; no store file reads a column by a position written as a number or a sum |
 | `OperationalStoreTests` | Reads and writes agree with the in-memory store, and refused values are refused |
 
 ## Risks

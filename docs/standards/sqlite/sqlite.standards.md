@@ -99,8 +99,8 @@ Generated foreign keys are `ON DELETE CASCADE`. The open script sets
 ### Binding values
 
 Every value that did not come from the statement itself is a named parameter on the command
-(KW-STD-SQL-004), every store statement is a type with fixed SQL
-(KW-STD-SQL-005), and every row is read by column name into a typed record (KW-STD-SQL-006).
+(KW-STD-SQL-004), every new store statement is a type with fixed SQL
+(KW-STD-SQL-005, which names the exceptions), and every row is read by column name into a typed record (KW-STD-SQL-006).
 Parameters are the standard defence against injection and let SQLite reuse a prepared statement.
 Interpolating caller text into SQL is a finding, including text that looks like a number or an identifier.
 

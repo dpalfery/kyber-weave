@@ -1,4 +1,3 @@
-using System.Globalization;
 using KyberDash.Contracts.Repositories;
 using KyberDash.Core.Exceptions;
 using KyberDash.Core.Repositories;
@@ -482,15 +481,9 @@ internal sealed class ProjectionStore : IProjectionStore
         IReadOnlyList<(StoredSessionHeader Header, int Total)> rows = database.QueryRows(
             page,
             static reader => (SessionProjectionReader.ReadHeader(reader), reader.GetInt32(reader.GetOrdinal("page_total"))));
-        if (rows.Count > 0)
-        {
-            return new SessionHeaderPageResult([.. rows.Select(static row => row.Header)], rows[0].Total);
-        }
-
-        IReadOnlyList<int> counts = database.QueryRows(count, static reader => reader.GetInt32(reader.GetOrdinal("page_total")));
-        return counts.Count == 1
-            ? new SessionHeaderPageResult([], counts[0])
-            : throw new StoredDataException($"Expected 1 count row for the session header page, got {counts.Count.ToString(CultureInfo.InvariantCulture)}.");
+        return new SessionHeaderPageResult(
+            [.. rows.Select(static row => row.Header)],
+            rows.Count > 0 ? rows[0].Total : SectionTotal.Read(database, count));
     }
 
     /// <summary>

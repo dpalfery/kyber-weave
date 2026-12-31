@@ -44,10 +44,10 @@ times, once after each change that moved it.
    the same for any number of keys.
 5. **Two types write their own SQL, because a table name cannot be a parameter.** `CreateTablesStatement` and
    `StoredTableStatement` take the schema catalog's own definitions and refuse any other. `StoreStatementText`
-   names them and refuses every other type without the attribute.
-6. **The store moves in six steps.** Every store class has moved. The types that carry text, `SqlStatement` and
-   `TextSqlQueries`, have no caller, and the last step deletes them. `StoreStatementContractTests` fails when any
-   store file uses SQL text.
+   names them and refuses every other type without the attribute, except the text type of decision 6.
+6. **The store moves in six steps.** Every store class has moved. No store class uses the types that
+   carry text, `SqlStatement` and `TextSqlQueries`, and the last step deletes them. `StoreStatementContractTests`
+   fails when a product file that is not on its list names one of them or sets the text of a command.
 
 ## Alternatives rejected
 

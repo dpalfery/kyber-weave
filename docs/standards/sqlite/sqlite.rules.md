@@ -43,10 +43,12 @@ last-reviewed: 2026-12-30
   is its own sealed record that implements `IStoreStatement`. Its SQL is the argument of `[StoreSql]`,
   its values are typed properties, and a property refuses an invalid value rather than rewriting it.
   A list of keys is one JSON array parameter read with `json_each`. No method assembles a
-  statement's SQL, and `StoreStatementContractTests` fails when a store file does, with one
-  exception: `CreateTablesStatement` and `StoredTableStatement`, both sealed classes, make SQL from
-  `RelationalSchemaCatalog` definitions, never from text; `CreateTablesStatement` uses
-  `SchemaDdlGenerator`, the only sanctioned DDL writer. SQL for any other database is a named
+  statement's SQL, with one exception: `CreateTablesStatement` and `StoredTableStatement`, both
+  sealed classes, make SQL from `RelationalSchemaCatalog` definitions, never from text;
+  `CreateTablesStatement` uses `SchemaDdlGenerator`, the only sanctioned DDL writer. `SqlStatement`
+  still carries text until the last step of ADR 0100 deletes it; add no use of it.
+  `StoreStatementContractTests` fails when a product file that is not on its list names a type that
+  carries text or sets the text of a command. SQL for any other database is a named
   `const string`.
 - **KW-STD-SQL-006 Named fields.** Read a row by column name (`GetOrdinal`) into a typed record,
   never by position and never by re-parsing text output.

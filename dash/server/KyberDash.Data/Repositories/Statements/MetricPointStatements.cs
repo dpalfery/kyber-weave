@@ -337,7 +337,7 @@ internal sealed record InsertMetricPointCount : IStoreStatement
     public required string PointKey { get; init => field = StoreValue.NonEmptyText("metric_point", "point_key", value); }
 
     /// <summary>The count.</summary>
-    public required long PointCount { get; init; }
+    public required long PointCount { get; init => field = StoreValue.NonNegativeInteger("metric_point_count", "point_count", value); }
 
     /// <inheritdoc />
     public void Bind(SqliteParameterCollection parameters)
