@@ -159,6 +159,11 @@ public record StoredSessionProjection(
     IReadOnlyList<string>? TimelineSubagentSpanIds = null,
     IReadOnlyList<string>? TimelineAuxiliarySpanIds = null);
 
+/// <summary>What one projection pass worked out for a session.</summary>
+/// <param name="Projection">The session's projection.</param>
+/// <param name="Findings">All findings the session has.</param>
+public record ProjectedSession(StoredSessionProjection Projection, IReadOnlyCollection<StoredFinding> Findings);
+
 /// <summary>
 /// Normalized session-projection header: every <c>session_projection</c> column and its single-row
 /// satellites, and none of the child collections (<c>session_request</c>, <c>session_turn</c>,
@@ -583,10 +588,12 @@ public interface IProjectionStore
     /// <param name="findings">Findings to persist.</param>
     void ReplaceFindings(IEnumerable<StoredFinding> findings);
 
-    /// <summary>Stores a session's findings in place of all the ones it had, in one write.</summary>
-    /// <param name="sessionId">Session identifier.</param>
-    /// <param name="findings">Findings the session has from now on.</param>
-    void ReplaceFindingsOfSession(string sessionId, IReadOnlyCollection<StoredFinding> findings);
+    /// <summary>
+    /// Stores each session's projection and findings in place of all it had, in one write. When any of it is refused,
+    /// every session stays as it was.
+    /// </summary>
+    /// <param name="sessions">What each session has from now on.</param>
+    void ReplaceSessionsWithFindings(IReadOnlyCollection<ProjectedSession> sessions);
 
     /// <summary>Deletes diagnostic findings associated with <paramref name="sessionId"/>.</summary>
     /// <param name="sessionId">Session identifier.</param>

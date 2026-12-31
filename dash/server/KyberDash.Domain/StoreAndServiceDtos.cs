@@ -364,6 +364,7 @@ public record ProjectionPassScope(ProjectionWatermark? Since, ProjectionWatermar
 /// <summary>Summary returned by an incremental projection pass.</summary>
 /// <param name="DeferredKeys">Session keys a read-path pass deferred under its record-count budget; they stay dirty and <see langword="null"/> on every other pass.</param>
 /// <param name="Scope">What the pass covered, or <see langword="null"/> when it did not run because another pass was in flight.</param>
+/// <param name="FailedKeys">Session keys that could not be projected. The pass went on without them, they stay dirty, and each has a stored problem.</param>
 public record ProjectionPassReport(
     int Built,
     int Skipped,
@@ -372,7 +373,8 @@ public record ProjectionPassReport(
     IReadOnlyList<string> RebuiltKeys,
     IReadOnlyList<string> SkippedKeys,
     IReadOnlyList<string>? DeferredKeys = null,
-    ProjectionPassScope? Scope = null);
+    ProjectionPassScope? Scope = null,
+    IReadOnlyList<string>? FailedKeys = null);
 
 
 // Ported DTOs from CanonRollups.cs

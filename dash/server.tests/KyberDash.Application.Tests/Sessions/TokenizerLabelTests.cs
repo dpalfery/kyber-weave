@@ -103,14 +103,14 @@ public sealed class TokenizerLabelTests
             store,
             store,
             store,
-            new CanonSessionProjectorEngine(store, store, store, pricing, new FakeTextTokenizer()),
+            new CanonSessionProjectorEngine(store, store, store, pricing, new FakeTextTokenizer(), store),
             new CanonRollupsEngine(store, store, store, pricing)).ProjectAll();
         KyberBridgeEngine bridge = new(
             store,
             store,
             store,
             pricing,
-            new CanonSessionProjectorEngine(store, store, store, pricing, new FakeTextTokenizer()),
+            new CanonSessionProjectorEngine(store, store, store, pricing, new FakeTextTokenizer(), store),
             new CanonRollupsEngine(store, store, store, pricing),
             clock: () => TurnBase.AddHours(2),
             instanceId: "test-instance");

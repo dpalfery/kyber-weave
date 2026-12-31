@@ -494,6 +494,34 @@ public class InMemoryRelationalStore :
     }
 
     /// <inheritdoc />
+    public void DeleteSettledSessionProblems(string code, IReadOnlyCollection<string> settledSessionKeys)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(code);
+        ArgumentNullException.ThrowIfNull(settledSessionKeys);
+        foreach (string key in settledSessionKeys)
+        {
+            ArgumentException.ThrowIfNullOrEmpty(key);
+        }
+
+        lock (syncRoot)
+        {
+            StoreState working = state.Clone();
+            foreach (CollectedProblem problem in ListIngestProblems().Select(static stored => stored.Problem))
+            {
+                if (string.Equals(problem.Code, code, StringComparison.Ordinal)
+                    && problem.SessionKey is { } session
+                    && (settledSessionKeys.Contains(session, StringComparer.Ordinal)
+                        || FindRowByKey(working, "session", [("session_id", session)]) is null))
+                {
+                    _ = DeleteRowsCore(working, "ingest_problem", [("problem_key", problem.ProblemKey)]);
+                }
+            }
+
+            state = working;
+        }
+    }
+
+    /// <inheritdoc />
     public void DeleteProblemsNotReported(string harnessId, IReadOnlyCollection<string> locations, IReadOnlyCollection<string> reportedProblemKeys)
     {
         ArgumentException.ThrowIfNullOrEmpty(harnessId);
@@ -3180,11 +3208,14 @@ public class InMemoryRelationalStore :
     }
 
     /// <inheritdoc />
-    public void ReplaceFindingsOfSession(string sessionId, IReadOnlyCollection<StoredFinding> findings)
+    public void ReplaceSessionsWithFindings(IReadOnlyCollection<ProjectedSession> sessions)
     {
+        ArgumentNullException.ThrowIfNull(sessions);
+        List<StoredFinding> findings = [.. sessions.SelectMany(static session => session.Findings)];
+
         lock (syncRoot)
         {
-            // One write, as in SQLite: findings that are refused leave the stored ones as they were.
+            // One write, as in SQLite: when any of it is refused, everything stays as it was.
             if (findings.GroupBy(static finding => finding.FindingId, StringComparer.Ordinal).FirstOrDefault(static same => same.Count() > 1) is { } repeated)
             {
                 throw new DashValidationException(
@@ -3195,7 +3226,12 @@ public class InMemoryRelationalStore :
             StoreState before = state;
             try
             {
-                DeleteFindingsForSession(sessionId);
+                ReplaceSessionProjections(sessions.Select(static session => session.Projection));
+                foreach (ProjectedSession session in sessions)
+                {
+                    DeleteFindingsForSession(session.Projection.SessionId);
+                }
+
                 ReplaceFindings(findings);
             }
             catch

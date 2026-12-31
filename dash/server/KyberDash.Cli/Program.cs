@@ -651,6 +651,13 @@ public static partial class Program
         await output.WriteLineAsync(string.Create(
             CultureInfo.InvariantCulture,
             $"Projected: built={pass.Built}, pruned={pass.Pruned}, findings={pass.Findings}, rollups={rollups.Count}")).ConfigureAwait(false);
+        if (pass.FailedKeys is { Count: > 0 } failed)
+        {
+            await output.WriteLineAsync(string.Create(
+                CultureInfo.InvariantCulture,
+                $"{failed.Count} session(s) could not be updated. See Problems in the dashboard.")).ConfigureAwait(false);
+        }
+
         return 0;
     }
 

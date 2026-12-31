@@ -142,6 +142,9 @@ public class FakeServerStateRepository : IServerStateRepository
     /// <summary>Whether the jobs lease is available.</summary>
     public bool JobsLeaseAvailable { get; set; } = true;
 
+    /// <summary>Error raised when the jobs lease is asked for, or <see langword="null"/> for none.</summary>
+    public Exception? JobsLeaseFailure { get; set; }
+
     /// <summary>Number of times the jobs lease was requested.</summary>
     public int JobsLeaseRequests { get; private set; }
 
@@ -209,6 +212,11 @@ public class FakeServerStateRepository : IServerStateRepository
     /// <inheritdoc />
     public IDisposable? TryAcquireJobsLease(string stateDir)
     {
+        if (JobsLeaseFailure is not null)
+        {
+            throw JobsLeaseFailure;
+        }
+
         _ = stateDir;
         JobsLeaseRequests++;
         return JobsLeaseAvailable ? new NoopLease() : null;

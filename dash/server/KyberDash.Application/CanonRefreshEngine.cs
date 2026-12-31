@@ -309,6 +309,10 @@ public class CanonRefreshEngine
             string summary = exitCode == 0
                 ? string.Create(CultureInfo.InvariantCulture, $"{rows.Count} source unit(s), {activeReader.Harnesses().Count} harness(es)")
                 : string.Create(CultureInfo.InvariantCulture, $"{failedCount} of {rows.Count} source unit(s) failed");
+            if (pass?.FailedKeys is { Count: > 0 } failedSessions)
+            {
+                summary += string.Create(CultureInfo.InvariantCulture, $"; {failedSessions.Count} session(s) could not be updated, see Problems");
+            }
 
             activeStore.UpsertRefreshRun(new RefreshRunRow(
                 Id: runId,
@@ -474,13 +478,13 @@ public class CanonRefreshEngine
         }
     }
 
-    private static string FormatUtc(DateTimeOffset instant) =>
+    internal static string FormatUtc(DateTimeOffset instant) =>
         instant.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", CultureInfo.InvariantCulture);
 
-    private static string SafeProblemMessage(string? message, string fallback) =>
+    internal static string SafeProblemMessage(string? message, string fallback) =>
         string.IsNullOrWhiteSpace(message) || JsonDocumentText.IsDocument(message) ? fallback : message;
 
-    private static string? SafeOptionalText(string? value) =>
+    internal static string? SafeOptionalText(string? value) =>
         string.IsNullOrWhiteSpace(value) || JsonDocumentText.IsDocument(value) ? null : value;
 
     private static List<CoverageInterval> SubtractClosed(CoverageInterval requested, CoverageInterval covered)
