@@ -6,7 +6,7 @@ component: KyberDash
 source-root: dash
 status: current
 owner: dpalfery
-last-reviewed: 2026-12-30
+last-reviewed: 2026-12-31
 decided-by:
   - adr/0084-kyberdash-csharp-engine
   - adr/0020-kyberdash-one-time-fork
@@ -1178,15 +1178,15 @@ run that always imports ([ADR 0033](../adr/0033-kyberdash-surfaces-are-display-l
 The contract is [ADR 0016](../adr/0016-kyberdash-harness-source-refresh.md).
 
 **A present-but-unreadable store is a problem, not an empty history.** Discovery does not silently skip
-a SQLite store that exists but will not open, or that fails its required-table check: the recorded
-unreadable error surfaces during parsing, and `TranscriptIngestionService.RefreshHarnessSources` records a
-`PROVIDER_PARSE_ERROR` problem row via `IRelationalStoreWriter.WriteProblem` attributed to the harness and
-naming the database while continuing other harnesses. An **absent** store stays silent, because
+a SQLite store that exists but will not open, or that fails its required-table check: it records
+`SQLITE_SOURCE_UNREADABLE` or `SQLITE_SOURCE_SCHEMA_MISSING`, attributed to the harness and naming the
+database, and other harnesses continue. An **absent** store stays silent, because
 absence is a negative existence check. The Kilo databases read through the same rule.
 
-**Job rows persist until cleaned.** `IRelationalStoreWriter.WriteProblem` persists problem rows without pruning
-previously healed job-level entries, so a per-harness Clean is used to clear resolved job-level
-problem rows alongside records, provenance and checkpoints.
+**A discovery problem goes when the database no longer has it.** An import that lists a database to the end deletes the
+harness's stored problems whose location is that database and that it did not find again (`DiscoveryProblems.Store`). A
+database it could not list keeps them. This does not wait for a session to be imported, because a session older than
+the import window never is.
 
 ### Claude Desktop and CLI file-synth content
 
@@ -1477,9 +1477,9 @@ A read of whole precomputed sessions reads their headers first, and then each de
 A statement refuses an empty id, so a caller turns a blank filter into no filter first.
 A write is one list of statements that runs in one transaction. `RecordWriter` puts the list together with a static helper
 for each area: `RecordContentSql`, `RecordToolSql`, `IngestProblemSql` and `StoreWriteMarker`. `ProjectionStore` does so
-with `ProjectionWriteSql`.
-Classes that have not moved to statement types still use SQL text: reads through `Repositories/TextSql/`, writes
-through `SqlBatch`. `StoreStatementContractTests` lists them and fails when another file uses SQL text.
+with `ProjectionWriteSql`, and `OperationalStore` with `OperationalWriteSql`.
+No method takes SQL text. `StoreStatementContractTests` lists the files that set a command's text and fails when another
+one does.
 
 `AddDashDataServices` registers these components, the data-layer repositories that sit on
 them, and every harness mapper; the live read path (`KyberBridgeEngine`, projection, rollups,
@@ -1553,11 +1553,17 @@ conversations and writes one conversation's export; the reader owns discovery, t
   copies out of the home folder), refuses a copy whose source changed during the copy, and opens the copy read-only. A
   missing file or a permission denial is not retried. The decision is the pure `SqliteSourceOpenPolicy`; the
   `MicrosoftDataSqliteHarnessSource` adapter (over `Microsoft.Data.Sqlite.Core` and the system SQLite) only executes it.
+- **Fixed queries.** Each query is a sealed type that implements `IHarnessQuery`, in the `<harness>Queries.cs` file of its
+  harness. The two that read a database's own schema are in `HarnessSchemaQueries.cs`. Its SQL is a constant in the
+  `HarnessSql` attribute and its values are bound as parameters. Unlike in the [store](#store-components), a value is not
+  checked first. `HarnessQueryContractTests` runs each one on a database with only the columns the readers require and
+  the table of a Cursor workspace.
 - **Limits.** `HarnessSqliteLimits`: 128 MiB per export, 4 GiB per database copy, a 30 s command timeout, a 1000 ms busy
   timeout. A hit is a recorded problem; a conversation over the export cap is refused, never truncated.
 - **Problems, never silence.** Discovery failures are `CollectedProblem` warnings keyed
   `sqlite-source:<code>:<harness>:<path>`: `SQLITE_SOURCE_UNREADABLE` (the database cannot be opened or read) and
   `SQLITE_SOURCE_SCHEMA_MISSING` (a required table or column is absent, so the database is refused rather than half read).
+  They go once the database lists without them ([when](#local-harness-source-refresh)).
   Read failures fail only their unit with `SQLITE_EXPORT_CAP_EXCEEDED` or `SQLITE_COPY_CAP_EXCEEDED`. An Antigravity `.pb`
   file, whose format has no schema here, records `ANTIGRAVITY_PB_UNREADABLE` instead of an empty batch. See the
   [runbook](runbook.md) for the operator's response.

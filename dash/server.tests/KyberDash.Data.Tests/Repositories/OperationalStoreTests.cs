@@ -113,8 +113,7 @@ public class OperationalStoreTests : IDisposable
         Assert.Empty(sqlite.ListMetricPoints());
         Assert.Empty(sqlite.ListMetricPoints("tokens.total", 5));
 
-        Assert.Empty(sqlite.ListIngestLog());
-        Assert.Empty(sqlite.ListIngestLog("/tmp/missing.jsonl"));
+        Assert.Empty(sqlite.ListIngestSourceTotals());
 
         Assert.Empty(sqlite.ListRecordProvenance("claude-code", "src-missing"));
 
@@ -336,6 +335,9 @@ public class OperationalStoreTests : IDisposable
         Assert.Equal(allProblems[1], sqlite.GetIngestProblem(allProblems[1].ProblemId));
         Assert.Equal(memory.ListIngestProblems(harnessId: "claude-code", limit: 1, offset: 1), sqlite.ListIngestProblems(harnessId: "claude-code", limit: 1, offset: 1));
         Assert.Equal(memory.ListIngestProblems(spanId: "span-1"), sqlite.ListIngestProblems(spanId: "span-1"));
+        StoredIngestProblem ofSpan = Assert.Single(sqlite.ListIngestProblems(spanId: "span-1"));
+        Assert.Equal([ofSpan], sqlite.ListIngestProblems("claude-code", "span-1"));
+        Assert.Empty(sqlite.ListIngestProblems("codex", "span-1"));
         Assert.Empty(sqlite.ListIngestProblems(limit: 0));
 
         CollectedProblem p1Updated = new("pk-1", "warning", "E1_UPDATED", "updated msg", null, null, null, null, null, null);
@@ -440,8 +442,13 @@ public class OperationalStoreTests : IDisposable
 
         ApplyBoth(sqlite, memory, s => s.RecordIngest("/tmp/a.jsonl", 5, "2026-11-19T08:00:00Z"));
         ApplyBoth(sqlite, memory, s => s.RecordIngest("/tmp/b.jsonl", 0, "2026-11-19T08:05:00Z"));
-        Assert.Equal(memory.ListIngestLog(), sqlite.ListIngestLog());
-        Assert.Equal(memory.ListIngestLog("/tmp/a.jsonl"), sqlite.ListIngestLog("/tmp/a.jsonl"));
+        ApplyBoth(sqlite, memory, s => s.RecordIngest("/tmp/a.jsonl", 7, "2026-11-19T07:00:00Z"));
+        Assert.Equal(
+            [new IngestSourceTotal("/tmp/a.jsonl", 12, "2026-11-19T08:00:00Z"), new IngestSourceTotal("/tmp/b.jsonl", 0, "2026-11-19T08:05:00Z")],
+            sqlite.ListIngestSourceTotals());
+        ApplyBoth(sqlite, memory, s => s.RecordIngest("\uE000", 1, "2026-11-19T08:00:00Z"));
+        ApplyBoth(sqlite, memory, s => s.RecordIngest("\U0001F600", 1, "2026-11-19T08:00:00Z"));
+        Assert.Equal(memory.ListIngestSourceTotals(), sqlite.ListIngestSourceTotals());
 
         CollectedSource sourceA = new("claude-code", SourceKind.File, "/tmp/prov-a.jsonl");
         CollectedRecord recA = CreateMinimalRecord("span-prov-a", "claude-code");
@@ -622,16 +629,64 @@ public class OperationalStoreTests : IDisposable
                 new StoredModelContextWindowEntry("m-1", "m-2", 2000, "anthropic", new Uri("https://example.com"), "2026-11-19T08:00:00Z"),
             ])), database);
 
+        AssertConstraintViolated(() => store.PutMetricPoints([new StoredMetricPoint("mp-1", "n", "sum", PointCount: -1)]), database);
+        Assert.Throws<DashValidationException>(() => new InMemoryRelationalStore().PutMetricPoints([new StoredMetricPoint("mp-1", "n", "sum", PointCount: -1)]));
         AssertConstraintViolated(() => store.PutMetricPoints([new StoredMetricPoint("mp-1", "n", "sum", Value: double.NaN)]), database);
         AssertConstraintViolated(() => store.PutMetricPoints([new StoredMetricPoint("mp-1", "n", "sum", PointSum: double.PositiveInfinity)]), database);
 
         AssertConstraintViolated(() => store.RecordIngest("/tmp/a.jsonl", -1, "2026-11-19T08:00:00Z"), database);
         AssertConstraintViolated(() => store.RecordIngest(string.Empty, 1, "2026-11-19T08:00:00Z"), database);
+        AssertConstraintViolated(() => store.RecordIngest("/tmp/a.jsonl", 1, string.Empty), database);
+        AssertConstraintViolated(() => store.PutMetricPoints([new StoredMetricPoint("mp-1", string.Empty, "sum")]), database);
+
+        RefreshRunRow run = new("rr-1", "2026-11-19T08:00:00Z", null, "ok", 1, "manual", null, null);
+        Assert.All(
+            (RefreshRunRow[])[run with { Status = string.Empty }, run with { Trigger = string.Empty }],
+            refused => AssertConstraintViolated(() => store.UpsertRefreshRun(refused), database));
+
+        SourceCheckpoint checkpoint = new("claude-code", "src-1", "p", "parser", "1", "jsonl", string.Empty, string.Empty, "2026-11-19T00:00:00Z", "2026-11-19T08:00:00Z", "2026-11-19T08:00:00Z", null, "ok", null, 0, 0);
+        Assert.All(
+            (SourceCheckpoint[])
+            [
+                checkpoint with { ProviderId = string.Empty },
+                checkpoint with { ParserId = string.Empty },
+                checkpoint with { Format = string.Empty },
+            ],
+            refused => AssertConstraintViolated(() => store.UpsertSourceCheckpoint(refused), database));
+
+        Assert.All(
+            (StoredModelCatalogSnapshot[])
+            [
+                new("fresh", [new StoredModelCatalogVendorStatus(string.Empty, "ok")], []),
+                new("fresh", [new StoredModelCatalogVendorStatus("anthropic", string.Empty)], []),
+                new(string.Empty, [], []),
+            ],
+            refused => AssertConstraintViolated(() => store.ReplaceModelContextWindowCatalog(refused), database));
 
         AssertConstraintViolated(() => store.PutRecordProvenance([new RecordProvenanceRow(string.Empty, "claude-code", "src-1", null, null, string.Empty, string.Empty, "2026-11-19T08:00:00Z", string.Empty)]), database);
 
         Assert.Empty(database.ExecutedSql);
         Assert.False(Directory.Exists(rootDir));
+    }
+
+    [Fact]
+    public void OperationalStore_EmptyFilter_IsRefusedByBothStores()
+    {
+        RecordingStoreDatabase database = new(Path.Combine(directory.Path, "empty-filter", "canon.db"));
+        IOperationalStore[] stores = [database.OpenStore(), new InMemoryRelationalStore()];
+        Action<IOperationalStore>[] reads =
+        [
+            static store => store.ListSessionKeyAliases(string.Empty),
+            static store => store.ListSourceCheckpoints(string.Empty),
+            static store => store.ListIngestProblems(harnessId: string.Empty),
+            static store => store.ListIngestProblems(spanId: string.Empty),
+            static store => store.CountIngestProblems(string.Empty),
+            static store => store.ListQuarantinedSpans(string.Empty),
+            static store => store.CountQuarantinedSpans(string.Empty),
+            static store => store.ListMetricPoints(string.Empty),
+        ];
+
+        Assert.All(stores, store => Assert.All(reads, read => Assert.Throws<ArgumentException>(() => read(store))));
     }
 
     private static void ApplyBoth(

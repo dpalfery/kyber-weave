@@ -269,7 +269,7 @@ public sealed class PricingRepositoryTests : IDisposable
 
         public void RecordIngest(string source, int count, string timestampUtc) => throw new NotSupportedException();
 
-        public IReadOnlyList<IngestLogEntry> ListIngestLog(string? source = null) => throw new NotSupportedException();
+        public IReadOnlyList<IngestSourceTotal> ListIngestSourceTotals() => throw new NotSupportedException();
 
         public void PutRecordProvenance(IEnumerable<RecordProvenanceRow> rows) => throw new NotSupportedException();
 
@@ -366,7 +366,7 @@ public sealed class PricingRepositoryTests : IDisposable
 
         public void RecordIngest(string source, int count, string timestampUtc) => throw failure;
 
-        public IReadOnlyList<IngestLogEntry> ListIngestLog(string? source = null) => throw failure;
+        public IReadOnlyList<IngestSourceTotal> ListIngestSourceTotals() => throw failure;
 
         public void PutRecordProvenance(IEnumerable<RecordProvenanceRow> rows) => throw failure;
 

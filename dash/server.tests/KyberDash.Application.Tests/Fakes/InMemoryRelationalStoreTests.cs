@@ -987,7 +987,7 @@ public class InMemoryRelationalStoreTests
         Assert.Single(store.ListMetricPoints("tokens.total"));
 
         store.RecordIngest("/tmp/file.jsonl", 5, "2026-11-19T08:00:00Z");
-        Assert.Single(store.ListIngestLog("/tmp/file.jsonl"));
+        Assert.Equal([new IngestSourceTotal("/tmp/file.jsonl", 5, "2026-11-19T08:00:00Z")], store.ListIngestSourceTotals());
     }
 
     private static CollectedSession CreateMinimalSession(string sessionKey, string harnessId) =>

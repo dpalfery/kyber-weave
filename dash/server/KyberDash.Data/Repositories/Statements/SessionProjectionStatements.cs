@@ -9,8 +9,8 @@ internal static class SessionProjectionSql
     /// <summary>The columns of a session's header, in the order <see cref="SessionProjectionReader"/> reads them.</summary>
     internal const string HeaderColumns = """
         sp.session_id, sp.label, sp.is_subagent, sp.span_count, sp.started_at_utc, sp.ended_at_utc,
-        spp.parent_session_id, spa.agent_name, CASE WHEN spip.session_id IS NOT NULL THEN 1 ELSE 0 END,
-        scu.reason, ssu.reason
+        spp.parent_session_id, spa.agent_name, CASE WHEN spip.session_id IS NOT NULL THEN 1 ELSE 0 END AS included_in_parent,
+        scu.reason AS context_unmeasurable_reason, ssu.reason AS schema_unmeasurable_reason
         """;
 
     /// <summary>The tables <see cref="HeaderColumns"/> reads, each with at most one row per session.</summary>
@@ -85,7 +85,7 @@ internal sealed record SessionHeadersByKey : IStoreStatement
 }
 
 /// <summary>Counts the precomputed sessions.</summary>
-[StoreSql("SELECT COUNT(*) FROM session_projection")]
+[StoreSql("SELECT COUNT(*) AS session_count FROM session_projection")]
 internal sealed record CountSessionProjections : IStoreStatement;
 
 /// <summary>Reads the highest context pressure of every session.</summary>

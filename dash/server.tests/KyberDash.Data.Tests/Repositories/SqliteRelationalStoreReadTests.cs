@@ -1722,7 +1722,7 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
     }
 
     /// <summary>
-    /// The session and record readers refuse a stored yes/no value that is neither 0 nor 1. They never read it as no.
+    /// The readers refuse a stored yes/no value that is neither 0 nor 1. They never read it as no.
     /// </summary>
     [Theory]
     [InlineData("tool_definition_tokenizer", "is_model_own", 2)]
@@ -1733,7 +1733,10 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
     [InlineData("agent_invocation_outcome", "succeeded", 2)]
     [InlineData("content_part_residency", "is_resident", 2)]
     [InlineData("content_part_withheld_tokenizer", "is_model_own", 2)]
-    public void SessionReads_RefuseAYesNoValueThatIsNeither(string tableName, string columnName, object corrupt)
+    [InlineData("session_context_turn_tokenizer", "is_model_own", 2)]
+    [InlineData("session_projection", "is_subagent", 2)]
+    [InlineData("execution", "is_root", 2)]
+    public void StoreReads_RefuseAYesNoValueThatIsNeither(string tableName, string columnName, object corrupt)
     {
         string dbPath = Path.Combine(directory.Path, "corrupt-flags", "canon.db");
         TestStore store = new(dbPath, new SqliteCircuitBreaker(), PhysicalRelationalStoreFileSystem.Instance);
@@ -1742,7 +1745,9 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
         {
             "tool_definition_tokenizer" => [() => store.ToolDefinitions(), () => store.SessionRecordsForRebuild("sess-proj")],
             "tool_call_outcome" => [() => store.ToolCalls(), () => store.SessionToolFigures("sess-proj")],
-            "session_schema_ranked_tool" => [() => store.SessionToolFigures("sess-proj")],
+            "session_schema_ranked_tool" => [() => store.SessionToolFigures("sess-proj"), () => store.GetSessionProjection("sess-proj")],
+            "session_context_turn_tokenizer" or "session_projection" => [() => store.GetSessionProjection("sess-proj")],
+            "execution" => [() => store.ListExecutions()],
             "agent_invocation_outcome" => [() => store.AgentInvocations()],
             _ => [() => store.TurnContentParts("sess-proj")],
         };
@@ -1762,11 +1767,16 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
             "INSERT OR REPLACE INTO tool_definition_tokenizer " +
             "SELECT span_id, position, 'o200k_base', $tool_definition_tokenizer FROM tool_definition;" +
             "INSERT OR REPLACE INTO tool_call_outcome SELECT span_id, $tool_call_outcome FROM tool_call;" +
+            "INSERT OR REPLACE INTO session_context_turn_tokenizer " +
+            "SELECT session_id, position, 'o200k_base', $session_context_turn_tokenizer FROM session_context_turn;" +
+            "UPDATE session_projection SET is_subagent = $session_projection;" +
+            "UPDATE execution SET is_root = $execution;" +
             "UPDATE session_schema_ranked_tool SET invoked = $session_schema_ranked_tool;";
         foreach (string flagTable in (string[])
                  [
                      "agent_invocation_outcome", "content_part_withheld_tokenizer", "content_part_residency",
                      "tool_definition_tokenizer", "tool_call_outcome", "session_schema_ranked_tool",
+                     "session_context_turn_tokenizer", "session_projection", "execution",
                  ])
         {
             command.Parameters.AddWithValue("$" + flagTable, 1);

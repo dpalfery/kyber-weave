@@ -132,6 +132,7 @@ public class SqliteHarnessSourceReader : IHarnessSourceReader
         ArgumentNullException.ThrowIfNull(context);
         List<SourceUnit> units = [];
         List<CollectedProblem> problems = [];
+        List<ListedDatabase> listedDatabases = [];
 
         foreach (string relativePath in explicitRelativeDatabasePaths)
         {
@@ -141,10 +142,10 @@ public class SqliteHarnessSourceReader : IHarnessSourceReader
                 continue;
             }
 
-            DiscoverDatabase(databasePath, context, units, problems);
+            DiscoverDatabase(databasePath, context, units, problems, listedDatabases);
         }
 
-        return new SourceDiscoveryResult(units, problems);
+        return new SourceDiscoveryResult(units, problems, listedDatabases);
     }
 
     /// <summary>Splits a unit's source key (<c>&lt;database path&gt;#&lt;conversation id&gt;</c>) at its last separator.</summary>
@@ -391,7 +392,8 @@ public class SqliteHarnessSourceReader : IHarnessSourceReader
         string databasePath,
         SourceDiscoveryContext context,
         List<SourceUnit> units,
-        List<CollectedProblem> problems)
+        List<CollectedProblem> problems,
+        List<ListedDatabase> listedDatabases)
     {
         try
         {
@@ -416,7 +418,9 @@ public class SqliteHarnessSourceReader : IHarnessSourceReader
                 context.HomeDirectory,
                 context.FileSystem,
                 sqlite,
-                problems))];
+                problems,
+                listedDatabases))];
+            listedDatabases.Add(new ListedDatabase(HarnessId, databasePath));
             string label = Path.GetFileName(databasePath);
             foreach (SqliteConversation conversation in listed)
             {

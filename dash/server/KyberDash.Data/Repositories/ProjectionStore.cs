@@ -1,4 +1,3 @@
-using System.Globalization;
 using KyberDash.Contracts.Repositories;
 using KyberDash.Core.Exceptions;
 using KyberDash.Core.Repositories;
@@ -247,7 +246,7 @@ internal sealed class ProjectionStore : IProjectionStore
         reader.GetString(reader.GetOrdinal("execution_id")),
         reader.GetString(reader.GetOrdinal("run_id")),
         reader.GetString(reader.GetOrdinal("harness_id")),
-        reader.GetInt64(reader.GetOrdinal("is_root")) == 1L,
+        SqlText.ReadFlag(reader, "execution", "is_root"),
         SqlText.ReadNullableString(reader, "session_id"),
         SqlText.ReadNullableString(reader, "parent_execution_id"),
         SqlText.ReadNullableString(reader, "agent_name"),
@@ -382,11 +381,11 @@ internal sealed class ProjectionStore : IProjectionStore
     public IReadOnlyList<StoredSessionTurn> GetSessionTurns(string sessionId) => sessions.GetSessionTurns(sessionId);
 
     /// <inheritdoc />
-    public int CountSessionProjections() => database.QueryRows(new CountSessionProjections(), static reader => reader.GetInt32(0))[0];
+    public int CountSessionProjections() => database.QueryRows(new CountSessionProjections(), static reader => reader.GetInt32(reader.GetOrdinal("session_count")))[0];
 
     /// <inheritdoc />
     public IReadOnlyList<StoredSessionHeader> ListSessionHeaders() =>
-        database.QueryRows(new AllSessionHeaders(), static reader => SessionProjectionReader.ReadHeader(reader, 0));
+        database.QueryRows(new AllSessionHeaders(), SessionProjectionReader.ReadHeader);
 
     /// <inheritdoc />
     public IReadOnlyList<StoredSessionContextPeak> SessionContextPeaks(IReadOnlyCollection<string>? sessionIds = null) =>
@@ -467,7 +466,7 @@ internal sealed class ProjectionStore : IProjectionStore
         ArgumentNullException.ThrowIfNull(sessionIds);
         return sessionIds.Count == 0
             ? []
-            : database.QueryRows(new SessionHeadersByKey { SessionKeys = sessionIds }, static reader => SessionProjectionReader.ReadHeader(reader, 0));
+            : database.QueryRows(new SessionHeadersByKey { SessionKeys = sessionIds }, SessionProjectionReader.ReadHeader);
     }
 
     /// <summary>
@@ -481,16 +480,10 @@ internal sealed class ProjectionStore : IProjectionStore
     {
         IReadOnlyList<(StoredSessionHeader Header, int Total)> rows = database.QueryRows(
             page,
-            static reader => (SessionProjectionReader.ReadHeader(reader, 1), reader.GetInt32(reader.GetOrdinal("page_total"))));
-        if (rows.Count > 0)
-        {
-            return new SessionHeaderPageResult([.. rows.Select(static row => row.Header)], rows[0].Total);
-        }
-
-        IReadOnlyList<int> counts = database.QueryRows(count, static reader => reader.GetInt32(0));
-        return counts.Count == 1
-            ? new SessionHeaderPageResult([], counts[0])
-            : throw new StoredDataException($"Expected 1 count row for the session header page, got {counts.Count.ToString(CultureInfo.InvariantCulture)}.");
+            static reader => (SessionProjectionReader.ReadHeader(reader), reader.GetInt32(reader.GetOrdinal("page_total"))));
+        return new SessionHeaderPageResult(
+            [.. rows.Select(static row => row.Header)],
+            rows.Count > 0 ? rows[0].Total : SectionTotal.Read(database, count));
     }
 
     /// <summary>
@@ -599,7 +592,7 @@ internal sealed class ProjectionStore : IProjectionStore
     }
 
     /// <inheritdoc />
-    public int CountFindings() => database.QueryRows(new CountFindings(), static reader => reader.GetInt32(0))[0];
+    public int CountFindings() => database.QueryRows(new CountFindings(), static reader => reader.GetInt32(reader.GetOrdinal("finding_count")))[0];
 
     /// <inheritdoc />
     public StoredPrediction? GetPrediction(string predictionId)

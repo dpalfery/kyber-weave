@@ -52,6 +52,7 @@ public sealed class StoreCompositionTests
         typeof(RecordToolSql),
         typeof(IngestProblemSql),
         typeof(ModelCallSql),
+        typeof(OperationalWriteSql),
         typeof(ProjectionWriteSql),
         typeof(SessionFigureMath),
         typeof(ToolFigureMath),
@@ -68,6 +69,11 @@ public sealed class StoreCompositionTests
         typeof(RunSql),
         typeof(FindingSql),
         typeof(PredictionSql),
+        typeof(RefreshRunSql),
+        typeof(SourceCheckpointSql),
+        typeof(StoredProblemSql),
+        typeof(QuarantinedSpanSql),
+        typeof(MetricPointSql),
     };
 
     [Theory]

@@ -25,16 +25,8 @@ namespace KyberDash.Data.Harnesses.Warp;
 /// </remarks>
 public class WarpSqliteConversationSource : ISqliteConversationSource
 {
-    private const string ConversationsQueryName = "warp.conversations";
-    private const string ConversationQueryName = "warp.conversation";
-    private const string QueriesQueryName = "warp.queries";
-    private const string BlocksQueryName = "warp.blocks";
-    private const string BlockRowsQueryName = "warp.block-rows";
-
     /// <summary>Most block ids one export query carries.</summary>
     private const int BlockIdPageSize = 500;
-    private const string DatabaseFileQueryName = "warp.database-file";
-    private const string UnattributedBlocksQueryName = "warp.unattributed-blocks";
 
     private static readonly string[] QueryColumns =
     [
@@ -94,14 +86,7 @@ public class WarpSqliteConversationSource : ISqliteConversationSource
 
         RecordUnattributableBlocks(context);
 
-        HarnessSqliteQuery query = new(
-            ConversationsQueryName,
-            "SELECT conversation_id, last_modified_at FROM agent_conversations AS c "
-                + "WHERE EXISTS (SELECT 1 FROM ai_queries AS q WHERE q.conversation_id = c.conversation_id) "
-                + "ORDER BY conversation_id ASC",
-            []);
-
-        foreach (IReadOnlyDictionary<string, object?> row in context.Database.Query(query))
+        foreach (IReadOnlyDictionary<string, object?> row in context.Database.Query(new WarpConversations()))
         {
             string? id = ReadText(row, "conversation_id");
             if (string.IsNullOrEmpty(id))
@@ -139,10 +124,7 @@ public class WarpSqliteConversationSource : ISqliteConversationSource
         ArgumentNullException.ThrowIfNull(writer);
 
         IReadOnlyDictionary<string, object?>? conversation = database
-            .Query(new HarnessSqliteQuery(
-                ConversationQueryName,
-                "SELECT conversation_id, conversation_data, last_modified_at FROM agent_conversations WHERE conversation_id = ?",
-                [conversationId]))
+            .Query(new WarpConversation { ConversationId = conversationId })
             .FirstOrDefault();
         if (conversation is null)
         {
@@ -158,12 +140,7 @@ public class WarpSqliteConversationSource : ISqliteConversationSource
         writer.WriteEndObject();
 
         writer.WriteStartArray("queries");
-        foreach (IReadOnlyDictionary<string, object?> query in database.Query(new HarnessSqliteQuery(
-            QueriesQueryName,
-            "SELECT exchange_id, conversation_id, start_ts, input, working_directory, output_status, "
-                + "model_id, planning_model_id, coding_model_id FROM ai_queries WHERE conversation_id = ? "
-                + "ORDER BY start_ts ASC",
-            [conversationId])))
+        foreach (IReadOnlyDictionary<string, object?> query in database.Query(new WarpQueries { ConversationId = conversationId }))
         {
             writer.WriteStartObject();
             foreach (string column in QueryColumns)
@@ -199,11 +176,7 @@ public class WarpSqliteConversationSource : ISqliteConversationSource
     private static void RecordUnattributableBlocks(SqliteConversationContext context)
     {
         IReadOnlyDictionary<string, object?>? row = context.Database
-            .Query(new HarnessSqliteQuery(
-                UnattributedBlocksQueryName,
-                "SELECT COUNT(*) AS skipped FROM blocks WHERE ai_metadata IS NOT NULL AND ai_metadata <> '' "
-                    + "AND json_type(ai_metadata, '$.conversation_id') NOT IN ('text', 'null')",
-                []))
+            .Query(new WarpUnattributedBlocks())
             .FirstOrDefault();
         long skipped = row?.GetValueOrDefault("skipped") is { } value ? Convert.ToInt64(value, CultureInfo.InvariantCulture) : 0L;
         if (skipped <= 0)
@@ -259,12 +232,8 @@ public class WarpSqliteConversationSource : ISqliteConversationSource
     {
         for (int start = 0; start < blockIds.Count; start += BlockIdPageSize)
         {
-            string idArray = JsonSerializer.Serialize(blockIds.GetRange(start, Math.Min(BlockIdPageSize, blockIds.Count - start)));
-            foreach (IReadOnlyDictionary<string, object?> row in database.Query(new HarnessSqliteQuery(
-                BlockRowsQueryName,
-                "SELECT block_id, start_ts, stylized_command FROM blocks "
-                    + "WHERE block_id IN (SELECT value FROM json_each(?)) ORDER BY start_ts ASC, block_id ASC",
-                [idArray])))
+            List<string> page = blockIds.GetRange(start, Math.Min(BlockIdPageSize, blockIds.Count - start));
+            foreach (IReadOnlyDictionary<string, object?> row in database.Query(new WarpBlockRows { BlockIds = page }))
             {
                 yield return row;
             }
@@ -279,10 +248,7 @@ public class WarpSqliteConversationSource : ISqliteConversationSource
     /// </summary>
     private static string DatabaseKey(IHarnessSqliteDatabase database) =>
         database
-            .Query(new HarnessSqliteQuery(
-                DatabaseFileQueryName,
-                "SELECT file FROM pragma_database_list WHERE name = 'main'",
-                []))
+            .Query(new WarpDatabaseFile())
             .Select(static row => row.GetValueOrDefault("file") as string)
             .FirstOrDefault(static file => !string.IsNullOrEmpty(file))
         ?? string.Empty;
@@ -290,11 +256,7 @@ public class WarpSqliteConversationSource : ISqliteConversationSource
     private static Dictionary<string, List<string>> ReadBlockIdsByConversation(IHarnessSqliteDatabase database)
     {
         Dictionary<string, List<string>> byConversation = new(StringComparer.Ordinal);
-        foreach (IReadOnlyDictionary<string, object?> row in database.Query(new HarnessSqliteQuery(
-            BlocksQueryName,
-            "SELECT json_extract(ai_metadata, '$.conversation_id') AS conversation_id, block_id "
-                + "FROM blocks WHERE ai_metadata IS NOT NULL AND ai_metadata <> '' ORDER BY start_ts ASC, block_id ASC",
-            [])))
+        foreach (IReadOnlyDictionary<string, object?> row in database.Query(new WarpBlocks()))
         {
             if (row.GetValueOrDefault("conversation_id") is not string owner
                 || row.GetValueOrDefault("block_id") is not string blockId)

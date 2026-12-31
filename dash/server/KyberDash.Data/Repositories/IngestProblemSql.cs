@@ -9,6 +9,23 @@ namespace KyberDash.Data.Repositories;
 /// <summary>The statements that store an ingest problem and its details.</summary>
 internal static class IngestProblemSql
 {
+    /// <summary>Returns the statement that deletes one problem.</summary>
+    internal static IReadOnlyList<IStoreStatement> Delete(string problemKey) => [new DeleteIngestProblem { ProblemKey = problemKey }];
+
+    /// <summary>Returns the statement that deletes a harness's problems at some locations, except those reported again.</summary>
+    internal static IReadOnlyList<IStoreStatement> DeleteNotReported(
+        string harnessId,
+        IReadOnlyCollection<string> locations,
+        IReadOnlyCollection<string> reportedProblemKeys) =>
+    [
+        new DeleteIngestProblemsNotReported
+        {
+            HarnessId = harnessId,
+            Locations = locations,
+            ReportedProblemKeys = reportedProblemKeys,
+        },
+    ];
+
     internal static void AppendUpsert(List<IStoreStatement> batch, CollectedProblem problem)
     {
         string key = problem.ProblemKey;

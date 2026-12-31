@@ -573,8 +573,8 @@ public class BoundedIngestWriter : IBoundedIngestWriter
                     $"{metric.Name}|{timeUnixNano ?? string.Empty}|{attrsHash}");
 
                 double? value = pt.Value is double v && double.IsFinite(v) ? v : null;
-                long? count = pt.Count is double c && double.IsFinite(c) && c >= long.MinValue && c <= long.MaxValue
-                    ? (long)Math.Truncate(c)
+                long? count = pt.Count is >= 0 and double c && CanonAdapters.TryTruncateToCounter(c, out long whole)
+                    ? whole
                     : null;
                 double? sum = pt.Sum is double s && double.IsFinite(s) ? s : null;
 
