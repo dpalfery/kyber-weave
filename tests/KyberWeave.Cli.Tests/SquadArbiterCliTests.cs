@@ -358,6 +358,35 @@ public sealed class SquadArbiterCliTests
         Assert.Contains("KW-ARB-BIN-001", execution.Output, StringComparison.Ordinal);
     }
 
+    /// <summary>Every harness with hooks now gets a user-level one with the Arbiter off, and each needs the program.</summary>
+    [Theory]
+    [InlineData(SquadTarget.Claude, """{"hooks":{"PreToolUse":[{"matcher":"^(Agent|Task)$","hooks":[{"type":"command","command":"kyber-weave-arbiter hook --harness claude --scope global"}]}]}}""")]
+    [InlineData(SquadTarget.Cursor, """{"hooks":{"preToolUse":[{"matcher":"Task","command":"kyber-weave-arbiter hook --harness cursor --scope global"}]}}""")]
+    [InlineData(SquadTarget.OpenCode, "// A plugin is not read: the install record lists it.\n")]
+    public async Task Doctor_WhenArbiterOffAndAUserHookRunsTheProgram_ReportsAMissingBinary(SquadTarget target, string hook)
+    {
+        string workingDir = NewDir($"arbiter-doctor-off-user-{target}");
+        WriteArbiterConfig(workingDir, enabled: false, timeoutMs: 3000);
+        FakeSquadGlobalRootResolver roots = new(_state.UserPaths.HomeDirectory);
+        string hookPath = ArbiterGlobalHookPaths.Resolve(target, _state.UserPaths.HomeDirectory, roots)!;
+        _state.Files.CreateDirectory(Path.GetDirectoryName(hookPath)!);
+        _state.Files.WriteAllText(hookPath, hook);
+        if (hookPath.EndsWith(".ts", StringComparison.Ordinal))
+        {
+            string relative = Path.GetRelativePath(roots.ResolveGlobalRoot(target), hookPath).Replace('\\', '/');
+            SeedReceipt(
+                _state.UserPaths.HomeDirectory,
+                _state.Store,
+                SquadDeploymentScope.Global,
+                new SquadOwnedFile(relative, new string('0', 64), SquadTargetCatalog.GetToken(target), Adopted: false));
+        }
+
+        CommandExecution execution = await RunDoctorWithoutArbiterBinary(workingDir, roots);
+
+        Assert.Equal(1, execution.ExitCode);
+        Assert.Contains("KW-ARB-BIN-001", execution.Output, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task Doctor_WhenArbiterOffAndProjectDispatchHookIsInstalled_ReportsAMissingBinary()
     {
@@ -653,7 +682,8 @@ public sealed class SquadArbiterCliTests
         _state.Files.WriteAllText(lockPath, stateStore.SerializeLock(squadLock));
     }
 
-    private void SeedReceipt(string targetRoot, SquadStateStore stateStore, SquadDeploymentScope scope)
+    private void SeedReceipt(
+        string targetRoot, SquadStateStore stateStore, SquadDeploymentScope scope, params SquadOwnedFile[] files)
     {
         string receiptPath = stateStore.ResolveReceiptPath(targetRoot, scope);
         _state.Files.CreateDirectory(Path.GetDirectoryName(receiptPath)!);
@@ -663,7 +693,7 @@ public sealed class SquadArbiterCliTests
             TargetRoot: ".",
             InstalledAtUtc: DateTimeOffset.UtcNow,
             Degradations: [],
-            Files: []);
+            Files: files);
         _state.Files.WriteAllText(receiptPath, stateStore.SerializeReceipt(receipt));
     }
 

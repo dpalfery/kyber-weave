@@ -32,7 +32,7 @@ the six in [Give every store query its own object](../../todo/store-query-object
 
 | ID | Question | Answer / decision | Mitigating and supporting information | Status / approval provenance |
 |---|---|---|---|---|
-| D1 | Record reads take an optional span and an optional session. One type per combination? | No. `RecordScope` holds the combination, and one subquery yields the span ids for all of them. | One type per combination is four per table and 11 tables. Each branch of the subquery starts from an index, checked with 24 combinations on the owner's store. | APPROVED by the owner with the six-slice delivery, 2026-12-30 |
+| D1 | Record reads take an optional span and an optional session. One type per combination? | No. `RecordScope` holds the combination, and one subquery yields the span ids for all of them. | One type per combination is four per table and 11 tables. No branch of the subquery scans a table, checked with 24 combinations on the owner's store. | APPROVED by the owner with the six-slice delivery, 2026-12-30 |
 | D2 | May any other statement hold an optional filter? | Yes, on rows a scope already narrows, unless the index alone answers it without the filter. | The filter then looks only at rows the statement reads anyway. Counting content parts is the exception and has two types. | APPROVED by the owner with the six-slice delivery, 2026-12-30 |
 | D3 | Keep reading keys in chunks of 240? | Not in these readers. | A key list is one parameter, so the size of the list no longer changes the statement. The projection store still chunks until slice 4. | APPROVED by the owner with the six-slice delivery, 2026-12-30 |
 

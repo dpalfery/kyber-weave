@@ -332,7 +332,6 @@ public sealed class ArbiterFactoryRenderingTests : IDisposable
 
     [Theory]
     [InlineData("null")]
-    [InlineData("disabled")]
     public async Task RenderAsync_WhenNotRendered_EmitsNoBlock(string mode)
     {
         SquadArbiterWiring? wiring = mode switch
@@ -364,12 +363,11 @@ public sealed class ArbiterFactoryRenderingTests : IDisposable
     /// <summary>
     /// The absence of a block has to stay distinguishable from an empty one.
     /// <c>FactoryHooksShadowing</c> reads null as "nothing was rendered" and an empty
-    /// list as "a block was rendered and it was empty", so the render that is byte
-    /// identical to omitting the wiring must also report null, as Antigravity and Devin
-    /// already do.
+    /// list as "a block was rendered and it was empty", so omitting the wiring must report
+    /// null. A disabled wiring renders the prompt-insertion block and no file of its own.
     /// </summary>
     [Fact]
-    public async Task RenderAsync_WithoutArbiterWiring_CarriesNoBlockAndLeavesFilesUnchanged()
+    public async Task RenderAsync_WithoutArbiterWiring_CarriesNoBlock_AndADisabledOneAddsNoFile()
     {
         // The renderer is exercised directly: SquadRendererRegistry merges fragments and
         // reports one list for the whole request, so the per-renderer distinction the
@@ -379,7 +377,7 @@ public sealed class ArbiterFactoryRenderingTests : IDisposable
             new SquadArbiterWiring(Enabled: false, HookTimeoutSeconds: HookTimeoutSeconds));
 
         Assert.Null(omitted.Blocks);
-        Assert.Null(disabled.Blocks);
+        Assert.Single(disabled.Blocks!);
 
         foreach ((SquadDeploymentFile expected, SquadDeploymentFile actual) in omitted.Files
             .OrderBy(f => f.Target, StringComparer.Ordinal)

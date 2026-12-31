@@ -133,7 +133,12 @@ public sealed class ArbiterDisabledTargetsConfigTests
 
         if (ArbiterUninstaller.KeepsBlock(target, scope))
         {
-            Assert.Equal(Blocks(off), Blocks(on));
+            foreach (SquadRenderedBlock block in on.Blocks ?? [])
+            {
+                SquadRenderedBlock written = Assert.Single(off.Blocks ?? [], other => other.RelativePath == block.RelativePath);
+                string left = SquadHookJsonBlock.RemoveArbiterOnlyContent(block.Format, Document(block));
+                Assert.True(JsonNode.DeepEquals(JsonNode.Parse(Document(written)), JsonNode.Parse(left)), left);
+            }
         }
 
         foreach (string path in (on.Blocks ?? []).Select(block => block.RelativePath))
@@ -144,6 +149,46 @@ public sealed class ArbiterDisabledTargetsConfigTests
         }
     }
 
+    /// <summary>
+    /// A kept block keeps the ownership record of every entry it still holds. The armed Claude block holds the same
+    /// entry before and after a dispatch, so cutting one must not drop the other's record.
+    /// </summary>
+    [Theory]
+    [InlineData("claude", SquadDeploymentScope.Global)]
+    [InlineData("factory", SquadDeploymentScope.Project)]
+    [InlineData("factory", SquadDeploymentScope.Global)]
+    public async Task CuttingTheGuards_KeepsTheRecordOfEveryEntryLeft(string token, SquadDeploymentScope scope)
+    {
+        using ArbiterSquadFixture fixture = ArbiterSquadFixture.CreateInMemory(new InMemoryFileSystem());
+        SquadRenderedBlock block = Assert.Single(
+            (await ResultAsync(fixture, token, scope, new SquadArbiterWiring(true, 30))).Blocks ?? []);
+        (string armed, IReadOnlyList<SquadHookOwnedEntry> owned) = SquadHookJsonBlock.SpliceContent(
+            block.Format,
+            existing: null,
+            Entries(block, "PreToolUse"),
+            Entries(block, "PostToolUse"),
+            Entries(block, "SubagentStop"),
+            Entries(block, "SessionStart"),
+            Entries(block, "SessionEnd"));
+        List<(string Container, string Sha256)> removed = [];
+
+        string left = SquadHookJsonBlock.RemoveArbiterOnlyContent(block.Format, armed, removed);
+        SquadOwnedBlock kept = ArbiterUninstaller.WithoutRecords(
+            new SquadOwnedBlock(
+                block.RelativePath,
+                token,
+                CreatedFile: true,
+                [.. owned.Select(entry => new SquadOwnedBlockEntry(entry.Location, entry.Digest))]),
+            removed);
+
+        Assert.Equal(2, kept.Entries.Count);
+        Assert.Empty(SquadHookJsonBlock.FindDrift(
+            block.Format, left, kept.Entries.ToDictionary(entry => entry.Container, entry => entry.Sha256)));
+    }
+
+    private static List<JsonNode> Entries(SquadRenderedBlock block, string container) =>
+        [.. block.Entries.Where(entry => entry.Container == container).Select(entry => entry.Entry.DeepClone())];
+
     private static async Task<string> RenderAsync(
         ArbiterSquadFixture fixture, string token, SquadDeploymentScope scope, SquadArbiterWiring arbiter)
     {
@@ -151,6 +196,17 @@ public sealed class ArbiterDisabledTargetsConfigTests
         IEnumerable<string> files = result.Files.Select(file =>
             $"{file.RelativePath}\n{Encoding.UTF8.GetString(file.Content.Span)}");
         return string.Join('\n', files.Concat(Blocks(result)).Order(StringComparer.Ordinal));
+    }
+
+    private static string Document(SquadRenderedBlock block)
+    {
+        JsonObject containers = [];
+        foreach (IGrouping<string, SquadRenderedBlockEntry> group in block.Entries.GroupBy(entry => entry.Container))
+        {
+            containers[group.Key] = new JsonArray([.. group.Select(entry => entry.Entry.DeepClone())]);
+        }
+
+        return containers.ToJsonString();
     }
 
     private static IEnumerable<string> Blocks(SquadRenderResult result) =>

@@ -67,13 +67,13 @@ public sealed class ArbiterUninstallRealInstallTests : IDisposable
     }
 
     /// <summary>
-    /// The default global uninstall removes the real Claude hook block from the user home, cleans
-    /// the global receipt, keeps the foreign config bytes, and unregisters the target from the
+    /// The default global uninstall cuts the real Claude block in the user home down to the prompt
+    /// hook, keeps its receipt entry and the foreign config bytes, and unregisters the target from the
     /// user-scoped global target ledger. The historical test invented a non-existent root key, so it
     /// only proved the wrong thing and never exercised the real install path.
     /// </summary>
     [Fact]
-    public async Task Uninstall_DefaultScope_GlobalRealInstall_RemovesOwnedClaudeBlock_CleansState_AndPreservesForeignBytes()
+    public async Task Uninstall_DefaultScope_GlobalRealInstall_KeepsThePromptHook_CutsTheGuard_AndPreservesForeignBytes()
     {
         string home = _home.Path;
         string settingsPath = Path.Combine(home, ".claude", "settings.json");
@@ -110,21 +110,20 @@ public sealed class ArbiterUninstallRealInstallTests : IDisposable
 
         Assert.True(execution.ExitCode == 0, execution.Output);
         string after = await File.ReadAllTextAsync(settingsPath);
-        Assert.DoesNotContain("kyber-weave-arbiter hook --harness claude", after, StringComparison.Ordinal);
+        Assert.Contains("kyber-weave-arbiter hook --harness claude", after, StringComparison.Ordinal);
+        Assert.DoesNotContain("kyber-weave-arbiter worker-guard", after, StringComparison.Ordinal);
         Assert.Contains("user-owned read hook", after, StringComparison.Ordinal);
         Assert.Contains("custom", after, StringComparison.Ordinal);
         Assert.Contains("keep me", after, StringComparison.Ordinal);
         Assert.DoesNotContain(RealUserHostConfigStore.Create().ReadGlobalTargets(home), target =>
             string.Equals(target, "claude", StringComparison.OrdinalIgnoreCase));
-        // The receipt is the Squad's too: it stays, without the Arbiter's block, while the Squad's files remain.
+        // The receipt stays and still records the block, so squad uninstall can remove the hook left in it.
         SquadReceipt? remaining = stateStore.ReadReceipt(home, SquadDeploymentScope.Global);
-        if (remaining is not null)
-        {
-            Assert.DoesNotContain(remaining.Blocks, block => block.Target == "claude");
-            Assert.All(
-                remaining.Files.Where(file => file.Target == "claude"),
-                file => Assert.True(File.Exists(Path.Combine(home, ".claude", file.RelativePath)), file.RelativePath));
-        }
+        Assert.NotNull(remaining);
+        Assert.Single(remaining.Blocks, block => block.Target == "claude");
+        Assert.All(
+            remaining.Files.Where(file => file.Target == "claude"),
+            file => Assert.True(File.Exists(Path.Combine(home, ".claude", file.RelativePath)), file.RelativePath));
 
         Assert.Contains("this stays", after, StringComparison.Ordinal);
         Assert.Contains("keep me", after, StringComparison.Ordinal);

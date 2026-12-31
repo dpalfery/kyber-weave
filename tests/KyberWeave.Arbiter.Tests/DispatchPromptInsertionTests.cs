@@ -39,7 +39,7 @@ public sealed class DispatchPromptInsertionTests
 
     private const string RolePrompt = "<kw-skills>\nLoad a skill by name.\n- plan-authoring: write a plan\n</kw-skills>";
 
-    private const string RoleDispatch = "Review the plan for gaps.";
+    private const string RoleDispatch = "KYBER-ARBITER: true\n\nReview the plan for gaps.";
 
     private const string TaskDispatch =
         "KYBER-ARBITER: true\nPLAN_FILE: docs/plans/plan.md\nTASK: T3\n\nImplement the plan parser.";
@@ -433,6 +433,53 @@ public sealed class DispatchPromptInsertionTests
     }
 
     /// <summary>
+    /// Another tool's line that happens to start <c>TECHNOLOGY:</c> is a sentence, so nothing is built for it and
+    /// nothing is stopped.
+    /// </summary>
+    [Theory]
+    [InlineData("TECHNOLOGY: compare these two frameworks")]
+    [InlineData("TECHNOLOGY: React/Vue")]
+    public void AnUnlabelledTechnologyThatNamesNoStandardsFolderIsLeftAlone(string prompt)
+    {
+        ScriptedPrompts prompts = new();
+
+        DispatchInsertion insertion = DispatchPromptInsertion.Expand(prompt, Context(prompts), "dev-easy");
+
+        Assert.Equal(DispatchInsertionKind.None, insertion.Kind);
+        Assert.Empty(prompts.Requests);
+    }
+
+    /// <summary>
+    /// With the label the same line is Squad's mistake, so it reaches the prompt service, which can say what is wrong,
+    /// rather than falling through to a role-only prompt.
+    /// </summary>
+    [Fact]
+    public void ALabelledTechnologyThatNamesNoStandardsFolderStillReachesThePromptService()
+    {
+        ScriptedPrompts prompts = new();
+
+        _ = DispatchPromptInsertion.Expand(
+            "KYBER-ARBITER: true\nTECHNOLOGY: compare these two frameworks", Context(prompts), "dev-easy");
+
+        Assert.Equal("compare these two frameworks", Assert.Single(prompts.Requests).Technology);
+    }
+
+    /// <summary>The label is the judge's: exactly <c>true</c>, written once.</summary>
+    [Theory]
+    [InlineData("KYBER-ARBITER: false\n\nFind the parser.")]
+    [InlineData("KYBER-ARBITER: yes\n\nFind the parser.")]
+    [InlineData("KYBER-ARBITER: true\nKYBER-ARBITER: true\n\nFind the parser.")]
+    public void ALabelThatIsNotExactlyTrueOnceAddsNoRoleSkills(string prompt)
+    {
+        ScriptedPrompts prompts = new();
+
+        DispatchInsertion insertion = DispatchPromptInsertion.Expand(prompt, Context(prompts), "docs-dev");
+
+        Assert.Equal(DispatchInsertionKind.None, insertion.Kind);
+        Assert.Empty(prompts.Requests);
+    }
+
+    /// <summary>
     /// A conductor with no task file writes its own task part under a technology header. The header becomes the
     /// built prompt, the task part survives below it, and the dispatched agent reaches the prompt service.
     /// </summary>
@@ -537,8 +584,43 @@ public sealed class DispatchPromptInsertionTests
         Assert.Equal(TaskPrompt + "\n\nImplement the plan parser.", InsertedPrompt(harness, stdout));
     }
 
+    /// <summary>
+    /// The hook is installed for every dispatch on a machine, so a dispatch with no task or technology header gets
+    /// its role skills only when a Squad agent labelled it. Anyone else's dispatch is left as it was sent.
+    /// </summary>
+    [Theory]
+    [InlineData("TASK: find usages of X")]
+    [InlineData("Review the plan for gaps.")]
+    [InlineData("Please read this first.\nKYBER-ARBITER: true")]
+    public void AnUnlabelledDispatchWithNoHeadersIsLeftAsItWasSent(string dispatch)
+    {
+        ScriptedPrompts prompts = new();
+
+        DispatchInsertion insertion = DispatchPromptInsertion.Expand(dispatch, Context(prompts), "dev-easy");
+
+        Assert.Equal(DispatchInsertionKind.None, insertion.Kind);
+        Assert.Empty(prompts.Requests);
+    }
+
+    /// <summary>
+    /// The task and technology headers are Kyber-Squad's own, and an agent that asks the Arbiter through its tool
+    /// writes no label, so either header is enough on its own.
+    /// </summary>
+    [Theory]
+    [InlineData("TASK: T3\n\nImplement the plan parser.")]
+    [InlineData("TECHNOLOGY: csharp\n\nResearch the caching options.")]
+    public void AnUnlabelledDispatchWithATaskOrTechnologyHeaderGetsItsPrompt(string dispatch)
+    {
+        ScriptedPrompts prompts = new();
+
+        DispatchInsertion insertion = DispatchPromptInsertion.Expand(dispatch, Context(prompts), "dev-easy");
+
+        Assert.Equal(DispatchInsertionKind.Inserted, insertion.Kind);
+        Assert.Single(prompts.Requests);
+    }
+
     [Fact]
-    public async Task ARoleDispatchWithNoHeadersGetsItsRoleSkillsInserted()
+    public async Task ARoleDispatchWithOnlyTheLabelGetsItsRoleSkillsInserted()
     {
         ScriptedPrompts prompts = new() { Prompt = RolePrompt };
         IHarnessHookAdapter adapter = Adapter(new ScriptedHookDecisionEngine(), ClaudeHookAdapter.Token);
@@ -621,13 +703,11 @@ public sealed class DispatchPromptInsertionTests
         ScriptedPrompts prompts = new() { Prompt = RolePrompt };
         IHarnessHookAdapter adapter = Adapter(new ScriptedHookDecisionEngine(), harness);
 
-        // Antigravity's hook only reads a dispatch carrying the Arbiter marker, so its role dispatch carries it.
-        string dispatch = harness == "antigravity" ? "KYBER-ARBITER: true\n\n" + RoleDispatch : RoleDispatch;
-        string payload = Payload(harness, dispatch);
+        string payload = Payload(harness, RoleDispatch);
 
         string stdout = await adapter.HandleAsync(json(payload), payload, "conductor", DisabledConfig(), Context(prompts));
 
-        Assert.Equal(RolePrompt + "\n\n" + dispatch, InsertedPrompt(harness, stdout));
+        Assert.Equal(RolePrompt + "\n\n" + RoleDispatch, InsertedPrompt(harness, stdout));
         Assert.Equal("csharp-dev", Assert.Single(prompts.Requests).RoleAgent);
     }
 
@@ -1090,7 +1170,7 @@ public sealed class DispatchPromptInsertionTests
         ScriptedPrompts prompts = new() { Refusal = "no skills for this role" };
 
         (int exit, string stdout) = await Run(
-            Host(new ScriptedHookDecisionEngine(), DisabledConfig(), prompts), ClaudeHookAdapter.Token, Payload("claude", dispatch));
+            Host(new ScriptedHookDecisionEngine(), DisabledConfig(), prompts), ClaudeHookAdapter.Token, Payload("claude", "KYBER-ARBITER: true\n" + dispatch));
 
         Assert.Equal(0, exit);
         Assert.Equal(string.Empty, stdout);

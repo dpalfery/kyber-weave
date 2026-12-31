@@ -445,7 +445,7 @@ dotnet test tests/KyberWeave.Integration.Tests/KyberWeave.Integration.Tests.cspr
 
 The build comes first and `--no-build` depends on it: the same build produced the binaries the
 filtered run executes. The filter names a class by its fully qualified name — a short name runs
-zero tests and exits 0, so read the total and treat zero as nothing verified. The format check is
+zero tests and exits 8, so read the total and treat zero as nothing verified. The format check is
 two verbs, `whitespace` and `style`, because the council runs both as blocking gates
 (`format-whitespace` and `format-style` in [`.kyber-weave/kyber-weave.yml`](../../../.kyber-weave/kyber-weave.yml));
 a test file that fails either is a finding the council raises and no test catches.

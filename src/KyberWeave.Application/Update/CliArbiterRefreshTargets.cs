@@ -41,7 +41,7 @@ internal sealed class CliArbiterRefreshTargets(
     {
         try
         {
-            return ArbiterPromptHooks.OwnsGlobalCopilotHook(state.ReadReceipt(home, SquadDeploymentScope.Global));
+            return ArbiterPromptHooks.OwnedGlobalHookFiles(state.ReadReceipt(home, SquadDeploymentScope.Global)).Count > 0;
         }
         catch (Exception ex) when (FileFailure.Is(ex) || ex is JsonException or InvalidDataException or InvalidOperationException)
         {

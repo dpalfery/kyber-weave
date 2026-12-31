@@ -20,6 +20,12 @@ internal static class StoreValue
         return key;
     }
 
+    /// <summary>Returns <paramref name="key"/> when it names something or is not given.</summary>
+    /// <param name="key">Key to check, or <see langword="null"/> for none.</param>
+    /// <returns>The key, unchanged.</returns>
+    /// <exception cref="ArgumentException">The key is empty.</exception>
+    internal static string? KeyOrNull(string? key) => key is null ? null : Key(key);
+
     /// <summary>Copies <paramref name="keys"/> when each one names something.</summary>
     /// <param name="keys">Keys to check; an empty list matches nothing.</param>
     /// <returns>The keys, in a list the caller cannot change afterwards.</returns>

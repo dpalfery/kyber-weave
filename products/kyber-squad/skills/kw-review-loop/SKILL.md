@@ -74,7 +74,7 @@ as it is now?
 findings with the same cause. A fix that changes behavior ships with one test that fails without it.
 Documentation, comments, naming and nitpicks need no test.
 
-Do the work yourself. Only above 10 open threads, consider at most three cheap helper agents (`dev-easy`),
+Do the work yourself. Only above 10 open threads, consider at most three cheap helper agents (`dev-easy`, each prompt starting `KYBER-ARBITER: true`),
 each with its own files. Give them your decisions; keep the commits, pushes and replies. Where the Arbiter is on, a helper that writes needs a live run: if one is
 refused for that (`KW-ARB-RUN-001`), do that work yourself.
 

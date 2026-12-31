@@ -346,7 +346,7 @@ internal sealed class SquadInstallCommand : AsyncCommand<SquadInstallSettings>
         // each selected target's trust gate where the audit cannot observe the gap.
         // Global Warp stays fallback-only: the install still prints the MCP registration
         // guidance, but it never mutates ~/.warp/.mcp.json.
-        WriteArbiterTrustSteps(_output, decision.Targets, arbiterWiring);
+        WriteArbiterTrustSteps(_output, decision.Targets);
         if (arbiterWiring.Enabled && scope == SquadDeploymentScope.Project && decision.Targets.Contains(SquadTarget.OpenCode)
             && OpenCodeArbiterRegistrationStep(scope) is { } openCodeStep)
         {
@@ -408,21 +408,12 @@ internal sealed class SquadInstallCommand : AsyncCommand<SquadInstallSettings>
     /// Prints the Arbiter trust gate for each selected target that has one.
     /// </summary>
     /// <remarks>
-    /// Only when the Arbiter is enabled: a disabled wiring renders no hooks, so there is
-    /// no gate to grant. Each line carries the target token and the step verbatim from
-    /// <see cref="ArbiterHookWiring.TrustSteps"/> so the operator can copy it.
+    /// The hook that inserts the task prompt is installed with the Arbiter off too, and some harnesses skip a hook
+    /// until it is trusted, so the steps print either way. Each line carries the target token and the step verbatim
+    /// from <see cref="ArbiterHookWiring.TrustSteps"/> so the operator can copy it.
     /// </remarks>
-    internal static void WriteArbiterTrustSteps(
-        SquadConsole output,
-        IReadOnlyList<SquadTarget> targets,
-        SquadArbiterWiring wiring)
+    internal static void WriteArbiterTrustSteps(SquadConsole output, IReadOnlyList<SquadTarget> targets)
     {
-        bool shouldEmitFallbackInstructions = targets.Contains(SquadTarget.Warp) || targets.Contains(SquadTarget.ZCode);
-        if (!wiring.Enabled && !shouldEmitFallbackInstructions)
-        {
-            return;
-        }
-
         // Unfolded: a redirected console folds at 80 columns, splitting the step
         // mid-phrase — corrupting the one thing the line exists for: a copy-pastable
         // gate the operator must grant where the audit cannot observe the gap.

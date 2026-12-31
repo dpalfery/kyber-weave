@@ -16,7 +16,7 @@ Read, in the spec's folder: `tasks.md`, then `requirements.md` for the text of e
 - Every checkbox item is a task with its own entry in the task file; `###` headings only group. A dependency on a numbered parent means that task and all its sub-tasks. A ticked box is done.
 - A parent checkbox that only groups, with no files of its own, stops `docs tasks`: go back to `kw-spec` to make it a heading.
 - Follow the dependencies the task list states, not just its order. Tasks that touch the same file run one after the other.
-- Do a task yourself or delegate it, as for any other work. A delegated task goes out as `TASK: <id>`, because the task file already holds its prompt.
+- Do a task yourself or delegate it, as for any other work. A delegated task goes out as `KYBER-ARBITER: true` then `TASK: <id>`, because the task file already holds its prompt.
 - Look up every criterion a task cites and work from its full text. Keep a measured criterion (a count, a limit, an amount) word for word, in the brief and in the test.
 - Use the development mode the spec records. Without one, work test-first.
 - A review task (`standard` mode has them) is step 5 applied to that work: reread its diff against its criteria yourself and record that as its evidence. Start no review agent or skill for it.
