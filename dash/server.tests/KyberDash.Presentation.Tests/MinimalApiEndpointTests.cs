@@ -778,6 +778,58 @@ public class MinimalApiEndpointTests
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
+    [Theory]
+    [InlineData("{}", 1, null)]
+    [InlineData("{\"weeks\":14}", 14, null)]
+    [InlineData("{\"weeks\":2,\"harness\":\"devin\"}", 2, "devin")]
+    [InlineData("{\"weeks\":2,\"harnesses\":[\"devin\",\"copilot\"]}", 2, "devin,copilot")]
+    public async Task ImportHistoryPassesItsWeeksAndHarnesses(string json, int weeks, string? harnesses)
+    {
+        await using StartedTestHost host = await StartedTestHost.StartAsync();
+
+        using StringContent payload = new(json, Encoding.UTF8, "application/json");
+        HttpResponseMessage response = await host.Client.PostAsync(new Uri("/api/kyber/import-history", UriKind.Relative), payload);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        string[]? expected = harnesses?.Split(',');
+        host.Builder.Jobs.Verify(j => j.TriggerImportHistory(weeks, expected), Times.Once);
+    }
+
+    [Theory]
+    [InlineData("[]")]
+    [InlineData("{\"weeks\":\"2\"}")]
+    [InlineData("{\"weeks\":1.5}")]
+    [InlineData("{\"weeks\":null}")]
+    [InlineData("{\"harness\":\" \"}")]
+    [InlineData("{\"harnesses\":\"devin\"}")]
+    [InlineData("{\"harnesses\":[3]}")]
+    [InlineData("{\"harness\":\"devin\",\"harnesses\":[\"copilot\"]}")]
+    public async Task ImportHistoryRefusesABodyItCannotRead(string json)
+    {
+        await using StartedTestHost host = await StartedTestHost.StartAsync();
+
+        using StringContent payload = new(json, Encoding.UTF8, "application/json");
+        HttpResponseMessage response = await host.Client.PostAsync(new Uri("/api/kyber/import-history", UriKind.Relative), payload);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        host.Builder.Jobs.Verify(j => j.TriggerImportHistory(It.IsAny<int>(), It.IsAny<IReadOnlyCollection<string>?>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task ImportHistoryMapsARefusedRequestToBadRequest()
+    {
+        await using StartedTestHost host = await StartedTestHost.StartAsync(b =>
+            b.Jobs
+                .Setup(j => j.TriggerImportHistory(It.IsAny<int>(), It.IsAny<IReadOnlyCollection<string>?>()))
+                .Throws(new DashValidationException("IMPORT_HARNESS_UNKNOWN", "'opencode' has no local history to import.")));
+
+        using StringContent payload = new("{\"harness\":\"opencode\"}", Encoding.UTF8, "application/json");
+        HttpResponseMessage response = await host.Client.PostAsync(new Uri("/api/kyber/import-history", UriKind.Relative), payload);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains("opencode", await response.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task TracesAcceptsAValidPayload()
     {

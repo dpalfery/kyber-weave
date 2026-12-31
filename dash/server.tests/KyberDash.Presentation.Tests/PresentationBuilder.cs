@@ -132,7 +132,7 @@ public class PresentationBuilder
 
         Jobs.Setup(j => j.GetStatus()).Returns(PresentationTestData.JobStatus);
         Jobs.Setup(j => j.TriggerRefresh()).Returns(new JobOutcome("succeeded"));
-        Jobs.Setup(j => j.TriggerImportHistory()).Returns(new JobOutcome("succeeded"));
+        Jobs.Setup(j => j.TriggerImportHistory(It.IsAny<int>(), It.IsAny<IReadOnlyCollection<string>?>())).Returns(new JobOutcome("succeeded"));
 
         Capture
             .Setup(c => c.InstallPlugin(It.IsAny<string>(), It.IsAny<bool>(), It.IsAny<string?>(), It.IsAny<string?>()))

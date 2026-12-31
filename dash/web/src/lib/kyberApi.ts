@@ -30,11 +30,14 @@ export type KyberProblemEntry = import('@/components/analysis/ProblemsView').Pro
 export class KyberApiError extends Error {
   readonly status: number
   readonly path: string
-  constructor(status: number, path: string) {
+  /** What the server said was wrong with the request; set only for a 400 from a job route. */
+  readonly reason: string | undefined
+  constructor(status: number, path: string, reason?: string) {
     super(`Request failed (${status}) for ${path}`)
     this.name = 'KyberApiError'
     this.status = status
     this.path = path
+    this.reason = reason
   }
 }
 
@@ -1730,6 +1733,8 @@ export interface KyberCoverageRefresh {
   historyWeeks?: number | null
   coveredThrough?: string | null
   coveredFrom?: string | null
+  /** A clean ran after the last full import, so its window no longer holds. */
+  supersededByClean?: boolean
 }
 
 /** Quarantine rows grouped by their verbatim reason. */
@@ -1930,12 +1935,19 @@ export interface KyberJobOutcome {
   failedUnits: number
 }
 
+/** The reason in a 400 body, which is about the request alone. Other bodies can carry a pid or a server path. */
+async function readRefusal(res: Response): Promise<string | undefined> {
+  const body = (await res.json().catch(() => null)) as { error?: unknown } | null
+  return typeof body?.error === 'string' ? body.error : undefined
+}
+
 /**
  * Reads the outcome of a job route. The host answers only after the pass has
  * finished, so the reply IS the result. A non-2xx reply, or a 2xx body without a
  * known outcome, is an error: a missing answer is never shown as success.
  */
 async function readJobOutcome(res: Response, path: string): Promise<KyberJobOutcome> {
+  if (res.status === 400) throw new KyberApiError(400, path, await readRefusal(res))
   if (!res.ok) throw new KyberApiError(res.status, path)
   const body = (await res.json()) as Partial<KyberJobOutcome> | null
   const known = body?.outcome === 'succeeded' || body?.outcome === 'partial'

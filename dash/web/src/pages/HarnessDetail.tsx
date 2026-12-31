@@ -82,7 +82,7 @@ export function HarnessDetail({
   const rollupMissing = harness === undefined && !loadingHarness
   const unbuiltReason =
     'Harness rollup not built: recorded runs exist but have not been aggregated. ' +
-    'Run `kyber build` (or `kyber dash refresh`) to rebuild the derived tables.'
+    'Run `kyberdash kyber build` to rebuild the derived tables.'
 
   // Construct honest 6-dimension scorecard for this harness (no composite score per D3!)
   const scorecardData: ScorecardData = useMemo(() => {
@@ -263,8 +263,7 @@ export function HarnessDetail({
           {harnessError ? ' (the harness endpoint returned no rollup)' : ''}. The six dimensions
           below are blank because nothing has been aggregated — not because the harness withheld
           telemetry. Rebuild the derived tables with{' '}
-          <code className="font-mono">kyber build</code> or{' '}
-          <code className="font-mono">kyber dash refresh</code>.
+          <code className="font-mono">kyberdash kyber build</code>.
         </div>
       )}
 

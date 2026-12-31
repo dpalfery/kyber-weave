@@ -6,7 +6,7 @@ component: KyberDash
 source-root: dash
 status: current
 owner: dpalfery
-last-reviewed: 2026-12-30
+last-reviewed: 2026-12-31
 decided-by:
   - adr/0084-kyberdash-csharp-engine
   - adr/0020-kyberdash-one-time-fork
@@ -273,7 +273,7 @@ measured turn.
 flowchart TB
     subgraph sources["Ingest sources"]
         FS["Session files<br/>41 providers, upstream parser"]
-        RF["dash refresh<br/>harness-source jobs"]
+        RF["folder refresh and import<br/>harness-source units"]
         OT["OTLP/HTTP :4318<br/>traces + logs, JSON + protobuf"]
         AS["Aspire export<br/>optional"]
     end
@@ -418,7 +418,7 @@ in this slice; both are deferred rather than overlooked.
 ### Collection-mechanism hierarchy and completeness contract
 
 PRIMARY collection is OpenTelemetry (OTel), plugin hooks, and direct database reads;
-file ingest (`dash refresh` synth and `dash import-history`) is backup and fallback
+file ingest (the scheduled folder refresh and `kyber import-history`) is backup and fallback
 only — a fallback-derived value is never billed as a primary measurement. Completeness
 is decided by the [harness collection standard](../rules/kyberdash-harness-collection.md):
 every standard-named dimension measured where the source supplies it, otherwise
@@ -1137,20 +1137,22 @@ path is available when none arrives.
 
 ## Local harness-source refresh
 
-Session files also enter the store through `kyberdash kyber refresh` (`dash/server/KyberDash.Cli/Program.cs`,
-calling `TranscriptIngestionService.RefreshHarnessSources` (`dash/server/KyberDash.Application/Services/TranscriptIngestionService.cs`).
-That path is the production local-history ingest; OTLP remains a separate receiver.
+Session files also enter the store through `TranscriptIngestionService.RefreshHarnessSources`
+(`dash/server/KyberDash.Application/Services/TranscriptIngestionService.cs`). Four callers reach it: the
+timer while `settings.folder_import.scheduled` is on, `kyber import-history` and its API route, the
+re-import after a clean, and the one import after a store rebuild. That path is the production local-history ingest; OTLP remains a separate receiver.
+`kyberdash kyber refresh` is not one of them: like `kyber build`, it only rebuilds the derived tables from
+stored records.
 
-The command opens `~/.kyberdash/canon.db` (or `--db`) and processes each harness `RefreshSourceInput` unit
-for native files or database records. Inclusion uses a UTC record window
-`[commandStartedAt − N×7 days, commandStartedAt]`; `--history-weeks` is a positive integer
-and defaults to **2**. There is no public `--provider` flag. Invalid `--history-weeks`
-exits **2** before the store opens. Failed harness jobs or derivation failure exit **1**.
-Success, including absent (`unavailable`) sources, exits **0**.
+A run processes each harness source unit, a native file or a database record. Inclusion uses a UTC record
+window `[commandStartedAt − N×7 days, commandStartedAt]`, where N is **2** for a scheduled refresh and 1 to 52
+for an import (default **1**). The [runbook](runbook.md#2c-import-folder-history-kyber-import-history) owns
+the import command's flags and exit codes.
 
 Each accepted unit is persisted with `IRelationalStoreWriter.WriteBatch`: source, session, record, and `ingest_problem` rows with `record_provenance` and `source_checkpoint` children in one transaction, plus `IOperationalStore.UpsertSourceCheckpoint` and `UpsertRefreshRun`. Every
 refresh run additionally records its coverage window in `refresh_run.history_weeks` — the
-`--history-weeks` value of that run. Rows predating window tracking read as `null`, which
+weeks that run read. The [runbook](runbook.md#2a-local-harness-source-refresh) says which runs count towards
+the window the surfaces show, and what a clean does to it. Rows predating window tracking read as `null`, which
 every surface renders as unknown with the reason "recorded before window tracking", never
 coerced to a default or to zero
 ([honest unobservability](../rules/honest-unobservability.md)). A changed unit that
@@ -1169,10 +1171,9 @@ is projected through `CanonSessionProjectorEngine.ProjectIncremental` — the sa
 (see [The shared canonical projection](#the-shared-canonical-projection)). Gemini is never a
 stored harness id; split client surfaces stay distinct. A Gemini **selector label** may still
 appear in the UI as usage / survey chrome; it is not `harness=gemini` in `canon.db`. A
-surface's **Refresh data** asks the engine to run this lifecycle over
-`POST /api/kyber/refresh`; it does not choose what is read — folder sources come from
-`settings.folder_import.scheduled`, off by default, and a terminal `kyberdash kyber refresh` is the one
-run that always imports ([ADR 0033](../adr/0033-kyberdash-surfaces-are-display-layers.md)).
+surface's **Refresh data** (`POST /api/kyber/refresh`) reads the plugin-captured counters, then runs the
+purge and the projection. It never reads the harness folders: the timer does, while
+`settings.folder_import.scheduled` is on (off by default), and so does an import someone asks for ([ADR 0033](../adr/0033-kyberdash-surfaces-are-display-layers.md)).
 
 The contract is [ADR 0016](../adr/0016-kyberdash-harness-source-refresh.md).
 
@@ -1203,7 +1204,7 @@ id-map misses fall back to `turns[index]` unless the reader declares
 readers that stamp ids only reach the positional arm for id-less calls.
 Cursor is never paired positionally. The reader honors the refresh
 `dateRange` so window-sliced calls stay aligned, and advancing the Claude family `ParserContractVersion`
-invalidates stale checkpoints so a subsequent `kyberdash kyber refresh` re-synthesizes historical
+invalidates stale checkpoints so a subsequent folder import re-synthesizes historical
 empty desktop rows that still fall inside the 14-day content-retention window. Older rows stay
 counters-only: `TranscriptIngestionService.PurgeExpiredContent` marks their parts in the same run
 ([ADR 0018](../adr/0018-kyberdash-content-retention-purge.md)). The
@@ -2643,10 +2644,9 @@ The first tick after a deploy also re-reads, once, the already-imported sources 
 estimated tokens (`droid`, `cursor` and `warp`, whose registrations carry a bumped parser contract version so their old checkpoints are refused), so the replacement needs no manual
 import. A droid, cursor or warp checkpoint at contract "1" whose source key discovery no longer returns (a deleted file, a folder that cannot be listed, or a unit re-keyed to a new key) cannot be re-read, so the re-read instead clears only the token values that version stored as estimates; they read "not measured". Sessions, records, text and harness-reported values stay. A completion marker (the refresh run keyed `kyberdash.no_estimate_reread`) is written only when no source unit failed, so a failed
 pass retries on the next tick. A pass in which source units failed is reported as `partial` with `failedUnits`, never as a
-clean success: a store constraint failure on one source unit is that unit's problem, and the rest of the import still lands. A terminal `kyberdash kyber refresh`
-always imports, because a person typing it asked for their own history back;
-so does `POST /api/kyber/import-history` / `kyberdash kyber import-history`, which never reads or
-changes the setting.
+clean success: a store constraint failure on one source unit is that unit's problem, and the rest of the import still lands. `POST /api/kyber/import-history`
+and `kyberdash kyber import-history` always import, because a person asked for their own history back; they
+never read or change the setting.
 
 The five shared settings live in `canon.db` metadata
 (`SettingsService` in `dash/server/KyberDash.Application/Services/SettingsService.cs`), so all surfaces see one answer: reads fail closed
@@ -2898,9 +2898,9 @@ The web dashboard server wires HTTP requests directly to `KyberBridgeEngine`:
 | `/api/kyber/settings` | `GET`, `PUT` | `SettingsView` | The four shared switches as JSON booleans and a number: `folderImportScheduled`, `jobsPaused`, `refreshCadenceMinutes`, `receiverHosted` ([ADR 0033](../adr/0033-kyberdash-surfaces-are-display-layers.md)). A `PUT` is partial; an unknown key or a value of the wrong type is refused whole (400), leaving every switch as it was. |
 | `/api/kyber/jobs` | `GET` | `{ refresh, paused, storeGeneration, hostedElsewhere }` | What the job host is actually doing — state, last success, last failure, next due, whether it is paused, and whether another process holds `jobs.lock`. The flat host status is mapped here once, so both surfaces read the same shape. |
 | `/api/kyber/capture` | `GET`, `POST` | `GET`: `{ platform, receiver: { hosted, liveness, detail }, harnesses: CaptureHarnessStatus[] }` · `POST`: `{ action, harness, dryRun, outcome, events, harnessState, receiver: { hosted, willEnable, enabled, enableFailed, lastManagedHarnessDisabled } }` | Harness OpenTelemetry collection ([ADR 0031](../adr/0031-kyberdash-capture-command-owns-harness-telemetry-keys.md)). `GET` is read-only: per-harness `state` (`on` / `off` / `partial` / `unknown` / `not-applicable`), install detection, files with expected and present keys, drift, warnings, manual steps, and receiver liveness probed at `/healthz` (`unknown`, not probed, when this server does not host the receiver). `POST` body is exactly `{ action: 'enable' \| 'disable', harness, dryRun }` for a managed harness (Copilot, Claude Code, OpenCode); any other key or harness is 400. A dry run returns the exact per-file changes and writes nothing. A real `enable` that ends `wrote` or `noop`, or that wrote at least one file before a later file refused, turns `settings.receiver.hosted` on afterwards; `disable` never turns it off and only reports `lastManagedHarnessDisabled`. 200 result; 400 invalid payload; 404 when the server has no store; 405 other methods; 409 `{ error, outcome: 'refused', reason, events }` on drift, conflict, unparseable, unreadable or busy; a refusal before any write changes no files (a drift refusal on disable says so), but files are written one at a time, so a later file's refusal or host error can follow earlier files already written, and `events` keeps those `wrote` events; 413 body over 64KB; 415 non-JSON content type; 500 fixed `{ error: 'Capture failed' }` (no path or host error text crosses the wire). |
-| `/api/kyber/refresh` | `POST` | `202 { accepted: true }` · `409 { error }` · `500 { error }` | Ask the host to run a refresh; the body names the asking surface (`{ surface: 'tray' \| 'web' }`). `scheduled` and `cli` are not accepted from a client: the host owns the schedule, and a client-triggered run must name the surface that asked. Answers as soon as the job is taken, not when it finishes, so the outcome is read from `GET /api/kyber/jobs`. 400 invalid body; 409 `{ error }` when this server started nothing (job declined, busy, or hosted elsewhere); 500 `{ error }` when the spawn itself failed (a fixed string — no paths cross the wire). |
+| `/api/kyber/refresh` | `POST` | `200 { outcome, failedUnits }` · `409 { outcome }` · `500 { outcome, reason }` | Run a refresh: the plugin-captured counters, the retention purge and the projection ([§2a](runbook.md#2a-local-harness-source-refresh) of the runbook). It takes no body and never reads the harness folders. It answers when the refresh has finished: 200 with `succeeded` or `partial`; 409 when the jobs are paused, a job is already running or another process hosts the jobs; 500 when the refresh failed. |
 | `/api/kyber/clean` | `POST` | `CleanReport` | User-initiated database clean ([ADR 0032](../adr/0032-kyberdash-user-initiated-clean.md)). Body carries exactly one scope (`all: true` or a non-empty `harnesses` list), explicit `confirm: true`, and the optional `reingestWeeks` window (1–52; absent or null means no re-ingest, which is the default). 200 with the wipe counts and re-ingest summary; 400 invalid body/scope; 405 non-POST; 409 lock busy; 413 body over 64KB; 500 bounded failure. |
-| `/api/kyber/import-history` | `POST` | `202 { accepted: true }` · `409 { error }` · `500 { error }` | One-off folder history import ([§2c](../dash/runbook.md#2c-import-folder-history-dash-import-history) of the runbook). The **request body** is `{ weeks?, harness? \| harnesses? }` — `weeks` defaults to 1 and is capped at 52, and the singular and plural harness keys are mutually exclusive (either may be omitted, meaning every readable harness). Never reads or changes `settings.folder_import.scheduled`. 400 invalid payload; 409 `{ error }` when a job is already running here; 500 `{ error }` when the spawn itself failed. Like refresh, it answers once the job is taken, so the outcome is read from `GET /api/kyber/jobs`. |
+| `/api/kyber/import-history` | `POST` | `200 { outcome, failedUnits }` · `400 { error }` · `409 { outcome }` · `500 { outcome, reason }` | One-off folder history import ([§2c](../dash/runbook.md#2c-import-folder-history-kyber-import-history) of the runbook). The **request body** is `{ weeks?, harness? \| harnesses? }`: `weeks` defaults to 1 and is capped at 52, and the singular and plural harness keys are mutually exclusive (either may be omitted, meaning every readable harness). A family name stands for its members with local files. Never reads or changes `settings.folder_import.scheduled`. It answers when the import has finished: 200 with `succeeded` or `partial`; 400 for a payload it cannot read, a window out of range or a harness with no local history; 409 when a job is already running or another process hosts the jobs. |
 
 All `/api/kyber/*` responses return standard headers (`content-type: application/json; charset=utf-8`, `cache-control: no-store`). Unrecognized `/api/kyber/*` routes return HTTP 404 JSON (guaranteed never to fall through to SPA HTML), and non-GET requests return HTTP 405 Method Not Allowed. `GET /api/kyber/context` and `GET /api/kyber/schema` are gone — deleted with no live caller ([ADR 0041](../adr/0041-kyberdash-retire-legacy-context-schema-routes.md)) — and answer this generic 404 like any unknown path; a non-GET on either answers 404 rather than 405.
 
@@ -3171,7 +3171,7 @@ REST/MCP endpoints. The measured rationale behind the architecture is preserved 
 - [ADR 0013](../adr/0013-telemetry-grounded-finding-contracts-and-waste-ranking.md) — telemetry-grounded finding contracts, waste ranking formula, and relocation discipline.
 - [ADR 0014](../adr/0014-unclipped-turn-inspection-and-copy-out-protocol.md) — unclipped turn context inspection, rolling retention window, and copy-out protocol.
 - [ADR 0015](../adr/0015-opt-in-llm-context-review-seam.md) — opt-in LLM context review seam and finding isolation.
-- [ADR 0016](../adr/0016-kyberdash-harness-source-refresh.md) — harness-source jobs, split client identity, schema-11 checkpoints, and `dash refresh`.
+- [ADR 0016](../adr/0016-kyberdash-harness-source-refresh.md) — harness-source jobs, split client identity, schema-11 checkpoints, and the refresh lifecycle.
 - [ADR 0018](../adr/0018-kyberdash-content-retention-purge.md) — stored content with a 14-day automatic purge after refresh.
 - [ADR 0038](../adr/0038-post-run-transcript-sync-subagent-hierarchy.md) — post-run transcript synchronization, stable-identity subagent session hierarchy, Schema v20, and read-time spend rollups.
 - [ADR 0041](../adr/0041-kyberdash-retire-legacy-context-schema-routes.md) — the legacy context and schema routes are deleted with no live caller; the timeline clause of ADR 0007 D3 stands.

@@ -302,10 +302,27 @@ pub struct LoopbackFetcher {
 /// Action answers are small status documents; anything larger is not one.
 const MAX_ACTION_BODY_BYTES: u64 = 64 * 1024;
 
+/// The request reached the server, but no answer came within the deadline. The
+/// server may still be doing what was asked.
+#[derive(Debug)]
+pub struct NoAnswerYet;
+
+impl std::fmt::Display for NoAnswerYet {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("the server has not answered yet")
+    }
+}
+
+impl std::error::Error for NoAnswerYet {}
+
 impl LoopbackFetcher {
     pub fn new() -> Result<Self> {
+        Self::with_timeout(REQUEST_TIMEOUT)
+    }
+
+    fn with_timeout(timeout: Duration) -> Result<Self> {
         let client = reqwest::blocking::Client::builder()
-            .timeout(REQUEST_TIMEOUT)
+            .timeout(timeout)
             .redirect(reqwest::redirect::Policy::none())
             .no_proxy()
             .build()?;
@@ -355,7 +372,13 @@ impl LoopbackClient for LoopbackFetcher {
             Method::Post => self.client.post(&checked).json(body),
             Method::Put => self.client.put(&checked).json(body),
         };
-        let response = request.send()?;
+        let response = request.send().map_err(|error| {
+            if error.is_timeout() && !error.is_connect() {
+                anyhow::Error::new(NoAnswerYet)
+            } else {
+                error.into()
+            }
+        })?;
         let status = response.status().as_u16();
         let mut text = String::new();
         response
@@ -427,6 +450,28 @@ mod tests {
             self.deadlines.push((url.to_string(), timeout));
             self.get(url)
         }
+    }
+
+    #[test]
+    fn an_action_the_server_has_not_answered_is_told_apart_from_an_unreachable_server() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+        let url = format!(
+            "http://{}{IMPORT_HISTORY_PATH}",
+            listener.local_addr().expect("address")
+        );
+        let mut fetcher =
+            LoopbackFetcher::with_timeout(Duration::from_millis(200)).expect("fetcher");
+
+        let silent = fetcher
+            .send(Method::Post, &url, &json!({}))
+            .expect_err("nothing answers");
+        assert!(silent.is::<NoAnswerYet>(), "{silent:?}");
+
+        drop(listener);
+        let gone = fetcher
+            .send(Method::Post, &url, &json!({}))
+            .expect_err("nothing listens");
+        assert!(!gone.is::<NoAnswerYet>(), "{gone:?}");
     }
 
     /// The runtime bounds each document read with a deadline it passes in. A

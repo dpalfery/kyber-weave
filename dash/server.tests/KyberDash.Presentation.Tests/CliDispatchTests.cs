@@ -1,5 +1,6 @@
 using System.Text.Json;
 using KyberDash.Cli;
+using KyberDash.Core.Exceptions;
 using KyberDash.Domain;
 using Microsoft.Extensions.DependencyInjection;
 using Moq;
@@ -451,6 +452,70 @@ public class CliDispatchTests
         using JsonDocument body = JsonDocument.Parse(run.Output);
         Assert.Equal(4747, body.RootElement.GetProperty("dashboardPort").GetInt32());
         run.Builder.Settings.Verify(s => s.GetSettings(), Times.AtLeastOnce);
+    }
+
+    [Fact]
+    public async Task ImportHistoryPassesItsWeeksAndHarnesses()
+    {
+        CliRun run = await CliRun.ExecuteAsync(
+            ["kyber", "import-history", "--weeks", "14", "--harness", "devin", "--harness", "copilot", "--db", "store.db"]);
+
+        Assert.Equal(0, run.ExitCode);
+        Assert.Contains("last 14 week(s)", run.Output, StringComparison.Ordinal);
+        Assert.Contains("listed under Problems", run.Output, StringComparison.Ordinal);
+        string[] harnesses = ["devin", "copilot"];
+        run.Builder.Jobs.Verify(j => j.TriggerImportHistory(14, harnesses), Times.Once);
+        run.Builder.Projection.Verify(p => p.ProjectAll(), Times.Never);
+    }
+
+    [Fact]
+    public async Task ImportHistoryDefaultsToOneWeekOfEveryHarness()
+    {
+        CliRun run = await CliRun.ExecuteAsync(["kyber", "import-history"]);
+
+        Assert.Equal(0, run.ExitCode);
+        run.Builder.Jobs.Verify(j => j.TriggerImportHistory(1, null), Times.Once);
+    }
+
+    [Theory]
+    [InlineData("--weeks")]
+    [InlineData("--weeks", "two")]
+    [InlineData("--weeks", "-1")]
+    [InlineData("--harness")]
+    [InlineData("--history-weeks", "4")]
+    public async Task ImportHistoryRefusesOptionsItCannotRead(params string[] options)
+    {
+        CliRun run = await CliRun.ExecuteAsync(["kyber", "import-history", .. options]);
+
+        Assert.Equal(2, run.ExitCode);
+        Assert.Contains("Usage:", run.Error, StringComparison.Ordinal);
+        run.Builder.Jobs.Verify(j => j.TriggerImportHistory(It.IsAny<int>(), It.IsAny<IReadOnlyCollection<string>?>()), Times.Never);
+    }
+
+    [Theory]
+    [InlineData("partial", 1, "3 source(s) could not be read")]
+    [InlineData("failed", 1, "disk full")]
+    [InlineData("busy", 3, "nothing was imported")]
+    [InlineData("hosted-elsewhere", 3, "nothing was imported")]
+    public async Task ImportHistoryReportsAnImportThatDidNotFullySucceed(string outcome, int exitCode, string message)
+    {
+        CliRun run = await CliRun.ExecuteAsync(["kyber", "import-history"], b => b.Jobs
+            .Setup(j => j.TriggerImportHistory(It.IsAny<int>(), It.IsAny<IReadOnlyCollection<string>?>()))
+            .Returns(new JobOutcome(outcome, "disk full", 3)));
+
+        Assert.Equal(exitCode, run.ExitCode);
+        Assert.Contains(message, run.Error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ImportHistoryReportsARefusedRequestAsAUsageError()
+    {
+        CliRun run = await CliRun.ExecuteAsync(["kyber", "import-history", "--weeks", "53"], b => b.Jobs
+            .Setup(j => j.TriggerImportHistory(It.IsAny<int>(), It.IsAny<IReadOnlyCollection<string>?>()))
+            .Throws(new DashValidationException("IMPORT_WEEKS_OUT_OF_RANGE", "weeks is out of range")));
+
+        Assert.Equal(2, run.ExitCode);
+        Assert.Contains("weeks is out of range", run.Error, StringComparison.Ordinal);
     }
 
     [Fact]

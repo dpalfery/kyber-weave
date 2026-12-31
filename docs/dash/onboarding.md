@@ -5,7 +5,7 @@ doc-type: onboarding
 component: KyberDash
 source-root: dash
 owner: dpalfery
-last-reviewed: 2026-11-09
+last-reviewed: 2026-12-31
 status: current
 ---
 
@@ -177,7 +177,7 @@ before the store is opened, so a refused write leaves the filesystem as it found
 
 | Setting (short form) | Default | Effect |
 |---|---|---|
-| `folder_import.scheduled` | `off` | Whether **scheduled**, tray, and web refreshes read local harness folders. A terminal `dash refresh` and `dash import-history` are never gated by it — a person asking for their own history always gets it. |
+| `folder_import.scheduled` | `off` | Whether the **scheduled** refresh reads local harness folders. An import you ask for (`kyber import-history`, or the dashboard or tray) is never gated by it — a person asking for their own history always gets it. |
 | `jobs.paused` | `off` | Pauses the engine's scheduled jobs. Manual refresh, import, and clean, the OTLP receiver's ingest, and the retention purge all carry on. |
 | `jobs.refresh_cadence_minutes` | `5` | How often the job host looks for work; a whole number of minutes, `1` to `1440`. |
 | `receiver.hosted` | `off` | Whether the `kyberdash web` server runs the OTLP receiver child. |

@@ -78,6 +78,15 @@ function outcomeLine(noun: 'Refresh' | 'Import', outcome: KyberJobOutcome): stri
   return `${noun} finished.`
 }
 
+/** The line a refused import shows. A 409 or a 5xx body can carry a pid or a server path, so it is never quoted. */
+function importFailureLine(error: unknown): string {
+  if (error instanceof KyberApiError) {
+    if (error.status === 409) return 'Another job is running, so nothing was imported.'
+    if (error.reason !== undefined) return `Nothing was imported: ${error.reason}`
+  }
+  return 'Folder-history import could not be started.'
+}
+
 /**
  * The refresh cadence in minutes, or null when the field cannot be one. The
  * range is the server's own (a day is the top of a useful cadence), and it is
@@ -172,9 +181,9 @@ export function MaintenancePanel({ harnesses }: MaintenancePanelProps) {
       setImportError(outcome.outcome === 'partial')
       setImportStatus(outcomeLine('Import', outcome))
     },
-    onError: () => {
+    onError: (error: unknown) => {
       setImportError(true)
-      setImportStatus('Folder-history import could not be started.')
+      setImportStatus(importFailureLine(error))
     },
     onSettled: settle,
   })

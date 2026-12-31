@@ -401,12 +401,15 @@ internal sealed class OperationalStore : IOperationalStore
     }
 
     /// <inheritdoc />
-    public IReadOnlyList<RefreshRunRow> ListRefreshRuns(int limit = 20)
+    public IReadOnlyList<RefreshRunRow> ListRefreshRuns(int limit = 20, bool everyHarnessOnly = false)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(limit);
         Dictionary<string, object?> parameters = SqlText.NewParameters();
+        string? filter = everyHarnessOnly
+            ? $"rr.trigger NOT IN ({string.Join(", ", RefreshRunRow.SomeHarnessesTriggers.Select(trigger => SqlText.Bind(parameters, trigger)))})"
+            : null;
         string orderAndLimit = "ORDER BY rr.started_at_utc DESC, rr.rowid ASC LIMIT " + SqlText.Bind(parameters, limit);
-        return QueryRefreshRuns(filterPredicate: null, parameters, orderAndLimit);
+        return QueryRefreshRuns(filter, parameters, orderAndLimit);
     }
 
     /// <inheritdoc />

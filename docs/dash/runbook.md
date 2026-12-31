@@ -6,7 +6,7 @@ status: current
 component: KyberDash
 source-root: dash
 owner: dpalfery
-last-reviewed: 2026-12-06
+last-reviewed: 2026-12-31
 decided-by:
   - adr/0084-kyberdash-csharp-engine
   - adr/0031-kyberdash-capture-command-owns-harness-telemetry-keys
@@ -118,8 +118,8 @@ flowchart TD
   never starts `kyber otel`. Inside `kyberdash web`, `OtlpCollectorService` runs in-process on OTLP
   port 4318 while `settings.receiverHosted` is enabled, and `JobSchedulerService` runs scheduled
   maintenance in-process under `JobsLease` (`jobs.lock`). Neither spawns Node worker children.
-- **One shared projection**: whichever entry fills the store — `kyber refresh`, live OTLP
-  ingest, or `kyber build` — the derived data every surface reads is produced by the same
+- **One shared projection**: whichever entry fills the store — a folder import or live OTLP
+  ingest — or rebuilds it (`kyber build`), the derived data every surface reads is produced by the same
   `CanonSessionProjectorEngine.ProjectIncremental()` pipeline (`dash/server/KyberDash.Application`). There is no
   second derivation and no raw-record reporting path — see
   [The shared canonical projection](architecture.md#the-shared-canonical-projection).
@@ -253,7 +253,7 @@ If new OpenCode sessions do not appear in KyberDash after an install or an upgra
 KyberDash cannot restart it for you. The 2026-10-31 live gate did not see OpenCode reload the plugin without
 a restart, so restart it.
 
-There is no OpenCode import. `dash refresh` does not read OpenCode data, and the plugin is the only source.
+There is no OpenCode import. A folder import does not read OpenCode data, and the plugin is the only source.
 What each path measures is in the [telemetry inventory](telemetry-inventory.md).
 
 **Old OpenCode rows.** Rows written before this pipeline (from contract-2 spans or the removed table import)
@@ -460,58 +460,61 @@ This rebuilds:
 service wraps — so a manual rebuild and an automatic projection
 produce identical derived rows.
 
-### 2a. Local harness-source refresh (`dash refresh`)
+### 2a. Local harness-source refresh
 
-Fill or update `canon.db` from installed native session stores, then record the content-retention
-mark and rebuild derived tables:
+Five things read the session files and databases the harnesses keep on this machine:
 
-```bash
-kyberdash kyber refresh
-kyberdash kyber refresh --db /tmp/canon.db
-```
+- **The timer**, only while `settings.folder_import.scheduled` is on. It is **off** by default
+  ([§2d](#2d-shared-settings-and-pause)). Each tick reads the last 2 weeks.
+- **An import you ask for** ([§2c](#2c-import-folder-history-kyber-import-history)), from the terminal, the
+  dashboard or the tray. The setting does not affect it.
+- **The re-import after a clean**, when you ask for one ([§2b](#2b-database-clean-dash-clean)).
+- **The import after a store rebuild.** When the engine starts on a store it had to rebuild from an older
+  schema, it reads the last 2 weeks of every harness once, whatever the setting says.
+- **The one-time re-read** of already-imported Droid, Cursor and Warp files, on the first tick that is not
+  paused, whatever the setting says.
 
-`--db` selects the store (default `~/.kyberdash/canon.db`). `--history-weeks <n>` is a
-positive integer; omission is **2**. There is no public `--provider` flag. Usage errors
-exit **2** before the database is opened. Any failed harness job or derivation failure
-exits **1**. Complete success, including sources that are not installed, exits **0**.
+With the setting off, a tick still reads the files of the sessions a plugin captured, for their counters,
+then runs the retention purge and the projection. Apart from that one-time re-read, it writes no `refresh_run` row, so the audit trail never
+claims a source read that did not happen. **Refresh data** in the dashboard and the tray
+(`POST /api/kyber/refresh`) runs those same steps and does not read the harness folders, whatever the
+setting says ([ADR 0033](../adr/0033-kyberdash-surfaces-are-display-layers.md)).
 
-The command runs one job per harness-source descriptor ([ADR 0016](../adr/0016-kyberdash-harness-source-refresh.md)),
-commits with `CanonStoreRepository.CommitSourceUnit`, then runs `CanonRefreshEngine.PurgeExpiredContent` (14-day content window;
-`records.raw` kept) and projects the store through `CanonSessionProjectorEngine.ProjectIncremental` — the shared full
-projection that the live OTLP receiver also drives. Output is a
-per-harness table plus a derived summary; diagnostics for `failed`/`partial` rows go to
-stderr without chat content or raw paths. Use a temporary `--db` when experimenting.
+`kyberdash kyber refresh` in a terminal does not import. It does the same work as `kyberdash kyber build`
+([§2](#2-derived-projection-rebuilding-kyber-build)): it rebuilds the derived tables from the records the
+store already holds. To bring in history, use `kyberdash kyber import-history`.
 
-A terminal `dash refresh` always reads folder sources. The scheduled, tray, and web runs do
-not: they honour the shared setting `settings.folder_import.scheduled`, which is **off** by
-default ([§2d](#2d-shared-settings-and-pause)); with it off, a scheduled tick runs only the
-maintenance pass — the retention purge plus the projection — writes no `refresh_run` row
-(so the audit trail never claims a source read that did not happen), and prints the skip line
-`Folder sources skipped (scheduled folder import is off)`. A dashboard or tray refresh asks
-the engine over `POST /api/kyber/refresh`; it runs the same refresh and is gated by the same
-setting ([ADR 0016](../adr/0016-kyberdash-harness-source-refresh.md) decision 1,
-[ADR 0033](../adr/0033-kyberdash-surfaces-are-display-layers.md)).
+A run that reads the harness folders processes one source unit at a time
+([ADR 0016](../adr/0016-kyberdash-harness-source-refresh.md)), then marks content past the 14-day window
+(`records.raw` is kept) and projects the store through `CanonSessionProjectorEngine.ProjectIncremental`,
+the projection the live OTLP receiver also drives. The re-import after a clean stops before the projection;
+the next tick or page read does it.
 
 Parser-contract bumps: each harness-source descriptor carries a
 `parserContractVersion`. When Claude family parsing output changes — for example
 attaching conversation/tool-result parts on Desktop/CLI file-synth records
 ([issue #216](https://github.com/dpalfery/kyber-weave/issues/216)) — that version
-advances and the next `dash refresh` treats prior `source_checkpoint` rows as
+advances and the next folder import treats prior `source_checkpoint` rows as
 stale, re-reads transcript files, and re-synthesizes affected units still
 inside the 14-day content-retention window. Rows older than that floor are
-not rewritten — the same refresh would empty their parts via
+not rewritten — the same import would empty their parts via
 `CanonRefreshEngine.PurgeExpiredContent`. No separate repair command is required; prefer a
 temporary `--db` when validating a bump.
 Capturable versus inherent-empty Claude buckets are recorded in the
 [telemetry inventory](telemetry-inventory.md#claude-desktop-and-cli-file-synth-parts-issue-216).
 
 Coverage window persistence: every refresh run records its window in
-`refresh_run.history_weeks` (added in schema 16). The value is the `--history-weeks` argument of
-that run (default 2). Rows written before window tracking read as `null`, which surfaces
+`refresh_run.history_weeks` (added in schema 16). The value is the number of weeks that run read:
+2 for a scheduled refresh, and 1 to 52 for an import (default 1). An import of named harnesses
+(trigger `import`) and the one-time re-read of some harnesses (trigger `reread`) are left out of the
+coverage window and of the last success and failure, because they say nothing about the other
+harnesses. A run whose only failures are databases it could not read keeps its window, and its summary
+counts them. A clean voids the window until the next full import, which surfaces render as "coverage
+window unknown (a clean ran since the last full import)". Rows written before window tracking read as `null`, which surfaces
 render as "coverage window unknown (recorded before window tracking)" — never as 2 and
 never as 0, per [honest unobservability](../rules/honest-unobservability.md). A scoped
 window with no session names the widening command
-(`kyberdash dash refresh --history-weeks <n>`), not just the bare refresh.
+(`kyberdash kyber import-history --weeks <n>`).
 
 Ingest activity audit: the live OTLP receiver writes one `ingest_log` row per distinct
 span source in each decoded batch (source is `service.name`, `'otlp'` when unnamed), sized
@@ -527,7 +530,8 @@ per-reason quarantine counts, and `source_checkpoint` statuses including `partia
 empty log and empty table yield `{ status: 'unknown' }` with a reason, never a zero.
 The dashboard's **Status** panel reads that route and lists sources discovered but not
 ingested, grouped by their persisted reason: `window_filtered` (all native records predate the
-refresh window; widen `--history-weeks` to ingest them) or `no_recordable_events` (the file
+refresh window; import more weeks with
+`kyberdash kyber import-history --weeks <n>`) or `no_recordable_events` (the file
 holds no usage or model events, so there is nothing to ingest).
 
 ### 2a.1 Degraded-but-successful refresh (`derivation_failed`)
@@ -564,12 +568,12 @@ kyberdash kyber clean --harness pi --harness cursor --yes
 
 `--all` or at least one `--harness <id>` is required, and so is `--yes`: without the
 flag the command exits **2** before the store opens (the CLI is non-interactive, so there
-is no prompt). A held refresh lock exits **3** with nothing written; clean failure exits
+is no prompt). A clean failure exits
 **1**; success exits **0**.
 
 **A clean does not re-import folder history.** The window is opt-in: pass
 `--reingest-weeks <n>` (a whole number of weeks, 1 to 52) to get the source logs back in
-the same run, or leave it off and run [`dash import-history`](#2c-import-folder-history-dash-import-history)
+the same run, or leave it off and run [`kyber import-history`](#2c-import-folder-history-kyber-import-history)
 afterwards. `--no-reingest` is still accepted and is now just the stated default, so a
 script written against it keeps working. Nothing re-imports on its own later either: the
 next scheduled refresh reads folder sources only while
@@ -617,34 +621,42 @@ engine, delete `canon.db` and its `canon.db-wal` and `canon.db-shm` files (`KYBE
 path), then start it. The store recreates the schema on first open and the first write triggers a full
 projection. There is no backup and no undo, and OTLP-collected records do not come back.
 
-### 2c. Import folder history (`dash import-history`)
+### 2c. Import folder history (`kyber import-history`)
 
 The one-off backfill, kept as its own command so "import this once" stays visibly a
 different decision from "keep importing":
 
 ```bash
 kyberdash kyber import-history
-kyberdash kyber import-history --db /tmp/canon.db
+kyberdash kyber import-history --weeks 14 --harness devin
 ```
 
 `--weeks <n>` is a whole number of weeks, 1 to 52; omission means **1** (the last 7 days).
 `--harness <id>` narrows the import, repeatably. The command never reads or changes
 `settings.folder_import.scheduled` and is always allowed: whatever the setting says, an
-explicit import imports. Usage errors exit **2** before the store opens; a held refresh
-lock exits **3**; a failed import exits **1**; success exits **0**.
+explicit import imports. A family name such as `copilot` stands for every member with local files.
+A usage error, or a harness with no local history, exits **2**; success exits **0**. An import that
+failed exits **1**, and so does one that could not read a source: a session database it could not open
+or whose tables it does not recognise, or a session that is too large. A session the listing of a
+database leaves out, for example because its stored time is unusable, does not change the exit code.
+Each source or session that was not read is listed under **Problems** in the dashboard. An import that
+failed outright prints its reason instead.
+
+While the dashboard or the tray is running, its engine owns imports. The command then imports
+nothing and exits **3**: use **Import folder history** in the dashboard or the tray instead.
 
 The dashboard reaches it at `POST /api/kyber/import-history` with a body carrying
 `{weeks?, harness | harnesses}`, from the Maintenance panel's **Import folder history**
 control; the tray reaches the same route from its popover.
 
 **Importing `antigravity-cli`.** `--harness antigravity` selects only the `~/.gemini/antigravity`
-descriptor. `antigravity-cli` and `antigravity-ide` are separate descriptors, so name them
-explicitly. To import the `antigravity-cli` conversations, name that harness and use a window of at
+descriptor. `antigravity-cli` is a separate descriptor, so name it explicitly. `antigravity-ide` has no
+local history to import, so naming it is refused. To import the `antigravity-cli` conversations, name that harness and use a window of at
 least 2 weeks. The window is counted in whole weeks back from the run, so an older conversation is
 not read:
 
 ```bash
-kyberdash kyber import-history
+kyberdash kyber import-history --weeks 2 --harness antigravity-cli
 ```
 
 The dashboard's import picker offers only harnesses that already hold samples (`sampleCount > 0`,
@@ -652,10 +664,8 @@ The dashboard's import picker offers only harnesses that already hold samples (`
 the command above is the way to import it. The picker cannot offer it today (todo
 [antigravity-cli-backfill-import-picker](../todo/antigravity-cli-backfill-import-picker.md)).
 
-A `--harness antigravity` import, or a refresh run with that id, does not include `antigravity-cli`
-or `antigravity-ide`. The family scope is shadowed by the descriptor id (todo
-[antigravity-family-scope-resolve-harness](../todo/antigravity-family-scope-resolve-harness.md)), so
-name each descriptor. Use a window of at least two weeks, so that the chosen conversation falls inside it.
+A `--harness antigravity` import does not include `antigravity-cli`, because `antigravity` has local
+files of its own and so stands only for itself. Name both to import both. Use a window of at least two weeks, so that the chosen conversation falls inside it.
 After an import, the transcript activity appears only for sessions whose conversation database was
 imported. OTLP-only sessions with no conversation database, and those with a slug session id, get
 no transcript activity (see the [telemetry inventory](telemetry-inventory.md#antigravity-transcript-pairing)).
@@ -679,7 +689,7 @@ Changes to shared settings are applied through the REST API (`PUT /api/kyber/set
 
 | Setting (short form) | Metadata key | Default | Effect |
 |---|---|---|---|
-| `folder_import.scheduled` | `settings.folder_import.scheduled` | `off` | Whether **scheduled**, tray, and web refreshes read folder sources. A terminal `dash refresh` and `dash import-history` are never gated by it. |
+| `folder_import.scheduled` | `settings.folder_import.scheduled` | `off` | Whether the **scheduled** refresh reads folder sources. An import you ask for (`kyber import-history`, or the dashboard or tray) is never gated by it. |
 | `jobs.paused` | `settings.jobs.paused` | `off` | Pauses the scheduled jobs — see below. |
 | `jobs.refresh_cadence_minutes` | `settings.jobs.refresh_cadence_minutes` | `5` | How often the job host looks for work; a whole number of minutes, 1 to 1440. |
 | `receiver.hosted` | `settings.receiver.hosted` | `off` | Whether the `kyberdash web` server runs the OTLP receiver child. |
@@ -734,7 +744,7 @@ continues even after you quit the menu bar.
 
 ### 2e.1 Upgrading the store to schema 24 (duplicate record repair)
 
-Schema 24 removes duplicate call records that earlier builds wrote. The first build of this version to open an existing `canon.db` runs it once. That is `dash refresh`, `kyberdash web`, or any other command that opens the store. Back the store up first, as in [§5](#5-store-schema-migration-and-problem-deduplication).
+Schema 24 removes duplicate call records that earlier builds wrote. The first build of this version to open an existing `canon.db` runs it once. That is `kyberdash web`, `kyberdash kyber import-history`, or any other command that opens the store. Back the store up first, as in [§5](#5-store-schema-migration-and-problem-deduplication).
 
 What the upgrade does:
 
@@ -742,7 +752,7 @@ What the upgrade does:
 - **Rebuilds the projection.** The records write marker moves, so the next projection rebuilds all sessions and runs. Nothing else needs running.
 - **Runs once.** A second open finds nothing to delete and changes nothing.
 
-Expected cost. On a 5.6 GB store the scan takes about one to two minutes. `dash refresh` waits for it on its first open. `kyberdash web` runs it in steps that yield, so the engine stays responsive. On a copy of the owner's store measured on 2026-11-10, the 0.1.8-rc.25 build ran out of memory during `dash refresh`. The fixed build's first `dash refresh` removed 15,627 duplicate call rows and 6,222 tool rows, exited 0 in 148 seconds, and peaked at 4.1 GB resident. That run had no harness sources readable. With the sources readable and unchanged, the first refresh after the repair took 203 seconds, peaked at 4.8 GB resident and added no rows, and a second refresh changed no row counts.
+Expected cost. On a 5.6 GB store the scan takes about one to two minutes. A terminal command waits for it on its first open. `kyberdash web` runs it in steps that yield, so the engine stays responsive. On a copy of the owner's store measured on 2026-11-10, the 0.1.8-rc.25 build ran out of memory during its first refresh. The fixed build's first refresh removed 15,627 duplicate call rows and 6,222 tool rows, exited 0 in 148 seconds, and peaked at 4.1 GB resident. That run had no harness sources readable. With the sources readable and unchanged, the first refresh after the repair took 203 seconds, peaked at 4.8 GB resident and added no rows, and a second refresh changed no row counts.
 
 The file does not shrink. Freed pages are reused for new rows. Reclaiming them on disk is a separate step, not part of the upgrade.
 
@@ -799,7 +809,7 @@ kyberdash kyber build --db ~/.kyberdash/canon.db
 `kyber build` re-projects the derived rows from the stored records, so the `skills` block and
 the new finding stamps are written without re-ingesting. It cannot add data that the stored
 records never held. The Claude `skill_listing` listing (`kyber.skills.listed`) and the invoked
-names (`kyber.skills.invoked`) reach a record only when `dash refresh` re-synthesizes its unit,
+names (`kyber.skills.invoked`) reach a record only when a folder import re-synthesizes its unit,
 which the parser-contract bumps trigger for the affected harnesses. Whether older sessions gain
 those attributes after a refresh is **unverified**. Prefer a temporary `--db` when you want to
 validate before touching the live store:
@@ -976,7 +986,7 @@ a higher count. This is expected, not a fault.
 
 **Derived session rows.** The relink changes stored records, not the derived session rows (the session
 payload, which includes the Skills view). A relink that enriched at least one call requests the
-projection itself; otherwise a `dash refresh`, an accepted OTLP batch, or a manual build rebuilds
+projection itself; otherwise a refresh, an accepted OTLP batch, or a manual build rebuilds
 them. If a session still shows no skill listing after a restart,
 run the build against the store:
 
@@ -1120,12 +1130,6 @@ kyberdash kyber build
 kyberdash kyber refresh
 ```
 
-`--source <name>` restricts renormalization to traces containing that source
-and restricts the excluded-harness remediation sweep the same way, so traces
-from other sources — and their derived sessions — are left untouched.
-Prefer it whenever the repair is scoped to one source (for example,
-re-attributing live Antigravity rows after an adapter change).
-
 A renormalization keeps the content a record already collected and gains the
 content the adapter derives from the same raw evidence for the buckets the
 collected content left empty. The collected content wins every bucket it
@@ -1169,7 +1173,7 @@ standing privacy and storage liability ([ADR 0014](../adr/0014-unclipped-turn-in
   [ADR 0035](../adr/0035-kyberdash-quarantine-raw-packet-evidence.md)). Never read the 14-day
   window as "all prompt text expires"; raw packets outlive it by design
   ([ADR 0018](../adr/0018-kyberdash-content-retention-purge.md)).
-- There is no shipped `kyber purge-content` CLI. Re-running `dash refresh` advances the retention
+- There is no shipped `kyber purge-content` CLI. Each timer tick, **Refresh data** or import advances the retention
   mark only; it deletes nothing.
 
 ### 5. LLM Review Provider Configuration & Privacy Guardrails
@@ -1440,7 +1444,7 @@ filters, so narrowing one page's scope never touches the A/B selectors.
     - *Antigravity and Copilot CLI.* Antigravity shows the listed names and invoked counts from
       the `SKILL.md` reads the conversation transcript recorded; a read is not proof the skill was
       followed. Copilot CLI shows the listed names from the `<available_skills>` block of the
-      system prompt in its journal, which `dash refresh` reads. Its invoked counts come from the
+      system prompt in its journal, which a folder import reads. Its invoked counts come from the
       `skill` tool requests the parser reads on each message; a session with none shows not measurable.
       (`KyberBridgeEngine.BuildSkillsPayload` does not currently emit `description` or
       `derived_tokens` on `/skills`, so per-row token counts are not shown.)
@@ -1489,7 +1493,7 @@ neither holds a scheduler or an engine rule of its own
 ([`rules/kyberdash-display-layer`](../rules/kyberdash-display-layer.md)).
 
 **Status is read-only.** It carries the ingest coverage payload from
-`GET /api/kyber/coverage` ([§2a](#2a-local-harness-source-refresh-dash-refresh)): the
+`GET /api/kyber/coverage` ([§2a](#2a-local-harness-source-refresh)): the
 persisted refresh window and last successful run, per-source ingest activity with
 last-received, per-reason quarantine counts, `source_checkpoint` statuses including `partial`,
 and the zero-record reasons grouped by their persisted cause. It starts no job and writes
@@ -1501,13 +1505,13 @@ an `/api/kyber/*` call; the panel holds no scheduler of its own
 ([`rules/kyberdash-display-layer`](../rules/kyberdash-display-layer.md)):
 
 - **Scheduled jobs**: Pause/Resume (writes `jobsPaused` over `PUT /api/kyber/settings`) and
-  **Refresh data** (`POST /api/kyber/refresh`, which returns as soon as the host has taken
-  the job, not when it finishes). The button label and the paused state read from
+  **Refresh data** (`POST /api/kyber/refresh`, which answers when the refresh has
+  finished). The button label and the paused state read from
   `GET /api/kyber/jobs` — what the host is actually doing — not from the setting echo.
   Nothing is disabled while paused: manual refresh, import, and clean still work
   ([§2d](#2d-shared-settings-and-pause)).
 - **Import folder history**: `POST /api/kyber/import-history` with a week window and optional
-  harness scope ([§2c](#2c-import-folder-history-dash-import-history)). It never changes the
+  harness scope ([§2c](#2c-import-folder-history-kyber-import-history)). It never changes the
   scheduled-import setting.
 - **Shared settings**: **Import folder history on a schedule**
   (`folderImportScheduled`), **Refresh cadence** (`refreshCadenceMinutes`), and the
@@ -1827,7 +1831,7 @@ touches `kilo.jsonc` or the OTLP receiver. The row reports whether Kilo is insta
 ```bash
 # either turn on Maintenance → Scheduled folder import,
 # or import once from the shared-runtime store:
-kyberdash dash import-history --harness kilo-shared-runtime
+kyberdash kyber import-history --harness kilo-shared-runtime
 ```
 
 It is detected from any **one** of three traces, and nothing else counts as detected:
@@ -2139,7 +2143,7 @@ Applies to Kilo (`kilo.db`), Warp (`warp.sqlite`), Cursor (`state.vscdb`) and De
   The problem names what is missing.
 - **`SQLITE_EXPORT_CAP_EXCEEDED`** and **`SQLITE_COPY_CAP_EXCEEDED`**: one conversation larger than 64 MiB, or a
   database plus its `-wal` larger than 4 GiB to copy. The unit is refused, not truncated, because a truncated conversation
-  would under-report. These fail only the affected unit.
+  would under-report. The first fails only that conversation; the second refuses the whole database.
 - A Cursor workspace whose `state.vscdb` has no `composer.composerData` row never used chat; it is silent, not a problem.
 
 ### 9. A model shows "no published rate"
@@ -2167,7 +2171,7 @@ Applies to Kilo (`kilo.db`), Warp (`warp.sqlite`), Cursor (`state.vscdb`) and De
   sessions you are looking at.
 - **Fix:** import once, or turn scheduled import on in Maintenance:
   ```bash
-  kyberdash dash import-history --harness kilo-shared-runtime
+  kyberdash kyber import-history --harness kilo-shared-runtime
   ```
   Then check the harness's checkpoint: `source_checkpoint` rows for `kilo-shared-runtime` and
   `kilo-vscode-legacy` are the evidence that a job actually read the store.

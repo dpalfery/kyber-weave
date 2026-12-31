@@ -21,7 +21,7 @@ public class ImportHistoryOutcomeTests
             new RefreshSourceStatusRow("droid", "sess-a", "committed", 3),
             new RefreshSourceStatusRow("droid", "sess-b", "failed", 0, "unreadable"));
 
-        JobOutcome outcome = harness.Jobs.TriggerImportHistory();
+        JobOutcome outcome = harness.Jobs.TriggerImportHistory(weeks: 2);
 
         Assert.Equal("partial", outcome.Outcome);
         Assert.Equal(1, outcome.FailedUnits);
@@ -36,7 +36,7 @@ public class ImportHistoryOutcomeTests
             new RefreshSourceStatusRow("droid", "sess-a", "committed", 3),
             new RefreshSourceStatusRow("cursor", "sess-c", "skipped", 0));
 
-        JobOutcome outcome = harness.Jobs.TriggerImportHistory();
+        JobOutcome outcome = harness.Jobs.TriggerImportHistory(weeks: 2);
 
         Assert.Equal("succeeded", outcome.Outcome);
         Assert.Equal(0, outcome.FailedUnits);

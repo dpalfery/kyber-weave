@@ -15,6 +15,9 @@ public interface IHarnessSourceRegistry
     /// <summary>Returns the evidenced <see cref="IHarnessSourceReader"/> for <paramref name="harnessId"/>, or <see langword="null"/> when excluded, unevidenced, or unknown.</summary>
     IHarnessSourceReader? GetReader(string harnessId);
 
+    /// <summary>Harness ids whose local files this registry can read, in discovery order.</summary>
+    IReadOnlyList<string> LocalHarnessIds { get; }
+
     /// <summary>Discovers all evidenced local source units and any <c>zcode</c> unevidenced database diagnostics under <paramref name="context"/>.</summary>
     SourceDiscoveryResult DiscoverAll(SourceDiscoveryContext context);
 

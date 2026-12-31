@@ -132,6 +132,7 @@ public class SqliteHarnessSourceReader : IHarnessSourceReader
         ArgumentNullException.ThrowIfNull(context);
         List<SourceUnit> units = [];
         List<CollectedProblem> problems = [];
+        List<UnreadSource> unreadSources = [];
 
         foreach (string relativePath in explicitRelativeDatabasePaths)
         {
@@ -141,10 +142,15 @@ public class SqliteHarnessSourceReader : IHarnessSourceReader
                 continue;
             }
 
-            DiscoverDatabase(databasePath, context, units, problems);
+            CollectedProblem? unread = DiscoverDatabase(databasePath, context, units, problems);
+            if (unread is not null)
+            {
+                problems.Add(unread);
+                unreadSources.Add(new UnreadSource(HarnessId, databasePath, unread.Message));
+            }
         }
 
-        return new SourceDiscoveryResult(units, problems);
+        return new SourceDiscoveryResult(units, problems) { UnreadSources = unreadSources };
     }
 
     /// <summary>Splits a unit's source key (<c>&lt;database path&gt;#&lt;conversation id&gt;</c>) at its last separator.</summary>
@@ -387,7 +393,9 @@ public class SqliteHarnessSourceReader : IHarnessSourceReader
         return SqliteSourceOpenPolicy.SourceUnreadableCode;
     }
 
-    private void DiscoverDatabase(
+    /// <summary>Lists one database's conversations as units.</summary>
+    /// <returns>Why the database could not be listed, or <see langword="null"/> when it was.</returns>
+    private CollectedProblem? DiscoverDatabase(
         string databasePath,
         SourceDiscoveryContext context,
         List<SourceUnit> units,
@@ -399,12 +407,11 @@ public class SqliteHarnessSourceReader : IHarnessSourceReader
             string? missing = FindMissingSchema(database);
             if (missing is not null)
             {
-                problems.Add(SourceProblem(
+                return SourceProblem(
                     SqliteSourceOpenPolicy.SchemaMissingCode,
                     HarnessId,
                     databasePath,
-                    $"{SqliteSourceOpenPolicy.SchemaMissingCode}: '{databasePath}' lacks {missing}."));
-                return;
+                    $"{SqliteSourceOpenPolicy.SchemaMissingCode}: '{databasePath}' lacks {missing}.");
             }
 
             // Materialize inside the try: a lazy enumerator can fail while it is being walked.
@@ -444,10 +451,12 @@ public class SqliteHarnessSourceReader : IHarnessSourceReader
                     CompanionKey: conversation.CompanionKey,
                     Kind: SourceKind.File));
             }
+
+            return null;
         }
         catch (Exception exception) when (exception is IOException or InvalidDataException)
         {
-            problems.Add(SourceProblem(CodeOf(exception.Message), HarnessId, databasePath, exception.Message));
+            return SourceProblem(CodeOf(exception.Message), HarnessId, databasePath, exception.Message);
         }
     }
 

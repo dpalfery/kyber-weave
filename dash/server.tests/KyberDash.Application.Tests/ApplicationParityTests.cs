@@ -292,7 +292,7 @@ public class ApplicationParityTests
         Assert.Equal("declined", paused.Outcome);
         Assert.True(jobs.GetStatus().Paused);
 
-        JobOutcome imported = jobs.TriggerImportHistory();
+        JobOutcome imported = jobs.TriggerImportHistory(weeks: 2);
         Assert.Equal("succeeded", imported.Outcome);
     }
 

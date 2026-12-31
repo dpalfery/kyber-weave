@@ -319,6 +319,27 @@ public static class SettingsCleanDoctorReportTests
         }
 
         [Theory]
+        [InlineData("codex", true)]
+        [InlineData("opencode", false)]
+        public void ReingestOfOneHarnessImportsOnlyItsLocalFiles(string harness, bool hasLocalFiles)
+        {
+            InMemoryRelationalStore store = SeedTwoHarnesses();
+            Mock<ICanonProjectionService> projection = new();
+            Mock<ITranscriptIngestionService> ingestion = new();
+            projection.Setup(service => service.ProjectIncremental()).Returns(EmptyProjection);
+            projection.Setup(service => service.ProjectRunsAndHarnesses()).Returns([]);
+            string[] local = hasLocalFiles ? ["codex-cli"] : [];
+            ingestion.Setup(service => service.LocalHarnessesNamed(harness)).Returns(local);
+
+            CleanReport report = new CleanService(store, store, store, store, projection.Object, ingestion.Object).CleanDatabase(
+                new CleanScope(Harnesses: [harness], ReingestWeeks: 4));
+
+            Assert.Equal(hasLocalFiles, report.Reingested);
+            ingestion.Verify(service => service.RefreshHarnessSources(4, local), hasLocalFiles ? Times.Once() : Times.Never());
+            ingestion.Verify(service => service.RefreshHarnessSources(It.IsAny<int>()), Times.Never);
+        }
+
+        [Theory]
         [InlineData("{\"all\":true,\"harnesses\":[\"codex\"]}")]
         [InlineData("{\"all\":false,\"harnesses\":[]}")]
         [InlineData("{\"all\":false,\"harnesses\":[\"unknown-harness\"]}")]
@@ -892,7 +913,7 @@ public static class SettingsCleanDoctorReportTests
             Assert.Equal("declined", paused.Outcome);
             Assert.True(jobs.GetStatus().Paused);
 
-            JobOutcome imported = jobs.TriggerImportHistory();
+            JobOutcome imported = jobs.TriggerImportHistory(weeks: 2);
             Assert.Equal("succeeded", imported.Outcome);
             ingestion.Verify(service => service.RefreshHarnessSources(CanonRefreshEngine.DefaultHistoryWeeks), Times.Once);
         }

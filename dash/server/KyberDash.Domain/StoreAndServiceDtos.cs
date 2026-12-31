@@ -157,7 +157,20 @@ public record RefreshRunRow(
     int Pid,
     string Trigger,
     string? Summary,
-    int? HistoryWeeks);
+    int? HistoryWeeks)
+{
+    /// <summary>Trigger of an import that read only the harnesses it named.</summary>
+    public const string ScopedImportTrigger = "import";
+
+    /// <summary>Trigger of the one-time re-read of some harnesses' stored sources.</summary>
+    public const string RereadTrigger = "reread";
+
+    /// <summary>
+    /// The triggers of runs that read only some harnesses. Such a run does not say how far back the store's
+    /// history is complete.
+    /// </summary>
+    public static IReadOnlyList<string> SomeHarnessesTriggers { get; } = [ScopedImportTrigger, RereadTrigger];
+}
 
 
 // Ported DTOs from CanonClean.cs

@@ -17,7 +17,7 @@ or `antigravity-ide` records for them. Only one folder pass has run since the cl
 
 Two parts:
 
-- **Backfill.** Run `dash import-history --weeks 2 --harness antigravity-cli` (or a longer window
+- **Backfill.** Run `kyberdash kyber import-history --weeks 2 --harness antigravity-cli` (or a longer window
   when the conversation is older). The eight sessions then gain file records and their transcript
   activity. This is an operational step for the owner's store.
 - **Picker.** The web import picker offers only harnesses that already hold samples

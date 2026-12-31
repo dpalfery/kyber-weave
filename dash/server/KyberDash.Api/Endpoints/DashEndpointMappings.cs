@@ -104,7 +104,7 @@ public static class DashEndpointMappings
 
         kyber.MapGet("/jobs", JobsStatus);
         kyber.MapPost("/refresh", Refresh);
-        kyber.MapPost("/import-history", ImportHistory);
+        kyber.MapPost("/import-history", ImportHistoryAsync);
         kyber.MapPost("/clean", CleanAsync);
 
         kyber.MapGet("/analytics/status", AnalyticsStatus);
@@ -891,7 +891,7 @@ public static class DashEndpointMappings
         return JobOutcomeResult(outcome);
     }
 
-    private static IResult ImportHistory(HttpRequest request, IJobSchedulerService jobs, CancellationToken cancellationToken)
+    private static async Task<IResult> ImportHistoryAsync(HttpRequest request, IJobSchedulerService jobs, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(jobs);
@@ -899,9 +899,66 @@ public static class DashEndpointMappings
         if (!DashHttp.IsAllowedMutation(request))
             return DashHttp.Error(StatusCodes.Status403Forbidden, MutationForbiddenMessage);
 
-        cancellationToken.ThrowIfCancellationRequested();
-        JobOutcome outcome = jobs.TriggerImportHistory();
-        return JobOutcomeResult(outcome);
+        (bool ok, JsonElement body, IResult? failure) = await DashHttp.ReadJsonBodyAsync(request, cancellationToken).ConfigureAwait(false);
+        if (!ok)
+            return JsonBodyFailure(failure);
+
+        if (!TryParseImportHistory(body, out int weeks, out List<string>? harnesses))
+        {
+            return DashHttp.Error(
+                StatusCodes.Status400BadRequest,
+                "import-history takes an optional whole number 'weeks', and either 'harness' or a list 'harnesses'");
+        }
+
+        try
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return JobOutcomeResult(jobs.TriggerImportHistory(weeks, harnesses));
+        }
+        catch (DashValidationException ex)
+        {
+            return DashHttp.Error(StatusCodes.Status400BadRequest, ex.Message);
+        }
+    }
+
+    /// <summary>
+    /// Reads the import window and scope. The tray sends one <c>harness</c>, the dashboard a list of <c>harnesses</c>;
+    /// both at once are refused. <paramref name="harnesses"/> is null when neither is given, meaning all of them.
+    /// </summary>
+    private static bool TryParseImportHistory(JsonElement body, out int weeks, out List<string>? harnesses)
+    {
+        weeks = JobSchedulerService.DefaultImportWeeks;
+        harnesses = null;
+        if (body.ValueKind != JsonValueKind.Object)
+            return false;
+
+        if (body.TryGetProperty("weeks", out JsonElement weeksElement)
+            && (weeksElement.ValueKind != JsonValueKind.Number || !weeksElement.TryGetInt32(out weeks)))
+        {
+            return false;
+        }
+
+        bool hasOne = body.TryGetProperty("harness", out JsonElement one);
+        bool hasList = body.TryGetProperty("harnesses", out JsonElement list);
+        if (!hasOne && !hasList)
+            return true;
+
+        if (hasOne && hasList)
+            return false;
+
+        if (hasList && list.ValueKind != JsonValueKind.Array)
+            return false;
+
+        harnesses = [];
+        foreach (JsonElement item in hasOne ? [one] : list.EnumerateArray().ToArray())
+        {
+            if (item.ValueKind != JsonValueKind.String || item.GetString() is not { } harness || string.IsNullOrWhiteSpace(harness))
+                return false;
+
+            harnesses.Add(harness);
+        }
+
+        return true;
     }
 
     private static IResult JobOutcomeResult(JobOutcome outcome)

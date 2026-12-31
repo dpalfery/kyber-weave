@@ -5,6 +5,7 @@ using System.Text.Json;
 using KyberDash.Application;
 using KyberDash.Contracts.Services;
 using KyberDash.Core;
+using KyberDash.Core.Exceptions;
 using KyberDash.Domain;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -623,9 +624,10 @@ public static partial class Program
             case "otel":
                 return await SpawnAsync(output, error, processMode ?? new SiblingProcessMode(), "otel", rest, cancellationToken).ConfigureAwait(false);
             case "refresh":
-            case "import-history":
             case "build":
                 return await ProjectAsync(provider, output, rest).ConfigureAwait(false);
+            case "import-history":
+                return await ImportHistoryAsync(provider, output, error, rest).ConfigureAwait(false);
             case "clean":
                 return await CleanAsync(provider, output, error, rest).ConfigureAwait(false);
             case "settings":
@@ -650,6 +652,60 @@ public static partial class Program
             CultureInfo.InvariantCulture,
             $"Projected: built={pass.Built}, pruned={pass.Pruned}, findings={pass.Findings}, rollups={rollups.Count}")).ConfigureAwait(false);
         return 0;
+    }
+
+    private static async Task<int> ImportHistoryAsync(IServiceProvider provider, TextWriter output, TextWriter error, string[] args)
+    {
+        const string Command = "kyberdash kyber import-history";
+        int weeks = JobSchedulerService.DefaultImportWeeks;
+        List<string> harnesses = [];
+        for (int index = 0; index < args.Length; index += 2)
+        {
+            string? value = index + 1 < args.Length ? args[index + 1] : null;
+            switch (args[index])
+            {
+                case "--weeks" when int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out weeks):
+                case "--db" or "--state-dir" when value is not null:
+                    break;
+                case "--harness" when value is not null:
+                    harnesses.Add(value);
+                    break;
+                default:
+                    await error.WriteLineAsync(
+                        $"{Command}: cannot read '{args[index]}'. Usage: {Command} [--weeks <1-{JobSchedulerService.MaxImportWeeks}>] [--harness <id>]... [--db <path>] [--state-dir <path>]").ConfigureAwait(false);
+                    return 2;
+            }
+        }
+
+        JobOutcome outcome;
+        try
+        {
+            outcome = provider.GetRequiredService<IJobSchedulerService>().TriggerImportHistory(weeks, harnesses.Count > 0 ? harnesses : null);
+        }
+        catch (DashValidationException exception)
+        {
+            await error.WriteLineAsync($"{Command}: {exception.Message}").ConfigureAwait(false);
+            return 2;
+        }
+
+        switch (outcome.Outcome)
+        {
+            case "succeeded":
+                await output.WriteLineAsync(string.Create(CultureInfo.InvariantCulture, $"Imported local history for the last {weeks} week(s). Any session that was refused is listed under Problems in the dashboard.")).ConfigureAwait(false);
+                return 0;
+            case "partial":
+                await error.WriteLineAsync(string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"{Command}: imported the last {weeks} week(s), but {outcome.FailedUnits} source(s) could not be read. See Problems in the dashboard.")).ConfigureAwait(false);
+                return 1;
+            case "busy" or "hosted-elsewhere":
+                await error.WriteLineAsync(
+                    $"{Command}: the running KyberDash engine owns imports, so nothing was imported. Use 'Import folder history' in the dashboard or the tray instead.").ConfigureAwait(false);
+                return 3;
+            default:
+                await error.WriteLineAsync($"{Command}: import failed: {outcome.Reason ?? outcome.Outcome}").ConfigureAwait(false);
+                return 1;
+        }
     }
 
     private static async Task<int> CleanAsync(IServiceProvider provider, TextWriter output, TextWriter error, string[] args)

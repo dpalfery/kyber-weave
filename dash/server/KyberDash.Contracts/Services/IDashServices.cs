@@ -1,5 +1,6 @@
 using System.Text.Json;
 using KyberDash.Core;
+using KyberDash.Core.Exceptions;
 using KyberDash.Core.Resilience;
 using KyberDash.Domain;
 
@@ -126,6 +127,26 @@ public interface ITranscriptIngestionService
 
     /// <summary>Refreshes local harness transcript sources within <paramref name="historyWeeks"/> using checkpoints.</summary>
     RefreshReport RefreshHarnessSources(int historyWeeks = 2);
+
+    /// <summary>Refreshes the local sources of some harnesses within <paramref name="historyWeeks"/> using checkpoints.</summary>
+    /// <param name="historyWeeks">Weeks to look back.</param>
+    /// <param name="harnessIds">Harness ids, as <see cref="ResolveLocalHarnesses"/> returns them.</param>
+    RefreshReport RefreshHarnessSources(int historyWeeks, IReadOnlyCollection<string> harnessIds);
+
+    /// <summary>
+    /// Returns the harness ids to read for the names a person or a dashboard gave. A family name, such as
+    /// <c>copilot</c>, stands for every member with local files; an id with local files stands for itself.
+    /// </summary>
+    /// <param name="names">Harness ids, aliases or family names.</param>
+    /// <exception cref="DashValidationException">There is no name, or one has no local files to read.</exception>
+    IReadOnlyList<string> ResolveLocalHarnesses(IReadOnlyCollection<string> names);
+
+    /// <summary>
+    /// Returns the harness ids with local files that one name stands for, as <see cref="ResolveLocalHarnesses"/>
+    /// reads it, or an empty list when it has none.
+    /// </summary>
+    /// <param name="name">Harness id, alias or family name.</param>
+    IReadOnlyList<string> LocalHarnessesNamed(string name);
 
     /// <summary>
     /// Reads the transcript files of the sessions a plugin-captured OTLP source already recorded
@@ -441,8 +462,11 @@ public interface IJobSchedulerService : IAsyncDisposable, IDisposable
     /// <summary>Triggers an immediate incremental refresh pass.</summary>
     JobOutcome TriggerRefresh();
 
-    /// <summary>Triggers an immediate history backfill pass.</summary>
-    JobOutcome TriggerImportHistory();
+    /// <summary>Imports local history once, whether or not background jobs are paused.</summary>
+    /// <param name="weeks">Whole weeks to look back, 1 to 52.</param>
+    /// <param name="harnesses">Harness ids or family names to import, or <see langword="null"/> for all of them.</param>
+    /// <exception cref="DashValidationException"><paramref name="weeks"/> is out of range, or a harness has no local files.</exception>
+    JobOutcome TriggerImportHistory(int weeks, IReadOnlyCollection<string>? harnesses = null);
 
     /// <summary>Starts the periodic background maintenance timer.</summary>
     void Start();

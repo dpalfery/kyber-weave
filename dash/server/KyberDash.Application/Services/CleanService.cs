@@ -139,13 +139,12 @@ public class CleanService : ICleanService
                 if (reingest is not null)
                 {
                     _ = reingest(canonicalScope, backfillWeeks);
+                    reingested = true;
                 }
                 else
                 {
-                    _ = ingestion.RefreshHarnessSources(backfillWeeks);
+                    reingested = Reingest(canonicalScope, backfillWeeks);
                 }
-
-                reingested = true;
             }
 
             IReadOnlyList<string> reportedHarnesses = canonicalScope ?? [AllHarnessesMarker];
@@ -159,6 +158,28 @@ public class CleanService : ICleanService
         {
             resumeIngestion?.Invoke();
         }
+    }
+
+    /// <summary>
+    /// Imports the wiped scope again. A harness without local files is passed over: it has nothing to import.
+    /// </summary>
+    /// <returns>Whether there was anything to import.</returns>
+    private bool Reingest(IReadOnlyList<string>? harnesses, int weeks)
+    {
+        if (harnesses is null)
+        {
+            _ = ingestion.RefreshHarnessSources(weeks);
+            return true;
+        }
+
+        string[] local = [.. harnesses.SelectMany(ingestion.LocalHarnessesNamed).Distinct(StringComparer.Ordinal)];
+        if (local.Length == 0)
+        {
+            return false;
+        }
+
+        _ = ingestion.RefreshHarnessSources(weeks, local);
+        return true;
     }
 
     /// <summary>Resolves the harness scope, or <see langword="null"/> for a whole-store wipe.</summary>

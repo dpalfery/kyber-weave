@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using KyberDash.Contracts.Repositories;
 using KyberDash.Contracts.Services;
+using KyberDash.Core.Exceptions;
 using KyberDash.Domain;
 
 namespace KyberDash.Application;
@@ -57,6 +58,12 @@ public class JobSchedulerService : IJobSchedulerService
     private readonly IRelationalStoreReader reader;
     private readonly IOperationalStore operationalStore;
     private readonly IStoreMaintenance? maintenance;
+    /// <summary>Weeks a requested history import looks back when the request names none.</summary>
+    public const int DefaultImportWeeks = 1;
+
+    /// <summary>Most weeks a requested history import may look back.</summary>
+    public const int MaxImportWeeks = 52;
+
     private readonly ICanonProjectionService projection;
     private readonly ITranscriptIngestionService ingestion;
     private readonly ISettingsRepository settings;
@@ -194,7 +201,23 @@ public class JobSchedulerService : IJobSchedulerService
     public JobOutcome TriggerRefresh() => RunJob(work: null);
 
     /// <inheritdoc />
-    public JobOutcome TriggerImportHistory() => RunJob(work: ImportHistory);
+    public JobOutcome TriggerImportHistory(int weeks, IReadOnlyCollection<string>? harnesses = null)
+    {
+        if (weeks is < 1 or > MaxImportWeeks)
+        {
+            throw new DashValidationException(
+                "IMPORT_WEEKS_OUT_OF_RANGE",
+                string.Create(CultureInfo.InvariantCulture, $"weeks must be a whole number from 1 to {MaxImportWeeks}."));
+        }
+
+        if (harnesses is null)
+        {
+            return RunJob(() => ingestion.RefreshHarnessSources(weeks));
+        }
+
+        IReadOnlyList<string> harnessIds = ingestion.ResolveLocalHarnesses(harnesses);
+        return RunJob(() => ingestion.RefreshHarnessSources(weeks, harnessIds));
+    }
 
     /// <inheritdoc />
     public void Start()
@@ -450,8 +473,12 @@ public class JobSchedulerService : IJobSchedulerService
         }
     }
 
-    /// <summary>Waits until the timer is stopped.</summary>
-    /// <returns><see langword="true"/>, meaning the loop should end.</returns>
+    /// <summary>
+    /// Runs one job pass: <paramref name="work"/> first, then the plugin counters, the content purge and the
+    /// projections. One pass runs at a time, and only in the process that holds the jobs lease.
+    /// </summary>
+    /// <param name="work">The import to run first, or <see langword="null"/> for a plain refresh, which a pause declines.</param>
+    /// <returns>How the pass ended, or why it did not run.</returns>
     private JobOutcome RunJob(Func<RefreshReport>? work)
     {
         if (work is null && settings.ReadSettings().JobsPaused)
@@ -522,7 +549,7 @@ public class JobSchedulerService : IJobSchedulerService
         }
     }
 
-    /// <summary>Runs the history import and returns its refresh report.</summary>
+    /// <summary>Runs the full import a rebuilt store asks for and returns its refresh report.</summary>
     private RefreshReport ImportHistory() => ingestion.RefreshHarnessSources(CanonRefreshEngine.DefaultHistoryWeeks);
 
     /// <summary>
@@ -604,7 +631,7 @@ public class JobSchedulerService : IJobSchedulerService
             CompletedAt: timestamp,
             Status: "success",
             Pid: Environment.ProcessId,
-            Trigger: "reread",
+            Trigger: RefreshRunRow.RereadTrigger,
             Summary: string.Create(
                 CultureInfo.InvariantCulture,
                 $"Re-read {string.Join(", ", NoEstimateRereadHarnessIds)} units stored with estimated tokens."),

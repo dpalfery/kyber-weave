@@ -4,7 +4,7 @@ title: CLI command surface
 doc-type: reference
 status: current
 owner: dpalfery
-last-reviewed: 2026-12-28
+last-reviewed: 2026-12-31
 ---
 
 # CLI command surface
@@ -803,9 +803,9 @@ Owned by the [KyberDash runbook](dash/runbook.md), with configure in the
 
 | Verb | Flags | What it does |
 |---|---|---|
-| [`dash refresh`](dash/runbook.md#2a-local-harness-source-refresh-dash-refresh) | `--db <path>`, `--history-weeks <n>` (default `2`), hidden `--trigger <source>` | Refresh KyberDash from local harness-source history. |
+| [`kyber refresh`](dash/runbook.md#2a-local-harness-source-refresh) | `--db <path>` | Rebuild the derived tables from stored records, as `kyber build` does. It imports nothing. |
 | [`dash clean`](dash/runbook.md#2b-database-clean-dash-clean) | `--db`, `--all`, `--harness <id...>`, `--reingest-weeks <n>` (max `52`), `--no-reingest`, `--yes` | Wipe a harness scope (or all); re-import only when asked. |
-| [`dash import-history`](dash/runbook.md#2c-import-folder-history-dash-import-history) (alias `import`) | `--db`, `--weeks <n>` (default `1`), `--harness <id...>` | Import history from local harness folders once. |
+| [`kyber import-history`](dash/runbook.md#2c-import-folder-history-kyber-import-history) | `--db`, `--state-dir <path>`, `--weeks <n>` (default `1`), `--harness <id>` (repeatable) | Import history from local harness folders once. |
 | [`dash settings show`](dash/runbook.md#2d-shared-settings-and-pause) (default) | `--db <path>`, `--json` | Print every shared setting and its value. |
 | [`dash settings set`](dash/runbook.md#2d-shared-settings-and-pause) | `<key> <value>`, `--db <path>` | Set one shared setting. |
 
@@ -871,8 +871,8 @@ for `fast-loop.sh`. The full-run definition (launchers, `dotnet test` targets, `
 
 | Command | Non-zero on |
 |---|---|
-| `dash refresh`, `dash clean`, `dash import-history` | `3` when another refresh, clean, or import holds the lock (`REFRESH_BUSY_EXIT_CODE`); the command's own report code otherwise |
-| `dash clean` | `2` without `--yes`, or with an invalid or missing scope; `1` on failure |
+| `kyber import-history` | `3` when the running engine owns imports; `2` for a usage error or a harness with no local history; `1` when the import failed or a source could not be read |
+| `kyber clean` | `2` without `--yes`; `1` on failure |
 | `dash settings set` | `2` for an unknown setting key or an invalid value |
 | `web` | `2` for a non-port `--port` or an unknown `--view`; `1` when the port is refused; `0` when attaching to the already-running engine |
 | `mcp` | `0` on clean EOF/SIGTERM shutdown (the engine keeps running); tool-domain errors are in-band (`isError: true`) with stable codes, not exit codes |

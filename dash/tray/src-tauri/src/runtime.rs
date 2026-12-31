@@ -564,7 +564,7 @@ impl Runtime {
             .dependencies
             .fetcher
             .send(method, &url, body)
-            .map_err(|error| anyhow!("could not reach the KyberDash server: {error}"))?;
+            .map_err(|error| send_failure(what, &error))?;
         if response.is_success() {
             return Ok(());
         }
@@ -677,9 +677,38 @@ impl Drop for Runtime {
     }
 }
 
+/// Words a request that got no answer. A long job outlives the deadline, so that
+/// case must not read as a server that is down.
+fn send_failure(what: &str, error: &anyhow::Error) -> anyhow::Error {
+    if error.is::<api::NoAnswerYet>() {
+        anyhow!(
+            "{what} is taking a while and may still be running; the dashboard shows when it ends"
+        )
+    } else {
+        anyhow!("could not reach the KyberDash server: {error}")
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_request_without_an_answer_yet_is_not_called_an_unreachable_server() {
+        let waiting = send_failure("history import", &anyhow::Error::new(api::NoAnswerYet));
+        assert!(
+            waiting
+                .to_string()
+                .starts_with("history import is taking a while"),
+            "{waiting}"
+        );
+
+        let gone = send_failure("history import", &anyhow!("connection refused"));
+        assert_eq!(
+            gone.to_string(),
+            "could not reach the KyberDash server: connection refused"
+        );
+    }
     use crate::api::ApiResponse;
     use std::collections::HashMap;
     use std::sync::atomic::{AtomicUsize, Ordering};

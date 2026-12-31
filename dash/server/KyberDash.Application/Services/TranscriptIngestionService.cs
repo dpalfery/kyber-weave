@@ -96,8 +96,64 @@ public class TranscriptIngestionService : ITranscriptIngestionService
     /// <inheritdoc />
     public RefreshReport RefreshHarnessSources(int historyWeeks = 2)
     {
-        return RefreshRelationalSources(historyWeeks);
+        return RefreshRelationalSources(historyWeeks, harnessIds: null);
     }
+
+    /// <inheritdoc />
+    public RefreshReport RefreshHarnessSources(int historyWeeks, IReadOnlyCollection<string> harnessIds)
+    {
+        ArgumentNullException.ThrowIfNull(harnessIds);
+        return RefreshRelationalSources(historyWeeks, harnessIds);
+    }
+
+    /// <inheritdoc />
+    public IReadOnlyList<string> ResolveLocalHarnesses(IReadOnlyCollection<string> names)
+    {
+        ArgumentNullException.ThrowIfNull(names);
+        List<string> harnessIds = [];
+        foreach (string name in names)
+        {
+            IReadOnlyList<string> matches = LocalHarnessesNamed(name);
+            if (matches.Count == 0)
+            {
+                throw UnknownLocalHarness($"'{name.Trim()}' has no local history to import.", sourceRegistry.LocalHarnessIds);
+            }
+
+            harnessIds.AddRange(matches.Except(harnessIds, StringComparer.Ordinal));
+        }
+
+        return harnessIds.Count > 0 ? harnessIds : throw UnknownLocalHarness("No harness was named.", sourceRegistry.LocalHarnessIds);
+    }
+
+    /// <inheritdoc />
+    public IReadOnlyList<string> LocalHarnessesNamed(string name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        string given = name.Trim();
+        string id = CanonPricing.NormalizeHarnessName(name);
+
+        // The name as given comes first: an alias can narrow a family, as "kilo-code" does, to one of its members.
+        // A name that does not say which client it means, such as "claude", stands for its family.
+        string[] candidates = id.EndsWith("-unclassified", StringComparison.Ordinal)
+            ? [given, id, CanonPricing.HarnessFamily(id)]
+            : [given, id];
+        foreach (string candidate in candidates)
+        {
+            string? exact = sourceRegistry.LocalHarnessIds.FirstOrDefault(member => string.Equals(member, candidate, StringComparison.OrdinalIgnoreCase));
+            string[] matches = exact is not null
+                ? [exact]
+                : [.. sourceRegistry.LocalHarnessIds.Where(member => string.Equals(CanonPricing.HarnessFamily(member), candidate, StringComparison.OrdinalIgnoreCase))];
+            if (matches.Length > 0)
+            {
+                return matches;
+            }
+        }
+
+        return [];
+    }
+
+    private static DashValidationException UnknownLocalHarness(string problem, IReadOnlyList<string> local) =>
+        new("IMPORT_HARNESS_UNKNOWN", $"{problem} Choose from: {string.Join(", ", local)}.");
 
     /// <inheritdoc />
     public RefreshReport RefreshPluginSessionFiles(string harnessId, IReadOnlyCollection<string> sessionKeys)
@@ -354,7 +410,13 @@ public class TranscriptIngestionService : ITranscriptIngestionService
     public static DateTimeOffset RetentionFloor(DateTimeOffset now) =>
         CanonRefreshEngine.ContentRetentionFloor(now);
 
-    private RefreshReport RefreshRelationalSources(int historyWeeks)
+    /// <summary>Discovers every harness's sources in one result, or one result for each of <paramref name="harnessIds"/>.</summary>
+    private IEnumerable<SourceDiscoveryResult> Discover(SourceDiscoveryContext context, IReadOnlyCollection<string>? harnessIds) =>
+        harnessIds is null
+            ? [sourceRegistry.DiscoverAll(context)]
+            : harnessIds.Select(harnessId => sourceRegistry.DiscoverForHarness(harnessId, context));
+
+    private RefreshReport RefreshRelationalSources(int historyWeeks, IReadOnlyCollection<string>? harnessIds)
     {
         int weeks = CanonRefreshEngine.NormalizeHistoryWeeks(historyWeeks) ?? CanonRefreshEngine.DefaultHistoryWeeks;
         DateTimeOffset commandStarted = time.GetUtcNow();
@@ -363,6 +425,7 @@ public class TranscriptIngestionService : ITranscriptIngestionService
         string coveredThroughUtc = FormatUtc(commandStarted);
         string importedAtUtc = coveredThroughUtc;
 
+        string trigger = harnessIds is null ? "refresh" : RefreshRunRow.ScopedImportTrigger;
         string runId = Guid.NewGuid().ToString("D", CultureInfo.InvariantCulture);
         operationalStore.UpsertRefreshRun(new RefreshRunRow(
             Id: runId,
@@ -370,7 +433,7 @@ public class TranscriptIngestionService : ITranscriptIngestionService
             CompletedAt: null,
             Status: "running",
             Pid: Environment.ProcessId,
-            Trigger: "refresh",
+            Trigger: trigger,
             Summary: null,
             HistoryWeeks: weeks));
 
@@ -382,16 +445,25 @@ public class TranscriptIngestionService : ITranscriptIngestionService
                 StateDirectory: stateDirectory,
                 FileSystem: fileSystem,
                 SinceUtc: windowStart);
-            SourceDiscoveryResult discovery = sourceRegistry.DiscoverAll(context);
-            foreach (CollectedProblem discoveryProblem in discovery.Problems)
+            List<SourceUnit> units = [];
+            List<RefreshSourceStatusRow> rows = [];
+            int unreadCount = 0;
+            foreach (SourceDiscoveryResult discovery in Discover(context, harnessIds))
             {
-                writer.WriteProblem(discoveryProblem);
+                foreach (CollectedProblem discoveryProblem in discovery.Problems)
+                {
+                    writer.WriteProblem(discoveryProblem);
+                }
+
+                units.AddRange(discovery.Sources);
+                rows.AddRange(discovery.UnreadSources.Select(static unread =>
+                    new RefreshSourceStatusRow(unread.HarnessId, unread.SourceKey, "failed", 0, unread.Reason)));
+                unreadCount += discovery.UnreadSources.Count;
             }
 
-            List<RefreshSourceStatusRow> rows = new(discovery.Sources.Count);
             HashSet<string> sessionKeys = new(StringComparer.Ordinal);
 
-            foreach (SourceUnit unit in discovery.Sources)
+            foreach (SourceUnit unit in units)
             {
                 if (sourceRegistry.IsExcluded(unit.HarnessId))
                 {
@@ -412,17 +484,24 @@ public class TranscriptIngestionService : ITranscriptIngestionService
 
             int failedCount = rows.Count(static r => string.Equals(r.Status, "failed", StringComparison.Ordinal));
             int exitCode = failedCount > 0 ? 1 : 0;
-            string summary = exitCode == 0
-                ? string.Create(CultureInfo.InvariantCulture, $"{rows.Count} source unit(s), {sessionKeys.Count} session(s)")
+
+            // A database that cannot be opened may stay that way, as one macOS denies access to does. The report
+            // counts it as failed, but the run still covered every other source, so its window stands.
+            bool covered = failedCount == unreadCount;
+            string unreadNote = unreadCount > 0
+                ? string.Create(CultureInfo.InvariantCulture, $", {unreadCount} database(s) could not be read")
+                : string.Empty;
+            string summary = covered
+                ? string.Create(CultureInfo.InvariantCulture, $"{rows.Count - unreadCount} source unit(s), {sessionKeys.Count} session(s){unreadNote}")
                 : string.Create(CultureInfo.InvariantCulture, $"{failedCount} of {rows.Count} source unit(s) failed");
 
             operationalStore.UpsertRefreshRun(new RefreshRunRow(
                 Id: runId,
                 StartedAt: importedAtUtc,
                 CompletedAt: FormatUtc(time.GetUtcNow()),
-                Status: exitCode == 0 ? "success" : "failure",
+                Status: covered ? "success" : "failure",
                 Pid: Environment.ProcessId,
-                Trigger: "refresh",
+                Trigger: trigger,
                 Summary: summary,
                 HistoryWeeks: weeks));
             runClosed = true;
@@ -450,7 +529,7 @@ public class TranscriptIngestionService : ITranscriptIngestionService
                     CompletedAt: FormatUtc(time.GetUtcNow()),
                     Status: "failure",
                     Pid: Environment.ProcessId,
-                    Trigger: "refresh",
+                    Trigger: trigger,
                     Summary: safeSummary,
                     HistoryWeeks: weeks));
             }

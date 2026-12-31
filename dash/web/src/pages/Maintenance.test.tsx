@@ -432,6 +432,24 @@ describe('Issue #319: refresh, import and the scheduled toggle', () => {
     expect(status.textContent).not.toMatch(/requested/i)
   })
 
+  it.each([
+    [400, "'opencode' has no local history to import.", "Nothing was imported: 'opencode' has no local history to import."],
+    [409, 'pid 42 at /Users/x', 'Another job is running, so nothing was imported.'],
+    [500, 'boom at /Users/x', 'Folder-history import could not be started.'],
+  ])('says why a refused import (%i) did not run, without quoting a private body', async (status, error, line) => {
+    stubFetch({
+      otherwise: (call) =>
+        call.url.includes('/import-history')
+          ? { status, json: { error } }
+          : { status: 200, json: { outcome: 'succeeded', failedUnits: 0 } },
+    })
+    await openPanel()
+
+    fireEvent.click(screen.getByTestId('maintenance-import-button'))
+
+    expect((await screen.findByTestId('maintenance-import-status')).textContent).toBe(line)
+  })
+
   it('imports folder history for the default one week', async () => {
     const { calls } = stubFetch()
     await openPanel()

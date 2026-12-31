@@ -262,6 +262,8 @@ public sealed class TranscriptReaderRepositoryTests : IDisposable
     {
         public SourceDiscoveryContext? LastContext { get; private set; }
 
+        public IReadOnlyList<string> LocalHarnessIds => [];
+
         public HarnessSourceRegistration? Resolve(string harnessId) => null;
 
         public IHarnessSourceReader? GetReader(string harnessId) => null;

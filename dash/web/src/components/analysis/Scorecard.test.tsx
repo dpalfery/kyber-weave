@@ -661,6 +661,15 @@ describe('ScorecardMatrix honesty (issues #189/#199, T10)', () => {
     )
     expect(legacy).toContain('recorded before window tracking')
     expect(legacy).not.toContain('no successful refresh recorded')
+
+    const cleaned = renderToStaticMarkup(
+      <ScorecardMatrix
+        rows={[{ harness: 'pi', name: 'Pi', sampleCount: 2 }]}
+        coverage={{ historyWeeks: null, lastSuccessAt: '2026-09-19T11:00:00.000Z', supersededByClean: true }}
+      />,
+    )
+    expect(cleaned).toContain('a clean ran since the last full import')
+    expect(cleaned).not.toContain('recorded before window tracking')
   })
 
   it('keeps zero-data rows interactive so the harnesses needing investigation stay clickable', () => {

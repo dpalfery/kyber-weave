@@ -3571,7 +3571,7 @@ public class InMemoryRelationalStore :
     }
 
     /// <inheritdoc />
-    public IReadOnlyList<RefreshRunRow> ListRefreshRuns(int limit = 20)
+    public IReadOnlyList<RefreshRunRow> ListRefreshRuns(int limit = 20, bool everyHarnessOnly = false)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(limit);
 
@@ -3581,6 +3581,7 @@ public class InMemoryRelationalStore :
             return
             [
                 .. state.GetRows("refresh_run")
+                    .Where(row => !everyHarnessOnly || !RefreshRunRow.SomeHarnessesTriggers.Contains(GetString(meta, row, "trigger"), StringComparer.Ordinal))
                     .OrderByDescending(row => GetString(meta, row, "started_at_utc"), StringComparer.Ordinal)
                     .Take(limit)
                     .Select(row => MaterializeRefreshRun(state, row)),
