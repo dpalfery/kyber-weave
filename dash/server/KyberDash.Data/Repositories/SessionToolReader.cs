@@ -336,15 +336,8 @@ internal sealed class SessionToolReader : ISessionToolReader
                 ReplyHead: SqlText.ReadNullableString(reader, "reply_head"),
                 StartedAtUtc: SqlText.ParseTimestampRequired(reader.GetString(reader.GetOrdinal("started_at_utc")), "record.started_at_utc")));
 
-        IReadOnlyList<int> countRows = database.QueryRows<int>(
-            new CountSessionSkillLoads { SessionKey = sessionKey, DroidFromFile = droidFromFile },
-            static reader => reader.GetInt32(reader.GetOrdinal("page_total")));
-        if (countRows.Count != 1)
-        {
-            throw new StoredDataException($"Expected 1 count row for the session KW skill load page, got {countRows.Count.ToString(CultureInfo.InvariantCulture)}.");
-        }
-
-        return new SessionKwSkillLoadPageResult(results, countRows[0]);
+        int total = SectionTotal.Read(database, new CountSessionSkillLoads { SessionKey = sessionKey, DroidFromFile = droidFromFile });
+        return new SessionKwSkillLoadPageResult(results, total);
     }
 
     private sealed record SessionToolCallAggregate(
