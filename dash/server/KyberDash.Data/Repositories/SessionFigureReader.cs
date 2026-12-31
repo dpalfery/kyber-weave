@@ -291,25 +291,19 @@ internal sealed class SessionFigureReader : ISessionFigureReader
     public ReadTimeTurnSummary? TurnFigures(string sessionKey, int turnIndex, IModelPricingLookup? pricing = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sessionKey);
-        if (turnIndex < 0)
+        if (SessionSpans.TurnAt(database, projections, sessionKey, turnIndex) is not (int position, string spanId))
         {
             return null;
         }
 
-        SessionSpans spans = SessionSpans.Read(database, projections, sessionKey);
-        if (turnIndex >= spans.Turns.Count)
-        {
-            return null;
-        }
-
-        (int position, SessionSpan turn) = spans.Turns[turnIndex];
-        CollectedRecord? record = sessionRecords.RecordContentFree(turn.SpanId);
+        CollectedRecord? record = sessionRecords.RecordContentFree(spanId);
         if (record is null)
         {
             return null;
         }
 
-        string harnessId = sessionRecords.GetSession(sessionKey)?.HarnessId ?? spans.All[0].HarnessId;
+        string harnessId = sessionRecords.GetSession(sessionKey)?.HarnessId
+            ?? SessionSpans.Read(database, projections, sessionKey).All[0].HarnessId;
         return SessionFigureMath.BuildTurnSummary(record, position, harnessId, pricing, out _, out _);
     }
 

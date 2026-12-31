@@ -338,7 +338,7 @@ public class SqliteRelationalStoreWriteTests
             new StoredExecution("exec-child", "run-1", "claude-code", false, "sess-1", "exec-root", "explorer", "2026-11-19T00:01:00Z", "2026-11-19T00:05:00Z"),
             new StoredExecution("exec-root", "run-1", "claude-code", true, "sess-1", null, null, null, null)
         ]);
-        store.DeleteExecutionsForRun("run-old");
+        store.DeleteExecutionsForRuns(["run-old"]);
         store.ReplaceHarnessRollups(
         [
             new StoredHarnessRollup(

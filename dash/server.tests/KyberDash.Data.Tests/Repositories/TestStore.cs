@@ -433,8 +433,8 @@ public sealed class TestStore :
         projectionStore.ReplaceExecutions(executions);
 
     /// <inheritdoc />
-    public void DeleteExecutionsForRun(string runId) =>
-        projectionStore.DeleteExecutionsForRun(runId);
+    public void DeleteExecutionsForRuns(IReadOnlyCollection<string> runIds) =>
+        projectionStore.DeleteExecutionsForRuns(runIds);
 
     /// <inheritdoc />
     public void ReplaceHarnessRollups(IEnumerable<StoredHarnessRollup> rollups) =>

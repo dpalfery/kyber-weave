@@ -535,7 +535,7 @@ public abstract class KyberBridgeEngineBase
 
     /// <summary>Ensures dirty sessions, runs, executions, and harness rollups are projected up to date.</summary>
     /// <remarks>
-    /// A transient store fault in the projection pass is isolated instead of failing every read:
+    /// A transient store fault in the projection pass or the rollups is isolated instead of failing every read:
     /// sessions projected before the fault still answer, and the fault is surfaced through
     /// <see cref="GetCoverage"/>. Per-session read faults are isolated the same way, answering
     /// <c>PROJECTION_FAILED</c> for the broken session only.
@@ -543,35 +543,43 @@ public abstract class KyberBridgeEngineBase
     public void EnsureProjected()
     {
         ProjectionPassReport? pass = null;
-        if (!projector.IsProjectionCurrentForReads())
+        IsolateTransientFault(() =>
         {
-            try
+            if (!projector.IsProjectionCurrentForReads())
             {
                 pass = projector.ProjectIncrementalForReads();
             }
-            catch (Exception ex) when (IsTransientStoreFault(ex))
+        });
+
+        IsolateTransientFault(() =>
+        {
+            if (pass is { Built: > 0 } or { Pruned: > 0 })
             {
-                lock (projectionFailureLock)
-                {
-                    lastProjectionPassFault = ex.Message;
-                }
+                _ = rollups.ProjectRunsAndHarnesses(pass);
+                return;
             }
-        }
 
-        if (pass is { Built: > 0 } or { Pruned: > 0 })
-        {
-            rollups.ProjectRunsAndHarnesses(pass);
-            return;
-        }
+            if (pass is not null)
+            {
+                rollups.NotePassWithoutTotals(pass);
+            }
 
-        if (pass is not null)
-        {
-            rollups.NotePassWithoutTotals(pass);
-        }
+            rollups.ProjectMissingRollups();
+        });
+    }
 
-        if (projections.CountSessionProjections() > 0 && projections.ListHarnessRollups().Count == 0)
+    private void IsolateTransientFault(Action projection)
+    {
+        try
         {
-            rollups.ProjectRunsAndHarnesses();
+            projection();
+        }
+        catch (Exception ex) when (IsTransientStoreFault(ex))
+        {
+            lock (projectionFailureLock)
+            {
+                lastProjectionPassFault = ex.Message;
+            }
         }
     }
 

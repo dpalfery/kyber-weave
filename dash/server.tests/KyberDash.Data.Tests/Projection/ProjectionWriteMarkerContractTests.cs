@@ -216,7 +216,7 @@ public sealed class ProjectionWriteMarkerContractTests : IDisposable
             store.Projections,
             store.Operational,
             engine,
-            new CanonRollupsEngine(store.Reader, store.Projections, pricing));
+            new CanonRollupsEngine(store.Reader, store.Projections, store.Operational, pricing));
     }
 
     private StoreUnderTest Create(string kind)

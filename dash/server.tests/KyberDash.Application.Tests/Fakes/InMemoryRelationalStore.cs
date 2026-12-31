@@ -2769,14 +2769,18 @@ public class InMemoryRelationalStore :
     }
 
     /// <inheritdoc />
-    public void DeleteExecutionsForRun(string runId)
+    public void DeleteExecutionsForRuns(IReadOnlyCollection<string> runIds)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(runId);
+        ArgumentNullException.ThrowIfNull(runIds);
 
         lock (syncRoot)
         {
             StoreState working = state.Clone();
-            _ = DeleteRowsCore(working, "execution", [("run_id", runId)]);
+            foreach (string runId in runIds)
+            {
+                _ = DeleteRowsCore(working, "execution", [("run_id", runId)]);
+            }
+
             state = working;
         }
     }
@@ -2921,7 +2925,7 @@ public class InMemoryRelationalStore :
     public IReadOnlyList<StoredFinding> FindingsByIds(IReadOnlyCollection<string> findingIds)
     {
         ArgumentNullException.ThrowIfNull(findingIds);
-        return [.. findingIds.Distinct(StringComparer.Ordinal).Select(GetFinding).OfType<StoredFinding>()];
+        return [.. findingIds.Distinct(StringComparer.Ordinal).Where(static id => !string.IsNullOrWhiteSpace(id)).Select(GetFinding).OfType<StoredFinding>()];
     }
 
     /// <inheritdoc />

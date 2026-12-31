@@ -1266,8 +1266,12 @@ An update costs what the changed sessions cost, not what the store holds:
 - `run` and `execution` rows are written only for the runs that changed.
 - `CanonRollupsEngine` keeps each session's token and tool totals between passes and reads again only
   the sessions the pass changed. The kept totals stand for one watermark, the record write marker and
-  the detector version. A pass that did not start from that watermark empties them, so another process
-  writing to the store never leaves a stale rollup. The first rollup after a start reads every session.
+  the detector version. A pass that did not start from that watermark empties them. When another process
+  finishes a newer pass while the rollups are being written, they are projected again from the records,
+  so another process writing to the store never leaves a stale rollup. The first rollup after a start
+  reads every session.
+- A store fault while the rollups are projected does not fail the request, and the next request projects
+  them again.
 - A write that moves a record from one session to another marks both sessions dirty.
 
 `ProjectionQueryBudgetTests` fails when an update runs more statements on a larger store, or when a
@@ -2338,8 +2342,8 @@ flowchart LR
   stored-fields inventory — so the top of the page arrives first. The store serves the reads in
   parallel (WAL journal mode, a connection per read, no read lock). Connections are pooled. A newer
   build deletes and recreates an older store file, usually from another process, and a pooled
-  connection would go on using the deleted one, so before each operation `SqliteStoreDatabase` checks
-  the file's creation time. When it has changed, or when this process is about to delete the file, it
+  connection would go on using the deleted one, so before each operation, and before each retry of one,
+  `SqliteStoreDatabase` checks the file's creation time. When it has changed, or when this process is about to delete the file, it
   raises `FileReplaced`, and the handler empties the pool. On Windows connections are not pooled,
   because Windows refuses to delete a file that an idle connection still holds open. The browser's
   per-origin connection limit queues the overflow in issue order, which is page order.

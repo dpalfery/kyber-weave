@@ -1012,11 +1012,7 @@ public partial class CanonSessionProjectorEngine
 
             // ReplaceExecutions upserts by execution id without removing executions that no longer
             // belong to a run, so a changed run's executions are cleared before the new set lands.
-            foreach (StoredRun run in changed)
-            {
-                projections.DeleteExecutionsForRun(run.RunId);
-            }
-
+            projections.DeleteExecutionsForRuns([.. changed.Select(static run => run.RunId)]);
             projections.ReplaceExecutions(changed.SelectMany(run => newExecutions[run.RunId]));
         }
 
@@ -1025,7 +1021,6 @@ public partial class CanonSessionProjectorEngine
         {
             if (!liveRuns.Contains(existing.RunId))
             {
-                projections.DeleteExecutionsForRun(existing.RunId);
                 projections.DeleteRun(existing.RunId);
             }
         }

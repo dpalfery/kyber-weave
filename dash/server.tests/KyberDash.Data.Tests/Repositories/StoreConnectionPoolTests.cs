@@ -1,3 +1,4 @@
+using KyberDash.Application.Tests.Fakes;
 using KyberDash.Core.Exceptions;
 using KyberDash.Core.Resilience;
 using KyberDash.Data.Repositories;
@@ -83,18 +84,7 @@ public sealed class StoreConnectionPoolTests : IDisposable
         SkipWithoutPooling();
         int raised = 0;
         database.FileReplaced += (_, _) => raised++;
-
-        foreach (string suffix in (string[])["", "-wal", "-shm"])
-        {
-            File.Delete(databasePath + suffix);
-        }
-
-        using (SqliteConnection other = OpenFromOutside())
-        using (SqliteCommand create = other.CreateCommand())
-        {
-            create.CommandText = "CREATE TABLE x (id INTEGER PRIMARY KEY); INSERT INTO x (id) VALUES (41);";
-            create.ExecuteNonQuery();
-        }
+        ReplaceFileFromOutside();
 
         database.ExecuteStatements([SqlStatement.Of("INSERT INTO x (id) VALUES (42);")]);
 
@@ -103,6 +93,50 @@ public sealed class StoreConnectionPoolTests : IDisposable
         sum.CommandText = "SELECT SUM(id) FROM x;";
         Assert.Equal(83L, sum.ExecuteScalar());
         Assert.Equal(1, raised);
+    }
+
+    [Fact]
+    public void Retry_AfterAnotherProcessReplacedTheFile_ReadsTheNewFile()
+    {
+        SkipWithoutPooling();
+        database.ExecuteStatements([SqlStatement.Of("INSERT INTO x (id) VALUES (1);")]);
+        int attempts = 0;
+
+        IReadOnlyList<long> rows = database.QueryRows("SELECT id FROM x;", NoParameters, reader =>
+        {
+            if (++attempts == 1)
+            {
+                ReplaceFileFromOutside();
+                throw new SqliteException("database is locked", 5);
+            }
+
+            return reader.GetInt64(0);
+        });
+
+        Assert.Equal([41L], rows);
+    }
+
+    [Fact]
+    public void AFileCreatedAgain_IsAnnouncedOnce()
+    {
+        FakeRelationalStoreFileSystem files = new();
+        SqliteStoreDatabase watched = new(Path.Combine(directory, "watched.db"), new SqliteCircuitBreaker(), files);
+        files.AddExistingFile(watched.DatabasePath);
+        int raised = 0;
+        watched.FileReplaced += (_, _) => raised++;
+        void Read() => _ = watched.QueryRows("SELECT 1;", NoParameters, static reader => reader.GetInt64(0));
+
+        Read();
+        files.AddExistingFile(watched.DatabasePath);
+        Read();
+        Assert.Equal(0, raised);
+
+        files.DeleteFile(watched.DatabasePath);
+        files.AddExistingFile(watched.DatabasePath);
+        Read();
+        Read();
+        Assert.Equal(1, raised);
+        watched.AnnounceFileReplaced();
     }
 
     [Fact]
@@ -117,6 +151,19 @@ public sealed class StoreConnectionPoolTests : IDisposable
         ]));
 
         Assert.False(ConnectionWasReused());
+    }
+
+    private void ReplaceFileFromOutside()
+    {
+        foreach (string suffix in (string[])["", "-wal", "-shm"])
+        {
+            File.Delete(databasePath + suffix);
+        }
+
+        using SqliteConnection other = OpenFromOutside();
+        using SqliteCommand create = other.CreateCommand();
+        create.CommandText = "CREATE TABLE x (id INTEGER PRIMARY KEY); INSERT INTO x (id) VALUES (41);";
+        create.ExecuteNonQuery();
     }
 
     private static void SkipWithoutPooling()

@@ -8,9 +8,10 @@ namespace KyberDash.Application.Tests.Fakes;
 /// </summary>
 public class FakeRelationalStoreFileSystem : IRelationalStoreFileSystem
 {
-    private readonly HashSet<string> existingFiles = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, DateTime> existingFiles = new(StringComparer.Ordinal);
     private readonly List<string> createdDirectories = [];
     private readonly List<string> deletedFiles = [];
+    private DateTime clock = DateTime.UnixEpoch;
 
     /// <summary>Full paths of the directories created, in order.</summary>
     public IReadOnlyList<string> CreatedDirectories => createdDirectories;
@@ -30,15 +31,20 @@ public class FakeRelationalStoreFileSystem : IRelationalStoreFileSystem
         return fileSystem;
     }
 
-    /// <summary>Makes a file exist.</summary>
+    /// <summary>Makes a file exist. A file that already does keeps its creation time.</summary>
     /// <param name="path">File path.</param>
-    public void AddExistingFile(string path) => existingFiles.Add(Path.GetFullPath(path));
+    public void AddExistingFile(string path)
+    {
+        clock = clock.AddSeconds(1);
+        _ = existingFiles.TryAdd(Path.GetFullPath(path), clock);
+    }
 
     /// <inheritdoc />
-    public bool FileExists(string path) => existingFiles.Contains(Path.GetFullPath(path));
+    public bool FileExists(string path) => existingFiles.ContainsKey(Path.GetFullPath(path));
 
     /// <inheritdoc />
-    public DateTime? FileCreatedAtUtc(string path) => FileExists(path) ? DateTime.UnixEpoch : null;
+    public DateTime? FileCreatedAtUtc(string path) =>
+        existingFiles.TryGetValue(Path.GetFullPath(path), out DateTime createdAt) ? createdAt : null;
 
     /// <inheritdoc />
     public void CreateDirectory(string path) => createdDirectories.Add(Path.GetFullPath(path));

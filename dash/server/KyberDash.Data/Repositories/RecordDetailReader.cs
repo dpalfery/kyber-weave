@@ -351,16 +351,8 @@ internal sealed class RecordDetailReader : IRecordDetailReader
     /// <param name="sessionKey">Canonical session key.</param>
     /// <param name="turnIndex">Zero-based turn index.</param>
     /// <returns>The turn's span identifier, or <see langword="null"/> when the index is outside the session.</returns>
-    private string? ResolveTurnContentSpan(string sessionKey, int turnIndex)
-    {
-        if (turnIndex < 0)
-        {
-            return null;
-        }
-
-        IReadOnlyList<(int Position, SessionSpan Record)> turns = SessionSpans.Read(database, projections, sessionKey).Turns;
-        return turnIndex < turns.Count ? turns[turnIndex].Record.SpanId : null;
-    }
+    private string? ResolveTurnContentSpan(string sessionKey, int turnIndex) =>
+        SessionSpans.TurnAt(database, projections, sessionKey, turnIndex)?.SpanId;
 
     /// <inheritdoc />
     public int TurnContentPartCount(

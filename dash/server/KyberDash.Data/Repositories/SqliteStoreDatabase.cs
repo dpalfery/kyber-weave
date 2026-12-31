@@ -12,7 +12,7 @@ namespace KyberDash.Data.Repositories;
 /// </summary>
 /// <remarks>
 /// A pooled connection keeps its file open, and a deleted file stays writable to whoever has it open. Each
-/// operation therefore checks that the file is still the one the pool was opened on, and raises
+/// operation, and each retry, therefore checks that the file is still the one the pool was opened on, and raises
 /// <see cref="FileReplaced"/> when it is not; the handler empties the pool.
 /// </remarks>
 internal sealed class SqliteStoreDatabase : IStoreDatabase
@@ -220,6 +220,7 @@ internal sealed class SqliteStoreDatabase : IStoreDatabase
                 if (attempt < BusyAttempts)
                 {
                     Thread.Sleep(50 * attempt);
+                    PrepareFile();
                     continue;
                 }
                 throw new SqliteExecutionException($"sqlite3 error {ex.SqliteErrorCode}: {ex.Message}", ex.SqliteErrorCode, ex.Message);

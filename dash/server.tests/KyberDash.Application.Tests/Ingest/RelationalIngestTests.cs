@@ -216,7 +216,7 @@ public class RelationalIngestTests
             store,
             pricing,
             new CanonSessionProjectorEngine(store, store, store, pricing, new FakeTextTokenizer()),
-            new CanonRollupsEngine(store, store, pricing));
+            new CanonRollupsEngine(store, store, store, pricing));
         JsonElement tools = bridge.GetSessionTools(sessionId)!.Value;
         Assert.Contains(
             tools.GetProperty("tools").EnumerateArray(),
@@ -268,7 +268,7 @@ public class RelationalIngestTests
             store,
             pricing,
             new CanonSessionProjectorEngine(store, store, store, pricing, new FakeTextTokenizer()),
-            new CanonRollupsEngine(store, store, pricing));
+            new CanonRollupsEngine(store, store, store, pricing));
         JsonElement summary = bridge.GetSessionSummary(sessionId)!.Value.GetProperty("summary");
         Assert.Equal(JsonValueKind.Null, summary.GetProperty("total_input").ValueKind);
 
@@ -323,7 +323,7 @@ public class RelationalIngestTests
             store,
             pricing,
             new CanonSessionProjectorEngine(store, store, store, pricing, new FakeTextTokenizer()),
-            new CanonRollupsEngine(store, store, pricing));
+            new CanonRollupsEngine(store, store, store, pricing));
         store.ClearReadLog();
         JsonElement timeline = bridge.GetSessionTimeline(sessionId)!.Value.GetProperty("nodes");
         JsonElement node = Assert.Single(

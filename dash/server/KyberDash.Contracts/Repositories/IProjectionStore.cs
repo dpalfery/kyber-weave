@@ -528,9 +528,9 @@ public interface IProjectionStore
     /// <param name="executions">Execution rows to persist.</param>
     void ReplaceExecutions(IEnumerable<StoredExecution> executions);
 
-    /// <summary>Deletes agent executions belonging to <paramref name="runId"/>.</summary>
-    /// <param name="runId">Run identifier.</param>
-    void DeleteExecutionsForRun(string runId);
+    /// <summary>Deletes the agent executions of every run in <paramref name="runIds"/>.</summary>
+    /// <param name="runIds">Run identifiers; empty deletes nothing.</param>
+    void DeleteExecutionsForRuns(IReadOnlyCollection<string> runIds);
 
     /// <summary>Gets one harness rollup by <paramref name="harnessId"/>.</summary>
     /// <param name="harnessId">Harness identifier.</param>

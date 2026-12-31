@@ -59,9 +59,9 @@ public sealed class ProjectionQueryBudgetTests : IDisposable
 
         _ = store.Service.ProjectAll();
 
-        Assert.All(
-            store.Database.ExecutedReads.Where(ReadsProjectionChildTable),
-            static sql => Assert.Contains($"'{Key(1)}'", sql, StringComparison.Ordinal));
+        string[] childReads = [.. store.Database.ExecutedReads.Where(ReadsProjectionChildTable)];
+        Assert.NotEmpty(childReads);
+        Assert.All(childReads, static sql => Assert.Contains($"'{Key(1)}'", sql, StringComparison.Ordinal));
     }
 
     [Fact]
@@ -127,7 +127,7 @@ public sealed class ProjectionQueryBudgetTests : IDisposable
         _ = store.Service.ProjectAll();
         IReadOnlyList<StoredExecution> executions = store.Store.ListExecutionsForRun(RunId);
         Assert.Equal(2, executions.Count);
-        store.Store.DeleteExecutionsForRun(RunId);
+        store.Store.DeleteExecutionsForRuns([RunId]);
         store.Store.ReplaceExecutions(executions.Reverse());
         WriteSession(store.Store, "sess-new", [Turn("sess-new", 0)]);
         store.Database.ClearRecordedSql();
@@ -175,14 +175,12 @@ public sealed class ProjectionQueryBudgetTests : IDisposable
         Assert.NotNull(store.Store.SessionReconciliationFigures(session, 1, 25));
         Assert.NotNull(store.Store.SessionToolFigures(session));
 
-        foreach (string read in (string[])[.. store.Database.ExecutedReads])
-        {
-            Assert.All(PlanOf(store.Database, read), static step =>
-            {
-                Assert.DoesNotContain("record_by_op", step, StringComparison.Ordinal);
-                Assert.DoesNotContain("SEARCH ch USING INDEX sqlite_autoindex_record_parent_1", step, StringComparison.Ordinal);
-            });
-        }
+        string[] reads = [.. store.Database.ExecutedReads];
+        string[] steps = [.. reads.SelectMany(read => PlanOf(store.Database, read))];
+        Assert.DoesNotContain(steps, static step => step.Contains("record_by_op", StringComparison.Ordinal));
+        string[] childSteps = [.. steps.Where(static step => Regex.IsMatch(step, @"^(SEARCH|SCAN) ch\b"))];
+        Assert.NotEmpty(childSteps);
+        Assert.All(childSteps, static step => Assert.EndsWith("(parent_span_id=?)", step, StringComparison.Ordinal));
     }
 
     [Fact]
@@ -196,13 +194,133 @@ public sealed class ProjectionQueryBudgetTests : IDisposable
         ReadTimeTurnSummary? turn = store.Store.TurnFigures(Key(0), 1);
         _ = store.Store.TurnContentParts(Key(0), turnIndex: 1);
         _ = store.Store.TurnContentPartCount(Key(0), turnIndex: 1);
-        _ = store.Store.SessionTurnSkillFigure(Key(0), 1);
 
         Assert.Equal($"{Key(0)}-turn-1", turn?.SpanId);
+        Assert.DoesNotContain(store.Database.ExecutedReads, static sql => Reads(sql, "record r") && !sql.Contains("-turn-1'", StringComparison.Ordinal));
         string tokenRead = Assert.Single(
             store.Database.ExecutedReads,
             static sql => sql.Contains("FROM record_token_count", StringComparison.Ordinal));
         Assert.Contains($"= '{Key(0)}-turn-1'", tokenRead, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void OneTurn_IsTheTurnTheWholeSessionNumbers()
+    {
+        Harnessed store = Seeded(1);
+        WriteSession(store.Store, Key(0), [Turn(Key(0), 0), Turn(Key(0), 1), Turn(Key(0), 2)]);
+        _ = store.Service.ProjectAll();
+        store.Store.ReplaceSessionTurns(
+            Key(0),
+            [
+                new StoredSessionTurn(Key(0), 0, $"{Key(0)}-turn-2"),
+                new StoredSessionTurn(Key(0), 1, "span-gone"),
+                new StoredSessionTurn(Key(0), 2, $"{Key(0)}-turn-0"),
+            ]);
+        WriteSession(store.Store, "sess-unprojected", [Turn("sess-unprojected", 4), Turn("sess-unprojected", 3)]);
+
+        foreach (string session in (string[])[Key(0), "sess-unprojected"])
+        {
+            IReadOnlyList<ReadTimeTurnSummary> all = store.Store.SessionTurnFigures(session)?.Turns ?? [];
+            Assert.Equal(2, all.Count);
+            Assert.Equal(
+                all.Select(static turn => (turn.Position, turn.SpanId)),
+                Enumerable.Range(0, 2).Select(index => store.Store.TurnFigures(session, index)).Select(static turn => (turn!.Position, turn.SpanId)));
+            Assert.Null(store.Store.TurnFigures(session, 2));
+            Assert.Null(store.Store.TurnFigures(session, -1));
+        }
+    }
+
+    [Fact]
+    public void ManyChangedRuns_HaveTheirExecutionsClearedInOneStatement()
+    {
+        Harnessed store = Seeded(5);
+        for (int index = 0; index < 5; index++)
+        {
+            WriteSession(store.Store, Key(index), [Turn(Key(index), 5)]);
+        }
+
+        store.Database.ClearRecordedSql();
+        _ = store.Service.ProjectAll();
+
+        Assert.Single(store.Database.ExecutedSql, static sql => sql.Contains("DELETE FROM execution WHERE run_id", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void DeletingTheExecutionsOfMoreRunsThanOneStatementMayBind_DeletesThemAll()
+    {
+        Harnessed store = Seeded(3);
+
+        store.Store.DeleteExecutionsForRuns(
+            [RunOf(Key(0)), .. Enumerable.Range(0, 500).Select(static index => $"run-{index}"), RunOf(Key(2))]);
+
+        Assert.Equal([RunOf(Key(1))], store.Store.ListExecutions().Select(static execution => execution.RunId));
+        store.Store.DeleteExecutionsForRuns([]);
+        Assert.Single(store.Store.ListExecutions());
+    }
+
+    [Fact]
+    public void TotalsOfAPassAnotherProcessOvertook_DoNotReplaceTheNewerOnes()
+    {
+        Harnessed store = Seeded(3);
+        WriteSession(store.Store, Key(0), [Turn(Key(0), 6)]);
+        ProjectionPassReport overtaken = store.Projector.ProjectIncremental();
+
+        Harnessed otherProcess = Harnessed.Over(store.Database, store.Database.OpenStore());
+        WriteSession(otherProcess.Store, Key(1), [Turn(Key(1), 7, input: 9_000, cacheRead: 4_000, offered: ["grep"])]);
+        _ = otherProcess.Service.ProjectAll();
+
+        AssertTotalsMatchScratch(store, store.Rollups.ProjectRunsAndHarnesses(overtaken));
+    }
+
+    /// <summary>A second overtaking pass during the repeat leaves the totals to the next request.</summary>
+    [Fact]
+    public void TotalsOvertakenAgainWhileRepeated_AreProjectedOnTheNextRequest()
+    {
+        Harnessed store = Seeded(3);
+        Harnessed otherProcess = Harnessed.Over(store.Database, store.Database.OpenStore());
+        OvertakenReader reader = new(store.Store);
+        CanonRollupsEngine rollups = new(reader, store.Store, store.Store, new FakePricingRepository());
+        WriteSession(store.Store, Key(0), [Turn(Key(0), 6)]);
+        ProjectionPassReport pass = store.Projector.ProjectIncremental();
+        for (int minute = 7; minute < 9; minute++)
+        {
+            CollectedRecord turn = Turn(Key(1), minute, input: 9_000, cacheRead: 4_000);
+            reader.AfterReads.Enqueue(() =>
+            {
+                WriteSession(otherProcess.Store, Key(1), [turn]);
+                _ = otherProcess.Service.ProjectAll();
+            });
+        }
+
+        _ = rollups.ProjectRunsAndHarnesses(pass);
+        Assert.Empty(reader.AfterReads);
+        rollups.ProjectMissingRollups();
+
+        string stored = Describe(store.Store.ListHarnessRollups());
+        _ = Harnessed.Over(store.Database, store.Store).Rollups.ProjectRunsAndHarnesses();
+        Assert.Equal(Describe(store.Store.ListHarnessRollups()), stored);
+    }
+
+    /// <summary>Sessions of an excluded harness leave nothing to total, which is not a reason to total again on every request.</summary>
+    [Fact]
+    public void AStoreWithNothingToTotal_IsTotalledOncePerWatermark()
+    {
+        RecordingStoreDatabase database = new(directory.Combine("excluded.db"));
+        Harnessed store = Harnessed.Over(database, database.OpenStore());
+        WriteSession(store.Store, "sess-aider", [Turn("sess-aider", 0) with { HarnessId = "aider" }], "aider");
+        _ = store.Projector.ProjectIncremental();
+        Assert.Equal(1, store.Store.CountSessionProjections());
+
+        store.Rollups.ProjectMissingRollups();
+        Assert.Empty(store.Store.ListHarnessRollups());
+        store.Database.ClearRecordedSql();
+        store.Rollups.ProjectMissingRollups();
+        Assert.DoesNotContain(store.Database.ExecutedReads, static sql => Reads(sql, "run") || Reads(sql, "execution e") || Reads(sql, "session s"));
+
+        WriteSession(store.Store, Key(0), [Turn(Key(0), 0)]);
+        _ = store.Projector.ProjectIncremental();
+        store.Rollups.ProjectMissingRollups();
+        Assert.Equal([Harness], store.Store.ListHarnessRollups().Select(static rollup => rollup.HarnessId));
     }
 
     /// <summary>The report and the harness totals need tool names, not tool servers, schemas, arguments or results.</summary>
@@ -336,13 +454,13 @@ public sealed class ProjectionQueryBudgetTests : IDisposable
         return store.Database.ExecutedSql.Count;
     }
 
-    /// <summary>Compares every stored total and metric with those a new engine computes with nothing to reuse.</summary>
     private static IReadOnlyList<string> PlanOf(RecordingStoreDatabase database, string read) =>
         database.QueryRows(
             "EXPLAIN QUERY PLAN " + read,
             new Dictionary<string, object?>(StringComparer.Ordinal),
             static reader => reader.GetString(reader.GetOrdinal("detail")));
 
+    /// <summary>Compares every stored total and metric with those a new engine computes with nothing to reuse.</summary>
     private static void AssertTotalsMatchScratch(Harnessed store, IReadOnlyList<HarnessRollupRow> reused)
     {
         string stored = Describe(store.Store.ListHarnessRollups());
@@ -372,6 +490,8 @@ public sealed class ProjectionQueryBudgetTests : IDisposable
     }
 
     private static string Key(int index) => $"sess-{index:D3}";
+
+    private static string RunOf(string sessionKey) => $"derived:{Harness}:{sessionKey}";
 
     private static CollectedRecord Turn(
         string sessionKey,
@@ -411,6 +531,26 @@ public sealed class ProjectionQueryBudgetTests : IDisposable
             ReportedInputTokens: input + cacheRead,
             ReportedOutputTokens: 30);
 
+    /// <summary>Runs the next queued action after each read of session totals, as another process could.</summary>
+    private sealed class OvertakenReader(IRelationalStoreReader inner) : DelegatingRelationalStoreReader(inner)
+    {
+        public Queue<Action> AfterReads { get; } = new();
+
+        /// <inheritdoc />
+        public override IReadOnlyList<SessionReportFigure> SessionReportFigures(
+            IReadOnlyCollection<string> sessionKeys,
+            IModelPricingLookup? pricing = null)
+        {
+            IReadOnlyList<SessionReportFigure> figures = base.SessionReportFigures(sessionKeys, pricing);
+            if (AfterReads.TryDequeue(out Action? overtake))
+            {
+                overtake();
+            }
+
+            return figures;
+        }
+    }
+
     /// <summary>One process's engines over a store; two of these over one database stand for two processes.</summary>
     private sealed record Harnessed(
         RecordingStoreDatabase Database,
@@ -426,7 +566,7 @@ public sealed class ProjectionQueryBudgetTests : IDisposable
         {
             FakePricingRepository pricing = new();
             CanonSessionProjectorEngine projector = new(store, store, store, pricing, new FakeTextTokenizer(), readPathSessionRecordBudget);
-            CanonRollupsEngine rollups = new(store, store, pricing);
+            CanonRollupsEngine rollups = new(store, store, store, pricing);
             return new Harnessed(database, store, projector, rollups, new CanonProjectionService(store, store, store, projector, rollups));
         }
     }

@@ -231,13 +231,16 @@ internal sealed class ProjectionStore : IProjectionStore, ISessionProjectionRead
     }
 
     /// <inheritdoc />
-    public void DeleteExecutionsForRun(string runId)
+    public void DeleteExecutionsForRuns(IReadOnlyCollection<string> runIds)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(runId);
-        string runIdValue = SqlText.GuardedText("execution", "run_id", runId);
+        ArgumentNullException.ThrowIfNull(runIds);
         SqlBatch batch = new();
-        string runIdParam = batch.Add(runIdValue);
-        batch.Append($"DELETE FROM execution WHERE run_id = {runIdParam};\n");
+        foreach (string[] chunk in runIds.Distinct(StringComparer.Ordinal).Chunk(SqlText.MaxKeysPerStatement))
+        {
+            string markers = string.Join(", ", chunk.Select(runId => batch.Add(SqlText.GuardedText("execution", "run_id", runId))));
+            batch.Append($"DELETE FROM execution WHERE run_id IN ({markers});\n");
+        }
+
         transactions.Execute(batch.ToStatements());
     }
 

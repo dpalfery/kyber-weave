@@ -80,9 +80,12 @@ public class CanonRollupsEngine
 
     private readonly IRelationalStoreReader reader;
     private readonly IProjectionStore projections;
+    private readonly IOperationalStore operationalStore;
     private readonly IPricingRepository pricing;
     private readonly Lock totalsGate = new();
     private readonly SessionTotalsCache keptTotals = new();
+    private volatile bool rollupsOwed;
+    private volatile ProjectionWatermark? emptyAt;
 
     /// <summary>
     /// Initializes a relational <see cref="CanonRollupsEngine"/> projecting typed harness rollups
@@ -90,18 +93,22 @@ public class CanonRollupsEngine
     /// </summary>
     /// <param name="reader">Relational reader supplying sessions and read-time aggregates.</param>
     /// <param name="projections">Typed projection store receiving harness rollup rows.</param>
+    /// <param name="operationalStore">Operational store holding the watermark of the last projection pass.</param>
     /// <param name="pricing">Model rate-table repository.</param>
     public CanonRollupsEngine(
         IRelationalStoreReader reader,
         IProjectionStore projections,
+        IOperationalStore operationalStore,
         IPricingRepository pricing)
     {
         ArgumentNullException.ThrowIfNull(reader);
         ArgumentNullException.ThrowIfNull(projections);
+        ArgumentNullException.ThrowIfNull(operationalStore);
         ArgumentNullException.ThrowIfNull(pricing);
 
         this.reader = reader;
         this.projections = projections;
+        this.operationalStore = operationalStore;
         this.pricing = pricing;
     }
 
@@ -215,8 +222,40 @@ public class CanonRollupsEngine
     /// Projects harness rollups from every session in the backing store, reusing nothing from an earlier call.
     /// </summary>
     /// <returns>Projected harness rollup rows ordered by harness identifier.</returns>
-    public IReadOnlyList<HarnessRollupRow> ProjectRunsAndHarnesses() =>
-        ProjectRunsAndHarnessesRelational(ReadSessionTotals);
+    public IReadOnlyList<HarnessRollupRow> ProjectRunsAndHarnesses()
+    {
+        lock (totalsGate)
+        {
+            return ProjectRollupsFromScratch();
+        }
+    }
+
+    /// <summary>
+    /// Projects harness rollups when sessions are projected but no rollup is stored, or when the last attempt
+    /// to project them failed or was overtaken by another process's pass. A store whose sessions all belong to excluded harnesses has no rollup to store,
+    /// so it is tried once per watermark.
+    /// </summary>
+    public void ProjectMissingRollups()
+    {
+        if (!RollupsAreMissing())
+        {
+            return;
+        }
+
+        lock (totalsGate)
+        {
+            if (!RollupsAreMissing())
+            {
+                return;
+            }
+
+            ProjectionWatermark stored = StoredWatermark();
+            if (ProjectRollupsFromScratch().Count == 0)
+            {
+                emptyAt = stored;
+            }
+        }
+    }
 
     /// <summary>
     /// Projects harness rollups after <paramref name="pass"/>, reading the records of the sessions the pass
@@ -239,7 +278,10 @@ public class CanonRollupsEngine
         lock (totalsGate)
         {
             keptTotals.Advance(scope, pass.DeferredKeys ?? []);
-            return ProjectRunsAndHarnessesRelational(keys => keptTotals.Resolve(keys, ReadSessionTotals));
+            IReadOnlyList<HarnessRollupRow> rows = ProjectRollups(keys => keptTotals.Resolve(keys, ReadSessionTotals));
+
+            // Another process can finish a newer pass, and store its rollups, before the ones above are written.
+            return StoredWatermark() == scope.Through ? rows : ProjectRollupsFromScratch();
         }
     }
 
@@ -256,6 +298,41 @@ public class CanonRollupsEngine
         lock (totalsGate)
         {
             keptTotals.Advance(scope, pass.DeferredKeys ?? []);
+        }
+    }
+
+    private bool RollupsAreMissing() =>
+        rollupsOwed
+        || (projections.CountSessionProjections() > 0
+            && projections.ListHarnessRollups().Count == 0
+            && StoredWatermark() != emptyAt);
+
+    private ProjectionWatermark StoredWatermark() => new(
+        operationalStore.GetProjectionState()?.RecordsMarker ?? 0,
+        operationalStore.GetStoreState()?.DetectorVersion);
+
+    private IReadOnlyList<HarnessRollupRow> ProjectRollupsFromScratch()
+    {
+        ProjectionWatermark stored = StoredWatermark();
+        IReadOnlyList<HarnessRollupRow> rows = ProjectRollups(ReadSessionTotals);
+        rollupsOwed = StoredWatermark() != stored;
+        return rows;
+    }
+
+    /// <summary>Projects the rollups and remembers a failure, because the pass they follow does not run again.</summary>
+    private IReadOnlyList<HarnessRollupRow> ProjectRollups(
+        Func<IReadOnlyList<string>, IReadOnlyDictionary<string, SessionTotals>> totalsOf)
+    {
+        bool projected = false;
+        try
+        {
+            IReadOnlyList<HarnessRollupRow> rows = ProjectRunsAndHarnessesRelational(totalsOf);
+            projected = true;
+            return rows;
+        }
+        finally
+        {
+            rollupsOwed = !projected;
         }
     }
 

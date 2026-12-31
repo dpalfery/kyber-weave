@@ -1849,7 +1849,7 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
         AssertFindingKeyParity(memoryProj, sqliteProj, null, null);
         Assert.Equal(sqliteProj.ListFindings().Count, sqliteProj.CountFindings());
         Assert.Equal(memoryProj.CountFindings(), sqliteProj.CountFindings());
-        string[] namedFindings = [.. findingIds.Reverse(), "finding-missing"];
+        string[] namedFindings = [.. findingIds.Reverse(), "finding-missing", string.Empty];
         Assert.Equivalent(memoryProj.FindingsByIds(namedFindings), sqliteProj.FindingsByIds(namedFindings), strict: true);
         Assert.Equal(
             findingIds.Reverse().Where(id => sqliteProj.GetFinding(id) is not null),

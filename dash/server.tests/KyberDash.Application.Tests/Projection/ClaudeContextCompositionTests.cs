@@ -620,7 +620,7 @@ public sealed class ClaudeContextCompositionTests
         FakePricingRepository pricing = new();
         FakeTextTokenizer tokenizer = new();
         CanonSessionProjectorEngine projector = new(store, store, store, pricing, tokenizer);
-        CanonRollupsEngine rollups = new(store, store, pricing);
+        CanonRollupsEngine rollups = new(store, store, store, pricing);
         CanonRefreshEngine refreshEngine = new(
             store,
             store,
@@ -727,7 +727,7 @@ public sealed class ClaudeContextCompositionTests
             store,
             pricing,
             projector,
-            rollups ?? new CanonRollupsEngine(store, store, pricing),
+            rollups ?? new CanonRollupsEngine(store, store, store, pricing),
             clock: () => TurnBase.AddHours(1),
             instanceId: "test-instance");
 
