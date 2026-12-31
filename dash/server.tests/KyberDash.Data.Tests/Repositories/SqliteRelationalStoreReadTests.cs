@@ -1415,12 +1415,12 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
     }
 
     /// <summary>
-    /// A key list is one parameter, so its size and characters change neither the statements nor their plans:
+    /// A key list is one parameter, so its size and characters change neither the projection reads nor their plans:
     /// more sessions than one <c>IN</c> list may hold, and keys that hold quotes, a backslash or accents, read
     /// the same figures as the in-memory store.
     /// </summary>
     [Fact]
-    public void SessionListFigures_ReadAnyNumberOfKeysAndAnyCharacterWithTheSameStatements()
+    public void SessionListFigures_ReadAnyNumberOfKeysAndAnyCharacterWithTheSameProjectionReads()
     {
         RecordingStoreDatabase database = new(Path.Combine(directory.Path, "figure-keys", "canon.db"));
         TestStore sqlite = database.OpenStore();
@@ -1722,7 +1722,7 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
 
             // A list of keys is bound as one JSON array, or as NULL when the read names none; no stored value
             // is read as JSON.
-            Assert.DoesNotMatch(@"(?i)json_each\((?!'\[|NULL\))", sql);
+            Assert.DoesNotMatch(@"(?i)json_each\((?!'\[(?:[^']|'')*\]'\)|NULL\))", sql);
         }
     }
 

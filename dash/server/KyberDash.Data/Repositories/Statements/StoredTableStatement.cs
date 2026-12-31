@@ -32,8 +32,11 @@ internal sealed class StoredTableStatement : IStoreStatement
     /// <param name="table">Definition the catalog holds.</param>
     /// <param name="sessionKey">Session to read.</param>
     /// <returns>The statement.</returns>
-    public static StoredTableStatement Count(TableDefinition table, string sessionKey) =>
-        new($"SELECT COUNT(*) AS row_count FROM {table.Name} WHERE {RequireSessionScope(table)}", sessionKey);
+    public static StoredTableStatement Count(TableDefinition table, string sessionKey)
+    {
+        string scope = RequireSessionScope(table);
+        return new($"SELECT COUNT(*) AS row_count FROM {table.Name} WHERE {scope}", sessionKey);
+    }
 
     /// <summary>Reads some columns of every row of the session, in storage order.</summary>
     /// <param name="table">Definition the catalog holds.</param>
@@ -85,6 +88,7 @@ internal sealed class StoredTableStatement : IStoreStatement
     private static string SelectRows(TableDefinition table, IReadOnlyCollection<ColumnDefinition> columns)
     {
         string scope = RequireSessionScope(table);
+        ArgumentNullException.ThrowIfNull(columns);
         if (columns.Count == 0 || columns.Any(column => !table.Columns.Any(listed => ReferenceEquals(listed, column))))
         {
             throw new ArgumentException($"Name at least one column, and only columns of '{table.Name}'.", nameof(columns));

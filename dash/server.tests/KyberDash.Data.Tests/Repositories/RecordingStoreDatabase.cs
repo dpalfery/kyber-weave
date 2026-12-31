@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 using KyberDash.Core.Repositories;
 using KyberDash.Core.Resilience;
 using KyberDash.Data.Repositories;
@@ -12,7 +13,7 @@ namespace KyberDash.Data.Tests.Repositories;
 /// which statements a code path issued and how each read is scoped.
 /// </summary>
 /// <param name="databasePath">Database file path.</param>
-public sealed class RecordingStoreDatabase(string databasePath) : IStoreDatabase
+public sealed partial class RecordingStoreDatabase(string databasePath) : IStoreDatabase
 {
     private readonly SqliteStoreDatabase inner = new(
         databasePath,
@@ -100,7 +101,7 @@ public sealed class RecordingStoreDatabase(string databasePath) : IStoreDatabase
         connection.Open();
         using SqliteCommand command = connection.CreateCommand();
         IStoreStatement statement = statements[read];
-        command.CommandText = "EXPLAIN QUERY PLAN " + StoreStatementText.Of(statement);
+        command.CommandText = ExplainTextOf(statement);
         statement.Bind(command.Parameters);
         using SqliteDataReader reader = command.ExecuteReader();
         List<string> steps = [];
@@ -137,14 +138,16 @@ public sealed class RecordingStoreDatabase(string databasePath) : IStoreDatabase
 
     private static string Render(IStoreStatement statement)
     {
-        string rendered = StoreStatementText.Of(statement);
-        foreach ((string name, object? value) in StatementParameters.Of(statement))
-        {
-            rendered = rendered.Replace(name, RenderLiteral(value), StringComparison.Ordinal);
-        }
-
-        return rendered;
+        Dictionary<string, object?> values = StatementParameters.Of(statement).ToDictionary(StringComparer.Ordinal);
+        return ParameterMarker().Replace(
+            StoreStatementText.Of(statement),
+            marker => values.TryGetValue(marker.Value, out object? value) ? RenderLiteral(value) : marker.Value);
     }
+
+    private static string ExplainTextOf(IStoreStatement statement) => $"EXPLAIN QUERY PLAN {StoreStatementText.Of(statement)}";
+
+    [GeneratedRegex(@"\$[A-Za-z_]\w*")]
+    private static partial Regex ParameterMarker();
 
     private static string RenderLiteral(object? value) => value switch
     {

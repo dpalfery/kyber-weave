@@ -39,7 +39,7 @@ each slice below becomes its own plan. The decision is
     """)]
 internal sealed record ModelCallsByTrace : IStoreStatement
 {
-    public required string TraceId { get; init => field = StoreValue.Id(value); }
+    public required string TraceId { get; init => field = StoreValue.Key(value); }
     public required DateTimeOffset From { get; init; }
     public required DateTimeOffset To { get; init; }
 
@@ -56,8 +56,8 @@ internal sealed record ModelCallsByTrace : IStoreStatement
 - **The type guards the values.** A property checks its value when it is set. Binding keeps it out of the SQL text.
 - **The database takes the object.** When the last slice lands, no method accepts a SQL string.
 - **Two types are exempt from the attribute, by name.** Creating tables and the raw table viewer need table names, which
-  come from the schema catalog. The code that looks up a statement's SQL accepts the attribute or one of these two sealed
-  types and throws for anything else. A test fails if any other statement type lacks the attribute.
+  come from the schema catalog. `SqlStatement`, which holds text, is a third until slice 6 deletes it. The code that looks up
+  a statement's SQL accepts the attribute or one of these types and throws for anything else. A test fails if any other statement type lacks the attribute.
 
 A throwaway build on .NET 10 with the store's package versions confirmed the points the design rests on:
 
@@ -82,7 +82,7 @@ A throwaway build on .NET 10 with the store's package versions confirmed the poi
 | Optional child row | One object per table. The helpers that take a table name go away. |
 | Raw table viewer | A dedicated statement type that accepts only a table the schema catalog lists. |
 | Creating tables | A dedicated statement type that takes catalog table definitions and calls `SchemaDdlGenerator` itself. |
-| A test that needs its own SQL | A query object declared in the test project. Product code offers no raw-text type. |
+| A test that needs its own SQL | A query object declared in the test project. Product code offers no raw-text type once slice 6 lands. |
 
 **Values are validated, not scrubbed.** A property rejects what the store already rejects: null, empty ids, JSON documents,
 infinite numbers and out-of-range integers. It does not remove quotes. A bound quote cannot change the SQL, and removing it
@@ -102,7 +102,7 @@ One plan and one pull request each, in this order. Counts are estimates from a t
 | 3. Record writes | `RecordWriter`, `RecordContentSql`, `RequestContentStore`, `StoreWriteMarker` | 85 |
 | 4. Projections | `ProjectionStore`, `ProjectionWriteSql` | 95 |
 | 5. Operational store | `OperationalStore` | 80 |
-| 6. Close the door | Move the harness database reader (14 queries, already fixed text), then delete `SqlStatement`, `SqlBatch`, the string method, the list of allowed files and the last scanner suppression | 14 |
+| 6. Close the door | Move the harness database reader (14 queries, already fixed text) and its table probe, then delete `SqlStatement`, `SqlBatch`, the string method, the list of allowed files and the last scanner suppression | 14 |
 
 Until slice 6, `SqlStatement` implements `IStoreStatement` as a third exempt type, so old and new statements run in the
 same transaction.
@@ -115,6 +115,7 @@ text. Each slice removes its files from the list, and an unlisted file that buil
 ## Done
 
 - No product method accepts SQL text, and `SqlStatement` and `SqlBatch` are gone.
-- One line sets the command text for the store and one for the harness reader. Neither carries a `nosemgrep` comment.
+- One line sets the command text for the store, one for the harness reader, and one for the check at startup that SQLite
+  reads JSON, which is a literal. None carries a `nosemgrep` comment.
 - Every statement prepares against the current schema in a test, and its parameters match its SQL.
 - This todo is archived in slice 6's pull request.

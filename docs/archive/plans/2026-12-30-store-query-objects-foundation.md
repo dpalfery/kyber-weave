@@ -88,14 +88,14 @@ Paths are under `dash/server/`. Write the named test first and see it fail.
 
 ## Test plan
 
-`StoreStatementContractTests` finds every query object by reflection, so a later slice is covered without a new test. For
+`StoreStatementContractTests` finds every statement type of the store with fixed SQL by reflection, so a later slice is covered without a new test. For
 each one it checks that:
 
 1. it has the SQL attribute, or is one of the sealed types D5 and D7 name;
 2. the SQL prepares against an empty in-memory database created from the current schema;
 3. the parameters it binds are exactly the ones its SQL names.
 
-The same class holds the list of eleven store files that may still build SQL text after this slice. It fails when another file
+The same class holds the list of twelve store files that may still build SQL text after this slice. It fails when another file
 does, and when a listed file no longer needs to be there.
 
 ```bash
@@ -124,7 +124,7 @@ dotnet test dash/server.tests/KyberDash.Application.Tests/KyberDash.Application.
 
 ## Out of scope
 
-The other eleven store files that hold SQL, the harness database reader, any schema change, and Entity Framework.
+The other twelve store files that hold SQL, the harness database reader, any schema change, and Entity Framework.
 
 ## Completion summary
 
@@ -134,8 +134,9 @@ the database's own connection and transaction statements, have moved. Twelve sto
 
 Changes from the plan:
 
-- `IStoreDatabase` lost its text method in this slice, not in slice 6. Classes that have not moved call a helper in its own
-  namespace, so a file must import it to use text. That made `SessionSpans` the twelfth listed file; the plan counted eleven.
+- `IStoreDatabase` lost its text method in this slice, not in slice 6. Reads that have not moved call a helper in its own
+  namespace, so a file must import it to read with text. Writes that have not moved use `SqlBatch`, which needs no import.
+  `SessionSpans` became the twelfth listed file; the first draft of this plan counted eleven.
 - `StoreSqlAttribute` is internal to the data layer. `ArchitectureBoundaryTests` does not allow a public sealed class, and an
   attribute others can inherit from could make its text.
 - `StoreValue` holds only the checks this slice uses. Later slices add theirs.

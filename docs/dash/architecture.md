@@ -1471,8 +1471,8 @@ its SQL is a constant in the `StoreSql` attribute and its values are checked pro
 A read of record details has one statement for every scope: `RecordScope` names some sessions, a span, or a span of a
 session, and its subquery yields their span ids from an index. The number of sessions read does not change the statement
 or how many run.
-Classes that have not moved to statement types import the text path from `Repositories/TextSql/`;
-`StoreStatementContractTests` lists them and fails when another file uses SQL text.
+Classes that have not moved to statement types still use SQL text: reads through `Repositories/TextSql/`, writes
+through `SqlBatch`. `StoreStatementContractTests` lists them and fails when another file uses SQL text.
 
 `AddDashDataServices` registers these components, the data-layer repositories that sit on
 them, and every harness mapper; the live read path (`KyberBridgeEngine`, projection, rollups,

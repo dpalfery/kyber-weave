@@ -18,19 +18,14 @@ internal static class StoreValue
         return key;
     }
 
-    /// <summary>Returns <paramref name="keys"/> when each one names something.</summary>
+    /// <summary>Copies <paramref name="keys"/> when each one names something.</summary>
     /// <param name="keys">Keys to check; an empty list matches nothing.</param>
-    /// <returns>The keys, unchanged.</returns>
+    /// <returns>The keys, in a list the caller cannot change afterwards.</returns>
     /// <exception cref="ArgumentException">A key is empty.</exception>
     internal static IReadOnlyCollection<string> Keys(IReadOnlyCollection<string> keys)
     {
         ArgumentNullException.ThrowIfNull(keys);
-        foreach (string key in keys)
-        {
-            Key(key);
-        }
-
-        return keys;
+        return [.. keys.Select(Key)];
     }
 
     /// <summary>Returns <paramref name="value"/> when it is one or more.</summary>
