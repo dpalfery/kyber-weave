@@ -1,4 +1,5 @@
 using KyberDash.Contracts.Repositories;
+using KyberDash.Core.Exceptions;
 using KyberDash.Core.Resilience;
 using KyberDash.Data.Collector;
 using KyberDash.Data.Repositories;
@@ -115,6 +116,35 @@ public sealed class SqliteRelationalStoreParityTests : IDisposable
         Assert.Single(store.Sessions());
         Assert.NotNull(store.GetSessionProjection("sess-a"));
         Assert.Single(store.GetSessionTurns("sess-a"));
+    }
+
+    [Fact]
+    public void DeleteRun_RemovesItsExecutionsAndRefusesOneWithoutARun()
+    {
+        TestStore store = Create();
+        store.WriteBatch(new CollectedBatch(
+            Source: new CollectedSource("claude-code", SourceKind.Otlp, "otlp:claude-code"),
+            Sessions: [new CollectedSession("sess-a", "claude-code", "sess-a", Workspace: null, Title: null, ReportedUsage: [])],
+            Records: [Record("span-a-1", "sess-a")],
+            Problems: []));
+        store.ReplaceRuns(
+        [
+            new StoredRun("run-gone", "claude-code", "derived", "session_fallback", 1),
+            new StoredRun("run-kept", "claude-code", "derived", "session_fallback", 1),
+        ]);
+        store.ReplaceExecutions(
+        [
+            new StoredExecution("exec-gone", "run-gone", "claude-code", IsRoot: true, SessionId: "sess-a"),
+            new StoredExecution("exec-kept", "run-kept", "claude-code", IsRoot: true),
+        ]);
+
+        store.DeleteRun("run-gone");
+
+        Assert.Equal(["exec-kept"], store.ListExecutions().Select(static execution => execution.ExecutionId));
+        SqliteExecutionException refused = Assert.Throws<SqliteExecutionException>(
+            () => store.ReplaceExecutions([new StoredExecution("exec-orphan", "run-gone", "claude-code", IsRoot: true)]));
+        Assert.Contains("FOREIGN KEY constraint failed", refused.Message, StringComparison.Ordinal);
+        Assert.Equal(["exec-kept"], store.ListExecutions().Select(static execution => execution.ExecutionId));
     }
 
     [Fact]
