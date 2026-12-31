@@ -144,7 +144,10 @@ public sealed class ArbiterFallbackContractTests
         Assert.DoesNotContain("without those header", section, StringComparison.OrdinalIgnoreCase);
     }
 
-    /// <summary>No contract may make the label depend on which tools the agent holds: the hook acts only on it.</summary>
+    /// <summary>
+    /// No contract may make the label depend on which tools the agent holds: the hook knows a Squad dispatch with no
+    /// task or technology line only by it, and Antigravity reads no other.
+    /// </summary>
     [Theory]
     [InlineData("agents/code-reviewer.md")]
     [InlineData("agents/conductor/references/intake-path.md")]

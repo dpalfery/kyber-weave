@@ -1357,7 +1357,8 @@ the whole installation â€” including the `kyber-weave-arbiter --version` probe â
 `kyber-weave arbiter doctor` and `kyber-weave squad doctor`. `arbiter uninstall --target <t>`
 removes only Squad-owned arbiter files/blocks in global scope by default (or project scope with `--project`); add `--remove-key` to delete the stored key.
 Task prompt insertion is installed whether or not the Arbiter is on, and `arbiter uninstall` keeps it: at project
-scope in a repository with a Kyber-Weave configuration (every harness but Claude), and at user scope
+scope in a repository with a Kyber-Weave configuration (every harness but Claude, whose hooks in agent files stay
+until the next `squad update`), and at user scope
 ([what is kept](../kyber-arbiter/architecture.md#uninstall-keeps-prompt-insertion)).
 
 ---

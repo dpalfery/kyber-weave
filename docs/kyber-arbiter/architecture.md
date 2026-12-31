@@ -1544,7 +1544,9 @@ The dispatch hook also lists KW skills (guidance an agent loads on demand; see
   the request's `Agent` alone, so a named technology developer is not refused by a role lookup.
 - **The label.** The hook fires for every dispatch of its harness, so a dispatch with no `TASK` or `TECHNOLOGY`
   header gets nothing unless its header block carries `KYBER-ARBITER`: another tool's dispatch, or a person's own,
-  goes through as it was sent. The two headers are Squad's own, so either one is enough. What the Arbiter judges
+  goes through as it was sent. The two headers are Squad's own, so either one is enough, except on Antigravity, which expands only a labelled
+  dispatch, and on Copilot CLI for a dispatch that names no agent. A `TECHNOLOGY` value that can name no standards
+  folder, such as a sentence, counts only with the label. What the Arbiter judges
   does not depend on this. An agent that holds `arbiter_evaluate_agent_dispatch_or_return` writes the label and
   headers too, so OpenCode, which has both that tool and the hook, judges its dispatch once through each.
 - **Role-only insertion.** A dispatch with no `TASK` and no `TECHNOLOGY` header used to be left alone. When it
