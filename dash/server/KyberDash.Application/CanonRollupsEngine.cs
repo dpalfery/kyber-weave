@@ -315,8 +315,8 @@ public class CanonRollupsEngine
         ProjectRollups(ProjectionPoint.Read(operationalStore, projections), ReadSessionTotals);
 
     /// <summary>
-    /// Projects the rollups, and projects them again from the records while another process keeps finishing
-    /// passes, whose newer rollups the ones written here may have replaced. When every repeat is overtaken too,
+    /// Projects the rollups, and projects them again from the records while other passes keep finishing,
+    /// whose newer rollups the ones written here may have replaced. When every repeat is overtaken too,
     /// or one fails, the rollups stay owed, because the pass they follow does not run again.
     /// </summary>
     /// <param name="from">Where the store stood for <paramref name="totalsOf"/>.</param>

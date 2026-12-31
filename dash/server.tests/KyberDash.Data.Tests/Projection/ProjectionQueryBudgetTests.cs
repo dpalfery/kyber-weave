@@ -492,7 +492,7 @@ public sealed class ProjectionQueryBudgetTests : IDisposable
         Assert.Equal([Key(7)], pass.DeferredKeys);
         store.Database.ClearRecordedSql();
 
-        _ = store.Rollups.ProjectRunsAndHarnesses(pass);
+        IReadOnlyList<HarnessRollupRow> totals = store.Rollups.ProjectRunsAndHarnesses(pass);
 
         string[] reads = [.. store.Database.ExecutedReads.Where(static read => read.Contains("FROM execution e", StringComparison.Ordinal))];
         string[] bySession = [.. reads.Where(static read => read.Contains("FROM execution_session", StringComparison.Ordinal))];
@@ -502,7 +502,8 @@ public sealed class ProjectionQueryBudgetTests : IDisposable
             Assert.Equal([$"'{Key(7)}'"], Regex.Matches(read, "'sess-[^']*'").Select(static match => match.Value));
             Assert.DoesNotContain(PlanOf(store.Database, read), static step => step.StartsWith("SCAN", StringComparison.Ordinal));
         });
-        Assert.All(reads.Except(bySession), static read => Assert.Contains("e.run_id IN", read, StringComparison.Ordinal));
+        Assert.Contains("e.run_id IN", Assert.Single(reads.Except(bySession)), StringComparison.Ordinal);
+        AssertTotalsMatchScratch(store, totals);
     }
 
     /// <summary>Sessions of an excluded harness leave nothing to total, which is not a reason to total again on every request.</summary>

@@ -1271,8 +1271,11 @@ An update costs what the changed sessions cost, not what the store holds:
   three times. If every attempt is overtaken, the stored rollups can be stale until the next request to
   the same process, which projects them again. If that process ends first, they can be stale until a
   later pass changes a session. The first rollup after a start reads every session.
-- A pass of the same process does not start until the rollups of the one before it are written. A request
-  that arrives while another request already waits for that answers from the stored projection.
+- When a request, a maintenance job, a refresh or `kyber build` runs a pass and its rollups as one update,
+  no other pass of that process starts until those rollups are written. One pass can wait for that;
+  any other that arrives meanwhile is refused, and a request then answers from the stored projection.
+- Rollups projected on their own, as cleaning does, do not hold back a pass. One that finishes meanwhile
+  counts like another process's, so they are projected again.
 - A session too large for a request to rebuild waits for the maintenance pass, and its new records join
   the rollups with it at the latest.
 - A store fault while the rollups are projected does not fail the request, and the next request projects

@@ -355,7 +355,7 @@ public partial class CanonSessionProjectorEngine
     /// </remarks>
     /// <param name="projectTotals">
     /// Projects the totals that follow the pass. No other pass of this engine starts before it returns. It is
-    /// not called when another pass is already in flight.
+    /// not called when another pass is already running or waiting to start.
     /// </param>
     /// <returns>Summary of built, skipped, and pruned sessions plus emitted finding count.</returns>
     public ProjectionPassReport ProjectIncremental(Action<ProjectionPassReport>? projectTotals = null) =>
@@ -371,18 +371,20 @@ public partial class CanonSessionProjectorEngine
     /// <remarks>
     /// The entry exists so a request path never pays for a whole-store record read or an
     /// oversized rebuild: it reads full records only for the sessions it rebuilds. When another
-    /// pass is already in flight the call returns a zero report instead of waiting.
+    /// pass is running or waiting to start, the call returns a zero report at once. When only the
+    /// totals of the pass before it are still being projected, the call waits for them, and any
+    /// pass that arrives meanwhile, a maintenance pass included, gets the zero report.
     /// </remarks>
     /// <param name="projectTotals">
     /// Projects the totals that follow the pass. No other pass of this engine starts before it returns. It is
-    /// not called when another pass is already in flight.
+    /// not called when another pass is already running or waiting to start.
     /// </param>
     /// <returns>Summary of built, skipped, and pruned sessions, emitted findings, and deferred keys.</returns>
     public ProjectionPassReport ProjectIncrementalForReads(Action<ProjectionPassReport>? projectTotals = null) =>
         RunPass(forReads: true, projectTotals);
 
     /// <summary>
-    /// Runs one pass and the totals that follow it. A pass that starts while totals are projected waits for them,
+    /// Runs one pass and the totals that follow it. The next pass claims the slot and then waits for those totals,
     /// so whatever changes the projection under them is another process's pass.
     /// </summary>
     private ProjectionPassReport RunPass(bool forReads, Action<ProjectionPassReport>? projectTotals)
