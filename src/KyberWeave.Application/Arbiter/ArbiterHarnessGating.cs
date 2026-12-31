@@ -122,17 +122,19 @@ public sealed class ArbiterHarnessGating : IArbiterHarnessGating
                 unlisted.Add(token);
             }
 
-            Installed installed = new(target, token, listed, owned, deployed, hookPath);
+            bool wired = hookPath is not null
+                && ArbiterPromptHooks.UserHookRunsBeforeDispatch(_files, _environment, receipt, target, hookPath);
+            Installed installed = new(target, token, listed, owned, deployed, hookPath, wired);
             // A prompt-only hook is not an Arbiter hook, but a project that enables the Arbiter still needs telling that
             // nothing evaluates its rules there.
-            if (!listed && !owned && !deployed && !(config.Arbiter.Enabled && IsWired(installed)))
+            if (!listed && !owned && !deployed && !(config.Arbiter.Enabled && installed.Wired))
             {
                 continue;
             }
 
             HarnessGatingRow row = RowFor(installed, root, home, config, user.Success);
             // The user-level hook reads the user configuration only while the project leaves the Arbiter unset.
-            if (!user.Success && config.Arbiter.ExplicitlyEnabled is null && (listed || owned || IsWired(installed)) && !IsFallbackOnly(target))
+            if (!user.Success && config.Arbiter.ExplicitlyEnabled is null && (listed || owned || installed.Wired) && !IsFallbackOnly(target))
             {
                 string reason = (user.Error ?? "unknown error").ReplaceLineEndings(" ");
                 row = row with
@@ -160,7 +162,7 @@ public sealed class ArbiterHarnessGating : IArbiterHarnessGating
         if (installed.Deployed && !installedHook)
         {
             // The user-level hook inserts for a project with no dispatch hook of its own, gating or not.
-            if (IsWired(installed))
+            if (installed.Wired)
             {
                 return new HarnessGatingRow(
                     installed.Token,
@@ -202,7 +204,7 @@ public sealed class ArbiterHarnessGating : IArbiterHarnessGating
             return PromptHookRow(installed, root, UninstalledState);
         }
 
-        bool live = IsWired(installed);
+        bool live = installed.Wired;
         if (!config.Arbiter.Enabled)
         {
             return PromptHookRow(
@@ -280,10 +282,6 @@ public sealed class ArbiterHarnessGating : IArbiterHarnessGating
     private static bool IsFallbackOnly(SquadTarget target) =>
         ArbiterHookWiring.TargetDegradations([target], SquadDeploymentScope.Project)
             .Any(record => string.Equals(record.Details, FallbackOnlyReason, StringComparison.Ordinal));
-
-    private bool IsWired(Installed installed) =>
-        installed.HookPath is not null
-        && ArbiterPromptHooks.UserHookRunsBeforeDispatch(_files, _environment, installed.Target, installed.HookPath);
 
     private bool OwnsGlobalHook(
         SquadReceipt? receipt,
@@ -397,5 +395,6 @@ public sealed class ArbiterHarnessGating : IArbiterHarnessGating
         bool Listed,
         bool Owned,
         bool Deployed,
-        string? HookPath);
+        string? HookPath,
+        bool Wired);
 }

@@ -96,7 +96,7 @@ public sealed class ArbiterUninstallKeepsPromptInsertionTests
 
         string content = _files.ReadAllText(CopilotGlobalHook);
         Assert.DoesNotContain("worker-guard", content, StringComparison.Ordinal);
-        Assert.True(ArbiterPromptHooks.UserHookRunsBeforeDispatch(_files, _environment, SquadTarget.Copilot, CopilotGlobalHook));
+        Assert.True(ArbiterPromptHooks.UserHookRunsBeforeDispatch(_files, _environment, null, SquadTarget.Copilot, CopilotGlobalHook));
         SquadOwnedFile owned = Assert.Single(store.ReadReceipt(Home, SquadDeploymentScope.Global)!.Files);
         Assert.Equal(Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(content))), owned.Sha256);
         Assert.Equal(["copilot"], ArbiterDisabledTargets.Read(_files, UserConfig));

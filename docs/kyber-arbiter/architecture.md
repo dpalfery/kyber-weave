@@ -1465,6 +1465,9 @@ whether or not the Arbiter is enabled, because a worker needs its task prompt ei
   global Squad receipt owns. A block in a shared hook file is refreshed by `squad update`. For an unlisted Copilot,
   update never adds the worker guard.
 - The global Squad receipt owns what it wrote, so `squad uninstall` removes it.
+- `squad doctor` and the gating report count a user-level plugin when the global Squad receipt lists it and the file is
+  there. They do not read the plugin's code, so a plugin written by hand does not count, and one edited after Squad
+  wrote it still does. A shared hook file is read by event, matcher and command.
 
 ### Uninstall keeps prompt insertion
 

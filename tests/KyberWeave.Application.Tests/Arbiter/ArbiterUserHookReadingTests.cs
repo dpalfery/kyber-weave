@@ -9,7 +9,7 @@ namespace KyberWeave.Application.Tests.Arbiter;
 
 /// <summary>
 /// A user-level hook file counts only when the harness would run it before a dispatch. What Squad renders is read back
-/// as a hook by <c>ArbiterOffHookInstallRenderingTests</c>; these are the files that only look like one.
+/// as a hook by <c>ArbiterOffHookInstallRenderingTests</c>. A plugin is not read: the global receipt decides.
 /// </summary>
 public sealed class ArbiterUserHookReadingTests
 {
@@ -35,18 +35,8 @@ public sealed class ArbiterUserHookReadingTests
         { SquadTarget.Cursor, """{"hooks":{"preToolUse":[{"matcher":123,"command":"{C}"}]}}""" },
         { SquadTarget.Antigravity, """{"note":"{C}"}""" },
         { SquadTarget.Claude, """{"permissions":{"allow":["Bash({C})"]},"hooks":{}}""" },
-        // Commented out, in a shared file and in a plugin.
+        // Commented out.
         { SquadTarget.Cursor, "{\"hooks\":{\"preToolUse\":[]}} // {C}" },
-        { SquadTarget.Kilo, "\"tool.execute.before\": 0;\n// Bun.spawn([\"kyber-weave-arbiter\", \"hook\", \"--harness\", \"kilo\", \"--scope\", \"global\"])" },
-        { SquadTarget.OpenCode, "ctx.tool.hook(\"execute.before\", run);\n/* Bun.spawn([\"kyber-weave-arbiter\", \"hook\", \"--harness\", \"opencode\", \"--scope\", \"global\"]) */" },
-        // A plugin that spawns for another harness or at project scope, and one that only spells the command.
-        { SquadTarget.Kilo, "\"tool.execute.before\": 0;\nBun.spawn([\"kyber-weave-arbiter\", \"hook\", \"--harness\", \"opencode\", \"--scope\", \"global\"]);" },
-        { SquadTarget.Kilo, "\"tool.execute.before\": 0;\nBun.spawn([\"kyber-weave-arbiter\", \"hook\", \"--harness\", \"kilo\"]);" },
-        { SquadTarget.Kilo, "\"tool.execute.before\": 0;\nconst commandLine = \"kyber-weave-arbiter hook --harness kilo --scope global\";" },
-        { SquadTarget.Pi, "// kyber-arbiter" },
-        // The spawn written inside a string, and one that no tool call reaches.
-        { SquadTarget.Kilo, "\"tool.execute.before\": 0;\nconst example = `Bun.spawn([\"kyber-weave-arbiter\", \"hook\", \"--harness\", \"kilo\", \"--scope\", \"global\"])`;" },
-        { SquadTarget.Kilo, "\"session.start\": async () => Bun.spawn([\"kyber-weave-arbiter\", \"hook\", \"--harness\", \"kilo\", \"--scope\", \"global\"])," },
     };
 
     [Theory]
@@ -60,28 +50,66 @@ public sealed class ArbiterUserHookReadingTests
             $"kyber-weave-arbiter hook --harness {SquadTargetCatalog.GetToken(target)} --scope global",
             StringComparison.Ordinal));
 
-        Assert.False(ArbiterPromptHooks.UserHookRunsBeforeDispatch(_files, _environment, target, path));
+        Assert.False(ArbiterPromptHooks.UserHookRunsBeforeDispatch(_files, _environment, null, target, path));
         // What `squad doctor` asks before it requires the program.
-        Assert.False(ArbiterPromptHooks.UserDispatchHookInstalled(_files, _environment, _roots, Home));
+        Assert.False(Installed(NoReceipt()));
     }
 
-    /// <summary>Earlier Squad plugins have no dispatch filter; they run the hook before every tool.</summary>
+    public static TheoryData<SquadTarget> PluginTargets =>
+    [
+        SquadTarget.Kilo,
+        SquadTarget.OpenCode,
+        SquadTarget.Pi,
+        SquadTarget.CommandCode,
+    ];
+
     [Theory]
-    [InlineData(SquadTarget.Kilo)]
-    [InlineData(SquadTarget.OpenCode)]
-    public void APluginThatRunsBeforeEveryTool_IsStillAHook(SquadTarget target)
+    [MemberData(nameof(PluginTargets))]
+    public void APlugin_CountsWhenTheInstallRecordListsIt(SquadTarget target)
+    {
+        string path = WritePlugin(target, "// Its text is not read.");
+
+        Assert.True(Installed(Recording(target, path)));
+    }
+
+    [Theory]
+    [MemberData(nameof(PluginTargets))]
+    public void APluginTheInstallRecordDoesNotList_IsNotOne(SquadTarget target)
+    {
+        string token = SquadTargetCatalog.GetToken(target);
+        string path = WritePlugin(
+            target, $$"""Bun.spawn(["kyber-weave-arbiter", "hook", "--harness", "{{token}}", "--scope", "global"]);""");
+
+        Assert.False(ArbiterPromptHooks.UserHookRunsBeforeDispatch(_files, _environment, null, target, path));
+        Assert.False(Installed(NoReceipt()));
+    }
+
+    [Theory]
+    [MemberData(nameof(PluginTargets))]
+    public void ARecordedPluginThatIsGone_IsNotOne(SquadTarget target)
     {
         string path = ArbiterGlobalHookPaths.Resolve(target, Home, _roots)!;
-        _files.CreateDirectory(Path.GetDirectoryName(path)!);
-        _files.WriteAllText(
-            path,
-            $$"""
-            "tool.execute.before": async (input) => {
-              Bun.spawn(["kyber-weave-arbiter", "hook", "--harness", "{{SquadTargetCatalog.GetToken(target)}}", "--scope", "global"]);
-            },
-            """);
 
-        Assert.True(ArbiterPromptHooks.UserHookRunsBeforeDispatch(_files, _environment, target, path));
+        Assert.False(Installed(Recording(target, path)));
+    }
+
+    /// <summary>A receipt that cannot be read lists no plugin, and does not hide a hook in a shared file.</summary>
+    [Fact]
+    public void AnUnreadableReceipt_StillLeavesSharedHookFilesRead()
+    {
+        WritePlugin(SquadTarget.Kilo, "// kyber-arbiter");
+        FakeSquadStateStore store = NoReceipt();
+        store.ReadReceiptFailure = new InvalidDataException("not a receipt");
+
+        Assert.False(Installed(store));
+
+        string cursor = ArbiterGlobalHookPaths.Resolve(SquadTarget.Cursor, Home, _roots)!;
+        _files.CreateDirectory(Path.GetDirectoryName(cursor)!);
+        _files.WriteAllText(
+            cursor,
+            """{"hooks":{"preToolUse":[{"matcher":"Task","command":"kyber-weave-arbiter hook --harness cursor --scope global"}]}}""");
+
+        Assert.True(Installed(store));
     }
 
     [Theory]
@@ -100,4 +128,32 @@ public sealed class ArbiterUserHookReadingTests
 
         Assert.Equal([SquadTarget.Kilo], ArbiterPromptHooks.OwnedGlobalHookFiles(receipt));
     }
+
+    private static FakeSquadStateStore NoReceipt() => new(new FakeSquadUserPaths(Home));
+
+    private string WritePlugin(SquadTarget target, string content)
+    {
+        string path = ArbiterGlobalHookPaths.Resolve(target, Home, _roots)!;
+        _files.CreateDirectory(Path.GetDirectoryName(path)!);
+        _files.WriteAllText(path, content);
+        return path;
+    }
+
+    private FakeSquadStateStore Recording(SquadTarget target, string path)
+    {
+        string relative = Path.GetRelativePath(_roots.ResolveGlobalRoot(target), path).Replace('\\', '/');
+        FakeSquadStateStore store = NoReceipt();
+        store.Add(new SquadReceipt(
+            "kyber-squad.receipt/v3",
+            SquadDeploymentScope.Global,
+            Home,
+            DateTimeOffset.UnixEpoch,
+            [],
+            [new SquadOwnedFile(relative, new string('0', 64), SquadTargetCatalog.GetToken(target), Adopted: false)]));
+        return store;
+    }
+
+    // What `squad doctor` asks before it requires the program.
+    private bool Installed(FakeSquadStateStore store) =>
+        ArbiterPromptHooks.UserDispatchHookInstalled(store, _files, _environment, _roots, Home);
 }

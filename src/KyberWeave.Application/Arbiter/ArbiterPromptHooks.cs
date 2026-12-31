@@ -39,31 +39,38 @@ public static class ArbiterPromptHooks
             ArbiterHookWiring.HookCommandLine(HarnessRegistry.CopilotCli.Token, SquadDeploymentScope.Project));
 
     /// <summary>
-    /// Whether the user-level hook or plugin at <paramref name="hookPath"/> runs the global hook before a dispatch. Each
+    /// Whether the user-level hook or plugin at <paramref name="hookPath"/> runs the global hook before a dispatch. A
     /// shared hook file is read as its harness reads it, by event, matcher and command, so a comment, another event or
-    /// a string that only names the program is not a hook. A file that is missing, unreadable or malformed reads as none.
+    /// a string that only names the program is not a hook. A plugin is code, which is not read: it counts when the
+    /// global Squad receipt lists it and the file is there, so one written by hand does not. A file that is missing,
+    /// unreadable or malformed reads as none.
     /// </summary>
     /// <param name="files">Reads the hook file.</param>
     /// <param name="environment">Names the host's operating system, which picks the shell field Copilot runs.</param>
+    /// <param name="globalReceipt">The global Squad receipt, or null when there is none.</param>
     /// <param name="target">The harness that reads the file.</param>
     /// <param name="hookPath">The user-level hook or plugin file.</param>
     public static bool UserHookRunsBeforeDispatch(
-        IWritableFileSystem files, IProcessEnvironment environment, SquadTarget target, string hookPath)
+        IWritableFileSystem files,
+        IProcessEnvironment environment,
+        SquadReceipt? globalReceipt,
+        SquadTarget target,
+        string hookPath)
     {
         ArgumentNullException.ThrowIfNull(files);
         ArgumentNullException.ThrowIfNull(environment);
         ArgumentException.ThrowIfNullOrWhiteSpace(hookPath);
-
-        if (hookPath.EndsWith(".ts", StringComparison.Ordinal))
-        {
-            return RunsGlobalPlugin(files, hookPath, target);
-        }
 
         try
         {
             if (!files.FileExists(hookPath))
             {
                 return false;
+            }
+
+            if (hookPath.EndsWith(".ts", StringComparison.Ordinal))
+            {
+                return OwnedGlobalHookFiles(globalReceipt).Contains(target);
             }
 
             string text = files.ReadAllText(hookPath);
@@ -117,7 +124,7 @@ public static class ArbiterPromptHooks
             foreach (string relative in paths.Distinct(StringComparer.Ordinal))
             {
                 if (FileRunsDispatchHook(
-                        files, Path.Combine(root, relative.Replace('/', Path.DirectorySeparatorChar)), RunsDispatchHook.IsMatch))
+                        files, Path.Combine(root, relative.Replace('/', Path.DirectorySeparatorChar))))
                 {
                     return true;
                 }
@@ -132,56 +139,37 @@ public static class ArbiterPromptHooks
     }
 
     /// <summary>Whether any harness's user-level hook or plugin runs the dispatch hook, so the program has to be installed.</summary>
+    /// <param name="store">Reads the global receipt.</param>
     /// <param name="files">Reads the user-level hook files.</param>
     /// <param name="environment">Names the host's operating system.</param>
     /// <param name="globalRoots">Resolves each harness's user folder.</param>
     /// <param name="home">The user's home directory.</param>
     public static bool UserDispatchHookInstalled(
-        IWritableFileSystem files, IProcessEnvironment environment, ISquadGlobalRootResolver globalRoots, string home) =>
-        Enum.GetValues<SquadTarget>().Any(target =>
-            ArbiterGlobalHookPaths.Resolve(target, home, globalRoots) is { } path
-            && UserHookRunsBeforeDispatch(files, environment, target, path));
-
-    // A user-level plugin spawns the hook by arguments: the program, then this harness at global scope. A string that
-    // only spells the command, such as the shim's own commandLine, is not a spawn.
-    private static Regex GlobalPluginSpawn(SquadTarget target)
+        ISquadStateStore store,
+        IWritableFileSystem files,
+        IProcessEnvironment environment,
+        ISquadGlobalRootResolver globalRoots,
+        string home)
     {
-        const string Next = """['"`]\s*,\s*\[?\s*['"`]""";
-        string arguments = string.Join(
-            Next,
-            "kyber-weave-arbiter", "hook", "--harness", Regex.Escape(SquadTargetCatalog.GetToken(target)), "--scope", "global");
-        return new Regex(
-            """\bspawn(?:Sync)?\s*\(\s*\[?\s*['"`]""" + arguments + """['"`]""",
-            RegexOptions.CultureInvariant,
-            TimeSpan.FromSeconds(1));
-    }
+        ArgumentNullException.ThrowIfNull(store);
 
-    // A user-level plugin counts when its code, not a string inside it, registers the harness's before-tool event and
-    // spawns the global hook. The dispatch-tool filter is not asked for: Kilo and OpenCode plugins written before
-    // Squad added it run the hook on every tool, a dispatch among them.
-    private static bool RunsGlobalPlugin(IWritableFileSystem files, string path, SquadTarget target) =>
-        BeforeToolRegistration(target) is { } registration
-        && FileRunsDispatchHook(files, path, code =>
-            ProjectDispatchHookProbe.MatchesInCode(registration, code)
-            && ProjectDispatchHookProbe.MatchesInCode(GlobalPluginSpawn(target), code));
-
-    private static Regex? BeforeToolRegistration(SquadTarget target)
-    {
-        string? pattern = target switch
+        SquadReceipt? receipt = null;
+        try
         {
-            SquadTarget.Kilo => """['"]tool\.execute\.before['"]\s*[:(]""",
-            // OpenCode 2.x registers through ctx.tool.hook; earlier Squad plugins used the Kilo form.
-            SquadTarget.OpenCode =>
-                """['"]tool\.execute\.before['"]\s*[:(]|\.tool\.hook\s*\(\s*['"]execute\.before['"]""",
-            SquadTarget.Pi => """\.on\s*\(\s*['"]tool_call['"]""",
-            SquadTarget.CommandCode => """\bbeforeToolCall\s*[:(]""",
-            _ => null,
-        };
-        return pattern is null ? null : new Regex(pattern, RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+            receipt = store.ReadReceipt(home, SquadDeploymentScope.Global);
+        }
+        catch (Exception ex) when (FileFailure.Is(ex) || ex is JsonException or InvalidDataException or InvalidOperationException)
+        {
+            // An unreadable receipt lists no plugin; a shared hook file is still read.
+        }
+
+        return Enum.GetValues<SquadTarget>().Any(target =>
+            ArbiterGlobalHookPaths.Resolve(target, home, globalRoots) is { } path
+            && UserHookRunsBeforeDispatch(files, environment, receipt, target, path));
     }
 
     // One file that cannot be read must not hide a hook in another.
-    private static bool FileRunsDispatchHook(IWritableFileSystem files, string path, Func<string, bool> runsHook)
+    private static bool FileRunsDispatchHook(IWritableFileSystem files, string path)
     {
         try
         {
@@ -192,7 +180,7 @@ public static class ArbiterPromptHooks
 
             string text = files.ReadAllText(path);
             // A commented-out spawn line in a plugin shim is not a hook. The other owned files are not TypeScript.
-            return runsHook(
+            return RunsDispatchHook.IsMatch(
                 path.EndsWith(".ts", StringComparison.Ordinal) ? ProjectDispatchHookProbe.WithoutComments(text) : text);
         }
         catch (Exception ex) when (FileFailure.Is(ex) || ex is RegexMatchTimeoutException)

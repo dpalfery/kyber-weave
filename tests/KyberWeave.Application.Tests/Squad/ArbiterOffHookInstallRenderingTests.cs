@@ -321,8 +321,19 @@ public sealed class ArbiterOffHookInstallRenderingTests : IDisposable
         }
 
         Assert.NotNull(path);
+        // The record an install leaves: a plugin counts only if its rendered path is the one the check looks for.
+        SquadReceipt receipt = new(
+            "kyber-squad.receipt/v3",
+            SquadDeploymentScope.Global,
+            "/kw/user",
+            DateTimeOffset.UnixEpoch,
+            [],
+            [
+                .. result.Files.Select(file => new SquadOwnedFile(
+                    file.RelativePath, new string('0', 64), SquadTargetCatalog.GetToken(target), Adopted: false)),
+            ]);
         Assert.True(ArbiterPromptHooks.UserHookRunsBeforeDispatch(
-            files, new FakeProcessEnvironment(currentDirectory: "/kw/user"), target, path));
+            files, new FakeProcessEnvironment(currentDirectory: "/kw/user"), receipt, target, path));
     }
 
     private static string Splice(SquadRenderedBlock block)

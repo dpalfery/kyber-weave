@@ -203,13 +203,13 @@ public sealed class ArbiterHarnessGatingSeamsTests
         Assert.Contains("the user-level hook inserts", row.State, StringComparison.Ordinal);
     }
 
-    /// <summary>A plugin file whose spawn line is commented out inserts nothing, so the warning stays.</summary>
+    /// <summary>A plugin Squad did not record inserts nothing, whatever it says, so the warning stays.</summary>
     [Fact]
-    public void Build_ReportsAMissingPrompt_WhenTheUserLevelPluginOnlyMentionsTheHook()
+    public void Build_ReportsAMissingPrompt_WhenTheUserLevelPluginIsNotInTheInstallRecord()
     {
         _files.WriteAllText(
-            ShimPath, "\"tool.execute.before\": 0;\n// Bun.spawn([\"kyber-weave-arbiter\", \"hook\", \"--harness\", \"kilo\", \"--scope\", \"global\"])");
-        FakeSquadStateStore store = StoreOwning("plugin/kyber-arbiter.ts");
+            ShimPath, "Bun.spawn([\"kyber-weave-arbiter\", \"hook\", \"--harness\", \"kilo\", \"--scope\", \"global\"]);");
+        FakeSquadStateStore store = new(new FakeSquadUserPaths(Home));
 
         ArbiterHarnessGating gating = new(store, new FakeSquadGlobalRootResolver(Home), new NoClaudeHooks(), _files,
             new ProjectDeployment(SquadTarget.Kilo), _paths, _environment, _configs);
@@ -469,13 +469,6 @@ public sealed class ArbiterHarnessGatingSeamsTests
             row.Token == token && row.State.Contains("gated by the global hook", StringComparison.Ordinal)));
     }
 
-    private static string BeforeToolRegistration(SquadTarget target) => target switch
-    {
-        SquadTarget.Pi => "pi.on(\"tool_call\", run);",
-        SquadTarget.CommandCode => "cmd.hooks({ beforeToolCall: run });",
-        _ => "\"tool.execute.before\": 0;",
-    };
-
     // The smallest user-level file each harness would run before a dispatch.
     private static string UserHook(SquadTarget target, string command)
     {
@@ -503,7 +496,7 @@ public sealed class ArbiterHarnessGatingSeamsTests
                 },
             }.ToJsonString(),
             SquadTarget.Copilot => RenderedPromptHook(),
-            _ => $"{BeforeToolRegistration(target)}\nBun.spawn([\"kyber-weave-arbiter\", \"hook\", \"--harness\", \"{SquadTargetCatalog.GetToken(target)}\", \"--scope\", \"global\"]);",
+            _ => "// Squad's plugin",
         };
     }
 

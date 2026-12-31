@@ -412,7 +412,8 @@ internal sealed class SquadDoctorCommand : AsyncCommand<SquadDoctorSettings>
     /// <summary>Whether this project's dispatch hooks or a user-level hook run the Arbiter program.</summary>
     private bool HasInstalledPromptHook(string workingDirectory) =>
         ArbiterPromptHooks.ProjectDispatchHookInstalled(_stateStore, _files, workingDirectory)
-        || ArbiterPromptHooks.UserDispatchHookInstalled(_files, _environment, _globalRoots, _environment.HomeDirectory);
+        || ArbiterPromptHooks.UserDispatchHookInstalled(
+            _stateStore, _files, _environment, _globalRoots, _environment.HomeDirectory);
 
     /// <summary>Whether the repository configuration enables the Arbiter. An unreadable
     /// configuration reads as disabled, the product default.</summary>
