@@ -593,9 +593,10 @@ name. A copy `docs init` placed in your repository is yours: nothing deletes it,
 
 ### Retired skills
 
-These skills were renamed so that each one Kyber-Squad installs starts with `kw-`. There is no
-alias: `squad update` deploys the new name and deletes the old copy unless you edited it, and
-`squad doctor` names any that remain.
+These thirteen skills were renamed to start with `kw-`; the other skills Kyber-Squad installs keep
+their names for now. There is no alias: `squad update` deploys the new name and deletes the old copy
+unless you edited it. `squad doctor` names any that remain, except five common names, listed below the
+table, which it reports only from a deployment receipt.
 
 | Old name | New name |
 |---|---|
