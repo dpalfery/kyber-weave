@@ -33,7 +33,7 @@ would otherwise have to re-argue in review.
   `Contracts` holds interfaces, so neither has one. The full run of every unit project, plus the
   content, policy and architecture projects (`KyberWeave.Unit.slnf` lists them), must finish in 120
   seconds or less
-  ([the budget](../../../AGENTS.md#the-net-unit-suite-completes-in-120-seconds-or-less)), and
+  ([the budget](../../../AGENTS.md#the-net-unit-suite-completes-in-120-seconds-or-less--a-hard-limit)), and
   the speed rules below are how a test keeps it there.
 - `tests/KyberWeave.Integration.Tests` — the safety net: a test that performs a real Squad
   deployment, starts a real program, or needs a file system beyond its own scratch folder.
@@ -425,7 +425,7 @@ This is how a change to a test is proved. Build once, run the classes the change
 format check, then report. Run these `dotnet` commands directly from the repository root.
 **No dev agent runs the full test suite**: the review council's `test` gate and CI run it. Whoever
 runs it, person or agent, times it and reports the number: it must finish in 120 seconds or less
-([the .NET test budget](../../../AGENTS.md#the-net-unit-suite-completes-in-120-seconds-or-less)).
+([the .NET test budget](../../../AGENTS.md#the-net-unit-suite-completes-in-120-seconds-or-less--a-hard-limit)).
 The integration project (`tests/KyberWeave.Integration.Tests`) is not part of that budget: CI runs it
 as its own required job, and no developer agent, task gate or council gate runs it.
 

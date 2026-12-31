@@ -17,9 +17,9 @@ KyberDash engine. Agents and skills resolve this document as `<tauri-coding-stan
 repository root [`AGENTS.md`](../../../AGENTS.md).
 
 This standard covers only the Tauri layer, in [`dash/tray/src-tauri/`](../../../dash/tray/src-tauri/tauri.conf.json).
-It defers every language rule to the [Rust coding standard](../rust/README.md), which applies
+It defers every language rule to the [Rust coding standard](../rust/rust.standards.md), which applies
 to all Rust in the crate. The TypeScript that runs in the webview is governed by the
-[TypeScript coding standard](../typescript/README.md). The shared application and display-layer
+[TypeScript coding standard](../typescript/typescript.standards.md). The shared application and display-layer
 boundaries are defined by [KyberDash architecture](../../dash/architecture.md) and the
 [display-layer rule](../../rules/kyberdash-display-layer.md).
 

@@ -151,7 +151,7 @@ runs. A rules file must also carry its `doc-type` and the folder's `technology` 
 `role`) line: the standards lookup matches on both, so a file without them is in no task prompt
 even though it is on disk. `KW-DOC-SPEC-015` reports that, and the same migration sets the two
 lines while keeping every other line and the body byte for byte. The file names, checks and
-migration are in [Coding standards](../standards/README.md) and the
+migration are in [Coding standards](standards/README.md) and the
 [governance gates](docgraph/governance.md).
 
 **A size budget.** Everything always loaded (the root `AGENTS.md`, the files it tells every agent
