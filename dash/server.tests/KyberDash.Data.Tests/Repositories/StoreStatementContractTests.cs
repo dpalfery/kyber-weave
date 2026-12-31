@@ -76,7 +76,7 @@ public sealed partial class StoreStatementContractTests
         Assert.Equal(ParametersSqliteReads(connection, command.CommandText), command.Parameters.Cast<SqliteParameter>().Select(static parameter => parameter.ParameterName).ToHashSet());
         Assert.Equal(expected, StatementParameters.Of(statement).ToDictionary());
         Assert.All(command.Parameters.Cast<SqliteParameter>(), static parameter => Assert.Equal(ColumnTypeOf(parameter.Value), parameter.SqliteType));
-        Assert.DoesNotMatch(@"json_each\((?!\$)", command.CommandText);
+        Assert.DoesNotMatch(@"(?i)json_each\s*\((?!\$)", command.CommandText);
     }
 
     [Theory]

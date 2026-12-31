@@ -57,7 +57,7 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
 
         AssertQueryParity(sqlite, memory, sessionKeys: ["sess-missing"], harnessIds: [null, "claude-code"], runIds: ["run-missing"], findingIds: ["find-missing"], spanIds: ["span-missing"]);
         Assert.NotEmpty(database.ExecutedReads);
-        AssertAllReadScriptsAreParameterizedAndJsonFree(database.ExecutedReads);
+        AssertAllReadScriptsAreParameterizedAndJsonFree(database.ExecutedSql);
     }
 
     /// <summary>
@@ -566,7 +566,7 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
             findingIds: ["find-1", "find-2", "find-missing"],
             spanIds: ["span-req-1", "span-turn-1", "span-req-2", "span-unproj-1", "span-tokenless-1", "span-multi-cx-1", "span-missing"]);
 
-        AssertAllReadScriptsAreParameterizedAndJsonFree(database.ExecutedReads);
+        AssertAllReadScriptsAreParameterizedAndJsonFree(database.ExecutedSql);
 
         // Verify custom IModelPricingLookup and PricingTables produce identical results in both stores.
         ModelCosts customRates = new(
@@ -1720,9 +1720,8 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
             Assert.DoesNotContain("json_object", sql, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain("json_array", sql, StringComparison.OrdinalIgnoreCase);
 
-            // A list of keys is bound as one JSON array, or as NULL when the read names none; no stored value
-            // is read as JSON.
-            Assert.DoesNotMatch(@"(?i)json_each\((?!'\[(?:[^']|'')*\]'\)|NULL\))", sql);
+            // A list of keys is one bound JSON array; no stored value and no fixed list is read as JSON.
+            Assert.DoesNotMatch(@"(?i)json_each\s*\((?!\$)", sql);
         }
     }
 
