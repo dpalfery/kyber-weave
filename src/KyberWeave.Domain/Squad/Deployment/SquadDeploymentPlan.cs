@@ -102,10 +102,10 @@ public sealed class SquadDeploymentPlan
         IReadOnlyList<SquadFilePrecondition> filePreconditions,
         SquadStateMutation lockMutation,
         SquadStateMutation receiptMutation,
+        bool usesPerTargetRoots,
         bool isSingleRootLayout = false,
         IReadOnlyList<SquadOwnedBlockDrift>? blockDrifts = null,
-        IReadOnlyList<SquadDegradedFile>? degradedFiles = null,
-        bool usesPerTargetRoots = false)
+        IReadOnlyList<SquadDegradedFile>? degradedFiles = null)
     {
         ArgumentNullException.ThrowIfNull(physicalRootIdentity);
         TargetRoot = targetRoot;

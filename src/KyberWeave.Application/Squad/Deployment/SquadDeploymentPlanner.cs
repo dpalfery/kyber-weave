@@ -465,7 +465,7 @@ public sealed class SquadDeploymentPlanner : ISquadDeploymentPlanner
             preconditions,
             hasRetainedFiles ? SquadStateMutation.Keep : SquadStateMutation.Delete,
             hasRetainedFiles ? SquadStateMutation.Write : SquadStateMutation.Delete,
-            isSingleRootLayout,
+            isSingleRootLayout: isSingleRootLayout,
             usesPerTargetRoots: globalRoots is not null);
     }
 

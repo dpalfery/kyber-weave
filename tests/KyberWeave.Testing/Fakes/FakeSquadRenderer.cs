@@ -158,7 +158,6 @@ public sealed class FakeSquadRenderer : ISquadRenderer
         }
     }
 
-    /// <summary>How many renders the fake ran.</summary>
     /// <summary>The root resolver each render call was given, in call order.</summary>
     internal IReadOnlyList<ISquadGlobalRootResolver?> RenderGlobalRoots
     {
@@ -171,6 +170,7 @@ public sealed class FakeSquadRenderer : ISquadRenderer
         }
     }
 
+    /// <summary>How many renders the fake ran.</summary>
     internal int RenderCount => RenderRequests.Count;
 
     /// <summary>Every answer the fake returned, in call order.</summary>

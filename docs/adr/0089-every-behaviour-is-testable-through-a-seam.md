@@ -121,8 +121,9 @@ sealed framework types that offer no interface.
     code, including extension methods and default implementations, lives in `Data` or `Application`.
     A data type holds no service handle: a service it needs is a method or constructor argument, so
     two implementations of an interface can share the same data types. A deployment plan records
-    whether it was made with per-target global roots, and applying such a plan without the resolver
-    is refused. Revised 2026-12-30; the first version of this decision moved four types that held
+    whether it was made with per-target global roots. Applying such a plan without the resolver is
+    refused wherever the resolver would be consulted, which is a global plan in the per-target
+    layout; project, instance and single-root plans deploy under one root and need none. Revised 2026-12-30; the first version of this decision moved four types that held
     service handles into `Contracts`.
 
 14. **The empty `KyberWeave.Core`, `Core.Docs` and `Core.Squad` projects were deleted.** The owner

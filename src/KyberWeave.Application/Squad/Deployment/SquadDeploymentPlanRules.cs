@@ -105,7 +105,8 @@ public static class SquadDeploymentPlanRules
     ///     made with them.
     /// </param>
     /// <exception cref="InvalidOperationException">
-    ///     The plan was made with per-target global roots and <paramref name="globalRoots" /> is null.
+    ///     A global plan in the per-target layout was made with per-target global roots and
+    ///     <paramref name="globalRoots" /> is null.
     /// </exception>
     public static string ResolvePhysicalRoot(
         this SquadDeploymentPlan plan,

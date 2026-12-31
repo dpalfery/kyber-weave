@@ -552,6 +552,13 @@ public sealed class CopilotRenderer : SquadHarnessRenderer
                 else if (server.Name is { } serverName)
                 {
                     SquadRenderDiskInputs inputs = request.RequireDiskInputs();
+                    if (!string.Equals(inputs.OperatorChannelCopilotRoot, copilotGlobalRoot, StringComparison.Ordinal))
+                    {
+                        throw new InvalidOperationException(
+                            "The request was prepared with a different global root resolver, or none, than the render " +
+                            "was given. Pass the same resolver to both.");
+                    }
+
                     if (inputs.CopilotMcpServerDeclared)
                     {
                         operatorChannelOverlay = inputs.OperatorChannelOverlayFailure is { } overlayFailure

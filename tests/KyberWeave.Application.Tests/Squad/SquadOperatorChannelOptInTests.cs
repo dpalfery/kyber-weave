@@ -84,13 +84,14 @@ public sealed class SquadOperatorChannelOptInTests
     {
         CanonicalSquadTree used = tree ?? Tree;
         ISquadGlobalRootResolver globalRoots = roots ?? SquadOperatorChannelFixture.GlobalRoots(copilotHome, homeDirectory);
-        SquadRenderRequest request = used.Prepare(new SquadRenderRequest(
+        // Left unprepared, as the lifecycle leaves it, so the registry reads the inputs with the roots it renders with.
+        SquadRenderRequest request = new(
             used.ProductRoot,
             targets,
             scope,
             PreloadedSource: Source.Value,
             OperatorChannelEnvironment: SquadOperatorChannel.ReadEnvironment(
-                SquadOperatorChannelFixture.CreateEnvironmentReader(gateValue, copilotHome, serverName))), globalRoots);
+                SquadOperatorChannelFixture.CreateEnvironmentReader(gateValue, copilotHome, serverName)));
         SquadRenderResult result = await used.Registry(SquadHostDefaults.CreateRenderers()).RenderAsync(request, globalRoots);
         Assert.True(result.Success, string.Join("; ", result.Errors));
         return result;
@@ -205,6 +206,32 @@ public sealed class SquadOperatorChannelOptInTests
         Assert.Empty(texts.Where(t => t.Contains(SquadOperatorChannelFixture.Placeholder, StringComparison.Ordinal))
             .ToArray());
         Assert.Empty(texts.Where(t => t.Contains("operator-channel/*", StringComparison.Ordinal)).ToArray());
+    }
+
+    /// <summary>A request prepared for one global root, or for none, is not rendered for another.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task OperatorChannelGate_RequestPreparedWithOtherRoots_IsNotRendered(bool preparedWithRoots)
+    {
+        (string copilot, string home) = NewFixture(SquadOperatorChannelFixture.ServerPresentConfig);
+        (string otherCopilot, string otherHome) = NewFixture(SquadOperatorChannelFixture.ServerPresentConfig);
+        SquadRenderRequest request = Tree.Prepare(
+            new SquadRenderRequest(
+                Tree.ProductRoot,
+                [SquadTarget.Copilot],
+                SquadDeploymentScope.Global,
+                PreloadedSource: Source.Value,
+                OperatorChannelEnvironment: SquadOperatorChannel.ReadEnvironment(
+                    SquadOperatorChannelFixture.CreateEnvironmentReader(
+                        "true", copilot, SquadOperatorChannelFixture.DefaultServerName))),
+            preparedWithRoots ? SquadOperatorChannelFixture.GlobalRoots(copilot, home) : null);
+
+        InvalidOperationException refusal = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => Tree.Registry(SquadHostDefaults.CreateRenderers())
+                .RenderAsync(request, SquadOperatorChannelFixture.GlobalRoots(otherCopilot, otherHome)));
+
+        Assert.Contains("different global root resolver", refusal.Message, StringComparison.Ordinal);
     }
 
     public static IEnumerable<object[]> ValidServerNames()
