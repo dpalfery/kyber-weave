@@ -207,7 +207,8 @@ public sealed class ArbiterHarnessGatingSeamsTests
     [Fact]
     public void Build_ReportsAMissingPrompt_WhenTheUserLevelPluginOnlyMentionsTheHook()
     {
-        _files.WriteAllText(ShimPath, "// Bun.spawn([\"kyber-weave-arbiter\", \"hook\", \"--harness\", \"kilo\"])");
+        _files.WriteAllText(
+            ShimPath, "// Bun.spawn([\"kyber-weave-arbiter\", \"hook\", \"--harness\", \"kilo\", \"--scope\", \"global\"])");
         FakeSquadStateStore store = StoreOwning("plugin/kyber-arbiter.ts");
 
         ArbiterHarnessGating gating = new(store, new FakeSquadGlobalRootResolver(Home), new NoClaudeHooks(), _files,
@@ -495,7 +496,7 @@ public sealed class ArbiterHarnessGatingSeamsTests
                 },
             }.ToJsonString(),
             SquadTarget.Copilot => RenderedPromptHook(),
-            _ => """Bun.spawn(["kyber-weave-arbiter", "hook", "--scope", "global"]);""",
+            _ => $"Bun.spawn([\"kyber-weave-arbiter\", \"hook\", \"--harness\", \"{SquadTargetCatalog.GetToken(target)}\", \"--scope\", \"global\"]);",
         };
     }
 

@@ -56,7 +56,7 @@ public static class ArbiterPromptHooks
 
         if (hookPath.EndsWith(".ts", StringComparison.Ordinal))
         {
-            return FileRunsDispatchHook(files, hookPath);
+            return FileRunsDispatchHook(files, hookPath, GlobalPluginSpawn(target));
         }
 
         try
@@ -116,7 +116,8 @@ public static class ArbiterPromptHooks
                     .Select(block => block.RelativePath));
             foreach (string relative in paths.Distinct(StringComparer.Ordinal))
             {
-                if (FileRunsDispatchHook(files, Path.Combine(root, relative.Replace('/', Path.DirectorySeparatorChar))))
+                if (FileRunsDispatchHook(
+                        files, Path.Combine(root, relative.Replace('/', Path.DirectorySeparatorChar)), RunsDispatchHook))
                 {
                     return true;
                 }
@@ -141,8 +142,22 @@ public static class ArbiterPromptHooks
             ArbiterGlobalHookPaths.Resolve(target, home, globalRoots) is { } path
             && UserHookRunsBeforeDispatch(files, environment, target, path));
 
+    // A user-level plugin spawns the hook by arguments: the program, then this harness at global scope. A string that
+    // only spells the command, such as the shim's own commandLine, is not a spawn.
+    private static Regex GlobalPluginSpawn(SquadTarget target)
+    {
+        const string Next = """['"`]\s*,\s*\[?\s*['"`]""";
+        string arguments = string.Join(
+            Next,
+            "kyber-weave-arbiter", "hook", "--harness", Regex.Escape(SquadTargetCatalog.GetToken(target)), "--scope", "global");
+        return new Regex(
+            """\bspawn(?:Sync)?\s*\(\s*\[?\s*['"`]""" + arguments + """['"`]""",
+            RegexOptions.CultureInvariant,
+            TimeSpan.FromSeconds(1));
+    }
+
     // One file that cannot be read must not hide a hook in another.
-    private static bool FileRunsDispatchHook(IWritableFileSystem files, string path)
+    private static bool FileRunsDispatchHook(IWritableFileSystem files, string path, Regex hook)
     {
         try
         {
@@ -153,7 +168,7 @@ public static class ArbiterPromptHooks
 
             string text = files.ReadAllText(path);
             // A commented-out spawn line in a plugin shim is not a hook. The other owned files are not TypeScript.
-            return RunsDispatchHook.IsMatch(
+            return hook.IsMatch(
                 path.EndsWith(".ts", StringComparison.Ordinal) ? ProjectDispatchHookProbe.WithoutComments(text) : text);
         }
         catch (Exception ex) when (FileFailure.Is(ex) || ex is RegexMatchTimeoutException)

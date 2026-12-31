@@ -27,13 +27,22 @@ public sealed class ArbiterUserHookReadingTests
         { SquadTarget.Cursor, """{"hooks":{},"note":"{C}"}""" },
         { SquadTarget.Codex, """{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"command":"{C}"}]}]}}""" },
         { SquadTarget.Devin, """{"PostToolUse":[{"matcher":"^run_subagent$","hooks":[{"command":"{C}"}]}]}""" },
-        { SquadTarget.Factory, """{"PreToolUse":[{"matcher":"*","hooks":[{"command":"echo {C}-is-not-this"}]}]}""" },
+        { SquadTarget.Factory, """{"PreToolUse":[{"matcher":"Task","hooks":[{"command":"echo {C}"}]}]}""" },
+        { SquadTarget.Cursor, """{"hooks":{"preToolUse":[{"matcher":"Task","command":"echo {C}"}]}}""" },
+        // A longer harness name, and a matcher that is not text.
+        { SquadTarget.Factory, """{"PreToolUse":[{"matcher":"Task","hooks":[{"command":"kyber-weave-arbiter hook --harness factory2 --scope global"}]}]}""" },
+        { SquadTarget.Claude, """{"hooks":{"PreToolUse":[{"matcher":123,"hooks":[{"command":"{C}"}]}]}}""" },
+        { SquadTarget.Cursor, """{"hooks":{"preToolUse":[{"matcher":123,"command":"{C}"}]}}""" },
         { SquadTarget.Antigravity, """{"note":"{C}"}""" },
         { SquadTarget.Claude, """{"permissions":{"allow":["Bash({C})"]},"hooks":{}}""" },
         // Commented out, in a shared file and in a plugin.
         { SquadTarget.Cursor, "{\"hooks\":{\"preToolUse\":[]}} // {C}" },
-        { SquadTarget.Kilo, "// Bun.spawn([\"kyber-weave-arbiter\", \"hook\", \"--harness\", \"kilo\"])" },
-        { SquadTarget.OpenCode, "/* Bun.spawn([\"kyber-weave-arbiter\", \"hook\"]) */" },
+        { SquadTarget.Kilo, "// Bun.spawn([\"kyber-weave-arbiter\", \"hook\", \"--harness\", \"kilo\", \"--scope\", \"global\"])" },
+        { SquadTarget.OpenCode, "/* Bun.spawn([\"kyber-weave-arbiter\", \"hook\", \"--harness\", \"opencode\", \"--scope\", \"global\"]) */" },
+        // A plugin that spawns for another harness or at project scope, and one that only spells the command.
+        { SquadTarget.Kilo, "Bun.spawn([\"kyber-weave-arbiter\", \"hook\", \"--harness\", \"opencode\", \"--scope\", \"global\"]);" },
+        { SquadTarget.Kilo, "Bun.spawn([\"kyber-weave-arbiter\", \"hook\", \"--harness\", \"kilo\"]);" },
+        { SquadTarget.Kilo, "const commandLine = \"kyber-weave-arbiter hook --harness kilo --scope global\";" },
         { SquadTarget.Pi, "// kyber-arbiter" },
     };
 

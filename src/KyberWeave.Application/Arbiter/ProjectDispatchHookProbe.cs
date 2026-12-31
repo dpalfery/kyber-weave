@@ -291,8 +291,7 @@ public sealed class ProjectDispatchHookProbe(IFileSystem files, IProcessEnvironm
             }
 
             // Cursor treats an entry with no matcher as matching every tool.
-            string? matcher = Text(entry["matcher"]);
-            if (matcher is not null && !HookMatcher.Matches(matcher, CursorDispatchTool))
+            if (!MatcherTakes(entry["matcher"], CursorDispatchTool, matcherRequired: false))
             {
                 continue;
             }
@@ -432,8 +431,7 @@ public sealed class ProjectDispatchHookProbe(IFileSystem files, IProcessEnvironm
         }
 
         string marker = $"kyber-weave-arbiter hook --harness {SquadTargetCatalog.GetToken(target)}";
-        bool IsUserHook(string command) =>
-            command.Contains(marker, StringComparison.Ordinal) && HasGlobalScope(command);
+        bool IsUserHook(string command) => RunsHook(command, marker) && HasGlobalScope(command);
 
         return target switch
         {
@@ -465,8 +463,7 @@ public sealed class ProjectDispatchHookProbe(IFileSystem files, IProcessEnvironm
         foreach (JsonNode? node in entries)
         {
             if (node is not JsonObject entry
-                || (matcherRequired && Text(entry["matcher"]) is null)
-                || !HookMatcher.Matches(Text(entry["matcher"]), dispatchTool)
+                || !MatcherTakes(entry["matcher"], dispatchTool, matcherRequired)
                 || entry["hooks"] is not JsonArray actions)
             {
                 continue;
@@ -486,9 +483,20 @@ public sealed class ProjectDispatchHookProbe(IFileSystem files, IProcessEnvironm
         return false;
     }
 
+    // Only an absent matcher can select every tool; one that is not text selects none.
+    private static bool MatcherTakes(JsonNode? matcher, string tool, bool matcherRequired) =>
+        matcher is null ? !matcherRequired : Text(matcher) is { } pattern && HookMatcher.Matches(pattern, tool);
+
+    // The command runs the program: a line that only mentions it, such as an echo, or names a longer harness, does not.
+    private static bool RunsHook(string command, string commandMarker)
+    {
+        string line = command.TrimStart();
+        return line.StartsWith(commandMarker, StringComparison.Ordinal)
+            && (line.Length == commandMarker.Length || char.IsWhiteSpace(line[commandMarker.Length]));
+    }
+
     private static bool IsProjectHook(string command, string commandMarker) =>
-        command.Contains(commandMarker, StringComparison.Ordinal)
-        && !HasGlobalScope(command);
+        RunsHook(command, commandMarker) && !HasGlobalScope(command);
 
     // The hook host accepts a separate --scope token or --scope=global. Any whitespace between
     // --scope and global is the same flag; a substring check misses the double-space form.
