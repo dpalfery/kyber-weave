@@ -693,6 +693,19 @@ public static class SettingsCleanDoctorReportTests
         }
 
         [Fact]
+        public void AFindingWithoutATextId_IsLeftOut()
+        {
+            Harness harness = new(populated: true);
+            harness.Query.Setup(service => service.GetReport(It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<int>()))
+                .Returns(JsonSerializer.SerializeToElement(new { findings = new object?[] { 42, null, new { }, new { id = 42 }, new { id = "finding-1" } } }));
+
+            (int exitCode, string output) = harness.Reports.GenerateReport("text");
+
+            Assert.Equal(0, exitCode);
+            Assert.Contains("dormant-tool-schema", output, StringComparison.Ordinal);
+        }
+
+        [Fact]
         public void MarkdownRendersMeasuredRollupMetrics()
         {
             Harness harness = new(populated: true);
@@ -1247,6 +1260,10 @@ public static class SettingsCleanDoctorReportTests
             Assert.Equal(findingsOfRun, runScoped.GetProperty("findingCount").GetInt32());
             Assert.Equal(findingsOfRun, queryService.GetFindings(runId: runForOld.RunId).GetProperty("total").GetInt32());
             Assert.Equal(0, queryService.GetFindings(runId: runForOld.RunId, sessionId: "sess-recent").GetProperty("total").GetInt32());
+            Assert.Equal(findingsOfRun, queryService.GetFindings(runId: $" {runForOld.RunId} ", sessionId: " sess-old ").GetProperty("total").GetInt32());
+            Assert.Equal(
+                queryService.GetFindings().GetProperty("total").GetInt32(),
+                queryService.GetFindings(runId: string.Empty, sessionId: " ").GetProperty("total").GetInt32());
         }
 
         /// <summary>The printed report lists findings of the harness, session and window its summary counts.</summary>

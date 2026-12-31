@@ -216,7 +216,10 @@ public class ReportService : IReportService
         report.ValueKind == JsonValueKind.Object
             && report.TryGetProperty("findings", out JsonElement findings)
             && findings.ValueKind == JsonValueKind.Array
-            ? [.. findings.EnumerateArray().Select(static finding => finding.GetProperty("id").GetString()).OfType<string>()]
+            ? [.. findings.EnumerateArray()
+                .Where(static finding => finding.ValueKind == JsonValueKind.Object)
+                .Select(static finding => finding.TryGetProperty("id", out JsonElement id) && id.ValueKind == JsonValueKind.String ? id.GetString() : null)
+                .OfType<string>()]
             : [];
 
     private static string ReadNumber(JsonElement report, string property) =>
