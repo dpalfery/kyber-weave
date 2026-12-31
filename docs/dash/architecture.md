@@ -1018,9 +1018,8 @@ the same counters, and the split above still prices and counts nothing twice. Th
 only sessions the plugin captured — it never invents a Factory session the capture did not see —
 and it runs under the caller's job guard, so it never overlaps a folder import.
 
-The pass says what it read. A sessions root that exists and cannot be read **fails** the pass
-and names the root, because "no Factory sessions" and "the sessions root cannot be read" are
-different statements. A session whose id is not a plain file name is not a session of ours: the
+A sessions root that exists but cannot be listed is skipped without a message, so the pass reads no
+files and still succeeds. A session whose id is not a plain file name is not a session of ours: the
 id comes out of a span, so it is data and never a path. The project's name comes from the
 session's own file, the way the file source derives it, so the two paths file one session the
 same way.
@@ -1152,7 +1151,7 @@ the import command's flags and exit codes.
 
 Each accepted unit is persisted with `IRelationalStoreWriter.WriteBatch`: source, session, record, and `ingest_problem` rows with `record_provenance` and `source_checkpoint` children in one transaction, plus `IOperationalStore.UpsertSourceCheckpoint` and `UpsertRefreshRun`. Every
 refresh run additionally records its coverage window in `refresh_run.history_weeks` — the
-weeks that run read. The [runbook](runbook.md#2a-local-harness-source-refresh) says which runs count towards
+weeks that run read, except that the one-time re-read, which no weeks limit, records 2. The [runbook](runbook.md#2a-local-harness-source-refresh) says which runs count towards
 the window the surfaces show, and what a clean does to it. Rows predating window tracking read as `null`, which
 every surface renders as unknown with the reason "recorded before window tracking", never
 coerced to a default or to zero
@@ -2651,7 +2650,7 @@ default — decides whether a *scheduled* web or tray maintenance pass imports f
 harness-source refresh before the purge and the projection; with it off, a tick reads only the plugin-captured
 Droid counter pass (see [Where the Factory file rows come from](#where-the-factory-file-rows-come-from)), then runs the
 retention purge and the incremental projection. A paused install reads no files on the timer in either case.
-The first tick after a deploy also re-reads, once, the already-imported sources of the harnesses whose stored rows came from
+The first tick after a deploy also re-reads, once and however old they are, the already-imported sources of the harnesses whose stored rows came from
 estimated tokens (`droid`, `cursor` and `warp`, whose registrations carry a bumped parser contract version so their old checkpoints are refused), so the replacement needs no manual
 import. A droid, cursor or warp checkpoint at contract "1" whose source key discovery no longer returns (a deleted file, a folder that cannot be listed, or a unit re-keyed to a new key) cannot be re-read, so the re-read instead clears only the token values that version stored as estimates; they read "not measured". Sessions, records, text and harness-reported values stay. A completion marker (the refresh run keyed `kyberdash.no_estimate_reread`) is written only when no source unit failed, so a failed
 pass retries on the next tick. A pass in which source units failed is reported as `partial` with `failedUnits`, never as a

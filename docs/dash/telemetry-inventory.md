@@ -1041,7 +1041,8 @@ Coverage is stated from rows that exist; anything unrecorded renders as unknown 
 reason, never as zero, per [honest unobservability](../rules/honest-unobservability.md).
 
 - **Refresh window.** Each refresh run persists its window in
-  `refresh_run.history_weeks` (the weeks that run read: 2 for a scheduled refresh, 1 to 52 for an import, default 1).
+  `refresh_run.history_weeks` (the weeks that run read: 2 for a scheduled refresh, 1 to 52 for an import, default 1; the one-time re-read
+  records 2, although no weeks limit it).
   An import of named harnesses, and the one-time re-read of some harnesses, are left out, because they
   say nothing about the others. After a clean, the window is unknown until the next full import.
   Runs recorded before window tracking read as `null` and render as "coverage window

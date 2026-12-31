@@ -459,25 +459,30 @@ produce identical derived rows.
 
 ### 2a. Local harness-source refresh
 
-Five things read the session files and databases the harnesses keep on this machine:
+Six things read the session files and databases the harnesses keep on this machine:
 
 - **The timer**, only while `settings.folder_import.scheduled` is on. It is **off** by default
-  ([§2d](#2d-shared-settings-and-pause)). Each tick reads the last 2 weeks.
+  ([§2d](#2d-shared-settings-and-pause)). Each tick that is not paused reads the last 2 weeks.
 - **An import you ask for** ([§2c](#2c-import-folder-history-kyber-import-history)), from the terminal, the
   dashboard or the tray. The setting does not affect it.
 - **The re-import after a clean**, when you ask for one ([§2b](#2b-database-clean-kyber-clean)).
 - **The import after a store rebuild.** When the engine starts on a store it had to rebuild from an older
   schema, it reads the last 2 weeks of every harness once, whatever the setting says.
 - **The one-time re-read** of already-imported Droid, Cursor and Warp files, on the first tick that is not
-  paused, whatever the setting says.
+  paused, whatever the setting says. No weeks limit it: it reads the files and conversations an earlier import read or
+  tried to read, however old, and no others. One it can no longer find under the same key, such as a deleted file or a
+  Warp or Cursor database imported by an older version, is not read; its estimated token counts are cleared.
+- **The counter pass for Droid sessions the Factory plugin captured**, whatever the setting says: on every tick that is
+  not paused, and after every **Refresh data**, import you ask for and import after a store rebuild. It reads the files
+  of the 80 newest such sessions, if they were last written in the last 2 weeks.
 
-The weeks choose which files and conversations are read: those last active inside them. Each one is imported whole,
-including its older records. A conversation with no stored date is read however old it is. That is so for every
+For the first four, the weeks choose which files and conversations are read: those last active inside them. Each one is
+imported whole, including its older records. A conversation with no stored date is read however old it is. That is so for every
 chat in Cursor's chat database, because its list of chats carries no dates, and for a conversation of another tool that
 has none.
 
-With the setting off, a tick still reads the files of the sessions a plugin captured, for their counters,
-then runs the retention purge and the projection. Apart from that one-time re-read, it writes no `refresh_run` row, so the audit trail never
+With the setting off, a tick that is not paused still runs that counter pass,
+then the retention purge and the projection. Apart from that one-time re-read, it writes no `refresh_run` row, so the audit trail never
 claims a source read that did not happen. **Refresh data** in the dashboard and the tray
 (`POST /api/kyber/refresh`) runs those same steps and imports no folder history, whatever the
 setting says ([ADR 0033](../adr/0033-kyberdash-surfaces-are-display-layers.md)).
@@ -497,14 +502,15 @@ attaching conversation/tool-result parts on Desktop/CLI file-synth records
 ([issue #216](https://github.com/dpalfery/kyber-weave/issues/216)) — that version
 advances and the next folder import treats prior `source_checkpoint` rows as
 stale, re-reads the transcript files last active inside the import's window, and rewrites all their
-rows. Files last active before that window keep theirs. No separate repair command is required; prefer a
+rows. Files last active before that window keep theirs, except those the one-time re-read above replaces. No separate repair command is required; prefer a
 temporary `--db` when validating a bump.
 Capturable versus inherent-empty Claude buckets are recorded in the
 [telemetry inventory](telemetry-inventory.md#claude-desktop-and-cli-file-synth-parts-issue-216).
 
 Coverage window persistence: every refresh run records its window in
 `refresh_run.history_weeks` (added in schema 16). The value is the number of weeks that run read:
-2 for a scheduled refresh, and 1 to 52 for an import (default 1). An import of named harnesses
+2 for a scheduled refresh, and 1 to 52 for an import (default 1). The one-time re-read records 2, although no weeks
+limit it. An import of named harnesses
 (trigger `import`) and the one-time re-read of some harnesses (trigger `reread`) are left out of the
 coverage window and of the last success and failure, because they say nothing about the other
 harnesses. A run whose only failures are databases it could not read keeps its window, and its summary
@@ -644,7 +650,8 @@ A usage error, or a harness with no local history, exits **2**; success exits **
 failed exits **1**, and so does one that could not read a source: a session database it could not open
 or whose tables it does not recognise, or a session that is too large. A session the listing of a
 database leaves out, for example because its stored time is unusable, does not change the exit code.
-Each source or session that was not read is listed under **Problems** in the dashboard. An import that
+Each database, file or session that was found but could not be read is listed under **Problems** in the dashboard. A
+folder KyberDash has no permission to list is skipped without a message. An import that
 failed outright prints its reason instead.
 
 While the dashboard or the tray is running, its engine owns imports. The command then imports
@@ -656,8 +663,8 @@ control; the tray reaches the same route from its popover.
 
 **Importing `antigravity-cli`.** `--harness antigravity` selects only the `~/.gemini/antigravity`
 descriptor. `antigravity-cli` is a separate descriptor, so name it explicitly. `antigravity-ide` has no
-local history to import, so naming it is refused. To import the `antigravity-cli` conversations, name that harness and use a window of at
-least 2 weeks. The window is counted in whole weeks back from the run, so an older conversation is
+local history to import, so naming it is refused. An import of all harnesses includes `antigravity-cli`. To import only
+its conversations, name that harness and use a window of at least 2 weeks. The window is counted in whole weeks back from the run, so an older conversation is
 not read:
 
 ```bash
@@ -666,7 +673,7 @@ kyberdash kyber import-history --weeks 2 --harness antigravity-cli
 
 The dashboard's import picker offers only harnesses that already hold samples (`sampleCount > 0`,
 `dash/web/src/components/maintenance/MaintenancePanel.tsx`). Until `antigravity-cli` holds samples,
-the command above is the way to import it. The picker cannot offer it today (todo
+the command above is the way to import it alone. The picker cannot offer it today (todo
 [antigravity-cli-backfill-import-picker](../todo/antigravity-cli-backfill-import-picker.md)).
 
 A `--harness antigravity` import does not include `antigravity-cli`, because `antigravity` has local
