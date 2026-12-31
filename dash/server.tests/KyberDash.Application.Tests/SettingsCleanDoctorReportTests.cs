@@ -429,7 +429,7 @@ public static class SettingsCleanDoctorReportTests
             ]);
             store.WriteProblem(new CollectedProblem(
                 ProblemKey: "problem-claude",
-                Severity: "warn",
+                Severity: "warning",
                 Code: "INGEST_VALIDATION",
                 Message: "span validation failed",
                 HarnessId: "claude-code"));
