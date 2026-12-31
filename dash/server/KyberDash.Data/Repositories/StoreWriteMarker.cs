@@ -1,4 +1,6 @@
+using KyberDash.Core.Repositories;
 using KyberDash.Data.Collector;
+using KyberDash.Data.Repositories.Statements;
 
 namespace KyberDash.Data.Repositories;
 
@@ -37,13 +39,8 @@ internal static class StoreWriteMarker
     /// <param name="batch">Batch the statement is appended to, after the marker advance and before the span's delete.</param>
     /// <param name="spanId">Span the write replaces.</param>
     /// <remarks>A wildcard range has no session rows and already covers every session, so it stays as it is.</remarks>
-    internal static void AppendPreviousOwnerDirty(SqlBatch batch, string spanId)
-    {
-        string spanParam = batch.Add(spanId);
-        batch.Append(
-            "INSERT OR IGNORE INTO projection_dirty_session (session_id) SELECT rsl.session_key FROM record_session_link rsl " +
-            $"WHERE rsl.span_id = {spanParam} AND EXISTS (SELECT 1 FROM projection_dirty_session);\n");
-    }
+    internal static void AppendPreviousOwnerDirty(List<IStoreStatement> batch, string spanId) =>
+        batch.Add(new MarkPreviousOwnerDirty { SpanId = spanId });
 
     /// <summary>
     /// Appends the statements that advance <c>store_write_marker</c> by one and merge this write
@@ -70,35 +67,19 @@ internal static class StoreWriteMarker
     /// read the old range and marker before replacing either, and the marker moves last.
     /// </para>
     /// </remarks>
-    internal static void AppendWriteMarkerAdvance(SqlBatch batch, SortedSet<string>? dirtyKeys)
+    internal static void AppendWriteMarkerAdvance(List<IStoreStatement> batch, SortedSet<string>? dirtyKeys)
     {
-        const string PrevExpr =
-            "(SELECT COALESCE((SELECT records_write_seq FROM store_write_marker WHERE singleton_id = 1), 0))";
-        const string ContinuingExpr =
-            "EXISTS (SELECT 1 FROM projection_dirty_range WHERE singleton_id = 1 AND to_seq = " + PrevExpr + ")";
-
         if (dirtyKeys is null)
         {
-            batch.Append("DELETE FROM projection_dirty_session;\n");
+            batch.Add(new ClearDirtySessions());
         }
         else
         {
-            batch.Append("DELETE FROM projection_dirty_session WHERE NOT " + ContinuingExpr + ";\n");
-            foreach (string key in dirtyKeys)
-            {
-                string keyValue = SqlText.GuardedNonEmptyText("projection_dirty_session", "session_id", key);
-                string keyParam = batch.Add(keyValue);
-                batch.Append(
-                    $"INSERT OR IGNORE INTO projection_dirty_session (session_id) SELECT {keyParam} " +
-                    $"WHERE NOT {ContinuingExpr} OR EXISTS (SELECT 1 FROM projection_dirty_session);\n");
-            }
+            batch.Add(new ClearEndedDirtySessions());
+            batch.AddRange(dirtyKeys.Select(static key => new MarkSessionDirty { SessionId = key }));
         }
 
-        batch.Append(
-            "INSERT OR REPLACE INTO projection_dirty_range (singleton_id, from_seq, to_seq) SELECT 1, " +
-            "CASE WHEN " + ContinuingExpr + " THEN (SELECT from_seq FROM projection_dirty_range WHERE singleton_id = 1) " +
-            "ELSE " + PrevExpr + " END, " + PrevExpr + " + 1;\n");
-        batch.Append(
-            "INSERT OR REPLACE INTO store_write_marker (singleton_id, records_write_seq) SELECT 1, " + PrevExpr + " + 1;\n");
+        batch.Add(new AdvanceDirtyRange());
+        batch.Add(new AdvanceWriteMarker());
     }
 }

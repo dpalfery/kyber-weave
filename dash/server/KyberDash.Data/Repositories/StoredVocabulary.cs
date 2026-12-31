@@ -130,6 +130,13 @@ internal static class StoredVocabulary
         _ => throw new StoredDataException($"Unrecognized content_part.bucket '{value}'."),
     };
 
+    internal static string FormatReportedDirection(ReportedTotalDirection direction) => direction switch
+    {
+        ReportedTotalDirection.Input => "input",
+        ReportedTotalDirection.Output => "output",
+        _ => throw new ArgumentOutOfRangeException(nameof(direction), direction, "Unsupported reported total direction."),
+    };
+
     internal static ReportedTotalDirection ParseReportedDirection(string value) => value switch
     {
         "input" => ReportedTotalDirection.Input,

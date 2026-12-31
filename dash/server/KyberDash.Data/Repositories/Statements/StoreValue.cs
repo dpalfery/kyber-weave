@@ -1,4 +1,6 @@
 using System.Text.Json;
+using KyberDash.Core.Exceptions;
+using KyberDash.Data.Collector;
 
 namespace KyberDash.Data.Repositories.Statements;
 
@@ -45,6 +47,68 @@ internal static class StoreValue
     internal static int NotNegative(int value)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(value);
+        return value;
+    }
+
+    /// <summary>Returns <paramref name="value"/> when a text column may hold it.</summary>
+    /// <param name="tableName">Table the column belongs to, for the message.</param>
+    /// <param name="columnName">Column that will hold the value, for the message.</param>
+    /// <param name="value">Text to check.</param>
+    /// <returns>The text, unchanged.</returns>
+    /// <exception cref="DashValidationException">The text is missing, or is a JSON object or array.</exception>
+    internal static string Text(string tableName, string columnName, string? value)
+    {
+        if (value is null)
+        {
+            throw new DashValidationException(
+                StoreErrorCodes.ConstraintViolatedCode,
+                $"Required TEXT column '{tableName}.{columnName}' cannot be null.");
+        }
+
+        if (JsonDocumentText.IsDocument(value))
+        {
+            throw new DashValidationException(
+                StoreErrorCodes.JsonTextRefusedCode,
+                $"Refused JSON object or array text in '{tableName}.{columnName}'.");
+        }
+
+        return value;
+    }
+
+    /// <summary>Returns <paramref name="value"/> when a text column that may not be empty may hold it.</summary>
+    /// <param name="tableName">Table the column belongs to, for the message.</param>
+    /// <param name="columnName">Column that will hold the value, for the message.</param>
+    /// <param name="value">Text to check.</param>
+    /// <returns>The text, unchanged.</returns>
+    /// <exception cref="DashValidationException">The text is missing, empty, or a JSON object or array.</exception>
+    internal static string NonEmptyText(string tableName, string columnName, string? value)
+    {
+        string text = Text(tableName, columnName, value);
+        if (text.Length == 0)
+        {
+            throw new DashValidationException(
+                StoreErrorCodes.ConstraintViolatedCode,
+                $"Non-empty TEXT column '{tableName}.{columnName}' cannot be empty.");
+        }
+
+        return text;
+    }
+
+    /// <summary>Returns <paramref name="value"/> when it is a finite number.</summary>
+    /// <param name="tableName">Table the column belongs to, for the message.</param>
+    /// <param name="columnName">Column that will hold the value, for the message.</param>
+    /// <param name="value">Number to check.</param>
+    /// <returns>The number, unchanged.</returns>
+    /// <exception cref="DashValidationException">The number is infinite or not a number.</exception>
+    internal static double Finite(string tableName, string columnName, double value)
+    {
+        if (double.IsNaN(value) || double.IsInfinity(value))
+        {
+            throw new DashValidationException(
+                StoreErrorCodes.ConstraintViolatedCode,
+                $"REAL column '{tableName}.{columnName}' must be finite.");
+        }
+
         return value;
     }
 

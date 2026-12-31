@@ -162,7 +162,7 @@ public class SqliteRelationalStoreWriteTests
         string sql = NormalizeLineEndings(database.ExecutedSql[0]);
 
         Assert.StartsWith("PRAGMA foreign_keys = ON;\nBEGIN IMMEDIATE;\n", sql, StringComparison.Ordinal);
-        Assert.EndsWith("\nCOMMIT;\n", sql, StringComparison.Ordinal);
+        Assert.EndsWith("COMMIT;\n", sql, StringComparison.Ordinal);
 
         Assert.Contains("INSERT OR IGNORE INTO harness (harness_id)", sql, StringComparison.Ordinal);
         Assert.Contains("INSERT OR IGNORE INTO source (source_id, harness_id, source_kind, locator)", sql, StringComparison.Ordinal);
@@ -279,7 +279,7 @@ public class SqliteRelationalStoreWriteTests
         Assert.Contains("INSERT INTO ingest_problem (problem_key, severity, code, message)", problemSql, StringComparison.Ordinal);
         Assert.Contains(HexExpr("Unusual prompt structure"), problemSql, StringComparison.Ordinal);
         Assert.DoesNotContain("Unusual prompt structure", problemSql, StringComparison.Ordinal);
-        Assert.EndsWith("\nCOMMIT;\n", problemSql, StringComparison.Ordinal);
+        Assert.EndsWith("COMMIT;\n", problemSql, StringComparison.Ordinal);
 
         // The source delete moves the write marker and marks the dirty range wildcard in the same
         // transaction as the delete, so a failed delete moves nothing.
@@ -290,15 +290,15 @@ public class SqliteRelationalStoreWriteTests
             deleteSql,
             StringComparison.Ordinal);
         Assert.Contains(
-            $";\nDELETE FROM source WHERE source_id = {HexExpr("src-deadbeef")};\n",
+            $"DELETE FROM source WHERE source_id = {HexExpr("src-deadbeef")};",
             deleteSql,
             StringComparison.Ordinal);
-        Assert.Contains("DELETE FROM projection_dirty_session;\n", deleteSql, StringComparison.Ordinal);
+        Assert.Contains("DELETE FROM projection_dirty_session;", deleteSql, StringComparison.Ordinal);
         Assert.Contains("INSERT OR REPLACE INTO projection_dirty_range (singleton_id, from_seq, to_seq)", deleteSql, StringComparison.Ordinal);
         Assert.Contains("INSERT OR REPLACE INTO store_write_marker (singleton_id, records_write_seq)", deleteSql, StringComparison.Ordinal);
         Assert.Single(deleteSql.Split("BEGIN IMMEDIATE;", StringSplitOptions.None).Skip(1));
         Assert.Single(deleteSql.Split("COMMIT;", StringSplitOptions.None).Skip(1));
-        Assert.EndsWith("\nCOMMIT;\n", deleteSql, StringComparison.Ordinal);
+        Assert.EndsWith("COMMIT;\n", deleteSql, StringComparison.Ordinal);
         Assert.False(Directory.Exists(rootDir));
     }
 
@@ -393,7 +393,7 @@ public class SqliteRelationalStoreWriteTests
         {
             string sql = NormalizeLineEndings(raw);
             Assert.StartsWith("PRAGMA foreign_keys = ON;\nBEGIN IMMEDIATE;\n", sql, StringComparison.Ordinal);
-            Assert.EndsWith("\nCOMMIT;\n", sql, StringComparison.Ordinal);
+            Assert.EndsWith("COMMIT;\n", sql, StringComparison.Ordinal);
         }
 
         string replaceProjSql = NormalizeLineEndings(database.ExecutedSql[1]);

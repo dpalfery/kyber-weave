@@ -16,9 +16,10 @@ compile time and the values are typed, validated properties bound through ADO.NE
 
 This file is the design for the whole move. [The plan inventory](../plans/README.md) allows one plan per pull request, so
 each slice below becomes its own plan. The decision is
-[ADR 0100](../adr/0100-a-kyberdash-store-statement-is-a-type-with-fixed-sql.md). Slices 1 and 2 are done:
-[foundation](../archive/plans/2026-12-30-store-query-objects-foundation.md) and
-[session and record reads](../archive/plans/2026-12-30-store-query-objects-reads.md).
+[ADR 0100](../adr/0100-a-kyberdash-store-statement-is-a-type-with-fixed-sql.md). Slices 1 to 3 are done:
+[foundation](../archive/plans/2026-12-30-store-query-objects-foundation.md),
+[session and record reads](../archive/plans/2026-12-30-store-query-objects-reads.md) and
+[record writes](../archive/plans/2026-12-30-store-query-objects-writes.md).
 
 ## Why now
 
@@ -99,7 +100,7 @@ One plan and one pull request each, in this order. Counts are estimates from a t
 |---|---|---|
 | 1. Foundation (done) | New types, both test databases, and three small classes: `SessionFigureReader`, `StoredFieldsReader`, `StoreLifecycle` | 20 |
 | 2. Session and record reads (done) | `SessionRecordReader`, `SessionSpans`, `RecordDetailReader`, `SessionSectionReader`, `SessionToolReader` | 55 |
-| 3. Record writes | `RecordWriter`, `RecordContentSql`, `RequestContentStore`, `StoreWriteMarker` | 85 |
+| 3. Record writes (done) | `RecordWriter`, `RecordContentSql`, `RequestContentStore`, `StoreWriteMarker` | 85 |
 | 4. Projections | `ProjectionStore`, `ProjectionWriteSql` | 95 |
 | 5. Operational store | `OperationalStore` | 80 |
 | 6. Close the door | Move the harness database reader (14 queries, already fixed text) and its table probe, then delete `SqlStatement`, `SqlBatch`, the string method, the list of allowed files and the last scanner suppression | 14 |

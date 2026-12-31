@@ -3,7 +3,9 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using KyberDash.Contracts.Repositories;
 using KyberDash.Core.Repositories;
+using KyberDash.Data.Collector;
 using KyberDash.Data.Repositories;
 using KyberDash.Data.Repositories.Statements;
 using KyberDash.Domain.Schema;
@@ -36,10 +38,6 @@ public sealed partial class StoreStatementContractTests
         "OperationalStore.cs",
         "ProjectionStore.cs",
         "ProjectionWriteSql.cs",
-        "RecordContentSql.cs",
-        "RecordWriter.cs",
-        "RequestContentStore.cs",
-        "StoreWriteMarker.cs",
     ];
 
     /// <summary>The files that define the text path and go away with it.</summary>
@@ -244,9 +242,25 @@ public sealed partial class StoreStatementContractTests
             return (new PageWindow(page: 3, limit: 25), [("$limit", 25), ("$offset", 50L)]);
         }
 
-        object value = type == typeof(string) ? $"sample-{number}" : Convert.ChangeType(number, type, CultureInfo.InvariantCulture);
-        return (value, [(name, value)]);
+        object value = type == typeof(string) ? $"sample-{number}"
+            : type == typeof(DateTimeOffset) ? DateTimeOffset.UnixEpoch.AddDays(number)
+            : type.IsEnum ? Enum.GetValues(type).GetValue(1)!
+            : Convert.ChangeType(number, type, CultureInfo.InvariantCulture);
+        return (value, [(name, StoredFormOf(value))]);
     }
+
+    private static object StoredFormOf(object value) => value switch
+    {
+        DateTimeOffset time => StoredTimestamp.Format(time),
+        SourceKind kind => StoredVocabulary.FormatSourceKind(kind),
+        RecordOp op => StoredVocabulary.FormatRecordOp(op),
+        RecordKind kind => StoredVocabulary.FormatRecordKind(kind),
+        RecordStatus status => StoredVocabulary.FormatRecordStatus(status),
+        TokenClass tokenClass => StoredVocabulary.FormatTokenClass(tokenClass),
+        ContentBucket bucket => StoredVocabulary.FormatContentBucket(bucket),
+        ReportedTotalDirection direction => StoredVocabulary.FormatReportedDirection(direction),
+        _ => value,
+    };
 
     private static SqliteType ColumnTypeOf(object? value) => value switch
     {
