@@ -1406,10 +1406,9 @@ On Claude and Copilot in VS Code the caller is trusted, so gating does not depen
 marker — though Squad agents still write `KYBER-ARBITER: true` on every hooked dispatch,
 and `audit` reports a missing one. Hooks render at user scope by default (recording installed
 targets in `arbiter.global.targets`), or at project scope when `--project` is passed and
-`arbiter.enabled: true`. The dispatch hook that inserts a worker's task prompt does not need the Arbiter: a
-project install writes it with the Arbiter off on every harness in the
-[delivery table](#dispatch-delivery-path) whose renderer supports that, and so does a global Copilot install
-([below](#a-global-copilot-install-with-the-arbiter-off)). At runtime the global hook's behaviour depends on the harness and the project's
+`arbiter.enabled: true`. The dispatch hook that inserts a worker's task prompt does not need the Arbiter: Squad
+writes it at project and user scope for every harness that has hooks, with the Arbiter off too
+([below](#an-install-with-the-arbiter-off)). At runtime the global hook's behaviour depends on the harness and the project's
 configuration, as set out in [the user-level Claude hook](#the-user-level-claude-hook) below. Trust gates
 (Claude's workspace dialog, VS Code's trusted workspace plus `chat.useHooks`) are surfaced at install
 time — see the [runbook](runbook.md) and [Squad onboarding](../kyber-squad/onboarding.md).
@@ -1440,53 +1439,51 @@ replacing the response the parent reads; this delivery has not been confirmed on
 therefore also kept, and the dispatching agent's next `task` `postToolUse` in the same session carries
 it once as `additionalContext`.
 
-### A global Copilot install with the Arbiter off
+### An install with the Arbiter off
 
-`kyber-weave squad install --global` for Copilot writes `~/.copilot/hooks/kyber-arbiter.json` whether or not the
-Arbiter is enabled, because a worker needs its task prompt either way. With the Arbiter off:
+`kyber-weave squad install` writes the dispatch hook for every harness that has hooks, at project and at user scope,
+whether or not the Arbiter is enabled, because a worker needs its task prompt either way. With the Arbiter off:
 
-- The file registers only `kyber-weave-arbiter hook --harness copilot-cli --scope global`, on `preToolUse`,
-  `postToolUse` and `subagentStop`. That command inserts the prompt and evaluates no rule.
-- The file leaves out the worker guard, and the conductor's agent file leaves out the conductor guard. Both are
-  Arbiter actions.
-- `arbiter doctor` and `arbiter status` count a worker guard only in the form Squad renders. A refresh keeps the guard
-  whenever the file names `worker-guard`, then rewrites the file in the rendered form.
-- While the user configuration leaves the Arbiter off, `arbiter doctor` and `arbiter status` do not count the file as
-  a gate, and do not report it as an Arbiter hook missing from `arbiter.global.targets`.
-- To turn the Arbiter on, run `kyber-weave arbiter install --target copilot`, which adds the worker guard and lists
-  Copilot in `arbiter.global.targets`. `kyber-weave update` refreshes the harnesses in that list, and this file while
-  the global Squad receipt owns it. For an unlisted Copilot it updates the file but never adds the worker guard, so
-  setting `arbiter.enabled: true` by hand does not add it. The dispatch hook does start to evaluate rules then, except
-  in a project whose own configuration sets `arbiter.enabled`, and `arbiter doctor` reports Copilot as missing from the
-  list.
-- The file still needs `kyber-weave-arbiter` on `PATH`: Copilot denies a `task` dispatch when a `preToolUse` command
-  fails. `kyber-weave squad doctor` probes the program (`KW-ARB-BIN-001`) when this file or a project dispatch hook runs
-  it, whatever `arbiter.enabled` says.
-- `kyber-weave arbiter uninstall --target copilot` keeps the file, removes its worker guard entries, and lists
-  `copilot` in the user configuration's `arbiter.disabled-targets`, so the file inserts the prompt and evaluates no
-  rule.
-- The global Squad receipt owns the file, so `squad uninstall` removes it.
-
-No other harness gets a user-level hook from a global install with the Arbiter off. A worker there starts with only
-the header lines and runs `docs packet` for its task.
+- The hook or plugin runs `kyber-weave-arbiter hook` on the call that starts a helper, before and after it. It inserts
+  the prompt and evaluates no rule. The Copilot hook file also registers `subagentStop`. The OpenCode and Kilo plugins
+  see every tool call and start the program only for a call that starts a helper.
+- The worker guard, the other file guards and the conductor guard are left out. They are Arbiter actions, and some of
+  them run on every tool call.
+- `arbiter doctor` and `arbiter status` do not count a user-level hook as a gate while it carries no worker guard and
+  the user configuration leaves the Arbiter off, and do not report it as missing from `arbiter.global.targets`.
+- To turn the Arbiter on for a harness, run `kyber-weave arbiter install --target <token>`. It adds the guards and the
+  return checks and, at user scope, lists the harness in `arbiter.global.targets`. Setting `arbiter.enabled: true` by
+  hand makes the installed hook judge the dispatch call, but adds neither.
+- The hook needs `kyber-weave-arbiter` on `PATH`. A harness that fails closed, Copilot and Cursor among them, refuses
+  to start a helper when the program is missing. `kyber-weave squad doctor` probes it (`KW-ARB-BIN-001`).
+- Some harnesses skip a hook until it is trusted, so `squad install` and `squad update` print the
+  [trust steps](runbook.md#trust-steps) either way.
+- Factory reads `.factory/hooks.json` instead of the `hooks` key in `.factory/settings.json`. Where that key holds the
+  user's own hooks and `hooks.json` does not exist, Squad writes no Factory hook and records
+  `settings-hooks-shadowed`.
+- `kyber-weave update` refreshes the harnesses in `arbiter.global.targets`, and each user-level plugin or hook file the
+  global Squad receipt owns. A block in a shared hook file is refreshed by `squad update`. For an unlisted Copilot,
+  update never adds the worker guard.
+- The global Squad receipt owns what it wrote, so `squad uninstall` removes it.
 
 ### Uninstall keeps prompt insertion
 
-`arbiter uninstall` removes the Arbiter's own artifacts and keeps the hooks Squad writes with the Arbiter off, because
-they insert the task prompt ([ADR 0099](../adr/0099-uninstalling-the-arbiter-keeps-the-prompt-insertion-hook.md)).
+`arbiter uninstall` removes the Arbiter's own artifacts and keeps every dispatch hook and plugin, because they insert
+the task prompt ([ADR 0099](../adr/0099-uninstalling-the-arbiter-keeps-the-prompt-insertion-hook.md)). It cuts the
+worker and file guards out of the hook files it keeps.
 
 | Scope | Kept | Deleted |
 | --- | --- | --- |
-| Project | the Copilot hook file, the Kilo, OpenCode, Pi and Command Code plugin files, the Codex and Cursor hook blocks | the Claude, Factory, Devin and Antigravity hook blocks, and the model targets files |
-| Global | the Copilot hook file, without its worker guard entries | every other Arbiter file and block, and the model targets files |
+| Project | the Copilot hook file, the Kilo, OpenCode, Pi and Command Code plugin files, and the Codex, Cursor, Factory, Devin and Antigravity hook blocks | the guard entries in those files, the Claude hook block, and the model targets files |
+| Global | the same files and blocks under the harness's user folder, and the Claude hook block | the guard entries in those files, and the model targets files |
 
 The target is added to `arbiter.disabled-targets` in the configuration of that scope. A global uninstall creates the
 user configuration when there is none. A project with no configuration keeps no hook and gets no file: a project hook
-cannot insert without one. For a listed target the dispatch hook only inserts, the worker guard refuses nothing, the Copilot conductor guard
-says nothing, and `squad update` renders it as with the Arbiter off. `arbiter install` for the target removes it from
-the list. A listing in the user configuration does not apply in a project that sets `arbiter.enabled: true`, and the two
-guards ignore it where the project configuration cannot be read. Hooks in agent files stay, silent, until the next
-`squad update`.
+cannot insert without one. For a listed target the dispatch hook only inserts, the worker guard refuses nothing, the
+Copilot conductor guard says nothing, and `squad update` renders it as with the Arbiter off. `arbiter install` for the
+target removes it from the list. A listing in the user configuration does not apply in a project that sets
+`arbiter.enabled: true`, and the two guards ignore it where the project configuration cannot be read. Hooks in agent
+files stay, silent, until the next `squad update`.
 
 The table describes what the Squad receipt owns; a hook it does not own is left in place. Without a receipt the
 Arbiter's hooks are deleted, except the global Copilot hook file, which only loses its worker guard entries.
@@ -1616,7 +1613,9 @@ flowchart TD
   on `task` in `.github/hooks/kyber-arbiter.json`, in the field named for the host's shell; or for Copilot in VS
   Code a `PreToolUse` entry in the frontmatter of the calling agent, `.github/agents/<agent>.agent.md`). A Copilot
   entry counts only when its command is exactly the line Kyber-Squad renders for the project; the other JSON harnesses
-  accept any command that contains the hook call. Codex, Devin and Kilo are not checked yet and always defer. Without one, the user-level hook inserts the task prompt without
+  accept any command that contains the hook call. Codex is read for a `PreToolUse` entry on `spawn_agent` in
+  `.codex/hooks.json`, Devin for one on `run_subagent` in `.devin/hooks.v1.json`, and Kilo for the shim
+  `.kilo/plugin/kyber-arbiter.ts`. Without one, the user-level hook inserts the task prompt without
   evaluating, as it does for a project that opts out, so the worker never starts with only the header lines.
 
 The probe reads Claude Code's documented precedence (project sub-agents outrank user sub-agents; personal

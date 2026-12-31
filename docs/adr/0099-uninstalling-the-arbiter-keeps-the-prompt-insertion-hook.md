@@ -30,11 +30,12 @@ the Arbiter until the next `squad update`.
 
 ## Decision
 
-1. **The hooks Squad writes with the Arbiter off stay.** At project scope they are the Copilot hook file, the Kilo,
-   OpenCode, Pi and Command Code plugin files, and the Codex and Cursor hook blocks. At user scope it is the Copilot
-   hook file, which loses its worker guard entries. With a Squad receipt the decision covers the entries it owns, and
-   others are left in place. Without one the hooks are deleted as before, except the user-level Copilot hook file,
-   which only loses its worker guard entries.
+1. **The hooks Squad writes with the Arbiter off stay.** Squad writes one for every harness that has hooks, at project
+   and at user scope, so uninstall keeps every hook file, plugin and hook block and cuts only the worker and file guard
+   entries from them. The one block it deletes is Claude's at project scope, whose hooks sit in agent files. With a
+   Squad receipt the decision covers the entries it owns, and others are left in place. Without one the hooks are
+   deleted, except the user-level Copilot hook file, which only loses its worker guard entries. (Amended 2026-12-30:
+   the list was shorter while Squad wrote fewer hooks with the Arbiter off.)
 2. **The target is listed in `arbiter.disabled-targets`** in the project's configuration, or the user configuration
    for a global uninstall. A global uninstall creates the user configuration when there is none, so a later install
    cannot turn a kept hook back on. A project with no configuration keeps no hook and gets no file, because a project
