@@ -248,8 +248,8 @@ public sealed class ArbiterUninstallCommand(
         {
             console.MarkupLine(
                 $"[yellow]warn:[/] The key for {Markup.Escape(origin)} is stored per endpoint origin " +
-                "and shared by every target that uses it. Another target is still deployed here, " +
-                "so it will need the key re-stored.");
+                "and shared by every target that uses it. Other Arbiter hooks are still installed, " +
+                "and any that has the Arbiter on will need the key re-stored.");
         }
 
         try

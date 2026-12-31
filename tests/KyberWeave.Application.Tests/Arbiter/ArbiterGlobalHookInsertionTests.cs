@@ -350,6 +350,130 @@ public sealed class ArbiterGlobalHookInsertionTests
         return new HookRun(exit, stdout.ToString(), stderr.ToString());
     }
 
+    /// <summary>
+    /// With the hook installed everywhere and the Arbiter off, this is every helper call a user makes: no label, no
+    /// task line, no configuration. Nothing may be rewritten and no prompt may be asked for. Antigravity is the one
+    /// harness that requires an answer, and its plain allow keeps the user's approval checks.
+    /// </summary>
+    [Theory]
+    [InlineData("claude", "")]
+    [InlineData("codex", "")]
+    [InlineData("copilot-cli", "")]
+    [InlineData("copilot-vscode", "")]
+    [InlineData("cursor", "")]
+    [InlineData("devin", "")]
+    [InlineData("factory", "")]
+    [InlineData("opencode", "")]
+    [InlineData("kilo", "")]
+    [InlineData("pi", "")]
+    [InlineData("commandcode", "")]
+    [InlineData("antigravity", "{\"decision\":\"allow\"}")]
+    public async Task GlobalScope_AnOrdinaryDispatchWithTheArbiterOff_IsLeftExactlyAsItWas(string harness, string expected)
+    {
+        InMemoryArbiterHost host = InMemoryArbiterHost.Create();
+        ScriptedPrompts prompts = new();
+
+        HookRun run = await RunGlobal(
+            host, harness, Dispatch(harness, host.RepoRoot, "Find where the parser lives."), prompts);
+
+        Assert.Equal(0, run.Exit);
+        Assert.Equal(expected, run.Stdout);
+        Assert.Empty(prompts.Requests);
+    }
+
+    /// <summary>
+    /// The same requests as a Squad agent writes them, label and technology line, are read as helper calls, so the case
+    /// above is not vacuous.
+    /// </summary>
+    [Theory]
+    [InlineData("claude")]
+    [InlineData("codex")]
+    [InlineData("copilot-cli")]
+    [InlineData("copilot-vscode")]
+    [InlineData("cursor")]
+    [InlineData("devin")]
+    [InlineData("factory")]
+    [InlineData("opencode")]
+    [InlineData("kilo")]
+    [InlineData("pi")]
+    [InlineData("commandcode")]
+    [InlineData("antigravity")]
+    public async Task GlobalScope_TheSameDispatchFromASquadAgent_GetsAPrompt(string harness)
+    {
+        InMemoryArbiterHost host = InMemoryArbiterHost.Create();
+        ScriptedPrompts prompts = new();
+
+        HookRun run = await RunGlobal(
+            host, harness, Dispatch(harness, host.RepoRoot, "KYBER-ARBITER: true\nTECHNOLOGY: csharp\n\nFind where the parser lives."), prompts);
+
+        Assert.Equal(0, run.Exit);
+        Assert.Equal("csharp", Assert.Single(prompts.Requests).Technology);
+        Assert.Contains("Implement the parser.", JsonNode.Parse(run.Stdout)!.ToJsonString(), StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The project and user hooks are now both installed by default, so the second one to run sees a prompt the first
+    /// already inserted, for a planned task and for a helper's role skills alike, and leaves it alone.
+    /// </summary>
+    [Theory]
+    [InlineData(TaskPrompt + "\n\nKYBER-ARBITER: true\nTASK: T3")]
+    [InlineData("<kw-skills>\nRead these.\n</kw-skills>\n\nKYBER-ARBITER: true\n\nFind the parser.")]
+    public async Task GlobalScope_APromptTheOtherHookAlreadyInserted_IsNotInsertedAgain(string prompt)
+    {
+        InMemoryArbiterHost host = InMemoryArbiterHost.Create();
+        ScriptedPrompts prompts = new();
+
+        HookRun run = await RunGlobal(host, "claude", Dispatch("claude", host.RepoRoot, prompt), prompts);
+
+        Assert.Equal(0, run.Exit);
+        Assert.Equal(string.Empty, run.Stdout);
+        Assert.Empty(prompts.Requests);
+    }
+
+    private static string Dispatch(string harness, string root, string prompt)
+    {
+        if (harness == "antigravity")
+        {
+            return AntigravityDispatch(root, prompt);
+        }
+
+        JsonObject arguments = new()
+        {
+            ["description"] = "Look around",
+            ["prompt"] = prompt,
+            ["message"] = prompt,
+            ["subagent_type"] = "Explore",
+            ["agent_type"] = harness == "copilot-cli" ? "explore" : "Explore",
+        };
+        JsonObject payload = harness switch
+        {
+            "opencode" or "kilo" or "pi" or "commandcode" => new JsonObject
+            {
+                ["schema"] = PluginEnvelope.SchemaV1,
+                ["harness"] = harness,
+                ["phase"] = "before",
+                ["tool"] = harness switch { "pi" => "Agent", "commandcode" => "agent", _ => "task" },
+                ["args"] = arguments,
+            },
+            "copilot-cli" => new JsonObject { ["toolName"] = "task", ["toolArgs"] = arguments },
+            _ => new JsonObject
+            {
+                ["hook_event_name"] = harness == "cursor" ? "preToolUse" : "PreToolUse",
+                ["tool_name"] = harness switch
+                {
+                    "claude" => "Agent",
+                    "codex" => "spawn_agent",
+                    "copilot-vscode" => "runSubagent",
+                    "devin" => "run_subagent",
+                    _ => "Task",
+                },
+                ["tool_input"] = arguments,
+            },
+        };
+        payload["cwd"] = root;
+        return payload.ToJsonString();
+    }
+
     private static void UseTheRealProbe(ArbiterGlobalHookScenario scenario) =>
         scenario.ProjectHooks.Answer =
             new ProjectDispatchHookProbe(scenario.Project.Files, new FakeProcessEnvironment()).CoversHarness;

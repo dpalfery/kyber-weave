@@ -1,7 +1,6 @@
 using KyberWeave.Cli.Commands.Squad;
 using KyberWeave.Cli.Commands.Squad.Infrastructure;
 using KyberWeave.Core.Squad.Deployment;
-using KyberWeave.Core.Squad.Rendering;
 using KyberWeave.Tests.Fakes;
 using Spectre.Console.Testing;
 using Xunit;
@@ -171,10 +170,7 @@ public sealed class SquadInstallCommandTests : IDisposable
     {
         SquadConsole console = new(_ansi, _streams);
 
-        SquadInstallCommand.WriteArbiterTrustSteps(
-            console,
-            [SquadTarget.Claude],
-            new SquadArbiterWiring(true, 8));
+        SquadInstallCommand.WriteArbiterTrustSteps(console, [SquadTarget.Claude]);
 
         Assert.StartsWith("Arbiter trust (claude): ", Output(), StringComparison.Ordinal);
     }

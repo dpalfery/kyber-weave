@@ -142,8 +142,8 @@ internal sealed class ArbiterInstallCommand(
                         : $"[green]Successfully installed Arbiter for target '[bold]{Markup.Escape(done.TargetToken)}[/]' " +
                           $"in '[bold]{Markup.Escape(done.Root)}[/]'.[/]"));
                     break;
-                case ArbiterInstallTrustSteps trust:
-                    SquadInstallCommand.WriteArbiterTrustSteps(output, plan is { } target ? [target] : [], trust.Wiring);
+                case ArbiterInstallTrustSteps:
+                    SquadInstallCommand.WriteArbiterTrustSteps(output, plan is { } target ? [target] : []);
                     break;
                 case ArbiterInstallWarnings warnings:
                     output.WriteTransactionWarnings(warnings.Warnings);

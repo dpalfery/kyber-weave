@@ -57,6 +57,19 @@ public sealed class ProjectDispatchHookProbeTests
         Assert.True(_probe.CoversHarness(Root, "antigravity"));
     }
 
+    /// <summary>A command that only mentions the hook, or names a longer harness, starts nothing for this one.</summary>
+    [Theory]
+    [InlineData("echo kyber-weave-arbiter hook --harness factory")]
+    [InlineData("kyber-weave-arbiter hook --harness factory2")]
+    public void Factory_WhenTheCommandDoesNotRunItsHook_DoesNotCover(string command)
+    {
+        Write(
+            FactoryHookPath,
+            $$"""{"PreToolUse":[{"matcher":"Task","hooks":[{"type":"command","command":"{{command}}"}]}]}""");
+
+        Assert.False(_probe.CoversHarness(Root, "factory"));
+    }
+
     [Fact]
     public void Antigravity_WhenTheOnlyGroupIsNotADispatchHook_DoesNotCover()
     {
@@ -518,8 +531,7 @@ public sealed class ProjectDispatchHookProbeTests
 
     [Theory]
     [InlineData("claude")]
-    [InlineData("codex")]
-    [InlineData("devin")]
+    [InlineData("zcode")]
     public void AnotherHarness_KeepsTheDeferral(string harness) =>
         Assert.True(_probe.CoversHarness(Root, harness));
 
