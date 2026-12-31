@@ -1268,9 +1268,13 @@ An update costs what the changed sessions cost, not what the store holds:
   the sessions the pass changed. The kept totals stand for one watermark, the record write marker and
   the detector version. A pass that did not start from that watermark empties them. When another process
   finishes a pass while the rollups are being written, they are projected again from the records, up to
-  three times. If every attempt is overtaken, the stored rollups can be stale until the next request,
-  which projects them again. A newer pass of the same process does not count, because its caller projects
-  the rollups after it. The first rollup after a start reads every session.
+  three times. If every attempt is overtaken, the stored rollups can be stale until the next request to
+  the same process, which projects them again. If that process ends first, they can be stale until a
+  later pass changes a session. Newer passes of the same process do not count while no other process
+  passed in between: the caller of a pass that changed a session projects the rollups after it, and a
+  pass that changed none leaves them as they are. The first rollup after a start reads every session.
+- A session too large for a request to rebuild waits for the maintenance pass, and its new records join
+  the rollups with it at the latest.
 - A store fault while the rollups are projected does not fail the request, and the next request projects
   them again.
 - A write that moves a record from one session to another marks both sessions dirty.

@@ -103,7 +103,7 @@ public partial class CanonSessionProjectorEngine
     private readonly IOperationalStore operationalStore;
     private readonly IPricingRepository pricing;
     private readonly ITextTokenizer tokenizer;
-    private volatile ProjectionPoint? lastPass;
+    private volatile OwnPasses? ownPasses;
     private readonly int readPathSessionRecordBudget;
     private readonly int readPathPassRecordBudget;
     private int projectionPassInFlight;
@@ -507,6 +507,7 @@ public partial class CanonSessionProjectorEngine
         DirtyProjectionState? dirtyState = operationalStore.GetProjectionDirtyState();
         IncrementalPlan incremental = ResolveIncrementalPlan(forReads, previousState, dirtyState, currentMarker);
         int? detectorVersion = operationalStore.GetStoreState()?.DetectorVersion;
+        bool follows = ownPasses?.Last.IsStoredIn(operationalStore, projections) == true;
         ProjectionWatermark? since = incremental.CanIncremental && previousState is not null
             ? new ProjectionWatermark(previousState.RecordsMarker, detectorVersion)
             : null;
@@ -524,7 +525,9 @@ public partial class CanonSessionProjectorEngine
         ProjectionWatermark through = new(
             currentMarker,
             incremental.StampDetector ? RelationalStoreVersions.DetectorVersion : detectorVersion);
-        lastPass = new ProjectionPoint(through, plan.DeferredKeys);
+        ownPasses = new OwnPasses(
+            follows ? ownPasses!.First : through,
+            new ProjectionPoint(through, plan.DeferredKeys, projections));
 
         long finalMarker = operationalStore.GetWriteMarker();
         if (finalMarker > currentMarker)
@@ -558,9 +561,18 @@ public partial class CanonSessionProjectorEngine
         return new ProjectionPassScope(stored, stored, []);
     }
 
-    /// <summary>Whether the last pass to finish was one of this engine's, not another process's.</summary>
-    /// <returns><see langword="true"/> when the store is where this engine's last pass left it.</returns>
-    internal bool LeftTheStoredProjection() => lastPass?.IsStoredIn(operationalStore) == true;
+    /// <summary>Whether every pass that finished after <paramref name="from"/> was one of this engine's.</summary>
+    /// <param name="from">Watermark of an earlier pass.</param>
+    /// <returns><see langword="false"/> when another process finished one, or may have.</returns>
+    internal bool IsOnlyOneToPassSince(ProjectionWatermark from) =>
+        ownPasses is { } own
+        && from.RecordsMarker >= own.First.RecordsMarker
+        && own.Last.IsStoredIn(operationalStore, projections);
+
+    /// <summary>This engine's latest passes, back to the last one that did not start where the one before it ended.</summary>
+    /// <param name="First">Watermark of the earliest of them.</param>
+    /// <param name="Last">Where the latest left the store.</param>
+    private sealed record OwnPasses(ProjectionWatermark First, ProjectionPoint Last);
 
     private sealed record IncrementalPlan(bool CanIncremental, HashSet<string>? DirtySet, bool StampDetector);
 

@@ -289,7 +289,7 @@ public class CanonRollupsEngine
         {
             keptTotals.Advance(scope, pass.DeferredKeys ?? []);
             return ProjectRollups(
-                new ProjectionPoint(scope.Through, pass.DeferredKeys ?? []),
+                new ProjectionPoint(scope.Through, pass.DeferredKeys ?? [], projections),
                 keys => keptTotals.Resolve(keys, ReadSessionTotals));
         }
     }
@@ -319,7 +319,7 @@ public class CanonRollupsEngine
     private ProjectionWatermark StoredWatermark() => ProjectionPoint.ReadWatermark(operationalStore);
 
     private IReadOnlyList<HarnessRollupRow> ProjectRollupsFromScratch() =>
-        ProjectRollups(ProjectionPoint.Read(operationalStore), ReadSessionTotals);
+        ProjectRollups(ProjectionPoint.Read(operationalStore, projections), ReadSessionTotals);
 
     /// <summary>
     /// Projects the rollups, and projects them again from the records while another process keeps finishing
@@ -338,7 +338,7 @@ public class CanonRollupsEngine
             IReadOnlyList<HarnessRollupRow> rows = ProjectRunsAndHarnessesRelational(totalsOf);
             for (int repeat = 0; repeat < MaxRepeatedProjections && IsOvertaken(from); repeat++)
             {
-                from = ProjectionPoint.Read(operationalStore);
+                from = ProjectionPoint.Read(operationalStore, projections);
                 rows = ProjectRunsAndHarnessesRelational(ReadSessionTotals);
             }
 
@@ -351,9 +351,12 @@ public class CanonRollupsEngine
         }
     }
 
-    /// <summary>A newer pass of this process does not count: its caller projects the rollups after it.</summary>
+    /// <summary>
+    /// Newer passes of this process do not count while no other process passed in between: the caller of one that
+    /// changed a session projects the rollups after it, and one that changed none leaves them as they are.
+    /// </summary>
     private bool IsOvertaken(ProjectionPoint from) =>
-        !from.IsStoredIn(operationalStore) && projector?.LeftTheStoredProjection() != true;
+        !from.IsStoredIn(operationalStore, projections) && projector?.IsOnlyOneToPassSince(from.Watermark) != true;
 
     /// <summary>
     /// Projects typed <c>harness_rollup</c> rows with one <c>harness_rollup_metric</c> row per
