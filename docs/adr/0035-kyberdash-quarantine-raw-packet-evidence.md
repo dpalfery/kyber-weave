@@ -4,7 +4,7 @@ title: Quarantine Raw-Packet Evidence and Harness-Scoped Wipes; Amend ADR 0032's
 doc-type: adr
 status: current
 owner: dpalfery
-last-reviewed: 2026-10-10
+last-reviewed: 2026-12-31
 ---
 
 # ADR 0035: Quarantine Raw-Packet Evidence and Harness-Scoped Wipes; Amend ADR 0032's Per-Harness Quarantine Consequence
@@ -23,6 +23,11 @@ ADR 0032's decisions are otherwise unchanged and it is not edited — the same s
 ADR 0009. [ADR 0018](0018-kyberdash-content-retention-purge.md) is unchanged: raw packets are
 not time-purged, and this record confirms that rather than altering it.
 
+Amended 2026-12-31: ADR 0018 no longer deletes text after a fixed 14 days. Old text is deleted only when the operator
+turns that on and chooses the days. The current engine also stores no raw packets
+([runbook](../dash/runbook.md#2f-seeing-a-turns-raw-packet)), so decision 1, the packet parts of decisions 2 and 3, and
+decision 5 describe the retired engine.
+
 ## Context
 
 A quarantined span was filed with its namespaces and a reason, and the row's decoded packet was
@@ -35,8 +40,8 @@ to see the packet" — and the quarantine row was the only place to keep it.
 
 Two forces bound the fix. First, honest unobservability: the corpus shows the packet the sender
 actually sent, or declares why it cannot, rather than a shape-fallback that looks like data.
-Second, the retention posture [ADR 0018](0018-kyberdash-content-retention-purge.md) already
-states: assembled inspector text is purged after 14 days, while findings, tokens, timestamps,
+Second, the retention posture [ADR 0018](0018-kyberdash-content-retention-purge.md) stated
+at the time: assembled inspector text was purged after 14 days, while findings, tokens, timestamps,
 and raw payloads survive. A time-based scrub of raw packets would rewrite compressed blobs for
 a guarantee the corpus never made.
 
@@ -66,7 +71,8 @@ per-harness wipe should clean all the data for that harness.
 5. **No time-based scrub of raw packets.** Wiping is the deletion mechanism for raw packets, as
    ADR 0018 already implies. The docs state it plainly: assembled turn text is purged after 14
    days; the raw packet keeps exactly what the sender sent until you wipe the `claude-code`
-   harness or the whole database.
+   harness or the whole database. (Since 2026-12-31 the operator decides whether and when turn text
+   is deleted.)
 6. **Both migrations are presence-guarded.** Each `ADD COLUMN` is a no-op when the column is
    already present, so a store stamped v18 by an off-main build that already added
    `raw_payload` reaches the identical v19 shape instead of failing on a duplicate column.
@@ -74,7 +80,7 @@ per-harness wipe should clean all the data for that harness.
 ## Alternatives Considered
 
 - **Time-based scrub of raw packets, matching the 14-day window.** Rejected. ADR 0018's
-  Consequences say raw payloads survive past 14 days; a scrub would rewrite compressed `raw`
+  Consequences said at the time that raw payloads survive past 14 days; a scrub would rewrite compressed `raw`
   blobs to deliver a guarantee the corpus never claimed, and would change an accepted ADR for
   no stated requirement.
 - **Serve payloads from the quarantine list.** Rejected. A page of rows would carry N packets,

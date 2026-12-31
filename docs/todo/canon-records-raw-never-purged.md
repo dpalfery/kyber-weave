@@ -5,10 +5,15 @@ doc-type: todo
 component: KyberDash
 status: draft
 owner: dpalfery
-last-reviewed: 2026-11-02
+last-reviewed: 2026-12-31
 ---
 
 # records.raw is never purged, and a backfill re-derives content from it
+
+**Update 2026-12-31.** This describes the retired TypeScript engine. The current engine stores no raw payloads and has
+no backfill from them, and it deletes old text only when the operator turned that on
+([ADR 0018](../adr/0018-kyberdash-content-retention-purge.md)). The decision below therefore has nothing left to
+settle for the current store.
 
 The content-retention rules reach the derived content columns and nothing else. The purge empties
 `content_json` and `parts_json` on records older than 14 days and leaves the row

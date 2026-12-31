@@ -4,7 +4,7 @@ title: User-Initiated Clean of the KyberDash Database, with Receiver Pause, Chec
 doc-type: adr
 status: current
 owner: dpalfery
-last-reviewed: 2026-10-10
+last-reviewed: 2026-12-31
 supersedes:
   - adr/0016-kyberdash-harness-source-refresh
   - adr/0018-kyberdash-content-retention-purge
@@ -50,7 +50,7 @@ KyberDash data is ephemeral point-in-time telemetry
 ([issue #312](https://github.com/dpalfery/kyber-weave/issues/312)). Bad or
 stale data — double-counting, mis-attribution, test noise — previously had no
 remedy short of manual database surgery, because the only deletion paths were
-the 14-day content purge (which empties content columns but never deletes rows)
+the 14-day content purge of that time (which emptied content columns but never deleted rows)
 and per-span quarantine. The retention and checkpoint contracts therefore
 promised that rows, and specifically `records.raw`, are never deleted.
 

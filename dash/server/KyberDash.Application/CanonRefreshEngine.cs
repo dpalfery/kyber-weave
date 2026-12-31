@@ -32,7 +32,7 @@ public record FullReingestReport(
     int ExitCode);
 
 /// <summary>
-/// Rolling content retention purge, checkpoint coverage arithmetic, and source refresh orchestrator
+/// Checkpoint coverage arithmetic and source refresh orchestrator
 /// operating on <see cref="IRelationalStoreWriter"/>, <see cref="IRelationalStoreReader"/>, and
 /// <see cref="IOperationalStore"/>.
 /// </summary>
@@ -99,7 +99,7 @@ public class CanonRefreshEngine
     /// </summary>
     /// <param name="writer">Relational store writer receiving mapped batches and ingest problems.</param>
     /// <param name="reader">Relational store reader answering per-harness session and record counts.</param>
-    /// <param name="operationalStore">Operational store managing checkpoints, refresh runs, and retention stamps.</param>
+    /// <param name="operationalStore">Operational store managing checkpoints and refresh runs.</param>
     /// <param name="sourceRegistry">Registry discovering and reading local harness source units.</param>
     /// <param name="fileSystem">Filesystem seam used when reading local source units.</param>
     /// <param name="homeDirectory">Home directory rooting local source discovery.</param>
@@ -221,7 +221,7 @@ public class CanonRefreshEngine
     /// Runs a full re-ingest pass over the refresh history window: discovers every local source
     /// unit, replaces its previously persisted rows, maps and commits fresh batches through
     /// <see cref="IRelationalStoreWriter"/>, checkpoints each unit in <see cref="IOperationalStore"/>,
-    /// stamps retention metadata, refreshes projections, and reports per-harness session and record
+    /// refreshes projections, and reports per-harness session and record
     /// counts read back through <see cref="IRelationalStoreReader"/>.
     /// </summary>
     /// <remarks>

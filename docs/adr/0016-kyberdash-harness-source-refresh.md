@@ -4,7 +4,7 @@ title: Harness-Source Jobs, Client-Surface Identity, and Checkpointed Local Refr
 doc-type: adr
 status: current
 owner: dpalfery
-last-reviewed: 2026-11-10
+last-reviewed: 2026-12-31
 ---
 
 # ADR 0016: Harness-Source Jobs, Client-Surface Identity, and Checkpointed Local Refresh
@@ -30,6 +30,10 @@ Amended 2026-10-16: decision 1's command name is corrected. The public command i
 `kyber-weave dash refresh`, which the separate `kyber-weave` binary does not register. The
 original text named the wrong binary; no behaviour changes, and decisions 2–8 are unaffected.
 
+Amended 2026-12-31: decision 6 originally ended with a purge of content older than 14 days after every refresh. Old
+text is now deleted only when the operator turns that on, and only by the running web engine
+([ADR 0018](0018-kyberdash-content-retention-purge.md)).
+
 Amended 2026-11-10 ([plan](../archive/plans/2026-11-10-kyberdash-refresh-out-of-memory.md)): the repair contract gains three rules for calls that have no native id, and decision 7's stable identity now holds for them too. No new decision is recorded; this amendment is the record.
 
 - **Window-independent hash identity.** A hash-backed record's ordinal is its occurrence index among the batch's calls with the same native session id and timestamp, not its index in the windowed batch. A re-read of the same call gets the same id whatever the history window starts at. No parser contract version changes: a unit whose source changed is re-read under the new ids, and an unchanged unit keeps its old ids.
@@ -51,7 +55,7 @@ The [refresh pipeline plan](../archive/plans/2026-09-06-kyberdash-refresh-pipeli
 3. **Client surfaces stay distinct** whenever the source supplies deterministic evidence (`antigravity` / `antigravity-cli` / `antigravity-ide`; Copilot CLI vs editor vs agent; Codex and Claude classified from native originator/entrypoint, with an explicit unclassified bucket when evidence is missing). VS Code distributions of one client remain one harness. A shared store with no client discriminator (today: Kilo's shared runtime DB) stays one honest identity rather than a guessed split.
 4. **Gemini is a model/provider identity, not a coding harness.** Canonical records must not use harness `gemini` merely because an Antigravity session used a Gemini model. Network sources such as Vercel Gateway stay off this local-history job set.
 5. **Windowing is record-timestamped and UTC-anchored.** Inclusion is `[commandStartedAt - N×7 days, commandStartedAt]`. A chat that crosses the cutoff contributes only in-window records. File mtime is a discovery hint, never a semantic timestamp. Future-dated records are quarantined, not imported.
-6. **Reruns are checkpointed, idempotent, and additive.** Schema version **11** adds `source_checkpoint` and `record_provenance`. `CanonStore.commitSourceUnit` (now `CanonStoreRepository.CommitSourceUnit`) writes accepted records, provenance, and the unit checkpoint in one transaction. They do not rewrite or delete `records.raw`. A failed harness job does not cancel other jobs. Successful jobs persist and derive. Derivation failure does not roll back committed raw rows. A source disappearing from discovery never auto-deletes history. After jobs drain, `purgeExpiredContent` applies the 14-day content window ([ADR 0018](0018-kyberdash-content-retention-purge.md)).
+6. **Reruns are checkpointed, idempotent, and additive.** Schema version **11** adds `source_checkpoint` and `record_provenance`. `CanonStore.commitSourceUnit` (now `CanonStoreRepository.CommitSourceUnit`) writes accepted records, provenance, and the unit checkpoint in one transaction. They do not rewrite or delete `records.raw`. A failed harness job does not cancel other jobs. Successful jobs persist and derive. Derivation failure does not roll back committed raw rows. A source disappearing from discovery never auto-deletes history. After its own jobs drain, the running web engine deletes old text if the operator turned that on; a terminal refresh deletes none (amended 2026-12-31, [ADR 0018](0018-kyberdash-content-retention-purge.md)).
 7. **Stable identity is split-surface plus native ids**, not array position. OTLP counters remain authoritative; file content fills gaps. Generic OTLP without a deterministic client is unclassified, not merged into a guessed harness.
 8. **Implementation stays in the merge zone.** Reuse upstream parser, `DateRange`, cache, and provider discovery through Kyber-owned adapters under `dash/kyber/refresh/**`. That directory is an ADR 0006 contact surface: `isAllowedUpstreamImporter` in `dash/kyber/tools/boundary.ts` already allowlists `kyber/refresh/` alongside `synth/**` and `canon/adapters/**`. Edits to `dash/src/**` are not authorized by this decision.
 
@@ -93,5 +97,5 @@ The [refresh pipeline plan](../archive/plans/2026-09-06-kyberdash-refresh-pipeli
 - [ADR 0006](../archive/adrs/0006-kyberdash-soft-fork-merge-zone-and-embedded-receiver.md) — `dash/kyber/refresh/**` adapter seam
 - [ADR 0008](0008-kyberdash-single-canonical-store.md)
 - [ADR 0009](0009-multi-signal-ingestion-span-shaped-record.md)
-- [ADR 0018](0018-kyberdash-content-retention-purge.md) — 14-day content purge after refresh
+- [ADR 0018](0018-kyberdash-content-retention-purge.md) — the operator's deletion of old text
 - [Plan: KyberDash harness-source refresh pipeline](../archive/plans/2026-09-06-kyberdash-refresh-pipeline.md)

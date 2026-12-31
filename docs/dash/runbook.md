@@ -952,12 +952,12 @@ sqlite3 /path/to/canon-copy.db "SELECT COUNT(*) FROM pending_logs WHERE harness 
 sqlite3 /path/to/canon-copy.db "SELECT value FROM metadata WHERE key = 'claude_body_relink_watermark';"
 ```
 
-The per-reason counts are also in the Status panel and in `GET /api/kyber/coverage`. After a restart
-with a healthy sender, expect the count to fall to the accepted residual: about 0.44% of trace-bearing
-body logs, plus any context-free body that carries no session id, which quarantines at once. A
-context-free body that names a session pends for the 15-minute window and is counted only if it
-outlasts it. Bodies older than the 14-day window stay quarantined, so a store with older history keeps
-a higher count. This is expected, not a fault.
+With the retired engine, a restart with a healthy sender brought the count down to the accepted residual: about
+0.44% of trace-bearing body logs, plus any context-free body that carried no session id, which was quarantined at
+once. A context-free body that named a session waited for the 15-minute window and was counted only if it
+outlasted it. Bodies older than that engine's 14-day window stayed quarantined, so a store with older history kept
+a higher count. The C# engine deletes a store from that time when it opens it
+([ADR 0090](../adr/0090-kyberdash-relational-store.md)), so these queries only work on a copy kept from before.
 
 **Derived session rows.** The relink changes stored records, not the derived session rows (the session
 payload, which includes the Skills view). A relink that enriched at least one call requests the
