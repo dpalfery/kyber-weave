@@ -132,7 +132,7 @@ public class CleanService : ICleanService
         pauseIngestion?.Invoke();
         try
         {
-            StoreWipeReport wipe = Wipe(canonicalScope);
+            StoreWipeReport wipe = Wipe(canonicalScope is null ? null : StoredNamesOf(canonicalScope));
 
             _ = projection.ProjectIncremental();
             _ = projection.ProjectRunsAndHarnesses();
@@ -212,6 +212,19 @@ public class CleanService : ICleanService
 
         return [.. known.Order(StringComparer.Ordinal)];
     }
+
+    /// <summary>Lists the names the store uses for some harnesses, for example <c>claude-desktop</c> for <c>claude-code</c>.</summary>
+    /// <remarks>
+    /// The dashboard shows such names as one harness, while the store keeps each row under the name it came with. A
+    /// clean that matched one name only would leave the rest, and could remove results worked out from it.
+    /// </remarks>
+    private string[] StoredNamesOf(IReadOnlyList<string> harnesses) =>
+    [
+        .. reader.Harnesses()
+            .Where(name => harnesses.Contains(CanonPricing.NormalizeHarnessName(name), StringComparer.Ordinal))
+            .Union(harnesses, StringComparer.Ordinal)
+            .Order(StringComparer.Ordinal),
+    ];
 
     private StoreWipeReport Wipe(IReadOnlyList<string>? harnesses)
     {

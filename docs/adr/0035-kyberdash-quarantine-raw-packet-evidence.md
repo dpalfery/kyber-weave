@@ -26,7 +26,7 @@ not time-purged, and this record confirms that rather than altering it.
 Amended 2026-12-31: ADR 0018 no longer deletes text after a fixed 14 days. Old text is deleted only when the operator
 turns that on and chooses the days. The current engine also stores no raw packets
 ([runbook](../dash/runbook.md#2f-seeing-a-turns-raw-packet)), so decision 1, the packet parts of decisions 2 and 3, and
-decision 5 describe the retired engine.
+the part of decision 5 about wiping packets describe the retired engine.
 
 ## Context
 
@@ -68,11 +68,11 @@ per-harness wipe should clean all the data for that harness.
    log recognition names one. `wipeHarnessRows` deletes rows whose `harness` is one of the wiped
    raw names. A NULL harness reads as "unknown", never "matches", so unclaimed rows survive a
    per-harness wipe and are cleared only by the complete wipe.
-5. **No time-based scrub of raw packets.** Wiping is the deletion mechanism for raw packets, as
-   ADR 0018 already implies. The docs state it plainly: assembled turn text is purged after 14
-   days; the raw packet keeps exactly what the sender sent until you wipe the `claude-code`
-   harness or the whole database. (Since 2026-12-31 the operator decides whether and when turn text
-   is deleted.)
+5. **No time-based scrub of raw packets.** The operator's text deletion
+   ([ADR 0018](0018-kyberdash-content-retention-purge.md)) covers assembled turn text and never a raw
+   packet. Wiping was the deletion mechanism for the packets the retired engine stored: a packet kept
+   exactly what the sender sent until the operator wiped the `claude-code` harness or the whole
+   database.
 6. **Both migrations are presence-guarded.** Each `ADD COLUMN` is a no-op when the column is
    already present, so a store stamped v18 by an off-main build that already added
    `raw_payload` reaches the identical v19 shape instead of failing on a duplicate column.
@@ -97,8 +97,10 @@ per-harness wipe should clean all the data for that harness.
 
 ## Consequences
 
-- The store holds the sender's decoded packet — including prompt text — verbatim until a wipe.
-  This is the retention cost ADR 0018 already accepted, now made visible from the turn view.
+- The retired engine's store held the sender's decoded packet — including prompt text — verbatim until
+  a wipe. That was the retention cost ADR 0018 had accepted, made visible from the turn view. The
+  current engine stores no packet. Of a quarantined span it keeps only the reason and a few fields
+  such as its name, time and harness.
 - A per-harness wipe scopes only attributed rows. Rows with a NULL harness (attribution named
   none) still need the complete wipe; both surfaces and the docs say so.
 - Quarantine rows written before the payload column answer `rawPayload: null,

@@ -207,6 +207,31 @@ public class TextDeletedProjectionTests
         Assert.Empty(FindingIds());
     }
 
+    /// <summary>Claude Desktop is shown as Claude Code, so a wipe of that one removes what either name stored.</summary>
+    [Theory]
+    [InlineData("claude-code")]
+    [InlineData("claude-desktop")]
+    public void WipingAHarness_RemovesWhatItStoredUnderItsOtherNames(string wiped)
+    {
+        WriteSession(store, Session, Turns());
+        _ = Project();
+        Join("claude-desktop");
+        Assert.Equal(3, DeleteText());
+        WriteSession(store, "other", [Turn("other-1", "other", 0, inputTokens: 5) with { HarnessId = "codex" }], "codex");
+        _ = Project();
+
+        CleanReport report = Wipe(wiped);
+
+        Assert.Equal(["claude-code"], report.Harnesses);
+        Assert.Equal(3, report.Wipe.RecordsDeleted);
+        Assert.Equal(1, store.CountRecords());
+        Assert.Empty(store.Sources("claude-code"));
+        Assert.Empty(store.Sources("claude-desktop"));
+        Assert.NotEmpty(store.Sources("codex"));
+        Assert.Empty(store.SessionHeadersByKeys([Session]));
+        Assert.Empty(FindingIds());
+    }
+
     /// <summary>Only a session that has a projection is left alone. One without gets what can still be worked out.</summary>
     [Fact]
     public void TextDeletedBeforeTheFirstProjection_TheSessionIsStillProjected()

@@ -252,6 +252,54 @@ public sealed class TextDeletionTests : IDisposable
         Assert.Null(store.GetContentPurgeMarkUtc());
     }
 
+    /// <summary>The pass lists the records outside sessions once to delete them and once to see what is left.</summary>
+    [Fact]
+    public void OldTextStoredBetweenTheLastChecks_LeavesThePassUnfinished()
+    {
+        TurnOn(14);
+        int listings = 0;
+        ChangingStore changing = new(store, static () => { })
+        {
+            AfterLooseListed = () =>
+            {
+                if (++listings == 2)
+                {
+                    WriteSession(store, "any", [Prompted("late", null, Now.AddDays(-30))]);
+                }
+            },
+        };
+
+        Assert.Null(Service(changing).PurgeExpiredContent().CutoffUtc);
+
+        Assert.Equal(["late"], store.RecordsWithTextOutsideSessions(Now));
+        Assert.Null(store.GetContentPurgeMarkUtc());
+    }
+
+    /// <summary>A write of new text says nothing about old text, so the pass checks again, but not without end.</summary>
+    [Theory]
+    [InlineData(2, true)]
+    [InlineData(3, false)]
+    public void OtherWritesBetweenTheLastChecks_AreWaitedForAFewTimes(int writes, bool finished)
+    {
+        TurnOn(14);
+        int listings = 0;
+        ChangingStore changing = new(store, static () => { })
+        {
+            AfterLooseListed = () =>
+            {
+                if (++listings > 1 && listings <= writes + 1)
+                {
+                    WriteWithoutProjecting($"new-{listings}", Now);
+                }
+            },
+        };
+
+        Assert.Equal(finished, Service(changing).PurgeExpiredContent().CutoffUtc is not null);
+
+        Assert.Equal(finished, store.GetContentPurgeMarkUtc() is not null);
+        Assert.Equal(4, listings);
+    }
+
     private void WriteLoose(int count)
     {
         WriteSession(store, "any", [.. Enumerable.Range(0, count).Select(static index => Prompted($"loose-{index}", null, Now.AddDays(-30)))]);

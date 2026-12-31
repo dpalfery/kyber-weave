@@ -24,6 +24,9 @@ public class TranscriptIngestionService : ITranscriptIngestionService
     /// <summary>Most records outside any session whose text one write deletes.</summary>
     private const int RecordsPerTextDeletion = 500;
 
+    /// <summary>How often a deletion pass checks what is left when the store is written to meanwhile.</summary>
+    private const int MaxLeftoverChecks = 3;
+
     private readonly IRelationalStoreWriter writer;
     private readonly IOperationalStore operationalStore;
     private readonly ITextRetentionStore textRetention;
@@ -378,11 +381,7 @@ public class TranscriptIngestionService : ITranscriptIngestionService
             purged += textRetention.DeleteTextOutsideSessions(recordIds, cutoff, operationalStore.GetWriteMarker());
         }
 
-        // A write can keep some or all of its text, for example of a record that joined a session since it was listed.
-        // So the store is asked again what is left. Sessions come last, which finds a record that joins one meanwhile.
-        if (!IsStillChosen(days)
-            || textRetention.RecordsWithTextOutsideSessions(cutoff).Count > 0
-            || textRetention.SessionsWithTextIdleSince(cutoff).Count > 0)
+        if (!IsFinished(days, cutoff))
         {
             return new PurgeExpiredContentResult(purged, null);
         }
@@ -391,6 +390,33 @@ public class TranscriptIngestionService : ITranscriptIngestionService
         operationalStore.SetContentRetentionDays(days);
         operationalStore.SetContentPurgeMarkUtc(cutoffUtc);
         return new PurgeExpiredContentResult(purged, cutoffUtc);
+    }
+
+    /// <summary>Whether no text from before the cutoff is left while the operator's choice still stands.</summary>
+    /// <remarks>
+    /// A delete can keep some of its text, for example of a record that joined a session since it was listed, so the
+    /// store is asked again. The answers describe one moment only when no record was written between them. If one was,
+    /// they are asked again, a few times at most: the next pass can still finish.
+    /// </remarks>
+    private bool IsFinished(int days, DateTimeOffset cutoff)
+    {
+        for (int check = 0; check < MaxLeftoverChecks; check++)
+        {
+            long writeMarker = operationalStore.GetWriteMarker();
+            if (!IsStillChosen(days)
+                || textRetention.RecordsWithTextOutsideSessions(cutoff).Count > 0
+                || textRetention.SessionsWithTextIdleSince(cutoff).Count > 0)
+            {
+                return false;
+            }
+
+            if (operationalStore.GetWriteMarker() == writeMarker)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private bool IsStillChosen(int days) => operationalStore.ReadSettings().TextDeletionDays == days;

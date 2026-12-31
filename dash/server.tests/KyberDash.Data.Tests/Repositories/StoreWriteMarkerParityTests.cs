@@ -52,13 +52,14 @@ public sealed class StoreWriteMarkerParityTests : IDisposable
     [InlineData("memory")]
     public void SessionsAreAssignedToTheHarnessOfTheirLatestRecord_OnlyWhenTheirOwnHasNone(string kind)
     {
+        // Two records can start at the same moment. The higher span id then decides, in whichever order they were stored.
         StoreUnderTest store = Create(kind);
         DateTimeOffset start = new(2026, 11, 19, 12, 0, 0, TimeSpan.Zero);
         store.Writer.WriteBatch(Batch("claude-code", sessions: [], records: []));
         store.Writer.WriteBatch(Batch("cursor", sessions: [], records: []));
         store.Writer.WriteBatch(Batch(
             "codex",
-            sessions: ["left", "shared", "empty"],
+            sessions: ["left", "shared", "empty", "tied", "tied-reversed"],
             records:
             [
                 Record("left-1", "left") with { HarnessId = "cursor", StartedAt = start.AddMinutes(1) },
@@ -66,15 +67,22 @@ public sealed class StoreWriteMarkerParityTests : IDisposable
                 Record("left-3", "left") with { HarnessId = "cursor", StartedAt = start },
                 Record("shared-1", "shared") with { HarnessId = "codex", StartedAt = start },
                 Record("shared-2", "shared") with { HarnessId = "claude-code", StartedAt = start.AddMinutes(1) },
+                Record("tied-0", "tied") with { HarnessId = "claude-code", StartedAt = start },
+                Record("tied-2", "tied") with { HarnessId = "cursor", StartedAt = start.AddMinutes(1) },
+                Record("tied-1", "tied") with { HarnessId = "claude-code", StartedAt = start.AddMinutes(1) },
+                Record("tied-3", "tied-reversed") with { HarnessId = "claude-code", StartedAt = start.AddMinutes(1) },
+                Record("tied-4", "tied-reversed") with { HarnessId = "cursor", StartedAt = start.AddMinutes(1) },
             ]));
         long marker = store.Operational.GetWriteMarker();
+        DirtyProjectionState dirty = store.Operational.GetProjectionDirtyState()!;
 
         store.Writer.AssignSessionsToRemainingHarness("codex");
 
         Assert.Equal(
-            [("empty", "codex"), ("left", "claude-code"), ("shared", "codex")],
+            [("empty", "codex"), ("left", "claude-code"), ("shared", "codex"), ("tied", "cursor"), ("tied-reversed", "cursor")],
             ((IRelationalStoreReader)store.Writer).Sessions().Select(static session => (session.SessionKey, session.HarnessId)).Order());
         Assert.Equal(marker, store.Operational.GetWriteMarker());
+        AssertDirty(store.Operational, dirty.FromSeq, dirty.ToSeq, dirty.Keys is null ? null : [.. dirty.Keys]);
     }
 
     [Theory]
