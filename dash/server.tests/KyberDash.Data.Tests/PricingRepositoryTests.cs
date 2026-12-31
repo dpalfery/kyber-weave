@@ -255,6 +255,8 @@ public sealed class PricingRepositoryTests : IDisposable
 
         public int CountQuarantinedSpans(string? harnessId = null) => throw new NotSupportedException();
 
+        public IReadOnlyList<StoredQuarantineReasonCount> CountQuarantinedSpansByReason() => throw new NotSupportedException();
+
         public long? GetCachedTokenCount(string hash) => throw new NotSupportedException();
 
         public void PutCachedTokenCounts(IEnumerable<StoredTokenCacheEntry> entries) => throw new NotSupportedException();
@@ -347,6 +349,8 @@ public sealed class PricingRepositoryTests : IDisposable
         public IReadOnlyList<StoredQuarantinedSpan> ListQuarantinedSpans(string? harnessId = null, int? limit = null, int? offset = null) => throw failure;
 
         public int CountQuarantinedSpans(string? harnessId = null) => throw failure;
+
+        public IReadOnlyList<StoredQuarantineReasonCount> CountQuarantinedSpansByReason() => throw failure;
 
         public long? GetCachedTokenCount(string hash) => throw failure;
 

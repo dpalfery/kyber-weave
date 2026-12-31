@@ -323,6 +323,19 @@ public record StoredFinding(
     string? WhatWouldRaiseIt = null,
     StoredCompactionHazard? CompactionHazard = null);
 
+/// <summary>What a finding is about and how it ranks, without its text or evidence.</summary>
+/// <param name="FindingId">Finding identifier.</param>
+/// <param name="DetectorId">Detector that raised the finding.</param>
+/// <param name="RankScore">Ranking score.</param>
+/// <param name="RunId">Optional run identifier (<c>finding_run</c>).</param>
+/// <param name="SessionId">Optional session identifier (<c>finding_session</c>).</param>
+public record StoredFindingKey(
+    string FindingId,
+    string DetectorId,
+    double RankScore,
+    string? RunId,
+    string? SessionId);
+
 /// <summary>Normalized prediction and calibration row (<c>prediction</c> and child extension tables).</summary>
 /// <param name="PredictionId">Prediction identifier.</param>
 /// <param name="FindingId">Related finding identifier.</param>
@@ -504,6 +517,9 @@ public interface IProjectionStore
     /// <param name="runId">Run identifier.</param>
     IReadOnlyList<StoredExecution> ListExecutionsForRun(string runId);
 
+    /// <summary>Lists every agent execution in one read, each run's in the order <see cref="ListExecutionsForRun"/> lists them.</summary>
+    IReadOnlyList<StoredExecution> ListExecutions();
+
     /// <summary>Lists agent executions belonging to <paramref name="harnessId"/>.</summary>
     /// <param name="harnessId">Harness identifier.</param>
     IReadOnlyList<StoredExecution> ListExecutionsByHarness(string harnessId);
@@ -539,6 +555,21 @@ public interface IProjectionStore
     /// <param name="runId">Optional run identifier filter.</param>
     /// <param name="sessionId">Optional session identifier filter.</param>
     IReadOnlyList<StoredFinding> ListFindings(string? runId = null, string? sessionId = null);
+
+    /// <summary>
+    /// Lists the findings <see cref="ListFindings"/> would, in the same order, without their text or evidence.
+    /// Count, filter or page over these, then read the findings shown with <see cref="FindingsByIds"/>.
+    /// </summary>
+    /// <param name="runId">Optional run identifier filter.</param>
+    /// <param name="sessionId">Optional session identifier filter.</param>
+    IReadOnlyList<StoredFindingKey> ListFindingKeys(string? runId = null, string? sessionId = null);
+
+    /// <summary>Reads the named findings in the order named, leaving out any the store does not hold.</summary>
+    /// <param name="findingIds">Finding identifiers.</param>
+    IReadOnlyList<StoredFinding> FindingsByIds(IReadOnlyCollection<string> findingIds);
+
+    /// <summary>Counts stored findings.</summary>
+    int CountFindings();
 
     /// <summary>Replaces diagnostic findings and their child rows (<c>finding*</c>).</summary>
     /// <param name="findings">Findings to persist.</param>

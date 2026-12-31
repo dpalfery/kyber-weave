@@ -1739,6 +1739,8 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
         Assert.Equal(memoryReader.Harnesses(), sqliteReader.Harnesses());
         Assert.Equivalent(memoryReader.Sources(), sqliteReader.Sources(), strict: true);
         Assert.Equal(memoryReader.CountRecords(), sqliteReader.CountRecords());
+        Assert.Equal(memoryReader.Sessions().Count, sqliteReader.CountSessions());
+        Assert.Equal(memoryReader.CountSessions(), sqliteReader.CountSessions());
         Assert.Equal(memoryReader.SessionAttributions(), sqliteReader.SessionAttributions());
         Assert.Equivalent(memoryReader.AllSessionRecordsForMaintenance(), sqliteReader.AllSessionRecordsForMaintenance(), strict: true);
         Assert.Equivalent(memoryReader.Sessions(), sqliteReader.Sessions(), strict: true);
@@ -1822,6 +1824,7 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
             Assert.Equivalent(memoryProj.GetSessionProjection(sessionKey), sqliteProj.GetSessionProjection(sessionKey), strict: true);
             Assert.Equivalent(memoryProj.GetSessionTurns(sessionKey), sqliteProj.GetSessionTurns(sessionKey), strict: true);
             Assert.Equivalent(memoryProj.ListFindings(sessionId: sessionKey), sqliteProj.ListFindings(sessionId: sessionKey), strict: true);
+            AssertFindingKeyParity(memoryProj, sqliteProj, null, sessionKey);
         }
 
         AssertPairFilterParity(memoryReader, sqliteReader, null, null);
@@ -1831,6 +1834,11 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
             Assert.Equivalent(memoryProj.GetRun(runId), sqliteProj.GetRun(runId), strict: true);
             Assert.Equivalent(memoryProj.ListExecutionsForRun(runId), sqliteProj.ListExecutionsForRun(runId), strict: true);
             Assert.Equivalent(memoryProj.ListFindings(runId: runId), sqliteProj.ListFindings(runId: runId), strict: true);
+            AssertFindingKeyParity(memoryProj, sqliteProj, runId, null);
+            Assert.Equivalent(
+                sqliteProj.ListExecutionsForRun(runId),
+                sqliteProj.ListExecutions().Where(execution => execution.RunId == runId).ToList(),
+                strict: true);
             Assert.Equivalent(memoryProj.ListPredictions(runId: runId), sqliteProj.ListPredictions(runId: runId), strict: true);
         }
 
@@ -1838,6 +1846,16 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
         Assert.Equivalent(memoryProj.ListRuns(), sqliteProj.ListRuns(), strict: true);
         Assert.Equivalent(memoryProj.ListHarnessRollups(), sqliteProj.ListHarnessRollups(), strict: true);
         Assert.Equivalent(memoryProj.ListFindings(), sqliteProj.ListFindings(), strict: true);
+        AssertFindingKeyParity(memoryProj, sqliteProj, null, null);
+        Assert.Equal(sqliteProj.ListFindings().Count, sqliteProj.CountFindings());
+        Assert.Equal(memoryProj.CountFindings(), sqliteProj.CountFindings());
+        string[] namedFindings = [.. findingIds.Reverse(), "finding-missing"];
+        Assert.Equivalent(memoryProj.FindingsByIds(namedFindings), sqliteProj.FindingsByIds(namedFindings), strict: true);
+        Assert.Equal(
+            findingIds.Reverse().Where(id => sqliteProj.GetFinding(id) is not null),
+            sqliteProj.FindingsByIds(namedFindings).Select(static finding => finding.FindingId));
+        Assert.Empty(sqliteProj.FindingsByIds([]));
+        Assert.Equivalent(memoryProj.ListExecutions(), sqliteProj.ListExecutions(), strict: true);
         Assert.Equivalent(memoryProj.ListPredictions(), sqliteProj.ListPredictions(), strict: true);
 
         foreach (string findingId in findingIds)
@@ -1850,6 +1868,21 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
         Assert.Equivalent(memoryProj.GetExecution("exec-missing"), sqliteProj.GetExecution("exec-missing"), strict: true);
         Assert.Equivalent(memoryProj.GetPrediction("pred-1"), sqliteProj.GetPrediction("pred-1"), strict: true);
         Assert.Equivalent(memoryProj.GetPrediction("pred-missing"), sqliteProj.GetPrediction("pred-missing"), strict: true);
+    }
+
+    /// <summary>The key read names the same findings as the full read, in the same order, on both stores.</summary>
+    private static void AssertFindingKeyParity(
+        IProjectionStore memory,
+        IProjectionStore sqlite,
+        string? runId,
+        string? sessionId)
+    {
+        IReadOnlyList<StoredFindingKey> keys = sqlite.ListFindingKeys(runId, sessionId);
+        Assert.Equal(memory.ListFindingKeys(runId, sessionId), keys);
+        Assert.Equal(
+            sqlite.ListFindings(runId, sessionId).Select(static finding =>
+                new StoredFindingKey(finding.FindingId, finding.DetectorId, finding.RankScore, finding.RunId, finding.SessionId)),
+            keys);
     }
 
     /// <summary>

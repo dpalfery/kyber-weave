@@ -101,6 +101,9 @@ public sealed class TestStore :
         reader.CountRecords(harnessId);
 
     /// <inheritdoc />
+    public int CountSessions() => reader.CountSessions();
+
+    /// <inheritdoc />
     public IReadOnlyList<StoredSourceCount> SourceRecordCounts() =>
         reader.SourceRecordCounts();
 
@@ -255,6 +258,20 @@ public sealed class TestStore :
     /// <inheritdoc />
     public IReadOnlyList<StoredFinding> ListFindings(string? runId = null, string? sessionId = null) =>
         projectionStore.ListFindings(runId, sessionId);
+
+    /// <inheritdoc />
+    public IReadOnlyList<StoredFindingKey> ListFindingKeys(string? runId = null, string? sessionId = null) =>
+        projectionStore.ListFindingKeys(runId, sessionId);
+
+    /// <inheritdoc />
+    public IReadOnlyList<StoredFinding> FindingsByIds(IReadOnlyCollection<string> findingIds) =>
+        projectionStore.FindingsByIds(findingIds);
+
+    /// <inheritdoc />
+    public int CountFindings() => projectionStore.CountFindings();
+
+    /// <inheritdoc />
+    public IReadOnlyList<StoredExecution> ListExecutions() => projectionStore.ListExecutions();
 
     /// <inheritdoc />
     public StoredPrediction? GetPrediction(string predictionId) =>
@@ -577,6 +594,10 @@ public sealed class TestStore :
     /// <inheritdoc />
     public int CountQuarantinedSpans(string? harnessId = null) =>
         operational.CountQuarantinedSpans(harnessId);
+
+    /// <inheritdoc />
+    public IReadOnlyList<StoredQuarantineReasonCount> CountQuarantinedSpansByReason() =>
+        operational.CountQuarantinedSpansByReason();
 
     /// <inheritdoc />
     public long? GetCachedTokenCount(string hash) =>

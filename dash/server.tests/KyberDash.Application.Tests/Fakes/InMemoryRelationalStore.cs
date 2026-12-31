@@ -626,6 +626,16 @@ public class InMemoryRelationalStore :
     }
 
     /// <inheritdoc />
+    public int CountSessions()
+    {
+        lock (syncRoot)
+        {
+            NoteRead(nameof(CountSessions));
+            return state.GetRows("session").Count;
+        }
+    }
+
+    /// <inheritdoc />
     public IReadOnlyList<StoredSourceCount> SourceRecordCounts()
     {
         lock (syncRoot)
@@ -2657,6 +2667,15 @@ public class InMemoryRelationalStore :
     }
 
     /// <inheritdoc />
+    public IReadOnlyList<StoredExecution> ListExecutions()
+    {
+        lock (syncRoot)
+        {
+            return [.. state.GetRows("execution").Select(row => MaterializeExecution(state, row))];
+        }
+    }
+
+    /// <inheritdoc />
     public IReadOnlyList<StoredExecution> ListExecutionsByHarness(string harnessId)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(harnessId);
@@ -2886,6 +2905,31 @@ public class InMemoryRelationalStore :
             }
 
             return results;
+        }
+    }
+
+    /// <inheritdoc />
+    public IReadOnlyList<StoredFindingKey> ListFindingKeys(string? runId = null, string? sessionId = null) =>
+        [.. ListFindings(runId, sessionId).Select(static finding => new StoredFindingKey(
+            finding.FindingId,
+            finding.DetectorId,
+            finding.RankScore,
+            finding.RunId,
+            finding.SessionId))];
+
+    /// <inheritdoc />
+    public IReadOnlyList<StoredFinding> FindingsByIds(IReadOnlyCollection<string> findingIds)
+    {
+        ArgumentNullException.ThrowIfNull(findingIds);
+        return [.. findingIds.Distinct(StringComparer.Ordinal).Select(GetFinding).OfType<StoredFinding>()];
+    }
+
+    /// <inheritdoc />
+    public int CountFindings()
+    {
+        lock (syncRoot)
+        {
+            return state.GetRows("finding").Count;
         }
     }
 
@@ -3821,6 +3865,23 @@ public class InMemoryRelationalStore :
             }
 
             return count;
+        }
+    }
+
+    /// <inheritdoc />
+    public IReadOnlyList<StoredQuarantineReasonCount> CountQuarantinedSpansByReason()
+    {
+        lock (syncRoot)
+        {
+            TableMetadata meta = GetTableMetadata("quarantined_span");
+            return
+            [
+                .. state.GetRows("quarantined_span")
+                    .GroupBy(row => GetString(meta, row, "reason"), StringComparer.Ordinal)
+                    .Select(static group => new StoredQuarantineReasonCount(group.Key, group.Count()))
+                    .OrderByDescending(static entry => entry.Count)
+                    .ThenBy(static entry => entry.Reason, StringComparer.Ordinal),
+            ];
         }
     }
 

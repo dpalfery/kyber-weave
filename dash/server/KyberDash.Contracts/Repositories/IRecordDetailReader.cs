@@ -14,6 +14,9 @@ public interface IRecordDetailReader
     /// <param name="harnessId">Optional harness filter.</param>
     int CountRecords(string? harnessId = null);
 
+    /// <summary>Counts stored sessions (<c>session</c>).</summary>
+    int CountSessions();
+
     /// <summary>
     /// Counts persisted telemetry records per source (<c>record</c>).
     /// </summary>

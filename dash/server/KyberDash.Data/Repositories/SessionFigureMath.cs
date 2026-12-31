@@ -14,20 +14,30 @@ internal static class SessionFigureMath
     /// <summary>Pairs each projected turn with its record, or numbers the model calls in start order when no turn is projected.</summary>
     internal static List<(int Position, CollectedRecord Record)> ResolveTurnEntries(
         IReadOnlyList<StoredSessionTurn> projectedTurns,
-        IReadOnlyList<CollectedRecord> records)
-    {
-        Dictionary<string, CollectedRecord> bySpan = new(records.Count, StringComparer.Ordinal);
-        foreach (CollectedRecord record in records)
-        {
-            bySpan[record.RecordId] = record;
-        }
+        IReadOnlyList<CollectedRecord> records) =>
+        ResolveTurnEntries(
+            projectedTurns,
+            records,
+            static record => new SessionSpan(record.RecordId, record.HarnessId, record.Op, record.StartedAt));
 
+    /// <summary>Numbers a session's turns: the projected ones it still has records for, or its model calls by start time.</summary>
+    internal static List<(int Position, T Record)> ResolveTurnEntries<T>(
+        IReadOnlyList<StoredSessionTurn> projectedTurns,
+        IReadOnlyList<T> records,
+        Func<T, SessionSpan> spanOf)
+    {
         if (projectedTurns.Count > 0)
         {
-            List<(int Position, CollectedRecord Record)> resolved = new(projectedTurns.Count);
+            Dictionary<string, T> bySpan = new(records.Count, StringComparer.Ordinal);
+            foreach (T record in records)
+            {
+                bySpan[spanOf(record).SpanId] = record;
+            }
+
+            List<(int Position, T Record)> resolved = new(projectedTurns.Count);
             foreach (StoredSessionTurn turn in projectedTurns)
             {
-                if (bySpan.TryGetValue(turn.SpanId, out CollectedRecord? record))
+                if (bySpan.TryGetValue(turn.SpanId, out T? record))
                 {
                     resolved.Add((turn.Position, record));
                 }
@@ -36,15 +46,15 @@ internal static class SessionFigureMath
             return resolved;
         }
 
-        List<CollectedRecord> llmRecords =
+        List<T> llmRecords =
         [
             .. records
-                .Where(static r => r.Op == RecordOp.LlmInvoke)
-                .OrderBy(static r => r.StartedAt)
-                .ThenBy(static r => r.RecordId, StringComparer.Ordinal),
+                .Where(record => spanOf(record).Op == RecordOp.LlmInvoke)
+                .OrderBy(record => spanOf(record).StartedAt)
+                .ThenBy(record => spanOf(record).SpanId, StringComparer.Ordinal),
         ];
 
-        List<(int Position, CollectedRecord Record)> fallback = new(llmRecords.Count);
+        List<(int Position, T Record)> fallback = new(llmRecords.Count);
         for (int index = 0; index < llmRecords.Count; index++)
         {
             fallback.Add((index, llmRecords[index]));

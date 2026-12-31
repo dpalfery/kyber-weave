@@ -372,6 +372,8 @@ public sealed class SettingsRepositoryTests : IDisposable
 
         public int CountQuarantinedSpans(string? harnessId = null) => throw new NotSupportedException();
 
+        public IReadOnlyList<StoredQuarantineReasonCount> CountQuarantinedSpansByReason() => throw new NotSupportedException();
+
         public long? GetCachedTokenCount(string hash) => throw new NotSupportedException();
 
         public void PutCachedTokenCounts(IEnumerable<StoredTokenCacheEntry> entries) => throw new NotSupportedException();

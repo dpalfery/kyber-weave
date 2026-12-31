@@ -48,7 +48,7 @@ internal sealed class SessionSectionReader : ISessionSectionReader
         string limitMarker = SqlText.Bind(parameters, limit);
         string offsetMarker = SqlText.Bind(parameters, ((long)page - 1) * limit);
         sql.Append(CultureInfo.InvariantCulture, $", page(position, request_span_id) AS (SELECT position, request_span_id FROM all_requests ORDER BY position {sqlOrder} LIMIT {limitMarker} OFFSET {offsetMarker}), ");
-        sql.Append("subtree(root, span) AS (SELECT request_span_id, request_span_id FROM page UNION SELECT s.root, ch.span_id FROM subtree s JOIN record_parent ch ON ch.parent_span_id = s.span AND ch.span_id IN (SELECT span_id FROM spans)), ");
+        sql.Append("subtree(root, span) AS (SELECT request_span_id, request_span_id FROM page UNION SELECT s.root, ch.span_id FROM subtree s JOIN record_parent ch ON ch.parent_span_id = s.span AND +ch.span_id IN (SELECT span_id FROM spans)), ");
         sql.Append("owned(root, turn_position, turn_span) AS (SELECT s.root, t.position, t.span_id FROM subtree s JOIN turn_entries t ON t.span_id = s.span), ");
         sql.Append("ranked(root, turn_position, turn_span, turn_rank, turn_total) AS (SELECT root, turn_position, turn_span, ROW_NUMBER() OVER (PARTITION BY root ORDER BY turn_position ASC), COUNT(*) OVER (PARTITION BY root) FROM owned), ");
         sql.Append("first_model(root, model_id) AS (SELECT root, model_id FROM (SELECT o.root, rm.model_id, ROW_NUMBER() OVER (PARTITION BY o.root ORDER BY o.turn_position ASC) AS model_rank FROM owned o JOIN record_model rm ON rm.span_id = o.turn_span) WHERE model_rank = 1) ");
@@ -244,7 +244,7 @@ internal sealed class SessionSectionReader : ISessionSectionReader
         ctes.Append("requested(request_span_id) AS (SELECT ");
         ctes.Append(string.Join(" UNION ALL SELECT ", requested.Select(id => SqlText.Bind(parameters, id))));
         ctes.Append("), ");
-        ctes.Append("subtree(root, span) AS (SELECT request_span_id, request_span_id FROM requested UNION SELECT s.root, ch.span_id FROM subtree s JOIN record_parent ch ON ch.parent_span_id = s.span AND ch.span_id IN (SELECT span_id FROM spans)), ");
+        ctes.Append("subtree(root, span) AS (SELECT request_span_id, request_span_id FROM requested UNION SELECT s.root, ch.span_id FROM subtree s JOIN record_parent ch ON ch.parent_span_id = s.span AND +ch.span_id IN (SELECT span_id FROM spans)), ");
         ctes.Append("candidate(root, span, ord) AS (SELECT root, span, 0 FROM subtree WHERE span = root UNION SELECT s.root, t.span_id, 1 + t.position FROM subtree s JOIN turn_entries t ON t.span_id = s.span WHERE t.span_id <> s.root) ");
 
         StringBuilder sql = new();
@@ -321,6 +321,11 @@ internal sealed class SessionSectionReader : ISessionSectionReader
     /// answers sessions with and without projections: the <c>EXISTS</c>/<c>NOT EXISTS</c>
     /// predicates leave exactly one branch non-empty.
     /// </para>
+    /// <para>
+    /// A <c>+</c> before a column keeps SQLite from choosing that column's index. Without it a read of one
+    /// session scans every model call in the store, and a walk down to a request's children looks at every
+    /// span of the session for each request.
+    /// </para>
     /// </remarks>
     private static void AppendSessionSectionCtes(StringBuilder sql, string keyExpr)
     {
@@ -329,7 +334,7 @@ internal sealed class SessionSectionReader : ISessionSectionReader
         sql.Append("projected_turns(position, span_id) AS (SELECT position, span_id FROM session_turn WHERE session_id = ");
         sql.Append(keyExpr);
         sql.Append("), ");
-        sql.Append("fallback_turns(position, span_id) AS (SELECT ROW_NUMBER() OVER (ORDER BY r.started_at_utc ASC, r.span_id ASC), r.span_id FROM record r WHERE r.span_id IN (SELECT span_id FROM spans) AND r.op = 'llm.invoke' AND NOT EXISTS (SELECT 1 FROM session_turn WHERE session_id = ");
+        sql.Append("fallback_turns(position, span_id) AS (SELECT ROW_NUMBER() OVER (ORDER BY r.started_at_utc ASC, r.span_id ASC), r.span_id FROM record r WHERE r.span_id IN (SELECT span_id FROM spans) AND +r.op = 'llm.invoke' AND NOT EXISTS (SELECT 1 FROM session_turn WHERE session_id = ");
         sql.Append(keyExpr);
         sql.Append(")), ");
         sql.Append("turn_entries(position, span_id) AS (SELECT position, span_id FROM projected_turns WHERE EXISTS (SELECT 1 FROM session_turn WHERE session_id = ");

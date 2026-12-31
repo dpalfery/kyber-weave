@@ -1218,6 +1218,10 @@ internal sealed class ProjectionStore : IProjectionStore, ISessionProjectionRead
     }
 
     /// <inheritdoc />
+    public IReadOnlyList<StoredExecution> ListExecutions() =>
+        QueryExecutions(filterPredicate: null, SqlText.NewParameters());
+
+    /// <inheritdoc />
     public IReadOnlyList<StoredExecution> ListExecutionsByHarness(string harnessId)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(harnessId);
@@ -1251,6 +1255,57 @@ internal sealed class ProjectionStore : IProjectionStore, ISessionProjectionRead
     public IReadOnlyList<StoredFinding> ListFindings(string? runId = null, string? sessionId = null)
     {
         Dictionary<string, object?> parameters = new(StringComparer.Ordinal);
+        return QueryFindings(FindingFilter(runId, sessionId, parameters), parameters);
+    }
+
+    /// <inheritdoc />
+    public IReadOnlyList<StoredFindingKey> ListFindingKeys(string? runId = null, string? sessionId = null)
+    {
+        Dictionary<string, object?> parameters = SqlText.NewParameters();
+        string? filter = FindingFilter(runId, sessionId, parameters);
+        string whereClause = filter is null ? string.Empty : $" WHERE {filter}";
+        return database.QueryRows(
+            "SELECT f.finding_id, f.detector_id, f.rank_score, fr.run_id, fs.session_id FROM finding f " +
+            "LEFT JOIN finding_run fr ON fr.finding_id = f.finding_id " +
+            $"LEFT JOIN finding_session fs ON fs.finding_id = f.finding_id{whereClause} " +
+            "ORDER BY f.rank_score DESC, f.rowid ASC",
+            parameters,
+            static reader => new StoredFindingKey(
+                reader.GetString(reader.GetOrdinal("finding_id")),
+                reader.GetString(reader.GetOrdinal("detector_id")),
+                reader.GetDouble(reader.GetOrdinal("rank_score")),
+                SqlText.ReadNullableString(reader, "run_id"),
+                SqlText.ReadNullableString(reader, "session_id")));
+    }
+
+    /// <inheritdoc />
+    public IReadOnlyList<StoredFinding> FindingsByIds(IReadOnlyCollection<string> findingIds)
+    {
+        ArgumentNullException.ThrowIfNull(findingIds);
+        string[] ids = [.. findingIds.Distinct(StringComparer.Ordinal)];
+        if (ids.Length == 0)
+        {
+            return [];
+        }
+
+        Dictionary<string, StoredFinding> findings = SqlText.MergeKeyChunks(ids, chunk =>
+        {
+            Dictionary<string, object?> parameters = SqlText.NewParameters();
+            return QueryFindings($"f.finding_id IN ({SqlText.SessionKeyListFilter(chunk, parameters)})", parameters)
+                .ToDictionary(static finding => finding.FindingId, StringComparer.Ordinal);
+        });
+        return [.. ids.Where(findings.ContainsKey).Select(id => findings[id])];
+    }
+
+    /// <inheritdoc />
+    public int CountFindings() =>
+        database.QueryRows(
+            "SELECT COUNT(*) AS finding_count FROM finding",
+            SqlText.NewParameters(),
+            static reader => reader.GetInt32(reader.GetOrdinal("finding_count")))[0];
+
+    private static string? FindingFilter(string? runId, string? sessionId, Dictionary<string, object?> parameters)
+    {
         List<string> predicates = [];
         if (runId is not null)
         {
@@ -1262,8 +1317,7 @@ internal sealed class ProjectionStore : IProjectionStore, ISessionProjectionRead
             predicates.Add($"fs.session_id = {SqlText.Bind(parameters, sessionId)}");
         }
 
-        string? filter = predicates.Count > 0 ? string.Join(" AND ", predicates) : null;
-        return QueryFindings(filter, parameters);
+        return predicates.Count > 0 ? string.Join(" AND ", predicates) : null;
     }
 
     /// <inheritdoc />

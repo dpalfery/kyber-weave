@@ -23,6 +23,11 @@ public record SessionKeyAlias(string AliasKey, string SessionId);
 /// <param name="Problem">Static problem payload.</param>
 public record StoredIngestProblem(long ProblemId, CollectedProblem Problem);
 
+/// <summary>How many spans were quarantined for one reason.</summary>
+/// <param name="Reason">Quarantine reason.</param>
+/// <param name="Count">Number of spans quarantined for it.</param>
+public record StoredQuarantineReasonCount(string Reason, int Count);
+
 /// <summary>Normalized quarantined span (<c>quarantined_span*</c>).</summary>
 /// <param name="SpanId">Span identifier.</param>
 /// <param name="Reason">Quarantine reason.</param>
@@ -247,6 +252,9 @@ public interface IOperationalStore
     /// <summary>Counts quarantined spans optionally filtered by <paramref name="harnessId"/>.</summary>
     /// <param name="harnessId">Optional harness filter.</param>
     int CountQuarantinedSpans(string? harnessId = null);
+
+    /// <summary>Counts quarantined spans for each reason, without reading the spans.</summary>
+    IReadOnlyList<StoredQuarantineReasonCount> CountQuarantinedSpansByReason();
 
     /// <summary>Looks up a cached token count by content+model SHA-256 hash (<c>token_cache</c>).</summary>
     /// <param name="hash">Content+model SHA-256 digest.</param>

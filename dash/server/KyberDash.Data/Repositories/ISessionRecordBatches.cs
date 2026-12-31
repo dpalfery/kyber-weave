@@ -12,13 +12,26 @@ internal interface ISessionRecordBatches
     /// <returns>The sessions found.</returns>
     IReadOnlyList<CollectedSession> QuerySessionsByKeys(IReadOnlyList<string> keys);
 
-    /// <summary>Loads each session's records without any content text.</summary>
+    /// <summary>Loads each session's records, with their tool calls and tool definitions but without any content text.</summary>
     /// <param name="sessionKeys">Session keys to read.</param>
-    /// <param name="includeToolMetadata">Whether to load each record's tool call as well.</param>
     /// <returns>The records, by session key.</returns>
-    Dictionary<string, List<CollectedRecord>> QueryContentFreeRecordsBySession(
-        IReadOnlyList<string> sessionKeys,
-        bool includeToolMetadata = false);
+    Dictionary<string, List<CollectedRecord>> QueryContentFreeRecordsBySession(IReadOnlyList<string> sessionKeys);
+
+    /// <summary>
+    /// Loads only what a session list figure uses of each session's records: the record row, its parent, model,
+    /// token counts, and reported cost and totals. Everything else is left unset.
+    /// </summary>
+    /// <param name="sessionKeys">Session keys to read.</param>
+    /// <returns>The records, by session key.</returns>
+    Dictionary<string, List<CollectedRecord>> QueryListFigureRecordsBySession(IReadOnlyList<string> sessionKeys);
+
+    /// <summary>
+    /// Loads only what a report figure uses of each session's records: what a list figure uses, the source, and
+    /// the names of the tools offered and called. Everything else is left unset.
+    /// </summary>
+    /// <param name="sessionKeys">Session keys to read.</param>
+    /// <returns>The records, by session key.</returns>
+    Dictionary<string, List<CollectedRecord>> QueryReportFigureRecordsBySession(IReadOnlyList<string> sessionKeys);
 
     /// <summary>Loads each session's stored turn entries.</summary>
     /// <param name="sessionKeys">Session keys to read.</param>

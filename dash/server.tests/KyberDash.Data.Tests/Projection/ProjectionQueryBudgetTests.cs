@@ -105,6 +105,70 @@ public sealed class ProjectionQueryBudgetTests : IDisposable
             read => Assert.DoesNotContain(PlanOf(store.Database, read), static step => step.StartsWith("SCAN ", StringComparison.Ordinal)));
     }
 
+    /// <summary>
+    /// These reads start from one session's spans. Left to itself SQLite starts from every model call in the
+    /// store, or tries every span of the session at each step of a request's tree.
+    /// </summary>
+    [Fact]
+    public void ReadingOneSessionsSections_StartsFromThatSessionsSpans()
+    {
+        Harnessed store = Seeded(3);
+        string session = Key(1);
+        store.Database.ClearRecordedSql();
+
+        Assert.NotNull(store.Store.SessionRequestFigures(session, 1, 25));
+        Assert.NotNull(store.Store.SessionReconciliationFigures(session, 1, 25));
+        Assert.NotNull(store.Store.SessionToolFigures(session));
+
+        foreach (string read in (string[])[.. store.Database.ExecutedReads])
+        {
+            Assert.All(PlanOf(store.Database, read), static step =>
+            {
+                Assert.DoesNotContain("record_by_op", step, StringComparison.Ordinal);
+                Assert.DoesNotContain("SEARCH ch USING INDEX sqlite_autoindex_record_parent_1", step, StringComparison.Ordinal);
+            });
+        }
+    }
+
+    [Fact]
+    public void ReadingOneTurn_LoadsOneRecord()
+    {
+        Harnessed store = Seeded(1);
+        WriteSession(store.Store, Key(0), [Turn(Key(0), 0), Turn(Key(0), 1), Turn(Key(0), 2)]);
+        _ = store.Service.ProjectAll();
+        store.Database.ClearRecordedSql();
+
+        ReadTimeTurnSummary? turn = store.Store.TurnFigures(Key(0), 1);
+        _ = store.Store.TurnContentParts(Key(0), turnIndex: 1);
+        _ = store.Store.TurnContentPartCount(Key(0), turnIndex: 1);
+        _ = store.Store.SessionTurnSkillFigure(Key(0), 1);
+
+        Assert.Equal($"{Key(0)}-turn-1", turn?.SpanId);
+        string tokenRead = Assert.Single(
+            store.Database.ExecutedReads,
+            static sql => sql.Contains("FROM record_token_count", StringComparison.Ordinal));
+        Assert.Contains($"= '{Key(0)}-turn-1'", tokenRead, StringComparison.Ordinal);
+    }
+
+    /// <summary>The report and the harness totals need tool names, not tool servers, schemas, arguments or results.</summary>
+    [Fact]
+    public void ReportFigures_ReadToolNamesOnly()
+    {
+        Harnessed store = Seeded(3);
+        store.Database.ClearRecordedSql();
+
+        IReadOnlyList<SessionReportFigure> figures = store.Store.SessionReportFigures([Key(0), Key(1), Key(2)]);
+
+        Assert.All(figures, static figure => Assert.Equal(["read_file"], figure.ToolsOffered));
+        Assert.All(
+            store.Database.ExecutedReads,
+            static sql =>
+            {
+                Assert.DoesNotContain("tool_definition_", sql, StringComparison.Ordinal);
+                Assert.DoesNotContain("tool_call_", sql, StringComparison.Ordinal);
+            });
+    }
+
     [Fact]
     public void ReusedTotals_EqualTotalsFromScratch_AfterEachUpdate()
     {

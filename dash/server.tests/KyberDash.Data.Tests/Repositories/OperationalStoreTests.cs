@@ -372,6 +372,16 @@ public class OperationalStoreTests : IDisposable
         AssertQuarantinedSpanEqual(memory.GetQuarantinedSpan("q-1"), sqlite.GetQuarantinedSpan("q-1"));
         Assert.Equal(1, sqlite.CountQuarantinedSpans("claude-code"));
 
+        ApplyBoth(sqlite, memory, s => s.PutQuarantinedSpan(new StoredQuarantinedSpan("q-4", "unsupported_version", [])));
+        Assert.Equal(
+            [
+                new StoredQuarantineReasonCount("unsupported_version", 2),
+                new StoredQuarantineReasonCount("non_model", 1),
+                new StoredQuarantineReasonCount("reclassified", 1),
+            ],
+            sqlite.CountQuarantinedSpansByReason());
+        Assert.Equal(memory.CountQuarantinedSpansByReason(), sqlite.CountQuarantinedSpansByReason());
+
         AssertAllScriptsUseTabbedHexWithoutJson(database.ExecutedSql);
     }
 

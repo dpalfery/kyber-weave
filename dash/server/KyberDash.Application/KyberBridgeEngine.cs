@@ -1612,13 +1612,20 @@ public abstract class KyberBridgeEngineHelpers : KyberBridgeEngineRowBuilders
     /// pass. A faulted batch leaves the figures absent rather than materializing every session's
     /// records to recover them, which is the stall this read model exists to remove.
     /// </summary>
+    /// <param name="executions">Executions whose sessions are priced; no other session is read.</param>
     /// <param name="lookup">Read-time pricing tables.</param>
-    internal Dictionary<string, SessionListFigure> BuildFigureIndex(IModelPricingLookup lookup)
+    internal Dictionary<string, SessionListFigure> BuildFigureIndex(
+        IEnumerable<StoredExecution> executions,
+        IModelPricingLookup lookup)
     {
         Dictionary<string, SessionListFigure> figures = new(StringComparer.Ordinal);
         try
         {
-            foreach (SessionListFigure figure in reader.SessionListFigures((string?)null, lookup))
+            HashSet<string> sessionKeys = [.. executions
+                .Select(static execution => execution.SessionId)
+                .OfType<string>()
+                .Where(static id => id.Length > 0)];
+            foreach (SessionListFigure figure in reader.SessionListFigures(sessionKeys, lookup))
             {
                 figures[figure.SessionKey] = figure;
             }
@@ -1705,12 +1712,14 @@ public abstract class KyberBridgeEngineHelpers : KyberBridgeEngineRowBuilders
             hasCost ? Math.Round(costUsd, 6) : null);
     }
 
-    internal Dictionary<string, string> BuildRunBySessionIndex(IReadOnlyList<StoredRun> runRows)
+    internal static Dictionary<string, string> BuildRunBySessionIndex(
+        IReadOnlyList<StoredRun> runRows,
+        ILookup<string, StoredExecution> executionsByRun)
     {
         Dictionary<string, string> runBySession = new(StringComparer.Ordinal);
         foreach (StoredRun run in runRows)
         {
-            foreach (StoredExecution exec in projections.ListExecutionsForRun(run.RunId))
+            foreach (StoredExecution exec in executionsByRun[run.RunId])
             {
                 if (!string.IsNullOrEmpty(exec.SessionId))
                 {
@@ -1722,10 +1731,19 @@ public abstract class KyberBridgeEngineHelpers : KyberBridgeEngineRowBuilders
         return runBySession;
     }
 
+    internal IReadOnlyList<Finding> ReadFindingRows(IReadOnlyCollection<string> findingIds) =>
+        [.. projections.FindingsByIds(findingIds).Select(ToFindingRow)];
+
+    internal Finding? ReadFindingRow(string findingId)
+    {
+        StoredFinding? stored = projections.GetFinding(findingId);
+        return stored is null ? null : ToFindingRow(stored);
+    }
+
     internal Dictionary<string, int> CountFindingsByRun(Dictionary<string, string> runBySession)
     {
         Dictionary<string, int> counts = new(StringComparer.Ordinal);
-        foreach (StoredFinding finding in projections.ListFindings())
+        foreach (StoredFindingKey finding in projections.ListFindingKeys())
         {
             string? runId = finding.RunId
                 ?? (finding.SessionId is not null ? runBySession.GetValueOrDefault(finding.SessionId) : null);
@@ -1841,7 +1859,7 @@ public abstract class KyberBridgeEngineHelpers : KyberBridgeEngineRowBuilders
         }
 
         Dictionary<string, int> findingCounts = new(StringComparer.Ordinal);
-        foreach (StoredFinding finding in projections.ListFindings())
+        foreach (StoredFindingKey finding in projections.ListFindingKeys())
         {
             string? resolved = finding.SessionId is not null && sessionHarnessById.TryGetValue(finding.SessionId, out string? sh)
                 ? sh
@@ -3217,7 +3235,7 @@ public abstract class KyberBridgeEngineSessionSections : KyberBridgeEngineHelper
 
         int effectiveBudget = budget > 0 ? budget : ContentResponseBudget;
         List<Dictionary<string, object?>> parts = [.. reader
-            .TurnContentParts(sessionId, turnIndex: turnIndex, budget: effectiveBudget, full: full)
+            .TurnContentParts(sessionId, spanId: figures.SpanId, budget: effectiveBudget, full: full)
             .Select(ToTurnContentEntry)];
         // The turn's skills come from their own turn-scoped read; a faulted read leaves the rest of
         // the turn served and the entry not measurable (D6).
@@ -3230,7 +3248,7 @@ public abstract class KyberBridgeEngineSessionSections : KyberBridgeEngineHelper
         // The web's `truncated` counts scoped parts, not bytes: the budgeted read left content
         // behind exactly when the scope holds more parts than it returned. The lossless full
         // read answers every part, so it never needs the count.
-        bool truncated = !full && parts.Count < reader.TurnContentPartCount(sessionId, turnIndex: turnIndex);
+        bool truncated = !full && parts.Count < reader.TurnContentPartCount(sessionId, spanId: figures.SpanId);
 
         Dictionary<string, object?> payload = new(StringComparer.Ordinal)
         {
@@ -3630,8 +3648,7 @@ public abstract class KyberBridgeEngineSessionSections : KyberBridgeEngineHelper
         int page = 1)
     {
         EnsureProjected();
-        IReadOnlyList<StoredFinding> all = projections.ListFindings(runId: runId, sessionId: sessionId);
-        IEnumerable<StoredFinding> scoped = all;
+        IEnumerable<StoredFindingKey> scoped = projections.ListFindingKeys(runId: runId, sessionId: sessionId);
         if (!string.IsNullOrWhiteSpace(harness))
         {
             string normHarness = CanonPricing.NormalizeHarnessName(harness.Trim());
@@ -3646,30 +3663,31 @@ public abstract class KyberBridgeEngineSessionSections : KyberBridgeEngineHelper
                 || (f.RunId is not null && matchingRunIds.Contains(f.RunId)));
         }
 
-        List<StoredFinding> baseList = [.. scoped];
+        List<StoredFindingKey> baseList = [.. scoped];
         Dictionary<string, int> detectorCounts = new(StringComparer.Ordinal);
         foreach (string detectorId in CanonFindings.DetectorIds)
         {
             detectorCounts[detectorId] = 0;
         }
 
-        foreach (StoredFinding finding in baseList)
+        foreach (StoredFindingKey finding in baseList)
         {
             detectorCounts.TryGetValue(finding.DetectorId, out int current);
             detectorCounts[finding.DetectorId] = current + 1;
         }
 
-        IEnumerable<StoredFinding> filtered = baseList;
+        IEnumerable<StoredFindingKey> filtered = baseList;
         if (!string.IsNullOrWhiteSpace(detector))
         {
             filtered = filtered.Where(f => string.Equals(f.DetectorId, detector.Trim(), StringComparison.Ordinal));
         }
 
-        List<StoredFinding> list = [.. filtered];
+        List<StoredFindingKey> list = [.. filtered];
         int total = list.Count;
         int safeLimit = Math.Clamp(limit, 1, 500);
         int safeOffset = Math.Max(0, offset);
-        List<Finding> pageItems = [.. list.Skip(safeOffset).Take(safeLimit).Select(ToFindingRow)];
+        List<string> pageIds = [.. list.Skip(safeOffset).Take(safeLimit).Select(static f => f.FindingId)];
+        IReadOnlyList<Finding> pageItems = ReadFindingRows(pageIds);
 
         Dictionary<string, object?> envelope = PagingEnvelope("findings", pageItems, total, safeLimit, safeOffset, page);
         envelope["detectorCounts"] = detectorCounts;
@@ -3725,8 +3743,7 @@ public abstract class KyberBridgeEngineSessionSections : KyberBridgeEngineHelper
     public Finding? GetFindingById(string findingId)
     {
         EnsureProjected();
-        StoredFinding? stored = projections.GetFinding(findingId);
-        return stored is null ? null : ToFindingRow(stored);
+        return ReadFindingRow(findingId);
     }
 
 }
@@ -3795,14 +3812,17 @@ public abstract class KyberBridgeEngineSections : KyberBridgeEngineSessionSectio
         IModelPricingLookup lookup = pricing.LoadPricingTables();
         string? normalizedHarness = NormalizeHarnessFilter(harness);
         IReadOnlyList<StoredRun> runRows = projections.ListRuns(normalizedHarness);
-        Dictionary<string, string> runBySession = BuildRunBySessionIndex(runRows);
+        ILookup<string, StoredExecution> executionsByRun = projections.ListExecutions()
+            .ToLookup(static execution => execution.RunId, StringComparer.Ordinal);
+        Dictionary<string, string> runBySession = BuildRunBySessionIndex(runRows, executionsByRun);
         Dictionary<string, int> findingCounts = CountFindingsByRun(runBySession);
-        Dictionary<string, SessionListFigure> figuresById = BuildFigureIndex(lookup);
+        Dictionary<string, SessionListFigure> figuresById =
+            BuildFigureIndex(runRows.SelectMany(run => executionsByRun[run.RunId]), lookup);
 
         List<object> mappedRuns = new(runRows.Count);
         foreach (StoredRun run in runRows)
         {
-            IReadOnlyList<StoredExecution> execs = projections.ListExecutionsForRun(run.RunId);
+            List<StoredExecution> execs = [.. executionsByRun[run.RunId]];
             RunSessionFigures figures = SummarizeRunSessions(execs, figuresById);
             mappedRuns.Add(new
             {
@@ -3847,11 +3867,13 @@ public abstract class KyberBridgeEngineSections : KyberBridgeEngineSessionSectio
             .Where(static id => id.Length > 0)];
         // A derived run groups sessions rather than being named on the finding rows, so a run's
         // findings are the ones naming the run or any of its sessions.
-        List<StoredFinding> findings = [.. projections.ListFindings()
+        List<string> findingIds = [.. projections.ListFindingKeys()
             .Where(f => string.Equals(f.RunId, runId, StringComparison.Ordinal)
-                || (f.SessionId is not null && runSessionIds.Contains(f.SessionId)))];
+                || (f.SessionId is not null && runSessionIds.Contains(f.SessionId)))
+            .Select(static f => f.FindingId)];
+        IReadOnlyList<Finding> findings = ReadFindingRows(findingIds);
         JsonElement scorecard = rollups.BuildScorecard(runId);
-        Dictionary<string, SessionListFigure> figuresById = BuildFigureIndex(lookup);
+        Dictionary<string, SessionListFigure> figuresById = BuildFigureIndex(executions, lookup);
 
         RunSessionFigures figures = SummarizeRunSessions(executions, figuresById);
         List<object> enrichedExecutions = new(executions.Count);
@@ -3901,7 +3923,7 @@ public abstract class KyberBridgeEngineSections : KyberBridgeEngineSessionSectio
             },
             executions = enrichedExecutions,
             executionTree,
-            findings = findings.Select(ToFindingRow),
+            findings,
             turns,
             scorecard,
         }, CamelCaseJsonOptions);
@@ -4051,8 +4073,8 @@ public abstract class KyberBridgeEngineSections : KyberBridgeEngineSessionSectio
             detectorVersion = storeState?.DetectorVersion ?? RelationalStoreVersions.DetectorVersion,
             storeGeneration = operationalStore.GetWriteMarker(),
             recordCount = reader.CountRecords(),
-            sessionCount = reader.Sessions().Count,
-            findingCount = projections.ListFindings().Count,
+            sessionCount = reader.CountSessions(),
+            findingCount = projections.CountFindings(),
             version,
             apiVersion = ApiContractVersion,
         });
@@ -4076,11 +4098,8 @@ public abstract class KyberBridgeEngineSections : KyberBridgeEngineSessionSectio
         IReadOnlyList<SourceCheckpoint> checkpoints = operationalStore.ListSourceCheckpoints();
         object refresh = BuildRefreshCoverage();
         object ingest = BuildIngestCoverage();
-        List<object> quarantineByReason = [.. operationalStore.ListQuarantinedSpans()
-            .GroupBy(static q => string.IsNullOrEmpty(q.Reason) ? "unknown" : q.Reason, StringComparer.Ordinal)
-            .Select(static g => new { reason = g.Key, count = g.Count() })
-            .OrderByDescending(static x => x.count)
-            .ThenBy(static x => x.reason, StringComparer.Ordinal)];
+        List<object> quarantineByReason = [.. operationalStore.CountQuarantinedSpansByReason()
+            .Select(static entry => new { reason = entry.Reason, count = entry.Count })];
         SettingsView settingsSnapshot = operationalStore.ReadSettings();
         bool receiverEnabled = settingsSnapshot.ReceiverHosted;
         bool jobsPaused = settingsSnapshot.JobsPaused;
@@ -4837,9 +4856,9 @@ internal sealed class AnalyticsBridge
                 {
                     ready = true,
                     storeGeneration = generation,
-                    sessionCount = owner.reader.Sessions().Count,
+                    sessionCount = owner.reader.CountSessions(),
                     recordCount = owner.reader.CountRecords(),
-                    findingCount = owner.projections.ListFindings().Count,
+                    findingCount = owner.projections.CountFindings(),
                 },
             };
             return (200, BuildAnalyticsEnvelope(defaultScope, statusData, new { }, freshness, new { }, null, null, null));
@@ -4941,11 +4960,14 @@ internal sealed class AnalyticsBridge
         }
 
         List<CollectedSession> items = [.. matched.Take(50)];
+        Dictionary<string, StoredSessionHeader> headers = owner.projections
+            .SessionHeadersByKeys([.. items.Select(static s => s.SessionKey)])
+            .ToDictionary(static header => header.SessionId, StringComparer.Ordinal);
         object searchData = new
         {
             items = items.Select(s =>
             {
-                StoredSessionProjection? projection = owner.projections.GetSessionProjection(s.SessionKey);
+                StoredSessionHeader? projection = headers.GetValueOrDefault(s.SessionKey);
                 return new
                 {
                     sessionId = s.SessionKey,
@@ -5083,9 +5105,11 @@ internal sealed class ReportBuilder
         ReportScope scope = BuildScope(cutoff, normalizedHarness, normalizedSessionId, normalizedRunId);
         IModelPricingLookup pricingLookup = owner.pricing.LoadPricingTables();
         Dictionary<string, SessionReportFigure> aggregatesById = ReadAggregates(scope.ScopedSessions, pricingLookup);
-        List<(StoredFinding Finding, string? Harness)> scopedFindings =
+        List<(StoredFindingKey Finding, string? Harness)> scopedFindings =
             ReadScopedFindings(normalizedHarness, normalizedSessionId, normalizedRunId, scope);
         List<object> projectedFindings = BuildProjectedFindings(scopedFindings, boundedLimit);
+        Lazy<ILookup<string, StoredExecution>> executionsByRun = new(() => owner.projections.ListExecutions()
+            .ToLookup(static execution => execution.RunId, StringComparer.Ordinal));
 
         List<object> reportHarnesses = BuildReportHarnesses(
             scope.ScopedSessions,
@@ -5094,6 +5118,7 @@ internal sealed class ReportBuilder
             scope.StoredRollupsByHarness,
             aggregatesById,
             scope.AllRuns,
+            executionsByRun,
             cutoff,
             normalizedSessionId is null && normalizedRunId is null);
 
@@ -5142,19 +5167,19 @@ internal sealed class ReportBuilder
         string? normalizedRunId)
     {
         IReadOnlyList<CollectedSession> storeSessions = owner.reader.Sessions();
-        IReadOnlyList<StoredSessionProjection> allProjections = owner.projections.ListSessionProjections();
+        IReadOnlyList<StoredSessionHeader> allHeaders = owner.projections.ListSessionHeaders();
         IReadOnlyList<StoredRun> allRuns = owner.projections.ListRuns();
         IReadOnlyList<StoredHarnessRollup> storedRollups = owner.projections.ListHarnessRollups();
 
-        Dictionary<string, StoredSessionProjection> projectionById = new(allProjections.Count, StringComparer.Ordinal);
-        foreach (StoredSessionProjection projection in allProjections)
+        Dictionary<string, StoredSessionHeader> headerById = new(allHeaders.Count, StringComparer.Ordinal);
+        foreach (StoredSessionHeader header in allHeaders)
         {
-            projectionById[projection.SessionId] = projection;
+            headerById[header.SessionId] = header;
         }
 
         Dictionary<string, string> sessionHarnessById = new(storeSessions.Count, StringComparer.Ordinal);
         Dictionary<string, int> totalHarnessCounts = new(StringComparer.Ordinal);
-        List<(CollectedSession Session, StoredSessionProjection Projection, string Harness)> projectedSessions =
+        List<(CollectedSession Session, StoredSessionHeader Header, string Harness)> projectedSessions =
             new(storeSessions.Count);
         foreach (CollectedSession session in storeSessions)
         {
@@ -5164,14 +5189,14 @@ internal sealed class ReportBuilder
                 continue;
             }
 
-            if (!projectionById.TryGetValue(session.SessionKey, out StoredSessionProjection? projection))
+            if (!headerById.TryGetValue(session.SessionKey, out StoredSessionHeader? header))
             {
                 continue;
             }
 
             sessionHarnessById[session.SessionKey] = canonicalHarness;
             totalHarnessCounts[canonicalHarness] = totalHarnessCounts.GetValueOrDefault(canonicalHarness) + 1;
-            projectedSessions.Add((session, projection, canonicalHarness));
+            projectedSessions.Add((session, header, canonicalHarness));
         }
 
         Dictionary<string, string> runHarnessById = new(allRuns.Count, StringComparer.Ordinal);
@@ -5196,14 +5221,14 @@ internal sealed class ReportBuilder
         Dictionary<string, int> inWindowHarnessCounts = new(StringComparer.Ordinal);
         HashSet<string> inWindowSessionIds = new(StringComparer.Ordinal);
 
-        foreach ((CollectedSession session, StoredSessionProjection projection, string sessionHarness) in projectedSessions)
+        foreach ((CollectedSession session, StoredSessionHeader header, string sessionHarness) in projectedSessions)
         {
-            if (!IsSessionInWindow(projection, cutoff, out DateTimeOffset? activityTime))
+            if (!IsSessionInWindow(header, cutoff, out DateTimeOffset? activityTime))
             {
                 continue;
             }
 
-            ReportSessionEntry entry = new(session, projection, sessionHarness, activityTime);
+            ReportSessionEntry entry = new(session, header, sessionHarness, activityTime);
             _ = inWindowSessionIds.Add(session.SessionKey);
             inWindowHarnessCounts[sessionHarness] = inWindowHarnessCounts.GetValueOrDefault(sessionHarness) + 1;
 
@@ -5300,16 +5325,14 @@ internal sealed class ReportBuilder
         return aggregatesById;
     }
 
-    private List<(StoredFinding Finding, string? Harness)> ReadScopedFindings(
+    private List<(StoredFindingKey Finding, string? Harness)> ReadScopedFindings(
         string? normalizedHarness,
         string? normalizedSessionId,
         string? normalizedRunId,
         ReportScope scope)
     {
-        List<StoredFinding> candidateFindings =
-            [.. owner.projections.ListFindings(sessionId: normalizedSessionId, runId: normalizedRunId)];
-        List<(StoredFinding Finding, string? Harness)> scopedFindings = [];
-        foreach (StoredFinding finding in candidateFindings)
+        List<(StoredFindingKey Finding, string? Harness)> scopedFindings = [];
+        foreach (StoredFindingKey finding in owner.projections.ListFindingKeys(sessionId: normalizedSessionId, runId: normalizedRunId))
         {
             string? resolvedHarness = ResolveFindingHarness(finding, scope.SessionHarnessById, scope.RunHarnessById);
             if (normalizedHarness is not null
@@ -5340,17 +5363,18 @@ internal sealed class ReportBuilder
         return scopedFindings;
     }
 
-    private static List<object> BuildProjectedFindings(
-        List<(StoredFinding Finding, string? Harness)> scopedFindings,
+    private List<object> BuildProjectedFindings(
+        List<(StoredFindingKey Finding, string? Harness)> scopedFindings,
         int boundedLimit)
     {
-        List<object> projectedFindings = new(Math.Min(boundedLimit, scopedFindings.Count));
-        foreach ((StoredFinding finding, string? resolvedHarness) in scopedFindings.Take(boundedLimit))
-        {
-            projectedFindings.Add(BuildReportFindingDto(finding, resolvedHarness));
-        }
-
-        return projectedFindings;
+        Dictionary<string, string?> harnessById = scopedFindings
+            .Take(boundedLimit)
+            .ToDictionary(static entry => entry.Finding.FindingId, static entry => entry.Harness, StringComparer.Ordinal);
+        return
+        [
+            .. owner.projections.FindingsByIds(harnessById.Keys)
+                .Select(finding => BuildReportFindingDto(finding, harnessById[finding.FindingId])),
+        ];
     }
 
     private static Dictionary<string, object?> BuildScopePayload(
@@ -5407,7 +5431,7 @@ internal sealed class ReportBuilder
             out timestamp);
     }
 
-    private static bool TryGetProjectionActivityTime(StoredSessionProjection? projection, out DateTimeOffset timestamp)
+    private static bool TryGetProjectionActivityTime(StoredSessionHeader? projection, out DateTimeOffset timestamp)
     {
         if (projection is null)
         {
@@ -5420,7 +5444,7 @@ internal sealed class ReportBuilder
     }
 
     private static bool IsSessionInWindow(
-        StoredSessionProjection? projection,
+        StoredSessionHeader? projection,
         DateTimeOffset cutoff,
         out DateTimeOffset? activityTime)
     {
@@ -5446,7 +5470,7 @@ internal sealed class ReportBuilder
     }
 
     private static string? ResolveFindingHarness(
-        StoredFinding finding,
+        StoredFindingKey finding,
         IReadOnlyDictionary<string, string> sessionHarnessById,
         IReadOnlyDictionary<string, string> runHarnessById)
     {
@@ -5572,9 +5596,15 @@ internal sealed class ReportBuilder
         IReadOnlyDictionary<string, StoredHarnessRollup> storedRollupsByHarness,
         IReadOnlyDictionary<string, SessionReportFigure> aggregatesById,
         IReadOnlyList<StoredRun> allRuns,
+        Lazy<ILookup<string, StoredExecution>> executionsByRun,
         DateTimeOffset cutoff,
         bool unfilteredSessionsAndRuns)
     {
+        Dictionary<string, StoredSessionContextPeak> peaksById = owner.projections
+            .SessionContextPeaks(unfilteredSessionsAndRuns
+                ? null
+                : [.. scopedSessions.Select(static entry => entry.Session.SessionKey)])
+            .ToDictionary(static peak => peak.SessionId, StringComparer.Ordinal);
         Dictionary<string, List<ReportSessionEntry>> sessionsByHarness = new(StringComparer.Ordinal);
         foreach (ReportSessionEntry entry in scopedSessions)
         {
@@ -5601,7 +5631,7 @@ internal sealed class ReportBuilder
 
             HarnessRollupRow row = matchesStoredAllTime && fullRollup is not null
                 ? KyberBridgeEngine.ToHarnessRollupRow(fullRollup)
-                : BuildWindowHarnessRollupRow(harnessId, harnessSessions, aggregatesById, allRuns, cutoff, unfilteredSessionsAndRuns);
+                : BuildWindowHarnessRollupRow(harnessId, harnessSessions, aggregatesById, peaksById, allRuns, executionsByRun, cutoff, unfilteredSessionsAndRuns);
 
             result.Add(new
             {
@@ -5618,13 +5648,15 @@ internal sealed class ReportBuilder
         string harnessId,
         IReadOnlyList<ReportSessionEntry> harnessSessions,
         IReadOnlyDictionary<string, SessionReportFigure> aggregatesById,
+        IReadOnlyDictionary<string, StoredSessionContextPeak> peaksById,
         IReadOnlyList<StoredRun> allRuns,
+        Lazy<ILookup<string, StoredExecution>> executionsByRun,
         DateTimeOffset cutoff,
         bool allowExecutionFallback)
     {
-        WindowRollupAccumulator accumulator = AccumulateWindowSessions(harnessSessions, aggregatesById);
+        WindowRollupAccumulator accumulator = AccumulateWindowSessions(harnessSessions, aggregatesById, peaksById);
         (int runCount, int executionCount, int childExecutions) =
-            CountWindowRuns(harnessId, allRuns, cutoff, allowExecutionFallback, accumulator.SubagentSessions);
+            CountWindowRuns(harnessId, allRuns, executionsByRun, cutoff, allowExecutionFallback, accumulator.SubagentSessions);
         List<StoredHarnessRollupMetric> metrics = BuildWindowMetrics(
             accumulator,
             harnessSessions.Count,
@@ -5643,7 +5675,8 @@ internal sealed class ReportBuilder
 
     private static WindowRollupAccumulator AccumulateWindowSessions(
         IReadOnlyList<ReportSessionEntry> harnessSessions,
-        IReadOnlyDictionary<string, SessionReportFigure> aggregatesById)
+        IReadOnlyDictionary<string, SessionReportFigure> aggregatesById,
+        IReadOnlyDictionary<string, StoredSessionContextPeak> peaksById)
     {
         List<double> peakPressures = [];
         bool anyDerivedPressure = false;
@@ -5657,19 +5690,19 @@ internal sealed class ReportBuilder
 
         foreach (ReportSessionEntry entry in harnessSessions)
         {
-            if (entry.Projection is not null && entry.Projection.IsSubagent)
+            if (entry.Header.IsSubagent)
             {
                 subagentSessions++;
             }
 
-            if (entry.Projection?.Context is StoredSessionContext context
+            if (peaksById.TryGetValue(entry.Session.SessionKey, out StoredSessionContextPeak? context)
                 && !IsUnnamedReportWindowSource(context.ContextLimitSource))
             {
-                if (TryGetPeakPressure(context, out double peak))
+                if (context.PeakPressure is double peak)
                 {
                     peakPressures.Add(peak);
                     if (string.Equals(context.ContextLimitSource, "declared", StringComparison.Ordinal)
-                        || context.DerivedCounts.Count > 0)
+                        || context.HasDerivedCounts)
                     {
                         anyDerivedPressure = true;
                     }
@@ -5719,24 +5752,6 @@ internal sealed class ReportBuilder
             totalDefinedTools,
             totalInvokedTools,
             subagentSessions);
-    }
-
-    private static bool TryGetPeakPressure(StoredSessionContext context, out double peak)
-    {
-        peak = 0;
-        bool found = false;
-        foreach (StoredSessionContextTurn turn in context.Turns)
-        {
-            if (turn.Pressure is double pressure
-                && double.IsFinite(pressure)
-                && (!found || pressure > peak))
-            {
-                peak = pressure;
-                found = true;
-            }
-        }
-
-        return found;
     }
 
     private static List<StoredHarnessRollupMetric> BuildWindowMetrics(
@@ -5790,9 +5805,10 @@ internal sealed class ReportBuilder
         metrics.Add(new StoredHarnessRollupMetric("context_pressure_p95", p95Pressure, basis));
     }
 
-    private (int RunCount, int ExecutionCount, int ChildExecutions) CountWindowRuns(
+    private static (int RunCount, int ExecutionCount, int ChildExecutions) CountWindowRuns(
         string harnessId,
         IReadOnlyList<StoredRun> allRuns,
+        Lazy<ILookup<string, StoredExecution>> executionsByRun,
         DateTimeOffset cutoff,
         bool allowExecutionFallback,
         int subagentSessions)
@@ -5815,10 +5831,9 @@ internal sealed class ReportBuilder
             runCount++;
             if (allowExecutionFallback && subagentSessions == 0)
             {
-                IReadOnlyList<StoredExecution> execs = owner.projections.ListExecutionsForRun(run.RunId);
-                executionCount += execs.Count;
-                foreach (StoredExecution exec in execs)
+                foreach (StoredExecution exec in executionsByRun.Value[run.RunId])
                 {
+                    executionCount++;
                     if (!exec.IsRoot)
                     {
                         childExecutions++;
@@ -5858,7 +5873,7 @@ internal sealed class ReportBuilder
         (SessionTurnFigureSet? latestTurnSet, _) = owner.TrySessionTurnFigures(newest.Session.SessionKey, pricingLookup);
         IReadOnlyList<ReadTimeTurnSummary> turns = latestTurnSet?.Turns ?? [];
 
-        StoredSessionProjection? projection = newest.Projection;
+        StoredSessionProjection? projection = owner.projections.GetSessionProjection(newest.Session.SessionKey);
         string harness = newest.Harness;
         string lastActivityAt = ResolveLastActivityAt(projection, generatedAt);
         int turnCount = latestTurnSet is not null
@@ -6086,7 +6101,7 @@ internal sealed class ReportBuilder
 
     private sealed record ReportSessionEntry(
         CollectedSession Session,
-        StoredSessionProjection? Projection,
+        StoredSessionHeader Header,
         string Harness,
         DateTimeOffset? ActivityTime);
 }

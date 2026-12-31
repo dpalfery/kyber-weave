@@ -56,6 +56,10 @@ internal sealed class RelationalStoreReader : IRelationalStoreReader
         recordDetails.CountRecords(harnessId);
 
     /// <inheritdoc />
+    public int CountSessions() =>
+        recordDetails.CountSessions();
+
+    /// <inheritdoc />
     public IReadOnlyList<StoredSourceCount> SourceRecordCounts() =>
         recordDetails.SourceRecordCounts();
 
