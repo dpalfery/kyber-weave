@@ -497,3 +497,27 @@ The owner's instruction was added to the skill: the code was written by a junior
 - **Real and still in `main` on this date**, beside the two above: the receiver stays paused when the flush inside the pause fails (`CleanService.cs`), and neither clean dialog says what a clean keeps, although 872 says both do.
 
 The three rounds used 541.1 units ($5.41). The next thing to try is more thinking effort with the same text, before a stronger model or separate passes for code, tests and documents.
+
+## Round 4: maximum effort, and one pass each for code, tests and documents
+
+Same five changes and model. Each change got three reviews: the whole skill plus `pass-code.md`, `pass-tests.md` or `pass-docs.md`, at effort `max`. The findings of the three are joined and matched by hand.
+
+| | Round 3 | Round 4 |
+|---|---|---|
+| Kilo's accepted findings also found | 10 of 57 | 32 of 57 |
+| Of those Kilo marked warning or critical | 6 of 27 | 15 of 27 |
+| Code | 7 of 30 | 13 of 30 |
+| Tests | 2 of 15 | 8 of 15 |
+| Documents | 1 of 12 | 11 of 12 |
+| Lines reported | 56 | 401 |
+| Cost for each review | $0.45 | $4.85 |
+
+**This is the first change that brought it closer to Kilo.** Two matches are loose: the process-id parser test without a case that must succeed (844), found as a missing overflow case, and the earlier-work text without a size limit (849), found as a wrong statement in a document. Three findings of earlier rounds were missed this time (one each of 849, 859 and 872).
+
+- **Both changes seem to help, on little evidence.** One pass at maximum effort was finished for two changes only, 844 and 847: 9 of 22, against 6 in round 3 and 13 with three passes. The owner stopped the other three: from now on one run for each change of the instructions, with no comparison runs.
+- **Most of the extra lines are true.** Of 24 drawn at random, eight from each pass, and checked against the code: 14 are real and useful, 5 are true but nitpicks, 3 are false and 2 are not settled. Two of the false ones and both unsettled ones are from the code pass. With so few, the shares are rough.
+- **The same false alarms came back.** 844 `ParentProcessWatch.cs:52` and 872 `DashEndpointMappings.cs:992` were already judged false in round 3.
+- **The code pass looks away from the change.** 79 of its 144 findings are not within ten lines of a changed one. On 859 that is 27 of 45, while it found 2 of Kilo's 8 code findings there.
+- **It costs too much.** $4.85 is above the owner's $3.00. The passes used 2,422.6 units, the two finished comparison runs 348.6. A first start was stopped before any report, after 553.5 units.
+
+Next: `pass-code.md` now asks for the changed functions first, with an answer for each, and leaves out what cannot happen in normal use. Its questions follow the kinds of problem round 4 missed, so a better score on these five changes proves little until the unseen 837, 846, 848 and 860 confirm it.

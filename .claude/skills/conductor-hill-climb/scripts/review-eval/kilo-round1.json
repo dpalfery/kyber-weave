@@ -30,7 +30,8 @@
   "finding": "The watched identity is a bare PID with no self-check",
   "accepted": true,
   "rounds": [
-   3
+   3,
+   4
   ],
   "url": "https://github.com/dpalfery/kyber-weave/pull/844#discussion_r5100153838"
  },
@@ -56,7 +57,8 @@
   "rounds": [
    1,
    2,
-   3
+   3,
+   4
   ],
   "url": "https://github.com/dpalfery/kyber-weave/pull/844#discussion_r5100153851"
  },
@@ -68,7 +70,9 @@
   "line": 129,
   "finding": "TrayInputs mirrors the incomplete fingerprint — and its summary omits `global.json`",
   "accepted": true,
-  "rounds": [],
+  "rounds": [
+   4
+  ],
   "url": "https://github.com/dpalfery/kyber-weave/pull/844#discussion_r5100153859"
  },
  {
@@ -82,7 +86,8 @@
   "rounds": [
    1,
    2,
-   3
+   3,
+   4
   ],
   "url": "https://github.com/dpalfery/kyber-weave/pull/844#discussion_r5100153868"
  },
@@ -94,7 +99,9 @@
   "line": 88,
   "finding": "The ParsePid theory has no positive control",
   "accepted": true,
-  "rounds": [],
+  "rounds": [
+   4
+  ],
   "url": "https://github.com/dpalfery/kyber-weave/pull/844#discussion_r5100153876"
  },
  {
@@ -105,7 +112,9 @@
   "line": 98,
   "finding": "Dispose can throw and abort cleanup",
   "accepted": true,
-  "rounds": [],
+  "rounds": [
+   4
+  ],
   "url": "https://github.com/dpalfery/kyber-weave/pull/844#discussion_r5100153888"
  },
  {
@@ -127,7 +136,9 @@
   "line": 1199,
   "finding": "'Does not outlive it' is overbroad as written",
   "accepted": true,
-  "rounds": [],
+  "rounds": [
+   4
+  ],
   "url": "https://github.com/dpalfery/kyber-weave/pull/844#discussion_r5100153904"
  },
  {
@@ -141,7 +152,8 @@
   "rounds": [
    1,
    2,
-   3
+   3,
+   4
   ],
   "url": "https://github.com/dpalfery/kyber-weave/pull/847#discussion_r5100911922"
  },
@@ -156,7 +168,8 @@
   "rounds": [
    1,
    2,
-   3
+   3,
+   4
   ],
   "url": "https://github.com/dpalfery/kyber-weave/pull/847#discussion_r5100911926"
  },
@@ -170,7 +183,8 @@
   "accepted": true,
   "rounds": [
    1,
-   3
+   3,
+   4
   ],
   "url": "https://github.com/dpalfery/kyber-weave/pull/847#discussion_r5100911935"
  },
@@ -182,7 +196,9 @@
   "line": 58,
   "finding": "This grouping key treats rooted absolute programs as working-directory-relative",
   "accepted": true,
-  "rounds": [],
+  "rounds": [
+   4
+  ],
   "url": "https://github.com/dpalfery/kyber-weave/pull/847#discussion_r5100911943"
  },
  {
@@ -227,7 +243,8 @@
   "finding": "The class summary at lines 12-14 still promises that the shipped rules 'carry the test-file patterns, the `LENS-001` path table and the tuned thresholds'",
   "accepted": true,
   "rounds": [
-   2
+   2,
+   4
   ],
   "url": "https://github.com/dpalfery/kyber-weave/pull/847#discussion_r5100911982"
  },
@@ -272,7 +289,9 @@
   "line": 871,
   "finding": "`review.gates` entries have no `fix` key, so 'a `run` or `fix` program' is wrong in this table (copied from the task-gate row at line 627, where `fix` exists)",
   "accepted": true,
-  "rounds": [],
+  "rounds": [
+   4
+  ],
   "url": "https://github.com/dpalfery/kyber-weave/pull/847#discussion_r5100912026"
  },
  {
@@ -308,7 +327,9 @@
   "line": 461,
   "finding": "The new `<earlier-work>` lead inherits the task text's never-cut status with no size bound",
   "accepted": true,
-  "rounds": [],
+  "rounds": [
+   4
+  ],
   "url": "https://github.com/dpalfery/kyber-weave/pull/849#discussion_r5101147575"
  },
  {
@@ -319,7 +340,9 @@
   "line": 60,
   "finding": "This contradicts the bullet above it",
   "accepted": true,
-  "rounds": [],
+  "rounds": [
+   4
+  ],
   "url": "https://github.com/dpalfery/kyber-weave/pull/849#discussion_r5101147581"
  },
  {
@@ -330,7 +353,9 @@
   "line": 79,
   "finding": "The Consequences section now contradicts this amendment",
   "accepted": true,
-  "rounds": [],
+  "rounds": [
+   4
+  ],
   "url": "https://github.com/dpalfery/kyber-weave/pull/849#discussion_r5101147587"
  },
  {
@@ -343,7 +368,8 @@
   "accepted": true,
   "rounds": [
    1,
-   3
+   3,
+   4
   ],
   "url": "https://github.com/dpalfery/kyber-weave/pull/849#discussion_r5101147593"
  },
@@ -355,7 +381,9 @@
   "line": 1588,
   "finding": "State that a Copilot entry counts only when its command is exactly the rendered project line",
   "accepted": true,
-  "rounds": [],
+  "rounds": [
+   4
+  ],
   "url": "https://github.com/dpalfery/kyber-weave/pull/849#discussion_r5101147602"
  },
  {
@@ -366,7 +394,9 @@
   "line": 48,
   "finding": "Record and answer by `caller`, as the real probe now requires it",
   "accepted": true,
-  "rounds": [],
+  "rounds": [
+   4
+  ],
   "url": "https://github.com/dpalfery/kyber-weave/pull/849#discussion_r5101147608"
  },
  {
@@ -410,7 +440,9 @@
   "line": 626,
   "finding": "`BuildScorecard` passes the run's full session list unchunked to `SessionHeadersByKeys` (and `SessionContextPeaks` on the next line)",
   "accepted": true,
-  "rounds": [],
+  "rounds": [
+   4
+  ],
   "url": "https://github.com/dpalfery/kyber-weave/pull/859#discussion_r5104476881"
  },
  {
@@ -454,7 +486,9 @@
   "line": 325,
   "finding": "A refused projection pass leaves the refresh reporting success with pre-refresh rollups",
   "accepted": true,
-  "rounds": [],
+  "rounds": [
+   4
+  ],
   "url": "https://github.com/dpalfery/kyber-weave/pull/859#discussion_r5104477419"
  },
  {
@@ -476,7 +510,9 @@
   "line": 42,
   "finding": "Statement-count equality cannot detect reverting the header reads to full projections",
   "accepted": true,
-  "rounds": [],
+  "rounds": [
+   4
+  ],
   "url": "https://github.com/dpalfery/kyber-weave/pull/859#discussion_r5104477921"
  },
  {
@@ -487,7 +523,9 @@
   "line": 70,
   "finding": "Budget assertions are brittle substring checks",
   "accepted": true,
-  "rounds": [],
+  "rounds": [
+   4
+  ],
   "url": "https://github.com/dpalfery/kyber-weave/pull/859#discussion_r5104477927"
  },
  {
@@ -498,7 +536,9 @@
   "line": 232,
   "finding": "Returned rollup rows are compared by sample count only, despite the helper claiming every total and metric",
   "accepted": true,
-  "rounds": [],
+  "rounds": [
+   4
+  ],
   "url": "https://github.com/dpalfery/kyber-weave/pull/859#discussion_r5104477934"
  },
  {
@@ -524,7 +564,9 @@
   "line": 3016,
   "finding": "The 14-day purge claim is false — nothing is deleted",
   "accepted": true,
-  "rounds": [],
+  "rounds": [
+   4
+  ],
   "url": "https://github.com/dpalfery/kyber-weave/pull/872#discussion_r5110176383"
  },
  {
@@ -538,7 +580,8 @@
   "rounds": [
    1,
    2,
-   3
+   3,
+   4
   ],
   "url": "https://github.com/dpalfery/kyber-weave/pull/872#discussion_r5110176392"
  },
@@ -563,7 +606,9 @@
   "line": 172,
   "finding": "The 409 refresh reason is guessed from cached state, not the server's answer",
   "accepted": true,
-  "rounds": [],
+  "rounds": [
+   4
+  ],
   "url": "https://github.com/dpalfery/kyber-weave/pull/872#discussion_r5110176406"
  },
  {
@@ -596,7 +641,9 @@
   "line": 20,
   "finding": "This row still describes the retired TypeScript engine",
   "accepted": true,
-  "rounds": [],
+  "rounds": [
+   4
+  ],
   "url": "https://github.com/dpalfery/kyber-weave/pull/872#discussion_r5110176425"
  },
  {
@@ -607,7 +654,9 @@
   "line": 70,
   "finding": "'Reclamation itself is done' — a clean never vacuums",
   "accepted": true,
-  "rounds": [],
+  "rounds": [
+   4
+  ],
   "url": "https://github.com/dpalfery/kyber-weave/pull/872#discussion_r5110176430"
  },
  {
@@ -618,7 +667,9 @@
   "line": 39,
   "finding": "Acceptance criteria target a problem row the C# engine never writes",
   "accepted": true,
-  "rounds": [],
+  "rounds": [
+   4
+  ],
   "url": "https://github.com/dpalfery/kyber-weave/pull/872#discussion_r5110176440"
  },
  {
@@ -664,7 +715,8 @@
   "accepted": true,
   "rounds": [
    1,
-   2
+   2,
+   4
   ],
   "url": "https://github.com/dpalfery/kyber-weave/pull/872#discussion_r5110176457"
  },
@@ -676,7 +728,9 @@
   "line": 36,
   "finding": "BUSY_JOB misdescribes a hosted-elsewhere refusal",
   "accepted": true,
-  "rounds": [],
+  "rounds": [
+   4
+  ],
   "url": "https://github.com/dpalfery/kyber-weave/pull/872#discussion_r5110176462"
  }
 ]
