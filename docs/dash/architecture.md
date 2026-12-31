@@ -2336,9 +2336,12 @@ flowchart LR
   issued in the order the sections appear — summary, charts, tools, servers, skills, kw-skills,
   timeline top level, cost (from the summary, no query), requests, reconciliation, problems,
   stored-fields inventory — so the top of the page arrives first. The store serves the reads in
-  parallel (WAL journal mode, a fresh connection per read, no read lock). Connections are not pooled:
-  a newer build deletes and recreates an older store file, and a pooled connection in a running server
-  would go on using the deleted one. The browser's
+  parallel (WAL journal mode, a connection per read, no read lock). Connections are pooled. A newer
+  build deletes and recreates an older store file, usually from another process, and a pooled
+  connection would go on using the deleted one, so before each operation `SqliteStoreDatabase` checks
+  the file's creation time. When it has changed, or when this process is about to delete the file, it
+  raises `FileReplaced`, and the handler empties the pool. On Windows connections are not pooled,
+  because Windows refuses to delete a file that an idle connection still holds open. The browser's
   per-origin connection limit queues the overflow in issue order, which is page order.
 - **Every list pages and sorts on the server.** The sessions list pages at 100 roots (`page`,
   `limit`, `harness`, `q` on the query string; roots carry their first 25 subagents and a

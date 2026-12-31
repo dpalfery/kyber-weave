@@ -214,6 +214,7 @@ internal sealed class StoreLifecycle : IStoreTransactions, IStoreMaintenance
     /// <param name="version">Schema version discovered in the pre-existing store (<c>1 &lt;= version &lt; <see cref="RelationalStoreVersions.SchemaVersion"/></c>).</param>
     private void RebuildOlderStoreUnread(int version)
     {
+        Database.AnnounceFileReplaced();
         fileSystem.DeleteFile(DatabasePath);
         fileSystem.DeleteFile(DatabasePath + "-wal");
         fileSystem.DeleteFile(DatabasePath + "-shm");

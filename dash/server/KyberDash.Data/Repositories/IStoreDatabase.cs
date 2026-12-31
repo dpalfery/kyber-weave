@@ -9,6 +9,15 @@ public interface IStoreDatabase
     /// <summary>Full path to the SQLite database file.</summary>
     string DatabasePath { get; }
 
+    /// <summary>
+    /// Raised when the database file is about to be deleted, or when an operation finds that another
+    /// process replaced it. Whatever was kept open or remembered from the old file is no longer valid.
+    /// </summary>
+    event EventHandler? FileReplaced;
+
+    /// <summary>Raises <see cref="FileReplaced"/>. Call it before deleting the database file.</summary>
+    void AnnounceFileReplaced();
+
     /// <summary>Runs a parameterized read and maps every row.</summary>
     /// <typeparam name="T">Mapped row type.</typeparam>
     /// <param name="sql">SQL text whose values are supplied as <c>$name</c> parameters.</param>

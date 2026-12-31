@@ -38,6 +38,9 @@ public class FakeRelationalStoreFileSystem : IRelationalStoreFileSystem
     public bool FileExists(string path) => existingFiles.Contains(Path.GetFullPath(path));
 
     /// <inheritdoc />
+    public DateTime? FileCreatedAtUtc(string path) => FileExists(path) ? DateTime.UnixEpoch : null;
+
+    /// <inheritdoc />
     public void CreateDirectory(string path) => createdDirectories.Add(Path.GetFullPath(path));
 
     /// <inheritdoc />

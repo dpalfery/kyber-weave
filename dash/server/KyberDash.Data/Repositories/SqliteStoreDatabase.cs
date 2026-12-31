@@ -7,9 +7,14 @@ using Microsoft.Data.Sqlite;
 namespace KyberDash.Data.Repositories;
 
 /// <summary>
-/// The store's SQLite file: opens a connection per operation, applies the per-connection settings, retries
-/// while the file is busy, and fails fast through the circuit breaker when it keeps failing.
+/// The store's SQLite file: takes a pooled connection per operation, applies the per-connection settings,
+/// retries while the file is busy, and fails fast through the circuit breaker when it keeps failing.
 /// </summary>
+/// <remarks>
+/// A pooled connection keeps its file open, and a deleted file stays writable to whoever has it open. Each
+/// operation therefore checks that the file is still the one the pool was opened on, and raises
+/// <see cref="FileReplaced"/> when it is not; the handler empties the pool.
+/// </remarks>
 internal sealed class SqliteStoreDatabase : IStoreDatabase
 {
     /// <summary>Maximum retained WAL journal size in bytes after checkpoint (32 MiB).</summary>
@@ -23,6 +28,9 @@ internal sealed class SqliteStoreDatabase : IStoreDatabase
 
     private readonly ICircuitBreaker circuitBreaker;
     private readonly IRelationalStoreFileSystem fileSystem;
+    private readonly string connectionString;
+    private readonly Lock fileGate = new();
+    private DateTime? pooledFileCreatedAt;
 
     /// <summary>Creates the database access for one file; nothing is opened until the first operation.</summary>
     /// <param name="databasePath">Path to the SQLite database file, created when absent.</param>
@@ -39,10 +47,27 @@ internal sealed class SqliteStoreDatabase : IStoreDatabase
         DatabasePath = Path.GetFullPath(databasePath);
         this.circuitBreaker = circuitBreaker;
         this.fileSystem = fileSystem;
+        connectionString = new SqliteConnectionStringBuilder
+        {
+            DataSource = DatabasePath,
+            Mode = SqliteOpenMode.ReadWriteCreate,
+            Pooling = PoolsConnections,
+            DefaultTimeout = BusyTimeoutMilliseconds / 1000,
+        }.ToString();
+        FileReplaced += (_, _) => CloseIdleConnections();
     }
 
     /// <inheritdoc />
+    public event EventHandler? FileReplaced;
+
+    /// <inheritdoc />
     public string DatabasePath { get; }
+
+    /// <summary>
+    /// Whether connections are pooled. Windows refuses to delete an open file, so there a running server's
+    /// idle connections would stop a newer build from replacing an older store.
+    /// </summary>
+    internal static bool PoolsConnections { get; } = !OperatingSystem.IsWindows();
 
     /// <summary>
     /// Settings SQLite keeps per connection rather than in the file, so every connection applies them
@@ -63,7 +88,7 @@ internal sealed class SqliteStoreDatabase : IStoreDatabase
         ArgumentNullException.ThrowIfNull(sql);
         ArgumentNullException.ThrowIfNull(parameters);
         ArgumentNullException.ThrowIfNull(map);
-        EnsureDirectory();
+        PrepareFile();
         return circuitBreaker.Execute(() => QueryCore(sql, parameters, map));
     }
 
@@ -71,7 +96,7 @@ internal sealed class SqliteStoreDatabase : IStoreDatabase
     public void ExecuteStatements(IReadOnlyList<SqlStatement> statements)
     {
         ArgumentNullException.ThrowIfNull(statements);
-        EnsureDirectory();
+        PrepareFile();
         circuitBreaker.Execute(() => ExecuteStatementsCore(statements));
     }
 
@@ -79,14 +104,33 @@ internal sealed class SqliteStoreDatabase : IStoreDatabase
     public void ExecuteStatementsWithoutTransaction(IReadOnlyList<SqlStatement> statements)
     {
         ArgumentNullException.ThrowIfNull(statements);
-        EnsureDirectory();
+        PrepareFile();
         circuitBreaker.Execute(() => ExecuteStatementsWithoutTransactionCore(statements));
     }
 
-    /// <summary>Creates the parent directory before SQLite creates a missing file in it.</summary>
-    private void EnsureDirectory()
+    /// <inheritdoc />
+    public void AnnounceFileReplaced() => FileReplaced?.Invoke(this, EventArgs.Empty);
+
+    /// <summary>
+    /// Raises <see cref="FileReplaced"/> when the file is not the one the last operation used, and creates
+    /// the parent directory before SQLite creates a missing file in it.
+    /// </summary>
+    private void PrepareFile()
     {
-        if (fileSystem.FileExists(DatabasePath))
+        DateTime? createdAt = fileSystem.FileCreatedAtUtc(DatabasePath);
+        bool replaced;
+        lock (fileGate)
+        {
+            replaced = pooledFileCreatedAt is not null && pooledFileCreatedAt != createdAt;
+            pooledFileCreatedAt = createdAt;
+        }
+
+        if (replaced)
+        {
+            AnnounceFileReplaced();
+        }
+
+        if (createdAt is not null)
         {
             return;
         }
@@ -101,7 +145,7 @@ internal sealed class SqliteStoreDatabase : IStoreDatabase
     private void ExecuteStatementsWithoutTransactionCore(IReadOnlyList<SqlStatement> statements)
     {
         SqliteProvider.EnsureInitialized();
-        ExecuteWithRetry(BuildConnectionString(), connection =>
+        ExecuteWithRetry(connection =>
         {
             foreach (SqlStatement statement in statements)
             {
@@ -115,7 +159,7 @@ internal sealed class SqliteStoreDatabase : IStoreDatabase
     private void ExecuteStatementsCore(IReadOnlyList<SqlStatement> statements)
     {
         SqliteProvider.EnsureInitialized();
-        ExecuteWithRetry(BuildConnectionString(), connection =>
+        ExecuteWithRetry(connection =>
         {
             ExecuteInTransaction(connection, () =>
             {
@@ -134,7 +178,7 @@ internal sealed class SqliteStoreDatabase : IStoreDatabase
         Func<SqliteDataReader, T> map)
     {
         SqliteProvider.EnsureInitialized();
-        return ExecuteWithRetry(BuildConnectionString(), connection =>
+        return ExecuteWithRetry(connection =>
         {
             using SqliteCommand command = CreateCommand(connection, sql);
             command.CommandTimeout = BatchTimeoutSeconds;
@@ -150,16 +194,13 @@ internal sealed class SqliteStoreDatabase : IStoreDatabase
         });
     }
 
-    private string BuildConnectionString() =>
-        new SqliteConnectionStringBuilder
-        {
-            DataSource = DatabasePath,
-            Mode = SqliteOpenMode.ReadWriteCreate,
-            Pooling = false,
-            DefaultTimeout = BusyTimeoutMilliseconds / 1000,
-        }.ToString();
+    private void CloseIdleConnections()
+    {
+        using SqliteConnection connection = new(connectionString);
+        SqliteConnection.ClearPool(connection);
+    }
 
-    private T ExecuteWithRetry<T>(string connectionString, Func<SqliteConnection, T> operation)
+    private T ExecuteWithRetry<T>(Func<SqliteConnection, T> operation)
     {
         for (int attempt = 1; attempt <= BusyAttempts; attempt++)
         {
@@ -225,7 +266,9 @@ internal sealed class SqliteStoreDatabase : IStoreDatabase
         // slopwatch-ignore: SW003 rollback failure is ignored because original transaction failure is what matters
         catch (SqliteException)
         {
-            // The original failure is the one that matters; the connection discards a failed rollback.
+            // The original failure is the one that matters. The transaction may still be open, so the
+            // connection must close instead of going back to the pool.
+            SqliteConnection.ClearPool(connection);
         }
     }
 

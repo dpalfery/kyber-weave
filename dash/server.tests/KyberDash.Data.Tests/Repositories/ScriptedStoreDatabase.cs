@@ -23,6 +23,12 @@ public sealed class ScriptedStoreDatabase(string databasePath, IRelationalStoreF
     /// <inheritdoc />
     public string DatabasePath { get; } = Path.GetFullPath(databasePath);
 
+    /// <inheritdoc />
+    public event EventHandler? FileReplaced;
+
+    /// <inheritdoc />
+    public void AnnounceFileReplaced() => FileReplaced?.Invoke(this, EventArgs.Empty);
+
     /// <summary>Every read, and every write as one script with its parameters rendered as SQL literals.</summary>
     public IReadOnlyList<string> ExecutedSql => executedSql;
 
