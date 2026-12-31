@@ -440,6 +440,7 @@ public class OtlpCollectorServiceTests
     [InlineData("7", 7L)]
     [InlineData("-3.7", null)]
     [InlineData("-0.5", null)]
+    [InlineData("9223372036854775807", null)]
     public void AMetricCount_IsStoredOnlyWhenItCanBeACount(string count, long? expected)
     {
         Harness harness = new();

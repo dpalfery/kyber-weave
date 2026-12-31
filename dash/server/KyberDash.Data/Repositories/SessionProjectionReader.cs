@@ -45,7 +45,7 @@ internal sealed class SessionProjectionReader : ISessionProjectionReads
     internal static StoredSessionHeader ReadHeader(SqliteDataReader reader) => new(
         Text(reader, "session_id"),
         Text(reader, "label"),
-        Int64(reader, "is_subagent") == 1L,
+        SqlText.ReadFlag(reader, "session_projection", "is_subagent"),
         Int32(reader, "span_count"),
         Text(reader, "started_at_utc"),
         Text(reader, "ended_at_utc"),
@@ -110,7 +110,7 @@ internal sealed class SessionProjectionReader : ISessionProjectionReads
                 static reader => (ReadTurnKey(reader), new StoredTurnServerDefinitionTokens(Text(reader, "server"), Int64(reader, "tokens")))),
             ReadGroups(
                 new ProjectedTurnTokenizers { SessionKeys = keys },
-                static reader => (ReadTurnKey(reader), new TokenizerLabel(Text(reader, "tokenizer"), Int64(reader, "is_model_own") == 1L))));
+                static reader => (ReadTurnKey(reader), new TokenizerLabel(Text(reader, "tokenizer"), SqlText.ReadFlag(reader, "session_context_turn_tokenizer", "is_model_own")))));
 
     private static (string SessionId, int Position) ReadTurnKey(SqliteDataReader reader) => (Text(reader, "session_id"), Int32(reader, "position"));
 
@@ -154,7 +154,7 @@ internal sealed class SessionProjectionReader : ISessionProjectionReads
             reader.GetInt32(reader.GetOrdinal("position")),
             reader.GetString(reader.GetOrdinal("tool_name")),
             reader.GetInt64(reader.GetOrdinal("cost_tokens")),
-            reader.GetInt64(reader.GetOrdinal("invoked")) == 1L,
+            SqlText.ReadFlag(reader, "session_schema_ranked_tool", "invoked"),
             SqlText.ReadNullableString(reader, "server_name")));
 
     private static List<StoredSessionProjection> BuildSessionProjections(

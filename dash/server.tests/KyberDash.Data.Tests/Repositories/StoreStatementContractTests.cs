@@ -310,7 +310,11 @@ public sealed partial class StoreStatementContractTests
             ],
             ProductFilesMatching(SetsCommandText()));
 
-    /// <summary>Finds a position written as a number or as a sum. A position held in a variable looks like an ordinal, so it is not found.</summary>
+    /// <summary>
+    /// Finds a position written as a number or as a sum. A position held in a variable looks like an ordinal, so it is
+    /// not found. An indexer is found on <c>reader</c> and on a variable declared with a reader type, so not on a lambda
+    /// parameter of another name without a type.
+    /// </summary>
     [Fact]
     public void NoStoreFileReadsAColumnByPosition() => Assert.Empty(ProductFilesMatching(ReadsByPosition()));
 
@@ -328,12 +332,15 @@ public sealed partial class StoreStatementContractTests
     [InlineData("reader.IsDBNullAsync(0)", true)]
     [InlineData("reader[0]", true)]
     [InlineData("reader[start + 2]", true)]
+    [InlineData("SqliteDataReader row = command.ExecuteReader(); return row [0];", true)]
+    [InlineData("static (DbDataReader cursor) => (long)cursor[start + 2]", true)]
     [InlineData("reader.GetString(reader.GetOrdinal(\"name\"))", false)]
     [InlineData("reader.IsDBNull(ordinal)", false)]
     [InlineData("element.GetString()", false)]
     [InlineData("Encoding.UTF8.GetBytes(line + end)", false)]
     [InlineData("RandomNumberGenerator.GetBytes(16)", false)]
     [InlineData("reader[\"name\"]", false)]
+    [InlineData("SqliteDataReader row = command.ExecuteReader(); return rows[0];", false)]
     public void AReadByPosition_IsFound(string code, bool isByPosition) => Assert.Equal(isByPosition, ReadsByPosition().IsMatch(code));
 
     [Theory]
@@ -352,7 +359,7 @@ public sealed partial class StoreStatementContractTests
     [GeneratedRegex(@"\bCommandText\s*(?:\+|\?\?)?=[^=]|\bnew\s+(?:[\w.:]+\.)?SqliteCommand\s*\(\s*[^)\s]|\bSqliteCommand\s+\w+\s*=\s*new\s*\(\s*[^)\s]")]
     private static partial Regex SetsCommandText();
 
-    [GeneratedRegex(@"\.(?:Get(?:String|Int(?:16|32|64)|Double|Float|Decimal|Boolean|Byte|Char|Guid|Stream|TextReader|TimeSpan|DateTime|DateTimeOffset|Value|FieldValue(?:Async)?<[^>]+>)|IsDBNull(?:Async)?)\s*\(\s*(?:\d|\w+\s*\+)|\.Get(?:Bytes|Chars)\s*\(\s*(?:\d+|\w+\s*\+\s*\w+)\s*,|\breader\[\s*(?:\d|\w+\s*\+)")]
+    [GeneratedRegex(@"\.(?:Get(?:String|Int(?:16|32|64)|Double|Float|Decimal|Boolean|Byte|Char|Guid|Stream|TextReader|TimeSpan|DateTime|DateTimeOffset|Value|FieldValue(?:Async)?<[^>]+>)|IsDBNull(?:Async)?)\s*\(\s*(?:\d|\w+\s*\+)|\.Get(?:Bytes|Chars)\s*\(\s*(?:\d+|\w+\s*\+\s*\w+)\s*,|\breader\s*\[\s*(?:\d|\w+\s*\+)|\b(?:Sqlite|Db)DataReader\s+(\w+)\b[\s\S]*?\b\1\s*\[\s*(?:\d|\w+\s*\+)")]
     private static partial Regex ReadsByPosition();
 
     /// <summary>
