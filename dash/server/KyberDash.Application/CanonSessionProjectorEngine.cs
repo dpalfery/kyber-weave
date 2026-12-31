@@ -103,7 +103,7 @@ public partial class CanonSessionProjectorEngine
     private readonly IOperationalStore operationalStore;
     private readonly IPricingRepository pricing;
     private readonly ITextTokenizer tokenizer;
-    private volatile OwnPasses? ownPasses;
+    private readonly Lock updateGate = new();
     private readonly int readPathSessionRecordBudget;
     private readonly int readPathPassRecordBudget;
     private int projectionPassInFlight;
@@ -353,23 +353,13 @@ public partial class CanonSessionProjectorEngine
     /// This is the maintenance entry: the CLI's <c>kyber build</c>, the refresh engine, the
     /// clean service, and the job scheduler call it, and it never defers a dirty session.
     /// </remarks>
+    /// <param name="projectTotals">
+    /// Projects the totals that follow the pass. No other pass of this engine starts before it returns. It is
+    /// not called when another pass is already in flight.
+    /// </param>
     /// <returns>Summary of built, skipped, and pruned sessions plus emitted finding count.</returns>
-    public ProjectionPassReport ProjectIncremental()
-    {
-        if (!TryBeginProjectionPass())
-        {
-            return RefusedProjectionPassReport();
-        }
-
-        try
-        {
-            return ProjectIncrementalRelational(forReads: false);
-        }
-        finally
-        {
-            EndProjectionPass();
-        }
-    }
+    public ProjectionPassReport ProjectIncremental(Action<ProjectionPassReport>? projectTotals = null) =>
+        RunPass(forReads: false, projectTotals);
 
     /// <summary>
     /// Runs the read-path variant of the incremental projection pass: the same attribution-driven
@@ -383,21 +373,39 @@ public partial class CanonSessionProjectorEngine
     /// oversized rebuild: it reads full records only for the sessions it rebuilds. When another
     /// pass is already in flight the call returns a zero report instead of waiting.
     /// </remarks>
+    /// <param name="projectTotals">
+    /// Projects the totals that follow the pass. No other pass of this engine starts before it returns. It is
+    /// not called when another pass is already in flight.
+    /// </param>
     /// <returns>Summary of built, skipped, and pruned sessions, emitted findings, and deferred keys.</returns>
-    public ProjectionPassReport ProjectIncrementalForReads()
+    public ProjectionPassReport ProjectIncrementalForReads(Action<ProjectionPassReport>? projectTotals = null) =>
+        RunPass(forReads: true, projectTotals);
+
+    /// <summary>
+    /// Runs one pass and the totals that follow it. A pass that starts while totals are projected waits for them,
+    /// so whatever changes the projection under them is another process's pass.
+    /// </summary>
+    private ProjectionPassReport RunPass(bool forReads, Action<ProjectionPassReport>? projectTotals)
     {
         if (!TryBeginProjectionPass())
         {
             return RefusedProjectionPassReport();
         }
 
-        try
+        lock (updateGate)
         {
-            return ProjectIncrementalRelational(forReads: true);
-        }
-        finally
-        {
-            EndProjectionPass();
+            ProjectionPassReport pass;
+            try
+            {
+                pass = ProjectIncrementalRelational(forReads);
+            }
+            finally
+            {
+                EndProjectionPass();
+            }
+
+            projectTotals?.Invoke(pass);
+            return pass;
         }
     }
 
@@ -513,14 +521,6 @@ public partial class CanonSessionProjectorEngine
 
         ProjectionPlan plan = BuildProjectionPlan(forReads, incremental.CanIncremental, incremental.DirtySet);
 
-        // Read before the pass does its work, so that another process's pass meanwhile shows as a difference.
-        ProjectionWatermark through = new(
-            currentMarker,
-            incremental.StampDetector ? RelationalStoreVersions.DetectorVersion : detectorVersion);
-        ProjectionPoint last = new(through, plan.DeferredKeys, projections);
-        OwnPasses? previous = ownPasses;
-        bool follows = previous?.Last.IsStoredIn(operationalStore, projections) == true;
-
         CachedTokenCounter counter = new(operationalStore, tokenizer);
         (int builtCount, int skippedCount, int findingsCount, List<string> rebuiltKeys) = RebuildPlannedSessions(plan, counter);
         counter.Flush();
@@ -528,10 +528,6 @@ public partial class CanonSessionProjectorEngine
         int prunedCount = PruneMissingProjections(plan.LiveSessionIds);
 
         RebuildRunExecutionProjection();
-
-        follows = follows && ProjectionPoint.ReadWatermark(operationalStore) == previous!.Last.Watermark;
-        long first = previous?.Last.Watermark.RecordsMarker == currentMarker ? currentMarker + 1 : currentMarker;
-        ownPasses = new OwnPasses(follows ? previous!.First : first, last);
 
         long finalMarker = operationalStore.GetWriteMarker();
         if (finalMarker > currentMarker)
@@ -553,7 +549,9 @@ public partial class CanonSessionProjectorEngine
             DeferredKeys: forReads ? plan.DeferredKeys : null,
             Scope: new ProjectionPassScope(
                 since,
-                through,
+                new ProjectionWatermark(
+                    currentMarker,
+                    incremental.StampDetector ? RelationalStoreVersions.DetectorVersion : detectorVersion),
                 [.. plan.RebuildKeys.Union(incremental.DirtySet ?? [], StringComparer.Ordinal)]));
     }
 
@@ -564,22 +562,6 @@ public partial class CanonSessionProjectorEngine
         ProjectionWatermark stored = ProjectionPoint.ReadWatermark(operationalStore);
         return new ProjectionPassScope(stored, stored, []);
     }
-
-    /// <summary>Whether every pass that finished after <paramref name="from"/> was one of this engine's.</summary>
-    /// <param name="from">Watermark of an earlier pass.</param>
-    /// <returns><see langword="false"/> when another process finished one, or may have.</returns>
-    internal bool IsOnlyOneToPassSince(ProjectionWatermark from) =>
-        ownPasses is { } own
-        && from.RecordsMarker >= own.First
-        && own.Last.IsStoredIn(operationalStore, projections);
-
-    /// <summary>This engine's latest passes, back to the last one that did not start where the one before it ended.</summary>
-    /// <param name="First">
-    /// Records marker of the earliest of them, or the next one when a pass before them ended at the same marker,
-    /// because the marker cannot tell those two apart.
-    /// </param>
-    /// <param name="Last">Where the latest left the store.</param>
-    private sealed record OwnPasses(long First, ProjectionPoint Last);
 
     private sealed record IncrementalPlan(bool CanIncremental, HashSet<string>? DirtySet, bool StampDetector);
 

@@ -542,30 +542,32 @@ public abstract class KyberBridgeEngineBase
     /// </remarks>
     public void EnsureProjected()
     {
-        ProjectionPassReport? pass = null;
+        bool changed = false;
         IsolateTransientFault(() =>
         {
-            if (!projector.IsProjectionCurrentForReads())
+            if (projector.IsProjectionCurrentForReads())
             {
-                pass = projector.ProjectIncrementalForReads();
-            }
-        });
-
-        IsolateTransientFault(() =>
-        {
-            if (pass is { Built: > 0 } or { Pruned: > 0 })
-            {
-                _ = rollups.ProjectRunsAndHarnesses(pass);
                 return;
             }
 
-            if (pass is not null)
+            _ = projector.ProjectIncrementalForReads(pass =>
             {
-                rollups.NotePassWithoutTotals(pass);
-            }
-
-            rollups.ProjectMissingRollups();
+                changed = pass is { Built: > 0 } or { Pruned: > 0 };
+                if (changed)
+                {
+                    IsolateTransientFault(() => _ = rollups.ProjectRunsAndHarnesses(pass));
+                }
+                else
+                {
+                    rollups.NotePassWithoutTotals(pass);
+                }
+            });
         });
+
+        if (!changed)
+        {
+            IsolateTransientFault(rollups.ProjectMissingRollups);
+        }
     }
 
     private void IsolateTransientFault(Action projection)

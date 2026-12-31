@@ -392,7 +392,7 @@ public sealed class ProjectionQueryBudgetTests : IDisposable
                 WriteSession(otherProcess.Store, Key(7), [Turn(Key(7), 4)]);
             }
         });
-        CanonRollupsEngine rollups = new(reader, store.Store, store.Store, new FakePricingRepository(), store.Projector);
+        CanonRollupsEngine rollups = new(reader, store.Store, store.Store, new FakePricingRepository());
 
         IReadOnlyList<HarnessRollupRow> totals = rollups.ProjectRunsAndHarnesses(pass);
 
@@ -400,139 +400,109 @@ public sealed class ProjectionQueryBudgetTests : IDisposable
         AssertTotalsMatchScratch(store, totals);
     }
 
-    /// <summary>Requests of one process overlap. The caller of the newer pass totals it, so the older one reads nothing twice.</summary>
-    [Fact]
-    public void TotalsOvertakenByThisProcess_AreLeftToTheNewerPass()
+    /// <summary>Requests of one process overlap. A pass waits for the totals before it, so those are never overtaken by it.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AnotherUpdateOfThisProcess_WaitsForTheTotalsBeforeIt(bool forARequest)
     {
         Harnessed store = Seeded(3);
         OvertakenReader reader = new(store.Store);
-        CanonRollupsEngine rollups = new(reader, store.Store, store.Store, new FakePricingRepository(), store.Projector);
+        CanonRollupsEngine rollups = new(reader, store.Store, store.Store, new FakePricingRepository());
+        KyberBridgeEngine bridge = new(store.Store, store.Store, store.Store, new FakePricingRepository(), store.Projector, rollups);
+        CanonProjectionService service = new(store.Store, store.Store, store.Store, store.Projector, rollups);
+        Action update = forARequest ? bridge.EnsureProjected : () => _ = service.ProjectAll();
         WriteSession(store.Store, Key(0), [Turn(Key(0), 6)]);
-        ProjectionPassReport older = store.Projector.ProjectIncremental();
-        ProjectionPassReport? newer = null;
+        Thread newer = new(() => update());
         reader.AfterReads.Enqueue(() =>
         {
             WriteSession(store.Store, Key(1), [Turn(Key(1), 7, input: 9_000, cacheRead: 4_000)]);
-            newer = store.Projector.ProjectIncremental();
+            newer.Start();
+            Assert.False(newer.Join(TimeSpan.FromMilliseconds(300)));
         });
 
-        _ = rollups.ProjectRunsAndHarnesses(older);
-        Assert.Equal([3], reader.SessionsPerRead);
+        update();
+        newer.Join();
 
-        IReadOnlyList<HarnessRollupRow> totals = rollups.ProjectRunsAndHarnesses(newer!);
         Assert.Equal([3, 1], reader.SessionsPerRead);
+        AssertStoredTotalsMatchScratch(store);
+    }
+
+    /// <summary>Another process rebuilds a deferred session while totals are read, and then this process runs its first pass.</summary>
+    [Fact]
+    public void TotalsOvertakenBeforeThisProcessesFirstPass_AreProjectedAgain()
+    {
+        Harnessed otherProcess = Seeded(3, readPathSessionRecordBudget: 2);
+        WriteSession(otherProcess.Store, Key(7), [Turn(Key(7), 1), Turn(Key(7), 2), Turn(Key(7), 3)]);
+        Assert.Equal([Key(7)], otherProcess.Projector.ProjectIncrementalForReads().DeferredKeys);
+        Harnessed store = Harnessed.Over(otherProcess.Database, otherProcess.Database.OpenStore());
+        OvertakenReader reader = new(store.Store);
+        CanonRollupsEngine rollups = new(reader, store.Store, store.Store, new FakePricingRepository());
+        reader.AfterReads.Enqueue(() =>
+        {
+            _ = otherProcess.Service.ProjectAll();
+            _ = store.Projector.ProjectIncrementalForReads();
+        });
+
+        IReadOnlyList<HarnessRollupRow> totals = rollups.ProjectRunsAndHarnesses();
+
+        Assert.Equal(2, reader.SessionsPerRead.Count);
         AssertTotalsMatchScratch(store, totals);
     }
 
     /// <summary>
-    /// A pass that only defers is not followed by totals, so it must not hide another process's pass before it.
+    /// A pass stamps the marker it started from, even over a later one: it may have written an older projection of
+    /// a session the other process rebuilt. The projection is then not current, so the next request repairs it.
     /// </summary>
-    [Theory]
-    [InlineData(false, 1)]
-    [InlineData(true, 2)]
-    public void TotalsOvertakenBeforeAPassThatOnlyDefers_AreProjectedAgain(bool byAnotherProcess, int reads)
+    [Fact]
+    public void APassThatStampsOverANewerOne_IsRepairedByTheNextRequest()
     {
         Harnessed store = Seeded(3, readPathSessionRecordBudget: 2);
         Harnessed otherProcess = Harnessed.Over(store.Database, store.Database.OpenStore());
         OvertakenReader reader = new(store.Store);
-        CanonRollupsEngine rollups = new(reader, store.Store, store.Store, new FakePricingRepository(), store.Projector);
-        WriteSession(store.Store, Key(0), [Turn(Key(0), 6)]);
-        ProjectionPassReport older = store.Projector.ProjectIncrementalForReads();
-        ProjectionPassReport? deferring = null;
-        reader.AfterReads.Enqueue(() =>
-        {
-            if (byAnotherProcess)
-            {
-                WriteSession(otherProcess.Store, Key(1), [Turn(Key(1), 7, input: 9_000, cacheRead: 4_000)]);
-                _ = otherProcess.Service.ProjectAll();
-            }
-
-            WriteSession(store.Store, Key(7), [Turn(Key(7), 1), Turn(Key(7), 2), Turn(Key(7), 3)]);
-            deferring = store.Projector.ProjectIncrementalForReads();
-        });
-
-        _ = rollups.ProjectRunsAndHarnesses(older);
-        Assert.Equal((0, 0), (deferring!.Built, deferring.Pruned));
-        rollups.NotePassWithoutTotals(deferring);
-        rollups.ProjectMissingRollups();
-
-        Assert.Equal(reads, reader.SessionsPerRead.Count);
-        if (byAnotherProcess)
-        {
-            AssertStoredTotalsMatchScratch(store);
-        }
-    }
-
-    /// <summary>Another process may also finish its pass while a pass that only defers is still running.</summary>
-    [Theory]
-    [InlineData(false, 0)]
-    [InlineData(false, 1)]
-    [InlineData(true, 1)]
-    public void TotalsOvertakenDuringAPassThatOnlyDefers_AreProjectedAgain(bool byANewSession, int sessionListsBefore)
-    {
-        Harnessed store = Seeded(3, readPathSessionRecordBudget: 2);
-        Harnessed otherProcess = Harnessed.Over(store.Database, store.Database.OpenStore(), readPathSessionRecordBudget: 2);
-        OvertakenReader reader = new(store.Store);
         CanonSessionProjectorEngine projector = new(reader, store.Store, store.Store, new FakePricingRepository(), new FakeTextTokenizer(), 2);
-        CanonRollupsEngine rollups = new(reader, store.Store, store.Store, new FakePricingRepository(), projector);
+        KyberBridgeEngine bridge = new(store.Store, store.Store, store.Store, new FakePricingRepository(), projector, store.Rollups);
         WriteSession(store.Store, Key(0), [Turn(Key(0), 6)]);
-        WriteSession(store.Store, Key(7), [Turn(Key(7), 1), Turn(Key(7), 2), Turn(Key(7), 3)]);
-        ProjectionPassReport older = projector.ProjectIncrementalForReads();
-        ProjectionPassReport? deferring = null;
-        reader.AfterReads.Enqueue(() =>
+        long started = store.Store.GetWriteMarker();
+        reader.AfterSessionLists.Enqueue(static () => { });
+        reader.AfterSessionLists.Enqueue(() =>
         {
-            for (int list = 0; list < sessionListsBefore; list++)
-            {
-                reader.AfterSessionLists.Enqueue(static () => { });
-            }
-
-            reader.AfterSessionLists.Enqueue(() =>
-            {
-                if (byANewSession)
-                {
-                    WriteSession(otherProcess.Store, Key(8), [Turn(Key(8), 1, input: 9_000, cacheRead: 4_000)]);
-                    _ = otherProcess.Rollups.ProjectRunsAndHarnesses(otherProcess.Projector.ProjectIncrementalForReads());
-                }
-                else
-                {
-                    _ = otherProcess.Service.ProjectAll();
-                }
-            });
-            if (byANewSession)
-            {
-                WriteSession(store.Store, Key(7), [Turn(Key(7), 4)]);
-            }
-
-            deferring = projector.ProjectIncrementalForReads();
-            Assert.Empty(reader.AfterSessionLists);
+            WriteSession(otherProcess.Store, Key(8), [Turn(Key(8), 1, input: 9_000, cacheRead: 4_000)]);
+            _ = otherProcess.Service.ProjectAll();
+            Assert.True(store.Store.GetProjectionState()?.RecordsMarker > started);
         });
 
-        _ = rollups.ProjectRunsAndHarnesses(older);
-        Assert.Equal((0, 0), (deferring!.Built, deferring.Pruned));
+        bridge.EnsureProjected();
+        Assert.Empty(reader.AfterSessionLists);
+        Assert.Equal(started, store.Store.GetProjectionState()?.RecordsMarker);
+        Assert.False(projector.IsProjectionCurrentForReads());
 
-        Assert.Equal(2, reader.SessionsPerRead.Count);
+        bridge.EnsureProjected();
+        Assert.True(projector.IsProjectionCurrentForReads());
         AssertStoredTotalsMatchScratch(store);
     }
 
-    /// <summary>A pass lists every execution once, to rebuild them; checking where it left the store reads the waiting sessions' only.</summary>
+    /// <summary>Checking whether totals were overtaken reads the waiting sessions' executions, not every one.</summary>
     [Fact]
-    public void APassThatDefers_ReadsOnlyTheWaitingSessionsExecutions()
+    public void TotalsOfAPassThatDefers_ReadOnlyTheWaitingSessionsExecutions()
     {
         Harnessed store = Seeded(3, readPathSessionRecordBudget: 2);
         WriteSession(store.Store, Key(7), [Turn(Key(7), 1), Turn(Key(7), 2), Turn(Key(7), 3)]);
+        ProjectionPassReport pass = store.Projector.ProjectIncrementalForReads();
+        Assert.Equal([Key(7)], pass.DeferredKeys);
         store.Database.ClearRecordedSql();
 
-        _ = store.Projector.ProjectIncrementalForReads();
+        _ = store.Rollups.ProjectRunsAndHarnesses(pass);
 
         string[] reads = [.. store.Database.ExecutedReads.Where(static read => read.Contains("FROM execution e", StringComparison.Ordinal))];
-        string[] keyed = [.. reads.Where(static read => read.Contains($"'{Key(7)}'", StringComparison.Ordinal))];
-        Assert.NotEmpty(keyed);
-        Assert.Single(reads.Except(keyed));
-        Assert.Equal(keyed.Length + 1, reads.Length);
-        Assert.All(keyed, read =>
+        string[] bySession = [.. reads.Where(static read => read.Contains("FROM execution_session", StringComparison.Ordinal))];
+        Assert.NotEmpty(bySession);
+        Assert.All(bySession, read =>
         {
+            Assert.Equal([$"'{Key(7)}'"], Regex.Matches(read, "'sess-[^']*'").Select(static match => match.Value));
             Assert.DoesNotContain(PlanOf(store.Database, read), static step => step.StartsWith("SCAN", StringComparison.Ordinal));
         });
+        Assert.All(reads.Except(bySession), static read => Assert.Contains("e.run_id IN", read, StringComparison.Ordinal));
     }
 
     /// <summary>Sessions of an excluded harness leave nothing to total, which is not a reason to total again on every request.</summary>
@@ -741,7 +711,7 @@ public sealed class ProjectionQueryBudgetTests : IDisposable
         }
 
         WriteSession(store.Store, Key(0), [Turn(Key(0), 6)]);
-        return (store, reader, new CanonRollupsEngine(reader, store.Store, store.Store, new FakePricingRepository(), store.Projector));
+        return (store, reader, new CanonRollupsEngine(reader, store.Store, store.Store, new FakePricingRepository()));
     }
 
     private static string Describe(IReadOnlyList<StoredHarnessRollup> rollups) =>
@@ -857,7 +827,7 @@ public sealed class ProjectionQueryBudgetTests : IDisposable
         {
             FakePricingRepository pricing = new();
             CanonSessionProjectorEngine projector = new(store, store, store, pricing, new FakeTextTokenizer(), readPathSessionRecordBudget);
-            CanonRollupsEngine rollups = new(store, store, store, pricing, projector);
+            CanonRollupsEngine rollups = new(store, store, store, pricing);
             return new Harnessed(database, store, projector, rollups, new CanonProjectionService(store, store, store, projector, rollups));
         }
     }

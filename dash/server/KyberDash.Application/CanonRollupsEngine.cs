@@ -84,7 +84,6 @@ public class CanonRollupsEngine
     private readonly IProjectionStore projections;
     private readonly IOperationalStore operationalStore;
     private readonly IPricingRepository pricing;
-    private readonly CanonSessionProjectorEngine? projector;
     private readonly Lock totalsGate = new();
     private readonly SessionTotalsCache keptTotals = new();
     private volatile bool rollupsOwed;
@@ -98,16 +97,11 @@ public class CanonRollupsEngine
     /// <param name="projections">Typed projection store receiving harness rollup rows.</param>
     /// <param name="operationalStore">Operational store holding the watermark of the last projection pass.</param>
     /// <param name="pricing">Model rate-table repository.</param>
-    /// <param name="projector">
-    /// The engine that runs this process's passes. Without it every newer pass counts as another process's,
-    /// which costs a repeated projection but never a wrong one.
-    /// </param>
     public CanonRollupsEngine(
         IRelationalStoreReader reader,
         IProjectionStore projections,
         IOperationalStore operationalStore,
-        IPricingRepository pricing,
-        CanonSessionProjectorEngine? projector = null)
+        IPricingRepository pricing)
     {
         ArgumentNullException.ThrowIfNull(reader);
         ArgumentNullException.ThrowIfNull(projections);
@@ -118,7 +112,6 @@ public class CanonRollupsEngine
         this.projections = projections;
         this.operationalStore = operationalStore;
         this.pricing = pricing;
-        this.projector = projector;
     }
 
     /// <summary>
@@ -351,12 +344,7 @@ public class CanonRollupsEngine
         }
     }
 
-    /// <summary>
-    /// Newer passes of this process do not count while no other process passed in between: the caller of one that
-    /// changed a session projects the rollups after it, and one that changed none leaves them as they are.
-    /// </summary>
-    private bool IsOvertaken(ProjectionPoint from) =>
-        !from.IsStoredIn(operationalStore, projections) && projector?.IsOnlyOneToPassSince(from.Watermark) != true;
+    private bool IsOvertaken(ProjectionPoint from) => !from.IsStoredIn(operationalStore, projections);
 
     /// <summary>
     /// Projects typed <c>harness_rollup</c> rows with one <c>harness_rollup_metric</c> row per
