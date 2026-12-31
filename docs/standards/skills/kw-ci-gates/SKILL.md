@@ -1,6 +1,6 @@
 ---
 name: kw-ci-gates
-description: "Lint Kyber-Weave workflows and scripts and know which gates CI runs. Load when changing a GitHub Actions workflow or shell script in this repository, or when deciding which CI gate covers a change. For a failing .NET build in CI, load dotnet-build-diagnostics."
+description: "Lint Kyber-Weave workflows and scripts and know which gates CI runs. Load when changing a GitHub Actions workflow or shell script in this repository, or when deciding which CI gate covers a change. For a failing .NET build in CI, load dp-dotnet-build-diagnostics."
 ---
 
 # Kyber-Weave CI gates

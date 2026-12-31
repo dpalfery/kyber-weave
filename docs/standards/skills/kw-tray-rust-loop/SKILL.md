@@ -1,6 +1,6 @@
 ---
 name: kw-tray-rust-loop
-description: "Run the Kyber-Weave tray (Rust and Tauri) inner loop: format, clippy, tests, the dash typecheck, and the tray IPC contract rule. Load when changing Rust or Tauri code under dash/tray in this repository. For cross-building see rust-cross-build."
+description: "Run the Kyber-Weave tray (Rust and Tauri) inner loop: format, clippy, tests, the dash typecheck, and the tray IPC contract rule. Load when changing Rust or Tauri code under dash/tray in this repository. For cross-building see dp-rust-cross-build."
 ---
 
 # Kyber-Weave tray Rust loop
