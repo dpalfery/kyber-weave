@@ -30,7 +30,7 @@ public class ApplicationParityTests
             store,
             store,
             new CanonSessionProjectorEngine(store, store, store, pricing, new FakeTextTokenizer()),
-            new CanonRollupsEngine(store, store, pricing));
+            new CanonRollupsEngine(store, store, store, pricing));
 
         WriteSession(
             store,
@@ -102,7 +102,7 @@ public class ApplicationParityTests
             store,
             store,
             new CanonSessionProjectorEngine(store, store, store, pricing, new FakeTextTokenizer()),
-            new CanonRollupsEngine(store, store, pricing));
+            new CanonRollupsEngine(store, store, store, pricing));
 
         WriteSession(store, "sess-a", [Turn("span-a-1", "sess-a", 0)], "droid");
         ProjectionPassReport first = projection.ProjectIncremental();
@@ -125,14 +125,14 @@ public class ApplicationParityTests
             store,
             store,
             new CanonSessionProjectorEngine(store, store, store, pricing, new FakeTextTokenizer()),
-            new CanonRollupsEngine(store, store, pricing));
+            new CanonRollupsEngine(store, store, store, pricing));
         KyberBridgeEngine bridge = new(
             store,
             store,
             store,
             pricing,
             new CanonSessionProjectorEngine(store, store, store, pricing, new FakeTextTokenizer()),
-            new CanonRollupsEngine(store, store, pricing));
+            new CanonRollupsEngine(store, store, store, pricing));
         DashboardQueryService query = new(bridge);
 
         OtlpSpan span = new(
@@ -275,7 +275,7 @@ public class ApplicationParityTests
         FakeSettingsRepository settings = new();
         FakeServerStateRepository serverState = new();
         FakePricingRepository pricing = new();
-        CanonProjectionService projection = new(store, store, store, new CanonSessionProjectorEngine(store, store, store, pricing, new FakeTextTokenizer()), new CanonRollupsEngine(store, store, pricing));
+        CanonProjectionService projection = new(store, store, store, new CanonSessionProjectorEngine(store, store, store, pricing, new FakeTextTokenizer()), new CanonRollupsEngine(store, store, store, pricing));
         TranscriptIngestionService ingestion = new(store, store, new HarnessSourceRegistry(new InMemoryHarnessSqliteSource()), new FakeHarnessFileSystem(), Path.Combine(Path.GetPathRoot(Environment.CurrentDirectory) ?? "/", "kyberdash-di-test-home"), new ManualTimeProvider(new DateTimeOffset(2026, 11, 20, 12, 0, 0, TimeSpan.Zero)));
         DashOptions options = new() { StateDirectory = serverState.DefaultStateDirectory };
 
@@ -303,7 +303,7 @@ public class ApplicationParityTests
         FakeSettingsRepository settings = new();
         FakeServerStateRepository serverState = new() { JobsLeaseAvailable = false };
         FakePricingRepository pricing = new();
-        CanonProjectionService projection = new(store, store, store, new CanonSessionProjectorEngine(store, store, store, pricing, new FakeTextTokenizer()), new CanonRollupsEngine(store, store, pricing));
+        CanonProjectionService projection = new(store, store, store, new CanonSessionProjectorEngine(store, store, store, pricing, new FakeTextTokenizer()), new CanonRollupsEngine(store, store, store, pricing));
         TranscriptIngestionService ingestion = new(store, store, new HarnessSourceRegistry(new InMemoryHarnessSqliteSource()), new FakeHarnessFileSystem(), Path.Combine(Path.GetPathRoot(Environment.CurrentDirectory) ?? "/", "kyberdash-di-test-home"), new ManualTimeProvider(new DateTimeOffset(2026, 11, 20, 12, 0, 0, TimeSpan.Zero)));
 
         using JobSchedulerService jobs = new(store, store, projection, ingestion, settings, serverState, new DashOptions { StateDirectory = serverState.DefaultStateDirectory });
@@ -340,7 +340,7 @@ public class ApplicationParityTests
         InMemoryRelationalStore store = new();
         FakeServerStateRepository serverState = new();
         FakePricingRepository pricing = new();
-        CanonProjectionService projection = new(store, store, store, new CanonSessionProjectorEngine(store, store, store, pricing, new FakeTextTokenizer()), new CanonRollupsEngine(store, store, pricing));
+        CanonProjectionService projection = new(store, store, store, new CanonSessionProjectorEngine(store, store, store, pricing, new FakeTextTokenizer()), new CanonRollupsEngine(store, store, store, pricing));
         TranscriptIngestionService ingestion = new(store, store, new HarnessSourceRegistry(new InMemoryHarnessSqliteSource()), new FakeHarnessFileSystem(), Path.Combine(Path.GetPathRoot(Environment.CurrentDirectory) ?? "/", "kyberdash-di-test-home"), new ManualTimeProvider(new DateTimeOffset(2026, 11, 20, 12, 0, 0, TimeSpan.Zero)));
 
         JobSchedulerService jobs = new(store, store, projection, ingestion, new FakeSettingsRepository(), serverState, new DashOptions { StateDirectory = serverState.DefaultStateDirectory });
@@ -749,7 +749,7 @@ public class ApplicationParityTests
         using TempDirectory directory = new();
         InMemoryRelationalStore store = new();
         FakePricingRepository pricing = new();
-        CanonProjectionService projection = new(store, store, store, new CanonSessionProjectorEngine(store, store, store, pricing, new FakeTextTokenizer()), new CanonRollupsEngine(store, store, pricing));
+        CanonProjectionService projection = new(store, store, store, new CanonSessionProjectorEngine(store, store, store, pricing, new FakeTextTokenizer()), new CanonRollupsEngine(store, store, store, pricing));
         TranscriptIngestionService ingestion = new(store, store, new HarnessSourceRegistry(new InMemoryHarnessSqliteSource()), new FakeHarnessFileSystem(), Path.Combine(Path.GetPathRoot(Environment.CurrentDirectory) ?? "/", "kyberdash-di-test-home"), new ManualTimeProvider(new DateTimeOffset(2026, 11, 20, 12, 0, 0, TimeSpan.Zero)));
         E2eSeederService seeder = new(store, store, store, ingestion, projection);
 
@@ -821,7 +821,7 @@ public class ApplicationParityTests
             store,
             pricing,
             new CanonSessionProjectorEngine(store, store, store, pricing, new FakeTextTokenizer()),
-            new CanonRollupsEngine(store, store, pricing));
+            new CanonRollupsEngine(store, store, store, pricing));
     }
 
     private static CollectedRecord Turn(

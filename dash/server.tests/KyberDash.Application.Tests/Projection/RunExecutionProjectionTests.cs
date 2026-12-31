@@ -195,21 +195,23 @@ public class RunExecutionProjectionTests
     }
 
     /// <summary>
-    /// A harness's totals count the executions of its runs whatever spelling the execution carries.
+    /// A harness's totals count the executions of its runs whatever harness the execution names.
     /// </summary>
     [Fact]
-    public void ProjectRunsAndHarnesses_CountsExecutionsByRunNotByHarnessSpelling()
+    public void ProjectRunsAndHarnesses_CountsExecutionsByRunNotByTheirOwnHarness()
     {
         InMemoryRelationalStore store = new();
         IProjectionStore projections = store;
         WriteSession(store, "sess-a", [Turn("turn-a", sessionKey: "sess-a", minuteOffset: 0, inputTokens: 300, outputTokens: 30)]);
         WriteSession(store, "sess-b", [Turn("turn-b", sessionKey: "sess-b", minuteOffset: 0, harnessId: "claude-desktop")], harnessId: "claude-desktop");
+        WriteSession(store, "sess-c", [Turn("turn-c", sessionKey: "sess-c", minuteOffset: 0, harnessId: "codex")], harnessId: "codex");
         projections.ReplaceRuns([new StoredRun("legacy", "claude-desktop", "derived", "session_fallback", 1)]);
-        projections.ReplaceExecutions([new StoredExecution("exec:legacy", "legacy", "claude-code", IsRoot: true)]);
+        projections.ReplaceExecutions([new StoredExecution("exec:legacy", "legacy", "codex", IsRoot: true)]);
 
-        _ = new CanonRollupsEngine(store, store, new FakePricingRepository()).ProjectRunsAndHarnesses();
+        _ = new CanonRollupsEngine(store, store, store, new FakePricingRepository()).ProjectRunsAndHarnesses();
 
         Assert.Equal(1, projections.GetHarnessRollup("claude-code")?.ExecutionCount);
+        Assert.Equal(0, projections.GetHarnessRollup("codex")?.ExecutionCount);
     }
 
     /// <summary>

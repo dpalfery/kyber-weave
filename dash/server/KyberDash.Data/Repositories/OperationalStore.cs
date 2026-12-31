@@ -621,6 +621,15 @@ internal sealed class OperationalStore : IOperationalStore
     }
 
     /// <inheritdoc />
+    public IReadOnlyList<StoredQuarantineReasonCount> CountQuarantinedSpansByReason() =>
+        database.QueryRows(
+            "SELECT reason, COUNT(*) AS span_count FROM quarantined_span GROUP BY reason ORDER BY span_count DESC, reason ASC;\n",
+            SqlText.NewParameters(),
+            static reader => new StoredQuarantineReasonCount(
+                reader.GetString(reader.GetOrdinal("reason")),
+                reader.GetInt32(reader.GetOrdinal("span_count"))));
+
+    /// <inheritdoc />
     public long? GetCachedTokenCount(string hash)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(hash);

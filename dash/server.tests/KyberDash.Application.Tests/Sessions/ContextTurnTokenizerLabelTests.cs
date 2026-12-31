@@ -168,7 +168,7 @@ public sealed class ContextTurnTokenizerLabelTests
         FakePricingRepository pricing = new();
         WriteSession(store, sessionKey, records);
         CanonSessionProjectorEngine projector = new(store, store, store, pricing, tokenizer);
-        _ = new CanonProjectionService(store, store, store, projector, new CanonRollupsEngine(store, store, pricing))
+        _ = new CanonProjectionService(store, store, store, projector, new CanonRollupsEngine(store, store, store, pricing))
             .ProjectAll();
         KyberBridgeEngine bridge = new(
             store,
@@ -176,7 +176,7 @@ public sealed class ContextTurnTokenizerLabelTests
             store,
             pricing,
             new CanonSessionProjectorEngine(store, store, store, pricing, tokenizer),
-            new CanonRollupsEngine(store, store, pricing),
+            new CanonRollupsEngine(store, store, store, pricing),
             clock: () => TurnBase.AddHours(2),
             instanceId: "test-instance");
         bridge.EnsureProjected();

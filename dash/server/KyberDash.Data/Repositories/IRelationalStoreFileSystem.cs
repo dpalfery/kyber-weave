@@ -10,6 +10,13 @@ public interface IRelationalStoreFileSystem
     /// <param name="path">Filesystem path to check.</param>
     bool FileExists(string path);
 
+    /// <summary>
+    /// Returns when the file at <paramref name="path"/> was created, or <see langword="null"/> when none
+    /// exists. A file deleted and created again has a new time.
+    /// </summary>
+    /// <param name="path">Filesystem path to check.</param>
+    DateTime? FileCreatedAtUtc(string path);
+
     /// <summary>Ensures the directory at <paramref name="path"/> exists.</summary>
     /// <param name="path">Directory path to create if absent.</param>
     void CreateDirectory(string path);
@@ -30,6 +37,14 @@ public class PhysicalRelationalStoreFileSystem : IRelationalStoreFileSystem
     /// <inheritdoc />
     public bool FileExists(string path) =>
         !string.IsNullOrWhiteSpace(path) && File.Exists(path);
+
+    /// <inheritdoc />
+    public DateTime? FileCreatedAtUtc(string path)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        FileInfo file = new(path);
+        return file.Exists ? file.CreationTimeUtc : null;
+    }
 
     /// <inheritdoc />
     public void CreateDirectory(string path)

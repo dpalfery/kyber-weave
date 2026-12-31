@@ -43,6 +43,8 @@ internal abstract class DelegatingRelationalStoreReader : IRelationalStoreReader
     /// <inheritdoc />
     public virtual int CountRecords(string? harnessId = null) => inner.CountRecords(harnessId);
 
+    public virtual int CountSessions() => inner.CountSessions();
+
     /// <inheritdoc />
     public virtual IReadOnlyList<StoredSourceCount> SourceRecordCounts() => inner.SourceRecordCounts();
 

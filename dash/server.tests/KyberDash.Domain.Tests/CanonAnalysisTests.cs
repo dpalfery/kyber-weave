@@ -746,7 +746,7 @@ public class CanonAnalysisTests
         ProjectionPassReport pass = projector.ProjectIncremental();
         Assert.Equal(3, pass.Built);
 
-        CanonRollupsEngine rollups = new(store, store, pricing);
+        CanonRollupsEngine rollups = new(store, store, store, pricing);
         IReadOnlyList<HarnessRollupRow> rows = rollups.ProjectRunsAndHarnesses();
         Assert.Equal(2, rows.Count);
         HarnessRollupRow claude = Assert.Single(rows, static row => row.Harness == "claude-code");

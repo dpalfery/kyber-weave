@@ -223,9 +223,9 @@ public class CleanService : ICleanService
             projections.DeleteFindingsForSession(sessionId);
         }
 
-        foreach (StoredSessionProjection sessionProjection in scope.SessionProjections)
+        foreach (string sessionId in scope.ProjectedSessionIds)
         {
-            projections.DeleteSessionProjection(sessionProjection.SessionId);
+            projections.DeleteSessionProjection(sessionId);
         }
 
         foreach (StoredRun run in scope.Runs)
@@ -291,23 +291,15 @@ public class CleanService : ICleanService
             }
         }
 
-        List<StoredSessionProjection> sessionProjections = [];
-        if (harnesses is null)
-        {
-            sessionProjections.AddRange(projections.ListSessionProjections());
-        }
-        else
-        {
-            foreach (string harness in harnesses)
-            {
-                sessionProjections.AddRange(projections.ListSessionProjections(harness));
-            }
-        }
+        HashSet<string> scopeSessionIds = new(sessions.Select(static session => session.SessionKey), StringComparer.Ordinal);
+        List<string> projectedSessionIds = [.. projections.ListSessionHeaders()
+            .Select(static header => header.SessionId)
+            .Where(sessionId => harnesses is null || scopeSessionIds.Contains(sessionId))];
 
         int turns = 0;
-        foreach (StoredSessionProjection sessionProjection in sessionProjections)
+        foreach (string sessionId in projectedSessionIds)
         {
-            turns += projections.GetSessionTurns(sessionProjection.SessionId).Count;
+            turns += projections.GetSessionTurns(sessionId).Count;
         }
 
         List<StoredRun> runs = [];
@@ -323,18 +315,12 @@ public class CleanService : ICleanService
             }
         }
 
-        int executions = 0;
-        foreach (StoredRun run in runs)
-        {
-            executions += projections.ListExecutionsForRun(run.RunId).Count;
-        }
-
-        HashSet<string> scopeSessionIds = new(sessions.Select(static session => session.SessionKey), StringComparer.Ordinal);
         HashSet<string> scopeRunIds = new(runs.Select(static run => run.RunId), StringComparer.Ordinal);
+        int executions = projections.ListExecutions().Count(execution => scopeRunIds.Contains(execution.RunId));
 
         int findings = 0;
         HashSet<string> findingSessionIds = new(StringComparer.Ordinal);
-        foreach (StoredFinding finding in projections.ListFindings())
+        foreach (StoredFindingKey finding in projections.ListFindingKeys())
         {
             bool inScope = harnesses is null
                 || (finding.SessionId is not null && scopeSessionIds.Contains(finding.SessionId))
@@ -366,7 +352,7 @@ public class CleanService : ICleanService
         return new WipeScope(
             sessions,
             records,
-            sessionProjections,
+            projectedSessionIds,
             turns,
             runs,
             executions,
@@ -379,7 +365,7 @@ public class CleanService : ICleanService
     private sealed record WipeScope(
         List<CollectedSession> Sessions,
         int Records,
-        List<StoredSessionProjection> SessionProjections,
+        List<string> ProjectedSessionIds,
         int Turns,
         List<StoredRun> Runs,
         int Executions,

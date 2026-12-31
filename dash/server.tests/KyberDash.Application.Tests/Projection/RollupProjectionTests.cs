@@ -179,7 +179,7 @@ public class RollupProjectionTests
         new(store, store, store, new FakePricingRepository(), new FakeTextTokenizer());
 
     private static CanonRollupsEngine NewRollups(InMemoryRelationalStore store) =>
-        new(store, store, new FakePricingRepository());
+        new(store, store, store, new FakePricingRepository());
 
     private static string LongText(int length) => new('x', length);
 }

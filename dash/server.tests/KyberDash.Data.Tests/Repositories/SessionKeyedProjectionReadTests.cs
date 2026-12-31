@@ -60,6 +60,36 @@ public sealed class SessionKeyedProjectionReadTests : IDisposable
     }
 
     [Fact]
+    public void ExecutionsOfMoreSessionsThanOneStatementMayBind_AreReadForThoseSessionsOnly()
+    {
+        RecordingStoreDatabase database = new(directory.Combine("sessions.db"));
+        TestStore store = database.OpenStore();
+        string[] ids = [.. Enumerable.Range(0, 700).Select(static index => $"sess-{index:D4}")];
+        foreach (string id in (string[])[ids[0], ids[^1], "sess-other"])
+        {
+            WriteSession(store, id, []);
+        }
+
+        store.ReplaceRuns([new StoredRun("run", "claude-code", "derived", "session_fallback", 4)]);
+        store.ReplaceExecutions(
+        [
+            new StoredExecution("exec-first", "run", "claude-code", IsRoot: true, SessionId: ids[0]),
+            new StoredExecution("exec-last", "run", "claude-code", IsRoot: true, SessionId: ids[^1]),
+            new StoredExecution("exec-other", "run", "claude-code", IsRoot: true, SessionId: "sess-other"),
+            new StoredExecution("exec-none", "run", "claude-code", IsRoot: true),
+        ]);
+        database.ClearRecordedSql();
+
+        Assert.Equal(["exec-first", "exec-last"], store.ListExecutionsForSessions(ids).Select(static execution => execution.ExecutionId));
+        Assert.All(
+            database.ExecutedReads,
+            static read => Assert.InRange(read.Split("'sess-").Length - 1, 1, SqlText.MaxKeysPerStatement));
+        database.ClearRecordedSql();
+        Assert.Empty(store.ListExecutionsForSessions([]));
+        Assert.Empty(database.ExecutedReads);
+    }
+
+    [Fact]
     public void ContextPeaks_LeaveOutInfinitePressureAndSessionsWithNone()
     {
         RecordingStoreDatabase database = new(directory.Combine("peaks.db"));

@@ -284,7 +284,7 @@ public class ProjectionReadPathTests
 
         using GateReader reader = new(store);
         CanonSessionProjectorEngine projector = new(reader, store, store, pricing, new FakeTextTokenizer());
-        CanonRollupsEngine rollups = new(reader, store, pricing);
+        CanonRollupsEngine rollups = new(reader, store, store, pricing);
         KyberBridgeEngine bridge = new(reader, store, store, pricing, projector, rollups);
 
         Task firstPass = Task.Run(() => bridge.EnsureProjected());
@@ -326,7 +326,7 @@ public class ProjectionReadPathTests
             pricing,
             new FakeTextTokenizer(),
             readPathSessionRecordBudget: ReadPathBudget);
-        KyberBridgeEngine bridge = new(store, store, store, pricing, projector, new CanonRollupsEngine(store, store, pricing));
+        KyberBridgeEngine bridge = new(store, store, store, pricing, projector, new CanonRollupsEngine(store, store, store, pricing));
 
         WriteSession(store, "sess-small", [Turn("span-small-1", "sess-small", 0, harnessId: "claude-code", inputTokens: 100, outputTokens: 10)], "claude-code");
         WriteSession(
@@ -348,6 +348,31 @@ public class ProjectionReadPathTests
             .. projectionHealth.GetProperty("deferredSessions").EnumerateArray().Select(static value => value.GetString() ?? string.Empty),
         ];
         Assert.Equal(["sess-big"], deferredSessions);
+    }
+
+    /// <summary>
+    /// A store fault while the harness totals are read does not fail the request, and the next request totals
+    /// again although the projection pass has nothing left to do.
+    /// </summary>
+    [Fact]
+    public void AFaultWhileTotalling_LeavesTheSessionsReadableAndIsRetried()
+    {
+        InMemoryRelationalStore store = new();
+        FakePricingRepository pricing = new();
+        WriteSession(store, "sess-a", [Turn("span-a-1", "sess-a", 0, harnessId: "claude-code", inputTokens: 100, outputTokens: 10)], "claude-code");
+        CanonSessionProjectorEngine projector = new(store, store, store, pricing, new FakeTextTokenizer());
+        FaultingTotalsReader reader = new(store);
+        KyberBridgeEngine bridge = new(store, store, store, pricing, projector, new CanonRollupsEngine(reader, store, store, pricing));
+        bridge.EnsureProjected();
+        WriteSession(store, "sess-b", [Turn("span-b-1", "sess-b", 0, harnessId: "claude-code", inputTokens: 100, outputTokens: 10)], "claude-code");
+        reader.FaultNextRead = true;
+
+        bridge.EnsureProjected();
+
+        Assert.Equal(2, store.CountSessionProjections());
+        Assert.Equal(1, store.GetHarnessRollup("claude-code")?.SessionCount);
+        Assert.Equal("totals read failed", bridge.GetCoverage().GetProperty("projection").GetProperty("lastError").GetString());
+        Assert.Equal(2, store.GetHarnessRollup("claude-code")?.SessionCount);
     }
 
     /// <summary>
@@ -448,7 +473,7 @@ public class ProjectionReadPathTests
             store,
             pricing,
             new CanonSessionProjectorEngine(reader, store, store, pricing, new FakeTextTokenizer()),
-            new CanonRollupsEngine(reader, store, pricing));
+            new CanonRollupsEngine(reader, store, store, pricing));
 
         JsonElement firstPage = bridge.GetSessionPage().GetProperty("sessions");
         List<string> answeredSessions = [.. firstPage.EnumerateArray().Select(static node => node.GetProperty("sessionId").GetString() ?? string.Empty)];
@@ -640,7 +665,7 @@ public class ProjectionReadPathTests
             store,
             pricing,
             engine,
-            new CanonRollupsEngine(store, store, pricing));
+            new CanonRollupsEngine(store, store, store, pricing));
 
         WriteSession(store, "sess-a", [Turn("span-a-1", "sess-a", 0)], "claude-code");
         Assert.Equal(1, NewService(store, engine).ProjectIncremental().Built);
@@ -664,7 +689,7 @@ public class ProjectionReadPathTests
     }
 
     private static CanonProjectionService NewService(InMemoryRelationalStore store, CanonSessionProjectorEngine engine) =>
-        new(store, store, store, engine, new CanonRollupsEngine(store, store, new FakePricingRepository()));
+        new(store, store, store, engine, new CanonRollupsEngine(store, store, store, new FakePricingRepository()));
 
     private static CanonSessionProjectorEngine NewEngine(InMemoryRelationalStore store) =>
         new(store, store, store, new FakePricingRepository(), new FakeTextTokenizer());
@@ -784,6 +809,26 @@ public class ProjectionReadPathTests
             _ = entered.TrySetResult();
             gate.Wait();
             return innerStore.SessionAttributions();
+        }
+    }
+
+    /// <summary>Reader decorator whose next read of session totals faults when asked to.</summary>
+    private sealed class FaultingTotalsReader(InMemoryRelationalStore innerStore) : DelegatingRelationalStoreReader(innerStore)
+    {
+        public bool FaultNextRead { get; set; }
+
+        /// <inheritdoc />
+        public override IReadOnlyList<SessionReportFigure> SessionReportFigures(
+            IReadOnlyCollection<string> sessionKeys,
+            IModelPricingLookup? pricing = null)
+        {
+            if (FaultNextRead)
+            {
+                FaultNextRead = false;
+                throw new IOException("totals read failed");
+            }
+
+            return base.SessionReportFigures(sessionKeys, pricing);
         }
     }
 

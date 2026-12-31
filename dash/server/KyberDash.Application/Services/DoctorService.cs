@@ -55,7 +55,7 @@ public class DoctorService : IDoctorService
         new(
             DatabasePath: maintenance?.DatabasePath ?? string.Empty,
             Records: reader.CountRecords(),
-            Sessions: reader.Sessions().Count,
+            Sessions: reader.CountSessions(),
             ObservedHarnesses: reader.Harnesses(),
             CircuitBreakerState: DescribeState(circuitBreaker.State),
             LastRebuild: maintenance?.LastRebuildInfo is { } rebuild
