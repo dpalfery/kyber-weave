@@ -47,10 +47,10 @@ internal sealed record InsertSessionProjection : IStoreStatement
     public required int SpanCount { get; init; }
 
     /// <summary>When it started.</summary>
-    public required string StartedAtUtc { get; init => field = StoreValue.Text("session_projection", "started_at_utc", value); }
+    public required string StartedAtUtc { get; init => field = StoreValue.NonEmptyText("session_projection", "started_at_utc", value); }
 
     /// <summary>When it ended.</summary>
-    public required string EndedAtUtc { get; init => field = StoreValue.Text("session_projection", "ended_at_utc", value); }
+    public required string EndedAtUtc { get; init => field = StoreValue.NonEmptyText("session_projection", "ended_at_utc", value); }
 
     /// <inheritdoc />
     public void Bind(SqliteParameterCollection parameters)

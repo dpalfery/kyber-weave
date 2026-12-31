@@ -78,7 +78,10 @@ The four files use statement types only. Three store files still use SQL text an
 
 Changes from the design:
 
-- Two helpers are new, `RecordToolSql` and `IngestProblemSql`, for the limit in D4.
+- Three helpers are new: `RecordToolSql` and `IngestProblemSql`, for the limit in D4, and `ModelCallSql`, which holds the SQL that
+  the reads of a model call share.
+- The time of a problem stays text, although D3 asks for `DateTimeOffset`: its mapper already made the text, and it is stored
+  unchanged.
 - Reading the target of a request body binds its content buckets as one list, and one statement deletes them.
 
 Checked:

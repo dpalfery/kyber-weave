@@ -9,6 +9,7 @@ using KyberDash.Core.Repositories;
 using KyberDash.Data.Collector;
 using KyberDash.Data.Repositories;
 using KyberDash.Data.Repositories.Statements;
+using KyberDash.Domain;
 using KyberDash.Domain.Schema;
 using Microsoft.Data.Sqlite;
 using SQLitePCL;
@@ -87,6 +88,8 @@ public sealed partial class StoreStatementContractTests
         [ContentBucket.Reasoning] = "reasoning",
         [ReportedTotalDirection.Input] = "input",
         [ReportedTotalDirection.Output] = "output",
+        [ProblemSeverity.Error] = "error",
+        [ProblemSeverity.Warning] = "warning",
     };
 
     /// <summary>Every statement type with fixed SQL.</summary>
@@ -173,6 +176,32 @@ public sealed partial class StoreStatementContractTests
             Exception? refused = Assert.Throws<TargetInvocationException>(() => property.SetValue(statement, Enum.ToObject(set, 999))).InnerException;
             Assert.Equal("STORE_CONSTRAINT_VIOLATED", Assert.IsType<DashValidationException>(refused).Code);
         }
+    }
+
+    [Theory]
+    [MemberData(nameof(FixedStatements))]
+    public void AText_IsAKeyThatNamesSomethingOrRefusesAJsonDocument(Type type) =>
+        Assert.All(WritableProperties(type).Where(static property => property.PropertyType == typeof(string)), property =>
+        {
+            object statement = RuntimeHelpers.GetUninitializedObject(type);
+            if (!StoreStatementText.Of((IStoreStatement)statement).StartsWith("INSERT", StringComparison.Ordinal)
+                && RefusalOf(statement, property, string.Empty) is ArgumentException)
+            {
+                return;
+            }
+
+            Assert.Equal("STORE_JSON_TEXT_REFUSED", Assert.IsType<DashValidationException>(RefusalOf(statement, property, "{}")).Code);
+        });
+
+    [Theory]
+    [InlineData(typeof(UpsertSession), nameof(UpsertSession.SessionId))]
+    [InlineData(typeof(MarkSessionDirty), nameof(MarkSessionDirty.SessionId))]
+    [InlineData(typeof(InsertRecordSessionLink), nameof(InsertRecordSessionLink.SessionKey))]
+    [InlineData(typeof(InsertIngestProblemTimestamp), nameof(InsertIngestProblemTimestamp.TimestampUtc))]
+    public void AStoredKeyOrTime_RefusesAnEmptyText(Type type, string property)
+    {
+        Exception? refused = RefusalOf(RuntimeHelpers.GetUninitializedObject(type), type.GetProperty(property)!, string.Empty);
+        Assert.Equal("STORE_CONSTRAINT_VIOLATED", Assert.IsType<DashValidationException>(refused).Code);
     }
 
     [Fact]
@@ -371,6 +400,10 @@ public sealed partial class StoreStatementContractTests
         object value = type == typeof(string) ? $"sample-{number}" : Convert.ChangeType(number, type, CultureInfo.InvariantCulture);
         return (value, [(name, value)]);
     }
+
+    /// <summary>Sets a property and returns the error that refused the value, or <see langword="null"/> when it is taken.</summary>
+    private static Exception? RefusalOf(object statement, PropertyInfo property, string value) =>
+        Record.Exception(() => property.SetValue(statement, value))?.InnerException;
 
     private static string ParameterOf(PropertyInfo property) => "$" + JsonNamingPolicy.CamelCase.ConvertName(property.Name);
 

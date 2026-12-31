@@ -295,7 +295,7 @@ internal sealed record InsertPrediction : IStoreStatement
     public required string ConfidenceTier { get; init => field = StoreValue.Text("prediction", "confidence_tier", value); }
 
     /// <summary>When it was made.</summary>
-    public required string CreatedAtUtc { get; init => field = StoreValue.Text("prediction", "created_at_utc", value); }
+    public required string CreatedAtUtc { get; init => field = StoreValue.NonEmptyText("prediction", "created_at_utc", value); }
 
     /// <inheritdoc />
     public void Bind(SqliteParameterCollection parameters)

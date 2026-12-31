@@ -5025,6 +5025,11 @@ public class InMemoryRelationalStore :
                 ("message", problem.Message),
             ]);
 
+        if (problem.Severity is not ("error" or "warning"))
+        {
+            throw new DashValidationException(ConstraintViolatedCode, $"Unsupported ProblemSeverity '{problem.Severity}'.");
+        }
+
         if (problem.SpanId is not null)
         {
             InsertRowCore(working, "ingest_problem_span", [("problem_id", problemId), ("span_id", problem.SpanId)]);

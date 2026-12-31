@@ -130,10 +130,10 @@ internal sealed record InsertRunBounds : IStoreStatement
     public required string RunId { get; init => field = StoreValue.Text("run_bounds", "run_id", value); }
 
     /// <summary>When it started.</summary>
-    public required string StartedAtUtc { get; init => field = StoreValue.Text("run_bounds", "started_at_utc", value); }
+    public required string StartedAtUtc { get; init => field = StoreValue.NonEmptyText("run_bounds", "started_at_utc", value); }
 
     /// <summary>When it ended.</summary>
-    public required string EndedAtUtc { get; init => field = StoreValue.Text("run_bounds", "ended_at_utc", value); }
+    public required string EndedAtUtc { get; init => field = StoreValue.NonEmptyText("run_bounds", "ended_at_utc", value); }
 
     /// <inheritdoc />
     public void Bind(SqliteParameterCollection parameters)
@@ -256,10 +256,10 @@ internal sealed record InsertExecutionBounds : IStoreStatement
     public required string ExecutionId { get; init => field = StoreValue.Text("execution_bounds", "execution_id", value); }
 
     /// <summary>When it started.</summary>
-    public required string StartedAtUtc { get; init => field = StoreValue.Text("execution_bounds", "started_at_utc", value); }
+    public required string StartedAtUtc { get; init => field = StoreValue.NonEmptyText("execution_bounds", "started_at_utc", value); }
 
     /// <summary>When it ended.</summary>
-    public required string EndedAtUtc { get; init => field = StoreValue.Text("execution_bounds", "ended_at_utc", value); }
+    public required string EndedAtUtc { get; init => field = StoreValue.NonEmptyText("execution_bounds", "ended_at_utc", value); }
 
     /// <inheritdoc />
     public void Bind(SqliteParameterCollection parameters)
