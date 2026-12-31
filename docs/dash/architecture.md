@@ -1543,7 +1543,7 @@ conversations and writes one conversation's export; the reader owns discovery, t
   copies out of the home folder), refuses a copy whose source changed during the copy, and opens the copy read-only. A
   missing file or a permission denial is not retried. The decision is the pure `SqliteSourceOpenPolicy`; the
   `MicrosoftDataSqliteHarnessSource` adapter (over `Microsoft.Data.Sqlite.Core` and the system SQLite) only executes it.
-- **Limits.** `HarnessSqliteLimits`: 64 MiB per export, 4 GiB per database copy, a 30 s command timeout, a 1000 ms busy
+- **Limits.** `HarnessSqliteLimits`: 128 MiB per export, 4 GiB per database copy, a 30 s command timeout, a 1000 ms busy
   timeout. A hit is a recorded problem; a conversation over the export cap is refused, never truncated.
 - **Problems, never silence.** Discovery failures are `CollectedProblem` warnings keyed
   `sqlite-source:<code>:<harness>:<path>`: `SQLITE_SOURCE_UNREADABLE` (the database cannot be opened or read) and

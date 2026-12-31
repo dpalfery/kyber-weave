@@ -118,7 +118,7 @@ public class SqliteSourceOpenPolicyTests
     {
         HarnessSqliteLimits limits = new();
 
-        Assert.Equal(67_108_864L, limits.ExportCapBytes);
+        Assert.Equal(134_217_728L, limits.ExportCapBytes);
         Assert.Equal(4_294_967_296L, limits.CopyCapBytes);
         Assert.Equal(30, limits.CommandTimeoutSeconds);
         Assert.Equal(1000, limits.BusyTimeoutMilliseconds);
