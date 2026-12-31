@@ -541,14 +541,15 @@ The dashboard's **Status** panel reads that route but does not list sources that
 
 An error while one session is derived ends that projection pass. Sessions are derived in the order of their keys, so
 those before it are updated and those after it are not. The engine does not skip the failing session: until the cause is
-fixed, every tick, **Refresh data** and import stops at it again. A pass started by opening a page can leave a large
+fixed, every tick, import and **Refresh data** stops at it again. (While jobs are paused the engine refuses
+**Refresh data**, so it neither stops there nor projects anything. Ticks and imports still project.) A pass started by opening a page can leave a large
 session for later, and so still update others. No row is added under **Problems**.
 
-- A tick, **Refresh data** or an import run by the engine reports `failed`. The reason is normally the last failure in
+- A tick, a **Refresh data** that was not refused, or an import run by the engine reports `failed`. The reason is normally the last failure in
   `GET /api/kyber/jobs`. An error of a kind the job host does not expect leaves that field unchanged, and on a tick it
   stops the timer until the engine restarts.
 - A clean or a terminal command reports the error itself.
-- The records stay stored. Once the cause is fixed, the next tick or **Refresh data** projects them; no manual
+- The records stay stored. Once the cause is fixed, the next tick projects them, as does **Refresh data** while jobs are not paused; no manual
   rebuild is needed. If the timer had stopped, restart the engine first.
 
 ### 2b. Database clean (`kyber clean`)
@@ -1158,7 +1159,7 @@ standing privacy and storage liability ([ADR 0014](../adr/0014-unclipped-turn-in
   content is a known gap in the ingestion service, so do not plan on space being reclaimed.
 - **Only a clean removes text.** Clean one harness or the whole database
   ([§2b](#2b-database-clean-kyber-clean)). The engine stores no raw packet beside the turn text.
-- There is no shipped `kyber purge-content` CLI. Each timer tick, **Refresh data** or import advances the retention
+- There is no shipped `kyber purge-content` CLI. Each timer tick, import, or **Refresh data** while jobs are not paused advances the retention
   mark only; it deletes nothing.
 
 ### 5. LLM Review Provider Configuration & Privacy Guardrails

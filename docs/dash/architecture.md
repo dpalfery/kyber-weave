@@ -1169,9 +1169,9 @@ is projected through `CanonSessionProjectorEngine.ProjectIncremental` — the sa
 (see [The shared canonical projection](#the-shared-canonical-projection)). Gemini is never a
 stored harness id; split client surfaces stay distinct. A Gemini **selector label** may still
 appear in the UI as usage / survey chrome; it is not `harness=gemini` in `canon.db`. A
-surface's **Refresh data** (`POST /api/kyber/refresh`) reads the plugin-captured counters, then runs the
+surface's **Refresh data** (`POST /api/kyber/refresh`), which the engine refuses while jobs are paused, reads the plugin-captured counters, then runs the
 purge and the projection. It imports no folder history: the timer does, while
-`settings.folder_import.scheduled` is on (off by default), and so does an import someone asks for ([ADR 0033](../adr/0033-kyberdash-surfaces-are-display-layers.md)).
+`settings.folder_import.scheduled` is on (off by default) and jobs are not paused, and so does an import someone asks for ([ADR 0033](../adr/0033-kyberdash-surfaces-are-display-layers.md)).
 
 The contract is [ADR 0016](../adr/0016-kyberdash-harness-source-refresh.md).
 
