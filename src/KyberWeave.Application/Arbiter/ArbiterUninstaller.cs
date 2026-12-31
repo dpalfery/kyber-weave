@@ -288,8 +288,9 @@ public sealed class ArbiterUninstaller : IArbiterUninstaller
         // Off before anything is deleted: a kept hook must never be left evaluating.
         ArbiterDisabledTargets.Set(_files, configPath, targetToken, disabled: true);
         RemoveOwnedFiles(root, target, receipt, configured);
+        List<(string Path, string Content)> trimmed = [];
         IReadOnlyDictionary<SquadOwnedBlock, SquadOwnedBlock> keptBlocks =
-            RemoveOwnedBlocks(root, target, receipt, configured);
+            RemoveOwnedBlocks(root, target, receipt, configured, trimmed);
 
         if (receipt is not null)
         {
@@ -327,6 +328,10 @@ public sealed class ArbiterUninstaller : IArbiterUninstaller
                 _files.WriteAllText(receiptPath, _stateStore.SerializeReceipt(updated));
             }
         }
+
+        // Last, as at global scope: a run that fails before this leaves the guard in the file and the next one finishes.
+        foreach ((string path, string content) in trimmed)
+            _files.WriteAllTextAtomic(path, content);
     }
 
     private string ResolveGlobalFilePath(string root, SquadTarget target, string relativePath)
@@ -857,7 +862,11 @@ public sealed class ArbiterUninstaller : IArbiterUninstaller
     // Deletes the target's hook block, or cuts the guard entries from one that stays. Answers the ownership records
     // that changed.
     private Dictionary<SquadOwnedBlock, SquadOwnedBlock> RemoveOwnedBlocks(
-        string root, SquadTarget target, SquadReceipt? receipt, bool configured)
+        string root,
+        SquadTarget target,
+        SquadReceipt? receipt,
+        bool configured,
+        List<(string Path, string Content)> trimmed)
     {
         Dictionary<SquadOwnedBlock, SquadOwnedBlock> changed = [];
         if (!OwnedBlocks.TryGetValue(target, out SquadHookBlockFormat format))
@@ -886,7 +895,7 @@ public sealed class ArbiterUninstaller : IArbiterUninstaller
             if (content is null)
                 continue;
 
-            _files.WriteAllTextAtomic(path, content);
+            trimmed.Add((path, content));
             changed[block] = kept;
         }
 
