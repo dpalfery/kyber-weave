@@ -1,0 +1,671 @@
+[
+ {
+  "pr": 844,
+  "severity": "warning",
+  "kind": "code",
+  "file": "dash/server/KyberDash.Api/ParentProcessWatch.cs",
+  "line": 59,
+  "finding": "A throwing shutdown callback disables the forced exit, and the discarded watch task hides it",
+  "accepted": true,
+  "rounds": [],
+  "url": "https://github.com/dpalfery/kyber-weave/pull/844#discussion_r5100153820"
+ },
+ {
+  "pr": 844,
+  "severity": "warning",
+  "kind": "code",
+  "file": "dash/server/KyberDash.Api/Program.cs",
+  "line": 105,
+  "finding": "The forced-exit path reports a clean success and writes no diagnostic",
+  "accepted": true,
+  "rounds": [],
+  "url": "https://github.com/dpalfery/kyber-weave/pull/844#discussion_r5100153828"
+ },
+ {
+  "pr": 844,
+  "severity": "suggestion",
+  "kind": "code",
+  "file": "dash/server/KyberDash.Api/ParentProcessWatch.cs",
+  "line": 45,
+  "finding": "The watched identity is a bare PID with no self-check",
+  "accepted": true,
+  "rounds": [],
+  "url": "https://github.com/dpalfery/kyber-weave/pull/844#discussion_r5100153838"
+ },
+ {
+  "pr": 844,
+  "severity": "suggestion",
+  "kind": "code",
+  "file": "dash/server/KyberDash.Api/Program.cs",
+  "line": 96,
+  "finding": "The Ctrl-C handler bypasses the new guarded `Cancel()` helper",
+  "accepted": true,
+  "rounds": [],
+  "url": "https://github.com/dpalfery/kyber-weave/pull/844#discussion_r5100153843"
+ },
+ {
+  "pr": 844,
+  "severity": "warning",
+  "kind": "code",
+  "file": ".github/workflows/ci.yml",
+  "line": 3525,
+  "finding": "The expanded tray fingerprint still omits inputs the new .NET step reads",
+  "accepted": true,
+  "rounds": [
+   1,
+   2
+  ],
+  "url": "https://github.com/dpalfery/kyber-weave/pull/844#discussion_r5100153851"
+ },
+ {
+  "pr": 844,
+  "severity": "warning",
+  "kind": "tests",
+  "file": "tests/KyberWeave.RepoPolicy.Tests/CiContentHashSkipTests.cs",
+  "line": 129,
+  "finding": "TrayInputs mirrors the incomplete fingerprint — and its summary omits `global.json`",
+  "accepted": true,
+  "rounds": [],
+  "url": "https://github.com/dpalfery/kyber-weave/pull/844#discussion_r5100153859"
+ },
+ {
+  "pr": 844,
+  "severity": "suggestion",
+  "kind": "tests",
+  "file": "dash/server.tests/KyberDash.Presentation.Tests/ParentProcessWatchTests.cs",
+  "line": 63,
+  "finding": "The dead-tray test passes on any early exit, including a startup crash",
+  "accepted": true,
+  "rounds": [
+   1,
+   2
+  ],
+  "url": "https://github.com/dpalfery/kyber-weave/pull/844#discussion_r5100153868"
+ },
+ {
+  "pr": 844,
+  "severity": "suggestion",
+  "kind": "tests",
+  "file": "dash/server.tests/KyberDash.Presentation.Tests/ParentProcessWatchTests.cs",
+  "line": 88,
+  "finding": "The ParsePid theory has no positive control",
+  "accepted": true,
+  "rounds": [],
+  "url": "https://github.com/dpalfery/kyber-weave/pull/844#discussion_r5100153876"
+ },
+ {
+  "pr": 844,
+  "severity": "suggestion",
+  "kind": "tests",
+  "file": "dash/server.tests/KyberDash.Presentation.Tests/ParentProcessWatchTests.cs",
+  "line": 98,
+  "finding": "Dispose can throw and abort cleanup",
+  "accepted": true,
+  "rounds": [],
+  "url": "https://github.com/dpalfery/kyber-weave/pull/844#discussion_r5100153888"
+ },
+ {
+  "pr": 844,
+  "severity": "suggestion",
+  "kind": "tests",
+  "file": "dash/server.tests/KyberDash.Presentation.Tests/ParentProcessWatchTests.cs",
+  "line": 154,
+  "finding": "Home isolation is incomplete on Windows",
+  "accepted": true,
+  "rounds": [],
+  "url": "https://github.com/dpalfery/kyber-weave/pull/844#discussion_r5100153896"
+ },
+ {
+  "pr": 844,
+  "severity": "suggestion",
+  "kind": "documents",
+  "file": "docs/dash/runbook.md",
+  "line": 1199,
+  "finding": "'Does not outlive it' is overbroad as written",
+  "accepted": true,
+  "rounds": [],
+  "url": "https://github.com/dpalfery/kyber-weave/pull/844#discussion_r5100153904"
+ },
+ {
+  "pr": 847,
+  "severity": "warning",
+  "kind": "code",
+  "file": "src/KyberWeave.Application/Review/GateRunService.cs",
+  "line": 510,
+  "finding": "Program resolution here happens outside the start-failure handler, so an unresolvable path crashes the whole gate run",
+  "accepted": true,
+  "rounds": [
+   1,
+   2
+  ],
+  "url": "https://github.com/dpalfery/kyber-weave/pull/847#discussion_r5100911922"
+ },
+ {
+  "pr": 847,
+  "severity": "warning",
+  "kind": "code",
+  "file": "src/KyberWeave.Application/Doctor/GateProgramsProbe.cs",
+  "line": 111,
+  "finding": "`Path.GetFullPath` here is evaluated as an argument to `Find`, outside `Find`'s `try` — and `ArgumentException` is not in its catch filter (`IOException`/`UnauthorizedAccessException` only, line 121)",
+  "accepted": true,
+  "rounds": [
+   1,
+   2
+  ],
+  "url": "https://github.com/dpalfery/kyber-weave/pull/847#discussion_r5100911926"
+ },
+ {
+  "pr": 847,
+  "severity": "suggestion",
+  "kind": "code",
+  "file": "src/KyberWeave.Application/Doctor/GateProgramsProbe.cs",
+  "line": 142,
+  "finding": "`IsDotnet` compares the whole token, so a path-spelled dotnet is missed",
+  "accepted": true,
+  "rounds": [
+   1
+  ],
+  "url": "https://github.com/dpalfery/kyber-weave/pull/847#discussion_r5100911935"
+ },
+ {
+  "pr": 847,
+  "severity": "suggestion",
+  "kind": "code",
+  "file": "src/KyberWeave.Application/Doctor/GateProgramsProbe.cs",
+  "line": 58,
+  "finding": "This grouping key treats rooted absolute programs as working-directory-relative",
+  "accepted": true,
+  "rounds": [],
+  "url": "https://github.com/dpalfery/kyber-weave/pull/847#discussion_r5100911943"
+ },
+ {
+  "pr": 847,
+  "severity": "suggestion",
+  "kind": "code",
+  "file": "src/KyberWeave.Application/Doctor/GateProgramsProbe.cs",
+  "line": 111,
+  "finding": "A rooted-but-drive-relative program (`\\tools\\check.exe`) is resolved against different drives here than by the gate runner",
+  "accepted": true,
+  "rounds": [],
+  "url": "https://github.com/dpalfery/kyber-weave/pull/847#discussion_r5100911953"
+ },
+ {
+  "pr": 847,
+  "severity": "suggestion",
+  "kind": "tests",
+  "file": ".claude/skills/conductor-hill-climb/scripts/compare/routing/routing-test.py",
+  "line": 184,
+  "finding": "The posix guards removed here leave `os.killpg` unguarded, and `suppress(OSError)` does not suppress the `AttributeError` raised where `os.killpg` does not exist (Windows)",
+  "accepted": false,
+  "rounds": [],
+  "url": "https://github.com/dpalfery/kyber-weave/pull/847#discussion_r5100911964"
+ },
+ {
+  "pr": 847,
+  "severity": "suggestion",
+  "kind": "tests",
+  "file": "tests/KyberWeave.Application.Tests/Arbiter/ArbiterRuleFolderLoadingTests.cs",
+  "line": 369,
+  "finding": "This theory pins only list-shaped legacy `lens-paths` values; the bare-null (`lens-paths:` with no value) and scalar/mapping shapes a pre-removal file could contain are not exercised",
+  "accepted": true,
+  "rounds": [],
+  "url": "https://github.com/dpalfery/kyber-weave/pull/847#discussion_r5100911974"
+ },
+ {
+  "pr": 847,
+  "severity": "suggestion",
+  "kind": "documents",
+  "file": "tests/KyberWeave.Application.Tests/Arbiter/ArbiterDefaultRulesTests.cs",
+  "line": 273,
+  "finding": "The class summary at lines 12-14 still promises that the shipped rules 'carry the test-file patterns, the `LENS-001` path table and the tuned thresholds'",
+  "accepted": true,
+  "rounds": [
+   2
+  ],
+  "url": "https://github.com/dpalfery/kyber-weave/pull/847#discussion_r5100911982"
+ },
+ {
+  "pr": 847,
+  "severity": "suggestion",
+  "kind": "tests",
+  "file": "tests/KyberWeave.Application.Tests/Review/GateRunServiceTests.cs",
+  "line": 245,
+  "finding": "Both rows are `/`-separated relative paths, leaving three branches of the production ternary (`GateRunService.cs:510`) unpinned",
+  "accepted": true,
+  "rounds": [],
+  "url": "https://github.com/dpalfery/kyber-weave/pull/847#discussion_r5100911990"
+ },
+ {
+  "pr": 847,
+  "severity": "suggestion",
+  "kind": "tests",
+  "file": "tests/KyberWeave.Application.Tests/Doctor/GateProgramsDoctorTests.cs",
+  "line": 61,
+  "finding": "The changed doctor rows cover only `/`-separated relative programs (repository root and per-working-directory)",
+  "accepted": true,
+  "rounds": [],
+  "url": "https://github.com/dpalfery/kyber-weave/pull/847#discussion_r5100912000"
+ },
+ {
+  "pr": 847,
+  "severity": "suggestion",
+  "kind": "tests",
+  "file": "tests/KyberWeave.Kernel.Tests/Processes/ProgramPathCandidatesTests.cs",
+  "line": 11,
+  "finding": "Nothing pins the already-`.exe` case of the now-unconditional append (`ProcessRunner.cs:391-392`)",
+  "accepted": true,
+  "rounds": [],
+  "url": "https://github.com/dpalfery/kyber-weave/pull/847#discussion_r5100912014"
+ },
+ {
+  "pr": 847,
+  "severity": "suggestion",
+  "kind": "documents",
+  "file": "docs/code-review/architecture.md",
+  "line": 871,
+  "finding": "`review.gates` entries have no `fix` key, so 'a `run` or `fix` program' is wrong in this table (copied from the task-gate row at line 627, where `fix` exists)",
+  "accepted": true,
+  "rounds": [],
+  "url": "https://github.com/dpalfery/kyber-weave/pull/847#discussion_r5100912026"
+ },
+ {
+  "pr": 849,
+  "severity": "warning",
+  "kind": "code",
+  "file": "src/KyberWeave.Application/Configuration/FileKyberWeaveConfigRepository.cs",
+  "line": 57,
+  "finding": "Config failures outside `YamlException`/IO escape `TryLoad` and become a bare allow",
+  "accepted": true,
+  "rounds": [
+   2
+  ],
+  "url": "https://github.com/dpalfery/kyber-weave/pull/849#discussion_r5101147558"
+ },
+ {
+  "pr": 849,
+  "severity": "warning",
+  "kind": "code",
+  "file": "src/KyberWeave.Application/Arbiter/ProjectDispatchHookProbe.cs",
+  "line": 196,
+  "finding": "A non-`YamlException` failure reading the VS Code agent frontmatter escapes the probe and becomes a bare allow",
+  "accepted": true,
+  "rounds": [],
+  "url": "https://github.com/dpalfery/kyber-weave/pull/849#discussion_r5101147565"
+ },
+ {
+  "pr": 849,
+  "severity": "warning",
+  "kind": "code",
+  "file": "src/KyberWeave.Application/Docs/Validation/TaskPromptService.cs",
+  "line": 461,
+  "finding": "The new `<earlier-work>` lead inherits the task text's never-cut status with no size bound",
+  "accepted": true,
+  "rounds": [],
+  "url": "https://github.com/dpalfery/kyber-weave/pull/849#discussion_r5101147575"
+ },
+ {
+  "pr": 849,
+  "severity": "warning",
+  "kind": "documents",
+  "file": "docs/kyber-arbiter/runbook.md",
+  "line": 60,
+  "finding": "This contradicts the bullet above it",
+  "accepted": true,
+  "rounds": [],
+  "url": "https://github.com/dpalfery/kyber-weave/pull/849#discussion_r5101147581"
+ },
+ {
+  "pr": 849,
+  "severity": "warning",
+  "kind": "documents",
+  "file": "docs/adr/0070-the-user-level-claude-hook-evaluates-unless-a-project-hook-covers-it.md",
+  "line": 79,
+  "finding": "The Consequences section now contradicts this amendment",
+  "accepted": true,
+  "rounds": [],
+  "url": "https://github.com/dpalfery/kyber-weave/pull/849#discussion_r5101147587"
+ },
+ {
+  "pr": 849,
+  "severity": "warning",
+  "kind": "documents",
+  "file": "docs/adr/0085-tasks-carry-a-difficulty-and-one-technology-and-a-hook-inserts-the-task-prompt.md",
+  "line": 101,
+  "finding": "The Consequences section contradicts this amendment",
+  "accepted": true,
+  "rounds": [
+   1
+  ],
+  "url": "https://github.com/dpalfery/kyber-weave/pull/849#discussion_r5101147593"
+ },
+ {
+  "pr": 849,
+  "severity": "suggestion",
+  "kind": "documents",
+  "file": "docs/kyber-arbiter/architecture.md",
+  "line": 1588,
+  "finding": "State that a Copilot entry counts only when its command is exactly the rendered project line",
+  "accepted": true,
+  "rounds": [],
+  "url": "https://github.com/dpalfery/kyber-weave/pull/849#discussion_r5101147602"
+ },
+ {
+  "pr": 849,
+  "severity": "suggestion",
+  "kind": "tests",
+  "file": "tests/KyberWeave.Testing/Arbiter/FakeProjectDispatchHookProbe.cs",
+  "line": 48,
+  "finding": "Record and answer by `caller`, as the real probe now requires it",
+  "accepted": true,
+  "rounds": [],
+  "url": "https://github.com/dpalfery/kyber-weave/pull/849#discussion_r5101147608"
+ },
+ {
+  "pr": 859,
+  "severity": "warning",
+  "kind": "code",
+  "file": "dash/server/KyberDash.Application/CanonRollupsEngine.cs",
+  "line": 284,
+  "finding": "Executions gathered by harness string can drop an execution from its rollup",
+  "accepted": true,
+  "rounds": [],
+  "url": "https://github.com/dpalfery/kyber-weave/pull/859#discussion_r5104476493"
+ },
+ {
+  "pr": 859,
+  "severity": "warning",
+  "kind": "code",
+  "file": "dash/server/KyberDash.Application/CanonRollupsEngine.cs",
+  "line": 285,
+  "finding": "One run with a blank harness id now aborts the whole rollup projection",
+  "accepted": true,
+  "rounds": [],
+  "url": "https://github.com/dpalfery/kyber-weave/pull/859#discussion_r5104476499"
+ },
+ {
+  "pr": 859,
+  "severity": "suggestion",
+  "kind": "code",
+  "file": "dash/server/KyberDash.Application/CanonRollupsEngine.cs",
+  "line": 288,
+  "finding": "Every execution of every run harness is materialized, including ones the loop discards",
+  "accepted": true,
+  "rounds": [],
+  "url": "https://github.com/dpalfery/kyber-weave/pull/859#discussion_r5104476500"
+ },
+ {
+  "pr": 859,
+  "severity": "suggestion",
+  "kind": "code",
+  "file": "dash/server/KyberDash.Application/CanonRollupsEngine.cs",
+  "line": 626,
+  "finding": "`BuildScorecard` passes the run's full session list unchunked to `SessionHeadersByKeys` (and `SessionContextPeaks` on the next line)",
+  "accepted": true,
+  "rounds": [],
+  "url": "https://github.com/dpalfery/kyber-weave/pull/859#discussion_r5104476881"
+ },
+ {
+  "pr": 859,
+  "severity": "warning",
+  "kind": "code",
+  "file": "dash/server/KyberDash.Data/Repositories/ProjectionStore.cs",
+  "line": 948,
+  "finding": "`SessionContextPeaks` binds every distinct session id into one `IN (...)` statement with no chunking",
+  "accepted": true,
+  "rounds": [],
+  "url": "https://github.com/dpalfery/kyber-weave/pull/859#discussion_r5104476888"
+ },
+ {
+  "pr": 859,
+  "severity": "warning",
+  "kind": "code",
+  "file": "dash/server/KyberDash.Application/CanonSessionProjectorEngine.cs",
+  "line": 998,
+  "finding": "Phantom executions on an unchanged run are invisible here and are never deleted",
+  "accepted": true,
+  "rounds": [],
+  "url": "https://github.com/dpalfery/kyber-weave/pull/859#discussion_r5104476893"
+ },
+ {
+  "pr": 859,
+  "severity": "suggestion",
+  "kind": "code",
+  "file": "dash/server/KyberDash.Application/CanonSessionProjectorEngine.cs",
+  "line": 1009,
+  "finding": "The unchanged test is order-sensitive, so a differently ordered stored set rewrites executions on every pass",
+  "accepted": true,
+  "rounds": [],
+  "url": "https://github.com/dpalfery/kyber-weave/pull/859#discussion_r5104477415"
+ },
+ {
+  "pr": 859,
+  "severity": "warning",
+  "kind": "code",
+  "file": "dash/server/KyberDash.Application/CanonRefreshEngine.cs",
+  "line": 325,
+  "finding": "A refused projection pass leaves the refresh reporting success with pre-refresh rollups",
+  "accepted": true,
+  "rounds": [],
+  "url": "https://github.com/dpalfery/kyber-weave/pull/859#discussion_r5104477419"
+ },
+ {
+  "pr": 859,
+  "severity": "warning",
+  "kind": "tests",
+  "file": "dash/server.tests/KyberDash.Data.Tests/Projection/ProjectionQueryBudgetTests.cs",
+  "line": 60,
+  "finding": "`CheckingWhetherTheProjectionIsCurrent` never executes the count it claims to guard",
+  "accepted": true,
+  "rounds": [],
+  "url": "https://github.com/dpalfery/kyber-weave/pull/859#discussion_r5104477423"
+ },
+ {
+  "pr": 859,
+  "severity": "suggestion",
+  "kind": "tests",
+  "file": "dash/server.tests/KyberDash.Data.Tests/Projection/ProjectionQueryBudgetTests.cs",
+  "line": 42,
+  "finding": "Statement-count equality cannot detect reverting the header reads to full projections",
+  "accepted": true,
+  "rounds": [],
+  "url": "https://github.com/dpalfery/kyber-weave/pull/859#discussion_r5104477921"
+ },
+ {
+  "pr": 859,
+  "severity": "suggestion",
+  "kind": "tests",
+  "file": "dash/server.tests/KyberDash.Data.Tests/Projection/ProjectionQueryBudgetTests.cs",
+  "line": 70,
+  "finding": "Budget assertions are brittle substring checks",
+  "accepted": true,
+  "rounds": [],
+  "url": "https://github.com/dpalfery/kyber-weave/pull/859#discussion_r5104477927"
+ },
+ {
+  "pr": 859,
+  "severity": "suggestion",
+  "kind": "tests",
+  "file": "dash/server.tests/KyberDash.Data.Tests/Projection/ProjectionQueryBudgetTests.cs",
+  "line": 232,
+  "finding": "Returned rollup rows are compared by sample count only, despite the helper claiming every total and metric",
+  "accepted": true,
+  "rounds": [],
+  "url": "https://github.com/dpalfery/kyber-weave/pull/859#discussion_r5104477934"
+ },
+ {
+  "pr": 859,
+  "severity": "suggestion",
+  "kind": "tests",
+  "file": "dash/server.tests/KyberDash.Application.Tests/Fakes/InMemoryRelationalStore.cs",
+  "line": 2299,
+  "finding": "No test exercises the new finite-pressure guard with non-finite or empty data",
+  "accepted": true,
+  "rounds": [
+   1,
+   2
+  ],
+  "url": "https://github.com/dpalfery/kyber-weave/pull/859#discussion_r5104478531"
+ },
+ {
+  "pr": 872,
+  "severity": "critical",
+  "kind": "documents",
+  "file": "docs/dash/architecture.md",
+  "line": 3016,
+  "finding": "The 14-day purge claim is false — nothing is deleted",
+  "accepted": true,
+  "rounds": [],
+  "url": "https://github.com/dpalfery/kyber-weave/pull/872#discussion_r5110176383"
+ },
+ {
+  "pr": 872,
+  "severity": "warning",
+  "kind": "code",
+  "file": "dash/server/KyberDash.Api/Endpoints/DashEndpointMappings.cs",
+  "line": 1029,
+  "finding": "The tray's `scope` field is allow-listed but never read or validated",
+  "accepted": true,
+  "rounds": [
+   1,
+   2
+  ],
+  "url": "https://github.com/dpalfery/kyber-weave/pull/872#discussion_r5110176392"
+ },
+ {
+  "pr": 872,
+  "severity": "warning",
+  "kind": "code",
+  "file": "dash/server/KyberDash.Api/Endpoints/DashEndpointMappings.cs",
+  "line": 1029,
+  "finding": "Duplicate JSON properties are not refused",
+  "accepted": true,
+  "rounds": [
+   1
+  ],
+  "url": "https://github.com/dpalfery/kyber-weave/pull/872#discussion_r5110176400"
+ },
+ {
+  "pr": 872,
+  "severity": "warning",
+  "kind": "code",
+  "file": "dash/web/src/components/maintenance/MaintenancePanel.tsx",
+  "line": 172,
+  "finding": "The 409 refresh reason is guessed from cached state, not the server's answer",
+  "accepted": true,
+  "rounds": [],
+  "url": "https://github.com/dpalfery/kyber-weave/pull/872#discussion_r5110176406"
+ },
+ {
+  "pr": 872,
+  "severity": "warning",
+  "kind": "code",
+  "file": "dash/server/KyberDash.Cli/Program.cs",
+  "line": 750,
+  "finding": "Exception filter omits JsonException and InvalidDataException",
+  "accepted": true,
+  "rounds": [],
+  "url": "https://github.com/dpalfery/kyber-weave/pull/872#discussion_r5110176412"
+ },
+ {
+  "pr": 872,
+  "severity": "warning",
+  "kind": "documents",
+  "file": "docs/dash/architecture.md",
+  "line": 2652,
+  "finding": "Shared settings are not stored in a `metadata` table",
+  "accepted": true,
+  "rounds": [],
+  "url": "https://github.com/dpalfery/kyber-weave/pull/872#discussion_r5110176417"
+ },
+ {
+  "pr": 872,
+  "severity": "warning",
+  "kind": "documents",
+  "file": "docs/todo/kyberdash-wipe-audit-retention-decision.md",
+  "line": 20,
+  "finding": "This row still describes the retired TypeScript engine",
+  "accepted": true,
+  "rounds": [],
+  "url": "https://github.com/dpalfery/kyber-weave/pull/872#discussion_r5110176425"
+ },
+ {
+  "pr": 872,
+  "severity": "warning",
+  "kind": "documents",
+  "file": "docs/todo/README.md",
+  "line": 70,
+  "finding": "'Reclamation itself is done' — a clean never vacuums",
+  "accepted": true,
+  "rounds": [],
+  "url": "https://github.com/dpalfery/kyber-weave/pull/872#discussion_r5110176430"
+ },
+ {
+  "pr": 872,
+  "severity": "warning",
+  "kind": "documents",
+  "file": "docs/todo/kyberdash-job-problem-reconciliation.md",
+  "line": 39,
+  "finding": "Acceptance criteria target a problem row the C# engine never writes",
+  "accepted": true,
+  "rounds": [],
+  "url": "https://github.com/dpalfery/kyber-weave/pull/872#discussion_r5110176440"
+ },
+ {
+  "pr": 872,
+  "severity": "suggestion",
+  "kind": "code",
+  "file": "dash/server/KyberDash.Application/Services/CleanService.cs",
+  "line": 235,
+  "finding": "A null harness entry crashes with NullReferenceException instead of the documented ArgumentException",
+  "accepted": true,
+  "rounds": [],
+  "url": "https://github.com/dpalfery/kyber-weave/pull/872#discussion_r5110176451"
+ },
+ {
+  "pr": 872,
+  "severity": "suggestion",
+  "kind": "code",
+  "file": "dash/server/KyberDash.Application/Services/JobSchedulerService.cs",
+  "line": 246,
+  "finding": "RunAlone unconditionally resurrects the pre-run state",
+  "accepted": true,
+  "rounds": [],
+  "url": "https://github.com/dpalfery/kyber-weave/pull/872#discussion_r5110176452"
+ },
+ {
+  "pr": 872,
+  "severity": "suggestion",
+  "kind": "code",
+  "file": "dash/server/KyberDash.Cli/Program.cs",
+  "line": 796,
+  "finding": "A repeated --reingest-weeks silently takes the last value",
+  "accepted": true,
+  "rounds": [],
+  "url": "https://github.com/dpalfery/kyber-weave/pull/872#discussion_r5110176454"
+ },
+ {
+  "pr": 872,
+  "severity": "suggestion",
+  "kind": "code",
+  "file": "dash/server/KyberDash.Cli/Program.cs",
+  "line": 806,
+  "finding": "--db/--state-dir accept a following flag as their value",
+  "accepted": true,
+  "rounds": [
+   1,
+   2
+  ],
+  "url": "https://github.com/dpalfery/kyber-weave/pull/872#discussion_r5110176457"
+ },
+ {
+  "pr": 872,
+  "severity": "suggestion",
+  "kind": "code",
+  "file": "dash/tray/src-tauri/src/runtime.rs",
+  "line": 36,
+  "finding": "BUSY_JOB misdescribes a hosted-elsewhere refusal",
+  "accepted": true,
+  "rounds": [],
+  "url": "https://github.com/dpalfery/kyber-weave/pull/872#discussion_r5110176462"
+ }
+]

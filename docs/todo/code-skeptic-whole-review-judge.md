@@ -10,9 +10,12 @@ last-reviewed: 2026-12-31
 
 # Build a judge that scores the whole Code Skeptic review
 
-**Next action: the owner decides whether an approved plan excuses lost data, then the judge's instructions are corrected and
-tested on findings the owner has not marked yet.** The judge is built. Its first test failed: it matched 6 of the owner's 12
-marks and needed 10. No review has been scored.
+**The owner stopped the judge on 2026-12-31.** It matched 6 of their 12 marks where 10 were needed, and a judge that checks a
+reviewer was not worth its cost. No review was scored with it.
+
+**Next action: get closer to Kilo.** Our reviewer now runs on the commit Kilo first reviewed, and what only Kilo found is the
+feedback. After two rounds on five pull requests it finds 9 or 10 of Kilo's 57 accepted findings. `RESULTS.md` has the rounds,
+and `kilo-round1.json` lists every finding. The rest of this file describes the judge and is kept as a record.
 
 The Code Skeptic is a low-cost, single-agent code reviewer (skill `kw-code-skeptic`, added in
 [pull request 829](https://github.com/dpalfery/kyber-weave/pull/829)). Its old judge scored almost only bugs, and called
@@ -62,7 +65,7 @@ Each run makes a fresh folder on purpose: an old one stays tied to the checkout 
 2. Listing what should have been found is paid for, one change first to get the real price.
 3. The newest reviewer is judged first.
 
-## Decision waiting for the owner
+## Decision the judge was waiting for
 
 Does an approved plan excuse lost data? The design says never, but the owner marked such a finding "by design" (mark 10).
 

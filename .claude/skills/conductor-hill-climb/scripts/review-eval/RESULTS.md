@@ -455,3 +455,23 @@ Set before the other eight runs. `skeptic` with the skill at the commit of this 
 - Splitting one review gave 11 claims, the number counted by hand. The two matching agents agreed on all 15 claims, with only one real match among them. Together with a model check these cost 51.6 units.
 
 Next, by the design: correct the instructions and test them on **other** findings, which need new marks from the owner. Correcting them until these 12 match would prove nothing.
+
+# Against Kilo's first reviews, 2026-12-31
+
+The owner stopped the judge and chose a simpler test: run our reviewer on the commit Kilo first reviewed, and treat what Kilo found and we did not as the feedback. Repeat until we are close to Kilo.
+
+Five merged pull requests (844, 847, 849, 859, 872), `skeptic`, `gpt-6.1-terra`, one run each. Kilo's first reviews hold 58 findings; the author fixed or accepted 57, which is the list. A match is the same failure in the same place, compared by hand by the lead, who also wrote the instructions. The changes are in `cases-kilo1.json`; each finding, and the rounds that caught it, are in `kilo-round1.json`.
+
+| | Round 1: the skill as merged | Round 2: three additions |
+|---|---|---|
+| Kilo's accepted findings also found | 10 of 57 (18%) | 9 of 57 (16%) |
+| Of those Kilo marked warning or critical | 6 of 27 | 5 of 27 |
+| Code / tests / documents | 7 of 30 / 2 of 15 / 1 of 12 | 6 of 30 / 2 of 15 / 1 of 12 |
+| Lines reported | 50 | 63 |
+| Cost for each review | $0.29 | $0.34 |
+
+**Round 2 did not help.** The additions were: walk each changed function through its failures, check every changed statement in a document against the code, and ask what broken code would still pass each test. The reviewer wrote more, but not more of what Kilo found. The two rounds together found 12 of 57, so luck between runs is as large as the effect of the text. The additions stay in the skill for now, unproven.
+
+- **Kilo is not a complete list either.** Of the findings only we made, six were checked. Four are real: a failed re-import after a clean reported as success (872, fixed later), the receiver left paused when pausing fails (872), and two that are still in `main` on this date: updating a parent session drops its unchanged child's parent link, and a harness that reports zero cache reads shows no cache hit rate (859). Two follow a decision in the code or its tests. The rest were not checked.
+- **The setup shortened REVIEW.md in both rounds.** It left out "Unbounded work", among others, which covers at least three of Kilo's findings. Runs prepared from now on get the whole file.
+- 848, 837, 846 and 860 are kept unread by the reviewer, to confirm an improvement on changes it was not tuned on.

@@ -1,4 +1,4 @@
-# A judge for the whole review (built 2026-12-31, not trusted yet)
+# A judge for the whole review (built and stopped 2026-12-31)
 
 The judge gives one score for each of six areas and no total. `judge.py` is the judge and says how to run it. Its first test against David's marks failed; `../RESULTS.md` has the result. Nothing here is a result.
 

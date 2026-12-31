@@ -43,7 +43,7 @@ last-reviewed: YYYY-MM-DD
 
 | Todo | Component | Status | Description |
 |---|---|---|---|
-| [code-skeptic-whole-review-judge.md](code-skeptic-whole-review-judge.md) | KyberSquad | draft | Build the judge that scores the whole Code Skeptic review (tests, standards, plan, security, maintainability, bugs); it is built, but matched only 6 of the owner's 12 marks (10 needed), and it waits for one owner decision before it is corrected and tested again. |
+| [code-skeptic-whole-review-judge.md](code-skeptic-whole-review-judge.md) | KyberSquad | draft | Bring the Code Skeptic close to Kilo: run it on the commit Kilo first reviewed and learn from what only Kilo found (9 or 10 of 57 so far). The judge this file first described is stopped. |
 | [open-hill-climb-fixes.md](open-hill-climb-fixes.md) | KyberSquad | draft | Conductor defects still open after the 2026-11-28 hill climb and comparison run (docs-tool looping, checkout guard, race-test findings, review cost), each with fix ideas and the owner decision it needs |
 | [csharp-standards-remediation.md](csharp-standards-remediation.md) | CI Pipelines | draft | Bring the codebase in line with the 2026-11-26 C# and SQLite rules: a 699-violation analyzer ratchet, an opencode inventory pass on the local Qwen model, then up to three parallel fixers per wave. |
 | [slop-cleanup-backlog.md](slop-cleanup-backlog.md) | KyberDash | draft | Clean up existing slop reported by slopwatch (279), slop-scan (30) and AI-SLOP-Detector (766) in five prioritized batches, starting with C# and `dash/` catch blocks. |

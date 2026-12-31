@@ -41,30 +41,18 @@ TRIGGERS = {
     "performance": r"\bSELECT\b|(?i:\bselect\s[^;]*?\bfrom\b|\bdelete\s+from\b|\binsert\s+(or\s+\w+\s+)?into\b)",
     "blast-radius-revertibility": r"(?i:\bcreate\s+table\b|\balter\s+table\b)|SchemaVersion",
 }
-TECH = {".cs": [2, 3, 5, 6, 7, 9, 10, 12, 14, 15, 16], ".tsx": [1, 2, 8, 15, 16], ".ts": [1, 2, 8, 15, 16]}
-ALWAYS = [1, 3, 10, 11]
 
 
 def git(repo, *args):
     return subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True, text=True, errors="replace").stdout
 
 
-def rules_for(clone, base, files):
-    """The general review rules plus the numbered sections that match the changed files."""
+def rules_for(clone, base):
+    """The whole REVIEW.md, as a real review reads it. Until 2026-12-31 only some sections were given."""
     try:
-        text = git(clone, "show", f"{base}:REVIEW.md")
+        return git(clone, "show", f"{base}:REVIEW.md")
     except subprocess.CalledProcessError:
         return "This repository has no REVIEW.md. Follow its AGENTS.md.\n"
-    wanted = set(ALWAYS)
-    for f in files:
-        wanted |= set(TECH.get(pathlib.Path(f).suffix.lower(), []))
-    keep = []
-    for part in re.split(r"(?m)^(?=#{2,3} )", text):
-        head = part.splitlines()[0] if part else ""
-        number = re.match(r"### (\d+)\.", head)
-        if head in ("## Ground rules", "## What not to flag", "### Scope discipline") or (number and int(number[1]) in wanted):
-            keep.append(part)
-    return "".join(keep) or text  # an older REVIEW.md without these headings is given whole
 
 
 def load_cases():
@@ -115,11 +103,10 @@ def prepare(*ids):
         git(clone, "worktree", "add", "-q", "--detach", str(out / "tree"), case["head"])
         pack = out / "pack"
         diff = git(clone, "diff", base, case["head"])
-        files = git(clone, "diff", "--name-only", "-z", base, case["head"]).split("\0")[:-1]
         (pack / "diff.patch").write_text(diff)
         (pack / "changed-files.txt").write_text(git(clone, "diff", "--stat=200", base, case["head"]))
         (pack / "request.md").write_text(request_for(case, clone, base))
-        (pack / "rules.md").write_text(rules_for(clone, base, files))
+        (pack / "rules.md").write_text(rules_for(clone, base))
         code = git(clone, "diff", base, case["head"], "--", "*.cs", "*.ts", "*.tsx", ":!*[Tt]ests/*", ":!*.spec.ts")
         added = "\n".join(l[1:] for l in code.splitlines() if l.startswith("+") and not l.startswith("+++"))
         fired = [t for t, pattern in TRIGGERS.items() if re.search(pattern, added)]
