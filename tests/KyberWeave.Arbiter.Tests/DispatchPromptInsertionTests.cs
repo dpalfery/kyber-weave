@@ -449,6 +449,21 @@ public sealed class DispatchPromptInsertionTests
         Assert.Empty(prompts.Requests);
     }
 
+    /// <summary>
+    /// With the label the same line is Squad's mistake, so it reaches the prompt service, which can say what is wrong,
+    /// rather than falling through to a role-only prompt.
+    /// </summary>
+    [Fact]
+    public void ALabelledTechnologyThatNamesNoStandardsFolderStillReachesThePromptService()
+    {
+        ScriptedPrompts prompts = new();
+
+        _ = DispatchPromptInsertion.Expand(
+            "KYBER-ARBITER: true\nTECHNOLOGY: compare these two frameworks", Context(prompts), "dev-easy");
+
+        Assert.Equal("compare these two frameworks", Assert.Single(prompts.Requests).Technology);
+    }
+
     /// <summary>The label is the judge's: exactly <c>true</c>, written once.</summary>
     [Theory]
     [InlineData("KYBER-ARBITER: false\n\nFind the parser.")]

@@ -219,15 +219,18 @@ public sealed class ArbiterOffHookInstallRenderingTests : IDisposable
             return;
         }
 
-        Assert.Contains($"\"--harness\", \"{harness}\"", hookFile, StringComparison.Ordinal);
-        if (scope == SquadDeploymentScope.Global)
+        // The call that starts the hook, with its whole argument list, and the tools it starts it for.
+        (string spawn, string gate) = target switch
         {
-            Assert.Contains($"\"{harness}\", \"--scope\", \"global\"]", hookFile, StringComparison.Ordinal);
-        }
-        else
-        {
-            Assert.Contains($"\"--harness\", \"{harness}\"]", hookFile, StringComparison.Ordinal);
-        }
+            SquadTarget.Kilo => ("Bun.spawn([\"kyber-weave-arbiter\", ", "![\"task\"].includes(input.tool)"),
+            SquadTarget.OpenCode => ("Bun.spawn([\"kyber-weave-arbiter\", ", "![\"task\",\"subagent\"].includes(event.tool)"),
+            SquadTarget.Pi => ("spawnSync(\"kyber-weave-arbiter\", [", "event.toolName !== \"Agent\""),
+            SquadTarget.CommandCode => ("spawnSync(\"kyber-weave-arbiter\", [", "toolName !== \"agent\""),
+            _ => throw new ArgumentOutOfRangeException(nameof(target), target, "Not a plugin harness."),
+        };
+        string global = scope == SquadDeploymentScope.Global ? ", \"--scope\", \"global\"" : string.Empty;
+        Assert.Contains($"{spawn}\"hook\", \"--harness\", \"{harness}\"{global}]", hookFile, StringComparison.Ordinal);
+        Assert.Contains(gate, hookFile, StringComparison.Ordinal);
     }
 
     // What Squad writes at user scope is what the doctor and the gating report read back as a hook.
