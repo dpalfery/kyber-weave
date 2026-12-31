@@ -112,8 +112,9 @@ public sealed class CanonicalSquadTree
 
     /// <summary>Reads the render's inputs onto a request, as the registry does before it renders.</summary>
     /// <param name="request">The request to prepare.</param>
+    /// <param name="globalRoots">Resolves global roots; none when the render embeds none.</param>
     /// <returns>The prepared request.</returns>
-    public SquadRenderRequest Prepare(SquadRenderRequest request) => Services.RenderInputReader().Prepare(request);
+    public SquadRenderRequest Prepare(SquadRenderRequest request, ISquadGlobalRootResolver? globalRoots = null) => Services.RenderInputReader().Prepare(request, globalRoots);
 
     /// <summary>Creates a registry over the renderers that reads its render inputs from this tree's file system.</summary>
     /// <param name="renderers">The renderers the registry holds.</param>
@@ -168,10 +169,11 @@ public static class CanonicalSquadTreeExtensions
 {
     /// <summary>Reads the render's inputs onto the request from the tree's file system.</summary>
     /// <param name="request">The request to prepare.</param>
+    /// <param name="globalRoots">Resolves global roots; none when the render embeds none.</param>
     /// <param name="tree">The tree whose file system holds the Squad source.</param>
     /// <returns>The prepared request.</returns>
-    public static SquadRenderRequest Prepared(this SquadRenderRequest request, CanonicalSquadTree tree) =>
-        tree.Prepare(request);
+    public static SquadRenderRequest Prepared(this SquadRenderRequest request, CanonicalSquadTree tree, ISquadGlobalRootResolver? globalRoots = null) =>
+        tree.Prepare(request, globalRoots);
 }
 
 /// <summary>Reads a render request's inputs from an in-memory file system holding a Squad source.</summary>
@@ -179,8 +181,9 @@ public static class InMemoryRenderRequestExtensions
 {
     /// <summary>Reads the render's inputs onto the request from the file system.</summary>
     /// <param name="request">The request to prepare.</param>
+    /// <param name="globalRoots">Resolves global roots; none when the render embeds none.</param>
     /// <param name="files">The file system holding the Squad source.</param>
     /// <returns>The prepared request.</returns>
-    public static SquadRenderRequest Prepared(this SquadRenderRequest request, InMemoryFileSystem files) =>
-        new InMemorySquadServices(files).RenderInputReader().Prepare(request);
+    public static SquadRenderRequest Prepared(this SquadRenderRequest request, InMemoryFileSystem files, ISquadGlobalRootResolver? globalRoots = null) =>
+        new InMemorySquadServices(files).RenderInputReader().Prepare(request, globalRoots);
 }

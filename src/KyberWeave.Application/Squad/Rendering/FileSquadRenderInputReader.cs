@@ -23,7 +23,7 @@ public sealed class FileSquadRenderInputReader(
     IProcessEnvironment processEnvironment) : ISquadRenderInputReader
 {
     /// <inheritdoc />
-    public SquadRenderRequest Prepare(SquadRenderRequest request)
+    public SquadRenderRequest Prepare(SquadRenderRequest request, ISquadGlobalRootResolver? globalRoots = null)
     {
         ArgumentNullException.ThrowIfNull(request);
         if (request.DiskInputs is not null)
@@ -56,25 +56,25 @@ public sealed class FileSquadRenderInputReader(
             baselineFailure = exception;
         }
 
-        ISquadGlobalRootResolver? roots = request.GlobalRoots is null
-            ? null
-            : new MemoizedSquadGlobalRoots(request.GlobalRoots);
-        Func<string, string?> environment = request.EnvironmentReader ?? processEnvironment.GetVariable;
-        (bool declared, string? overlayText, Exception? overlayFailure) =
+        ISquadGlobalRootResolver? roots = globalRoots is null ? null : new MemoizedSquadGlobalRoots(globalRoots);
+        IReadOnlyDictionary<string, string?> variables = request.OperatorChannelEnvironment
+            ?? SquadOperatorChannel.ReadEnvironment(processEnvironment.GetVariable);
+        Func<string, string?> environment = name => variables.GetValueOrDefault(name);
+        (bool declared, string? overlayText, Exception? overlayFailure, string? probedRoot) =
             ReadOperatorChannel(request, environment, roots, source);
 
         return request with
         {
-            EnvironmentReader = environment,
+            OperatorChannelEnvironment = variables,
             PreloadedSource = source,
-            GlobalRoots = roots,
             DiskInputs = new SquadRenderDiskInputs(
                 sourceFailure,
                 baselineBlock,
                 baselineFailure,
                 overlayText,
                 overlayFailure,
-                declared),
+                declared,
+                probedRoot),
         };
     }
 
@@ -82,7 +82,7 @@ public sealed class FileSquadRenderInputReader(
         exception is SquadSourceValidationException or SquadRenderValidationException or JsonException or InvalidOperationException
         || FileFailure.Is(exception);
 
-    private (bool Declared, string? OverlayText, Exception? OverlayFailure) ReadOperatorChannel(
+    private (bool Declared, string? OverlayText, Exception? OverlayFailure, string? ProbedRoot) ReadOperatorChannel(
         SquadRenderRequest request,
         Func<string, string?> environment,
         ISquadGlobalRootResolver? roots,
@@ -93,13 +93,13 @@ public sealed class FileSquadRenderInputReader(
             || !request.Targets.Contains(SquadTarget.Copilot)
             || !SquadOperatorChannel.IsGateOn(environment))
         {
-            return (false, null, null);
+            return (false, null, null, null);
         }
 
         SquadOperatorChannelServerName server = SquadOperatorChannel.ResolveServerName(environment);
         if (server.Name is not { } serverName)
         {
-            return (false, null, null);
+            return (false, null, null, null);
         }
 
         string copilotRoot;
@@ -110,12 +110,12 @@ public sealed class FileSquadRenderInputReader(
         catch (ArgumentException)
         {
             // The render resolves the same root and reports the failure itself.
-            return (false, null, null);
+            return (false, null, null, null);
         }
 
         if (!copilotProbe.HasServer(copilotRoot, serverName))
         {
-            return (false, null, null);
+            return (false, null, null, copilotRoot);
         }
 
         string overlaySourceDirectory = files.DirectoryExists(request.SourceDirectory)
@@ -123,11 +123,11 @@ public sealed class FileSquadRenderInputReader(
             : source?.RootPath ?? request.SourceDirectory;
         try
         {
-            return (true, overlay.ReadText(overlaySourceDirectory), null);
+            return (true, overlay.ReadText(overlaySourceDirectory), null, copilotRoot);
         }
         catch (SquadRenderValidationException exception)
         {
-            return (true, null, exception);
+            return (true, null, exception, copilotRoot);
         }
     }
 }

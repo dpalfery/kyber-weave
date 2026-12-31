@@ -243,7 +243,7 @@ public sealed class SessionKwSkillLoadsTests
         Assert.Equal(
             (IReadOnlyList<string>)[nameof(InMemoryRelationalStore.SessionHeadersByKeys)],
             store.SessionProjectionReadLog
-                .Where(static read => read is not ("ListSessionProjections" or "ListHarnessRollups"))
+                .Where(static read => read is not ("CountSessionProjections" or "ListHarnessRollups"))
                 .ToList());
         Assert.DoesNotContain(store.ReadLog, static read => ContentBearingReads.Contains(read));
 

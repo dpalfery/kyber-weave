@@ -130,7 +130,7 @@ public sealed class SquadDeploymentPlanner : ISquadDeploymentPlanner
             preconditions,
             SquadStateMutation.Write,
             SquadStateMutation.Write,
-            globalRoots);
+            usesPerTargetRoots: globalRoots is not null);
     }
 
     /// <summary>Preflights an update while preserving locally edited receipt-owned files by default.</summary>
@@ -337,10 +337,10 @@ public sealed class SquadDeploymentPlanner : ISquadDeploymentPlanner
             preconditions,
             SquadStateMutation.Write,
             SquadStateMutation.Write,
-            globalRoots,
             isSingleRootLayout: nextLayout == SquadReceiptLayout.SingleRoot,
             blockDrifts: blockPlan.BlockDrifts,
-            degradedFiles: degradedFiles);
+            degradedFiles: degradedFiles,
+            usesPerTargetRoots: globalRoots is not null);
     }
 
     /// <summary>Preflights an ownership-aware uninstall without changing the deployment tree.</summary>
@@ -465,8 +465,8 @@ public sealed class SquadDeploymentPlanner : ISquadDeploymentPlanner
             preconditions,
             hasRetainedFiles ? SquadStateMutation.Keep : SquadStateMutation.Delete,
             hasRetainedFiles ? SquadStateMutation.Write : SquadStateMutation.Delete,
-            globalRoots,
-            isSingleRootLayout);
+            isSingleRootLayout: isSingleRootLayout,
+            usesPerTargetRoots: globalRoots is not null);
     }
 
     private static SquadReceiptLayout ResolveNextLayout(

@@ -1,6 +1,7 @@
 using System.Reflection;
 using System.Text;
 using KyberWeave.Contracts.Host;
+using KyberWeave.Domain.Host;
 
 namespace KyberWeave.Data.Host;
 

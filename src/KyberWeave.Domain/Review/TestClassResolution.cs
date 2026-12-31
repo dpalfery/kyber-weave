@@ -1,4 +1,4 @@
-namespace KyberWeave.Contracts.Repositories;
+namespace KyberWeave.Domain.Review;
 
 /// <summary>The test classes that cover a changed file.</summary>
 /// <param name="Classes">Fully qualified class names, each verified to exist in a source file.</param>

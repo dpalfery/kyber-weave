@@ -5,6 +5,7 @@ using KyberWeave.Contracts.Repositories;
 using KyberWeave.Contracts.Services;
 using KyberWeave.Core.Configuration;
 using KyberWeave.Core.FileSystem;
+using KyberWeave.Domain.Docs;
 
 namespace KyberWeave.Arbiter.Hooks;
 

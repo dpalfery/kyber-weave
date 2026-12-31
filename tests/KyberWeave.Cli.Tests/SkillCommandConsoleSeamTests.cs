@@ -3,6 +3,7 @@ using KyberWeave.Contracts.Services;
 using KyberWeave.Core.Diagnostics;
 using KyberWeave.Core.Skills.Model;
 using KyberWeave.Core.Skills.Routing;
+using KyberWeave.Domain.Skills;
 using KyberWeave.Tests.Fakes;
 using Spectre.Console.Testing;
 using Xunit;

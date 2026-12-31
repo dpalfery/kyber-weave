@@ -6,6 +6,8 @@ using System.Text.Json.Serialization;
 using KyberWeave.Contracts.Host;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.FileSystem;
+using KyberWeave.Domain.Files;
+using KyberWeave.Domain.Host;
 
 namespace KyberWeave.Core.Squad.Deployment;
 
@@ -34,6 +36,7 @@ public sealed class SquadTransaction : ISquadTransaction
 
     private readonly IWritableFileSystem _files;
     private readonly IIdGenerator _ids;
+    private readonly ISquadGlobalRootResolver? _globalRoots;
     private readonly ILease _lease;
     private readonly ISquadTransactionObserver? _observer;
     private readonly IFileSystemPathSemantics _semantics;
@@ -46,6 +49,7 @@ public sealed class SquadTransaction : ISquadTransaction
     /// <param name="semantics">The canonical spellings and containment rules for deployment paths.</param>
     /// <param name="lease">Serialises deployments of one root, across processes.</param>
     /// <param name="ids">Names a transaction and its temporary files.</param>
+    /// <param name="globalRoots">Resolves each target's global root; null keeps every plan under its own root.</param>
     /// <param name="observer">Told of each durable step; none when null.</param>
     public SquadTransaction(
         ISquadStateStore stateStore,
@@ -53,6 +57,7 @@ public sealed class SquadTransaction : ISquadTransaction
         IFileSystemPathSemantics semantics,
         ILease lease,
         IIdGenerator ids,
+        ISquadGlobalRootResolver? globalRoots,
         ISquadTransactionObserver? observer = null)
     {
         ArgumentNullException.ThrowIfNull(stateStore);
@@ -65,6 +70,7 @@ public sealed class SquadTransaction : ISquadTransaction
         _semantics = semantics;
         _lease = lease;
         _ids = ids;
+        _globalRoots = globalRoots;
         _observer = observer;
     }
 
@@ -617,7 +623,7 @@ public sealed class SquadTransaction : ISquadTransaction
         IntentFile[] files = plan.FileMutations
             .Select(mutation =>
             {
-                string physicalRoot = plan.ResolvePhysicalRoot(mutation.Target);
+                string physicalRoot = plan.ResolvePhysicalRoot(mutation.Target, _globalRoots);
                 string fullPath = SquadPathPolicy.ResolveFile(physicalRoot, mutation.RelativePath, _semantics);
 
                 return new IntentFile(
@@ -715,7 +721,7 @@ public sealed class SquadTransaction : ISquadTransaction
         SquadDeploymentPlan plan,
         SquadFilePrecondition precondition)
     {
-        string fullPath = plan.ResolvePhysicalPath(precondition.Target, precondition.RelativePath, _semantics);
+        string fullPath = plan.ResolvePhysicalPath(precondition.Target, precondition.RelativePath, _globalRoots, _semantics);
         OriginalEntryKind kind = TransactionSupport.GetEntryKind(_files, fullPath);
         if (precondition.Kind == SquadFilePreconditionKind.Missing)
         {

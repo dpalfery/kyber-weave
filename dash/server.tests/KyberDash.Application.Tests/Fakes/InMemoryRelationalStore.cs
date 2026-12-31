@@ -292,6 +292,15 @@ public class InMemoryRelationalStore :
                 UpsertSessionCore(working, session);
             }
 
+            TableMetadata linkMeta = GetTableMetadata("record_session_link");
+            List<string> previousOwners =
+            [
+                .. batch.Records
+                    .Select(record => FindRowByKey(working, "record_session_link", [("span_id", record.RecordId)]))
+                    .OfType<object?[]>()
+                    .Select(row => GetString(linkMeta, row, "session_key")),
+            ];
+
             HashSet<string> seenRecords = new(StringComparer.Ordinal);
             foreach (CollectedRecord record in batch.Records)
             {
@@ -326,7 +335,9 @@ public class InMemoryRelationalStore :
             }
             else if (batch.Sessions.Count > 0 || batch.Records.Count > 0)
             {
-                AdvanceWriteMarker(working, StoreWriteMarker.DirtySessionKeysOf(batch));
+                SortedSet<string>? dirtyKeys = StoreWriteMarker.DirtySessionKeysOf(batch);
+                dirtyKeys?.UnionWith(previousOwners);
+                AdvanceWriteMarker(working, dirtyKeys);
             }
 
             state = working;
@@ -2246,6 +2257,53 @@ public class InMemoryRelationalStore :
     }
 
     /// <inheritdoc />
+    public int CountSessionProjections()
+    {
+        lock (syncRoot)
+        {
+            NoteSessionProjectionRead(nameof(CountSessionProjections));
+            return state.GetRows("session_projection").Count;
+        }
+    }
+
+    /// <inheritdoc />
+    public IReadOnlyList<StoredSessionHeader> ListSessionHeaders()
+    {
+        lock (syncRoot)
+        {
+            NoteSessionProjectionRead(nameof(ListSessionHeaders));
+            return SessionProjectionHeadersInScope(state, null);
+        }
+    }
+
+    /// <inheritdoc />
+    public IReadOnlyList<StoredSessionContextPeak> SessionContextPeaks(IReadOnlyCollection<string>? sessionIds = null)
+    {
+        lock (syncRoot)
+        {
+            NoteSessionProjectionRead(nameof(SessionContextPeaks));
+            HashSet<string>? keys = sessionIds is null ? null : new(sessionIds, StringComparer.Ordinal);
+            List<StoredSessionContextPeak> peaks = [];
+            foreach (object?[] row in state.GetRows("session_projection"))
+            {
+                StoredSessionProjection projection = MaterializeSessionProjection(state, row);
+                if (projection.Context is not StoredSessionContext context || keys?.Contains(projection.SessionId) == false)
+                {
+                    continue;
+                }
+
+                peaks.Add(new StoredSessionContextPeak(
+                    projection.SessionId,
+                    context.ContextLimitSource,
+                    context.DerivedCounts.Count > 0,
+                    context.Turns.Max(static turn => turn.Pressure is double pressure && double.IsFinite(pressure) ? pressure : (double?)null)));
+            }
+
+            return peaks;
+        }
+    }
+
+    /// <inheritdoc />
     public IReadOnlyList<StoredSessionHeader> SessionHeadersByKeys(IReadOnlyCollection<string> sessionIds)
     {
         ArgumentNullException.ThrowIfNull(sessionIds);
@@ -2596,6 +2654,23 @@ public class InMemoryRelationalStore :
 
             return results;
         }
+    }
+
+    /// <inheritdoc />
+    public IReadOnlyList<StoredExecution> ListExecutions()
+    {
+        lock (syncRoot)
+        {
+            return [.. state.GetRows("execution").Select(row => MaterializeExecution(state, row))];
+        }
+    }
+
+    /// <inheritdoc />
+    public IReadOnlyList<StoredExecution> ListExecutionsForRuns(IReadOnlyList<string> runIds)
+    {
+        ArgumentNullException.ThrowIfNull(runIds);
+        HashSet<string> wanted = new(runIds, StringComparer.Ordinal);
+        return [.. ListExecutions().Where(execution => wanted.Contains(execution.RunId))];
     }
 
     /// <inheritdoc />

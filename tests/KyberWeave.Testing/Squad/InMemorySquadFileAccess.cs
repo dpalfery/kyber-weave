@@ -1,4 +1,5 @@
 using KyberWeave.Contracts.Repositories;
+using KyberWeave.Domain.Squad;
 using KyberWeave.Tests.FileSystem;
 
 namespace KyberWeave.Testing.Squad;

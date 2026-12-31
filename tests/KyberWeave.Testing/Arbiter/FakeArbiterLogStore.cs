@@ -1,6 +1,7 @@
 using System.Text;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.Arbiter.Facts;
+using KyberWeave.Domain.Arbiter;
 
 namespace KyberWeave.Tests.Arbiter;
 

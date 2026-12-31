@@ -1,10 +1,12 @@
 using System.Text.Json;
 using KyberWeave.Cli.Commands.Run;
+using KyberWeave.Contracts.Repositories;
 using KyberWeave.Contracts.Services;
 using KyberWeave.Core.Configuration;
 using KyberWeave.Core.Diagnostics;
 using KyberWeave.Core.RunStart;
 using KyberWeave.Core.Squad.Briefs;
+using KyberWeave.Domain.RunStart;
 using KyberWeave.Tests.Fakes;
 using Spectre.Console.Testing;
 using Xunit;
@@ -255,12 +257,22 @@ public sealed class RunStartCommandConsoleTests : IDisposable
             0,
             Repository));
 
+    [Fact]
+    public async Task Execute_GivenAnExecutor_HandsItToTheRunStart()
+    {
+        ScriptedProcessRunner executor = new();
+
+        _ = await Run(Valid(new RunStartSettings()), executor);
+
+        Assert.Same(executor, Assert.Single(_starts.Executors));
+    }
+
     private string Output() => _markup.Output.Replace("\r\n", "\n", StringComparison.Ordinal);
 
-    private async Task<int> Run(RunStartSettings settings)
+    private async Task<int> Run(RunStartSettings settings, IProcessRunner? executor = null)
     {
         FakeProcessEnvironment environment = new(currentDirectory: "/kw/work");
-        RunStartCommand command = new(_runners, _starts, _briefs, _configs, environment, _markup, _standard);
+        RunStartCommand command = new(_runners, _starts, _briefs, _configs, environment, _markup, _standard, executor);
         return await command.ExecuteAsync(null!, settings, CancellationToken.None);
     }
 
@@ -345,11 +357,17 @@ public sealed class RunStartCommandConsoleTests : IDisposable
     {
         public List<RunStartRequest> Requests { get; } = [];
 
+        public List<IProcessRunner?> Executors { get; } = [];
+
         public RunStartOutcome Outcome { get; set; } = new(RunStartStatus.Started, [], null);
 
-        public Task<RunStartOutcome> StartAsync(RunStartRequest request, CancellationToken cancellationToken = default)
+        public Task<RunStartOutcome> StartAsync(
+            RunStartRequest request,
+            IProcessRunner? indexExecutor = null,
+            CancellationToken cancellationToken = default)
         {
             Requests.Add(request);
+            Executors.Add(indexExecutor);
             return Task.FromResult(Outcome);
         }
     }

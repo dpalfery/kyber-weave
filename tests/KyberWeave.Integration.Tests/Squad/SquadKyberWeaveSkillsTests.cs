@@ -289,9 +289,8 @@ public sealed class SquadKyberWeaveSkillsTests : IClassFixture<SquadKyberWeavePa
                 extracted,
                 [target],
                 SquadDeploymentScope.Global,
-                GlobalRoots: harness.GlobalRoots,
-                PreloadedSource: source).Prepared();
-            SquadRenderResult render = await renderer.RenderAsync(request);
+                PreloadedSource: source).Prepared(harness.GlobalRoots);
+            SquadRenderResult render = await renderer.RenderAsync(request, harness.GlobalRoots);
             Assert.True(
                 render.Success && render.Errors.Count == 0,
                 $"{target} did not render the loaded source cleanly: {string.Join("; ", render.Errors)}");

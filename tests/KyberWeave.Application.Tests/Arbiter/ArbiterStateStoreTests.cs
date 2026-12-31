@@ -1,6 +1,6 @@
-using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.Arbiter.Facts;
 using KyberWeave.Core.Arbiter.Stores;
+using KyberWeave.Domain.Arbiter;
 using KyberWeave.Tests.Arbiter;
 using KyberWeave.Tests.Fakes;
 using KyberWeave.Tests.FileSystem;

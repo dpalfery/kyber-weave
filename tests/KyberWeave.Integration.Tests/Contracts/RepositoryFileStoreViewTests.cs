@@ -1,6 +1,7 @@
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Data.Docs.FileSystem;
 using KyberWeave.Data.Hooks;
+using KyberWeave.Domain.Files;
 using Xunit;
 
 namespace KyberWeave.Integration.Tests.Contracts;

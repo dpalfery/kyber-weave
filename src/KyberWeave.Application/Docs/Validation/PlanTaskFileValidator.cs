@@ -8,6 +8,7 @@ using KyberWeave.Core.Diagnostics;
 using KyberWeave.Core.Docs.Model;
 using KyberWeave.Core.FileSystem;
 using KyberWeave.Core.Text;
+using KyberWeave.Domain.Files;
 using KyberWeave.Domain.FileSystem;
 using static KyberWeave.Core.Docs.Validation.PlanTaskFileRules;
 

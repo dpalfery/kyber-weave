@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using KyberWeave.Contracts.Repositories;
+using KyberWeave.Domain.Host;
 using KyberWeave.Domain.Update;
 
 namespace KyberWeave.Application.Update;

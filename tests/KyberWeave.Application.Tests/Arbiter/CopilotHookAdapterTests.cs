@@ -463,6 +463,14 @@ public sealed class CopilotHookAdapterTests
             string? stopEvent = null,
             CancellationToken cancellationToken = default) =>
             Task.FromResult(RecoverLostReturn(harness, sessionId, agentNames, context, agentId, stopEvent));
+
+        /// <inheritdoc />
+        public void KeepUnpairedReturn(string sessionId, string agentId, string message, HookContext context)
+        {
+        }
+
+        /// <inheritdoc />
+        public string? TakeUnpairedReturn(string sessionId, string agentId, HookContext context) => null;
     }
 
     private static async Task<string> RunCli(IHookDecisionEngine engine, string stdin)

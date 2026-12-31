@@ -1,11 +1,11 @@
 using System.Globalization;
 
-namespace KyberWeave.Contracts.Host;
+namespace KyberWeave.Domain.Host;
 
 /// <summary>The lease could not be taken because another owner held it for the whole timeout.</summary>
 /// <remarks>
 /// It derives from <see cref="InvalidOperationException"/> because that is what the Squad deployment's own lease
-/// reports today, so a caller moving onto <see cref="ILease"/> keeps the exception it already handles.
+/// reports today, so a caller moving onto <c>ILease</c> keeps the exception it already handles.
 /// </remarks>
 public sealed class LeaseTimeoutException : InvalidOperationException
 {

@@ -1,3 +1,5 @@
+using KyberWeave.Domain.Files;
+
 namespace KyberWeave.Contracts.Repositories;
 
 /// <summary>The file reads, writes and directory walks the documentation engine does inside a repository checkout.</summary>
@@ -83,9 +85,3 @@ public interface IRepositoryFileStore : IWritableFileSystem
     /// <returns>True when it is one.</returns>
     bool IsReparsePoint(string path);
 }
-
-/// <summary>One entry of a directory listing.</summary>
-/// <param name="Path">The absolute path.</param>
-/// <param name="IsDirectory">Whether the entry is a directory.</param>
-/// <param name="IsLink">Whether the entry is a symbolic link or other reparse point.</param>
-public readonly record struct RepositoryEntry(string Path, bool IsDirectory, bool IsLink);

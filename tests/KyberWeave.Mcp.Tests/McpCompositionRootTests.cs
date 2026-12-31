@@ -2,6 +2,7 @@ using System.Reflection;
 using KyberWeave.Application;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Contracts.Services;
+using KyberWeave.Domain.Git;
 using KyberWeave.Tests;
 using Microsoft.Extensions.DependencyInjection;
 using ModelContextProtocol.Server;

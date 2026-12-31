@@ -28,5 +28,8 @@ public sealed class ArbiterGlobalHookPathsRootFailureTests
     private sealed class ThrowingGlobalRoots(Exception exception) : ISquadGlobalRootResolver
     {
         public string ResolveGlobalRoot(SquadTarget target) => throw exception;
+
+        /// <inheritdoc />
+        public string? HomeDirectory => null;
     }
 }

@@ -1,4 +1,7 @@
-namespace KyberWeave.Contracts.Repositories;
+using KyberWeave.Contracts.Repositories;
+using KyberWeave.Domain.Processes;
+
+namespace KyberWeave.Application.Processes;
 
 /// <summary>
 /// Runs every child through another <see cref="IProcessRunner"/>, bounding any request that names no timeout of its

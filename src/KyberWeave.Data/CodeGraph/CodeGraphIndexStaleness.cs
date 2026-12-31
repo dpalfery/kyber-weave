@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.Processes;
+using KyberWeave.Data.Processes;
 
 namespace KyberWeave.Core.CodeGraph;
 

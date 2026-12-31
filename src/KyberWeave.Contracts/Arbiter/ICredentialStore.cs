@@ -23,12 +23,11 @@ public interface ICredentialStore
 
     /// <summary>
     /// Deletes the stored key for <paramref name="origin"/> without blocking. A missing entry is
-    /// already deleted, so deleting an absent origin succeeds. The default implementation throws
-    /// <see cref="NotSupportedException"/>; every shipped store overrides it.
+    /// already deleted, so deleting an absent origin succeeds. A store that cannot delete throws
+    /// <see cref="NotSupportedException"/>.
     /// </summary>
     /// <param name="origin">The endpoint origin.</param>
     /// <param name="cancellationToken">Cancels the store delete.</param>
     /// <returns>A task that completes when the key is deleted.</returns>
-    ValueTask DeleteAsync(string origin, CancellationToken cancellationToken = default) =>
-        throw new NotSupportedException("This credential store does not support key deletion.");
+    ValueTask DeleteAsync(string origin, CancellationToken cancellationToken = default);
 }

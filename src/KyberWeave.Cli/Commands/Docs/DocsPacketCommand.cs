@@ -6,13 +6,14 @@ using KyberWeave.Contracts.Paths;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Contracts.Services;
 using KyberWeave.Core;
-using KyberWeave.Core.CodeGraph;
 using KyberWeave.Core.Configuration;
 using KyberWeave.Core.Diagnostics;
 using KyberWeave.Core.Docs.Model;
 using KyberWeave.Core.Docs.Search;
 using KyberWeave.Core.Docs.Validation;
 using KyberWeave.Core.FileSystem;
+using KyberWeave.Domain.Docs;
+using KyberWeave.Domain.Host;
 using Spectre.Console;
 using Spectre.Console.Cli;
 
@@ -197,7 +198,7 @@ public sealed class DocsPacketCommand(
         DocsPacketSettings settings,
         CancellationToken cancellationToken)
     {
-        CodeGraphPorts ports = await codeGraph.ForRepositoryAsync(root, cancellationToken).ConfigureAwait(false);
+        ICodeGraphPorts ports = await codeGraph.ForRepositoryAsync(root, cancellationToken).ConfigureAwait(false);
         DocumentIndex index = DocumentIndex.Build(
             documents.Create(root, config.Ontology).Load(),
             ports.Resolver);

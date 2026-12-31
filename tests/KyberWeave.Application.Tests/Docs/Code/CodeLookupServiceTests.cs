@@ -5,6 +5,8 @@ using KyberWeave.Contracts.Docs;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Contracts.Services;
 using KyberWeave.Core.Docs.Code;
+using KyberWeave.Domain.Docs;
+using KyberWeave.Domain.Processes;
 using Xunit;
 
 namespace KyberWeave.Application.Tests.Docs.Code;

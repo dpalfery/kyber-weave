@@ -4,10 +4,10 @@ using KyberWeave.Application.Arbiter;
 using KyberWeave.Arbiter.Hooks;
 using KyberWeave.Arbiter.Mcp;
 using KyberWeave.Contracts.Repositories;
-using KyberWeave.Contracts.Services;
 using KyberWeave.Core.Arbiter;
 using KyberWeave.Core.Diagnostics;
 using KyberWeave.Core.RunStart;
+using KyberWeave.Domain.Arbiter;
 using KyberWeave.Tests.Fakes;
 using KyberWeave.Tests.FileSystem;
 using Xunit;
@@ -73,7 +73,7 @@ public sealed class ArbiterHookPathResolutionTests
         Assert.NotNull(read);
         Assert.Equal("/kw/repo/docs/plans/plan.md", read.ResolvedPath);
         Assert.Null(none);
-        Assert.Contains(missing.Items, d => d.Code == IArbiterPlanService.PlanNotReadable);
+        Assert.Contains(missing.Items, d => d.Code == ArbiterRuleIds.PlanNotReadable);
     }
 
     [Fact]

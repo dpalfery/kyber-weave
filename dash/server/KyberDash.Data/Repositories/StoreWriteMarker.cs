@@ -31,6 +31,21 @@ internal static class StoreWriteMarker
     }
 
     /// <summary>
+    /// Appends the statement that also marks dirty the session a span belongs to before a write takes the
+    /// span over. A resumed transcript copies its parent's lines, so the span leaves the parent's session.
+    /// </summary>
+    /// <param name="batch">Batch the statement is appended to, after the marker advance and before the span's delete.</param>
+    /// <param name="spanId">Span the write replaces.</param>
+    /// <remarks>A wildcard range has no session rows and already covers every session, so it stays as it is.</remarks>
+    internal static void AppendPreviousOwnerDirty(SqlBatch batch, string spanId)
+    {
+        string spanParam = batch.Add(spanId);
+        batch.Append(
+            "INSERT OR IGNORE INTO projection_dirty_session (session_id) SELECT rsl.session_key FROM record_session_link rsl " +
+            $"WHERE rsl.span_id = {spanParam} AND EXISTS (SELECT 1 FROM projection_dirty_session);\n");
+    }
+
+    /// <summary>
     /// Appends the statements that advance <c>store_write_marker</c> by one and merge this write
     /// into the dirty projection range, so they commit or roll back with the write itself.
     /// </summary>

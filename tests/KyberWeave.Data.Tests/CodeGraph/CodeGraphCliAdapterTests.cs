@@ -1,6 +1,6 @@
-using KyberWeave.Contracts.Docs;
-using KyberWeave.Contracts.Repositories;
 using KyberWeave.Data.CodeGraph;
+using KyberWeave.Domain.Docs;
+using KyberWeave.Domain.Processes;
 using KyberWeave.Tests.Fakes;
 using Xunit;
 

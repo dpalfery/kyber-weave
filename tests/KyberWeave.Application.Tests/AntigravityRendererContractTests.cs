@@ -1531,8 +1531,8 @@ public sealed class AntigravityRendererContractTests : IDisposable
             ProductRoot,
             [SquadTarget.Antigravity],
             SquadDeploymentScope.Global,
-            GlobalRoots: new SquadGlobalRoots(static _ => null, Path.Combine(CanonicalSquadTree.Shared.Files.Root, "home")),
-            DocsServerCommand: docsServerCommand).Prepared(CanonicalSquadTree.Shared));
+            DocsServerCommand: docsServerCommand).Prepared(CanonicalSquadTree.Shared),
+            new SquadGlobalRoots(static _ => null, Path.Combine(CanonicalSquadTree.Shared.Files.Root, "home")));
 
     private static YamlNode RequireNode(YamlMappingNode node, string key)
     {

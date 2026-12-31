@@ -9,6 +9,7 @@ using KyberWeave.Core.Arbiter.Providers;
 using KyberWeave.Core.Arbiter.Rules;
 using KyberWeave.Core.Doctor;
 using KyberWeave.Data.Review;
+using KyberWeave.Domain.Processes;
 using KyberWeave.Kernel.FileSystem;
 using KyberWeave.Tests.Arbiter;
 using KyberWeave.Tests.Doctor;

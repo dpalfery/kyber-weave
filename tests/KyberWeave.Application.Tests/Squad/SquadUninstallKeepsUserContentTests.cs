@@ -78,7 +78,7 @@ public sealed class SquadUninstallKeepsUserContentTests
         InstallClaudeAndCursor(ClaudeBlock());
         AddUserSettings();
 
-        _state.Transaction().Execute(_state.Planner.CreateUpdate(
+        _state.Transaction(globalRoots: _roots).Execute(_state.Planner.CreateUpdate(
             Home,
             SquadDeploymentScope.Global,
             CursorLock(),
@@ -126,6 +126,24 @@ public sealed class SquadUninstallKeepsUserContentTests
             JsonNode.Parse(_state.Files.ReadAllText(ClaudeSettings))));
     }
 
+    [Fact]
+    public void APlanMadeWithPerTargetRootsIsRefusedByATransactionWithoutThem()
+    {
+        InstallClaudeAndCursor(ClaudeBlock());
+        string installed = _state.Files.ReadAllText(ClaudeSettings);
+        SquadDeploymentPlan uninstall = _state.Planner.CreateUninstall(
+            Home,
+            SquadDeploymentScope.Global,
+            ReadReceipt(),
+            _roots);
+
+        InvalidOperationException refused =
+            Assert.Throws<InvalidOperationException>(() => _state.Transaction().Execute(uninstall));
+
+        Assert.Contains("globalRoots", refused.Message, StringComparison.Ordinal);
+        Assert.Equal(installed, _state.Files.ReadAllText(ClaudeSettings));
+    }
+
     private void AddUserSettings()
     {
         JsonObject settings = JsonNode.Parse(_state.Files.ReadAllText(ClaudeSettings))!.AsObject();
@@ -144,7 +162,7 @@ public sealed class SquadUninstallKeepsUserContentTests
 
     private void InstallClaudeAndCursor(SquadRenderedBlock claude)
     {
-        _state.Transaction().Execute(_state.Planner.CreateInstall(
+        _state.Transaction(globalRoots: _roots).Execute(_state.Planner.CreateInstall(
             Home,
             SquadDeploymentScope.Global,
             CursorLock(),
@@ -158,7 +176,7 @@ public sealed class SquadUninstallKeepsUserContentTests
     }
 
     private void Uninstall(SquadTarget? onlyTarget = null) =>
-        _state.Transaction().Execute(_state.Planner.CreateUninstall(
+        _state.Transaction(globalRoots: _roots).Execute(_state.Planner.CreateUninstall(
             Home,
             SquadDeploymentScope.Global,
             ReadReceipt(),

@@ -6,6 +6,7 @@ using KyberWeave.Core.Arbiter;
 using KyberWeave.Core.Arbiter.Credentials;
 using KyberWeave.Core.Configuration;
 using KyberWeave.Core.FileSystem;
+using KyberWeave.Domain.Arbiter;
 
 namespace KyberWeave.Arbiter.Mcp;
 
@@ -19,7 +20,7 @@ public sealed class ArbiterServeContextFactory(
     IProcessEnvironment process) : IArbiterServeContextFactory
 {
     /// <inheritdoc/>
-    public ArbiterServeContext Create(IReadOnlyList<string> args, TextWriter log)
+    public IArbiterServeContext Create(IReadOnlyList<string> args, TextWriter log)
     {
         string repoRoot = roots.Resolve(
             args,

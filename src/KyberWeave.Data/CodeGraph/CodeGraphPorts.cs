@@ -14,4 +14,4 @@ public sealed record CodeGraphPorts(
     ICodeGraphResolver Resolver,
     ICodeGraphNeighborhoodProvider Neighborhood,
     ICodeGraphSymbolEnumerator Enumerator,
-    ICodeGraphIndexFreshness Freshness);
+    ICodeGraphIndexFreshness Freshness) : ICodeGraphPorts;

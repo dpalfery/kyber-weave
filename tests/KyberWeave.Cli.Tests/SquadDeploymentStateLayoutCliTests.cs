@@ -44,7 +44,7 @@ public sealed class SquadDeploymentStateLayoutCliTests
             new FixedTimeProvider(SquadStateTestLayout.InstalledAt),
             globalRoots);
 
-        state.Transaction().Execute(plan);
+        state.Transaction(globalRoots: globalRoots).Execute(plan);
 
         Assert.Equal(
             "claude conductor",

@@ -1838,6 +1838,7 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
         Assert.Equivalent(memoryProj.ListRuns(), sqliteProj.ListRuns(), strict: true);
         Assert.Equivalent(memoryProj.ListHarnessRollups(), sqliteProj.ListHarnessRollups(), strict: true);
         Assert.Equivalent(memoryProj.ListFindings(), sqliteProj.ListFindings(), strict: true);
+        Assert.Equivalent(memoryProj.ListExecutions(), sqliteProj.ListExecutions(), strict: true);
         Assert.Equivalent(memoryProj.ListPredictions(), sqliteProj.ListPredictions(), strict: true);
 
         foreach (string findingId in findingIds)

@@ -44,8 +44,7 @@ public sealed class ArbiterGlobalHandbackTests : IDisposable
             SourceDirectory: _fixture.Path,
             Targets: [SquadTarget.Claude],
             Scope: SquadDeploymentScope.Global,
-            GlobalRoots: globalRoots,
-            Arbiter: new SquadArbiterWiring(Enabled: true, HookTimeoutSeconds: 5))));
+            Arbiter: new SquadArbiterWiring(Enabled: true, HookTimeoutSeconds: 5))), globalRoots);
 
         Assert.True(result.Success, string.Join("; ", result.Errors));
         SquadRenderedBlock block = Assert.Single(result.Blocks!, b => b.Target == "claude");

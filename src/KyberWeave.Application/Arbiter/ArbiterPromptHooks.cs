@@ -7,6 +7,7 @@ using KyberWeave.Core.Arbiter;
 using KyberWeave.Core.FileSystem;
 using KyberWeave.Core.Squad.Deployment;
 using KyberWeave.Core.Squad.Rendering;
+using KyberWeave.Domain.Host;
 
 namespace KyberWeave.Application.Arbiter;
 

@@ -1,7 +1,6 @@
 using KyberWeave.Contracts.Paths;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Contracts.Services;
-using KyberWeave.Core.CodeGraph;
 using KyberWeave.Core.Configuration;
 using KyberWeave.Core.Diagnostics;
 using KyberWeave.Core.Review;
@@ -38,7 +37,7 @@ public sealed class ReviewDuplicatesService(
                                        or System.Security.SecurityException)
         {
             report.Add(new Diagnostic(
-                IDocsHostConfiguration.ConfigLoadErrorCode,
+                KyberWeaveConfigDiagnosticCodes.LoadError,
                 Severity.Error,
                 $"Cannot resolve path '{request.Path}': {ex.Message}",
                 "kyber-weave.yml",
@@ -50,7 +49,7 @@ public sealed class ReviewDuplicatesService(
             return ReviewCommandResultFactory.Reported(1, report);
 
         ReviewDuplicates options = config.Review.Duplicates;
-        CodeGraphPorts graph = graphs.ForRepository(root);
+        ICodeGraphPorts graph = graphs.ForRepository(root);
         DuplicateReport duplicates = detector.Analyze(root, graph.Resolver, graph.Enumerator, options);
 
         if (!duplicates.IndexAvailable)

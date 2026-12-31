@@ -1,4 +1,5 @@
 using KyberWeave.Contracts.Host;
+using KyberWeave.Domain.Host;
 using Xunit;
 
 namespace KyberWeave.Tests.EmbeddedResources;

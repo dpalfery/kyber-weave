@@ -79,6 +79,22 @@ internal sealed class RecordWriter : IRelationalStoreWriter
             AppendSessionUpsert(sqlBatch, session);
         }
 
+        // The marker advance guards the same keys under its own table's name, so the records' keys are guarded first.
+        foreach (string sessionKey in batch.Records.Select(static record => record.SessionKey).OfType<string>())
+        {
+            _ = SqlText.GuardedNonEmptyText("record_session_link", "session_key", sessionKey);
+        }
+
+        if (replaceSource)
+        {
+            // As DeleteSource: the cascade removes records of sessions this batch may not name.
+            StoreWriteMarker.AppendWriteMarkerAdvance(sqlBatch, dirtyKeys: null);
+        }
+        else if (batch.Sessions.Count > 0 || batch.Records.Count > 0)
+        {
+            StoreWriteMarker.AppendWriteMarkerAdvance(sqlBatch, StoreWriteMarker.DirtySessionKeysOf(batch));
+        }
+
         HashSet<string> seenRecords = new(StringComparer.Ordinal);
         foreach (CollectedRecord record in batch.Records)
         {
@@ -104,16 +120,6 @@ internal sealed class RecordWriter : IRelationalStoreWriter
             }
 
             AppendProblemUpsert(sqlBatch, problem);
-        }
-
-        if (replaceSource)
-        {
-            // As DeleteSource: the cascade removes records of sessions this batch may not name.
-            StoreWriteMarker.AppendWriteMarkerAdvance(sqlBatch, dirtyKeys: null);
-        }
-        else if (batch.Sessions.Count > 0 || batch.Records.Count > 0)
-        {
-            StoreWriteMarker.AppendWriteMarkerAdvance(sqlBatch, StoreWriteMarker.DirtySessionKeysOf(batch));
         }
 
         transactions.Execute(sqlBatch.ToStatements());
@@ -324,6 +330,7 @@ internal sealed class RecordWriter : IRelationalStoreWriter
         // copies its parent's lines, parent session id and message ids included, so both files map
         // to the same span id. The latest write owns the span; the delete cascades its child rows.
         // Each writer's claim is kept, so deleting the owner hands the span on (AppendSourceDelete).
+        StoreWriteMarker.AppendPreviousOwnerDirty(batch, spanId);
         string deleteSpanParam = batch.Add(spanId);
         batch.Append($"DELETE FROM record WHERE span_id = {deleteSpanParam};\n");
 

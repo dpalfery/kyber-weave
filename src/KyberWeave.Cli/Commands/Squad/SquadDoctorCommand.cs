@@ -794,11 +794,11 @@ internal sealed class SquadDoctorDiagnostics
                     canonicalSourcePath,
                     [target],
                     SquadDeploymentScope.Global,
-                    GlobalRoots: _globalRoots,
                     ModelPresets: loadedPresets,
                     PreloadedSource: sharedSource,
-                    EnvironmentReader: _environment.GetVariable,
+                    OperatorChannelEnvironment: SquadOperatorChannel.ReadEnvironment(_environment.GetVariable),
                     DocsServerCommand: docsServerCommand),
+                _globalRoots,
                 cancellationToken).ConfigureAwait(false);
 
         if (!render.Success || render.Errors.Count > 0)

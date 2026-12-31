@@ -533,7 +533,7 @@ public sealed class DocsScaffolder : IDocsScaffoldingService
 
         string path = loaded.ConfigPath ?? KyberWeaveYamlParser.DefaultFileName;
         throw new InvalidDataException(
-            $"{IDocsHostConfiguration.ConfigLoadErrorCode}: Failed to load '{path}': " +
+            $"{KyberWeaveConfigDiagnosticCodes.LoadError}: Failed to load '{path}': " +
             (loaded.Error ?? "The configuration could not be read."));
     }
 

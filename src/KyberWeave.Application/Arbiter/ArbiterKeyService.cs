@@ -3,6 +3,7 @@ using KyberWeave.Contracts.Services;
 using KyberWeave.Core.Arbiter.Credentials;
 using KyberWeave.Core.Configuration;
 using KyberWeave.Core.FileSystem;
+using KyberWeave.Domain.Arbiter;
 using YamlDotNet.Core;
 
 namespace KyberWeave.Core.Arbiter;

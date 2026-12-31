@@ -4,12 +4,12 @@ using KyberWeave.Contracts.Paths;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Contracts.Services;
 using KyberWeave.Core;
-using KyberWeave.Core.CodeGraph;
 using KyberWeave.Core.Configuration;
 using KyberWeave.Core.Diagnostics;
 using KyberWeave.Core.Docs.Validation;
 using KyberWeave.Core.FileSystem;
 using KyberWeave.Core.Review;
+using KyberWeave.Domain.Arbiter;
 using KyberWeave.Domain.Doctor;
 
 namespace KyberWeave.Application.Review;
@@ -527,7 +527,7 @@ public sealed class ReviewGatesService(
                 GateReport written,
                 DiagnosticReport report)
             {
-                CodeGraphPorts graph = graphs.ForRepository(root);
+                ICodeGraphPorts graph = graphs.ForRepository(root);
                 DuplicateReport duplicates = duplicateDetection.Analyze(root, graph.Resolver, graph.Enumerator, config.Review.Duplicates);
                 ReviewReportWriter.TryWrite(
                     files,

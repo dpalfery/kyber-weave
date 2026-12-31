@@ -1,5 +1,6 @@
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Data.Docs.FileSystem;
+using KyberWeave.Domain.Files;
 
 namespace KyberWeave.Tests.Fakes;
 

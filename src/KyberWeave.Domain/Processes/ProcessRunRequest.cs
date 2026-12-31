@@ -1,6 +1,4 @@
-using System.Diagnostics;
-
-namespace KyberWeave.Contracts.Repositories;
+namespace KyberWeave.Domain.Processes;
 
 /// <summary>Everything the process seam needs to start one program and collect its result.</summary>
 public sealed record ProcessRunRequest
@@ -31,32 +29,4 @@ public sealed record ProcessRunRequest
 
     /// <summary>The most bytes each output stream may produce; null for no limit.</summary>
     public long? MaxOutputBytes { get; init; }
-
-    /// <summary>Describes one run of a program that is already configured as a <see cref="ProcessStartInfo"/>.</summary>
-    /// <param name="startInfo">The configured program; its argument list is copied, never its argument string.</param>
-    /// <param name="standardInput">The text written to standard input.</param>
-    /// <param name="timeout">The longest the process may run; null for no limit.</param>
-    /// <returns>A request the seam can run.</returns>
-    public static ProcessRunRequest FromStartInfo(ProcessStartInfo startInfo, string standardInput, TimeSpan? timeout)
-    {
-        ArgumentNullException.ThrowIfNull(startInfo);
-
-        Dictionary<string, string?> environment = new(StringComparer.Ordinal);
-        foreach (KeyValuePair<string, string?> pair in startInfo.Environment)
-        {
-            environment[pair.Key] = pair.Value;
-        }
-
-        return new ProcessRunRequest
-        {
-            Program = startInfo.FileName,
-            Arguments = [.. startInfo.ArgumentList],
-            WorkingDirectory = string.IsNullOrEmpty(startInfo.WorkingDirectory) ? null : startInfo.WorkingDirectory,
-            Environment = environment,
-            Timeout = timeout,
-            StandardInput = standardInput,
-            // The role views never name a limit, so a chatty child could otherwise buffer without bound.
-            MaxOutputBytes = DefaultMaxOutputBytes
-        };
-    }
 }

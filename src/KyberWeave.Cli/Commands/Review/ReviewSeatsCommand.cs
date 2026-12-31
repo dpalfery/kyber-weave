@@ -4,6 +4,7 @@ using KyberWeave.Contracts.Repositories;
 using KyberWeave.Contracts.Services;
 using KyberWeave.Core.Review;
 using KyberWeave.Domain.Doctor;
+using KyberWeave.Domain.Processes;
 using Spectre.Console;
 using Spectre.Console.Cli;
 

@@ -4,6 +4,7 @@ using KyberWeave.Contracts.Services;
 using KyberWeave.Core.Diagnostics;
 using KyberWeave.Core.Skills.Model;
 using KyberWeave.Core.Skills.Validation;
+using KyberWeave.Domain.Skills;
 using Spectre.Console;
 using Spectre.Console.Cli;
 

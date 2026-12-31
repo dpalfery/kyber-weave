@@ -4,6 +4,7 @@ using KyberWeave.Core.Diagnostics;
 using KyberWeave.Core.Docs.KwSkills;
 using KyberWeave.Core.Skills.Model;
 using KyberWeave.Core.Text;
+using KyberWeave.Domain.Files;
 
 namespace KyberWeave.Core.Docs.Validation;
 

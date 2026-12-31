@@ -290,10 +290,9 @@ public sealed class SquadInstanceScopeTests
             SourceDirectory: tree.ProductRoot,
             Targets: [SquadTarget.Claude],
             Scope: SquadDeploymentScope.Global,
-            UserScopeDirectory: userPaths.ApplicationDataDirectory,
-            GlobalRoots: resolver).Prepared(tree);
+            UserScopeDirectory: userPaths.ApplicationDataDirectory).Prepared(tree, resolver);
 
-        SquadRenderResult result = await renderer.RenderAsync(request);
+        SquadRenderResult result = await renderer.RenderAsync(request, resolver);
 
         Assert.Contains(result.Files, file =>
             string.Equals(file.RelativePath, "agents/conductor.md", StringComparison.Ordinal) &&
@@ -327,10 +326,9 @@ public sealed class SquadInstanceScopeTests
             SourceDirectory: tree.ProductRoot,
             Targets: [SquadTarget.Copilot],
             Scope: SquadDeploymentScope.Global,
-            UserScopeDirectory: userPaths.ApplicationDataDirectory,
-            GlobalRoots: resolver).Prepared(tree);
+            UserScopeDirectory: userPaths.ApplicationDataDirectory).Prepared(tree, resolver);
 
-        SquadRenderResult result = await renderer.RenderAsync(request);
+        SquadRenderResult result = await renderer.RenderAsync(request, resolver);
 
         SquadDeploymentFile conductorFile = Assert.Single(
             result.Files,

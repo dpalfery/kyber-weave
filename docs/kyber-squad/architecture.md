@@ -1043,8 +1043,8 @@ and validates.
     CommonMark angle form `(<…>)`. Resource files are not themselves rewritten. Each rewrite is
     recorded as a `resource-links-rewritten` degradation at both scopes, as for ZCode.
 
-  The Copilot global rewrite needs the machine's global root, so `SquadRenderRequest` carries an optional
-  `ISquadGlobalRootResolver? GlobalRoots` render input, supplied by lifecycle install, lifecycle
+  The Copilot global rewrite needs the machine's global root, so `ISquadRenderer.RenderAsync` takes an optional
+  `ISquadGlobalRootResolver? globalRoots` argument, supplied by lifecycle install, lifecycle
   update, and `squad doctor` so install, receipt, and doctor see the same bytes. It **fails
   closed**: a Copilot global render with no resolver throws `SquadRenderValidationException`
   naming the missing input, rather than shipping relative links. Rendered global content therefore
@@ -1433,7 +1433,7 @@ corpus that has not adopted it renders byte for byte as it did before.
 Rendering operations resolve source definitions and environment overrides through non-mutating seams on `SquadRenderRequest`:
 
 - **Preloaded Source Seam (`SquadRenderRequest.PreloadedSource`)**: Rendering requests carry an optional preloaded `SquadSource`. `SquadRenderSource.Load(request, target)` reuses `request.PreloadedSource ?? SquadSourceLoader.Load(request.SourceDirectory)`. `SquadRendererRegistry.RenderAsync` loads the canonical source once per render pass and threads it to all child renderer groups. Commands executing multi-target comparison renders — such as `SquadDoctorCommand.ReportGlobalCollisions` scanning all 13 supported targets for global collisions — preload `SquadSource` once before the target evaluation loop, eliminating redundant disk reads and YAML/Markdown parsing across all targets.
-- **Isolated Environment Reader Seam (`SquadRenderRequest.EnvironmentReader`)**: Target renderers and operator channel probes resolve environment variables through an injected `Func<string, string?>` delegate on `SquadRenderRequest.EnvironmentReader` (defaulting to `Environment.GetEnvironmentVariable`). This isolates operator channel gates (`KYBER_SQUAD_OPERATOR_CHANNEL`, `KYBER_SQUAD_OPERATOR_CHANNEL_SERVER`, `COPILOT_HOME`) per render operation and prevents process-wide environment variable mutation.
+- **Operator Channel Environment (`SquadRenderRequest.OperatorChannelEnvironment`)**: The request carries the values of the two operator-channel variables (`KYBER_SQUAD_OPERATOR_CHANNEL`, `KYBER_SQUAD_OPERATOR_CHANNEL_SERVER`) as data; `SquadOperatorChannel.ReadEnvironment` copies them from a reader, and `FileSquadRenderInputReader` fills them from the process environment when the caller supplies none. A test sets them per render without changing a process-wide variable. `COPILOT_HOME` is read by the global root resolver.
 - **Isolated Loader Seam (`SquadRenderSource`)**: All 13 renderers load their source through
   `SquadRenderSource.Load(request, target)`. It calls `SquadSourceLoader.Load(request.SourceDirectory)`
   (or reuses `request.PreloadedSource`) and applies the target's preset override:

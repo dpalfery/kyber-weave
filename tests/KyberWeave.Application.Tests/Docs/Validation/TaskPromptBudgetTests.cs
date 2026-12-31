@@ -4,6 +4,8 @@ using KyberWeave.Contracts.Services;
 using KyberWeave.Core.Configuration;
 using KyberWeave.Core.Docs.Search;
 using KyberWeave.Core.Docs.Validation;
+using KyberWeave.Domain.Docs;
+using KyberWeave.Domain.Skills;
 using KyberWeave.Tests.Corpus;
 using KyberWeave.Tests.Fakes;
 using Microsoft.Extensions.DependencyInjection;

@@ -1,5 +1,6 @@
 using System.Text;
 using KyberWeave.Contracts.Host;
+using KyberWeave.Domain.Host;
 
 namespace KyberWeave.Tests.Fakes;
 

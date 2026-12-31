@@ -1,4 +1,5 @@
 using KyberWeave.Contracts.Repositories;
+using KyberWeave.Domain.Docs;
 
 namespace KyberWeave.Contracts.Docs;
 

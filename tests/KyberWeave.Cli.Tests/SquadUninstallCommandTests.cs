@@ -189,7 +189,8 @@ public sealed class SquadUninstallCommandTests : IDisposable
             [SquadFileMutation.Delete(".codex/agents/worker.md", "codex")],
             [],
             SquadStateMutation.Keep,
-            SquadStateMutation.Keep);
+            SquadStateMutation.Keep,
+            usesPerTargetRoots: false);
     }
 
     private const string PendingJournalNotice =

@@ -5,6 +5,7 @@ using KyberWeave.Contracts.Paths;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.FileSystem;
 using KyberWeave.Core.Processes;
+using KyberWeave.Data.Processes;
 
 namespace KyberWeave.Core.Docs.Analysis.Persistence;
 

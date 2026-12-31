@@ -388,5 +388,8 @@ public sealed class SquadInstanceEnsureRemoveTests
         {
             return Path.Combine(baseGlobalRoot, "." + SquadTargetCatalog.GetToken(target));
         }
+
+        /// <inheritdoc />
+        public string? HomeDirectory => null;
     }
 }

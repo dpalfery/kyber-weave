@@ -23,7 +23,7 @@ public sealed class ArbiterDryRunService(
     TimeProvider clock) : IArbiterDryRunService
 {
     /// <inheritdoc />
-    public Task<ArbiterProviderCreation?> CreateProviderAsync(
+    public Task<IArbiterProviderCreation?> CreateProviderAsync(
         KyberWeaveConfig config,
         string? providerOverride,
         DiagnosticReport report,
@@ -35,7 +35,7 @@ public sealed class ArbiterDryRunService(
         return BuildProviderAsync(config, providerOverride, report, cancellationToken);
     }
 
-    private async Task<ArbiterProviderCreation?> BuildProviderAsync(
+    private async Task<IArbiterProviderCreation?> BuildProviderAsync(
         KyberWeaveConfig config,
         string? providerOverride,
         DiagnosticReport report,
@@ -107,7 +107,7 @@ public sealed class ArbiterDryRunService(
         ArgumentNullException.ThrowIfNull(config);
         ArgumentNullException.ThrowIfNull(report);
 
-        ArbiterProviderCreation? creation = await CreateProviderAsync(config, providerOverride, report, cancellationToken)
+        IArbiterProviderCreation? creation = await CreateProviderAsync(config, providerOverride, report, cancellationToken)
             .ConfigureAwait(false);
         if (creation is null)
             return null;

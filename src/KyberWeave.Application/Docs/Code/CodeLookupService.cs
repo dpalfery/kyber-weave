@@ -5,6 +5,8 @@ using KyberWeave.Contracts.Docs;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Contracts.Services;
 using KyberWeave.Core.Arbiter;
+using KyberWeave.Domain.Docs;
+using KyberWeave.Domain.Processes;
 
 namespace KyberWeave.Core.Docs.Code;
 

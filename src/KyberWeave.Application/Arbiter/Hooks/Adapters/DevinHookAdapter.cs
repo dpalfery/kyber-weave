@@ -38,7 +38,7 @@ namespace KyberWeave.Arbiter.Hooks.Adapters;
 /// and the caller is otherwise unidentified; plan reads stay advisory and
 /// header stripping rides the dispatch allow path (design §12).
 /// </remarks>
-public sealed class DevinHookAdapter : IHarnessHookAdapter
+public sealed class DevinHookAdapter : HarnessHookAdapter
 {
     /// <summary>The harness token this adapter serves.</summary>
     public const string Token = HarnessRegistry.DevinToken;
@@ -55,10 +55,10 @@ public sealed class DevinHookAdapter : IHarnessHookAdapter
     }
 
     /// <inheritdoc/>
-    public string HarnessToken => Token;
+    public override string HarnessToken => Token;
 
     /// <inheritdoc/>
-    public bool IsPassThrough(JsonElement payload, string? renderedCaller)
+    public override bool IsPassThrough(JsonElement payload, string? renderedCaller)
     {
         _ = renderedCaller;
         string? eventName = HookEventFields.GetString(payload, "hook_event_name");
@@ -84,7 +84,7 @@ public sealed class DevinHookAdapter : IHarnessHookAdapter
     }
 
     /// <inheritdoc/>
-    public string? RenderPromptInsertion(JsonElement payload, string? renderedCaller, HookContext context)
+    public override string? RenderPromptInsertion(JsonElement payload, string? renderedCaller, HookContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
         _ = renderedCaller;
@@ -107,7 +107,7 @@ public sealed class DevinHookAdapter : IHarnessHookAdapter
     }
 
     /// <inheritdoc/>
-    public async Task<string> HandleAsync(
+    public override async Task<string> HandleAsync(
         JsonElement payload,
         string rawJson,
         string? renderedCaller,
