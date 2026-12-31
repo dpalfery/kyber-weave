@@ -290,6 +290,17 @@ public sealed class KwSkillCatalogTests
         Assert.Equal("OUR BODY", _catalog.Load("go-gates").Body.Trim());
     }
 
+    /// <summary>A name loads only the skill that has exactly that name, never its <c>kw-</c> form.</summary>
+    [Fact]
+    public void ANameWithoutThePrefixDoesNotLoadThePrefixedSkill()
+    {
+        Shipped("kw-brand-new", "From the product.", "SHIPPED BODY");
+        Skill("kw-private", "Ours.", "OUR BODY");
+
+        Assert.Equal(KwSkillLoadOutcome.Unknown, _catalog.Load("brand-new").Outcome);
+        Assert.Equal(KwSkillLoadOutcome.Unknown, _catalog.Load("private").Outcome);
+    }
+
     [Fact]
     public void LoadReturnsTheBodyBelowTheFrontmatterTheFolderAndReferencePathsSorted()
     {

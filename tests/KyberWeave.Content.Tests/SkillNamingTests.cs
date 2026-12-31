@@ -91,6 +91,23 @@ public sealed class SkillNamingTests
     public void OnlyASkillThatDoesNotShipMayBeNamedDp(string folder, bool fits) =>
         Assert.Equal(fits, IsLocal(folder));
 
+    /// <summary>Hosts hold these names in their skills lists, so dropping one turns their warning into an error.</summary>
+    [Fact]
+    public void TheWithdrawnNamesAreTheNineThatShipped() =>
+        Assert.Equal(
+            [
+                "aws-cli-queries",
+                "azure-resource-inspection",
+                "dotnet-build-diagnostics",
+                "go-gates",
+                "maui-environment-doctor",
+                "pylance-tooling",
+                "rust-cross-build",
+                "sql-server-reference",
+                "tauri-v2-reference"
+            ],
+            KwSkillNames.Withdrawn.Order(StringComparer.Ordinal));
+
     /// <summary>A host may still list a withdrawn name, so none of them may ship again as a different skill.</summary>
     [Fact]
     public void NoWithdrawnSkillStillShips()
