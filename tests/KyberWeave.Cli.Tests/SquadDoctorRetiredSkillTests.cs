@@ -165,24 +165,29 @@ public sealed class SquadDoctorRetiredSkillTests
     /// user's own folder of that name is left alone.
     /// </summary>
     [Theory]
-    [InlineData("app-docs-standard", "kw-app-docs-standard", false)]
-    [InlineData("kyber-docs-authoring", "kw-docs-authoring", false)]
-    [InlineData("kyber-docs-integrity-review", "kw-docs-integrity-review", false)]
-    [InlineData("kyber-docs-onboarding-and-assessment", "kw-docs-onboarding", false)]
-    [InlineData("kyber-weave-cli", "kw-cli", false)]
-    [InlineData("kyber-weave-model-profile", "kw-model-profile", false)]
-    [InlineData("review-council", "kw-review-council", false)]
-    [InlineData("spec-conductor", "kw-spec-conductor", false)]
-    [InlineData("architecture-decision-record", "kw-architecture-decision-record", true)]
-    [InlineData("codegraph", "kw-codegraph", true)]
-    [InlineData("create-pull-request", "kw-create-pull-request", true)]
-    [InlineData("security-review", "kw-security-review", true)]
-    [InlineData("setup-dev-environment", "kw-setup-dev-environment", true)]
-    public void ARenamedSkillNamesItsReplacement(string oldName, string newName, bool onlyWhenInstalled)
+    [InlineData("app-docs-standard", "kw-app-docs-standard", false, false)]
+    [InlineData("kyber-docs-authoring", "kw-docs-authoring", false, true)]
+    [InlineData("kyber-docs-integrity-review", "kw-docs-integrity-review", false, true)]
+    [InlineData("kyber-docs-onboarding-and-assessment", "kw-docs-onboarding", false, true)]
+    [InlineData("kyber-weave-cli", "kw-cli", false, false)]
+    [InlineData("kyber-weave-model-profile", "kw-model-profile", false, false)]
+    [InlineData("review-council", "kw-review-council", false, false)]
+    [InlineData("spec-conductor", "kw-spec-conductor", false, false)]
+    [InlineData("architecture-decision-record", "kw-architecture-decision-record", true, false)]
+    [InlineData("codegraph", "kw-codegraph", true, false)]
+    [InlineData("create-pull-request", "kw-create-pull-request", true, false)]
+    [InlineData("security-review", "kw-security-review", true, false)]
+    [InlineData("setup-dev-environment", "kw-setup-dev-environment", true, false)]
+    public void ARenamedSkillNamesItsReplacement(
+        string oldName,
+        string newName,
+        bool onlyWhenInstalled,
+        bool docsInitDeploysIt)
     {
         SquadRetiredSkill skill = Assert.IsType<SquadRetiredSkill>(SquadRetiredSkills.Find(oldName));
 
-        Assert.StartsWith($"It was renamed `{newName}`;", skill.NewHome, StringComparison.Ordinal);
+        string commands = docsInitDeploysIt ? "`squad update` or `docs init`" : "`squad update`";
+        Assert.Equal($"It was renamed `{newName}`; {commands} deploys that skill.", skill.NewHome);
         Assert.Equal(onlyWhenInstalled, skill.OnlyWhenInstalled);
     }
 
