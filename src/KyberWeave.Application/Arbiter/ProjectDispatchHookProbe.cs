@@ -17,20 +17,22 @@ namespace KyberWeave.Core.Arbiter;
 /// whether to defer a dispatch or to answer it itself.
 /// </summary>
 /// <remarks>
-/// Eight harnesses have a project hook file this probe reads. Antigravity keeps a <c>PreToolUse</c> matcher
+/// Every harness but Claude has a project hook file this probe reads. Antigravity keeps a <c>PreToolUse</c> matcher
 /// group for <c>invoke_subagent</c> in <c>.agents/hooks.json</c>. Factory keeps its event map in
 /// <c>.factory/hooks.json</c>, falling back to the <c>hooks</c> key of <c>.factory/settings.json</c> when that
 /// file is absent, and dispatches on <c>Task</c>. Cursor keeps a <c>hooks.preToolUse</c> list in
 /// <c>.cursor/hooks.json</c>, also dispatching on <c>Task</c>. A JSON harness is covered when a matching
 /// entry's command runs the project-scope hook. The JSON files are read as JSONC: a comment or a trailing
-/// comma must not hide a hook the file declares. OpenCode keeps the plugin shim at
+/// comma must not hide a hook the file declares. Codex keeps <c>.codex/hooks.json</c> and dispatches on
+/// <c>spawn_agent</c>, Devin <c>.devin/hooks.v1.json</c> on <c>run_subagent</c>, and Kilo the plugin shim at
+/// <c>.kilo/plugin/kyber-arbiter.ts</c>. OpenCode keeps the plugin shim at
 /// <c>.opencode/plugins/kyber-arbiter.ts</c>, Pi at <c>.pi/extensions/kyber-arbiter.ts</c>, and Command
 /// Code its project mod at <c>.commandcode/mods/kyber-arbiter.ts</c>. Copilot CLI keeps
 /// <c>.github/hooks/kyber-arbiter.json</c> and runs the field named for the host's shell. Copilot in VS Code declares
 /// the hook in the calling agent's frontmatter, <c>.github/agents/&lt;caller&gt;.agent.md</c>, so a call that names no
 /// agent is not covered. A Copilot command counts only when it is exactly the line Squad renders for the project: a
-/// line that merely mentions the hook does not run it. Every other
-/// harness reports true, which keeps today's deferral. A missing or malformed file is not a project hook.
+/// line that merely mentions the hook does not run it. Claude and an
+/// unknown harness report true, which keeps today's deferral. A missing or malformed file is not a project hook.
 /// A file that is present but cannot be read throws. The hook host logs that failure and still inserts the
 /// task prompt, because it could not prove a project hook and a bare allow would leave only the header lines.
 /// </remarks>
@@ -54,12 +56,20 @@ public sealed class ProjectDispatchHookProbe(IFileSystem files, IProcessEnvironm
     private const string FactorySettingsPath = ".factory/settings.json";
     private const string FactorySettingsHooksKey = "hooks";
     private const string CursorHookPath = ".cursor/hooks.json";
+    private const string CodexHookPath = ".codex/hooks.json";
+    private const string DevinHookPath = ".devin/hooks.v1.json";
+    private const string KiloShimPath = ".kilo/plugin/kyber-arbiter.ts";
+    private const string CodexDispatchTool = "spawn_agent";
+    private const string DevinDispatchTool = "run_subagent";
+    private const string CodexCommandMarker = $"kyber-weave-arbiter hook --harness {HarnessRegistry.CodexToken}";
+    private const string DevinCommandMarker = $"kyber-weave-arbiter hook --harness {HarnessRegistry.DevinToken}";
     private const string OpenCodeShimPath = ".opencode/plugins/kyber-arbiter.ts";
     private const string PiShimPath = ".pi/extensions/kyber-arbiter.ts";
     private const string CommandCodeModPath = ".commandcode/mods/kyber-arbiter.ts";
     private const string AntigravityDispatchTool = "invoke_subagent";
     private const string FactoryDispatchTool = "Task";
     private const string CursorDispatchTool = "Task";
+    private const string ClaudeDispatchTool = "Agent";
     private const string AntigravityCommandMarker = $"kyber-weave-arbiter hook --harness {HarnessRegistry.AntigravityToken}";
     private const string FactoryCommandMarker = $"kyber-weave-arbiter hook --harness {HarnessRegistry.FactoryToken}";
     private const string CursorCommandMarker = $"kyber-weave-arbiter hook --harness {HarnessRegistry.CursorToken}";
@@ -108,6 +118,21 @@ public sealed class ProjectDispatchHookProbe(IFileSystem files, IProcessEnvironm
         if (string.Equals(harnessToken, CursorToken, StringComparison.Ordinal))
         {
             return CursorCovers(projectRoot);
+        }
+
+        if (string.Equals(harnessToken, HarnessRegistry.CodexToken, StringComparison.Ordinal))
+        {
+            return CodexCovers(projectRoot);
+        }
+
+        if (string.Equals(harnessToken, HarnessRegistry.DevinToken, StringComparison.Ordinal))
+        {
+            return DevinCovers(projectRoot);
+        }
+
+        if (string.Equals(harnessToken, HarnessRegistry.KiloToken, StringComparison.Ordinal))
+        {
+            return ShimCovers(projectRoot, KiloShimPath);
         }
 
         if (string.Equals(harnessToken, OpenCodeToken, StringComparison.Ordinal))
@@ -234,12 +259,26 @@ public sealed class ProjectDispatchHookProbe(IFileSystem files, IProcessEnvironm
             && EventMapCoversDispatchTool(fallback, FactoryDispatchTool, FactoryCommandMarker);
     }
 
-    private bool CursorCovers(string projectRoot)
+    private bool CodexCovers(string projectRoot) =>
+        ReadIfPresent(Path.Combine(projectRoot, CodexHookPath)) is { } text
+        && ParseObject(text) is { } root
+        && root["hooks"] is JsonObject events
+        && EventMapCoversDispatchTool(events, CodexDispatchTool, CodexCommandMarker);
+
+    // Devin keeps its events at the top level of the file.
+    private bool DevinCovers(string projectRoot) =>
+        ReadIfPresent(Path.Combine(projectRoot, DevinHookPath)) is { } text
+        && ParseObject(text) is { } events
+        && EventMapCoversDispatchTool(events, DevinDispatchTool, DevinCommandMarker);
+
+    private bool CursorCovers(string projectRoot) =>
+        ReadIfPresent(Path.Combine(projectRoot, CursorHookPath)) is { } text
+        && ParseObject(text) is { } root
+        && CursorRuns(root, command => IsProjectHook(command, CursorCommandMarker));
+
+    private static bool CursorRuns(JsonObject root, Func<string, bool> isHook)
     {
-        if (ReadIfPresent(Path.Combine(projectRoot, CursorHookPath)) is not { } text
-            || ParseObject(text) is not { } root
-            || root["hooks"] is not JsonObject hooks
-            || hooks["preToolUse"] is not JsonArray entries)
+        if (root["hooks"] is not JsonObject hooks || hooks["preToolUse"] is not JsonArray entries)
         {
             return false;
         }
@@ -252,13 +291,12 @@ public sealed class ProjectDispatchHookProbe(IFileSystem files, IProcessEnvironm
             }
 
             // Cursor treats an entry with no matcher as matching every tool.
-            string? matcher = Text(entry["matcher"]);
-            if (matcher is not null && !HookMatcher.Matches(matcher, CursorDispatchTool))
+            if (!MatcherTakes(entry["matcher"], CursorDispatchTool, matcherRequired: false))
             {
                 continue;
             }
 
-            if (Text(entry["command"]) is { } command && IsProjectHook(command, CursorCommandMarker))
+            if (Text(entry["command"]) is { } command && isHook(command))
             {
                 return true;
             }
@@ -383,7 +421,39 @@ public sealed class ProjectDispatchHookProbe(IFileSystem files, IProcessEnvironm
     }
 
     /// <summary>Whether one harness's event map carries a <c>PreToolUse</c> group for its dispatch tool.</summary>
-    private static bool EventMapCoversDispatchTool(JsonObject eventMap, string dispatchTool, string commandMarker)
+    // The user-level twin of the per-harness checks above, for the shared hook files: the global dispatch hook, under
+    // the event the harness runs before a dispatch and a matcher that takes its dispatch tool.
+    internal static bool UserFileRunsDispatchHook(SquadTarget target, string text)
+    {
+        if (ParseObject(text) is not { } root)
+        {
+            return false;
+        }
+
+        string marker = $"kyber-weave-arbiter hook --harness {SquadTargetCatalog.GetToken(target)}";
+        bool IsUserHook(string command) => RunsHook(command, marker) && HasGlobalScope(command);
+
+        return target switch
+        {
+            // Claude reads a group with no matcher as matching every tool.
+            SquadTarget.Claude => root["hooks"] is JsonObject claude
+                && EventMapRuns(claude, ClaudeDispatchTool, IsUserHook, matcherRequired: false),
+            SquadTarget.Codex => root["hooks"] is JsonObject codex
+                && EventMapRuns(codex, CodexDispatchTool, IsUserHook),
+            SquadTarget.Devin => EventMapRuns(root, DevinDispatchTool, IsUserHook),
+            SquadTarget.Factory => EventMapRuns(root, FactoryDispatchTool, IsUserHook),
+            SquadTarget.Antigravity => root.Any(property => property.Value is JsonObject group
+                && EventMapRuns(group, AntigravityDispatchTool, IsUserHook)),
+            SquadTarget.Cursor => CursorRuns(root, IsUserHook),
+            _ => false,
+        };
+    }
+
+    private static bool EventMapCoversDispatchTool(JsonObject eventMap, string dispatchTool, string commandMarker) =>
+        EventMapRuns(eventMap, dispatchTool, command => IsProjectHook(command, commandMarker));
+
+    private static bool EventMapRuns(
+        JsonObject eventMap, string dispatchTool, Func<string, bool> isHook, bool matcherRequired = true)
     {
         if (eventMap["PreToolUse"] is not JsonArray entries)
         {
@@ -393,8 +463,7 @@ public sealed class ProjectDispatchHookProbe(IFileSystem files, IProcessEnvironm
         foreach (JsonNode? node in entries)
         {
             if (node is not JsonObject entry
-                || Text(entry["matcher"]) is not { } matcher
-                || !HookMatcher.Matches(matcher, dispatchTool)
+                || !MatcherTakes(entry["matcher"], dispatchTool, matcherRequired)
                 || entry["hooks"] is not JsonArray actions)
             {
                 continue;
@@ -404,7 +473,7 @@ public sealed class ProjectDispatchHookProbe(IFileSystem files, IProcessEnvironm
             {
                 if (action is JsonObject hook
                     && Text(hook["command"]) is { } command
-                    && IsProjectHook(command, commandMarker))
+                    && isHook(command))
                 {
                     return true;
                 }
@@ -414,9 +483,20 @@ public sealed class ProjectDispatchHookProbe(IFileSystem files, IProcessEnvironm
         return false;
     }
 
+    // Only an absent matcher can select every tool; one that is not text selects none.
+    private static bool MatcherTakes(JsonNode? matcher, string tool, bool matcherRequired) =>
+        matcher is null ? !matcherRequired : Text(matcher) is { } pattern && HookMatcher.Matches(pattern, tool);
+
+    // The command runs the program: a line that only mentions it, such as an echo, or names a longer harness, does not.
+    private static bool RunsHook(string command, string commandMarker)
+    {
+        string line = command.TrimStart();
+        return line.StartsWith(commandMarker, StringComparison.Ordinal)
+            && (line.Length == commandMarker.Length || char.IsWhiteSpace(line[commandMarker.Length]));
+    }
+
     private static bool IsProjectHook(string command, string commandMarker) =>
-        command.Contains(commandMarker, StringComparison.Ordinal)
-        && !HasGlobalScope(command);
+        RunsHook(command, commandMarker) && !HasGlobalScope(command);
 
     // The hook host accepts a separate --scope token or --scope=global. Any whitespace between
     // --scope and global is the same flag; a substring check misses the double-space form.

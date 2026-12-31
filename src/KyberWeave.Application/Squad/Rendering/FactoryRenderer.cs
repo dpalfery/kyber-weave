@@ -110,7 +110,7 @@ namespace KyberWeave.Core.Squad.Rendering;
 public sealed class FactoryRenderer : SquadHarnessRenderer
 {
     private const string ArbiterServer = McpServerNames.Arbiter;
-    private const string ArbiterMatcher = "Task";
+    internal const string ArbiterMatcher = "Task";
 
     /// <summary>
     ///     The verbatim sentence a droid carries when its rendered <c>mcpServers</c> is empty.

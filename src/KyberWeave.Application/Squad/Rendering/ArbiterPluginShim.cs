@@ -260,9 +260,16 @@ public static class ArbiterPluginShim
     /// Kilo's 1.x body: the server function returns the hook object, whose writable argument object
     /// carries <c>output.args</c>. Its bytes must not change.
     /// </summary>
-    private static string KiloPluginBody(string harnessLiteral) => $$"""
+    /// <summary>The harness's helper-starting tools as a TypeScript array literal.</summary>
+    private static string DispatchTools(string harnessToken) =>
+        JsonSerializer.Serialize(PluginHookAdapters.DispatchToolsOf(harnessToken));
+
+    private static string KiloPluginBody(string harnessLiteral, string dispatchTools) => $$"""
         export const KyberArbiter: Plugin = async ({ directory }) => ({
           "tool.execute.before": async (input, output) => {
+            if (!{{dispatchTools}}.includes(input.tool)) {
+              return;
+            }
             const root = resolveRepositoryRoot(directory);
             const envelope = {
               schema: "kyber-arbiter.plugin-event/v1",
@@ -283,6 +290,9 @@ public static class ArbiterPluginShim
             }
           },
           "tool.execute.after": async (input, output) => {
+            if (!{{dispatchTools}}.includes(input.tool)) {
+              return;
+            }
             const root = resolveRepositoryRoot(directory);
             const envelope = {
               schema: "kyber-arbiter.plugin-event/v1",
@@ -313,7 +323,7 @@ public static class ArbiterPluginShim
     /// OpenCode 2.x's body: setup registers both hooks through <c>ctx.tool.hook</c>, the event's
     /// writable <c>input</c> carries the replaced args, and the cleanup disposes both registrations.
     /// </summary>
-    private static string OpenCodePluginBody(string harnessLiteral) => $$"""
+    private static string OpenCodePluginBody(string harnessLiteral, string dispatchTools) => $$"""
         type ArbiterHookContext = {
           location?: { directory?: string };
           tool: {
@@ -330,6 +340,9 @@ public static class ArbiterPluginShim
         // the returned registrations are disposed by the cleanup setup returns.
         export const KyberArbiter = async (ctx: ArbiterHookContext) => {
           const before = await ctx.tool.hook("execute.before", async (event: any) => {
+            if (!{{dispatchTools}}.includes(event.tool)) {
+              return;
+            }
             const root = resolveRepositoryRoot(ctx.location?.directory);
             const envelope = {
               schema: "kyber-arbiter.plugin-event/v1",
@@ -350,6 +363,9 @@ public static class ArbiterPluginShim
             }
           });
           const after = await ctx.tool.hook("execute.after", async (event: any) => {
+            if (!{{dispatchTools}}.includes(event.tool)) {
+              return;
+            }
             const root = resolveRepositoryRoot(ctx.location?.directory);
             const envelope = {
               schema: "kyber-arbiter.plugin-event/v1",
@@ -425,9 +441,9 @@ public static class ArbiterPluginShim
         {
             HarnessRegistry.OpenCodeToken => (
                 isGlobal ? OpenCodeGlobalImports : OpenCodeProjectImports,
-                OpenCodePluginBody(literal),
+                OpenCodePluginBody(literal, DispatchTools(harnessToken)),
                 OpenCodeDefaultExport),
-            HarnessRegistry.KiloToken => (KiloImports, KiloPluginBody(literal), KiloDefaultExport),
+            HarnessRegistry.KiloToken => (KiloImports, KiloPluginBody(literal, DispatchTools(harnessToken)), KiloDefaultExport),
             _ => throw new ArgumentException(
                 $"Arbiter plugin harness token '{harnessToken}' has no known loader " +
                 $"default-export shape: expected one of opencode, kilo.",

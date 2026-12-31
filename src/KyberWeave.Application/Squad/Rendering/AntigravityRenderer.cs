@@ -203,12 +203,12 @@ public sealed class AntigravityRenderer : SquadHarnessRenderer
     /// </summary>
     private protected override void RenderArbiter(SquadHarnessRenderContext context)
     {
+        context.AddArbiterMatcherGroupBlock(SquadHookBlockFormat.Antigravity, ArbiterMatcher);
         if (context.EnabledArbiter is null)
         {
             return;
         }
 
-        context.AddArbiterMatcherGroupBlock(SquadHookBlockFormat.Antigravity, ArbiterMatcher);
         foreach (SquadAgent agent in context.Source.Agents)
         {
             context.Degradations.Add(BuildArbiterDegradation(agent));
