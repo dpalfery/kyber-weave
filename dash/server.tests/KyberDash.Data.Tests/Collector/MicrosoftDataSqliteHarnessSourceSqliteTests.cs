@@ -48,29 +48,32 @@ public sealed class MicrosoftDataSqliteHarnessSourceSqliteTests : IDisposable
         string path = CreateSource(directory.Path, 3, SqliteFixtureJournal.Rollback);
         using IHarnessSqliteDatabase database = Source().Open(path);
 
-        List<IReadOnlyDictionary<string, object?>> rows = [.. database.Query(new HarnessSqliteQuery(
-            "messages-from",
-            "SELECT '?' AS marker, id, role, body FROM messages WHERE id >= ? AND role <> ? ORDER BY id",
-            [2L, "none"]))];
+        List<IReadOnlyDictionary<string, object?>> rows = [.. database.Query(new MessagesFrom { FirstId = 2, OtherRole = "none" })];
 
         Assert.Equal([2L, 3L], rows.Select(row => row["id"]));
-        Assert.All(rows, row => Assert.Equal("?", row["marker"]));
+        Assert.All(rows, row => Assert.Equal("$firstId", row["marker"]));
         Assert.Equal("assistant", rows[0]["role"]);
         Assert.Null(rows[1]["body"]);
     }
 
     [Theory]
-    [InlineData("SELECT ? AS cell", "text")]
-    [InlineData("SELECT CAST(? AS BLOB) AS cell", "blob")]
-    [InlineData("SELECT zeroblob(17) AS cell", "zeroblob")]
-    public void Query_CellLargerThanTheExportCap_IsRefusedWithTheExportCapCode(string sql, string kind)
+    [InlineData("text")]
+    [InlineData("blob")]
+    [InlineData("zeroblob")]
+    public void Query_CellLargerThanTheExportCap_IsRefusedWithTheExportCapCode(string kind)
     {
         string path = CreateSource(directory.Path, 1, SqliteFixtureJournal.Rollback);
         using IHarnessSqliteDatabase database = Source(new HarnessSqliteLimits(ExportCapBytes: 16)).Open(path);
-        object?[] parameters = kind == "zeroblob" ? [] : [new string('x', 17)];
+        string cell = new('x', 17);
+        IHarnessQuery query = kind switch
+        {
+            "text" => new TextCell { Cell = cell },
+            "blob" => new BlobCell { Cell = cell },
+            _ => new ZeroBlobCell(),
+        };
 
         InvalidDataException error = Assert.Throws<InvalidDataException>(
-            () => database.Query(new HarnessSqliteQuery("big-cell", sql, parameters)).ToList());
+            () => database.Query(query).ToList());
 
         Assert.StartsWith("SQLITE_EXPORT_CAP_EXCEEDED", error.Message, StringComparison.Ordinal);
     }
@@ -82,20 +85,19 @@ public sealed class MicrosoftDataSqliteHarnessSourceSqliteTests : IDisposable
         using IHarnessSqliteDatabase database = Source(new HarnessSqliteLimits(ExportCapBytes: 16)).Open(path);
 
         IReadOnlyDictionary<string, object?> row = Assert.Single(
-            database.Query(new HarnessSqliteQuery("cap-cell", "SELECT ? AS cell, 12345678901234567 AS number", [new string('x', 16)])));
+            database.Query(new TextCell { Cell = new string('x', 16) }));
 
         Assert.Equal(new string('x', 16), row["cell"]);
         Assert.Equal(12345678901234567L, row["number"]);
     }
 
     [Fact]
-    public void Query_ParameterCountThatDoesNotMatchTheMarkers_IsRefused()
+    public void Query_MarkerWithoutAValue_IsRefused()
     {
         string path = CreateSource(directory.Path, 1, SqliteFixtureJournal.Rollback);
         using IHarnessSqliteDatabase database = Source().Open(path);
 
-        Assert.Throws<ArgumentException>(() => database.Query(
-            new HarnessSqliteQuery("mismatch", "SELECT id FROM messages WHERE id = ?", [])).ToList());
+        Assert.Throws<InvalidOperationException>(() => database.Query(new MessageWithoutItsId()).ToList());
     }
 
     [Fact]
@@ -117,7 +119,7 @@ public sealed class MicrosoftDataSqliteHarnessSourceSqliteTests : IDisposable
 
         using (IHarnessSqliteDatabase database = Source().Open(path))
         {
-            Assert.Equal(2, database.Query(new HarnessSqliteQuery("all", "SELECT id FROM messages", [])).Count());
+            Assert.Equal(2, database.Query(new MessageIds()).Count());
             Assert.NotEmpty(database.GetColumns("messages"));
         }
 
@@ -137,7 +139,7 @@ public sealed class MicrosoftDataSqliteHarnessSourceSqliteTests : IDisposable
 
         using (IHarnessSqliteDatabase database = Source().Open(path))
         {
-            Assert.Equal([1L, 2L], database.Query(new HarnessSqliteQuery("ids", "SELECT id FROM messages ORDER BY id", [])).Select(row => row["id"]));
+            Assert.Equal([1L, 2L], database.Query(new MessageIds()).Select(row => row["id"]));
         }
 
         Assert.Empty(CacheFiles());
@@ -157,7 +159,7 @@ public sealed class MicrosoftDataSqliteHarnessSourceSqliteTests : IDisposable
 
         using (IHarnessSqliteDatabase database = Source().Open(path))
         {
-            Assert.Equal([1L, 2L], database.Query(new HarnessSqliteQuery("ids", "SELECT id FROM messages ORDER BY id", [])).Select(row => row["id"]));
+            Assert.Equal([1L, 2L], database.Query(new MessageIds()).Select(row => row["id"]));
         }
 
         Assert.Empty(CacheFiles());
@@ -185,7 +187,7 @@ public sealed class MicrosoftDataSqliteHarnessSourceSqliteTests : IDisposable
 
         using (IHarnessSqliteDatabase database = Source(new HarnessSqliteLimits(CommandTimeoutSeconds: 1, BusyTimeoutMilliseconds: 0)).Open(path))
         {
-            Assert.Equal([1L, 2L], database.Query(new HarnessSqliteQuery("ids", "SELECT id FROM messages ORDER BY id", [])).Select(row => row["id"]));
+            Assert.Equal([1L, 2L], database.Query(new MessageIds()).Select(row => row["id"]));
         }
     }
 
@@ -215,7 +217,7 @@ public sealed class MicrosoftDataSqliteHarnessSourceSqliteTests : IDisposable
 
         using (IHarnessSqliteDatabase database = Source().Open(path))
         {
-            Assert.Equal([1L, 2L, 3L], database.Query(new HarnessSqliteQuery("ids", "SELECT id FROM messages ORDER BY id", [])).Select(row => row["id"]));
+            Assert.Equal([1L, 2L, 3L], database.Query(new MessageIds()).Select(row => row["id"]));
         }
 
         string copy = Assert.Single(CacheCopies());
@@ -266,7 +268,7 @@ public sealed class MicrosoftDataSqliteHarnessSourceSqliteTests : IDisposable
         SkipUnlessSealed(sourceDirectory);
         using (IHarnessSqliteDatabase database = source.Open(path))
         {
-            Assert.Equal(5, database.Query(new HarnessSqliteQuery("ids", "SELECT id FROM messages", [])).Count());
+            Assert.Equal(5, database.Query(new MessageIds()).Count());
         }
 
         string secondCopy = Assert.Single(CacheCopies());
@@ -314,7 +316,7 @@ public sealed class MicrosoftDataSqliteHarnessSourceSqliteTests : IDisposable
 
         using (IHarnessSqliteDatabase database = new MicrosoftDataSqliteHarnessSource(new HarnessSqliteLimits(), directory.Combine("cache"), fileLength: StaleWalLength).Open(path))
         {
-            Assert.Equal([1L, 2L, 3L], database.Query(new HarnessSqliteQuery("ids", "SELECT id FROM messages ORDER BY id", [])).Select(row => row["id"]));
+            Assert.Equal([1L, 2L, 3L], database.Query(new MessageIds()).Select(row => row["id"]));
         }
 
         Assert.True(walReportedEmpty);
@@ -465,7 +467,7 @@ public sealed class MicrosoftDataSqliteHarnessSourceSqliteTests : IDisposable
 
         using (IHarnessSqliteDatabase database = Source().Open(path))
         {
-            Assert.Equal(3, database.Query(new HarnessSqliteQuery("ids", "SELECT id FROM messages", [])).Count());
+            Assert.Equal(3, database.Query(new MessageIds()).Count());
         }
 
         Assert.True(File.Exists(copy));
@@ -579,10 +581,7 @@ public sealed class MicrosoftDataSqliteHarnessSourceSqliteTests : IDisposable
         string path = CreateSource(directory.Path, 1, SqliteFixtureJournal.Rollback);
         using IHarnessSqliteDatabase database = Source(new HarnessSqliteLimits(CommandTimeoutSeconds: 1)).Open(path);
 
-        IOException exception = Assert.Throws<IOException>(() => database.Query(new HarnessSqliteQuery(
-            "endless",
-            "WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM n) SELECT count(*) AS total FROM n",
-            [])).ToList());
+        IOException exception = Assert.Throws<IOException>(() => database.Query(new EndlessCount()).ToList());
 
         Assert.Contains("command timeout of 1 s", exception.Message, StringComparison.Ordinal);
     }
@@ -694,5 +693,90 @@ public sealed class MicrosoftDataSqliteHarnessSourceSqliteTests : IDisposable
         using SqliteCommand command = connection.CreateCommand();
         command.CommandText = "SELECT count(*) FROM sqlite_master";
         command.ExecuteScalar();
+    }
+
+    /// <summary>Reads the messages from one id on, except those of one role. The quoted marker is text, not a parameter.</summary>
+    [HarnessSql("SELECT '$firstId' AS marker, id, role, body FROM messages WHERE id >= $firstId AND role <> $otherRole ORDER BY id")]
+    private sealed record MessagesFrom : IHarnessQuery
+    {
+        public required long FirstId { get; init; }
+
+        public required string OtherRole { get; init; }
+
+        public string Name => "messages-from";
+
+        public void Bind(SqliteParameterCollection parameters)
+        {
+            parameters.Add("$firstId", SqliteType.Integer).Value = FirstId;
+            parameters.Add("$otherRole", SqliteType.Text).Value = OtherRole;
+        }
+    }
+
+    /// <summary>Lists the message ids.</summary>
+    [HarnessSql("SELECT id FROM messages ORDER BY id")]
+    private sealed record MessageIds : IHarnessQuery
+    {
+        public string Name => "message-ids";
+
+        public void Bind(SqliteParameterCollection parameters)
+        {
+        }
+    }
+
+    /// <summary>Returns its value as text, next to a number.</summary>
+    [HarnessSql("SELECT $cell AS cell, 12345678901234567 AS number")]
+    private sealed record TextCell : IHarnessQuery
+    {
+        public required string Cell { get; init; }
+
+        public string Name => "text-cell";
+
+        public void Bind(SqliteParameterCollection parameters) =>
+            parameters.Add("$cell", SqliteType.Text).Value = Cell;
+    }
+
+    /// <summary>Returns its value as a blob.</summary>
+    [HarnessSql("SELECT CAST($cell AS BLOB) AS cell")]
+    private sealed record BlobCell : IHarnessQuery
+    {
+        public required string Cell { get; init; }
+
+        public string Name => "blob-cell";
+
+        public void Bind(SqliteParameterCollection parameters) =>
+            parameters.Add("$cell", SqliteType.Text).Value = Cell;
+    }
+
+    /// <summary>Returns a blob of 17 zero bytes.</summary>
+    [HarnessSql("SELECT zeroblob(17) AS cell")]
+    private sealed record ZeroBlobCell : IHarnessQuery
+    {
+        public string Name => "zero-blob-cell";
+
+        public void Bind(SqliteParameterCollection parameters)
+        {
+        }
+    }
+
+    /// <summary>Names a parameter and binds none.</summary>
+    [HarnessSql("SELECT id FROM messages WHERE id = $id")]
+    private sealed record MessageWithoutItsId : IHarnessQuery
+    {
+        public string Name => "message-without-its-id";
+
+        public void Bind(SqliteParameterCollection parameters)
+        {
+        }
+    }
+
+    /// <summary>Never ends.</summary>
+    [HarnessSql("WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM n) SELECT count(*) AS total FROM n")]
+    private sealed record EndlessCount : IHarnessQuery
+    {
+        public string Name => "endless-count";
+
+        public void Bind(SqliteParameterCollection parameters)
+        {
+        }
     }
 }

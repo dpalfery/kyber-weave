@@ -179,12 +179,7 @@ public sealed class WarpSqliteConversationSourceSqliteTests : IDisposable
         Assert.Equal(
             Enumerable.Range(0, BlockCount).Select(static i => $"blk-{i:D5}"),
             export.GetProperty("blocks").EnumerateArray().Select(static block => block.GetProperty("block_id").GetString()));
-        List<int> pageSizes =
-        [
-            .. database.Queries
-                .Where(static query => query.Sql.Contains("json_each", StringComparison.Ordinal))
-                .Select(static query => JsonDocument.Parse((string)query.Parameters[0]!).RootElement.GetArrayLength()),
-        ];
+        List<int> pageSizes = [.. database.Queries.OfType<WarpBlockRows>().Select(static query => query.BlockIds.Count)];
         Assert.True(pageSizes.Count > 1, "The block ids should be fetched in more than one page.");
         Assert.All(pageSizes, static size => Assert.InRange(size, 1, 500));
     }
@@ -217,9 +212,9 @@ public sealed class WarpSqliteConversationSourceSqliteTests : IDisposable
     /// <summary>Passes every query through to a real database and keeps the queries it was asked.</summary>
     private sealed class RecordingDatabase(IHarnessSqliteDatabase inner) : IHarnessSqliteDatabase
     {
-        public List<HarnessSqliteQuery> Queries { get; } = [];
+        public List<IHarnessQuery> Queries { get; } = [];
 
-        public IEnumerable<IReadOnlyDictionary<string, object?>> Query(HarnessSqliteQuery query)
+        public IEnumerable<IReadOnlyDictionary<string, object?>> Query(IHarnessQuery query)
         {
             Queries.Add(query);
             return inner.Query(query);

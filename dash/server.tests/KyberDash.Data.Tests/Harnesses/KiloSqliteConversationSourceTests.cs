@@ -114,7 +114,7 @@ public class KiloSqliteConversationSourceTests
         using ScriptedDatabase database = new(query => query.Name switch
         {
             "kilo-roots" => [Row(("id", "bad-time"), ("title", "A")), Row(("id", "bad-count"), ("title", "B")), Row(("id", "good"), ("title", "C"))],
-            "kilo-revision" => (string?)query.Parameters[0] switch
+            "kilo-revision" => ((KiloTreeRevision)query).SessionId switch
             {
                 "bad-time" => [Row(("max_updated", long.MaxValue), ("message_count", 1L))],
                 "bad-count" => [Row(("max_updated", RootUpdatedMs), ("message_count", "many"))],

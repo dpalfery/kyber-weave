@@ -76,6 +76,21 @@ public class CursorWorkspaceAttributionTests
         Assert.Single(problems);
     }
 
+    /// <summary>A workspace database counts as listed only when it was read, so its old problem is deleted only then.</summary>
+    [Fact]
+    public void ListConversations_ReportsTheWorkspaceDatabasesItRead()
+    {
+        InMemoryHarnessSqliteSource sqlite = GlobalWithComposers("c1");
+        AddWorkspace(sqlite, "aaa", """{"allComposers":[{"composerId":"c1"}]}""");
+        AddWorkspace(sqlite, "bbb", """{"allComposers":[]}""");
+        sqlite.FailOpen(StorageRoot + "/aaa/state.vscdb");
+        List<ListedDatabase> listed = [];
+
+        _ = ListWithout(sqlite, [], null, ["aaa", "bbb"], listed);
+
+        Assert.Equal([new ListedDatabase("cursor", StorageRoot + "/bbb/state.vscdb")], listed);
+    }
+
     [Fact]
     public void ListConversations_WorkspaceWithoutWorkspaceFileLeavesComposerUnattributed()
     {
@@ -83,7 +98,7 @@ public class CursorWorkspaceAttributionTests
         AddWorkspace(sqlite, "aaa", """{"allComposers":[{"composerId":"c1"}]}""");
         List<CollectedProblem> problems = [];
 
-        Dictionary<string, string?> keys = ListWithout(sqlite, problems, "aaa", "aaa");
+        Dictionary<string, string?> keys = ListWithout(sqlite, problems, "aaa", ["aaa"]);
 
         Assert.Null(keys["c1"]);
         Assert.Empty(problems);
@@ -120,7 +135,8 @@ public class CursorWorkspaceAttributionTests
         InMemoryHarnessSqliteSource sqlite,
         List<CollectedProblem> problems,
         string? withoutWorkspaceFile,
-        params string[] hashes)
+        string[] hashes,
+        List<ListedDatabase>? listed = null)
     {
         HashSet<string> files = [];
         foreach (string hash in hashes)
@@ -141,7 +157,8 @@ public class CursorWorkspaceAttributionTests
             HomeDirectory: "/fake",
             FileSystem: new StorageFiles(hashes, files),
             Sqlite: sqlite,
-            Problems: problems);
+            Problems: problems,
+            ListedDatabases: listed);
 
         return new CursorSqliteConversationSource()
             .ListConversations(context)

@@ -4,9 +4,9 @@ namespace KyberDash.Data.Tests.Harnesses;
 
 /// <summary>A database whose rows come from a per-query script and are yielded lazily.</summary>
 internal sealed class ScriptedDatabase(
-    Func<HarnessSqliteQuery, IEnumerable<IReadOnlyDictionary<string, object?>>> script) : IHarnessSqliteDatabase
+    Func<IHarnessQuery, IEnumerable<IReadOnlyDictionary<string, object?>>> script) : IHarnessSqliteDatabase
 {
-    public IEnumerable<IReadOnlyDictionary<string, object?>> Query(HarnessSqliteQuery query) => script(query);
+    public IEnumerable<IReadOnlyDictionary<string, object?>> Query(IHarnessQuery query) => script(query);
 
     public IReadOnlySet<string> GetColumns(string table) => new HashSet<string>();
 

@@ -413,6 +413,10 @@ public sealed class TestStore :
         writer.DeleteProblem(problemKey);
 
     /// <inheritdoc />
+    public void DeleteProblemsNotReported(string harnessId, IReadOnlyCollection<string> locations, IReadOnlyCollection<string> reportedProblemKeys) =>
+        writer.DeleteProblemsNotReported(harnessId, locations, reportedProblemKeys);
+
+    /// <inheritdoc />
     public void ReplaceSessionProjection(StoredSessionProjection projection) =>
         projectionStore.ReplaceSessionProjection(projection);
 

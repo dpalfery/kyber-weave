@@ -22,7 +22,7 @@ Goal: Move the settings, checkpoints, quarantine, caches and metrics of the Kybe
 ## Request
 
 The owner, on 2026-12-30: "can we fix the security / sql injection", and then "All of it, six PRs". This is slice 5 of
-the six in [Give every store query its own object](../../todo/store-query-objects.md).
+the six in [Give every store query its own object](../todo/store-query-objects.md).
 
 - R1: `OperationalStore` builds no SQL text, so no store class does.
 - R2: Every read returns the rows it returned before, in the same order.

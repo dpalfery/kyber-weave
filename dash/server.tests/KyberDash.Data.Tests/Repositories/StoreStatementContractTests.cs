@@ -19,25 +19,16 @@ namespace KyberDash.Data.Tests.Repositories;
 
 /// <summary>
 /// Pins that the store's SQL is fixed when it is compiled: every statement type carries its text in an
-/// attribute, prepares against the schema and binds what the text names, and only the listed files name the types that
-/// carry text or set the text of a command.
+/// attribute, prepares against the schema and binds what the text names, and only the listed files set the
+/// text of a command.
 /// </summary>
 public sealed partial class StoreStatementContractTests
 {
-    /// <summary>The types that are allowed to make their own SQL, because it names tables or is the text path itself.</summary>
+    /// <summary>The types that are allowed to make their own SQL, because it names tables.</summary>
     private static readonly Type[] TypesWithoutFixedSql =
     [
         typeof(CreateTablesStatement),
-        typeof(SqlStatement),
         typeof(StoredTableStatement),
-    ];
-
-    /// <summary>The files that still name the text path, which the last step deletes.</summary>
-    private static readonly string[] FilesOfTheTextPath =
-    [
-        "KyberDash.Core/Repositories/SqlStatement.cs",
-        "KyberDash.Data/Repositories/Statements/StoreStatementText.cs",
-        "KyberDash.Data/Repositories/TextSql/TextSqlQueries.cs",
     ];
 
     /// <summary>
@@ -390,18 +381,6 @@ public sealed partial class StoreStatementContractTests
     }
 
     [Fact]
-    public void ATextStatement_CopiesItsParameters()
-    {
-        Dictionary<string, object?> parameters = new(StringComparer.Ordinal) { ["$id"] = "first" };
-        SqlStatement created = new("SELECT $id", parameters);
-        SqlStatement changed = SqlStatement.Of("SELECT $id") with { Parameters = parameters };
-        parameters["$id"] = "second";
-
-        Assert.Equal("first", created.Parameters["$id"]);
-        Assert.Equal("first", changed.Parameters["$id"]);
-    }
-
-    [Fact]
     public void AScopeOrPageThatIsNotValid_IsRefused()
     {
         Assert.Null(RecordScope.Of(spanId: null, sessionKey: null));
@@ -450,12 +429,6 @@ public sealed partial class StoreStatementContractTests
 
         Assert.Equal((int.MaxValue - 1L) * 200, command.Parameters["$offset"].Value);
     }
-
-    [Fact]
-    public void NoStoreFileHandsSqlTextToTheDatabase() =>
-        Assert.Equal(
-            FilesOfTheTextPath,
-            ProductFilesMatching(TextSql()));
 
     [Fact]
     public void OnlyTheListedFilesSetCommandText() =>
@@ -513,9 +486,6 @@ public sealed partial class StoreStatementContractTests
     /// <summary>A text that stores a value inserts it <c>INTO</c> a table or is an <c>UPDATE</c>, wherever the word stands.</summary>
     [GeneratedRegex(@"\b(?:INTO|UPDATE)\b", RegexOptions.IgnoreCase)]
     private static partial Regex StoresAValue();
-
-    [GeneratedRegex(@"\b(SqlStatement|SqlBatch|TextSql\w*)\b")]
-    private static partial Regex TextSql();
 
     [GeneratedRegex(@"\bCommandText\s*(?:\+|\?\?)?=[^=]|\bnew\s+(?:[\w.:]+\.)?SqliteCommand\s*\(\s*[^)\s]|\bSqliteCommand\s+\w+\s*=\s*new\s*\(\s*[^)\s]")]
     private static partial Regex SetsCommandText();

@@ -113,11 +113,14 @@ public class WarpSqliteConversationSourceTests
 
         rig.Export("conv-1");
 
-        IReadOnlyList<HarnessSqliteQuery> executed = rig.Sqlite.ExecutedQueries(DbPath);
-        Assert.Equal(["warp.conversation", "warp.queries", "warp.database-file", "warp.blocks"], executed.Select(query => query.Name));
-        Assert.Equal("conv-1", Assert.Single(executed[0].Parameters));
-        Assert.Equal("conv-1", Assert.Single(executed[1].Parameters));
-        Assert.Empty(executed[3].Parameters);
+        Assert.Equal(
+            [
+                new WarpConversation { ConversationId = "conv-1" },
+                new WarpQueries { ConversationId = "conv-1" },
+                new WarpDatabaseFile(),
+                new WarpBlocks(),
+            ],
+            rig.Sqlite.ExecutedQueries(DbPath));
     }
 
     [Fact]
@@ -151,11 +154,11 @@ public class WarpSqliteConversationSourceTests
 
         rig.Export("conv-1");
 
-        IReadOnlyList<HarnessSqliteQuery> executed = rig.Sqlite.ExecutedQueries(DbPath);
-        HarnessSqliteQuery scan = Assert.Single(executed, query => query.Name == "warp.blocks");
-        Assert.DoesNotContain("stylized_command", scan.Sql, StringComparison.Ordinal);
-        HarnessSqliteQuery fetch = Assert.Single(executed, query => query.Name == "warp.block-rows");
-        Assert.Equal("[\"blk-1\",\"blk-9\"]", Assert.Single(fetch.Parameters));
+        IReadOnlyList<IHarnessQuery> executed = rig.Sqlite.ExecutedQueries(DbPath);
+        WarpBlocks scan = Assert.Single(executed.OfType<WarpBlocks>());
+        Assert.DoesNotContain("stylized_command", HarnessQueryText.Of(scan), StringComparison.Ordinal);
+        WarpBlockRows fetch = Assert.Single(executed.OfType<WarpBlockRows>());
+        Assert.Equal(["blk-1", "blk-9"], fetch.BlockIds);
     }
 
     [Fact]

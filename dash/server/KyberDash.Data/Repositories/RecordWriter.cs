@@ -170,8 +170,12 @@ internal sealed class RecordWriter : IRelationalStoreWriter
     public void DeleteProblem(string problemKey)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(problemKey);
-        transactions.Execute([new DeleteIngestProblem { ProblemKey = problemKey }]);
+        transactions.Execute(IngestProblemSql.Delete(problemKey));
     }
+
+    /// <inheritdoc />
+    public void DeleteProblemsNotReported(string harnessId, IReadOnlyCollection<string> locations, IReadOnlyCollection<string> reportedProblemKeys) =>
+        transactions.Execute(IngestProblemSql.DeleteNotReported(harnessId, locations, reportedProblemKeys));
 
     private static void AppendHarnessInsert(List<IStoreStatement> batch, HashSet<string> seenHarnesses, string harnessId)
     {

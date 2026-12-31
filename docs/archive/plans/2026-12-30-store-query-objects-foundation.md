@@ -26,7 +26,7 @@ can put an injection path into it. Each query should have an object holding its 
 parameter classes ADO.NET provides. The owner chose this over Entity Framework on 2026-12-30: "Plan the move to fixed SQL
 plus built-in SQLite parameters; no new library".
 
-This is slice 1 of six. The whole design is in [Give every store query its own object](../../todo/store-query-objects.md).
+This is slice 1 of six. The whole design is in [Give every store query its own object](../todo/store-query-objects.md).
 
 - R1: A query is an object whose SQL is fixed at compile time.
 - R2: Its values are typed properties that validate on assignment and bind through `SqliteParameterCollection`.

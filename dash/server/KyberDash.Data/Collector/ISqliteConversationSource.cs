@@ -29,6 +29,7 @@ public interface ISqliteConversationSource
 /// <param name="FileSystem">Filesystem seam for sibling files.</param>
 /// <param name="Sqlite">Opener for a further database (for example a workspace database).</param>
 /// <param name="Problems">Sink for recorded discovery problems.</param>
+/// <param name="ListedDatabases">Sink for the further databases a source read to the end, such as Cursor's workspace databases.</param>
 public record SqliteConversationContext(
     IHarnessSqliteDatabase Database,
     string DatabasePath,
@@ -37,7 +38,8 @@ public record SqliteConversationContext(
     string HomeDirectory,
     IHarnessFileSystem FileSystem,
     IHarnessSqliteSource Sqlite,
-    ICollection<CollectedProblem> Problems);
+    ICollection<CollectedProblem> Problems,
+    ICollection<ListedDatabase>? ListedDatabases = null);
 
 /// <summary>One conversation a database holds.</summary>
 /// <param name="Id">Conversation identifier within the database.</param>

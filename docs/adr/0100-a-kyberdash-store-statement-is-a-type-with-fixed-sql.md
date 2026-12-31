@@ -14,6 +14,8 @@ code-refs:
   - StoreStatementText
   - StoredTableStatement
   - CreateTablesStatement
+  - IHarnessQuery
+  - HarnessSqlAttribute
 ---
 
 # ADR 0100: A KyberDash store statement is a type with fixed SQL
@@ -34,7 +36,7 @@ times, once after each change that moved it.
 ## Decision
 
 1. **A statement is a type.** `IStoreDatabase` takes an `IStoreStatement`, never text. Each query or write has
-   its own sealed record. Decision 5 names the two exceptions, and decision 6 the text type that goes away.
+   its own sealed record. Decision 5 names the two exceptions.
 2. **Its SQL is an attribute argument.** The compiler accepts only a constant there, so text made at run time
    does not build.
 3. **Its values are typed properties, bound as parameters.** A property refuses a value that is not valid,
@@ -44,10 +46,10 @@ times, once after each change that moved it.
    the same for any number of keys.
 5. **Two types write their own SQL, because a table name cannot be a parameter.** `CreateTablesStatement` and
    `StoredTableStatement` take the schema catalog's own definitions and refuse any other. `StoreStatementText`
-   names them and refuses every other type without the attribute, except the text type of decision 6.
-6. **The store moves in six steps.** Every store class has moved. No store class uses the types that
-   carry text, `SqlStatement` and `TextSqlQueries`, and the last step deletes them. `StoreStatementContractTests`
-   fails when a product file that is not on its list names one of them or sets the text of a command.
+   names them and refuses every other type without the attribute.
+6. **A query of a harness's own database follows the same rules.** It implements `IHarnessQuery`, and its SQL is
+   the argument of `[HarnessSql]`. Its values come from a file that the product does not own, so a property keeps
+   what it is given, an empty id included, and only binds it.
 
 ## Alternatives rejected
 
@@ -64,4 +66,4 @@ times, once after each change that moved it.
 - A test prepares every statement type of the store that has fixed SQL against the current schema, and checks
   that each property binds the parameter of its name. A misspelled column or parameter fails without a test of
   its own. The two types that write their own SQL have their own tests.
-- Until the last step, only that test stops new code from calling the types that carry text.
+- No product method takes SQL text. Three product files set a command's text, and a test fails when another one does.

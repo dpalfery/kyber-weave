@@ -17,38 +17,6 @@ namespace KyberDash.Data.Harnesses.Kilo;
 /// </remarks>
 public class KiloSqliteConversationSource : ISqliteConversationSource
 {
-    private const string RootsQuery = "kilo-roots";
-    private const string RevisionQuery = "kilo-revision";
-    private const string RootQuery = "kilo-root";
-    private const string MessagesQuery = "kilo-messages";
-    private const string PartsQuery = "kilo-parts";
-
-    private const string SessionTree =
-        "WITH RECURSIVE session_tree(id) AS ("
-        + "SELECT id FROM session WHERE id = ? "
-        + "UNION "
-        + "SELECT child.id FROM session child JOIN session_tree parent ON child.parent_id = parent.id "
-        + "WHERE child.time_archived IS NULL)";
-
-    private const string RootsSql =
-        "SELECT id, title FROM session WHERE parent_id IS NULL AND time_archived IS NULL ORDER BY id";
-
-    private const string RevisionSql = SessionTree
-        + " SELECT MAX(m.time_updated) AS max_updated, COUNT(m.id) AS message_count"
-        + " FROM message m WHERE m.session_id IN (SELECT id FROM session_tree)";
-
-    private const string RootSql = "SELECT id, title FROM session WHERE id = ?";
-
-    private const string MessagesSql = SessionTree
-        + " SELECT m.id, m.session_id, m.time_created, m.data"
-        + " FROM message m WHERE m.session_id IN (SELECT id FROM session_tree)"
-        + " ORDER BY m.time_created, m.id";
-
-    private const string PartsSql = SessionTree
-        + " SELECT p.id, p.message_id, p.session_id, p.time_created, p.data"
-        + " FROM part p WHERE p.session_id IN (SELECT id FROM session_tree)"
-        + " ORDER BY p.message_id, p.id";
-
     /// <inheritdoc />
     public IReadOnlyDictionary<string, IReadOnlyList<string>> RequiredColumns { get; } =
         new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal)
@@ -72,14 +40,14 @@ public class KiloSqliteConversationSource : ISqliteConversationSource
 
         // Materialised first: a nested query while the roots are still streaming would share the connection.
         List<IReadOnlyDictionary<string, object?>> roots =
-            [.. context.Database.Query(new HarnessSqliteQuery(RootsQuery, RootsSql, []))];
+            [.. context.Database.Query(new KiloRootSessions())];
 
         List<SqliteConversation> conversations = [];
         foreach (IReadOnlyDictionary<string, object?> root in roots)
         {
             string id = TextOf(root.GetValueOrDefault("id"));
             IReadOnlyDictionary<string, object?>? stats = context.Database
-                .Query(new HarnessSqliteQuery(RevisionQuery, RevisionSql, [id]))
+                .Query(new KiloTreeRevision { SessionId = id })
                 .FirstOrDefault();
 
             long? latestMs;
@@ -120,7 +88,7 @@ public class KiloSqliteConversationSource : ISqliteConversationSource
 
     /// <inheritdoc />
     /// <remarks>
-    /// Every value is bound as a parameter; the SQL is the constant text above. Message and part data is written
+    /// Every value is bound as a parameter of a query type in <c>KiloQueries.cs</c>. Message and part data is written
     /// through <see cref="SqliteHarnessSourceReader.WriteJsonColumn"/>, so JSON is embedded raw and other text as a string.
     /// </remarks>
     public void WriteExport(IHarnessSqliteDatabase database, string conversationId, Utf8JsonWriter writer)
@@ -130,7 +98,7 @@ public class KiloSqliteConversationSource : ISqliteConversationSource
         ArgumentNullException.ThrowIfNull(writer);
 
         IReadOnlyDictionary<string, object?>? root = database
-            .Query(new HarnessSqliteQuery(RootQuery, RootSql, [conversationId]))
+            .Query(new KiloSession { SessionId = conversationId })
             .FirstOrDefault();
         if (root is null)
         {
@@ -145,7 +113,7 @@ public class KiloSqliteConversationSource : ISqliteConversationSource
         // coming; the two queries run one after the other and never share the connection.
         writer.WriteStartArray("messages");
         foreach (IReadOnlyDictionary<string, object?> message in database.Query(
-                     new HarnessSqliteQuery(MessagesQuery, MessagesSql, [conversationId])))
+                     new KiloTreeMessages { SessionId = conversationId }))
         {
             writer.WriteStartObject();
             SqliteHarnessSourceReader.WriteJsonString(writer, "id", TextOf(message["id"]));
@@ -159,7 +127,7 @@ public class KiloSqliteConversationSource : ISqliteConversationSource
 
         writer.WriteStartArray("parts");
         foreach (IReadOnlyDictionary<string, object?> part in database.Query(
-                     new HarnessSqliteQuery(PartsQuery, PartsSql, [conversationId])))
+                     new KiloTreeParts { SessionId = conversationId }))
         {
             writer.WriteStartObject();
             SqliteHarnessSourceReader.WriteJsonString(writer, "id", TextOf(part["id"]));

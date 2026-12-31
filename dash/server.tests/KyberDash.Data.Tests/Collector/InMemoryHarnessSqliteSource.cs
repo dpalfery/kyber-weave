@@ -27,7 +27,7 @@ public sealed class InMemoryHarnessSqliteSource : IHarnessSqliteSource
     public void FailOpen(string path) => failingPaths.Add(path);
 
     /// <summary>Queries run against the database at <paramref name="path"/>, in call order.</summary>
-    public IReadOnlyList<HarnessSqliteQuery> ExecutedQueries(string path) =>
+    public IReadOnlyList<IHarnessQuery> ExecutedQueries(string path) =>
         databases.TryGetValue(path, out FakeDatabase? database) ? database.Executed : [];
 
     /// <inheritdoc />
@@ -43,7 +43,7 @@ public sealed class InMemoryHarnessSqliteSource : IHarnessSqliteSource
 
     private sealed class OpenHandle(FakeDatabase database) : IHarnessSqliteDatabase
     {
-        public IEnumerable<IReadOnlyDictionary<string, object?>> Query(HarnessSqliteQuery query) => database.Run(query);
+        public IEnumerable<IReadOnlyDictionary<string, object?>> Query(IHarnessQuery query) => database.Run(query);
 
         public IReadOnlySet<string> GetColumns(string table) => database.Columns(table);
 
@@ -58,9 +58,9 @@ public sealed class FakeDatabase
 {
     private readonly Dictionary<string, HashSet<string>> tables = new(StringComparer.Ordinal);
     private readonly Dictionary<string, List<IReadOnlyDictionary<string, object?>>> rows = new(StringComparer.Ordinal);
-    private readonly List<HarnessSqliteQuery> executed = [];
+    private readonly List<IHarnessQuery> executed = [];
 
-    internal IReadOnlyList<HarnessSqliteQuery> Executed => executed;
+    internal IReadOnlyList<IHarnessQuery> Executed => executed;
 
     /// <summary>Declares <paramref name="table"/> with <paramref name="columns"/>.</summary>
     public FakeDatabase AddTable(string table, params string[] columns)
@@ -82,7 +82,7 @@ public sealed class FakeDatabase
         return this;
     }
 
-    internal IEnumerable<IReadOnlyDictionary<string, object?>> Run(HarnessSqliteQuery query)
+    internal IEnumerable<IReadOnlyDictionary<string, object?>> Run(IHarnessQuery query)
     {
         executed.Add(query);
         return rows.TryGetValue(query.Name, out List<IReadOnlyDictionary<string, object?>>? list) ? list.ToArray() : [];

@@ -22,7 +22,7 @@ Goal: Move every session and record read of the KyberDash store to query objects
 ## Request
 
 The owner, on 2026-12-30: "can we fix the security / sql injection", and then "All of it, six PRs". This is slice 2 of
-the six in [Give every store query its own object](../../todo/store-query-objects.md).
+the six in [Give every store query its own object](../todo/store-query-objects.md).
 
 - R1: `SessionRecordReader`, `RecordDetailReader`, `SessionSectionReader`, `SessionToolReader` and `SessionSpans` build no SQL text.
 - R2: Every read returns the same rows in the same order, and no read starts to go through a whole table.

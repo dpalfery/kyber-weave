@@ -45,11 +45,11 @@ last-reviewed: 2026-12-30
   A list of keys is one JSON array parameter read with `json_each`. No method assembles a
   statement's SQL, with one exception: `CreateTablesStatement` and `StoredTableStatement`, both
   sealed classes, make SQL from `RelationalSchemaCatalog` definitions, never from text;
-  `CreateTablesStatement` uses `SchemaDdlGenerator`, the only sanctioned DDL writer. `SqlStatement`
-  still carries text until the last step of ADR 0100 deletes it; add no use of it.
-  `StoreStatementContractTests` fails when a product file that is not on its list names a type that
-  carries text or sets the text of a command. SQL for any other database is a named
-  `const string`.
+  `CreateTablesStatement` uses `SchemaDdlGenerator`, the only sanctioned DDL writer. A query of a
+  harness's own database is the same kind of type: it implements `IHarnessQuery`, with its SQL in
+  `[HarnessSql]`, but its properties bind what the harness stored and refuse nothing, an empty id
+  included. SQL for any other database is a named `const string`. No KyberDash method takes
+  SQL text, and `StoreStatementContractTests` lists the only files that set a command's text.
 - **KW-STD-SQL-006 Named fields.** Read a row by column name (`GetOrdinal`) into a typed record,
   never by position and never by re-parsing text output.
 - **KW-STD-SQL-007 In process.** Product runtime code opens every database the product owns,
