@@ -18,7 +18,8 @@ namespace KyberDash.Data.Tests.Repositories;
 
 /// <summary>
 /// Pins that the store's SQL is fixed when it is compiled: every statement type carries its text in an
-/// attribute, prepares against the schema and binds what the text names, and no store file uses text.
+/// attribute, prepares against the schema and binds what the text names, and only the listed files set the
+/// text of a command.
 /// </summary>
 public sealed partial class StoreStatementContractTests
 {
@@ -200,6 +201,7 @@ public sealed partial class StoreStatementContractTests
             TurnIndex = -1,
             Description = "Peak turn",
         });
+        Assert.Throws<DashValidationException>(() => new InsertMetricPointCount { PointKey = "point-1", PointCount = -1 });
     }
 
     [Fact]
@@ -281,6 +283,7 @@ public sealed partial class StoreStatementContractTests
             ],
             ProductFilesMatching(SetsCommandText()));
 
+    /// <summary>Finds a position written as a number or as a sum. A position held in a variable looks like an ordinal, so it is not found.</summary>
     [Fact]
     public void NoStoreFileReadsAColumnByPosition() => Assert.Empty(ProductFilesMatching(ReadsByPosition()));
 
@@ -290,12 +293,19 @@ public sealed partial class StoreStatementContractTests
     [InlineData("reader.GetInt64(startIndex + 1)", true)]
     [InlineData("reader.GetFieldValue<long>(3)", true)]
     [InlineData("reader.GetValue(0)", true)]
+    [InlineData("reader.GetString (0)", true)]
+    [InlineData("reader.GetGuid(0)", true)]
+    [InlineData("reader.GetBytes(2, 0, buffer, 0, 16)", true)]
+    [InlineData("reader.GetChars(start + 2, 0, buffer, 0, 16)", true)]
+    [InlineData("reader.GetFieldValueAsync<long>(0)", true)]
+    [InlineData("reader.IsDBNullAsync(0)", true)]
     [InlineData("reader[0]", true)]
     [InlineData("reader[start + 2]", true)]
     [InlineData("reader.GetString(reader.GetOrdinal(\"name\"))", false)]
     [InlineData("reader.IsDBNull(ordinal)", false)]
     [InlineData("element.GetString()", false)]
     [InlineData("Encoding.UTF8.GetBytes(line + end)", false)]
+    [InlineData("RandomNumberGenerator.GetBytes(16)", false)]
     [InlineData("reader[\"name\"]", false)]
     public void AReadByPosition_IsFound(string code, bool isByPosition) => Assert.Equal(isByPosition, ReadsByPosition().IsMatch(code));
 
@@ -304,14 +314,15 @@ public sealed partial class StoreStatementContractTests
     [InlineData("command.CommandText += sql;")]
     [InlineData("new SqliteCommand { CommandText = sql }")]
     [InlineData("new SqliteCommand(sql, connection)")]
+    [InlineData("new SqliteCommand (sql)")]
     [InlineData("new Microsoft.Data.Sqlite.SqliteCommand(sql)")]
     [InlineData("using SqliteCommand command = new(sql, connection);")]
     public void EveryWayToSetCommandText_IsFound(string code) => Assert.Matches(SetsCommandText(), code);
 
-    [GeneratedRegex(@"\bCommandText\s*(?:\+|\?\?)?=[^=]|\bnew\s+(?:[\w.:]+\.)?SqliteCommand\(\s*[^)\s]|\bSqliteCommand\s+\w+\s*=\s*new\(\s*[^)\s]")]
+    [GeneratedRegex(@"\bCommandText\s*(?:\+|\?\?)?=[^=]|\bnew\s+(?:[\w.:]+\.)?SqliteCommand\s*\(\s*[^)\s]|\bSqliteCommand\s+\w+\s*=\s*new\s*\(\s*[^)\s]")]
     private static partial Regex SetsCommandText();
 
-    [GeneratedRegex(@"\.(?:Get(?:String|Int(?:16|32|64)|Double|Float|Decimal|Boolean|Byte|Stream|DateTime|DateTimeOffset|Value|FieldValue<[^>]+>)|IsDBNull)\(\s*(?:\d|\w+\s*\+)|\breader\[\s*(?:\d|\w+\s*\+)")]
+    [GeneratedRegex(@"\.(?:Get(?:String|Int(?:16|32|64)|Double|Float|Decimal|Boolean|Byte|Char|Guid|Stream|TextReader|TimeSpan|DateTime|DateTimeOffset|Value|FieldValue(?:Async)?<[^>]+>)|IsDBNull(?:Async)?)\s*\(\s*(?:\d|\w+\s*\+)|\.Get(?:Bytes|Chars)\s*\(\s*(?:\d+|\w+\s*\+\s*\w+)\s*,|\breader\[\s*(?:\d|\w+\s*\+)")]
     private static partial Regex ReadsByPosition();
 
     /// <summary>

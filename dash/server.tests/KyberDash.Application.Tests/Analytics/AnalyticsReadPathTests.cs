@@ -1708,10 +1708,9 @@ public sealed class AnalyticsReadPathTests
         Assert.Equal("known", coverage.GetProperty("ingest").GetProperty("status").GetString());
         Assert.Equal("2026-11-19T11:10:00.000Z", coverage.GetProperty("ingest").GetProperty("lastReceivedAt").GetString());
         Assert.Equal(
-            [("otlp", 5L, "2026-11-19T11:06:00.000Z"), ("proxy", 3L, "2026-11-19T11:10:00.000Z")],
+            [("otlp", 5L, "2026-11-19T11:06:00.000Z"), ("otlp:claude-code", 0L, null), ("proxy", 3L, "2026-11-19T11:10:00.000Z")],
             coverage.GetProperty("ingest").GetProperty("sources").EnumerateArray()
-                .Select(static source => (Name: source.GetProperty("source").GetString(), Count: source.GetProperty("ingestedCount").GetInt64(), LastAt: source.GetProperty("lastReceivedAt").GetString()))
-                .Where(static source => source.Count > 0));
+                .Select(static source => (Name: source.GetProperty("source").GetString(), Count: source.GetProperty("ingestedCount").GetInt64(), LastAt: source.GetProperty("lastReceivedAt").GetString())));
         Assert.True(coverage.GetProperty("ingest").GetProperty("sources").GetArrayLength() > 0);
         Assert.True(coverage.GetProperty("quarantineByReason").ValueKind is JsonValueKind.Array);
         Assert.Equal(1, coverage.GetProperty("checkpoints").GetArrayLength());

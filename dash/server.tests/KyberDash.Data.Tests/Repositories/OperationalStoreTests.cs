@@ -446,6 +446,8 @@ public class OperationalStoreTests : IDisposable
         Assert.Equal(
             [new IngestSourceTotal("/tmp/a.jsonl", 12, "2026-11-19T08:00:00Z"), new IngestSourceTotal("/tmp/b.jsonl", 0, "2026-11-19T08:05:00Z")],
             sqlite.ListIngestSourceTotals());
+        ApplyBoth(sqlite, memory, s => s.RecordIngest("\uE000", 1, "2026-11-19T08:00:00Z"));
+        ApplyBoth(sqlite, memory, s => s.RecordIngest("\U0001F600", 1, "2026-11-19T08:00:00Z"));
         Assert.Equal(memory.ListIngestSourceTotals(), sqlite.ListIngestSourceTotals());
 
         CollectedSource sourceA = new("claude-code", SourceKind.File, "/tmp/prov-a.jsonl");
@@ -627,6 +629,8 @@ public class OperationalStoreTests : IDisposable
                 new StoredModelContextWindowEntry("m-1", "m-2", 2000, "anthropic", new Uri("https://example.com"), "2026-11-19T08:00:00Z"),
             ])), database);
 
+        AssertConstraintViolated(() => store.PutMetricPoints([new StoredMetricPoint("mp-1", "n", "sum", PointCount: -1)]), database);
+        Assert.Throws<DashValidationException>(() => new InMemoryRelationalStore().PutMetricPoints([new StoredMetricPoint("mp-1", "n", "sum", PointCount: -1)]));
         AssertConstraintViolated(() => store.PutMetricPoints([new StoredMetricPoint("mp-1", "n", "sum", Value: double.NaN)]), database);
         AssertConstraintViolated(() => store.PutMetricPoints([new StoredMetricPoint("mp-1", "n", "sum", PointSum: double.PositiveInfinity)]), database);
 

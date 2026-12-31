@@ -111,7 +111,7 @@ One plan and one pull request each, in this order. Counts are estimates from a t
 | 3. Record writes (done) | `RecordWriter`, `RecordContentSql`, `RequestContentStore`, `StoreWriteMarker` | 85 |
 | 4. Projections (done) | `ProjectionStore`, `ProjectionWriteSql` | 95 |
 | 5. Operational store (done) | `OperationalStore` | 80 |
-| 6. Close the door (done) | Move the harness database reader (18 queries, already fixed text) and the two queries of its table probe, then delete `SqlStatement`, the string method, the list of allowed files and the last scanner suppression | 20 |
+| 6. Close the door (done) | Move the harness database reader (18 queries, already fixed text) and the two queries of its table probe, then delete `SqlStatement`, `TextSqlQueries`, the string method, the list of allowed files and the last scanner suppression | 20 |
 
 `SqlStatement` implements `IStoreStatement` as a third exempt type, which let old and new statements run in the same
 transaction while the store moved. Slice 6 deleted it.
@@ -122,7 +122,7 @@ text, and each slice removed its own. Slice 6 deleted the text types, so such a 
 
 ## Done
 
-- No product method accepts SQL text, and `SqlStatement` and `SqlBatch` are gone.
+- No product method accepts SQL text, and `SqlStatement`, `TextSqlQueries` and `SqlBatch` are gone.
 - One line sets the command text for the store, one for the harness reader, and one for the check at startup that SQLite
   reads JSON, which is a literal. None carries a `nosemgrep` comment.
 - Every statement prepares against the current schema in a test, and its parameters match its SQL.

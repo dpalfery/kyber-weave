@@ -4160,6 +4160,11 @@ public class InMemoryRelationalStore :
 
                 if (point.PointCount.HasValue)
                 {
+                    if (point.PointCount.Value < 0)
+                    {
+                        throw new DashValidationException(ConstraintViolatedCode, "'metric_point_count.point_count' cannot be negative.");
+                    }
+
                     InsertRowCore(
                         working,
                         "metric_point_count",
@@ -4243,7 +4248,7 @@ public class InMemoryRelationalStore :
             [
                 .. state.GetRows("ingest_log")
                     .GroupBy(row => GetString(meta, row, "source"), StringComparer.Ordinal)
-                    .OrderBy(static rows => rows.Key, StringComparer.Ordinal)
+                    .OrderBy(static rows => Convert.ToHexString(Encoding.UTF8.GetBytes(rows.Key)), StringComparer.Ordinal)
                     .Select(rows => new IngestSourceTotal(
                         rows.Key,
                         rows.Sum(row => GetInt64(meta, row, "record_count")),
