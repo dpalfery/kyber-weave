@@ -472,9 +472,10 @@ Six things read the session files and databases the harnesses keep on this machi
   paused, whatever the setting says. No weeks limit it: it reads the files and conversations an earlier import read or
   tried to read, however old, and no others. One it can no longer find under the same key, such as a deleted file or a
   Warp or Cursor database imported by an older version, is not read; its estimated token counts are cleared.
-- **The counter pass for Droid sessions the Factory plugin captured**, whatever the setting says: on every tick that is
-  not paused, and after every **Refresh data**, import you ask for and import after a store rebuild. It reads the files
-  of the 80 newest such sessions, if they were last written in the last 2 weeks.
+- **The counter pass for Droid sessions the Factory plugin captured**, whatever the setting says. While jobs
+  are not paused, it runs on every tick and with every **Refresh data**; a pause stops both. It also runs after an import
+  you ask for and after the import that follows a store rebuild, paused or not. It reads the files of the 80 newest such
+  sessions, if they were last written in the last 2 weeks.
 
 For the first four, the weeks choose which files and conversations are read: those last active inside them. Each one is
 imported whole, including its older records. A conversation with no stored date is read however old it is. That is so for every
@@ -483,9 +484,9 @@ has none.
 
 With the setting off, a tick that is not paused still runs that counter pass,
 then the retention purge and the projection. Apart from that one-time re-read, it writes no `refresh_run` row, so the audit trail never
-claims a source read that did not happen. **Refresh data** in the dashboard and the tray
-(`POST /api/kyber/refresh`) runs those same steps and imports no folder history, whatever the
-setting says ([ADR 0033](../adr/0033-kyberdash-surfaces-are-display-layers.md)).
+claims a source read that did not happen. While jobs are not paused, **Refresh data** in the dashboard and the tray
+(`POST /api/kyber/refresh`) runs those same steps; a pause makes the engine refuse it. It never imports folder
+history, whatever the setting says ([ADR 0033](../adr/0033-kyberdash-surfaces-are-display-layers.md)).
 
 `kyberdash kyber refresh` in a terminal does not import. It does the same work as `kyberdash kyber build`
 ([§2](#2-derived-projection-rebuilding-kyber-build)): it rebuilds the derived tables from the records the
@@ -536,26 +537,19 @@ store upgrade. An empty log and empty table yield `{ status: 'unknown' }` with a
 The dashboard's **Status** panel reads that route but does not list sources that failed: those are under
 **Problems**. A source that was read but held nothing to store has no records and no reason.
 
-### 2a.1 Degraded-but-successful refresh (`derivation_failed`)
+### 2a.1 When a session cannot be derived
 
-When one session's derivation throws, `buildSessions` skips that session and the refresh
-still succeeds. The failing session is recorded as a `derivation_failed` problem row
-(severity `error`, session id and harness where known, error message plus stack), the
-`skipped` and `derivationDegraded` counters increment, and every other session still
-derives. The refresh exits **0** and its summary names the degraded count
-(e.g. `"; N session(s) skipped: derivation failed"`). A projection-level failure still
-closes the run as `failure` (exit **1**) through the outer catch.
+An error while one session is derived ends that projection pass. Sessions are derived in the order of their keys, so
+those before it are updated and those after it are not. The engine does not skip the failing session: until the cause is
+fixed, every tick, **Refresh data** and import stops at it again. A pass started by opening a page can leave a large
+session for later, and so still update others. No row is added under **Problems**.
 
-Operating it:
-
-- Open **Problems** and look for `derivation_failed`: the row names the skipped session
-  and carries the stack. That plus the degraded count in the refresh summary is the whole
-  signal — nothing was silently dropped.
-- A green tray with a degraded count means skip-and-record. The red `Last refresh failed`
-  state is reserved for a failed run (failed harness job or projection-level derivation
-  failure), never for a degraded-but-successful one.
-- After the producer defect is fixed, the next refresh re-ingests and the session derives
-  normally; no manual rebuild is required beyond the normal refresh.
+- A tick, **Refresh data** or an import run by the engine reports `failed`. The reason is normally the last failure in
+  `GET /api/kyber/jobs`. An error of a kind the job host does not expect leaves that field unchanged, and on a tick it
+  stops the timer until the engine restarts.
+- A clean or a terminal command reports the error itself.
+- The records stay stored. Once the cause is fixed, the next tick or **Refresh data** projects them; no manual
+  rebuild is needed. If the timer had stopped, restart the engine first.
 
 ### 2b. Database clean (`kyber clean`)
 
@@ -1203,10 +1197,7 @@ The macOS menu bar and Windows notification area show one diagonal lightsaber, w
 its handle at the bottom left and blade pointing to the top right. The blade is green
 only when the shared coverage API reports a healthy, enabled, listening, unpaused
 collector with no recent failures and a current health check. Otherwise it is red,
-including startup before coverage is available. A degraded-but-successful refresh keeps
-the healthy/green state: the skipped sessions ride in the refresh summary as a degraded
-count with their `derivation_failed` rows in Problems, while the red `Last refresh
-failed` state is reserved for a failed run. Both colours use the same silver
+including startup before coverage is available. Both colours use the same silver
 handle and silhouette; macOS template tinting is disabled to preserve the colour.
 Windows shows the saber instead of a pressure number or status dot; pressure remains
 available in the tooltip and popover. Flat fills keep the icon legible at small sizes.
@@ -1472,7 +1463,7 @@ filters, so narrowing one page's scope never touches the A/B selectors.
   (`canPromote: false`) until history is explicitly measured. See
   [Run Comparison and Phase Alignment](architecture.md#run-comparison-and-phase-alignment-decision-d11).
 - **Quarantine**: Quarantined spans holding unrecognized namespaces or malformed attributes.
-- **Problems**: Recorded token reconciliation mismatches, validation anomalies, and parser errors. A skipped session appears here as `derivation_failed` (severity `error`): it names the session (and harness where known) and carries the error message and stack. It means skip-and-record, not silent loss — see the [degraded refresh](#2a1-degraded-but-successful-refresh-derivation_failed).
+- **Problems**: Recorded token reconciliation mismatches, validation anomalies, and parser errors. An error while a session is derived does not appear here: it fails the job ([§2a.1](#2a1-when-a-session-cannot-be-derived)).
 
 #### Status and Maintenance panels
 

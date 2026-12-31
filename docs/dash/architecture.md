@@ -1010,7 +1010,8 @@ The file source is read over, and both reads write the **same** rows.
   step that both `POST /api/kyber/refresh` (and the import paths) and every maintenance tick call
   before projection, so a plugin-captured session gains its counters on the next refresh or tick
   rather than waiting for a folder import that is off by default. A paused install
-  (`settings.jobs.paused`) runs neither this pass nor the scheduled import on the timer.
+  (`settings.jobs.paused`) runs neither this pass nor the scheduled import on the timer, and refuses
+  `POST /api/kyber/refresh`.
 
 Both reads go through the same provider and the same synthesizer, so the rows carry the same
 identity: a later folder import **replaces** the live rows rather than adding a second copy of
@@ -2267,15 +2268,15 @@ tokenizer used and whether it is the model's own; the `o200k_base` stand-in is l
 
 ### Part-text boundary rule (`ContentPart.Text` is a string at derivation)
 
-`ContentPart.Text` (`dash/server/KyberDash.Domain/CanonModels.cs`) is a non-null string by contract,
-validated across `CanonContextAnalysis` and `CanonSessionProjectorEngine` so corrupt/missing part payloads
-degrade per session cleanly with a `derivation_failed` problem row rather than crashing the pass.
+`ContentPart.Text` (`dash/server/KyberDash.Domain/CanonModels.cs`) is a non-null string by contract.
 
-### Per-session derivation degrade contract
+### A derivation error fails the pass
 
-`CanonSessionProjectorEngine.ProjectIncremental` isolates derivation per session so a corrupted session
-records a `SpanProblemRow` (`derivation_failed`) and continues with the remaining sessions. A
-batch/source failure is recorded on the `RefreshReport` by `TranscriptIngestionService.RefreshHarnessSources`.
+`CanonSessionProjectorEngine.ProjectIncremental` does not isolate sessions from each other: an exception while one is
+derived ends the pass, and `JobSchedulerService` reports the job as `failed`
+([runbook §2a.1](runbook.md#2a1-when-a-session-cannot-be-derived)). The failed pass does not move the projection
+watermark, so the next maintenance pass tries the same sessions again. A batch or source failure is separate: `TranscriptIngestionService.RefreshHarnessSources`
+records it on the `RefreshReport`.
 
 ## Diagnostic Spine and Progressive Disclosure (ADR 0012)
 
