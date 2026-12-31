@@ -1,3 +1,5 @@
+using System.Text.Json;
+using System.Text.RegularExpressions;
 using KyberDash.Application;
 using KyberDash.Application.Tests.Fakes;
 using KyberDash.Contracts.Repositories;
@@ -29,6 +31,10 @@ public sealed class ProjectionQueryBudgetTests : IDisposable
         "session_schema_ranked_tool",
     ];
 
+    private static bool Reads(string sql, string table) => Regex.IsMatch(sql, $@"\b(FROM|JOIN)\s+{table}\b");
+
+    private static bool ReadsProjectionChildTable(string sql) => ProjectionChildTables.Any(table => Reads(sql, table));
+
     private readonly TempDirectory directory = new();
 
     /// <inheritdoc />
@@ -42,6 +48,31 @@ public sealed class ProjectionQueryBudgetTests : IDisposable
     public void AnUpdateOfOneSession_RunsTheSameStatementsWhateverTheStoreHolds()
     {
         Assert.Equal(StatementsToUpdateOneSessionAmong(3), StatementsToUpdateOneSessionAmong(30));
+    }
+
+    [Fact]
+    public void AnUpdateOfOneSession_ReadsNoOtherSessionsProjection()
+    {
+        Harnessed store = Seeded(3);
+        WriteSession(store.Store, Key(1), [Turn(Key(1), 5)]);
+        store.Database.ClearRecordedSql();
+
+        _ = store.Service.ProjectAll();
+
+        Assert.All(
+            store.Database.ExecutedReads.Where(ReadsProjectionChildTable),
+            static sql => Assert.Contains($"'{Key(1)}'", sql, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void AMaintenancePassWithNothingNew_ReadsNoProjectionChildTable()
+    {
+        Harnessed store = Seeded(3);
+        store.Database.ClearRecordedSql();
+
+        _ = store.Service.ProjectAll();
+
+        Assert.DoesNotContain(store.Database.ExecutedReads, ReadsProjectionChildTable);
     }
 
     [Fact]
@@ -59,15 +90,18 @@ public sealed class ProjectionQueryBudgetTests : IDisposable
     [Fact]
     public void CheckingWhetherTheProjectionIsCurrent_ReadsNoProjectionChildTable()
     {
-        Harnessed store = Seeded(3);
-        store.Database.ClearRecordedSql();
+        Harnessed current = Seeded(3);
+        Harnessed neverProjected = Seeded(0);
+        current.Database.ClearRecordedSql();
+        neverProjected.Database.ClearRecordedSql();
 
-        Assert.True(store.Projector.IsProjectionCurrent());
-        Assert.True(store.Projector.IsProjectionCurrentForReads());
+        Assert.True(current.Projector.IsProjectionCurrent());
+        Assert.True(current.Projector.IsProjectionCurrentForReads());
+        Assert.True(neverProjected.Projector.IsProjectionCurrent());
 
-        Assert.All(
-            store.Database.ExecutedSql,
-            static sql => Assert.DoesNotContain(ProjectionChildTables, table => sql.Contains(table + " ", StringComparison.Ordinal)));
+        Assert.Contains(neverProjected.Database.ExecutedReads, static sql => Reads(sql, "session_projection"));
+        Assert.DoesNotContain(current.Database.ExecutedReads, ReadsProjectionChildTable);
+        Assert.DoesNotContain(neverProjected.Database.ExecutedReads, ReadsProjectionChildTable);
     }
 
     [Fact]
@@ -81,6 +115,27 @@ public sealed class ProjectionQueryBudgetTests : IDisposable
 
         Assert.Single(store.Database.ExecutedSql, static sql => sql.Contains("INSERT INTO run (", StringComparison.Ordinal));
         Assert.Single(store.Database.ExecutedSql, static sql => sql.Contains("INSERT INTO execution (", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ARunWhoseExecutionsWereStoredInAnotherOrder_IsNotRewritten()
+    {
+        const string Prefixed = Harness + ":sess-000";
+        const string RunId = "derived:" + Harness + ":sess-000";
+        Harnessed store = Seeded(1);
+        WriteSession(store.Store, Prefixed, [Turn(Prefixed, 5)]);
+        _ = store.Service.ProjectAll();
+        IReadOnlyList<StoredExecution> executions = store.Store.ListExecutionsForRun(RunId);
+        Assert.Equal(2, executions.Count);
+        store.Store.DeleteExecutionsForRun(RunId);
+        store.Store.ReplaceExecutions(executions.Reverse());
+        WriteSession(store.Store, "sess-new", [Turn("sess-new", 0)]);
+        store.Database.ClearRecordedSql();
+
+        _ = store.Service.ProjectAll();
+
+        Assert.Single(store.Database.ExecutedSql, static sql => sql.Contains("INSERT INTO execution (", StringComparison.Ordinal));
+        Assert.Equal(executions.Reverse(), store.Store.ListExecutionsForRun(RunId));
     }
 
     [Fact]
@@ -241,7 +296,8 @@ public sealed class ProjectionQueryBudgetTests : IDisposable
         string recordRead = Assert.Single(
             store.Database.ExecutedReads,
             static sql => sql.Contains("FROM record r ", StringComparison.Ordinal));
-        Assert.DoesNotContain(Key(2), recordRead, StringComparison.Ordinal);
+        Assert.Contains($"'{Key(1)}'", recordRead, StringComparison.Ordinal);
+        Assert.DoesNotContain($"'{Key(2)}'", recordRead, StringComparison.Ordinal);
         AssertTotalsMatchScratch(store, totals);
     }
 
@@ -293,7 +349,7 @@ public sealed class ProjectionQueryBudgetTests : IDisposable
         IReadOnlyList<HarnessRollupRow> scratch = Harnessed.Over(store.Database, store.Store).Rollups.ProjectRunsAndHarnesses();
 
         Assert.Equal(Describe(store.Store.ListHarnessRollups()), stored);
-        Assert.Equal(scratch.Select(static row => (row.Harness, row.SampleCount)), reused.Select(static row => (row.Harness, row.SampleCount)));
+        Assert.Equal(JsonSerializer.Serialize(scratch), JsonSerializer.Serialize(reused));
     }
 
     private static string Describe(IReadOnlyList<StoredHarnessRollup> rollups) =>

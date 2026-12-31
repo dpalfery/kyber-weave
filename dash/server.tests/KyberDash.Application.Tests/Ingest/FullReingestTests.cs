@@ -170,11 +170,56 @@ public class FullReingestTests
         Assert.Empty(report.Harnesses);
     }
 
+    /// <summary>
+    /// A projection pass already running when a re-ingest finishes began before the re-ingest wrote, so the
+    /// re-ingest totals what it wrote itself.
+    /// </summary>
+    [Fact]
+    public void FullReingest_WhileAProjectionPassRuns_StillTotalsWhatItWrote()
+    {
+        InMemoryRelationalStore store = new();
+        InMemoryHarnessFileSystem fs = new();
+        fs.AddFile(
+            Combine(HomeRoot, ".commandcode/projects/repo/u1.jsonl"),
+            "{\"id\":\"cc-rec-1\",\"session\":\"cc-sess-a\"}\n",
+            BaselineUtc.AddMinutes(-10));
+        FakePricingRepository pricing = new();
+        DuringPassReader reader = new(store);
+        CanonSessionProjectorEngine projector = new(reader, store, store, pricing, new FakeTextTokenizer());
+        CanonRefreshEngine engine = MakeEngine(
+            store, store, fs, [new StubHarnessMapper("commandcode")], projector, new CanonRollupsEngine(store, store, pricing));
+        IReadOnlyList<StoredHarnessRollup> rollups = [];
+        reader.DuringPass = () =>
+        {
+            _ = engine.FullReingest(historyWeeks: 2);
+            rollups = ((IProjectionStore)store).ListHarnessRollups();
+        };
+
+        _ = projector.ProjectIncremental();
+
+        Assert.Equal(["commandcode"], rollups.Select(static rollup => rollup.HarnessId));
+    }
+
+    private sealed class DuringPassReader(IRelationalStoreReader inner) : DelegatingRelationalStoreReader(inner)
+    {
+        public Action? DuringPass { get; set; }
+
+        public override IReadOnlyList<StoredSessionAttribution> SessionAttributions()
+        {
+            Action? during = DuringPass;
+            DuringPass = null;
+            during?.Invoke();
+            return base.SessionAttributions();
+        }
+    }
+
     private static CanonRefreshEngine MakeEngine(
         InMemoryRelationalStore store,
         IRelationalStoreWriter writer,
         InMemoryHarnessFileSystem fs,
-        IReadOnlyList<IHarnessMapper> mappers) =>
+        IReadOnlyList<IHarnessMapper> mappers,
+        CanonSessionProjectorEngine? projector = null,
+        CanonRollupsEngine? rollups = null) =>
         new(
             writer,
             store,
@@ -184,6 +229,8 @@ public class FullReingestTests
             HomeRoot,
             new ManualTimeProvider(BaselineUtc),
             mappers: mappers,
+            projector: projector,
+            rollups: rollups,
             options: new DashOptions { StateDirectory = StateRoot });
 
     private static string Combine(string root, string relative) =>

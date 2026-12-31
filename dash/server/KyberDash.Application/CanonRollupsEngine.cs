@@ -277,13 +277,9 @@ public class CanonRollupsEngine
             .Where(static session => !CanonPricing.IsExcludedHarnessIdentity(session.Harness) && !IsPrunedHarnessIdentity(session.Harness))
             .ToLookup(static session => session.Harness, static session => session.SessionKey, StringComparer.Ordinal);
 
-        IReadOnlyList<StoredRun> runs = projections.ListRuns();
-        ILookup<string, StoredRun> runsByHarness = runs
+        ILookup<string, StoredRun> runsByHarness = projections.ListRuns()
             .ToLookup(static run => CanonPricing.NormalizeHarnessName(run.HarnessId), StringComparer.Ordinal);
-        ILookup<string, StoredExecution> executionsByRun = runs
-            .Select(static run => run.HarnessId)
-            .Distinct(StringComparer.Ordinal)
-            .SelectMany(projections.ListExecutionsByHarness)
+        ILookup<string, StoredExecution> executionsByRun = projections.ListExecutions()
             .ToLookup(static execution => execution.RunId, StringComparer.Ordinal);
 
         IReadOnlyDictionary<string, SessionTotals> totals = totalsOf([.. sessionsByHarness.SelectMany(static keys => keys)]);

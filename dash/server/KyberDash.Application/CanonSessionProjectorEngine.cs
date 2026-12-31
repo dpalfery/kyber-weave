@@ -995,10 +995,7 @@ public partial class CanonSessionProjectorEngine
     {
         IReadOnlyList<StoredRun> storedRuns = projections.ListRuns();
         Dictionary<string, StoredRun> storedRunsById = storedRuns.ToDictionary(static run => run.RunId, StringComparer.Ordinal);
-        ILookup<string, StoredExecution> storedExecutions = storedRuns
-            .Select(static run => run.HarnessId)
-            .Distinct(StringComparer.Ordinal)
-            .SelectMany(projections.ListExecutionsByHarness)
+        ILookup<string, StoredExecution> storedExecutions = projections.ListExecutions()
             .ToLookup(static execution => execution.RunId, StringComparer.Ordinal);
         ILookup<string, StoredExecution> newExecutions = executions.ToLookup(static execution => execution.RunId, StringComparer.Ordinal);
 
@@ -1006,7 +1003,8 @@ public partial class CanonSessionProjectorEngine
         [
             .. runs.Where(run =>
                 run != storedRunsById.GetValueOrDefault(run.RunId)
-                || !newExecutions[run.RunId].SequenceEqual(storedExecutions[run.RunId])),
+                || !newExecutions[run.RunId].OrderBy(static execution => execution.ExecutionId, StringComparer.Ordinal)
+                    .SequenceEqual(storedExecutions[run.RunId].OrderBy(static execution => execution.ExecutionId, StringComparer.Ordinal))),
         ];
         if (changed.Count > 0)
         {

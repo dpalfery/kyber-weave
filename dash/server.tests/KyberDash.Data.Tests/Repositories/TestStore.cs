@@ -240,6 +240,9 @@ public sealed class TestStore :
         projectionStore.ListExecutionsForRun(runId);
 
     /// <inheritdoc />
+    public IReadOnlyList<StoredExecution> ListExecutions() => projectionStore.ListExecutions();
+
+    /// <inheritdoc />
     public IReadOnlyList<StoredExecution> ListExecutionsByHarness(string harnessId) =>
         projectionStore.ListExecutionsByHarness(harnessId);
 
@@ -269,9 +272,6 @@ public sealed class TestStore :
 
     /// <inheritdoc />
     public int CountFindings() => projectionStore.CountFindings();
-
-    /// <inheritdoc />
-    public IReadOnlyList<StoredExecution> ListExecutions() => projectionStore.ListExecutions();
 
     /// <inheritdoc />
     public StoredPrediction? GetPrediction(string predictionId) =>
