@@ -475,3 +475,25 @@ Five merged pull requests (844, 847, 849, 859, 872), `skeptic`, `gpt-6.1-terra`,
 - **Kilo is not a complete list either.** Of the findings only we made, six were checked. Four are real: a failed re-import after a clean reported as success (872, fixed later), the receiver left paused when pausing fails (872), and two that are still in `main` on this date: updating a parent session drops its unchanged child's parent link, and a harness that reports zero cache reads shows no cache hit rate (859). Two follow a decision in the code or its tests. The rest were not checked.
 - **The setup shortened REVIEW.md in both rounds.** It left out "Unbounded work", among others, which covers at least three of Kilo's findings. Runs prepared from now on get the whole file.
 - 848, 837, 846 and 860 are kept unread by the reviewer, to confirm an improvement on changes it was not tuned on.
+
+## Round 3: who wrote the code, and the whole REVIEW.md
+
+The owner's instruction was added to the skill: the code was written by a junior developer or a weak model, assume it has bugs, review every touched file, and do not stop until every outcome is checked. The reviewer also got the whole REVIEW.md for the first time. Same five changes, model and matching by hand.
+
+| | Round 1 | Round 2 | Round 3 |
+|---|---|---|---|
+| Kilo's accepted findings also found | 10 of 57 | 9 of 57 | 10 of 57 |
+| Of those Kilo marked warning or critical | 6 of 27 | 5 of 27 | 6 of 27 |
+| Code / tests / documents | 7 / 2 / 1 | 6 / 2 / 1 | 7 / 2 / 1 |
+| Lines reported | 50 | 63 | 56 |
+| Cost for each review | $0.29 | $0.34 | $0.45 |
+
+**The instruction did not bring it closer to Kilo.** Two of the ten matches are loose: the missing test for a gate path that cannot be resolved (847) and the missing test for empty context peaks (859). One match is new, the reused process id (844). All three rounds together found 13 of 57, so running the same reviewer again does not add much either. The whole REVIEW.md did not help with unbounded work: none of those findings was made.
+
+- **It reads the place and misses the problem.** Of the 47 misses, 38 were at a line the reviewer had opened in the file itself, and the other 9 were in the diff, which it read in full each time.
+- **It does not do what the instruction asks.** On 849, 859 and 872 it lists files it did not finish. It opened 11 of the 30 changed files on 872 and 16 of 26 on 859.
+- **It thinks little.** Every run used Copilot's default effort for this model, `medium`, and wrote 6,700 to 14,700 tokens. Kilo's comments say it runs `muse-ember-1.1`, which Copilot does not offer. On 844 its last re-check, of a small update, wrote 19,900 tokens. The tokens of Kilo's first reviews are not known.
+- **Too many false alarms.** The 23 critical and major findings outside the test gaps and the placement and seam rules that Kilo did not make were checked against the code by the lead: 10 are real, 9 follow a written decision or need a state nobody could show, and 4 are not settled. The nine: 844 `ParentProcessWatch.cs:52`; 847 `GateRunService.cs:510`; 849 `ArbiterHostConfig.cs:61`, `HookCommand.cs:700`, `ArbiterPromptHooks.cs:203`, `ProjectDispatchHookProbe.cs:278` and `:418`; 872 `DashEndpointMappings.cs:992` and `CleanService.cs:278`.
+- **Real and still in `main` on this date**, beside the two above: the receiver stays paused when the flush inside the pause fails (`CleanService.cs`), and neither clean dialog says what a clean keeps, although 872 says both do.
+
+The three rounds used 541.1 units ($5.41). The next thing to try is more thinking effort with the same text, before a stronger model or separate passes for code, tests and documents.
