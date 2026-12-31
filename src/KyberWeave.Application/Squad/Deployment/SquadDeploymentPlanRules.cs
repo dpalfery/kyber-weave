@@ -50,7 +50,9 @@ public static class SquadDeploymentPlanRules
     /// <param name="semantics">The filesystem's containment rules.</param>
     /// <returns>The absolute path the file resolves to.</returns>
     /// <param name="plan">The deployment plan.</param>
-    /// <param name="globalRoots">Resolves global roots; required when the plan was made with per-target roots.</param>
+    /// <param name="globalRoots">
+    ///     Resolves global roots; required only for a global plan in the per-target layout that was made with them.
+    /// </param>
     public static string ResolvePhysicalPath(
         this SquadDeploymentPlan plan,
         SquadOwnedFile file,
@@ -72,7 +74,9 @@ public static class SquadDeploymentPlanRules
     /// <param name="semantics">The filesystem's containment rules.</param>
     /// <returns>The absolute path the file resolves to.</returns>
     /// <param name="plan">The deployment plan.</param>
-    /// <param name="globalRoots">Resolves global roots; required when the plan was made with per-target roots.</param>
+    /// <param name="globalRoots">
+    ///     Resolves global roots; required only for a global plan in the per-target layout that was made with them.
+    /// </param>
     public static string ResolvePhysicalPath(
         this SquadDeploymentPlan plan,
         string target,
@@ -101,8 +105,8 @@ public static class SquadDeploymentPlanRules
     /// <param name="plan">The deployment plan.</param>
     /// <param name="target">The bare target token.</param>
     /// <param name="globalRoots">
-    ///     Resolves global roots. Ignored for a plan made without per-target roots, and required for one
-    ///     made with them.
+    ///     Resolves global roots. Ignored for a plan made without per-target roots. Required only for a global plan
+    ///     in the per-target layout that was made with them; any other plan accepts null.
     /// </param>
     /// <exception cref="InvalidOperationException">
     ///     A global plan in the per-target layout was made with per-target global roots and
