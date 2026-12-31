@@ -696,6 +696,60 @@ fn http_409_maps_to_the_existing_busy_messages() {
     assert_eq!(import.to_string(), BUSY_CLEAN);
 }
 
+#[test]
+fn a_finished_job_reports_the_sources_it_could_not_read() {
+    let mut h = started(true);
+    h.server.route(
+        "POST",
+        "/api/kyber/refresh",
+        200,
+        json!({ "outcome": "partial", "failedUnits": 2 }),
+    );
+    h.server
+        .route("POST", "/api/kyber/clean", 200, json!({ "failedUnits": 3 }));
+    h.server.route(
+        "POST",
+        "/api/kyber/import-history",
+        200,
+        json!({ "outcome": "partial", "failedUnits": 1 }),
+    );
+
+    let refresh = Seam::refresh_now(&mut h.runtime).expect_err("unread sources are reported");
+    let clean = Seam::clean(&mut h.runtime, CleanScope::All, Some(2))
+        .expect_err("unread sources are reported");
+    let import = Seam::import_folder_history(&mut h.runtime, 4, None)
+        .expect_err("unread sources are reported");
+
+    assert_eq!(
+        refresh.to_string(),
+        "The refresh finished, but 2 sources could not be read (see Problems in the dashboard)."
+    );
+    assert_eq!(
+        clean.to_string(),
+        "The database was cleaned, but 3 sources could not be read (see Problems in the dashboard)."
+    );
+    assert_eq!(
+        import.to_string(),
+        "The import finished, but 1 source could not be read (see Problems in the dashboard)."
+    );
+}
+
+#[test]
+fn a_finished_job_that_read_every_source_is_a_success() {
+    let mut h = started(true);
+    h.server
+        .route("POST", "/api/kyber/clean", 200, json!({ "failedUnits": 0 }));
+    h.server.route(
+        "POST",
+        "/api/kyber/import-history",
+        200,
+        json!({ "outcome": "succeeded", "failedUnits": 0 }),
+    );
+
+    Seam::clean(&mut h.runtime, CleanScope::All, Some(2)).expect("clean with import");
+    Seam::import_folder_history(&mut h.runtime, 4, None).expect("import");
+}
+
 // ---------------------------------------------------------------------------
 // ViewState.jobs / ViewState.sharedSettings come from the server
 // ---------------------------------------------------------------------------

@@ -412,6 +412,11 @@ public interface IAnalyticsService
 public interface ICleanService
 {
     /// <summary>Validates scope and executes a pause -> wipe -> optional reingest -> project -> resume cycle.</summary>
+    /// <param name="scope">What to wipe, and the optional window to import again.</param>
+    /// <param name="pauseIngestion">Called before the wipe.</param>
+    /// <param name="resumeIngestion">Called when the clean ends, also when it fails.</param>
+    /// <param name="reingest">Replaces the import; takes the harnesses and the weeks, and returns how many sources it could not read.</param>
+    /// <returns>What was wiped and whether the history came back.</returns>
     CleanReport CleanDatabase(
         CleanScope scope,
         Action? pauseIngestion = null,

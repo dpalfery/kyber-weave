@@ -1655,13 +1655,16 @@ export interface CleanDatabaseRequest {
 /** Bounded clean summary. Counts only — never a remote error string. */
 export interface CleanDatabaseResult {
   harnesses: string[]
-  records: number
+  /** Null when the server did not report a count: after a wipe, unknown must not read as zero. */
+  records: number | null
   reingested: boolean
   historyWeeks: number | null
+  /** Sources the import after the wipe could not read; null when not reported. */
+  failedUnits: number | null
 }
 
-function cleanCount(value: unknown): number {
-  return typeof value === 'number' && Number.isFinite(value) ? Math.max(0, Math.floor(value)) : 0
+function cleanCount(value: unknown): number | null {
+  return typeof value === 'number' && Number.isFinite(value) ? Math.max(0, Math.floor(value)) : null
 }
 
 /**
@@ -1697,6 +1700,7 @@ export async function cleanDatabase(request: CleanDatabaseRequest): Promise<Clea
     historyWeeks: typeof body.historyWeeks === 'number' && Number.isFinite(body.historyWeeks)
       ? body.historyWeeks
       : null,
+    failedUnits: cleanCount(body.failedUnits),
   }
 }
 

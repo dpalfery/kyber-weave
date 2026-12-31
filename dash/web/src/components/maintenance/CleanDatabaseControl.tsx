@@ -71,11 +71,15 @@ function formatCleanStatus(result: CleanDatabaseResult): string {
   const scope = result.harnesses.length === 1 && result.harnesses[0] === '*'
     ? 'all harnesses'
     : result.harnesses.join(', ')
-  const wiped = `${result.records} record${result.records === 1 ? '' : 's'} wiped (${scope})`
+  const wiped = result.records === null
+    ? `Wiped (${scope}); the number of records was not reported`
+    : `${result.records} record${result.records === 1 ? '' : 's'} wiped (${scope})`
   if (!result.reingested || result.historyWeeks === null) {
     return `${wiped}. Re-ingestion skipped.`
   }
-  return `${wiped}. Re-ingesting the last ${result.historyWeeks} week${result.historyWeeks === 1 ? '' : 's'}.`
+  const reingested = `${wiped}. Re-ingesting the last ${result.historyWeeks} week${result.historyWeeks === 1 ? '' : 's'}.`
+  if (result.failedUnits === null || result.failedUnits === 0) return reingested
+  return `${reingested} ${result.failedUnits} ${result.failedUnits === 1 ? 'source' : 'sources'} could not be read (see Problems).`
 }
 
 function formatCleanFailure(error: unknown): string {

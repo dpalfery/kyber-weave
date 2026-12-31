@@ -493,6 +493,30 @@ public class CliDispatchTests
             Times.Never);
     }
 
+    [Fact]
+    public async Task CleanSaysNotToNameAHarnessAndEverything()
+    {
+        CliRun run = await CliRun.ExecuteAsync(["kyber", "clean", "--yes", "--all", "--harness", "codex"]);
+
+        Assert.Equal(2, run.ExitCode);
+        Assert.Contains("pass --all or --harness, not both", run.Error, StringComparison.Ordinal);
+        Assert.DoesNotContain("knows", run.Error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task CleanWhoseImportMissedSourcesPrintsTheCountsAndFails()
+    {
+        CliRun run = await CliRun.ExecuteAsync(
+            ["kyber", "clean", "--yes", "--all", "--reingest-weeks", "2"],
+            b => b.Clean
+                .Setup(c => c.CleanDatabase(It.IsAny<CleanScope>(), It.IsAny<Action?>(), It.IsAny<Action?>(), It.IsAny<Func<IReadOnlyList<string>?, int, int>?>()))
+                .Returns(PresentationTestData.EmptyCleanReport with { Reingested = true, HistoryWeeks = 2, FailedUnits = 3 }));
+
+        Assert.Equal(1, run.ExitCode);
+        Assert.Contains("\"FailedUnits\":3", run.Output, StringComparison.Ordinal);
+        Assert.Contains("3 source(s) could not be read", run.Error, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData(typeof(IOException))]
     [InlineData(typeof(InvalidDataException))]

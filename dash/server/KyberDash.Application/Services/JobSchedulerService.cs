@@ -548,7 +548,7 @@ public class JobSchedulerService : IJobSchedulerService
     /// One pass can read the same unit more than once (the re-read, the folder import and the plugin
     /// pass), so units are keyed by harness and source key and a unit that failed twice counts once.
     /// </remarks>
-    private static void AddFailedUnits(HashSet<(string HarnessId, string SourceKey)> failedUnits, RefreshReport? report)
+    internal static void AddFailedUnits(HashSet<(string HarnessId, string SourceKey)> failedUnits, RefreshReport? report)
     {
         if (report is null)
         {

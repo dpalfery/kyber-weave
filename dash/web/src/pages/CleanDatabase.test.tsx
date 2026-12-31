@@ -266,6 +266,27 @@ describe('Issue #312: Clean database control', () => {
     expect(status.textContent).toMatch(/pi/)
   })
 
+  it.each([
+    [{ harnesses: ['*'] }, 'Wiped (all harnesses); the number of records was not reported. Re-ingestion skipped.'],
+    [
+      { harnesses: ['pi'], wipe: { recordsDeleted: 3 }, reingested: true, historyWeeks: 2, failedUnits: 1 },
+      '3 records wiped (pi). Re-ingesting the last 2 weeks. 1 source could not be read (see Problems).',
+    ],
+    [
+      { harnesses: ['pi'], wipe: { recordsDeleted: 0 }, reingested: true, historyWeeks: 1, failedUnits: 0 },
+      '0 records wiped (pi). Re-ingesting the last 1 week.',
+    ],
+  ])('states what the clean reported and never makes up a count (%j)', async (json, line) => {
+    stubCleanFetch(() => ({ json }))
+
+    renderWithQuery(<CleanDatabaseControl harnesses={HARNESSES} />)
+    fireEvent.click(await screen.findByTestId('clean-database-button'))
+    fireEvent.click(await screen.findByTestId('clean-database-wipe-all'))
+    fireEvent.click(await screen.findByTestId('clean-database-confirm'))
+
+    expect((await screen.findByTestId('clean-database-status')).textContent).toBe(line)
+  })
+
   it('disables confirm while the clean is in flight', async () => {
     let resolveClean: (value: Response) => void = () => {}
     const cleanPromise = new Promise<Response>((resolve) => {

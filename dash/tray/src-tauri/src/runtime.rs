@@ -334,14 +334,15 @@ impl Runtime {
     /// Asks the server to refresh, as the tray surface.
     pub fn refresh_now(&mut self, now: SystemTime) -> Result<()> {
         self.ensure_running()?;
-        self.request(
+        let answer = self.request(
             Method::Post,
             REFRESH_PATH,
             &json!({ "surface": "tray" }),
             BUSY_REFRESH,
             "refresh request",
         )?;
-        self.after_action(now)
+        self.after_action(now)?;
+        report_unread_sources("The refresh finished", &answer)
     }
 
     pub fn open_view(&mut self, view: &str) -> Result<()> {
@@ -422,14 +423,15 @@ impl Runtime {
     pub fn clean_database(&mut self, scope: CleanScope, import_weeks: Option<u32>) -> Result<()> {
         self.ensure_running()?;
         let import_weeks = import_weeks.map(validated_weeks).transpose()?;
-        self.request(
+        let answer = self.request(
             Method::Post,
             CLEAN_PATH,
             &scope.request_body(import_weeks),
             BUSY_JOB,
             "database clean",
         )?;
-        self.after_action(SystemTime::now())
+        self.after_action(SystemTime::now())?;
+        report_unread_sources("The database was cleaned", &answer)
     }
 
     /// Asks the server to import `weeks` of folder history, for one harness or
@@ -441,14 +443,15 @@ impl Runtime {
         if let Some(harness) = harness {
             body["harness"] = json!(validated_harness(harness)?);
         }
-        self.request(
+        let answer = self.request(
             Method::Post,
             IMPORT_HISTORY_PATH,
             &body,
             BUSY_JOB,
             "history import",
         )?;
-        self.after_action(SystemTime::now())
+        self.after_action(SystemTime::now())?;
+        report_unread_sources("The import finished", &answer)
     }
 
     pub fn clear_cli_for_test(&mut self) {
@@ -551,8 +554,8 @@ impl Runtime {
             .ok_or_else(|| anyhow!("the KyberDash server is not ready"))
     }
 
-    /// Sends one action to the server and maps its answer.  `busy` is the
-    /// message for 409, the server's "a job is already running".
+    /// Sends one action to the server and returns the body of its answer.
+    /// `busy` is the message for 409, the server's "a job is already running".
     fn request(
         &mut self,
         method: Method,
@@ -560,7 +563,7 @@ impl Runtime {
         body: &Value,
         busy: &str,
         what: &str,
-    ) -> Result<()> {
+    ) -> Result<Value> {
         let url = api::endpoint_url(&self.server_url()?, path)?;
         let response = self
             .dependencies
@@ -568,7 +571,7 @@ impl Runtime {
             .send(method, &url, body)
             .map_err(|error| send_failure(what, &error))?;
         if response.is_success() {
-            return Ok(());
+            return Ok(response.body);
         }
         if response.status == 409 {
             bail!("{busy}");
@@ -676,6 +679,19 @@ impl Runtime {
 impl Drop for Runtime {
     fn drop(&mut self) {
         self.quit();
+    }
+}
+
+/// Reports the sources a finished job could not read.  The server answers 200
+/// for such a job, because the rest of it was done, so the status alone would
+/// show plain success.
+fn report_unread_sources(done: &str, answer: &Value) -> Result<()> {
+    match answer.get("failedUnits").and_then(Value::as_u64) {
+        None | Some(0) => Ok(()),
+        Some(1) => bail!("{done}, but 1 source could not be read (see Problems in the dashboard)."),
+        Some(count) => {
+            bail!("{done}, but {count} sources could not be read (see Problems in the dashboard).")
+        }
     }
 }
 

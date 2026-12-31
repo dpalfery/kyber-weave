@@ -86,6 +86,24 @@ describe('quarantine stored evidence (rawPayload contract)', () => {
   })
 
   it.each([
+    ['both keys null', { observedNamespaces: null, namespaces: null }, 'row.ns'],
+    ['a number', { observedNamespaces: 42 }, 'row.ns'],
+    ['an unusable new key beside a usable old one', { observedNamespaces: 42, namespaces: ['older.ns'] }, 'older.ns'],
+  ])('falls back when the served namespaces are unusable (%s)', async (_label, served, expected) => {
+    const detail = Promise.resolve({ evidenceAvailable: false, reason: 'served reason', ...served })
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, status: 200, json: () => detail }) as unknown as Response))
+    renderDom(
+      <QueryClientProvider client={createTestQueryClient()}>
+        <QuarantineView entries={[{ spanId: 'ns-span', namespaces: ['row.ns'], reason: 'r', source: 'opencode' }]} />
+      </QueryClientProvider>,
+    )
+    fireEvent.click(await screen.findByTestId('quarantine-row-button'))
+    // The served reason shows that the detail arrived, so the namespaces are not the row's by default.
+    await waitFor(() => expect(screen.getByTestId('quarantine-detail').textContent).toContain('served reason'))
+    expect(screen.getByTestId('quarantine-detail-namespaces').textContent).toBe(expected)
+  })
+
+  it.each([
     ['a JSON-object string', '{"vendor":"x","n":1}'],
     ['an array holding an object', [{ vendor: 'x', n: 1 }]],
   ])('renders structured namespace values as JSON, never [object Object] (%s)', async (_label, namespaces) => {

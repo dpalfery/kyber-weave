@@ -730,7 +730,10 @@ public static partial class Program
         }
         catch (ArgumentException)
         {
-            await error.WriteLineAsync($"{Command}: name what to clean: --all, or only harnesses KyberDash knows (given: {string.Join(", ", scope.Harnesses ?? ["none"])}). {usage}").ConfigureAwait(false);
+            string problem = scope.All
+                ? "pass --all or --harness, not both"
+                : $"name what to clean: --all, or only harnesses KyberDash knows (given: {string.Join(", ", scope.Harnesses ?? ["none"])})";
+            await error.WriteLineAsync($"{Command}: {problem}. {usage}").ConfigureAwait(false);
             return 2;
         }
 
@@ -761,6 +764,14 @@ public static partial class Program
         }
 
         await output.WriteLineAsync(JsonSerializer.Serialize(report)).ConfigureAwait(false);
+        if (report.FailedUnits > 0)
+        {
+            await error.WriteLineAsync(string.Create(
+                CultureInfo.InvariantCulture,
+                $"{Command}: the data was wiped, but {report.FailedUnits} source(s) could not be read, so their history did not come back. See Problems in the dashboard.")).ConfigureAwait(false);
+            return 1;
+        }
+
         return 0;
     }
 

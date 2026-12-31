@@ -864,14 +864,35 @@ public class MinimalApiEndpointTests
     [Fact]
     public async Task CleanAnswersWithTheCountsOfWhatItWiped()
     {
-        await using StartedTestHost host = await StartedTestHost.StartAsync();
+        CleanReport report = new(
+            Harnesses: ["*"],
+            Wipe: new StoreWipeReport(1, 2, 3, 4, 5, 6, 7, 8, 9, "2000-01-01T00:00:00.000Z"),
+            Reingested: true,
+            HistoryWeeks: 10,
+            FailedUnits: 11);
+        await using StartedTestHost host = await StartedTestHost.StartAsync(b => b.Clean
+            .Setup(c => c.CleanDatabase(It.IsAny<CleanScope>(), It.IsAny<Action?>(), It.IsAny<Action?>(), It.IsAny<Func<IReadOnlyList<string>?, int, int>?>()))
+            .Returns(report));
 
         using StringContent payload = new("{\"all\":true,\"confirm\":true}", Encoding.UTF8, "application/json");
         HttpResponseMessage response = await host.Client.PostAsync(new Uri("/api/kyber/clean", UriKind.Relative), payload);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         using JsonDocument body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-        Assert.Equal(JsonValueKind.Number, body.RootElement.GetProperty("wipe").GetProperty("recordsDeleted").ValueKind);
+        using JsonDocument expected = JsonDocument.Parse("""
+            {
+              "harnesses": ["*"],
+              "wipe": {
+                "recordsDeleted": 1, "sessionsDeleted": 2, "turnsDeleted": 3, "runsDeleted": 4, "executionsDeleted": 5,
+                "findingsDeleted": 6, "rollupsDeleted": 7, "problemsDeleted": 8, "quarantineDeleted": 9,
+                "lastCleanAt": "2000-01-01T00:00:00.000Z"
+              },
+              "reingested": true,
+              "historyWeeks": 10,
+              "failedUnits": 11
+            }
+            """);
+        Assert.True(JsonElement.DeepEquals(expected.RootElement, body.RootElement), body.RootElement.GetRawText());
     }
 
     [Theory]

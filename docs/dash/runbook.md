@@ -569,12 +569,16 @@ A clean never runs beside another job. The terminal command takes the same `jobs
 an engine runs on that state directory it exits **3** and wipes nothing: clean from the dashboard or the tray,
 or quit the tray (`kyberdash menubar --quit`) and then run `kyberdash engine stop`; an open tray starts the engine
 again. For a copy opened with `--db`, also pass a separate `--state-dir`. A clean
-that fails exits **1** and may have wiped part of the scope; success exits **0** and prints the counts.
+that fails exits **1** and may have wiped part of the scope; success exits **0** and prints the counts. A clean
+that wiped the scope but could not read every source it was asked to import also prints the counts, with the
+number of those sources as `FailedUnits`, and exits **1**.
 
 **A clean does not re-import folder history.** The window is opt-in: pass
 `--reingest-weeks <n>` (a whole number of weeks, 1 to 52) to get the source logs back in
 the same run, or leave it off and run [`kyber import-history`](#2c-import-folder-history-kyber-import-history)
-afterwards. The printed `Reingested` is `false` when the harness has no local files to import, and a source
+afterwards. The printed `Reingested` says whether the import ran: it is `false` when you gave no
+window, or when KyberDash has no folder reader for any harness you named (OpenCode, for example). Otherwise it is
+`true`, even when there was nothing to read. A source
 that could not be read is listed under **Problems**. `--no-reingest` is still accepted and is now just the stated default, so a
 script written against it keeps working. Nothing re-imports on its own later either: the
 next scheduled refresh reads folder sources only while
@@ -1945,8 +1949,9 @@ With a current stamp and no session a read request deferred, the tick does nothi
 `opencode-session-7f3a`) into `canon.db` at contract `'1'`. They stay in quarantine under
 `unknown opencode contract version` as evidence, and nothing relinks them. To clear the OpenCode
 rows, wipe the harness scope:
-`kyberdash kyber clean --harness opencode --no-reingest --yes`. The wipe removes stored OpenCode
-sessions and keeps the quarantined spans.
+`kyberdash kyber clean --harness opencode --no-reingest --yes`. The wipe removes the stored
+OpenCode records and what was derived from them. It keeps the quarantined spans and each session's own row, so the
+harness can still show its old session count.
 
 **Tests.** JS tests cannot reach the live OTLP receiver (`dash/tests/setup/network-guard.ts` refuses
 any fetch to `127.0.0.1:4318` or `localhost:4318` with a named error). C# OTLP ingest and

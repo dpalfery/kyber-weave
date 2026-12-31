@@ -181,11 +181,17 @@ public record CleanScope(
     int? ReingestWeeks = null);
 
 /// <summary>Result summary returned after a validated database clean.</summary>
+/// <param name="Harnesses">What was wiped: harness ids, or <c>*</c> for the whole store.</param>
+/// <param name="Wipe">Counts of the deleted rows.</param>
+/// <param name="Reingested">Whether the import after the wipe ran.</param>
+/// <param name="HistoryWeeks">The import window that was asked for, or <see langword="null"/> for none.</param>
+/// <param name="FailedUnits">Sources that import could not read, so their history did not come back.</param>
 public record CleanReport(
     IReadOnlyList<string> Harnesses,
     StoreWipeReport Wipe,
     bool Reingested,
-    int? HistoryWeeks);
+    int? HistoryWeeks,
+    int FailedUnits);
 
 
 // Ported DTOs from CanonSettings.cs

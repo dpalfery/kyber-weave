@@ -5,14 +5,14 @@ doc-type: todo
 component: KyberDash
 status: draft
 owner: dpalfery
-last-reviewed: 2026-10-16
+last-reviewed: 2026-12-31
 ---
 
 # Decide whether a wipe-all should also clear the operational audit
 
 A wipe-all empties the corpus, but the things below survive it, and the
 request that prompted this note was for a wipe that clears *every* row of every
-table. Clearing them is a decision, not a bug fix, because most are load-bearing; the last row has no recorded reason:
+table. Clearing them is a decision, not a bug fix, because most are load-bearing; only the last row has no recorded reason:
 
 | Survivor | Why it is kept |
 |---|---|
@@ -21,7 +21,8 @@ table. Clearing them is a decision, not a bug fix, because most are load-bearing
 | `ingest_log`, `token_cache` | Operational audit, and the token/pricing cache. Both rebuild; neither is corpus. |
 | `model_context_window_catalog` | A read-only vendor catalog, repopulated on demand. |
 | `source_checkpoint`, `quarantined_span*`, `ingest_problem*` | Import progress and diagnostic evidence. The C# engine keeps them in every clean. |
-| `metric_point`, `session` | No recorded reason: the C# engine's clean does not delete them. `session` holds each session's id, title and working directory. |
+| `session` | Each session's id, title and working directory. The row belongs to the harness and not to one collected source, and a clean deletes by source, so it reports zero sessions deleted (`CleanService`). |
+| `metric_point` | No recorded reason: the C# engine's clean does not delete them. |
 
 A clean does not shrink the file. SQLite keeps the freed pages until `kyberdash kyber vacuum` runs
 ([runbook §2b](../dash/runbook.md#2b-database-clean-kyber-clean)).

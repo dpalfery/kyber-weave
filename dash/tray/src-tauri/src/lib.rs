@@ -67,7 +67,7 @@ impl serde::Serialize for CommandError {
 
 fn command_error(command: &str, error: impl std::fmt::Display) -> CommandError {
     let message = error.to_string();
-    eprintln!("kyberdash-tray: {command} failed: {message}");
+    eprintln!("kyberdash-tray: {command} reported: {message}");
     CommandError::Runtime(message)
 }
 

@@ -292,10 +292,11 @@ public static class SettingsCleanDoctorReportTests
                 {
                     reingestedHarnesses = harnesses;
                     reingestedWeeks = weeks;
-                    return 0;
+                    return 3;
                 });
 
             Assert.True(report.Reingested);
+            Assert.Equal(3, report.FailedUnits);
             Assert.Equal(4, report.HistoryWeeks);
             Assert.Equal(["codex"], reingestedHarnesses);
             Assert.Equal(4, reingestedWeeks);
@@ -319,6 +320,41 @@ public static class SettingsCleanDoctorReportTests
             Assert.True(report.Reingested);
             Assert.Equal(["import", "project"], steps);
             ingestion.Verify(service => service.RefreshHarnessSources(2), Times.Once);
+        }
+
+        [Theory]
+        [InlineData(null)]
+        [InlineData("codex")]
+        public void ReingestReportsTheSourcesItCouldNotRead(string? harness)
+        {
+            InMemoryRelationalStore store = SeedTwoHarnesses();
+            Mock<ICanonProjectionService> projection = new();
+            Mock<ITranscriptIngestionService> ingestion = new();
+            RefreshReport unread = new(
+                string.Empty,
+                0,
+                string.Empty,
+                [
+                    new RefreshSourceStatusRow("codex-cli", "a.jsonl", "failed", 0, "unreadable"),
+                    new RefreshSourceStatusRow("codex-cli", "a.jsonl", "failed", 0, "unreadable"),
+                    new RefreshSourceStatusRow("codex-cli", "b.jsonl", "failed", 0, "unreadable"),
+                    new RefreshSourceStatusRow("codex-cli", "c.jsonl", "success", 4),
+                ],
+                0,
+                0,
+                0,
+                0,
+                0,
+                1);
+            ingestion.Setup(service => service.LocalHarnessesNamed("codex")).Returns(["codex-cli"]);
+            ingestion.Setup(service => service.RefreshHarnessSources(2)).Returns(unread);
+            ingestion.Setup(service => service.RefreshHarnessSources(2, It.IsAny<IReadOnlyList<string>>())).Returns(unread);
+
+            CleanReport report = new CleanService(store, store, store, store, projection.Object, ingestion.Object).CleanDatabase(
+                new CleanScope(All: harness is null, Harnesses: harness is null ? null : [harness], ReingestWeeks: 2));
+
+            Assert.True(report.Reingested);
+            Assert.Equal(2, report.FailedUnits);
         }
 
         [Theory]
@@ -1002,7 +1038,7 @@ public static class SettingsCleanDoctorReportTests
             _ = Assert.Throws<NotSupportedException>(() => jobs.TriggerRefresh());
             Assert.Equal("failed", jobs.GetStatus().State);
 
-            _ = jobs.RunAlone(static () => { });
+            Assert.Equal("succeeded", jobs.RunAlone(static () => { }).Outcome);
             Assert.Equal("failed", jobs.GetStatus().State);
         }
 

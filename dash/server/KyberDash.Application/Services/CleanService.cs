@@ -7,8 +7,8 @@ using KyberDash.Domain;
 namespace KyberDash.Application;
 
 /// <summary>
-/// Validated relational-store clean: pause ingestion, wipe the chosen scope, re-project, optionally
-/// re-ingest, and always resume.
+/// Validated relational-store clean: pause ingestion, wipe the chosen scope, optionally re-ingest,
+/// re-project, and always resume.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -152,18 +152,12 @@ public class CleanService : ICleanService
         {
             StoreWipeReport wipe = Wipe(canonicalScope);
 
-            bool reingested = false;
+            int? failedUnits = null;
             if (scope.ReingestWeeks is int backfillWeeks)
             {
-                if (reingest is not null)
-                {
-                    _ = reingest(canonicalScope, backfillWeeks);
-                    reingested = true;
-                }
-                else
-                {
-                    reingested = Reingest(canonicalScope, backfillWeeks);
-                }
+                failedUnits = reingest is not null
+                    ? reingest(canonicalScope, backfillWeeks)
+                    : Reingest(canonicalScope, backfillWeeks);
             }
 
             // After the import, so the summaries hold what came back as well as what was wiped.
@@ -174,8 +168,9 @@ public class CleanService : ICleanService
             return new CleanReport(
                 Harnesses: reportedHarnesses,
                 Wipe: wipe,
-                Reingested: reingested,
-                HistoryWeeks: scope.ReingestWeeks);
+                Reingested: failedUnits is not null,
+                HistoryWeeks: scope.ReingestWeeks,
+                FailedUnits: failedUnits ?? 0);
         }
         finally
         {
@@ -184,25 +179,26 @@ public class CleanService : ICleanService
     }
 
     /// <summary>
-    /// Imports the wiped scope again. A harness without local files is passed over: it has nothing to import.
+    /// Imports the wiped scope again. A harness KyberDash has no folder reader for is passed over: it has nothing to import.
     /// </summary>
-    /// <returns>Whether there was anything to import.</returns>
-    private bool Reingest(IReadOnlyList<string>? harnesses, int weeks)
+    /// <returns>How many sources could not be read, or <see langword="null"/> when there was nothing to import.</returns>
+    private int? Reingest(IReadOnlyList<string>? harnesses, int weeks)
     {
+        HashSet<(string HarnessId, string SourceKey)> failedUnits = [];
         if (harnesses is null)
         {
-            _ = ingestion.RefreshHarnessSources(weeks);
-            return true;
+            JobSchedulerService.AddFailedUnits(failedUnits, ingestion.RefreshHarnessSources(weeks));
+            return failedUnits.Count;
         }
 
         string[] local = [.. harnesses.SelectMany(ingestion.LocalHarnessesNamed).Distinct(StringComparer.Ordinal)];
         if (local.Length == 0)
         {
-            return false;
+            return null;
         }
 
-        _ = ingestion.RefreshHarnessSources(weeks, local);
-        return true;
+        JobSchedulerService.AddFailedUnits(failedUnits, ingestion.RefreshHarnessSources(weeks, local));
+        return failedUnits.Count;
     }
 
     /// <summary>Resolves the harness scope, or <see langword="null"/> for a whole-store wipe.</summary>
