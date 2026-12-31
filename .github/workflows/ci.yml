@@ -3620,12 +3620,23 @@ jobs:
 
       # Chromium only: playwright.isolated.config.ts declares no projects, so Playwright runs its
       # default Chromium. Each attempt is capped at 5 minutes and retried once, so a stalled
-      # download fails fast instead of holding CI for GitHub's 360-minute default.
+      # download fails fast instead of holding CI for GitHub's 360-minute default. The system packages
+      # install as root, which the user's timeout cannot stop: a stalled apt-get outlives its attempt and
+      # keeps the package lock, so it is stopped before the retry.
       - name: Install Playwright browsers
         if: steps.verdict.outputs.skip != 'true'
         working-directory: dash
         timeout-minutes: 12
         run: |
+          stop_leftover_apt() {
+            sudo pkill -TERM -x apt-get || true
+            for _ in {1..15}; do
+              pgrep -x 'apt-get|dpkg' > /dev/null || break
+              sleep 1
+            done
+            sudo pkill -KILL -x 'apt-get|dpkg' || true
+            sudo timeout --kill-after=5 20 dpkg --configure -a || true
+          }
           for attempt in 1 2; do
             status=0
             timeout --kill-after=30 300 npx playwright install --with-deps chromium || status=$?
@@ -3637,6 +3648,7 @@ jobs:
               *) reason="failed with exit $status" ;;
             esac
             echo "::warning::Playwright install attempt $attempt $reason."
+            if [ "$attempt" -eq 1 ]; then stop_leftover_apt; fi
           done
           echo "::error::Playwright Chromium install failed after $attempt attempts; the last attempt $reason."
           exit 1
