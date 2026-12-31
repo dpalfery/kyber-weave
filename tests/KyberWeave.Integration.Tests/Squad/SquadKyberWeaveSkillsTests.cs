@@ -192,13 +192,13 @@ public sealed class SquadKyberWeaveSkillsTests : IClassFixture<SquadKyberWeavePa
 
     private static readonly string[] KyberWeaveSkillNames =
     [
-        "kyber-docs-authoring",
-        "kyber-docs-integrity-review",
-        "kyber-docs-onboarding-and-assessment",
-        "kyber-weave-cli",
-        "kyber-weave-model-profile",
+        "kw-cli",
+        "kw-docs-authoring",
+        "kw-docs-integrity-review",
+        "kw-docs-onboarding",
+        "kw-model-profile",
         "kw-onboarding",
-        "spec-conductor"
+        "kw-spec-conductor"
     ];
 
     private readonly SquadKyberWeavePackFixture _pack;
@@ -418,7 +418,9 @@ public sealed class SquadKyberWeaveSkillsTests : IClassFixture<SquadKyberWeavePa
     [Fact]
     public void NoPackArchiveCarriesAStandardsSkillsEntryOrAKwSkillName()
     {
+        // The shipped on-demand pool is empty today, so this repository's own pool gives the check names to look for.
         string[] kwSkills = Corpus.EnumerateDirectories("products/kyber-squad/standards/skills")
+            .Concat(Corpus.EnumerateDirectories("docs/standards/skills"))
             .Select(Path.GetFileName)
             .OfType<string>()
             .ToArray();

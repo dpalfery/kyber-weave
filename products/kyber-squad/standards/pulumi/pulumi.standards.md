@@ -53,7 +53,10 @@ Export stack outputs at the top level of the program, not from inside `Apply`.
 ### Names
 
 Azure resource names are deterministic from app, environment, region, and purpose, and they
-follow the host's Azure naming standard (resolved through the `azure-naming` skill). A
+follow the document the root `AGENTS.md` registry declares as **Azure Naming Standard**; do not
+restate or fork it. Build each name from its pattern and validate it against that resource
+type's length and character limits; for a type it does not list, use the Cloud Adoption
+Framework resource-abbreviations guide it links to. A
 timestamp or an unmanaged random value produces a different name every run and therefore a
 replacement.
 

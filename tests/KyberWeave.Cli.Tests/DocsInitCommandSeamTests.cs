@@ -65,7 +65,7 @@ public sealed class DocsInitCommandSeamTests : IDisposable
             "Next:\n" +
             "  1. Replace the example row in docs/catalog.md with your real components and owners.\n" +
             $"  2. Run kyber-weave docs validate {Root} to see what the corpus needs.\n" +
-            "  3. Ask your agent to apply the kyber-docs-authoring skill to the failing documents.\n" +
+            "  3. Ask your agent to apply the kw-docs-authoring skill to the failing documents.\n" +
             "  4. Declare your stacks in ontology.technologies and re-run, to scaffold a coding standard per technology under docs/standards/.\n",
             Output());
         Assert.Empty(_processes.Calls);
@@ -92,7 +92,7 @@ public sealed class DocsInitCommandSeamTests : IDisposable
         Assert.Equal(Root, call.WorkingDirectory);
         Assert.Equal(TimeSpan.FromMinutes(5), call.Timeout);
         Assert.Equal(string.Empty, call.StandardInput);
-        Assert.Contains("deployed kyber-docs-authoring skill → target CLAUDE", Output(), StringComparison.Ordinal);
+        Assert.Contains("deployed kw-docs-authoring skill → target CLAUDE", Output(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -106,7 +106,7 @@ public sealed class DocsInitCommandSeamTests : IDisposable
         int exit = await RunAsync(new DocsInitSettings { Path = Root, Target = "CLAUDE", NoMcpCheck = true });
 
         Assert.Equal(0, exit);
-        Assert.Contains("skipped  kyber-docs-authoring skill — apm exited 3: boom.", Output(), StringComparison.Ordinal);
+        Assert.Contains("skipped  kw-docs-authoring skill — apm exited 3: boom.", Output(), StringComparison.Ordinal);
         Assert.Contains("apm install dpalfery/kyber-weave --target CLAUDE", Output(), StringComparison.Ordinal);
     }
 
@@ -137,6 +137,11 @@ public sealed class DocsInitCommandSeamTests : IDisposable
     {
         _files.CreateDirectory("/kw/work/repo/.claude/skills/kyber-weave-docs");
         _files.CreateDirectory("/kw/work/repo/.agents/skills/doc-corpus-integrity-review");
+        string[] renamed = ["kyber-docs-authoring", "kyber-docs-integrity-review", "kyber-docs-onboarding-and-assessment"];
+        foreach (string name in renamed)
+        {
+            _files.CreateDirectory($"/kw/work/repo/.agents/skills/{name}");
+        }
 
         int exit = await RunAsync(new DocsInitSettings { Path = Root, Target = "claude,agent-skills,other", NoSkill = true, NoMcpCheck = true });
 
@@ -145,6 +150,10 @@ public sealed class DocsInitCommandSeamTests : IDisposable
         Assert.Contains("Retired skill 'kyber-weave-docs' still present at /kw/work/repo/.claude/skills/kyber-weave-docs.", output, StringComparison.Ordinal);
         Assert.Contains("rm -rf \"/kw/work/repo/.claude/skills/kyber-weave-docs\"", output, StringComparison.Ordinal);
         Assert.Contains("Retired skill 'doc-corpus-integrity-review' still present at /kw/work/repo/.agents/skills/doc-corpus-integrity-review.", output, StringComparison.Ordinal);
+        foreach (string name in renamed)
+        {
+            Assert.Contains($"Retired skill '{name}' still present at /kw/work/repo/.agents/skills/{name}.", output, StringComparison.Ordinal);
+        }
     }
 
     [Fact]

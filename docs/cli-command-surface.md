@@ -391,7 +391,7 @@ kyber-weave run start --harness <token> --type <type> --slug <slug> \
    printed the way every other command prints them.
 4. **Stops if the onboarding question is unanswered** (exit `1`). A repository whose configuration
    sets no `onboarding:` value has never been asked which technologies, gates and standards it
-   wants, so the run names the `kyber-docs-onboarding-and-assessment` skill and
+   wants, so the run names the `kw-docs-onboarding` skill and
    [`docs onboarding`](configuration.md#onboarding), and creates no branch. This is the first check
    after the configuration, ahead of the tool checks and the fetch, because the gates the run will
    be held to are exactly what onboarding chooses; an autonomous run stops here too, asking nothing

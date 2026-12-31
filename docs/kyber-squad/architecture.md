@@ -5,7 +5,7 @@ doc-type: architecture
 component: KyberSquad
 source-root: src/KyberWeave.Domain/Squad
 owner: dpalfery
-last-reviewed: 2026-12-28
+last-reviewed: 2026-12-30
 status: current
 decided-by:
   - adr/0093-kw-skills-load-on-demand-through-kw-docs
@@ -1211,7 +1211,7 @@ and validates.
   delegation would reach every profile rather than the canonical `delegates-to` roster.
   `DevinRenderer` emits neither and records `permission-not-expressible` naming the roster.
   The lowered conductor is unaffected, because it runs in the main session. The delegating roles
-  carry their own fallback: the conductor loads the `review-council` skill, which starts
+  carry their own fallback: the conductor loads the `kw-review-council` skill, which starts
   `code-reviewer`'s council seats from the main session, as on every harness whose sub-agents
   cannot dispatch ([ADR 0079](../adr/0079-the-reviewer-starts-its-own-seats-where-sub-agents-can-dispatch.md)); `architect` gathers its own sweeps and returns a live
   platform question as `STATUS: BLOCKED`, which the conductor puts to `platform-researcher` and answers.
@@ -1284,7 +1284,7 @@ and validates.
   `SquadResourceProjection.Append` places every file that owner's Markdown links reach beside
   the principal. A fresh Copilot render is one agent file per agent, one `SKILL.md` per skill, plus
   every file their authored relative links reach, resolving in the output; every skill resource
-  reaches this render except `skills/setup-dev-environment/agents/openai.yaml`, which stays
+  reaches this render except `skills/kw-setup-dev-environment/agents/openai.yaml`, which stays
   packaged-only Codex skill-UI metadata. That count is the current
   contract in [requirements](requirements.md) (KS-001 and the render requirement). The
   earlier 48-file Copilot tree that omitted resources is historical, not current
@@ -1293,8 +1293,8 @@ and validates.
   `kw-plan-and-execute` are authored in Kyber-Squad.
   Every imported canonical raw `SKILL.md` except the
   four explicitly evolved skills (`bug-crusher`, `code-review`, `kw-spec`,
-  and `create-pull-request`) still matches the canonical bytes;
-  `create-pull-request-github` is retired into `create-pull-request`, and `code-review-loop`,
+  and `kw-create-pull-request`) still matches the canonical bytes;
+  `create-pull-request-github` is retired into `kw-create-pull-request`, and `code-review-loop`,
   `kilo-review-loop` and `pr-review-fix-comments` are retired into `kw-review-loop`. Canonical source and both
   recursive package formats retain every skill resource under
   `products/kyber-squad/skills/` beside each `SKILL.md`, and resolve the retained references. The
@@ -1411,7 +1411,7 @@ configuration rather than requiring a hand edit.
 
 ### The harness token is substituted once, in the render pipeline
 
-Canonical `conductor`, `bug-crusher` and `create-pull-request` text that has to name the harness
+Canonical `conductor`, `bug-crusher` and `kw-create-pull-request` text that has to name the harness
 running it writes `{{harness}}`. `SquadHarnessRenderer.SubstituteHarnessToken` replaces it once per
 render with the target's catalogue token, over every surface a harness's prose travels on: each
 agent's description, instruction body and resources, and each skill's description, instruction body
@@ -2187,7 +2187,7 @@ What follows is why it is shaped that way
 - **The onboarding answer is checked first after configuration loads, ahead of tool checks and fetch.** A configured repository whose
   configuration carries no `onboarding:` value has never chosen the technologies, gates and
   standards the run will be held to, so the run stops there — before the CodeGraph probe and before
-  the fetch — creates no branch, and names the `kyber-docs-onboarding-and-assessment` skill and the
+  the fetch — creates no branch, and names the `kw-docs-onboarding` skill and the
   `docs onboarding` verb. Putting it first is the point: a failing fetch reported first would send
   the operator to repair a remote that was never what stood in the way. An autonomous run stops
   here too, asking nothing and writing nothing, because a run that wrote `declined` on the
@@ -2743,9 +2743,11 @@ nothing else, so a skill copies between them unchanged. The decision and its rej
 - **Shipped pool.** `products/kyber-squad/standards/skills/<name>/`, embedded in the `KyberWeave.Application`
   assembly as `KwSkills/<name>/<relative path>` with `skills.manifest.yml` listing each skill and its files
   (the embedded-resource seam reads by name only, so the manifest is the enumeration; `KwSkillPoolContentTests`
-  pins manifest = tree). Nine skills ship: `dotnet-build-diagnostics`, `aws-cli-queries`,
-  `azure-resource-inspection`, `go-gates`, `maui-environment-doctor`, `pylance-tooling`, `rust-cross-build`,
-  `sql-server-reference` and `tauri-v2-reference`.
+  pins manifest = tree). No skill ships today: the manifest is empty, and each standard template states its own
+  guidance. The nine that shipped before are listed in `KwSkillNames.Withdrawn`, so a host list that still names
+  one, with no skill of that name in either pool,
+  gets the `KW-DOC-SKILL-008` warning instead of an unknown-name error
+  ([ADR 0097](../adr/0097-every-skill-this-repository-ships-is-named-kw.md)).
 - **Repository over shipped.** A repository skill wins the whole name over the shipped skill of the same name,
   in the list's description and in `load_skill`. `docs init` copies the shipped skills named by the
   `.skills.yml` files it writes (with the parent's) into the repository pool, and never overwrites a skill folder
@@ -2770,8 +2772,9 @@ skills. The main conductor session is never dispatched, so the `conductor` role 
 that role is dispatched as a sub-agent.
 
 Every shipped `<scope>.skills.md` was migrated: real guidance (build diagnostics, cloud CLI queries, cross-build
-notes, doctor commands, reference indexes) became the nine skills above, and prose that pointed at a harness skill
-or repeated the standard was deleted with its folder left on an empty list. A legacy `<scope>.skills.md` in a host
+notes, doctor commands, reference indexes) became nine on-demand skills, whose guidance has since moved into the
+standard templates, and prose that pointed at a harness skill or repeated the standard was deleted. Every shipped
+list is empty. A legacy `<scope>.skills.md` in a host
 repository is reported by `KW-DOC-SKILL-005` and left in place; `docs standards migrate` writes `[]` for a missing
 `.skills.yml` and does not convert it.
 

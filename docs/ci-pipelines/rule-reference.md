@@ -46,7 +46,7 @@ does not load the pool, so these rules are the only check on it. The ids are per
 | `KW-DOC-SKILL-005` | Warning | A legacy `<scope>.skills.md` remains beside the list. Move any real guidance into a KW skill, list it, then delete the file. `docs standards migrate` leaves it for this warning |
 | `KW-DOC-SKILL-006` | Error | A technology or role is named `skills`, which is the pool folder's name |
 | `KW-DOC-SKILL-007` | Error | A pool skill folder holds no `SKILL.md`, or holds one behind a symbolic link, which is not followed |
-| `KW-DOC-SKILL-008` | Warning | A listed name is a shipped skill's old name, without the `kw-` prefix. The skill still loads. Write the new name before the old one stops working |
+| `KW-DOC-SKILL-008` | Warning | A listed name is an on-demand skill Kyber-Weave no longer ships, and neither pool has it. The standard template now states its guidance: compare with `kyber-weave docs standards diff`, then remove the name |
 
 ### Configuration registry — `docs validate`
 
@@ -106,7 +106,7 @@ Every Error refuses before anything leaves the machine and changes nothing, exce
 | `KW-DELIVER-002` | Error | Not a run branch: detached `HEAD`, a branch not named `[<owner>.<agent>.]<harness>/<type>/<slug>`, no run record naming its base, the base or default branch itself, or no history shared with the base |
 | `KW-DELIVER-003` | Error | Uncommitted changes outside the plans and archived-plans folders (the scratch folder is ignored), or the commit of a staged plan archive failed |
 | `KW-DELIVER-004` | Error | A plan this branch added is not archived yet, the branch archived several plans and none was named, or the named plan is not one it archived |
-| `KW-DELIVER-005` | Error | The origin remote is not on github.com (Azure DevOps included), or the GitHub CLI is missing or not signed in. The conductor's fallback keys on this id: dispatch the delivery agent with the `create-pull-request` skill |
+| `KW-DELIVER-005` | Error | The origin remote is not on github.com (Azure DevOps included), or the GitHub CLI is missing or not signed in. The conductor's fallback keys on this id: dispatch the delivery agent with the `kw-create-pull-request` skill |
 | `KW-DELIVER-006` | Error | The push was refused; it is never forced |
 | `KW-DELIVER-007` | Error | `gh` could not list, create, update or read back the pull request, or an open pull request from the branch targets a different base (left for a person) |
 | `KW-DELIVER-008` | Info / Warning | A step taken. Warning: the pull request read back with a different title or description than was sent |

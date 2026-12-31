@@ -55,14 +55,14 @@ products/kyber-squad/
 │   ├── review-lens.md
 │   └── review-triage.md
 └── skills/                             # canonical skill directories and their resources
-    ├── app-docs-standard/
-    ├── architecture-decision-record/
+    ├── kw-app-docs-standard/
+    ├── kw-architecture-decision-record/
     ├── azure-cli/
     ├── azure-naming/
     ├── bug-crusher/
     ├── change-scope/
     ├── code-review/
-    ├── create-pull-request/
+    ├── kw-create-pull-request/
     ├── delivery-execution/
     ├── dp-code-reviewer/
     ├── github-cli/
@@ -71,9 +71,9 @@ products/kyber-squad/
     ├── kw-review-loop/
     ├── kw-spec/
     ├── lm-studio-cli/
-    ├── review-council/
-    ├── security-review/
-    ├── setup-dev-environment/
+    ├── kw-review-council/
+    ├── kw-security-review/
+    ├── kw-setup-dev-environment/
     └── task-gate/
 ```
 
@@ -113,8 +113,8 @@ The canonical skill directories under `skills/` adhere to the Agent Skills open 
 (`SKILL.md`, optional `scripts/`, `references/`, and asset files). `kw-review-loop`
 and `kw-plan-and-execute` are authored in Kyber-Squad. Every imported raw `SKILL.md` except the four
 explicitly evolved skills (`bug-crusher`, `code-review`, `kw-spec`,
-and `create-pull-request`) is byte-identical to the designated
-canonical copy; the retired `create-pull-request-github` is folded into `create-pull-request`. The canonical
+and `kw-create-pull-request`) is byte-identical to the designated
+canonical copy; the retired `create-pull-request-github` is folded into `kw-create-pull-request`. The canonical
 tree also retains its supplemental resources; recursive APM and
 Agent Plugins packages preserve those resources and their local references.
 
@@ -154,7 +154,7 @@ Renderers project every file an owner's Markdown links reach beside its principa
 authored relative links preserved, so the former dangling-reference defect is closed for every
 linked resource: a fresh Copilot render now emits the 53 principal files plus each owner's linked
 resources (150 files total). Every skill resource reaches every render except
-`skills/setup-dev-environment/agents/openai.yaml`, which is packaged-only Codex skill-UI metadata.
+`skills/kw-setup-dev-environment/agents/openai.yaml`, which is packaged-only Codex skill-UI metadata.
 The tracked root `.github/` self-deployment predates resource delivery and remains a stale
 snapshot until a human refreshes it after a release candidate; packages and fresh renders carry
 resources today. Every retained resource now has a reviewed disposition in the
@@ -163,9 +163,9 @@ non-policy content stays in its skill directory as its durable home, and portabl
 the `products/kyber-squad/standards/` templates. The retired technology skills' directories were
 deleted after their content moved to those templates; the audit records each moved resource.
 
-The Kyber-Weave skills under `.apm/skills/` (`codegraph`, `kw-onboarding`, `kyber-docs-authoring`,
-`kyber-docs-integrity-review`, `kyber-docs-onboarding-and-assessment`, `kyber-weave-cli`,
-`kyber-weave-model-profile`, and `spec-conductor`)
+The Kyber-Weave skills under `.apm/skills/` (`kw-codegraph`, `kw-onboarding`, `kw-docs-authoring`,
+`kw-docs-integrity-review`, `kw-docs-onboarding`, `kw-cli`,
+`kw-model-profile`, and `kw-spec-conductor`)
 are authored once, in `.apm/skills/`, which stays their only source. The Kyber-Docs APM package reads that
 folder, and Kyber-Squad ships every skill in it as well. `squad pack` and the checkout release source add
 them beside the canonical skills, so every Squad deployment carries them. They are not copied into

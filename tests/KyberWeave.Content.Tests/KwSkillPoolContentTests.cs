@@ -46,7 +46,8 @@ public sealed class KwSkillPoolContentTests
             Assert.True(
                 ShippedKyberStandards.Templates.TryGetPart(scope, KyberStandardsTemplates.Part.Skills, out string? text),
                 $"The '{scope}' folder ships no {scope}.skills.yml through the template reader.");
-            Assert.Equal(Expected(scope), ParseList(text, scope));
+            // No on-demand skill ships: each template states its own guidance.
+            Assert.Empty(ParseList(text, scope));
         }
     }
 
@@ -125,21 +126,6 @@ public sealed class KwSkillPoolContentTests
         [.. Corpus.EnumerateDirectories(PoolRoot).Select(Path.GetFileName).OfType<string>().Order(StringComparer.Ordinal)];
 
     private static IEnumerable<string> FilesUnder(string directory) => Corpus.EnumerateFiles(directory);
-
-    /// <summary>The lists D19 assigns: one skill for the technologies that had real guidance, none elsewhere.</summary>
-    private static string[] Expected(string scope) => scope switch
-    {
-        "csharp" or "github-actions" => ["dotnet-build-diagnostics"],
-        "aws" => ["aws-cli-queries"],
-        "azure" => ["azure-resource-inspection"],
-        "go" => ["go-gates"],
-        "maui" => ["maui-environment-doctor"],
-        "python" => ["pylance-tooling"],
-        "rust" => ["rust-cross-build"],
-        "sql-server" => ["sql-server-reference"],
-        "tauri" => ["tauri-v2-reference"],
-        _ => []
-    };
 
     /// <summary>Reads a flow-style or block YAML sequence of names and refuses anything else.</summary>
     private static string[] ParseList(string text, string scope)

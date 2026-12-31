@@ -132,16 +132,28 @@ public sealed class KwSkillValidationTests
     }
 
     [Fact]
-    public void AShippedSkillsOldNameIsAWarningNamingTheNewOne()
+    public void AWithdrawnSkillsNameIsAWarningThatSaysToRemoveIt()
     {
         using DocFixture fixture = Scope("- go-gates\n");
-        FakeEmbeddedResources resources = new FakeEmbeddedResources()
-            .Add("KwSkills/skills.manifest.yml", ShippedManifest.Replace("shipped-one", "kw-go-gates", StringComparison.Ordinal));
+        FakeEmbeddedResources resources = new FakeEmbeddedResources().Add("KwSkills/skills.manifest.yml", ShippedManifest);
 
         Diagnostic finding = Only(
             Validate(fixture, Dotnet, Catalog(fixture, resources)), "KW-DOC-SKILL-008", Severity.Warning);
 
-        Assert.Contains("'kw-go-gates'", finding.Message, StringComparison.Ordinal);
+        Assert.Contains("no longer ships", finding.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>A repository that ran <c>docs init</c> before the skill was withdrawn holds its own copy.</summary>
+    [Fact]
+    public void ARepositoryCopyOfAWithdrawnSkillIsNotReported()
+    {
+        using DocFixture fixture = Scope("- go-gates\n")
+            .Write("6-Docs/standards/skills/go-gates/SKILL.md", "---\nname: go-gates\ndescription: Run.\n---\n\nBODY\n");
+        FakeEmbeddedResources resources = new FakeEmbeddedResources().Add("KwSkills/skills.manifest.yml", ShippedManifest);
+
+        Assert.DoesNotContain(
+            Validate(fixture, Dotnet, Catalog(fixture, resources)).Items,
+            finding => finding.Code.StartsWith("KW-DOC-SKILL-", StringComparison.Ordinal));
     }
 
     [Fact]

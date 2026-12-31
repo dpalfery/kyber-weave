@@ -347,7 +347,7 @@ onboarding: done
 
 **Absent is not a third answer.** A repository whose configuration never wrote the key has not been
 asked, so `kyber-weave run start` stops (the first check after configuration loads, ahead of the tool
-checks and the fetch) and names the `kyber-docs-onboarding-and-assessment` skill and the verb that
+checks and the fetch) and names the `kw-docs-onboarding` skill and the verb that
 records the answer. Both recorded
 values end the question, which is why `declined` exists: without it the only answers a repository
 could record would be "done" and "never asked", so a user who said no would be asked again on every

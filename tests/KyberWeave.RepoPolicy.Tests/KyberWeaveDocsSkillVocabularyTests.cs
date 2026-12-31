@@ -13,11 +13,11 @@ namespace KyberWeave.Tests;
 /// </summary>
 /// <remarks>
 /// The skill root pins the Kyber-Docs rename: the authoring contract lives at
-/// <c>.apm/skills/kyber-docs-authoring</c>, not the retired <c>kyber-weave-docs</c> directory.
+/// <c>.apm/skills/kw-docs-authoring</c>, not the retired <c>kyber-weave-docs</c> directory.
 /// </remarks>
 public sealed class KyberWeaveDocsSkillVocabularyTests
 {
-    private const string SkillRoot = ".apm/skills/kyber-docs-authoring";
+    private const string SkillRoot = ".apm/skills/kw-docs-authoring";
 
     private static readonly ICorpusSource Corpus = CheckoutCorpusSource.Checkout;
 

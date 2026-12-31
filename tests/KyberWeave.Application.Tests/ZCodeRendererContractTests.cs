@@ -795,13 +795,13 @@ public sealed class ZCodeRendererContractTests
         // the copy through the same path. The canonical description stays untouched.
         CanonicalSquadTree tree = CanonicalSquadTree.Create();
 
-        string skillFile = tree.PathOf("skills/app-docs-standard/SKILL.md");
+        string skillFile = tree.PathOf("skills/kw-app-docs-standard/SKILL.md");
         string skillText = tree.Files.ReadAllText(skillFile);
         string[] skillLines = skillText.Split('\n');
         int descriptionIndex = Array.FindIndex(
             skillLines,
             line => line.StartsWith("description:", StringComparison.Ordinal));
-        Assert.True(descriptionIndex >= 0, "app-docs-standard SKILL.md has no description line to seed.");
+        Assert.True(descriptionIndex >= 0, "kw-app-docs-standard SKILL.md has no description line to seed.");
         skillLines[descriptionIndex] = skillLines[descriptionIndex].TrimEnd() + " Say \"hello\".";
         tree.Files.WriteAllText(skillFile, string.Join('\n', skillLines));
 

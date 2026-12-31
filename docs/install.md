@@ -581,11 +581,46 @@ argument so the two do not collide.
 
 ## Upgrading
 
+### On-demand skills that no longer ship
+
+Kyber-Weave no longer ships the on-demand skills the standard templates used to list:
+`aws-cli-queries`, `azure-resource-inspection`, `dotnet-build-diagnostics`, `go-gates`,
+`maui-environment-doctor`, `pylance-tooling`, `rust-cross-build`, `sql-server-reference` and
+`tauri-v2-reference`. The templates now state that guidance. If a `<name>.skills.yml` of yours
+still lists one and you have no skill of that name in `standards/skills/`, `docs validate` warns
+(`KW-DOC-SKILL-008`). Run `kyber-weave docs standards diff` to see the added text, then remove the
+name. A copy `docs init` placed in your repository is yours: nothing deletes it, and it still loads.
+
 ### Retired skills
 
-Two renames ship in this release: `kyber-weave-docs` is now `kyber-docs-authoring`,
-`doc-corpus-integrity-review` is now `kyber-docs-integrity-review`, and the Squad
-`second-brain` skill moved to Kyber-Docs as `kyber-docs-onboarding-and-assessment`
+These thirteen skills were renamed to start with `kw-`; the other skills Kyber-Squad installs keep
+their names for now. There is no alias: `squad update` deploys the new name and deletes the old copy
+unless you edited it. `squad doctor` names any that remain, except five common names, listed below the
+table, which it reports only from a deployment receipt.
+
+| Old name | New name |
+|---|---|
+| `app-docs-standard` | `kw-app-docs-standard` |
+| `architecture-decision-record` | `kw-architecture-decision-record` |
+| `codegraph` | `kw-codegraph` |
+| `create-pull-request` | `kw-create-pull-request` |
+| `kyber-docs-authoring` | `kw-docs-authoring` |
+| `kyber-docs-integrity-review` | `kw-docs-integrity-review` |
+| `kyber-docs-onboarding-and-assessment` | `kw-docs-onboarding` |
+| `kyber-weave-cli` | `kw-cli` |
+| `kyber-weave-model-profile` | `kw-model-profile` |
+| `review-council` | `kw-review-council` |
+| `security-review` | `kw-security-review` |
+| `setup-dev-environment` | `kw-setup-dev-environment` |
+| `spec-conductor` | `kw-spec-conductor` |
+
+For `architecture-decision-record`, `codegraph`, `create-pull-request`, `security-review` and
+`setup-dev-environment`, other tools and your own repository may use the same name, so
+`squad doctor` reports them only where a deployment receipt shows Squad installed them.
+
+Earlier releases renamed `kyber-weave-docs` (now `kw-docs-authoring`) and
+`doc-corpus-integrity-review` (now `kw-docs-integrity-review`), and moved the Squad
+`second-brain` skill to Kyber-Docs (now `kw-docs-onboarding`)
 (deployed by `docs init`, and by `kyber-weave squad install` and `squad update`). The old copies keep working, so the upgrade is cleanup,
 not repair — but remove them so the stale copy is not the one an agent finds.
 
@@ -600,7 +635,7 @@ Kyber-Docs skills (default `agent-skills` target, `.agents/skills/` root):
 
 ```bash
 rm -rf ".agents/skills/kyber-weave-docs" ".agents/skills/doc-corpus-integrity-review"
-kyber-weave docs init .   # deploys kyber-docs-authoring, kyber-docs-integrity-review, kyber-docs-onboarding-and-assessment
+kyber-weave docs init .   # deploys kw-docs-authoring, kw-docs-integrity-review, kw-docs-onboarding
 ```
 
 For a `claude` target the roots are `.claude/skills/kyber-weave-docs` and
@@ -633,7 +668,7 @@ kyber-weave squad update
 project skills root or in a target's user-level skills directory, and about a project or
 global deployment receipt that still claims its files; in every case it prints the
 delete-then-`squad update` steps. For `second-brain` it points at the Kyber-Docs skills
-(`kyber-docs-*`, see `kyber-docs-onboarding-and-assessment`). For a retired technology
+(`kw-docs-*`, see `kw-docs-onboarding`). For a retired technology
 skill it names the standards template whose rules replaced it (the nine above), which a
 worker receives through `docs_get_coding_standard_for_technology`; a repository adopts
 one with `kyber-weave docs init . --standards <tech>`.
@@ -751,7 +786,7 @@ kyber-weave docs init .
 
 This scaffolds host config, the catalog, and the ontology reference; safely merges the
 narrow `.kyber-weave/.gitignore` entry for local analysis cache state; and deploys the
-`kyber-docs-authoring` authoring skill via APM. Pass `--kyber-standards` to seed the full suite
+`kw-docs-authoring` authoring skill via APM. Pass `--kyber-standards` to seed the full suite
 of 11 Kyber Squad coding standards templates. It does not create an empty glossary. See
 [Adopting DocGraph](docgraph/onboarding.md) for the whole path.
 
@@ -795,7 +830,7 @@ installed on your machine behind your back.
 ### APM
 
 The Agent Package Manager distributes the Kyber-Weave skills in `.apm/skills/` (among them the
-`kyber-docs-authoring` authoring skill), resolves the harness layout for each runtime, and powers
+`kw-docs-authoring` authoring skill), resolves the harness layout for each runtime, and powers
 target compilation for `kyber-weave squad`.
 Install it once:
 

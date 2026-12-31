@@ -417,7 +417,7 @@ public sealed class ReviewTaskGatesRepositoryConfigTests
             "REVIEW.md",
             ".kyber-weave/kyber-weave.yml",
             "apm.yml",
-            ".apm/skills/kyber-docs-authoring/SKILL.md",
+            ".apm/skills/kw-docs-authoring/SKILL.md",
             "scripts/fast-loop.sh"
         ];
 

@@ -372,7 +372,7 @@ public sealed class ArbiterClassificationTests
     }
 
     /// <summary>
-    /// On Factory the review-council skill seats the council from the main session, whose hook names no
+    /// On Factory the kw-review-council skill seats the council from the main session, whose hook names no
     /// caller: a marked seat dispatch is still the reviewer's lens or refutation spawn.
     /// </summary>
     [Theory]

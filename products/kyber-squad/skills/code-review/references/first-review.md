@@ -14,7 +14,7 @@ findings form and its `NO FINDINGS` form (a `review-triage` seat lists `Ground r
 findings or `NO FINDINGS` seat without that line has not shown it applied the guidance; the
 report records that as a coverage gap under Council coverage. `SKIPPED` seats return no
 attestation, and a missing attestation is never a verdict input. The reviewer dispatches every seat
-itself, whoever dispatched it, and never opens a lens charter: each packet carries its own. Where sub-agents cannot dispatch, the `review-council` skill starts the seats from the main session instead. A reviewer applies a lens itself only after one dispatch attempt returned a tool-not-found or permission-denied error, which it quotes in its report; a claim of unavailability with no quoted failed call is not allowed. Then it applies the lenses one at a time, with the same guidance sections and the same attestation line.
+itself, whoever dispatched it, and never opens a lens charter: each packet carries its own. Where sub-agents cannot dispatch, the `kw-review-council` skill starts the seats from the main session instead. A reviewer applies a lens itself only after one dispatch attempt returned a tool-not-found or permission-denied error, which it quotes in its report; a claim of unavailability with no quoted failed call is not allowed. Then it applies the lenses one at a time, with the same guidance sections and the same attestation line.
 
 ## The lens catalogue
 
@@ -28,7 +28,7 @@ premium for attribution.
 |---|---|---|
 | [intent-alignment](lenses/intent-alignment.md) | `review-lens` | Does the diff do what its description says, and is it one change? |
 | [correctness](lenses/correctness.md) | `review-lens` | Boundaries, absent values, error paths, state, real concurrency |
-| [security](lenses/security.md) | `review-lens` | Exploitable vulnerabilities, via the `security-review` skill |
+| [security](lenses/security.md) | `review-lens` | Exploitable vulnerabilities, via the `kw-security-review` skill |
 | [authz-tenancy](lenses/authz-tenancy.md) | `review-lens` | Authorization per access, tenant scoping, privilege boundaries |
 | [di-composition](lenses/di-composition.md) | `review-lens` | Constructor injection, no locally created collaborators, registration |
 | [model-placement](lenses/model-placement.md) | `review-lens` | Type classification against the declared coding standard |

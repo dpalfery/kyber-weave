@@ -73,6 +73,9 @@ The shipped binaries build for:
 - Paths use `Path` / `PathBuf`, never string concatenation.
 - Unix-only APIs sit behind `#[cfg(unix)]` with a `#[cfg(windows)]` counterpart, so clippy on
   one OS cannot hide a build break on another.
+- To cross-build: `rustup target add <triple>`, then
+  `cargo build --release --target <triple> --locked`, and confirm no OpenSSL with
+  `cargo tree -i openssl-sys --target all`.
 - A fully static Linux binary targets `x86_64-unknown-linux-musl`. Linux targets built from
   macOS or Windows use the one linker wrapper the repository names (`cargo zigbuild` or
   `cross`); do not add the other.

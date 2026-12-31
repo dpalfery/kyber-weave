@@ -47,26 +47,26 @@ public sealed class FakeSquadRenderer : ISquadRenderer
 
     private static readonly IReadOnlyList<string> CanonicalSkills =
     [
-        "app-docs-standard",
-        "architecture-decision-record",
         "azure-cli",
         "azure-naming",
         "bug-crusher",
         "code-review",
-        "create-pull-request",
         "csharp-dev",
         "csp-security",
         "dal-dev",
         "dp-code-reviewer",
         "github-cli",
         "github-devops",
+        "kw-app-docs-standard",
+        "kw-architecture-decision-record",
+        "kw-create-pull-request",
         "kw-review-loop",
+        "kw-security-review",
+        "kw-setup-dev-environment",
         "lm-studio-cli",
         "maui-dev",
         "product-owner",
         "python-dev",
-        "security-review",
-        "setup-dev-environment",
         "task-gate",
         "testing"
     ];
