@@ -2910,12 +2910,17 @@ public class InMemoryRelationalStore :
         {
             TableMetadata meta = GetTableMetadata("finding");
             List<StoredFinding> results = [];
+            HashSet<string?> runSessionIds = runId is null
+                ? []
+                : [.. ListExecutionsForRun(runId).Select(static execution => execution.SessionId).Where(static id => id is not null)];
 
             foreach (object?[] row in state.GetRows("finding")
                 .OrderByDescending(r => GetDouble(meta, r, "rank_score")))
             {
                 StoredFinding finding = MaterializeFinding(state, row);
-                if (runId is not null && !string.Equals(finding.RunId, runId, StringComparison.Ordinal))
+                if (runId is not null
+                    && !string.Equals(finding.RunId, runId, StringComparison.Ordinal)
+                    && !runSessionIds.Contains(finding.SessionId))
                 {
                     continue;
                 }

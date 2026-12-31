@@ -201,6 +201,14 @@ public sealed partial class StoreStatementContractTests
         Assert.Throws<ArgumentOutOfRangeException>(() => StoredTableStatement.Page(table, "sess-1", limit: 1, offset: -1));
         Assert.Throws<ArgumentOutOfRangeException>(() => new StampVersions { SchemaVersion = 0, DetectorVersion = 1 });
         Assert.Throws<ArgumentOutOfRangeException>(() => new StampVersions { SchemaVersion = 1, DetectorVersion = -1 });
+        Assert.Throws<ArgumentOutOfRangeException>(() => new InsertFindingEvidenceLink
+        {
+            FindingId = "finding-1",
+            Position = 0,
+            SpanId = "span-1",
+            TurnIndex = -1,
+            Description = "Peak turn",
+        });
     }
 
     [Fact]
