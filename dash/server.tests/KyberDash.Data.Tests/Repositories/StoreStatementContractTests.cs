@@ -184,7 +184,7 @@ public sealed partial class StoreStatementContractTests
         Assert.All(WritableProperties(type).Where(static property => property.PropertyType == typeof(string)), property =>
         {
             object statement = RuntimeHelpers.GetUninitializedObject(type);
-            if (!StoresARow().IsMatch(StoreStatementText.Of((IStoreStatement)statement))
+            if (!StoresAValue().IsMatch(StoreStatementText.Of((IStoreStatement)statement))
                 && RefusalOf(statement, property, string.Empty) is ArgumentException)
             {
                 return;
@@ -198,7 +198,13 @@ public sealed partial class StoreStatementContractTests
     [InlineData("    insert or ignore into session (session_id) VALUES ($id)")]
     [InlineData("-- keeps the first\nREPLACE INTO session (session_id) VALUES ($id)")]
     [InlineData("WITH ids AS (SELECT $id AS id) INSERT INTO session (session_id) SELECT id FROM ids")]
-    public void EveryWayToStoreARow_IsFound(string sql) => Assert.Matches(StoresARow(), sql);
+    [InlineData("UPDATE session_title SET title = $title WHERE session_id = $id")]
+    public void EveryWayToStoreAValue_IsFound(string sql) => Assert.Matches(StoresAValue(), sql);
+
+    [Theory]
+    [InlineData("SELECT updated_at_utc FROM session WHERE session_id = $id")]
+    [InlineData("DELETE FROM session WHERE session_id = $id")]
+    public void AStatementThatStoresNoValue_IsNotFound(string sql) => Assert.DoesNotMatch(StoresAValue(), sql);
 
     /// <summary>A new property that may not be empty has to be added here, so it cannot lose its check later.</summary>
     [Fact]
@@ -348,9 +354,9 @@ public sealed partial class StoreStatementContractTests
     [InlineData("using SqliteCommand command = new(sql, connection);")]
     public void EveryWayToSetCommandText_IsFound(string code) => Assert.Matches(SetsCommandText(), code);
 
-    /// <summary>Only a text that stores a row names what it writes <c>INTO</c>, wherever the word stands.</summary>
-    [GeneratedRegex(@"\bINTO\b", RegexOptions.IgnoreCase)]
-    private static partial Regex StoresARow();
+    /// <summary>A text that stores a value inserts it <c>INTO</c> a table or is an <c>UPDATE</c>, wherever the word stands.</summary>
+    [GeneratedRegex(@"\b(?:INTO|UPDATE)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex StoresAValue();
 
     [GeneratedRegex(@"\b(SqlStatement|SqlBatch|TextSql\w*)\b")]
     private static partial Regex TextSql();
