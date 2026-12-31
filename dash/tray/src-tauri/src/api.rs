@@ -302,10 +302,35 @@ pub struct LoopbackFetcher {
 /// Action answers are small status documents; anything larger is not one.
 const MAX_ACTION_BODY_BYTES: u64 = 64 * 1024;
 
+/// The request reached the server, but no answer came within the deadline. The
+/// server may still be doing what was asked.
+#[derive(Debug)]
+pub struct NoAnswerYet;
+
+impl std::fmt::Display for NoAnswerYet {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("the server has not answered yet")
+    }
+}
+
+impl std::error::Error for NoAnswerYet {}
+
+/// Whether the time ran out after the connection was made, so the server may still be at work.
+fn ran_out_of_time(error: &reqwest::Error) -> bool {
+    error.is_timeout() && !error.is_connect()
+}
+
 impl LoopbackFetcher {
     pub fn new() -> Result<Self> {
+        Self::with_timeout(REQUEST_TIMEOUT)
+    }
+
+    fn with_timeout(timeout: Duration) -> Result<Self> {
         let client = reqwest::blocking::Client::builder()
-            .timeout(REQUEST_TIMEOUT)
+            .timeout(timeout)
+            // Windows takes about two seconds to refuse a port nobody listens on. A limit of
+            // its own keeps a slow refusal a failed connection, not a server still at work.
+            .connect_timeout(timeout / 2)
             .redirect(reqwest::redirect::Policy::none())
             .no_proxy()
             .build()?;
@@ -355,12 +380,26 @@ impl LoopbackClient for LoopbackFetcher {
             Method::Post => self.client.post(&checked).json(body),
             Method::Put => self.client.put(&checked).json(body),
         };
-        let response = request.send()?;
+        let response = request.send().map_err(|error| {
+            if ran_out_of_time(&error) {
+                anyhow::Error::new(NoAnswerYet)
+            } else {
+                error.into()
+            }
+        })?;
         let status = response.status().as_u16();
         let mut text = String::new();
         response
             .take(MAX_ACTION_BODY_BYTES)
-            .read_to_string(&mut text)?;
+            .read_to_string(&mut text)
+            .map_err(|error| {
+                let cause = error.get_ref().and_then(|inner| inner.downcast_ref());
+                if cause.is_some_and(ran_out_of_time) {
+                    anyhow::Error::new(NoAnswerYet)
+                } else {
+                    error.into()
+                }
+            })?;
         Ok(ApiResponse {
             status,
             body: serde_json::from_str(&text).unwrap_or(Value::Null),
@@ -427,6 +466,59 @@ mod tests {
             self.deadlines.push((url.to_string(), timeout));
             self.get(url)
         }
+    }
+
+    #[test]
+    fn an_action_the_server_has_not_answered_is_told_apart_from_an_unreachable_server() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+        let url = format!(
+            "http://{}{IMPORT_HISTORY_PATH}",
+            listener.local_addr().expect("address")
+        );
+        let mut fetcher =
+            LoopbackFetcher::with_timeout(Duration::from_millis(200)).expect("fetcher");
+
+        let silent = fetcher
+            .send(Method::Post, &url, &json!({}))
+            .expect_err("nothing answers");
+        assert!(silent.is::<NoAnswerYet>(), "{silent:?}");
+
+        drop(listener);
+        let gone = fetcher
+            .send(Method::Post, &url, &json!({}))
+            .expect_err("nothing listens");
+        // On Windows the refusal outlasts the connection limit, so this also covers a slow one.
+        assert!(!gone.is::<NoAnswerYet>(), "{gone:?}");
+    }
+
+    #[test]
+    fn an_answer_that_stops_halfway_is_not_an_unreachable_server() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+        let url = format!(
+            "http://{}{IMPORT_HISTORY_PATH}",
+            listener.local_addr().expect("address")
+        );
+        let (done, wait) = std::sync::mpsc::channel::<()>();
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().expect("accept");
+            let mut request = [0; 1024];
+            let _ = std::io::Read::read(&mut stream, &mut request).expect("read");
+            std::io::Write::write_all(
+                &mut stream,
+                b"HTTP/1.1 200 OK\r\nContent-Length: 20\r\n\r\n{",
+            )
+            .expect("write");
+            let _ = wait.recv();
+        });
+
+        let stalled = LoopbackFetcher::with_timeout(Duration::from_millis(400))
+            .expect("fetcher")
+            .send(Method::Post, &url, &json!({}))
+            .expect_err("the answer never ends");
+        drop(done);
+        server.join().expect("server");
+
+        assert!(stalled.is::<NoAnswerYet>(), "{stalled:?}");
     }
 
     /// The runtime bounds each document read with a deadline it passes in. A

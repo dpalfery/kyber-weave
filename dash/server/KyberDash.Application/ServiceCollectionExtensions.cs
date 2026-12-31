@@ -157,6 +157,7 @@ public static class ServiceCollectionExtensions
         services.TryAddSingleton<TranscriptIngestionService>(provider => new TranscriptIngestionService(
             provider.GetRequiredService<IRelationalStoreWriter>(),
             provider.GetRequiredService<IOperationalStore>(),
+            provider.GetRequiredService<ITextRetentionStore>(),
             provider.GetRequiredService<IHarnessSourceRegistry>(),
             provider.GetRequiredService<IHarnessFileSystem>(),
             DiscoveryRoot(provider),

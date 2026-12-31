@@ -349,6 +349,7 @@ public class NoEstimateRereadTests
         TranscriptIngestionService withoutDroidMapper = new(
             harness.Writer,
             harness.Store,
+            harness.Store,
             new HarnessSourceRegistry(new InMemoryHarnessSqliteSource()),
             harness.FileSystem,
             HomeRoot,
@@ -383,6 +384,7 @@ public class NoEstimateRereadTests
             Writer = new SpyRelationalStoreWriter(Store);
             Ingestion = new TranscriptIngestionService(
                 Writer,
+                Store,
                 Store,
                 new HarnessSourceRegistry(sqlite ?? new InMemoryHarnessSqliteSource()), FileSystem,
                 HomeRoot,
@@ -646,6 +648,8 @@ public class NoEstimateRereadTests
         }
 
         public void DeleteSource(string sourceId) => inner.DeleteSource(sourceId);
+
+        public void AssignSessionsToRemainingHarness(string harnessId) => inner.AssignSessionsToRemainingHarness(harnessId);
 
         public void ClearEstimatedRecordTokens(string harnessId, string sourceLocator, EstimatedRecordTokens estimated)
         {

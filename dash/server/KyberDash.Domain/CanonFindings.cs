@@ -853,9 +853,7 @@ public static partial class CanonFindings
         ApplyToolDefinitionSupply(toolResidency, input, turnRecords);
         HashSet<string> invokedNames = CollectInvokedToolNames(toolRecords, input.Invocations);
 
-        string conversationText = string.Join(
-            " ",
-            turnRecords.Select(static t => t.Content.TryGetValue("conversation_history", out string? text) ? text : string.Empty));
+        string conversationText = ConversationTextOf(turnRecords);
         IReadOnlyList<string> extraRefs = input.References ?? [];
 
         List<Finding> findings = [];
@@ -1002,7 +1000,7 @@ public static partial class CanonFindings
             "Relocating tool schemas to on-demand loading requires the agent to be aware of tool availability; ensure tool discovery prompts are provided.");
 
         return new Finding(
-            Id: $"finding-dormant-tool-{toolName}-{sessionId ?? "session"}",
+            Id: DormantToolFindingId(toolName, sessionId),
             DetectorId: "dormant-tool-schema",
             Title: $"Dormant Tool Schema: \"{toolName}\" resident across {turnsResident} turns without invocation",
             Mechanism: measured
@@ -1987,7 +1985,7 @@ public static partial class CanonFindings
             "Per Decision D16, skill activation telemetry is not exported directly; skill instructions may supply latent guidance even when uncalled.");
 
         return new Finding(
-            Id: $"finding-inactive-skill-{skill}-{sessionId ?? "session"}",
+            Id: InactiveSkillFindingId(skill, sessionId),
             DetectorId: "inactive-skill-reference",
             Title: $"Inactive Skill Reference: Skill \"{skill}\" listed with 0 invocations",
             Mechanism: measured
@@ -2023,6 +2021,83 @@ public static partial class CanonFindings
         all.AddRange(DetectInactiveSkillReference(ResolveInactiveSkillInput(input)));
         return RankFindings(all);
     }
+
+    /// <summary>
+    /// Lists the findings that say a tool or skill was never used although the records show otherwise: a record calls
+    /// the tool or skill, or the conversation names the tool.
+    /// </summary>
+    /// <param name="findingIds">Identifiers of findings of any kind.</param>
+    /// <param name="records">Records of the session.</param>
+    /// <param name="sessionId">Session the findings belong to.</param>
+    /// <returns>Those of the identifiers that no longer hold.</returns>
+    public static IReadOnlySet<string> FindingIdsContradictedByUse(
+        IEnumerable<string> findingIds,
+        IReadOnlyList<CanonicalRecord> records,
+        string sessionId)
+    {
+        ArgumentNullException.ThrowIfNull(findingIds);
+        ArgumentNullException.ThrowIfNull(records);
+
+        // Worked out once for all findings: a session can have many, and its conversation text can be long.
+        (List<CanonicalRecord> turnRecords, List<CanonicalRecord> toolRecords) = SplitTurnAndToolRecords(records);
+        HashSet<string> calledTools = CollectInvokedToolNames(toolRecords, suppliedInvocations: null);
+        HashSet<string> usedSkills = new((ReadInvokedSkillNames(records) ?? []).Select(static name => name.Trim()), StringComparer.Ordinal);
+        string conversationText = ConversationTextOf(turnRecords);
+
+        return findingIds.Where(IsContradicted).ToHashSet(StringComparer.Ordinal);
+
+        bool IsContradicted(string findingId) =>
+            NameInFindingId(findingId, DormantToolFindingPrefix, sessionId) is { } tool
+                ? calledTools.Contains(tool) || NamesTool(conversationText, tool)
+                : NameInFindingId(findingId, InactiveSkillFindingPrefix, sessionId) is { } skill && usedSkills.Contains(skill);
+    }
+
+    /// <summary>
+    /// Whether a text has a tool's name as a word of its own. The detector takes any occurrence, which at worst
+    /// misses a finding. Here a match removes a finding that cannot be worked out again, so "already" must not
+    /// count as the tool "read".
+    /// </summary>
+    private static bool NamesTool(string text, string tool)
+    {
+        for (int at = text.IndexOf(tool, StringComparison.OrdinalIgnoreCase);
+            at >= 0;
+            at = text.IndexOf(tool, at + 1, StringComparison.OrdinalIgnoreCase))
+        {
+            int end = at + tool.Length;
+            if ((at == 0 || !IsNameCharacter(text[at - 1])) && (end == text.Length || !IsNameCharacter(text[end])))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool IsNameCharacter(char value) => char.IsLetterOrDigit(value) || value is '_' or '-';
+
+    private const string DormantToolFindingPrefix = "finding-dormant-tool-";
+
+    private const string InactiveSkillFindingPrefix = "finding-inactive-skill-";
+
+    private static string? NameInFindingId(string findingId, string prefix, string sessionId)
+    {
+        string suffix = $"-{sessionId}";
+        return findingId.Length > prefix.Length + suffix.Length
+            && findingId.StartsWith(prefix, StringComparison.Ordinal)
+            && findingId.EndsWith(suffix, StringComparison.Ordinal)
+                ? findingId[prefix.Length..^suffix.Length]
+                : null;
+    }
+
+    private static string ConversationTextOf(List<CanonicalRecord> turnRecords) => string.Join(
+        " ",
+        turnRecords.Select(static turn => turn.Content.TryGetValue("conversation_history", out string? text) ? text : string.Empty));
+
+    private static string DormantToolFindingId(string toolName, string? sessionId) =>
+        $"{DormantToolFindingPrefix}{toolName}-{sessionId ?? "session"}";
+
+    private static string InactiveSkillFindingId(string skill, string? sessionId) =>
+        $"{InactiveSkillFindingPrefix}{skill}-{sessionId ?? "session"}";
 
     private static DormantToolSchemaInput ResolveDormantInput(DetectFindingsInput input)
     {

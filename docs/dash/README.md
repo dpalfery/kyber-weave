@@ -4,7 +4,7 @@ title: KyberDash — Interactive Telemetry & Context Tuning for Agentic Workflow
 doc-type: index
 status: current
 owner: dpalfery
-last-reviewed: 2026-11-09
+last-reviewed: 2026-12-31
 ---
 
 # KyberDash — Interactive Telemetry & Context Tuning for Agentic Workflows
@@ -44,7 +44,7 @@ Both surfaces are display layers: they hold no feature logic, no scheduler, and 
 | Capability | How It Solves the Problem |
 |---|---|
 | **6-Level Diagnostic Spine** | Progressive-disclosure navigation across All Harnesses (Context Doctor) → Harness → Run → AgentExecution → Turn → ContextItem. Evaluated across 6 independent dimension vectors without composite scoring. |
-| **Context Inspector & Copy-Out** | Reads unclipped plain-text context blocks subdivided by part, with whole-turn and per-block clipboard export. Governed by a default 14-day rolling retention window applied automatically on refresh ([ADR 0018](../adr/0018-kyberdash-content-retention-purge.md)); no purge CLI shipped ([ADR 0014](../adr/0014-unclipped-turn-inspection-and-copy-out-protocol.md)). |
+| **Context Inspector & Copy-Out** | Reads unclipped plain-text context blocks subdivided by part, with whole-turn and per-block clipboard export. Text is kept until the operator turns on deletion and chooses the days ([ADR 0018](../adr/0018-kyberdash-content-retention-purge.md)); no purge CLI shipped ([ADR 0014](../adr/0014-unclipped-turn-inspection-and-copy-out-protocol.md)). |
 | **Telemetry-Grounded Finding Engine** | Detects structural context defects (duplicate schemas, prefix instability, compaction bloat) with ≥2 linked evidence rows, outcome-risk caveats, and waste ranking (`waste × risk × confidence`). Enforces relocation over deletion. |
 | **Phase-Aligned Run Comparison** | Compares runs of a task family aligned by logical phase rather than turn index. Enforces statistical sufficiency ($n \ge 5$ completed pairs without regression) and tracks prediction calibration curves. |
 | **Opt-In LLM Review Seam** | Provides on-demand prompt analysis from local (Ollama/vLLM) or cloud models. Requires explicit per-invocation user action, enforces relocation constraints, and isolates model text from canonical finding tables. |
@@ -63,7 +63,7 @@ The following technical documentation pages are published in this directory:
 * **KyberDash MCP ([`mcp.md`](mcp.md))** — What `kw-dash` is, how it differs from `kw-docs`, and how to declare and register `kyberdash mcp` in every harness.
 * **Adoption Guide ([`onboarding.md`](onboarding.md))** — Installing KyberDash with `install.sh`, installing and updating the tray, and configuring the shared settings.
 * **Requirements ([`requirements.md`](requirements.md))** — The numbered `KD-*` requirements contract and the invariants the engine holds.
-* **Operational Runbook ([`runbook.md`](runbook.md))** — Local development, CLI maintenance commands (`kyber build`, `dash refresh`), the tray deployment, and test suites across all surfaces.
+* **Operational Runbook ([`runbook.md`](runbook.md))** — Local development, CLI maintenance commands (`kyber build`, `kyber import-history`), the tray deployment, and test suites across all surfaces.
 * **Architecture ([`architecture.md`](architecture.md))** — Canonical-store ingest, 6-level diagnostic spine, pure signals engine, finding contracts, and REST API contract.
 * **Telemetry Inventory ([`telemetry-inventory.md`](telemetry-inventory.md))** — Verified per-harness collection and measurability outcomes, including owner-controlled runtime gates.
 * **ADR 0020: One-Time Fork ([`../adr/0020-kyberdash-one-time-fork.md`](../adr/0020-kyberdash-one-time-fork.md))** — KyberDash as first-party code after a one-time fork of CodeBurn; restates the embedded receiver, span-shaped canonical model and SEA distribution decisions of the archived ADR 0006, and re-decides the engine language.
@@ -73,7 +73,7 @@ The following technical documentation pages are published in this directory:
 * **ADR 0011: ASAD-Only Context View ([`../adr/0011-asad-only-context-view-and-payload-contract.md`](../adr/0011-asad-only-context-view-and-payload-contract.md))** — Context renders only the ASAD dashboard from the canonical session payload.
 * **ADR 0012: Progressive Disclosure 6-Level Diagnostic Spine ([`../adr/0012-progressive-disclosure-6-level-diagnostic-spine.md`](../adr/0012-progressive-disclosure-6-level-diagnostic-spine.md))** — Six-level hierarchy, first-class runs, and independent dimension vectors.
 * **ADR 0013: Finding Contracts & Waste Ranking ([`../adr/0013-telemetry-grounded-finding-contracts-and-waste-ranking.md`](../adr/0013-telemetry-grounded-finding-contracts-and-waste-ranking.md))** — Telemetry-grounded findings with evidence rows, waste ranking, and relocation discipline.
-* **ADR 0014: Unclipped Context & Retention Protocol ([`../adr/0014-unclipped-turn-inspection-and-copy-out-protocol.md`](../adr/0014-unclipped-turn-inspection-and-copy-out-protocol.md))** — Context Inspector, whole-turn copy out, and 14-day rolling retention.
+* **ADR 0014: Unclipped Context & Retention Protocol ([`../adr/0014-unclipped-turn-inspection-and-copy-out-protocol.md`](../adr/0014-unclipped-turn-inspection-and-copy-out-protocol.md))** — Context Inspector, whole-turn copy out, and content retention (now the operator's setting, ADR 0018).
 * **ADR 0015: Opt-In LLM Review Seam ([`../adr/0015-opt-in-llm-context-review-seam.md`](../adr/0015-opt-in-llm-context-review-seam.md))** — On-demand LLM review seam with finding table isolation.
 * **Relocation Over Context Deletion Standard ([`../rules/relocation-over-deletion.md`](../rules/relocation-over-deletion.md))** — Mandates that diagnostic recommendations prioritize moving and progressive disclosure over context removal.
 * **Honest Unobservability Standard ([`../rules/honest-unobservability.md`](../rules/honest-unobservability.md))** — Missing telemetry and coverage gaps are explicit and never coerced to zero.

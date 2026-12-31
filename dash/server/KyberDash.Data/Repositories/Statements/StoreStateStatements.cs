@@ -25,18 +25,6 @@ internal sealed record ReplaceStoreState : IStoreStatement
 [StoreSql("SELECT records_write_seq FROM store_write_marker WHERE singleton_id = 1;")]
 internal sealed record StoredWriteMarker : IStoreStatement;
 
-/// <summary>Saves the number of the last write.</summary>
-[StoreSql("INSERT OR REPLACE INTO store_write_marker (singleton_id, records_write_seq) VALUES (1, $recordsWriteSeq);")]
-internal sealed record ReplaceWriteMarker : IStoreStatement
-{
-    /// <summary>Number of the write.</summary>
-    public required long RecordsWriteSeq { get; init => field = StoreValue.NonNegativeInteger("store_write_marker", "records_write_seq", value); }
-
-    /// <inheritdoc />
-    public void Bind(SqliteParameterCollection parameters) =>
-        parameters.Add("$recordsWriteSeq", SqliteType.Integer).Value = RecordsWriteSeq;
-}
-
 /// <summary>Reads when the store was last cleaned.</summary>
 [StoreSql("SELECT last_clean_at_utc FROM store_clean_stamp WHERE singleton_id = 1;")]
 internal sealed record LastClean : IStoreStatement;
@@ -57,33 +45,9 @@ internal sealed record ReplaceLastClean : IStoreStatement
 [StoreSql("SELECT retention_days FROM content_retention WHERE singleton_id = 1;")]
 internal sealed record ContentRetention : IStoreStatement;
 
-/// <summary>Saves how long content is kept.</summary>
-[StoreSql("INSERT OR REPLACE INTO content_retention (singleton_id, retention_days) VALUES (1, $retentionDays);")]
-internal sealed record ReplaceContentRetention : IStoreStatement
-{
-    /// <summary>Days to keep it.</summary>
-    public required int RetentionDays { get; init => field = StoreValue.PositiveInteger("content_retention", "retention_days", value); }
-
-    /// <inheritdoc />
-    public void Bind(SqliteParameterCollection parameters) =>
-        parameters.Add("$retentionDays", SqliteType.Integer).Value = RetentionDays;
-}
-
 /// <summary>Reads the time up to which content was removed.</summary>
 [StoreSql("SELECT purged_through_utc FROM content_purge_mark WHERE singleton_id = 1;")]
 internal sealed record ContentPurgeMark : IStoreStatement;
-
-/// <summary>Saves the time up to which content was removed.</summary>
-[StoreSql("INSERT OR REPLACE INTO content_purge_mark (singleton_id, purged_through_utc) VALUES (1, $purgedThroughUtc);")]
-internal sealed record ReplaceContentPurgeMark : IStoreStatement
-{
-    /// <summary>The time, as stored text.</summary>
-    public required string PurgedThroughUtc { get; init => field = StoreValue.NonEmptyText("content_purge_mark", "purged_through_utc", value); }
-
-    /// <inheritdoc />
-    public void Bind(SqliteParameterCollection parameters) =>
-        parameters.Add("$purgedThroughUtc", SqliteType.Text).Value = PurgedThroughUtc;
-}
 
 /// <summary>Reads which write the precomputed rows cover.</summary>
 [StoreSql("SELECT projection_schema_version, records_marker FROM projection_state WHERE singleton_id = 1;")]

@@ -329,7 +329,7 @@ public class CanonSynthTests
     }
 
     [Fact]
-    public void CheckpointCoverageAndRetentionFloorFollowTheRefreshContract()
+    public void CheckpointCoverageFollowsTheRefreshContract()
     {
         SourceCheckpoint checkpoint = new(
             HarnessId: "claude-code",
@@ -362,10 +362,6 @@ public class CanonSynthTests
             new CoverageInterval("2026-10-20T00:00:00.000Z", "2026-11-15T00:00:00.000Z"),
             new CoverageRequest("rev-2", "1")));
         Assert.Equal("2026-10-20T00:00:00.000Z", gap.FromUtc);
-
-        DateTimeOffset reference = new(2026, 11, 15, 0, 0, 0, TimeSpan.Zero);
-        Assert.Equal(reference.AddDays(-CanonRefreshEngine.ContentRetentionDays), CanonRefreshEngine.ContentRetentionFloor(reference));
-        Assert.Equal(14, CanonRefreshEngine.ContentRetentionDays);
     }
 
     [Fact]

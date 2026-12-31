@@ -297,8 +297,9 @@ public sealed partial class StoreStatementContractTests
                 $"{nameof(InsertTokenCache)}.{nameof(InsertTokenCache.Hash)}",
                 $"{nameof(InsertTokenCacheModel)}.{nameof(InsertTokenCacheModel.Hash)}",
                 $"{nameof(InsertTokenCacheModel)}.{nameof(InsertTokenCacheModel.ModelId)}",
+                $"{nameof(KeepContentPartTokenizer)}.{nameof(KeepContentPartTokenizer.Tokenizer)}",
                 $"{nameof(MarkSessionDirty)}.{nameof(MarkSessionDirty.SessionId)}",
-                $"{nameof(ReplaceContentPurgeMark)}.{nameof(ReplaceContentPurgeMark.PurgedThroughUtc)}",
+                $"{nameof(RecordTextDeletedThrough)}.{nameof(RecordTextDeletedThrough.CutoffUtc)}",
                 $"{nameof(ReplaceLastClean)}.{nameof(ReplaceLastClean.LastCleanAtUtc)}",
                 $"{nameof(ReplaceModelCatalogStatus)}.{nameof(ReplaceModelCatalogStatus.Status)}",
                 $"{nameof(UpsertMetricPoint)}.{nameof(UpsertMetricPoint.Kind)}",
@@ -419,6 +420,17 @@ public sealed partial class StoreStatementContractTests
 
         Assert.Equal(StoreErrorCodes.ConstraintViolatedCode, refused.Code);
         Assert.Contains(rule, refused.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(3651)]
+    public void DaysToKeepTextOutOfRange_AreRefusedByTheirStatement(int days)
+    {
+        DashValidationException refused = Assert.Throws<DashValidationException>(() => new SaveTextRetentionSetting { Enabled = true, Days = days });
+
+        Assert.Equal(StoreErrorCodes.ConstraintViolatedCode, refused.Code);
+        Assert.Contains("'operator_setting_text_retention.days' must be between 1 and 3650", refused.Message, StringComparison.Ordinal);
     }
 
     [Fact]

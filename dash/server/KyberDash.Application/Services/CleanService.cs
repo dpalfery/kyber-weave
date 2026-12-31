@@ -7,8 +7,8 @@ using KyberDash.Domain;
 namespace KyberDash.Application;
 
 /// <summary>
-/// Validated relational-store clean: pause ingestion, wipe the chosen scope, re-project, optionally
-/// re-ingest, and always resume.
+/// Validated relational-store clean: pause ingestion, wipe the chosen scope, optionally re-ingest,
+/// re-project, and always resume.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -24,15 +24,23 @@ namespace KyberDash.Application;
 /// every record, projection, and derived row of the scope is gone. Ingest problems and quarantined
 /// spans are operator diagnostics, not telemetry, so they are reported as zero deleted as well.
 /// </para>
+/// <para>
+/// When harnesses share a session key, a harness wipe removes the session's stored results only when they were worked
+/// out from records of a wiped harness. The session itself then goes on under the harness whose records are left.
+/// </para>
 /// </remarks>
 public class CleanService : ICleanService
 {
     /// <summary>Maximum permitted history lookback window when re-ingesting after a clean.</summary>
-    public const int MaxCleanReingestWeeks = 104;
+    public const int MaxCleanReingestWeeks = JobSchedulerService.MaxImportWeeks;
 
     /// <summary>Reported harness list when the whole store was wiped.</summary>
     public const string AllHarnessesMarker = "*";
 
+    /// <summary>
+    /// Every harness id the store can hold, with the aliases <see cref="CanonPricing.NormalizeHarnessName"/> folds onto
+    /// them. Listed one by one: that method also folds any name that starts with "kilo", which would accept a typo.
+    /// </summary>
     private static readonly IReadOnlySet<string> KnownHarnesses =
         new HashSet<string>(
         [
@@ -40,26 +48,44 @@ public class CleanService : ICleanService
             "claude-code",
             "claude-cli",
             "claude-desktop",
+            "claude-unclassified",
             "codex",
             "codex-cli",
             "codex-desktop",
+            "codex-unclassified",
+            "openai-codex",
             "copilot",
+            "copilot-chat",
+            "github-copilot",
             "copilot-cli",
             "copilot-vscode",
             "copilot-jetbrains",
             "copilot-agent",
             "antigravity",
+            "agy",
             "antigravity-cli",
             "antigravity-ide",
             "cursor",
+            "cursor-agent",
             "cline",
             "cline-cli",
             "pi",
             "opencode",
+            "kilo",
             "kilo-code",
             "kilo-shared-runtime",
             "kilo-vscode-legacy",
+            "kimi-code",
+            "kimicode",
+            "commandcode",
+            "command-code",
+            "roo",
+            "roo-code",
+            "roo-cline",
+            "devin",
+            "warp",
             "droid",
+            "gemini",
         ],
         StringComparer.OrdinalIgnoreCase);
 
@@ -128,32 +154,27 @@ public class CleanService : ICleanService
         pauseIngestion?.Invoke();
         try
         {
-            StoreWipeReport wipe = Wipe(canonicalScope);
+            StoreWipeReport wipe = Wipe(canonicalScope is null ? null : StoredNamesOf(canonicalScope));
 
-            _ = projection.ProjectIncremental();
-            _ = projection.ProjectRunsAndHarnesses();
-
-            bool reingested = false;
+            int? failedUnits = null;
             if (scope.ReingestWeeks is int backfillWeeks)
             {
-                if (reingest is not null)
-                {
-                    _ = reingest(canonicalScope, backfillWeeks);
-                }
-                else
-                {
-                    _ = ingestion.RefreshHarnessSources(backfillWeeks);
-                }
-
-                reingested = true;
+                failedUnits = reingest is not null
+                    ? reingest(canonicalScope, backfillWeeks)
+                    : Reingest(canonicalScope, backfillWeeks);
             }
+
+            // After the import, so the summaries hold what came back as well as what was wiped.
+            _ = projection.ProjectIncremental();
+            _ = projection.ProjectRunsAndHarnesses();
 
             IReadOnlyList<string> reportedHarnesses = canonicalScope ?? [AllHarnessesMarker];
             return new CleanReport(
                 Harnesses: reportedHarnesses,
                 Wipe: wipe,
-                Reingested: reingested,
-                HistoryWeeks: scope.ReingestWeeks);
+                Reingested: failedUnits is not null,
+                HistoryWeeks: scope.ReingestWeeks,
+                FailedUnits: failedUnits ?? 0);
         }
         finally
         {
@@ -161,10 +182,33 @@ public class CleanService : ICleanService
         }
     }
 
+    /// <summary>
+    /// Imports the wiped scope again. A harness KyberDash has no folder reader for is passed over: it has nothing to import.
+    /// </summary>
+    /// <returns>How many sources could not be read, or <see langword="null"/> when there was nothing to import.</returns>
+    private int? Reingest(IReadOnlyList<string>? harnesses, int weeks)
+    {
+        HashSet<(string HarnessId, string SourceKey)> failedUnits = [];
+        if (harnesses is null)
+        {
+            JobSchedulerService.AddFailedUnits(failedUnits, ingestion.RefreshHarnessSources(weeks));
+            return failedUnits.Count;
+        }
+
+        string[] local = [.. harnesses.SelectMany(ingestion.LocalHarnessesNamed).Distinct(StringComparer.Ordinal)];
+        if (local.Length == 0)
+        {
+            return null;
+        }
+
+        JobSchedulerService.AddFailedUnits(failedUnits, ingestion.RefreshHarnessSources(weeks, local));
+        return failedUnits.Count;
+    }
+
     /// <summary>Resolves the harness scope, or <see langword="null"/> for a whole-store wipe.</summary>
     /// <param name="scope">Requested clean scope.</param>
     /// <returns>Normalized harness names in ordinal order, or <see langword="null"/> for everything.</returns>
-    /// <exception cref="ArgumentException">The scope is ambiguous, empty, or names no known harness.</exception>
+    /// <exception cref="ArgumentException">The scope is ambiguous, empty, or names an unknown harness.</exception>
     public static IReadOnlyList<string>? ValidateScope(CleanScope scope)
     {
         ArgumentNullException.ThrowIfNull(scope);
@@ -187,27 +231,31 @@ public class CleanService : ICleanService
         HashSet<string> known = new(StringComparer.Ordinal);
         foreach (string candidate in scope.Harnesses)
         {
-            if (string.IsNullOrWhiteSpace(candidate))
-            {
-                continue;
-            }
-
-            string trimmed = candidate.Trim();
+            // Skipping a name would report a clean that left that harness in the store.
+            string trimmed = candidate?.Trim() ?? string.Empty;
             if (!KnownHarnesses.Contains(trimmed))
             {
-                continue;
+                throw new ArgumentException($"cleanDatabase: '{trimmed}' is not a known harness", nameof(scope));
             }
 
             known.Add(CanonPricing.NormalizeHarnessName(trimmed));
         }
 
-        if (known.Count == 0)
-        {
-            throw new ArgumentException("cleanDatabase: scope selects no known harness", nameof(scope));
-        }
-
         return [.. known.Order(StringComparer.Ordinal)];
     }
+
+    /// <summary>Lists the names the store uses for some harnesses, for example <c>claude-desktop</c> for <c>claude-code</c>.</summary>
+    /// <remarks>
+    /// The dashboard shows such names as one harness, while the store keeps each row under the name it came with. A
+    /// clean that matched one name only would leave the rest, and could remove results worked out from it.
+    /// </remarks>
+    private string[] StoredNamesOf(IReadOnlyList<string> harnesses) =>
+    [
+        .. reader.Harnesses()
+            .Where(name => harnesses.Contains(CanonPricing.NormalizeHarnessName(name), StringComparer.Ordinal))
+            .Union(harnesses, StringComparer.Ordinal)
+            .Order(StringComparer.Ordinal),
+    ];
 
     private StoreWipeReport Wipe(IReadOnlyList<string>? harnesses)
     {
@@ -243,10 +291,16 @@ public class CleanService : ICleanService
             writer.DeleteSource(source.SourceId);
         }
 
+        // A session another harness shares stays, and must not go on under the name of the wiped one.
+        foreach (string harness in harnesses ?? [])
+        {
+            writer.AssignSessionsToRemainingHarness(harness);
+        }
+
         // The wipe deletes projection rows directly and may delete no source at all, so the pass
         // that follows would otherwise find the marker where the last pass left it and skip:
         // bumping the marker forces a full pass, and the dirty range is cleared in its favour.
-        operationalStore.SetWriteMarker(operationalStore.GetWriteMarker() + 1);
+        operationalStore.AdvanceWriteMarker();
         operationalStore.ClearProjectionDirtyState();
         operationalStore.SetLastCleanAtUtc(nowIso);
 
@@ -291,7 +345,7 @@ public class CleanService : ICleanService
             }
         }
 
-        HashSet<string> scopeSessionIds = new(sessions.Select(static session => session.SessionKey), StringComparer.Ordinal);
+        HashSet<string> scopeSessionIds = harnesses is null ? [] : SessionsWithResultsFrom(harnesses, sessions);
         List<string> projectedSessionIds = [.. projections.ListSessionHeaders()
             .Select(static header => header.SessionId)
             .Where(sessionId => harnesses is null || scopeSessionIds.Contains(sessionId))];
@@ -360,6 +414,45 @@ public class CleanService : ICleanService
             findingSessionIds,
             rollups,
             sources);
+    }
+
+    /// <summary>Lists the sessions whose stored results a wipe of some harnesses removes.</summary>
+    /// <remarks>
+    /// Two harnesses can use one session key, and the session row names only the one that wrote last. So the records
+    /// decide, and the row counts only for a session without records.
+    /// </remarks>
+    private HashSet<string> SessionsWithResultsFrom(IReadOnlyList<string> harnesses, List<CollectedSession> sessions)
+    {
+        HashSet<string> sessionIds = new(sessions.Select(static session => session.SessionKey), StringComparer.Ordinal);
+        foreach (IGrouping<string, StoredSessionAttribution> session in reader.SessionAttributions()
+            .Where(static attribution => !string.IsNullOrEmpty(attribution.SessionKey))
+            .GroupBy(static attribution => attribution.SessionKey, StringComparer.Ordinal))
+        {
+            if (HasResultsFrom(harnesses, session.Key, [.. session.Select(static attribution => attribution.HarnessId)]))
+            {
+                sessionIds.Add(session.Key);
+            }
+            else
+            {
+                sessionIds.Remove(session.Key);
+            }
+        }
+
+        return sessionIds;
+    }
+
+    private bool HasResultsFrom(IReadOnlyList<string> harnesses, string sessionKey, List<string> sessionHarnesses)
+    {
+        int wiped = sessionHarnesses.Count(harness => harnesses.Contains(harness, StringComparer.Ordinal));
+        if (wiped == 0 || wiped == sessionHarnesses.Count)
+        {
+            return wiped > 0;
+        }
+
+        // The stored results are from before the harnesses shared the key, so they can belong to either one.
+        HashSet<string> turnIds = new(projections.GetSessionTurns(sessionKey).Select(static turn => turn.SpanId), StringComparer.Ordinal);
+        return reader.SessionRecordsForRebuild(sessionKey)
+            .Any(record => turnIds.Contains(record.RecordId) && harnesses.Contains(record.HarnessId, StringComparer.Ordinal));
     }
 
     private sealed record WipeScope(

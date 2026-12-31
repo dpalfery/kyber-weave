@@ -80,6 +80,10 @@ internal sealed class RelationalStoreReader : IRelationalStoreReader
         recordDetails.SessionAttributions();
 
     /// <inheritdoc />
+    public IReadOnlyList<StoredSessionAttribution> AttributionsOfSession(string sessionKey) =>
+        recordDetails.AttributionsOfSession(sessionKey);
+
+    /// <inheritdoc />
     public IReadOnlyList<CollectedRecord> SessionRecordsForRebuild(string sessionKey) =>
         sessionRecords.SessionRecordsForRebuild(sessionKey);
 

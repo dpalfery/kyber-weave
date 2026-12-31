@@ -743,6 +743,7 @@ public static partial class RelationalSchemaCatalog
 
         tables.Add(SingleChild("record_correction", "span_id", "record", []));
         tables.Add(SingleChild("record_correction_rule", "span_id", "record_correction", [NonEmptyText("correction_rule")]));
+        tables.Add(SingleChild("record_text_deletion", "span_id", "record", [PosInt("session_records")]));
         tables.Add(SingleChild("record_declared_context_window", "span_id", "record", [PosInt("declared_context_window")]));
     }
 
@@ -1308,6 +1309,10 @@ public static partial class RelationalSchemaCatalog
         tables.Add(SingletonTable("operator_setting_refresh_cadence", CheckedInt("minutes", "minutes >= 1 AND minutes <= 1440")));
         tables.Add(SingletonTable("operator_setting_receiver", BoolInt("hosted")));
         tables.Add(SingletonTable("operator_setting_dashboard", CheckedInt("port", "port >= 1 AND port <= 65535")));
+        tables.Add(SingletonTable(
+            "operator_setting_text_retention",
+            BoolInt("enabled"),
+            CheckedInt("days", "days >= 1 AND days <= 3650")));
 
         tables.Add(new TableDefinition(
             Name: "projection_dirty_session",

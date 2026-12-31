@@ -194,7 +194,7 @@ describe('App', () => {
   it('routes a rejected clean_database into the action error banner', async () => {
     invokeMock.mockImplementation((command) => {
       if (command === 'get_view_state') return Promise.resolve(viewState())
-      return rejectedInvoke(new Error('a refresh or clean is already running'))
+      return rejectedInvoke(new Error('another job is already running'))
     })
 
     await mountApp()
@@ -210,7 +210,7 @@ describe('App', () => {
 
     const error = container.querySelector('[data-testid="ipc-action-error"]')
     expect(error).not.toBeNull()
-    expect(error?.textContent ?? '').toContain('a refresh or clean is already running')
+    expect(error?.textContent ?? '').toContain('another job is already running')
   })
 
   it('arms the clean control, confirms, and invokes clean_database with the scope', async () => {

@@ -1663,6 +1663,31 @@ public sealed class AnalyticsReadPathTests
         Assert.Null(bridge.GetProblemDetail("99"));
     }
 
+    /// <summary>A run that read only some harnesses does not say how far back the whole store goes.</summary>
+    [Theory]
+    [InlineData(RefreshRunRow.ScopedImportTrigger)]
+    [InlineData(RefreshRunRow.RereadTrigger)]
+    public void CoverageIgnoresARunThatReadOnlySomeHarnesses(string trigger)
+    {
+        InMemoryRelationalStore store = new();
+        IOperationalStore operational = store;
+        operational.UpsertRefreshRun(new RefreshRunRow("full", "2026-11-19T11:00:00.000Z", "2026-11-19T11:05:00.000Z", "success", 42, "refresh", "ok", 2));
+        operational.UpsertRefreshRun(new RefreshRunRow("some", "2026-11-19T12:00:00.000Z", "2026-11-19T12:05:00.000Z", "success", 42, trigger, "ok", 52));
+        operational.UpsertRefreshRun(new RefreshRunRow("bad", "2026-11-19T13:00:00.000Z", "2026-11-19T13:05:00.000Z", "failure", 42, trigger, "1 of 1 source unit(s) failed", 52));
+
+        JsonElement refresh = CreateBridge(store, pricing: new FakePricingRepository()).GetCoverage().GetProperty("refresh");
+
+        Assert.Equal("2026-11-19T11:05:00.000Z", refresh.GetProperty("lastSuccessAt").GetString());
+        Assert.Equal(2, refresh.GetProperty("historyWeeks").GetInt32());
+        Assert.Equal(JsonValueKind.Null, refresh.GetProperty("lastFailure").ValueKind);
+        Assert.False(refresh.GetProperty("supersededByClean").GetBoolean());
+
+        operational.SetLastCleanAtUtc("2026-11-19T14:00:00.000Z");
+        JsonElement cleaned = CreateBridge(store, pricing: new FakePricingRepository()).GetCoverage().GetProperty("refresh");
+        Assert.True(cleaned.GetProperty("supersededByClean").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, cleaned.GetProperty("historyWeeks").ValueKind);
+    }
+
     /// <summary>Coverage reports refresh, ingest, quarantine, checkpoints, harness dimensions, and projection health.</summary>
     [Fact]
     public void CoverageReportsRefreshIngestCheckpointsAndProjectionHealth()

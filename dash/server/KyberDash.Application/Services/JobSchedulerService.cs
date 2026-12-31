@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using KyberDash.Contracts.Repositories;
 using KyberDash.Contracts.Services;
+using KyberDash.Core.Exceptions;
 using KyberDash.Domain;
 
 namespace KyberDash.Application;
@@ -57,6 +58,12 @@ public class JobSchedulerService : IJobSchedulerService
     private readonly IRelationalStoreReader reader;
     private readonly IOperationalStore operationalStore;
     private readonly IStoreMaintenance? maintenance;
+    /// <summary>Weeks a requested history import looks back when the request names none.</summary>
+    public const int DefaultImportWeeks = 1;
+
+    /// <summary>Most weeks a requested history import may look back.</summary>
+    public const int MaxImportWeeks = 52;
+
     private readonly ICanonProjectionService projection;
     private readonly ITranscriptIngestionService ingestion;
     private readonly ISettingsRepository settings;
@@ -194,7 +201,49 @@ public class JobSchedulerService : IJobSchedulerService
     public JobOutcome TriggerRefresh() => RunJob(work: null);
 
     /// <inheritdoc />
-    public JobOutcome TriggerImportHistory() => RunJob(work: ImportHistory);
+    public JobOutcome TriggerImportHistory(int weeks, IReadOnlyCollection<string>? harnesses = null)
+    {
+        if (weeks is < 1 or > MaxImportWeeks)
+        {
+            throw new DashValidationException(
+                "IMPORT_WEEKS_OUT_OF_RANGE",
+                string.Create(CultureInfo.InvariantCulture, $"weeks must be a whole number from 1 to {MaxImportWeeks}."));
+        }
+
+        if (harnesses is null)
+        {
+            return RunJob(() => ingestion.RefreshHarnessSources(weeks));
+        }
+
+        IReadOnlyList<string> harnessIds = ingestion.ResolveLocalHarnesses(harnesses);
+        return RunJob(() => ingestion.RefreshHarnessSources(weeks, harnessIds));
+    }
+
+    /// <inheritdoc />
+    public JobOutcome RunAlone(Action work)
+    {
+        ArgumentNullException.ThrowIfNull(work);
+
+        string stateBefore;
+        lock (gate)
+        {
+            stateBefore = state;
+            if (RefusalOrBegin() is { } refusal)
+            {
+                return refusal;
+            }
+        }
+
+        try
+        {
+            work();
+            return new JobOutcome("succeeded");
+        }
+        finally
+        {
+            EndJob(stateBefore);
+        }
+    }
 
     /// <inheritdoc />
     public void Start()
@@ -327,32 +376,16 @@ public class JobSchedulerService : IJobSchedulerService
     /// <returns>The pass outcome.</returns>
     public JobOutcome RunMaintenancePass()
     {
-        lock (gate)
+        if (RefusalOrBegin() is { } refusal)
         {
-            if (disposed)
-            {
-                return new JobOutcome("cancelled", "Job host disposed");
-            }
-
-            if (!TryEnsureLeaseLocked())
-            {
-                return new JobOutcome("hosted-elsewhere");
-            }
-
-            if (runningJob)
-            {
-                return new JobOutcome("busy");
-            }
-
-            runningJob = true;
-            state = "running";
+            return refusal;
         }
 
         try
         {
             // A paused host reads no files: neither the scheduled folder import nor the
-            // plugin-captured counter pass. The purge and the projection still run so display
-            // layers keep moving and content retention stays stamped.
+            // plugin-captured counter pass. The projection still runs so display layers
+            // keep moving, and so does the deletion of old text when the operator turned it on.
             SettingsView settingsView = settings.ReadSettings();
             HashSet<(string HarnessId, string SourceKey)> failedUnits = [];
             bool readSources = !settingsView.JobsPaused;
@@ -375,8 +408,10 @@ public class JobSchedulerService : IJobSchedulerService
                 AddFailedUnits(failedUnits, RefreshPluginCapturedCounters());
             }
 
-            _ = ingestion.PurgeExpiredContent(clock());
             _ = projection.ProjectAll();
+
+            // After the projection, so the findings of a session that was just imported are made while its text is there.
+            _ = ingestion.PurgeExpiredContent(clock());
 
             lock (gate)
             {
@@ -408,10 +443,7 @@ public class JobSchedulerService : IJobSchedulerService
         }
         finally
         {
-            lock (gate)
-            {
-                runningJob = false;
-            }
+            EndJob("failed");
         }
     }
 
@@ -450,8 +482,12 @@ public class JobSchedulerService : IJobSchedulerService
         }
     }
 
-    /// <summary>Waits until the timer is stopped.</summary>
-    /// <returns><see langword="true"/>, meaning the loop should end.</returns>
+    /// <summary>
+    /// Runs one job pass: <paramref name="work"/> first, then the plugin counters, the projections and
+    /// the deletion of old text. One pass runs at a time, and only in the process that holds the jobs lease.
+    /// </summary>
+    /// <param name="work">The import to run first, or <see langword="null"/> for a plain refresh, which a pause declines.</param>
+    /// <returns>How the pass ended, or why it did not run.</returns>
     private JobOutcome RunJob(Func<RefreshReport>? work)
     {
         if (work is null && settings.ReadSettings().JobsPaused)
@@ -459,25 +495,9 @@ public class JobSchedulerService : IJobSchedulerService
             return new JobOutcome("declined", "Background jobs are paused");
         }
 
-        lock (gate)
+        if (RefusalOrBegin() is { } refusal)
         {
-            if (disposed)
-            {
-                return new JobOutcome("cancelled", "Job host disposed");
-            }
-
-            if (!TryEnsureLeaseLocked())
-            {
-                return new JobOutcome("hosted-elsewhere");
-            }
-
-            if (runningJob)
-            {
-                return new JobOutcome("busy");
-            }
-
-            runningJob = true;
-            state = "running";
+            return refusal;
         }
 
         try
@@ -489,8 +509,10 @@ public class JobSchedulerService : IJobSchedulerService
             }
 
             AddFailedUnits(failedUnits, RefreshPluginCapturedCounters());
-            _ = ingestion.PurgeExpiredContent(clock());
             _ = projection.ProjectAll();
+
+            // After the projection, so the findings of a session that was just imported are made while its text is there.
+            _ = ingestion.PurgeExpiredContent(clock());
 
             lock (gate)
             {
@@ -515,14 +537,11 @@ public class JobSchedulerService : IJobSchedulerService
         }
         finally
         {
-            lock (gate)
-            {
-                runningJob = false;
-            }
+            EndJob("failed");
         }
     }
 
-    /// <summary>Runs the history import and returns its refresh report.</summary>
+    /// <summary>Runs the full import a rebuilt store asks for and returns its refresh report.</summary>
     private RefreshReport ImportHistory() => ingestion.RefreshHarnessSources(CanonRefreshEngine.DefaultHistoryWeeks);
 
     /// <summary>
@@ -533,7 +552,7 @@ public class JobSchedulerService : IJobSchedulerService
     /// One pass can read the same unit more than once (the re-read, the folder import and the plugin
     /// pass), so units are keyed by harness and source key and a unit that failed twice counts once.
     /// </remarks>
-    private static void AddFailedUnits(HashSet<(string HarnessId, string SourceKey)> failedUnits, RefreshReport? report)
+    internal static void AddFailedUnits(HashSet<(string HarnessId, string SourceKey)> failedUnits, RefreshReport? report)
     {
         if (report is null)
         {
@@ -604,11 +623,59 @@ public class JobSchedulerService : IJobSchedulerService
             CompletedAt: timestamp,
             Status: "success",
             Pid: Environment.ProcessId,
-            Trigger: "reread",
+            Trigger: RefreshRunRow.RereadTrigger,
             Summary: string.Create(
                 CultureInfo.InvariantCulture,
                 $"Re-read {string.Join(", ", NoEstimateRereadHarnessIds)} units stored with estimated tokens."),
             HistoryWeeks: CanonRefreshEngine.DefaultHistoryWeeks));
+    }
+
+    /// <summary>
+    /// Marks a job as running, unless the host is disposed, another process hosts the jobs, or a job is
+    /// already running. The caller clears the mark when its job ends.
+    /// </summary>
+    /// <returns>Why the job may not run, or <see langword="null"/> when it may.</returns>
+    private JobOutcome? RefusalOrBegin()
+    {
+        lock (gate)
+        {
+            if (disposed)
+            {
+                return new JobOutcome("cancelled", "Job host disposed");
+            }
+
+            if (!TryEnsureLeaseLocked())
+            {
+                return new JobOutcome("hosted-elsewhere");
+            }
+
+            if (runningJob)
+            {
+                return new JobOutcome("busy");
+            }
+
+            runningJob = true;
+            state = "running";
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Lets the next job run. The state moves to <paramref name="endState"/> only when it still says running: a job
+    /// that recorded how it ended, or a stop during the work, has already set it.
+    /// </summary>
+    /// <param name="endState">The state of a job that recorded none.</param>
+    private void EndJob(string endState)
+    {
+        lock (gate)
+        {
+            if (string.Equals(state, "running", StringComparison.Ordinal))
+            {
+                state = endState;
+            }
+
+            runningJob = false;
+        }
     }
 
     private bool TryEnsureLeaseLocked()

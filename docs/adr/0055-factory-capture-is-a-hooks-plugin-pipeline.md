@@ -67,8 +67,8 @@ the way the OpenCode adapter files its prompt, so the session view shows what wa
 **prompt turn** whose prompt the consent withheld declares it `not_measurable` with a reason that
 names the consent, so the absence is stated rather than shown as a blank; the plugin's
 **completion turn** for the same turn carries no prompt by construction, so it says nothing about
-one. The projected prompt is a content part like every other, so the 14-day content purge applies
-to it.
+one. The projected prompt is a content part like every other, so the operator's deletion of old text
+([ADR 0018](0018-kyberdash-content-retention-purge.md)) applies to it. Until 2026-12-31 that was a 14-day purge.
 
 Amended 2026-11-04: a turn stored **before** that mapping is repaired by the next
 renormalization, and the repair keeps the content it collected. The renormalize re-derives

@@ -274,7 +274,7 @@ measured turn.
 flowchart TB
     subgraph sources["Ingest sources"]
         FS["Session files<br/>41 providers, upstream parser"]
-        RF["dash refresh<br/>harness-source jobs"]
+        RF["folder refresh and import<br/>harness-source units"]
         OT["OTLP/HTTP :4318<br/>traces + logs, JSON + protobuf"]
         AS["Aspire export<br/>optional"]
     end
@@ -419,7 +419,7 @@ in this slice; both are deferred rather than overlooked.
 ### Collection-mechanism hierarchy and completeness contract
 
 PRIMARY collection is OpenTelemetry (OTel), plugin hooks, and direct database reads;
-file ingest (`dash refresh` synth and `dash import-history`) is backup and fallback
+file ingest (the scheduled folder refresh and `kyber import-history`) is backup and fallback
 only — a fallback-derived value is never billed as a primary measurement. Completeness
 is decided by the [harness collection standard](../rules/kyberdash-harness-collection.md):
 every standard-named dimension measured where the source supplies it, otherwise
@@ -526,7 +526,7 @@ flowchart TD
   only when data is queued, so such a warning can wait for the next export.
 - **Consent and retention.** The sender's opt-in, `OTEL_LOG_RAW_API_BODIES`, is the gate; the
   receiver's content-consent setting stays Factory-only. Attached content lives in the normal
-  content tables, so the existing 14-day retention applies to it.
+  content tables, so the operator's text deletion setting applies to it.
 
 The retired TypeScript engine staged logs in a `pending_logs` table and ran a startup relink of
 quarantined bodies ([runbook §2i](runbook.md#2i-claude-request-body-relink-and-quarantined-count)).
@@ -571,8 +571,8 @@ runs it after the binaries commit when no tray is installed; with a tray, the up
 `9` (`dash/server/KyberDash.Data/Repositories/RelationalStoreVersions.cs`). `CanonSessionProjectorEngine.IsProjectionCurrent`
 (`dash/server/KyberDash.Application/CanonSessionProjectorEngine.cs`) treats a store stamped with any other value as stale,
 so derived findings are rebuilt with the current rules rather than kept. Under `kyberdash web`, `JobSchedulerService`
-runs maintenance ticks that invoke `TranscriptIngestionService.PurgeExpiredContent` and call
-`CanonSessionProjectorEngine.ProjectIncremental` when `IsProjectionCurrent` is false. Read requests gate on
+runs maintenance ticks that call `CanonSessionProjectorEngine.ProjectIncremental` when
+`IsProjectionCurrent` is false, then `TranscriptIngestionService.PurgeExpiredContent`. Read requests gate on
 `IsProjectionCurrentForReads`, which ignores the detector stamp, and a budget-bounded read pass never restamps it,
 so only a full maintenance pass moves the stamp. A store stamped with an older
 detector version is therefore re-projected to `RelationalStoreVersions.DetectorVersion` on startup/tick, and a current
@@ -667,7 +667,7 @@ The contract-3 envelope. The claim and the mapping live in `CanonAdapters` (`IsO
 
 Usage flows on this path. A step's usage and reported cost are metadata and always flow, and the
 session totals are sums of OpenCode's own counters. Prompt text, the system prompt, tool definitions
-and the skills listing flow only under consent, and assembled text honours the 14-day content purge.
+and the skills listing flow only under consent, and assembled text honours the operator's text deletion setting.
 A session with no counters and no content still projects as a visible session. Its unmeasured
 dimensions carry reasons, and its unchartable turns are counted (`unmeasuredTurns`); see
 [the shared canonical projection](#the-shared-canonical-projection). Operator steps are in the
@@ -807,7 +807,7 @@ session view shows it. The **prompt turn** whose prompt the consent withheld dec
 `not_measurable` with a reason that names the consent, so the absence is stated rather than shown
 as a blank; the plugin's **completion turn** for the same turn carries no prompt by construction,
 so it says nothing about one. The projected prompt is a content part like every other, so the
-14-day content purge applies to it; the raw copy the plugin's span carries is not purged.
+text deletion setting applies to it.
 
 **A turn stored before the mapping is not repaired on rebuild.** `kyber build` re-projects the
 derived tables from the stored records and their stored parts
@@ -1017,7 +1017,8 @@ The file source is read over, and both reads write the **same** rows.
   step that both `POST /api/kyber/refresh` (and the import paths) and every maintenance tick call
   before projection, so a plugin-captured session gains its counters on the next refresh or tick
   rather than waiting for a folder import that is off by default. A paused install
-  (`settings.jobs.paused`) runs neither this pass nor the scheduled import on the timer.
+  (`settings.jobs.paused`) runs neither this pass nor the scheduled import on the timer, and refuses
+  `POST /api/kyber/refresh`.
 
 Both reads go through the same provider and the same synthesizer, so the rows carry the same
 identity: a later folder import **replaces** the live rows rather than adding a second copy of
@@ -1025,9 +1026,8 @@ the same counters, and the split above still prices and counts nothing twice. Th
 only sessions the plugin captured — it never invents a Factory session the capture did not see —
 and it runs under the caller's job guard, so it never overlaps a folder import.
 
-The pass says what it read. A sessions root that exists and cannot be read **fails** the pass
-and names the root, because "no Factory sessions" and "the sessions root cannot be read" are
-different statements. A session whose id is not a plain file name is not a session of ours: the
+A sessions root that exists but cannot be listed is skipped without a message, so the pass reads no
+files and still succeeds. A session whose id is not a plain file name is not a session of ours: the
 id comes out of a span, so it is data and never a path. The project's name comes from the
 session's own file, the way the file source derives it, so the two paths file one session the
 same way.
@@ -1084,7 +1084,7 @@ child row (`metric_point_start_time`), absent when the point declared no interva
 A metric point has **no span**, so its row carries **no harness attribution** — there is no span
 to fingerprint — and the exporter's `service.name` is a source, not an attribution. That is also
 why a **scoped per-harness wipe cannot clear these rows**: it cannot claim a row it cannot
-attribute. The full corpus wipe clears them with everything else.
+attribute. No clean removes them, a full one included.
 
 **Nothing projects them yet.** The canon projection and the dashboard have no metric concept, so
 a metric point is a stored fact and not a figure the dashboard shows, and no reader is told a
@@ -1145,42 +1145,40 @@ path is available when none arrives.
 
 ## Local harness-source refresh
 
-Session files also enter the store through `kyberdash kyber refresh` (`dash/server/KyberDash.Cli/Program.cs`,
-calling `TranscriptIngestionService.RefreshHarnessSources` (`dash/server/KyberDash.Application/Services/TranscriptIngestionService.cs`).
-That path is the production local-history ingest; OTLP remains a separate receiver.
+Session files also enter the store through `TranscriptIngestionService.RefreshHarnessSources`
+(`dash/server/KyberDash.Application/Services/TranscriptIngestionService.cs`). Four callers reach it: the
+timer while `settings.folder_import.scheduled` is on, `kyber import-history` and its API route, the
+re-import after a clean, and the one import after a store rebuild. That path is the production local-history ingest; OTLP remains a separate receiver.
+`kyberdash kyber refresh` is not one of them: like `kyber build`, it only rebuilds the derived tables from
+stored records.
 
-The command opens `~/.kyberdash/canon.db` (or `--db`) and processes each harness `RefreshSourceInput` unit
-for native files or database records. Inclusion uses a UTC record window
-`[commandStartedAt − N×7 days, commandStartedAt]`; `--history-weeks` is a positive integer
-and defaults to **2**. There is no public `--provider` flag. Invalid `--history-weeks`
-exits **2** before the store opens. Failed harness jobs or derivation failure exit **1**.
-Success, including absent (`unavailable`) sources, exits **0**.
+A run processes each harness source unit, a native file or a database conversation. It reads the units last active
+since `commandStartedAt − N×7 days`, where N is **2** for a scheduled refresh and 1 to 52
+for an import (default **1**), and imports all records of each. A conversation with no stored activity time is read too, as every chat in Cursor's chat database is ([details](#the-sqlite-source-reader)). The [runbook](runbook.md#2c-import-folder-history-kyber-import-history) owns
+the import command's flags and exit codes.
 
 Each accepted unit is persisted with `IRelationalStoreWriter.WriteBatch`: source, session, record, and `ingest_problem` rows with `record_provenance` and `source_checkpoint` children in one transaction, plus `IOperationalStore.UpsertSourceCheckpoint` and `UpsertRefreshRun`. Every
 refresh run additionally records its coverage window in `refresh_run.history_weeks` — the
-`--history-weeks` value of that run. Rows predating window tracking read as `null`, which
+weeks that run read, except that the one-time re-read, which no weeks limit, records 2. The [runbook](runbook.md#2a-local-harness-source-refresh) says which runs count towards
+the window the surfaces show, and what a clean does to it. Rows predating window tracking read as `null`, which
 every surface renders as unknown with the reason "recorded before window tracking", never
 coerced to a default or to zero
-([honest unobservability](../rules/honest-unobservability.md)). A changed unit that
-yields no records persists its reason on the checkpoint's `last_error_code` (status stays
-`ok`): `window_filtered` when the parser produced calls that all predate the coverage
-window, `no_recordable_events` when it produced none (for Codex,
-no `token_count` or model events). A unit with records, or with problems, carries no such
-reason. The Codex OTLP adapter (`CanonAdapters` in `dash/server/KyberDash.Domain/CanonAdapters.cs`) is the sixth fingerprint voter; see the Codex OTLP note in [telemetry-inventory](telemetry-inventory.md). When parser extraction rules change or a parser defect is repaired, bumping `RefreshSourceInput.ParserContractVersion` (e.g. `'4'` for Kilo sources) invalidates reusable checkpoints without deleting historical metadata, forcing `RefreshHarnessSources` to re-parse units and commit newly extracted records. When a unit's stored `parserContractVersion` differs from the input's, `RefreshHarnessSources` rebuilds `recordCount` from live records attributed to that source (`record_provenance` joined to `records`, so quarantined or deleted rows do not count) plus records created in this pass; revision-token and `lastStatus` changes carry the previous count forward because a revision change re-parses within the current window only. A true source-unreadable denial (typically macOS TCC on Group Containers)
+([honest unobservability](../rules/honest-unobservability.md)). A unit that was read but
+yields no records keeps the status `ok`, with a record count of zero and no reason. A unit that could not be
+read, parsed or stored has the status `failed` and the reason `SOURCE_UNREADABLE` in `last_error_code`. The Codex OTLP adapter (`CanonAdapters` in `dash/server/KyberDash.Domain/CanonAdapters.cs`) is the sixth fingerprint voter; see the Codex OTLP note in [telemetry-inventory](telemetry-inventory.md). When parser extraction rules change or a parser defect is repaired, bumping `RefreshSourceInput.ParserContractVersion` (e.g. `'4'` for Kilo sources) invalidates reusable checkpoints without deleting historical metadata, forcing `RefreshHarnessSources` to re-parse units and commit newly extracted records. `recordCount` is the number of records the latest read of the unit produced, zero when it failed. A true source-unreadable denial (typically macOS TCC on Group Containers)
 is not retried as another user and does not fabricate rows: discovery reports `exists: true` with `accessError: permission-denied`, and doctor's `emptyVerdict`
 names the path as not readable — permission denied — with a platform-specific remedy (Full
 Disk Access on macOS, owner/permissions otherwise). A zero-record checkpoint remains a truthful count of *parsed* records
 ([honest unobservability](../rules/honest-unobservability.md)). After jobs
-drain, `TranscriptIngestionService.PurgeExpiredContent` marks content older than 14 days without touching
-`records.raw` ([ADR 0018](../adr/0018-kyberdash-content-retention-purge.md)), then the store
-is projected through `CanonSessionProjectorEngine.ProjectIncremental` — the same shared entry the live receiver uses
-(see [The shared canonical projection](#the-shared-canonical-projection)). Gemini is never a
+drain, the store is projected through `CanonSessionProjectorEngine.ProjectIncremental` — the same shared entry the live receiver uses
+(see [The shared canonical projection](#the-shared-canonical-projection)). At the end of an engine pass
+or a terminal import, `TranscriptIngestionService.PurgeExpiredContent` then deletes old text if the operator
+turned that on ([ADR 0018](../adr/0018-kyberdash-content-retention-purge.md)); a terminal refresh never deletes text. Gemini is never a
 stored harness id; split client surfaces stay distinct. A Gemini **selector label** may still
 appear in the UI as usage / survey chrome; it is not `harness=gemini` in `canon.db`. A
-surface's **Refresh data** asks the engine to run this lifecycle over
-`POST /api/kyber/refresh`; it does not choose what is read — folder sources come from
-`settings.folder_import.scheduled`, off by default, and a terminal `kyberdash kyber refresh` is the one
-run that always imports ([ADR 0033](../adr/0033-kyberdash-surfaces-are-display-layers.md)).
+surface's **Refresh data** (`POST /api/kyber/refresh`), which the engine refuses while jobs are paused, reads the plugin-captured counters, then runs the
+projection and, if the operator turned it on, the deletion of old text. It imports no folder history: the timer does, while
+`settings.folder_import.scheduled` is on (off by default) and jobs are not paused, and so does an import someone asks for ([ADR 0033](../adr/0033-kyberdash-surfaces-are-display-layers.md)).
 
 The contract is [ADR 0016](../adr/0016-kyberdash-harness-source-refresh.md).
 
@@ -1211,10 +1209,8 @@ id-map misses fall back to `turns[index]` unless the reader declares
 readers that stamp ids only reach the positional arm for id-less calls.
 Cursor is never paired positionally. The reader honors the refresh
 `dateRange` so window-sliced calls stay aligned, and advancing the Claude family `ParserContractVersion`
-invalidates stale checkpoints so a subsequent `kyberdash kyber refresh` re-synthesizes historical
-empty desktop rows that still fall inside the 14-day content-retention window. Older rows stay
-counters-only: `TranscriptIngestionService.PurgeExpiredContent` marks their parts in the same run
-([ADR 0018](../adr/0018-kyberdash-content-retention-purge.md)). The
+invalidates stale checkpoints so a subsequent folder import re-synthesizes the
+empty desktop rows of every transcript last active inside its window. Transcripts last active before it stay counters-only. The
 bucket table and repair boundary are in the
 [telemetry inventory](telemetry-inventory.md#claude-desktop-and-cli-file-synth-parts-issue-216).
 
@@ -1352,7 +1348,7 @@ The C# canonical engine under `dash/server/` owns the relational SQLite layout:
   while keeping `JobSchedulerService` and `OtlpCollectorService` in-process under `JobsLease` and `EngineOwner`.
 - **Fallback synthesis & checkpointed refresh (`CanonSynth`, `CanonSynthDedup`, `TranscriptReaderRepository`, `CanonRefreshEngine`)**:
   synthesizes provider transcripts, enforces OTLP precedence with `DEDUP_DISAGREEMENT` audit
-  problems, and tracks `UpsertSourceCheckpoint` checkpoints plus 14-day rolling `PurgeExpiredContent` sweeps (`TranscriptIngestionService`).
+  problems, and tracks `UpsertSourceCheckpoint` checkpoints. `PurgeExpiredContent` (`TranscriptIngestionService`) deletes old text when the operator turned that on.
 Raw `records` are never synthesized into sessions for reporting: until the
 projection has turned accepted spans into derived rows, a record-only group is not a session
 and appears on no report surface or selector inventory.
@@ -1549,7 +1545,7 @@ stores, and one shared reader, `SqliteHarnessSourceReader`, turns them into the 
 conversations and writes one conversation's export; the reader owns discovery, the open rule, the limits and the problems.
 
 - **One unit per conversation.** The `SourceKey` is `<database full path>#<conversation id>`, the revision token is per
-  conversation (an unchanged conversation keeps its checkpoint and is skipped), and the source-root label is the database
+  conversation (a changed token makes the stored checkpoint stale), and the source-root label is the database
   file name. A whole-database export would put gigabytes in one string. Kilo's unit is a root session with its non-archived
   subagent sessions; Cursor's is one composer; Warp's and Devin's are one conversation and one session.
 - **Parser contract "4".** Every unit of `kilo-sqlite`, `warp-sqlite`, `cursor-vscdb` and `devin-sqlite` is stamped
@@ -1575,8 +1571,10 @@ conversations and writes one conversation's export; the reader owns discovery, t
   file, whose format has no schema here, records `ANTIGRAVITY_PB_UNREADABLE` instead of an empty batch. See the
   [runbook](runbook.md) for the operator's response.
 - **Time window.** Discovery skips a conversation last active before the import's start (Kilo's newest session in the
-  tree, Warp `last_modified_at`, Devin `last_activity_at`). Cursor does not filter: it lists composers from the bubble keys
-  and relies on the revision token.
+  tree, Warp `last_modified_at`, Devin `last_activity_at`). A conversation without that time is read, however old: a Kilo
+  session with no messages, a Devin session with an empty time, a Warp conversation whose time is empty or not a date. In
+  Kilo and Devin a time that is not usable is a recorded problem instead, and the conversation is not read. Cursor lists
+  every composer from the bubble keys, because the table has no activity column and discovery does not read the messages.
 - **What each harness reports.** A Cursor turn is one user bubble plus the assistant bubbles that follow it; a Cursor
   workspace with no `composer.composerData` row stays silent. Kilo's reported input is fresh plus cache-read plus
   cache-write tokens. Warp exports one total per model, so there is no input/output split, and its blocks are read once per
@@ -2060,10 +2058,9 @@ the projected turns invoked.
   transcript listing, and never from a body cut at the sender's size limit, which does not parse. Records
   enriched before the role field existed carry no role and show no body listing until re-enriched.
 - Claude skill listing descriptions are not stored in `record_skill_listing` or served by
-  `KyberBridgeEngine.BuildSkillsPayload` (and do not survive in raw attributes after the
-  14-day content purge, [ADR 0018](../adr/0018-kyberdash-content-retention-purge.md)). Copilot
-  descriptions from stored system-prompt parts are likewise absent after the purge, while the
-  skill names remain.
+  `KyberBridgeEngine.BuildSkillsPayload` and no raw attributes are kept. Copilot
+  descriptions are read from the stored system-prompt parts, so they are absent when that text is, for
+  example after the deletion of old text ([ADR 0018](../adr/0018-kyberdash-content-retention-purge.md)).
 - Antigravity descriptions are read from each skill's `SKILL.md` when the session payload is built.
   The cache is keyed by file path and valid while the file's mtime and size are unchanged, so an
   edited description shows at the next payload build without a restart, and an absent file is never
@@ -2087,7 +2084,7 @@ and no descriptions, because the store keeps neither; the detector reads `isInit
 value and unions every listing it sees. When `DedupeTwinTurns` keeps an OTLP turn over the transcript turn that
 carried the listing, the kept turn takes the absorbed turn's listing when it has none of its own and the union of
 both turns' invoked names. An absorbed turn that carries skill attributes hands them over even when it has no
-content left (after the content purge), so a Claude Code session with both sources still raises the finding. The content-free and timeline reads do not carry
+content left (after its old text was deleted), so a Claude Code session with both sources still raises the finding. The content-free and timeline reads do not carry
 `SkillsListed`; nothing on those paths runs the detector.
 The `skillUtilisation` scorecard dimension is not fed by these inputs: `CanonRollupsEngine.BuildScorecardDimensions`
 reports it as not measurable for every harness, and making it measurable needs a rollup metric that does not exist yet.
@@ -2198,11 +2195,10 @@ measured independently from whether individual composition buckets are available
   harnesses copy the parent's map unchanged.
 - **Stored text can be gone.** Measurability is stamped at ingest and not re-derived, so a record
   can read as measured while no text is stored for it: clearing a store
-  ([the runbook's clean section](runbook.md#2b-database-clean-dash-clean)) leaves `measurability_json` as it was.
-  The 14-day purge ([ADR 0018](../adr/0018-kyberdash-content-retention-purge.md)) does not yet
-  empty `content_json` and `parts_json` on the relational engine — it records the retention mark
-  and deletes nothing, which the [runbook's retention policy](runbook.md#4-content-retention-policy)
-  states.
+  ([the runbook's clean section](runbook.md#2b-database-clean-kyber-clean)) leaves `measurability_json` as it was.
+  Text deletion, when the operator turned it on ([ADR 0018](../adr/0018-kyberdash-content-retention-purge.md)),
+  replaces each deleted part by its size in tokens (`content_part_withheld`) and leaves the
+  measurability as it was ([runbook](runbook.md#4-content-retention-policy)).
 - **Non-resident parts.** `ContentPart.resident: false` marks a tool definition the turn was offered
   but did not keep resident. It adds no tokens to the context composition (`CanonContextAnalysis.AnalyzeContext`),
   is counted in `TurnPressure.nonResidentToolDefinitions`, and stays on the part for the turn-content
@@ -2279,15 +2275,15 @@ tokenizer used and whether it is the model's own; the `o200k_base` stand-in is l
 
 ### Part-text boundary rule (`ContentPart.Text` is a string at derivation)
 
-`ContentPart.Text` (`dash/server/KyberDash.Domain/CanonModels.cs`) is a non-null string by contract,
-validated across `CanonContextAnalysis` and `CanonSessionProjectorEngine` so corrupt/missing part payloads
-degrade per session cleanly with a `derivation_failed` problem row rather than crashing the pass.
+`ContentPart.Text` (`dash/server/KyberDash.Domain/CanonModels.cs`) is a non-null string by contract.
 
-### Per-session derivation degrade contract
+### A derivation error fails the pass
 
-`CanonSessionProjectorEngine.ProjectIncremental` isolates derivation per session so a corrupted session
-records a `SpanProblemRow` (`derivation_failed`) and continues with the remaining sessions. A
-batch/source failure is recorded on the `RefreshReport` by `TranscriptIngestionService.RefreshHarnessSources`.
+`CanonSessionProjectorEngine.ProjectIncremental` does not isolate sessions from each other: an exception while one is
+derived ends the pass, and `JobSchedulerService` reports the job as `failed`
+([runbook §2a.1](runbook.md#2a1-when-a-session-cannot-be-derived)). The failed pass does not move the projection
+watermark, so the next maintenance pass tries the same sessions again. A batch or source failure is separate: `TranscriptIngestionService.RefreshHarnessSources`
+records it on the `RefreshReport`.
 
 ## Diagnostic Spine and Progressive Disclosure (ADR 0012)
 
@@ -2322,8 +2318,8 @@ decision-id copy, empty charts marked empty rather than plotted as zero, layout 
 shell. Findings-first Context Doctor, Turn inspector, and live Compare are
 reachable through the spine. Derived runs show a labelled grouping basis (`derived run` / `explicit run`,
 `data-testid="run-grouping-basis"`) and are never silent clusters (D19). Calibration is
-wired on Finding detail (`CalibrationSummary`). Content older than 14 days is purged after
-refresh ([ADR 0018](../adr/0018-kyberdash-content-retention-purge.md)). Scorecard cells use
+wired on Finding detail (`CalibrationSummary`). The text of sessions idle for the days the operator chose is
+deleted after a refresh if they turned that on ([ADR 0018](../adr/0018-kyberdash-content-retention-purge.md)). Scorecard cells use
 `formatDimensionDisplay`: unmeasurable or absent values render as `—`
 with a reason, never as a fabricated `0`. A genuine measured zero is still `0`.
 
@@ -2650,8 +2646,8 @@ instance (such as from `kyberdash report` or an in-memory store in tests) shares
 ### Jobs and shared settings (ADR 0033)
 
 The `kyberdash web` server hosts the background work in-process (`dash/server/`). `JobSchedulerService`
-(`dash/server/KyberDash.Application/Services/JobSchedulerService.cs`) runs scheduled maintenance (content retention purge and
-incremental projection) and manual refresh/import/clean triggers, while `OtlpCollectorService`
+(`dash/server/KyberDash.Application/Services/JobSchedulerService.cs`) runs scheduled maintenance (incremental projection, then
+the deletion of old text if the operator turned it on) and manual refresh/import/clean triggers, while `OtlpCollectorService`
 (`dash/server/KyberDash.Application/Services/OtlpCollectorService.cs`) serves the local OTLP listener when `settings.receiverHosted`
 is enabled. Exactly one host schedules: `JobsLease` (`~/.kyberdash/jobs.lock`) prevents concurrent
 scheduled maintenance across engine instances, reporting `running-elsewhere` if the lock is already held.
@@ -2659,25 +2655,48 @@ scheduled maintenance across engine instances, reporting `running-elsewhere` if 
 **Folder import is opt-in and shared.** `settings.folder_import.scheduled` — off by
 default — decides whether a *scheduled* web or tray maintenance pass imports folder sources
 (`SettingsService.FolderImportScheduledKey` in `dash/server/KyberDash.Application/Services/SettingsService.cs`). With it on, the tick runs the full
-harness-source refresh before the purge and the projection; with it off, a tick reads only the plugin-captured
+harness-source refresh before the projection; with it off, a tick reads only the plugin-captured
 Droid counter pass (see [Where the Factory file rows come from](#where-the-factory-file-rows-come-from)), then runs the
-retention purge and the incremental projection. A paused install reads no files on the timer in either case.
-The first tick after a deploy also re-reads, once, the already-imported sources of the harnesses whose stored rows came from
+incremental projection. Either way the tick ends with the deletion of old text, if that is turned on. A paused install reads no files on the timer in either case.
+The first tick after a deploy also re-reads, once and however old they are, the already-imported sources of the harnesses whose stored rows came from
 estimated tokens (`droid`, `cursor` and `warp`, whose registrations carry a bumped parser contract version so their old checkpoints are refused), so the replacement needs no manual
 import. A droid, cursor or warp checkpoint at contract "1" whose source key discovery no longer returns (a deleted file, a folder that cannot be listed, or a unit re-keyed to a new key) cannot be re-read, so the re-read instead clears only the token values that version stored as estimates; they read "not measured". Sessions, records, text and harness-reported values stay. A completion marker (the refresh run keyed `kyberdash.no_estimate_reread`) is written only when no source unit failed, so a failed
 pass retries on the next tick. A pass in which source units failed is reported as `partial` with `failedUnits`, never as a
-clean success: a store constraint failure on one source unit is that unit's problem, and the rest of the import still lands. A terminal `kyberdash kyber refresh`
-always imports, because a person typing it asked for their own history back;
-so does `POST /api/kyber/import-history` / `kyberdash kyber import-history`, which never reads or
-changes the setting.
+clean success: a store constraint failure on one source unit is that unit's problem, and the rest of the import still lands. `POST /api/kyber/import-history`
+and `kyberdash kyber import-history` always import, because a person asked for their own history back; they
+never read or change the setting.
 
-The five shared settings live in `canon.db` metadata
+The seven shared settings live in the `operator_setting_*` tables of `canon.db`
 (`SettingsService` in `dash/server/KyberDash.Application/Services/SettingsService.cs`), so all surfaces see one answer: reads fail closed
 to the default on an unrecognised stored value, writes refuse an unrecognised one, and a
 wipe-all leaves them alone because they describe how the operator wants the tool to behave,
-not the captured data. **Pause** (`settings.jobs.paused`) stops the host scheduling and
-nothing else: manual refresh, import and clean, the receiver's continued ingest, and the
-retention purge all continue.
+not the captured data. **Pause** (`settings.jobs.paused`) stops the timer reading harness files and makes the host decline
+`POST /api/kyber/refresh`. Import and clean, the receiver's continued ingest, and the deletion of old
+text (if turned on) all continue.
+
+**Deleting old text is the operator's choice.** `textDeletionEnabled` (default off) and
+`textRetentionDays` (1 to 3650, default `14`) are one row, `operator_setting_text_retention`, saved
+together so a pass never sees a new switch with old days. `TextRetentionStore`
+(`dash/server/KyberDash.Data/Repositories/TextRetentionStore.cs`) deletes one session at a time, each in
+one transaction. Its first statement marks every record in `record_text_deletion`, but only if the session still has
+no record since the cutoff and the write marker is still the one the projection was checked against. The other
+statements store each part's size and tokenizer and delete text of marked records only, so without marks nothing goes.
+Text is read and measured 100 records at a time before that transaction. Records outside any session have no
+projection to protect, so their text goes in transactions of up to 500 records.
+`PurgeExpiredContent` reads the setting again before every one of these and stops when it changed. It records its
+cutoff only when the store lists no idle session and no old record outside a session that still holds text. The write that
+records it checks again, inside its own transaction, that the setting still stands and that no record was stored since.
+
+**A session without its text keeps its projection.** Findings and context figures are worked out from the text.
+`BuildProjectionPlan` therefore skips a session whose records are all marked, also in a pass that rebuilds every
+other session. Each mark keeps how many records the session had, so a session that lost a record since is not skipped.
+`ClearEstimatedRecordTokens` raises that number, so sessions whose estimates were removed are not skipped either.
+`RebuildPlannedSessions` reads the marks again after the records, because another process can delete text after the
+pass was planned. The mark goes with its record, so an import that replaces the records makes the session rebuild from
+the restored text. When a session with marks does rebuild, `TextDeletion.JoinFindings` keeps its stored findings unless
+their evidence left the session, a record shows the tool or skill in use, or the conversation names the tool. It adds new ones, except from
+`dormant-tool-schema` and `inactive-skill-reference`. `compaction-hazard` and `unbounded-delegation` read only figures
+that stay, so those are worked out again.
 
 **The dashboard port is a persisted setting, not a fallback.** `settings.dashboard.port`
 (default `4747`) is what `kyberdash web` binds unless that run passed an explicit `--port`,
@@ -2912,20 +2931,22 @@ The web dashboard server wires HTTP requests directly to `KyberBridgeEngine`:
 | `/api/kyber/review` | `POST` | `ReviewResponse` | Opt-in LLM context review invocation (D10). |
 | `/api/kyber/review/status` | `GET` | `{ provider, isConfigured }` | Review provider configuration status. |
 | `/api/kyber/quarantine` | `GET` | `{ entries: QuarantineRow[], data: QuarantineRow[], total, page, limit }` | Quarantined spans; supports `?limit=`, `?offset=`, `?page=`. Rows carry `source`, `name`, `timestamp`. The list stays light and never serves payloads. |
-| `/api/kyber/quarantine/:spanId` | `GET` | `{ spanId, source, name, reason, timestamp, namespaces, harness, rawPayload, evidenceAvailable }` | One quarantined span's audit row plus the packet it kept ([ADR 0035](../adr/0035-kyberdash-quarantine-raw-packet-evidence.md)). 200 for a known id; 404 for an unknown one; 405 for a non-GET method; 400 with `{ error: 'Missing span id' }` for an empty id. A row that predates the payload column answers `rawPayload: null, evidenceAvailable: false` — never an invented packet. |
+| `/api/kyber/quarantine/:spanId` | `GET` | `{ spanId, observedNamespaces, reason, source, name, timestamp, harness, rawPayload, evidenceAvailable }` | One quarantined span's audit row. The engine keeps no packet ([ADR 0035](../adr/0035-kyberdash-quarantine-raw-packet-evidence.md)). 200 for a known id; 404 with `{ error: 'Quarantine entry not found' }` for an unknown one; 404 `{ error: 'Not found' }` for a non-GET method. Every row answers `rawPayload: null, evidenceAvailable: false` — never an invented packet. |
 | `/api/kyber/problems` | `GET` | `{ problems: ProblemRow[], data: ProblemRow[], total, page, limit }` | Recorded problems; supports `?limit=`, `?offset=`, `?page=`. Rows carry `session_id`, `harness`, `timestamp`. |
 | `/api/kyber/meta` | `GET` | `MetaResult` | Tokenizer configuration, rates, span counts, and sources. |
-| `/api/kyber/version` | `GET` | `{ version, apiVersion }` | The engine's version (`KyberDash.Core.DashVersion.Current`: the assembly informational version, from the single `Directory.Build.props` version that the release overrides with `-p:Version`) and the report schema version (`apiVersion`). Store-free on purpose: it never reads `canon.db`, so it stays fast while a projection runs, where `/api/kyber/meta` measured 23 s. The web Settings drawer reads it once on open, with no polling. The tray core fetches it on its existing poll and carries it as `ViewState.kyberdashVersion`, passed through unchanged, or `null` when the fetch fails, so the tray shows `unknown`. Non-GET methods answer 405. |
-| `/api/kyber/coverage` | `GET` | `{ refresh, ingest, quarantineByReason, checkpoints }` | Ingest coverage: persisted refresh window (`history_weeks`, null = unknown), per-source ingest activity (`records` counts joined with `ingest_log` sums and `lastReceivedAt`; `{ status: 'unknown' }` when nothing is recorded), per-reason quarantine counts, and `source_checkpoint` statuses including `partial` and the persisted zero-record reason (`lastErrorCode`). |
+| `/api/kyber/version` | `GET` | `{ version, apiVersion }` | The engine's version (`KyberDash.Core.DashVersion.Current`: the assembly informational version, from the single `Directory.Build.props` version that the release overrides with `-p:Version`) and the report schema version (`apiVersion`). Store-free on purpose: it never reads `canon.db`, so it stays fast while a projection runs, where `/api/kyber/meta` measured 23 s. The web Settings drawer reads it once on open, with no polling. The tray core fetches it on its existing poll and carries it as `ViewState.kyberdashVersion`, passed through unchanged, or `null` when the fetch fails, so the tray shows `unknown`. Non-GET methods answer 404. |
+| `/api/kyber/coverage` | `GET` | `{ refresh, ingest, quarantineByReason, checkpoints }` | Ingest coverage: persisted refresh window (`history_weeks`, null = unknown), per-source ingest activity (`records` counts joined with `ingest_log` sums and `lastReceivedAt`; `{ status: 'unknown' }` when nothing is recorded), per-reason quarantine counts, and `source_checkpoint` statuses (`ok`, `failed`, or `invalidated` after a store upgrade) with the reason a source failed (`lastErrorCode`). |
 | `/api/kyber/report` | `GET` | `ContextReport` | The versioned context report for the query scope (`harness`, `session`, `run`, `limit` 1..200 default `50`, `days` positive integer default `7`; HTTP 400 on invalid `days` or `limit`), excluding `gemini` and unprojected sessions and emitting `kyberdashVersion`, `scope`, `coverage` (`storePath`, `harnesses`, `refresh`, `quarantineCount`, `problemCount`, `hints`), `findings`, `harnesses[].dimensions`, `latestSession`, and non-blended `cost[]`; the same document `kyberdash report` prints. |
-| `/api/kyber/settings` | `GET`, `PUT` | `SettingsView` | The four shared switches as JSON booleans and a number: `folderImportScheduled`, `jobsPaused`, `refreshCadenceMinutes`, `receiverHosted` ([ADR 0033](../adr/0033-kyberdash-surfaces-are-display-layers.md)). A `PUT` is partial; an unknown key or a value of the wrong type is refused whole (400), leaving every switch as it was. |
+| `/api/kyber/settings` | `GET`, `PUT` | `SettingsView` | The seven shared settings as JSON booleans and numbers: `folderImportScheduled`, `jobsPaused`, `refreshCadenceMinutes`, `receiverHosted`, `dashboardPort`, `textDeletionEnabled`, `textRetentionDays` ([ADR 0033](../adr/0033-kyberdash-surfaces-are-display-layers.md)). A `PUT` is partial; an unknown key or a value of the wrong type is refused whole (400), leaving every setting as it was. |
 | `/api/kyber/jobs` | `GET` | `{ refresh, paused, storeGeneration, hostedElsewhere }` | What the job host is actually doing — state, last success, last failure, next due, whether it is paused, and whether another process holds `jobs.lock`. The flat host status is mapped here once, so both surfaces read the same shape. |
-| `/api/kyber/capture` | `GET`, `POST` | `GET`: `{ platform, receiver: { hosted, liveness, detail }, harnesses: CaptureHarnessStatus[] }` · `POST`: `{ action, harness, dryRun, outcome, events, harnessState, receiver: { hosted, willEnable, enabled, enableFailed, lastManagedHarnessDisabled } }` | Harness OpenTelemetry collection ([ADR 0031](../adr/0031-kyberdash-capture-command-owns-harness-telemetry-keys.md)). `GET` is read-only: per-harness `state` (`on` / `off` / `partial` / `unknown` / `not-applicable`), install detection, files with expected and present keys, drift, warnings, manual steps, and receiver liveness probed at `/healthz` (`unknown`, not probed, when this server does not host the receiver). `POST` body is exactly `{ action: 'enable' \| 'disable', harness, dryRun }` for a managed harness (Copilot, Claude Code, OpenCode); any other key or harness is 400. A dry run returns the exact per-file changes and writes nothing. A real `enable` that ends `wrote` or `noop`, or that wrote at least one file before a later file refused, turns `settings.receiver.hosted` on afterwards; `disable` never turns it off and only reports `lastManagedHarnessDisabled`. 200 result; 400 invalid payload; 404 when the server has no store; 405 other methods; 409 `{ error, outcome: 'refused', reason, events }` on drift, conflict, unparseable, unreadable or busy; a refusal before any write changes no files (a drift refusal on disable says so), but files are written one at a time, so a later file's refusal or host error can follow earlier files already written, and `events` keeps those `wrote` events; 413 body over 64KB; 415 non-JSON content type; 500 fixed `{ error: 'Capture failed' }` (no path or host error text crosses the wire). |
-| `/api/kyber/refresh` | `POST` | `202 { accepted: true }` · `409 { error }` · `500 { error }` | Ask the host to run a refresh; the body names the asking surface (`{ surface: 'tray' \| 'web' }`). `scheduled` and `cli` are not accepted from a client: the host owns the schedule, and a client-triggered run must name the surface that asked. Answers as soon as the job is taken, not when it finishes, so the outcome is read from `GET /api/kyber/jobs`. 400 invalid body; 409 `{ error }` when this server started nothing (job declined, busy, or hosted elsewhere); 500 `{ error }` when the spawn itself failed (a fixed string — no paths cross the wire). |
-| `/api/kyber/clean` | `POST` | `CleanReport` | User-initiated database clean ([ADR 0032](../adr/0032-kyberdash-user-initiated-clean.md)). Body carries exactly one scope (`all: true` or a non-empty `harnesses` list), explicit `confirm: true`, and the optional `reingestWeeks` window (1–52; absent or null means no re-ingest, which is the default). 200 with the wipe counts and re-ingest summary; 400 invalid body/scope; 405 non-POST; 409 lock busy; 413 body over 64KB; 500 bounded failure. |
-| `/api/kyber/import-history` | `POST` | `202 { accepted: true }` · `409 { error }` · `500 { error }` | One-off folder history import ([§2c](../dash/runbook.md#2c-import-folder-history-dash-import-history) of the runbook). The **request body** is `{ weeks?, harness? \| harnesses? }` — `weeks` defaults to 1 and is capped at 52, and the singular and plural harness keys are mutually exclusive (either may be omitted, meaning every readable harness). Never reads or changes `settings.folder_import.scheduled`. 400 invalid payload; 409 `{ error }` when a job is already running here; 500 `{ error }` when the spawn itself failed. Like refresh, it answers once the job is taken, so the outcome is read from `GET /api/kyber/jobs`. |
+| `/api/kyber/capture` | `GET`, `POST` | `GET`: `{ ok, receiverHosted, jobsPaused, otlpEndpoint, contentCapture, platform, receiver: { hosted, liveness, detail }, harnesses, check, stateDirectory }` · `POST`: `{ ok, receiverHosted }` | Harness OpenTelemetry collection ([ADR 0031](../adr/0031-kyberdash-capture-command-owns-harness-telemetry-keys.md)). `GET` is read-only: per-harness state, install detection, files with expected and present keys, warnings and manual steps. It never probes the receiver: `liveness` is always `unknown`. `POST` takes a JSON object with the boolean `receiverHosted`, the boolean `contentCapture` (the Factory prompt-text consent), or both, and stores them; it ignores any other key and changes no harness config file. 200 result; 400 for an empty or malformed body, a body that names neither, or a value that is not a boolean; 403 for a request from another machine or with an `Origin` header, which a browser adds to every `POST`, also from the dashboard's own page; 413 for a body over 1 MiB. The per-harness enable, disable and dry run that ADR 0031 describes are not in the C# engine: the web Settings drawer still sends `{ action, harness, dryRun }`, with `removeUnreceiptedKeys: true` when it turns a harness off, and then `expectedPreviewEvents` in the confirmed write. The browser adds an `Origin` header, so that request is answered with 403; the same body without the header is answered with 400. |
+| `/api/kyber/refresh` | `POST` | `200 { outcome, failedUnits }` · `403 { error }` · `409 { outcome }` · `500 { outcome, reason }` | Run a refresh: the plugin-captured counters, the projection and, if the operator turned it on, the deletion of old text ([§2a](runbook.md#2a-local-harness-source-refresh) of the runbook). It takes no body and imports no folder history. It answers when the refresh has finished: 200 with `succeeded` or `partial`; 403, before any work, for a request from another machine or with an `Origin` header, which a browser adds to every `POST`, also from the dashboard's own page; 409 when the jobs are paused, a job is already running or another process hosts the jobs; 500 when the refresh failed. |
+| `/api/kyber/clean` | `POST` | `CleanReport` | User-initiated database clean ([ADR 0032](../adr/0032-kyberdash-user-initiated-clean.md)). Body carries exactly one scope (`all: true` or a non-empty `harnesses` list), explicit `confirm: true`, and the optional `reingestWeeks` window (1–52; absent or null means no re-ingest, which is the default). 200 with the wipe counts and re-ingest summary, whose `failedUnits` counts the sources the import could not read; 400 invalid body/scope; 403 for a request from another machine or with an `Origin` header, which a browser adds to every `POST`, also from the dashboard's own page; 404 non-POST; 409 while another job runs or another process hosts the jobs; 413 body over 1 MiB; 500 bounded failure. |
+| `/api/kyber/import-history` | `POST` | `200 { outcome, failedUnits }` · `400 { error }` · `403 { error }` · `409 { outcome }` · `413 { error }` · `500 { outcome, reason }` | One-off folder history import ([§2c](../dash/runbook.md#2c-import-folder-history-kyber-import-history) of the runbook). The **request body** is `{ weeks?, harness? \| harnesses? }`: `weeks` is a whole number from 1 to 52 and defaults to 1, and the singular and plural harness keys are mutually exclusive (either may be omitted, meaning every readable harness). A family name stands for its members with local files. Never reads or changes `settings.folder_import.scheduled`. It answers when the import has finished: 200 with `succeeded` or `partial`; 400 for a payload it cannot read, a window out of range or a harness with no local history; 403, before the body is read, for a request from another machine or with an `Origin` header, which a browser adds to every `POST`, also from the dashboard's own page; 409 when a job is already running or another process hosts the jobs; 413 for a body over 1 MiB; 500 when the import failed. |
 
-All `/api/kyber/*` responses return standard headers (`content-type: application/json; charset=utf-8`, `cache-control: no-store`). Unrecognized `/api/kyber/*` routes return HTTP 404 JSON (guaranteed never to fall through to SPA HTML), and non-GET requests return HTTP 405 Method Not Allowed. `GET /api/kyber/context` and `GET /api/kyber/schema` are gone — deleted with no live caller ([ADR 0041](../adr/0041-kyberdash-retire-legacy-context-schema-routes.md)) — and answer this generic 404 like any unknown path; a non-GET on either answers 404 rather than 405.
+The other routes that take a `POST` or `PUT`, except the analytics reads, refuse the same requests with 403 `{ error }`: predictions, review, the model catalog refresh and settings.
+
+All `/api/kyber/*` responses are JSON (`content-type: application/json; charset=utf-8`). Many also send `cache-control: no-store`: every answer built with `DashHttp.NoStoreJson`, which includes a refused or failed job and a failed analytics operation. The plain error envelope (`DashHttp.Error`) and the reads answered through `DashHttp.FromNullableJson`, such as quarantine detail, do not. Unrecognized `/api/kyber/*` routes return HTTP 404 JSON (guaranteed never to fall through to SPA HTML), and so does a method that a route does not serve. `GET /api/kyber/context` and `GET /api/kyber/schema` are gone — deleted with no live caller ([ADR 0041](../adr/0041-kyberdash-retire-legacy-context-schema-routes.md)) — and answer this generic 404 like any unknown path.
 
 ### Conversational analytics over MCP (`kyberdash mcp`)
 
@@ -3027,16 +3048,15 @@ and never passes user-provided URLs or route names to fetch.
 The content and outcome caveats of the engine apply unchanged: content coverage is
 `captured_only` (retained evidence, never a claim that all provider input was
 observed), `assembled_turn` is a labelled reconstruction rather than the exact model
-input, plaintext older than the
-14-day rolling retention window reads as absent/expired (raw packets outlive assembled
-turn text until a harness wipe), conflicting or missing outcome signals stay explicit,
+input, deleted text
+reads as absent/expired, conflicting or missing outcome signals stay explicit,
 and every recommendation traces to stable evidence ids plus the limitations that qualify
 it. Lower cost or fewer tokens alone never establish better work. Retrieval never
 recaptures or manufactures absent text.
 
 ### User-initiated database clean (ADR 0032)
 
-`CleanService.CleanDatabase` (`dash/server/KyberDash.Application/Services/CleanService.cs`) is the single implementation behind `kyberdash kyber clean` and `POST /api/kyber/clean`; a surface asks for it over the API and holds no clean logic of its own. One clean invokes the injected pause/resume ingestion callbacks around the wipe (`OtlpCollectorService` in `dash/server/KyberDash.Application/Services/OtlpCollectorService.cs`), acquires the refresh lock (exit 3 / 409 when busy), wipes the scope in one store transaction — records (fold-expanded to raw front-end names), provenance, checkpoints, and harness-scoped derived caches — projects the derived tables (`CanonSessionProjectorEngine.ProjectIncremental`, `CanonRollupsEngine.ProjectRunsAndHarnesses`), re-ingests the scope **only when the caller asked for a window** (`--reingest-weeks <n>`, 1–104; absent means none, which is the default), and resumes ingestion in a `finally`. Kept in all cases: `ingest_log`, `refresh_run`, `metadata` (stamped `last_clean_at`/scope), `token_cache`, and the model-window catalog. Wipe-all clears `quarantine` and the log-enrichment tables. A per-harness wipe scopes the `quarantine`, `pending_logs`, and `quarantined_logs` rows whose `harness` matches the wiped raw names — the nullable column schema v19 added for exactly this ([ADR 0035](../adr/0035-kyberdash-quarantine-raw-packet-evidence.md)); a row with no harness is "unknown", never "matches", so unclaimed rows survive a per-harness wipe and are cleared only by the complete wipe. Assembled turn text is purged after 14 days. The raw packet keeps exactly what the sender sent until you wipe the `claude-code` harness or the whole database ([ADR 0018](../adr/0018-kyberdash-content-retention-purge.md)). No backup is taken, by design: the data is ephemeral point-in-time telemetry, re-derivable from source logs except OTLP-collected records, which both confirm surfaces disclose as permanently gone. Nothing re-imports after the clean on its own either: the next scheduled refresh reads folder sources only while `settings.folder_import.scheduled` is `on` ([ADR 0033](../adr/0033-kyberdash-surfaces-are-display-layers.md) decision 6). Automatic paths (refresh, retention purge) keep the ADR 0016/ADR 0018 no-delete contracts; only the confirmed clean deletes rows, and only an explicitly requested re-ingest repopulates from source logs.
+`CleanService.CleanDatabase` (`dash/server/KyberDash.Application/Services/CleanService.cs`) is the single implementation behind `kyberdash kyber clean` and `POST /api/kyber/clean`; a surface asks for it over the API and holds no clean logic of its own. One clean invokes the injected pause/resume ingestion callbacks around the wipe (`OtlpCollectorService` in `dash/server/KyberDash.Application/Services/OtlpCollectorService.cs`), runs as the job host's only job through `IJobSchedulerService.RunAlone` (exit 3 / 409 while another job runs or another process holds `jobs.lock`), wipes the scope, under every name the store uses for its harnesses — records, provenance, and the derived sessions, runs, rollups and findings — re-ingests the scope **only when the caller asked for a window** (`--reingest-weeks <n>`, 1–52; absent means none, which is the default), projects the derived tables (`CanonSessionProjectorEngine.ProjectIncremental`, `CanonRollupsEngine.ProjectRunsAndHarnesses`), and resumes ingestion in a `finally`. Kept in all cases: `ingest_log`, `refresh_run`, the shared settings (`operator_setting_*`), the store's own state (`store_state`, with the clean time in `store_clean_stamp`), `token_cache`, the import checkpoints (`source_checkpoint`), the quarantined spans, the ingest problems, the metric points (`metric_point`), each session's own row (id, title, working directory), and the model-window catalog. Without a clean, text is deleted only if the operator turned that on ([retention policy](runbook.md#4-content-retention-policy)). It stores no raw packet. No backup is taken, by design: the data is ephemeral point-in-time telemetry, re-derivable from source logs except OTLP-collected records, which both confirm surfaces disclose as permanently gone. Nothing re-imports after the clean on its own either: the next scheduled refresh reads folder sources only while `settings.folder_import.scheduled` is `on` ([ADR 0033](../adr/0033-kyberdash-surfaces-are-display-layers.md) decision 6). The deletion of old text never deletes a session or a record. A refresh or an import that reads a file again replaces that file's records with what the file holds now. Only the confirmed clean removes records without reading them back, and only an explicitly requested re-ingest repopulates from source logs.
 
 Coverage after a wipe: `refresh_run` rows older than the last wipe are ignored when coverage is computed. They are audit history of runs whose records are gone, and counting them would claim coverage the store no longer has.
 
@@ -3192,10 +3212,10 @@ REST/MCP endpoints. The measured rationale behind the architecture is preserved 
 - [ADR 0011](../adr/0011-asad-only-context-view-and-payload-contract.md) — ASAD-only Context view and payload contract.
 - [ADR 0012](../adr/0012-progressive-disclosure-6-level-diagnostic-spine.md) — progressive disclosure 6-level diagnostic spine, first-class runs, and independent dimension vectors.
 - [ADR 0013](../adr/0013-telemetry-grounded-finding-contracts-and-waste-ranking.md) — telemetry-grounded finding contracts, waste ranking formula, and relocation discipline.
-- [ADR 0014](../adr/0014-unclipped-turn-inspection-and-copy-out-protocol.md) — unclipped turn context inspection, rolling retention window, and copy-out protocol.
+- [ADR 0014](../adr/0014-unclipped-turn-inspection-and-copy-out-protocol.md) — unclipped turn context inspection and copy-out protocol.
 - [ADR 0015](../adr/0015-opt-in-llm-context-review-seam.md) — opt-in LLM context review seam and finding isolation.
-- [ADR 0016](../adr/0016-kyberdash-harness-source-refresh.md) — harness-source jobs, split client identity, schema-11 checkpoints, and `dash refresh`.
-- [ADR 0018](../adr/0018-kyberdash-content-retention-purge.md) — stored content with a 14-day automatic purge after refresh.
+- [ADR 0016](../adr/0016-kyberdash-harness-source-refresh.md) — harness-source jobs, split client identity, schema-11 checkpoints, and the refresh lifecycle.
+- [ADR 0018](../adr/0018-kyberdash-content-retention-purge.md) — stored content, and the operator's setting that deletes old text.
 - [ADR 0038](../adr/0038-post-run-transcript-sync-subagent-hierarchy.md) — post-run transcript synchronization, stable-identity subagent session hierarchy, Schema v20, and read-time spend rollups.
 - [ADR 0041](../adr/0041-kyberdash-retire-legacy-context-schema-routes.md) — the legacy context and schema routes are deleted with no live caller; the timeline clause of ADR 0007 D3 stands.
 - [Relocation over context deletion standard](../rules/relocation-over-deletion.md) — diagnostic recommendations prioritize moving and progressive disclosure over context removal (D8).

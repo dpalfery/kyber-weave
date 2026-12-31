@@ -129,6 +129,7 @@ public static class ServiceCollectionExtensions
         services.TryAddSingleton<ISessionProjectionReads, SessionProjectionReader>();
         services.TryAddSingleton<IProjectionStore, ProjectionStore>();
         services.TryAddSingleton<IOperationalStore, OperationalStore>();
+        services.TryAddSingleton<ITextRetentionStore, TextRetentionStore>();
     }
 
     /// <summary>Registers each reader of the store, and the wide contract that combines them.</summary>

@@ -622,6 +622,9 @@ public partial class CanonSessionProjectorEngine
         IReadOnlyList<StoredSessionAttribution> attributions = reader.SessionAttributions();
         Dictionary<string, List<string>> harnessesByKey = new(StringComparer.Ordinal);
         Dictionary<string, int> recordCountByKey = new(StringComparer.Ordinal);
+        ILookup<string, StoredSessionAttribution> attributionsByKey = attributions.ToLookup(
+            static attribution => attribution.SessionKey,
+            StringComparer.Ordinal);
         foreach (StoredSessionAttribution attribution in attributions)
         {
             if (string.IsNullOrEmpty(attribution.SessionKey))
@@ -663,9 +666,11 @@ public partial class CanonSessionProjectorEngine
         bool passBudgetExhausted = false;
         foreach (string key in sessionKeys)
         {
-            if (canIncremental
-                && dirtySet is not null
-                && !dirtySet.Contains(key)
+            // What was worked out from a session's text cannot be worked out again once the text is deleted, so a
+            // session that did not change since keeps its stored projection, also in a pass that rebuilds all others.
+            bool isTextDeleted = TextDeletion.Of(attributionsByKey[key]).IsWholeAndUnchanged;
+            bool isClean = canIncremental && dirtySet is not null && !dirtySet.Contains(key);
+            if ((isTextDeleted || isClean)
                 && PriorIdsOf(key, harnessesByKey[key], identities).All(storedProjectionIds.Contains))
             {
                 skippedKeys.Add(key);
@@ -705,6 +710,14 @@ public partial class CanonSessionProjectorEngine
             {
                 liveSessionIds.Add(id);
             }
+
+            // When a second harness starts to use a key, the session gets a new id per harness, and none of those
+            // has a session row to store a projection under. What was worked out until then stays under the key alone,
+            // the id it had. The text can be deleted now or at any later time, and then it cannot be worked out again.
+            if (storedProjectionIds.Contains(key))
+            {
+                liveSessionIds.Add(key);
+            }
         }
 
         return new ProjectionPlan(identities, sessionsByKey, rebuildKeys, deferredKeys, skippedKeys, liveSessionIds);
@@ -730,6 +743,18 @@ public partial class CanonSessionProjectorEngine
             // real store, and held every session's text in memory for the length of the pass.
             List<CanonicalRecord> hydrated = [.. reader.SessionRecordsForRebuild(key).Select(CanonRecordHydration.Hydrate)];
             hydrated.Sort(CompareRecordTimestamps);
+
+            // Another process can delete text after this pass was planned. One write deletes the text and marks the
+            // records, so marks read after the records cover every text that was already gone.
+            IReadOnlyList<StoredSessionAttribution> attributions = reader.AttributionsOfSession(key);
+            TextDeletion textDeletion = TextDeletion.Of(attributions);
+            if (textDeletion.IsWholeAndUnchanged && IsStored(key, attributions, plan.Identities))
+            {
+                skippedCount++;
+                plan.SkippedKeys.Add(key);
+                continue;
+            }
+
             Dictionary<string, List<CanonicalRecord>> grouped = GroupByCanonicalHarness(hydrated);
             if (grouped.Count == 0)
             {
@@ -771,13 +796,27 @@ public partial class CanonSessionProjectorEngine
                 projections.ReplaceSessionProjection(projection);
                 builtCount++;
 
-                findingsCount += RebuildSessionFindingsRelational(sessionId, merged, plan.Identities);
+                findingsCount += RebuildSessionFindingsRelational(
+                    sessionId,
+                    merged,
+                    plan.Identities,
+                    textDeletion.IsAny ? groupRecords : null);
             }
 
             rebuiltKeys.Add(key);
         }
 
         return (builtCount, skippedCount, findingsCount, rebuiltKeys);
+    }
+
+    /// <summary>Whether a session has a stored projection under each of its identities.</summary>
+    private bool IsStored(string key, IReadOnlyList<StoredSessionAttribution> attributions, SessionIdentities identities)
+    {
+        string[] ids =
+        [
+            .. PriorIdsOf(key, [.. attributions.Select(static attribution => attribution.HarnessId)], identities).Distinct(StringComparer.Ordinal),
+        ];
+        return projections.SessionHeadersByKeys(ids).Count == ids.Length;
     }
 
     private int PruneMissingProjections(HashSet<string> liveSessionIds)
@@ -1141,24 +1180,37 @@ public partial class CanonSessionProjectorEngine
         }
     }
 
+    /// <summary>Detects a session's findings and stores them in place of the ones it had.</summary>
+    /// <param name="sessionId">Session the findings belong to.</param>
+    /// <param name="sessionRecords">Records of the session.</param>
+    /// <param name="identities">Identities of all sessions.</param>
+    /// <param name="textDeletedRecords">
+    /// All records of the session when the text of some was deleted, else <see langword="null"/>. Without the text a
+    /// detector misses what it found before, so <see cref="TextDeletion.JoinFindings"/> decides what stays.
+    /// </param>
+    /// <returns>How many findings the session has.</returns>
     private int RebuildSessionFindingsRelational(
         string sessionId,
         IReadOnlyList<CanonicalRecord> sessionRecords,
-        SessionIdentities identities)
+        SessionIdentities identities,
+        IReadOnlyList<CanonicalRecord>? textDeletedRecords)
     {
-        projections.DeleteFindingsForSession(sessionId);
         OutcomeBlock outcome = CanonFindings.DeriveOutcome(sessionRecords);
-        IReadOnlyList<Finding> findings = CanonFindings.DetectFindings(new DetectFindingsInput(
-            RunId: sessionId,
-            SessionId: sessionId,
-            Records: sessionRecords,
-            Outcome: outcome,
-            SessionIdentityLookup: identities.IdFor));
-        if (findings.Count > 0)
+        IReadOnlyList<StoredFinding> findings =
+        [
+            .. CanonFindings.DetectFindings(new DetectFindingsInput(
+                RunId: sessionId,
+                SessionId: sessionId,
+                Records: sessionRecords,
+                Outcome: outcome,
+                SessionIdentityLookup: identities.IdFor)).Select(ToStoredFinding),
+        ];
+        if (textDeletedRecords is not null)
         {
-            projections.ReplaceFindings(findings.Select(ToStoredFinding));
+            findings = TextDeletion.JoinFindings(projections.ListFindings(sessionId: sessionId), findings, textDeletedRecords, sessionId);
         }
 
+        projections.ReplaceFindingsOfSession(sessionId, findings);
         return findings.Count;
     }
 }

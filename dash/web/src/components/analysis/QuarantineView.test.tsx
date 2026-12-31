@@ -65,7 +65,7 @@ describe('quarantine stored evidence (rawPayload contract)', () => {
         json: async () => ({
           span_id: 'synthetic-span-old',
           reason: 'unmapped-namespace',
-          namespaces: ['synthetic.ns'],
+          observedNamespaces: ['served.ns'],
           rawPayload: null,
           evidenceAvailable: false,
         }),
@@ -81,7 +81,32 @@ describe('quarantine stored evidence (rawPayload contract)', () => {
     fireEvent.click(await screen.findByTestId('quarantine-row-button'))
     const detail = await screen.findByTestId('quarantine-detail')
     expect(await within(detail).findByTestId('quarantine-detail-no-payload')).toBeDefined()
+    expect(screen.getByTestId('quarantine-detail-namespaces').textContent).toBe('served.ns')
     expect(screen.queryByTestId('quarantine-detail-payload')).toBeNull()
+  })
+
+  it.each([
+    ['both keys null', { observedNamespaces: null, namespaces: null }, 'row.ns'],
+    ['a number', { observedNamespaces: 42 }, 'row.ns'],
+    ['an empty list', { observedNamespaces: [], namespaces: ['older.ns'] }, 'older.ns'],
+    ['an empty list as JSON text', { observedNamespaces: '[]', namespaces: ['older.ns'] }, 'older.ns'],
+    ['a list of null', { observedNamespaces: [null], namespaces: ['older.ns'] }, 'older.ns'],
+    ['null as JSON text', { observedNamespaces: 'null', namespaces: ['older.ns'] }, 'older.ns'],
+    ['only separators', { observedNamespaces: ' , ', namespaces: ['older.ns'] }, 'older.ns'],
+    ['a list of blanks and no older key', { observedNamespaces: ['', ' '] }, 'row.ns'],
+    ['an unusable new key beside a usable old one', { observedNamespaces: 42, namespaces: ['older.ns'] }, 'older.ns'],
+  ])('falls back when the served namespaces are unusable (%s)', async (_label, served, expected) => {
+    const detail = Promise.resolve({ evidenceAvailable: false, reason: 'served reason', ...served })
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, status: 200, json: () => detail }) as unknown as Response))
+    renderDom(
+      <QueryClientProvider client={createTestQueryClient()}>
+        <QuarantineView entries={[{ spanId: 'ns-span', namespaces: ['row.ns'], reason: 'r', source: 'opencode' }]} />
+      </QueryClientProvider>,
+    )
+    fireEvent.click(await screen.findByTestId('quarantine-row-button'))
+    // The served reason shows that the detail arrived, so the namespaces are not the row's by default.
+    await waitFor(() => expect(screen.getByTestId('quarantine-detail').textContent).toContain('served reason'))
+    expect(screen.getByTestId('quarantine-detail-namespaces').textContent).toBe(expected)
   })
 
   it.each([

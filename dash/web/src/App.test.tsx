@@ -450,7 +450,7 @@ describe('KyberQuarantinePanel', () => {
       entries: [
         {
           span_id: 'span-q-100',
-          namespaces: ['internal.agent', 'tools.unknown'],
+          observedNamespaces: ['internal.agent', 'tools.unknown'],
           reason: 'Unregistered namespace handler',
         },
       ],
@@ -466,6 +466,26 @@ describe('KyberQuarantinePanel', () => {
     expect(html).toContain('internal.agent, tools.unknown')
     expect(html).toContain('Unregistered namespace handler')
     expect(html).toContain('data-testid="quarantine-row"')
+  })
+
+  it('shows a structured namespace as JSON and reads the older key when the newer one is unusable', () => {
+    const qc = createTestQueryClient()
+    qc.setQueryData(['kyber-quarantine'], {
+      entries: [
+        { span_id: 'span-q-101', observedNamespaces: [{ vendor: 'x' }], reason: 'r' },
+        { span_id: 'span-q-102', observedNamespaces: 42, namespaces: ['older.ns'], reason: 'r' },
+      ],
+    })
+
+    const html = renderHtml(
+      <QueryClientProvider client={qc}>
+        <KyberQuarantinePanel />
+      </QueryClientProvider>
+    )
+
+    expect(html).toContain('{&quot;vendor&quot;:&quot;x&quot;}')
+    expect(html).not.toContain('[object Object]')
+    expect(html).toContain('older.ns')
   })
 
   it('maps JSON-serialized namespaces and string spanId cleanly', () => {

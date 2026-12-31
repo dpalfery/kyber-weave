@@ -33,6 +33,8 @@ public sealed class ParentProcessWatchTests : IDisposable
         tray.Kill();
 
         await AssertExitsAsync(engine);
+        // The engine was up, so the grace covers only the shutdown: it must finish without being ended.
+        Assert.True(launched.ExitCode == 0, $"the engine exited {launched.ExitCode}: {Errors()}");
     }
 
     [Fact]
@@ -64,8 +66,11 @@ public sealed class ParentProcessWatchTests : IDisposable
 
         using CancellationTokenSource timeout = new(StartTimeout);
         await engine.WaitForExitAsync(timeout.Token);
-        // A crash or a usage error also ends the process: only a clean exit shows the watch did it.
-        Assert.True(engine.ExitCode == 0, $"the engine exited {engine.ExitCode}: {Errors()}");
+        // A crash or a usage error also ends the process. Only a clean exit, or the watch's own message, shows the
+        // watch did it: on a slow runner a cold start can outlast the grace, and the watch then ends the engine.
+        Assert.True(
+            engine.ExitCode == 0 || Errors().Contains("shutdown did not finish after the launcher exited", StringComparison.Ordinal),
+            $"the engine exited {engine.ExitCode}: {Errors()}");
     }
 
     [Fact]

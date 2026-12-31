@@ -36,7 +36,7 @@ public class RelationalIngestTests
     {
         InMemoryRelationalStore store = new();
         SpyRelationalStoreWriter spyWriter = new(store);
-        TranscriptIngestionService service = new(spyWriter, store, new HarnessSourceRegistry(new InMemoryHarnessSqliteSource()), new InMemoryHarnessFileSystem(), Path.Combine(Path.GetPathRoot(Environment.CurrentDirectory) ?? "/", "kyberdash-di-test-home"), new ManualTimeProvider(new DateTimeOffset(2026, 11, 20, 12, 0, 0, TimeSpan.Zero)));
+        TranscriptIngestionService service = new(spyWriter, store, store, new HarnessSourceRegistry(new InMemoryHarnessSqliteSource()), new InMemoryHarnessFileSystem(), Path.Combine(Path.GetPathRoot(Environment.CurrentDirectory) ?? "/", "kyberdash-di-test-home"), new ManualTimeProvider(new DateTimeOffset(2026, 11, 20, 12, 0, 0, TimeSpan.Zero)));
 
         OtlpSpan copilotTurn = MakeOtlpSpan(
             spanId: "1111111111111111",
@@ -554,6 +554,7 @@ public class RelationalIngestTests
         TranscriptIngestionService service = new(
             spyWriter,
             store,
+            store,
             new HarnessSourceRegistry(new InMemoryHarnessSqliteSource()), fs,
             HomeRoot,
             new ManualTimeProvider(BaselineUtc),
@@ -613,6 +614,7 @@ public class RelationalIngestTests
         TranscriptIngestionService service = new(
             spyWriter,
             store,
+            store,
             new HarnessSourceRegistry(new InMemoryHarnessSqliteSource()), fs,
             HomeRoot,
             new ManualTimeProvider(BaselineUtc),
@@ -655,7 +657,7 @@ public class RelationalIngestTests
             ? new SqliteExecutionException("sqlite3 error 19: UNIQUE constraint failed: record.id", 19, "UNIQUE constraint failed: record.id")
             : null;
 
-        JobOutcome outcome = harness.Jobs.TriggerImportHistory();
+        JobOutcome outcome = harness.Jobs.TriggerImportHistory(weeks: 2);
 
         Assert.Equal("partial", outcome.Outcome);
         Assert.Equal(1, outcome.FailedUnits);
@@ -684,7 +686,7 @@ public class RelationalIngestTests
             ? new DashValidationException("STORE_JSON_TEXT_REFUSED", "Refused JSON object or array text in 'content_part_text.part_text'.")
             : null;
 
-        JobOutcome outcome = harness.Jobs.TriggerImportHistory();
+        JobOutcome outcome = harness.Jobs.TriggerImportHistory(weeks: 2);
 
         Assert.Equal("partial", outcome.Outcome);
         Assert.Equal(1, outcome.FailedUnits);
@@ -716,11 +718,138 @@ public class RelationalIngestTests
             UnitWriteHarness harness = new();
             harness.Writer.WriteBatchFailure = _ => failure;
 
-            JobOutcome outcome = harness.Jobs.TriggerImportHistory();
+            JobOutcome outcome = harness.Jobs.TriggerImportHistory(weeks: 2);
 
             Assert.Equal("failed", outcome.Outcome);
             Assert.Empty(harness.Writer.WriteProblemCalls);
         }
+    }
+
+    /// <summary>An import reads as many weeks back as it is asked to, and no further.</summary>
+    [Fact]
+    public async Task ImportHistory_ReadsTheWeeksItIsAskedFor()
+    {
+        UnitWriteHarness harness = new();
+        string oldPath = Combine(HomeRoot, ".commandcode/projects/repo/00-old.jsonl");
+        harness.Files.AddFile(oldPath, "{\"type\":\"turn\",\"id\":\"rec-old\"}\n", BaselineUtc.AddDays(-7 * 10));
+
+        Assert.Equal("succeeded", harness.Jobs.TriggerImportHistory(weeks: 9).Outcome);
+        Assert.Null(harness.Store.FindRecord("rec-old"));
+
+        Assert.Equal("succeeded", harness.Jobs.TriggerImportHistory(weeks: 11).Outcome);
+        Assert.NotNull(harness.Store.FindRecord("rec-old"));
+    }
+
+    /// <summary>An import of one harness reads no file of another.</summary>
+    [Fact]
+    public async Task ImportHistory_OfOneHarness_LeavesTheOthersUnread()
+    {
+        UnitWriteHarness harness = new();
+
+        Assert.Equal("succeeded", harness.Jobs.TriggerImportHistory(weeks: 2, ["pi"]).Outcome);
+        Assert.Empty(harness.Writer.WriteBatchCalls);
+
+        Assert.Equal("succeeded", harness.Jobs.TriggerImportHistory(weeks: 2, ["commandcode"]).Outcome);
+        Assert.NotNull(harness.Store.FindRecord("rec-good"));
+    }
+
+    /// <summary>A window outside 1 to 52 weeks, or a harness with no local files, is refused before anything runs.</summary>
+    [Fact]
+    public async Task ImportHistory_OfAWindowOrHarnessItCannotRead_IsRefused()
+    {
+        UnitWriteHarness harness = new();
+
+        foreach (int weeks in (int[])[-1, 0, 53])
+        {
+            Assert.Equal(
+                "IMPORT_WEEKS_OUT_OF_RANGE",
+                Assert.Throws<DashValidationException>(() => harness.Jobs.TriggerImportHistory(weeks)).Code);
+        }
+
+        foreach (string[] harnesses in (string[][])[[], ["opencode"], ["commandcode", "no-such-tool"]])
+        {
+            Assert.Equal(
+                "IMPORT_HARNESS_UNKNOWN",
+                Assert.Throws<DashValidationException>(() => harness.Jobs.TriggerImportHistory(2, harnesses)).Code);
+        }
+
+        Assert.Empty(harness.Store.ListRefreshRuns());
+    }
+
+    /// <summary>A family name stands for its members with local files; an id with local files stands for itself.</summary>
+    [Fact]
+    public async Task ResolveLocalHarnesses_ExpandsAFamilyName()
+    {
+        TranscriptIngestionService ingestion = new UnitWriteHarness().Ingestion;
+
+        Assert.Equal(["copilot-cli", "copilot-vscode"], ingestion.ResolveLocalHarnesses(["copilot"]));
+        Assert.Equal(["codex-cli"], ingestion.ResolveLocalHarnesses(["codex"]));
+        Assert.Equal(["antigravity"], ingestion.ResolveLocalHarnesses([" Antigravity "]));
+        Assert.Equal(["copilot-cli", "copilot-vscode"], ingestion.ResolveLocalHarnesses(["copilot-cli", "copilot"]));
+        Assert.Equal(["kilo-shared-runtime", "kilo-vscode-legacy"], ingestion.ResolveLocalHarnesses([" Kilo-Code "]).Order(StringComparer.Ordinal));
+        Assert.Equal(["claude-code"], ingestion.ResolveLocalHarnesses(["claude"]));
+        Assert.Empty(ingestion.LocalHarnessesNamed("opencode"));
+    }
+
+    /// <summary>A database that cannot be opened counts as a source that failed, though it yields no session to read.</summary>
+    [Fact]
+    public async Task ImportHistory_OfADatabaseItCannotOpen_IsPartial()
+    {
+        UnitWriteHarness harness = new();
+        string databasePath = Combine(HomeRoot, ".local/share/kilo/kilo.db");
+        harness.Files.AddFile(databasePath, "db", BaselineUtc.AddMinutes(-5));
+        harness.Sqlite.AddDatabase(databasePath);
+        harness.Sqlite.FailOpen(databasePath);
+
+        JobOutcome one = harness.Jobs.TriggerImportHistory(weeks: 2, ["kilo-shared-runtime"]);
+        Assert.Equal(("partial", 1), (one.Outcome, one.FailedUnits));
+
+        JobOutcome all = harness.Jobs.TriggerImportHistory(weeks: 2);
+        Assert.Equal(("partial", 1), (all.Outcome, all.FailedUnits));
+        Assert.NotNull(harness.Store.FindRecord("rec-good"));
+
+        // The run covered every other tool, so it still gives the store its window.
+        RefreshRunRow run = Assert.Single(harness.Store.ListRefreshRuns(everyHarnessOnly: true));
+        Assert.Equal("success", run.Status);
+        Assert.Contains("1 database(s) could not be read", run.Summary, StringComparison.Ordinal);
+    }
+
+    /// <summary>An import of one tool clears what was reported about its database only once it can read the database again.</summary>
+    [Fact]
+    public async Task ImportHistory_OfADatabaseThatOpensAgain_RemovesItsProblem()
+    {
+        UnitWriteHarness harness = new();
+        string databasePath = Path.GetFullPath(Combine(HomeRoot, ".local/share/devin/cli/sessions.db"));
+        harness.Files.AddFile(databasePath, "db", BaselineUtc.AddMinutes(-5));
+        harness.Sqlite.AddDatabase(databasePath)
+            .AddTable("sessions", "id", "working_directory", "model", "title", "created_at", "last_activity_at", "metadata")
+            .AddTable("message_nodes", "row_id", "session_id", "node_id", "parent_node_id", "chat_message", "created_at");
+        harness.Sqlite.FailOpen(databasePath);
+
+        Assert.Equal(1, harness.Jobs.TriggerImportHistory(weeks: 2, ["devin"]).FailedUnits);
+        Assert.Equal(1, harness.Jobs.TriggerImportHistory(weeks: 2, ["devin"]).FailedUnits);
+        Assert.Equal(databasePath, Assert.Single(harness.Store.ListIngestProblems("devin")).Problem.Location);
+
+        harness.Sqlite.AllowOpen(databasePath);
+        JobOutcome healed = harness.Jobs.TriggerImportHistory(weeks: 2, ["devin"]);
+
+        Assert.Equal(("succeeded", 0), (healed.Outcome, healed.FailedUnits));
+        Assert.Empty(harness.Store.ListIngestProblems("devin"));
+    }
+
+    /// <summary>An import of one harness is recorded as one, so it is not read as the window of the whole store.</summary>
+    [Fact]
+    public async Task ImportHistory_OfOneHarness_IsRecordedAsAScopedRun()
+    {
+        UnitWriteHarness harness = new();
+
+        _ = harness.Jobs.TriggerImportHistory(weeks: 20, ["commandcode"]);
+        RefreshRunRow scoped = Assert.Single(harness.Store.ListRefreshRuns());
+        Assert.Equal((RefreshRunRow.ScopedImportTrigger, 20), (scoped.Trigger, scoped.HistoryWeeks));
+        Assert.Empty(harness.Store.ListRefreshRuns(everyHarnessOnly: true));
+
+        _ = harness.Jobs.TriggerImportHistory(weeks: 3);
+        Assert.Equal(3, Assert.Single(harness.Store.ListRefreshRuns(everyHarnessOnly: true)).HistoryWeeks);
     }
 
     /// <summary>Two commandcode units, one that maps a record that the failing writer rejects and one good unit.</summary>
@@ -728,7 +857,7 @@ public class RelationalIngestTests
     {
         public UnitWriteHarness()
         {
-            InMemoryHarnessFileSystem fs = new();
+            InMemoryHarnessFileSystem fs = Files;
             BadPath = Combine(HomeRoot, ".commandcode/projects/repo/01-bad.jsonl");
             GoodPath = Combine(HomeRoot, ".commandcode/projects/repo/02-good.jsonl");
             fs.AddFile(BadPath, "{\"type\":\"turn\",\"id\":\"rec-bad\"}\n", BaselineUtc.AddMinutes(-10));
@@ -737,7 +866,8 @@ public class RelationalIngestTests
             Ingestion = new TranscriptIngestionService(
                 Writer,
                 Store,
-                new HarnessSourceRegistry(new InMemoryHarnessSqliteSource()), fs,
+                Store,
+                new HarnessSourceRegistry(Sqlite), fs,
                 HomeRoot,
                 new ManualTimeProvider(BaselineUtc),
                 mappers: [new CountingCommandCodeMapper()],
@@ -754,6 +884,10 @@ public class RelationalIngestTests
                 new DashOptions { StateDirectory = StateRoot },
                 clock: () => BaselineUtc);
         }
+
+        public InMemoryHarnessFileSystem Files { get; } = new();
+
+        public InMemoryHarnessSqliteSource Sqlite { get; } = new();
 
         public string BadPath { get; }
 
@@ -787,6 +921,7 @@ public class RelationalIngestTests
         CountingCommandCodeMapper mapper = new();
         TranscriptIngestionService service = new(
             spyWriter,
+            store,
             store,
             new HarnessSourceRegistry(new InMemoryHarnessSqliteSource()), fs,
             HomeRoot,
@@ -891,6 +1026,7 @@ public class RelationalIngestTests
         ServiceCollection services = new();
         services.AddSingleton<IRelationalStoreWriter>(spyWriter);
         services.AddSingleton<IOperationalStore>(store);
+        services.AddSingleton<ITextRetentionStore>(store);
         services.AddSingleton<IRequestContentStore>(store);
         services.AddSingleton<IHarnessFileSystem>(fs);
         services.AddSingleton<IHarnessMapper, CountingCommandCodeMapper>();
@@ -1077,6 +1213,8 @@ public class RelationalIngestTests
             DeleteSourceCalls.Add(sourceId);
             inner.DeleteSource(sourceId);
         }
+
+        public void AssignSessionsToRemainingHarness(string harnessId) => inner.AssignSessionsToRemainingHarness(harnessId);
 
         public void ClearEstimatedRecordTokens(string harnessId, string sourceLocator, EstimatedRecordTokens estimated) =>
             inner.ClearEstimatedRecordTokens(harnessId, sourceLocator, estimated);

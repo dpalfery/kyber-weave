@@ -2,9 +2,10 @@
  * Pause/Resume of scheduled jobs, and the manual folder history import.
  *
  * Architecture rule R1: this is display only. The paused flag and job state
- * come from `ViewState.jobs`; the buttons forward intent. Pause stops ONLY
- * scheduled jobs, so nothing here (or elsewhere in the popover) is disabled
- * by it - a greyed-out Import while paused would strand a user with stale data.
+ * come from `ViewState.jobs`; the buttons forward intent. Pause stops scheduled
+ * jobs and makes the server refuse a refresh. Nothing here (or elsewhere in the
+ * popover) is disabled by it - a greyed-out Import while paused would strand a
+ * user with stale data.
  */
 
 import { useState } from 'react'
@@ -55,7 +56,8 @@ export function Maintenance({ jobs, harness, onSetSharedSettings, onImportFolder
 
       {jobs?.paused === true && (
         <p className="maintenance__note" data-testid="jobs-paused-state">
-          Only scheduled jobs are stopped. Manual actions, OTLP ingest and retention purge continue.
+          Scheduled jobs and Refresh now are stopped. Folder import, clean and OTLP ingest continue.
+          Old text is still deleted if you turned that on in the dashboard&apos;s Settings.
         </p>
       )}
 

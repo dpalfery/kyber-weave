@@ -31,7 +31,7 @@ public class PluginSessionFileSchedulerTests
 
         Assert.Equal("succeeded", outcome.Outcome);
         harness.CounterPassVerify(Times.Once(), ["sess-plug"]);
-        Assert.Equal(["counters", "project"], harness.Events);
+        Assert.Equal(["counters", "project", "delete old text"], harness.Events);
         Assert.Contains(nameof(InMemoryRelationalStore.SessionKeysWithRecordSource), harness.StoreReadLog);
     }
 
@@ -47,7 +47,7 @@ public class PluginSessionFileSchedulerTests
 
         Assert.Equal("succeeded", outcome.Outcome);
         harness.CounterPassVerify(Times.Once(), ["sess-plug"]);
-        Assert.Equal(["counters", "project"], harness.Events);
+        Assert.Equal(["counters", "project", "delete old text"], harness.Events);
         Assert.Contains(nameof(InMemoryRelationalStore.SessionKeysWithRecordSource), harness.StoreReadLog);
     }
 
@@ -88,6 +88,31 @@ public class PluginSessionFileSchedulerTests
         harness.CounterPassVerify(Times.Never(), null);
         harness.Ingestion.Verify(service => service.PurgeExpiredContent(It.IsAny<DateTimeOffset>()), Times.Once);
         harness.Projection.Verify(projectionService => projectionService.ProjectAll(), Times.Once);
+    }
+
+    /// <summary>A pass whose projection fails deletes no text: the findings of its sessions may not be made yet.</summary>
+    [Fact]
+    public void MaintenancePass_WhenTheProjectionFails_DeletesNoText()
+    {
+        SchedulerHarness harness = new();
+        harness.Projection.Setup(projectionService => projectionService.ProjectAll()).Throws(new InvalidOperationException("broken session"));
+
+        JobOutcome outcome = harness.Jobs.RunMaintenancePass();
+
+        Assert.Equal("failed", outcome.Outcome);
+        harness.Ingestion.Verify(service => service.PurgeExpiredContent(It.IsAny<DateTimeOffset?>()), Times.Never);
+    }
+
+    /// <summary>An import someone asks for, also from a terminal, ends with the deletion of old text.</summary>
+    [Fact]
+    public void ImportHistory_DeletesOldText_AfterTheProjection()
+    {
+        SchedulerHarness harness = new();
+
+        JobOutcome outcome = harness.Jobs.TriggerImportHistory(1, null);
+
+        Assert.Equal("succeeded", outcome.Outcome);
+        Assert.Equal(["counters", "project", "delete old text"], harness.Events);
     }
 
     /// <summary>A refresh declined while paused calls neither file read.</summary>
@@ -207,6 +232,9 @@ public class PluginSessionFileSchedulerTests
                 .Setup(projectionService => projectionService.ProjectAll())
                 .Callback(() => Events.Add("project"));
             Ingestion
+                .Setup(service => service.PurgeExpiredContent(It.IsAny<DateTimeOffset?>()))
+                .Callback(() => Events.Add("delete old text"));
+            Ingestion
                 .Setup(service => service.RefreshPluginSessionFiles("droid", It.IsAny<IReadOnlyCollection<string>>()))
                 .Callback((string harnessId, IReadOnlyCollection<string> sessionKeys) =>
                 {
@@ -278,7 +306,6 @@ public class PluginSessionFileSchedulerTests
             HistoryWeeks: 0,
             CommandStartedAt: string.Empty,
             Rows: rows,
-            PurgedContentCount: 0,
             Sessions: 0,
             Runs: 0,
             Executions: 0,

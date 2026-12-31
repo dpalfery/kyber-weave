@@ -30,9 +30,11 @@ use crate::supervisor::{self, Attempt, Clock, Spawner, Supervisor};
 pub const VIEW_STATE_CHANGED: &str = "view-state-changed";
 
 /// What the popover sees when the server answers 409 to a refresh.
-const BUSY_REFRESH: &str = "a refresh is already in progress";
+const BUSY_REFRESH: &str =
+    "the server cannot refresh now: jobs are paused, one is already running, or another KyberDash process runs them";
 /// What it sees when any other job (clean, import) is refused for the same reason.
-const BUSY_JOB: &str = "a refresh or clean is already running — try again when it finishes";
+const BUSY_JOB: &str =
+    "another job is already running, or another KyberDash process runs the jobs — try again later";
 
 /// One year, the same ceiling the server enforces on a history window. Checked
 /// here too so an absurd value never leaves the process.
@@ -332,14 +334,15 @@ impl Runtime {
     /// Asks the server to refresh, as the tray surface.
     pub fn refresh_now(&mut self, now: SystemTime) -> Result<()> {
         self.ensure_running()?;
-        self.request(
+        let answer = self.request(
             Method::Post,
             REFRESH_PATH,
             &json!({ "surface": "tray" }),
             BUSY_REFRESH,
             "refresh request",
         )?;
-        self.after_action(now)
+        self.after_action(now)?;
+        report_job("The refresh finished", &answer)
     }
 
     pub fn open_view(&mut self, view: &str) -> Result<()> {
@@ -420,14 +423,26 @@ impl Runtime {
     pub fn clean_database(&mut self, scope: CleanScope, import_weeks: Option<u32>) -> Result<()> {
         self.ensure_running()?;
         let import_weeks = import_weeks.map(validated_weeks).transpose()?;
-        self.request(
+        let answer = self.request(
             Method::Post,
             CLEAN_PATH,
             &scope.request_body(import_weeks),
             BUSY_JOB,
             "database clean",
         )?;
-        self.after_action(SystemTime::now())
+        self.after_action(SystemTime::now())?;
+        const DONE: &str = "The database was cleaned";
+        // The count alone cannot say that history came back: the engine also sends
+        // 0 when it had nothing to import, and up to v0.1.8-rc.35 it sends none.
+        let unread = unread_sources(&answer);
+        match answer.get("reingested").and_then(Value::as_bool) {
+            _ if unread > Some(0) => Err(unread_error(DONE, unread)),
+            Some(true) if unread == Some(0) => Ok(()),
+            Some(true) => Err(unread_error(DONE, unread)),
+            _ if import_weeks.is_none() => Ok(()),
+            Some(false) => bail!("{DONE}, but no history was imported: KyberDash cannot read local files for this harness."),
+            None => bail!("{DONE}, but the server did not report whether the history was imported."),
+        }
     }
 
     /// Asks the server to import `weeks` of folder history, for one harness or
@@ -439,14 +454,15 @@ impl Runtime {
         if let Some(harness) = harness {
             body["harness"] = json!(validated_harness(harness)?);
         }
-        self.request(
+        let answer = self.request(
             Method::Post,
             IMPORT_HISTORY_PATH,
             &body,
             BUSY_JOB,
             "history import",
         )?;
-        self.after_action(SystemTime::now())
+        self.after_action(SystemTime::now())?;
+        report_job("The import finished", &answer)
     }
 
     pub fn clear_cli_for_test(&mut self) {
@@ -549,8 +565,8 @@ impl Runtime {
             .ok_or_else(|| anyhow!("the KyberDash server is not ready"))
     }
 
-    /// Sends one action to the server and maps its answer.  `busy` is the
-    /// message for 409, the server's "a job is already running".
+    /// Sends one action to the server and returns the body of its answer.
+    /// `busy` is the message for 409, the server's "a job is already running".
     fn request(
         &mut self,
         method: Method,
@@ -558,15 +574,15 @@ impl Runtime {
         body: &Value,
         busy: &str,
         what: &str,
-    ) -> Result<()> {
+    ) -> Result<Value> {
         let url = api::endpoint_url(&self.server_url()?, path)?;
         let response = self
             .dependencies
             .fetcher
             .send(method, &url, body)
-            .map_err(|error| anyhow!("could not reach the KyberDash server: {error}"))?;
+            .map_err(|error| send_failure(what, &error))?;
         if response.is_success() {
-            return Ok(());
+            return Ok(response.body);
         }
         if response.status == 409 {
             bail!("{busy}");
@@ -677,9 +693,77 @@ impl Drop for Runtime {
     }
 }
 
+/// Reports the sources a finished refresh or import could not read.  The server
+/// answers 200 for such a job, because the rest of it was done, so the status
+/// alone would show plain success.  Only a counted zero beside `succeeded` says
+/// that everything was read.
+fn report_job(done: &str, answer: &Value) -> Result<()> {
+    // An engine up to v0.1.8-rc.28 answers when the job starts, not when it
+    // ends. The popover shows how it goes on.
+    if answer.get("accepted") == Some(&Value::Bool(true)) {
+        return Ok(());
+    }
+    let is_success = answer.get("outcome").and_then(Value::as_str) == Some("succeeded");
+    match unread_sources(answer) {
+        Some(0) if is_success => Ok(()),
+        unread => Err(unread_error(done, unread)),
+    }
+}
+
+/// How many sources the server says a job could not read; `None` without a
+/// usable count.
+fn unread_sources(answer: &Value) -> Option<u64> {
+    answer.get("failedUnits").and_then(Value::as_u64)
+}
+
+fn unread_error(done: &str, unread: Option<u64>) -> anyhow::Error {
+    match unread {
+        None | Some(0) => {
+            anyhow!("{done}, but the server did not report whether every source could be read.")
+        }
+        Some(1) => {
+            anyhow!("{done}, but 1 source could not be read (see Problems in the dashboard).")
+        }
+        Some(count) => {
+            anyhow!(
+                "{done}, but {count} sources could not be read (see Problems in the dashboard)."
+            )
+        }
+    }
+}
+
+/// Words a request that got no answer. A long job outlives the deadline, so that
+/// case must not read as a server that is down.
+fn send_failure(what: &str, error: &anyhow::Error) -> anyhow::Error {
+    if error.is::<api::NoAnswerYet>() {
+        anyhow!(
+            "{what} is taking a while and may still be running; the dashboard shows when it ends"
+        )
+    } else {
+        anyhow!("could not reach the KyberDash server: {error}")
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_request_without_an_answer_yet_is_not_called_an_unreachable_server() {
+        let waiting = send_failure("history import", &anyhow::Error::new(api::NoAnswerYet));
+        assert!(
+            waiting
+                .to_string()
+                .starts_with("history import is taking a while"),
+            "{waiting}"
+        );
+
+        let gone = send_failure("history import", &anyhow!("connection refused"));
+        assert_eq!(
+            gone.to_string(),
+            "could not reach the KyberDash server: connection refused"
+        );
+    }
     use crate::api::ApiResponse;
     use std::collections::HashMap;
     use std::sync::atomic::{AtomicUsize, Ordering};
